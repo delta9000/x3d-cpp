@@ -3,6 +3,8 @@
 #include "AssetImport.hpp"
 #include "gltf/CgltfSource.hpp"
 
+#include "x3d/sdk.hpp"
+
 #include "doctest/doctest.h"
 
 #include <cstdint>
@@ -15,6 +17,7 @@
 
 namespace imp = x3d::runtime::importer;
 namespace fs = std::filesystem;
+namespace sdk = x3d::sdk;
 
 namespace {
 
@@ -175,4 +178,75 @@ TEST_CASE("cgltf: KHR_animation_pointer channels target material properties") {
   CHECK(ch.target == 0);
   CHECK(ch.times.size() == 2);
   CHECK(ch.values.size() == 8);
+}
+
+TEST_CASE("cgltf: EXT_mesh_gpu_instancing gives one child node per instance") {
+  // Enough instances that s_.nodes reallocates while they are appended.
+  constexpr int kCount = 40;
+  Buffer b;
+  std::vector<float> tr;
+  for (int k = 0; k < kCount; ++k) tr.insert(tr.end(), {float(k), 0, 0});
+  std::string json = triangleGltf(
+      b, "", ",\"extensionsUsed\":[\"EXT_mesh_gpu_instancing\"]",
+      ",{\"bufferView\":3,\"componentType\":5126,\"count\":" + std::to_string(kCount) +
+          ",\"type\":\"VEC3\"}",
+      "");
+  // Append the translation view's bytes after triangleGltf laid out its own.
+  const std::size_t at = b.bytes.size();
+  for (float f : tr) {
+    std::uint8_t c[4];
+    std::memcpy(c, &f, 4);
+    b.bytes.insert(b.bytes.end(), c, c + 4);
+  }
+  const std::string oldBuffer = json.substr(json.find("\"buffers\""),
+                                            json.find("\"bufferViews\"") - json.find("\"buffers\""));
+  json.replace(json.find(oldBuffer), oldBuffer.size(),
+               "\"buffers\":[{\"byteLength\":" + std::to_string(b.bytes.size()) + ",\"uri\":\"" +
+                   b.uri() + "\"}],");
+  json.replace(json.find("],\"accessors\""), 1,
+               ",{\"buffer\":0,\"byteOffset\":" + std::to_string(at) +
+                   ",\"byteLength\":" + std::to_string(tr.size() * 4) + "}]");
+  json.replace(json.find("{\"mesh\":0,\"name\":\"tri\"}"), std::string("{\"mesh\":0,\"name\":\"tri\"}").size(),
+               "{\"mesh\":0,\"name\":\"tri\",\"extensions\":{\"EXT_mesh_gpu_instancing\":"
+               "{\"attributes\":{\"TRANSLATION\":3}}}}");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("instancing.gltf", json));
+  REQUIRE(s.nodes.size() == 1 + kCount);
+  const auto &parent = s.nodes[0];
+  CHECK(parent.meshIndices.empty());
+  REQUIRE(parent.childIndices.size() == kCount);
+  for (int k = 0; k < kCount; ++k) {
+    const auto &inst = s.nodes[static_cast<std::size_t>(parent.childIndices[static_cast<std::size_t>(k)])];
+    CHECK(inst.name == "tri_instance" + std::to_string(k));
+    CHECK(inst.meshIndices.size() == 1);
+    REQUIRE(inst.trs.has_value());
+    CHECK(inst.trs->translation.x == doctest::Approx(float(k)));
+  }
+  // And it emits: one Transform per instance, the mesh shared by USE.
+  const auto doc = imp::importScene(s, ".", [] {
+    imp::ImportOptions o;
+    o.textures = false;
+    return o;
+  }());
+  CHECK(sdk::XmlWriter{}.writeDocument(doc.document).find("tri_instance39") != std::string::npos);
+}
+
+TEST_CASE("cgltf: transmission is read, and other unread extensions are reported") {
+  Buffer b;
+  const std::string json = triangleGltf(
+      b, ",\"material\":0",
+      ",\"extensionsUsed\":[\"KHR_materials_transmission\",\"KHR_materials_sheen\","
+      "\"KHR_materials_volume\"],\"materials\":[{\"extensions\":{"
+      "\"KHR_materials_transmission\":{\"transmissionFactor\":0.6},"
+      "\"KHR_materials_sheen\":{\"sheenColorFactor\":[1,1,1]}}}]");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("transmission.gltf", json));
+  REQUIRE(s.materials.size() == 1);
+  CHECK(s.materials[0].transmission == doctest::Approx(0.6f));
+  auto warned = [&](const std::string &ext) {
+    for (const auto &w : s.warnings)
+      if (w.find(ext) != std::string::npos) return true;
+    return false;
+  };
+  CHECK(warned("KHR_materials_sheen"));
+  CHECK(warned("KHR_materials_volume"));
+  CHECK_FALSE(warned("KHR_materials_transmission"));
 }

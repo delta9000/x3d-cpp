@@ -24,7 +24,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   the behavior suite, and a new `import` CI job and preset gate the Assimp and
   USD backends. The tinyusdz patch now also reads colour, intensity and
   exposure on every UsdLux light type, and SkelAnimation blend-shape weights
-  that have only time samples. ADR-0078.
+  that have only time samples. Light intensity passes through unclamped
+  (X3D 4.0 allows [0,∞)), `KHR_materials_transmission` becomes blended
+  `PhysicalMaterial` transparency, and every other unread glTF extension is
+  reported. ADR-0078.
 - **X3D 4.1 typed bindings (ADR-0077).** The bindings are generated from the
   X3D 4.1 UOM. `EnvironmentLight`, `FontLibrary`, `HAnimPose`, `InlineGeometry`,
   `RenderedTexture`, `Tangent` and the 4.1 fields (`IndexedFaceSet.tangent`,

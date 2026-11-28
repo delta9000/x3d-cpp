@@ -647,7 +647,14 @@ void addAssimpBackend(BackendRegistry &registry) {
       const std::size_t q = s.find(';', p);
       std::string e = s.substr(p, q == std::string::npos ? std::string::npos : q - p);
       if (e.rfind("*", 0) == 0) e.erase(0, 1);
-      if (!e.empty()) exts.push_back(lowerExtension("x" + e));
+      e = lowerExtension("x" + e);
+      // X3D and VRML are the SDK's own formats: they go through the parser
+      // (`x3d convert`), not Assimp's partial X3D 3.x importer. `.xml` is
+      // too generic to claim.
+      static const std::vector<std::string> kNotOurs = {
+          ".x3d", ".x3db", ".x3dv", ".x3dz", ".x3dvz", ".wrl", ".wrz", ".xml"};
+      if (!e.empty() && std::find(kNotOurs.begin(), kNotOurs.end(), e) == kNotOurs.end())
+        exts.push_back(e);
       if (q == std::string::npos) break;
       p = q + 1;
     }

@@ -2,7 +2,7 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF (and, with optional backends, OBJ, FBX, Collada, USD, ...) into an intermediate scene and emits an X3D 4.0 document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, usd, assimp, texture-pipeline, cli]
-updated: 2026-11-25
+updated: 2026-11-28
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -32,7 +32,7 @@ trips in both directions.
 | Backend | Formats | Library | Build option | Priority |
 |---|---|---|---|---|
 | `gltf` (cgltf) | `.gltf`, `.glb` | `x3d_cpp::import` (installed) | always built | 100 |
-| `assimp` | every extension the system Assimp lists (OBJ, FBX, Collada, PLY, STL, 3DS, ...) | `x3d_import_assimp` (source tree) | `X3D_CPP_BUILD_ASSIMP` (needs a system Assimp) | 50; 10 for glTF |
+| `assimp` | every extension the system Assimp lists (OBJ, FBX, Collada, PLY, STL, 3DS, ...) except X3D, VRML and `.xml`, which belong to the parser (`x3d convert`) | `x3d_import_assimp` (source tree) | `X3D_CPP_BUILD_ASSIMP` (needs a system Assimp) | 50; 10 for glTF |
 | `usd` (tinyusdz) | `.usd`, `.usda`, `.usdc`, `.usdz` | `x3d_import_usd` (source tree) | `X3D_CPP_BUILD_USD` (fetches tinyusdz, applies `runtime/import/usd/tinyusdz.patch`) | 100 |
 
 `builtinBackends()` returns a registry with `gltf`. `addAssimpBackend()` and
@@ -53,7 +53,7 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances; Z-up and `metersPerUnit` wrapped in a `stage` root |
 | Geometry | triangles, strips, fans, lines, points; positions, normals, every `TEXCOORD_n`, `COLOR_0` | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
-| Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, specular, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
+| Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, data URI; samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
@@ -63,8 +63,10 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 
 Each backend reports what it does not read in `ImportReport::warnings`. glTF
 refuses a file that requires an extension outside the list above, as the glTF
-specification asks. It warns for Draco, meshopt, BasisU, WebP and material
-variants it leaves unread, and for files with several scenes. Assimp warns for
+specification asks. It warns for every used extension it leaves unread (Draco,
+meshopt, BasisU, WebP, material variants, `KHR_materials_specular`, `sheen`,
+`volume`, `iridescence`, `anisotropy`, ...), for a transmission texture (only the
+factor is read), and for files with several scenes. Assimp warns for
 height, opacity, displacement and reflection maps. USD warns for texture
 scale/bias and channel layouts it cannot map, and drops DomeLight.
 
@@ -102,10 +104,11 @@ per key interval.
 
 | Case | What happens |
 |---|---|
-| Light intensity above 1 | clamped (X3D intensity is a [0,1] factor) |
+| Negative light intensity | clamped to 0. Intensity above 1 is kept: X3D 4.0 intensity is [0,∞), and the exporter writes it unchanged |
 | Light or emissive colour outside [0,1] | clamped |
 | Field of view outside (0, π) | replaced by π/4 |
 | Animated value outside its X3D range | clamped |
+| `KHR_materials_transmission` factor | `PhysicalMaterial.transparency` (the larger of it and 1 − base alpha), with `alphaMode BLEND` |
 | Texture on a set the mesh lacks; Phong-only slot on a PBR material and the reverse | texture dropped |
 | Triangles with out-of-range indices | dropped |
 | Node or joint matrix with shear | approximated by translation, rotation and scale |

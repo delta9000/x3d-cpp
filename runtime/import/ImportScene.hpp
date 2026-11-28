@@ -129,6 +129,9 @@ struct ImportMaterial {
   float clearcoat = 0.0f;
   float clearcoatRoughness = 0.01f;
   float opacityThreshold = 0.0f; ///< >0: alpha-test cutout
+  /// KHR_materials_transmission factor; emitted as PhysicalMaterial
+  /// transparency with alphaMode BLEND (X3D has no transmission field).
+  float transmission = 0.0f;
   OpacityMode opacityMode = OpacityMode::Transparent;
 };
 

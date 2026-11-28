@@ -143,7 +143,7 @@ TEST_CASE("emit: cameras keep the smaller-side field of view") {
   CHECK(has(xml, "fieldOfView=\"-2 -1 2 1\""));
 }
 
-TEST_CASE("emit: light values X3D cannot hold are clamped and reported") {
+TEST_CASE("emit: light intensity passes through; values X3D cannot hold are reported") {
   imp::ImportScene s;
   imp::ImportLight spot;
   spot.kind = imp::ImportLight::Kind::Spot;
@@ -159,13 +159,18 @@ TEST_CASE("emit: light values X3D cannot hold are clamped and reported") {
   imp::EmitReport rep;
   const std::string xml = xmlOf(s, &rep);
   CHECK(has(xml, "<SpotLight"));
-  // global TRUE and intensity 1 are the SpotLight defaults, so the writer
-  // leaves them out.
+  // X3D 4.0 intensity is [0, inf): a glTF intensity above 1 is kept, as the
+  // exporter writes it. global TRUE is the SpotLight default.
   CHECK(!has(xml, "global=\"false\""));
-  CHECK(!has(xml, "intensity="));
+  CHECK(has(xml, "intensity=\"5\""));
   CHECK(has(xml, "beamWidth=\"0.2\""));
   CHECK(has(xml, "cutOffAngle=\"0.4\""));
-  CHECK(rep.warnings.size() == 1);
+  CHECK(rep.warnings.empty());
+
+  s.lights[0].intensity = -1;
+  imp::EmitReport neg;
+  CHECK(has(xmlOf(s, &neg), "intensity=\"0\""));
+  CHECK(neg.warnings.size() == 1);
 }
 
 TEST_CASE("emit: STEP keys jump, CUBICSPLINE is sampled, autoplay picks the clock") {
@@ -237,4 +242,16 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   const auto snap = session->fullSnapshot();
   REQUIRE(snap.added.size() == 1);
   CHECK(session->extractor().item(snap.added[0]).skin.has_value());
+}
+
+TEST_CASE("emit: transmission becomes blended PhysicalMaterial transparency") {
+  imp::ImportMaterial mat;
+  mat.pbr = imp::PbrParams{};
+  mat.transmission = 0.6f;
+  imp::EmitReport rep;
+  const std::string xml = xmlOf(oneMesh(triangle(0), mat), &rep);
+  CHECK(has(xml, "<PhysicalMaterial"));
+  CHECK(has(xml, "transparency=\"0.6\""));
+  CHECK(has(xml, "alphaMode=\"BLEND\""));
+  CHECK(rep.warnings.size() == 1);
 }

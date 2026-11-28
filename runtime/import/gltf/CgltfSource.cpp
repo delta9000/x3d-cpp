@@ -56,7 +56,7 @@ bool supportedRequired(const std::string &ext) {
       "KHR_texture_transform",     "KHR_materials_emissive_strength",
       "KHR_mesh_quantization",     "KHR_animation_pointer",
       "KHR_materials_ior",         "KHR_materials_clearcoat",
-      "KHR_materials_specular",    "KHR_materials_pbrSpecularGlossiness",
+      "KHR_materials_pbrSpecularGlossiness",
       "EXT_mesh_gpu_instancing"};
   return kSupported.count(ext) > 0;
 }
@@ -124,10 +124,11 @@ public:
       if (!supportedRequired(ext))
         throw std::runtime_error("glTF: required extension " + ext + " is not supported");
     }
+    // Extensions used (not required) that this backend does not read: the
+    // file still loads, without the data only they hold.
     for (cgltf_size i = 0; i < d_->extensions_used_count; ++i) {
       const std::string ext = str(d_->extensions_used[i]);
-      if (ext == "KHR_draco_mesh_compression" || ext == "EXT_meshopt_compression" ||
-          ext == "KHR_texture_basisu" || ext == "EXT_texture_webp" || ext == "KHR_materials_variants")
+      if (!supportedRequired(ext) && ext != "KHR_materials_transmission")
         s_.warnings.push_back("glTF extension " + ext + " is not read; data that only it holds is lost");
     }
     texcoordSets_ = 1;
@@ -302,6 +303,12 @@ private:
       if (gm.has_clearcoat) {
         m.clearcoat = gm.clearcoat.clearcoat_factor;
         m.clearcoatRoughness = gm.clearcoat.clearcoat_roughness_factor;
+      }
+      if (gm.has_transmission) {
+        m.transmission = gm.transmission.transmission_factor;
+        if (gm.transmission.transmission_texture.texture)
+          s_.warnings.push_back("glTF material " + std::to_string(i) +
+                                ": transmission texture not read (factor only)");
       }
       s_.materials.push_back(std::move(m));
     }
@@ -547,7 +554,12 @@ private:
         n.meshIndices = prims;
         continue;
       }
-      // EXT_mesh_gpu_instancing: one child node per instance.
+      // EXT_mesh_gpu_instancing: one child node per instance. The instances
+      // are appended to s_.nodes, which may reallocate: copy what they share
+      // from node i first and never touch `n` after the first push_back.
+      const std::string baseName = n.name;
+      const int skin = n.skin;
+      const std::vector<float> weights = n.morphWeights;
       std::vector<float> tr, rot, sc;
       for (cgltf_size a = 0; a < gn.mesh_gpu_instancing.attributes_count; ++a) {
         const auto &at = gn.mesh_gpu_instancing.attributes[a];
@@ -559,15 +571,15 @@ private:
       const std::size_t count = std::max({tr.size() / 3, rot.size() / 4, sc.size() / 3});
       for (std::size_t k = 0; k < count; ++k) {
         ImportNode inst;
-        inst.name = n.name.empty() ? "" : n.name + "_instance" + std::to_string(k);
+        inst.name = baseName.empty() ? "" : baseName + "_instance" + std::to_string(k);
         Trs t;
         if (tr.size() >= 3 * (k + 1)) t.translation = {tr[3 * k], tr[3 * k + 1], tr[3 * k + 2]};
         if (rot.size() >= 4 * (k + 1)) t.rotation = {rot[4 * k], rot[4 * k + 1], rot[4 * k + 2], rot[4 * k + 3]};
         if (sc.size() >= 3 * (k + 1)) t.scale = {sc[3 * k], sc[3 * k + 1], sc[3 * k + 2]};
         inst.trs = t;
         inst.meshIndices = prims;
-        inst.skin = n.skin;
-        inst.morphWeights = n.morphWeights;
+        inst.skin = skin;
+        inst.morphWeights = weights;
         s_.nodes[i].childIndices.push_back(static_cast<int>(s_.nodes.size()));
         s_.nodes.push_back(std::move(inst));
       }
