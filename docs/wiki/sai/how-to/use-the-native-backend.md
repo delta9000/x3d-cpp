@@ -126,14 +126,16 @@ two-repository package paths. If your wlroots installation has
 `PKG_CONFIG_PATH` before configuring CAVEOS.
 
 ```sh
-cmake -S "$caveos_source/caveos" -B build/caveos-sai -G Ninja \
+caveos_build="$PWD/build/caveos-sai"
+cmake -S "$caveos_source/caveos" -B "$caveos_build" -G Ninja \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$sai_prefix"
-cmake --build build/caveos-sai --target caveos x3d_sai --parallel 2
-ctest --test-dir build/caveos-sai -R '^x3d_sai$' -V --no-tests=error
+cmake --build "$caveos_build" --target caveos x3d_sai --parallel 2
+(cd "$caveos_source/caveos" &&
+  tests/x3d_sai.sh "$caveos_build/caveos" "$caveos_build/apps/x3d_sai.so")
 ```
 
 To select software Vulkan, set `VK_DRIVER_FILES` to your installed Mesa
-Lavapipe ICD JSON before the CTest command. The test prints
+Lavapipe ICD JSON before running the test. The test prints
 `x3d SAI test passed` after it verifies that `Column0.scale` stays `1 3 1`
 and `Column0.translation` stays `0 2 -3` across a real module reload.
 
