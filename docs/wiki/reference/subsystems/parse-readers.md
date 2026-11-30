@@ -188,6 +188,10 @@ decline every url. See [Script execution](system-script-sai.md).
 
 ## Key files
 
+Hosts that preprocess raw X3D bytes can call `x3d::codec::stripUtf8Bom` from
+`X3DParse.hpp` before invoking a lower-level reader or rewriter. It removes a
+leading UTF-8 BOM and preserves the rest of the source, including whitespace.
+
 | File / directory | Role |
 |---|---|
 | `runtime/parse/X3DParse.hpp` | Umbrella front door: `parseFile()`, `parseDocument()`, `makeReader`, `stripUtf8Bom`, default `localFileProtoResolver`, default `localFileInlineResolver` |
