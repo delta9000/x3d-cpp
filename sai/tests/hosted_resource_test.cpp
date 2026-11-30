@@ -226,35 +226,34 @@ TEST_CASE("provider failed notification detachment permits a later dispatch") {
   CHECK(reached_success);
 }
 
-TEST_CASE("provider close remains retryable when notification detachment allocation fails") {
-  bool reached_success = false;
-  std::size_t failures = 0;
-  for (int allocation = 0; allocation < 32 && !reached_success; ++allocation) {
-    minimal host;
-    world w(host);
-    auto pending = host.api.enqueue(w.client, {{w.input, 1.f}}).value();
-    const auto authority = w.scene;
+TEST_CASE("provider close cancels work and drops notices without allocating") {
+  minimal host;
+  world w(host);
+  std::size_t calls = 0;
+  auto live = host.api.observe(w.active, w.input, [&](const auto &) { ++calls; }).value();
+  auto completed = host.api.enqueue(w.client, {{w.input, 1.f}}).value();
+  REQUIRE(host.api.pump(w.active, {0}));
+  auto submitted = host.api.enqueue(w.client, {{w.input, 2.f}}).value();
+  REQUIRE(host.api.begin_update(w.client));
+  auto held = host.api.enqueue(w.client, {{w.input, 3.f}}).value();
 
-    allocations_before_failure = allocation;
-    try {
-      reached_success = host.api.close().has_value();
-    } catch (const std::bad_alloc &) {
-      ++failures;
-    }
-    allocations_before_failure = -1;
-
-    INFO("close allocation index " << allocation);
-    if (!reached_success) {
-      CHECK_FALSE(authority.expired());
-      CHECK(pending.status()->state == h::request_state::submitted);
-    }
-    REQUIRE(host.api.close());
-    CHECK(host.retired == 1);
-    CHECK(authority.expired());
-    CHECK(pending.status()->state == h::request_state::cancelled);
+  bool closed = false;
+  allocations_before_failure = 0;
+  try {
+    closed = host.api.close().has_value();
+  } catch (const std::bad_alloc &) {
   }
-  CHECK(failures > 0);
-  CHECK(reached_success);
+  allocations_before_failure = -1;
+
+  REQUIRE(closed);
+  CHECK(calls == 0);
+  CHECK(w.scene.expired());
+  CHECK(host.retired == 1);
+  CHECK(completed.status()->state == h::request_state::processed);
+  CHECK(submitted.status()->state == h::request_state::cancelled);
+  CHECK(held.status()->state == h::request_state::cancelled);
+  REQUIRE(host.api.close());
+  CHECK(host.retired == 1);
 }
 
 TEST_CASE("provider payload budget includes empty writes and recovers exactly") {
