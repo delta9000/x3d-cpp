@@ -945,7 +945,7 @@ check "Interchange still excludes MovieTexture" "$ec" "3"
 
 # Conversions must not silently drop opaque/unsupported nodes or clobber output.
 cat > "$TD/unknown.x3d" <<'XML'
-<X3D version="4.1"><Scene><EnvironmentLight intensity="0.5"/></Scene></X3D>
+<X3D version="4.1"><Scene><VendorLight intensity="0.5"/></Scene></X3D>
 XML
 printf 'keep me' > "$TD/unknown.json"
 ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown.json" >/dev/null 2>&1; echo $?)
@@ -962,13 +962,13 @@ check "explicit lossy opt-in accepted" "$ec" "0"
 ec=$("$CLI" convert "$TD/unknown.json" -f xml >/dev/null 2>&1; echo $?)
 check "discarded JSON unknown node rejected even for XML output" "$ec" "2"
 cat > "$TD/unknown-statements.x3d" <<'XML'
-<X3D version="4.1"><Scene><EnvironmentLight><field name="foo" type="SFFloat" value="1"/></EnvironmentLight></Scene></X3D>
+<X3D version="4.1"><Scene><VendorLight><field name="foo" type="SFFloat" value="1"/></VendorLight></Scene></X3D>
 XML
 ec=$("$CLI" convert "$TD/unknown-statements.x3d" -f xml >/dev/null 2>&1; echo $?)
 check "discarded XML statement rejected" "$ec" "2"
 
 cat > "$TD/unknown-proto-child.x3d" <<'XML'
-<X3D version="4.1"><Scene><ProtoDeclare name="P"><ProtoBody><Shape><EnvironmentLight intensity="0.5"/></Shape></ProtoBody></ProtoDeclare></Scene></X3D>
+<X3D version="4.1"><Scene><ProtoDeclare name="P"><ProtoBody><Shape><VendorLight intensity="0.5"/></Shape></ProtoBody></ProtoDeclare></Scene></X3D>
 XML
 printf 'keep proto output' > "$TD/unknown-proto-copy.x3d"
 ec=$("$CLI" convert "$TD/unknown-proto-child.x3d" -o "$TD/unknown-proto-copy.x3d" >/dev/null 2>&1; echo $?)
@@ -976,6 +976,73 @@ check "discarded PROTO opaque child rejected even for XML output" "$ec" "2"
 check "rejected PROTO conversion leaves output untouched" "$(cat "$TD/unknown-proto-copy.x3d")" "keep proto output"
 ec=$("$CLI" convert "$TD/unknown-proto-child.x3d" -f xml --allow-lossy >/dev/null 2>&1; echo $?)
 check "discarded PROTO opaque child permits explicit lossy opt-in" "$ec" "0"
+
+# X3D 4.1 nodes are typed (ADR-0077): every encoding keeps them, and a 4.0
+# label on 4.1 content is a validate error that names the needed version.
+cat > "$TD/v41.x3d" <<'XML'
+<X3D version="4.1"><Scene><EnvironmentLight intensity="0.5"/></Scene></X3D>
+XML
+ec=$("$CLI" convert "$TD/v41.x3d" -o "$TD/v41.json" >/dev/null 2>&1; echo $?)
+check "4.1 node converts to JSON" "$ec" "0"
+grep -q '"@intensity": 0.5' "$TD/v41.json"
+check "4.1 node fields kept in JSON" "$?" "0"
+ec=$("$CLI" validate "$TD/v41.x3d" >/dev/null 2>&1; echo $?)
+check "4.1 node in a 4.1 file validates" "$ec" "0"
+sed 's/version="4.1"/version="4.0"/' "$TD/v41.x3d" > "$TD/v40.x3d"
+out=$("$CLI" validate "$TD/v40.x3d" 2>&1); ec=$?
+check "4.1 node in a 4.0 file fails validation" "$ec" "3"
+echo "$out" | grep -q "error: EnvironmentLight needs X3D 4.1 but the document declares 4.0"
+check "validate names the node and version" "$?" "0"
+echo "$out" | grep -q "^version fit:   4.1"
+check "validate prints the version fit" "$?" "0"
+
+# ---------------------------------------------------------------------------
+# import: model -> X3D, and the extract -> import round trip.
+# ---------------------------------------------------------------------------
+ec=$("$CLI" import --help >/dev/null 2>&1; echo $?)
+check "import --help exits 0" "$ec" "0"
+ec=$("$CLI" import >/dev/null 2>&1; echo $?)
+check "import with no args is a usage error" "$ec" "1"
+backends=$("$CLI" import --list-backends 2>/dev/null || true)
+if [[ "$backends" == *"gltf"* ]]; then
+    echo "ok:   import --list-backends lists gltf"
+else
+    echo "FAIL: import --list-backends does not list gltf"
+    failures=$(( failures + 1 ))
+fi
+printf 'not a model' > "$TD/model.nope"
+ec=$("$CLI" import "$TD/model.nope" -o "$TD/nope.x3d" >/dev/null 2>&1; echo $?)
+check "import of an unknown extension fails" "$ec" "2"
+ec=$("$CLI" import "$TD/missing.glb" -o "$TD/missing.x3d" >/dev/null 2>&1; echo $?)
+check "import of a missing file fails" "$ec" "2"
+ec=$("$CLI" import "$FIXTURE_XML" --backend nope -o "$TD/x.x3d" >/dev/null 2>&1; echo $?)
+check "import with an unknown backend fails" "$ec" "2"
+
+# Round trip: extract the fixture to glb, import it back, and check it.
+ec=$("$CLI" extract "$FIXTURE_XML" -o "$TD/rt.glb" >/dev/null 2>&1; echo $?)
+check "extract fixture to glb" "$ec" "0"
+ec=$("$CLI" import "$TD/rt.glb" -o "$TD/rt/out.x3d" --verify >/dev/null 2>&1; echo $?)
+check "import glb with --verify (creates the output directory)" "$ec" "0"
+ec=$("$CLI" validate "$TD/rt/out.x3d" >/dev/null 2>&1; echo $?)
+check "imported X3D validates" "$ec" "0"
+grep -q '<Shape' "$TD/rt/out.x3d"
+check "imported X3D has a Shape" "$?" "0"
+ec=$("$CLI" import "$TD/rt.glb" -f json --profile full >"$TD/rt.json" 2>/dev/null; echo $?)
+check "import glb to JSON on stdout" "$ec" "0"
+ec=$("$CLI" convert "$TD/rt.json" -f xml >/dev/null 2>&1; echo $?)
+check "imported JSON reparses" "$ec" "0"
+if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/runtime/import/tests/fixtures/twobox.glb" ]]; then
+    ec=$("$CLI" import "$REPO_ROOT/runtime/import/tests/fixtures/twobox.glb" -o "$TD/twobox/twobox.x3d" --verify >/dev/null 2>&1; echo $?)
+    check "import textured glb with --verify" "$ec" "0"
+    ls "$TD"/twobox/assets/*.png >/dev/null 2>&1
+    check "textured import writes its image to assets/" "$?" "0"
+    grep -q 'url="&quot;assets/' "$TD/twobox/twobox.x3d"
+    check "textured import references assets/ relatively" "$?" "0"
+    ec=$("$CLI" import "$REPO_ROOT/runtime/import/tests/fixtures/twobox.glb" -o "$TD/twobox-nt.x3d" --no-textures >/dev/null 2>&1; echo $?)
+    check "import --no-textures" "$ec" "0"
+    ! grep -q 'ImageTexture' "$TD/twobox-nt.x3d"
+    check "--no-textures writes no ImageTexture" "$?" "0"
+fi
 
 echo ""
 if [[ "$failures" -gt 0 ]]; then
