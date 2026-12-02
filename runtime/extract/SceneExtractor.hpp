@@ -28,6 +28,7 @@
 #include "ViewDependentSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNode.hpp"
+#include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -109,6 +110,15 @@ struct RenderItem {
   // distance (Viewpoint.farDistance, else NavigationInfo.visibilityLimit). A
   // far-cull hint — the item is still emitted; a consumer may skip drawing it.
   bool beyondVisibilityLimit = false;
+
+  // §35 layer membership: the ordinal of the layer this placement belongs to
+  // (0 = content outside any LayerSet layer; k = the k-th LayerSet.layers entry).
+  // A renderer draws it with the matching LayerDesc from layers().
+  int layer = 0;
+  // §35.4.3 render-surface region, composed from the layer's viewport and any
+  // Viewport grouping node or LayoutGroup.viewport on the path (ADR-0035).
+  // Full surface when none applies; viewportRegion() maps it to pixels.
+  ViewportFractions viewport;
 
   // X3DShapeNode.castShadow (X3D default TRUE): whether this shape occludes
   // light for shadow generation. The renderer's shadow-visibility query only
@@ -235,9 +245,14 @@ private:
     // scoped per grouping node inside walk().
     activeClips_.clear();
     const PathKey rootPath;
+    // §35.4.2: with a LayerSet, the content outside it is layer 0, rendered only
+    // when LayerSet.order lists ordinal 0.
+    const X3DNode *layerSet = rootLayerSet();
+    const bool layerZeroRendered = !layerSet || layerSetOrderLists(*layerSet, 0);
     for (const auto &root : scene_.rootNodes) {
       if (!root) continue;
       if (maybeClipPlane(root.get(), Mat4::identity(), rootPath)) continue;
+      if (root.get() != layerSet && !layerZeroRendered) continue;
       PathKey path;
       walk(root.get(), Mat4::identity(), path, delta);
     }
@@ -247,8 +262,10 @@ private:
     if (!retainPaths) publishedLights_ = lights_;
     delta.cameraChanged = true;
     delta.backgroundChanged = true;
+    deltaBackgroundRevision_ = refreshBackground();
     delta.fogChanged = true;
     delta.lightsChanged = true;
+    lightFrameDirty_ = true;
     snapped_ = true;
     topologyRevision_ = ctx_.sceneTopologyRevision();
     lastDeltaGen_ = ctx_.tickGeneration(); // seed the one-delta-per-tick guard.
@@ -503,7 +520,10 @@ public:
       publishedLights_ = std::move(current);
     }
     delta.cameraChanged = true;
-    delta.backgroundChanged = true;
+    // Exact: the bound Background value's revision moved since the last delta.
+    const std::uint64_t bgRevision = refreshBackground();
+    delta.backgroundChanged = bgRevision != deltaBackgroundRevision_;
+    deltaBackgroundRevision_ = bgRevision;
     delta.fogChanged = true;
     updateLiveGeometry(delta);
     // Re-tag scopes only when the published light state changed (lightDirty
@@ -525,6 +545,8 @@ public:
                                     upWorld());
       for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
     }
+    if (refreshLights || selectionChanged)
+      lightFrameDirty_ = true;
     const std::unordered_set<RenderItemId> added(delta.added.begin(), delta.added.end());
     for (auto *updates : {&delta.updatedTransform, &delta.updatedGeometry,
                          &delta.updatedMaterial, &delta.updatedSkinPose})
@@ -638,6 +660,34 @@ public:
   // publishes index changes as remove-before-add records.
   const std::vector<LightDesc> &snapshotLights() const { return lights_; }
 
+  // lightFrame — the lights and per-placement light sets as one immutable,
+  // revisioned value (see LightFrame). Built on demand after fullSnapshot()
+  // or delta(); a call that finds nothing changed returns the same object.
+  // Its sets equal lightsOf() for every live id, and its lights equal
+  // snapshotLights(), at the time of the call.
+  std::shared_ptr<const LightFrame> lightFrame() {
+    if (lightFrame_ && !lightFrameDirty_) return lightFrame_;
+    lightFrameDirty_ = false;
+    auto frame = std::make_shared<LightFrame>();
+    frame->lights = lights_;
+    frame->setOf.assign(items_.size(), LightFrame::kNoSet);
+    std::map<std::vector<std::uint32_t>, std::uint32_t> index;
+    for (RenderItemId id = 0; id < items_.size(); ++id) {
+      if (!liveIds_.count(id)) continue;
+      std::vector<std::uint32_t> set(items_[id].lights.begin(), items_[id].lights.end());
+      auto [it, inserted] =
+          index.try_emplace(std::move(set), static_cast<std::uint32_t>(frame->sets.size()));
+      if (inserted) frame->sets.push_back(it->first);
+      frame->setOf[id] = it->second;
+    }
+    if (lightFrame_ && lightFrame_->lights == frame->lights &&
+        lightFrame_->sets == frame->sets && lightFrame_->setOf == frame->setOf)
+      return lightFrame_;
+    frame->revision = ++lightFrameRevision_;
+    lightFrame_ = std::move(frame);
+    return lightFrame_;
+  }
+
   // §24.4.3: the LocalFog list the RenderItem::localFog indices reference,
   // captured by the last fullSnapshot() or selection refresh. Resolve an item's
   // localFog index here; -1 means no LocalFog applies (global Fog governs).
@@ -708,13 +758,43 @@ public:
     return out;
   }
 
-  // background — the bound Background's sky/ground gradient, read reflection-
-  // generic. Panorama faces are resolved through the TextureResolver (sharing
-  // the material texture memo), as projectors() are. backgroundChanged is
-  // surfaced for a caching consumer.
+  // background — the bound Background value: identity, world orientation,
+  // sky/ground gradient, transparency and panorama faces resolved through the
+  // TextureResolver (sharing the material texture memo), as projectors() are.
+  // `revision` advances only when that value changes; `backgroundChanged`
+  // says whether it differs from the previous background() call's.
   BackgroundDesc background() const {
+    const std::uint64_t revision = refreshBackground();
+    BackgroundDesc out = publishedBackground_;
+    out.revision = revision;
+    out.backgroundChanged = revision != handedBackgroundRevision_;
+    handedBackgroundRevision_ = revision;
+    return out;
+  }
+
+private:
+  // Recompute the bound Background value and advance backgroundRevision_ when
+  // it differs from the last published one. Returns the current revision.
+  std::uint64_t refreshBackground() const {
+    BackgroundDesc bg = computeBackground();
+    if (backgroundRevision_ == 0 || !bg.sameValue(publishedBackground_)) {
+      publishedBackground_ = std::move(bg);
+      ++backgroundRevision_;
+    }
+    return backgroundRevision_;
+  }
+
+  BackgroundDesc computeBackground() const {
     BackgroundDesc bg;
     if (const X3DNode *b = ctx_.boundBackground()) {
+      bg.node = b;
+      Mat4 world = ctx_.worldTransformAny(b);
+      if (orthonormalizeRotation(world)) {
+        world.m[3] = world.m[7] = world.m[11] = 0.0f;
+        world.m[12] = world.m[13] = world.m[14] = 0.0f;
+        world.m[15] = 1.0f;
+        bg.orientation = world;
+      }
       bg.skyColor = geombounds::getField<std::vector<SFColor>>(*b, "skyColor", {});
       bg.skyAngle = geombounds::getField<std::vector<float>>(*b, "skyAngle", {});
       bg.groundColor =
@@ -748,9 +828,10 @@ public:
       recordTextureLoads(refs);
       for (int i = 0; i < 6; ++i) *faces[i] = std::move(refs[i]);
     }
-    bg.backgroundChanged = true;
     return bg;
   }
+
+public:
 
   // fog — the bound Fog's colour/type/range (§24.4.2), read reflection-generic.
   // visibilityRange is spec'd in the Fog node's local frame; it is surfaced here
@@ -808,10 +889,99 @@ public:
   // DAG") scene. A graceful, non-throwing signal; reset at the start of each walk.
   bool budgetExceeded() const { return walkBudget_.tripped; }
 
+  // §35 layer render list, in LayerSet.order (see LayerDesc). Read live, so a
+  // host can call it every frame; a LayerSet.order edit also replaces the
+  // RenderItem baseline through delta(). Without a LayerSet: one entry, layer 0.
+  std::vector<LayerDesc> layers() const {
+    std::vector<LayerDesc> out;
+    const X3DNode *set = rootLayerSet();
+    if (!set) {
+      LayerDesc only;
+      only.active = true;
+      out.push_back(only);
+      return out;
+    }
+    const auto layerNodes = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+        *set, "layers", {});
+    const int active = geombounds::getField<int>(*set, "activeLayer", 0);
+    for (int ordinal : geombounds::getField<std::vector<int>>(*set, "order", {0})) {
+      LayerDesc d;
+      d.ordinal = ordinal;
+      d.active = ordinal == active;
+      if (ordinal != 0) {
+        if (ordinal < 0 || static_cast<std::size_t>(ordinal) > layerNodes.size()) continue;
+        const X3DNode *layer = layerNodes[static_cast<std::size_t>(ordinal - 1)].get();
+        if (!layer) continue;
+        // X3D 4.0 visibility: an invisible layer is not drawn.
+        if (!geombounds::getField<bool>(*layer, "visible", true)) continue;
+        d.node = layer;
+        d.pickable = geombounds::getField<bool>(*layer, "pickable", true);
+        if (auto vp = geombounds::getNode(*layer, "viewport"))
+          d.viewport = viewportFractionsOf(*vp);
+      }
+      out.push_back(d);
+    }
+    return out;
+  }
+
 private:
   void updateLiveGeometry(const RenderDelta &delta) {
     for (RenderItemId id : delta.removed) liveIds_.erase(id);
     liveIds_.insert(delta.added.begin(), delta.added.end());
+    if (!delta.added.empty() || !delta.removed.empty()) lightFrameDirty_ = true;
+  }
+
+  // The scene's LayerSet (§35.4.2: a root node), or null.
+  const X3DNode *rootLayerSet() const {
+    for (const auto &root : scene_.rootNodes)
+      if (root && root->nodeTypeName() == "LayerSet") return root.get();
+    return nullptr;
+  }
+
+  static bool layerSetOrderLists(const X3DNode &set, int ordinal) {
+    const auto order = geombounds::getField<std::vector<int>>(set, "order", {0});
+    return std::find(order.begin(), order.end(), ordinal) != order.end();
+  }
+
+  // A Viewport node's clipBoundary as fractions of its enclosing region.
+  static ViewportFractions viewportFractionsOf(const X3DNode &viewport) {
+    if (!x3d::nodes::X3DInterfaceRegistry::nodeImplements(&viewport, x3d::nodes::InterfaceId::X3DViewportNode))
+      return {};
+    return ViewportFractions::fromClipBoundary(
+        geombounds::getField<std::vector<float>>(viewport, "clipBoundary", {0, 1, 0, 1}));
+  }
+
+  // Layer ordinal and composed viewport of a placement, read from its path:
+  // a LayerSet followed by one of its `layers` sets the ordinal; each `viewport`
+  // slot (X3DLayerNode, LayoutGroup) and each Viewport grouping node on the
+  // path nests its clipBoundary inside the region so far. The viewport nodes
+  // become item-state dependencies: a clipBoundary edit replaces the baseline.
+  void assignLayerScope(RenderItem &rec, const PathKey &path) {
+    rec.layer = 0;
+    rec.viewport = ViewportFractions{};
+    for (std::size_t i = 0; i < path.size(); ++i) {
+      const X3DNode *n = path[i];
+      if (i + 1 < path.size() && n->nodeTypeName() == "LayerSet") {
+        const auto layerNodes = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+            *n, "layers", {});
+        for (std::size_t k = 0; k < layerNodes.size(); ++k)
+          if (layerNodes[k].get() == path[i + 1]) {
+            rec.layer = static_cast<int>(k + 1);
+            break;
+          }
+      }
+      if (i + 1 < path.size() &&
+          x3d::nodes::X3DInterfaceRegistry::nodeImplements(n, x3d::nodes::InterfaceId::X3DViewportNode)) {
+        rec.viewport = rec.viewport.nested(viewportFractionsOf(*n));
+        itemStateDeps_.insert(n);
+      }
+      if (auto vp = geombounds::getNode(*n, "viewport")) {
+        if (!x3d::nodes::X3DInterfaceRegistry::nodeImplements(vp.get(), x3d::nodes::InterfaceId::X3DViewportNode))
+          continue;
+        rec.viewport = rec.viewport.nested(viewportFractionsOf(*vp));
+        itemStateDeps_.insert(vp.get());
+      }
+    }
   }
 
   void refreshSelection(RenderDelta &delta) {
@@ -1558,14 +1728,18 @@ private:
     if (t == "LayerSet") {
       const auto layers = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
           *n, "layers", {});
-      const auto order = geombounds::getField<std::vector<int>>(*n, "order", {0});
-      // ISO/IEC 19775-1:2023 §35.4.2: layer ordinals start at 0 (the first
-      // entry in `layers`), and entries absent from `order` are not rendered.
-      // Out-of-range ordinals are ignored; repetitions intentionally render again.
-      for (int ordinal : order)
-        if (ordinal >= 0 && static_cast<std::size_t>(ordinal) < layers.size() &&
-            layers[static_cast<std::size_t>(ordinal)])
-          walk(layers[static_cast<std::size_t>(ordinal)].get(), here, path, delta);
+      // §35.4.2: ordinal k >= 1 is the k-th entry of `layers` (0 is the content
+      // outside the LayerSet). Entries absent from `order` are not rendered and
+      // out-of-range ordinals are ignored. A repeated ordinal draws the layer
+      // again: that is a second layers() entry, not a second set of placements.
+      std::vector<const X3DNode *> walked;
+      for (int ordinal : geombounds::getField<std::vector<int>>(*n, "order", {0})) {
+        if (ordinal < 1 || static_cast<std::size_t>(ordinal) > layers.size()) continue;
+        const X3DNode *layer = layers[static_cast<std::size_t>(ordinal - 1)].get();
+        if (!layer || std::find(walked.begin(), walked.end(), layer) != walked.end()) continue;
+        walked.push_back(layer);
+        walk(layer, here, path, delta);
+      }
       path.pop_back();
       return;
     }
@@ -1598,6 +1772,9 @@ private:
           (t == "MetadataSet" && f.x3dName == "value")) return;
       // §23.4.2: Collision.proxy is collision-only geometry — never rendered.
       if (t == "Collision" && f.x3dName == "proxy") return;
+      // §35.4.3/§36.4.2: an X3DLayerNode or LayoutGroup `viewport` is the region
+      // its content is drawn into, not content. emit() reads it from the path.
+      if (f.x3dName == "viewport" && f.type == X3DFieldType::SFNode) return;
       // §32.4.2: CADFace.shape accepts only Shape|LOD|Transform; a
       // non-conforming node in that slot is not part of the visual scene.
       if (t == "CADFace" && f.x3dName == "shape") {
@@ -1658,6 +1835,7 @@ private:
     rec.mesh = std::move(mesh);
     rec.beyondVisibilityLimit = beyond;
     rec.castShadow = castShadow;
+    assignLayerScope(rec, path);
 
     // attach the enabled ClipPlanes in scope at this placement.
     items_[id].clipPlanes = ClipPlaneList{};
@@ -1716,6 +1894,7 @@ private:
     rec.geometry_ext.packed = std::move(packed);
     rec.beyondVisibilityLimit = isBeyondVisibilityLimit(worldM, visibility_);
     rec.castShadow = castShadow;
+    assignLayerScope(rec, path);
     // attach the enabled ClipPlanes in scope at this placement.
     items_[id].clipPlanes = ClipPlaneList{};
     for (const ClipPlaneDesc &cp : activeClips_) items_[id].clipPlanes.push(cp);
@@ -2175,7 +2354,18 @@ private:
     std::string base;
   };
   mutable BaseLookup baseLookup_;
+  // background(): the last published value, its revision, and the revisions
+  // last handed to background() callers and to delta().
+  mutable BackgroundDesc publishedBackground_;
+  mutable std::uint64_t backgroundRevision_ = 0;
+  mutable std::uint64_t handedBackgroundRevision_ = 0;
+  std::uint64_t deltaBackgroundRevision_ = 0;
   std::vector<LightDesc> publishedLights_;
+  // lightFrame(): the last published frame, its revision counter, and whether
+  // lights_ or any live placement's tagging may have changed since.
+  std::shared_ptr<const LightFrame> lightFrame_;
+  std::uint64_t lightFrameRevision_ = 0;
+  bool lightFrameDirty_ = true;
   DepMap geomDeps_;
   DepMap materialDeps_;
   struct ShaderMemo {

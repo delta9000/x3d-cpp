@@ -108,11 +108,14 @@ and [ADR-0069](../explanation/decisions/0069-selection-deltas-and-cheap-ticks.md
 | Flag | Set when |
 |---|---|
 | `lightsChanged` | The complete world-resolved light list differs from the last published one, including scope, attenuation, radius and shadow controls. Covers lights the geometry walk does not reach (`visible=FALSE`, `Collision.proxy`). False on an idle tick or unrelated animation; true on a full snapshot |
-| Camera, background and fog flags | Set on snapshots and advancing deltas |
+| `backgroundChanged` | `BackgroundDesc::revision` moved since the last delta; true on a full snapshot |
+| Camera and fog flags | Set on snapshots and advancing deltas |
 
 `snapshotLights()` owns the indices that items reference. An advancing
 `delta()` re-collects it and re-tags live items when the published list
-changed or a light node was written.
+changed or a light node was written. `lightFrame()` packages the list and every
+placement's set as one immutable, revisioned value; see
+[light frames](subsystems/extract.md#light-frames).
 
 ## Delta consumption
 

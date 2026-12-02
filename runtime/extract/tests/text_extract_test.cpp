@@ -461,16 +461,22 @@ TEST_CASE("text atlas: conflicting glyphs suppress a mesh until the host reconci
   const auto initial = ex.fullSnapshot();
   REQUIRE(initial.added.size() == 1);
   const auto id = initial.added.front();
+  const auto initialLights = ex.lightFrame();
+  REQUIRE(id < initialLights->setOf.size());
+  CHECK(initialLights->setOf[id] != LightFrame::kNoSet);
 
   yAtlas = 77; // One glyph moves to another atlas.
   ex.invalidateGlyphs(42);
-  ctx.tick(1);
   const auto conflict = ex.delta();
   CHECK(conflict.removed == std::vector<RenderItemId>{id});
   CHECK(conflict.updatedGeometry.empty());
   CHECK(conflict.added.empty());
   CHECK(ex.item(id).mesh->indices.empty());
   CHECK_FALSE(ex.item(id).mesh->atlas.has_value());
+  const auto suppressedLights = ex.lightFrame();
+  REQUIRE(id < suppressedLights->setOf.size());
+  CHECK(suppressedLights->setOf[id] == LightFrame::kNoSet);
+  CHECK(suppressedLights->revision > initialLights->revision);
   const auto *typed = dynamic_cast<const Text *>(text.get());
   REQUIRE(typed);
   CHECK(typed->getTextBounds().x == doctest::Approx(1.0f));
@@ -486,6 +492,7 @@ TEST_CASE("text atlas: conflicting glyphs suppress a mesh until the host reconci
   initiallyMixed.invalidateGlyphs(42);
   REQUIRE(initiallyMixed.delta().added.size() == 1);
 
+  const auto beforeRecovery = ex.lightFrame();
   ex.invalidateGlyphs(77);
   const auto recovered = ex.delta();
   CHECK(recovered.added == std::vector<RenderItemId>{id});
@@ -494,6 +501,10 @@ TEST_CASE("text atlas: conflicting glyphs suppress a mesh until the host reconci
   CHECK(ex.item(id).mesh->atlas == GlyphAtlasId{77});
   CHECK(ex.item(id).mesh->atlasRevision == 1);
   CHECK(ex.item(id).lights == std::vector<std::size_t>{0});
+  const auto restoredLights = ex.lightFrame();
+  REQUIRE(id < restoredLights->setOf.size());
+  CHECK(restoredLights->setOf[id] != LightFrame::kNoSet);
+  CHECK(restoredLights->revision > beforeRecovery->revision);
 }
 
 TEST_CASE("text atlas: a deselected mesh picks up the new revision when selected again") {
