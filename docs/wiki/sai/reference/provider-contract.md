@@ -146,6 +146,9 @@ authored graph that would contain itself.
 
 - The frontend owns the backend and the shutdown sequence. Backend event sinks
   retain only weak frontend state.
+- On the owner thread, `close()` cancels held and submitted requests and drops
+  queued notifications without allocating frontend queue storage. Completed
+  receipts keep their terminal results.
 - Teardown revokes authority before releasing application captures.
 - Application callbacks and capture destructors may reenter or destroy the
   service. Dispatch pins detached state and does not resume through a destroyed

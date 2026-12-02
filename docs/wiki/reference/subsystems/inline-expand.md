@@ -44,7 +44,21 @@ units. Parsing retains authored units; runtime entry normalizes mapped authored 
   containing the normalized rejected URL and Inline DEF.
 - Candidate fallback still applies.
 - `RuntimeSession::tick` appends runtime warnings to
-  `session.document().inlineWarnings`; poll for new entries after ticking.
+  `session.document().inlineWarnings`. After ticking, read the new entries
+  with `session.newInlineWarnings(cursor)`, which advances a host-kept index.
+- Each `InlineWarning`, and each `UnresolvedExtern` or `SourceWarning`
+  `ProtoWarning`, carries a typed `resource` (`ResourceDiagnostic`):
+
+    | Warning | `resource.reason` | `url` | Node fields |
+    |---|---|---|---|
+    | `UnresolvedUrl` | `Unresolved` | empty (whole list failed) | `Inline`, its DEF, `url` |
+    | `Cycle` | `Cycle` | the rejected document | `Inline`, its DEF, `url` |
+    | `SourceWarning` from a child document | `Source` | the fetched document | the fetching Inline |
+    | `SourceWarning` wrapping a nested typed failure | the nested reason | the nested URL | the nested node |
+    | `UnresolvedExtern` (PROTO) | `Unresolved` | empty | `ExternProtoDeclare`, its name, `url` |
+
+    `sourceUrl` is the base of the document that authored the node. See
+    [ADR-0079](../../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md).
 - Low-level contexts leave them in `scene.pendingInlineWarnings` for the
   caller to consume and drain.
 - See

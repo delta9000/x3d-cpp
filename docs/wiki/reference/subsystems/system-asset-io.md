@@ -31,6 +31,30 @@ related:
   the plain callback.
 - See [ADR-0063](../../explanation/decisions/0063-resolver-base-urls.md).
 
+## Resource requests
+
+`ResourceRequest` is the provenance-carrying request shape for new consumers
+([ADR-0079](../../explanation/decisions/0079-resource-requests-and-typed-diagnostics.md)).
+
+| Field | Meaning |
+|---|---|
+| `url` | One authored entry, verbatim; never joined with the base |
+| `baseUrl` | Directory of the document that authored the entry |
+| `kind` | `AssetKind` of the request |
+| `source`, `field` | Authoring node (borrowed for the call) and field name |
+| `candidate`, `candidates` | Position in the authored list, and its size |
+
+| Helper | Behaviour |
+|---|---|
+| `ResourceResolver` | `AssetResult(const ResourceRequest &)`; the same Ready/Pending/Failed contract as the request's kind |
+| `resourceResolverFrom(AssetResolverWithBase)` / `(AssetResolver)` | Adapts an older callback; null in, null out |
+| `resolveCandidates` | Tries non-empty entries in authored order; first Ready or Pending wins; a null resolver answers Pending |
+
+`ResourceDiagnostic` is the typed failure report: `reason` (`Unresolved`,
+`Pending`, `Malformed`, `Unsupported`, `Cycle`, `Source`), `sourceUrl`, `url`,
+`nodeType`, `nodeDEF` and `field`. Inline and PROTO warnings carry one; see
+[Inline expansion](inline-expand.md#fetched-and-runtime-diagnostics).
+
 ## Invocation contracts
 
 Render-time callers can receive `Pending` and retry later. Synchronous

@@ -667,6 +667,11 @@ private:
       bp.samples = std::move(audio.samples);
       bp.sampleRate = audio.sampleRate;
       out = backend_->createNode(NodeKind::Buffer, bp);
+      // X3D 4.1 MovieTexture.hasSound: an audio track decoded, so the file
+      // has one. FALSE is the host's to report (reportMovieHasSound): a decode
+      // failure does not prove the file has no audio.
+      if (ctx_ && !movie->getHasSound())
+        ctx_->postOutputEvent(movie, "hasSound", std::any(SFBool{true}));
       return out == kInvalidNodeHandle ? ClipLoad::Failed : ClipLoad::Ready;
     }
     return ClipLoad::Failed;

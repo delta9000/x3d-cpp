@@ -21,6 +21,7 @@
 #include "ShaderExtract.hpp"
 #include "TextExtract.hpp"
 #include "TextureExtract.hpp"
+#include "TextureOutputs.hpp"
 #include "TextureResolver.hpp"
 #include "TransformSystem.hpp"
 #include "Vec3.hpp"
@@ -538,6 +539,16 @@ public:
   // re-tessellating a geometry (glTF morph targets) matches the items' meshes.
   const MeshBuildOptions &meshOptions() const { return meshOptions_; }
 
+  // X3D 4.1: the ImageTexture surfaces resolved since the last call, for
+  // reportTextureLoads() (TextureOutputs.hpp). The extractor never writes the
+  // scene; RuntimeSession forwards these after each fullSnapshot()/delta(), and
+  // a host driving the extractor directly does the same.
+  std::vector<TextureLoad> takeTextureLoads() {
+    std::vector<TextureLoad> out;
+    out.swap(textureLoads_);
+    return out;
+  }
+
   // CPU fallback for a skin item. The returned mesh owns its expanded corners.
   MeshData deformedMesh(RenderItemId id) const {
     const RenderItem &rec = item(id);
@@ -570,6 +581,16 @@ public:
         else
           out.normals[i] = hanim::detail::deformNormalWithCoordinate(
               *skin.binding, inversePalette, rec.mesh->sourceCoordIndex[i], rec.mesh->normals[i]);
+      }
+    }
+    // Tangents (X3D 4.1) follow the surface: skinned by the palette itself,
+    // keeping the authored bitangent sign in w.
+    if (out.hasTangents && rec.mesh->sourceCoordIndex.size() == out.tangents.size()) {
+      for (std::size_t i = 0; i < out.tangents.size(); ++i) {
+        const SFVec4f &t = rec.mesh->tangents[i];
+        const SFVec3f d = hanim::detail::deformTangentWithCoordinate(
+            *skin.binding, pose.palette, rec.mesh->sourceCoordIndex[i], SFVec3f{t.x, t.y, t.z});
+        out.tangents[i] = SFVec4f{d.x, d.y, d.z, t.w};
       }
     }
     return out;
@@ -719,6 +740,7 @@ public:
       // TextureBackground child's. Skip resolveTextures(), which would
       // overwrite the Background base with its face nodes' (none).
       resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_);
+      recordTextureLoads(refs);
       for (int i = 0; i < 6; ++i) *faces[i] = std::move(refs[i]);
     }
     bg.backgroundChanged = true;
@@ -1973,6 +1995,16 @@ private:
   // resolveTextureRefs). Cleared by fullSnapshot() alongside the mesh caches.
   // mutable: a decode cache, filled by the const background() as well.
   mutable std::unordered_map<std::string, TexturePixelResult> textureMemo_;
+  // ImageTexture surfaces resolved since the last takeTextureLoads(), and the
+  // surface last queued per node (so a re-resolve of the same surface is not
+  // queued again). Raw pointers are identity keys only; TextureLoad holds the
+  // node weakly and the surface strongly.
+  mutable std::vector<TextureLoad> textureLoads_;
+  struct ReportedLoad {
+    std::weak_ptr<X3DNode> node;
+    const TexturePixels *pixels = nullptr;
+  };
+  mutable std::unordered_map<const X3DNode *, ReportedLoad> reportedLoads_;
   std::unordered_set<RenderItemId> pendingMaterials_;
   std::unordered_set<const X3DNode *> pendingGeometry_;
 
@@ -2161,6 +2193,27 @@ private:
   void resolveTextures(std::vector<TextureRef> &refs) {
     for (auto &ref : refs) setTextureBase(ref);
     resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_);
+    recordTextureLoads(refs);
+  }
+
+  // Queue each Ready ImageTexture surface not yet handed out for this node
+  // (X3D 4.1 width/height/colorDepth outputs; see takeTextureLoads()).
+  void recordTextureLoads(const std::vector<TextureRef> &refs) const {
+    for (const TextureRef &ref : refs) {
+      recordTextureLoads(ref.multiStages);
+      recordTextureLoads(ref.cubeFaces);
+      recordTextureLoads(ref.tex3dSlices);
+      if (!ref.resolvedPixels.ready()) continue;
+      auto node = ref.sourceNode.lock();
+      if (!node || !dynamic_cast<const x3d::nodes::ImageTexture *>(node.get())) continue;
+      ReportedLoad &last = reportedLoads_[node.get()];
+      // An expired owner means the address now names a different node.
+      if (!last.node.expired() && last.node.lock() == node &&
+          last.pixels == ref.resolvedPixels.pixels.get())
+        continue;
+      last = {node, ref.resolvedPixels.pixels.get()};
+      textureLoads_.push_back({node, ref.resolvedPixels.pixels});
+    }
   }
 
   TextureResolver textureResolver_;

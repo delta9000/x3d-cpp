@@ -693,7 +693,7 @@ struct LightStatic {
 };
 
 struct MeshAccessors {
-  int position = -1, normal = -1, color = -1, indices = -1;
+  int position = -1, normal = -1, tangent = -1, color = -1, indices = -1;
   std::vector<int> texcoords;
   std::size_t triangles = 0;
 };
@@ -744,6 +744,8 @@ public:
                                      std::to_string(acc.position)};
       if (acc.normal >= 0)
         attrs.push_back("\"NORMAL\":" + std::to_string(acc.normal));
+      if (acc.tangent >= 0)
+        attrs.push_back("\"TANGENT\":" + std::to_string(acc.tangent));
       for (std::size_t i = 0; i < acc.texcoords.size(); ++i)
         attrs.push_back("\"TEXCOORD_" + std::to_string(i) +
                         "\":" + std::to_string(acc.texcoords[i]));
@@ -911,6 +913,7 @@ public:
     if (found == skinMeshIndex_.end()) {
       std::vector<std::string> attrs{"\"POSITION\":" + std::to_string(acc.position)};
       if (acc.normal >= 0) attrs.push_back("\"NORMAL\":" + std::to_string(acc.normal));
+      if (acc.tangent >= 0) attrs.push_back("\"TANGENT\":" + std::to_string(acc.tangent));
       for (std::size_t i = 0; i < acc.texcoords.size(); ++i)
         attrs.push_back("\"TEXCOORD_" + std::to_string(i) +
                         "\":" + std::to_string(acc.texcoords[i]));
@@ -2112,6 +2115,21 @@ private:
         }
       }
       acc.normal = floatAccessor(flat, 3, "VEC3", false);
+    }
+
+    // X3D 4.1 Tangent -> TANGENT: unit xyz, w = +-1. glTF allows TANGENT only
+    // beside NORMAL; a degenerate tangent falls back to +X.
+    if (acc.normal >= 0 && mesh.hasTangents && mesh.tangents.size() == n) {
+      flat.clear();
+      for (const SFVec4f &t : mesh.tangents) {
+        const float len = std::sqrt(t.x * t.x + t.y * t.y + t.z * t.z);
+        if (len > 1e-20f && std::isfinite(len))
+          flat.insert(flat.end(), {t.x / len, t.y / len, t.z / len});
+        else
+          flat.insert(flat.end(), {1.0f, 0.0f, 0.0f});
+        flat.push_back(t.w < 0.0f ? -1.0f : 1.0f);
+      }
+      acc.tangent = floatAccessor(flat, 4, "VEC4", false);
     }
 
     auto texcoords = [&](const std::vector<SFVec2f> &uv) {

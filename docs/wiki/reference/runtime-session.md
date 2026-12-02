@@ -119,6 +119,7 @@ are not aliases in `x3d::sdk`. The other type names are available through the
 | `extractor()` | `SceneExtractor &` | Render descriptors, diagnostics and scene-level extraction |
 | `scene()` | `Scene &` | The owned document's scene |
 | `document()` | `X3DDocument &` | The owned document and parse/runtime warning collections |
+| `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction, including `routesAdded` and `rejected`; not a live route inventory |
 | `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless `interactive` was enabled |
 | `pointingSensors(const PickResult &) const` | `std::vector<X3DNode *>` | Enabled sensors at a current pick's lowest applicable scope; a geometric query that does not require installed sensor systems or alter pointer/grab state |
