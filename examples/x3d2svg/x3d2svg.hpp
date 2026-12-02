@@ -98,7 +98,8 @@ inline std::vector<Facet> collect(sdk::SceneExtractor &ex, const Camera &cam,
   for (sdk::RenderItemId id : ex.fullSnapshot().added) {
     const auto &it = ex.item(id);
     const auto &mesh = *it.mesh;               // never null by contract
-    if (mesh.indices.size() < 3) continue;
+    if (mesh.topology != sdk::Topology::Triangles || mesh.indices.size() < 3)
+      continue;
     const auto rgba = it.material.toRGBA();
     for (size_t k = 0; k + 2 < mesh.indices.size(); k += 3) {
       Vec3 v[3];

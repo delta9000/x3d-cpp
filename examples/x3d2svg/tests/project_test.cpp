@@ -91,6 +91,24 @@ static void test_smoke_scene_projects() {
   CHECK(!collect(ex, fit, W, H).empty(), "smoke: view-all fit should also render");
 }
 
+static void test_lines_do_not_project_as_facets() {
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+    <X3D profile="Interchange" version="4.0">
+      <Scene>
+        <Shape>
+          <IndexedLineSet coordIndex="0 1 2 3 -1">
+            <Coordinate point="-1 0 0, 0 1 0, 1 0 0, 0 -1 0"/>
+          </IndexedLineSet>
+        </Shape>
+      </Scene>
+    </X3D>)", sdk::Encoding::XML));
+  auto &ex = session->extractor();
+  const auto snapshot = ex.fullSnapshot();
+  CHECK(snapshot.added.size() == 1, "lines: expected one extracted mesh");
+  Camera cam = fitCamera(ex.sceneWorldBounds(), 0.7854);
+  CHECK(collect(ex, cam, 400, 300).empty(), "lines: must not produce SVG facets");
+}
+
 // The SVG writer emits well-formed, non-empty output.
 static void test_svg_emission() {
   std::vector<Facet> facets(1);
@@ -109,6 +127,7 @@ int main() {
   test_fit_centres_target();
   test_fit_preserves_distance();
   test_smoke_scene_projects();
+  test_lines_do_not_project_as_facets();
   test_svg_emission();
   if (failures == 0) std::printf("x3d2svg project_test: ALL PASS\n");
   return failures == 0 ? 0 : 1;

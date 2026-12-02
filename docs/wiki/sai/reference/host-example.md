@@ -2,7 +2,7 @@
 title: SAI headless host example
 summary: Reference for examples/sai_host, covering what its run checks, the recording format and input limits.
 tags: [sai, reference, native, example]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../tutorials/native-host.md
 ---
@@ -41,11 +41,11 @@ reference-provider target or testing header.
 |---|---|
 | Contract | Setup, initializeOnly geometry authoring, ROUTE installation, activation, input admission, update gates, portable reads and close all go through `provider::service` |
 | Time | Equal host times still produce distinct native ticks |
-| Gates | Two calls behind a gate produce one submitted batch and two owning receipts. The final stateful translation wins; inputOnly fraction occurrences are admitted in order |
+| Gates | Two calls behind a gate are accepted before release and produce one submitted batch and two owning receipts. The final stateful translation wins |
 | Coalescing | Grouped inputOnly occurrences do not imply last-input-wins output. The host checks that the native interpolation output and routed destination agree, allowing timestamp-level event coalescing |
 | Callbacks | Run only when the host calls `dispatch_notifications()` |
 | Backpressure | The first turn fills a two-notice budget. The next turn is rejected before native execution with `resource_limit` and its receipt stays `submitted`. The host drains, cancels the diagnostic listener and retries the same work at the same host time |
-| Sampling | Runtime work happens on every successful pump. The presenter samples tick zero and then ticks 3, 6, 9 and 12. A feed read at the rejected pump confirms backpressure did not advance native state |
+| Sampling | The presenter checks the activation frame at tick zero and samples every third successful native tick. A feed read at the rejected pump checks that backpressure leaves the native tick unchanged |
 | Frames | Per-placement keys, per-mesh keys, local meshes and world transforms. Shared placements have distinct placement keys and the same mesh key. A geometry swap changes mesh identity and bounds. A removed and re-added path gets a new key |
 | Rasterizer | Applies world matrices and a fixed host camera to a 96×72 colour and depth buffer; checks indices, vertex bounds, covered pixels, deterministic checksums and visibly changed sampled frames |
 | Shutdown | Close cancels a pending receipt; a completed receipt survives destruction. The baseline frame still renders to the same pixels after geometry swaps, removal and re-addition, close and service destruction |
@@ -91,10 +91,12 @@ followed by one operation. Times must be nondecreasing; equal times are valid.
 
 | Limit | Value |
 |---|---|
+| Command | `sai_cpu_host <local-recorded-workload.txt>` |
 | Input source | One explicitly supplied regular local file |
 | File size | 64 KiB |
 | Line length | 256 bytes |
-| Turns | 120, and a multiple of three |
+| Turns | 3 to 120, in multiples of three |
+| Host time | 0 to 1,000,000 seconds, inclusive |
 
 A recording must start with two distinct single-fraction operations (to show
 notification backpressure) and must cover equal times, a group, swaps in both
@@ -105,7 +107,8 @@ oversized inputs exit nonzero with an ordinary error message.
 
 ## Output and tests
 
-A successful run prints each presented tick's placement count, covered pixels
-and checksum, then `PASS` with measured turn, receipt, callback and
-backpressure counts. CTest runs the complete recording and ten malformed-input
-checks.
+A successful run prints a backpressure retry line and each sampled turn's tick,
+time, placement count, covered pixels, and checksum. The final `PASS` line
+reports the measured turn, presentation, receipt, callback, and backpressure
+counts and confirms the retained frame is unchanged. CTest runs the complete
+recording and ten malformed-input checks.
