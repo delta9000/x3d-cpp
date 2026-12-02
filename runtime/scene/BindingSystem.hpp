@@ -1,8 +1,11 @@
-// BindingSystem.hpp — owns one BindingStack per bindable category, enrols bindable
-// nodes from a Scene, wires each node's set_bind handler to drive its stack, and
-// default-binds the first of each category. Decoupled from X3DExecutionContext via
-// a Poster (post an event) + Clock (current time) callback — so there is no include
-// cycle with the context. Context-owned, purely event-driven. namespace x3d::runtime.
+// BindingSystem.hpp — owns one BindingStack per (layer, bindable category), enrols
+// bindable nodes from a Scene, wires each node's set_bind handler to drive its
+// layer's stack, and default-binds the first of each category in each layer
+// (§35.2.3: every layer has its own binding stacks). Decoupled from
+// X3DExecutionContext via a Poster (post an event), a Clock (current time) and a
+// LayerOf / ActiveLayer pair of callbacks — so there is no include cycle with the
+// context. Without those callbacks every node is in layer 0 (null). Context-owned,
+// purely event-driven. namespace x3d::runtime.
 #ifndef X3D_RUNTIME_BINDING_SYSTEM_HPP
 #define X3D_RUNTIME_BINDING_SYSTEM_HPP
 
@@ -17,10 +20,12 @@
 #include <any>
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -44,6 +49,17 @@ public:
   using Poster = std::function<void(X3DNode *, const std::string &, std::any)>;
   using Clock = std::function<double()>;
   using TransitionSink = std::function<void(BindTransition)>;
+  // The layer a node belongs to (null = layer 0), and the navigation layer.
+  using LayerOf = std::function<const X3DNode *(const X3DNode *)>;
+  using ActiveLayer = std::function<const X3DNode *()>;
+  using Key = std::pair<const X3DNode *, std::string>; // (layer, category)
+
+  // Install the layer callbacks before enrollScene (the context does).
+  void setLayerResolver(LayerOf layerOf, ActiveLayer active) {
+    layerOf_ = std::move(layerOf);
+    activeLayer_ = std::move(active);
+  }
+  const X3DNode *activeLayer() const { return activeLayer_ ? activeLayer_() : nullptr; }
 
   // Enrol every bindable node; wire its set_bind handler to post via `poster`.
   void enrollScene(const Scene &scene, Poster poster, Clock clock,
@@ -64,8 +80,8 @@ public:
     walk(root, seen);
   }
 
-  // Bind the first enrolled node of each category that has no current top.
-  // Runs at build time (no active cascade) -> set isBound + bindTime directly
+  // Bind the first enrolled node of each (layer, category) that has no current
+  // top. Runs at build time (no active cascade) -> set isBound + bindTime directly
   // via reflection (§23.3.1 case 1: "during loading" bindTime must be emitted).
   void bindDefaults() {
     const double t = clock_();
@@ -74,16 +90,20 @@ public:
       setBindTime(n, t);
     };
     for (auto &kv : enrolled_) {
-      const std::string &cat = kv.first;
-      if (!kv.second.empty() && !stacks_[cat].top()) {
-        if (sink_ && cat == "Viewpoint") sink_(BindTransition::Push);
-        stacks_[cat].pushDefault(kv.second.front(), emit);
+      const Key &key = kv.first;
+      if (!kv.second.empty() && !stacks_[key].top()) {
+        if (sink_ && key.second == "Viewpoint" && key.first == activeLayer())
+          sink_(BindTransition::Push);
+        stacks_[key].pushDefault(kv.second.front(), emit);
       }
     }
   }
 
-  X3DNode *bound(const std::string &category) const {
-    auto it = stacks_.find(category);
+  // The bound node of `category` in the navigation (active) layer.
+  X3DNode *bound(const std::string &category) const { return bound(category, activeLayer()); }
+  // The bound node of `category` in `layer` (null = layer 0).
+  X3DNode *bound(const std::string &category, const X3DNode *layer) const {
+    auto it = stacks_.find(Key{layer, category});
     return it == stacks_.end() ? nullptr : it->second.top();
   }
 
@@ -94,13 +114,8 @@ public:
     const std::string cat = category(node);
     if (auto *b = dynamic_cast<X3DBindableNode *>(node))
       b->setOnSet_bindHandler({});
-    auto enrolled = enrolled_.find(cat);
-    if (enrolled != enrolled_.end()) {
-      auto &v = enrolled->second;
-      v.erase(std::remove(v.begin(), v.end(), node), v.end());
-    }
-    auto it = stacks_.find(cat);
-    if (it == stacks_.end()) return;
+    for (auto &[key, nodes] : enrolled_)
+      if (key.second == cat) nodes.erase(std::remove(nodes.begin(), nodes.end(), node), nodes.end());
     BindingStack::Emit emit = [this, node](X3DNode *t, bool bound) {
       if (t == node) {
         setIsBound(t, false);
@@ -110,10 +125,13 @@ public:
         poster_(t, "bindTime", std::any(SFTime(clock_())));
       }
     };
-    // signal Pop before unbinding (after, the top has changed).
-    if (sink_ && it->first == "Viewpoint" && it->second.top() == node)
-      sink_(BindTransition::Pop);
-    it->second.unbind(node, emit);
+    for (auto &[key, stack] : stacks_) {
+      if (key.second != cat) continue;
+      // signal Pop before unbinding (after, the top has changed).
+      if (sink_ && cat == "Viewpoint" && stack.top() == node && key.first == activeLayer())
+        sink_(BindTransition::Pop);
+      stack.unbind(node, emit);
+    }
   }
 
   // Category of a bindable node: viewpoint family / background family / own type.
@@ -135,24 +153,31 @@ private:
   static void setIsBound(X3DNode *n, bool bound) { setField(n, "isBound", SFBool(bound)); }
   static void setBindTime(X3DNode *n, double t)  { setField(n, "bindTime", SFTime(t)); }
 
+  const X3DNode *layerOf(const X3DNode *n) const { return layerOf_ ? layerOf_(n) : nullptr; }
+
   void enroll(X3DNode *node) {
     auto *b = dynamic_cast<X3DBindableNode *>(node);
     if (!b) return;
     const std::string cat = category(node);
-    enrolled_[cat].push_back(node);
+    auto &list = enrolled_[Key{layerOf(node), cat}];
+    if (std::find(list.begin(), list.end(), node) == list.end()) list.push_back(node);
     b->setOnSet_bindHandler(callbacks_.guard([this, node, cat](const SFBool &v) {
       BindingStack::Emit emit = [this](X3DNode *t, bool bound) {
         // §23.3.1: bindTime fires on every isBound transition (bind and unbind).
         poster_(t, "isBound", std::any(SFBool(bound)));
         poster_(t, "bindTime", std::any(SFTime(clock_())));
       };
+      // §35.2.3: a bindable binds within its own layer's stack. The layer is
+      // resolved now, so a node moved between layers binds where it lives.
+      const X3DNode *layer = layerOf(node);
+      auto &stack = stacks_[Key{layer, cat}];
+      const bool navigation = sink_ && cat == "Viewpoint" && layer == activeLayer();
       if (v) {
-        if (sink_ && cat == "Viewpoint") sink_(BindTransition::Push);
-        stacks_[cat].bind(node, emit);
+        if (navigation) sink_(BindTransition::Push);
+        stack.bind(node, emit);
       } else {
-        if (sink_ && cat == "Viewpoint" && stacks_[cat].top() == node)
-          sink_(BindTransition::Pop);
-        stacks_[cat].unbind(node, emit);
+        if (navigation && stack.top() == node) sink_(BindTransition::Pop);
+        stack.unbind(node, emit);
       }
     }));
   }
@@ -171,8 +196,10 @@ private:
   Poster poster_;
   Clock clock_;
   TransitionSink sink_;
-  std::unordered_map<std::string, BindingStack> stacks_;
-  std::unordered_map<std::string, std::vector<X3DNode *>> enrolled_;
+  LayerOf layerOf_;
+  ActiveLayer activeLayer_;
+  std::map<Key, BindingStack> stacks_;
+  std::map<Key, std::vector<X3DNode *>> enrolled_;
 };
 
 } // namespace x3d::runtime

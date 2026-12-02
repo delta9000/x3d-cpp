@@ -722,8 +722,9 @@ private:
     p.maxBack = snd->getMaxBack() * s;
     p.intensity = snd->getIntensity();
     p.spatialize = snd->getSpatialize();
-    const SFVec3f eye = ctx.cameraWorldPosition();
-    const Mat4 camToWorld = ctx.viewMatrix().inverse();
+    // §35: a Sound is heard from the viewer of its own layer.
+    const Mat4 camToWorld = ctx.viewMatrix(ctx.layerOf(snd)).inverse();
+    const SFVec3f eye = camToWorld.transformPoint(SFVec3f{0, 0, 0});
     const SFVec3f fwd = camToWorld.transformDirection(SFVec3f{0, 0, -1});
     const SFVec3f up = camToWorld.transformDirection(SFVec3f{0, 1, 0});
     p.listenerPosition[0] = eye.x; p.listenerPosition[1] = eye.y; p.listenerPosition[2] = eye.z;

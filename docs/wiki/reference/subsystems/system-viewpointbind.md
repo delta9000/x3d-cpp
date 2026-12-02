@@ -2,7 +2,7 @@
 title: Viewpoint binding
 summary: Binding stacks for Viewpoint, NavigationInfo, Background, and Fog — ISO 19775-1 §23 bind semantics, bind-time offset rules, and animated viewpoint transitions.
 tags: [subsystem, viewpoint, binding-stack, navigation-info, background, fog]
-updated: 2026-10-10
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - system-navigation.md
@@ -81,6 +81,11 @@ X3DNode *boundNavigationInfo()  const; // top of the "NavigationInfo" stack
 X3DNode *boundBackground()      const; // top of the "Background" stack
 X3DNode *boundFog()             const; // top of the "Fog" stack
 X3DNode *boundBindable(const std::string &category) const; // generic lookup
+// Per-layer overloads (layer = LayerSet.layers entry, nullptr = layer 0):
+X3DNode *boundViewpoint(const X3DNode *layer) const; // also NavigationInfo, Background, Fog
+X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const;
+const X3DNode *activeLayer() const;              // LayerSet.activeLayer, nullptr = layer 0
+const X3DNode *layerOf(const X3DNode *n) const;  // a node's layer
 ```
 
 View-matrix and camera-space API (called by extract, navigation, picking):
@@ -89,6 +94,7 @@ View-matrix and camera-space API (called by extract, navigation, picking):
 Mat4    viewMatrix()              const; // world->camera; effective = worldOf·pose·offset·head
 SFVec3f cameraWorldPosition()    const; // camera-to-world origin
 SFVec3f cameraWorldUp()          const; // +Y of the camera frame in world space
+Mat4    viewMatrix(const X3DNode *layer) const; // that layer's camera; also cameraWorldPosition/Up(layer)
 
 const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
 void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);
@@ -188,28 +194,20 @@ void attachViewpointBind(X3DExecutionContext &ctx);
   owns its own offset map and head pose while receiving the same authored
   viewpoint fields from the master. See `runtime/events/ViewpointOffset.hpp`.
 
-## Layering limitation
+## Layers
 
-- Binding categories are independent; Layers are not.
-- `BindingSystem::walk` traverses across Layer boundaries into the same
-  category-keyed `stacks_` and `enrolled_` maps.
-- With one Viewpoint in each of two Layers, `bindDefaults()` binds only the
-  first Viewpoint.
-- Binding the second then changes the same stack.
-- `X3DExecutionContext::boundViewpoint()`, `boundNavigationInfo()` and
-  `viewMatrix()` provide one scene-wide selection, which NavigationSystem uses
-  without reading `LayerSet.activeLayer`.
+Each §35 layer has its own four stacks (§35.2.3). Layer 0 is the content outside
+the root `LayerSet`; every `LayerSet.layers` entry is a separate layer (see
+[Layering](layering.md)).
 
-[ISO 19775-1 §35.2.3 and §35.4.2](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/layering.html)
-require binding stacks within each layer and navigation in the layer selected
-by `activeLayer`. Ordinal 1 is the first `LayerSet.layers` entry; nodes outside
-a Layer belong to layer 0 (see [Layering](layering.md)). A complete fix must preserve each layer's bound Viewpoint,
-NavigationInfo, Background and Fog through the extraction feed, with independent
-cameras and ordered composition (including repeated ordinals).
-
-Existing order-based traversal and pickable filtering do not establish
-layer-local binding or navigation. See the
-[findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml).
+| Rule | What the SDK does |
+|---|---|
+| Stack key | `BindingSystem` keys stacks on (layer, category). The layer comes from `X3DExecutionContext::layerOf`, which is rebuilt after topology changes. |
+| Default bind | `bindDefaults()` binds the first node of each category in each layer. |
+| `set_bind` | Pushes or pops the node in its own layer's stack only. |
+| Queries | `boundViewpoint()` and the other no-argument queries answer for `LayerSet.activeLayer`. The `(layer)` overloads answer for any layer. |
+| Navigation | `NavigationSystem` moves only the active layer's Viewpoint. |
+| Camera | `viewMatrix(layer)` for a layer other than the active one is `(worldOf(vp) · pose · offset.local)⁻¹`. Head pose and `setViewerWorldPose` apply only to the active layer. |
 
 ## Related
 

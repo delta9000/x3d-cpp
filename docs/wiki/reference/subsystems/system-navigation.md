@@ -2,7 +2,7 @@
 title: Navigation
 summary: EXAMINE, FLY, WALK, LOOKAT and NONE navigation modes, avatar collision (Collision node) and terrain following, plus head-pose integration for the CAVE consumer.
 tags: [subsystem, navigation, examine, fly, walk, lookat, collision, head-pose]
-updated: 2026-11-05
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md
@@ -81,7 +81,8 @@ struct HeadPose {
 
 - `X3DExecutionContext::viewpointOffset(vp)` / `setViewpointOffset(vp, off)` — reads and writes the `ViewpointOffset` (a `Mat4 local`) for a given viewpoint node. Navigation accumulates the orbit / fly / lookat delta here; it is composited as `worldOf(vp) · authoredPose · navOffset · headPose` by the execution context to form the final camera matrix.
 
-- `X3DExecutionContext::pick(ray)` — used by LOOKAT on a button-down edge to find the picked node. Returns a `PickResult` with `hit`, `node`, and a world-space hit point.
+- `X3DExecutionContext::pick(ray, layer)` — used by LOOKAT on a button-down edge to find the picked node in the active layer, with that layer's pointer ray (`PointerState::rayFor`). Returns a `PickResult` with `hit`, `node`, and a world-space hit point.
+- Navigation applies to `LayerSet.activeLayer` only: `boundViewpoint()` and `boundNavigationInfo()` answer for that layer (§35.4.2).
 
 - `X3DExecutionContext::worldBounds(node)` — returns the world-space `Aabb` of the picked node; LOOKAT uses the bbox center and half-diagonal to compute the framing standoff distance.
 

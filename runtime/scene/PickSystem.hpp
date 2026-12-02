@@ -10,6 +10,7 @@
 #include "Vec3.hpp"
 #include "GeometryBounds.hpp" // geombounds::getField/getNode/hasField, localGeometryBounds
 #include "LODSelection.hpp"
+#include "Layering.hpp"
 #include "Intersect.hpp"
 #include "Mat4.hpp"
 #include "MeshBuilder.hpp" // extract::buildLocalMesh
@@ -37,8 +38,19 @@
 namespace x3d::runtime {
 using namespace x3d::core;
 
+// §35 layer selection for one pick. By default a pick tests every layer that is
+// drawn (listed in LayerSet.order and visible) and pickable. `restrict` limits
+// it to `layer` (null = layer 0): a layered host tests each layer with that
+// layer's own camera ray, topmost first.
+struct PickLayer {
+  bool restrict = false;
+  const X3DNode *layer = nullptr;
+};
+
 struct PickResult {
   bool hit = false;
+  // The layer the hit belongs to (null = layer 0).
+  const X3DNode *layer = nullptr;
   X3DNode *node = nullptr;
   SFVec3f point{0,0,0};
   float distance = 0.0f;
@@ -101,7 +113,8 @@ public:
                          const SFVec3f &cameraPos = {0, 0, 0},
                          const SFVec3f &cameraUp = {0, 1, 0},
                          std::size_t maxVisits = kMaxGraphWalkVisits,
-                         const TransformSystem *ts = nullptr) const {
+                         const TransformSystem *ts = nullptr,
+                         PickLayer layerSelect = {}) const {
     const std::uint64_t trev = ts ? ts->revision() : 0;
     const std::uint64_t srev = ts ? ts->structureRevision() : 0;
     lastIndexVisits_ = 0;
@@ -160,13 +173,28 @@ public:
     std::sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
       return a.entry != b.entry ? a.entry < b.entry : a.order < b.order;
     });
+    // §35: only drawn, pickable layers take part (Layer.pickable stays live).
+    const X3DNode *layerSet = layering::rootLayerSet(roots_);
+    std::unordered_map<const X3DNode *, bool> layerAllowed;
+    auto allowed = [&](const extract::PathKey &path) {
+      const X3DNode *layer = layering::layerOfPath(path);
+      if (layerSelect.restrict && layer != layerSelect.layer) return false;
+      if (!layerSet) return true;
+      auto it = layerAllowed.find(layer);
+      if (it == layerAllowed.end())
+        it = layerAllowed.emplace(layer, layering::rendered(layerSet, layer) &&
+                                             layering::pickable(layer)).first;
+      return it->second;
+    };
     for (const Candidate &c : candidates) {
       if (best.hit && c.entry > best.distance) break;
+      if (!allowed(c.p->path)) continue;
       ++lastCandidateTests_;
       evaluate(worldRay, c.p->node, c.wm, c.wb, c.p->path, cameraPos, cameraUp, best,
                c.order, bestOrder);
     }
     best.budgetExceeded = budgetTripped_;
+    if (best.hit) best.layer = layering::layerOfPath(best.path);
     return best;
   }
 

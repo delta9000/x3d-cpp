@@ -12306,9 +12306,9 @@
         "Layer",
         "LayerSet"
       ],
-      "note": "BindingSystem::stacks_ and enrolled_ are keyed only by category; walk crosses Layer boundaries and bindDefaults binds only the first Viewpoint in the whole scene. X3DExecutionContext::boundViewpoint, boundNavigationInfo and viewMatrix have no layer selector. NavigationSystem consumes those global bindings, so LayerSet.activeLayer does not select navigation. The render feed exposes one camera/background/fog, so per-layer camera isolation also needs runtime/extract/ changes; a binding-only fix would not close this. LayerSet.order traversal and Layer.pickable remain existing partial support. Acceptance: each layer independently binds Viewpoint, NavigationInfo, Background and Fog; activeLayer selects navigation using zero-based layers ordinals (unlayered nodes belong to layer 0); extraction preserves each layer's camera and bound environment; later ordered layers appear above earlier ones, including repeated ordinals. See the Layering limitation in system-viewpointbind.md.",
+      "note": "Fixed 2026-12-02. BindingSystem keys its stacks on (layer, category) through X3DExecutionContext::layerOf (runtime/scene/Layering.hpp LayerIndex, rebuilt after topology changes), default-binds the first Viewpoint, NavigationInfo, Background and Fog of each layer, and set_bind stays inside the node's layer. The no-argument bound*() queries and viewMatrix() answer for LayerSet.activeLayer (an ordinal naming no layer falls back to layer 0), so NavigationSystem, head tracking and setViewerWorldPose move only the active layer's camera; viewMatrix(layer) gives every other layer its own camera. SceneExtractor::layers() carries each drawn layer's camera, Background, Fog, NavigationInfo and headlight in LayerSet.order (repeats included); lights illuminate only their own layer; Billboard, LOD, GeoLOD, ProximitySensor, VisibilitySensor and the Sound listener use their own layer's viewer. Picking is per layer: pick(ray, layer), pickPointer() over per-layer pointer rays (setPointerLayerRays, cameraRay) with the topmost hit winning, and undrawn or non-pickable layers never hit. Covered by layer_bindings_test.cpp with the x3d-public HUD test scene (tests/fixtures/layering/hud-layers.x3d).",
       "severity": "major",
-      "status": "open",
+      "status": "fixed",
       "summary": "Layers share one binding stack per category and one camera; LayerSet.activeLayer does not select navigation."
     },
     {
@@ -13614,14 +13614,14 @@
     ]
   },
   "summary": {
-    "closed_count": 335,
+    "closed_count": 336,
     "component_count": 37,
     "deferred_count": 20,
     "finding_count": 373,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 19,
+      "major": 18,
       "minor": 17
     }
   },

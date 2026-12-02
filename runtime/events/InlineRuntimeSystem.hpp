@@ -257,7 +257,7 @@ private:
     if (!lod) return;
     SFVec3f center;
     if (!geo::toWorld(*lod, lod->getCenter(), center, ctx.geoProjection())) return;
-    const SFVec3f eye = ctx.worldTransform(lod).inverse().transformPoint(ctx.cameraWorldPosition());
+    const SFVec3f eye = ctx.worldTransform(lod).inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(lod)));
     const bool near = vec3::length(vec3::sub(eye, center)) < lod->getRange();
     const int wasDisplayed = state.displayed;
     const bool rootPending = lod->getRootNode().empty() && !state.root.group;

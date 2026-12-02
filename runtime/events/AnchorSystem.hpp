@@ -73,7 +73,8 @@ public:
 private:
   // The innermost Anchor on the pick path under the pointer, if any.
   static X3DNode *anchorUnder(X3DExecutionContext &ctx, const PointerState &ps) {
-    PickResult pick = ctx.pick(ps.ray);
+    (void)ps;
+    PickResult pick = ctx.pickPointer(); // §35: topmost layer under the pointer
     if (!pick.hit) return nullptr;
     for (auto it = pick.path.rbegin(); it != pick.path.rend(); ++it)
       if (dynamic_cast<const x3d::nodes::Anchor *>(*it))

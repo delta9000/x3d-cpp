@@ -551,7 +551,8 @@ private:
   // `LOOKAT` (frame + animate to a picked object)
   void beginLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,
                    NavigationInfo *nav, const PointerState &ps) {
-    PickResult pick = ctx.pick(ps.ray);
+    // §35: LOOKAT targets an object in the navigation layer, seen through its camera.
+    PickResult pick = ctx.pick(ps.rayFor(ctx.activeLayer()), ctx.activeLayer());
     if (!pick.hit || !pick.node) { buttonWasDown_ = ps.buttonDown; return; }
 
     // World bbox of the picked node; center + half-diagonal.

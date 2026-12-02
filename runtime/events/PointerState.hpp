@@ -9,6 +9,11 @@
 
 #include "Ray.hpp"
 
+#include <utility>
+#include <vector>
+
+namespace x3d::nodes { class X3DNode; }
+
 namespace x3d::runtime {
 
 /**
@@ -39,11 +44,34 @@ struct PointerState {
     /// True while the pointer is inside the view / active input region.
     bool present = false;
 
+    /// §35 layered scenes: one world-space ray per layer under the cursor, in
+    /// render order (bottom layer first). Each layer has its own camera, so the
+    /// same screen point is a different world ray in each; the host builds them
+    /// from SceneExtractor::layers() (see extract::cameraRay). Empty = `ray` is
+    /// the only ray and is tested against every rendered, pickable layer.
+    struct LayerRay {
+        const x3d::nodes::X3DNode *layer = nullptr; // null = layer 0
+        Ray ray{};
+    };
+    std::vector<LayerRay> layerRays;
+
+    /// The ray for `layer`: its entry in layerRays, else `ray`.
+    const Ray &rayFor(const x3d::nodes::X3DNode *layer) const {
+        for (const auto &lr : layerRays)
+            if (lr.layer == layer) return lr.ray;
+        return ray;
+    }
+
     /// Monotonic counter; bumped by every setter call.
     unsigned long revision = 0;
     // Setters — each bumps revision.
     void setRay(const Ray &r) {
         ray = r;
+        ++revision;
+    }
+
+    void setLayerRays(std::vector<LayerRay> rays) {
+        layerRays = std::move(rays);
         ++revision;
     }
 
