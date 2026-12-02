@@ -23,7 +23,6 @@ _Generated. Levels 1,2,3,5 · 16 nodes · profiles: Interchange, Interactive, Im
 
 ## Findings
 
-- **V41-TANGENT** [minor/OPEN] — §ISO/IEC 19775-1 v4.1 Rendering component: Authored Tangent vectors parse and round-trip but are not carried into extracted meshes or glTF TANGENT attributes.
 - **EXT-002** [major/CLOSED] — §11.3.2, 11.4.13, 11.4.15: With colorPerVertex/normalPerVertex=FALSE, fan/strip sets index color/normal per TRIANGLE (faceNo++ per triangle) instead of per fan/strip — wrong colors/normals when a fan/strip has >1 triangle.
   - Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle.
 - **REQ-CLIP** [major/FIXED] — §11.4.1; F.5: ClipPlane equations and enabled state reached extraction and the CPU reference rasterizer, but the GL poc_renderer ignored planes.
@@ -37,4 +36,6 @@ _Generated. Levels 1,2,3,5 · 16 nodes · profiles: Interchange, Interactive, Im
   - Line and point meshes retain authored normals, and both example renderers light them. Covered by line_and_point_normals_enable_lighting and linepoint_style_test.
 - **AUD-RND-2** [minor/CLOSED] — §11.2.2.5: Unlit points/lines take the Material's diffuse colour instead of emissiveColor.
   - MaterialDesc exposes unlitGeometryRGBA, which both example renderers use for normal-less lines and points. Covered by unlit_line_set_material_uses_emissive_color.
+- **V41-TANGENT** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 11.4.13 Tangent: Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes.
+  - MeshData::tangents carries the authored Tangent per expanded corner, picked with normalIndex/normalPerVertex (the Normal node's order and count, 11.4.13); a corner without a tangent drops the stream. deformedMesh skins tangents through the palette; glTF export writes TANGENT (unit xyz, w +-1) beside NORMAL. Tangents are never generated. Tests: x3d_extract_tests mesh_builder_attributes_test, scene_extractor_hanim_test, gltf_writer_test.
 

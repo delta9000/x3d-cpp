@@ -233,6 +233,7 @@ nav:
           - "ADR-0076: Fold the SAI SDK back into x3d-cpp": explanation/decisions/0076-fold-sai-into-x3d-cpp.md
           - "ADR-0077: Generate the bindings from X3D 4.1 as a version-tagged superset": explanation/decisions/0077-x3d41-superset-bindings.md
           - "ADR-0078: Mesh import is an SDK component": explanation/decisions/0078-mesh-import-in-the-sdk.md
+          - "ADR-0079: Resource requests and typed resource diagnostics": explanation/decisions/0079-resource-requests-and-typed-diagnostics.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

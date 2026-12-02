@@ -267,3 +267,87 @@ TEST_CASE("custom vertex attributes follow expanded coordinate vertices") {
     }
   }
 }
+
+static void attachTangent(const std::shared_ptr<X3DNode> &g, std::vector<SFVec4f> v) {
+  auto n = createX3DNode("Tangent");
+  setF(n, "vector", std::any(std::move(v)));
+  setF(g, "tangent", std::any(std::static_pointer_cast<X3DNode>(n)));
+}
+
+static bool tanEq(const SFVec4f &a, float x, float y, float z, float w) {
+  return feq(a.x, x) && feq(a.y, y) && feq(a.z, z) && feq(a.w, w);
+}
+
+TEST_CASE("X3D 4.1 Tangent rides the mesh, indexed like normals") {
+  const SFVec3f P0{0, 0, 0}, P1{1, 0, 0}, P2{1, 1, 0}, P3{0, 1, 0};
+  const std::vector<SFVec4f> four = {
+      {1, 0, 0, 1}, {0, 1, 0, -1}, {0, 0, 1, 1}, {1, 1, 0, -1}};
+
+  SUBCASE("no Tangent node: no tangents") {
+    auto g = createX3DNode("IndexedFaceSet");
+    attachCoord(g, {P0, P1, P2, P3});
+    setF(g, "coordIndex", std::any(std::vector<int>{0, 1, 2, -1}));
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    CHECK(!m.hasTangents);
+    CHECK(m.tangents.empty());
+  }
+
+  SUBCASE("per vertex with no normalIndex: coordIndex selects") {
+    auto g = createX3DNode("IndexedFaceSet");
+    attachCoord(g, {P0, P1, P2, P3});
+    setF(g, "coordIndex", std::any(std::vector<int>{0, 1, 2, -1, 0, 2, 3, -1}));
+    attachTangent(g, four);
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    REQUIRE(m.hasTangents);
+    REQUIRE(m.tangents.size() == m.positions.size());
+    CHECK(tanEq(m.tangents[0], 1, 0, 0, 1));
+    CHECK(tanEq(m.tangents[1], 0, 1, 0, -1));
+    CHECK(tanEq(m.tangents[2], 0, 0, 1, 1));
+    CHECK(tanEq(m.tangents[5], 1, 1, 0, -1)); // authored, not normalized
+  }
+
+  SUBCASE("per vertex follows normalIndex") {
+    auto g = createX3DNode("IndexedFaceSet");
+    attachCoord(g, {P0, P1, P2});
+    setF(g, "coordIndex", std::any(std::vector<int>{0, 1, 2, -1}));
+    setF(g, "normalIndex", std::any(std::vector<int>{3, 3, 0, -1}));
+    attachTangent(g, four);
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    REQUIRE(m.tangents.size() == 3);
+    CHECK(tanEq(m.tangents[0], 1, 1, 0, -1));
+    CHECK(tanEq(m.tangents[1], 1, 1, 0, -1));
+    CHECK(tanEq(m.tangents[2], 1, 0, 0, 1));
+  }
+
+  SUBCASE("normalPerVertex FALSE: one tangent per face") {
+    auto g = createX3DNode("IndexedFaceSet");
+    attachCoord(g, {P0, P1, P2, P3});
+    setF(g, "coordIndex", std::any(std::vector<int>{0, 1, 2, -1, 0, 2, 3, -1}));
+    setF(g, "normalPerVertex", std::any(false));
+    attachTangent(g, four);
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    REQUIRE(m.tangents.size() == 6);
+    for (int i = 0; i < 3; ++i) CHECK(tanEq(m.tangents[i], 1, 0, 0, 1));
+    for (int i = 3; i < 6; ++i) CHECK(tanEq(m.tangents[i], 0, 1, 0, -1));
+  }
+
+  SUBCASE("a corner without a tangent drops the stream") {
+    auto g = createX3DNode("IndexedFaceSet");
+    attachCoord(g, {P0, P1, P2, P3});
+    setF(g, "coordIndex", std::any(std::vector<int>{0, 1, 2, -1, 0, 2, 3, -1}));
+    attachTangent(g, {four[0], four[1], four[2]}); // coord 3 has none
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    CHECK(!m.hasTangents);
+    CHECK(m.tangents.empty());
+    CHECK(m.hasNormals); // the rest of the mesh is unaffected
+  }
+
+  SUBCASE("non-indexed sets: TriangleSet takes one tangent per vertex") {
+    auto g = createX3DNode("TriangleSet");
+    attachCoord(g, {P0, P1, P2});
+    attachTangent(g, {four[0], four[1], four[2]});
+    MeshData m = buildLocalMesh(g.get(), geo::builtinProjection());
+    REQUIRE(m.tangents.size() == 3);
+    CHECK(tanEq(m.tangents[1], 0, 1, 0, -1));
+  }
+}

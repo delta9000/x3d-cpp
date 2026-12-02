@@ -308,6 +308,10 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
     a.normals = getField<std::vector<SFVec3f>>(*nrm, "vector", {});
     a.hasNormal = !a.normals.empty();
   }
+  if (auto tan = getNode(geom, "tangent")) {
+    a.tangents = getField<std::vector<SFVec4f>>(*tan, "vector", {});
+    a.hasTangent = !a.tangents.empty();
+  }
 
   // Color OR ColorRGBA via the single "color" slot; ColorRGBA carried as-is,
   // SFColor promoted to alpha=1.
@@ -1733,6 +1737,7 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   // IndexedFaceSet carries creaseAngle among composed sets; the funnel always
   // captures this (cheap) and the post-pass runs solely for IFS.
   std::vector<std::uint32_t> sourceId;
+  bool tangentGap = false; // a corner's tangent did not resolve.
 
   // Single triangle funnel. Each Corner carries its coord index, its positional
   // index within the index stream (for *Index / per-vertex order), and the face
@@ -1806,6 +1811,20 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       mesh.normals.push_back(n);
       mesh.normals.push_back(n);
       mesh.normals.push_back(n);
+    }
+
+    // Tangents (X3D 4.1): indexed like normals. A corner that does not
+    // resolve drops the whole stream, since a partial one has no meaning.
+    if (attrs.hasTangent && !tangentGap) {
+      for (const Corner &cr : corners) {
+        int s = AttrResolvers::pickIndex(attrs.tangents, attrs.normalIndex,
+                                         attrs.normalPerVertex, cr);
+        if (s < 0) {
+          tangentGap = true;
+          break;
+        }
+        mesh.tangents.push_back(attrs.tangents[s]);
+      }
     }
 
     // Colors: per-vertex/per-face Color or ColorRGBA (Color promoted alpha=1).
@@ -2136,6 +2155,9 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
 
   mesh.hasNormals = !mesh.normals.empty();
   mesh.hasColors = !mesh.colors.empty();
+  if (tangentGap || mesh.tangents.size() != mesh.positions.size())
+    mesh.tangents.clear();
+  mesh.hasTangents = !mesh.tangents.empty();
   return mesh;
 }
 

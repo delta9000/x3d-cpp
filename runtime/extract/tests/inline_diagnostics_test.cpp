@@ -150,3 +150,132 @@ TEST_CASE("EXTERNPROTO diagnostics: a fetched document's warnings are reported o
   REQUIRE(p);
   CHECK(p->sourceWarnings.size() == 1);
 }
+
+TEST_CASE("Resource diagnostics: Inline and EXTERNPROTO failures are typed") {
+  using Reason = ResourceDiagnostic::Reason;
+  const auto loaders = codec::assetResolversFrom(memory({
+      {"memory://cave/child.x3d", document(
+          "<UnknownChild/><Inline DEF='Deep' url='&quot;missing.x3d&quot;'/>")},
+      {"memory://cave/cycle.x3d", document("<Inline url='&quot;cycle.x3d&quot;'/>")}}));
+  auto doc = codec::parseDocument(document(
+      "<Inline DEF='Kid' url='&quot;child.x3d&quot;'/>"
+      "<Inline DEF='Gone' url='&quot;nowhere.x3d&quot;'/>"
+      "<Inline DEF='Loop' url='&quot;cycle.x3d&quot;'/>"
+      "<ExternProtoDeclare name='Lost' url='&quot;lost.x3d#Lost&quot;'/>"
+      "<ProtoInstance name='Lost'/>"),
+      codec::Encoding::XML, "memory://cave", loaders.proto, loaders.inlineScene);
+
+  const auto find = [&](auto pred) {
+    return std::find_if(doc.inlineWarnings.begin(), doc.inlineWarnings.end(), pred);
+  };
+  // Every Inline warning is typed.
+  for (const auto &w : doc.inlineWarnings) CHECK(w.resource.present());
+
+  const auto gone = find([](const InlineWarning &w) { return w.inlineDEF == "Gone"; });
+  REQUIRE(gone != doc.inlineWarnings.end());
+  CHECK(gone->resource.reason == Reason::Unresolved);
+  CHECK(gone->resource.nodeType == "Inline");
+  CHECK(gone->resource.nodeDEF == "Gone");
+  CHECK(gone->resource.field == "url");
+  CHECK(gone->resource.sourceUrl == "memory://cave");
+
+  // A child-document reader warning: reason Source, fetched URL, fetching Inline.
+  const auto source = find([](const InlineWarning &w) {
+    return w.detail.find("UnknownChild") != std::string::npos;
+  });
+  REQUIRE(source != doc.inlineWarnings.end());
+  CHECK(source->resource.reason == Reason::Source);
+  CHECK(source->resource.url == "memory://cave/child.x3d");
+  CHECK(source->resource.nodeDEF == "Kid");
+
+  // A nested Inline failure keeps its own typed reason through the prose chain.
+  const auto deep = find([](const InlineWarning &w) {
+    return w.detail.find("missing.x3d") != std::string::npos;
+  });
+  REQUIRE(deep != doc.inlineWarnings.end());
+  CHECK(deep->kind == InlineWarning::Kind::SourceWarning);
+  CHECK(deep->resource.reason == Reason::Unresolved);
+  CHECK(deep->resource.nodeDEF == "Deep");
+  CHECK(deep->resource.sourceUrl == "memory://cave");
+
+  const auto cycle = find([](const InlineWarning &w) {
+    return w.resource.reason == Reason::Cycle;
+  });
+  REQUIRE(cycle != doc.inlineWarnings.end());
+  CHECK(cycle->resource.url == "memory://cave/cycle.x3d");
+
+  const auto lost = std::find_if(doc.protoWarnings.begin(), doc.protoWarnings.end(),
+      [](const ProtoWarning &w) { return w.kind == ProtoWarning::Kind::UnresolvedExtern; });
+  REQUIRE(lost != doc.protoWarnings.end());
+  CHECK(lost->resource.reason == Reason::Unresolved);
+  CHECK(lost->resource.nodeType == "ExternProtoDeclare");
+  CHECK(lost->resource.nodeDEF == "Lost");
+  CHECK(lost->resource.sourceUrl == "memory://cave");
+}
+
+TEST_CASE("Inline diagnostics: newInlineWarnings hands each entry over once") {
+  const auto loaders = codec::assetResolversFrom(memory({}));
+  auto doc = codec::parseDocument(document(
+      "<Inline DEF='Now' url='&quot;a.x3d&quot;'/>"
+      "<Inline DEF='Later' load='false' url='&quot;b.x3d&quot;'/>"),
+      codec::Encoding::XML, "memory://cave", loaders.proto, loaders.inlineScene);
+  SessionOptions options;
+  options.inlineResolver = loaders.inlineScene;
+  options.baseUrl = "memory://cave";
+  auto session = RuntimeSession::create(std::move(doc), options);
+  std::size_t cursor = 0;
+  auto first = session->newInlineWarnings(cursor);
+  REQUIRE(first.size() == 1);
+  CHECK(first[0].inlineDEF == "Now");
+  CHECK(session->newInlineWarnings(cursor).empty());
+  REQUIRE(session->context().writeField(session->scene().resolve("Later").get(), "load",
+                                        true) == FieldWriteResult::Ok);
+  session->tick(0);
+  // The deferred pass reports Later (and retries the still-unexpanded Now).
+  auto later = session->newInlineWarnings(cursor);
+  const auto it = std::find_if(later.begin(), later.end(),
+                               [](const InlineWarning &w) { return w.inlineDEF == "Later"; });
+  REQUIRE(it != later.end());
+  CHECK(it->resource.reason == ResourceDiagnostic::Reason::Unresolved);
+  CHECK(it->resource.url.empty());
+  session->tick(1);
+  CHECK(session->newInlineWarnings(cursor).empty());
+}
+
+TEST_CASE("ResourceRequest: candidates are asked in authored order with provenance") {
+  std::vector<ResourceRequest> seen;
+  ResourceResolver resolver = [&](const ResourceRequest &q) {
+    seen.push_back(q);
+    return q.url == "b.png" ? AssetResult::makeReady({1}) : AssetResult::makeFailed();
+  };
+  ResourceRequest base;
+  base.baseUrl = "memory://cave/textures";
+  base.kind = AssetKind::Texture;
+  base.field = "url";
+  std::size_t chosen = 99;
+  const AssetResult r = resolveCandidates(resolver, {"a.png", "", "b.png", "c.png"}, base,
+                                          &chosen);
+  CHECK(r.ready());
+  CHECK(chosen == 2);
+  REQUIRE(seen.size() == 2);
+  CHECK(seen[0].url == "a.png");
+  CHECK(seen[0].candidate == 0);
+  CHECK(seen[1].candidate == 2);
+  CHECK(seen[1].candidates == 4);
+  CHECK(seen[1].baseUrl == "memory://cave/textures");
+  CHECK(seen[1].field == "url");
+
+  CHECK(resolveCandidates({}, {"a.png"}, base).pending());
+  CHECK(resolveCandidates(resolver, {"x.png"}, base, &chosen).failed());
+  CHECK(chosen == 1);
+
+  std::string gotBase;
+  auto adapted = resourceResolverFrom(AssetResolverWithBase(
+      [&](const std::string &, AssetKind, const std::string &b) {
+        gotBase = b;
+        return AssetResult::makeFailed();
+      }));
+  adapted(base);
+  CHECK(gotBase == "memory://cave/textures");
+  CHECK(!resourceResolverFrom(AssetResolver{}));
+}

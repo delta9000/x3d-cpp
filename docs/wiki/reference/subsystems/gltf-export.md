@@ -27,6 +27,7 @@ entry is `x3d extract -o out.glb` ([CLI suite](cli-suite.md)).
 | One `RenderItem` | One root node with the item's world `matrix` (the grouping hierarchy is flattened), named after the nearest DEF on its path |
 | One `MeshData` per material | One mesh; DEF/USE placements share its accessors |
 | positions, normals, `texcoords` and further `texcoordSets`, per-vertex colours | `POSITION` (with min/max), `NORMAL` (normalized), `TEXCOORD_n` with `t` flipped to glTF's top-left origin, `COLOR_0` (RGBA float) |
+| An authored X3D 4.1 `Tangent` (`MeshData::tangents`) | `TANGENT` (VEC4: unit xyz, `w` ±1; a zero vector becomes +X). Written only beside `NORMAL`, on plain and skinned meshes. Without one, glTF viewers generate tangents (MikkTSpace); morph targets carry no tangent deltas |
 | Triangles, Lines, Points | modes 4, 1, 0; `ccw=FALSE` triangles are turned round |
 | `PhysicalMaterial` | `pbrMetallicRoughness` directly |
 | `Material` | Approximation: diffuse → base colour, metallic 0, roughness `(2 / (128·shininess + 2))^¼`. Specular colour and ambient intensity are lost |

@@ -28,6 +28,10 @@ struct ParseLimits {
 /// Construct the reader for a known encoding, or null for Unknown.
 std::unique_ptr<X3DReader> makeReader(Encoding enc);
 
+/// Remove one leading UTF-8 BOM in place, preserving all other bytes.
+/// Hosts that preprocess source before parsing can use the same normalization.
+void stripUtf8Bom(std::string &text);
+
 namespace detail {
 /// Confinement root for the default local resolvers (ADR-0038). The
 /// outermost parseFile/parseDocument sets it (default: the top-level file's own

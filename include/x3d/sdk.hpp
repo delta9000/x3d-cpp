@@ -47,6 +47,7 @@
 #include "AssetImport.hpp"
 #include "AssetResolver.hpp"
 #include "TextureResolver.hpp"
+#include "TextureOutputs.hpp"
 #include "FontMetrics.hpp"
 #include "ScriptEngine.hpp"
 #include "ScriptSystem.hpp"
@@ -195,6 +196,13 @@ using x3d::runtime::extract::TexturePixels;
 using x3d::runtime::extract::TextureResolveStatus;
 using x3d::runtime::extract::TextureRef;
 using x3d::runtime::extract::SamplerParams;
+// X3D 4.1 texture load outputs (width/height/colorDepth, depth, hasSound).
+using x3d::runtime::extract::TextureLoadInfo;
+using x3d::runtime::extract::TextureLoad;
+using x3d::runtime::extract::colorDepthOf;
+using x3d::runtime::extract::reportTextureLoaded;
+using x3d::runtime::extract::reportTextureLoads;
+using x3d::runtime::extract::reportMovieHasSound;
 
 // Embedder supplies glyph metrics; the SDK performs Text layout (ADR-0025).
 // The default is a monospaced stub.

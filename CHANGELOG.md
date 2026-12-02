@@ -47,6 +47,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `SoundSystem::setPeriodicWave` is removed.
 - **`TextureProjectorParallel.upVector`** (X3D 4.1) orients the parallel
   projection volume.
+- **X3D 4.1 `Tangent`.** Authored tangents ride `MeshData::tangents`
+  (indexed like normals), are skinned by `deformedMesh`, and are written as
+  glTF `TANGENT`.
+- **X3D 4.1 texture load outputs.** `RuntimeSession` sends `ImageTexture`
+  `width`/`height`/`colorDepth` after a load; `SoundSystem` sends
+  `MovieTexture.hasSound` TRUE when it decodes the audio track; hosts report
+  movie frame sizes and `ImageTexture3D` with `reportTextureLoaded` /
+  `reportMovieHasSound` (`TextureOutputs.hpp`). `TexturePixels` gains
+  `components`. `MovieTexture.hasSound` is `SFBool` through a cited UOM
+  erratum (the UOM declares SFInt32).
 
 - **Installed ECMAScript backend.** The Duktape `ScriptEngine` installs and
   exports as `x3d_cpp::ecmascript`, with `EcmaScriptBackend.hpp` and the two

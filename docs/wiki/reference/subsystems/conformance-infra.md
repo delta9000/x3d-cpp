@@ -123,7 +123,16 @@ def apply_errata(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]
 # value and an optional type guard; a missed guard is a silent no-op (self-disabling).
 ```
 
-Errata are applied on `load_manifest`; the committed JSON files remain byte-faithful to the UOM. The only current erratum corrects `Viewpoint.orientation.accessType` (`initializeOnly` → `inputOutput`) in the X3D 3.0 manifest (an upstream UOM bug, corrected in 3.1).
+Errata are applied on `load_manifest`; the committed JSON files remain byte-faithful to the UOM. Current errata:
+
+| Version | Field | Correction | Upstream |
+|---|---|---|---|
+| 3.0 | `Viewpoint`/`GeoViewpoint.orientation` | accessType `initializeOnly` → `inputOutput` | corrected in 3.1 |
+| 4.1 | `MovieTexture.hasSound` | type `SFInt32` → `SFBool` (the 4.1 draft's `SFBool [out] hasSound`) | still SFInt32 in the 2026-11-08 UOM |
+
+A `type` or `accessType` erratum also applies to the generator's parsed model
+(`apply_errata_model`, called by `x3d-cpp-gen` after `parse_x3d_model`), so
+the bindings carry the corrected field.
 
 - `ERRATA` can only rewrite an attribute of a field that exists.
 - Fields the published standard defines but the vendored UOM omits go in

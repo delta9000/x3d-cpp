@@ -18,7 +18,10 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -116,12 +119,20 @@ public:
 
   /// Every item, all in `added` — the frame-0 upload. Also re-baselines the
   /// incremental channel, so a later delta() diffs against this walk.
-  extract::RenderDelta fullSnapshot() { return extractor_.fullSnapshot(); }
+  extract::RenderDelta fullSnapshot() {
+    auto out = extractor_.fullSnapshot();
+    reportTextureLoads();
+    return out;
+  }
 
   /// This tick's incremental changes. Total: calling it before any
   /// fullSnapshot() returns the snapshot, and calling it twice without an
   /// intervening tick() returns an empty delta. See SceneExtractor::delta().
-  extract::RenderDelta delta() { return extractor_.delta(); }
+  extract::RenderDelta delta() {
+    auto out = extractor_.delta();
+    reportTextureLoads();
+    return out;
+  }
 
   X3DExecutionContext &context() { return ctx_; }
   const X3DExecutionContext &context() const { return ctx_; }
@@ -134,6 +145,18 @@ public:
 
   X3DDocument &document() { return doc_; }
   const X3DDocument &document() const { return doc_; }
+
+  /// Inline diagnostics appended since `cursor`, an index into
+  /// document().inlineWarnings that the host keeps (start it at 0 to include
+  /// the parse-time warnings). Advances `cursor` past the returned entries.
+  /// Call after tick(): deferred Inline loads report there, not at parse time.
+  /// The span is valid until the next tick().
+  std::span<const InlineWarning> newInlineWarnings(std::size_t &cursor) const {
+    const auto &all = doc_.inlineWarnings;
+    const std::size_t from = std::min(cursor, all.size());
+    cursor = all.size();
+    return {all.data() + from, all.size() - from};
+  }
 
   /// The ROUTE-resolution result from construction: how many ROUTEs bound, and
   /// each one that did not, with a reason. Worth checking once after create() —
@@ -156,6 +179,12 @@ public:
   }
 
 private:
+  // X3D 4.1 ImageTexture width/height/colorDepth: the extractor's resolved
+  // surfaces become output events, delivered on the next tick().
+  void reportTextureLoads() {
+    extract::reportTextureLoads(ctx_, extractor_.takeTextureLoads());
+  }
+
   RuntimeSession(X3DDocument doc, SessionOptions options)
       // Member order is the contract: doc_ first (ctx_ and extractor_ both refer
       // into its scene), then ctx_, then extractor_ last (it captures both by

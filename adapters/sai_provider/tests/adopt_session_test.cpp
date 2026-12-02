@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <thread>
+#include <X3DParse.hpp>
 #include <x3d/nodes/Transform.hpp>
 #include <x3d/nodes/X3DNodeFactory.hpp>
 #include <x3d/sai_provider.hpp>
@@ -27,6 +28,21 @@ p::field field(p::service &service, const p::context &context, const char *name,
                const char *slot) {
   return take(service.get_field(take(service.named(context, name)), slot));
 }
+
+TEST_CASE(
+    "host preprocessing can strip a UTF-8 BOM through the installed codec") {
+  const std::string xml = " \n<X3D><Scene/></X3D>";
+  auto source = "\xEF\xBB\xBF" + xml;
+  x3d::codec::stripUtf8Bom(source);
+  CHECK(source == xml);
+  x3d::codec::stripUtf8Bom(source);
+  CHECK(source == xml);
+
+  std::string partial = "\xEF\xBB";
+  x3d::codec::stripUtf8Bom(partial);
+  CHECK(partial == "\xEF\xBB");
+}
+
 TEST_CASE("adopt session: adopted graph and extraction") {
   auto document =
       sdk::parseDocument(R"(<X3D profile='Immersive' version='4.0'><Scene>

@@ -25,7 +25,10 @@
 #include "X3DFieldAddress.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
+#include "x3d/nodes/ImageTexture.hpp"
+#include "x3d/nodes/ImageTexture3D.hpp"
 #include "x3d/nodes/LayerSet.hpp"
+#include "x3d/nodes/MovieTexture.hpp"
 #include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
@@ -947,8 +950,20 @@ private:
     }
   }
 
+  // X3D 4.1 load reports (TextureOutputs.hpp): they describe the loaded
+  // image and change nothing that is drawn, so they do not dirty the texture
+  // (which would republish every material using it).
+  static bool isTextureLoadOutput(const FieldAddress &a) {
+    if (a.field != "width" && a.field != "height" && a.field != "colorDepth" &&
+        a.field != "depth" && a.field != "hasSound")
+      return false;
+    return dynamic_cast<const x3d::nodes::ImageTexture *>(a.node) != nullptr ||
+           dynamic_cast<const x3d::nodes::ImageTexture3D *>(a.node) != nullptr ||
+           dynamic_cast<const x3d::nodes::MovieTexture *>(a.node) != nullptr;
+  }
+
   void classifyDirty(const FieldAddress &a) {
-    if (!a.node) return;
+    if (!a.node || isTextureLoadOutput(a)) return;
     static const char *kTRS[] = {"translation", "rotation", "scale", "center",
                                  "scaleOrientation"};
     static const char *kChildren[] = {"children", "addChildren", "removeChildren"};

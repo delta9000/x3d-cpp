@@ -259,11 +259,18 @@ expandInstance(ProtoInstance &inst, Scene &scene,
     decl = resolver(inst.externDeclaration->url,
                     inst.externDeclaration->sourceBaseUrl.value_or(baseUrl));
     if (!decl) {
+      extract::ResourceDiagnostic typed;
+      typed.reason = extract::ResourceDiagnostic::Reason::Unresolved;
+      typed.sourceUrl = inst.externDeclaration->sourceBaseUrl.value_or(baseUrl);
+      typed.nodeType = "ExternProtoDeclare";
+      typed.nodeDEF = inst.externDeclaration->name;
+      typed.field = "url";
       warnings.push_back(
           {ProtoWarning::Kind::UnresolvedExtern, inst.name,
            inst.externDeclaration->url.empty()
                ? "no url"
-               : inst.externDeclaration->url.front()});
+               : inst.externDeclaration->url.front(),
+           std::move(typed)});
       return nullptr;
     }
     // Retain the selected external source on the expanded ProtoInstance. The
