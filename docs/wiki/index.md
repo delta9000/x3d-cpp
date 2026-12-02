@@ -50,7 +50,6 @@ Work on x3d-cpp:
 - [Regenerate the golden bindings](how-to/regenerate-goldens.md)
 - [Add a CLI command](how-to/add-a-cli-command.md)
 - [Audit a requirement](how-to/audit-a-requirement.md)
-- [Search with the RAG tools](how-to/search-with-the-rags.md)
 - [Report a bug with a scene](how-to/report-a-bug.md)
 
 ## Reference

@@ -2,7 +2,7 @@
 title: Source map
 summary: Where to look for each kind of question, and the primary source paths behind every subsystem page.
 tags: [reference]
-updated: 2026-11-15
+updated: 2026-12-02
 related: []
 ---
 
@@ -12,16 +12,15 @@ related: []
 
 | Question | Source |
 |---|---|
-| What does the standard require? | Versioned ISO prose; `spec_rag.py` locates clauses and UOM metadata |
-| Where is the behavior implemented? | Current C++ source; `code_rag.py` locates symbols |
+| What does the standard require? | Versioned ISO prose and the UOM metadata |
+| Where is the behavior implemented? | Current C++ source |
 | How does a subsystem work? | The subsystem page, found through the table below |
 | Why was a design chosen? | The decision records (ADRs) |
 | What conformance gaps remain? | The [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml) and [generated status view](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/INDEX.md) |
 | What can I run? | `mise tasks`, described in [Build and mise tasks](build-and-tasks.md) |
-| Which docs might a code change affect? | `mise run docs-drift`, then source review |
+| Which docs might a code change affect? | The pages that cite the changed files, found by grep, then source review |
 
-[Search with the RAG tools](../how-to/search-with-the-rags.md) covers the search
-scripts. The old dated specs and plans are at
+The old dated specs and plans are at
 [commit db23737](https://github.com/delta9000/x3d-cpp/tree/db23737f43f9ec16d983583834c40c70c810bf63/docs).
 
 ## Subsystem sources

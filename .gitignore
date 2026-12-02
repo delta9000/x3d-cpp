@@ -50,7 +50,7 @@ site/
 .worktrees/
 
 # Machine-local mise overrides (private Tailscale hosts, local mirror paths).
-# RAG endpoints / prose-mirror dir differ per machine; never committed.
+# The prose-mirror dir differs per machine; never committed.
 mise.local.toml
 .claude/
 

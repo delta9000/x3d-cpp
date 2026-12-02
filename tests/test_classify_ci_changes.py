@@ -23,7 +23,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
             ],
             {"generator", "cpp"},
         ),
-        (["scripts/code_rag.py"], set()),
+        (["scripts/benchmark_build.py"], set()),
         (["docs/wiki/index.md"], {"docs"}),
         (
             ["CMakeLists.txt"],
