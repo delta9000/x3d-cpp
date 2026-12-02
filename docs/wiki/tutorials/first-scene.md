@@ -2,7 +2,7 @@
 title: Load, run and extract your first scene
 summary: Build a small host that loads an animated scene, ticks it and reads the render feed.
 tags: [tutorial, embedding, extraction]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../how-to/build-and-install.md
   - ../how-to/integrate-a-native-host.md
@@ -11,22 +11,22 @@ related:
 
 # Load, run and extract your first scene
 
-In this tutorial you write a 40-line host program. It loads a scene with a
-spinning box, advances the scene clock, and prints what a renderer would
-receive on each frame. By the end you will have used the three calls every
-host is built on: `fullSnapshot()`, `tick(now)` and `delta()`.
+Write a small host that loads a spinning box, advances the scene clock, and
+prints how the box turns. You'll take a `fullSnapshot()`, advance time with
+`tick(now)`, and read each frame's changes with `delta()`.
 
 You need a C++20 compiler, CMake 3.21 or later, Ninja, and an x3d-cpp checkout.
 
 ## 1. Install the SDK
 
-From the x3d-cpp checkout:
+Run these commands from the x3d-cpp checkout and keep using the same shell:
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DX3D_CPP_BUILD_TESTS=OFF
 cmake --build build --parallel 2
-cmake --install build --prefix "$PWD/install"
+x3d_prefix="$PWD/install"
+cmake --install build --prefix "$x3d_prefix"
 ```
 
 The build takes a few minutes. When it finishes, `install/` holds the headers,
@@ -79,6 +79,7 @@ Create `main.cpp`:
 
 #include <iomanip>
 #include <iostream>
+#include <utility>
 
 namespace sdk = x3d::sdk;
 
@@ -89,10 +90,10 @@ int main() {
 }
 ```
 
-Build and run it:
+Build and run from the directory containing `main.cpp` and `spin.x3d`:
 
 ```sh
-cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/x3d-cpp/install
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$x3d_prefix"
 cmake --build build
 ./build/first_scene
 ```
@@ -101,9 +102,8 @@ cmake --build build
 loaded: version 4.0, 0 range warnings
 ```
 
-`parseFile` detected the XML encoding and returned a document. The document
-loads even when a field is out of range; such values are reported in
-`rangeWarnings`, and this scene has none.
+`parseFile` detected the XML encoding. The output confirms that the box scene
+loaded as X3D 4.0 with zero range warnings.
 
 ## 5. Create a session and take the first snapshot
 
@@ -121,6 +121,11 @@ Add this before the closing brace of `main`:
 ```
 
 Build and run again:
+
+```sh
+cmake --build build
+./build/first_scene
+```
 
 ```text
 loaded: version 4.0, 0 range warnings
@@ -143,7 +148,7 @@ Add the frame loop after the snapshot:
     session->tick(now);
     sdk::RenderDelta d = session->delta();
     std::cout << "t=" << now << "  added=" << d.added.size()
-              << "  updatedTransform=" << d.updatedTransform.size();
+            << "  updatedTransform=" << d.updatedTransform.size();
     for (sdk::RenderItemId id : d.updatedTransform) {
       const sdk::Mat4 &world = session->extractor().item(id).worldTransform;
       const auto x = world.transformDirection(x3d::core::SFVec3f{1, 0, 0});
@@ -155,6 +160,11 @@ Add the frame loop after the snapshot:
 
 Build and run:
 
+```sh
+cmake --build build
+./build/first_scene
+```
+
 ```text
 loaded: version 4.0, 0 range warnings
 item 0: 36 vertices, 36 indices
@@ -165,11 +175,11 @@ t=1.50  added=0  updatedTransform=1  local +X -> (-0.71, 0.00, -0.71)
 t=2.00  added=0  updatedTransform=1  local +X -> (-1.00, 0.00, -0.00)
 ```
 
-Each `tick` advanced the clock by half a second. The TimeSensor fired, the
-ROUTEs carried its fraction through the interpolator into the Transform, and
-`delta()` reported the one placement whose world transform changed. Nothing
-was added or removed, and the mesh was never sent again. After two seconds the
-box has made half a turn, so its local +X axis points along world -X.
+The first tick starts at zero, and each subsequent tick advances the clock
+by half a second. The ROUTEs carry the TimeSensor's fraction through the
+interpolator into the Transform. Each `delta()` reports a transform update
+for the box. After two seconds the box has made half a turn, so its local +X
+axis points along world -X.
 
 ## What you built
 
@@ -177,7 +187,7 @@ You have a host that:
 
 - loads a scene with `parseFile`
 - owns it through a `RuntimeSession`
-- uploads everything once from `fullSnapshot()`
+- reads the box's mesh from `fullSnapshot()`
 - advances time with `tick(now)` and applies only the changes from `delta()`
 
 A real host replaces the `std::cout` lines with renderer calls and the fixed
@@ -191,4 +201,4 @@ loop with its frame loop.
   options and optional backends.
 - [Native host contract](../reference/native-host-contract.md) has the exact
   rules for deltas, lifetimes and resources.
-- [Tour the x3d command line](cli-tour.md) runs the same scene without code.
+- [Tour the x3d command line](cli-tour.md) covers running scenes without a host.

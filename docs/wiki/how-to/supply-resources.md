@@ -2,7 +2,7 @@
 title: Supply resources through the seams
 summary: Wire texture, asset, font and script backends into a session and control file access at parse time.
 tags: [how-to, seams, embedding]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - ../reference/seam-matrix.md
   - ../explanation/seams.md
@@ -11,10 +11,9 @@ related:
 
 # Supply resources through the seams
 
-The runtime asks the host for bytes, pixels and glyph metrics through
-callbacks. This guide shows how to supply each one. Why they are callbacks is
-in [Seams, ports and backends](../explanation/seams.md); the list of seams and
-their state is the [seam matrix](../reference/seam-matrix.md).
+Choose a callback for the resources your host supplies.
+[Seam matrix](../reference/seam-matrix.md) ·
+[Seams, ports and backends](../explanation/seams.md)
 
 The session snippets assume you have linked `x3d_cpp::sdk`, included
 `x3d/sdk.hpp`, and declared `namespace sdk = x3d::sdk;`. They use `doc` for an
@@ -23,12 +22,12 @@ programs with their own build instructions.
 
 ## Pick the seam
 
-| You want the scene to | Supply | Default without it |
+| You want the host to | Supply | Default without it |
 |---|---|---|
-| Show images | `sdk::TextureResolver` (decoded RGBA for a URL) | Always fails; textured surfaces use the white fallback |
+| Decode images | `SessionOptions::textureResolver` | Always fails; textured surfaces use the white fallback |
 | Resolve resources watched by `LoadSensor` | `SessionOptions::assetResolver` | No bytes |
-| Load Inline and EXTERNPROTO while parsing | Both `parseDocument` resolver callbacks | Local-file resolution |
-| Lay out `Text` with a real font | `sdk::FontMetrics` | `makeMonospaceStub()`: fixed-pitch cells, advance 0.6 em |
+| Control Inline and EXTERNPROTO reads during parsing | Both `parseDocument` resolver callbacks | Local-file resolution |
+| Lay out `Text` with a real font | `SessionOptions::meshOptions.fontMetrics` | `makeMonospaceStub()`: fixed-pitch cells, advance 0.6 em |
 | Run `Script` nodes | `sdk::ScriptEngine`, wrapped in `sdk::ScriptSystem` | Scripts do not run |
 | Use another geospatial projection | `SessionOptions::geoProjection` | Built-in ellipsoid conversion |
 
@@ -54,12 +53,15 @@ options.textureResolver = proc;
 auto session = sdk::RuntimeSession::create(std::move(doc), options);
 ```
 
-`<ImageTexture url="proc:checker"/>` now samples the generated pixels.
+Put `<ImageTexture url='"proc:checker"'/>` in a shape's `Appearance`. After
+`session->fullSnapshot()`, check the shape's render item for ready
+`resolvedPixels` in `item.material.textures`.
 
 ## Resolve URLs against the scene's location
 
-The plain callbacks receive only the authored URL. To resolve relative URLs,
-use the variants that also receive the requesting node's base:
+Set `sceneDirectory` to your fallback base. Supply your own `hostDecode`
+and `hostFetch` functions returning `sdk::TexturePixelResult` and
+`sdk::AssetResult`, respectively:
 
 ```cpp
 sdk::SessionOptions options;
@@ -74,21 +76,16 @@ options.assetResolverWithBase = [](const std::string &url, sdk::AssetKind kind,
 };
 ```
 
-- These take precedence over `textureResolver` and `assetResolver`.
-- The URL stays as authored. The base comes from the originating node,
-  including Inline and PROTO origins, and falls back to `options.baseUrl` only
-  when the node has no recorded base.
-- They are experimental; see
-  [ADR-0063](../explanation/decisions/0063-resolver-base-urls.md).
+Pass the options to `sdk::RuntimeSession::create`. For base selection and
+callback precedence, see [Resolver base URLs](../explanation/decisions/0063-resolver-base-urls.md).
 
 ## Load slowly without blocking
 
-Callbacks run on the thread that called `tick` or `delta`. For slow IO, start
-your own background load and return `Pending`. Consume `delta()` after each
-tick to retry pending texture and geometry resources and receive completion
-through `updatedMaterial`, `updatedGeometry` or `added`. `LoadSensor` retries
-its byte requests during ticks. Parse-time requests (Inline and EXTERNPROTO)
-can't be pending: they must answer `Ready` or `Failed`.
+Start slow I/O in a background load and have the callback return `Pending`
+until the result is available. Call `delta()` after each tick to retry
+pending extraction resources and collect changes through `updatedMaterial`,
+`updatedGeometry`, or `added`. Drive `LoadSensor` byte retries with
+`tick()`. Answer parse-time Inline and EXTERNPROTO requests synchronously.
 
 ## Prepare the backend example
 
@@ -170,11 +167,10 @@ cmake --build build --target resource_host --parallel 2
 glyph ready; placements=1
 ```
 
-The adapter supplies real glyph advances and boxes for PLAIN faces. It does
-not supply a glyph atlas; to draw rasterized glyphs, wire an atlas as described
-in [Text extraction](../reference/subsystems/extract-text.md#optional-glyph-atlas).
-The SDK performs layout using the supplied metrics. See
-[Font metrics](../reference/subsystems/system-font-metrics.md).
+To draw rasterized glyphs, also supply a
+[glyph atlas](../reference/subsystems/extract-text.md#optional-glyph-atlas).
+See [Font metrics](../reference/subsystems/system-font-metrics.md) for the
+adapter contract.
 
 ## Run scripts
 
@@ -235,9 +231,7 @@ script initialized
 script tick
 ```
 
-`initialize` runs during enrollment; `prepareEvents` runs when the host ticks.
-`Browser.print` accumulates text in the script's SAI log, which the host prints
-here. For external script URLs, pass an `AssetResolver` as the fourth
+For external script URLs, pass an `AssetResolver` as the fourth
 `ScriptSystem` constructor argument. Call `setSceneFactory` (for
 `Browser.createX3DFromString`) and `setResourceLimits` before enrolling any
 script. Call budget, heap and quota defaults are in
@@ -246,11 +240,20 @@ what script code can call is in the [Script ECMAScript API](../reference/script-
 
 ## Control file access at parse time
 
-`parseFile` and the default resolvers of `parseDocument` read local files for
-Inline and EXTERNPROTO. To decide every read yourself, parse from memory and
-pass both resolvers explicitly. To forbid access, pass resolvers that refuse;
-an empty callback is not a deny policy. See
-[recursive asset loader policy](../reference/subsystems/asset-loader-policy.md).
+To control reads, parse from memory and pass both resolver callbacks to
+`parseDocument`, after the encoding and base URL. To deny both kinds of
+reads for an XML document in `text`, use these callbacks:
+
+```cpp
+auto denyProto = [](const auto &, const auto &)
+    -> std::shared_ptr<x3d::runtime::ProtoDeclaration> { return nullptr; };
+auto denyInline = [](const auto &, const auto &)
+    -> std::shared_ptr<sdk::Scene> { return nullptr; };
+auto doc = sdk::parseDocument(text, sdk::Encoding::XML, {}, denyProto, denyInline);
+```
+
+If your callbacks parse nested documents, carry the same policy into each
+parse. [Recursive asset loader policy](../reference/subsystems/asset-loader-policy.md)
 
 ## Build the optional backends
 
