@@ -143,9 +143,8 @@ struct SubCmd {
 // convert
 
 int cmdConvert(const std::vector<std::string> &args) {
-    // x3d convert <in> [-o <out>] [-f xml|vrml|json]
     static const char *kUsage =
-        "usage: x3d convert <input> [-o <output>] [-f xml|vrml|json] [--allow-lossy]\n"
+        "usage: x3d convert <input> [-o <output>] [-f xml|vrml|json] [--precision N] [--allow-lossy]\n"
         "\n"
         "  Convert an X3D scene between encodings.\n"
         "\n"
@@ -161,6 +160,7 @@ int cmdConvert(const std::vector<std::string> &args) {
         "  Override with -f xml|vrml|json.\n"
         "  If no -o and no -f, output is written to stdout and format must be set"
         " via -f.\n"
+        "  Use --precision N to round floating-point fields to N significant digits (1-17).\n"
         "\n"
         "  Unknown-node data loss is rejected before writing. Use --allow-lossy\n"
         "  to explicitly permit it; reader warnings still describe the loss.\n"
@@ -178,6 +178,7 @@ int cmdConvert(const std::vector<std::string> &args) {
     std::string inPath;
     std::string outPath;
     std::string fmtFlag;
+    sdk::WriterOptions options;
     bool allowLossy = false;
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
@@ -194,6 +195,23 @@ int cmdConvert(const std::vector<std::string> &args) {
                 return 1;
             }
             fmtFlag = args[static_cast<size_t>(++i)];
+        } else if (a == "--precision") {
+            if (i + 1 < static_cast<int>(args.size())) {
+                const auto &value = args[static_cast<size_t>(++i)];
+                std::size_t end = 0;
+                try {
+                    const int digits = std::stoi(value, &end);
+                    if (end == value.size() && digits >= 1 && digits <= 17 &&
+                        value.find_first_of(" \t\n\r\f\v") == std::string::npos) {
+                        options.significantDigits = digits;
+                        continue;
+                    }
+                } catch (const std::logic_error &) {
+                    // Malformed or out of range.
+                }
+            }
+            std::cerr << "error: --precision requires an integer from 1 to 17\n";
+            return 1;
         } else if (a == "--allow-lossy") {
             allowLossy = true;
         } else if (a[0] == '-') {
@@ -264,17 +282,17 @@ int cmdConvert(const std::vector<std::string> &args) {
     try {
         switch (fmt) {
             case OutFmt::XML: {
-                sdk::XmlWriter w;
+                sdk::XmlWriter w(options);
                 output = w.writeDocument(doc);
                 break;
             }
             case OutFmt::ClassicVRML: {
-                sdk::VrmlWriter w;
+                sdk::VrmlWriter w(options);
                 output = w.writeDocument(doc);
                 break;
             }
             case OutFmt::JSON: {
-                sdk::JsonWriter w;
+                sdk::JsonWriter w(options);
                 output = w.writeDocument(doc);
                 break;
             }

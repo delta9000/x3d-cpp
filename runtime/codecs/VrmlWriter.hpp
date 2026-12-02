@@ -3,6 +3,8 @@
 #ifndef X3D_VRML_WRITER_HPP
 #define X3D_VRML_WRITER_HPP
 
+#include "WriterOptions.hpp"
+
 #include <any>
 #include <iosfwd>
 #include <memory>
@@ -39,6 +41,9 @@ using x3d::nodes::X3DNode;
 
 class VrmlWriter {
 public:
+  VrmlWriter() = default;
+  explicit VrmlWriter(WriterOptions options) : options_(options) {}
+
   std::string writeDocument(const runtime::X3DDocument &doc);
 
 private:
@@ -56,14 +61,15 @@ private:
   // element on reparse), and an empty MF must be written '[ ]'. We always
   // bracket MF values (single/empty included) — always grammatical, never
   // lossy.
-  static void writeInterfaceValue(std::ostringstream &os, X3DFieldType type,
-                                  const std::any &value);
+  void writeInterfaceValue(std::ostringstream &os, X3DFieldType type,
+                           const std::any &value);
 
   // ClassicVRML SFString literals are double-quoted; embedded backslash and
   // double-quote must be escaped (\\ and \"). MFString self-escapes via
   // fmtMFString; this is only for the bare SFString branches.
   static std::string vrmlEscapeString(const std::string &in);
 
+  WriterOptions options_;
   std::unordered_set<const X3DNode *> seen_;
   std::unordered_map<std::string, std::shared_ptr<X3DNode>> defaults_;
   // Scene being written, for expandedSources lookup. Null for body writers.

@@ -104,6 +104,7 @@ std::optional<T> readField(const X3DNode &node, const char *name) {
 }
 
 // Serialization — reflection-driven writers (writeDocument(doc) -> std::string).
+using x3d::codec::WriterOptions;
 using x3d::codec::XmlWriter;
 using x3d::codec::JsonWriter;
 using x3d::codec::VrmlWriter;

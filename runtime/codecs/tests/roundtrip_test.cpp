@@ -6,11 +6,15 @@
 
 #include "parse/ClassicVrmlReader.hpp"
 #include "parse/JsonReader.hpp"
+#include "x3d/authoring.hpp"
 
 // Concrete node types used by the sample scene.
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Box.hpp"
+#include "x3d/nodes/Color.hpp"
+#include "x3d/nodes/GeoLocation.hpp"
 #include "x3d/nodes/Material.hpp"
+#include "x3d/nodes/PointSet.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
@@ -221,4 +225,125 @@ TEST_CASE("roundtrip_test: USE + ROUTE survive XML->JSON->VRML->XML") {
   // The XML at the end of the cycle is a stable fixed point (idempotent).
   const std::string xmlN2 = xmlWriter.writeDocument(xmlReader.readDocument(xmlN));
   CHECK(canon(xmlN) == canon(xmlN2));
+}
+
+TEST_CASE("roundtrip: unset writer precision preserves bytes") {
+  const auto doc = buildSampleDocument();
+  const authoring::WriterOptions unset;
+  CHECK(codec::XmlWriter(unset).writeDocument(doc) ==
+        codec::XmlWriter().writeDocument(doc));
+  CHECK(codec::VrmlWriter(unset).writeDocument(doc) ==
+        codec::VrmlWriter().writeDocument(doc));
+  CHECK(codec::JsonWriter(unset).writeDocument(doc) ==
+        codec::JsonWriter().writeDocument(doc));
+}
+
+TEST_CASE("roundtrip: significant digits in XML, ClassicVRML, and JSON") {
+  const auto doc = codec::XmlReader().readDocument(R"(
+<X3D profile='Full' version='4.1'><Scene>
+  <Transform translation='1.23456789 0.000123456 -0.0000001' scale='-0.0 1.00004 2'>
+    <Shape><PointSet><Coordinate point='0 0 0'/><Color color='0.123456 0.5 0.987654'/></PointSet></Shape>
+  </Transform>
+  <TimeSensor cycleInterval='1.23456789'/>
+  <GeoLocation geoCoords='20.123456789 10.987654321 1234.56789'/>
+  <SpotLight beamWidth='0.589042'/>
+</Scene></X3D>)");
+  const codec::WriterOptions options{.significantDigits = 4};
+  runtime::X3DDocument reparsed;
+
+  SUBCASE("XML") {
+    codec::XmlWriter writer(options);
+    const auto wire = writer.writeDocument(doc);
+    CHECK(wire.find("translation=\"1.235 0.0001235 -1e-07\"") != std::string::npos);
+    CHECK(wire.find("scale=\"0 1 2\"") != std::string::npos);
+    CHECK(wire.find("color=\"0.1235 0.5 0.9877\"") != std::string::npos);
+    CHECK(wire.find("cycleInterval=\"1.23456789\"") != std::string::npos);
+    CHECK(wire.find("geoCoords=\"20.12 10.99 1235\"") != std::string::npos);
+    CHECK(wire.find("beamWidth=\"0.589\"") != std::string::npos);
+    CHECK(writer.writeScene(doc.scene).find("translation=\"1.235 0.0001235 -1e-07\"") != std::string::npos);
+    CHECK(writer.writeNode(doc.scene.rootNodes.at(0)).find("scale=\"0 1 2\"") != std::string::npos);
+    reparsed = codec::XmlReader().readDocument(wire);
+  }
+  SUBCASE("ClassicVRML") {
+    const auto wire = codec::VrmlWriter(options).writeDocument(doc);
+    CHECK(wire.find("translation 1.235 0.0001235 -1e-07\n") != std::string::npos);
+    CHECK(wire.find("scale 0 1 2\n") != std::string::npos);
+    CHECK(wire.find("color [ 0.1235 0.5 0.9877 ]") != std::string::npos);
+    CHECK(wire.find("cycleInterval 1.23456789\n") != std::string::npos);
+    CHECK(wire.find("geoCoords 20.12 10.99 1235\n") != std::string::npos);
+    CHECK(wire.find("beamWidth 0.589\n") != std::string::npos);
+    reparsed = codec::ClassicVrmlReader().readDocument(wire);
+  }
+  SUBCASE("JSON") {
+    const auto wire = codec::JsonWriter(options).writeDocument(doc);
+    CHECK(wire.find("\"@translation\": [1.235,0.0001235,-1e-07]") != std::string::npos);
+    CHECK(wire.find("\"@scale\": [0,1,2]") != std::string::npos);
+    CHECK(wire.find("\"@color\": [0.1235,0.5,0.9877]") != std::string::npos);
+    CHECK(wire.find("\"@cycleInterval\": 1.23456789") != std::string::npos);
+    CHECK(wire.find("\"@geoCoords\": [20.12,10.99,1235]") != std::string::npos);
+    CHECK(wire.find("\"@beamWidth\": 0.589") != std::string::npos);
+    reparsed = codec::JsonReader().readDocument(wire);
+  }
+
+  REQUIRE(reparsed.scene.rootNodes.size() == 4);
+  const auto transform = std::dynamic_pointer_cast<Transform>(reparsed.scene.rootNodes[0]);
+  REQUIRE(transform);
+  CHECK(transform->getTranslation().x == 1.235f);
+  CHECK(transform->getTranslation().y == 0.0001235f);
+  CHECK(transform->getTranslation().z == -1e-07f);
+  CHECK(transform->getScale().x == 0.f);
+  CHECK(transform->getScale().y == 1.f);
+  CHECK(transform->getScale().z == 2.f);
+  const auto shape = std::dynamic_pointer_cast<Shape>(transform->getChildren().at(0));
+  REQUIRE(shape);
+  const auto points = std::dynamic_pointer_cast<PointSet>(shape->getGeometry());
+  REQUIRE(points);
+  const auto color = std::dynamic_pointer_cast<Color>(points->getColor());
+  REQUIRE(color);
+  const auto swatch = color->getColor().at(0);
+  CHECK(swatch.r == 0.1235f);
+  CHECK(swatch.g == 0.5f);
+  CHECK(swatch.b == 0.9877f);
+  const auto clock = std::dynamic_pointer_cast<TimeSensor>(reparsed.scene.rootNodes[1]);
+  REQUIRE(clock);
+  CHECK(clock->getCycleInterval() == 1.23456789);
+  const auto location = std::dynamic_pointer_cast<GeoLocation>(reparsed.scene.rootNodes[2]);
+  REQUIRE(location);
+  CHECK(location->getGeoCoords().x == 20.12);
+  CHECK(location->getGeoCoords().y == 10.99);
+  CHECK(location->getGeoCoords().z == 1235.0);
+}
+
+TEST_CASE("roundtrip: writer precision reaches PROTO declarations and instances") {
+  const auto doc = codec::XmlReader().readDocument(R"(
+<X3D profile='Full' version='4.1'><Scene>
+  <ProtoDeclare name='PrecisionProbe'>
+    <ProtoInterface><field name='offset' type='SFDouble' accessType='initializeOnly' value='1.23456789'/></ProtoInterface>
+    <ProtoBody>
+      <Transform translation='3.456789 0 0'>
+        <Script><field name='weight' type='SFFloat' accessType='initializeOnly' value='0.123456789'/></Script>
+      </Transform>
+    </ProtoBody>
+  </ProtoDeclare>
+  <ProtoInstance name='PrecisionProbe'><fieldValue name='offset' value='2.3456789'/></ProtoInstance>
+</Scene></X3D>)");
+  const codec::WriterOptions options{.significantDigits = 4};
+
+  const auto xml = codec::XmlWriter(options).writeDocument(doc);
+  CHECK(xml.find("value=\"1.235\"") != std::string::npos);
+  CHECK(xml.find("translation=\"3.457 0 0\"") != std::string::npos);
+  CHECK(xml.find("value=\"0.1235\"") != std::string::npos);
+  CHECK(xml.find("value=\"2.346\"") != std::string::npos);
+
+  const auto vrml = codec::VrmlWriter(options).writeDocument(doc);
+  CHECK(vrml.find("SFDouble offset 1.235\n") != std::string::npos);
+  CHECK(vrml.find("translation 3.457 0 0\n") != std::string::npos);
+  CHECK(vrml.find("SFFloat weight 0.1235\n") != std::string::npos);
+  CHECK(vrml.find("offset 2.346\n") != std::string::npos);
+
+  const auto json = codec::JsonWriter(options).writeDocument(doc);
+  CHECK(json.find("\"@value\": \"1.235\"") != std::string::npos);
+  CHECK(json.find("\"@translation\": [3.457,0,0]") != std::string::npos);
+  CHECK(json.find("\"@value\": \"0.1235\"") != std::string::npos);
+  CHECK(json.find("\"@value\": \"2.346\"") != std::string::npos);
 }

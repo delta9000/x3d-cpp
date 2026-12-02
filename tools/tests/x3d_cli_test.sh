@@ -53,6 +53,8 @@ fi
 
 ec=$("$CLI" convert --help >/dev/null 2>&1; echo $?)
 check "convert --help exits 0" "$ec" "0"
+convert_help=$("$CLI" convert --help)
+check "convert help lists --precision" "$(grep -oF -- '[--precision N]' <<< "$convert_help")" '[--precision N]'
 
 ec=$("$CLI" frobnicate >/dev/null 2>&1; echo $?)
 check "unknown subcommand exits 1" "$ec" "1"
@@ -143,6 +145,28 @@ fi
 
 ec=$("$CLI" convert "$FIXTURE_XML" >/dev/null 2>&1; echo $?)
 check "no -o no -f exits 1" "$ec" "1"
+
+cat > "$TD/precision.x3d" <<'EOF'
+<X3D profile='Interchange' version='4.1'><Scene>
+  <Transform translation='1.23456789 0.000123456 -0.0000001'/>
+</Scene></X3D>
+EOF
+for format in xml vrml json; do
+    case "$format" in
+        xml) expected='translation="1.235 0.0001235 -1e-07"' ;;
+        vrml) expected='translation 1.235 0.0001235 -1e-07' ;;
+        json) expected='"@translation": [1.235,0.0001235,-1e-07]' ;;
+    esac
+    stdout_out=$("$CLI" convert "$TD/precision.x3d" -f "$format" --precision 4)
+    check "convert --precision 4 to $format exits 0" "$?" "0"
+    check "convert --precision 4 trims $format" "$(grep -oF -- "$expected" <<< "$stdout_out")" "$expected"
+done
+for invalid in 0 18 x 4.5 4x; do
+    err=$("$CLI" convert "$FIXTURE_XML" -f xml --precision "$invalid" 2>&1)
+    check "convert --precision $invalid exits 1" "$?" "1"
+    check "convert --precision $invalid prints one error" "$err" \
+        "error: --precision requires an integer from 1 to 17"
+done
 
 # x3d validate subcommand
 

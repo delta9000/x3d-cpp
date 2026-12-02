@@ -2,7 +2,7 @@
 title: Codec writers
 summary: XML, VRML, and JSON serialization writers plus field-value IO — the full set of output codecs.
 tags: [subsystem, codecs, writers, xml, vrml, json, serialization]
-updated: 2026-11-05
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - canonical-xml.md
@@ -44,6 +44,15 @@ ordinary node prefix by moving the declaration before that prefix. It preserves
 child order and sharing, and refuses this rewrite when the prefix contains a
 prototype instance or declaration. See [PROTO expansion](proto-expand.md) for
 the remaining cross-encoding ordering limits.
+
+## Number precision
+
+Pass `WriterOptions` to the `XmlWriter`, `VrmlWriter`, or `JsonWriter`
+constructor. The type is available through `x3d/sdk.hpp` and `x3d/authoring.hpp`.
+
+| Option | Default | Applies to | Not applied to |
+|---|---|---|---|
+| `significantDigits` (`x3d convert --precision N`) | Unset, shortest round-trip formatting | SF and MF forms of Float, Double, Vec2f/3f/4f, Vec2d/3d/4d, Rotation, Color, ColorRGBA, Matrix3f/4f, and Matrix3d/4d. An integer from 1 to 17 caps the significant digits in each component. Values already within the cap keep their spelling. | Time, integers, booleans, strings, enums, images, quaternions, UNIT conversion factors, and all canonical XML output. |
 
 ## UNIT normalization safety
 

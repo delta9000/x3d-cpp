@@ -4,6 +4,8 @@
 #ifndef X3D_JSON_WRITER_HPP
 #define X3D_JSON_WRITER_HPP
 
+#include "WriterOptions.hpp"
+
 #include <iosfwd>
 #include <memory>
 #include <string>
@@ -39,9 +41,13 @@ using x3d::nodes::X3DNode;
 
 class JsonWriter {
 public:
+  JsonWriter() = default;
+  explicit JsonWriter(WriterOptions options) : options_(options) {}
+
   std::string writeDocument(const runtime::X3DDocument &doc);
 
 private:
+  WriterOptions options_;
   std::unordered_set<const X3DNode *> seen_;
   std::unordered_map<std::string, std::shared_ptr<X3DNode>> defaults_;
   // Scene being written, for expandedSources lookup. Null for body-internal
@@ -119,7 +125,8 @@ private:
 
   /// Format a value field as a JSON value (scalar, string, or array). Returns
   /// "" for an unsupported type; empty multi-fields produce [].
-  std::string jsonValue(const X3DNode &node, const FieldInfo &f);
+  std::string jsonValue(const X3DNode &node, const FieldInfo &f,
+                        const WriterOptions &options = {});
 
   /// Emit one node child field as a "-field": [ children ] member, or "" if the
   /// field holds no node.

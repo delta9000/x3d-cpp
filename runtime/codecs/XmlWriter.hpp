@@ -4,6 +4,8 @@
 #ifndef X3D_XML_WRITER_HPP
 #define X3D_XML_WRITER_HPP
 
+#include "WriterOptions.hpp"
+
 #include <iosfwd>
 #include <memory>
 #include <string>
@@ -27,6 +29,9 @@ using x3d::nodes::X3DNode;
 
 class XmlWriter {
 public:
+  XmlWriter() = default;
+  explicit XmlWriter(WriterOptions options) : options_(options) {}
+
   /// Serialize a full document to an X3D-XML string (with <?xml?> prolog).
   std::string writeDocument(const runtime::X3DDocument &doc);
 
@@ -40,6 +45,8 @@ public:
             const runtime::DynamicFieldStore *authorFields = nullptr);
 
 private:
+  WriterOptions options_;
+
   static void indent(std::ostringstream &os, int depth);
 
   void render(const xml::Element &el, std::ostringstream &os, int depth);

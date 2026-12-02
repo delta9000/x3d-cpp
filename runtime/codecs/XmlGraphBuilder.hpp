@@ -2,6 +2,8 @@
 #ifndef X3D_XML_GRAPH_BUILDER_HPP
 #define X3D_XML_GRAPH_BUILDER_HPP
 
+#include "WriterOptions.hpp"
+
 #include <any>
 #include <memory>
 #include <string>
@@ -35,10 +37,11 @@ struct Element;
 namespace x3d::codec {
 
 struct XmlGraphPolicy {
-  // The same formatter compares factory defaults and emits retained values.
+  // Formats factory defaults and retained values before optional rounding.
   std::string (*formatValue)(core::X3DFieldType, const std::any &);
   bool authoredChildOrder;
   bool sortAttributes;
+  WriterOptions options = {};
   // Declared document version; enum tokens are written in its spelling.
   // Empty (a bare scene or node) writes the current spelling.
   std::string version = {};
@@ -68,6 +71,8 @@ private:
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;
   const runtime::ProtoBody *bodyOrder_ = nullptr;
 
+  std::string formatEmittedValue(core::X3DFieldType type,
+                                 const std::any &value) const;
   nodes::X3DNode *defaultFor(const std::string &typeName);
   void writeAuthorFields(xml::Element &element, const nodes::X3DNode &node);
   void writeNodeField(xml::Element &parent,

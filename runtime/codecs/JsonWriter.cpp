@@ -260,7 +260,7 @@ void JsonWriter::writeJsonProtoInstance(std::ostringstream &os,
       // or just { "@name": <name> } if the type is unknown.
       const runtime::ProtoField *pf = src.interfaceField(fv.name);
       if (pf) {
-        std::string valStr = formatValue(pf->type, fv.value);
+        std::string valStr = formatValue(pf->type, fv.value, options_);
         fvElements.push_back("{ \"@name\": " + jstr(fv.name) +
                              ", \"@value\": " + jstr(valStr) + " }");
       } else {
@@ -330,7 +330,7 @@ std::string JsonWriter::jsonProtoField(const runtime::ProtoField &f) {
     os << "]";
   } else if (f.value.has_value() && (f.access == AccessType::InitializeOnly ||
                                      f.access == AccessType::InputOutput)) {
-    os << ", \"@value\": " << jstr(formatValue(f.type, f.value));
+    os << ", \"@value\": " << jstr(formatValue(f.type, f.value, options_));
   }
   os << " }";
   return os.str();
@@ -340,7 +340,7 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
                                        const runtime::ProtoDeclaration &d,
                                        int depth) {
   // Interface defaults and body nodes use one declaration-local DEF scope.
-  JsonWriter bodyWriter;
+  JsonWriter bodyWriter(options_);
   bodyWriter.version_ = version_;
   bodyWriter.bodyNested_ = &d.body.nestedInstances;
   bodyWriter.authorFields_ = d.authorFields.get();
@@ -592,6 +592,8 @@ void JsonWriter::writeNode(std::ostringstream &os,
       if (defaults && val == jsonValue(*defaults, f) &&
           !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
         continue; // equals the type default -> omit
+      if (options_.significantDigits && !f.isEnum())
+        val = jsonValue(*node, f, options_);
       members.push_back("\"@" + f.x3dName + "\": " + val);
     }
     const bool hasOrder = bodyOrder_ &&
@@ -811,7 +813,8 @@ JsonWriter::jsonSceneNestedFor(const std::shared_ptr<X3DNode> &node,
   return out;
 }
 
-std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f) {
+std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f,
+                                 const WriterOptions &options) {
   if (f.isEnum()) {
     if (!f.getEnumString)
       return "";
@@ -833,10 +836,9 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f) {
   case X3DFieldType::SFInt32:
     return std::to_string(std::any_cast<int>(v));
   case X3DFieldType::SFFloat:
-    return fmtFloat(std::any_cast<float>(v));
   case X3DFieldType::SFDouble:
   case X3DFieldType::SFTime:
-    return fmtDouble(std::any_cast<double>(v));
+    return formatValue(f.type, v, options);
   case X3DFieldType::SFString:
     return jstr(std::any_cast<std::string>(v));
   case X3DFieldType::MFString: {
@@ -850,7 +852,7 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f) {
   default: {
     // Structured SF (vectors/colors/rotations) and numeric MF: format to the
     // space-separated wire string, then re-emit as a JSON number array.
-    std::string wire = formatValue(f.type, v);
+    std::string wire = formatValue(f.type, v, options);
     if (wire.empty())
       return std::string(fieldTypeName(f.type)).starts_with("MF") ? "[]" : "";
     auto toks = tokenize(wire);
@@ -926,7 +928,7 @@ std::string JsonWriter::jsonAuthorFields(const X3DNode &node) {
         }
         out += "]";
       } else if (v.has_value()) {
-        std::string wire = formatValue(f.type, v);
+        std::string wire = formatValue(f.type, v, options_);
         out += ", \"@value\": " + jstr(wire);
       }
     }
