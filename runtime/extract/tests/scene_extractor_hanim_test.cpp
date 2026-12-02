@@ -1,17 +1,21 @@
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
+#include "XmlWriter.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "doctest/doctest.h"
 
 #include <any>
 #include <cmath>
+#include <limits>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -137,6 +141,32 @@ TEST_CASE("HAnim skin accepts direct geometry") {
         std::vector<std::uint32_t>{0,1,2});
 }
 
+TEST_CASE("HAnim joint references do not introduce a second spatial placement on a live edit") {
+  auto human = std::make_shared<HAnimHumanoid>();
+  auto parent = std::make_shared<HAnimJoint>();
+  auto child = std::make_shared<HAnimJoint>();
+  human->setTranslation({2, 0, 0});
+  parent->setTranslation({3, 0, 0});
+  child->setTranslation({4, 0, 0});
+  parent->setChildren({child});
+  human->setSkeleton({parent});
+  Scene scene;
+  scene.addRootNode(human);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.postEvent(human.get(), "joints", MFNode{child});
+  ctx.tick(1);
+  CHECK(ctx.worldTransformAny(child.get()).transformPoint({}).x == 9);
+  CHECK(ctx.worldTransformUnder(human.get(), child.get()).transformPoint({}).x == 0);
+  ctx.postEvent(human.get(), "skeleton", MFNode{child});
+  ctx.tick(2);
+  CHECK(ctx.worldTransformAny(child.get()).transformPoint({}).x == 6);
+  CHECK(ctx.worldTransformUnder(human.get(), child.get()).transformPoint({}).x == 6);
+  ctx.postEvent(human.get(), "skeleton", MFNode{});
+  ctx.tick(3);
+  CHECK(ctx.worldTransformAny(child.get()).transformPoint({}).x == 0);
+}
+
 TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the limit frame") {
   auto coord = std::make_shared<Coordinate>();
   coord->setPoint({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});
@@ -150,14 +180,23 @@ TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the l
   joint->setLimitOrientation({0, 1, 0, -1.57079632679f});
   joint->setRotation({0, 0, 1, 2});
   auto human = std::make_shared<HAnimHumanoid>();
+  float bindAngle = 0;
+  SUBCASE("identity bind pose") {}
+  SUBCASE("authored bind rotation lies outside the live limits") {
+    bindAngle = 1.25f;
+    human->setJointBindingRotations({{0, 0, 1, bindAngle}});
+  }
   human->setJoints({joint});
   human->setSkeleton({joint});
   human->setSkinCoord(coord);
   human->setSkin({shapeWith(coord)});
+  auto receiver = std::make_shared<Transform>();
   Scene scene;
   scene.addRootNode(human);
+  scene.addRootNode(receiver);
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
+  ctx.addRoute({joint.get(), "rotation"}, {receiver.get(), "rotation"});
   SceneExtractor extractor(ctx, scene);
   const auto first = extractor.fullSnapshot();
   REQUIRE(first.added.size() == 1);
@@ -174,8 +213,8 @@ TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the l
     REQUIRE(index != indices.end());
     const auto mesh = extractor.deformedMesh(id);
     const auto &point = mesh.positions[static_cast<std::size_t>(index - indices.begin())];
-    CHECK(point.x == doctest::Approx(world.x));
-    CHECK(point.y == doctest::Approx(world.y));
+    CHECK(point.x == doctest::Approx(std::cos(expectedAngle - bindAngle)));
+    CHECK(point.y == doctest::Approx(std::sin(expectedAngle - bindAngle)));
     CHECK(extractor.item(id).skin->binding == binding);
   };
 
@@ -190,6 +229,7 @@ TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the l
   CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
   checkPose(-0.3f);
   CHECK(joint->getRotation().angle == -1);
+  CHECK(receiver->getRotation() == SFRotation{0, 0, 1, -1});
   ctx.postEvent(joint.get(), "limitOrientation", SFRotation{0, 0, 1, 0});
   ctx.tick(3);
   CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
@@ -201,6 +241,70 @@ TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the l
   checkPose(-1);
 }
 
+TEST_CASE("HAnim joint limits handle hinge angles through a half turn") {
+  HAnimJoint joint;
+  constexpr float pi = std::numbers::pi_v<float>;
+  SFVec3f probe{1, 0, 0}, expected{};
+  SUBCASE("Y hinge above a quarter turn") {
+    joint.setRotation({0, 1, 0, 2.5f});
+    joint.setLlimit({0, 0, 0});
+    joint.setUlimit({0, 2.0f, 0});
+    expected = {std::cos(2.0f), 0, -std::sin(2.0f)};
+  }
+  SUBCASE("a half turn fits an interval ending at positive pi") {
+    joint.setRotation({0, 0, 1, pi});
+    joint.setLlimit({0, 0, 0});
+    joint.setUlimit({0, 0, pi});
+    expected = {-1, 0, 0};
+  }
+  SUBCASE("the closest endpoint is across the principal angle cut") {
+    joint.setRotation({0, 0, 1, -3.0f});
+    joint.setLlimit({0, 0, 0});
+    joint.setUlimit({0, 0, 2.8f});
+    expected = {std::cos(2.8f), std::sin(2.8f), 0};
+  }
+  SUBCASE("mixed rotations at gimbal lock use the Z angle") {
+    const auto rotation = Mat4::rotation({0, 1, 0, pi / 2}) * Mat4::rotation({1, 0, 0, 0.7f});
+    joint.setRotation(rotationFromMatrix(rotation));
+    joint.setLlimit({0, 0, -0.25f});
+    joint.setUlimit({0, 2, 0});
+    probe = {0, 1, 0};
+    expected = {std::sin(0.25f), std::cos(0.25f), 0};
+  }
+  SUBCASE("a nonfinite limit frame leaves the authored rotation usable") {
+    joint.setRotation({0, 0, 1, 1.0f});
+    joint.setLlimit({0, 0, 0});
+    joint.setUlimit({0, 0, 0.5f});
+    joint.setLimitOrientation({0, 1, 0, std::numeric_limits<float>::quiet_NaN()});
+    expected = {std::cos(1.0f), std::sin(1.0f), 0};
+  }
+  SUBCASE("short arrays still constrain their paired axis") {
+    joint.setRotation({1, 0, 0, 1.0f});
+    joint.setLlimit({0});
+    joint.setUlimit({0.5f, 0, 0});
+    probe = {0, 1, 0};
+    expected = {0, std::cos(0.5f), std::sin(0.5f)};
+  }
+  SUBCASE("invalid pairs leave the affected axes free") {
+    joint.setRotation({0, 0, 1, 1.0f});
+    joint.setLlimit({0, 0, 2});
+    joint.setUlimit({0, 0, 0});
+    SUBCASE("inverted bounds") {}
+    SUBCASE("non-finite bounds") {
+      joint.setLlimit({0, 0, std::numeric_limits<float>::quiet_NaN()});
+    }
+    expected = {std::cos(1.0f), std::sin(1.0f), 0};
+  }
+  SUBCASE("factory defaults allow motion") {
+    joint.setRotation({0, 0, 1, 1.0f});
+    expected = {std::cos(1.0f), std::sin(1.0f), 0};
+  }
+  const auto applied = TransformSystem::localMatrix(&joint, geo::builtinProjection()).transformDirection(probe);
+  CHECK(applied.x == doctest::Approx(expected.x));
+  CHECK(applied.y == doctest::Approx(expected.y));
+  CHECK(applied.z == doctest::Approx(expected.z));
+}
+
 TEST_CASE("HAnim authored joint limits follow the document angle unit") {
   auto doc = x3d::codec::parseDocument(
       R"(<X3D profile="Full" version="4.0">)"
@@ -209,6 +313,7 @@ TEST_CASE("HAnim authored joint limits follow the document angle unit") {
       R"( rotation="0 0 1 120" limitOrientation="0 1 0 -90" llimit="-30 -180 -180")"
       R"( ulimit="60 180 180" stiffness="0.25 0.5 0.75"/></HAnimHumanoid></Scene></X3D>)",
       x3d::codec::Encoding::XML);
+  doc = x3d::codec::parseDocument(x3d::codec::XmlWriter{}.writeDocument(doc));
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(doc.scene);
   const auto human = std::dynamic_pointer_cast<HAnimHumanoid>(doc.scene.rootNodes.front());
@@ -219,6 +324,7 @@ TEST_CASE("HAnim authored joint limits follow the document angle unit") {
   const auto actual = ctx.worldTransformAny(joint.get()).transformDirection({1, 0, 0});
   CHECK(actual.x == doctest::Approx(0.5));
   CHECK(actual.y == doctest::Approx(0.8660254));
+  CHECK(joint->getRotation().angle == doctest::Approx(2 * std::numbers::pi / 3));
   CHECK(joint->getStiffness() == MFFloat{0.25f, 0.5f, 0.75f});
 }
 

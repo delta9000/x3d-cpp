@@ -49,6 +49,19 @@ TEST_CASE("validate reports typed HAnim findings under the humanoid DEF") {
   CHECK(hasHAnim("error", "joint 'l_knee' has parent 'humanoid_root', expected 'l_hip'"));
 }
 
+TEST_CASE("validate selects the HAnim edition in an X3D 3.x document") {
+  const auto doc = x3d::sdk::parseDocument(
+      R"(<X3D version="3.3" profile="Full"><Scene>)"
+      R"(<HAnimHumanoid DEF="Legacy"><HAnimJoint name="l_ankle" containerField="skeleton"/></HAnimHumanoid>)"
+      R"(<HAnimHumanoid DEF="Old" version="1.0"><HAnimJoint name="r_ankle" containerField="skeleton"/></HAnimHumanoid>)"
+      R"(<HAnimHumanoid DEF="New" version="2.0"><HAnimSite name="custom" containerField="sites"/></HAnimHumanoid>)"
+      R"(</Scene></X3D>)", x3d::sdk::Encoding::XML);
+  std::vector<x3d::cli_detail::Diag> diags;
+  x3d::cli_detail::checkHAnim(doc, diags);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags.front().message == "HAnimHumanoid 'New': non-standard site name 'custom'");
+}
+
 TEST_CASE("valid routes produce no diagnostics") {
   auto d = routeDiags(
       R"(<X3D version="4.0"><Scene><Transform DEF="T"/>)"

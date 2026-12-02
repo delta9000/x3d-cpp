@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <any>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <sstream>
@@ -87,9 +88,13 @@ public:
     std::size_t at = 0;
     for (const auto &name : names) {
       if (at >= words.size()) break;
-      int n = 0;
-      try { n = std::stoi(words[at++]); } catch (...) { break; }
-      if (n < 0 || static_cast<std::size_t>(n) > words.size() - at) break;
+      std::size_t n = 0;
+      const auto &word = words[at++];
+      const auto end = word.data() + word.size();
+      const auto begin = word.front() == '+' ? word.data() + 1 : word.data();
+      const auto parsed = std::from_chars(begin, end, n);
+      if (parsed.ec != std::errc{} || parsed.ptr != end) break;
+      if (n > words.size() - at) break;
       Group group;
       if (name != "IGNORED") {
         auto it = joints.find(name);
@@ -98,7 +103,7 @@ public:
           if (!group.joint) group.ambiguousJointName = name;
         }
       }
-      for (int i = 0; i < n; ++i) group.channels.push_back(words[at++]);
+      for (std::size_t i = 0; i < n; ++i) group.channels.push_back(words[at++]);
       width += group.channels.size();
       groups.push_back(std::move(group));
     }
@@ -116,10 +121,11 @@ public:
     std::vector<JointPose> out;
     const auto &values = motion.getValues();
     const auto &enabled = motion.getChannelsEnabled();
+    if (index < 0 || !width || static_cast<std::size_t>(index) >= values.size() / width) return out;
     std::size_t at = static_cast<std::size_t>(index) * width, channel = 0;
-    if (index < 0 || at + width > values.size()) return out;
     // Draft 2.1 §6.3: values are frame, group, channel; IGNORED still consumes values.
     for (const Group &g : groups) {
+      if (g.channels.size() > width - channel) return {};
       JointPose pose;
       pose.joint = g.joint;
       if (g.joint) pose.translation = g.joint->getTranslation();
@@ -141,6 +147,7 @@ public:
       pose.rotation = rotation(q);
       out.push_back(pose);
     }
+    if (channel != width) out.clear();
     return out;
   }
 
@@ -274,9 +281,6 @@ private:
         if (v) step(motion, -1, ctx);
       }));
     }
-    for (const Playback &p : playbacks_) if (p.humanoid == humanoid) {
-      p.motion->setOnNextHandler({}); p.motion->setOnPreviousHandler({});
-    }
     std::erase_if(playbacks_, [humanoid](const Playback &p) { return p.humanoid == humanoid; });
     for (Playback &p : kept) playbacks_.push_back(std::move(p));
     motionLists_[humanoid] = motions;
@@ -297,11 +301,13 @@ public:
     sync(humanoid, ctx);
   }
   void detach(X3DNode *node, X3DExecutionContext &) override {
+    if (auto *motion = dynamic_cast<HAnimMotion *>(node)) {
+      motion->setOnNextHandler({});
+      motion->setOnPreviousHandler({});
+      return;
+    }
     auto *humanoid = dynamic_cast<HAnimHumanoid *>(node);
     if (!humanoid) return;
-    for (const Playback &p : playbacks_) if (p.humanoid == humanoid) {
-      p.motion->setOnNextHandler({}); p.motion->setOnPreviousHandler({});
-    }
     std::erase_if(playbacks_, [humanoid](const Playback &p) { return p.humanoid == humanoid; });
     motionLists_.erase(humanoid);
   }

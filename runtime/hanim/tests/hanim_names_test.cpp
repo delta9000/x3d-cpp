@@ -93,6 +93,17 @@ TEST_CASE("validateHAnim checks declared LOA, canonical names and skeleton place
   human.setSites({site});
   CHECK(validateHAnim(human).empty());
 
+  SUBCASE("humanoid-qualified names satisfy the same LOA and parent checks") {
+    human.setName("First_Figure");
+    for (const auto &[name, joint] : joints) joint->setName("First_Figure_" + name);
+    segment->setName("First_Figure_skull");
+    site->setName("First_Figure_skull_vertex_tip");
+    CHECK(validateHAnim(human).empty());
+    joints.at("l_knee")->setName("Other_l_knee");
+    const auto diagnostics = validateHAnim(human);
+    CHECK(contains(diagnostics, Kind::NonStandardJointName, "Other_l_knee"));
+    CHECK(contains(diagnostics, Kind::MissingRequiredJoint, "l_knee"));
+  }
   SUBCASE("reference-only joint does not satisfy a required skeleton joint") {
     joints.at("l_elbow")->setChildren({});
     CHECK(contains(validateHAnim(human), Kind::MissingRequiredJoint, "l_radiocarpal"));
@@ -126,6 +137,20 @@ TEST_CASE("validateHAnim checks declared LOA, canonical names and skeleton place
     CHECK(contains(diagnostics, Kind::NonStandardSegmentName, "custom_segment"));
     CHECK(contains(diagnostics, Kind::NonStandardSiteName, "custom_tip"));
     CHECK(contains(diagnostics, Kind::DuplicateJointName, "l_knee"));
+  }
+  SUBCASE("site and viewpoint lists validate reference-only sites once") {
+    auto camera = std::make_shared<HAnimSite>();
+    camera->setName("unknown_view");
+    human.setSites({nullptr, site, camera});
+    human.setViewpoints({camera});
+    const auto diagnostics = validateHAnim(human);
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(contains(diagnostics, Kind::NonStandardSiteName, "unknown_view"));
+    camera->setName("skull_vertex_view");
+    site->setName("navel_pt");
+    CHECK(validateHAnim(human).empty());
+    camera->setName("skull_vertex");
+    CHECK(contains(validateHAnim(human), Kind::NonStandardSiteName, "skull_vertex"));
   }
   SUBCASE("an out-of-range declaration is distinct from missing joints") {
     human.setLoaUnchecked(5);

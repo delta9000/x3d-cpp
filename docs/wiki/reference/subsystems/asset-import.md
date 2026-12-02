@@ -135,15 +135,13 @@ to false.
 | Source joint name | Matches canonical HAnim names or Mixamo, CMU BVH, and VRM humanoid bone identifiers. Matching ignores case and any namespace before the final colon. |
 | `HAnimJoint.description` | The original, unmodified source node name. |
 | Unmapped name | The original name remains in `HAnimJoint.name`. The import report lists it under `emit.warnings`, along with duplicate names produced by mapping. |
-| `HAnimHumanoid.loa` | The highest level with every required joint present. A skeleton containing only part of LOA 1 reports LOA 0 if it has `humanoid_root`, or −1 if it lacks that joint. |
-| Rig frame | The importer transfers the rig's rest rotation and scale into the skeleton, skin positions, normals, and morph keys. The humanoid frame is aligned to the imported scene at rest. Parent placement and existing animation routes are preserved. |
+| `HAnimHumanoid.loa` | The highest level whose required joints each occur once under their expected parents. A missing, duplicated, or misplaced `humanoid_root` gives −1. |
+| Rig frame | The importer transfers ancestor rotations and scales within the selected scene to skeleton sites, skin coordinates, normals, and morph keys. The humanoid keeps its rest position and animation routes continue to target the source transforms. |
+| Singular rig frame | The importer keeps the source basis and reports a warning. |
 
-The frame conversion uses the backend's Y-up, metre scene convention.
-Scale and axis conversions in the source node transforms are included.
-The conversion uses custom transform-only `HAnimSite` nodes in the skeleton.
-Source axes or units absent from the backend scene cannot be inferred from
-bone names. If the rig frame is singular, the importer keeps it and reports
-a warning.
+A BVH collar distinguishes an anatomical shoulder from a Mixamo shoulder.
+For VRM thumbs, the presence of `thumbIntermediate` on that side selects
+the VRM 0.x convention. Other thumbs use VRM 1.0 bone identifiers.
 
 The mapping keeps the source skeleton structure. Use `x3d validate` or
 `sdk::validateHAnim` to check its

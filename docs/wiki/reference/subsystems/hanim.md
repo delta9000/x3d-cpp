@@ -32,7 +32,10 @@ it. [ISO/IEC 19774-1](https://www.web3d.org/documents/specifications/19774/V2.0/
 `sdk::validateHAnim(humanoid)` returns typed `HAnimDiagnostic` entries. The
 SDK checks the skeleton and the `joints`, `segments`, `sites`, and
 `viewpoints` references. Each distinct joint object contributes its name once.
-A shared joint placement is checked under each of its parents.
+The validator checks each placement of a shared joint. It accepts a standard
+name prefixed with the humanoid’s name and an underscore, such as
+`Nancy_l_knee` for the humanoid `Nancy`. Name and placement diagnostics retain
+the authored spelling.
 
 | `loa` | Required joints in `skeleton` |
 |---|---:|
@@ -48,9 +51,8 @@ nearest joint ancestor must match the table. The expected ancestor skips
 absent joints whose minimum LOA exceeds both the declared LOA and the child's
 minimum LOA. Sites and Segments can lie between joint ancestors.
 
-`x3d validate` reports nonstandard joint, segment, and site names as
-`hanim` warnings. Duplicate joint names, invalid LOAs, missing required
-joints, and unexpected joint parents are `hanim` errors.
+The CLI documents which HAnim edition it checks and how each diagnostic
+affects validation. [CLI diagnostic categories](cli-suite.md#validation)
 
 ## Joint rotation limits
 
@@ -60,9 +62,9 @@ and the skin's authored bind pose retain their original rotations.
 
 | Field | Behaviour |
 |---|---|
-| `llimit`, `ulimit` | Paired X, Y, and Z bounds in radians. An empty list or the generated default pair of zero triplets disables limits. Each available pair with finite bounds and lower ≤ upper is applied. |
-| `limitOrientation` | Maps the limit frame into the joint frame. The runtime expresses the rotation in that frame, clamps the principal Euler angles of `Rz · Ry · Rx`, and converts back. At gimbal lock the decomposition sets X to zero. |
-| `stiffness` | Read and carried in the joint field and through serialization. |
+| `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. An empty bound list or two zero triplets leave rotation unrestricted. The runtime uses each available finite pair with lower ≤ upper and clamps to the nearest endpoint on the circle. |
+| `limitOrientation` | Maps the limit frame into the joint frame. The runtime decomposes the local rotation as `Rz · Ry · Rx`, applies the bounds, and converts back. A nonfinite frame leaves the authored rotation in effect. A pure Y rotation keeps its full signed angle. Other rotations use the principal Euler angles, with X set to zero at gimbal lock. |
+| `stiffness` | Stores the authored values for serialization. Stiffness has no effect on the applied transform. |
 
 A runtime write to either bound or `limitOrientation` updates the joint
 transform and publishes a skin pose update. Authored angles use the
@@ -252,8 +254,7 @@ and `motionEnabled` the gating. [glTF export](gltf-export.md) reads motions
 through them.
 
 The channel and control rules follow the
-[ISO/IEC 19774-2 v2.1 working draft §6.3–6.4](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19774/ISO-IEC19774-2/ISO-IEC19774-2v2.1/ISO-IEC19774-2v2.1-WD/MotionDataAnimation/MotionNodes.html),
-because the published 2.0 motion-node page could not be retrieved. Units follow
+[ISO/IEC 19774-2 v2.1 working draft §6.3–6.4](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19774/ISO-IEC19774-2/ISO-IEC19774-2v2.1/ISO-IEC19774-2v2.1-WD/MotionDataAnimation/MotionNodes.html). Units follow
 [published 19774-2 §5.2.3–5.2.4](https://www.web3d.org/documents/specifications/19774-2/V2.0/MotionDataAnimation/AnimationUsingInterpolators.html).
 
 ## Conformance

@@ -26,11 +26,11 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 - **HAN-3** [major/FIXED] — §26.3.4: HAnimMotion plays frame-major channels through the event context.
   - HAnimMotionSystem drives referenced motions, honours enable gates, frame controls and channel masks, and emits frameCount/cycleTime/elapsedTime. Synthetic regression tests cover two joints, Euler order, stepping, looping, gating and ignored groups. (2026-09-27)
 - **HANIM-NAMES** [major/FIXED] — §26.3.2–26.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points: HAnim validation reports nonstandard names, duplicate joint names, LOA gaps, and joint parent mismatches.
-  - HAnimMotion reports and skips joint names shared by distinct joints. Tests: hanim_names_test.cpp, validate_checks_test.cpp, hanim_motion_test.cpp.
+  - Hierarchy checks accept the owning humanoid’s name prefix. Motion groups with an ambiguous joint name consume their channels without moving a joint.
 - **HANIM-LIMITS** [major/FIXED] — §26.3.3; ISO/IEC 19774-1:2019 Joint: Live joint transforms apply llimit and ulimit in the limitOrientation frame.
-  - Applied limits affect transforms and skin poses while the rotation field retains its value. stiffness round-trips. Test: scene_extractor_hanim_test.cpp.
+  - Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact.
 - **HANIM-IMPORT-NAMES** [major/FIXED] — §26.3.2–26.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system: Opt-in skin import maps names to HAnim 2.0 joints and normalizes the humanoid rest frame.
-  - The importer retains source names in description, reports unmatched names, and derives loa from required joints present. Test: emit_test.cpp.
+  - Source names remain in description. Required joints must be unique and correctly placed for the importer to declare their LOA. A singular frame retains its source basis.
 - **HAN-AUDIT-1** [major/FIXED] — §26.3.2; ISO/IEC 19774-1 6.2: jointBinding* values were treated as absolute; a child Joint's bind matrix omitted its parents'.
   - hanim_skin_test.cpp: Joint binding matrices compose each joint's binding TRS through its ancestors.
 - **HAN-AUDIT-2** [major/FIXED] — §26.3.1, 26.3.5; ISO/IEC 19774-1 6.6: One geometry under two Segments sharing a Coordinate got one Segment's displacement, and delta() disagreed with fullSnapshot().

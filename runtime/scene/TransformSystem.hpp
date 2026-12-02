@@ -77,6 +77,7 @@ public:
     if (!n) return Mat4::identity();
     const X3DNode *root = nullptr;
     if (isTransform(n)) {
+      if (!parent_.contains(n)) return Mat4::identity();
       root = n;
     } else {
       auto it = nearestTransform_.find(n);
@@ -279,6 +280,18 @@ private:
     }
   }
 
+  // Section 26.3.2 indexes these objects for lookup. Only their skeleton
+  // placement supplies a spatial parent (including after field replacement).
+  template<class F>
+  static void forEachSpatialChild(const X3DNode &node, F &&visit) {
+    const bool humanoid = node.nodeTypeName() == "HAnimHumanoid";
+    forEachChildNode(node, [&](const FieldInfo &field, const auto &child) {
+      if (humanoid && (field.x3dName == "joints" || field.x3dName == "segments" ||
+                       field.x3dName == "sites" || field.x3dName == "viewpoints")) return;
+      visit(child);
+    });
+  }
+
   // DFS the scene graph over node-typed fields; index Transforms + seed worlds.
   void walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
             const X3DNode *parentTransform) {
@@ -302,7 +315,7 @@ private:
     // documented per-node (first-path) approximation; the extractor re-accumulates
     // per-path itself, so the render path is unaffected.
     if (!walked_.insert(n).second) return;
-    forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    forEachSpatialChild(*n, [&](const std::shared_ptr<X3DNode> &c) {
       walk(c, n, nextParent);
     });
   }
@@ -395,7 +408,7 @@ private:
     if (!live) return false; // removed earlier in the same batch of field writes
     std::unordered_set<const X3DNode *> now;
     std::unordered_map<const X3DNode *, std::shared_ptr<X3DNode>> owners;
-    forEachChildNode(*g, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    forEachSpatialChild(*g, [&](const std::shared_ptr<X3DNode> &c) {
       now.insert(c.get());
       owners.emplace(c.get(), c);
     });

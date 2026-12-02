@@ -6,10 +6,15 @@
 #include "x3d/nodes/Coordinate.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/Normal.hpp"
+#include "x3d/nodes/PointSet.hpp"
+#include "x3d/nodes/HAnimSite.hpp"
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cmath>
+#include <unordered_map>
 #include <string>
 
 namespace imp = x3d::runtime::importer;
@@ -344,6 +349,8 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
     CHECK(a.y == doctest::Approx(b.y));
     CHECK(a.z == doctest::Approx(b.z));
   };
+  const auto hip = human->getJoints().front();
+  samePoint(aligned->context().worldTransformAny(hip.get()).transformPoint({0, 0, 0}), {3.1f, 5, 5});
   const auto frame = aligned->context().worldTransformAny(human);
   samePoint(frame.transformPoint({0, 0, 0}), {3.1f, 4, 5});
   samePoint(frame.transformDirection({1, 0, 0}), {1, 0, 0});
@@ -367,31 +374,244 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
     for (std::size_t i = 0; i < aMesh.positions.size(); ++i)
       samePoint(aItem.worldTransform.transformPoint(aMesh.positions[i]),
                 bItem.worldTransform.transformPoint(bMesh.positions[i]));
+    // Source vertex 1 has both a skin influence and a +Z morph. Check the
+    // animated result independently of the comparison with default import.
+    const auto corner = std::ranges::find(aItem.mesh->sourceCoordIndex, 1u);
+    REQUIRE(corner != aItem.mesh->sourceCoordIndex.end());
+    const float fraction = static_cast<float>(now);
+    const auto position = aMesh.positions[static_cast<std::size_t>(corner - aItem.mesh->sourceCoordIndex.begin())];
+    samePoint(aItem.worldTransform.transformPoint(position),
+              {3.1f + 0.2f * fraction + xScale * (1 + 0.25f * fraction),
+               5 + 0.2f * fraction, 5});
     CHECK(aMesh.normals.front().z == doctest::Approx(1));
   }
 }
 
-TEST_CASE("HAnim import declares a complete LOA 1 skeleton") {
-  imp::ImportScene s;
-  imp::ImportSkin skin;
-  for (const auto &entry : sdk::standardJointNames()) {
-    if (entry.loa > 1) continue;
-    const int index = static_cast<int>(s.nodes.size());
-    imp::ImportNode joint;
-    joint.name = entry.name;
-    s.nodes.push_back(std::move(joint));
-    if (index != 0) s.nodes.front().childIndices.push_back(index);
-    skin.joints.push_back(index);
+TEST_CASE("HAnim import declares the highest complete articulation level") {
+  const std::pair<int, int> levels[] = {{0, 0}, {1, 1}, {2, 2}, {3, 3}, {4, 4}, {1, 0}, {1, -1}};
+  for (const auto &[level, expected] : levels) {
+    CAPTURE(level);
+    CAPTURE(expected);
+    imp::ImportScene s;
+    imp::ImportSkin skin;
+    const auto table = sdk::standardJointNames();
+    std::unordered_map<std::string_view, int> indices;
+    for (const auto &entry : table) {
+      if (entry.loa > level) continue;
+      const int index = static_cast<int>(s.nodes.size());
+      imp::ImportNode joint;
+      joint.name = entry.name;
+      s.nodes.push_back(std::move(joint));
+      auto parent = entry.parent;
+      while (!parent.empty() && !indices.contains(parent)) {
+        const auto ancestor = std::ranges::find(table, parent, &sdk::HAnimName::name);
+        REQUIRE(ancestor != table.end());
+        parent = ancestor->parent;
+      }
+      if (!parent.empty()) s.nodes[indices.at(parent)].childIndices.push_back(index);
+      indices.emplace(entry.name, index);
+      skin.joints.push_back(index);
+    }
+    if (expected == 0 && level == 1) { // all LOA 1 names, knee on the wrong leg
+      const int knee = indices.at("l_knee");
+      std::erase(s.nodes[indices.at("l_hip")].childIndices, knee);
+      s.nodes[indices.at("r_hip")].childIndices.push_back(knee);
+    }
+    if (expected < 0) { // two distinct joints map to humanoid_root
+      const int extra = static_cast<int>(s.nodes.size());
+      s.nodes.emplace_back().name = "Hips";
+      s.nodes.front().childIndices.push_back(extra);
+      skin.joints.push_back(extra);
+    }
+    s.roots = {0};
+    s.skins.push_back(std::move(skin));
+    imp::EmitOptions opts;
+    opts.hanim = true;
+    auto document = imp::emitDocument(s, opts);
+    REQUIRE(document.scene.rootNodes.size() == 1);
+    const auto *human = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(document.scene.rootNodes.front().get());
+    REQUIRE(human);
+    CHECK(human->getLoa() == expected);
+    if (expected == level) CHECK(sdk::validateHAnim(*human).empty());
   }
-  s.roots = {0};
-  s.skins.push_back(std::move(skin));
+}
+
+TEST_CASE("HAnim import uses only the selected scene's rig ancestors") {
+  imp::ImportScene s;
+  s.nodes.resize(3);
+  s.nodes[0].trs = imp::Trs{{}, {0, 0, 0, 1}, {9, 9, 9}};
+  s.nodes[0].childIndices = {1};
+  s.nodes[1].childIndices = {2};
+  s.nodes[2].name = "rig:HiPs";
+  s.roots = {1};
+  s.skins.push_back({"Body", {2}, {}});
+  imp::EmitOptions opts;
+  opts.hanim = true;
+  imp::EmitReport report;
+  auto document = imp::emitDocument(s, opts, &report);
+  const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(
+      document.scene.resolve("Body"));
+  REQUIRE(human);
+  CHECK(human->getLoa() == 0);
+  REQUIRE(human->getSkeleton().size() == 1);
+  CHECK(human->getJoints() == human->getSkeleton());
+  CHECK(report.warnings.empty());
+}
+
+TEST_CASE("HAnim import resolves BVH shoulders and VRM thumb naming conventions") {
+  imp::ImportScene s;
+  const std::pair<std::string, std::string> bones[] = {
+      {"LeftCollar", "l_sternoclavicular"}, {"LeftShoulder", "l_shoulder"},
+      {"LeftElbow", "l_elbow"}, {"LeftWrist", "l_radiocarpal"},
+      {"leftThumbProximal", "l_carpometacarpal_1"}, {"leftThumbIntermediate", "l_metacarpophalangeal_1"},
+      {"rightThumbMetacarpal", "r_carpometacarpal_1"}, {"rightThumbProximal", "r_metacarpophalangeal_1"},
+      {"RightShoulder", "r_sternoclavicular"}, {"RightUpArm", "r_shoulder"}};
+  imp::ImportSkin skin;
+  for (const auto &bone : bones) {
+    const int i = static_cast<int>(s.nodes.size());
+    s.nodes.emplace_back().name = bone.first;
+    if (i > 0) s.nodes.front().childIndices.push_back(i);
+    skin.joints.push_back(i);
+  }
+  s.skins.push_back(skin);
+  imp::EmitOptions opts;
+  opts.hanim = true;
+  imp::EmitReport report;
+  const auto document = imp::emitDocument(s, opts, &report);
+  CHECK(report.warnings.empty());
+  for (const auto &[name, expected] : bones) {
+    const auto joint = std::dynamic_pointer_cast<x3d::nodes::HAnimJoint>(document.scene.resolve(name));
+    REQUIRE(joint);
+    CHECK(joint->getName() == expected);
+  }
+}
+
+TEST_CASE("HAnim import preserves normal direction under large anisotropic scale") {
+  imp::ImportScene s;
+  s.nodes.resize(3);
+  s.nodes[0].trs = imp::Trs{{}, {0, 0, 0, 1}, {1e13f, 1, 1}};
+  s.nodes[0].childIndices = {1};
+  s.nodes[1].name = "Hips";
+  s.nodes[2].skin = 0;
+  s.nodes[2].meshIndices = {0};
+  auto mesh = triangle(-1);
+  mesh.normals.assign(3, {1, 0, 0});
+  mesh.influences.assign(3, {{0, 1}});
+  s.meshes.push_back(mesh);
+  s.skins.push_back({"Rig", {1}, {}});
+  imp::EmitOptions opts;
+  opts.hanim = true;
+  const auto document = imp::emitDocument(s, opts);
+  const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.resolve("Rig"));
+  REQUIRE(human);
+  const auto normals = std::dynamic_pointer_cast<x3d::nodes::Normal>(human->getSkinNormal());
+  REQUIRE(normals);
+  REQUIRE(normals->getVector().size() == 3);
+  CHECK(normals->getVector().front() == x3d::core::SFVec3f{1, 0, 0});
+}
+
+TEST_CASE("HAnim import keeps small rig rotations and morphed point positions") {
+  imp::ImportScene s;
+  s.nodes.resize(3);
+  s.nodes[0].trs = imp::Trs{{}, {0, 0, 0.00005f, 1}, {2, 1, 1}};
+  s.nodes[0].childIndices = {1};
+  s.nodes[1].name = "Hips";
+  s.nodes[2].skin = 0;
+  s.nodes[2].meshIndices = {0, 1};
+  s.meshes.push_back(triangle(-1));
+  imp::ImportMesh points;
+  points.topology = imp::ImportMesh::Topology::Points;
+  points.positions = {{1, 0, 0}};
+  points.morphTargets = {{{{2, 0, 0}}, {}}};
+  points.morphWeights = {0.5f};
+  s.meshes.push_back(points);
+  s.skins.push_back({"Rig", {1}, {}});
+  imp::EmitOptions opts;
+  opts.hanim = true;
+  const auto document = imp::emitDocument(s, opts);
+  const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.resolve("Rig"));
+  REQUIRE(human);
+  REQUIRE(human->getSkeleton().size() == 1);
+  const auto site = std::dynamic_pointer_cast<x3d::nodes::HAnimSite>(human->getSkeleton().front());
+  REQUIRE(site);
+  CHECK(std::abs(site->getRotation().angle - 0.0001f) < 1e-8f);
+  const x3d::nodes::PointSet *pointSet = nullptr;
+  sdk::forEachNode(document.scene, [&](const auto *node) {
+    if (const auto *ps = dynamic_cast<const x3d::nodes::PointSet *>(node)) pointSet = ps;
+  });
+  REQUIRE(pointSet);
+  const auto coord = std::dynamic_pointer_cast<x3d::nodes::Coordinate>(pointSet->getCoord());
+  REQUIRE(coord);
+  REQUIRE(coord->getPoint().size() == 1);
+  CHECK(coord->getPoint()[0].x == doctest::Approx(4));
+  CHECK(std::abs(coord->getPoint()[0].y - 0.0004f) < 1e-7f);
+}
+
+TEST_CASE("HAnim import retains a singular frame and maps the joints") {
+  imp::ImportScene s;
+  s.nodes.resize(3);
+  s.nodes[0].name = "Rig";
+  s.nodes[0].trs = imp::Trs{{1, 2, 3}, {0, 0, 0, 1}, {1, 0, 2}};
+  s.nodes[0].childIndices = {1, 2};
+  s.nodes[1].name = "LEFTFOOT";
+  s.nodes[2].name = "RIGHTFOOT";
+  s.skins.push_back({"Feet", {1, 2}, {}});
+  imp::EmitOptions opts;
+  opts.hanim = true;
+  imp::EmitReport report;
+  auto document = imp::emitDocument(s, opts, &report);
+  const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.resolve("Rig"));
+  REQUIRE(human);
+  CHECK(human->getLoa() == -1);
+  CHECK(human->getTranslation() == x3d::core::SFVec3f{1, 2, 3});
+  CHECK(human->getScale() == x3d::core::SFVec3f{1, 0, 2});
+  REQUIRE(human->getJoints().size() == 2);
+  CHECK(dynamic_cast<const x3d::nodes::HAnimJoint &>(*human->getJoints()[0]).getName() == "l_talocrural");
+  REQUIRE(report.warnings.size() == 1);
+  CHECK(has(report.warnings[0], "singular rig frame"));
+}
+
+TEST_CASE("HAnim import emits each tree of a multi-root skin once") {
+  imp::ImportScene s;
+  s.nodes.resize(2);
+  s.nodes[0].name = "Hips";
+  s.nodes[0].meshIndices = {0}; // rigid geometry attached to a joint
+  s.meshes.push_back(triangle(-1));
+  s.nodes[1].name = "leftHand";
+  s.skins.push_back({"Rig", {0, 1}, {}});
+  SUBCASE("explicit scene roots") { s.roots = {1, 0}; }
+  SUBCASE("inferred scene roots") {}
   imp::EmitOptions opts;
   opts.hanim = true;
   auto document = imp::emitDocument(s, opts);
   REQUIRE(document.scene.rootNodes.size() == 1);
-  const auto *human = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(document.scene.rootNodes.front().get());
+  const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.rootNodes.front());
   REQUIRE(human);
-  CHECK(human->getLoa() == 1);
+  REQUIRE(human->getJoints().size() == 2);
+  CHECK(human->getSkeleton() == human->getJoints());
+  CHECK(human->getLoa() == 0);
+  auto session = sdk::RuntimeSession::create(std::move(document));
+  CHECK(session->fullSnapshot().added.size() == 1);
+}
+
+TEST_CASE("HAnim import breaks a cycle in a programmatic joint hierarchy") {
+  imp::ImportScene s;
+  s.nodes.resize(2);
+  s.nodes[0].name = "Hips";
+  s.nodes[0].childIndices = {1};
+  s.nodes[1].name = "Spine";
+  s.nodes[1].childIndices = {0};
+  s.skins.push_back({"Rig", {0, 1}, {}});
+  imp::EmitOptions opts;
+  opts.hanim = true;
+  imp::EmitReport report;
+  auto document = imp::emitDocument(s, opts, &report);
+  REQUIRE(document.scene.rootNodes.size() == 1);
+  const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.rootNodes.front());
+  REQUIRE(human);
+  CHECK(human->getJoints().size() == 2);
+  REQUIRE(report.warnings.size() == 1);
+  CHECK(has(report.warnings[0], "cycle in import hierarchy"));
 }
 
 TEST_CASE("emit: transmission becomes blended PhysicalMaterial transparency") {

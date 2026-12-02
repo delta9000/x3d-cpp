@@ -468,21 +468,34 @@ std::vector<HAnimDiagnostic> validateHAnim(const HAnimHumanoid &humanoid) {
   std::unordered_set<std::string_view> reportedDuplicates;
   std::vector<std::pair<const HAnimJoint *, const HAnimJoint *>> placements;
 
+  // ISO/IEC 19774-1 Annex E.4 permits a humanoid-name prefix when
+  // several figures share a file. Prefer an exact name (even for a
+  // humanoid named "l" or "r").
+  const auto prefix = humanoid.getName().empty() ? std::string{} : humanoid.getName() + "_";
+  auto unqualified = [&](std::string_view name) {
+    return !prefix.empty() && name.starts_with(prefix) ? name.substr(prefix.size()) : name;
+  };
+  auto anatomicalName = [&](std::span<const HAnimName> table, std::string_view name) {
+    const auto *entry = findName(table, name);
+    const auto base = unqualified(name);
+    return entry || name == base ? entry : findName(table, base);
+  };
+
   auto checkName = [&](const X3DNode *node) {
     if (!node || !namedNodes.insert(node).second) return;
     if (const auto *joint = dynamic_cast<const HAnimJoint *>(node)) {
       const auto &name = joint->getName();
-      if (!findName(kJoints, name))
+      if (!anatomicalName(kJoints, name))
         diagnostics.push_back({Kind::NonStandardJointName, name, "non-standard joint name '" + name + "'"});
       if (!jointNames.insert(name).second && reportedDuplicates.insert(name).second)
         diagnostics.push_back({Kind::DuplicateJointName, name, "duplicate joint name '" + name + "'"});
     } else if (const auto *segment = dynamic_cast<const HAnimSegment *>(node)) {
       const auto &name = segment->getName();
-      if (!findName(kSegments, name))
+      if (!anatomicalName(kSegments, name))
         diagnostics.push_back({Kind::NonStandardSegmentName, name, "non-standard segment name '" + name + "'"});
     } else if (const auto *site = dynamic_cast<const HAnimSite *>(node)) {
       const auto &name = site->getName();
-      if (!isStandardSite(name))
+      if (!isStandardSite(name) && !isStandardSite(unqualified(name)))
         diagnostics.push_back({Kind::NonStandardSiteName, name, "non-standard site name '" + name + "'"});
     }
   };
@@ -509,7 +522,9 @@ std::vector<HAnimDiagnostic> validateHAnim(const HAnimHumanoid &humanoid) {
     for (const auto &node : *refs) checkName(node.get());
 
   std::unordered_set<std::string_view> placedNames;
-  for (const auto &placement : placements) placedNames.insert(placement.first->getName());
+  for (const auto &placement : placements)
+    if (const auto *entry = anatomicalName(kJoints, placement.first->getName()))
+      placedNames.insert(entry->name);
   const int loa = humanoid.getLoa();
   if (loa < -1 || loa > 4) {
     diagnostics.push_back({Kind::InvalidLoa, {}, "loa " + std::to_string(loa) + " is outside [-1, 4]"});
@@ -526,7 +541,7 @@ std::vector<HAnimDiagnostic> validateHAnim(const HAnimHumanoid &humanoid) {
   };
   for (const auto &[joint, parent] : placements) {
     const auto &name = joint->getName();
-    const auto *entry = findName(kJoints, name);
+    const auto *entry = anatomicalName(kJoints, name);
     if (!entry) continue;
     std::string_view expected = entry->parent;
     // At lower LOAs a higher-LOA intermediary may be omitted. A present
@@ -536,7 +551,8 @@ std::vector<HAnimDiagnostic> validateHAnim(const HAnimHumanoid &humanoid) {
       if (ancestor->loa <= minimumLoa || placedNames.contains(expected)) break;
       expected = ancestor->parent;
     }
-    if ((!parent && expected.empty()) || (parent && !expected.empty() && parent->getName() == expected))
+    const auto *actual = parent ? anatomicalName(kJoints, parent->getName()) : nullptr;
+    if ((!parent && expected.empty()) || (actual && actual->name == expected))
       continue;
     diagnostics.push_back({Kind::UnexpectedJointParent, name,
                            "joint '" + name + "' has parent " +

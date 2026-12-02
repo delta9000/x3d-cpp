@@ -49,7 +49,7 @@ categories:
 | `value` | warning | A malformed authored value the lenient reader coerced: an unparsable number, the wrong SF tuple arity, or a trailing partial MF tuple (`checkValueSyntax`). |
 | `route` | error | A ROUTE whose endpoint DEF does not exist (IMPORTed names exempt), or that the runtime bridge rejects for an unknown field, access type or field-type mismatch (`checkRoutes`). |
 | `range` | warning | An out-of-range value (`collectRangeWarnings`). |
-| `hanim` | warning or error | Nonstandard names are warnings. Duplicate joint names, invalid LOAs, missing required joints, and unexpected joint parents are errors. See [H-Anim](hanim.md#standard-names-and-levels-of-articulation). |
+| `hanim` | warning or error | Nonstandard names are warnings. Duplicate joint names, invalid LOAs, missing required joints, and unexpected parents are errors. In X3D 3.x, these checks apply to humanoids that explicitly select HAnim 2.x. See [H-Anim](hanim.md#standard-names-and-levels-of-articulation). |
 | `proto`, `inline`, `node` | warning | Expansion and reader-recovery diagnostics. |
 | `profile` | warning or error | A warning for an unknown `profile=` token the reader coerced to Interchange; an error for a component that exceeds the declared profile. |
 | `use` | warning | A USE inside the body of the node it names, which the reader dropped because the node would contain itself. |

@@ -10676,7 +10676,7 @@
         "HAnimSite",
         "HAnimMotion"
       ],
-      "note": "HAnimMotion reports and skips joint names shared by distinct joints. Tests: hanim_names_test.cpp, validate_checks_test.cpp, hanim_motion_test.cpp.",
+      "note": "Hierarchy checks accept the owning humanoid\u2019s name prefix. Motion groups with an ambiguous joint name consume their channels without moving a joint.",
       "severity": "major",
       "status": "fixed",
       "summary": "HAnim validation reports nonstandard names, duplicate joint names, LOA gaps, and joint parent mismatches."
@@ -10688,7 +10688,7 @@
       "nodes": [
         "HAnimJoint"
       ],
-      "note": "Applied limits affect transforms and skin poses while the rotation field retains its value. stiffness round-trips. Test: scene_extractor_hanim_test.cpp.",
+      "note": "Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact.",
       "severity": "major",
       "status": "fixed",
       "summary": "Live joint transforms apply llimit and ulimit in the limitOrientation frame."
@@ -10701,7 +10701,7 @@
         "HAnimHumanoid",
         "HAnimJoint"
       ],
-      "note": "The importer retains source names in description, reports unmatched names, and derives loa from required joints present. Test: emit_test.cpp.",
+      "note": "Source names remain in description. Required joints must be unique and correctly placed for the importer to declare their LOA. A singular frame retains its source basis.",
       "severity": "major",
       "status": "fixed",
       "summary": "Opt-in skin import maps names to HAnim 2.0 joints and normalizes the humanoid rest frame."
