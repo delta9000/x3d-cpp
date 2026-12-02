@@ -24,7 +24,30 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   the behavior suite, and a new `import` CI job and preset gate the Assimp and
   USD backends. The tinyusdz patch now also reads colour, intensity and
   exposure on every UsdLux light type, and SkelAnimation blend-shape weights
-  that have only time samples. ADR-0078.
+  that have only time samples. Light intensity passes through unclamped
+  (X3D 4.0 allows [0,∞)), `KHR_materials_transmission` becomes blended
+  `PhysicalMaterial` transparency, and every other unread glTF extension is
+  reported. ADR-0078.
+- **X3D 4.1 typed bindings (ADR-0077).** The bindings are generated from the
+  X3D 4.1 UOM. `EnvironmentLight`, `FontLibrary`, `HAnimPose`, `InlineGeometry`,
+  `RenderedTexture`, `Tangent` and the 4.1 fields (`IndexedFaceSet.tangent`,
+  `OscillatorSource.periodicWave`, `ImageTexture.width`, …) read and write
+  typed in XML, ClassicVRML and JSON; before, XML kept them opaque and the
+  other readers dropped them. Each node type reports `introducedIn()` and each
+  `FieldInfo` carries `since`. Readers add a `ReaderWarning::Kind::Version` for
+  authored content newer than the declared version (node types, fields, ROUTE
+  and IS endpoints, HAnim `loa` 5), and `x3d validate` reports it as a
+  `version` error and prints `version fit`. A new `X3DDocument` defaults to
+  version 4.1. A `TextureProjector` without `upVector` in a file declaring an
+  older version keeps the 4.0 default `0 0 1` (`applyVersionDefaults`).
+- **`OscillatorSource.periodicWave` drives the oscillator.** `SoundSystem`
+  reads the field at attach and re-sends the waveform through the new
+  `AudioBackend::setWaveform` when the field or the wave changes. Custom
+  `AudioBackend` implementations must add `setWaveform`.
+  `SoundSystem::setPeriodicWave` is removed.
+- **`TextureProjectorParallel.upVector`** (X3D 4.1) orients the parallel
+  projection volume.
+
 - **Installed ECMAScript backend.** The Duktape `ScriptEngine` installs and
   exports as `x3d_cpp::ecmascript`, with `EcmaScriptBackend.hpp` and the two
   Duktape headers it includes. Before, `EcmaScriptBackend.hpp` was installed

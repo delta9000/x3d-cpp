@@ -462,7 +462,12 @@ private:
       return (mapped && r) ? mappingName(r->uvSet) : std::string();
     };
     const Vec4 base = m.pbr ? m.pbr->baseColor : Vec4{m.diffuse.x, m.diffuse.y, m.diffuse.z, m.opacity};
-    const float transparency = 1.0f - clamp01(base.w);
+    // KHR_materials_transmission has no X3D field; PhysicalMaterial and the
+    // other materials approximate it as transparency, blended.
+    const float transmission = (m.pbr && !m.unlit) ? clamp01(m.transmission) : 0.0f;
+    const float transparency = std::max(1.0f - clamp01(base.w), transmission);
+    if (transmission > 0)
+      clamped("transmission approximated as PhysicalMaterial transparency");
 
     if (m.unlit || linesOrPoints) {
       auto mat = std::make_shared<UnlitMaterial>();
@@ -564,7 +569,7 @@ private:
         clamped("metallic-roughness textures on a Phong material dropped");
       out.material = mat;
     }
-    switch (m.alpha) {
+    switch (transmission > 0 && m.alpha == AlphaMode::Opaque ? AlphaMode::Blend : m.alpha) {
       case AlphaMode::Opaque: app->setAlphaMode(x3d::core::AlphaModeChoices::OPAQUE); break;
       case AlphaMode::Mask:
         app->setAlphaMode(x3d::core::AlphaModeChoices::MASK);
@@ -825,9 +830,12 @@ private:
     return out;
   }
 
+  // X3D 4.0 light intensity is [0, inf) (X3DLightNode); glTF intensity is
+  // written through unchanged, as the exporter writes it. Only a negative
+  // value is out of range.
   float lightIntensity(float v) {
-    if (v > 1) clamped("light intensities above 1 clamped (X3D intensity is a [0,1] factor)");
-    return clamp01(v);
+    if (v < 0) clamped("negative light intensities clamped to 0");
+    return std::max(0.0f, v);
   }
 
   NodePtr buildLight(int index) {
@@ -1541,7 +1549,7 @@ private:
           const bool directional = dynamic_cast<DirectionalLight *>(l.get()) != nullptr;
           switch (ch.path) {
             case P::LightColor: animateColor(ctx, tr, l, "color"); any = true; break;
-            case P::LightIntensity: animateScalar(ctx, tr, l, "intensity", 0, 1); any = true; break;
+            case P::LightIntensity: animateScalar(ctx, tr, l, "intensity", 0, std::numeric_limits<float>::max()); any = true; break;
             case P::LightRange:
               if (!directional) {
                 animateScalar(ctx, tr, l, "radius", 0, std::numeric_limits<float>::max());

@@ -50,6 +50,15 @@ ImportResult importScene(ImportScene scene, const std::string &modelDir,
   return out;
 }
 
+namespace {
+bool isX3DFile(const std::string &path) {
+  const std::string e = lowerExtension(path);
+  for (const char *x : {".x3d", ".x3db", ".x3dv", ".x3dz", ".x3dvz", ".x3dj", ".json", ".wrl", ".wrz"})
+    if (e == x) return true;
+  return false;
+}
+} // namespace
+
 ImportResult importFile(const std::string &path, const ImportOptions &opts,
                         const BackendRegistry &registry) {
   const ImportBackend *b = opts.backend.empty() ? registry.select(path) : registry.byName(opts.backend);
@@ -59,7 +68,9 @@ ImportResult importFile(const std::string &path, const ImportOptions &opts,
     throw std::runtime_error(
         (opts.backend.empty() ? "no import backend reads '" + path + "'"
                               : "unknown import backend '" + opts.backend + "'") +
-        " (available: " + (names.empty() ? "none" : names) + ")");
+        " (available: " + (names.empty() ? "none" : names) + ")" +
+        (isX3DFile(path) ? "; X3D and VRML files are read by the parser (x3d convert), not imported"
+                         : ""));
   }
   std::unique_ptr<ImportSource> source = b->make();
   ImportScene scene = source->load(path);
