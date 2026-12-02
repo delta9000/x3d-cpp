@@ -2,7 +2,7 @@
 title: "ADR-0001: External-Code Firewall"
 summary: Third-party and binary-format code lives behind a one-way firewall so the spec-correct core runtime stays pure and the dialect is clearly separate.
 tags: [adr, ext-firewall, binary, geometry, externproto]
-updated: 2026-06-20
+updated: 2026-12-02
 related:
   - ../architecture.md
 ---
@@ -12,6 +12,8 @@ related:
 ## Status
 
 Accepted
+
+Resolver-local clone factories and host registration extend this decision. [ADR-0057](0057-scene-owned-author-fields.md) · [ADR-0081](0081-native-extension-registration.md)
 
 ## Context
 

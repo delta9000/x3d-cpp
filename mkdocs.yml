@@ -57,6 +57,7 @@ nav:
           - Build and install the SDK: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md
           - Supply resources through the seams: how-to/supply-resources.md
+          - Register a native extension node: how-to/register-an-extension-node.md
           - Add a behavior System: how-to/add-a-behavior-system.md
           - Drive the context and extractor directly: how-to/use-the-low-level-api.md
           - Build a scene in code: how-to/build-a-scene-in-code.md
@@ -234,6 +235,7 @@ nav:
           - "ADR-0077: Generate the bindings from X3D 4.1 as a version-tagged superset": explanation/decisions/0077-x3d41-superset-bindings.md
           - "ADR-0078: Mesh import is an SDK component": explanation/decisions/0078-mesh-import-in-the-sdk.md
           - "ADR-0079: Resource requests and typed resource diagnostics": explanation/decisions/0079-resource-requests-and-typed-diagnostics.md
+          - "ADR-0081: Native extension registration through EXTERNPROTO resolvers": explanation/decisions/0081-native-extension-registration.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

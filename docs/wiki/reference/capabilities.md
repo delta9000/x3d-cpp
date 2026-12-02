@@ -2,7 +2,7 @@
 title: SDK capabilities
 summary: Index of the current SDK surface, one row per capability, with the page that states its contract.
 tags: [reference, sdk, capabilities]
-updated: 2026-11-25
+updated: 2026-12-02
 related:
   - native-host-contract.md
   - seam-matrix.md
@@ -51,7 +51,7 @@ resource, and identity rules.
 | Script execution | ScriptEngine interface, Duktape implementation, optional QuickJS comparison engine, bounded script heaps, and length-preserving string fields and scene creation. | [Script execution](subsystems/system-script-sai.md) |
 | SAI SDK | Portable C++20 SAI provider contract (`sai/`) with a reference backend, reference-only kernel extensions and its own UOM-driven generator; builds and installs separately from the runtime. | [SAI SDK](../sai/index.md) |
 | Native SAI provider | Opt-in portable service over a bounded native node subset, with named-node discovery, presentation materials and deltas, session adoption, and queued live ROUTE addition. | [Native SAI provider](../sai/reference/native-provider.md) |
-| Extensions | Opt-in foreign geometry support and nonstandard physical-room and tracked-device sensors behind a separate header and target. | [Extensions](subsystems/ext-firewall.md) |
+| Extensions | Opt-in registration of host-native EXTERNPROTO nodes, foreign geometry support, and physical-room and tracked-device sensors behind a separate header and target. | [Extensions](subsystems/ext-firewall.md) |
 
 ## Related
 

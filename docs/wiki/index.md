@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK and the SAI SDK.
 tags: [index]
-updated: 2026-11-15
+updated: 2026-12-02
 related: []
 ---
 
@@ -38,6 +38,7 @@ Embed the runtime:
 - [Build and install the SDK](how-to/build-and-install.md)
 - [Integrate a native host](how-to/integrate-a-native-host.md)
 - [Supply resources through the seams](how-to/supply-resources.md)
+- [Register a native extension node](how-to/register-an-extension-node.md)
 - [Add a behavior System](how-to/add-a-behavior-system.md)
 - [Drive the context and extractor directly](how-to/use-the-low-level-api.md)
 - [Build a scene in code](how-to/build-a-scene-in-code.md)

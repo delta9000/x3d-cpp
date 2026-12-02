@@ -2,12 +2,14 @@
 title: Ext firewall
 summary: The ext firewall isolates binary-mesh, STL, ExternalGeometry, and physical room/device input code behind a quarantined directory, a one-way dependency, and an opt-in CMake flag, so core stays free of nonstandard nodes and transforms.
 tags: [subsystem, ext-firewall, binary, stl, external-geometry, externproto, cave]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0001-ext-firewall.md
   - extract.md
   - ../../explanation/decisions/0068-room-frame-sensor-composition.md
+  - ../../how-to/register-an-extension-node.md
+  - ../../explanation/decisions/0081-native-extension-registration.md
 ---
 
 # Ext firewall
@@ -35,15 +37,16 @@ The extension firewall isolates opt-in foreign geometry under `runtime/ext/`. Co
 | File / directory | Role |
 |---|---|
 | `runtime/ext/ExternalGeometry.hpp` | Hand-written `X3DNode` subclass — the `ExternalGeometry` dialect node; holds `url`, `bboxCenter`, `bboxSize`, `contentType`; appends inherited descriptors from `X3DNode::fields()`; `defaultContainerField()` is `"geometry"` |
-| `runtime/ext/ExtResolver.hpp` | `install(base)` factory — wraps a `ProtoDeclarationResolver` to intercept the ExternalGeometry and versioned CAVE URNs and delegate other URLs to `base`. Each returned resolver owns fresh declarations and their clone factories; there is no process-global registration. The ExternalGeometry interface and IS connections come from the body node's `initializeOnly` field descriptors |
+| `runtime/ext/ExtensionRegistry.hpp` | Native node specifications, field mirroring, URN registration, and resolver installation and decoration |
+| `runtime/ext/ExtResolver.hpp` | Built-in registration for ExternalGeometry and the versioned CAVE URNs. The ExternalGeometry interface and IS connections come from the body node's `initializeOnly` field descriptors |
 | `runtime/ext/CaveSensors.hpp` | Native `TrackedDeviceSensor` and `RoomFrameSensor`, with reflected fields and ordinary output events |
 | `runtime/ext/CaveProtos.hpp` | Sensor declarations and the composed `RoomGroup` declaration: Transform, auxiliary RoomFrameSensor, and three ROUTEs |
 | `runtime/ext/CaveInputSystem.hpp` | Owner-thread frame submission, sensor behavior, and RoomGroup placement and input warnings |
 | `runtime/ext/protos/cave-fallbacks.x3d` | Portable inactive sensor PROTOs and identity RoomGroup fallback; distribute this file with your scene |
 | `runtime/ext/ExternalGeometryResolver.hpp` | `makeExternalGeometryResolver(bytesResolver)` — the lazy materialization seam; produces a `std::function<ExternalGeometryResult(const X3DNode*, AssetResolver)>` for `MeshBuildOptions::externalGeometryResolver`; owns a url-keyed `PackedMesh` cache |
 | `runtime/ext/codecs/StlReader.hpp` | Binary STL codec: `parseStlBinary(data, len)` and `parseStlBinary(vector)` — reads the 84 + N×50 byte layout, produces a non-indexed `PackedMesh` (Position + Normal, `Topology::Triangles`, `ccw=true`, `solid=true`) |
-| `include/x3d/ext.hpp` | Opt-in embedder façade; re-exports `x3d::ext::ExternalGeometry`, `x3d::ext::install`, `x3d::ext::kExternalGeometryUrn`, `x3d::ext::makeExternalGeometryProto`, `x3d::ext::makeExternalGeometryResolver`, and the CAVE surface (`TrackedDeviceSensor`, `RoomFrameSensor`, `RoomFrame`, `DevicePose`, `DeviceSample`, `RoomGroupWarning`, `CaveInputSystem`, `installCaveInput`, the three CAVE URN constants and declaration factories) |
-| `runtime/ext/tests/` | Ext-gated geometry and CAVE tests (see "How it is tested") |
+| `include/x3d/ext.hpp` | Opt-in embedder façade for native extension registration, ExternalGeometry, and CAVE input |
+| `runtime/ext/tests/` | Ext-gated registration, geometry, and CAVE tests (see "How it is tested") |
 
 ## Interfaces and seams
 
@@ -107,6 +110,25 @@ auto doc = x3d::sdk::parseDocument(text, encoding, baseDirectory,
 The decorator applies inside Inline and external PROTO documents as well as
 at the top level. It delegates unrecognized URLs to the same asset policy.
 
+### Native extension registration
+
+Register host-owned nodes in `x3d::ext` using the following API.
+[Register a native extension node](../../how-to/register-an-extension-node.md)
+
+| API | Contract |
+|---|---|
+| `ExtensionNodeSpec{urn, name, factory, fields, access}` | `name` is the PROTO declaration name. `factory` returns a fresh node each time, with a stable native type name distinct from standard node types. `fields` is an optional list of reflected names in interface order. An omitted list selects every field in reflection order. An empty list selects no fields. `access` optionally limits that selection to one `AccessType`. |
+| `makeExtensionProto(spec)` | Builds a single-node declaration and clone factory. Each selected field mirrors its reflected name, type and access and receives a same-name IS connection. A missing name or factory, null factory result, or unknown or repeated explicit field name throws `std::invalid_argument`. |
+| `ExtensionRegistry::add(spec)` | Registers the literal URN. An empty or duplicate URN throws `std::invalid_argument`. A version suffix is part of the URN. |
+| `install(registry, base)` | Creates fresh declarations for the registry and returns a resolver that reuses them across calls. The first exact registered match in the URL list wins. With no match, the resolver forwards the original URL list and base URL to `base`. To include the built-in extensions, pass `install(base)` as the base. |
+| `decorateProtoResolver(registry)` | Takes a registry snapshot and returns a `ProtoResolverDecorator` for `assetResolversFrom`. Each application creates a resolver with fresh declarations and wraps the asset-backed base callback. |
+
+The interface copies defaults from readable non-node `initializeOnly` and
+`inputOutput` fields. For exposed node-valued fields of those access types, the
+interface starts with `NULL` for `SFNode` and an empty list for `MFNode`. IS
+applies that empty value on expansion unless the instance supplies a
+`fieldValue`.
+
 ### Seam points
 
 - `ProtoDeclarationResolver` seam — `install(base)` wraps any existing `ProtoDeclarationResolver` (default: `x3d::codec::localFileProtoResolver`). The returned resolver intercepts `kExternalGeometryUrn` and returns its resolver-local `ProtoDeclaration` whose body is an `ExternalGeometry` node with four IS-wired fields (`url`, `bboxCenter`, `bboxSize`, `contentType`); it intercepts the three versioned CAVE URNs the same way. All other URL lists are forwarded to `base`. No new parameters on `parseDocument` — the existing resolver argument is the exact opt-in gap.
@@ -165,6 +187,7 @@ layer are documented in [Room and device input](room-and-device-input.md).
 - `x3d_ext_external_geometry_node` (`runtime/ext/tests/external_geometry_node_test.cpp`) — `ExternalGeometry` defaults, accessors, reflection table, and DEF/USE inheritance.
 - `x3d_ext_external_geometry_roundtrip` (`runtime/ext/tests/external_geometry_roundtrip_test.cpp`) — EXTERNPROTO expansion with `install()`, `expandedSources`, XML round-trip without a raw `<ExternalGeometry>` element, graceful degradation without `install()`, and URN delegation.
 - `x3d_ext_external_geometry_e2e` (`runtime/ext/tests/external_geometry_e2e_test.cpp`) — lazy materialization to a packed `RenderItem`, URL cache reuse, and pending URLs.
+- `x3d_ext_extension_registration` (`runtime/ext/tests/extension_registration_test.cpp`) — reflected field selection and defaults, exact URNs and fallback delegation, native instance expansion and runtime IS routing, and recursive Inline and EXTERNPROTO resolution.
 - `x3d_stl_write_test` and `x3d_extract_oracle_test` (`tools/x3d-cli/`) — binary STL writing and the differential extraction oracle.
 - `x3d_ext_cave_tests` (`runtime/ext/tests/cave_extensions_test.cpp`) is a doctest binary; each behavior is a doctest case tagged with its suite, and CMake registers one CTest case per suite (`--test-suite=<name>`):
 
@@ -197,6 +220,7 @@ preset's test filter, so it runs in a full ext-enabled build
 
 - [ADR-0001: External-Code Firewall](../../explanation/decisions/0001-ext-firewall.md)
 - [ADR-0068: Room-frame sensor composition](../../explanation/decisions/0068-room-frame-sensor-composition.md)
+- [ADR-0081: Native extension registration through EXTERNPROTO resolvers](../../explanation/decisions/0081-native-extension-registration.md)
 - [Architecture](../../explanation/architecture.md)
 - [Extract subsystem](extract.md)
 - [GitHub Project](https://github.com/users/delta9000/projects/2)
