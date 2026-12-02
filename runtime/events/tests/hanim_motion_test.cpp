@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "HAnimMotionSystem.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -87,6 +88,52 @@ TEST_CASE("HAnimMotion frames, ordered Euler degrees and context events") {
   CHECK(f.motion->getFrameIndex() == 2);
   f.tick(1.4);
   CHECK(f.motion->getFrameIndex() == 2);
+}
+
+TEST_CASE("HAnimMotion skips and reports ambiguous joint names") {
+  Fixture f;
+  f.arm->setName("root");
+  std::size_t width = 0;
+  const auto groups = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(groups.size() == 2);
+  CHECK(width == 6);
+  CHECK(groups[0].joint == nullptr);
+  CHECK(groups[0].ambiguousJointName == "root");
+  f.tick(0);
+  CHECK(f.root->getTranslation() == SFVec3f{0, 0, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 0, 0});
+
+  f.ctx.postEvent(f.arm.get(), "name", SFString{"arm"});
+  f.ctx.process();
+  f.tick(0.1);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 6, 0});
+
+  f.ctx.postEvent(f.arm.get(), "name", SFString{"root"});
+  f.ctx.process();
+  f.tick(0.2);
+  CHECK(f.motion->getFrameIndex() == 2);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 6, 0});
+}
+
+TEST_CASE("HAnimMotion joint names are scoped to their humanoid") {
+  Fixture f;
+  auto nested = std::make_shared<HAnimHumanoid>();
+  auto otherRoot = std::make_shared<HAnimJoint>();
+  otherRoot->setName("root");
+  nested->setSkeleton({otherRoot});
+  auto segment = std::make_shared<HAnimSegment>();
+  segment->setChildren({nested});
+  f.root->setChildren({segment});
+
+  std::size_t width = 0;
+  const auto outer = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(outer.size() == 2);
+  CHECK(outer.front().joint == f.root.get());
+  const auto inner = hanim::HAnimMotionSystem::decode(*nested, *f.motion, width);
+  REQUIRE(inner.size() == 2);
+  CHECK(inner.front().joint == otherRoot.get());
 }
 
 TEST_CASE("HAnimMotion pause, reverse, loops and manual steps") {

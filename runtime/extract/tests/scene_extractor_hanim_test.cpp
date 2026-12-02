@@ -1,8 +1,11 @@
 #include "SceneExtractor.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "doctest/doctest.h"
 
@@ -132,6 +135,91 @@ TEST_CASE("HAnim skin accepts direct geometry") {
   REQUIRE(snapshot.added.size() == 1);
   CHECK(extractor.item(snapshot.added.front()).mesh->sourceCoordIndex ==
         std::vector<std::uint32_t>{0,1,2});
+}
+
+TEST_CASE("HAnim joint limits clamp the applied transform and skin pose in the limit frame") {
+  auto coord = std::make_shared<Coordinate>();
+  coord->setPoint({{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}});
+  auto joint = std::make_shared<HAnimJoint>();
+  joint->setSkinCoordIndex({0, 1, 2, 3});
+  joint->setSkinCoordWeight({1, 1, 1, 1});
+  joint->setLlimit({-0.3f, -2, -2});
+  joint->setUlimit({0.5f, 2, 2});
+  joint->setStiffness({1, 1, 1});
+  // +X of the limit frame points along the joint's +Z.
+  joint->setLimitOrientation({0, 1, 0, -1.57079632679f});
+  joint->setRotation({0, 0, 1, 2});
+  auto human = std::make_shared<HAnimHumanoid>();
+  human->setJoints({joint});
+  human->setSkeleton({joint});
+  human->setSkinCoord(coord);
+  human->setSkin({shapeWith(coord)});
+  Scene scene;
+  scene.addRootNode(human);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor extractor(ctx, scene);
+  const auto first = extractor.fullSnapshot();
+  REQUIRE(first.added.size() == 1);
+  const auto id = first.added.front();
+  REQUIRE(extractor.item(id).skin);
+  const auto binding = extractor.item(id).skin->binding;
+
+  auto checkPose = [&](float expectedAngle) {
+    const auto world = ctx.worldTransformAny(joint.get()).transformDirection({1, 0, 0});
+    CHECK(world.x == doctest::Approx(std::cos(expectedAngle)));
+    CHECK(world.y == doctest::Approx(std::sin(expectedAngle)));
+    const auto &indices = extractor.item(id).mesh->sourceCoordIndex;
+    auto index = std::ranges::find(indices, 1u);
+    REQUIRE(index != indices.end());
+    const auto mesh = extractor.deformedMesh(id);
+    const auto &point = mesh.positions[static_cast<std::size_t>(index - indices.begin())];
+    CHECK(point.x == doctest::Approx(world.x));
+    CHECK(point.y == doctest::Approx(world.y));
+    CHECK(extractor.item(id).skin->binding == binding);
+  };
+
+  checkPose(0.5f);
+  CHECK(joint->getRotation().angle == 2);
+  ctx.postEvent(joint.get(), "ulimit", MFFloat{0.2f, 2, 2});
+  ctx.tick(1);
+  CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
+  checkPose(0.2f);
+  ctx.postEvent(joint.get(), "rotation", SFRotation{0, 0, 1, -1});
+  ctx.tick(2);
+  CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
+  checkPose(-0.3f);
+  CHECK(joint->getRotation().angle == -1);
+  ctx.postEvent(joint.get(), "limitOrientation", SFRotation{0, 0, 1, 0});
+  ctx.tick(3);
+  CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
+  checkPose(-1);
+  ctx.postEvent(joint.get(), "limitOrientation", SFRotation{0, 1, 0, -1.57079632679f});
+  ctx.postEvent(joint.get(), "llimit", MFFloat{});
+  ctx.tick(4);
+  CHECK(extractor.delta().updatedSkinPose == std::vector<RenderItemId>{id});
+  checkPose(-1);
+}
+
+TEST_CASE("HAnim authored joint limits follow the document angle unit") {
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D profile="Full" version="4.0">)"
+      R"(<head><unit category="angle" name="degree" conversionFactor="0.0174532925199433"/></head>)"
+      R"(<Scene><HAnimHumanoid><HAnimJoint DEF="Joint" containerField="skeleton")"
+      R"( rotation="0 0 1 120" limitOrientation="0 1 0 -90" llimit="-30 -180 -180")"
+      R"( ulimit="60 180 180" stiffness="0.25 0.5 0.75"/></HAnimHumanoid></Scene></X3D>)",
+      x3d::codec::Encoding::XML);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  const auto human = std::dynamic_pointer_cast<HAnimHumanoid>(doc.scene.rootNodes.front());
+  REQUIRE(human);
+  REQUIRE(human->getSkeleton().size() == 1);
+  const auto joint = std::dynamic_pointer_cast<HAnimJoint>(human->getSkeleton().front());
+  REQUIRE(joint);
+  const auto actual = ctx.worldTransformAny(joint.get()).transformDirection({1, 0, 0});
+  CHECK(actual.x == doctest::Approx(0.5));
+  CHECK(actual.y == doctest::Approx(0.8660254));
+  CHECK(joint->getStiffness() == MFFloat{0.25f, 0.5f, 0.75f});
 }
 
 TEST_CASE("HAnim skin normalIndex follows each corner's coordinate influences") {

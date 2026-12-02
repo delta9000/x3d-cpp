@@ -4,6 +4,7 @@
 #include "x3d/sdk.hpp"
 #include "proto_use.hpp"
 #include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
 
@@ -24,6 +25,23 @@ struct Diag {
     std::string severity;
     std::string message;
 };
+
+inline void checkHAnim(const sdk::X3DDocument &doc, std::vector<Diag> &diags) {
+    sdk::forEachNode(doc.scene, [&](const X3DNode *node) {
+        const auto *humanoid = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(node);
+        if (!humanoid) return;
+        const auto &label = humanoid->getDEF().empty() ? humanoid->getName() : humanoid->getDEF();
+        for (const auto &d : sdk::validateHAnim(*humanoid)) {
+            using Kind = sdk::HAnimDiagnostic::Kind;
+            const bool customName = d.kind == Kind::NonStandardJointName ||
+                                    d.kind == Kind::NonStandardSegmentName ||
+                                    d.kind == Kind::NonStandardSiteName;
+            diags.push_back({"hanim", customName ? "warning" : "error",
+                             "HAnimHumanoid" + (label.empty() ? "" : " '" + label + "'") +
+                             ": " + d.detail});
+        }
+    });
+}
 
 // Check 1: Duplicate <meta> statements
 // X3DJSAIL: WARNING_MESSAGE: duplicate statement found: <meta name='X' content='Y'/>

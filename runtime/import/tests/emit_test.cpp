@@ -3,6 +3,9 @@
 #include "AssetImport.hpp"
 
 #include "x3d/sdk.hpp"
+#include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 
 #include "doctest/doctest.h"
 
@@ -242,6 +245,153 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   const auto snap = session->fullSnapshot();
   REQUIRE(snap.added.size() == 1);
   CHECK(session->extractor().item(snap.added[0]).skin.has_value());
+}
+
+TEST_CASE("HAnim import maps source names and preserves the animated skin in a metre Y-up frame") {
+  using x3d::core::SFVec3f;
+  using x3d::nodes::Coordinate;
+  using x3d::nodes::HAnimHumanoid;
+  using x3d::nodes::HAnimJoint;
+  using Path = imp::AnimationChannel::Path;
+  using Interpolation = imp::AnimationChannel::Interpolation;
+  imp::ImportScene s;
+  auto mesh = triangle(-1);
+  mesh.positions = {{0, 0, 100}, {100, 0, 100}, {0, 0, 200}};
+  mesh.normals = {{0, -1, 0}, {0, -1, 0}, {0, -1, 0}};
+  mesh.influences = {{{0, 1}}, {{0, 1}}, {{0, 1}}};
+  mesh.morphTargets = {{{{0, 0, 0}, {0, 0, 20}, {0, 0, 0}}, {}}};
+  s.meshes.push_back(std::move(mesh));
+  const std::vector<std::string> names = {
+      "Stage", "Armature", "model:mixamorig:Hips", "LowerBack", "Spine",
+      "rightUpperArm", "mixamorig:LeftHandPinky2", "rig:tail spring", "Body",
+      "mixamorig:LeftForeArm", "leftLowerArm",
+  };
+  s.nodes.resize(names.size());
+  for (std::size_t i = 0; i < names.size(); ++i) s.nodes[i].name = names[i];
+  constexpr float quarterTurn = 0.70710678118f;
+  float xScale = 2;
+  SUBCASE("a positive rig scale") { xScale = 2; }
+  SUBCASE("a reflected rig frame") { xScale = -2; }
+  s.nodes[0].trs = imp::Trs{{3, 4, 5}, {-quarterTurn, 0, 0, quarterTurn},
+                            {0.01f, 0.01f, 0.01f}};
+  s.nodes[1].trs = imp::Trs{{10, 0, 0}, {0, 0, 0, 1}, {xScale, 1, 1}};
+  s.nodes[2].trs = imp::Trs{{0, 0, 100}};
+  s.nodes[0].childIndices = {1};
+  s.nodes[1].childIndices = {2, 7};
+  s.nodes[2].childIndices = {3, 5, 6, 9, 10};
+  s.nodes[3].childIndices = {4};
+  s.nodes[8].meshIndices = {0};
+  s.nodes[8].skin = 0;
+  s.roots = {0, 8};
+  imp::ImportSkin skin;
+  skin.joints = {2, 3, 4, 5, 6, 7, 9, 10};
+  imp::Mat4 hipBind;
+  hipBind.m[14] = -100;
+  skin.inverseBind = {hipBind};
+  s.skins.push_back(std::move(skin));
+  s.animations.push_back({"Move", {
+      {Path::Translation, Interpolation::Linear, 1, {0, 1}, {10, 0, 0, 30, 0, 0}},
+      {Path::Translation, Interpolation::Linear, 2, {0, 1}, {0, 0, 100, 25, 0, 100}},
+      {Path::Weights, Interpolation::Linear, 8, {0, 1}, {0, 1}},
+  }});
+
+  imp::ImportOptions opts;
+  opts.textures = false;
+  auto plain = imp::importScene(s, ".", opts);
+  CHECK(plain.report.emit.warnings.empty());
+  CHECK(has(sdk::XmlWriter{}.writeDocument(plain.document), "name=\"model_mixamorig_Hips\""));
+  opts.hanim = true;
+  auto mapped = imp::importScene(s, ".", opts);
+  const auto &warnings = mapped.report.emit.warnings;
+  REQUIRE(warnings.size() == 2);
+  CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w, "unmapped joint 'rig:tail spring'"); }));
+  CHECK(std::ranges::any_of(warnings, [](const auto &w) { return has(w, "duplicate joint name 'l_elbow'"); }));
+
+  // Check the persisted document, including descriptions, references and ROUTEs.
+  const auto xml = sdk::XmlWriter{}.writeDocument(mapped.document);
+  auto aligned = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto source = sdk::RuntimeSession::create(std::move(plain.document));
+  const HAnimHumanoid *human = nullptr;
+  sdk::forEachNode(aligned->scene(), [&](const auto *node) {
+    if (const auto *h = dynamic_cast<const HAnimHumanoid *>(node)) human = h;
+  });
+  REQUIRE(human);
+  CHECK(human->getLoa() == 0);
+  auto nameFor = [&](std::string_view description) -> std::string {
+    for (const auto &ref : human->getJoints())
+      if (const auto *joint = dynamic_cast<const HAnimJoint *>(ref.get());
+          joint && joint->getDescription() == description)
+        return joint->getName();
+    return {};
+  };
+  CHECK(nameFor(names[2]) == "humanoid_root");
+  CHECK(nameFor(names[3]) == "vl5");
+  CHECK(nameFor(names[4]) == "vt10");
+  CHECK(nameFor(names[5]) == "r_shoulder");
+  CHECK(nameFor(names[6]) == "l_carpal_proximal_interphalangeal_5");
+  CHECK(nameFor(names[7]) == names[7]);
+  CHECK(nameFor(names[9]) == "l_elbow");
+  CHECK(nameFor(names[10]) == "l_elbow");
+  const auto *coord = dynamic_cast<const Coordinate *>(human->getSkinCoord().get());
+  REQUIRE(coord);
+  REQUIRE(coord->getPoint().size() == 3);
+  CHECK(coord->getPoint()[1].x == doctest::Approx(xScale));
+  CHECK(coord->getPoint()[2].y == doctest::Approx(2));
+  CHECK(std::abs(coord->getPoint()[2].z) < 1e-6f);
+
+  auto samePoint = [](SFVec3f a, SFVec3f b) {
+    CHECK(a.x == doctest::Approx(b.x));
+    CHECK(a.y == doctest::Approx(b.y));
+    CHECK(a.z == doctest::Approx(b.z));
+  };
+  const auto frame = aligned->context().worldTransformAny(human);
+  samePoint(frame.transformPoint({0, 0, 0}), {3.1f, 4, 5});
+  samePoint(frame.transformDirection({1, 0, 0}), {1, 0, 0});
+  samePoint(frame.transformDirection({0, 1, 0}), {0, 1, 0});
+  samePoint(frame.transformDirection({0, 0, 1}), {0, 0, 1});
+  aligned->tick(0);
+  source->tick(0);
+  for (const double now : {0.0, 0.5}) {
+    aligned->tick(now);
+    source->tick(now);
+    const auto a = aligned->fullSnapshot(), b = source->fullSnapshot();
+    REQUIRE(a.added.size() == 1);
+    REQUIRE(b.added.size() == 1);
+    const auto &aItem = aligned->extractor().item(a.added.front());
+    const auto &bItem = source->extractor().item(b.added.front());
+    const auto aMesh = aligned->extractor().deformedMesh(a.added.front());
+    const auto bMesh = source->extractor().deformedMesh(b.added.front());
+    REQUIRE(aMesh.positions.size() == bMesh.positions.size());
+    REQUIRE(aMesh.positions.size() == 3);
+    CHECK(aMesh.ccw == (xScale > 0));
+    for (std::size_t i = 0; i < aMesh.positions.size(); ++i)
+      samePoint(aItem.worldTransform.transformPoint(aMesh.positions[i]),
+                bItem.worldTransform.transformPoint(bMesh.positions[i]));
+    CHECK(aMesh.normals.front().z == doctest::Approx(1));
+  }
+}
+
+TEST_CASE("HAnim import declares a complete LOA 1 skeleton") {
+  imp::ImportScene s;
+  imp::ImportSkin skin;
+  for (const auto &entry : sdk::standardJointNames()) {
+    if (entry.loa > 1) continue;
+    const int index = static_cast<int>(s.nodes.size());
+    imp::ImportNode joint;
+    joint.name = entry.name;
+    s.nodes.push_back(std::move(joint));
+    if (index != 0) s.nodes.front().childIndices.push_back(index);
+    skin.joints.push_back(index);
+  }
+  s.roots = {0};
+  s.skins.push_back(std::move(skin));
+  imp::EmitOptions opts;
+  opts.hanim = true;
+  auto document = imp::emitDocument(s, opts);
+  REQUIRE(document.scene.rootNodes.size() == 1);
+  const auto *human = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(document.scene.rootNodes.front().get());
+  REQUIRE(human);
+  CHECK(human->getLoa() == 1);
 }
 
 TEST_CASE("emit: transmission becomes blended PhysicalMaterial transparency") {

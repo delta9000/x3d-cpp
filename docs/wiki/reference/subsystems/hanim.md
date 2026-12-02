@@ -1,8 +1,8 @@
 ---
 title: H-Anim
-summary: Humanoid skin bindings and live joint palettes, the reference CPU skinner, Joint and Segment displacers, HAnimMotion playback, and how extraction publishes skins.
+summary: HAnim 2.0 skeleton validation, joint limits, motion playback, and skin deformation.
 tags: [subsystem, hanim, skinning, motion, extraction]
-updated: 2026-09-27
+updated: 2026-12-02
 related:
   - ../../explanation/decisions/0055-hanim-skinning-descriptor.md
   - extract.md
@@ -12,9 +12,61 @@ related:
 
 X3D §26 delegates H-Anim semantics to ISO/IEC 19774. HAnimHumanoid and
 HAnimJoint are transforms, so rigid Segment geometry follows the skeleton
-through ordinary transform propagation. This page covers what is added on top
-of that: skin deformation, displacers and motion playback. The design is
+through ordinary transform propagation. The skin descriptor is defined in
 [ADR-0055](../../explanation/decisions/0055-hanim-skinning-descriptor.md).
+
+## Standard names and levels of articulation
+
+`sdk::standardJointNames()`, `standardSegmentNames()`, and
+`standardSiteNames()` return read-only tables from the HAnim 2.0 Architecture
+hierarchy and feature points. Each entry gives the canonical name, its parent
+in the full hierarchy, and the first level of articulation (LOA) that includes
+it. [ISO/IEC 19774-1](https://www.web3d.org/documents/specifications/19774/V2.0/Architecture/concepts.html#Hierarchy)
+
+| Table | Entries | Standard name example |
+|---|---:|---|
+| Joint | 146 | `l_knee`, parent `l_hip`, first at LOA 1 |
+| Segment | 146 | `l_calf`, parent `l_knee`, first at LOA 1 |
+| Site | 118 feature points | `skull_vertex`, parent `skull`. Append `_pt`, `_tip`, or `_view` to form a Site name. |
+
+`sdk::validateHAnim(humanoid)` returns typed `HAnimDiagnostic` entries. The
+SDK checks the skeleton and the `joints`, `segments`, `sites`, and
+`viewpoints` references. Each distinct joint object contributes its name once.
+A shared joint placement is checked under each of its parents.
+
+| `loa` | Required joints in `skeleton` |
+|---|---:|
+| `-1` | Unspecified |
+| `0` | 1 (`humanoid_root`) |
+| `1` | 18 |
+| `2` | 71 |
+| `3` | 94 |
+| `4` | 146 |
+
+A required joint must be reachable through `skeleton`. A standard joint's
+nearest joint ancestor must match the table. The expected ancestor skips
+absent joints whose minimum LOA exceeds both the declared LOA and the child's
+minimum LOA. Sites and Segments can lie between joint ancestors.
+
+`x3d validate` reports nonstandard joint, segment, and site names as
+`hanim` warnings. Duplicate joint names, invalid LOAs, missing required
+joints, and unexpected joint parents are `hanim` errors.
+
+## Joint rotation limits
+
+The runtime clamps on apply. Transform propagation and skin poses use the
+limited rotation. The `rotation` field, its ROUTE values, serialized values,
+and the skin's authored bind pose retain their original rotations.
+
+| Field | Behaviour |
+|---|---|
+| `llimit`, `ulimit` | Paired X, Y, and Z bounds in radians. An empty list or the generated default pair of zero triplets disables limits. Each available pair with finite bounds and lower ≤ upper is applied. |
+| `limitOrientation` | Maps the limit frame into the joint frame. The runtime expresses the rotation in that frame, clamps the principal Euler angles of `Rz · Ry · Rx`, and converts back. At gimbal lock the decomposition sets X to zero. |
+| `stiffness` | Read and carried in the joint field and through serialization. |
+
+A runtime write to either bound or `limitOrientation` updates the joint
+transform and publishes a skin pose update. Authored angles use the
+document's angle unit. Runtime writes use radians.
 
 ## Order within a tick
 
@@ -163,7 +215,9 @@ Gating. Playback needs both the humanoid's `motionsEnabled` entry and the
 motion's `enabled` field; an absent `motionsEnabled` entry means enabled.
 
 Channels. Joint names resolve against the humanoid's joints, including
-those in the skeleton hierarchy.
+those in the skeleton hierarchy. If distinct joints share a name, that
+name's groups consume their frame values without binding a joint.
+`HAnimMotionSystem::decode` reports the name in `Group::ambiguousJointName`.
 
 - `channels` gives, for each name in `joints`, a count followed by that many
   transform names. Commas and spaces both separate tokens.

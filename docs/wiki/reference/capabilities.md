@@ -45,7 +45,7 @@ resource, and identity rules.
 | Text | Font metrics callback, layout, glyph meshes, and optional stb atlas. | [Text](subsystems/extract-text.md) |
 | Author shaders | GLSL selection, resolved stage sources, and scalar, array, and texture field bindings. | [Author shaders](subsystems/shaders.md) |
 | Geospatial | Context-owned projection (built-in backend, optional PROJ backend), geospatial nodes, and resolver-driven GeoLOD tiles. | [Geospatial](subsystems/geospatial.md) |
-| H-Anim | Skin bindings, pose updates, displacers, and motion playback. | [H-Anim](subsystems/hanim.md) |
+| H-Anim | Skin bindings, pose updates, displacers, motion playback, live joint rotation limits, and HAnim 2.0 name, LOA, and hierarchy checks in `sdk::validateHAnim` and `x3d validate`. Import can map joint names and normalize the rig frame with `--hanim`. | [H-Anim](subsystems/hanim.md), [HAnim import](subsystems/asset-import.md#hanim-import) |
 | Audio | AudioBackend interface, dependency-free BuiltinDsp implementation, and an AudioDecoder callback for `AudioClip` and `BufferAudioSource` PCM (reference WAV decoder in the source tree). | [Audio](subsystems/sound.md) |
 | Physics | PhysicsBackend interface and optional Jolt implementation. | [Physics](subsystems/physics.md) |
 | Asset loading | Host byte resolution with file and optional libcurl adapters, and resolver callbacks that receive the requesting node's source base URL. | [Asset loading](subsystems/system-asset-io.md) |

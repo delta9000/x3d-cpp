@@ -48,7 +48,8 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/XmlWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/JsonWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/VrmlWriter.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/CanonicalXmlWriter.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/CanonicalXmlWriter.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp")
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
 set_target_properties(x3d_cpp_authoring_runtime PROPERTIES
     EXPORT_NAME authoring_runtime)
@@ -64,6 +65,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/XmlReaderAdapter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/MeshBuilder.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimJointLimits.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)

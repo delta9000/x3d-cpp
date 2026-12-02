@@ -123,6 +123,32 @@ the canonical `runtime/import/shaders/usd_preview_surface.frag` with that
 material's values baked in as constants (`--emit-glsl`). See
 [ADR-0043](../../explanation/decisions/0043-usd-material-portable-glsl-seam.md).
 
+## HAnim import
+
+`ImportOptions::hanim` (`--hanim`) opts into standard joint names and a
+Y-up, metre-scale humanoid rest frame. `EmitOptions::hanim` applies the same
+conversion when emitting an `ImportScene` directly. Each option defaults
+to false.
+
+| Input or field | Behaviour |
+|---|---|
+| Source joint name | Matches canonical HAnim names or Mixamo, CMU BVH, and VRM humanoid bone identifiers. Matching ignores case and any namespace before the final colon. |
+| `HAnimJoint.description` | The original, unmodified source node name. |
+| Unmapped name | The original name remains in `HAnimJoint.name`. The import report lists it under `emit.warnings`, along with duplicate names produced by mapping. |
+| `HAnimHumanoid.loa` | The highest level with every required joint present. A skeleton containing only part of LOA 1 reports LOA 0 if it has `humanoid_root`, or −1 if it lacks that joint. |
+| Rig frame | The importer transfers the rig's rest rotation and scale into the skeleton, skin positions, normals, and morph keys. The humanoid frame is aligned to the imported scene at rest. Parent placement and existing animation routes are preserved. |
+
+The frame conversion uses the backend's Y-up, metre scene convention.
+Scale and axis conversions in the source node transforms are included.
+The conversion uses custom transform-only `HAnimSite` nodes in the skeleton.
+Source axes or units absent from the backend scene cannot be inferred from
+bone names. If the rig frame is singular, the importer keeps it and reports
+a warning.
+
+The mapping keeps the source skeleton structure. Use `x3d validate` or
+`sdk::validateHAnim` to check its
+[names, required joints, and anatomical parentage](hanim.md#standard-names-and-levels-of-articulation).
+
 ## Textures
 
 `planTextures()` (`TexturePlan.cpp`) writes each referenced image once, named
@@ -149,10 +175,11 @@ x3d import --list-backends
 | `--no-textures`, `--recompress` | As above |
 | `--profile auto\|interchange\|interactive\|immersive\|full` | `auto` (default) picks the smallest of these that fits and warns when none does |
 | `--backend <name>` | Force a backend |
+| `--hanim` | Apply standard joint names and a Y-up, metre-scale humanoid rest frame |
 | `--autoplay first\|all\|none` | Which animations start enabled |
 | `--samples <n>` | Samples per key interval for sampled curves (default 8) |
 | `--emit-glsl <dir>` | Write `<material>.frag` per material |
-| `--verify` | Re-read the written document and run the `validate` checks |
+| `--verify` | Re-read the written document and check its reader, structural, and ROUTE diagnostics |
 | `--stats` | Print counts to stderr |
 
 Exit codes: 0 ok, 1 usage error, 2 import or I/O failure, 3 `--verify` found

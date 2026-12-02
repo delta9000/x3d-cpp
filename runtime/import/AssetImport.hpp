@@ -44,6 +44,9 @@ struct ImportOptions {
   x3d::runtime::extract::TextureResolver decoder;
   Autoplay autoplay = Autoplay::First;
   int samplesPerInterval = 8;
+  /// Map skin joints to HAnim 2.0 names and bake the scene's Y-up, metre
+  /// basis into the humanoid's rest frame.
+  bool hanim = false;
 };
 
 struct ImportReport {

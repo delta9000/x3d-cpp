@@ -1,6 +1,7 @@
 // ImportEmit.cpp — ImportScene -> X3DDocument.
 #include "ImportEmit.hpp"
 
+#include "HAnimNames.hpp"
 #include "Interpolation.hpp" // Quat, rotationFromQuat
 #include "Mat4.hpp"
 #include "SceneBuilder.hpp"
@@ -41,6 +42,7 @@
 #include "x3d/nodes/Viewpoint.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -49,6 +51,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -148,6 +151,75 @@ SFVec3f unitNormal(const Vec3 &n) {
 }
 
 // ---------------------------------------------------------------- names
+
+std::string boneKey(std::string_view name) {
+  if (const auto colon = name.rfind(':'); colon != std::string_view::npos)
+    name.remove_prefix(colon + 1);
+  std::string key(name);
+  std::ranges::transform(key, key.begin(),
+                         [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return key;
+}
+
+// Mixamo and CMU BVH node names, and VRM humanoid bone identifiers.
+std::string hanimJointName(std::string_view key, bool hasLowerBack) {
+  if (std::ranges::find(hanim::standardJointNames(), key, &hanim::HAnimName::name) !=
+      hanim::standardJointNames().end())
+    return std::string(key);
+
+  // CMU has a LowerBack bone below Spine. Mixamo and VRM start with Spine.
+  if (key == "spine") return hasLowerBack ? "vt10" : "vl5";
+  constexpr std::pair<std::string_view, std::string_view> midline[] = {
+      {"hips", "humanoid_root"}, {"lowerback", "vl5"}, {"pelvis", "sacroiliac"},
+      {"spine1", "vt6"}, {"chest", "vt6"}, {"spine2", "vt1"}, {"upperchest", "vt1"},
+      {"neck", "vc7"}, {"neck1", "vc2"}, {"head", "skullbase"},
+      {"jaw", "temporomandibular"}, {"lthumb", "l_carpometacarpal_1"}, {"rthumb", "r_carpometacarpal_1"},
+  };
+  for (const auto &[source, target] : midline)
+    if (source == key) return std::string(target);
+
+  std::string_view side;
+  if (key.starts_with("left")) {
+    key.remove_prefix(4);
+    side = "l_";
+  } else if (key.starts_with("right")) {
+    key.remove_prefix(5);
+    side = "r_";
+  } else {
+    return {};
+  }
+
+  constexpr std::pair<std::string_view, std::string_view> limbs[] = {
+      {"upleg", "hip"}, {"upperleg", "hip"}, {"leg", "knee"}, {"lowerleg", "knee"},
+      {"foot", "talocrural"}, {"toebase", "metatarsophalangeal_2"}, {"toes", "metatarsophalangeal_2"},
+      {"shoulder", "sternoclavicular"}, {"arm", "shoulder"}, {"upperarm", "shoulder"},
+      {"forearm", "elbow"}, {"lowerarm", "elbow"}, {"hand", "radiocarpal"},
+      {"eye", "eyeball_joint"},
+  };
+  for (const auto &[source, target] : limbs)
+    if (source == key) return std::string(side) + std::string(target);
+
+  const bool numbered = key.starts_with("hand");
+  if (numbered) key.remove_prefix(4);
+  constexpr std::string_view fingers[] = {"thumb", "index", "middle", "ring", "little"};
+  for (std::size_t digit = 0; digit < std::size(fingers); ++digit) {
+    const auto finger = digit == 4 && key.starts_with("pinky") ? std::string_view("pinky") : fingers[digit];
+    if (!key.starts_with(finger)) continue;
+    const auto part = key.substr(finger.size());
+    std::string_view target;
+    if (digit == 0) {
+      if (part == "metacarpal" || (numbered && part == "1")) target = "carpometacarpal_";
+      if (part == "proximal" || (numbered && part == "2")) target = "metacarpophalangeal_";
+      if (part == "distal" || (numbered && part == "3")) target = "carpal_interphalangeal_";
+    } else {
+      if (part == "proximal" || (numbered && part == "1")) target = "metacarpophalangeal_";
+      if (part == "intermediate" || (numbered && part == "2")) target = "carpal_proximal_interphalangeal_";
+      if (part == "distal" || (numbered && part == "3")) target = "carpal_distal_interphalangeal_";
+    }
+    if (!target.empty()) return std::string(side) + std::string(target) + std::to_string(digit + 1);
+  }
+  return {};
+}
 
 /// X3D DEF ids: no whitespace or the characters " ' # , . [ ] \ { }, and not
 /// starting with a digit, + or -.
@@ -268,6 +340,8 @@ struct SkinGroup {
   std::vector<SkinPart> parts;
   std::shared_ptr<HAnimHumanoid> humanoid;
   NodePtr skinCoord, skinNormal;
+  RtMat4 basis = RtMat4::identity(), inverseBasis = RtMat4::identity();
+  bool rebased = false, reflected = false;
   std::size_t vertexCount = 0;
   bool emitted = false;
 };
@@ -1018,6 +1092,75 @@ private:
 
   RtMat4 restLocal(int node) { return matFromTrs(trsOf(node)); }
 
+  void mapJoints(HAnimHumanoid &humanoid, const MFNode &jointList) {
+    const bool hasLowerBack = std::ranges::any_of(jointList, [](const auto &ref) {
+      return boneKey(dynamic_cast<const HAnimJoint &>(*ref).getDescription()) == "lowerback";
+    });
+    std::unordered_set<std::string_view> names;
+    for (const auto &ref : jointList) {
+      auto &joint = dynamic_cast<HAnimJoint &>(*ref);
+      const auto &source = joint.getDescription();
+      auto standard = hanimJointName(boneKey(source), hasLowerBack);
+      if (standard.empty()) {
+        rep_.warnings.push_back("HAnim: unmapped joint '" + source + "' (DEF " + joint.getDEF() + ")");
+        joint.setName(source);
+      } else {
+        joint.setName(std::move(standard));
+      }
+      if (!names.insert(joint.getName()).second)
+        rep_.warnings.push_back("HAnim: duplicate joint name '" + joint.getName() + "'");
+    }
+    int loa = 4;
+    for (const auto &entry : hanim::standardJointNames())
+      if (!names.contains(entry.name)) loa = std::min(loa, entry.loa - 1);
+    humanoid.setLoa(SFInt32{loa});
+  }
+
+  /// The old humanoid's scene-space basis, factored into TRS from nearest
+  /// ancestor to farthest. Keep the factors so shear from nested TRS can be
+  /// represented without decomposing the combined affine matrix.
+  std::vector<Trs> skinFrame(SkinGroup &g) {
+    std::vector<Trs> factors;
+    int anchor = g.rootIsJoint ? parent_[static_cast<std::size_t>(g.root)] : g.root;
+    RtMat4 basis = RtMat4::identity();
+    bool reflected = false;
+    for (int node = anchor; node >= 0; node = parent_[static_cast<std::size_t>(node)]) {
+      Trs t = trsOf(node);
+      const auto rotation = rotationOf(t.rotation);
+      if (rotation.angle == 0 && t.scale.x == 1 && t.scale.y == 1 && t.scale.z == 1)
+        continue;
+      t.translation = {};
+      reflected ^= std::signbit(t.scale.x) ^ std::signbit(t.scale.y) ^ std::signbit(t.scale.z);
+      basis = matFromTrs(t) * basis;
+      factors.push_back(t);
+    }
+    const auto identity = RtMat4::identity();
+    if (basis.m == identity.m) return {};
+    const auto inverse = basis.tryInverse();
+    if (!inverse || !std::ranges::all_of(inverse->m, [](float v) { return std::isfinite(v); })) {
+      rep_.warnings.push_back("HAnim: singular rig frame; retained source basis");
+      return {};
+    }
+    g.basis = basis;
+    g.inverseBasis = *inverse;
+    g.rebased = true;
+    g.reflected = reflected;
+    return factors;
+  }
+
+  static SFVec3f skinPoint(const SkinGroup &g, const Vec3 &p) {
+    return g.rebased ? g.basis.transformPoint(vec3(p)) : vec3(p);
+  }
+
+  static SFVec3f skinNormal(const SkinGroup &g, const Vec3 &n) {
+    if (!g.rebased) return unitNormal(n);
+    // Transform by the inverse transpose of the basis.
+    const auto &m = g.inverseBasis.m;
+    return unitNormal({m[0]*n.x + m[1]*n.y + m[2]*n.z,
+                       m[4]*n.x + m[5]*n.y + m[6]*n.z,
+                       m[8]*n.x + m[9]*n.y + m[10]*n.z});
+  }
+
   NodePtr emitJoint(SkinGroup &g, int node, MFNode &jointList, MFNode &segments) {
     auto j = std::make_shared<HAnimJoint>();
     const Trs t = trsOf(node);
@@ -1026,6 +1169,7 @@ private:
     j->setScale(vec3(t.scale));
     const std::string def = defFor(node, "Joint");
     j->setName(def);
+    if (o_.hanim) j->setDescription(s_.nodes[static_cast<std::size_t>(node)].name);
     define(j, def);
     nodeOut_[static_cast<std::size_t>(node)] = j;
     jointList.push_back(j);
@@ -1058,8 +1202,10 @@ private:
     auto h = std::make_shared<HAnimHumanoid>();
     g.humanoid = h;
     h->setVersion(x3d::core::HanimVersionChoices::_2_0);
+    const auto frame = o_.hanim ? skinFrame(g) : std::vector<Trs>{};
     MFNode skeleton, jointList, segments, sites;
     std::string hname;
+    std::shared_ptr<Transform> sourcePlacement;
     if (g.rootIsJoint || g.root < 0) {
       std::string skinName;
       for (int s : g.skins)
@@ -1080,11 +1226,22 @@ private:
       }
     } else {
       const Trs t = trsOf(g.root);
-      h->setTranslation(vec3(t.translation));
-      h->setRotation(rotationOf(t.rotation));
-      h->setScale(vec3(t.scale));
       hname = defFor(g.root, "Humanoid");
-      nodeOut_[static_cast<std::size_t>(g.root)] = h;
+      if (frame.empty()) {
+        h->setTranslation(vec3(t.translation));
+        h->setRotation(rotationOf(t.rotation));
+        h->setScale(vec3(t.scale));
+        nodeOut_[static_cast<std::size_t>(g.root)] = h;
+      } else {
+        sourcePlacement = std::make_shared<Transform>();
+        sourcePlacement->setTranslation(vec3(t.translation));
+        sourcePlacement->setRotation(rotationOf(t.rotation));
+        sourcePlacement->setScale(vec3(t.scale));
+        define(sourcePlacement, hname);
+        hname = names_.make(hname + "_Humanoid", "Humanoid");
+        nodeOut_[static_cast<std::size_t>(g.root)] = sourcePlacement;
+        ++rep_.transforms;
+      }
       MFNode rigid;
       ownContent(g.root, rigid);
       for (int c : s_.nodes[static_cast<std::size_t>(g.root)].childIndices) {
@@ -1103,6 +1260,20 @@ private:
         sites.push_back(site);
       }
     }
+    if (o_.hanim) mapJoints(*h, jointList);
+    // Move the source basis into the skeleton and skin data. The inverse
+    // factors outside the humanoid preserve placement and all source routes.
+    for (const auto &t : frame) {
+      auto site = std::make_shared<HAnimSite>();
+      site->setRotation(rotationOf(t.rotation));
+      site->setScale(vec3(t.scale));
+      site->setChildren(std::move(skeleton));
+      const auto name = names_.make(hname + "_Basis", "Basis");
+      site->setName(name + "_pt");
+      define(site, name);
+      skeleton = {site};
+      sites.push_back(site);
+    }
     h->setName(hname);
     define(h, hname);
     h->setSkeleton(skeleton);
@@ -1111,7 +1282,20 @@ private:
     h->setSites(sites);
     bindHumanoid(g, jointList);
     ++rep_.humanoids;
-    return h;
+    NodePtr placement = h;
+    for (auto it = frame.rbegin(); it != frame.rend(); ++it) {
+      const auto rotation = rotationOf(it->rotation);
+      auto inverse = std::make_shared<Transform>();
+      inverse->setRotation({rotation.x, rotation.y, rotation.z, -rotation.angle});
+      inverse->setScaleOrientation(rotation);
+      inverse->setScale({1.0f / it->scale.x, 1.0f / it->scale.y, 1.0f / it->scale.z});
+      inverse->setChildren({placement});
+      placement = inverse;
+      ++rep_.transforms;
+    }
+    if (!sourcePlacement) return placement;
+    sourcePlacement->setChildren({placement});
+    return sourcePlacement;
   }
 
   /// Binding pose, skin coordinates and weights for one humanoid.
@@ -1172,32 +1356,32 @@ private:
     g.humanoid->setJointBindingScales(bindS);
 
     // Skin coordinates: every skinned mesh placement, concatenated.
-    std::vector<Vec3> points, normals;
+    MFVec3f points, normals;
     bool anyNormals = false;
     for (auto &part : g.parts) {
       const ImportMesh &m = s_.meshes[static_cast<std::size_t>(part.mesh)];
       part.offset = points.size();
       const auto &w = weightsFor(part.node, m);
       const auto p = morphed(m.positions, m.morphTargets, w, false);
-      points.insert(points.end(), p.begin(), p.end());
+      for (const auto &v : p) points.push_back(skinPoint(g, v));
       if (m.normals.size() == m.positions.size() && !m.normals.empty()) {
         anyNormals = true;
         const auto n = morphed(m.normals, m.morphTargets, w, true);
-        normals.resize(part.offset);
-        normals.insert(normals.end(), n.begin(), n.end());
+        normals.resize(part.offset, SFVec3f{0, 0, 1});
+        for (const auto &v : n) normals.push_back(skinNormal(g, v));
       }
     }
-    normals.resize(points.size());
+    normals.resize(points.size(), SFVec3f{0, 0, 1});
     g.vertexCount = points.size();
     auto coord = std::make_shared<Coordinate>();
-    coord->setPoint(toMF(points));
+    coord->setPoint(std::move(points));
     define(coord, names_.make(g.humanoid->getDEF() + "_skinCoord", "SkinCoord"));
     g.humanoid->setSkinCoord(coord);
     g.skinCoord = coord;
     std::shared_ptr<Normal> normal;
     if (anyNormals) {
       normal = std::make_shared<Normal>();
-      normal->setVector(toNormals(normals));
+      normal->setVector(std::move(normals));
       define(normal, names_.make(g.humanoid->getDEF() + "_skinNormal", "SkinNormal"));
       g.humanoid->setSkinNormal(normal);
       g.skinNormal = normal;
@@ -1219,7 +1403,7 @@ private:
           e.first.push_back(static_cast<int>(part.offset + v));
           e.second.push_back(wt);
         }
-      skinShapes.push_back(buildSkinShape(m, part, coord, normal));
+      skinShapes.push_back(buildSkinShape(g, m, part, coord, normal));
     }
     for (std::size_t k = 0; k < jointList.size(); ++k) {
       auto it = weights.find(jointNodes[k]);
@@ -1231,7 +1415,7 @@ private:
     g.humanoid->setSkin(skinShapes);
   }
 
-  NodePtr buildSkinShape(const ImportMesh &m, const SkinPart &part,
+  NodePtr buildSkinShape(const SkinGroup &g, const ImportMesh &m, const SkinPart &part,
                          const std::shared_ptr<Coordinate> &coord,
                          const std::shared_ptr<Normal> &normal) {
     auto shape = std::make_shared<Shape>();
@@ -1266,7 +1450,7 @@ private:
         ifs->setColorIndexUnchecked(li);
       }
       ifs->setSolidUnchecked(!doubleSided(m.materialIndex));
-      ifs->setCcwUnchecked(true);
+      ifs->setCcwUnchecked(!g.reflected);
       ifs->setConvexUnchecked(true);
       shape->setGeometry(ifs);
     } else if (m.topology == ImportMesh::Topology::Lines) {
@@ -1285,7 +1469,9 @@ private:
       clamped("skinned point meshes emitted in the bind pose only");
       auto ps = std::make_shared<PointSet>();
       auto own = std::make_shared<Coordinate>();
-      own->setPoint(toMF(m.positions));
+      MFVec3f points;
+      for (const auto &p : m.positions) points.push_back(skinPoint(g, p));
+      own->setPoint(std::move(points));
       ps->setCoord(own);
       shape->setGeometry(ps);
     }
@@ -1411,10 +1597,10 @@ private:
           if (part.node != node) continue;
           const ImportMesh &m = s_.meshes[static_cast<std::size_t>(part.mesh)];
           const auto p = morphed(m.positions, m.morphTargets, keyWeights(k), false);
-          for (std::size_t i = 0; i < p.size(); ++i) pts[part.offset + i] = vec3(p[i]);
+          for (std::size_t i = 0; i < p.size(); ++i) pts[part.offset + i] = skinPoint(g, p[i]);
           if (baseN && m.normals.size() == m.positions.size() && !m.normals.empty()) {
             const auto q = morphed(m.normals, m.morphTargets, keyWeights(k), true);
-            for (std::size_t i = 0; i < q.size(); ++i) nrm[part.offset + i] = unitNormal(q[i]);
+            for (std::size_t i = 0; i < q.size(); ++i) nrm[part.offset + i] = skinNormal(g, q[i]);
           }
         }
         kv.insert(kv.end(), pts.begin(), pts.end());

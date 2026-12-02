@@ -7,6 +7,7 @@
 #include "FieldRead.hpp"
 #include "GeoNodes.hpp"
 #include "DirtyTracker.hpp"
+#include "HAnimJointLimits.hpp"
 #include "Mat4.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
@@ -205,7 +206,9 @@ public:
                                      getVec(n, "scale"), {0,0,0},
                                      getRot(n, "scaleOrientation")) * frame.inverse();
     }
-    return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"),
+    const auto rotation = getRot(n, "rotation");
+    return transformMatrix(getVec(n, "translation"),
+                           type == "HAnimJoint" ? hanim::limitedJointRotation(*n, rotation) : rotation,
                            getVec(n, "scale"), getVec(n, "center"),
                            getRot(n, "scaleOrientation"));
   }

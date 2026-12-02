@@ -1320,6 +1320,30 @@
   status: fixed
   summary: "HAnimMotion plays frame-major channels through the event context."
   note: "HAnimMotionSystem drives referenced motions, honours enable gates, frame controls and channel masks, and emits frameCount/cycleTime/elapsedTime. Synthetic regression tests cover two joints, Euler order, stepping, looping, gating and ignored groups. (2026-09-27)"
+- id: HANIM-NAMES
+  nodes: [HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, HAnimMotion]
+  component: HAnim
+  clause: "26.3.2–26.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points"
+  severity: major
+  status: fixed
+  summary: "HAnim validation reports nonstandard names, duplicate joint names, LOA gaps, and joint parent mismatches."
+  note: "HAnimMotion reports and skips joint names shared by distinct joints. Tests: hanim_names_test.cpp, validate_checks_test.cpp, hanim_motion_test.cpp."
+- id: HANIM-LIMITS
+  nodes: [HAnimJoint]
+  component: HAnim
+  clause: "26.3.3; ISO/IEC 19774-1:2019 Joint"
+  severity: major
+  status: fixed
+  summary: "Live joint transforms apply llimit and ulimit in the limitOrientation frame."
+  note: "Applied limits affect transforms and skin poses while the rotation field retains its value. stiffness round-trips. Test: scene_extractor_hanim_test.cpp."
+- id: HANIM-IMPORT-NAMES
+  nodes: [HAnimHumanoid, HAnimJoint]
+  component: HAnim
+  clause: "26.3.2–26.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system"
+  severity: major
+  status: fixed
+  summary: "Opt-in skin import maps names to HAnim 2.0 joints and normalizes the humanoid rest frame."
+  note: "The importer retains source names in description, reports unmatched names, and derives loa from required joints present. Test: emit_test.cpp."
 - id: HAN-AUDIT-1
   nodes: [HAnimHumanoid, HAnimJoint]
   component: HAnim

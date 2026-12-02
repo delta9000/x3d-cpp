@@ -57,10 +57,11 @@ class HAnimMotionSystem : public System {
   }
 public:
   /// One joint group of a motion's `joints`/`channels` layout (draft 2.1
-  /// §6.3); `joint` is null for IGNORED or an unknown name.
+  /// §6.3); `joint` is null for IGNORED, unknown names or duplicate names.
   struct Group {
     HAnimJoint *joint = nullptr;
     std::vector<std::string> channels;
+    std::string ambiguousJointName; ///< Set when multiple joints have this name.
   };
   /// One joint's values in one frame: what playback posts to the joint.
   struct JointPose {
@@ -80,7 +81,9 @@ public:
     auto words = tokens(motion.getChannels());
     std::unordered_map<std::string, HAnimJoint *> joints;
     std::unordered_set<X3DNode *> seen;
-    collectJoints(&humanoid, joints, seen);
+    for (const auto &root : humanoid.getSkeleton()) collectJoints(root.get(), joints, seen);
+    for (const auto &ref : humanoid.getJoints())
+      if (ref && seen.insert(ref.get()).second) addJoint(ref.get(), joints);
     std::size_t at = 0;
     for (const auto &name : names) {
       if (at >= words.size()) break;
@@ -90,7 +93,10 @@ public:
       Group group;
       if (name != "IGNORED") {
         auto it = joints.find(name);
-        if (it != joints.end()) group.joint = it->second;
+        if (it != joints.end()) {
+          group.joint = it->second;
+          if (!group.joint) group.ambiguousJointName = name;
+        }
       }
       for (int i = 0; i < n; ++i) group.channels.push_back(words[at++]);
       width += group.channels.size();
@@ -168,23 +174,35 @@ private:
     int count = 0;
     double last = 0, accumulated = 0, elapsed = 0;
     std::uint64_t tick = 0;
+    std::uint64_t topology = 0, jointNames = 0;
     bool active = false, stopped = false;
   };
   std::vector<Playback> playbacks_;
   std::unordered_map<HAnimHumanoid *, std::vector<std::shared_ptr<X3DNode>>> motionLists_;
+  std::uint64_t jointNameRevision_ = 0;
+  bool watchingJointNames_ = false;
 
   static void collectJoints(X3DNode *node, std::unordered_map<std::string, HAnimJoint *> &out,
                             std::unordered_set<X3DNode *> &seen) {
-    if (!node || !seen.insert(node).second) return;
-    if (auto *joint = dynamic_cast<HAnimJoint *>(node)) out.emplace(joint->getName(), joint);
-    forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
-      collectJoints(child.get(), out, seen);
+    if (!node || dynamic_cast<HAnimHumanoid *>(node) || !seen.insert(node).second) return;
+    addJoint(node, out);
+    forEachChildNode(*node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
+      if (f.x3dName == "children") collectJoints(child.get(), out, seen);
     });
   }
-  static void parse(Playback &p) {
-    if (p.channelText == p.motion->getChannels() && p.jointText == p.motion->getJoints()) return;
+  static void addJoint(X3DNode *node, std::unordered_map<std::string, HAnimJoint *> &out) {
+    if (auto *joint = dynamic_cast<HAnimJoint *>(node)) {
+      auto [it, inserted] = out.emplace(joint->getName(), joint);
+      if (!inserted) it->second = nullptr;
+    }
+  }
+  void parse(Playback &p, const X3DExecutionContext &ctx) {
+    if (p.channelText == p.motion->getChannels() && p.jointText == p.motion->getJoints() &&
+        p.topology == ctx.sceneTopologyRevision() && p.jointNames == jointNameRevision_) return;
     p.channelText = p.motion->getChannels();
     p.jointText = p.motion->getJoints();
+    p.topology = ctx.sceneTopologyRevision();
+    p.jointNames = jointNameRevision_;
     p.groups = decode(*p.humanoid, *p.motion, p.width);
   }
   static bool allowed(const Playback &p) {
@@ -208,7 +226,7 @@ private:
   void step(HAnimMotion *motion, int direction, X3DExecutionContext &ctx) {
     for (Playback &p : playbacks_) {
       if (p.motion != motion || !allowed(p)) continue;
-      parse(p);
+      parse(p, ctx);
       const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
       if (count != p.count) {
         p.count = count;
@@ -270,6 +288,12 @@ public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     auto *humanoid = dynamic_cast<HAnimHumanoid *>(node);
     if (!humanoid) return;
+    if (!watchingJointNames_) {
+      ctx.addFieldWriteListener(ctx.guardCallback(*this, [this](const FieldAddress &a) {
+        if (a.field == "name" && dynamic_cast<const HAnimJoint *>(a.node)) ++jointNameRevision_;
+      }));
+      watchingJointNames_ = true;
+    }
     sync(humanoid, ctx);
   }
   void detach(X3DNode *node, X3DExecutionContext &) override {
@@ -287,7 +311,7 @@ public:
     for (Playback &p : playbacks_) {
       if (p.tick == ctx.tickGeneration()) continue; // tick's cascade may re-evaluate systems
       p.tick = ctx.tickGeneration();
-      parse(p);
+      parse(p, ctx);
       const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
       if (count != p.count) {
         p.count = count;

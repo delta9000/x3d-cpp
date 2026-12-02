@@ -27,6 +27,7 @@
 #include "X3DFieldAddress.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
 #include "x3d/nodes/ImageTexture3D.hpp"
 #include "x3d/nodes/LayerSet.hpp"
@@ -1171,6 +1172,9 @@ private:
     if (isTransformNode)
       for (const char *f : kTRS)
         if (a.field == f) flags = DirtyLocalTransform;
+    if ((a.field == "llimit" || a.field == "ulimit" || a.field == "limitOrientation") &&
+        dynamic_cast<const x3d::nodes::HAnimJoint *>(a.node))
+      flags = DirtyLocalTransform;
     if (isTransformNode && (a.field == "geoCoords" || a.field == "geoCenter"))
       flags = DirtyLocalTransform; // §25.3.3 / §25.3.10 dynamic tangent anchors
     // geoSystem selects the frame's spatial reference, so it changes the local

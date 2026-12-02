@@ -25,6 +25,30 @@ bool has(const std::vector<x3d::cli_detail::Diag> &diags, const std::string &nee
 
 } // namespace
 
+TEST_CASE("validate reports typed HAnim findings under the humanoid DEF") {
+  auto doc = x3d::sdk::parseDocument(
+      R"(<X3D version="4.0" profile="Full"><Scene><Transform>)"
+      R"(<HAnimHumanoid DEF="Rig" loa="1">)"
+      R"(<HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton">)"
+      R"(<HAnimJoint DEF="A" name="l_knee"/><HAnimJoint DEF="B" name="l_knee"/>)"
+      R"(<HAnimSegment name="custom"/>)"
+      R"(</HAnimJoint><HAnimJoint USE="Root" containerField="joints"/>)"
+      R"(</HAnimHumanoid></Transform></Scene></X3D>)",
+      x3d::sdk::Encoding::XML);
+  std::vector<x3d::cli_detail::Diag> diags;
+  x3d::cli_detail::checkHAnim(doc, diags);
+  const auto hasHAnim = [&](std::string_view severity, std::string_view detail) {
+    return std::ranges::any_of(diags, [&](const auto &d) {
+      return d.category == "hanim" && d.severity == severity &&
+             d.message.starts_with("HAnimHumanoid 'Rig': ") && d.message.find(detail) != std::string::npos;
+    });
+  };
+  CHECK(hasHAnim("warning", "non-standard segment name 'custom'"));
+  CHECK(hasHAnim("error", "duplicate joint name 'l_knee'"));
+  CHECK(hasHAnim("error", "loa 1 requires joint 'sacroiliac'"));
+  CHECK(hasHAnim("error", "joint 'l_knee' has parent 'humanoid_root', expected 'l_hip'"));
+}
+
 TEST_CASE("valid routes produce no diagnostics") {
   auto d = routeDiags(
       R"(<X3D version="4.0"><Scene><Transform DEF="T"/>)"
