@@ -125,6 +125,7 @@ nav:
           - Extraction:
               - Extraction pipeline: reference/subsystems/extract.md
               - Extraction delta contracts: reference/subsystems/extract-deltas.md
+              - Layering: reference/subsystems/layering.md
               - Geometry extraction: reference/subsystems/extract-geometry.md
               - Topology classification: reference/subsystems/extract-topology.md
               - Texture, material and light extraction: reference/subsystems/extract-textures.md
