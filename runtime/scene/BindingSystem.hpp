@@ -20,6 +20,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace x3d::runtime {
@@ -50,14 +51,18 @@ public:
     poster_ = std::move(poster);
     clock_ = std::move(clock);
     sink_ = std::move(sink);
+    std::unordered_set<const X3DNode *> seen;
     for (const auto &root : scene.rootNodes)
-      if (root) walk(root.get());
+      walk(root.get(), seen);
     for (const auto &peer : scene.protoPeerNodes)
-      if (peer) walk(peer.get());
+      walk(peer.get(), seen);
   }
 
   // Dynamically loaded Inline content is enrolled without initial binding.
-  void enrollAdditional(X3DNode *root) { if (root) walk(root); }
+  void enrollAdditional(X3DNode *root) {
+    std::unordered_set<const X3DNode *> seen;
+    walk(root, seen);
+  }
 
   // Bind the first enrolled node of each category that has no current top.
   // Runs at build time (no active cascade) -> set isBound + bindTime directly
@@ -152,10 +157,13 @@ private:
     }));
   }
 
-  void walk(X3DNode *n) {
+  void walk(X3DNode *n, std::unordered_set<const X3DNode *> &seen) {
+    // Binding state is per node. Keep the first depth-first encounter so
+    // shared placements never change which Viewpoint is the default.
+    if (!n || !seen.insert(n).second) return;
     enroll(n);
     forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      walk(c.get());
+      walk(c.get(), seen);
     });
   }
 

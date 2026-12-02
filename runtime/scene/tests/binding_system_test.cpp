@@ -4,6 +4,7 @@
 // callbacks drive a real context so the posted isBound events get delivered.
 #include "BindingSystem.hpp"
 #include "X3DExecutionContext.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/X3DBindableNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
@@ -54,4 +55,43 @@ TEST_CASE("binding system: defaults bind per category and set_bind switches View
   ctx.process();
   CHECK((bs.bound("Viewpoint") == vp1.get()));
   CHECK((bindable(vp1)->getIsBound() == true));
+}
+
+TEST_CASE("binding system visits shared nodes once per enrollment") {
+  struct CountedGroup : Group {
+    mutable unsigned visits = 0;
+
+    const x3d::core::FieldTable &fields() const override {
+      ++visits;
+      return Group::fields();
+    }
+  };
+
+  const auto first = createX3DNode("Viewpoint");
+  const auto second = createX3DNode("Viewpoint");
+  const auto shared = std::make_shared<CountedGroup>();
+  shared->setChildren({first});
+  std::shared_ptr<X3DNode> root = shared;
+  for (int i = 0; i < 8; ++i) {
+    auto group = std::make_shared<Group>();
+    group->setChildren({root, root});
+    root = std::move(group);
+  }
+
+  Scene scene;
+  scene.addRootNode(root);
+  scene.addRootNode(second);
+  scene.protoPeerNodes.push_back(shared);
+  shared->visits = 0;
+
+  BindingSystem bindings;
+  bindings.enrollScene(scene, [](X3DNode *, const std::string &, std::any) {},
+                      [] { return 0.0; });
+  CHECK(shared->visits == 1);
+  bindings.bindDefaults();
+  CHECK(bindings.bound("Viewpoint") == first.get());
+
+  shared->visits = 0;
+  bindings.enrollAdditional(root.get());
+  CHECK(shared->visits == 1);
 }
