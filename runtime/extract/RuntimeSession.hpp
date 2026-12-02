@@ -125,9 +125,9 @@ public:
     return out;
   }
 
-  /// This tick's incremental changes. Total: calling it before any
-  /// fullSnapshot() returns the snapshot, and calling it twice without an
-  /// intervening tick() returns an empty delta. See SceneExtractor::delta().
+  /// This tick's incremental changes and any queued glyph atlas invalidations.
+  /// Before the first snapshot, this returns a full snapshot. See
+  /// SceneExtractor::delta().
   extract::RenderDelta delta() {
     auto out = extractor_.delta();
     reportTextureLoads();

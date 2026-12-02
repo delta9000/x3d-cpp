@@ -2,9 +2,8 @@
 // namespace x3d::runtime::extract. Header-only, std-only, leaf.
 //
 // IO contract: the SDK never opens font files or calls a rasterizer. The consumer
-// supplies this callback; the layout engine calls it once per codepoint. Same
-// Pending semantics as TextureResolver: Pending = atlas not uploaded yet, skip
-// glyph or substitute a space; the layout engine never blocks.
+// supplies this callback for glyph lookups and font-family probes. A Pending
+// glyph has no quad until a later extraction reports it Ready.
 //
 // Units: advanceEm is in EM units (advance / em-size). The layout engine scales by
 // the FontStyle.size field to get local-coordinate advance. For horizontal text
@@ -32,6 +31,10 @@
 
 namespace x3d::runtime::extract {
 
+// Default vertical proportions of the monospace stub in em units.
+inline constexpr float kMonospaceAscentEm = 0.8f;
+inline constexpr float kMonospaceDescentEm = -0.2f;
+
 //
 // family    — resolved font family string: one of FontStyle.family[] after
 //             browser-mapping; the layout engine passes the first matched
@@ -46,9 +49,12 @@ struct FontKey {
   std::uint32_t codepoint;  // UTF-32
 };
 
+// Host-defined atlas identity. Zero names the legacy implicit atlas.
+using GlyphAtlasId = std::uint64_t;
+
 // GlyphMetrics — per-glyph result payload. advanceEm is always meaningful on
-// Ready; hasAtlasUv gates the textured-quad glyph path (when false the consumer
-// uses outline/procedural rendering, or skips the glyph in stub mode).
+// Ready. hasAtlasUv marks a usable atlas binding and UV rectangle. Otherwise
+// the glyph quad carries zero UVs.
 struct GlyphMetrics {
   float advanceEm = 0.0f;  // advance / em — multiply by FontStyle.size for local units.
   bool  hasAtlasUv = false;
@@ -57,14 +63,15 @@ struct GlyphMetrics {
   float bearingX = 0.0f;    // glyph box left from pen, in em units.
   float sizeX = 0.6f;       // glyph box width, in em units.
   float sizeY = 1.0f;       // glyph box height, in em units.
-  float top = 0.8f;         // glyph box top above baseline, in em units.
-  float ascent = 0.8f;      // font ascent above baseline, in em units.
-  float descent = -0.2f;    // font descent below baseline, in em units.
+  float top = kMonospaceAscentEm;     // glyph box top above baseline, in em units.
+  float ascent = kMonospaceAscentEm;  // font ascent in em units (>= 0).
+  float descent = kMonospaceDescentEm; // font descent in em units (<= 0).
   bool hasGlyphBox = false; // false keeps the legacy advance-cell quad.
+  GlyphAtlasId atlas = 0;   // Only used when hasAtlasUv is true.
 };
 
-// Pending is only legal on the render-time atlas path: atlas not yet uploaded;
-// the layout engine skips or substitutes a space and retries next frame.
+// Pending means glyph data is still being prepared. The extractor skips a
+// Pending content glyph and retries it on a later scene tick.
 enum class GlyphStatus { Ready, Pending, Failed };
 
 // GlyphResult — status + metrics. Named factory helpers mirror AssetResult
@@ -104,9 +111,11 @@ struct GlyphResult {
 //   3. Return makeFailed() when the codepoint maps to glyph index 0 (.notdef):
 //      glyph 0 carries a valid advance, so without this rule a missing glyph
 //      would read as Ready instead of Failed.
-//   4. Set hasAtlasUv = false: the atlas/raster path is embedder-defined and
-//      is not part of the cross-backend equality surface.
+//   4. Metrics-only backends leave hasAtlasUv false. Atlas backends also
+//      supply the atlas ID and normalized UVs for each textured glyph.
 using FontMetrics = std::function<GlyphResult(const FontKey&)>;
+
+inline constexpr std::uint32_t kFontFamilyProbe = U'A';
 
 // resolveFontFamily — ISO 19775-1 §15.4.1 FontStyle.family: "search the
 // MFString value for the first font family name matching a supported font
@@ -116,7 +125,7 @@ using FontMetrics = std::function<GlyphResult(const FontKey&)>;
 // listed family is kept (SERIF when the list is empty).
 inline std::string resolveFontFamily(const std::vector<std::string> &families,
                                      const std::string &style, const FontMetrics &fm,
-                                     std::uint32_t probe = U'A') {
+                                     std::uint32_t probe = kFontFamilyProbe) {
   if (!fm) return families.empty() ? std::string("SERIF") : families.front();
   for (const std::string &f : families)
     if (fm(FontKey{f, style, probe}).status != GlyphStatus::Failed) return f;
@@ -124,7 +133,7 @@ inline std::string resolveFontFamily(const std::vector<std::string> &families,
 }
 
 // makeMonospaceStub() — default FontMetrics: always Ready, advanceEm = 0.6f,
-// no atlas UV.
+// ascent/descent use the defaults above, and hasAtlasUv is false.
 //
 // 0.6 is a reasonable fixed-pitch approximation for a typical sans-serif
 // em-advance ratio.  It is not a spec value — it is an explicitly documented

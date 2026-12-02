@@ -78,7 +78,7 @@ SceneExtractor ex(ctx, scene, meshOptions, textureResolver);
 RenderDelta d0 = ex.fullSnapshot();
 
 // Subsequent frames: incremental; reads ctx.dirtyTracker() exactly once.
-RenderDelta dn = ex.delta(); // one call per tick; a second with no tick = empty.
+RenderDelta dn = ex.delta(); // consume once per tick, or after atlas invalidation.
 
 // Item access by dense handle.
 const RenderItem &it = ex.item(id); // id in delta.added / updatedTransform / etc.
@@ -156,9 +156,9 @@ struct RenderDelta {
   a Billboard, leave it false.
 - Full snapshots initialize the consumer with `lightsChanged=true`; structural
   replacement deltas compare with the previous published list.
-- Camera and fog bits are set on every delta. `backgroundChanged` is exact:
-  it is set when the bound background value's revision moved since the last
-  delta (always on a full snapshot).
+- Camera and fog bits are set on snapshots and advancing deltas.
+  `backgroundChanged` is set when the bound background value's revision moves
+  since the last delta and on full snapshots.
 - `snapshotLights()` is refreshed by full snapshots, selection walks, and
   every advancing `delta()` in a scene that has lights (or when a light node
   changed), and live items are re-tagged against it.
@@ -288,10 +288,11 @@ Single-threaded producer+consumer. The mutable interning caches (`items_`, `inde
 
 ### One-delta-per-tick contract
 
-`delta()` without a baseline returns `fullSnapshot()`. A second call without an
-intervening tick returns an empty delta. The guard uses `tickGeneration()`, not
-the supplied clock, so repeated timestamps remain valid. `tick()` clears the
-dirty set at its start: consume each tick before advancing again.
+`delta()` without a baseline returns `fullSnapshot()`. Between ticks, calls
+can consume [glyph atlas invalidations](extract-text.md#glyph-atlas-meshes).
+The scene-dirty guard uses `tickGeneration()`, so repeated timestamps remain
+valid. `tick()` clears the dirty set at its start. Consume each tick before
+advancing again.
 
 ## Split-out pages
 

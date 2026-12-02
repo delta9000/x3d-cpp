@@ -25,8 +25,8 @@ using namespace x3d::core;
 
 class BoundsSystem {
 public:
-  // Optional FontMetrics seam for exact Text glyph bounds. When unset (the
-  // default — the SDK is IO-free), Text uses its conservative heuristic.
+  // Optional FontMetrics seam for the advance-cell bounds of the Text layout.
+  // With the seam unset, Text uses its heuristic bounds.
   void setFontMetrics(extract::FontMetrics fm) {
     fontMetrics_ = std::move(fm);
   }
