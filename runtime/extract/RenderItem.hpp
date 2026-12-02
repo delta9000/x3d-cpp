@@ -11,6 +11,7 @@
 #include "Topology.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "X3DFieldValue.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -647,6 +648,66 @@ struct LightDesc {
   bool operator==(const LightDesc &) const = default;
 };
 
+// lightFalloff — the ISO/IEC 19775-1 §17.2.2.4 per-light factor
+// on_i x attenuation_i x spot_i at a world point, for checking a shader
+// against the CPU. It multiplies the light's ambient, diffuse and specular
+// terms alike. Directional lights return 1. Point and spot lights return 0
+// beyond `radius` (world units, already scaled by the light's ancestors) and
+// otherwise 1 / max(a0 + a1 d + a2 d^2, 1) for world distance d; spot lights
+// then multiply 0 at or beyond cutOffAngle, 1 within beamWidth, and
+// (angle - cutOffAngle) / (beamWidth - cutOffAngle) between them. Scope is
+// not checked here: that is LightFrame's set membership.
+inline float lightFalloff(const LightDesc &L, const SFVec3f &pointWorld) {
+  if (L.type == LightDesc::Type::Directional) return 1.0f;
+  const float dx = pointWorld.x - L.worldLocation.x;
+  const float dy = pointWorld.y - L.worldLocation.y;
+  const float dz = pointWorld.z - L.worldLocation.z;
+  const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+  if (d > L.radius) return 0.0f;
+  const float denom = L.attenuation.x + L.attenuation.y * d + L.attenuation.z * d * d;
+  float factor = 1.0f / std::max(denom, 1.0f);
+  if (L.type == LightDesc::Type::Spot) {
+    if (d <= 0.0f) return factor; // at the apex every direction is on-axis
+    const float cosAngle = (dx * L.worldDirection.x + dy * L.worldDirection.y +
+                            dz * L.worldDirection.z) / d;
+    const float angle = std::acos(std::clamp(cosAngle, -1.0f, 1.0f));
+    const float cutOff = L.cutOffAngle;
+    const float beam = L.beamWidth;
+    if (angle >= cutOff) return 0.0f;
+    if (angle > beam && cutOff > beam) factor *= (angle - cutOff) / (beam - cutOff);
+  }
+  return factor;
+}
+
+// LightFrame — one coherent, immutable view of the lights and which of them
+// reach each placement (SceneExtractor::lightFrame()).
+//   * `lights` is the light list; every index below points into it.
+//   * `sets` holds each distinct set of light indices once, so equal sets can
+//     share one GPU buffer; `setOf[id]` is a RenderItemId's set index, or
+//     kNoSet for a slot that is not live.
+//   * A placement's set holds the global lights and the scoped lights whose
+//     scopePath (the full root-to-group placement) prefixes the item's path,
+//     so USE instances of one group are scoped independently; a root-level
+//     scoped light is scene-wide. Switch/LOD reselection retags as part of
+//     the same frame.
+//   * `revision` advances exactly when lights, sets or setOf change. Equal
+//     revisions from one extractor are the same object. A frame never
+//     changes after publication: keep the shared_ptr for as long as a worker
+//     reads it; a newer revision supersedes it.
+struct LightFrame {
+  static constexpr std::uint32_t kNoSet = 0xFFFFFFFFu;
+  std::uint64_t revision = 0;
+  std::vector<LightDesc> lights;
+  std::vector<std::vector<std::uint32_t>> sets;
+  std::vector<std::uint32_t> setOf; // indexed by RenderItemId
+
+  // The set of light indices for `id`; empty for a non-live or unknown id.
+  const std::vector<std::uint32_t> &lightsOf(std::size_t id) const {
+    static const std::vector<std::uint32_t> none;
+    return id < setOf.size() && setOf[id] != kNoSet ? sets[setOf[id]] : none;
+  }
+};
+
 // ProjectorDesc — one active §42 texture projector (TextureProjector or
 // TextureProjectorParallel), world-resolved like a LightDesc (ADR-0061).
 //
@@ -741,6 +802,70 @@ struct ProjectorDesc {
   }
 };
 
+// ViewportFractions — a render-surface sub-region in fractions of the full
+// surface, lower-left origin (§35.4.3 Viewport.clipBoundary order: left, right,
+// bottom, top). Nested viewports compose: an inner clipBoundary is a fraction of
+// its enclosing region (a Layer.viewport, a Viewport grouping node, a
+// LayoutGroup.viewport). Components are clamped to [0,1]; a reversed pair
+// (left > right or bottom > top) is a zero-area region that shows nothing.
+struct ViewportFractions {
+  float left = 0.0f, right = 1.0f, bottom = 0.0f, top = 1.0f;
+
+  bool full() const { return left <= 0.0f && right >= 1.0f && bottom <= 0.0f && top >= 1.0f; }
+  bool empty() const { return !(right > left) || !(top > bottom); }
+
+  // The region `inner` (fractions of this region) occupies, as surface fractions.
+  ViewportFractions nested(const ViewportFractions &inner) const {
+    const float w = right - left, h = top - bottom;
+    return {left + w * inner.left, left + w * inner.right,
+            bottom + h * inner.bottom, bottom + h * inner.top};
+  }
+
+  // From an authored clipBoundary MFFloat (missing entries take the defaults).
+  static ViewportFractions fromClipBoundary(const std::vector<float> &cb) {
+    auto at = [&](std::size_t i, float fallback) {
+      const float v = i < cb.size() && std::isfinite(cb[i]) ? cb[i] : fallback;
+      return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    };
+    return {at(0, 0.0f), at(1, 1.0f), at(2, 0.0f), at(3, 1.0f)};
+  }
+
+  bool operator==(const ViewportFractions &) const = default;
+};
+
+// ViewportRegion — ADR-0035's renderer contract: the pixel rectangle a layer or
+// clipped subtree renders into (lower-left origin, like glViewport), and the
+// aspect ratio its viewpoint projection uses. Remap semantics: the renderer sets
+// its device viewport to {x, y, width, height}, scissors to the same rectangle,
+// and builds the projection with `aspect` (the sub-rectangle's, not the
+// surface's). A zero-area region draws nothing.
+struct ViewportRegion {
+  int x = 0, y = 0, width = 0, height = 0;
+  float aspect = 1.0f;
+
+  bool empty() const { return width <= 0 || height <= 0; }
+  bool operator==(const ViewportRegion &) const = default;
+};
+
+// Map surface fractions onto a surfaceWidth x surfaceHeight pixel surface:
+// x = l*W, y = b*H, w = (r-l)*W, h = (t-b)*H (edges floored, as glViewport
+// consumers expect integer pixels).
+inline ViewportRegion viewportRegion(const ViewportFractions &f, int surfaceWidth,
+                                     int surfaceHeight) {
+  ViewportRegion r;
+  if (surfaceWidth <= 0 || surfaceHeight <= 0 || f.empty()) return r;
+  const int l = static_cast<int>(std::floor(f.left * static_cast<float>(surfaceWidth)));
+  const int rt = static_cast<int>(std::floor(f.right * static_cast<float>(surfaceWidth)));
+  const int b = static_cast<int>(std::floor(f.bottom * static_cast<float>(surfaceHeight)));
+  const int t = static_cast<int>(std::floor(f.top * static_cast<float>(surfaceHeight)));
+  r.x = l;
+  r.y = b;
+  r.width = rt > l ? rt - l : 0;
+  r.height = t > b ? t - b : 0;
+  r.aspect = r.height > 0 ? static_cast<float>(r.width) / static_cast<float>(r.height) : 1.0f;
+  return r;
+}
+
 // CameraDesc — the bound viewpoint resolved for the frame.
 //
 //   * fieldOfView is X3D's MIN-dimension FOV (default 0.7854). A consumer maps
@@ -796,7 +921,32 @@ struct BackgroundDesc {
   // background does not draw). Default 0 (plain Background has no such field).
   float transparency = 0.0f;
 
-  bool backgroundChanged = false; // surfaced for a caching consumer.
+  // The bound Background/TextureBackground (null when none is bound) and its
+  // world orientation: the rotation of its world transform with translation,
+  // scale and shear removed (§24.2.1: ancestor rotations apply, translations
+  // and scales do not). A shared (USE'd) bindable node resolves through its
+  // first scene-graph path, as the bound Viewpoint does.
+  const X3DNode *node = nullptr;
+  Mat4 orientation = Mat4::identity();
+
+  // Advances whenever anything above changes: binding, orientation, colours,
+  // angles, transparency, face URLs or base, and each face's resolution
+  // status/pixels (Pending -> Ready). Equal revisions mean equal values.
+  // Starts at 1 for the first background() of an extractor.
+  std::uint64_t revision = 0;
+
+  // True when `revision` differs from the one the previous background() call
+  // returned (true on the first call).
+  bool backgroundChanged = false;
+
+  // Value equality over everything `revision` tracks.
+  bool sameValue(const BackgroundDesc &o) const {
+    return node == o.node && orientation.m == o.orientation.m &&
+           skyColor == o.skyColor && skyAngle == o.skyAngle &&
+           groundColor == o.groundColor && groundAngle == o.groundAngle &&
+           transparency == o.transparency && front == o.front && back == o.back &&
+           left == o.left && right == o.right && top == o.top && bottom == o.bottom;
+  }
 };
 
 // FogDesc — the bound Fog's colour/type/range (§24.4.2), read reflection-
@@ -814,6 +964,20 @@ struct FogDesc {
   float visibilityRange = 0.0f; // world units; 0 disables fog.
 
   bool fogChanged = false; // surfaced for a caching consumer.
+};
+
+// LayerDesc — one entry of the layer render list (§35). SceneExtractor::layers()
+// returns these in LayerSet.order: draw each entry's items (RenderItem.layer ==
+// ordinal) into its viewport, first entry at the bottom and later entries on top.
+// An ordinal listed twice in order appears twice, and its items are drawn again.
+// Ordinal 0 is the content outside the LayerSet; ordinal k >= 1 is the k-th entry
+// of LayerSet.layers. A scene without a LayerSet has one entry, ordinal 0.
+struct LayerDesc {
+  const X3DNode *node = nullptr; // the X3DLayerNode; null for layer 0.
+  int ordinal = 0;
+  ViewportFractions viewport;    // Layer.viewport (full surface when unset).
+  bool pickable = true;          // X3DLayerNode.pickable (layer 0: TRUE).
+  bool active = false;           // LayerSet.activeLayer: the navigation layer.
 };
 
 // LocalFogDesc — the LocalFog's colour/type/range (§24.4.3), read
@@ -896,7 +1060,7 @@ struct RenderDelta {
   std::vector<RenderItemId> updatedMaterial;
 
   bool cameraChanged = false;
-  bool backgroundChanged = false;
+  bool backgroundChanged = false; // exact: BackgroundDesc::revision moved
   bool fogChanged = false;
   bool lightsChanged = false; // actual rendered light-list change; snapshots initialize
 };

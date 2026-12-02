@@ -144,7 +144,8 @@ TEST_CASE("resolver base: recursive refs, movie descriptors and legacy callbacks
   auto session = sdk::RuntimeSession::create(std::move(doc), options);
   const auto snapshot = session->fullSnapshot();
   REQUIRE(snapshot.added.size() == 1);
-  CHECK(bases == std::set<std::string>{"/still", "/face"});
+  // A snapshot publishes the bound background value too (ADR-0080).
+  CHECK(bases == std::set<std::string>{"/still", "/face", "/panorama"});
   // appendSlot flattens the outer MultiTexture into per-channel material refs.
   // The cube stage still retains its nested face refs.
   const auto &stages = session->extractor().item(snapshot.added.front())

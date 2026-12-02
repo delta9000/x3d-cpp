@@ -2,7 +2,7 @@
 title: "ADR-0035: Viewport.clipBoundary Uses glViewport (Remap) Semantics"
 summary: "The runtime defines clipBoundary as a sub-region the layer view is mapped (rescaled) into, with aspect ratio derived from the sub-region; it exposes a derived ViewportRegion{x,y,w,h,aspect} contract for renderers."
 tags: [adr, layering, viewport, renderer-contract, conformance]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../../conformance/findings.yaml
@@ -12,7 +12,7 @@ related:
 
 ## Status
 
-Proposed — 2026-06-25. Conformance finding `VIEWPORT-CLIP`.
+Accepted — 2026-12-02 (proposed 2026-06-25). Conformance finding `VIEWPORT-CLIP`; implemented by `ViewportFractions`, `viewportRegion()` and `ViewportRegion` in `runtime/extract/RenderItem.hpp`.
 
 ## Context
 
