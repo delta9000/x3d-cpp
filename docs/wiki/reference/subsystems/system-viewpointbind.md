@@ -202,8 +202,8 @@ void attachViewpointBind(X3DExecutionContext &ctx);
 
 [ISO 19775-1 §35.2.3 and §35.4.2](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/components/layering.html)
 require binding stacks within each layer and navigation in the layer selected
-by `activeLayer`. Layer ordinals start at zero; nodes outside a Layer belong to
-layer 0. A complete fix must preserve each layer's bound Viewpoint,
+by `activeLayer`. Ordinal 1 is the first `LayerSet.layers` entry; nodes outside
+a Layer belong to layer 0 (see [Layering](layering.md)). A complete fix must preserve each layer's bound Viewpoint,
 NavigationInfo, Background and Fog through the extraction feed, with independent
 cameras and ordered composition (including repeated ordinals).
 

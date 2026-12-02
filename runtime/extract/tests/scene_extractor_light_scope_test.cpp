@@ -31,6 +31,8 @@
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -292,4 +294,85 @@ TEST_CASE("free Billboard lights invalidate on camera roll without eye motion") 
   CHECK(ex.snapshotLights()[0].worldLocation == ex.lights()[0].worldLocation);
   ctx.tick(0.2);
   CHECK_FALSE(ex.delta().lightsChanged);
+}
+
+TEST_CASE("LightFrame: one revisioned value of lights and per-placement sets") {
+  auto light = createX3DNode("PointLight"), parent = createX3DNode("Transform");
+  setF(light, "global", false);
+  auto inside = makeTriShape();
+  addChild(parent, light); addChild(parent, inside);
+  auto other = createX3DNode("Transform");
+  addChild(other, makeTriShape());
+  auto spare = makeTriShape();
+  Scene scene; scene.rootNodes = {parent, other};
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  extract::SceneExtractor ex(ctx, scene);
+  auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 2);
+
+  auto f1 = ex.lightFrame();
+  REQUIRE(f1);
+  CHECK(f1->revision == 1);
+  CHECK(f1->lights == ex.snapshotLights());
+  for (auto id : snap.added) {
+    const auto &set = f1->lightsOf(id);
+    CHECK(std::vector<std::size_t>(set.begin(), set.end()) == ex.lightsOf(id));
+  }
+  CHECK(f1->sets.size() == 2); // {scoped light} and {}
+
+  // Unrelated animation: same object, same revision.
+  ctx.postEvent(other.get(), "translation", SFVec3f{1, 0, 0});
+  ctx.tick(1); (void)ex.delta();
+  CHECK(ex.lightFrame() == f1);
+
+  // A scalar light edit: new revision, values match the fresh collection.
+  ctx.postEvent(light.get(), "intensity", 0.25f);
+  ctx.tick(2); CHECK(ex.delta().lightsChanged);
+  auto f2 = ex.lightFrame();
+  CHECK(f2 != f1);
+  CHECK(f2->revision == 2);
+  REQUIRE(f2->lights.size() == 1);
+  CHECK(f2->lights[0].intensity == doctest::Approx(0.25f));
+  CHECK(f1->lights[0].intensity == doctest::Approx(1.0f)); // published frames never change
+
+  // A new placement inside the light's scope joins the scoped set.
+  ctx.postEvent(parent.get(), "addChildren", MFNode{spare});
+  ctx.tick(3); auto d = ex.delta();
+  REQUIRE_FALSE(d.added.empty());
+  auto f3 = ex.lightFrame();
+  CHECK(f3->revision == 3);
+  for (auto id : d.added) {
+    if (ex.item(id).path.front() != parent.get()) continue;
+    CHECK(f3->lightsOf(id).size() == 1);
+  }
+  // Removed slots report no set.
+  for (auto id : d.removed)
+    if (std::find(d.added.begin(), d.added.end(), id) == d.added.end())
+      CHECK(f3->lightsOf(id).empty());
+}
+
+TEST_CASE("lightFalloff: the §17.2.2.4 radius, attenuation and spot factors") {
+  extract::LightDesc point;
+  point.type = extract::LightDesc::Type::Point;
+  point.worldLocation = {0, 0, 0};
+  point.attenuation = {0, 0.5f, 0};
+  point.radius = 10;
+  CHECK(extract::lightFalloff(point, {1, 0, 0}) == doctest::Approx(1.0f)); // max(.,1)
+  CHECK(extract::lightFalloff(point, {4, 0, 0}) == doctest::Approx(0.5f));
+  CHECK(extract::lightFalloff(point, {11, 0, 0}) == 0.0f);
+
+  extract::LightDesc spot = point;
+  spot.type = extract::LightDesc::Type::Spot;
+  spot.attenuation = {1, 0, 0};
+  spot.worldDirection = {0, 0, -1};
+  spot.beamWidth = 0.2f;
+  spot.cutOffAngle = 0.6f;
+  CHECK(extract::lightFalloff(spot, {0, 0, -5}) == doctest::Approx(1.0f));
+  const float a = 0.4f; // halfway between beam and cutoff
+  CHECK(extract::lightFalloff(spot, {5 * std::sin(a), 0, -5 * std::cos(a)}) ==
+        doctest::Approx(0.5f));
+  CHECK(extract::lightFalloff(spot, {5 * std::sin(0.7f), 0, -5 * std::cos(0.7f)}) == 0.0f);
+
+  extract::LightDesc dir;
+  CHECK(extract::lightFalloff(dir, {100, 0, 0}) == 1.0f);
 }

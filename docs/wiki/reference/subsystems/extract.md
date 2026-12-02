@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -53,7 +53,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
 | `runtime/extract/MeshBuilder.hpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
 | `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
-| `runtime/extract/RenderItem.hpp` | Pure-POD descriptor layer: `PathKey`, `RenderItemId`, `GeomId`, `MeshData`, `MaterialDesc`, `LightDesc`, `CameraDesc`, `BackgroundDesc`, `FogDesc`, `LocalFogDesc`, `RenderDelta` |
+| `runtime/extract/RenderItem.hpp` | Pure-POD descriptor layer: `PathKey`, `RenderItemId`, `GeomId`, `MeshData`, `MaterialDesc`, `LightDesc`, `CameraDesc`, `BackgroundDesc`, `FogDesc`, `LocalFogDesc`, `LayerDesc`, `ViewportFractions`, `ViewportRegion`, `RenderDelta` (layers and regions: see [Layering](layering.md)) |
 | `runtime/extract/TextureExtract.hpp` | Texture/material extraction + resolver threading (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LightSystem.hpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
@@ -89,11 +89,13 @@ CameraDesc    cam  = ex.camera();
 BackgroundDesc bg  = ex.background(); // sky/ground gradient + six panorama face TextureRefs
                                       // (Background *Url / TextureBackground *Texture) + transparency.
                                       // Url faces arrive resolved through the TextureResolver.
+                                      // node, orientation and revision: see "Bound background value".
 FogDesc       fog  = ex.fog(); // bound Fog (§24.4.2); visibilityRange world-scaled, 0 = off.
 int           lf   = it.localFog; // §24.4.3: nearest in-scope LocalFog index, or -1.
 const std::vector<LocalFogDesc>& localFogs = ex.snapshotLocalFogs(); // resolve lf here.
 std::vector<LightDesc> lights = ex.lights(); // fresh collect; or:
 const std::vector<LightDesc>& snapLights = ex.snapshotLights(); // refreshed by snapshots, selection walks, and advancing delta() in lit scenes
+std::shared_ptr<const LightFrame> frame = ex.lightFrame(); // lights + deduplicated per-placement sets, revisioned
 
 // World-bounds (per-path-correct, not first-path-only).
 Aabb bounds = ex.sceneWorldBounds();
@@ -154,11 +156,49 @@ struct RenderDelta {
   a Billboard, leave it false.
 - Full snapshots initialize the consumer with `lightsChanged=true`; structural
   replacement deltas compare with the previous published list.
-- Camera, background, and fog bits are set on every delta.
+- Camera and fog bits are set on every delta. `backgroundChanged` is exact:
+  it is set when the bound background value's revision moved since the last
+  delta (always on a full snapshot).
 - `snapshotLights()` is refreshed by full snapshots, selection walks, and
   every advancing `delta()` in a scene that has lights (or when a light node
   changed), and live items are re-tagged against it.
 - `snapshotLocalFogs()` refreshes on full snapshots and selection walks.
+
+### Light frames
+
+`lightFrame()` returns a `shared_ptr<const LightFrame>`: the light list and
+each live placement's light set as one immutable value, so a host can hand it
+to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
+
+| Member | Meaning |
+|---|---|
+| `revision` | Advances exactly when `lights`, `sets` or `setOf` change; an unchanged frame is the same object |
+| `lights` | The light list every index refers to (equal to `snapshotLights()` at the call) |
+| `sets` | Each distinct set of light indices once, so equal sets can share a GPU buffer |
+| `setOf[id]` / `lightsOf(id)` | A `RenderItemId`'s set index (`kNoSet` when not live) / its set |
+
+- Membership: global lights, plus scoped lights whose full `scopePath` is a
+  prefix of the item's path (USE instances scope separately; a root-level
+  scoped light is scene-wide). Selection changes retag inside the same frame.
+- A published frame never changes. Keep it as long as a worker reads it; read
+  a new one after a `delta()` or `fullSnapshot()` when the revision moved.
+- `lightFalloff(light, pointWorld)` is the §17.2.2.4 factor
+  `on × attenuation × spot` on the CPU, for checking shader implementations.
+  `radius` is already in world units (ancestor scale applied); attenuation
+  uses world distance; the factor multiplies ambient, diffuse and specular.
+
+### Bound background value
+
+`background()` returns the bound Background or TextureBackground as one value.
+
+| Member | Meaning |
+|---|---|
+| `node` | The bound node, or null |
+| `orientation` | Its world rotation (translation, scale and shear removed; §24.2.1). A USE'd bindable node resolves through its first scene-graph path |
+| Colours, angles, `transparency` | As authored |
+| Six faces | `TextureRef`s with the source base; Url faces resolved through the configured texture callbacks. Pending and Failed stay visible in `resolvedPixels.status`, and the authored URL list keeps its fallback order |
+| `revision` | Advances when any of the above changes, including binding, a rotation-only ancestor edit, or a face turning Ready; equal revisions mean equal values |
+| `backgroundChanged` | The revision differs from the one the previous `background()` call returned |
 
 ### RenderItem fields
 
