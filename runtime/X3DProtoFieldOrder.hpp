@@ -22,7 +22,8 @@ inline std::string canonicalNodeSlot(const X3DNode &parent,
 // remain in their authored positions even when nobody refers to them.
 inline std::vector<ProtoBodyStatement>
 orderedNodeStatements(const ProtoBody &body,
-                      const std::shared_ptr<X3DNode> &parent) {
+                      const std::shared_ptr<X3DNode> &parent,
+                      bool preserveNullChildren = false) {
   std::vector<ProtoBodyStatement> live;
   if (!parent) return live;
   for (const auto &field : parent->fields()) {
@@ -35,7 +36,7 @@ orderedNodeStatements(const ProtoBody &body,
     } else if (field.type == X3DFieldType::MFNode) {
       for (const auto &child :
            std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(value))
-        if (child)
+        if (child || (preserveNullChildren && slot == "children"))
           live.push_back({ProtoBodyStatement::Kind::Node, child, 0, {}, {}, slot});
     }
   }

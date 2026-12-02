@@ -34,12 +34,6 @@ check() {
     fi
 }
 
-# Run a command capturing its exit code; never trips nounset/pipefail.
-ec_of() {
-    "$@" >/dev/null 2>&1 || true
-    echo $?
-}
-
 ec=$("$CLI" --help >/dev/null 2>&1; echo $?)
 check "--help exits 0" "$ec" "0"
 
@@ -125,6 +119,16 @@ check "convert accepts positional VRML97 output" "$ec" "0"
 check "positional .wrl uses the VRML97 header" "$(head -n 1 "$out_wrl")" "#VRML V2.0 utf8"
 check "VRML97 reports metadata omission on stderr" "$(cat "$TD/wrl.err")" \
     "warning: VRML97: omitted X3D metadata"
+printf 'keep' > "$TD/keep.wrl"
+ec=$("$CLI" convert "$FIXTURE_XML" "$TD/first.wrl" -o "$TD/keep.wrl" 2>/dev/null; echo $?)
+check "convert rejects positional output followed by -o" "$ec" "1"
+check "conflicting output paths preserve existing files" "$(cat "$TD/keep.wrl")" "keep"
+ec=$("$CLI" convert "$FIXTURE_XML" -o "$TD/keep.wrl" "$TD/first.wrl" 2>/dev/null; echo $?)
+check "convert rejects -o followed by positional output" "$ec" "1"
+if [[ -c /dev/full ]]; then
+    ec=$("$CLI" convert "$FIXTURE_XML" -o /dev/full -f vrml97 2>/dev/null; echo $?)
+    check "failed VRML97 write exits 2" "$ec" "2"
+fi
 flag_wrl="$TD/forced.x3dv"
 try_convert "xml-to-explicit-vrml97" "$FIXTURE_XML" "$flag_wrl" -f vrml97
 check "-f vrml97 overrides the .x3dv extension" "$(head -n 1 "$flag_wrl")" "#VRML V2.0 utf8"

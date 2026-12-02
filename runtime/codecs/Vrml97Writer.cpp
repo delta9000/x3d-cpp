@@ -1,11 +1,16 @@
 #include "Vrml97WriteScope.hpp"
 
 #include "FieldRead.hpp"
+#include "FieldValueIO.hpp"
 #include "ProtoNameMaps.hpp"
 #include "VrmlWriter.hpp"
 #include "parse/Vrml97Dialect.hpp"
+#include "x3d/nodes/ColorRGBA.hpp"
+#include "x3d/nodes/CoordinateDouble.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <limits>
 #include <sstream>
 
@@ -130,22 +135,44 @@ bool metadataType(std::string_view type) {
          type == "MetadataSet" || type == "MetadataString";
 }
 
-std::string eventName(std::string_view field, bool output, auto accessFor) {
-  const auto access = accessFor(field);
-  if (access == (output ? AccessType::OutputOnly : AccessType::InputOnly))
-    return std::string(field);
+// An exact interface name takes precedence over an implicit exposedField event.
+template <typename Lookup>
+std::optional<Member> resolveMember(std::string_view name, Lookup lookup) {
+  if (auto exact = lookup(name))
+    return exact;
+  const bool input = name.starts_with("set_");
+  const bool output = name.ends_with("_changed");
+  for (bool asInput : {true, false}) {
+    if (asInput ? !input : !output)
+      continue;
+    auto base = lookup(asInput ? name.substr(4) : name.substr(0, name.size() - 8));
+    if (base && base->access == AccessType::InputOutput) {
+      base->name = asInput ? "set_" + base->name : base->name + "_changed";
+      base->access = asInput ? AccessType::InputOnly : AccessType::OutputOnly;
+      return base;
+    }
+  }
+  return std::nullopt;
+}
 
-  std::string_view base = field;
-  if (output && field.ends_with("_changed"))
-    base.remove_suffix(8);
-  if (!output && field.starts_with("set_"))
-    base.remove_prefix(4);
-  if (accessFor(base) == AccessType::InputOutput)
-    return output ? std::string(base) + "_changed" : "set_" + std::string(base);
-  return {};
+bool sameType(X3DFieldType a, X3DFieldType b) {
+  // Generated enum fields have SFString or MFString type on the wire.
+  return std::string_view(fieldTypeName(a)) == fieldTypeName(b);
 }
 
 } // namespace
+
+void requireIdentifier(std::string_view name) {
+  // ISO/IEC 14772-1 Annex A, IdFirstChar and IdRestChars.
+  if (name.empty() || name.find_first_of("0123456789+-") == 0 ||
+      name.find_first_of("\"'#,.[]\\{}") != std::string_view::npos ||
+      std::any_of(name.begin(), name.end(), [](unsigned char c) {
+        return c <= 0x20 || c == 0x7f;
+      }) ||
+      contains("DEF EXTERNPROTO FALSE IS NULL PROTO ROUTE TO TRUE USE "
+               "eventIn eventOut exposedField field", name))
+    throw std::runtime_error("invalid VRML97 identifier: " + std::string(name));
+}
 
 bool supportsNode(std::string_view type) { return findNode(nodeType(type)); }
 
@@ -165,10 +192,11 @@ bool hasConvertedField(std::string_view type) {
 
 ConvertedField convertField(const X3DNode &node, std::string_view type) {
   if (type == "ColorRGBA") {
-    const runtime::FieldRef<MFColorRGBA> rgba(node, *runtime::findField(node, "color"));
+    const auto *rgba = dynamic_cast<const nodes::ColorRGBA *>(&node);
+    if (!rgba) return {"color", X3DFieldType::MFColor, {}};
     MFColor rgb;
-    rgb.reserve(rgba->size());
-    for (const auto &color : *rgba) {
+    rgb.reserve(rgba->getColor().size());
+    for (const auto &color : rgba->getColor()) {
       if (color.a != 1)
         return {"color", X3DFieldType::MFColor, {}};
       rgb.emplace_back(color.r, color.g, color.b);
@@ -179,10 +207,12 @@ ConvertedField convertField(const X3DNode &node, std::string_view type) {
     return std::isfinite(value) && std::abs(value) <= std::numeric_limits<float>::max() &&
            static_cast<double>(static_cast<float>(value)) == value;
   };
-  const runtime::FieldRef<MFVec3d> points(node, *runtime::findField(node, "point"));
+  const auto *coords = dynamic_cast<const nodes::CoordinateDouble *>(&node);
+  if (!coords) return {"point", X3DFieldType::MFVec3f, {}};
+  const auto &points = coords->getPoint();
   MFVec3f floats;
-  floats.reserve(points->size());
-  for (const auto &point : *points) {
+  floats.reserve(points.size());
+  for (const auto &point : points) {
     if (!fits(point.x) || !fits(point.y) || !fits(point.z))
       return {"point", X3DFieldType::MFVec3f, {}};
     floats.emplace_back(static_cast<float>(point.x), static_cast<float>(point.y),
@@ -217,22 +247,57 @@ std::optional<AccessType> fieldAccess(std::string_view type, std::string_view fi
     return AccessType::InputOutput;
   if (contains(node->fields, field))
     return AccessType::InitializeOnly;
-  if (contains(node->inputs, field) ||
-      (field.starts_with("set_") && contains(node->exposed, field.substr(4))))
+  if (contains(node->inputs, field))
     return AccessType::InputOnly;
-  if (contains(node->outputs, field) ||
-      (field.ends_with("_changed") &&
-       contains(node->exposed, field.substr(0, field.size() - 8))))
+  if (contains(node->outputs, field))
     return AccessType::OutputOnly;
   return std::nullopt;
 }
 
-bool forceValue(std::string_view type, std::string_view field) {
-  // The X3D factory defaults for these fields differ from VRML97.
-  return (type == "SpotLight" && (field == "beamWidth" || field == "cutOffAngle")) ||
-         (type == "CylinderSensor" && field == "diskAngle") ||
-         (type == "NavigationInfo" && field == "type") ||
-         (type == "Viewpoint" && field == "fieldOfView");
+std::optional<Member> builtinMember(const X3DNode &node, std::string_view name) {
+  const auto type = node.nodeTypeName();
+  if (hasConvertedField(type))
+    return std::nullopt;
+  return resolveMember(name, [&](std::string_view base) -> std::optional<Member> {
+    const auto *field = runtime::findField(node, base);
+    if (!field)
+      return std::nullopt;
+    auto mapped = mapFieldName(type, base, true);
+    if (auto access = fieldAccess(nodeType(type), mapped))
+      return Member{std::move(mapped), field->type, *access};
+    return std::nullopt;
+  });
+}
+
+std::optional<Member> protoMember(const std::vector<runtime::ProtoField> &fields,
+                                  std::string_view name) {
+  return resolveMember(name, [&](std::string_view base) -> std::optional<Member> {
+    for (const auto &field : fields)
+      if (field.name == base && supportsDeclaration(field.type))
+        return Member{field.name, field.type, field.access};
+    return std::nullopt;
+  });
+}
+
+void applyDefaults(X3DNode &node) {
+  // ISO/IEC 14772-1 clause 6 defaults that differ from the X3D factory.
+  static constexpr struct {
+    std::string_view node, field;
+    const char *value;
+  } defaults[] = {
+    {"CylinderSensor", "diskAngle", "0.262"},
+    {"NavigationInfo", "type", R"("WALK" "ANY")"},
+    {"SpotLight", "beamWidth", "1.570796"},
+    {"SpotLight", "cutOffAngle", "0.785398"},
+    {"Viewpoint", "fieldOfView", "0.785398"},
+  };
+  const auto type = node.nodeTypeName();
+  for (const auto &entry : defaults) {
+    if (type == entry.node) {
+      const auto *field = runtime::findField(node, entry.field);
+      field->set(node, parseValue(field->type, entry.value));
+    }
+  }
 }
 
 void Diagnostics::metadata() {
@@ -255,10 +320,6 @@ void Diagnostics::node(std::string_view type, const std::string &def) {
 
 void Diagnostics::field(std::string_view type, const std::string &def,
                         const std::string &fieldName) {
-  if (fieldName == "metadata") {
-    metadata();
-    return;
-  }
   warnings.push_back({Vrml97WriteWarning::Kind::UnsupportedField, std::string(type),
                       def, fieldName, "omitted field " + std::string(type) + "." +
                       fieldName + (def.empty() ? "" : " (DEF " + def + ")")});
@@ -270,11 +331,16 @@ void Diagnostics::statement(std::string description) {
 }
 
 void Diagnostics::droppedTree(const X3DNode &nodeValue, bool unsupported) {
-  if (!visitedDrops.insert(&nodeValue).second)
-    return;
   const auto type = nodeValue.nodeTypeName();
-  if (unsupported || (!supportsNode(type) && type != "ProtoInstance"))
+  const auto [visit, first] = visitedDrops.try_emplace(&nodeValue, false);
+  if (!visit->second && (unsupported || (!supportsNode(type) && type != "ProtoInstance"))) {
     node(type, nodeValue.getDEF());
+    visit->second = true;
+  }
+  if (!first) return;
+  if (const auto *opaque = dynamic_cast<const runtime::UnknownNode *>(&nodeValue))
+    for (const auto &child : opaque->children)
+      if (child.node) droppedTree(*child.node);
   runtime::forEachChildNode(nodeValue, [&](const FieldInfo &fieldInfo, const auto &child) {
     if (fieldInfo.x3dName == "metadata")
       metadata();
@@ -289,10 +355,13 @@ const WriteScope::Interface *WriteScope::findPrototype(const std::string &name) 
   return parent ? parent->findPrototype(name) : nullptr;
 }
 
-const runtime::ProtoField *WriteScope::interfaceField(std::string_view name) const {
-  if (interface)
+const runtime::ProtoField *WriteScope::isTarget(const std::optional<Member> &member,
+                                              std::string_view name) const {
+  if (interface && member)
     for (const auto &field : *interface)
-      if (field.name == name && supportsDeclaration(field.type))
+      if (field.name == name && sameType(field.type, member->type) &&
+          supportsDeclaration(field.type) &&
+          (member->access == AccessType::InputOutput || member->access == field.access))
         return &field;
   return nullptr;
 }
@@ -300,43 +369,36 @@ const runtime::ProtoField *WriteScope::interfaceField(std::string_view name) con
 void WriteScope::writeRoute(std::ostringstream &os, const runtime::Route &route,
                             std::string_view indent) const {
   const auto endpoint = [&](const std::string &def, const std::string &field,
-                            bool output) -> std::string {
+                            bool output) -> std::optional<Member> {
     const auto found = defs.find(def);
     if (found == defs.end())
-      return {};
-    const auto &[type, prototype, script] = found->second;
-    if (prototype) {
-      return eventName(field, output, [&](std::string_view name) -> std::optional<AccessType> {
-        for (const auto &entry : *prototype)
-          if (entry.name == name && supportsDeclaration(entry.type))
-            return entry.access;
-        return std::nullopt;
-      });
-    }
-    if (hasConvertedField(type))
-      return {}; // The corresponding VRML97 event has a different value type.
-    return eventName(mapFieldName(type, field, true), output,
-                     [&](std::string_view name) -> std::optional<AccessType> {
-      if (const auto access = fieldAccess(nodeType(type), name))
-        return access;
-      for (const auto &entry : script)
-        if (entry.x3dName == name && entry.access != AccessType::InputOutput &&
-            supportsDeclaration(entry.type))
-          return entry.access;
       return std::nullopt;
-    });
+    const auto &[node, prototype, script] = found->second;
+    auto member = prototype ? protoMember(*prototype, field) : builtinMember(*node, field);
+    if (!member)
+      for (const auto &entry : script)
+        if (entry.x3dName == field && entry.access != AccessType::InputOutput &&
+            supportsDeclaration(entry.type)) {
+          member = Member{field, entry.type, entry.access};
+          break;
+        }
+    if (member && member->access == AccessType::InputOutput)
+      member->name = output ? member->name + "_changed" : "set_" + member->name;
+    else if (!member || member->access != (output ? AccessType::OutputOnly : AccessType::InputOnly))
+      return std::nullopt;
+    return member;
   };
   const auto from = endpoint(route.fromNode, route.fromField, true);
   const auto to = endpoint(route.toNode, route.toField, false);
-  if (from.empty() || to.empty()) {
+  if (!from || !to || !sameType(from->type, to->type)) {
     diagnostics.warnings.push_back({
         Vrml97WriteWarning::Kind::UnsupportedRoute, {}, {}, {},
         "omitted ROUTE " + route.fromNode + "." + route.fromField + " TO " +
             route.toNode + "." + route.toField});
     return;
   }
-  os << indent << "ROUTE " << route.fromNode << "." << from << " TO "
-     << route.toNode << "." << to << "\n";
+  os << indent << "ROUTE " << route.fromNode << "." << from->name << " TO "
+     << route.toNode << "." << to->name << "\n";
 }
 
 } // namespace vrml97

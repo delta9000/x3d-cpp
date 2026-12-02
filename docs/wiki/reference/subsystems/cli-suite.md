@@ -35,7 +35,7 @@ Canonical output is described in [canonical XML](canonical-xml.md).
 ## Convert
 
 Supply the output path as the second positional argument or with `-o`.
-An explicit `-f` overrides the extension. Supply `-f` with no output path
+Supplying two output paths is a usage error. An explicit `-f` overrides the extension. Supply `-f` with no output path
 to write to stdout.
 
 | Format | Output extension | Flag |

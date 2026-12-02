@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <any>
+#include <optional>
 #include <sstream>
 #include <utility>
 
@@ -37,6 +38,15 @@ void writePrototypeMetadata(std::ostringstream &os, const std::string &appinfo,
      << ", " << json::quote(documentation) << "]\n";
 }
 
+void requireVrml97Literal(X3DFieldType type, std::string_view text) {
+  // Nonfinite numbers have no literal in the VRML97 grammar. The numeric
+  // formatter spells them "inf" or "nan", including within tuples and lists.
+  if (type != X3DFieldType::SFString && type != X3DFieldType::MFString &&
+      type != X3DFieldType::SFEnum && type != X3DFieldType::MFEnum &&
+      (text.find("inf") != std::string_view::npos || text.find("nan") != std::string_view::npos))
+    throw std::runtime_error("nonfinite VRML97 " + std::string(fieldTypeName(type)) + " value");
+}
+
 std::string defaultVrmlValue(X3DFieldType type) {
   if (type == X3DFieldType::SFNode)
     return "NULL";
@@ -52,9 +62,15 @@ std::string defaultVrmlValue(X3DFieldType type) {
 void VrmlWriter::writeInterfaceValue(std::ostringstream &os,
                                      X3DFieldType type,
                                      const std::any &value) {
+  if (vrml97_) {
+    if (type == X3DFieldType::SFEnum) type = X3DFieldType::SFString;
+    if (type == X3DFieldType::MFEnum) type = X3DFieldType::MFString;
+  }
   const std::string val = value.has_value()
                               ? formatValue(type, value, options_)
                               : defaultVrmlValue(type);
+  if (vrml97_)
+    requireVrml97Literal(type, val);
   if (type == X3DFieldType::SFString)
     os << " \"" << vrmlEscapeString(val) << "\"";
   else if (type == X3DFieldType::SFEnum)
@@ -157,14 +173,17 @@ bool VrmlWriter::skipNodeField(const X3DNode &node, const std::string &field) {
   const auto access = vrml97::fieldAccess(vrml97::nodeType(type),
                                         wireField(type, field));
   if (access == AccessType::InitializeOnly || access == AccessType::InputOutput) {
-    if (const auto *c = connection(node, field); c && supportsIS(access, c->protoField)) {
-      const auto *target = vrml97_->interfaceField(c->protoField);
-      return target->access == AccessType::InitializeOnly ||
-             target->access == AccessType::InputOutput;
+    if (const auto *c = connection(node, field)) {
+      const auto *target = vrml97_->isTarget(vrml97::builtinMember(node, field), c->protoField);
+      return target && (target->access == AccessType::InitializeOnly ||
+                        target->access == AccessType::InputOutput);
     }
     return false;
   }
-  vrml97_->diagnostics.field(type, node.getDEF(), field);
+  if (field == "metadata")
+    vrml97_->diagnostics.metadata();
+  else
+    vrml97_->diagnostics.field(type, node.getDEF(), field);
   return true;
 }
 
@@ -175,13 +194,6 @@ const runtime::IsConnection *VrmlWriter::connection(
       if (c.node.get() == &node && c.nodeField == field)
         return &c;
   return nullptr;
-}
-
-bool VrmlWriter::supportsIS(std::optional<AccessType> access,
-                            const std::string &protoField) const {
-  const auto *target = vrml97_->interfaceField(protoField);
-  return target && access &&
-         (*access == AccessType::InputOutput || *access == target->access);
 }
 
 std::string VrmlWriter::vrmlBoolCase(X3DFieldType type, const std::string &in) {
@@ -227,6 +239,8 @@ X3DNode *VrmlWriter::defaultFor(const std::string &typeName) {
   if (it != defaults_.end())
     return it->second.get();
   auto fresh = X3DNodeFactory::create(typeName);
+  if (vrml97_ && fresh)
+    vrml97::applyDefaults(*fresh);
   X3DNode *raw = fresh.get();
   defaults_[typeName] = std::move(fresh);
   return raw;
@@ -244,8 +258,10 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
           vrml97_->diagnostics.droppedTree(*child);
     return false;
   }
-  if (vrml97_ && !src.DEF.empty())
-    vrml97_->defs[src.DEF] = {src.name, interface, {}};
+  if (vrml97_ && !src.DEF.empty()) {
+    vrml97::requireIdentifier(src.DEF);
+    vrml97_->defs[src.DEF] = {nullptr, interface, {}};
+  }
   const auto fieldFor = [&](const std::string &name) -> const runtime::ProtoField * {
     if (!interface)
       return src.interfaceField(name);
@@ -268,8 +284,19 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
           vrml97_->diagnostics.droppedTree(*child);
       continue;
     }
+    if (interface && std::any_of(src.isConnections.begin(), src.isConnections.end(),
+                                 [&](const auto &binding) {
+      if (binding.nodeField != fv.name) return false;
+      const auto *target = vrml97_->isTarget(vrml97::protoMember(*interface, fv.name),
+                                             binding.protoField);
+      return target && (target->access == AccessType::InitializeOnly ||
+                        target->access == AccessType::InputOutput);
+    }))
+      continue;
     if (!fv.nodeValue.empty()) {
-      // Node-valued field.
+      if (interface && pf->type != X3DFieldType::MFNode &&
+          (pf->type != X3DFieldType::SFNode || fv.nodeValue.size() != 1))
+        throw std::runtime_error("invalid node value for prototype field: " + fv.name);
       pad(os, depth + 1);
       os << fv.name << " ";
       if (interface ? pf->type == X3DFieldType::SFNode : fv.nodeValue.size() == 1) {
@@ -279,32 +306,27 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
       } else {
         os << "[\n";
         for (const auto &child : fv.nodeValue) {
-          if (!child)
-            continue;
           pad(os, depth + 2);
-          writeNode(os, child, depth + 2);
+          if (!writeNode(os, child, depth + 2) && vrml97_)
+            os << "Group { }";
           os << "\n";
         }
         pad(os, depth + 1);
         os << "]\n";
       }
-    } else if (fv.value.has_value()) {
-      if (pf) {
-        pad(os, depth + 1);
-        os << fv.name;
-        writeInterfaceValue(os, pf->type, fv.value);
-        os << "\n";
-      }
-    } else if (pf && (pf->type == X3DFieldType::SFNode ||
-                      pf->type == X3DFieldType::MFNode)) {
+    } else if (pf && (pf->type == X3DFieldType::SFNode || pf->type == X3DFieldType::MFNode)) {
       pad(os, depth + 1);
       os << fv.name << (pf->type == X3DFieldType::SFNode ? " NULL\n" : " []\n");
+    } else if (pf && fv.value.has_value()) {
+      pad(os, depth + 1);
+      os << fv.name;
+      writeInterfaceValue(os, pf->type, fv.value);
+      os << "\n";
     }
   }
   for (const auto &c : src.isConnections) {
     if (interface) {
-      const auto *field = fieldFor(c.nodeField);
-      if (!field || !supportsIS(field->access, c.protoField)) {
+      if (!vrml97_->isTarget(vrml97::protoMember(*interface, c.nodeField), c.protoField)) {
         vrml97_->diagnostics.field(src.name, src.DEF, c.nodeField);
         continue;
       }
@@ -317,38 +339,6 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
   if (depth == 0)
     os << "\n";
   return true;
-}
-
-void VrmlWriter::writeVrmlNestedFor(std::ostringstream &os,
-                                    const std::shared_ptr<X3DNode> &node,
-                                    int depth) {
-  if (!bodyNested_)
-    return;
-  std::vector<std::string> slots;
-  for (const auto &ni : *bodyNested_) {
-    if (ni.parent.lock().get() != node.get())
-      continue;
-    const std::string slot =
-        ni.parentField.empty() ? ni.containerField : ni.parentField;
-    if (std::find(slots.begin(), slots.end(), slot) == slots.end())
-      slots.push_back(slot);
-  }
-  for (const std::string &slot : slots) {
-    pad(os, depth);
-    os << slot << " [\n";
-    for (const auto &ni : *bodyNested_) {
-      if (ni.parent.lock().get() != node.get())
-        continue;
-      const std::string s =
-          ni.parentField.empty() ? ni.containerField : ni.parentField;
-      if (s != slot)
-        continue;
-      writeVrmlProtoInstance(os, ni, depth + 1);
-      os << "\n";
-    }
-    pad(os, depth);
-    os << "]\n";
-  }
 }
 
 void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
@@ -375,16 +365,23 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
       : authoredUnitDefaults(d.authoredScalarFields, d.sourceUnits);
   bodyWriter.bodyIsc_ = &d.body.isConnections;
   bodyWriter.bodyOrder_ = &d.body;
-  bodyWriter.bodyNested_ = &d.body.nestedInstances;
   for (const auto &f : d.interface) {
     writePrototypeMetadata(os, f.appinfo, f.documentation, vrml97_);
     if (vrml97_ && !vrml97::supportsDeclaration(f.type)) {
       vrml97_->diagnostics.field(d.name, {}, f.name);
       continue;
     }
+    if (vrml97_) vrml97::requireIdentifier(f.name);
     os << "  " << accessName(f.access) << " " << fieldTypeName(f.type)
        << " " << f.name;
+    if (vrml97_ && (f.access == AccessType::InputOnly || f.access == AccessType::OutputOnly)) {
+      os << "\n";
+      continue;
+    }
     if (!f.nodeDefault.empty()) {
+      if (vrml97_ && (f.type != X3DFieldType::MFNode &&
+                      (f.type != X3DFieldType::SFNode || f.nodeDefault.size() != 1)))
+        throw std::runtime_error("invalid node default for PROTO field: " + f.name);
       if (f.type == X3DFieldType::MFNode) {
         os << " [\n";
       } else {
@@ -394,8 +391,8 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
         std::ostringstream nos;
         if (bodyWriter.writeNode(nos, n, f.type == X3DFieldType::MFNode ? 2 : 1))
           os << nos.str() << "\n";
-        else if (vrml97_ && f.type == X3DFieldType::SFNode)
-          os << "NULL";
+        else if (vrml97_)
+          os << (f.type == X3DFieldType::SFNode ? "NULL" : "    Group { }\n");
       }
       if (f.type == X3DFieldType::MFNode)
         os << "  ]";
@@ -407,11 +404,6 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
   }
   os << "] {\n";
 
-  // Body uses the interface's local scope; scene_=null prevents redirect.
-  // hand the body's IS list to the body writer so writeNode emits
-  // `field IS protoField` lines inside the node braces at every depth.
-  // thread the nested-instance list so writeNode injects each Case-A
-  // instance inside its parent body node's body (in its slot), not after it.
   std::optional<bool> primaryWritten;
   for (const auto &entry : d.body.orderedStatements()) {
     switch (entry.kind) {
@@ -456,6 +448,7 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
   os << "}\n\n";
   if (vrml97_) {
     if (primaryWritten.value_or(false)) {
+      vrml97::requireIdentifier(d.name);
       vrml97_->prototypes[d.name] = &d.interface;
       out << converted.view();
     } else {
@@ -467,8 +460,10 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
 
 void VrmlWriter::writeVrmlExternProtoDeclare(
     std::ostringstream &os, const runtime::ExternProtoDeclaration &d) {
-  if (vrml97_)
+  if (vrml97_) {
+    vrml97::requireIdentifier(d.name);
     vrml97_->prototypes[d.name] = &d.interface;
+  }
   writePrototypeMetadata(os, d.appinfo, d.documentation, vrml97_);
   os << "EXTERNPROTO " << d.name << " [\n";
   for (const auto &f : d.interface) {
@@ -477,6 +472,7 @@ void VrmlWriter::writeVrmlExternProtoDeclare(
       vrml97_->diagnostics.field(d.name, {}, f.name);
       continue;
     }
+    if (vrml97_) vrml97::requireIdentifier(f.name);
     os << "  " << accessName(f.access) << " " << fieldTypeName(f.type)
        << " " << f.name << "\n";
   }
@@ -493,6 +489,15 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
                            const std::shared_ptr<X3DNode> &node, int depth) {
   if (!node)
     return false;
+  // A USE may share a completed node, but it cannot refer to an ancestor.
+  struct Visit {
+    vrml97::WriteScope *scope;
+    const X3DNode *node;
+    ~Visit() { if (scope) scope->openNodes.erase(node); }
+  };
+  if (vrml97_ && !vrml97_->openNodes.insert(node.get()).second)
+    throw std::runtime_error("cyclic VRML97 node graph at " + node->nodeTypeName());
+  const Visit visit{vrml97_, node.get()};
   // Inline round-trip: if this node is the synthetic Group of an expanded
   // <Inline>, re-emit the original Inline node and do not descend into the
   // Group's child content (which the reader will re-fetch on load).
@@ -535,6 +540,11 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     os << "USE " << def;
     return true;
   }
+  if (vrml97_ && scene_) {
+    if (const auto it = scene_->opaqueChildren.find(node.get()); it != scene_->opaqueChildren.end())
+      for (const auto &child : it->second)
+        if (child) vrml97_->diagnostics.droppedTree(*child);
+  }
   std::optional<vrml97::ConvertedField> converted;
   if (vrml97_ && vrml97::hasConvertedField(type))
     converted = vrml97::convertField(*node, type);
@@ -545,10 +555,11 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
   }
   const auto outputType = vrml97_ ? vrml97::nodeType(type) : std::string_view(type);
   if (!def.empty()) {
+    if (vrml97_) vrml97::requireIdentifier(def);
     os << "DEF " << def << " ";
     seen_.insert(node.get());
     if (vrml97_)
-      vrml97_->defs[def] = {type, nullptr,
+      vrml97_->defs[def] = {node, nullptr,
                             type == "Script" && authorFields_
                                 ? authorFields_->authorFields(*node)
                                 : std::vector<FieldInfo>{}};
@@ -575,7 +586,7 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
       if (!f.getEnumString)
         continue;
       text = enumTokensForDocVersion(f.getEnumString(*node), version_);
-      if (defaults && f.getEnumString)
+      if (defaults)
         defText = enumTokensForDocVersion(f.getEnumString(*defaults), version_);
     } else {
       if (converted && f.x3dName == converted->name) {
@@ -598,7 +609,7 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
       auto urls = std::any_cast<MFString>(value);
       const auto *sourceField = runtime::findField(*node, "sourceCode");
       const auto sourceCode = std::any_cast<SFString>(sourceField->get(*node));
-      if (!sourceCode.empty() && sourceCode != build::decodeInlineScriptSource(urls)) {
+      if (!sourceCode.empty() && sourceCode != build::inlineScriptBody(urls)) {
         urls.insert(urls.begin(), "javascript:" + sourceCode);
         value = std::move(urls);
         text = formatValue(f.type, value);
@@ -606,16 +617,18 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     }
     const auto spelling = wireField(type, f.x3dName);
     if (defaults && text == defText &&
-        !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)) &&
-        !(vrml97_ && vrml97::forceValue(outputType, spelling)))
+        !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
     if (skipNodeField(*node, f.x3dName))
       continue;
     if (options_.significantDigits && !f.isEnum())
       text = formatValue(valueType, value, options_);
+    if (vrml97_) requireVrml97Literal(valueType, text);
     // ClassicVRML wraps SFString in quotes; MFString already self-quotes.
     pad(os, depth + 1);
-    if (f.type == X3DFieldType::SFString)
+    if (vrml97_ && f.type == X3DFieldType::MFEnum)
+      os << spelling << " [ " << fmtMFString(tokenize(text)) << " ]\n";
+    else if (f.type == X3DFieldType::SFString || (vrml97_ && f.type == X3DFieldType::SFEnum))
       os << spelling << " \"" << vrmlEscapeString(text) << "\"\n";
     else if (f.type == X3DFieldType::MFNode || isMF(f.type))
       os << spelling << " [ " << vrmlBoolCase(f.type, text) << " ]\n";
@@ -625,10 +638,9 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
 
   // A PROTO body can declare a prototype between complete field assignments.
   // Classic's MFNode grammar does not admit declarations inside its brackets.
-  const bool hasOrder = bodyOrder_ && (vrml97_ ||
-      bodyOrder_->nodeStatements.contains(std::weak_ptr<X3DNode>(node)));
-  if (hasOrder) {
-    auto entries = runtime::orderedNodeStatements(*bodyOrder_, node);
+  if (bodyOrder_) {
+    const bool positional = vrml97_ && (type == "Switch" || type == "LOD");
+    auto entries = runtime::orderedNodeStatements(*bodyOrder_, node, positional);
     // A declaration splitting one field can precede its literal prefix. Only
     // cross ordinary node graphs: moving it across a prototype use/declaration
     // could change lexical lookup (including in descendants or defaults).
@@ -702,6 +714,8 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
         if (f.isNode() && f.x3dName == slot) { field = &f; break; }
       if (!field)
         throw std::runtime_error("unknown PROTO body child field: " + slot);
+      if (field->type == X3DFieldType::SFNode && end != i + 1)
+        throw std::runtime_error("multiple nodes in SFNode field: " + slot);
       pad(os, depth + 1);
       os << wireField(type, slot) << " ";
       if (field->type == X3DFieldType::MFNode) os << "[\n";
@@ -720,7 +734,7 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
         if (!written && vrml97_) {
           if (field->type == X3DFieldType::SFNode)
             os << "NULL";
-          else if ((type == "Switch" || type == "LOD") && slot == "children")
+          else if (positional && slot == "children")
             os << "Group { }";
         }
         os << "\n";
@@ -734,7 +748,7 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
   } else {
     // Combine graph nodes and programmatic placements in one field assignment.
     std::unordered_map<std::string, std::vector<const runtime::ProtoInstance *>> instances;
-    if (vrml97_ && scene_) {
+    if (scene_) {
       for (const auto &instance : scene_->protoInstances) {
         if (instance.expanded || instance.hasPlacementTemplate() ||
             instance.parent.lock() != node)
@@ -745,8 +759,10 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
         const auto *field = runtime::findField(*node, slot);
         if (field && field->isNode() && field->isReadable())
           instances[slot].push_back(&instance);
-        else
+        else if (vrml97_)
           vrml97_->diagnostics.field(type, def, slot);
+        else
+          throw std::runtime_error("unknown prototype placement field: " + slot);
       }
     }
     for (const FieldInfo *cf : build::orderedChildFields(*node, scene_)) {
@@ -770,107 +786,24 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
         continue;
       const auto field = wireField(type, c.nodeField);
       if (vrml97_) {
-        const auto access = vrml97::fieldAccess(outputType, field);
-        if (!access && type == "Script" && authorFields_) {
+        const auto member = vrml97::builtinMember(*node, c.nodeField);
+        if (!member && type == "Script" && authorFields_) {
           const auto author = authorFields_->authorFields(*node);
           if (std::any_of(author.begin(), author.end(), [&](const auto &f) {
                 return f.x3dName == c.nodeField;
               }))
             continue; // handled by writeAuthorFields
         }
-        if ((converted && c.nodeField == converted->name) ||
-            !supportsIS(access, c.protoField)) {
-          vrml97_->diagnostics.field(type, def, c.nodeField);
+        if (!vrml97_->isTarget(member, c.protoField)) {
+          if (c.nodeField == "metadata")
+            vrml97_->diagnostics.metadata();
+          else
+            vrml97_->diagnostics.field(type, def, c.nodeField);
           continue;
         }
       }
       pad(os, depth + 1);
       os << field << " IS " << c.protoField << "\n";
-    }
-  }
-
-  // inject Case-A nested ProtoInstances whose parent is this node,
-  // grouped by parentField, as `slot [ <instance> ... ]` blocks inside the
-  // node body — mirroring XmlWriter pushing them onto the parent element's
-  // children so the ClassicVrmlReader recovers parent == this node (the
-  // reader's applyNodeField threads parentShared+slot into parseNode).
-  if (!hasOrder) writeVrmlNestedFor(os, node, depth + 1);
-
-  // Scene-level nested ProtoInstances: any un-expanded ProtoInstance in
-  // scene.protoInstances whose parent is this node. These are not in the node
-  // graph (expansion failed) and not scene-root (parent is live), so without
-  // this injection they are lost. Emit per-slot, respecting SFNode vs MFNode:
-  // SFNode slots emit a bare `slot TypeName { ... }` (no brackets); MFNode
-  // slots emit `slot [ TypeName { ... } ... ]` — the ClassicVrmlReader's
-  // applyNodeField skips a `[` prefix for SFNode fields.
-  if (scene_ && !vrml97_) {
-    // Collect unique slots for instances parented to this node.
-    std::vector<std::string> slots;
-    for (const auto &inst : scene_->protoInstances) {
-      if (inst.expanded || inst.hasPlacementTemplate())
-        continue;
-      auto p = inst.parent.lock();
-      if (!p || p.get() != node.get())
-        continue;
-      const std::string slot =
-          inst.parentField.empty() ? inst.containerField : inst.parentField;
-      if (std::find(slots.begin(), slots.end(), slot) == slots.end())
-        slots.push_back(slot);
-    }
-    for (const std::string &slot : slots) {
-      // Determine SFNode vs MFNode by looking up the slot in the parent's
-      // field table. Default to MFNode (bracket form) if unknown.
-      bool isSFNode = false;
-      for (const FieldInfo &f : node->fields()) {
-        if ((f.containerField == slot || f.x3dName == slot) && f.isNode()) {
-          isSFNode = (f.type == X3DFieldType::SFNode);
-          break;
-        }
-      }
-      if (isSFNode) {
-        // Emit the first (and typically only) instance bare: `slot Inst {...}`
-        // writeVrmlProtoInstance emits its own leading pad, so capture to a
-        // temp stream and strip the leading whitespace before appending.
-        for (const auto &inst : scene_->protoInstances) {
-          if (inst.expanded || inst.hasPlacementTemplate())
-            continue;
-          auto p = inst.parent.lock();
-          if (!p || p.get() != node.get())
-            continue;
-          const std::string s =
-              inst.parentField.empty() ? inst.containerField : inst.parentField;
-          if (s != slot)
-            continue;
-          std::ostringstream tmp;
-          writeVrmlProtoInstance(tmp, inst, depth + 1);
-          // Strip the leading spaces written by pad(os, depth+1).
-          std::string body = tmp.str();
-          std::size_t firstNonSpace = body.find_first_not_of(' ');
-          if (firstNonSpace == std::string::npos)
-            firstNonSpace = 0;
-          pad(os, depth + 1);
-          os << slot << " " << body.substr(firstNonSpace) << "\n";
-          break; // SFNode: only one child
-        }
-      } else {
-        pad(os, depth + 1);
-        os << slot << " [\n";
-        for (const auto &inst : scene_->protoInstances) {
-          if (inst.expanded || inst.hasPlacementTemplate())
-            continue;
-          auto p = inst.parent.lock();
-          if (!p || p.get() != node.get())
-            continue;
-          const std::string s =
-              inst.parentField.empty() ? inst.containerField : inst.parentField;
-          if (s != slot)
-            continue;
-          writeVrmlProtoInstance(os, inst, depth + 2);
-          os << "\n";
-        }
-        pad(os, depth + 1);
-        os << "]\n";
-      }
     }
   }
 
@@ -892,12 +825,13 @@ void VrmlWriter::writeAuthorFields(std::ostringstream &os, const X3DNode &node,
       vrml97_->diagnostics.field(node.nodeTypeName(), node.getDEF(), f.x3dName);
       continue;
     }
+    if (vrml97_) vrml97::requireIdentifier(f.x3dName);
     pad(os, depth);
     os << accessName(f.access) << " " << fieldTypeName(f.type) << " "
        << f.x3dName;
     if (vrml97_) {
       if (const auto *c = connection(node, f.x3dName)) {
-        if (supportsIS(f.access, c->protoField)) {
+        if (vrml97_->isTarget(vrml97::Member{f.x3dName, f.type, f.access}, c->protoField)) {
           os << " IS " << c->protoField << "\n";
           continue;
         }
@@ -942,6 +876,8 @@ void VrmlWriter::writeNodeField(std::ostringstream &os,
     auto child = std::any_cast<std::shared_ptr<X3DNode>>(v);
     if (!child && !instances)
       return;
+    if (instances && (child || instances->size() > 1))
+      throw std::runtime_error("multiple nodes in SFNode field: " + f.x3dName);
     if (skipNodeField(*node, f.x3dName)) {
       if (child)
         vrml97_->diagnostics.droppedTree(*child);
@@ -960,13 +896,7 @@ void VrmlWriter::writeNodeField(std::ostringstream &os,
     os << "\n";
   } else {
     auto vec = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(v);
-    bool any = false;
-    for (const auto &c : vec)
-      if (c) {
-        any = true;
-        break;
-      }
-    if (!any && !instances)
+    if (vec.empty() && !instances)
       return;
     if (skipNodeField(*node, f.x3dName)) {
       for (const auto &child : vec)
@@ -977,18 +907,16 @@ void VrmlWriter::writeNodeField(std::ostringstream &os,
     pad(os, depth);
     os << name << " [\n";
     for (const auto &c : vec) {
-      if (!c)
-        continue;
       pad(os, depth + 1);
       if (!writeNode(os, c, depth + 1) &&
-          (name == "choice" || name == "level"))
+          vrml97_ && (name == "choice" || name == "level"))
         os << "Group { }";
       os << "\n";
     }
     if (instances) {
       for (const auto *instance : *instances) {
         if (!writeVrmlProtoInstance(os, *instance, depth + 1) &&
-            (name == "choice" || name == "level")) {
+            vrml97_ && (name == "choice" || name == "level")) {
           pad(os, depth + 1);
           os << "Group { }";
         }

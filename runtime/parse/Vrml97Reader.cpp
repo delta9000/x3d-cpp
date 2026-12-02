@@ -10,7 +10,6 @@ Encoding Vrml97Reader::encoding() const { return Encoding::VRML97; }
 
 runtime::X3DDocument Vrml97Reader::readDocument(const std::string &text) {
   warnings_.clear();
-  dialectOn_ = true; // reset; onHeaderLine() may turn it off for a #X3D header
   runtime::X3DDocument doc = ClassicVrmlReader::readDocument(text);
   if (strict_ && !warnings_.empty())
     throw std::runtime_error("Vrml97Reader (strict): " + warnings_.front());
@@ -27,7 +26,7 @@ const std::vector<std::string> &Vrml97Reader::warnings() const {
 
 std::string Vrml97Reader::mapFieldName(const std::string &nodeType,
                                        const std::string &token) const {
-  return dialectOn_ ? vrml97::mapFieldName(nodeType, token) : token;
+  return usesVrml97Dialect() ? vrml97::mapFieldName(nodeType, token) : token;
 }
 
 void Vrml97Reader::warn(const std::string &message) {
@@ -48,10 +47,7 @@ void Vrml97Reader::onHeaderLine(const std::vector<std::string> &parts,
   const std::string charset = parts.size() >= 3 ? parts[2] : std::string();
 
   if (magic == "#X3D") {
-    // A ClassicVRML payload behind a .wrl/sniff: turn the VRML97 remap off so
-    // names resolve directly. (doc.version was already set by
-    // parseHeaderLine.)
-    dialectOn_ = false;
+    // parseHeaderLine already set the X3D version.
     return;
   }
 

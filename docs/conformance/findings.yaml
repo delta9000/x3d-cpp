@@ -1783,12 +1783,16 @@
     decimal and hexadecimal character references, and nonrecursive decoding.
 
 - id: ENC-VRML97-WRITE
-  nodes: [Transform, IndexedFaceSet, Collision, LOD, Switch, Script]
+  nodes: [Transform, IndexedFaceSet, Collision, LOD, Switch, Script, Fog, FontStyle, NavigationInfo, SpotLight, CylinderSensor, Viewpoint]
   clause: "ISO/IEC 14772-1 §6 and Annex A"
   severity: major
   status: fixed
-  summary: VRML97 output uses the VRML97 header, built-in interfaces and statement syntax.
-  note: "The writer down-converts supported content and emits typed warnings for omissions. vrml97_writer_test.cpp verifies reader round trips, aliases, PROTO and Script syntax, and omission diagnostics. x3d_cli_test verifies .wrl and -f vrml97."
+  summary: VRML97 export preserves representable scene data and reports omissions.
+  note: >-
+    vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric
+    narrowing, typed ROUTE and IS endpoints, prototype interfaces, child
+    positions, resource URLs, and omission diagnostics. x3d_cli_test covers
+    .wrl inference, explicit format selection, and output errors.
 
 - id: ENC-VRML-STRING
   nodes: [MetadataString]

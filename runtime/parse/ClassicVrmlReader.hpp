@@ -31,6 +31,8 @@ public:
 protected:
   // Dialect hooks: the base passes names through and discards warnings.
 
+  bool usesVrml97Dialect() const { return vrml97Dialect_; }
+
   /// Map a field-name token (on a node of `nodeType`) to its X3D field name.
   /// Base: identity.
   virtual std::string mapFieldName(const std::string & /*nodeType*/,
@@ -52,6 +54,7 @@ protected:
 private:
   std::size_t depth_ = 0; // node nesting depth (DoS guard).
   bool capturingProtoFieldValue_ = false;
+  bool vrml97Dialect_ = false;
 
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.

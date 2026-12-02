@@ -17,8 +17,8 @@ _Generated. Levels 1,2,3 · 4 nodes · profiles: Interchange, Interactive, Immer
   - view_dependent_test.cpp: Sensors under unselected Switch and LOD branches remain inactive.
 - **READ-NUMERIC-LEXEMES** [major/FIXED] — §ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4: Numeric field readers accept leading plus signs and signed hexadecimal integers.
   - FieldValueIO accepts optional leading plus signs for floats, doubles, and integers, and 0x/0X integer prefixes with either sign. XML and Classic reader tests in codec_conformance_test.cpp cover scalar and vector fields, MFInt32, and signed integer boundaries. Malformed and out-of-range values retain the zero fallback. ISO/IEC 19776-5 5.8 specifies decimal JSON integers; JSON numeric tokenization is unchanged.
-- **ENC-VRML97-WRITE** [major/FIXED] — §ISO/IEC 14772-1 §6 and Annex A: VRML97 output uses the VRML97 header, built-in interfaces and statement syntax.
-  - The writer down-converts supported content and emits typed warnings for omissions. vrml97_writer_test.cpp verifies reader round trips, aliases, PROTO and Script syntax, and omission diagnostics. x3d_cli_test verifies .wrl and -f vrml97.
+- **ENC-VRML97-WRITE** [major/FIXED] — §ISO/IEC 14772-1 §6 and Annex A: VRML97 export preserves representable scene data and reports omissions.
+  - vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric narrowing, typed ROUTE and IS endpoints, prototype interfaces, child positions, resource URLs, and omission diagnostics. x3d_cli_test covers .wrl inference, explicit format selection, and output errors.
 - **GRP-ADDCHILDREN** [major/FIXED] — §10.2.1: addChildren / removeChildren events were accepted but never changed children.
   - cascade_alias_audit_test.cpp: Runtime grouping handlers apply addChildren and removeChildren events.
 - **JSON-STATEMENT-PLACEMENT** [major/FIXED] — §ISO/IEC 19776-5 Annex A: JSON statement wrappers in child arrays retain ROUTE, IMPORT, and EXPORT records.

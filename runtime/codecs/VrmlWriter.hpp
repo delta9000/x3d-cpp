@@ -23,7 +23,6 @@ struct ExternProtoDeclaration;
 struct IsConnection;
 struct ProtoDeclaration;
 struct ProtoBody;
-struct ProtoField;
 struct Route;
 class ProtoInstance;
 class Scene;
@@ -54,7 +53,6 @@ public:
 
 private:
   friend class Vrml97Writer;
-  vrml97::WriteScope *vrml97_ = nullptr;
   // ClassicVRML (ISO 19776-2) writes booleans as TRUE/FALSE, not the XML/JSON
   // lowercase tokens. formatValue() yields lowercase; uppercase each token here
   // for SFBool and the space-separated MFBool list, leaving everything else as
@@ -88,8 +86,7 @@ private:
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
   // Borrowed ProtoBody connections; null outside body serialization.
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;
-  // Borrowed nested placements; null outside body serialization.
-  const std::vector<runtime::ProtoInstance> *bodyNested_ = nullptr;
+  vrml97::WriteScope *vrml97_ = nullptr;
   const runtime::ProtoBody *bodyOrder_ = nullptr;
 
   static void pad(std::ostringstream &os, int depth);
@@ -99,13 +96,6 @@ private:
   /// Emit a proto instance: `[DEF d ]Name {\n  field value\n}\n`
   bool writeVrmlProtoInstance(std::ostringstream &os,
                               const runtime::ProtoInstance &src, int depth);
-
-  /// emit `slot [ <ProtoInstance> ... ]` blocks for every Case-A nested
-  /// instance whose parent is `node`, grouped by parentField slot, so the
-  /// ClassicVrmlReader recovers parent == node and the same slot. No-op when no
-  /// body nested list is threaded in. `depth` is the slot line's indent level.
-  void writeVrmlNestedFor(std::ostringstream &os,
-                          const std::shared_ptr<X3DNode> &node, int depth);
 
   /// Emit a PROTO declaration: `PROTO Name [ interface ] {\n body \n}\n`
   void writeVrmlProtoDeclare(std::ostringstream &os,
@@ -125,8 +115,6 @@ private:
   bool skipNodeField(const X3DNode &node, const std::string &field);
   const runtime::IsConnection *connection(const X3DNode &node,
                                           std::string_view field) const;
-  bool supportsIS(std::optional<AccessType> access,
-                  const std::string &protoField) const;
 
   // emit author field interface declarations from the author-field store as
   //   accessType FieldType name [default]

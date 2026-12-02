@@ -5,7 +5,11 @@
 #include <string>
 #include <string_view>
 
+namespace x3d::nodes { class X3DNode; }
+
 namespace x3d::codec::vrml97 {
+
+void applyDefaults(nodes::X3DNode &node);
 
 inline std::string mapFieldName(std::string_view node, std::string_view token,
                                 bool toVrml97 = false) {

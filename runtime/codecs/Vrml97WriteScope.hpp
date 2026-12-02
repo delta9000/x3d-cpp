@@ -5,9 +5,12 @@
 #include "X3DProto.hpp"
 
 #include <iosfwd>
+#include <string_view>
+#include <unordered_set>
 
 namespace x3d::codec::vrml97 {
 
+void requireIdentifier(std::string_view name);
 bool supportsNode(std::string_view type);
 std::string_view nodeType(std::string_view x3dType);
 struct ConvertedField {
@@ -21,11 +24,20 @@ bool supportsDeclaration(core::X3DFieldType type);
 const char *accessName(core::AccessType access);
 std::optional<core::AccessType> fieldAccess(std::string_view type,
                                             std::string_view field);
-bool forceValue(std::string_view type, std::string_view field);
+struct Member {
+  std::string name;
+  core::X3DFieldType type;
+  core::AccessType access;
+};
+
+std::optional<Member> builtinMember(const nodes::X3DNode &node, std::string_view name);
+std::optional<Member> protoMember(const std::vector<runtime::ProtoField> &fields,
+                                  std::string_view name);
 
 struct Diagnostics {
   std::vector<Vrml97WriteWarning> &warnings;
-  std::unordered_set<const nodes::X3DNode *> visitedDrops;
+  // A prior subtree visit may precede a failed conversion of a shared node.
+  std::unordered_map<const nodes::X3DNode *, bool> visitedDrops; // true once warned
   bool warnedMetadata = false;
 
   void metadata();
@@ -42,7 +54,7 @@ struct WriteScope {
 
   using Interface = std::vector<runtime::ProtoField>;
   struct Endpoint {
-    std::string type;
+    std::shared_ptr<const nodes::X3DNode> node;
     const Interface *interface = nullptr;
     std::vector<core::FieldInfo> scriptFields;
   };
@@ -50,12 +62,14 @@ struct WriteScope {
   Diagnostics &diagnostics;
   const WriteScope *parent;
   const Interface *interface = nullptr; // containing PROTO's interface
+  std::unordered_set<const nodes::X3DNode *> openNodes;
   std::unordered_map<std::string, Endpoint> defs;
   // Null marks a local declaration that was omitted and still shadows a name.
   std::unordered_map<std::string, const Interface *> prototypes;
 
   const Interface *findPrototype(const std::string &name) const;
-  const runtime::ProtoField *interfaceField(std::string_view name) const;
+  const runtime::ProtoField *isTarget(const std::optional<Member> &member,
+                                    std::string_view name) const;
   void writeRoute(std::ostringstream &os, const runtime::Route &route,
                   std::string_view indent) const;
 };

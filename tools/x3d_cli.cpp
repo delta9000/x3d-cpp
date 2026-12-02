@@ -4,7 +4,7 @@
 // Shape: x3d <subcommand> [args]
 //   x3d --help / -h                 list subcommands
 //   x3d <cmd> --help                subcommand help
-//   x3d convert <in> [-o <out>] [-f xml|vrml|json]
+//   x3d convert <in> [<out> | -o <out>] [-f xml|vrml|vrml97|json]
 //   x3d validate <in> [--json]
 //   x3d extract <in> [-o <out.stl|out.glb>] [-f stl|glb]
 //   x3d import <model> -o <out.x3d>
@@ -86,12 +86,16 @@ std::string ext(const std::string &path) {
 // Write bytes to a file, or to stdout if path is empty.
 void writeOutput(const std::string &out, const std::string &content) {
     if (out.empty()) {
-        std::cout << content;
+        if (!(std::cout << content << std::flush))
+            throw std::runtime_error("cannot write to stdout");
     } else {
         std::ofstream ofs(out, std::ios::binary | std::ios::trunc);
         if (!ofs)
             throw std::runtime_error("cannot open output file: " + out);
         ofs << content;
+        ofs.close();
+        if (!ofs)
+            throw std::runtime_error("cannot write output file: " + out);
     }
 }
 
@@ -182,6 +186,10 @@ int cmdConvert(const std::vector<std::string> &args) {
         if (a == "-o") {
             if (i + 1 >= static_cast<int>(args.size())) {
                 std::cerr << "error: -o requires an argument\n" << kUsage;
+                return 1;
+            }
+            if (!outPath.empty()) {
+                std::cerr << "error: multiple output paths\n" << kUsage;
                 return 1;
             }
             outPath = args[static_cast<size_t>(++i)];

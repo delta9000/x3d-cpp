@@ -88,14 +88,12 @@ The subsystem boundary is everything under `runtime/parse/`. The entry point for
 
 ### Reader rules
 
-- Dialect hooks on `ClassicVrmlReader` — three protected virtual methods that `Vrml97Reader` overrides:
-    - `mapFieldName(nodeType, token)` — maps VRML97 field and event spellings for Collision, LOD, and Switch to their X3D names. ClassicVRML keeps the original spelling.
-    - `onHeaderLine(parts, doc)` — reuses the first line's tokens to set `doc.version`, `doc.profile`, or reject an unsupported encoding (e.g. VRML 1.0 throws in `Vrml97Reader`).
-    - `warn(message)` — diagnostic sink; discarded by the base, collected into a `std::vector<std::string>` by `Vrml97Reader` (optional strict mode via `setStrict(true)`).
-
-ClassicVRML extracts and tokenizes the header once, then shares the tokens
-with the VRML97 dialect hook. Node type names go directly to the factory.
-VRML97 remaps field assignments, `IS` connections, and ROUTE endpoints.
+The VRML97 reader accepts the `#VRML V2.0 utf8` header and uses the VRML97
+built-in defaults. It maps field assignments, `IS` connections, and ROUTE
+endpoints into their X3D spellings. A ClassicVRML header selects X3D defaults
+and names. VRML 1.0 input raises an exception. Strict mode also raises an
+exception for a reader warning. See the
+[VRML97 mapping table](codecs-writers.md#vrml97-down-conversion).
 
 JSON document reads require exactly one JSON value. Trailing whitespace is
 accepted; trailing garbage or another JSON value throws. The regression case
@@ -210,7 +208,7 @@ leading UTF-8 BOM and preserves the rest of the source, including whitespace.
 | `runtime/parse/Encoding.hpp` | `Encoding` enum + `sniff`, `sniffByContent`, `sniffByExtension`, `isGzip`, `skipBomAndSpace` |
 | `runtime/parse/XmlReaderAdapter.hpp` | Thin adapter wrapping `codec::XmlReader` (in `runtime/codecs/`) to satisfy the `X3DReader` interface |
 | `runtime/parse/ClassicVrmlReader.hpp` | Full Classic VRML reader (ISO/IEC 19776-2); also the base class for `Vrml97Reader`; defines all dialect hooks |
-| `runtime/parse/Vrml97Reader.hpp` | VRML97 reader (ISO/IEC 14772-1) — inherits `ClassicVrmlReader`, overrides the dialect hooks (`mapFieldName`, `onHeaderLine`, `warn`) |
+| `runtime/parse/Vrml97Reader.hpp` | VRML97 reader (ISO/IEC 14772-1) — header handling, built-in defaults, field aliases, and strict diagnostics |
 | `runtime/parse/Vrml97Dialect.hpp` | VRML97 and X3D field-name aliases shared by the reader and writer |
 | `runtime/parse/JsonReader.hpp` | X3D-JSON reader — walks the Web3D X3D-JSON shape, converts JSON values to X3D wire strings, applies fields via `build::applyField` |
 | `runtime/parse/NodeBuilder.hpp` | Encoding-independent build helpers shared by all text/JSON readers: `beginNode`, `applyField`, `attachChild`, `defineDef`, `resolveUse`, `collectFieldValue`; `namespace x3d::codec::build` |

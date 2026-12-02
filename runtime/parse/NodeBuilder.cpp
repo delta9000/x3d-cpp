@@ -179,6 +179,10 @@ int mfElementComponents(X3DFieldType type) {
   }
 }
 
+std::string decodeInlineScriptSource(const std::vector<std::string> &url) {
+  return std::string(inlineScriptBody(url));
+}
+
 std::string requote(const std::string &s) {
   std::string out = "\"";
   for (char c : s) {

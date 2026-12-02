@@ -1,4 +1,5 @@
 #include "ClassicVrmlReader.hpp"
+#include "Vrml97Dialect.hpp"
 
 #include "DynamicField.hpp"
 #include "FieldAliases.hpp"
@@ -51,6 +52,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
 
   // Dialect hook: validate / react to the header line (VRML97 rejects V1.0,
   // sets a default profile, etc.). Base accepts everything best-effort.
+  vrml97Dialect_ = encoding() == Encoding::VRML97 && (parts.empty() || parts[0] != "#X3D");
   onHeaderLine(parts, doc);
 
   VrmlTokenizer tok(src, /*firstLineIsHeader=*/true);
@@ -317,6 +319,8 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
     return nullptr;
   }
 
+  if (vrml97Dialect_)
+    vrml97::applyDefaults(*node);
   if (!def.empty()) {
     node->setDEF(def);
     // Register DEF before recursing the body so a nested USE resolves to it.
