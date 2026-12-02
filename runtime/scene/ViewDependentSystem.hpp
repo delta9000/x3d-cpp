@@ -113,7 +113,8 @@ public:
       // Per-node convenience level via primary-path world transform (documented
       // per-node-event / per-path-render split). worldTransform(node) is
       // the first-path world matrix; identity if unknown.
-      const Mat4 w = ctx.worldTransform(node);
+      // Under a §36 layout the LOD's frame is the screen-relative one.
+      const Mat4 w = ctx.layerIndex().hasScreenNodes() ? ctx.frameOf(node) : ctx.worldTransform(node);
       const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
       // §35: the LOD measures distance to its own layer's viewer.
       const SFVec3f eyeLocal = w.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(node)));
@@ -241,6 +242,12 @@ private:
     if (!n || !sensorBelow_.count(n) || !budget.spend()) return;
     if (seen.size() >= kMaxNestingDepth || !seen.insert(n).second) return;
     if (TransformSystem::isTransform(n)) world = world * TransformSystem::localMatrix(n, ctx.geoProjection());
+    walkPath_.push_back(n);
+    // Under a §36 layout the sensor box sits in the screen-relative frame.
+    if (layoutDepth_ > 0 && sensorActive_.count(const_cast<X3DNode *>(n)))
+      world = ctx.layoutPathFrame(walkPath_, n);
+    const bool layoutHere = ctx.layerIndex().hasScreenNodes() && layout::isLayoutFrame(n);
+    if (layoutHere) ++layoutDepth_;
     if (sensorActive_.count(const_cast<X3DNode *>(n))) {
       auto &paths = sensorPaths_[n];
       if (paths.empty() || paths.back().m != world.m) paths.push_back(world);
@@ -271,6 +278,8 @@ private:
         collectActiveFrom(c.get(), ctx, world, seen, budget);
       });
     }
+    if (layoutHere) --layoutDepth_;
+    walkPath_.pop_back();
     seen.erase(n);
   }
 
@@ -617,6 +626,9 @@ private:
   std::unordered_map<X3DNode *, MotionState> motion_;
   std::unordered_map<const X3DNode *, std::vector<Mat4>> sensorPaths_;
   std::unordered_set<const X3DNode *> sensorBelow_;
+  // The collectActive walk's current path and how many §36 layout frames it is under.
+  extract::PathKey walkPath_;
+  int layoutDepth_ = 0;
   const X3DExecutionContext *cachedCtx_ = nullptr;
   std::uint64_t cachedTransformRevision_ = 0;
   bool sensorBelowValid_ = false;

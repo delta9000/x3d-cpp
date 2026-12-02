@@ -64,6 +64,7 @@ The old dated specs and plans are at
 | [sensors](subsystems/sensors.md) | `runtime/events/X3DSystem.hpp` |
 | [extract](subsystems/extract.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/MeshBuilder.hpp`, `runtime/extract/PackedMesh.hpp`, `runtime/extract/RenderItem.hpp` |
 | [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp` |
+| [layout](subsystems/layout.md) | `runtime/scene/LayoutFrames.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/scene/PickSystem.hpp`, `runtime/events/X3DExecutionContext.hpp` |
 | [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.hpp` |
 | [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/NurbsEval.hpp` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |

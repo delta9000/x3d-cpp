@@ -11,6 +11,7 @@
 #include "GeometryBounds.hpp" // geombounds::getField/getNode/hasField, localGeometryBounds
 #include "LODSelection.hpp"
 #include "Layering.hpp"
+#include "LayoutFrames.hpp"
 #include "Intersect.hpp"
 #include "Mat4.hpp"
 #include "MeshBuilder.hpp" // extract::buildLocalMesh
@@ -114,7 +115,8 @@ public:
                          const SFVec3f &cameraUp = {0, 1, 0},
                          std::size_t maxVisits = kMaxGraphWalkVisits,
                          const TransformSystem *ts = nullptr,
-                         PickLayer layerSelect = {}) const {
+                         PickLayer layerSelect = {},
+                         const layout::FrameSource *frames = nullptr) const {
     const std::uint64_t trev = ts ? ts->revision() : 0;
     const std::uint64_t srev = ts ? ts->structureRevision() : 0;
     lastIndexVisits_ = 0;
@@ -166,7 +168,7 @@ public:
     for (const Placement &p : statics_)
       if (auto e = entryOf(p.aabb)) candidates.push_back({*e, p.order, &p, p.worldM, p.aabb});
     for (const Placement &p : billboards_) {
-      const Mat4 wm = liveWorldM(p.path, cameraPos, cameraUp);
+      const Mat4 wm = liveWorldM(p.path, cameraPos, cameraUp, frames);
       const Aabb wb = bounds.localBounds(p.node).transformed(wm);
       if (auto e = entryOf(wb)) candidates.push_back({*e, p.order, &p, wm, wb});
     }
@@ -196,6 +198,13 @@ public:
     best.budgetExceeded = budgetTripped_;
     if (best.hit) best.layer = layering::layerOfPath(best.path);
     return best;
+  }
+
+  /// The world frame of a path's last node as the pick sees it: ancestor
+  /// transforms, Billboard rotations and §36 layout frames for this viewer.
+  Mat4 liveWorld(const extract::PathKey &path, const SFVec3f &cameraPos,
+                 const SFVec3f &cameraUp, const layout::FrameSource *frames) const {
+    return liveWorldM(path, cameraPos, cameraUp, frames);
   }
 
   /// Forget tessellated pick meshes (a geometry or its Coordinate/Normal/...
@@ -481,7 +490,10 @@ private:
     path.push_back(n);
     const Mat4 childM =
         TransformSystem::isTransform(n) ? worldM * TransformSystem::localMatrix(n, geoProjection()) : worldM;
-    const bool childBillboard = billboardSeen || dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr;
+    // Billboard and §36 layout frames depend on the viewer: their placements are
+    // re-resolved on every pick.
+    const bool childBillboard = billboardSeen ||
+        dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr || layout::isLayoutFrame(n);
     if (geombounds::hasField(*n, "geometry")) {
       if (geombounds::getNode(*n, "geometry")) {
         Placement p;
@@ -510,7 +522,14 @@ private:
   // live camera pose. The final element is the geometry-bearing node itself,
   // whose own TRS the walk never folds into its geometry.
   Mat4 liveWorldM(const extract::PathKey &path, const SFVec3f &cameraPos,
-                  const SFVec3f &cameraUp) const {
+                  const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const {
+    // §36 layout frames need the camera of the path's layer and the surface.
+    std::optional<layout::FrameWalker> walker;
+    if (std::any_of(path.begin(), path.end(), [](const X3DNode *n) { return layout::isLayoutFrame(n); })) {
+      const X3DNode *layer = layering::layerOfPath(path);
+      walker.emplace(frames && frames->camera ? frames->camera(layer) : extract::CameraDesc{},
+                     frames ? frames->surface : layout::Surface{});
+    }
     Mat4 m = Mat4::identity();
     for (std::size_t i = 0; i + 1 < path.size(); ++i) {
       const X3DNode *n = path[i];
@@ -519,7 +538,11 @@ private:
         const SFVec3f axis = geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0});
         m = m * billboardLocalMatrix(m, cameraPos, cameraUp, axis);
       }
+      if (walker) m = walker->enter(*n, m, path[i + 1]);
     }
+    // A Shape with ScreenFontStyle text sets its own geometry's frame.
+    if (walker && !path.empty() && layout::isScreenText(*path.back()))
+      m = walker->enter(*path.back(), m);
     return m;
   }
 

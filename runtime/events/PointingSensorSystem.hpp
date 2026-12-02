@@ -313,7 +313,7 @@ private:
   // (surface attribute, not spatially transformed) — §5.1 of the design.
   static void emitHit(X3DExecutionContext &ctx, X3DNode *ts,
                       const PickResult &pick) {
-    const Mat4 M = ctx.worldOf(ts);
+    const Mat4 M = ctx.worldOf(ts, pick.path);
     const Mat4 inv = M.inverse();
     const SFVec3f localPoint = inv.transformPoint(pick.point);
     // Normals transform by the inverse-transpose of the POINT transform. The
@@ -346,7 +346,7 @@ private:
   void beginDrag(X3DExecutionContext &ctx, ActiveSensor &a, const PickResult &pick,
                  const Ray &activationRay) {
     X3DNode *s = a.node;
-    const Mat4 M_world = ctx.worldOf(s);
+    const Mat4 M_world = ctx.worldOf(s, pick.path);
     Mat4 M_sensor = M_world;
     if (auto *p = dynamic_cast<x3d::nodes::PlaneSensor *>(s))
       M_sensor = M_world * Mat4::rotation(p->getAxisRotation());

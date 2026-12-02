@@ -100,6 +100,7 @@ class LayerIndex {
 public:
   template <class Roots> void build(const Roots &roots) {
     layerOf_.clear();
+    screenNodes_ = false;
     layerSet_ = rootLayerSet(roots);
     // Layer subtrees first, so a node shared with layer-0 content reports its
     // layer, then everything else as layer 0.
@@ -119,6 +120,9 @@ public:
     return it == layerOf_.end() ? nullptr : it->second;
   }
   bool contains(const X3DNode *n) const { return layerOf_.count(n) != 0; }
+  // Does the scene hold any §36 screen-relative node (LayoutGroup, LayoutLayer,
+  // ScreenGroup, ScreenFontStyle)? Lets view-dependent systems skip layout work.
+  bool hasScreenNodes() const { return screenNodes_; }
   // Layer 0 plus every LayerSet.layers entry, in ordinal order.
   std::vector<const X3DNode *> layers() const {
     std::vector<const X3DNode *> out{nullptr};
@@ -133,12 +137,17 @@ private:
   void walk(const X3DNode *n, const X3DNode *layer, std::size_t depth) {
     if (!n || depth >= kMaxNestingDepth) return;
     if (!layerOf_.emplace(n, layer).second) return;
+    const auto type = n->nodeTypeName();
+    if (type == "LayoutGroup" || type == "LayoutLayer" || type == "ScreenGroup" ||
+        type == "ScreenFontStyle")
+      screenNodes_ = true;
     forEachChildNode(*n, [&](const x3d::core::FieldInfo &, const std::shared_ptr<X3DNode> &c) {
       walk(c.get(), layer, depth + 1);
     });
   }
 
   const X3DNode *layerSet_ = nullptr;
+  bool screenNodes_ = false;
   std::unordered_map<const X3DNode *, const X3DNode *> layerOf_;
 };
 

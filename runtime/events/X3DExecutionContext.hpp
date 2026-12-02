@@ -15,6 +15,7 @@
 #include "HeadPose.hpp"
 #include "KeyState.hpp"
 #include "Layering.hpp"
+#include "LayoutFrames.hpp"
 #include "PickSystem.hpp"
 #include "PointerState.hpp"
 #include "RecursionLimits.hpp"
@@ -746,6 +747,53 @@ public:
   /// (§20.4.4). Delegates to PickSystem::worldOf.
   Mat4 worldOf(const X3DNode *node) const { return pick_.worldOf(node); }
 
+  /// The first-path world frame of `node` (its own Transform included), with the
+  /// §36 layout frames above it formed for its layer's camera. Equals worldOf()
+  /// in a scene without screen-relative nodes.
+  Mat4 frameOf(const X3DNode *node) const {
+    if (!layerIndex().hasScreenNodes()) return worldOf(node);
+    std::vector<const X3DNode *> ancestors; // parent first
+    const Mat4 plain = pick_.worldOf(node, &ancestors);
+    if (!std::any_of(ancestors.begin(), ancestors.end(),
+                     [](const X3DNode *n) { return layout::isLayoutFrame(n); }))
+      return plain;
+    extract::PathKey path(ancestors.rbegin(), ancestors.rend());
+    path.push_back(node);
+    return layoutPathFrame(path, node);
+  }
+  /// The world frame of the last node of `path` (its own Transform included),
+  /// with layout frames above it.
+  Mat4 layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const {
+    const X3DNode *layer = layering::layerOfPath(path);
+    const layout::FrameSource frames = frameSource();
+    Mat4 m = pick_.liveWorld(path, cameraWorldPosition(layer), cameraWorldUp(layer), &frames);
+    if (TransformSystem::isTransform(node)) m = m * TransformSystem::localMatrix(node, geoProjection());
+    return m;
+  }
+
+  /// The world frame of `node` reached through `viaPath` (a pick path that passes
+  /// through `node`'s parent). Under a §36 layout frame (LayoutGroup, LayoutLayer,
+  /// ScreenGroup) this is the screen-relative frame the geometry was picked in,
+  /// so a pointing sensor there reports hit points in its own coordinates. Other
+  /// paths, or a path not through the parent, give worldOf(node).
+  Mat4 worldOf(const X3DNode *node, const extract::PathKey &viaPath) const {
+    if (!std::any_of(viaPath.begin(), viaPath.end(),
+                     [](const X3DNode *n) { return layout::isLayoutFrame(n); }))
+      return worldOf(node);
+    for (std::size_t i = viaPath.size(); i-- > 0;) {
+      bool parent = false;
+      forEachChildNode(*viaPath[i], [&](const x3d::core::FieldInfo &,
+                                        const std::shared_ptr<X3DNode> &c) {
+        parent = parent || c.get() == node;
+      });
+      if (!parent) continue;
+      extract::PathKey prefix(viaPath.begin(), viaPath.begin() + static_cast<std::ptrdiff_t>(i + 1));
+      prefix.push_back(node);
+      return layoutPathFrame(prefix, node);
+    }
+    return worldOf(node);
+  }
+
   /// Closest pick along a world-space ray (PickResult.hit == false on a miss).
   /// Threads the live viewer pose so geometry under a Billboard is picked in the
   /// view-rotated frame (matches the extractor's per-path billboard rotation).
@@ -763,16 +811,18 @@ public:
 
   PickResult pick(const Ray &worldRay) const {
     pickCalls_.fetch_add(1, std::memory_order_relaxed);
-    return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(),
-                             cameraWorldUp(), x3d::kMaxGraphWalkVisits, &transforms_);
+    const layout::FrameSource frames = frameSource();
+    return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(), cameraWorldUp(),
+                             x3d::kMaxGraphWalkVisits, &transforms_, PickLayer{}, &frames);
   }
   /// Closest pick within one layer (null = layer 0), with that layer's viewer
   /// orienting its Billboards. Misses if the layer is not drawn or not pickable.
   PickResult pick(const Ray &worldRay, const X3DNode *layer) const {
     pickCalls_.fetch_add(1, std::memory_order_relaxed);
+    const layout::FrameSource frames = frameSource();
     return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(layer),
                              cameraWorldUp(layer), x3d::kMaxGraphWalkVisits, &transforms_,
-                             PickLayer{true, layer});
+                             PickLayer{true, layer}, &frames);
   }
   /// The pointer's pick (§35.2: layers are tried from the top down and the
   /// first layer with a hit wins). With per-layer rays (setPointerLayerRays) each
@@ -795,11 +845,47 @@ public:
     return pick_.castCollidable(worldRay, maxDist, groups);
   }
 
+  /// §36.4.3: a LayoutLayer without a bound Viewpoint is seen through a default
+  /// OrthoViewpoint (position 0 0 10, fieldOfView -1 -1 1 1), as X_ITE does.
+  bool isUnboundLayoutLayer(const X3DNode *layer) const {
+    return layer && layer->nodeTypeName() == "LayoutLayer" && !boundViewpoint(layer);
+  }
+  static Mat4 layoutLayerView() { return Mat4::translation(SFVec3f{0, 0, -10}); }
+
+  /// The camera of `layer` (null = layer 0): its view matrix and the projection
+  /// parameters of its bound Viewpoint (an OrthoViewpoint is orthographic).
+  extract::CameraDesc cameraOf(const X3DNode *layer) const {
+    extract::CameraDesc cam;
+    cam.viewMatrix = viewMatrix(layer);
+    if (isUnboundLayoutLayer(layer)) {
+      cam.ortho = true;
+      cam.orthoFieldOfView = {-1, -1, 1, 1};
+    } else if (const X3DNode *vp = boundViewpoint(layer)) {
+      if (vp->nodeTypeName() == "OrthoViewpoint") {
+        cam.ortho = true;
+        cam.orthoFieldOfView = layering::read<std::vector<float>>(*vp, "fieldOfView", {});
+      } else {
+        cam.fieldOfView = layering::read<float>(*vp, "fieldOfView", 0.7854f);
+      }
+    }
+    return cam;
+  }
+
+  /// The drawing surface (§36 Layout PIXEL units, ScreenGroup, ScreenFontStyle).
+  /// Hosts call this when the window size or pixel density changes.
+  void setSurface(const layout::Surface &surface) { surface_ = surface; }
+  const layout::Surface &surface() const { return surface_; }
+  /// Layer cameras and the surface, for layout frames along a path.
+  layout::FrameSource frameSource() const {
+    return {[this](const X3DNode *layer) { return cameraOf(layer); }, surface_};
+  }
+
   /// World->camera matrix of `layer` (null = layer 0). The navigation layer's
   /// is viewMatrix(). Any other layer views from its own bound Viewpoint and that
   /// viewpoint's stored offset; host head tracking and the absolute viewer pose
   /// steer only the navigation layer, so a HUD layer stays fixed on screen.
   Mat4 viewMatrix(const X3DNode *layer) const {
+    if (isUnboundLayoutLayer(layer)) return layoutLayerView();
     if (layer == activeLayer()) return viewMatrix();
     X3DNode *vp = boundViewpoint(layer);
     if (!vp) return Mat4::identity();
@@ -818,6 +904,7 @@ public:
   /// headPose. Authored position/orientation stay pristine (§23.2.3). With no
   /// bound Viewpoint, head tracking composes at the world origin.
   Mat4 viewMatrix() const {
+    if (isUnboundLayoutLayer(activeLayer())) return layoutLayerView();
     if (viewerWorldPose_) return viewerWorldPose_->inverse();
     X3DNode *vp = boundViewpoint();
     const Mat4 base = vp ? boundViewpointWorldPose() * viewpointOffset(vp).local
@@ -1125,6 +1212,7 @@ private:
   KeyState keys_;
   std::optional<Mat4> viewerWorldPose_; // host-owned absolute camera override
   HeadPose head_;                                          // head seam
+  layout::Surface surface_;                                // §36 drawing surface
   std::unordered_map<X3DNode *, ViewpointOffset> offsets_; // per-viewpoint user offset
   BindTransition lastVpTransition_ = BindTransition::None; //
   double now_ = 0.0;

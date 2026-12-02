@@ -72,6 +72,7 @@ ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
 | Undrawn layers | Geometry in a layer absent from `order`, or with `visible` FALSE, is never hit. |
 | `pickable` FALSE | The layer is skipped, so the pick reaches the layer below (§35.3.1). |
 | Drag | A grab keeps the ray of the layer it started in (`PointerState::rayFor(layer)`). |
+| Layout frames | A sensor under a LayoutGroup, LayoutLayer or ScreenGroup takes its frame from the pick path (`ctx.worldOf(sensor, pick.path)`), so `hitPoint_changed` and drag outputs are in its layout coordinates (see [Layout](layout.md)). |
 | No layer rays | `pickPointer()` is `pick(ray)` with the single `setPointer` ray. |
 
 `PickResult.layer` names the hit's layer (nullptr for layer 0).

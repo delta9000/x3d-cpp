@@ -224,48 +224,26 @@ enum class JustifyChoices {
 
 // LayoutAlignChoices: Permitted combinations of horizontal and vertical values for the align field in the Layout node. Note that intermediate commas and extraneous whitespace are disallowed by these strictly defined enumeration values. This list is bounded, no additional values are allowed.
 enum class LayoutAlignChoices {
-    LEFT_BOTTOM,  // ""LEFT" "BOTTOM""
-    LEFT_CENTER,  // ""LEFT" "CENTER""
-    LEFT_TOP,  // ""LEFT" "TOP""
-    CENTER_BOTTOM,  // ""CENTER" "BOTTOM""
-    CENTER_CENTER,  // ""CENTER" "CENTER""
-    CENTER_TOP,  // ""CENTER" "TOP""
-    RIGHT_BOTTOM,  // ""RIGHT" "BOTTOM""
-    RIGHT_CENTER,  // ""RIGHT" "CENTER""
-    RIGHT_TOP,  // ""RIGHT" "TOP""
+    LEFT,  // ""LEFT""
+    BOTTOM,  // ""BOTTOM""
+    CENTER,  // ""CENTER""
+    TOP,  // ""TOP""
+    RIGHT,  // ""RIGHT""
 };
 
 // LayoutScaleModeChoices: Permitted combinations of horizontal and vertical values for the scaleMode field in the Layout node. Note that intermediate commas and extraneous whitespace are disallowed by these strictly defined enumeration values. This list is bounded, no additional values are allowed.
 enum class LayoutScaleModeChoices {
-    NONE_NONE,  // ""NONE" "NONE""
-    NONE_FRACTION,  // ""NONE" "FRACTION""
-    NONE_STRETCH,  // ""NONE" "STRETCH""
-    NONE_PIXEL,  // ""NONE" "PIXEL""
-    FRACTION_NONE,  // ""FRACTION" "NONE""
-    FRACTION_FRACTION,  // ""FRACTION" "FRACTION""
-    FRACTION_STRETCH,  // ""FRACTION" "STRETCH""
-    FRACTION_PIXEL,  // ""FRACTION" "PIXEL""
-    STRETCH_NONE,  // ""STRETCH" "NONE""
-    STRETCH_FRACTION,  // ""STRETCH" "FRACTION""
-    STRETCH_STRETCH,  // ""STRETCH" "STRETCH""
-    STRETCH_PIXEL,  // ""STRETCH" "PIXEL""
-    PIXEL_NONE,  // ""PIXEL" "NONE""
-    PIXEL_FRACTION,  // ""PIXEL" "FRACTION""
-    PIXEL_STRETCH,  // ""PIXEL" "STRETCH""
-    PIXEL_PIXEL,  // ""PIXEL" "PIXEL""
+    NONE,  // ""NONE""
+    FRACTION,  // ""FRACTION""
+    STRETCH,  // ""STRETCH""
+    PIXEL,  // ""PIXEL""
 };
 
 // LayoutUnitsChoices: Permitted combinations of horizontal and vertical values for the offsetUnits field in the Layout node. Note that intermediate commas and extraneous whitespace are disallowed by these strictly defined enumeration values. This list is bounded, no additional values are allowed.
 enum class LayoutUnitsChoices {
-    WORLD_WORLD,  // ""WORLD" "WORLD""
-    WORLD_FRACTION,  // ""WORLD" "FRACTION""
-    WORLD_PIXEL,  // ""WORLD" "PIXEL""
-    FRACTION_WORLD,  // ""FRACTION" "WORLD""
-    FRACTION_FRACTION,  // ""FRACTION" "FRACTION""
-    FRACTION_PIXEL,  // ""FRACTION" "PIXEL""
-    PIXEL_WORLD,  // ""PIXEL" "WORLD""
-    PIXEL_FRACTION,  // ""PIXEL" "FRACTION""
-    PIXEL_PIXEL,  // ""PIXEL" "PIXEL""
+    WORLD,  // ""WORLD""
+    FRACTION,  // ""FRACTION""
+    PIXEL,  // ""PIXEL""
 };
 
 // MetaDirectionChoices: metaDirectionChoices are strictly allowed enumeration values for meta element direction field. This list is bounded, no additional values are allowed.
@@ -866,99 +844,55 @@ inline bool from_string(const std::string& token, JustifyChoices& out) {
 
 inline std::string to_string(LayoutAlignChoices value) {
     switch (value) {
-    case LayoutAlignChoices::LEFT_BOTTOM: return "LEFT\" \"BOTTOM";
-    case LayoutAlignChoices::LEFT_CENTER: return "LEFT\" \"CENTER";
-    case LayoutAlignChoices::LEFT_TOP: return "LEFT\" \"TOP";
-    case LayoutAlignChoices::CENTER_BOTTOM: return "CENTER\" \"BOTTOM";
-    case LayoutAlignChoices::CENTER_CENTER: return "CENTER\" \"CENTER";
-    case LayoutAlignChoices::CENTER_TOP: return "CENTER\" \"TOP";
-    case LayoutAlignChoices::RIGHT_BOTTOM: return "RIGHT\" \"BOTTOM";
-    case LayoutAlignChoices::RIGHT_CENTER: return "RIGHT\" \"CENTER";
-    case LayoutAlignChoices::RIGHT_TOP: return "RIGHT\" \"TOP";
+    case LayoutAlignChoices::LEFT: return "LEFT";
+    case LayoutAlignChoices::BOTTOM: return "BOTTOM";
+    case LayoutAlignChoices::CENTER: return "CENTER";
+    case LayoutAlignChoices::TOP: return "TOP";
+    case LayoutAlignChoices::RIGHT: return "RIGHT";
     }
     return "";
 }
 
 inline bool from_string(const std::string& token, LayoutAlignChoices& out) {
-    if (token == "LEFT\" \"BOTTOM") { out = LayoutAlignChoices::LEFT_BOTTOM; return true; }
-    if (token == "LEFT\" \"CENTER") { out = LayoutAlignChoices::LEFT_CENTER; return true; }
-    if (token == "LEFT\" \"TOP") { out = LayoutAlignChoices::LEFT_TOP; return true; }
-    if (token == "CENTER\" \"BOTTOM") { out = LayoutAlignChoices::CENTER_BOTTOM; return true; }
-    if (token == "CENTER\" \"CENTER") { out = LayoutAlignChoices::CENTER_CENTER; return true; }
-    if (token == "CENTER\" \"TOP") { out = LayoutAlignChoices::CENTER_TOP; return true; }
-    if (token == "RIGHT\" \"BOTTOM") { out = LayoutAlignChoices::RIGHT_BOTTOM; return true; }
-    if (token == "RIGHT\" \"CENTER") { out = LayoutAlignChoices::RIGHT_CENTER; return true; }
-    if (token == "RIGHT\" \"TOP") { out = LayoutAlignChoices::RIGHT_TOP; return true; }
+    if (token == "LEFT") { out = LayoutAlignChoices::LEFT; return true; }
+    if (token == "BOTTOM") { out = LayoutAlignChoices::BOTTOM; return true; }
+    if (token == "CENTER") { out = LayoutAlignChoices::CENTER; return true; }
+    if (token == "TOP") { out = LayoutAlignChoices::TOP; return true; }
+    if (token == "RIGHT") { out = LayoutAlignChoices::RIGHT; return true; }
     return false;
 }
 
 inline std::string to_string(LayoutScaleModeChoices value) {
     switch (value) {
-    case LayoutScaleModeChoices::NONE_NONE: return "NONE\" \"NONE";
-    case LayoutScaleModeChoices::NONE_FRACTION: return "NONE\" \"FRACTION";
-    case LayoutScaleModeChoices::NONE_STRETCH: return "NONE\" \"STRETCH";
-    case LayoutScaleModeChoices::NONE_PIXEL: return "NONE\" \"PIXEL";
-    case LayoutScaleModeChoices::FRACTION_NONE: return "FRACTION\" \"NONE";
-    case LayoutScaleModeChoices::FRACTION_FRACTION: return "FRACTION\" \"FRACTION";
-    case LayoutScaleModeChoices::FRACTION_STRETCH: return "FRACTION\" \"STRETCH";
-    case LayoutScaleModeChoices::FRACTION_PIXEL: return "FRACTION\" \"PIXEL";
-    case LayoutScaleModeChoices::STRETCH_NONE: return "STRETCH\" \"NONE";
-    case LayoutScaleModeChoices::STRETCH_FRACTION: return "STRETCH\" \"FRACTION";
-    case LayoutScaleModeChoices::STRETCH_STRETCH: return "STRETCH\" \"STRETCH";
-    case LayoutScaleModeChoices::STRETCH_PIXEL: return "STRETCH\" \"PIXEL";
-    case LayoutScaleModeChoices::PIXEL_NONE: return "PIXEL\" \"NONE";
-    case LayoutScaleModeChoices::PIXEL_FRACTION: return "PIXEL\" \"FRACTION";
-    case LayoutScaleModeChoices::PIXEL_STRETCH: return "PIXEL\" \"STRETCH";
-    case LayoutScaleModeChoices::PIXEL_PIXEL: return "PIXEL\" \"PIXEL";
+    case LayoutScaleModeChoices::NONE: return "NONE";
+    case LayoutScaleModeChoices::FRACTION: return "FRACTION";
+    case LayoutScaleModeChoices::STRETCH: return "STRETCH";
+    case LayoutScaleModeChoices::PIXEL: return "PIXEL";
     }
     return "";
 }
 
 inline bool from_string(const std::string& token, LayoutScaleModeChoices& out) {
-    if (token == "NONE\" \"NONE") { out = LayoutScaleModeChoices::NONE_NONE; return true; }
-    if (token == "NONE\" \"FRACTION") { out = LayoutScaleModeChoices::NONE_FRACTION; return true; }
-    if (token == "NONE\" \"STRETCH") { out = LayoutScaleModeChoices::NONE_STRETCH; return true; }
-    if (token == "NONE\" \"PIXEL") { out = LayoutScaleModeChoices::NONE_PIXEL; return true; }
-    if (token == "FRACTION\" \"NONE") { out = LayoutScaleModeChoices::FRACTION_NONE; return true; }
-    if (token == "FRACTION\" \"FRACTION") { out = LayoutScaleModeChoices::FRACTION_FRACTION; return true; }
-    if (token == "FRACTION\" \"STRETCH") { out = LayoutScaleModeChoices::FRACTION_STRETCH; return true; }
-    if (token == "FRACTION\" \"PIXEL") { out = LayoutScaleModeChoices::FRACTION_PIXEL; return true; }
-    if (token == "STRETCH\" \"NONE") { out = LayoutScaleModeChoices::STRETCH_NONE; return true; }
-    if (token == "STRETCH\" \"FRACTION") { out = LayoutScaleModeChoices::STRETCH_FRACTION; return true; }
-    if (token == "STRETCH\" \"STRETCH") { out = LayoutScaleModeChoices::STRETCH_STRETCH; return true; }
-    if (token == "STRETCH\" \"PIXEL") { out = LayoutScaleModeChoices::STRETCH_PIXEL; return true; }
-    if (token == "PIXEL\" \"NONE") { out = LayoutScaleModeChoices::PIXEL_NONE; return true; }
-    if (token == "PIXEL\" \"FRACTION") { out = LayoutScaleModeChoices::PIXEL_FRACTION; return true; }
-    if (token == "PIXEL\" \"STRETCH") { out = LayoutScaleModeChoices::PIXEL_STRETCH; return true; }
-    if (token == "PIXEL\" \"PIXEL") { out = LayoutScaleModeChoices::PIXEL_PIXEL; return true; }
+    if (token == "NONE") { out = LayoutScaleModeChoices::NONE; return true; }
+    if (token == "FRACTION") { out = LayoutScaleModeChoices::FRACTION; return true; }
+    if (token == "STRETCH") { out = LayoutScaleModeChoices::STRETCH; return true; }
+    if (token == "PIXEL") { out = LayoutScaleModeChoices::PIXEL; return true; }
     return false;
 }
 
 inline std::string to_string(LayoutUnitsChoices value) {
     switch (value) {
-    case LayoutUnitsChoices::WORLD_WORLD: return "WORLD\" \"WORLD";
-    case LayoutUnitsChoices::WORLD_FRACTION: return "WORLD\" \"FRACTION";
-    case LayoutUnitsChoices::WORLD_PIXEL: return "WORLD\" \"PIXEL";
-    case LayoutUnitsChoices::FRACTION_WORLD: return "FRACTION\" \"WORLD";
-    case LayoutUnitsChoices::FRACTION_FRACTION: return "FRACTION\" \"FRACTION";
-    case LayoutUnitsChoices::FRACTION_PIXEL: return "FRACTION\" \"PIXEL";
-    case LayoutUnitsChoices::PIXEL_WORLD: return "PIXEL\" \"WORLD";
-    case LayoutUnitsChoices::PIXEL_FRACTION: return "PIXEL\" \"FRACTION";
-    case LayoutUnitsChoices::PIXEL_PIXEL: return "PIXEL\" \"PIXEL";
+    case LayoutUnitsChoices::WORLD: return "WORLD";
+    case LayoutUnitsChoices::FRACTION: return "FRACTION";
+    case LayoutUnitsChoices::PIXEL: return "PIXEL";
     }
     return "";
 }
 
 inline bool from_string(const std::string& token, LayoutUnitsChoices& out) {
-    if (token == "WORLD\" \"WORLD") { out = LayoutUnitsChoices::WORLD_WORLD; return true; }
-    if (token == "WORLD\" \"FRACTION") { out = LayoutUnitsChoices::WORLD_FRACTION; return true; }
-    if (token == "WORLD\" \"PIXEL") { out = LayoutUnitsChoices::WORLD_PIXEL; return true; }
-    if (token == "FRACTION\" \"WORLD") { out = LayoutUnitsChoices::FRACTION_WORLD; return true; }
-    if (token == "FRACTION\" \"FRACTION") { out = LayoutUnitsChoices::FRACTION_FRACTION; return true; }
-    if (token == "FRACTION\" \"PIXEL") { out = LayoutUnitsChoices::FRACTION_PIXEL; return true; }
-    if (token == "PIXEL\" \"WORLD") { out = LayoutUnitsChoices::PIXEL_WORLD; return true; }
-    if (token == "PIXEL\" \"FRACTION") { out = LayoutUnitsChoices::PIXEL_FRACTION; return true; }
-    if (token == "PIXEL\" \"PIXEL") { out = LayoutUnitsChoices::PIXEL_PIXEL; return true; }
+    if (token == "WORLD") { out = LayoutUnitsChoices::WORLD; return true; }
+    if (token == "FRACTION") { out = LayoutUnitsChoices::FRACTION; return true; }
+    if (token == "PIXEL") { out = LayoutUnitsChoices::PIXEL; return true; }
     return false;
 }
 
