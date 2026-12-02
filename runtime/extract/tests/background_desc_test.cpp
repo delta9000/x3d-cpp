@@ -186,3 +186,98 @@ TEST_CASE("BackgroundDesc: panorama faces resolve through the TextureResolver, m
   (void)ex.background();
   CHECK(calls == first + 1); // Ready memoized; the failed candidate is re-offered
 }
+
+TEST_CASE("BackgroundDesc: identity, orientation and revision track the bound value") {
+  auto bg = createX3DNode("Background");
+  setF(bg, "skyColor", std::any(MFColor{{0, 0, 1}}));
+  auto parent = createX3DNode("Transform");
+  setF(parent, "translation", std::any(SFVec3f{5, 6, 7}));
+  setF(parent, "scale", std::any(SFVec3f{3, 3, 3}));
+  x3d::test::addChild(parent, bg);
+  Scene scene;
+  scene.addRootNode(parent);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.tick(0.0);
+  extract::SceneExtractor ex(ctx, scene);
+  (void)ex.fullSnapshot();
+
+  auto d1 = ex.background();
+  CHECK(d1.node == bg.get());
+  CHECK(d1.backgroundChanged);
+  const std::uint64_t r1 = d1.revision;
+  CHECK(r1 >= 1);
+  // Translation and scale do not reach the orientation.
+  for (int i = 0; i < 16; ++i)
+    CHECK(d1.orientation.m[i] == doctest::Approx(Mat4::identity().m[i]));
+
+  // Nothing changed: same revision, not changed, and delta says so.
+  ctx.tick(1.0);
+  CHECK_FALSE(ex.delta().backgroundChanged);
+  auto d2 = ex.background();
+  CHECK(d2.revision == r1);
+  CHECK_FALSE(d2.backgroundChanged);
+
+  // An ancestor rotation alone advances the revision.
+  ctx.postEvent(parent.get(), "rotation", SFRotation{0, 1, 0, 1.5707963f});
+  ctx.tick(2.0);
+  CHECK(ex.delta().backgroundChanged);
+  auto d3 = ex.background();
+  CHECK(d3.revision == r1 + 1);
+  CHECK(d3.backgroundChanged);
+  // +X maps to -Z under a quarter turn about +Y.
+  const SFVec3f x = d3.orientation.transformDirection({1, 0, 0});
+  CHECK(x.z == doctest::Approx(-1.0f));
+  CHECK(d3.orientation.m[12] == 0.0f);
+
+  // A translation alone does not.
+  ctx.postEvent(parent.get(), "translation", SFVec3f{0, 0, 0});
+  ctx.tick(3.0);
+  CHECK_FALSE(ex.delta().backgroundChanged);
+  CHECK(ex.background().revision == r1 + 1);
+
+  // A colour edit does.
+  ctx.postEvent(bg.get(), "skyColor", MFColor{{1, 0, 0}});
+  ctx.tick(4.0);
+  CHECK(ex.delta().backgroundChanged);
+  CHECK(ex.background().revision == r1 + 2);
+
+  // Unbinding: identity goes, revision advances.
+  ctx.postEvent(bg.get(), "set_bind", SFBool{false});
+  ctx.tick(5.0);
+  CHECK(ex.delta().backgroundChanged);
+  auto d4 = ex.background();
+  CHECK(d4.node == nullptr);
+  CHECK(d4.revision == r1 + 3);
+}
+
+TEST_CASE("BackgroundDesc: a face turning Ready advances the revision") {
+  bool ready = false;
+  auto bg = createX3DNode("Background");
+  setF(bg, "frontUrl", std::any(MFString{"front.png"}));
+  Scene scene;
+  scene.addRootNode(bg);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.tick(0.0);
+  extract::MeshBuildOptions options;
+  extract::TextureResolver resolver = [&](const std::string &) {
+    if (!ready) return extract::TexturePixelResult::makePending();
+    extract::TexturePixels px;
+    px.width = px.height = 1;
+    px.rgba = {255, 255, 255, 255};
+    return extract::TexturePixelResult::makeReady(std::move(px));
+  };
+  extract::SceneExtractor ex(ctx, scene, options, resolver);
+  (void)ex.fullSnapshot();
+  auto pending = ex.background();
+  CHECK(pending.front.resolvedPixels.status == extract::TextureResolveStatus::Pending);
+  ctx.tick(1.0);
+  CHECK_FALSE(ex.delta().backgroundChanged);
+  ready = true;
+  ctx.tick(2.0);
+  CHECK(ex.delta().backgroundChanged);
+  auto done = ex.background();
+  CHECK(done.front.resolvedPixels.status == extract::TextureResolveStatus::Ready);
+  CHECK(done.revision == pending.revision + 1);
+}

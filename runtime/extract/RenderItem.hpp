@@ -11,6 +11,7 @@
 #include "Topology.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include "X3DFieldValue.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -641,6 +642,66 @@ struct LightDesc {
   bool operator==(const LightDesc &) const = default;
 };
 
+// lightFalloff — the ISO/IEC 19775-1 §17.2.2.4 per-light factor
+// on_i x attenuation_i x spot_i at a world point, for checking a shader
+// against the CPU. It multiplies the light's ambient, diffuse and specular
+// terms alike. Directional lights return 1. Point and spot lights return 0
+// beyond `radius` (world units, already scaled by the light's ancestors) and
+// otherwise 1 / max(a0 + a1 d + a2 d^2, 1) for world distance d; spot lights
+// then multiply 0 at or beyond cutOffAngle, 1 within beamWidth, and
+// (angle - cutOffAngle) / (beamWidth - cutOffAngle) between them. Scope is
+// not checked here: that is LightFrame's set membership.
+inline float lightFalloff(const LightDesc &L, const SFVec3f &pointWorld) {
+  if (L.type == LightDesc::Type::Directional) return 1.0f;
+  const float dx = pointWorld.x - L.worldLocation.x;
+  const float dy = pointWorld.y - L.worldLocation.y;
+  const float dz = pointWorld.z - L.worldLocation.z;
+  const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+  if (d > L.radius) return 0.0f;
+  const float denom = L.attenuation.x + L.attenuation.y * d + L.attenuation.z * d * d;
+  float factor = 1.0f / std::max(denom, 1.0f);
+  if (L.type == LightDesc::Type::Spot) {
+    if (d <= 0.0f) return factor; // at the apex every direction is on-axis
+    const float cosAngle = (dx * L.worldDirection.x + dy * L.worldDirection.y +
+                            dz * L.worldDirection.z) / d;
+    const float angle = std::acos(std::clamp(cosAngle, -1.0f, 1.0f));
+    const float cutOff = L.cutOffAngle;
+    const float beam = L.beamWidth;
+    if (angle >= cutOff) return 0.0f;
+    if (angle > beam && cutOff > beam) factor *= (angle - cutOff) / (beam - cutOff);
+  }
+  return factor;
+}
+
+// LightFrame — one coherent, immutable view of the lights and which of them
+// reach each placement (SceneExtractor::lightFrame()).
+//   * `lights` is the light list; every index below points into it.
+//   * `sets` holds each distinct set of light indices once, so equal sets can
+//     share one GPU buffer; `setOf[id]` is a RenderItemId's set index, or
+//     kNoSet for a slot that is not live.
+//   * A placement's set holds the global lights and the scoped lights whose
+//     scopePath (the full root-to-group placement) prefixes the item's path,
+//     so USE instances of one group are scoped independently; a root-level
+//     scoped light is scene-wide. Switch/LOD reselection retags as part of
+//     the same frame.
+//   * `revision` advances exactly when lights, sets or setOf change. Equal
+//     revisions from one extractor are the same object. A frame never
+//     changes after publication: keep the shared_ptr for as long as a worker
+//     reads it; a newer revision supersedes it.
+struct LightFrame {
+  static constexpr std::uint32_t kNoSet = 0xFFFFFFFFu;
+  std::uint64_t revision = 0;
+  std::vector<LightDesc> lights;
+  std::vector<std::vector<std::uint32_t>> sets;
+  std::vector<std::uint32_t> setOf; // indexed by RenderItemId
+
+  // The set of light indices for `id`; empty for a non-live or unknown id.
+  const std::vector<std::uint32_t> &lightsOf(std::size_t id) const {
+    static const std::vector<std::uint32_t> none;
+    return id < setOf.size() && setOf[id] != kNoSet ? sets[setOf[id]] : none;
+  }
+};
+
 // ProjectorDesc — one active §42 texture projector (TextureProjector or
 // TextureProjectorParallel), world-resolved like a LightDesc (ADR-0061).
 //
@@ -790,7 +851,32 @@ struct BackgroundDesc {
   // background does not draw). Default 0 (plain Background has no such field).
   float transparency = 0.0f;
 
-  bool backgroundChanged = false; // surfaced for a caching consumer.
+  // The bound Background/TextureBackground (null when none is bound) and its
+  // world orientation: the rotation of its world transform with translation,
+  // scale and shear removed (§24.2.1: ancestor rotations apply, translations
+  // and scales do not). A shared (USE'd) bindable node resolves through its
+  // first scene-graph path, as the bound Viewpoint does.
+  const X3DNode *node = nullptr;
+  Mat4 orientation = Mat4::identity();
+
+  // Advances whenever anything above changes: binding, orientation, colours,
+  // angles, transparency, face URLs or base, and each face's resolution
+  // status/pixels (Pending -> Ready). Equal revisions mean equal values.
+  // Starts at 1 for the first background() of an extractor.
+  std::uint64_t revision = 0;
+
+  // True when `revision` differs from the one the previous background() call
+  // returned (true on the first call).
+  bool backgroundChanged = false;
+
+  // Value equality over everything `revision` tracks.
+  bool sameValue(const BackgroundDesc &o) const {
+    return node == o.node && orientation.m == o.orientation.m &&
+           skyColor == o.skyColor && skyAngle == o.skyAngle &&
+           groundColor == o.groundColor && groundAngle == o.groundAngle &&
+           transparency == o.transparency && front == o.front && back == o.back &&
+           left == o.left && right == o.right && top == o.top && bottom == o.bottom;
+  }
 };
 
 // FogDesc — the bound Fog's colour/type/range (§24.4.2), read reflection-
@@ -890,7 +976,7 @@ struct RenderDelta {
   std::vector<RenderItemId> updatedMaterial;
 
   bool cameraChanged = false;
-  bool backgroundChanged = false;
+  bool backgroundChanged = false; // exact: BackgroundDesc::revision moved
   bool fogChanged = false;
   bool lightsChanged = false; // actual rendered light-list change; snapshots initialize
 };
