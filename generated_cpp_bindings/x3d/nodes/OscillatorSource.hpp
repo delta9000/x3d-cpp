@@ -62,18 +62,7 @@ public:
    * @details The detune field, measured in cents, modulates the speed at which
    * the the audio stream is rendered.
    */
-  void setDetune(const SFFloat &value) {
-
-    validateDetune(value);
-
-    _detune = value;
-  }
-
-  /**
-   * Preserves out-of-range authored values during reader ingest.
-   * Programmatic callers use setDetune() for range validation.
-   */
-  void setDetuneUnchecked(const SFFloat &value) { _detune = value; }
+  void setDetune(const SFFloat &value) { _detune = value; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -148,27 +137,12 @@ protected:
    * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
    *        component. Used by validateRanges() to surface lenient-read values.
    */
-  static void checkRangesDetune(const SFFloat &value,
-                                const std::string &nodeType,
-                                const std::string &defName,
-                                std::vector<RangeDiagnostic> &out);
-
-  /**
-   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
-   *        component. Used by validateRanges() to surface lenient-read values.
-   */
   static void checkRangesFrequency(const SFFloat &value,
                                    const std::string &nodeType,
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out);
 
 private:
-  static void validateDetune(const SFFloat &value) {
-
-    if (value < 0.0f)
-      throw std::out_of_range("detune below minimum of 0");
-  }
-
   static void validateFrequency(const SFFloat &value) {
 
     if (value < 0.0f)

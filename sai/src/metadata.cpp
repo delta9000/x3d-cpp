@@ -133,6 +133,11 @@ std::optional<schema_field_type> adapt_type(X3DFieldType type) {
   case X3DFieldType::MFEnum:
     // Synthetic legacy runtime storage tags are not SAI field types.
     return std::nullopt;
+  case X3DFieldType::SFQuaternion:
+  case X3DFieldType::MFQuaternion:
+    // X3D 4.1 types; the SAI catalog is generated from the 4.0 UOM, which
+    // has no quaternion field, and the SAI value model has no quaternion kind.
+    return std::nullopt;
   }
   return std::nullopt;
 }

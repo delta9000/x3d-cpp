@@ -5,13 +5,17 @@ The SAI catalog needs no runtime nodes, callbacks, field tables, or visitors.
 """
 
 from x3d_cpp_gen.model.types import X3DType, TypeRegistry
+from x3d_sai_gen.emit.sai_bindings import NEWER_UOM_TYPES
 
 
 def gen_reflection_header() -> str:
     """Render the private metadata vocabulary, never a runtime reflection API."""
-    tags = list(dict.fromkeys(TypeRegistry.runtime_tag(member) for member in X3DType))
+    tags = list(dict.fromkeys(TypeRegistry.runtime_tag(member) for member in X3DType
+                              if member not in NEWER_UOM_TYPES))
     # Legacy storage tags remain recognizable so the adapter can fail closed.
     tags += [tag for tag in ("SFEnum", "MFEnum") if tag not in tags]
+    # Newer-UOM types come last so the 4.0 ordinals never move.
+    tags += [TypeRegistry.runtime_tag(member) for member in NEWER_UOM_TYPES]
     enumerators = "\n".join(f"    {tag}," for tag in tags)
     return f"""// metadata_types.hpp
 // Auto-generated private vocabulary for the SAI metadata bridge.

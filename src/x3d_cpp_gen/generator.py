@@ -17,6 +17,7 @@ from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES  # noqa: F401
 # Special structs to generate
 SPECIAL_STRUCTS = [
     "SFVec2d", "SFVec2f", "SFVec3d", "SFVec3f", "SFVec4d", "SFVec4f",
+    "SFQuaternion",
     "SFColor", "SFColorRGBA",
     "SFRotation", "SFMatrix3d", "SFMatrix3f", "SFMatrix4d", "SFMatrix4f", "SFImage"
 ]
@@ -70,6 +71,14 @@ def generate_special_structs() -> str:
     struct SFVec4d {
         double x, y, z, w;
         bool operator==(const SFVec4d&) const = default;
+    };
+""",
+        "SFQuaternion": """
+    // X3D 4.1: a double-precision quaternion, components in x y z w order
+    // (the UOM's tupleSize 4; default 0 0 0 0).
+    struct SFQuaternion {
+        double x, y, z, w;
+        bool operator==(const SFQuaternion&) const = default;
     };
 """,
         "SFVec4f": """
@@ -200,6 +209,7 @@ def gen_enums_header(enum_defs) -> str:
         "// Auto-generated C++ 'enum class' definitions for the bounded X3D",
         "// SimpleType enumerations (closed vocabularies) in the UOM spec.",
         "",
+        "#include <cstddef>",
         "#include <string>",
         "",
         "namespace x3d::core {",
@@ -241,13 +251,95 @@ def gen_enums_header(enum_defs) -> str:
             token = _enum_token(m.value)
             lines.append(
                 f"    if (token == {_cpp_str_literal(token)}) {{ out = {cpp}::{m.cpp_name}; return true; }}")
+            for legacy, _ in m.legacy:
+                lines.append(
+                    f"    if (token == {_cpp_str_literal(legacy)}) {{ out = {cpp}::{m.cpp_name}; return true; }}")
         lines.append("    return false;")
         lines.append("}")
         lines.append("")
 
+    lines.extend(_respelling_functions(enum_defs))
     lines.append("} // namespace x3d::core")
     lines.append("")
     return "\n".join(lines)
+
+
+def _respelling_functions(enum_defs) -> list:
+    """Token respelling between X3D versions, from each member's ``legacy``
+    spellings. ``enumTokensForVersion`` writes the spelling a document of an
+    older version uses; ``canonicalEnumTokens`` maps an older spelling to the
+    current one. Both take one token or a space-separated MFEnum list."""
+    rows = []  # (current, legacy, (major, minor)), oldest version first
+    for name in sorted(enum_defs):
+        for m in enum_defs[name].members:
+            for legacy, until in m.legacy:
+                rows.append((_enum_token(m.value), legacy, until))
+    currents = {}
+    for cur, legacy, until in rows:
+        prior = currents.setdefault((cur, until), legacy)
+        if prior != legacy:
+            raise ValueError(f"enum token {cur!r} has two {until} spellings: "
+                             f"{prior!r} and {legacy!r}")
+    lines = [
+        "// Tokens an earlier X3D version spells differently (X3D 4.1 replaced",
+        "// hyphens and run-together words with underscores). from_string accepts",
+        "// both spellings. Each row is: current spelling, earlier spelling, and the",
+        "// last version that used the earlier one.",
+        "struct EnumRespelling {",
+        "    const char* current;",
+        "    const char* legacy;",
+        "    int lastMajor;",
+        "    int lastMinor;",
+        "};",
+        "inline constexpr EnumRespelling kEnumRespellings[] = {",
+    ]
+    for cur, legacy, (ma, mi) in rows:
+        lines.append(f"    {{{_cpp_str_literal(cur)}, {_cpp_str_literal(legacy)}, {ma}, {mi}}},")
+    if not rows:
+        lines.append("    {\"\", \"\", 0, 0},")
+    lines += [
+        "};",
+        "",
+        "namespace enum_detail {",
+        "template <class F>",
+        "inline std::string mapTokens(const std::string& tokens, F&& one) {",
+        "    std::string out;",
+        "    std::size_t i = 0;",
+        "    while (i < tokens.size()) {",
+        "        const std::size_t j = tokens.find(' ', i);",
+        "        const std::size_t end = j == std::string::npos ? tokens.size() : j;",
+        "        out += one(tokens.substr(i, end - i));",
+        "        if (j == std::string::npos) break;",
+        "        out += ' ';",
+        "        i = j + 1;",
+        "    }",
+        "    return out;",
+        "}",
+        "} // namespace enum_detail",
+        "",
+        "/// The spelling a document declaring X3D major.minor uses for each token.",
+        "inline std::string enumTokensForVersion(const std::string& tokens, int major,",
+        "                                        int minor) {",
+        "    return enum_detail::mapTokens(tokens, [&](const std::string& t) {",
+        "        for (const auto& r : kEnumRespellings)",
+        "            if (t == r.current && (major < r.lastMajor ||",
+        "                                   (major == r.lastMajor && minor <= r.lastMinor)))",
+        "                return std::string(r.legacy);",
+        "        return t;",
+        "    });",
+        "}",
+        "",
+        "/// Each token in its current spelling.",
+        "inline std::string canonicalEnumTokens(const std::string& tokens) {",
+        "    return enum_detail::mapTokens(tokens, [](const std::string& t) {",
+        "        for (const auto& r : kEnumRespellings)",
+        "            if (t == r.legacy) return std::string(r.current);",
+        "        return t;",
+        "    });",
+        "}",
+        "",
+    ]
+    return lines
 
 
 def _enum_token(raw: str) -> str:

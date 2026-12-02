@@ -64,17 +64,18 @@ inline MinFilter minFilterFromToken(const std::string &t) {
 
 // §18.4.8 Table 18.6 — TextureCoordinateGenerator mode token -> TexCoordGenMode.
 inline TexCoordGenMode genModeFromToken(const std::string &t) {
-  if (t == "CAMERASPACENORMAL") return TexCoordGenMode::CameraSpaceNormal;
-  if (t == "CAMERASPACEPOSITION") return TexCoordGenMode::CameraSpacePosition;
-  if (t == "CAMERASPACEREFLECTIONVECTOR")
+  // Tokens arrive in their X3D 4.1 spelling (readers map 4.0 spellings).
+  if (t == "CAMERA_SPACE_NORMAL") return TexCoordGenMode::CameraSpaceNormal;
+  if (t == "CAMERA_SPACE_POSITION") return TexCoordGenMode::CameraSpacePosition;
+  if (t == "CAMERA_SPACE_REFLECTION_VECTOR")
     return TexCoordGenMode::CameraSpaceReflectionVector;
-  if (t == "SPHERE-LOCAL") return TexCoordGenMode::SphereLocal;
+  if (t == "SPHERE_LOCAL") return TexCoordGenMode::SphereLocal;
   if (t == "COORD") return TexCoordGenMode::Coord;
-  if (t == "COORD-EYE") return TexCoordGenMode::CoordEye;
+  if (t == "COORD_EYE") return TexCoordGenMode::CoordEye;
   if (t == "NOISE") return TexCoordGenMode::Noise;
-  if (t == "NOISE-EYE") return TexCoordGenMode::NoiseEye;
-  if (t == "SPHERE-REFLECT") return TexCoordGenMode::SphereReflect;
-  if (t == "SPHERE-REFLECT-LOCAL") return TexCoordGenMode::SphereReflectLocal;
+  if (t == "NOISE_EYE") return TexCoordGenMode::NoiseEye;
+  if (t == "SPHERE_REFLECT") return TexCoordGenMode::SphereReflect;
+  if (t == "SPHERE_REFLECT_LOCAL") return TexCoordGenMode::SphereReflectLocal;
   return TexCoordGenMode::Sphere; // "SPHERE" / unknown.
 }
 

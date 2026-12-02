@@ -13,6 +13,7 @@ from x3d_cpp_gen.parser import (
     parse_x3d_model,
 )
 from x3d_sai_gen.emit.sai_bindings import (
+    NEWER_UOM_TYPES,
     SAI_VALUE_TYPE_MAPPING,
     gen_sai_binding_index,
     gen_sai_node_binding,
@@ -118,7 +119,8 @@ def test_bounded_string_metadata_and_keys_preserve_declared_field_types(model):
 
 
 def test_every_sf_mf_kind_has_one_mapping():
-    expected = set(X3DType)
+    # The SAI SDK pins the 4.0 UOM: types only a newer UOM has get no mapping.
+    expected = set(X3DType) - set(NEWER_UOM_TYPES)
     assert set(SAI_VALUE_TYPE_MAPPING) == expected
     assert len(SAI_VALUE_TYPE_MAPPING) == len(expected)
     assert sai_value_type(X3DType.XS_NMTOKEN) == "std::string"

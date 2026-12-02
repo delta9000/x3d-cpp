@@ -22,7 +22,8 @@ of that: skin deformation, displacers and motion playback. The design is
 2. Transforms propagate.
 3. Extraction evaluates the skin pose (on `delta()` / `fullSnapshot()`).
 4. A consumer skins: on the GPU from the descriptor, or on the CPU with
-   `deformedMesh()`. Joint displacers apply after skinning.
+   `deformedMesh()`. Humanoid displacers apply to the bind mesh before
+   skinning; Joint displacers apply after skinning.
 
 Segment displacers apply to their Segment's own mesh when it is built, before
 placement.
@@ -72,8 +73,15 @@ The SDK never writes deformed values into `skinCoord.point`.
 A Joint displacer is part of the binding. Its `weight` is pose state: a
 weight change reports a pose update and does not recompile the binding.
 
+- A Humanoid displacer (X3D 4.1 `HAnimHumanoid.displacers`) is part of the
+  binding too, with `JointDisplacer::joint == kHumanoid`. Its offsets are in
+  `skinCoord`'s own space and are added to the bind positions before skinning,
+  so the joints carry them like a glTF morph target; glTF export writes them
+  as morph targets unchanged.
 - A Segment displacer offsets points of its Segment's own `coord`, in Segment
   coordinates.
+- `HAnimSite.coord` and `HAnimSite.displacers` (X3D 4.1) are typed and
+  round-trip; nothing reads them yet (V41-HANIM-SITE-COORD).
 - When the extractor builds a mesh under an HAnimSegment, it passes the
   nearest enclosing Segment in `MeshBuildOptions::hanimSegment`.
 - The mesh builder then calls `displaceSegmentPoints(segment, coord, points)`,

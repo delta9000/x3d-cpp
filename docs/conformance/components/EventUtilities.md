@@ -7,7 +7,7 @@ _Generated. Levels 1 · 7 nodes · profiles: Interactive, Immersive, Full._
 | BooleanFilter | 1 | ✓ | — | ? | EUF-1, EUF-4, EUF-5, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
 | BooleanSequencer | 1 | ✓ | — | ? | AUD-SEQ-1, IACC-3, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEQ-1, SEQ-2, SEQ-3, SEQ-4, SEQ-5, SEQ-7, SEQ-8 | X3DChildNode, X3DSequencerNode |
 | BooleanToggle | 1 | ✓ | — | ? | EUF-2, EUF-5, IACC-2, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
-| BooleanTrigger | 1 | ✓ | — | ? | META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TRIG-1, TRIG-6 | X3DChildNode, X3DTriggerNode |
+| BooleanTrigger | 1 | ✓ | — | ? | META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TRIG-1, TRIG-6, V41-BOOLEANTRIGGER-FALSE | X3DChildNode, X3DTriggerNode |
 | IntegerSequencer | 1 | ✓ | — | ? | AUD-SEQ-1, IACC-3, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEQ-1, SEQ-2, SEQ-3, SEQ-4, SEQ-5, SEQ-7, SEQ-8 | X3DChildNode, X3DSequencerNode |
 | IntegerTrigger | 1 | ✓ | — | ? | LIFE-STRUCTURAL-DETACH, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-NUMERIC-LEXEMES, ROUTE-IO-ALIAS, TRIG-2, TRIG-4, TRIG-6 | X3DChildNode, X3DTriggerNode |
 | TimeTrigger | 1 | ✓ | — | ? | META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TRIG-3, TRIG-5, TRIG-6 | X3DChildNode, X3DTriggerNode |
@@ -49,4 +49,6 @@ _Generated. Levels 1 · 7 nodes · profiles: Interactive, Immersive, Full._
   - event_utility_output_admission_test.cpp: BooleanToggle applies every true input and publishes the final admitted state.
 - **IACC-3** [minor/FIXED] — §30.2.4: Sequencers emitted value_changed for every set_fraction, not once per key interval.
   - event_utility_output_admission_test.cpp: Sequencers emit once per selected key interval until input stepping or key edits reset it.
+- **V41-BOOLEANTRIGGER-FALSE** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 CD 30.4.4 BooleanTrigger (Mantis 1550): The 4.1 draft adds BooleanTrigger.triggerFalse, which the 2026-11-08 UOM does not declare yet.
+  - Added as a cited FIELD_ADDITIONS record; BooleanTriggerSystem sends triggerFalse FALSE with triggerTrue on every set_triggerTime. Tests: x3d_events_tests event_utility_test.
 

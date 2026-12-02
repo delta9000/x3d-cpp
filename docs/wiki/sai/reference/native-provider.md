@@ -163,7 +163,10 @@ On top of the portable [live ROUTE](live-routes.md) rules, the native
 - PROTO interface redirection
 - cross-context routes
 - native kind mismatches. SFEnum and SFString both map to portable
-  `sf_string`, but an SFEnum to SFString route fails with `invalid_route`
+  `sf_string`, but an SFEnum to SFString route fails with `invalid_route`.
+  The portable model has no quaternion kind, so X3D 4.1 SFQuaternion and
+  MFQuaternion are described as `sf_vec4d`/`mf_vec4d` and an SFQuaternion
+  to SFVec4d route fails the same way
 - node-valued destinations, in every native scene. Adopted scenes keep the
   topology-write restriction, and bounded scenes would otherwise skip the
   containment and cycle preflight that admitted writes get

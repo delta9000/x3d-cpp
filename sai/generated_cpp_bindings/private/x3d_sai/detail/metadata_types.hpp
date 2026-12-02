@@ -49,6 +49,8 @@ enum class X3DFieldType {
     MFVec4f,
     SFEnum,
     MFEnum,
+    SFQuaternion,
+    MFQuaternion,
 };
 
 enum class AccessType {

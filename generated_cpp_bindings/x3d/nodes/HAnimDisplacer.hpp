@@ -18,7 +18,7 @@ using namespace x3d::core;
 /**
  * @class HAnimDisplacer
  * @brief HAnimDisplacer nodes alter the shape of coordinate-based geometry
- * within parent HAnimJoint or HAnimSegment nodes.
+ * within HAnim nodes.
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimDisplacer
  */
@@ -40,17 +40,17 @@ public:
 
   /**
    * MFInt32; access: inputOutput. Borrows the stored value.
-   * @details Defines index values into the parent HAnimSegment or
-   * HAnimBody/HAnimHumanoid coordinate array for the mesh of vertices affected
-   * by this HAnimDisplacer.
+   * @details Defines index values into the parent HAnimJoint or ancestor
+   * HAnimHumanoid coordinate array for the mesh of vertices affected by this
+   * HAnimDisplacer.
    */
   const MFInt32 &getCoordIndex() const { return _coordIndex; }
 
   /**
    * Access: inputOutput.
-   * @details Defines index values into the parent HAnimSegment or
-   * HAnimBody/HAnimHumanoid coordinate array for the mesh of vertices affected
-   * by this HAnimDisplacer.
+   * @details Defines index values into the parent HAnimJoint or ancestor
+   * HAnimHumanoid coordinate array for the mesh of vertices affected by this
+   * HAnimDisplacer.
    */
   void setCoordIndex(const MFInt32 &value) { _coordIndex = value; }
 

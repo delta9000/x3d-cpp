@@ -727,7 +727,8 @@ private:
       if (!f.isWritable() || !f.setEnumString) return false;
       const std::string token = stripEnumQuotes(val);
       f.setEnumString(node, token);
-      return f.getEnumString && f.getEnumString(node) == token;
+      return f.getEnumString &&
+             f.getEnumString(node) == x3d::core::canonicalEnumTokens(token);
     }
     if (!f.isWritable())
       return false; // read-only (outputOnly): skip

@@ -6,7 +6,7 @@ from typing import List, Optional
 import pytest
 from lxml import etree
 
-from x3d_cpp_gen.model.enums import parse_enum_defs, _sanitize_enum_member
+from x3d_cpp_gen.model.enums import attach_legacy_tokens, parse_enum_defs, _sanitize_enum_member
 from x3d_cpp_gen.emit.descriptors import build_descriptor, build_descriptors
 from x3d_cpp_gen.emit.defaults import enum_default_expr
 from x3d_cpp_gen.generator import gen_enums_header
@@ -225,3 +225,37 @@ def test_gen_enums_header_emits_enum_class():
     assert "enum class JustifyChoices {" in hdr
     assert "#pragma once" in hdr
     assert "namespace x3d::core {" in hdr
+
+
+# Respelled tokens between versions (X3D 4.1: SPHERE-LOCAL -> SPHERE_LOCAL).
+
+def _defs(*values):
+    xml = ('<r><SimpleType name="modeChoices" baseType="SFString" '
+           'appinfo="This list is bounded, no additional values are allowed.">'
+           + "".join(f'<enumeration value="{v}"/>' for v in values)
+           + '</SimpleType></r>')
+    return parse_enum_defs(etree.fromstring(xml))
+
+
+def test_attach_legacy_tokens_matches_on_hyphens_underscores_and_case():
+    new = _defs("SPHERE", "SPHERE_LOCAL", "CAMERA_SPACE_NORMAL")
+    applied = attach_legacy_tokens(new, _defs("SPHERE", "SPHERE-LOCAL", "CAMERASPACENORMAL"), (4, 0))
+    assert applied == ["modeChoices: SPHERE-LOCAL -> SPHERE_LOCAL",
+                       "modeChoices: CAMERASPACENORMAL -> CAMERA_SPACE_NORMAL"]
+    legacy = {m.value: m.legacy for m in new["modeChoices"].members}
+    assert legacy == {"SPHERE": (), "SPHERE_LOCAL": (("SPHERE-LOCAL", (4, 0)),),
+                      "CAMERA_SPACE_NORMAL": (("CAMERASPACENORMAL", (4, 0)),)}
+    # An older version spelling it the same way keeps the latest version only once.
+    assert attach_legacy_tokens(new, _defs("SPHERE-LOCAL"), (4, 0)) == [
+        "modeChoices: SPHERE-LOCAL -> SPHERE_LOCAL"]
+    assert new["modeChoices"].members[1].legacy == (("SPHERE-LOCAL", (4, 0)),)
+
+
+def test_enums_header_reads_both_spellings_and_writes_by_version():
+    new = _defs("SPHERE", "SPHERE_LOCAL")
+    attach_legacy_tokens(new, _defs("SPHERE", "SPHERE-LOCAL"), (4, 0))
+    header = gen_enums_header(new)
+    assert 'if (token == "SPHERE-LOCAL") { out = ModeChoices::SPHERE_LOCAL; return true; }' in header
+    assert '{"SPHERE_LOCAL", "SPHERE-LOCAL", 4, 0},' in header
+    assert "inline std::string enumTokensForVersion(" in header
+    assert "inline std::string canonicalEnumTokens(" in header

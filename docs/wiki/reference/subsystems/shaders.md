@@ -123,7 +123,8 @@ A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind th
 
 - Field values: SF scalar, vector, colour and matrix types map directly;
   SFDouble/SFTime narrow to float, SFRotation becomes `(x, y, z, angle)` and
-  the double vectors/matrices narrow to float.
+  the double vectors/matrices narrow to float. An X3D 4.1 SFQuaternion becomes
+  a float `(x, y, z, w)`.
 - MF fields with a GLSL array form (numeric, vector, colour, rotation and
   matrix types) fill `elements`, one value per array element in the same form.
 - SFNode/MFNode fields fill `textures` with their X3DTextureNodes (other nodes

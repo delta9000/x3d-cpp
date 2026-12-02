@@ -83,6 +83,7 @@
 {"FontStyle", {"Text", 1}},
 {"ForcePhysicsModel", {"ParticleSystems", 1}},
 {"Gain", {"Sound", 2}},
+{"GaussianSplats", {"GaussianSplats", 1}},
 {"GeneratedCubeMapTexture", {"CubeMapTexturing", 3}},
 {"GeoCoordinate", {"Geospatial", 1}},
 {"GeoElevationGrid", {"Geospatial", 1}},

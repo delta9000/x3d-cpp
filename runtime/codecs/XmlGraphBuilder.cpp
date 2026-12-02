@@ -4,6 +4,7 @@
 #include "DynamicField.hpp"
 #include "FieldValueIO.hpp"
 #include "ProtoNameMaps.hpp"
+#include "VersionHeader.hpp"
 #include "X3DProtoFieldOrder.hpp"
 #include "X3DRuntime.hpp"
 #include "XmlLite.hpp"
@@ -206,9 +207,10 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     if (f.isEnum()) {
       if (!f.getEnumString)
         continue;
-      text = f.getEnumString(*node);
+      text = enumTokensForDocVersion(f.getEnumString(*node), policy_.version);
       if (defaults && f.getEnumString)
-        defText = f.getEnumString(*defaults);
+        defText =
+            enumTokensForDocVersion(f.getEnumString(*defaults), policy_.version);
     } else {
       std::any v = f.get(*node);
       text = policy_.formatValue(f.type, v);

@@ -87,6 +87,7 @@ std::shared_ptr<X3DNode> createFontLibrary();
 std::shared_ptr<X3DNode> createFontStyle();
 std::shared_ptr<X3DNode> createForcePhysicsModel();
 std::shared_ptr<X3DNode> createGain();
+std::shared_ptr<X3DNode> createGaussianSplats();
 std::shared_ptr<X3DNode> createGeneratedCubeMapTexture();
 std::shared_ptr<X3DNode> createGeoCoordinate();
 std::shared_ptr<X3DNode> createGeoElevationGrid();
@@ -358,6 +359,7 @@ X3DNodeFactory::registry() {
         {"FontStyle", &factory_detail::createFontStyle},
         {"ForcePhysicsModel", &factory_detail::createForcePhysicsModel},
         {"Gain", &factory_detail::createGain},
+        {"GaussianSplats", &factory_detail::createGaussianSplats},
         {"GeneratedCubeMapTexture", &factory_detail::createGeneratedCubeMapTexture},
         {"GeoCoordinate", &factory_detail::createGeoCoordinate},
         {"GeoElevationGrid", &factory_detail::createGeoElevationGrid},

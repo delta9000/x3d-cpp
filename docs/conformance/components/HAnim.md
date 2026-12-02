@@ -4,18 +4,19 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| HAnimDisplacer | 1 | ✓ | — | — | DELTA-SKIN-BINDING, HAN-2, HAN-AUDIT-2, HANIM-DISP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DGeometricPropertyNode |
-| HAnimHumanoid | 1 | ✓ | — | — | DELTA-SHARED-HUMANOID, DELTA-SITE-POSE, DELTA-SKIN-BINDING, HAN-1, HAN-AUDIT-1, HAN-AUDIT-4, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-CHILDREN | X3DBoundedObject, X3DChildNode |
-| HAnimJoint | 1 | ✓ | — | — | DELTA-SITE-POSE, DELTA-SKIN-BINDING, HAN-1, HAN-AUDIT-1, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
+| HAnimDisplacer | 1 | ✓ | — | — | DELTA-SKIN-BINDING, HAN-2, HAN-AUDIT-2, HANIM-DISP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-HUMANOID-DISPLACERS, V41-HANIM-SITE-COORD | X3DGeometricPropertyNode |
+| HAnimHumanoid | 1 | ✓ | — | — | DELTA-SHARED-HUMANOID, DELTA-SITE-POSE, DELTA-SKIN-BINDING, HAN-1, HAN-AUDIT-1, HAN-AUDIT-4, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-CHILDREN, V41-HANIM-HUMANOID-DISPLACERS | X3DBoundedObject, X3DChildNode |
+| HAnimJoint | 1 | ✓ | — | — | DELTA-SITE-POSE, DELTA-SKIN-BINDING, GRP-ADDCHILDREN, HAN-1, HAN-AUDIT-1, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 | HAnimMotion | 2 | ✓ | — | — | HAN-3, HAN-AUDIT-4, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
 | HAnimPose | 2 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-BINDINGS, V41-HANIM-POSE | X3DChildNode |
 | HAnimSegment | 1 | ✓ | — | — | GRP-ADDCHILDREN, HAN-AUDIT-2, HANIM-DISP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| HAnimSite | 1 | ✓ | — | — | DELTA-SITE-POSE, GRP-ADDCHILDREN, HAN-AUDIT-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| HAnimSite | 1 | ✓ | — | — | DELTA-SITE-POSE, GRP-ADDCHILDREN, HAN-AUDIT-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-SITE-COORD | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 
 ## Findings
 
 - **V41-HANIM-POSE** [major/OPEN] — §ISO/IEC 19775-1 v4.1 HAnim component: HAnimPose parses and round-trips but no system applies its joint poses to a humanoid.
 - **V41-HANIM-CHILDREN** [minor/OPEN] — §ISO/IEC 19775-1 v4.1 HAnim component: HAnimHumanoid.children (4.1) parses but the extractor walks only skeleton and skin, so children placed in the humanoid are not rendered.
+- **V41-HANIM-SITE-COORD** [minor/OPEN] — §ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite: HAnimSite.coord and HAnimSite.displacers (new in 4.1) parse and round-trip, but nothing reads the site's coord points or applies its displacers.
 - **NATIVE-CALLBACK-RETIREMENT** [critical/FIXED] — §4.4.3 (execution-context integration lifetime): Native runtime callbacks retained by nodes are revoked before their activation or behavior state is destroyed.
   - runtime_callback_retirement_test.cpp: Native callback leases retire before owner state and reject retained callbacks after retirement.
 - **HAN-1** [major/FIXED] — §26.3.2, 26.3.3: HAnim skins deform with the skeleton (ADR-0055).
@@ -39,4 +40,6 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
   - HAnimMotionSystem captured the motions list only at attach. It now re-syncs each tick when the [in,out] motions list changes, keeping the playback state of motions still referenced. Test: hanim_motion_test "HAnimHumanoid motions accepts a newly assigned Motion". (2026-09-27)
 - **HANIM-DISP** [minor/FIXED] — §26.3.1, 26.3.5: Segment displacers deform the extracted Segment mesh; the authored Coordinate is unchanged.
   - ADR-0055 resolves the policy: displacement is applied to the mesh built for the Segment's coord, never written back into Coordinate.point, so no point_changed event is emitted (superseding the ADR-0032 mutation policy). The extractor passes the nearest enclosing HAnimSegment to the mesh builder. PickSystem builds meshes without a Segment and so picks against the undisplaced points. (2026-09-27)
+- **V41-HANIM-HUMANOID-DISPLACERS** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid: X3D 4.1 lets HAnimDisplacer nodes sit in HAnimHumanoid.displacers, displacing skinCoord vertices directly.
+  - compileBinding collects them with JointDisplacer::kHumanoid; deform adds their weighted offsets to the bind positions before skinning, so joints carry them like a glTF morph target (and glTF export writes them as morph targets with no bind-frame change). Weight edits are live pose state; coordIndex/displacements edits rebuild the binding. Tests: x3d_hanim_skin_tests hanim_skin_test.
 

@@ -182,7 +182,7 @@ The three ordinary writers emit the document's `profile` from `X3DDocument::prof
 XmlWriter:
 
 - Value fields become XML attributes; `SFNode`/`MFNode` fields become child elements under the child's `containerField` name.
-- Enum fields use the `FieldInfo::getEnumString` thunk.
+- Enum fields use the `FieldInfo::getEnumString` thunk, respelled for the declared version by `enumTokensForDocVersion` (`VersionHeader.hpp`): a document declaring 4.0 or earlier gets `SPHERE-LOCAL`, 4.1 gets `SPHERE_LOCAL`. The JSON and ClassicVRML writers do the same; a bare `writeScene`/`writeNode` uses the 4.1 spelling.
 - A `Script` node's inline source is emitted as a `<![CDATA[...]]>` text body rather than an attribute; author `<field>` declarations from the `DynamicFieldStore` are emitted as `<field>` child elements. A literal `]]>` in the source is split across consecutive CDATA sections (`xml::cdataEscape`; the reader concatenates them back — ENC-CDATA-SCRIPT).
 - ProtoBody re-emit uses a fresh `XmlGraphBuilder` with the same policy and isolated DEF/USE bookkeeping; `IS` connections are threaded via `bodyIsc_` so `<IS><connect>` blocks appear at any nesting depth inside the body.
 - Un-expanded `ProtoInstance`s that were not resolved (no graph node) are re-emitted from `scene.protoInstances` so they survive a round-trip.

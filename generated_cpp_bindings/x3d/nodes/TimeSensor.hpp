@@ -45,6 +45,52 @@ public:
   static int componentLevel() { return 1; }
 
   /**
+   * SFBool; access: outputOnly. Borrows the stored value.
+   * @details The cycleComplete event is only generated at the end of every
+   * cycle.
+   */
+  const SFBool &getCycleComplete() const { return _cycleComplete; }
+
+  /**
+   * Access: outputOnly. Runtime output write path.
+   * @details The cycleComplete event is only generated at the end of every
+   * cycle.
+   */
+  void emitCycleComplete(const SFBool &value) { _cycleComplete = value; }
+
+  /**
+   * SFTime; access: outputOnly. Borrows the stored value.
+   * @details A cycleCompleteTime outputOnly event is only generated at the end
+   * of every cycle.
+   */
+  const SFTime &getCycleCompleteTime() const { return _cycleCompleteTime; }
+
+  /**
+   * Access: outputOnly. Runtime output write path.
+   * @details A cycleCompleteTime outputOnly event is only generated at the end
+   * of every cycle.
+   */
+  void emitCycleCompleteTime(const SFTime &value) {
+    _cycleCompleteTime = value;
+  }
+
+  /**
+   * SFInt32; access: outputOnly. Borrows the stored value.
+   * @details A cycleCount outputOnly event reports the number of completed
+   * cycles in the current period of operation, and is only generated at the end
+   * of every cycle.
+   */
+  const SFInt32 &getCycleCount() const { return _cycleCount; }
+
+  /**
+   * Access: outputOnly. Runtime output write path.
+   * @details A cycleCount outputOnly event reports the number of completed
+   * cycles in the current period of operation, and is only generated at the end
+   * of every cycle.
+   */
+  void emitCycleCount(const SFInt32 &value) { _cycleCount = value; }
+
+  /**
    * SFTime; access: inputOutput. Borrows the stored value.
    * @details cycleInterval is loop duration in seconds.
    */
@@ -169,6 +215,12 @@ private:
     if (value < 0)
       throw std::out_of_range("cycleInterval below minimum of 0");
   }
+
+  SFBool _cycleComplete{};
+
+  SFTime _cycleCompleteTime{};
+
+  SFInt32 _cycleCount{};
 
   SFTime _cycleInterval{1.0};
 

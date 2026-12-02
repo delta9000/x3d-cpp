@@ -58,10 +58,6 @@ public:
 
   static SFVec3f getDefaultTranslation() { return SFVec3f{0, 0, 0}; }
 
-  static HanimVersionChoices getDefaultVersion() {
-    return HanimVersionChoices::_2_0;
-  }
-
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
   static std::string getDefaultContainerField() { return "children"; }
@@ -123,6 +119,30 @@ public:
   void setDescription(const SFString &value) { _description = value; }
 
   void setDescription(SFString &&value) { _description = std::move(value); }
+
+  /**
+   * MFNode; access: inputOutput. Borrows the stored value.
+   * @details Contains zero or more HAnimDisplacer nodes that can animate the
+   * HAnimHumanoid skinCoord field.
+   */
+  const MFNode &getDisplacers() const { return _displacers; }
+
+  /**
+   * @details Permitted X3D node types: HAnimDisplacer
+   */
+  static const std::vector<std::string> &acceptableDisplacersNodeTypes() {
+    static const std::vector<std::string> types = {"HAnimDisplacer"};
+    return types;
+  }
+
+  /**
+   * Access: inputOutput.
+   * @details Contains zero or more HAnimDisplacer nodes that can animate the
+   * HAnimHumanoid skinCoord field.
+   */
+  void setDisplacers(const MFNode &value) { _displacers = value; }
+
+  void setDisplacers(MFNode &&value) { _displacers = std::move(value); }
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
@@ -214,8 +234,9 @@ public:
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
-   * @details The joints field contains a list of USE references for all
-   * HAnimJoint node instances found within the preceding skeleton hierarchy.
+   * @details (Deprecated) The joints field contains a list of USE references
+   * for all HAnimJoint node instances found within the preceding skeleton
+   * hierarchy.
    */
   const MFNode &getJoints() const { return _joints; }
 
@@ -229,8 +250,9 @@ public:
 
   /**
    * Access: inputOutput.
-   * @details The joints field contains a list of USE references for all
-   * HAnimJoint node instances found within the preceding skeleton hierarchy.
+   * @details (Deprecated) The joints field contains a list of USE references
+   * for all HAnimJoint node instances found within the preceding skeleton
+   * hierarchy.
    */
   void setJoints(const MFNode &value) { _joints = value; }
 
@@ -367,8 +389,9 @@ public:
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
-   * @details The segments field contains a list of USE references for all
-   * HAnimSegment node instances found within the preceding skeleton hierarchy.
+   * @details (Deprecated) The segments field contains a list of USE references
+   * for all HAnimSegment node instances found within the preceding skeleton
+   * hierarchy.
    */
   const MFNode &getSegments() const { return _segments; }
 
@@ -382,8 +405,9 @@ public:
 
   /**
    * Access: inputOutput.
-   * @details The segments field contains a list of USE references for all
-   * HAnimSegment node instances found within the preceding skeleton hierarchy.
+   * @details (Deprecated) The segments field contains a list of USE references
+   * for all HAnimSegment node instances found within the preceding skeleton
+   * hierarchy.
    */
   void setSegments(const MFNode &value) { _segments = value; }
 
@@ -391,8 +415,8 @@ public:
 
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
-   * @details sites field contains a list of USE references for all HAnimSite
-   * node instances found within the preceding skeleton hierarchy.
+   * @details (Deprecated) sites field contains a list of USE references for all
+   * HAnimSite node instances found within the preceding skeleton hierarchy.
    */
   const MFNode &getSites() const { return _sites; }
 
@@ -406,8 +430,8 @@ public:
 
   /**
    * Access: inputOutput.
-   * @details sites field contains a list of USE references for all HAnimSite
-   * node instances found within the preceding skeleton hierarchy.
+   * @details (Deprecated) sites field contains a list of USE references for all
+   * HAnimSite node instances found within the preceding skeleton hierarchy.
    */
   void setSites(const MFNode &value) { _sites = value; }
 
@@ -607,13 +631,13 @@ public:
 
   /**
    * HanimVersionChoices; access: inputOutput. Borrows the stored value.
-   * @details HAnimHumanoid version, where allowed value is 2.
+   * @details HAnimHumanoid version is required, where allowed value is 2.
    */
   const HanimVersionChoices &getVersion() const { return _version; }
 
   /**
    * Access: inputOutput.
-   * @details HAnimHumanoid version, where allowed value is 2.
+   * @details HAnimHumanoid version is required, where allowed value is 2.
    */
   void setVersion(const HanimVersionChoices &value) { _version = value; }
 
@@ -686,6 +710,8 @@ private:
 
   SFString _description{};
 
+  MFNode _displacers{};
+
   MFString _info{};
 
   MFVec3f _jointBindingPositions{};
@@ -730,7 +756,7 @@ private:
 
   SFVec3f _translation{SFVec3f{0, 0, 0}};
 
-  HanimVersionChoices _version{HanimVersionChoices::_2_0};
+  HanimVersionChoices _version{};
 
   MFNode _viewpoints{};
 };

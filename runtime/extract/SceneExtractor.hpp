@@ -1150,6 +1150,14 @@ private:
       if (std::find(owners.begin(), owners.end(), humanoid) == owners.end())
         owners.push_back(humanoid);
     };
+    // ISO/IEC 19775-1 §26.3.1: displacer payload edits change the binding;
+    // weight is evaluated as live pose state.
+    auto addSkinDisplacer = [&](const X3DNode *d) {
+      add(skinPoseDeps_, d);
+      add(skinBindingDeps_, d);
+      skinDisplacerInputs_[d] = {geombounds::getField<MFInt32>(*d, "coordIndex", {}),
+                                 geombounds::getField<MFVec3f>(*d, "displacements", {})};
+    };
     add(skinBindingDeps_, humanoid);
     for (const char *field : {"skinCoord", "skinNormal", "skinBindingCoords", "skinBindingNormals"})
       add(skinBindingDeps_, geombounds::getNode(*humanoid, field).get());
@@ -1164,15 +1172,8 @@ private:
             geombounds::getField<SFRotation>(*node, "scaleOrientation", {0,0,1,0})};
       }
       forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
-        // ISO/IEC 19775-1 §26.3.1: payload edits change the binding;
-        // weight is evaluated as live pose state.
-        if (field.x3dName == "displacers" && dynamic_cast<const x3d::nodes::HAnimJoint *>(node) != nullptr) {
-          add(skinPoseDeps_, child.get());
-          add(skinBindingDeps_, child.get());
-          skinDisplacerInputs_[child.get()] = {
-              geombounds::getField<MFInt32>(*child, "coordIndex", {}),
-              geombounds::getField<MFVec3f>(*child, "displacements", {})};
-        }
+        if (field.x3dName == "displacers" && dynamic_cast<const x3d::nodes::HAnimJoint *>(node) != nullptr)
+          addSkinDisplacer(child.get());
         if (field.x3dName == "children" || field.x3dName == "displacers" ||
             field.x3dName == "skeleton") self(self, child.get());
       });
@@ -1181,6 +1182,10 @@ private:
       auto nodes = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*humanoid, field, {});
       for (const auto &node : nodes) visit(visit, node.get());
     }
+    // X3D 4.1 HAnimHumanoid.displacers deform skinCoord like Joint displacers.
+    for (const auto &d : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+             *humanoid, "displacers", {}))
+      if (d) addSkinDisplacer(d.get());
   }
 
   std::unordered_set<const X3DNode *> syncSkinChanges() {

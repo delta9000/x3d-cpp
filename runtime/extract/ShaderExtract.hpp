@@ -212,6 +212,11 @@ inline X3DFieldValue fieldValueOf(X3DFieldType type, const std::any &v) {
         out.value = SFVec4f{static_cast<float>(p->x), static_cast<float>(p->y),
                             static_cast<float>(p->z), static_cast<float>(p->w)};
       break;
+    case T::SFQuaternion:
+      if (auto *p = as(SFQuaternion{}))
+        out.value = SFVec4f{static_cast<float>(p->x), static_cast<float>(p->y),
+                            static_cast<float>(p->z), static_cast<float>(p->w)};
+      break;
     case T::SFRotation:
       if (auto *p = as(SFRotation{})) out.value = SFVec4f{p->x, p->y, p->z, p->angle};
       break;
@@ -264,6 +269,7 @@ inline std::vector<X3DFieldValue> elementsOf(X3DFieldType type, const std::any &
     case T::MFVec2d: each(MFVec2d{}, T::SFVec2d); break;
     case T::MFVec3d: each(MFVec3d{}, T::SFVec3d); break;
     case T::MFVec4d: each(MFVec4d{}, T::SFVec4d); break;
+    case T::MFQuaternion: each(MFQuaternion{}, T::SFQuaternion); break;
     case T::MFRotation: each(MFRotation{}, T::SFRotation); break;
     case T::MFMatrix3f: each(MFMatrix3f{}, T::SFMatrix3f); break;
     case T::MFMatrix4f: each(MFMatrix4f{}, T::SFMatrix4f); break;

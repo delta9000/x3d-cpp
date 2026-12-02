@@ -530,5 +530,23 @@ TEST_CASE("fval extended: shortest round trip formatting") {
   }
 }
 
+// X3D 4.1 SFQuaternion / MFQuaternion: four doubles x y z w (GaussianSplats).
+TEST_CASE("fval extended: SFQuaternion and MFQuaternion wire") {
+  using x3d::core::SFQuaternion;
+  using x3d::core::X3DFieldType;
+  auto q = std::any_cast<SFQuaternion>(parseValue(X3DFieldType::SFQuaternion, "0 0 0.7071 0.7071"));
+  CHECK(q.z == doctest::Approx(0.7071));
+  CHECK(q.w == doctest::Approx(0.7071));
+  CHECK(split(formatValue(X3DFieldType::SFQuaternion, std::any(SFQuaternion{0, 0, 0, 1}))) ==
+        std::vector<std::string>{"0", "0", "0", "1"});
+  auto mq = std::any_cast<std::vector<SFQuaternion>>(
+      parseValue(X3DFieldType::MFQuaternion, "0 0 0 1, 0.5 0.5 0.5 0.5"));
+  REQUIRE(mq.size() == 2);
+  CHECK(mq[1] == SFQuaternion{0.5, 0.5, 0.5, 0.5});
+  auto back = std::any_cast<std::vector<SFQuaternion>>(
+      parseValue(X3DFieldType::MFQuaternion, formatValue(X3DFieldType::MFQuaternion, std::any(mq))));
+  CHECK(back == mq);
+}
+
 } // namespace
 

@@ -50,10 +50,6 @@ public:
 
   static SFBool getDefaultSingleFrame() { return true; }
 
-  static GeneratedCubeMapTextureUpdateChoices getDefaultUpdate() {
-    return GeneratedCubeMapTextureUpdateChoices::NONE;
-  }
-
   static SFTime getDefaultUpdateInterval() { return 0.1; }
 
   static SFInt32 getDefaultWidth() { return 128; }
@@ -148,24 +144,6 @@ public:
   void setSingleFrame(const SFBool &value) { _singleFrame = value; }
 
   /**
-   * GeneratedCubeMapTextureUpdateChoices; access: inputOutput. Borrows the
-   * stored value.
-   * @details
-   */
-  const GeneratedCubeMapTextureUpdateChoices &getUpdate() const {
-    return _update;
-  }
-
-  /**
-   * Access: inputOutput.
-   * @details
-   */
-  void setUpdate(const GeneratedCubeMapTextureUpdateChoices &value) {
-
-    _update = value;
-  }
-
-  /**
    * SFTime; access: inputOutput. Borrows the stored value.
    * @details indicates time intervals between render captures when the update
    * field is "ALWAYS".
@@ -224,9 +202,6 @@ private:
   SFBool _replaceImage{true};
 
   SFBool _singleFrame{true};
-
-  GeneratedCubeMapTextureUpdateChoices _update{
-      GeneratedCubeMapTextureUpdateChoices::NONE};
 
   SFTime _updateInterval{0.1};
 

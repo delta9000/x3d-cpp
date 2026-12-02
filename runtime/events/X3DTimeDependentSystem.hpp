@@ -147,6 +147,25 @@ protected:
     (void)ctx;
   }
 
+  /**
+   * @brief Derived hook: a cycle ended. `endTime` is the time the cycle ended
+   *        (cycle start + cycleInterval) and `completed` the number of cycles
+   *        completed since the run started. Called at each loop boundary (once
+   *        per tick, with the count after the last boundary crossed) and when
+   *        a non-looping run finishes its cycle; never when a stop or disable
+   *        cuts a cycle short. A run start (activation or restart in place)
+   *        calls it with `completed` 0 and a NaN `endTime`, before the first
+   *        cycleTime. Default no-op; TimeSensor emits its X3D 4.1 cycleComplete,
+   *        cycleCompleteTime and cycleCount outputs here.
+   */
+  virtual void emitCycleComplete(x3d::nodes::X3DTimeDependentNode *node, double endTime,
+                                 long completed, X3DExecutionContext &ctx) {
+    (void)node;
+    (void)endTime;
+    (void)completed;
+    (void)ctx;
+  }
+
   // Post an outputOnly via the cascade (writes the node field + fans out).
   template <typename T>
   static void emit(X3DExecutionContext &ctx, X3DNode *node,
@@ -230,6 +249,7 @@ private:
         st.activeStartTime = liveStart;
         st.lastCycleAnnounced = 0;
         st.stopInputInPast = false;
+        emitCycleComplete(node, std::nan(""), 0, ctx);
         emitCycleTime(node, liveStart, ctx);
       } else if (stoppedByDisable || stoppedByStopTime) {
         // Spec 8.4.1: a TimeSensor is guaranteed to generate final time and
@@ -298,6 +318,7 @@ private:
         const double elapsed = boundaryNow - st.timeBase;
         emit<SFTime>(ctx, node, "elapsedTime", static_cast<SFTime>(elapsed));
         emitCycleOutputs(node, 1.0, boundaryNow, elapsed, ctx);
+        emitCycleComplete(node, boundaryNow, st.lastCycleAnnounced + 1, ctx);
         st.completed = true;
         st.completedStartTime = st.activeStartTime;
         deactivate(node, st, ctx);
@@ -309,6 +330,9 @@ private:
     // Index via the guarded cycle (never divide by a raw cycle <= 0).
     const long cycleIndex = static_cast<long>(cycleSinceStart / gCycle);
     if (cycleIndex != st.lastCycleAnnounced) {
+      // The cycles before this one are complete (X3D 4.1 cycleComplete).
+      if (cycleIndex > st.lastCycleAnnounced)
+        emitCycleComplete(node, st.cycleBase + cycleIndex * gCycle, cycleIndex, ctx);
       st.lastCycleAnnounced = cycleIndex;
       // cycleTime is the current cycle's start, not the tick's `now`.
       emitCycleTime(node, st.cycleBase + cycleIndex * gCycle, ctx);
@@ -338,6 +362,7 @@ private:
     st.stopInputInPast = false;
     st.lastCycleAnnounced = 0;
     emit<SFBool>(ctx, node, "isActive", true);
+    emitCycleComplete(node, std::nan(""), 0, ctx);
     // The first cycle begins at startTime: announce it with the cycle-start
     // time (== startTime), not the activation tick's `now`.
     emitCycleTime(node, startTime, ctx);

@@ -226,6 +226,11 @@ std::string canonFormatValue(X3DFieldType type, const std::any &v) {
     return canonFmtDouble(p.x) + " " + canonFmtDouble(p.y) + " " +
            canonFmtDouble(p.z) + " " + canonFmtDouble(p.w);
   }
+  case X3DFieldType::SFQuaternion: {
+    auto p = std::any_cast<SFQuaternion>(v);
+    return canonFmtDouble(p.x) + " " + canonFmtDouble(p.y) + " " +
+           canonFmtDouble(p.z) + " " + canonFmtDouble(p.w);
+  }
   case X3DFieldType::SFRotation: {
     auto r = std::any_cast<SFRotation>(v);
     return canonFmtFloat(r.x) + " " + canonFmtFloat(r.y) + " " +
@@ -351,6 +356,17 @@ std::string canonFormatValue(X3DFieldType type, const std::any &v) {
   }
   case X3DFieldType::MFVec4d: {
     const auto &vec = std::any_cast<std::vector<SFVec4d>>(v);
+    std::string out;
+    for (std::size_t i = 0; i < vec.size(); ++i) {
+      if (i)
+        out += ' ';
+      out += canonFmtDouble(vec[i].x) + " " + canonFmtDouble(vec[i].y) + " " +
+             canonFmtDouble(vec[i].z) + " " + canonFmtDouble(vec[i].w);
+    }
+    return out;
+  }
+  case X3DFieldType::MFQuaternion: {
+    const auto &vec = std::any_cast<std::vector<SFQuaternion>>(v);
     std::string out;
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)

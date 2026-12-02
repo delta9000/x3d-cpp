@@ -34,7 +34,9 @@ bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
     f->setEnumString(node, token);
     // Generated enum setters silently reject unknown tokens. A read-back
     // checks that an equal-to-default authored token was actually accepted.
-    return f->getEnumString && f->getEnumString(node) == token;
+    // An earlier version's spelling (SPHERE-LOCAL) reads back respelled.
+    return f->getEnumString &&
+           f->getEnumString(node) == x3d::core::canonicalEnumTokens(token);
   }
   if (!f->isWritable())
     return false; // Skip outputOnly/inputOnly; initializeOnly has a reflection setter.
@@ -131,6 +133,7 @@ int sfComponentCount(X3DFieldType type) {
   case X3DFieldType::SFColorRGBA:
   case X3DFieldType::SFVec4f:
   case X3DFieldType::SFVec4d:
+  case X3DFieldType::SFQuaternion:
   case X3DFieldType::SFRotation:
     return 4;
   case X3DFieldType::SFMatrix3f:
@@ -162,6 +165,7 @@ int mfElementComponents(X3DFieldType type) {
   case X3DFieldType::MFColorRGBA:
   case X3DFieldType::MFVec4f:
   case X3DFieldType::MFVec4d:
+  case X3DFieldType::MFQuaternion:
   case X3DFieldType::MFRotation:
     return 4;
   case X3DFieldType::MFMatrix3f:

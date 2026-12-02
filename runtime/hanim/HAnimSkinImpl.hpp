@@ -203,6 +203,22 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
       b.displacers.push_back(std::move(out));
     }
   }
+  // X3D 4.1: displacers on the Humanoid itself act on skinCoord directly.
+  for (const auto &n : h->getDisplacers()) {
+    auto *d=dynamic_cast<const HAnimDisplacer *>(n.get());
+    if (!d) continue;
+    JointDisplacer out; out.node=n.get(); out.joint=JointDisplacer::kHumanoid;
+    const auto &di=d->getCoordIndex();
+    const auto &ds=d->getDisplacements();
+    if (di.size()!=ds.size()) b.diagnostics.push_back("displacer index/displacement length mismatch");
+    for (size_t k=0;k<std::min(di.size(),ds.size());++k) {
+      if (di[k]<0 || size_t(di[k])>=perVertex.size()) {
+        b.diagnostics.push_back("displacer index out of range"); continue;
+      }
+      out.index.push_back(std::uint32_t(di[k])); out.displacement.push_back(ds[k]);
+    }
+    b.displacers.push_back(std::move(out));
+  }
   b.influenceOffset.push_back(0);
   for (auto &v : perVertex) {
     if (!v.empty()) {
@@ -249,7 +265,17 @@ inline SkinPose evaluatePose(const SkinBinding &b,
 inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f> &positions,
                    std::vector<SFVec3f> *normals) {
   using namespace detail;
-  positions=b.bindPositions;
+  // Humanoid displacers reshape the bind mesh before skinning.
+  std::vector<SFVec3f> source=b.bindPositions;
+  for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
+    const auto &item=b.displacers[d];
+    if (item.joint!=JointDisplacer::kHumanoid) continue;
+    for (size_t k=0;k<item.index.size();++k)
+      if (item.index[k]<source.size())
+        source[item.index[k]]=vec3::add(source[item.index[k]],
+          vec3::scale(item.displacement[k],pose.displacerWeight[d]));
+  }
+  positions=source;
   std::vector<Mat4> inverse;
   if (normals) {
     *normals=b.bindNormals;
@@ -262,7 +288,7 @@ inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
     for (size_t k=first;k<last;++k) {
       const auto &in=b.influences[k];
       if (in.joint>=pose.palette.size()) continue;
-      p=vec3::add(p,vec3::scale(pose.palette[in.joint].transformPoint(b.bindPositions[i]),in.weight));
+      p=vec3::add(p,vec3::scale(pose.palette[in.joint].transformPoint(source[i]),in.weight));
       if (normals && i<normals->size())
         n=vec3::add(n,vec3::scale(normalByInverse(inverse[in.joint],b.bindNormals[i]),in.weight));
     }
@@ -272,7 +298,7 @@ inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
   // 19774-1 §6.6: Joint offsets follow skinning and use joint-local directions.
   for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
     const auto &item=b.displacers[d];
-    if (item.joint>=pose.jointMatrix.size()) continue;
+    if (item.joint>=pose.jointMatrix.size()) continue; // incl. kHumanoid, applied above
     for (size_t k=0;k<item.index.size();++k)
       if (item.index[k]<positions.size())
         positions[item.index[k]]=vec3::add(positions[item.index[k]],

@@ -68,12 +68,15 @@ def test_detect_raises_on_unversioned(tmp_path):
 def test_unknown_type_resolves_to_none_not_crash():
     # A well-formed but unregistered type from a hypothetical newer spec must
     # not crash: resolve() returns None (parser then skips-with-warning).
-    assert resolve_x3d_type("SFQuaternion") is None
+    assert resolve_x3d_type("SFOctonion") is None
+    # X3D 4.1's SFQuaternion/MFQuaternion are registered.
+    assert resolve_x3d_type("SFQuaternion") is X3DType.SFQuaternion
+    assert resolve_x3d_type("MFQuaternion") is X3DType.MFQuaternion
 
 
 def test_resolve_or_raise_is_actionable():
     with pytest.raises(KeyError, match="register it as DATA"):
-        TypeRegistry.resolve_or_raise("SFQuaternion")
+        TypeRegistry.resolve_or_raise("SFOctonion")
     # Known types still resolve via the same path.
     assert TypeRegistry.resolve_or_raise("SFBool") is X3DType.SFBool
 

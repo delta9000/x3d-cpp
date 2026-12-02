@@ -311,38 +311,6 @@ const FieldTable &RenderedTexture::fields() const {
         X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
-        "update", X3DFieldType::SFEnum, AccessType::InputOutput, "",
-
-        [](const X3DNode &n) -> std::any {
-          return std::any(dynamic_cast<const RenderedTexture &>(n).getUpdate());
-        },
-
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<RenderedTexture &>(n).setUpdate(
-              std::any_cast<GeneratedCubeMapTextureUpdateChoices>(v));
-        },
-
-        [](const X3DNode &n) -> std::string {
-          return to_string(
-              dynamic_cast<const RenderedTexture &>(n).getUpdate());
-        },
-
-        [](X3DNode &n, const std::string &s) {
-          GeneratedCubeMapTextureUpdateChoices ev;
-          if (from_string(s, ev))
-            dynamic_cast<RenderedTexture &>(n).setUpdate(ev);
-        }
-
-        ,
-
-        [](const X3DNode &n) -> FieldView {
-          return {&dynamic_cast<const RenderedTexture &>(n).getUpdate(),
-                  &typeid(GeneratedCubeMapTextureUpdateChoices)};
-        },
-
-        X3DVersion{4, 1}});
-
-    t.push_back(FieldInfo{
         "updateInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {

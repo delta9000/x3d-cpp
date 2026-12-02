@@ -69,6 +69,8 @@ private:
   // Scene being written, for expandedSources lookup. Null for body writers.
   const runtime::Scene *scene_ = nullptr;
   const runtime::AuthoredScalarFields *unitDefaults_ = nullptr;
+  // Declared document version: enum tokens are written in its spelling.
+  std::string version_;
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
   // Borrowed ProtoBody connections; null outside body serialization.
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;

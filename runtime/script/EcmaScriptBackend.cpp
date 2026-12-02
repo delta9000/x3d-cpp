@@ -357,6 +357,11 @@ void pushSFVec4d(duk_context *c, const SFVec4d &v) {
   putNumberProp(c, "z", v.z); putNumberProp(c, "w", v.w);
   adopt(c, "SFVec4d");
 }
+void pushSFQuaternion(duk_context *c, const SFQuaternion &v) {
+  duk_push_object(c); putNumberProp(c, "x", v.x); putNumberProp(c, "y", v.y);
+  putNumberProp(c, "z", v.z); putNumberProp(c, "w", v.w);
+  adopt(c, "SFQuaternion");
+}
 void pushSFColor(duk_context *c, const SFColor &v) {
   duk_push_object(c); putNumberProp(c, "r", v.r); putNumberProp(c, "g", v.g);
   putNumberProp(c, "b", v.b);
@@ -394,6 +399,10 @@ SFVec4f toSFVec4f(duk_context *c, duk_idx_t i) {
           (float)getNumberProp(c, i, "z"), (float)getNumberProp(c, i, "w")};
 }
 SFVec4d toSFVec4d(duk_context *c, duk_idx_t i) {
+  return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
+          getNumberProp(c, i, "z"), getNumberProp(c, i, "w")};
+}
+SFQuaternion toSFQuaternion(duk_context *c, duk_idx_t i) {
   return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
           getNumberProp(c, i, "z"), getNumberProp(c, i, "w")};
 }
@@ -562,6 +571,8 @@ void EcmaScriptBackend::pushValue(duk_context *ctx, const std::any &v,
       pushSFVec4f(ctx, has ? std::any_cast<SFVec4f>(v) : SFVec4f{}); return;
     case X3DFieldType::SFVec4d:
       pushSFVec4d(ctx, has ? std::any_cast<SFVec4d>(v) : SFVec4d{}); return;
+    case X3DFieldType::SFQuaternion:
+      pushSFQuaternion(ctx, has ? std::any_cast<SFQuaternion>(v) : SFQuaternion{}); return;
     case X3DFieldType::SFColor:
       pushSFColor(ctx, has ? std::any_cast<SFColor>(v) : SFColor{}); return;
     case X3DFieldType::SFColorRGBA:
@@ -636,6 +647,10 @@ void EcmaScriptBackend::pushValue(duk_context *ctx, const std::any &v,
     case X3DFieldType::MFVec4d: {
       MFVec4d d = has ? std::any_cast<MFVec4d>(v) : MFVec4d{};
       pushMF(ctx, d, pushSFVec4d); return;
+    }
+    case X3DFieldType::MFQuaternion: {
+      MFQuaternion d = has ? std::any_cast<MFQuaternion>(v) : MFQuaternion{};
+      pushMF(ctx, d, pushSFQuaternion); return;
     }
     case X3DFieldType::MFRotation: {
       MFRotation d = has ? std::any_cast<MFRotation>(v) : MFRotation{};
@@ -733,6 +748,7 @@ std::any EcmaScriptBackend::toValue(duk_context *ctx, duk_idx_t i,
     case X3DFieldType::SFVec3d: return toSFVec3d(ctx, i);
     case X3DFieldType::SFVec4f: return toSFVec4f(ctx, i);
     case X3DFieldType::SFVec4d: return toSFVec4d(ctx, i);
+    case X3DFieldType::SFQuaternion: return toSFQuaternion(ctx, i);
     case X3DFieldType::SFColor: return toSFColor(ctx, i);
     case X3DFieldType::SFColorRGBA: return toSFColorRGBA(ctx, i);
     case X3DFieldType::SFRotation: return toSFRotation(ctx, i);
@@ -780,6 +796,8 @@ std::any EcmaScriptBackend::toValue(duk_context *ctx, duk_idx_t i,
       return toMF<MFVec4f>(ctx, i, toSFVec4f);
     case X3DFieldType::MFVec4d:
       return toMF<MFVec4d>(ctx, i, toSFVec4d);
+    case X3DFieldType::MFQuaternion:
+      return toMF<MFQuaternion>(ctx, i, toSFQuaternion);
     case X3DFieldType::MFRotation:
       return toMF<MFRotation>(ctx, i, toSFRotation);
     case X3DFieldType::MFNode:

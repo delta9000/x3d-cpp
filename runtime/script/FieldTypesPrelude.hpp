@@ -98,6 +98,7 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   vecType('SFVec3d', ['x', 'y', 'z']);
   vecType('SFVec4f', ['x', 'y', 'z', 'w']);
   vecType('SFVec4d', ['x', 'y', 'z', 'w']);
+  vecType('SFQuaternion', ['x', 'y', 'z', 'w']);
 
   // ---- SFColor / SFColorRGBA ----
   function hsvToRgb(h, s, v) {
@@ -222,7 +223,7 @@ inline constexpr const char *kFieldTypesPrelude = R"JS(
   var mf = ['MFBool', 'MFColor', 'MFColorRGBA', 'MFDouble', 'MFFloat', 'MFImage',
             'MFInt32', 'MFMatrix3d', 'MFMatrix3f', 'MFMatrix4d', 'MFMatrix4f',
             'MFNode', 'MFRotation', 'MFString', 'MFTime', 'MFVec2d', 'MFVec2f',
-            'MFVec3d', 'MFVec3f', 'MFVec4d', 'MFVec4f'];
+            'MFVec3d', 'MFVec3f', 'MFVec4d', 'MFVec4f', 'MFQuaternion'];
   for (var i = 0; i < mf.length; ++i)
     global[mf[i]] = function () { return Array.prototype.slice.call(arguments); };
 

@@ -162,6 +162,31 @@ const FieldTable &HAnimHumanoid::fields() const {
         X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
+        "displacers", X3DFieldType::MFNode, AccessType::InputOutput,
+        "displacers",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              dynamic_cast<const HAnimHumanoid &>(n).getDisplacers());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<HAnimHumanoid &>(n).setDisplacers(
+              std::any_cast<MFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const HAnimHumanoid &>(n).getDisplacers(),
+                  &typeid(MFNode)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "info", X3DFieldType::MFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
