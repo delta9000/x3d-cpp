@@ -2,7 +2,7 @@
 title: "ADR-0025: Second FontMetrics Backend (FreeType) + Advance Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — applied to the FontMetrics seam by adding a FreeType backend alongside an stb_truetype backend and a CI-gated swap-test asserting exact bit-identical advanceEm over Liberation font fixtures (PLAIN style). The pattern from ADR-0022 / ADR-0023 / ADR-0024; completes the font-metrics pipeline (layout engine calls the seam, both backends return the same advance).
 tags: [adr, seam, genericity, fontmetrics, freetype, stb-truetype, swap-test, ci-gate, thesis]
-updated: 2026-06-24
+updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -78,13 +78,13 @@ The swap matrix covers **PLAIN style only**:
   `FontFaceMap` used by both backends is constructed with PLAIN faces only. Both backends
   return `Failed` for `BOLD`, `ITALIC`, and `BOLDITALIC` requests — that is the correct
   contract (they were never loaded), not a parity failure. Synthetic style variants (emboldening,
-  obliquing) are a separate future card.
+  obliquing) are separate future work.
 - **Atlas UV / outline** — out of scope. Neither backend fills `hasAtlasUv = true` in this
   proof; atlas upload is an embedder-side integration that does not derive from the font tables.
-  The swap-test covers the `advanceEm` path only; the atlas-UV / outline paths are a separate
-  card. Extruded/outline 3D text geometry (turning glyph outlines into extruded Text geometry,
+  The swap-test covers the `advanceEm` path only; the atlas-UV / outline paths are separate
+  work. Extruded/outline 3D text geometry (turning glyph outlines into extruded Text geometry,
   rather than a flat glyph quad) has been a long-standing, recurring author request in X3D
-  content workflows — a real constituency for this deferred card, not a purely hypothetical one.
+  content workflows — a real constituency for this deferred work, not a purely hypothetical one.
 
 ### The `.notdef` contract rule
 

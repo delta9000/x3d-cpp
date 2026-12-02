@@ -23,7 +23,7 @@ Selection deltas are decided in
 - It retains the reverse dependency index: only SFNode/MFNode replacements can
   change those edges, and those already use a structural baseline.
 - This avoids rescanning a shared material's N-element placement vector once
-  for each of N placements (#144).
+  for each of N placements.
 - The performance regression uses a counted, non-rendered metadata child to
   prove scalar refresh does not walk unchanged dependency subtrees; structural
   replacement and subsequent scalar writes remain covered.
@@ -35,7 +35,7 @@ Selection deltas are decided in
   TextureTransform parameters share their cached mesh and key; different baked
   UVs or HAnimSegment deformation produce distinct content versions.
 - The bake cache includes the raw deformation payload as an input, so equal
-  texture transforms do not collapse different Segment positions (#137).
+  texture transforms do not collapse different Segment positions.
 - Geometry invalidation evicts that owner's current payload lookup, then
   assigns fresh content identities.
 - Versions are never reused inside a baseline, even when only one Segment's
@@ -84,8 +84,7 @@ Selection deltas are decided in
 - Geometry that becomes nonempty again also recomputes its current path frame
   before its addition is published, including tracked motion while it was
   absent.
-- Regression: `runtime/extract/tests/scene_extractor_view_delta_test.cpp`
-  (#136).
+- Regression: `runtime/extract/tests/scene_extractor_view_delta_test.cpp`.
 
 ## Structural delta replacement contract
 

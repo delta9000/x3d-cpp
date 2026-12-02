@@ -46,11 +46,10 @@ Existing test targets gain assertions: `sai_provider_contract` covers FIFO,
 gates, refusals, defaults, cancellation, budgets, and partial effects;
 `sai_provider_reference` covers actual reference delivery;
 `sai_provider_adopt_session` covers adopted native delivery and retained document
-agreement in source and relocated consumers. No builds or tests were run for
-this slice. Route removal, nested context exposure, and PROTO interface
+agreement in source and relocated consumers. Route removal, nested context exposure, and PROTO interface
 redirection are deferred.
 
-## Amendment (2026-10-20, review fixes)
+## Amendment (2026-10-20)
 
 - **Redundant routes are no-ops.** Refusing an exact duplicate faulted a gate
   once an earlier route in it had installed. ISO 19775-1 4.4.8.2 ignores

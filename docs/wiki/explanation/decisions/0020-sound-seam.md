@@ -1,8 +1,8 @@
 ---
 title: "ADR-0020: Sound via an Engine-Agnostic AudioBackend Seam with a Dependency-Free Default Backend"
-summary: "§16 audio is a core engine-agnostic AudioBackend seam + a dependency-free BuiltinDspBackend that ships in the default build — unlike physics, no flag-gate is needed. Task 3 added equal-power spatial DSP and SoundSystem SpatialSound/Listener wiring."
+summary: "§16 audio is a core engine-agnostic AudioBackend seam + a dependency-free BuiltinDspBackend that ships in the default build — unlike physics, no flag-gate is needed. A later change added equal-power spatial DSP and SoundSystem SpatialSound/Listener wiring."
 tags: [adr, sound, seam, audio]
-updated: 2026-06-24
+updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../reference/subsystems/sound.md
@@ -44,7 +44,7 @@ The full-featured production backend (LabSound — full C++ Web Audio: convolver
 
 - The built-in DSP is band-unlimited (naive waveforms, no PolyBLEP anti-aliasing). It is adequate for the v1 validation asserts (tone presence, filtering, gain). Anti-aliasing is a clean later refinement that does not change the seam.
 - `Lowshelf`/`Highshelf`/`Peaking` filter types fall back to pass-through in v1 (they need a dB-gain param the current `NodeParams` does not carry). These are named extension points — adding the param and completing those formulas changes only `BuiltinDspBackend.cpp` and `NodeParams`.
-- Spatialization (`SpatialSound`/`ListenerPointSource`) **shipped in Task 3**: `NodeKind::Panner`, positional `NodeParams` fields (source/listener positions + orientation vectors + distance model fields), `renderStereo`, and `DistanceModel` are part of the seam. `BuiltinDspBackend` implements equal-power pan (`gL=cos θ`, `gR=sin θ`) and three distance models (Linear/Inverse/Exponential) entirely backend-side from POSITIONS — no precomputed gain crosses the seam. `SoundSystem` resolves `SpatialSound`+`ListenerPointSource` pose into a `Panner` node (SDK-side plumbing: Rodrigues' rotation to derive `listenerForward`/`listenerUp`; no spatial computation). The miniaudio backend's `ma_spatializer` path shipped in ADR-0026 (Task 4); HRTF, Doppler, and the §16 Sound ellipsoid remain future work.
+- Spatialization (`SpatialSound`/`ListenerPointSource`) **shipped later**: `NodeKind::Panner`, positional `NodeParams` fields (source/listener positions + orientation vectors + distance model fields), `renderStereo`, and `DistanceModel` are part of the seam. `BuiltinDspBackend` implements equal-power pan (`gL=cos θ`, `gR=sin θ`) and three distance models (Linear/Inverse/Exponential) entirely backend-side from POSITIONS — no precomputed gain crosses the seam. `SoundSystem` resolves `SpatialSound`+`ListenerPointSource` pose into a `Panner` node (SDK-side plumbing: Rodrigues' rotation to derive `listenerForward`/`listenerUp`; no spatial computation). The miniaudio backend's `ma_spatializer` path shipped in ADR-0026 (Task 4); HRTF, Doppler, and the §16 Sound ellipsoid remain future work.
 - File/asset audio sources (`AudioClip`/`BufferAudioSource`/`StreamAudioSource`/`MicrophoneSource`) need an audio-decode asset seam (analogous to `AssetResolver`) — deferred. They are skipped by `SoundSystem::buildChild` today (the unknown-kind path).
 - v1 is mono. Channel mixing (`channelCount`/`channelCountMode`/`channelInterpretation`) is deferred.
 

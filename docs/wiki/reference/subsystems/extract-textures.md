@@ -2,7 +2,7 @@
 title: Texture, material and light extraction
 summary: Texture descriptor extraction, material system, light extraction, and the asset-resolver seam used by rendering consumers.
 tags: [subsystem, extract, textures, materials, lights, asset-resolver]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -168,7 +168,7 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 - The OpenGL PoC evaluates all eleven modes per fragment
   (`examples/poc_renderer/shaders/texgen.glsl`, the same noise and refraction
   choices) and applies the generated-coordinate transform; `texgen_gl_test.py`
-  covers the camera-space modes and the issue #140 reflection vector,
+  covers the camera-space modes and the reflection vector,
   `texgen_local_gl_test.py` the local, noise and refraction modes.
 - Like the CPU, it gives each texture slot and MultiTexture stage its own
   generator or UV set.

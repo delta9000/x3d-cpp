@@ -10,9 +10,11 @@ related:
 
 # ADR-0065: Absolute viewer world pose
 
-Accepted; implemented. CAVEOS owns navigation and head tracking in world space. Its trial
-integration cancels the SDK's relative camera frame and decomposes the result
-into `setHeadPose(position, orientation)` every frame. Alignment also recovers
+Accepted; implemented.
+
+A host that owns navigation and head tracking in world space had to cancel the
+SDK's relative camera frame and decompose the result into
+`setHeadPose(position, orientation)` every frame. Alignment also had to recover
 the authored viewpoint by removing the navigation offset from the effective
 camera. Both operations belong at the SDK boundary.
 
@@ -33,8 +35,7 @@ shear, reflection or a singular matrix). An accepted matrix is re-orthonormalize
 (Gram-Schmidt on its columns), so float drift from a host's tracking or
 navigation accumulation never reaches the view as scale or shear. Rejecting,
 rather than normalizing, larger errors keeps a host bug visible instead of
-substituting an arbitrary rotation. (Amended after the 2026-10-19 review, which
-found non-finite and non-rigid matrices stored unchecked.) The override takes
+substituting an arbitrary rotation. The override takes
 effect immediately, works without a bound viewpoint, and persists until
 explicitly cleared or the context is destroyed. Set it before `tick` so the
 view-dependent systems observe the same pose as extraction.

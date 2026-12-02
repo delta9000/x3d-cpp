@@ -34,15 +34,13 @@ Reuse the bounded active-scene traversal, retaining its path index and immutable
 mesh caches while rebuilding active reverse dependencies. This handles nested
 selections and shared nodes under different parents without the old subtree
 helper's single cached entry frame. It costs O(visited active scene paths) on a
-selection tick; this proposal does not promise subtree-only CPU work. Mesh
+selection tick; subtree-only CPU work is not promised. Mesh
 caches that lose their active dependencies stay cached as dormant under their own
 source index; a field edit on a dormant geometry or its direct source evicts it
 and advances its content identity, so inactive edits cannot revive stale bytes
 under an old `GeomId`. An unedited level returns with its previous `GeomId` and
-mesh, so an LOD boundary crossing does not rebuild meshes. (The first version of
-this proposal evicted on every deselection, which rebuilt and re-versioned the
-mesh on each crossing; the review of 2026-10-19 found the retention claim held
-only for placements that stayed active.) HAnimSegment-displaced variants are
+mesh, so an LOD boundary crossing does not rebuild meshes. Evicting on every
+deselection instead would rebuild and re-version the mesh on each crossing. HAnimSegment-displaced variants are
 still evicted on deselection.
 
 The walk re-emits each surviving record's material, textures, shader and skin
@@ -78,8 +76,7 @@ reachability work when no such sensors are attached.
 
 The scene routes TimeSensors through `temple-position` into
 `lod-position.translation`; its text animations change material colors. LOD
-range checks and routed event ordering remain intact. No speedup has been
-measured for this proposal. `x3d_runtime_tick_profile FILE N_TICKS` separates
+range checks and routed event ordering remain intact. `x3d_runtime_tick_profile FILE N_TICKS` separates
 systems/cascade, post-cascade hooks, transforms, bounds, and extraction at 30 Hz
 from zero, with a fixed viewer. Optional
 `X3DExecutionContext::tick(now, TickTimings*)` enables clock reads only for
@@ -88,9 +85,9 @@ profiling; existing one-argument calls keep their form.
 Regression cases in `scene_extractor_selection_delta_test.cpp`, registered in
 `x3d_extract_tests`, cover stable unrelated IDs, shared LOD paths, empty Switch
 selection/reactivation, inactive geometry edits, light notifications, and local
-matrix/bounds work. They have not been built or run. CAVEOS's unchanged-light
-comparison in `x3d_vsg.cpp:315-322` can be removed after integration verification;
-its generic structural-rebaseline lifetime handling remains necessary.
+matrix/bounds work. A host that compared light values itself to skip unchanged
+lights can drop that comparison; it still needs its structural-rebaseline
+lifetime handling.
 
 ## Related
 

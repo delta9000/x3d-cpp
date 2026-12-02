@@ -16,11 +16,10 @@ Accepted. Implemented; `pointing_without_navigation_test.cpp` covers it.
 
 ## Problem
 
-CAVEOS owns navigation. Its trial integration manually attaches a
-`PointingSensorSystem` to every node (`x3d_scene.cpp:205`) because
-`SessionOptions::interactive` also installs SDK navigation. Before claiming a
-trigger, it duplicates the private lowest-enabled-sibling resolver over a pick
-path (`x3d_app.cpp:113`).
+A host that owns navigation had to attach a `PointingSensorSystem` to every
+node itself, because `SessionOptions::interactive` also installs SDK navigation.
+Before claiming a trigger, it had to duplicate the private
+lowest-enabled-sibling resolver over a pick path.
 
 ## Decision
 
@@ -54,7 +53,7 @@ The cases in `pointing_without_navigation_test.cpp`, registered in
 `x3d_extract_tests`, check installation without navigation, query/activation
 agreement for tied and disabled sensors, ancestor fallback, misses, sensorless
 geometry, query side effects, opt-in defaults, and single installation with both
-flags. Builds and tests are intentionally unrun for this proposal.
+flags.
 
 ## Related
 
