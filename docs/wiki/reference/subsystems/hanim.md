@@ -2,7 +2,7 @@
 title: H-Anim
 summary: Humanoid skin bindings and live joint palettes, the reference CPU skinner, Joint and Segment displacers, HAnimMotion playback, and how extraction publishes skins.
 tags: [subsystem, hanim, skinning, motion, extraction]
-updated: 2026-09-27
+updated: 2026-12-02
 related:
   - ../../explanation/decisions/0055-hanim-skinning-descriptor.md
   - extract.md
@@ -171,9 +171,11 @@ those in the skeleton hierarchy.
 - `channelsEnabled` indexes the flattened channel list; absent entries mean
   enabled.
 - `values` is indexed by frame, then group, then channel.
-- Euler channels are in degrees. They compose in listed order into one
+- The runtime reads `Xrotation`, `Yrotation`, and `Zrotation` in degrees.
+  They compose in listed order into one
   axis-angle joint rotation, in radians.
-- Position channels set the named translation components.
+- `Xposition`, `Yposition`, and `Zposition` set the named translation
+  components. Other channel tokens consume a value without changing the joint.
 
 Joint changes are posted through the event context, so ROUTEs and dirty
 tracking see them before transform propagation.
@@ -189,13 +191,20 @@ Frame control.
 - Automatic playback stops at the boundary unless `loop` is true.
 
 The motion emits `frameCount`, `cycleTime` (at activation and at each wrap) and
-cumulative `elapsedTime`.
+cumulative `elapsedTime`. Each joint holds its frame values until the next step.
 
 The layout and frame rules are public statics that playback itself uses:
 `decode` resolves `joints`/`channels` against a humanoid, `poseAt` gives the
 joint values of one frame, `frameRange` the `[startFrame, endFrame]` range,
 and `motionEnabled` the gating. [glTF export](gltf-export.md) reads motions
 through them.
+
+BVH import builds a humanoid and attaches one `HAnimMotion`. Joint centres
+and endpoint sites come from the hierarchy, and the motion keeps the order
+of each joint's Euler channels. [BVH mapping](asset-import.md#bvh)
+
+glTF export carries the humanoid's `name`, `loa`, `version`, and joint names
+on the exported skin frame. [HAnim identity](gltf-export.md#hanim-identity)
 
 The channel and control rules follow the
 [ISO/IEC 19774-2 v2.1 working draft §6.3–6.4](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19774/ISO-IEC19774-2/ISO-IEC19774-2v2.1/ISO-IEC19774-2v2.1-WD/MotionDataAnimation/MotionNodes.html),

@@ -59,6 +59,26 @@ out-of-range authored value still gives a valid file.
   coordinates.
 - Backgrounds and fog are not exported.
 
+## HAnim identity
+
+The node referenced by `skin.skeleton` is the humanoid's skin frame. Each
+HAnim joint in the skin is named by `HAnimJoint.name`, with its DEF as
+fallback. The frame node carries `extras.x3dHAnim`.
+
+| Property of `extras.x3dHAnim` | JSON type | Value |
+|---|---|---|
+| `name` | string | `HAnimHumanoid.name` |
+| `loa` | integer | `HAnimHumanoid.loa` |
+| `version` | string | `HAnimHumanoid.version` |
+| `jointNames` | object | glTF node indices as decimal string keys, mapped to the exported joint names |
+
+The frame at `skin.joints[0]` supports unweighted vertices. The joint-name
+map covers the remaining palette entries. On re-import, the SDK restores the
+humanoid fields and mapped joint names, uses the frame for the humanoid
+transform, and emits any intervening transform nodes as `HAnimSite` nodes.
+Joint pivots and scale orientations can therefore remain expressed as
+transform chains in the imported skeleton. [Mesh import](asset-import.md)
+
 ## Animation
 
 A scene with no exportable animation is written flat, as above.

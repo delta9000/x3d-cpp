@@ -5,12 +5,12 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
 | HAnimDisplacer | 1 | ✓ | — | — | DELTA-SKIN-BINDING, HAN-2, HAN-AUDIT-2, HANIM-DISP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-HUMANOID-DISPLACERS, V41-HANIM-SITE-COORD | X3DGeometricPropertyNode |
-| HAnimHumanoid | 1 | ✓ | — | — | DELTA-SHARED-HUMANOID, DELTA-SITE-POSE, DELTA-SKIN-BINDING, HAN-1, HAN-AUDIT-1, HAN-AUDIT-4, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-CHILDREN, V41-HANIM-HUMANOID-DISPLACERS | X3DBoundedObject, X3DChildNode |
-| HAnimJoint | 1 | ✓ | — | — | DELTA-SITE-POSE, DELTA-SKIN-BINDING, GRP-ADDCHILDREN, HAN-1, HAN-AUDIT-1, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| HAnimMotion | 2 | ✓ | — | — | HAN-3, HAN-AUDIT-4, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
+| HAnimHumanoid | 1 | ✓ | — | — | DELTA-SHARED-HUMANOID, DELTA-SITE-POSE, DELTA-SKIN-BINDING, HAN-1, HAN-AUDIT-1, HAN-AUDIT-4, HANIM-BVH, HANIM-GLTF-IDENTITY, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-CHILDREN, V41-HANIM-HUMANOID-DISPLACERS | X3DBoundedObject, X3DChildNode |
+| HAnimJoint | 1 | ✓ | — | — | DELTA-SITE-POSE, DELTA-SKIN-BINDING, GRP-ADDCHILDREN, HAN-1, HAN-AUDIT-1, HANIM-BVH, HANIM-GLTF-IDENTITY, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| HAnimMotion | 2 | ✓ | — | — | HAN-3, HAN-AUDIT-4, HANIM-BVH, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
 | HAnimPose | 2 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-BINDINGS, V41-HANIM-POSE | X3DChildNode |
 | HAnimSegment | 1 | ✓ | — | — | GRP-ADDCHILDREN, HAN-AUDIT-2, HANIM-DISP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| HAnimSite | 1 | ✓ | — | — | DELTA-SITE-POSE, GRP-ADDCHILDREN, HAN-AUDIT-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-SITE-COORD | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| HAnimSite | 1 | ✓ | — | — | DELTA-SITE-POSE, GRP-ADDCHILDREN, HAN-AUDIT-3, HANIM-BVH, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-SITE-COORD | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 
 ## Findings
 
@@ -24,7 +24,11 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 - **HAN-2** [major/FIXED] — §26.3.1: HAnimDisplacer morphs Joint skins and Segment meshes with live weights.
   - hanim_skin_test.cpp, scene_extractor_hanim_test.cpp: Joint weights update skin poses while Segment displacement rebuilds the affected mesh.
 - **HAN-3** [major/FIXED] — §26.3.4: HAnimMotion plays frame-major channels through the event context.
-  - HAnimMotionSystem drives referenced motions, honours enable gates, frame controls and channel masks, and emits frameCount/cycleTime/elapsedTime. Synthetic regression tests cover two joints, Euler order, stepping, looping, gating and ignored groups. (2026-09-27)
+  - HAnimMotionSystem steps Xposition, Yposition, Zposition and ordered Xrotation, Yrotation, Zrotation channels at frameDuration intervals. It honours enable gates, frame controls and channel masks and emits frameCount/cycleTime/elapsedTime. The motion tests cover two joints, Euler order, stepping, looping, gating and ignored groups.
+- **HANIM-BVH** [major/FIXED] — §26.3.2, 26.3.3, 26.3.4, 26.3.6: BVH import emits a humanoid skeleton and one HAnimMotion.
+  - bvh_source_test.cpp checks cumulative offsets, End Site placement, source channel order, length scaling and the world rotation on the third frame.
+- **HANIM-GLTF-IDENTITY** [major/FIXED] — §26.3.2, 26.3.3: glTF skin export and re-import preserve HAnim identity and joint count.
+  - The glTF skin frame carries the humanoid name, loa, version and joint-name map. Import folds the unweighted-vertex frame into the humanoid and preserves intervening transforms as sites. gltf_writer_test.cpp checks the GLB metadata and roundtrip_test.cpp checks identity, joint count and posed geometry.
 - **HAN-AUDIT-1** [major/FIXED] — §26.3.2; ISO/IEC 19774-1 6.2: jointBinding* values were treated as absolute; a child Joint's bind matrix omitted its parents'.
   - hanim_skin_test.cpp: Joint binding matrices compose each joint's binding TRS through its ancestors.
 - **HAN-AUDIT-2** [major/FIXED] — §26.3.1, 26.3.5; ISO/IEC 19774-1 6.6: One geometry under two Segments sharing a Coordinate got one Segment's displacement, and delta() disagreed with fullSnapshot().

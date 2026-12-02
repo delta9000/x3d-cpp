@@ -1,7 +1,7 @@
 ---
 title: Import a model
-summary: Convert a glTF, OBJ, FBX or USD model to X3D with `x3d import` or importFile().
-tags: [how-to, import, gltf, usd, assimp, cli]
+summary: Convert a glTF, BVH, OBJ, FBX or USD file to X3D with `x3d import` or importFile().
+tags: [how-to, import, gltf, bvh, usd, assimp, cli]
 updated: 2026-12-02
 related:
   - ../reference/subsystems/asset-import.md
@@ -15,7 +15,8 @@ What each format carries into X3D, and what is approximated, is in the
 
 ## 1. Build the backends you need
 
-glTF is always built. Turn on the others when you configure:
+The glTF and BVH backends are built in. Configure the optional backends as
+needed:
 
 ```sh
 # Assimp needs a system package, e.g. `apt-get install libassimp-dev`.
@@ -40,12 +41,23 @@ x3d import model.glb -o out/model.x3d --verify --stats
 - The profile is the smallest that fits. Pass `--profile full` to keep Full.
 - `--verify` re-reads the output and runs the `validate` checks; exit code 3
   means it found something.
-- A model with animations gets one looping TimeSensor per animation. Only the
+- A glTF, Assimp, or USD model gets one looping TimeSensor per animation. Only the
   first starts enabled; pass `--autoplay all` or `--autoplay none` to change
   that.
 
 For a USD material whose `ior`, clearcoat or specular workflow matters, add
 `--emit-glsl out/shaders` to write one fragment shader per material.
+
+To import a BVH file whose source lengths are already in metres, run:
+
+```sh
+x3d import capture.bvh -o out/capture.x3d --bvh-unit m --verify
+```
+
+Omit `--bvh-unit` for a centimetre-based capture. Check that the output
+contains an `HAnimHumanoid` with an `HAnimMotion`. The SDK option for the
+same conversion is `ImportOptions::bvhMetresPerUnit`. [BVH mapping and
+options](../reference/subsystems/asset-import.md#bvh)
 
 ## 3. Check the round trip
 

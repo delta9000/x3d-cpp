@@ -1,7 +1,7 @@
 ---
 title: Mesh import
-summary: x3d_cpp::import reads glTF (and, with optional backends, OBJ, FBX, Collada, USD, ...) into an intermediate scene and emits an X3D 4.0 document; `x3d import` is its CLI.
-tags: [subsystem, import, gltf, usd, assimp, texture-pipeline, cli]
+summary: x3d_cpp::import reads glTF, BVH and optional formats into an intermediate scene and emits an X3D 4.0 document.
+tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
 updated: 2026-12-02
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
@@ -32,10 +32,11 @@ trips in both directions.
 | Backend | Formats | Library | Build option | Priority |
 |---|---|---|---|---|
 | `gltf` (cgltf) | `.gltf`, `.glb` | `x3d_cpp::import` (installed) | always built | 100 |
+| `bvh` | `.bvh` | `x3d_cpp::import` (installed) | always built | 100 |
 | `assimp` | every extension the system Assimp lists (OBJ, FBX, Collada, PLY, STL, 3DS, ...) except X3D, VRML and `.xml`, which belong to the parser (`x3d convert`) | `x3d_import_assimp` (source tree) | `X3D_CPP_BUILD_ASSIMP` (needs a system Assimp) | 50; 10 for glTF |
 | `usd` (tinyusdz) | `.usd`, `.usda`, `.usdc`, `.usdz` | `x3d_import_usd` (source tree) | `X3D_CPP_BUILD_USD` (fetches tinyusdz, applies `runtime/import/usd/tinyusdz.patch`) | 100 |
 
-`builtinBackends()` returns a registry with `gltf`. `addAssimpBackend()` and
+`builtinBackends()` returns a registry with `gltf` and `bvh`. `addAssimpBackend()` and
 `addUsdBackend()` add the others. `BackendRegistry::select` picks the highest
 positive priority (the first registered wins ties), and `ImportOptions::backend`
 or `--backend` picks one by name. The Assimp and USD libraries are not
@@ -49,6 +50,9 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 
 ## What each backend reads
 
+BVH carries a skeleton and a motion clip. The other backends carry meshes and
+the scene content listed below.
+
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances; Z-up and `metersPerUnit` wrapped in a `stage` root |
@@ -57,7 +61,7 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 | Textures | external, GLB buffer view, data URI; samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
-| Skins | skins with inverse bind matrices | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
+| Skins | skins with inverse bind matrices and [HAnim identity extras](gltf-export.md#hanim-identity) | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
 | Morph targets | position and normal targets, default weights | anim meshes (stored as deltas) | BlendShapes |
 | Animation | TRS, weights, `KHR_animation_pointer` (material, light and camera fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, SkelAnimation joints and blend-shape weights |
 
@@ -88,7 +92,7 @@ the source name, made unique.
 | Texture | `ImageTexture` with `TextureProperties` for filters and wrap modes; DEF/USE shared |
 | Camera | `Viewpoint` or `OrthoViewpoint` at its node |
 | Light | `DirectionalLight`, `PointLight` or `SpotLight` at its node, `global TRUE` |
-| Skin | `HAnimHumanoid` (version 2.0): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight` |
+| Skin | `HAnimHumanoid` (version 2.0 by default): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight` |
 | Animation | one `TimeSensor` per animation (loops); `PositionInterpolator`, `OrientationInterpolator`, `ScalarInterpolator`, `ColorInterpolator` and `ROUTE`s to the target fields |
 | Morph weights | `CoordinateInterpolator` and `NormalInterpolator` over the morphed points, keyed at the weight keys |
 
@@ -97,6 +101,26 @@ the first (default), all or none. A host starts another by setting its
 `enabled`. STEP keys become a doubled key, and CUBICSPLINE curves and colours
 (X3D blends colour in HSV) are sampled at `samplesPerInterval` linear steps
 per key interval.
+
+### BVH
+
+The native backend has priority over Assimp for automatic `.bvh` selection.
+It reads one `ROOT` hierarchy and one `MOTION` block.
+
+| BVH content | X3D field or node |
+|---|---|
+| `ROOT` and `JOINT` | `HAnimJoint` nodes in `HAnimHumanoid.skeleton`, also referenced by `HAnimHumanoid.joints`. The source joint name is kept in `name` |
+| `OFFSET` | `HAnimJoint.center`, accumulated along the hierarchy and converted to metres |
+| `End Site` | `HAnimSite` under its parent joint, also referenced by `HAnimHumanoid.sites`. Its `translation` is the cumulative endpoint in metres |
+| `Frame Time` | `HAnimMotion.frameDuration` in seconds |
+| `CHANNELS` and frame columns | One `HAnimMotion` in `HAnimHumanoid.motions`. `joints`, `channels`, and `values` follow source order. Position values are converted to metres and Euler values stay in degrees |
+| Length unit | `ImportOptions::bvhMetresPerUnit` scales offsets and position values. It must be finite and positive and defaults to `0.01` |
+| Playback | `--autoplay none` sets `HAnimMotion.enabled` to false. The clip steps once to the final frame unless you set `HAnimMotion.loop` |
+
+Joint names must be unique and contain no commas or whitespace. The name
+`IGNORED` is reserved by `HAnimMotion`. The reader rejects unknown or repeated
+channels, nonpositive frame counts or frame times, and motion data that
+does not match the declared frame and channel counts.
 
 ### Approximations
 
@@ -149,6 +173,7 @@ x3d import --list-backends
 | `--no-textures`, `--recompress` | As above |
 | `--profile auto\|interchange\|interactive\|immersive\|full` | `auto` (default) picks the smallest of these that fits and warns when none does |
 | `--backend <name>` | Force a backend |
+| `--bvh-unit m\|cm\|mm\|in\|ft` | Source length unit for BVH offsets and position channels (default `cm`) |
 | `--autoplay first\|all\|none` | Which animations start enabled |
 | `--samples <n>` | Samples per key interval for sampled curves (default 8) |
 | `--emit-glsl <dir>` | Write `<material>.frag` per material |
@@ -164,7 +189,7 @@ when `X3D_CPP_BUILD_STB` is on. Steps are in
 
 | Test | Covers |
 |---|---|
-| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, the glTF backend, and the round-trip oracle |
+| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend, and the round-trip oracle |
 | `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `import` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
@@ -173,8 +198,9 @@ the SDK's exporter, imports it, and compares both documents frame by frame
 through `RuntimeSession`: world-space triangles and colours, lights, and the
 camera, at several times. It covers static geometry, materials, lights and
 viewpoints; Transform, material, light and camera animation; morph targets; and
-a skinned humanoid. Fixtures under `runtime/import/tests/fixtures/` are
-generated in-repo (`gen_gltf_fixture.py`, hand-written USDA) and carry no
+a skinned humanoid with joint names, joint count, `loa` and `version`
+asserted separately. Fixtures under `runtime/import/tests/fixtures/` are
+generated in-repo (`gen_gltf_fixture.py`, hand-written BVH and USDA) and carry no
 external license. Commit only CC0 or CC-BY models.
 
 ## Key files
@@ -188,6 +214,7 @@ external license. Commit only CC0 or CC-BY models.
 | `runtime/import/TexturePlan.cpp` | Image output |
 | `runtime/import/MaterialGlsl.cpp`, `shaders/` | Per-material GLSL |
 | `runtime/import/gltf/CgltfSource.cpp` | glTF backend |
+| `runtime/import/bvh/BvhSource.cpp` | BVH backend |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
 | `cmake/x3d/import.cmake` | Optional backends and tests |

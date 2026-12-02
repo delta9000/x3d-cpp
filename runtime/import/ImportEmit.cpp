@@ -14,6 +14,7 @@
 #include "x3d/nodes/DirectionalLight.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
+#include "x3d/nodes/HAnimMotion.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
 #include "x3d/nodes/HAnimSite.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
@@ -48,6 +49,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -265,6 +267,7 @@ struct SkinGroup {
   std::set<int> skeleton;    ///< joints plus nodes on the way to them
   int root = -1;             ///< common ancestor; -1: the scene root
   bool rootIsJoint = false;
+  const ImportSkin *hanim = nullptr; ///< skin exported from a marked HAnim frame
   std::vector<SkinPart> parts;
   std::shared_ptr<HAnimHumanoid> humanoid;
   NodePtr skinCoord, skinNormal;
@@ -309,6 +312,7 @@ public:
       if (!placedLights_.count(static_cast<int>(l)))
         doc_.scene.addRootNode(buildLight(static_cast<int>(l)));
 
+    if (s_.bvh) emitBvh(*s_.bvh);
     emitAnimations();
     flushWarnings();
     return std::move(doc_);
@@ -351,6 +355,62 @@ private:
   void define(const NodePtr &n, const std::string &name) {
     n->setDEF(name);
     doc_.scene.define(name, n);
+  }
+
+  void emitBvh(const ImportBvh &bvh) {
+    auto humanoid = std::make_shared<HAnimHumanoid>();
+    humanoid->setName(bvh.name);
+    define(humanoid, names_.make(bvh.name, "Humanoid"));
+
+    MFNode joints, skeleton, sites;
+    std::vector<MFNode> children(bvh.joints.size());
+    std::string jointNames, channels;
+    for (std::size_t i = 0; i < bvh.joints.size(); ++i) {
+      const ImportBvhJoint &source = bvh.joints[i];
+      auto joint = std::make_shared<HAnimJoint>();
+      joint->setName(source.name);
+      joint->setCenter(vec3(source.center));
+      define(joint, names_.make(source.name, "Joint" + std::to_string(i)));
+      joints.push_back(joint);
+      if (source.parent >= 0 && static_cast<std::size_t>(source.parent) < i)
+        children[static_cast<std::size_t>(source.parent)].push_back(joint);
+      else
+        skeleton.push_back(joint);
+      for (Vec3 center : source.endSites) {
+        auto site = std::make_shared<HAnimSite>();
+        const std::string def = names_.make(source.name + "_end", "EndSite");
+        site->setName(def);
+        site->setTranslation(vec3(center));
+        define(site, def);
+        children[i].push_back(site);
+        sites.push_back(site);
+      }
+      if (i) {
+        jointNames += ' ';
+        channels += ' ';
+      }
+      jointNames += source.name;
+      channels += std::to_string(source.channels.size());
+      for (const auto &channel : source.channels) channels += " " + channel;
+    }
+    for (std::size_t i = 0; i < joints.size(); ++i)
+      dynamic_cast<HAnimJoint &>(*joints[i]).setChildren(std::move(children[i]));
+
+    auto motion = std::make_shared<HAnimMotion>();
+    motion->setName(bvh.name);
+    motion->setJoints(std::move(jointNames));
+    motion->setChannels(std::move(channels));
+    motion->setFrameDuration(bvh.frameDuration);
+    motion->setValues(bvh.values);
+    motion->setEnabled(o_.autoplay != Autoplay::None);
+    define(motion, names_.make(bvh.name + "_motion", "Motion"));
+    humanoid->setMotions(MFNode{motion});
+    humanoid->setJoints(std::move(joints));
+    humanoid->setSkeleton(std::move(skeleton));
+    humanoid->setSites(std::move(sites));
+    doc_.scene.addRootNode(humanoid);
+    ++rep_.humanoids;
+    rep_.joints += bvh.joints.size();
   }
 
   // ---------------------------------------------------------- materials
@@ -952,6 +1012,11 @@ private:
     return -1;
   }
 
+  static std::span<const int> paletteJoints(const ImportSkin &skin) {
+    const std::span<const int> joints(skin.joints);
+    return skin.hanim && !joints.empty() ? joints.subspan(1) : joints;
+  }
+
   void buildSkinGroups() {
     const std::size_t ns = s_.skins.size();
     skinGroupOf_.assign(ns, -1);
@@ -966,15 +1031,16 @@ private:
     };
     std::map<int, int> jointOwner;
     for (std::size_t i = 0; i < ns; ++i) {
-      bool ok = !s_.skins[i].joints.empty();
-      for (int j : s_.skins[i].joints) ok = ok && validNode(j);
+      const auto joints = paletteJoints(s_.skins[i]);
+      bool ok = !joints.empty();
+      for (int j : joints) ok = ok && validNode(j);
       if (!ok) {
         rep_.warnings.push_back("skin " + std::to_string(i) +
                                 " has no valid joints; its meshes are emitted unskinned");
         uf[i] = -1;
         continue;
       }
-      for (int j : s_.skins[i].joints) {
+      for (int j : joints) {
         auto [it, fresh] = jointOwner.emplace(j, static_cast<int>(i));
         if (!fresh) uf[static_cast<std::size_t>(find(static_cast<int>(i)))] = find(it->second);
       }
@@ -987,7 +1053,9 @@ private:
       if (fresh) groups_.emplace_back();
       SkinGroup &g = groups_[static_cast<std::size_t>(it->second)];
       g.skins.push_back(static_cast<int>(i));
-      for (int j : s_.skins[i].joints) g.joints.insert(j);
+      const ImportSkin &skin = s_.skins[i];
+      if (!g.hanim && skin.hanim && validNode(skin.skeleton)) g.hanim = &skin;
+      for (int j : paletteJoints(skin)) g.joints.insert(j);
       skinGroupOf_[i] = it->second;
     }
     for (std::size_t gi = 0; gi < groups_.size(); ++gi) {
@@ -997,6 +1065,10 @@ private:
         root = lca(root, j);
         if (root < 0) break;
       }
+      if (g.hanim && root >= 0 && lca(root, g.hanim->skeleton) == g.hanim->skeleton)
+        root = g.hanim->skeleton;
+      else
+        g.hanim = nullptr;
       g.root = root;
       g.rootIsJoint = root >= 0 && g.joints.count(root);
       for (int j : g.joints)
@@ -1018,37 +1090,56 @@ private:
 
   RtMat4 restLocal(int node) { return matFromTrs(trsOf(node)); }
 
-  NodePtr emitJoint(SkinGroup &g, int node, MFNode &jointList, MFNode &segments) {
-    auto j = std::make_shared<HAnimJoint>();
+  NodePtr emitSkeletonNode(SkinGroup &g, int node, MFNode &jointList, MFNode &segments,
+                           MFNode &sites) {
     const Trs t = trsOf(node);
-    j->setTranslation(vec3(t.translation));
-    j->setRotation(rotationOf(t.rotation));
-    j->setScale(vec3(t.scale));
-    const std::string def = defFor(node, "Joint");
-    j->setName(def);
-    define(j, def);
-    nodeOut_[static_cast<std::size_t>(node)] = j;
-    jointList.push_back(j);
-    ++rep_.joints;
+    const bool isJoint = !g.hanim || g.joints.count(node);
+    const std::string def = defFor(node, isJoint ? "Joint" : "Site");
+    auto setup = [&](const auto &out) {
+      out->setTranslation(vec3(t.translation));
+      out->setRotation(rotationOf(t.rotation));
+      out->setScale(vec3(t.scale));
+      define(out, def);
+      nodeOut_[static_cast<std::size_t>(node)] = out;
+    };
+    std::shared_ptr<X3DGroupingNode> out;
+    if (isJoint) {
+      auto joint = std::make_shared<HAnimJoint>();
+      joint->setName(g.hanim ? s_.nodes[static_cast<std::size_t>(node)].name : def);
+      setup(joint);
+      jointList.push_back(joint);
+      out = joint;
+      ++rep_.joints;
+    } else {
+      // The exporter can use multiple glTF nodes to encode a joint pivot.
+      // Keep those frames and their animation targets in the skeleton.
+      auto site = std::make_shared<HAnimSite>();
+      site->setName(def);
+      setup(site);
+      sites.push_back(site);
+      out = site;
+    }
     MFNode children, rigid;
     ownContent(node, rigid);
     for (int c : s_.nodes[static_cast<std::size_t>(node)].childIndices) {
       if (!validNode(c) || parent_[static_cast<std::size_t>(c)] != node) continue;
       if (g.skeleton.count(c))
-        children.push_back(emitJoint(g, c, jointList, segments));
+        children.push_back(emitSkeletonNode(g, c, jointList, segments, sites));
       else if (NodePtr n = emitNode(c))
         rigid.push_back(n);
     }
-    if (!rigid.empty()) {
+    if (isJoint && !rigid.empty()) {
       auto seg = std::make_shared<HAnimSegment>();
       seg->setName(def + "_segment");
       seg->setChildren(rigid);
       define(seg, names_.make(def + "_segment", def));
       children.push_back(seg);
       segments.push_back(seg);
+    } else {
+      children.insert(children.end(), rigid.begin(), rigid.end());
     }
-    j->setChildren(children);
-    return j;
+    out->setChildren(std::move(children));
+    return out;
   }
 
   NodePtr emitHumanoid(int gi) {
@@ -1069,14 +1160,14 @@ private:
         }
       hname = names_.make(skinName, "Humanoid");
       if (g.rootIsJoint) {
-        skeleton.push_back(emitJoint(g, g.root, jointList, segments));
+        skeleton.push_back(emitSkeletonNode(g, g.root, jointList, segments, sites));
       } else {
         // Joints in several top-level trees: each tree holding joints joins
         // the skeleton.
         std::vector<int> roots = s_.roots;
         for (int r : roots)
           if (validNode(r) && g.skeleton.count(r))
-            skeleton.push_back(emitJoint(g, r, jointList, segments));
+            skeleton.push_back(emitSkeletonNode(g, r, jointList, segments, sites));
       }
     } else {
       const Trs t = trsOf(g.root);
@@ -1090,7 +1181,7 @@ private:
       for (int c : s_.nodes[static_cast<std::size_t>(g.root)].childIndices) {
         if (!validNode(c) || parent_[static_cast<std::size_t>(c)] != g.root) continue;
         if (g.skeleton.count(c))
-          skeleton.push_back(emitJoint(g, c, jointList, segments));
+          skeleton.push_back(emitSkeletonNode(g, c, jointList, segments, sites));
         else if (NodePtr n = emitNode(c))
           rigid.push_back(n);
       }
@@ -1103,7 +1194,15 @@ private:
         sites.push_back(site);
       }
     }
-    h->setName(hname);
+    if (g.hanim) {
+      const HAnimIdentity &identity = *g.hanim->hanim;
+      h->setName(identity.name);
+      h->setLoaUnchecked(identity.loa);
+      HanimVersionChoices version;
+      if (from_string(identity.version, version)) h->setVersion(version);
+    } else {
+      h->setName(hname);
+    }
     define(h, hname);
     h->setSkeleton(skeleton);
     h->setJoints(jointList);
@@ -1129,7 +1228,7 @@ private:
     std::map<int, RtMat4> ibmOf;
     for (int s : g.skins) {
       const ImportSkin &skin = s_.skins[static_cast<std::size_t>(s)];
-      for (std::size_t k = 0; k < skin.joints.size(); ++k) {
+      for (std::size_t k = skin.hanim ? 1 : 0; k < skin.joints.size(); ++k) {
         const RtMat4 ibm = k < skin.inverseBind.size() ? toRt(skin.inverseBind[k]) : RtMat4::identity();
         auto [it, fresh] = ibmOf.emplace(skin.joints[k], ibm);
         if (!fresh) {
@@ -1142,9 +1241,15 @@ private:
     MFVec3f bindT, bindS;
     MFRotation bindR;
     for (int n : jointNodes) {
-      int p = parent_[static_cast<std::size_t>(n)];
-      while (p >= 0 && !g.skeleton.count(p)) p = -1; // parent joint or none
-      const RtMat4 parentBind = p >= 0 ? bindWorld.at(p) : RtMat4::identity();
+      RtMat4 parentBind = RtMat4::identity();
+      for (int p = parent_[static_cast<std::size_t>(n)]; p >= 0 && g.skeleton.count(p);
+           p = parent_[static_cast<std::size_t>(p)]) {
+        if (auto it = bindWorld.find(p); it != bindWorld.end()) {
+          parentBind = it->second * parentBind;
+          break;
+        }
+        parentBind = restLocal(p) * parentBind;
+      }
       RtMat4 world;
       if (auto it = ibmOf.find(n); it != ibmOf.end()) {
         auto inv = it->second.tryInverse();
@@ -1214,7 +1319,9 @@ private:
         clamped("skinned meshes without per-vertex weights left in the bind pose");
       for (std::size_t v = 0; v < m.influences.size() && v < m.positions.size(); ++v)
         for (const auto &[ji, wt] : m.influences[v]) {
-          if (ji < 0 || static_cast<std::size_t>(ji) >= skin.joints.size() || !(wt > 0)) continue;
+          if (ji < 0 || static_cast<std::size_t>(ji) >= skin.joints.size() || !(wt > 0) ||
+              (ji == 0 && skin.hanim))
+            continue;
           auto &e = weights[skin.joints[static_cast<std::size_t>(ji)]];
           e.first.push_back(static_cast<int>(part.offset + v));
           e.second.push_back(wt);

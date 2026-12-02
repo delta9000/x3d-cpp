@@ -2,7 +2,7 @@
 title: SDK facade
 summary: The x3d/sdk.hpp entry point and its curated aliases, node-inspection helpers and package boundaries.
 tags: [subsystem, sdk, facade, public-api]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -59,7 +59,7 @@ backend factories have their own headers and build options.
 [Authoring and SceneBuilder](authoring.md#scenebuilder). `sdk.hpp` re-exports the builder as
 `sdk::SceneBuilder`.
 
-`x3d_cpp::import` is the mesh importer (glTF built in). `sdk.hpp` re-exports it as
+`x3d_cpp::import` includes the glTF and BVH backends. `sdk.hpp` re-exports it as
 `sdk::importer`, `sdk::importFile`, `sdk::ImportOptions` and `sdk::ImportResult`; the
 Assimp and USD backends are source-tree libraries. See [Mesh import](asset-import.md).
 

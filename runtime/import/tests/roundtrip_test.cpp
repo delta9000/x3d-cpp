@@ -79,26 +79,51 @@ TEST_CASE("roundtrip: coordinate animation comes back as morph weights") {
 }
 
 TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
+  bool nested = false;
+  SUBCASE("skin directly under the humanoid") {}
+  SUBCASE("skin under a group and a translated transform") { nested = true; }
+  const std::string start = nested
+      ? "<Group containerField='skin'><Transform DEF='SkinFrame' translation='3 0 0'>"
+      : "";
+  const std::string end = nested ? "</Transform></Group>" : "";
+  const std::string skinField = nested ? "" : " containerField='skin'";
   RoundTrip rt = roundTrip(
-      "<HAnimHumanoid DEF='Hum' name='Hum' version='2.0'>"
-      "  <HAnimJoint DEF='hip' name='hip' containerField='skeleton' center='0 0 0'"
-      "      skinCoordIndex='0 1 2 3' skinCoordWeight='1 1 0.5 0.5'>"
-      "    <HAnimJoint DEF='knee' name='knee' center='0 1 0' skinCoordIndex='2 3 4 5'"
+      "<HAnimHumanoid DEF='Hum' name='Capture performer' version='2.1' loa='2'"
+      "    translation='1 2 3' jointBindingRotations='0 0 1 0.1  0 0 1 0.2'>"
+      "  <HAnimJoint DEF='hip' name='pelvis/main' containerField='skeleton' center='0 0 0'"
+      "      skinCoordIndex='1 2 3' skinCoordWeight='1 0.5 0.5'>"
+      "    <HAnimJoint DEF='knee' center='0 1 0' skinCoordIndex='2 3 4 5'"
       "        skinCoordWeight='0.5 0.5 1 1'/>"
       "  </HAnimJoint>"
       "  <HAnimJoint USE='hip' containerField='joints'/>"
       "  <HAnimJoint USE='knee' containerField='joints'/>"
       "  <Coordinate DEF='SkinC' containerField='skinCoord'"
-      "      point='0 0 0 0.2 0 0 0 1 0 0.2 1 0 0 2 0 0.2 2 0'/>"
-      "  <Shape containerField='skin'><Appearance><Material diffuseColor='0.5 0.5 1'/></Appearance>"
+      "      point='0 0 0 0.2 0 0 0 1 0 0.2 1 0 0 2 0 0.2 2 0'/>" +
+      start + "<Shape" + skinField + "><Appearance><Material diffuseColor='0.5 0.5 1'/></Appearance>"
       "    <IndexedFaceSet coordIndex='0 1 3 2 -1 2 3 5 4 -1'>"
-      "      <Coordinate USE='SkinC'/></IndexedFaceSet></Shape>"
+      "      <Coordinate USE='SkinC'/></IndexedFaceSet></Shape>" + end +
       "</HAnimHumanoid>"
       "<TimeSensor DEF='Clock' cycleInterval='2' loop='true'/>"
       "<OrientationInterpolator DEF='Bend' key='0 1' keyValue='0 0 1 0  0 0 1 1.2'/>"
       "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Bend' toField='set_fraction'/>"
       "<ROUTE fromNode='Bend' fromField='value_changed' toNode='knee' toField='rotation'/>",
-      "skin");
+      nested ? "skin_nested" : "skin");
   CHECK(rt.imported.report.emit.humanoids == 1);
+  CHECK(rt.imported.report.emit.joints == 2);
+  const auto *humanoid = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(
+      rt.imported.document.scene.resolve(nested ? "SkinFrame" : "Hum").get());
+  REQUIRE(humanoid);
+  CHECK(humanoid->getName() == "Capture performer");
+  CHECK(humanoid->getLoa() == 2);
+  CHECK(humanoid->getVersion() == x3d::core::HanimVersionChoices::_2_1);
+  const auto &joints = humanoid->getJoints();
+  REQUIRE(joints.size() == 2);
+  const auto *hip = dynamic_cast<const x3d::nodes::HAnimJoint *>(joints[0].get());
+  const auto *knee = dynamic_cast<const x3d::nodes::HAnimJoint *>(joints[1].get());
+  REQUIRE(hip);
+  REQUIRE(knee);
+  CHECK(hip->getName() == "pelvis/main");
+  CHECK(knee->getName() == "knee");
+  CHECK(humanoid->getSkeleton().at(0) == joints[0]);
   compareOver(rt, {0.0, 0.5, 1.3});
 }

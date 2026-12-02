@@ -1183,7 +1183,7 @@ int cmdImport(const std::vector<std::string> &args) {
         "usage: x3d import <model> -o <output> [options]\n"
         "       x3d import --list-backends\n"
         "\n"
-        "  Import a mesh model (glTF .gltf/.glb; OBJ, FBX, Collada, PLY, STL, 3DS, ...\n"
+        "  Import a model (glTF .gltf/.glb; BVH .bvh; OBJ, FBX, Collada, PLY, STL, 3DS, ...\n"
         "  with the Assimp backend; USD .usda/.usdc/.usdz with the USD backend) as an\n"
         "  X3D 4.0 document. Textures are written once each, named by content hash,\n"
         "  to <assets-dir>/assets/ and referenced relative to the output.\n"
@@ -1197,6 +1197,7 @@ int cmdImport(const std::vector<std::string> &args) {
         "  --profile <p>       auto (default: the smallest profile that fits),\n"
         "                      interchange, interactive, immersive or full\n"
         "  --backend <name>    force a backend (see --list-backends)\n"
+        "  --bvh-unit <unit>   BVH length unit: m, cm (default), mm, in or ft\n"
         "  --autoplay <which>  first (default), all or none: which animations start\n"
         "                      enabled\n"
         "  --samples <n>       samples per key interval for CUBICSPLINE curves (8)\n"
@@ -1261,6 +1262,18 @@ int cmdImport(const std::vector<std::string> &args) {
             profileFlag = toLower(profileFlag);
         } else if (a == "--backend") {
             if (!value(opts.backend)) return 1;
+        } else if (a == "--bvh-unit") {
+            if (!value(v)) return 1;
+            v = toLower(v);
+            if (v == "m") opts.bvhMetresPerUnit = 1;
+            else if (v == "cm") opts.bvhMetresPerUnit = 0.01;
+            else if (v == "mm") opts.bvhMetresPerUnit = 0.001;
+            else if (v == "in") opts.bvhMetresPerUnit = 0.0254;
+            else if (v == "ft") opts.bvhMetresPerUnit = 0.3048;
+            else {
+                std::cerr << "error: --bvh-unit takes m, cm, mm, in or ft\n";
+                return 1;
+            }
         } else if (a == "--autoplay") {
             if (!value(v)) return 1;
             v = toLower(v);
@@ -1468,7 +1481,7 @@ static const SubCmd kCmds[] = {
     {"convert",     "Convert an X3D scene between encodings",       cmdConvert},
     {"validate",    "Validate an X3D scene and report diagnostics", cmdValidate},
     {"extract",     "Export X3D geometry to binary STL or glTF (.glb)", cmdExtract},
-    {"import",      "Import a glTF/OBJ/FBX/USD model as X3D",        cmdImport},
+    {"import",      "Import a glTF/BVH/OBJ/FBX/USD model as X3D",    cmdImport},
     {"canonicalize","Emit the X3D Canonical Form (X3DC14N)",        cmdCanonicalize},
     // sim: headless behavior simulation / field-change trace
     {"sim",         "Headless behavior simulation + field-change trace", cmdSim},

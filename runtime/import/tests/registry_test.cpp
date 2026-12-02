@@ -42,12 +42,15 @@ TEST_CASE("registry: the highest score wins and ties go to the first added") {
   CHECK(r.byName("none") == nullptr);
 }
 
-TEST_CASE("registry: the built-in registry reads glTF") {
-  const imp::BackendRegistry r = imp::builtinBackends();
+TEST_CASE("registry: the built-in registry reads glTF and prefers native BVH to Assimp") {
+  imp::BackendRegistry r = imp::builtinBackends();
   REQUIRE(r.select("scene.glb") != nullptr);
   CHECK(r.select("scene.glb")->name == "gltf");
   CHECK(r.select("scene.gltf")->name == "gltf");
   CHECK(r.select("scene.obj") == nullptr);
+  r.add({"assimp", {".bvh"}, [](const std::string &) { return 50; }, {}});
+  REQUIRE(r.select("walk.BVH") != nullptr);
+  CHECK(r.select("walk.BVH")->name == "bvh");
 }
 
 TEST_CASE("registry: importFile names the backends it has when none fits") {

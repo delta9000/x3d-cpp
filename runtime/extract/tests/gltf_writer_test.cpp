@@ -920,17 +920,17 @@ namespace {
 // Two joints in a chain with a v2 binding; vertex 4 has five influences and
 // vertex 5 none.
 const char *kHumanoid =
-    "<HAnimHumanoid DEF='Hum' name='Hum' translation='0 0.5 0' "
+    "<HAnimHumanoid DEF='Hum' name='Performer' loa='2' version='2.1' translation='0 0.5 0' "
     "  jointBindingRotations='0 0 1 0.1'>"
     "<Coordinate DEF='Skin' containerField='skinCoord' "
     "  point='0 0 0 1 0 0 0 1 0 1 1 0 0 2 0 1 2 0'/>"
-    "<HAnimJoint DEF='hip' containerField='joints' name='hip' center='0 1 0' "
+    "<HAnimJoint DEF='hip' containerField='joints' name='pelvis/main' center='0 1 0' "
     "  skinCoordIndex='0 1 4' skinCoordWeight='1 0.5 0.2'/>"
     "<HAnimJoint DEF='knee' containerField='joints' name='knee' center='0 0.5 0' "
     "  skinCoordIndex='1 2 3 4' skinCoordWeight='0.5 1 1 0.2'>"
     "  <HAnimDisplacer DEF='bulge' containerField='displacers' name='bulge' "
     "    coordIndex='2' displacements='0 0 0.5' weight='0.3'/></HAnimJoint>"
-    "<HAnimJoint DEF='a' containerField='joints' name='a' skinCoordIndex='4' skinCoordWeight='0.2'/>"
+    "<HAnimJoint DEF='a' containerField='joints' skinCoordIndex='4' skinCoordWeight='0.2'/>"
     "<HAnimJoint DEF='b' containerField='joints' name='b' skinCoordIndex='4' skinCoordWeight='0.2'/>"
     "<HAnimJoint DEF='c' containerField='joints' name='c' skinCoordIndex='4' skinCoordWeight='0.2'/>"
     "<HAnimJoint USE='hip' containerField='skeleton'/>"
@@ -944,7 +944,34 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   CHECK(g.report.skins == 1);
   CHECK(g.report.staticSkins == 0);
   // Joint 0 is the humanoid's frame, then the five palette joints.
-  CHECK(has(g.json, "\"skins\":[{\"name\":\"Hum\",\"joints\":["));
+  const auto json = x3d::json::parseComplete(g.json);
+  const auto &nodes = json->member("nodes")->array;
+  const auto &skin = json->member("skins")->array.at(0);
+  const auto &joints = skin->member("joints")->array;
+  REQUIRE(skin->member("skeleton"));
+  REQUIRE(joints.size() == 6);
+  const auto root = static_cast<std::size_t>(skin->member("skeleton")->number);
+  CHECK(joints[0]->number == static_cast<double>(root));
+  const auto *extras = nodes.at(root)->member("extras");
+  REQUIRE(extras);
+  const auto *identity = extras->member("x3dHAnim");
+  REQUIRE(identity);
+  CHECK(identity->member("name")->str == "Performer");
+  CHECK(identity->member("loa")->number == 2);
+  CHECK(identity->member("version")->str == "2.1");
+  const auto *jointNames = identity->member("jointNames");
+  REQUIRE(jointNames);
+  CHECK(jointNames->object.size() == 5);
+  const std::vector<std::string> expected{"pelvis/main", "knee", "a", "b", "c"};
+  for (std::size_t i = 1; i < joints.size(); ++i) {
+    const auto index = static_cast<std::size_t>(joints[i]->number);
+    const auto *exportedName = nodes.at(index)->member("name");
+    const auto *mappedName = jointNames->member(std::to_string(index));
+    REQUIRE(exportedName);
+    REQUIRE(mappedName);
+    CHECK(exportedName->str == expected[i - 1]);
+    CHECK(mappedName->str == expected[i - 1]);
+  }
   CHECK(has(g.json, "\"count\":6,\"type\":\"MAT4\""));
   // Five influences need two JOINTS/WEIGHTS sets.
   CHECK(has(g.json, "\"JOINTS_0\":"));
@@ -956,7 +983,6 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   CHECK(has(g.json, "\"weights\":[0.300000012]"));
   // The skinned mesh node is a root with no transform of its own.
   CHECK(has(g.json, "{\"mesh\":0,\"skin\":0,\"name\":\"Hum\"}"));
-  CHECK(has(g.json, "\"name\":\"hip\",\"translation\":[0,1,0]"));
 }
 
 TEST_CASE("glb: joint interpolators, displacer weights and HAnimMotion animate") {
