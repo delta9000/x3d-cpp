@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -87,10 +87,10 @@ are not aliases in `x3d::sdk`. The other type names are available through the
 |---|---|---|
 | `textureResolver` (`TextureResolver`) | `makeNullTextureResolver()` | Supplies decoded URL texture pixels to extraction; the default returns `Failed` |
 | `textureResolverWithBase` (`TextureResolverWithBase`) | Empty | Contextual texture callback; takes precedence over `textureResolver` |
-| `assetResolver` (`AssetResolver`) | Null | Supplies the standard runtime's LoadSensor byte requests; null selects a failed-loading stub. Parsing, texture decoding and runtime Inline loading use separate callbacks |
-| `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual LoadSensor callback; takes precedence over `assetResolver` |
+| `assetResolver` (`AssetResolver`) | Null | Supplies LoadSensor and external geometry byte requests. With both asset callbacks absent, LoadSensor uses a failed-loading stub and external geometry receives an empty resolver |
+| `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual callback for LoadSensor and external geometry. Takes precedence over `assetResolver`. [External geometry contract](subsystems/extract-geometry.md#external-geometry) |
 | `inlineResolver` (`runtime::InlineResolver`) | Empty | A nonempty value enables the standard runtime's deferred Inline system and supplies its fallback loader |
-| `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, contextual texture resolution and contextual LoadSensor requests |
+| `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, textures, LoadSensor, and external geometry |
 
 ### Precedence and resource boundaries
 
@@ -98,7 +98,7 @@ are not aliases in `x3d::sdk`. The other type names are available through the
   once. Both flags are independent of `standardRuntime`.
 - With `standardRuntime = false`, the session does not pass the asset, Inline,
   base URL or shader options to standard systems. Extraction still receives
-  `meshOptions`, the texture callbacks and `baseUrl`.
+  `meshOptions`, the texture and asset callbacks, and `baseUrl`.
 - Contextual callbacks receive the authored URL and its recorded node source
   base, falling back to `baseUrl` when that base is absent. A failure from a
   contextual callback does not retry the plain callback.

@@ -2,7 +2,7 @@
 title: Ext firewall
 summary: The ext firewall isolates binary-mesh, STL, ExternalGeometry, and physical room/device input code behind a quarantined directory, a one-way dependency, and an opt-in CMake flag, so core stays free of nonstandard nodes and transforms.
 tags: [subsystem, ext-firewall, binary, stl, external-geometry, externproto, cave]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0001-ext-firewall.md
@@ -40,7 +40,7 @@ The extension firewall isolates opt-in foreign geometry under `runtime/ext/`. Co
 | `runtime/ext/CaveProtos.hpp` | Sensor declarations and the composed `RoomGroup` declaration: Transform, auxiliary RoomFrameSensor, and three ROUTEs |
 | `runtime/ext/CaveInputSystem.hpp` | Owner-thread frame submission, sensor behavior, and RoomGroup placement and input warnings |
 | `runtime/ext/protos/cave-fallbacks.x3d` | Portable inactive sensor PROTOs and identity RoomGroup fallback; distribute this file with your scene |
-| `runtime/ext/ExternalGeometryResolver.hpp` | `makeExternalGeometryResolver(bytesResolver)` — the lazy materialization seam; produces a `std::function<ExternalGeometryResult(const X3DNode*, AssetResolver)>` for `MeshBuildOptions::externalGeometryResolver`; owns a url-keyed `PackedMesh` cache |
+| `runtime/ext/ExternalGeometryResolver.hpp` | `makeExternalGeometryResolver()` supplies the binary STL callback for `MeshBuildOptions::externalGeometryResolverWithContext` |
 | `runtime/ext/codecs/StlReader.hpp` | Binary STL codec: `parseStlBinary(data, len)` and `parseStlBinary(vector)` — reads the 84 + N×50 byte layout, produces a non-indexed `PackedMesh` (Position + Normal, `Topology::Triangles`, `ccw=true`, `solid=true`) |
 | `include/x3d/ext.hpp` | Opt-in embedder façade; re-exports `x3d::ext::ExternalGeometry`, `x3d::ext::install`, `x3d::ext::kExternalGeometryUrn`, `x3d::ext::makeExternalGeometryProto`, `x3d::ext::makeExternalGeometryResolver`, and the CAVE surface (`TrackedDeviceSensor`, `RoomFrameSensor`, `RoomFrame`, `DevicePose`, `DeviceSample`, `RoomGroupWarning`, `CaveInputSystem`, `installCaveInput`, the three CAVE URN constants and declaration factories) |
 | `runtime/ext/tests/` | Ext-gated geometry and CAVE tests (see "How it is tested") |
@@ -62,10 +62,11 @@ x3d::ext::install(x3d::codec::ProtoDeclarationResolver base =
 inline constexpr const char* x3d::ext::kExternalGeometryUrn =
     "urn:x3d-cpp-gen:ext:ExternalGeometry";
 
-// 3. Extract-time: build the lazy-materialization resolver.
-//    Pass the returned function to MeshBuildOptions::externalGeometryResolver.
-std::function<ExternalGeometryResult(const X3DNode*, AssetResolver)>
-x3d::ext::makeExternalGeometryResolver(AssetResolver bytesResolver);
+// 3. Extract-time: supply the host's byte callback and install the STL resolver.
+x3d::sdk::SessionOptions options;
+options.assetResolverWithBase = hostByteResolver;
+options.meshOptions.externalGeometryResolverWithContext =
+    x3d::ext::makeExternalGeometryResolver();
 
 // 4. The node type itself (advanced use: build scenes programmatically).
 class x3d::ext::ExternalGeometry : public X3DNode { … };
@@ -111,11 +112,24 @@ at the top level. It delegates unrecognized URLs to the same asset policy.
 
 - `ProtoDeclarationResolver` seam — `install(base)` wraps any existing `ProtoDeclarationResolver` (default: `x3d::codec::localFileProtoResolver`). The returned resolver intercepts `kExternalGeometryUrn` and returns its resolver-local `ProtoDeclaration` whose body is an `ExternalGeometry` node with four IS-wired fields (`url`, `bboxCenter`, `bboxSize`, `contentType`); it intercepts the three versioned CAVE URNs the same way. All other URL lists are forwarded to `base`. No new parameters on `parseDocument` — the existing resolver argument is the exact opt-in gap.
 
-- `MeshBuildOptions::externalGeometryResolver` seam — `makeExternalGeometryResolver(bytesResolver)` returns a `std::function<ExternalGeometryResult(const X3DNode*, AssetResolver)>`. The extractor calls this function when it encounters a geometry node that is not a known core type. The closure `dynamic_cast`s to `ExternalGeometry`, reads `url`, sniffs the extension (`.stl` → binary STL), fetches bytes via the embedder-supplied `AssetResolver` with `AssetKind::ExternalGeometry`, calls `parseStlBinary`, caches the result keyed by URL, and returns it `Ready`. Other node types and non-`.stl` urls are `Unsupported`; no bytes resolver or a `Pending` fetch is `Pending`; an empty url, a `Failed` fetch or malformed STL is `Failed`. Only `Pending` is retried without an edit; see [extract seam points](extract.md#seam-points).
+- `makeExternalGeometryResolver()` supplies the contextual callback for
+  `ExternalGeometry` nodes. It considers non-empty `url` entries in authored
+  order and asks the request's byte resolver for `.stl` candidates using
+  `AssetKind::ExternalGeometry`. An accepted mesh or a Pending fetch ends the
+  attempt. Other entries, failed fetches, and malformed bytes allow fallback.
+  An STL candidate without a configured byte resolver returns Pending. When
+  all candidates are exhausted, malformed STL takes precedence over failed
+  resolution of an STL candidate. A list without non-empty entries is `Unresolved`.
+  Other node types and lists containing only unsupported extensions produce
+  `Unsupported`. The host byte resolver controls caching for contextual calls.
+  [External geometry contract](extract-geometry.md#external-geometry)
+
+- `makeExternalGeometryResolver(bytesResolver)` keeps the legacy signature for
+  `MeshBuildOptions::externalGeometryResolver`. With a captured byte callback,
+  it caches successful meshes by authored URL across copies. With an empty
+  captured callback, it uses the call-site resolver.
 
 - Declaration-local clone factory — each native declaration supplies `ProtoDeclaration::createNode`, and expansion passes it through `CloneContext` so `deepClone` can instantiate the native node by type name. Opting one resolver into extensions never changes another world's cloning.
-
-- `AssetResolver` / `AssetKind::ExternalGeometry` — the ext layer uses the same `AssetResolver` abstraction (from `runtime/extract/AssetResolver.hpp`) used for textures, requesting `AssetKind::ExternalGeometry`. Pending vs. ready vs. failed is signalled by `AssetResult`.
 
 ### Data flow summary
 
@@ -135,15 +149,11 @@ X3D file
          ▼
   ExternalGeometry node in scene graph
          │
-         ▼  SceneExtractor + MeshBuildOptions::externalGeometryResolver
-  makeExternalGeometryResolver(bytesResolver):
-    dynamic_cast → ExternalGeometry
-    getUrl() → "chair.stl"
-    extension sniff → .stl
-    bytesResolver("chair.stl", AssetKind::ExternalGeometry)
+         ▼  SceneExtractor + contextual external geometry callback
+  makeExternalGeometryResolver():
+    resolve the authored STL candidate through the host callback
     parseStlBinary(bytes) → PackedMesh
-    cache[url] = mesh
-         ▼
+         ▼  validate packed slab layout and indices
   RenderItem { geometry_ext.kind = Packed, geometry_ext.packed = PackedMesh }
 ```
 
@@ -164,7 +174,7 @@ layer are documented in [Room and device input](room-and-device-input.md).
 - `x3d_ext_stl_reader` (`runtime/ext/tests/stl_reader_test.cpp`) — binary STL layout, attributes, AABB, and malformed-input handling.
 - `x3d_ext_external_geometry_node` (`runtime/ext/tests/external_geometry_node_test.cpp`) — `ExternalGeometry` defaults, accessors, reflection table, and DEF/USE inheritance.
 - `x3d_ext_external_geometry_roundtrip` (`runtime/ext/tests/external_geometry_roundtrip_test.cpp`) — EXTERNPROTO expansion with `install()`, `expandedSources`, XML round-trip without a raw `<ExternalGeometry>` element, graceful degradation without `install()`, and URN delegation.
-- `x3d_ext_external_geometry_e2e` (`runtime/ext/tests/external_geometry_e2e_test.cpp`) — lazy materialization to a packed `RenderItem`, URL cache reuse, and pending URLs.
+- `x3d_ext_external_geometry_e2e` (`runtime/ext/tests/external_geometry_e2e_test.cpp`) — lazy materialization to a packed `RenderItem`, ordered fallback, provenance, typed failures, and cache reuse.
 - `x3d_stl_write_test` and `x3d_extract_oracle_test` (`tools/x3d-cli/`) — binary STL writing and the differential extraction oracle.
 - `x3d_ext_cave_tests` (`runtime/ext/tests/cave_extensions_test.cpp`) is a doctest binary; each behavior is a doctest case tagged with its suite, and CMake registers one CTest case per suite (`--test-suite=<name>`):
 

@@ -16,6 +16,7 @@
 #include "MeshBuilder.hpp"
 #include "HAnimSkin.hpp"
 #include "PackedMesh.hpp"
+#include "PackedMeshView.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
 #include "ShaderExtract.hpp"
@@ -71,9 +72,9 @@ struct RenderItem {
   GeomId geometry;                    // content identity of the mesh.
   MaterialDesc material;
   std::optional<ShaderProgramDesc> shaderProgram;  // absent = fixed-function path
-  // local-frame triangles, shared across every placement of one GeomId
-  // (ADR-0045). Never null — a Packed item points at emptyMeshRef() — so
-  // `item.mesh->positions` needs no null check.
+  // Local-frame AoS mesh, shared by GeomId (ADR-0045). Always non-null.
+  // Use geometry_ext.is_packed() to select the payload: packed items use
+  // geometry_ext.packed and carry emptyMeshRef() here.
   MeshRef mesh = emptyMeshRef();
   struct SkinDesc {
     std::shared_ptr<const hanim::SkinBinding> binding;
@@ -82,10 +83,7 @@ struct RenderItem {
   };
   std::optional<SkinDesc> skin;
 
-  // For AoS items,
-  // geometry_ext.kind == AoS and mesh above carries the payload.
-  // For Packed items (emitted via emitPacked()),
-  // geometry_ext.kind == Packed and geometry_ext.packed carries the binary slab.
+  // is_packed() selects the owned packed slabs; otherwise use mesh above.
   Geometry geometry_ext;
 
   // indices into the SceneExtractor::lights_ vector for lights that
@@ -152,11 +150,14 @@ public:
                  MeshBuildOptions meshOptions = {},
                  TextureResolver textureResolver = makeNullTextureResolver(),
                  TextureResolverWithBase textureResolverWithBase = {},
-                 std::string baseUrl = {})
+                 std::string baseUrl = {}, ResourceResolver resourceResolver = {})
       : ctx_(ctx), scene_(scene), meshOptions_(std::move(meshOptions)),
         textureResolver_(std::move(textureResolver)),
         textureResolverWithBase_(std::move(textureResolverWithBase)),
-        baseUrl_(std::move(baseUrl)) {}
+        baseUrl_(std::move(baseUrl)),
+        resourceResolver_(resourceResolver
+                              ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
+                              : nullptr) {}
 
   // fullSnapshot — one full walk; (re)builds the PathIndex + per-item records +
   // the dependency indices + the entry-matrix cache and returns every item in
@@ -164,6 +165,13 @@ public:
   RenderDelta fullSnapshot() { return snapshot(false); }
 
 private:
+  using ExternalGeometryStatus = ExternalGeometryResult::Status;
+  struct ExternalGeometryAnswer {
+    ExternalGeometryStatus status = ExternalGeometryStatus::Pending;
+    RenderItemId firstItem = 0; // Used for Ready answers.
+  };
+  using ExternalGeometryAnswers = std::unordered_map<const X3DNode *, ExternalGeometryAnswer>;
+
   // Selection-only walks keep path identities and immutable mesh payloads.
   RenderDelta snapshot(bool retainPaths) {
     const ViewScope view(*this);
@@ -190,6 +198,7 @@ private:
     entryMatrix_.clear();
     skippedGeometry_.clear(); // Recount unsupported drops for this full walk.
     failedGeometry_.clear();
+    geometryDiagnostics_.clear();
     // ADR-0045: a full walk is authoritative — it must re-read current field
     // state, so no mesh survives from a previous snapshot. Within this walk the
     // caches then collapse N placements onto one build/one allocation.
@@ -239,12 +248,13 @@ private:
     // when LayerSet.order lists ordinal 0.
     const X3DNode *layerSet = rootLayerSet();
     const bool layerZeroRendered = !layerSet || layerSetOrderLists(*layerSet, 0);
+    ExternalGeometryAnswers externalAnswers;
     for (const auto &root : scene_.rootNodes) {
       if (!root) continue;
       if (maybeClipPlane(root.get(), Mat4::identity(), rootPath)) continue;
       if (root.get() != layerSet && !layerZeroRendered) continue;
       PathKey path;
-      walk(root.get(), Mat4::identity(), path, delta);
+      walk(root.get(), Mat4::identity(), path, delta, externalAnswers);
     }
     liveIds_.clear();
     liveIds_.insert(delta.added.begin(), delta.added.end());
@@ -863,6 +873,12 @@ public:
     return failedGeometry_;
   }
 
+  // Latest refusal per geometry node in the current walk, updated on retry.
+  // A new walk rebuilds the map. Keys are borrowed scene node identities.
+  const std::unordered_map<const X3DNode *, ResourceDiagnostic> &geometryDiagnostics() const {
+    return geometryDiagnostics_;
+  }
+
   // true if the last fullSnapshot()/delta() walk (geometry OR light
   // collection) hit maxWalkVisits and stopped early — i.e. the returned
   // RenderDelta is a PARTIAL view of a pathologically wide (acyclic "doubling
@@ -1360,32 +1376,91 @@ private:
     items_[id].worldTransform = worldAlongPath(items_[id].path, cache);
   }
 
+  bool hasExternalGeometryResolver() const {
+    return meshOptions_.externalGeometryResolverWithContext ||
+           meshOptions_.externalGeometryResolver;
+  }
+
+  ExternalGeometryResult resolveExternalGeometry(const X3DNode *geom) {
+    ExternalGeometryRequest request{geom, baseUrlOf(geom), {}};
+    if (resourceResolver_)
+      request.resourceResolver = [resolver = resourceResolver_](const ResourceRequest &r) {
+        return (*resolver)(r);
+      };
+    ExternalGeometryResult result;
+    if (meshOptions_.externalGeometryResolverWithContext) {
+      result = meshOptions_.externalGeometryResolverWithContext(request);
+    } else {
+      AssetResolver legacy;
+      if (request.resourceResolver)
+        legacy = [resolver = request.resourceResolver, base = request.baseUrl](
+                     const std::string &url, AssetKind kind) {
+          return resolver(ResourceRequest{url, base, kind, nullptr, {}});
+        };
+      result = meshOptions_.externalGeometryResolver(geom, std::move(legacy));
+    }
+
+    using Reason = ResourceDiagnostic::Reason;
+    if (result.ready()) {
+      if (result.mesh.empty()) {
+        result = ExternalGeometryResult::pending();
+      } else if (!PackedMeshView(result.mesh).valid()) {
+        ResourceDiagnostic diagnostic = std::move(result.diagnostic);
+        diagnostic.reason = Reason::Malformed;
+        result = ExternalGeometryResult::failed(std::move(diagnostic));
+      }
+    }
+    if (result.status == ExternalGeometryStatus::Pending)
+      pendingGeometry_.insert(geom);
+    else
+      pendingGeometry_.erase(geom);
+
+    if (result.status == ExternalGeometryStatus::Unsupported ||
+        result.status == ExternalGeometryStatus::Failed) {
+      ResourceDiagnostic &d = result.diagnostic;
+      if (!d.present())
+        d.reason = result.status == ExternalGeometryStatus::Unsupported
+                       ? Reason::Unsupported : Reason::Unresolved;
+      if (d.nodeType.empty()) d.nodeType = geom->nodeTypeName();
+      if (d.nodeDEF.empty()) d.nodeDEF = geom->getDEF();
+      if (d.sourceUrl.empty()) d.sourceUrl = request.baseUrl;
+      if (d.field.empty() && geombounds::hasField(*geom, "url")) d.field = "url";
+      if (d.url.empty() && d.field == "url") {
+        const auto *field = findField(*geom, d.field);
+        if (field && field->type == X3DFieldType::MFString) {
+          const FieldRef<MFString> urls(*geom, *field);
+          if (urls) {
+            const auto nonempty = [](const std::string &url) { return !url.empty(); };
+            const auto first = std::find_if(urls->begin(), urls->end(), nonempty);
+            if (first != urls->end() && std::none_of(first + 1, urls->end(), nonempty))
+              d.url = *first;
+          }
+        }
+      }
+      geometryDiagnostics_.insert_or_assign(geom, d);
+    } else {
+      geometryDiagnostics_.erase(geom);
+    }
+    if (!result.ready()) result.mesh = {};
+    return result;
+  }
+
+  // Counts remain per placement and include refusals during refresh.
+  void countGeometryRefusal(const X3DNode *geom, ExternalGeometryStatus status) {
+    if (status == ExternalGeometryStatus::Unsupported)
+      ++skippedGeometry_[geom->nodeTypeName()];
+    else if (status == ExternalGeometryStatus::Failed)
+      ++failedGeometry_[geom->nodeTypeName()];
+  }
+
   void refreshGeometry(const X3DNode *geom, const GeometryChange &change,
                        RenderDelta &delta, LocalXfCache &localXf) {
     evictMeshCache(geom);
     const auto version = advanceGeometryVersion(geom);
     std::optional<ExternalGeometryResult> external;
     auto packedMesh = [&]() -> const PackedMesh & {
-      if (!external) {
-        external = meshOptions_.externalGeometryResolver(geom, AssetResolver{});
-        // Only Pending retries without an edit. A Ready with no vertices is
-        // Pending, as in walk().
-        if (external->ready() && external->mesh.empty())
-          external->status = ExternalGeometryResult::Status::Pending;
-        if (!external->ready()) external->mesh = PackedMesh{};
-        if (external->status == ExternalGeometryResult::Status::Pending)
-          pendingGeometry_.insert(geom);
-        else
-          pendingGeometry_.erase(geom);
-      }
+      if (!external) external = resolveExternalGeometry(geom);
       return external->mesh;
-    };
-    // Count an Unsupported or Failed answer once per placement, as walk() does.
-    auto countRefused = [&] {
-      if (external->status == ExternalGeometryResult::Status::Unsupported)
-        ++skippedGeometry_[geom->nodeTypeName()];
-      else if (external->status == ExternalGeometryResult::Status::Failed)
-        ++failedGeometry_[geom->nodeTypeName()];
     };
     // Keep the source's placement scope. A Coordinate affects every use, but
     // an HAnimSegment displacer only affects uses inside that Segment.
@@ -1395,7 +1470,7 @@ private:
       if (rec.geometry_ext.is_packed()) {
         rec.geometry_ext.packed = packedMesh();
         if (rec.geometry_ext.packed.empty()) {
-          countRefused();
+          countGeometryRefusal(geom, external->status);
           if (liveIds_.count(id)) delta.removed.push_back(id);
         } else if (liveIds_.count(id)) {
           delta.updatedGeometry.push_back(id);
@@ -1437,9 +1512,9 @@ private:
       if (!affected) return false;
       bool recognized = false;
       MeshRef mesh = cachedRawMesh(geom, &recognized, displacingSegment(geom, placement.path));
-      const bool packed = !recognized && meshOptions_.externalGeometryResolver;
+      const bool packed = !recognized && hasExternalGeometryResolver();
       if (packed ? packedMesh().empty() : mesh->indices.empty()) {
-        if (packed) countRefused();
+        if (packed) countGeometryRefusal(geom, external->status);
         return false;
       }
       auto savedClips = std::move(activeClips_);
@@ -1560,12 +1635,38 @@ private:
     return true;
   }
 
+  void walkExternalGeometry(const X3DNode &shape, const X3DNode *geom,
+                            const PathKey &path, const Mat4 &world,
+                            RenderDelta &delta, ExternalGeometryAnswers &answers) {
+    if (!hasExternalGeometryResolver()) {
+      countGeometryRefusal(geom, ExternalGeometryStatus::Unsupported);
+      return;
+    }
+
+    // Resolve and validate once per node. Each placement uses the same answer.
+    auto [it, first] = answers.try_emplace(geom);
+    ExternalGeometryAnswer &answer = it->second;
+    if (first) {
+      auto result = resolveExternalGeometry(geom);
+      answer.status = result.status;
+      if (result.ready()) {
+        answer.firstItem = emitPacked(shape, path, world, geom, std::move(result.mesh), delta);
+        return;
+      }
+    } else if (answer.status == ExternalGeometryStatus::Ready) {
+      emitPacked(shape, path, world, geom, items_[answer.firstItem].geometry_ext.packed, delta);
+      return;
+    }
+    rememberUnplacedGeometry(geom, path);
+    countGeometryRefusal(geom, answer.status);
+  }
+
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix
   // (= worldM, the matrix in effect above n) is cached per interior path-node so
   // a later DirtyChildren subtree re-walk can resume correctly.
   void walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
-            RenderDelta &delta) {
+            RenderDelta &delta, ExternalGeometryAnswers &externalAnswers) {
     if (!n) return;
     // bound total node-visits so an acyclic fan-out ("doubling DAG") that
     // escapes the cycle/depth guards cannot emit per-path without limit.
@@ -1622,38 +1723,12 @@ private:
         // deform this geometry's points (when it uses that Segment's coord).
         MeshRef mesh = cachedRawMesh(geom.get(), &recognized,
                                      displacingSegment(geom.get(), path));
-        // Any geometry MeshBuilder cannot tessellate yields an empty mesh and is
-        // skipped (no proxy path at this seam) — UNLESS the embedder has wired
-        // an externalGeometryResolver, in which case we offer the unrecognized
-        // node to it and emit via emitPacked() if it returns a non-empty PackedMesh.
         if (!mesh->indices.empty()) {
           emit(*n, path, here, geom.get(), std::move(mesh), delta);
         } else if (recognized) {
           rememberUnplacedGeometry(geom.get(), path);
         } else {
-          if (meshOptions_.externalGeometryResolver) {
-            // Offer unrecognized geometry to the embedder resolver. Ready
-            // emits. Pending retries on every delta(). Unsupported and Failed
-            // are counted and wait for a field edit (refreshGeometry asks
-            // again). See ExternalGeometryResult.
-            using Status = ExternalGeometryResult::Status;
-            ExternalGeometryResult result =
-                meshOptions_.externalGeometryResolver(geom.get(), AssetResolver{});
-            if (result.ready() && !result.mesh.empty()) {
-              emitPacked(*n, path, here, geom.get(), std::move(result.mesh), delta);
-            } else {
-              rememberUnplacedGeometry(geom.get(), path);
-              if (result.status == Status::Unsupported)
-                ++skippedGeometry_[geom->nodeTypeName()];
-              else if (result.status == Status::Failed)
-                ++failedGeometry_[geom->nodeTypeName()];
-              else
-                pendingGeometry_.insert(geom.get());
-            }
-          } else {
-            // Count unsupported types, excluding recognized but empty geometry.
-            ++skippedGeometry_[geom->nodeTypeName()];
-          }
+          walkExternalGeometry(*n, geom.get(), path, here, delta, externalAnswers);
         }
       }
     }
@@ -1663,7 +1738,7 @@ private:
     if (t == "Switch" || t == "LOD") {
       auto child = traversedChild(*n, here, eyeWorld());
       selectionPlacements_[path] = child.get();
-      if (child) walk(child.get(), here, path, delta);
+      if (child) walk(child.get(), here, path, delta, externalAnswers);
       path.pop_back();
       return;
     }
@@ -1676,7 +1751,7 @@ private:
       if (displayed.empty()) displayed = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
           *n, "rootNode", {});
       for (const auto &c : displayed)
-        if (c) walk(c.get(), here, path, delta);
+        if (c) walk(c.get(), here, path, delta, externalAnswers);
       path.pop_back();
       return;
     }
@@ -1694,7 +1769,7 @@ private:
         const X3DNode *layer = layers[static_cast<std::size_t>(ordinal - 1)].get();
         if (!layer || std::find(walked.begin(), walked.end(), layer) != walked.end()) continue;
         walked.push_back(layer);
-        walk(layer, here, path, delta);
+        walk(layer, here, path, delta, externalAnswers);
       }
       path.pop_back();
       return;
@@ -1703,11 +1778,11 @@ private:
     if (t == "HAnimHumanoid") {
       // X3D §26.3.2: reference lists are not visual placements.
       const auto skeleton = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*n, "skeleton", {});
-      for (const auto &child : skeleton) if (child) walk(child.get(), here, path, delta);
+      for (const auto &child : skeleton) if (child) walk(child.get(), here, path, delta, externalAnswers);
       const auto skin = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*n, "skin", {});
       const X3DNode *previous = activeSkinHumanoid_;
       activeSkinHumanoid_ = n;
-      for (const auto &child : skin) if (child) walk(child.get(), here, path, delta);
+      for (const auto &child : skin) if (child) walk(child.get(), here, path, delta, externalAnswers);
       activeSkinHumanoid_ = previous;
       path.pop_back();
       return;
@@ -1738,7 +1813,7 @@ private:
         if (ct != "Shape" && ct != "LOD" && ct != "Transform") return;
       }
       if (maybeClipPlane(c.get(), here, path)) return; // scoped state, not geometry.
-      walk(c.get(), here, path, delta);
+      walk(c.get(), here, path, delta, externalAnswers);
     });
     activeClips_.resize(clipMark);
     path.pop_back();
@@ -1815,13 +1890,9 @@ private:
     delta.added.push_back(id);
   }
 
-  // emit a binary-geometry RenderItem (Packed path).
-  // Called from walk() when the externalGeometryResolver returns a non-empty PackedMesh.
-  // Mirrors emit() but sets geometry_ext.kind = Packed (and leaves mesh empty so
-  // sceneWorldBounds(), which reads mesh.positions, naturally returns an empty Aabb
-  // for packed items — the packed mesh carries its own bounds field).
-  void emitPacked(const X3DNode& shape, const PathKey& path, const Mat4& worldM,
-                  const X3DNode* geom, PackedMesh packed, RenderDelta& delta) {
+  // Publish a validated packed payload with the same placement state as emit().
+  RenderItemId emitPacked(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
+                          const X3DNode *geom, PackedMesh packed, RenderDelta &delta) {
     auto appearance = geombounds::getNode(shape, "appearance");
     MaterialDesc material = materialOf(appearance ? appearance.get() : nullptr);
     const bool castShadow = geombounds::getField<bool>(shape, "castShadow", true);
@@ -1859,6 +1930,7 @@ private:
     buildReverseIndices(id, path, geom, appearance.get());
     rememberPendingMaterial(id);
     delta.added.push_back(id);
+    return id;
   }
 
   // compute the light index list for one RenderItem. Called by emit()
@@ -2285,6 +2357,7 @@ private:
   TextureResolver textureResolver_;
   TextureResolverWithBase textureResolverWithBase_;
   std::string baseUrl_;
+  std::shared_ptr<ResourceResolver> resourceResolver_;
 
   std::vector<RenderItem> items_; // dense, indexed by RenderItemId.
   std::unordered_set<RenderItemId> liveIds_;
@@ -2377,6 +2450,7 @@ private:
   // Counts() iterates deterministically (a coverage report is reproducible).
   std::map<std::string, int> skippedGeometry_;
   std::map<std::string, int> failedGeometry_;
+  std::unordered_map<const X3DNode *, ResourceDiagnostic> geometryDiagnostics_;
 
   // per-walk node-visit budget (set from meshOptions_.maxWalkVisits at the
   // start of fullSnapshot()/delta()). Latches `tripped` when exhausted; surfaced

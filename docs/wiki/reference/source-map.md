@@ -2,7 +2,7 @@
 title: Source map
 summary: Where to look for each kind of question, and the primary source paths behind every subsystem page.
 tags: [reference]
-updated: 2026-11-15
+updated: 2026-12-02
 related: []
 ---
 
@@ -66,7 +66,7 @@ scripts. The old dated specs and plans are at
 | [extract](subsystems/extract.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/MeshBuilder.hpp`, `runtime/extract/PackedMesh.hpp`, `runtime/extract/RenderItem.hpp` |
 | [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp` |
 | [layering](subsystems/layering.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/scene/PickSystem.hpp` |
-| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/NurbsEval.hpp` |
+| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/PackedMeshView.hpp` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
 | [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |

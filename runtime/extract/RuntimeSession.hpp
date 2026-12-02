@@ -55,24 +55,22 @@ struct SessionOptions {
   extract::MeshBuildOptions meshOptions{};
   extract::TextureResolver textureResolver = extract::makeNullTextureResolver();
 
-  /// The byte oracle §9 LoadSensor resolves its watched children through
-  /// (attached as part of the standard runtime). The session introduces no hidden
-  /// I/O: null is the IO-free null stub (Failed), mirroring `textureResolver`.
-  /// The SDK ships no concrete backend — an embedder injects one (e.g. a
-  /// confined local-file resolver) to make watched children actually load.
+  /// Host byte callback for §9 LoadSensor and external geometry. Without a
+  /// callback, LoadSensor uses its Failed stub and the external geometry
+  /// request carries an empty ResourceResolver.
   extract::AssetResolver assetResolver = nullptr;
 
   /// Enable deferred Inline loading and supply its fallback resolver. Nodes
   /// fetched by the asset-loader factory retain their source policy/ancestry
   /// and use that loader instead of this fallback when activated after parse.
   InlineResolver inlineResolver = {};
-  /// Fallback resolution directory for Inline, textures and watched assets.
+  /// Fallback source directory for Inline, textures and resource requests.
   std::string baseUrl;
 
   /// Optional contextual callbacks, preferred over their legacy counterparts.
   /// URL stays authored; base is Scene::nodeBaseUrls, or baseUrl if absent.
   extract::TextureResolverWithBase textureResolverWithBase;
-  extract::AssetResolverWithBase assetResolverWithBase; // LoadSensor byte path
+  extract::AssetResolverWithBase assetResolverWithBase; // LoadSensor and external geometry
   /// Install pointing-device sensors without anchors or SDK navigation.
   /// `interactive` already includes these sensors; setting both installs once.
   bool pointingSensors = false;
@@ -193,7 +191,10 @@ private:
         ctx_(doc_.scene.authorFields, std::move(options.geoProjection)),
         extractor_(ctx_, doc_.scene, options.meshOptions,
                    std::move(options.textureResolver),
-                   std::move(options.textureResolverWithBase), options.baseUrl) {
+                   std::move(options.textureResolverWithBase), options.baseUrl,
+                   options.assetResolverWithBase
+                       ? extract::resourceResolverFrom(options.assetResolverWithBase)
+                       : extract::resourceResolverFrom(options.assetResolver)) {
     ctx_.buildSceneGraph(doc_.scene);
     bridge_ = ctx_.buildFrom(doc_.scene);
     // Systems are attached after both builds and before any tick(), which is the

@@ -179,8 +179,8 @@ inline const MeshRef &emptyMeshRef() {
   return kEmpty;
 }
 
-// Geometry selects the shared RenderItem::mesh AoS payload or an
-// embedder-supplied binary PackedMesh.
+// Use RenderItem::geometry_ext.is_packed() to select the packed payload here
+// or the shared RenderItem::mesh AoS payload.
 struct Geometry {
   enum class Kind { AoS, Packed };
   Kind kind = Kind::AoS;

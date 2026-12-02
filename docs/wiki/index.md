@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK and the SAI SDK.
 tags: [index]
-updated: 2026-11-15
+updated: 2026-12-02
 related: []
 ---
 
@@ -92,3 +92,4 @@ groups the findings by component.
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).
+  - [Checked external geometry](explanation/decisions/0081-checked-external-geometry.md)
