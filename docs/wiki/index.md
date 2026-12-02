@@ -93,4 +93,3 @@ groups the findings by component.
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).
-- [Text presentation contract](explanation/decisions/0082-text-presentation-contract.md)

@@ -34,7 +34,8 @@ resource, and identity rules.
 | Event utilities | Filters, toggles, sequencers, and triggers. | [Event utilities](subsystems/system-eventutility.md) |
 | Followers | Chasers and dampers registered through the standard runtime. | [Followers](subsystems/system-followers.md) |
 | Navigation | EXAMINE, FLY, WALK, LOOKAT, NONE, host head pose, an absolute viewer world-pose override, and a default viewer at the world origin when no Viewpoint is bound. | [Navigation](subsystems/system-navigation.md) |
-| Input and sensors | Pointer, drag, key-device, environmental, and load-state systems. Pointing-device sensors can be installed without navigation for hosts that own navigation. | [Input and sensors](subsystems/sensors.md) |
+| Input and sensors | Pointer, drag, key-device, environmental, and load-state systems. | [Input and sensors](subsystems/sensors.md) |
+| Pointer interaction | Independent installation of pointing sensors, Anchors and SDK navigation, a target query for host-owned navigation, and a provenance-aware Anchor callback. | [Session options](runtime-session.md#behavior-and-input) |
 | Extraction | Per-path render items, shared meshes, packed output, and incremental deltas. Switch and LOD selection changes keep unaffected placement IDs and GeomIds. | [Extraction pipeline](subsystems/extract.md) |
 | Layout | Layout rectangles in FRACTION and PIXEL units, LayoutGroup, LayoutLayer, ScreenGroup and ScreenFontStyle frames against a host-set surface, in the render feed and in picking. | [Layout](subsystems/layout.md) |
 | Layering | Layer render list in `LayerSet.order` with per-item layer ordinals, ADR-0035 viewport regions, and per-layer binding stacks, cameras, Background, Fog, lights, view-dependent nodes and picking; `activeLayer` selects navigation. | [Layering](subsystems/layering.md) |

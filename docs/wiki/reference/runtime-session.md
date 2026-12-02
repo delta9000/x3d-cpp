@@ -61,18 +61,19 @@ or `delta`. Delta and descriptor lifetimes follow
 Options are consumed at construction. Changing the caller's options object
 after `create` does not reconfigure the session.
 
-The `runtime::` qualifications on this page mean `x3d::runtime`; those types
-are not aliases in `x3d::sdk`. The other type names are available through the
-[SDK facade](subsystems/sdk-facade.md).
+The `runtime::` qualifications on this page mean `x3d::runtime`. See the
+[SDK facade](subsystems/sdk-facade.md) for the names exported by `x3d::sdk`.
 
 ### Behavior and input
 
 | Member and type | Default | Effect |
 |---|---|---|
 | `standardRuntime` (`bool`) | `true` | Attaches the standard behavior systems. `false` leaves their installation to the host; scene indexing, ROUTE resolution and extraction still run |
-| `interactive` (`bool`) | `false` | Installs pointing-device sensors, Anchors and SDK navigation; `navigation()` exposes the navigation system |
-| `pointingSensors` (`bool`) | `false` | Installs pointing-device sensors when `interactive` is false, without Anchors or SDK navigation |
-| `anchorHandler` (`runtime::AnchorSystem::AnchorHandler`) | Empty | With `interactive`, receives activated Anchors with external URLs and their parameters. An empty handler ignores these activations; fragment Viewpoint binding remains internal |
+| `interaction` (`InteractionOptions`) | All flags `false` | Enables pointing-device sensors, Anchor activation and SDK navigation independently through `pointingSensors`, `anchors` and `navigation` |
+| `interactive` (`bool`) | `false` | Compatibility flag that enables all three interaction systems |
+| `pointingSensors` (`bool`) | `false` | Compatibility flag that enables pointing-device sensors |
+| `anchorActivationHandler` (`AnchorActivationHandler`) | Empty | Receives the activation with authored fields and URL provenance when the Anchor system hands it to the host |
+| `anchorHandler` (`runtime::AnchorSystem::AnchorHandler`) | Empty | Compatibility callback taking `(anchor, url, parameter)` |
 
 ### Extraction and coordinates
 
@@ -90,15 +91,20 @@ are not aliases in `x3d::sdk`. The other type names are available through the
 | `assetResolver` (`AssetResolver`) | Null | Supplies the standard runtime's LoadSensor byte requests; null selects a failed-loading stub. Parsing, texture decoding and runtime Inline loading use separate callbacks |
 | `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual LoadSensor callback; takes precedence over `assetResolver` |
 | `inlineResolver` (`runtime::InlineResolver`) | Empty | A nonempty value enables the standard runtime's deferred Inline system and supplies its fallback loader |
-| `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, contextual texture resolution and contextual LoadSensor requests |
+| `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, contextual texture and LoadSensor requests, and Anchor activation |
 
 ### Precedence and resource boundaries
 
-- `interactive` includes pointing sensors. Setting both flags installs them
-  once. Both flags are independent of `standardRuntime`.
-- With `standardRuntime = false`, the session does not pass the asset, Inline,
-  base URL or shader options to standard systems. Extraction still receives
-  `meshOptions`, the texture callbacks and `baseUrl`.
+- The compatibility flags add to `interaction`. `interactive = true` enables
+  every interaction system even when an `interaction` flag is `false`, and
+  `pointingSensors = true` enables sensors on its own. Set both compatibility
+  flags to `false` to select systems exclusively through `interaction`. Each
+  selected system installs once, in sensor, Anchor, navigation order. These
+  flags are independent of `standardRuntime`.
+- `anchorActivationHandler` takes precedence when both Anchor callbacks are
+  set. Both callback options apply whenever Anchor activation is enabled.
+- With `standardRuntime = false`, the session still configures extraction and
+  the selected interaction systems, including their `baseUrl` fallback.
 - Contextual callbacks receive the authored URL and its recorded node source
   base, falling back to `baseUrl` when that base is absent. A failure from a
   contextual callback does not retry the plain callback.
@@ -111,6 +117,27 @@ are not aliases in `x3d::sdk`. The other type names are available through the
 - Script, physics and audio backends require separate wiring; no
   `SessionOptions` member installs them.
 
+### Anchor activation
+
+A press and release on the same innermost Anchor activates it when a pointing
+sensor has not claimed the press. The SDK skips empty entries in the authored
+`url` list and tries the remaining entries in order. A `#Viewpoint` entry
+binds the viewpoint with that DEF. Each missed viewpoint produces an
+`Unresolved` diagnostic for that entry, then the SDK tries the next URL.
+At the first non-fragment URL, the SDK hands the activation to the configured
+handler, if any.
+
+| `AnchorActivation` member | Meaning |
+|---|---|
+| `anchor` | Borrowed pointer to the activated node |
+| `url`, `parameter`, `description` | Values of the corresponding authored fields. `url` preserves list order |
+| `baseUrl` | Source directory from `Scene::nodeBaseUrls`, with `SessionOptions::baseUrl` as the fallback |
+| `requests` | One `ResourceRequest` for each `url` entry, including empty entries. Each has kind `AssetKind::Anchor`, the authoring node and field `url`, the same base, its zero-based list index, and the list size |
+
+The SDK never fetches `AssetKind::Anchor` requests. The host applies URL
+fallback and confinement policy for external loads and owns world replacement,
+window targets and back history. See [Asset resolution](subsystems/system-asset-io.md#resource-requests).
+
 ## Accessors
 
 | Member | Return type | Meaning |
@@ -121,14 +148,16 @@ are not aliases in `x3d::sdk`. The other type names are available through the
 | `document()` | `X3DDocument &` | The owned document and parse/runtime warning collections |
 | `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction, including `routesAdded` and `rejected`; not a live route inventory |
-| `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless `interactive` was enabled |
+| `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless the session selected SDK navigation at construction |
 | `pointingSensors(const PickResult &) const` | `std::vector<X3DNode *>` | Enabled sensors at a current pick's lowest applicable scope; a geometric query that does not require installed sensor systems or alter pointer/grab state |
+| `interactionTargets(const PickResult &) const` | `InteractionTargets` | The current pick's sensor and Anchor candidates for the installed interaction systems. See [Host-owned navigation](subsystems/system-pointing.md#host-owned-navigation) |
+| `anchorDiagnostics() const` | `const std::vector<runtime::extract::ResourceDiagnostic> &` | Reports accumulated by this session for missed in-scene Anchor viewpoint URLs, in attempt order. Empty when there are no misses or Anchor activation is disabled |
 
 `context`, `extractor`, `scene` and `document` also have const overloads
-returning const references. Accessors borrow session-owned state; sensor
-pointers borrow node lifetime. A pick and its results must be discarded before
-removing their nodes. Sensor-query details are in
-[Host-owned navigation](subsystems/system-pointing.md#host-owned-navigation).
+returning const references. Accessors borrow session-owned state. Pointers in
+pick results borrow node lifetime. Discard the pick and its results before
+removing their nodes. Copy individual Anchor diagnostic entries before a tick
+that may append more.
 
 ## Diagnostics, errors and lifetime
 
