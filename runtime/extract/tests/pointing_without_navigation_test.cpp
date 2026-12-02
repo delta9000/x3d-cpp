@@ -1,8 +1,9 @@
-// Host-owned navigation: query the SDK's sensor scope before claiming a press.
+// Host-owned navigation and pre-press resolution of SDK interaction targets.
 #include <x3d/sdk.hpp>
 #include "doctest/doctest.h"
 
 #include <any>
+#include <utility>
 #include <vector>
 
 namespace sdk = x3d::sdk;
@@ -107,4 +108,194 @@ TEST_CASE("Session: pointing sensors remain opt-in") {
   for (const auto &field : sensor->fields())
     if (field.x3dName == "isActive" && field.get)
       CHECK_FALSE(std::any_cast<bool>(field.get(*sensor)));
+}
+
+TEST_CASE("Session: Anchors can activate with SDK navigation disabled") {
+  sdk::SessionOptions options;
+  options.interaction.anchors = true;
+  options.baseUrl = "/session-fallback";
+  unsigned activations = 0;
+  options.anchorHandler = [&](sdk::X3DNode *anchor, const auto &url,
+                              const auto &parameter) {
+    CHECK(anchor->getDEF() == "Link");
+    CHECK(url == x3d::core::MFString{"#Missing", "next.x3d"});
+    CHECK(parameter == x3d::core::MFString{"target=_blank"});
+    ++activations;
+  };
+  auto doc = sdk::parseDocument(R"(
+<X3D profile='Interactive' version='4.0'><Scene>
+  <NavigationInfo type='"EXAMINE"'/><Viewpoint position='0 0 10'/>
+  <Anchor DEF='Link' url='"#Missing" "next.x3d"' parameter='"target=_blank"'>
+    <TouchSensor DEF='Touch'/><Shape><Box/></Shape>
+  </Anchor>
+</Scene></X3D>)");
+  doc.scene.nodeBaseUrls.erase(doc.scene.resolve("Link"));
+  auto session = sdk::RuntimeSession::create(std::move(doc), options);
+
+  auto &ctx = session->context();
+  session->tick(0);
+  REQUIRE_FALSE(session->navigation());
+  const auto eye = ctx.cameraWorldPosition();
+  ctx.setPointerPresent(true);
+  ctx.setPointer(sdk::Ray{{0, 50, 10}, {0, 0, -1}});
+  ctx.setPointerScreen(0.5f, 0.5f);
+  ctx.setPointerButton(true);
+  session->tick(0.1);
+  ctx.setPointerScreen(0.7f, 0.5f);
+  session->tick(0.2);
+  ctx.setPointerButton(false);
+  session->tick(0.3);
+  const auto after = ctx.cameraWorldPosition();
+  CHECK(after.x == eye.x);
+  CHECK(after.y == eye.y);
+  CHECK(after.z == eye.z);
+  CHECK(activations == 0);
+
+  const sdk::Ray linkRay{{0, 0, 10}, {0, 0, -1}};
+  const auto pick = ctx.pick(linkRay);
+  REQUIRE(session->pointingSensors(pick).size() == 1);
+  const auto targets = session->interactionTargets(pick);
+  CHECK(targets.sensors.empty());
+  CHECK(targets.anchor == session->scene().resolve("Link").get());
+  ctx.setPointer(linkRay);
+  ctx.setPointerButton(true);
+  session->tick(0.4);
+  CHECK(ctx.pointerConsumedBySensor()); // Anchor owns the press.
+  CHECK(activations == 0);
+  ctx.setPointerButton(false);
+  session->tick(0.5);
+  CHECK(activations == 1); // The uninstalled TouchSensor cannot win the press.
+  REQUIRE(session->anchorDiagnostics().size() == 1);
+  CHECK(session->anchorDiagnostics().front().sourceUrl == "/session-fallback");
+}
+
+TEST_CASE("Session: interaction targets reflect nested Anchor and sensor arbitration") {
+  sdk::SessionOptions options;
+  options.interaction.pointingSensors = true;
+  options.interaction.anchors = true;
+  options.pointingSensors = true; // A legacy spelling and the explicit flag overlap.
+  std::vector<sdk::X3DNode *> activated;
+  options.anchorHandler = [](auto *, const auto &, const auto &) {
+    FAIL("the provenance-aware handler takes precedence");
+  };
+  options.anchorActivationHandler = [&](const auto &activation) {
+    activated.push_back(activation.anchor);
+  };
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(R"(
+<X3D profile='Interactive' version='4.0'><Scene>
+  <Anchor DEF='Outer' url='"outer.x3d"'>
+    <Transform translation='-5 0 0'><Shape><Box/></Shape></Transform>
+    <Anchor DEF='Inner' url='"inner.x3d"'>
+      <Shape><Box/></Shape>
+      <Transform translation='5 0 0'>
+        <TouchSensor DEF='Touch'/><Shape><Box/></Shape>
+      </Transform>
+    </Anchor>
+  </Anchor>
+</Scene></X3D>)"), options);
+
+  auto &ctx = session->context();
+  const auto inner = session->scene().resolve("Inner");
+  const auto outer = session->scene().resolve("Outer");
+  const auto touch = session->scene().resolve("Touch");
+  REQUIRE(inner);
+  REQUIRE(outer);
+  REQUIRE(touch);
+  auto sensorFlag = [&](const char *fieldName) {
+    for (const auto &field : touch->fields())
+      if (field.x3dName == fieldName && field.get)
+        return std::any_cast<bool>(field.get(*touch));
+    FAIL("missing sensor flag " << fieldName);
+    return false;
+  };
+
+  unsigned sensorActivations = 0;
+  ctx.addFieldWriteListener([&](const auto &address) {
+    if (address.node == touch.get() && address.field == "isActive" &&
+        sensorFlag("isActive"))
+      ++sensorActivations;
+  });
+  session->tick(0);
+  const sdk::Ray sensorRay{{5, 0, 10}, {0, 0, -1}};
+  const sdk::Ray innerRay{{0, 0, 10}, {0, 0, -1}};
+  const sdk::Ray outerRay{{-5, 0, 10}, {0, 0, -1}};
+  const auto revision = ctx.pointerState().revision;
+  const auto both = session->interactionTargets(ctx.pick(sensorRay));
+  const auto innerOnly = session->interactionTargets(ctx.pick(innerRay));
+  const auto outerOnly = session->interactionTargets(ctx.pick(outerRay));
+  const auto miss = session->interactionTargets(sdk::PickResult{});
+  CHECK(both.sensors == std::vector<sdk::X3DNode *>{touch.get()});
+  CHECK(both.anchor == inner.get());
+  CHECK(innerOnly.sensors.empty());
+  CHECK(innerOnly.anchor == inner.get());
+  CHECK(outerOnly.sensors.empty());
+  CHECK(outerOnly.anchor == outer.get());
+  CHECK(miss.sensors.empty());
+  CHECK(miss.anchor == nullptr);
+  CHECK(ctx.pointerState().revision == revision);
+  CHECK_FALSE(sensorFlag("isOver"));
+  CHECK_FALSE(sensorFlag("isActive"));
+  CHECK_FALSE(ctx.pointerConsumedBySensor());
+  CHECK(activated.empty());
+
+  double now = 0;
+  ctx.setPointerPresent(true);
+  auto press = [&](const sdk::Ray &ray) {
+    ctx.setPointer(ray);
+    ctx.setPointerButton(true);
+    session->tick(++now);
+  };
+  auto release = [&] {
+    ctx.setPointerButton(false);
+    session->tick(++now);
+  };
+  press(sensorRay);
+  CHECK(sensorFlag("isActive"));
+  CHECK(sensorActivations == 1);
+  CHECK(session->interactionTargets(ctx.pick(outerRay)).anchor == outer.get());
+  CHECK(sensorFlag("isActive"));
+  CHECK(ctx.pointerConsumedBySensor());
+  release();
+  CHECK(activated.empty());
+  press(innerRay);
+  release();
+  press(outerRay);
+  release();
+  CHECK(activated == std::vector<sdk::X3DNode *>{innerOnly.anchor, outerOnly.anchor});
+}
+
+TEST_CASE("Interaction: incremental low-level installation retains arbitration order") {
+  auto doc = sdk::parseDocument(R"(
+<X3D profile='Interactive' version='4.0'><Scene>
+  <NavigationInfo type='"LOOKAT"' transitionTime='0'/><Viewpoint position='0 0 10'/>
+  <Anchor DEF='Link' url='"next.x3d"'>
+    <Shape><Box/></Shape>
+    <Transform translation='5 0 0'><TouchSensor/><Shape><Box/></Shape></Transform>
+  </Anchor>
+</Scene></X3D>)");
+  sdk::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  using x3d::runtime::attachInteraction;
+  auto nav = attachInteraction(doc.scene, ctx, {.navigation = true});
+  REQUIRE(nav);
+  unsigned activations = 0;
+  CHECK_FALSE(attachInteraction(doc.scene, ctx, {.anchors = true},
+                                [&](const auto &) { ++activations; }));
+  CHECK(attachInteraction(doc.scene, ctx,
+                          {.pointingSensors = true, .anchors = true, .navigation = true}) == nav);
+
+  ctx.setPointerPresent(true);
+  auto click = [&](float x, double now) {
+    ctx.setPointer(sdk::Ray{{x, 0, 10}, {0, 0, -1}});
+    ctx.setPointerButton(true);
+    ctx.tick(now);
+    ctx.setPointerButton(false);
+    ctx.tick(now + 0.1);
+  };
+  const auto eye = ctx.cameraWorldPosition();
+  click(5, 0.1);
+  CHECK(activations == 0); // The sensor claims the press ahead of the Anchor.
+  click(0, 0.3);
+  CHECK(activations == 1);
+  CHECK(ctx.cameraWorldPosition().z == eye.z); // The Anchor claims it ahead of LOOKAT.
 }

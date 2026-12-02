@@ -16,9 +16,15 @@
 #include "ExternalGeometry.hpp"
 #include "ExternalGeometryResolver.hpp"
 #include "ExtResolver.hpp"
+#include "ExtensionRegistry.hpp"
 #include "CaveInputSystem.hpp"
 
 namespace x3d::ext {
+
+using x3d::runtime::ext::ExtensionNodeSpec;
+using x3d::runtime::ext::ExtensionRegistry;
+using x3d::runtime::ext::makeExtensionProto;
+using x3d::runtime::ext::decorateProtoResolver;
 
 using x3d::runtime::ext::TrackedDeviceSensor;
 using x3d::runtime::ext::RoomFrameSensor;

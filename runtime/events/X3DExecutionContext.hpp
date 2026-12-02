@@ -83,6 +83,9 @@ inline const char *fieldWriteResultName(FieldWriteResult r) {
 
 class Scene;
 struct BridgeResult;
+struct AnchorActivation;
+struct InteractionOptions;
+class NavigationSystem;
 
 /**
  * @brief Runtime execution context: routes + cascade + active nodes + clock.
@@ -1194,6 +1197,10 @@ private:
   CallbackLifetime callbacks_; // revoked in destructor body before any members
   EventGraph graph_;
   EventCascade cascade_{graph_, authorFields_};
+  // The bridge may insert an interaction system ahead of one it installed earlier.
+  friend std::shared_ptr<NavigationSystem>
+  attachInteraction(Scene &, X3DExecutionContext &, InteractionOptions,
+                    std::function<void(const AnchorActivation &)>, std::string);
   std::vector<std::shared_ptr<System>> systems_;
   std::vector<std::function<void()>> scriptShutdown_;
   std::vector<std::weak_ptr<X3DNode>> sceneRoots_;

@@ -109,7 +109,8 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 ```
 
 - `applyTextureTransformsToMesh()` bakes §18.4.10 UV transforms into
-  `MeshData::texcoordSets` and keeps `texcoords` as the set-zero mirror.
+  surface `MeshData::texcoordSets` and keeps `texcoords` as the set-zero mirror.
+  Glyph atlas coordinates follow the [Text mesh contract](extract-text.md#glyph-atlas-meshes).
 - A single transform applies to every set; a list selects transforms by set
   index.
 - Empty lists leave the mesh unchanged.
