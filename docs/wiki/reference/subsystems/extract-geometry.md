@@ -2,7 +2,7 @@
 title: Geometry extraction
 summary: buildLocalMesh, the geometry node types MeshBuilder turns into MeshData, and first-party NURBS tessellation.
 tags: [subsystem, extract, mesh-builder, nurbs]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - extract.md
   - extract-topology.md
@@ -76,3 +76,9 @@ Two thin `MeshBuilder` arms read the X3D fields and call it:
   `externalGeometryResolver` fallback.
 - The "first-party, not a seam" rationale is in
   [ADR-0040](../../explanation/decisions/0040-nurbs-tessellation-first-party.md).
+
+## Related
+
+- [Extraction pipeline](extract.md)
+- [Topology classification](extract-topology.md)
+- [ADR-0040: NURBS Curve + Patch Tessellation is First-Party, Not a Seam](../../explanation/decisions/0040-nurbs-tessellation-first-party.md)

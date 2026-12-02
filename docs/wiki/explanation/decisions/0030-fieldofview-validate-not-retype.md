@@ -2,7 +2,7 @@
 title: "ADR-0030: Validate fieldOfView as a Fixed 4-Tuple, Do Not Retype"
 summary: "OrthoViewpoint.fieldOfView keeps its MFFloat type (retyping to SFVec4f breaks ClassicVRML); the engine instead validates it as a fixed SFVec4f-semantics 4-tuple, shared with TextureProjectorParallel."
 tags: [adr, validation, fieldofview, classicvrml, conformance]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../../conformance/findings.yaml
@@ -12,7 +12,7 @@ related:
 
 ## Status
 
-Proposed — 2026-06-25. Conformance finding `FOV-TYPE`.
+Accepted — proposed 2026-06-25; implemented, and the conformance finding `FOV-TYPE` is closed.
 
 ## Context
 

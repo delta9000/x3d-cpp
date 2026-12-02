@@ -10,7 +10,7 @@ _Generated. Levels 1,2 · 2 nodes · profiles: Interactive, Immersive, Full._
 ## Findings
 
 - **KDS-1** [critical/CLOSED] — §21.4.1, 21.4.2: No System drives KeySensor/StringSensor — all output events permanently silent (KeyState seam only feeds NavigationSystem).
-  - Next fix cluster — a KeyDeviceSensorSystem + KeyState char-seam extension (mirror attachEventUtilities). Drives KDS-2..10.
+  - Closed by KeyDeviceSensorSystem (runtime/events/KeyDeviceSensorSystem.hpp), which reads key events with their characters from the execution context.
 - **KDS-2** [critical/CLOSED] — §21.4.1: keyPress/keyRelease must carry a single UTF-8 character; KeyState stores only opaque int key codes (no char value).
   - Extend KeyState with a pressed-character channel (consumer supplies, like PointerState).
 - **KDS-5** [critical/CLOSED] — §21.4.1: KeySensor isActive per-keystroke lifecycle (TRUE on key-down, FALSE on key-up) not driven.

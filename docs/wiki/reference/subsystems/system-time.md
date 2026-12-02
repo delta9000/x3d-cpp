@@ -2,7 +2,7 @@
 title: Time
 summary: TimeSensor system and the time-dependent node base that drives all time-indexed behaviors.
 tags: [subsystem, time, timesensor, time-dependent]
-updated: 2026-09-26
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - execution-context.md
@@ -91,7 +91,7 @@ time-dependent system) reads time only via the `now` value the embedder passes t
 `X3DExecutionContext::tick(now)` — it never calls a wall clock itself. The *consumer*
 chooses the origin:
 
-- Application-relative (the default for our renderers). Both bundled consumers
+- Application-relative (the default for the bundled renderers). Both bundled consumers
   feed `now` starting at ≈0 at load — the OpenGL PoC feeds `glfwGetTime()`, the CPU
   rasterizer's `--animate` feeds `frame / fps`. With this feeding, `startTime=0`
   behaves as *at load* — i.e., x3d-cpp gets Castle's `timeOriginAtLoad` behaviour for

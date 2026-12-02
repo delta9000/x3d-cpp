@@ -8622,8 +8622,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "pauseTime_changed emitted at the pause edge.",
-      "wave": 4
+      "summary": "pauseTime_changed emitted at the pause edge."
     },
     {
       "clause": "8.2.4.4",
@@ -8633,8 +8632,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "resumeTime_changed emitted at the resume edge.",
-      "wave": 4
+      "summary": "resumeTime_changed emitted at the resume edge."
     },
     {
       "clause": "8.2.4.3",
@@ -8644,8 +8642,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "loop=FALSE finishes the current cycle instead of deactivating next tick.",
-      "wave": 1
+      "summary": "loop=FALSE finishes the current cycle instead of deactivating next tick."
     },
     {
       "clause": "8.2.4.3, 8.4.1",
@@ -8655,8 +8652,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "set_startTime ignored while active (activation snapshot).",
-      "wave": 1
+      "summary": "set_startTime ignored while active (activation snapshot)."
     },
     {
       "clause": "8.2.4.1, 16.4.2, 18.4.2",
@@ -8681,8 +8677,7 @@
       ],
       "severity": "minor",
       "status": "fixed",
-      "summary": "Resume guard uses strict resumeTime > pauseTime.",
-      "wave": 3
+      "summary": "Resume guard uses strict resumeTime > pauseTime."
     },
     {
       "clause": "8.4.1",
@@ -8692,8 +8687,7 @@
       ],
       "severity": "minor",
       "status": "fixed",
-      "summary": "Final time emitted at the exact cycle boundary; no auto-restart after completion.",
-      "wave": 4
+      "summary": "Final time emitted at the exact cycle boundary; no auto-restart after completion."
     },
     {
       "clause": "20.4.1",
@@ -8703,8 +8697,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y.",
-      "wave": 1
+      "summary": "CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y."
     },
     {
       "clause": "20.4.x",
@@ -8716,8 +8709,7 @@
       ],
       "severity": "minor",
       "status": "fixed",
-      "summary": "A grabbed drag sensor disabled mid-drag stops tracking on the next evaluation.",
-      "wave": 2
+      "summary": "A grabbed drag sensor disabled mid-drag stops tracking on the next evaluation."
     },
     {
       "clause": "29.2.5",
@@ -8728,8 +8720,7 @@
       "note": "SCR-* are behavioral claims about the ScriptEngine seam, not Duktape-specific; the x3d_quickjs_swap test re-verifies they hold identically under the second (QuickJS) backend \u2014 SCR conformance is backend-independent. See ADR-0022 / docs/wiki/reference/seam-matrix.md.",
       "severity": "major",
       "status": "fixed",
-      "summary": "prepareEvents() called exactly once per timestamp before ROUTE processing.",
-      "wave": 1
+      "summary": "prepareEvents() called exactly once per timestamp before ROUTE processing."
     },
     {
       "clause": "29.2.3",
@@ -8739,8 +8730,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "shutdown() invoked on world unload (~ScriptSystem teardown).",
-      "wave": 3
+      "summary": "shutdown() invoked on world unload (~ScriptSystem teardown)."
     },
     {
       "clause": "29.2.4",
@@ -8750,8 +8740,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "eventsProcessed() JS-global outputs read back into the cascade.",
-      "wave": 2
+      "summary": "eventsProcessed() JS-global outputs read back into the cascade."
     },
     {
       "clause": "29.2.5",
@@ -8761,8 +8750,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "prepareEvents() JS-global outputs read back into the cascade.",
-      "wave": 1
+      "summary": "prepareEvents() JS-global outputs read back into the cascade."
     },
     {
       "clause": "29.3.1",
@@ -8783,8 +8771,7 @@
       ],
       "severity": "major",
       "status": "fixed",
-      "summary": "SFMatrix3f/4f(+d) author fields marshal to/from ECMAScript.",
-      "wave": 2
+      "summary": "SFMatrix3f/4f(+d) author fields marshal to/from ECMAScript."
     },
     {
       "clause": "29.2.2, 19777-1",
@@ -8794,8 +8781,7 @@
       ],
       "severity": "minor",
       "status": "fixed",
-      "summary": "SFImage + MFImage + MFMatrix3f/3d/4f/4d marshal to/from ECMAScript (previously fell through to undefined/empty in pushValue/toValue). SFImage uses the spec-canonical {x, y, comp, array} JS shape with high-byte-first packed pixels (mirrors the FieldValueIO fmtImage/parseImage packing).",
-      "wave": 2
+      "summary": "SFImage + MFImage + MFMatrix3f/3d/4f/4d marshal to/from ECMAScript (previously fell through to undefined/empty in pushValue/toValue). SFImage uses the spec-canonical {x, y, comp, array} JS shape with high-byte-first packed pixels (mirrors the FieldValueIO fmtImage/parseImage packing)."
     },
     {
       "clause": "19.2.4, 19.4.10-13",
@@ -8813,8 +8799,7 @@
       "note": "New SplineInterpolation.hpp (Hermite + Squad + ease) + SplineInterpolatorSystem.hpp.",
       "severity": "critical",
       "status": "closed",
-      "summary": "Spline/Squad/EaseInEaseOut interpolators had no System; set_fraction was a no-op.",
-      "wave": 5
+      "summary": "Spline/Squad/EaseInEaseOut interpolators had no System; set_fraction was a no-op."
     },
     {
       "clause": "19.3.1",
@@ -8824,8 +8809,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "Empty key must emit no events; added a live empty-key guard to all interpolator Systems.",
-      "wave": 5
+      "summary": "Empty key must emit no events; added a live empty-key guard to all interpolator Systems."
     },
     {
       "clause": "23.2.3",
@@ -9041,8 +9025,7 @@
       ],
       "severity": "minor",
       "status": "closed",
-      "summary": "attachInterpolators enrolls scene nodes using the makeInterpolatorSystems factory; the unused add-only registration helper was removed.",
-      "wave": 5
+      "summary": "attachInterpolators enrolls scene nodes using the makeInterpolatorSystems factory; the unused add-only registration helper was removed."
     },
     {
       "clause": "16.4.12, 16.4.15, 16.4.4",
@@ -9416,8 +9399,7 @@
       "note": "set_triggerTimeHandler is never wired; every ROUTE into set_triggerTime is dropped.",
       "severity": "critical",
       "status": "closed",
-      "summary": "BooleanTrigger never emits triggerTrue=TRUE on set_triggerTime \u2014 handler is the empty default (no System).",
-      "wave": 3
+      "summary": "BooleanTrigger never emits triggerTrue=TRUE on set_triggerTime \u2014 handler is the empty default (no System)."
     },
     {
       "clause": "30.4.6",
@@ -9427,8 +9409,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "IntegerTrigger never emits triggerValue=integerKey on set_boolean=TRUE (and never applies the TRUE-only filter) \u2014 no System.",
-      "wave": 3
+      "summary": "IntegerTrigger never emits triggerValue=integerKey on set_boolean=TRUE (and never applies the TRUE-only filter) \u2014 no System."
     },
     {
       "clause": "30.4.7",
@@ -9438,8 +9419,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "TimeTrigger never emits triggerTime on set_boolean (any value) \u2014 no System.",
-      "wave": 3
+      "summary": "TimeTrigger never emits triggerTime on set_boolean (any value) \u2014 no System."
     },
     {
       "clause": "30.2.3",
@@ -9450,8 +9430,7 @@
       "note": "Closure shape mirrors attachInterpolators \u2014 a TriggerSystem + scene-walk attach.",
       "severity": "critical",
       "status": "closed",
-      "summary": "No production wiring for trigger nodes \u2014 X3DSceneBridge has attachInterpolators/attachViewDependent but no attachTriggers.",
-      "wave": 3
+      "summary": "No production wiring for trigger nodes \u2014 X3DSceneBridge has attachInterpolators/attachViewDependent but no attachTriggers."
     },
     {
       "clause": "30.4.6",
@@ -9462,8 +9441,7 @@
       "note": "Writing integerKey (even to the same value) now also emits triggerValue with that value, per the \u00a730.4.6 text; integerKey_changed already came from the inputOutput fan-out (events_misc_test).",
       "severity": "major",
       "status": "closed",
-      "summary": "IntegerTrigger integerKey inputOutput write does not emit integerKey_changed / triggerValue_changed.",
-      "wave": 3
+      "summary": "IntegerTrigger integerKey inputOutput write does not emit integerKey_changed / triggerValue_changed."
     },
     {
       "clause": "30.4.7",
@@ -9473,8 +9451,7 @@
       ],
       "severity": "minor",
       "status": "closed",
-      "summary": "TimeTrigger must fire on FALSE as well as TRUE (boolean value ignored) \u2014 relevant once TRIG-3 is implemented.",
-      "wave": 3
+      "summary": "TimeTrigger must fire on FALSE as well as TRUE (boolean value ignored) \u2014 relevant once TRIG-3 is implemented."
     },
     {
       "clause": "30.2.4, 30.3.1",
@@ -9484,8 +9461,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "set_fraction never produces value_changed \u2014 no SequencerSystem; handler slots unwired.",
-      "wave": 3
+      "summary": "set_fraction never produces value_changed \u2014 no SequencerSystem; handler slots unwired."
     },
     {
       "clause": "30.2.4",
@@ -9496,8 +9472,7 @@
       "note": "Distinct from interpolators \u2014 sequencers select, never blend. Mirror InterpolatorSystem's key lookup minus the lerp.",
       "severity": "critical",
       "status": "closed",
-      "summary": "Stepwise selection f(t) (largest key \u2264 t, boundary-clamp, NO interpolation) is unimplemented.",
-      "wave": 3
+      "summary": "Stepwise selection f(t) (largest key \u2264 t, boundary-clamp, NO interpolation) is unimplemented."
     },
     {
       "clause": "30.3.1",
@@ -9507,8 +9482,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "next(TRUE) must advance the current index (+1, wrap) and fire value_changed \u2014 unimplemented.",
-      "wave": 3
+      "summary": "next(TRUE) must advance the current index (+1, wrap) and fire value_changed \u2014 unimplemented."
     },
     {
       "clause": "30.3.1",
@@ -9518,8 +9492,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "previous(TRUE) must step the current index (\u22121, wrap) and fire value_changed \u2014 unimplemented.",
-      "wave": 3
+      "summary": "previous(TRUE) must step the current index (\u22121, wrap) and fire value_changed \u2014 unimplemented."
     },
     {
       "clause": "30.3.1",
@@ -9529,8 +9502,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "next/previous index wrap-around (last\u21920, 0\u2192last) unimplemented.",
-      "wave": 3
+      "summary": "next/previous index wrap-around (last\u21920, 0\u2192last) unimplemented."
     },
     {
       "clause": "30.2.4",
@@ -9540,8 +9512,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "Duplicate-key tie-break (lowest index wins) + steady-fraction re-emit semantics unimplemented.",
-      "wave": 3
+      "summary": "Duplicate-key tie-break (lowest index wins) + steady-fraction re-emit semantics unimplemented."
     },
     {
       "clause": "30.3.1",
@@ -9551,8 +9522,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "Internal fraction/index state (seed from key[0], updated by next/previous) not maintained.",
-      "wave": 3
+      "summary": "Internal fraction/index state (seed from key[0], updated by next/previous) not maintained."
     },
     {
       "clause": "30.4.1",
@@ -9562,8 +9532,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "BooleanFilter routes nothing \u2014 on set_boolean it must emit inputTrue/inputFalse (by value) + always inputNegate; no System.",
-      "wave": 3
+      "summary": "BooleanFilter routes nothing \u2014 on set_boolean it must emit inputTrue/inputFalse (by value) + always inputNegate; no System."
     },
     {
       "clause": "30.4.3",
@@ -9573,8 +9542,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "BooleanToggle never toggles \u2014 on set_boolean=TRUE it must flip and emit toggle_changed; FALSE is a no-op. No System.",
-      "wave": 3
+      "summary": "BooleanToggle never toggles \u2014 on set_boolean=TRUE it must flip and emit toggle_changed; FALSE is a no-op. No System."
     },
     {
       "clause": "30.4.1",
@@ -9584,8 +9552,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "BooleanFilter must emit exactly one of inputTrue/inputFalse per event (not both) plus inputNegate \u2014 selection logic absent.",
-      "wave": 3
+      "summary": "BooleanFilter must emit exactly one of inputTrue/inputFalse per event (not both) plus inputNegate \u2014 selection logic absent."
     },
     {
       "clause": "30.4.1, 30.4.3",
@@ -9596,8 +9563,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "No production wiring for the event-filter/toggle nodes (no attach for BooleanFilter/BooleanToggle).",
-      "wave": 3
+      "summary": "No production wiring for the event-filter/toggle nodes (no attach for BooleanFilter/BooleanToggle)."
     },
     {
       "clause": "39.3.1, 39.3.2, 39.3.3",
@@ -9608,8 +9574,7 @@
       "note": "Followers runtime shipped \u2014 DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp.",
       "severity": "critical",
       "status": "fixed",
-      "summary": "No follower System \u2014 chasers (FIR) / dampers (IIR) never advance value_changed per tick. Whole family inert.",
-      "wave": 3
+      "summary": "No follower System \u2014 chasers (FIR) / dampers (IIR) never advance value_changed per tick. Whole family inert."
     },
     {
       "clause": "39.3.3",
@@ -9620,8 +9585,7 @@
       "note": "Followers runtime shipped \u2014 DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp.",
       "severity": "critical",
       "status": "fixed",
-      "summary": "set_destination must drive isActive TRUE + begin per-tick value_changed emission toward the destination \u2014 unimplemented.",
-      "wave": 3
+      "summary": "set_destination must drive isActive TRUE + begin per-tick value_changed emission toward the destination \u2014 unimplemented."
     },
     {
       "clause": "39.3.3",
@@ -9632,8 +9596,7 @@
       "note": "Followers runtime shipped \u2014 DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp.",
       "severity": "critical",
       "status": "fixed",
-      "summary": "set_value must abort the in-progress transition and emit value_changed with the received value same-step \u2014 unimplemented.",
-      "wave": 3
+      "summary": "set_value must abort the in-progress transition and emit value_changed with the received value same-step \u2014 unimplemented."
     },
     {
       "clause": "ISO/IEC 19775-1 39.3.3",
@@ -9644,8 +9607,7 @@
       "note": "DamperSystem and ChaserSystem publish initialValue once when it equals initialDestination and remain inactive. Unequal initial values start a transition with isActive TRUE before animation output. The equal-value and unequal-value initialization cases in follower_conformance_test.cpp verify node readback, cascade event counts, and activation ordering for both systems.",
       "severity": "critical",
       "status": "fixed",
-      "summary": "Equal initial follower values emit one value_changed event on initialization.",
-      "wave": 3
+      "summary": "Equal initial follower values emit one value_changed event on initialization."
     },
     {
       "clause": "39.3.1",
@@ -9656,8 +9618,7 @@
       "note": "Closed: ChaserSystem applies the \u00a739.3.1 cosine response to timestamped destination-delta taps, summing scalar/vector/color values and composing rotation deltas with quaternion slerp. Covered by follower_conformance_test's scalar response, overlapping scalar, and OrientationChaser assertions.",
       "severity": "minor",
       "status": "closed",
-      "summary": "Chaser FIR superposition of overlapping set_destination transitions.",
-      "wave": 3
+      "summary": "Chaser FIR superposition of overlapping set_destination transitions."
     },
     {
       "clause": "39.3.2",
@@ -9668,8 +9629,7 @@
       "note": "Followers runtime shipped \u2014 DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp.",
       "severity": "critical",
       "status": "fixed",
-      "summary": "Damper IIR cascade (order chained filters, o_n = d_n + (o_{n-1}-d_n)\u00b7e^(-\u0394T/\u03c4)) unimplemented.",
-      "wave": 3
+      "summary": "Damper IIR cascade (order chained filters, o_n = d_n + (o_{n-1}-d_n)\u00b7e^(-\u0394T/\u03c4)) unimplemented."
     },
     {
       "clause": "39.3.2",
@@ -9680,8 +9640,7 @@
       "note": "Followers runtime shipped \u2014 DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp.",
       "severity": "critical",
       "status": "fixed",
-      "summary": "Damper tolerance-based settle (isActive\u2192FALSE when output within tolerance of destination) unimplemented.",
-      "wave": 3
+      "summary": "Damper tolerance-based settle (isActive\u2192FALSE when output within tolerance of destination) unimplemented."
     },
     {
       "clause": "39.4.3, 39.4.4",
@@ -9695,8 +9654,7 @@
       "note": "Followers runtime shipped \u2014 DamperSystem (IIR cascade) + ChaserSystem (cosine-response FIR taps); all 14 nodes wired via makeFollowerSystems/attachFollowers. Chaser sums overlapping destination deltas, composing SFRotation taps with quaternion slerp.",
       "severity": "major",
       "status": "fixed",
-      "summary": "MF (array) followers must transition element-wise and converge per-element \u2014 unimplemented.",
-      "wave": 3
+      "summary": "MF (array) followers must transition element-wise and converge per-element \u2014 unimplemented."
     },
     {
       "clause": "25.3.9",
@@ -9707,8 +9665,7 @@
       "note": "Fixed: PointingSensorSystem resolves GeoTouchSensor through the TouchSensor hover/grab/release path.",
       "severity": "critical",
       "status": "closed",
-      "summary": "GeoTouchSensor is never resolved in the pointing-device cycle (PointingSensorSystem hard-checks nodeTypeName()==\"TouchSensor\") \u2014 receives no pointer events.",
-      "wave": 4
+      "summary": "GeoTouchSensor is never resolved in the pointing-device cycle (PointingSensorSystem hard-checks nodeTypeName()==\"TouchSensor\") \u2014 receives no pointer events."
     },
     {
       "clause": "25.3.9",
@@ -9719,8 +9676,7 @@
       "note": "Fixed: hitGeoCoord_changed converts the world hit through GeoNodes::fromWorld, alongside TouchSensor outputs; covered by a box pick regression.",
       "severity": "critical",
       "status": "closed",
-      "summary": "hitGeoCoord_changed (geodetic intersection via geoSystem/geoOrigin) has no implementation.",
-      "wave": 4
+      "summary": "hitGeoCoord_changed (geodetic intersection via geoSystem/geoOrigin) has no implementation."
     },
     {
       "clause": "25.3.4",
@@ -9755,8 +9711,7 @@
       "note": "NavigationSystem fires isActive TRUE + collideTime on the enclosing enabled Collision nodes when avatar contact begins (FLY/WALK moves blocked avatarSize[0] short of geometry), keeps it while resting against the geometry, and isActive FALSE when it ends (collision_test case 1).",
       "severity": "critical",
       "status": "closed",
-      "summary": "Collision isActive/collideTime never fire \u2014 no avatar-volume collision detection.",
-      "wave": 4
+      "summary": "Collision isActive/collideTime never fire \u2014 no avatar-volume collision detection."
     },
     {
       "clause": "23.4.2",
@@ -9767,8 +9722,7 @@
       "note": "Extraction fix \u2014 skip the proxy field in SceneExtractor; independent of the collision subsystem.",
       "severity": "major",
       "status": "closed",
-      "summary": "Collision.proxy geometry must NOT be emitted as a visible render item (collision-only geometry).",
-      "wave": 4
+      "summary": "Collision.proxy geometry must NOT be emitted as a visible render item (collision-only geometry)."
     },
     {
       "clause": "23.4.2",
@@ -9779,8 +9733,7 @@
       "note": "PickSystem::castCollidable skips the whole subtree of a disabled Collision, nested enabled Collision nodes included (collision_test case 2).",
       "severity": "major",
       "status": "closed",
-      "summary": "Collision.enabled=FALSE must propagate through the descendant subtree to gate collision (overriding nested enabled=TRUE).",
-      "wave": 4
+      "summary": "Collision.enabled=FALSE must propagate through the descendant subtree to gate collision (overriding nested enabled=TRUE)."
     },
     {
       "clause": "21.4.1, 21.4.2",
@@ -9789,11 +9742,10 @@
         "KeySensor",
         "StringSensor"
       ],
-      "note": "Next fix cluster \u2014 a KeyDeviceSensorSystem + KeyState char-seam extension (mirror attachEventUtilities). Drives KDS-2..10.",
+      "note": "Closed by KeyDeviceSensorSystem (runtime/events/KeyDeviceSensorSystem.hpp), which reads key events with their characters from the execution context.",
       "severity": "critical",
       "status": "closed",
-      "summary": "No System drives KeySensor/StringSensor \u2014 all output events permanently silent (KeyState seam only feeds NavigationSystem).",
-      "wave": 4
+      "summary": "No System drives KeySensor/StringSensor \u2014 all output events permanently silent (KeyState seam only feeds NavigationSystem)."
     },
     {
       "clause": "21.4.1",
@@ -9804,8 +9756,7 @@
       "note": "Extend KeyState with a pressed-character channel (consumer supplies, like PointerState).",
       "severity": "critical",
       "status": "closed",
-      "summary": "keyPress/keyRelease must carry a single UTF-8 character; KeyState stores only opaque int key codes (no char value).",
-      "wave": 4
+      "summary": "keyPress/keyRelease must carry a single UTF-8 character; KeyState stores only opaque int key codes (no char value)."
     },
     {
       "clause": "21.4.1",
@@ -9815,8 +9766,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "actionKeyPress/actionKeyRelease (HOME/END/PGUP/PGDN/arrows/F1-F12) integer values (Table 21.2) not emitted.",
-      "wave": 4
+      "summary": "actionKeyPress/actionKeyRelease (HOME/END/PGUP/PGDN/arrows/F1-F12) integer values (Table 21.2) not emitted."
     },
     {
       "clause": "21.4.1",
@@ -9826,8 +9776,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "shiftKey/controlKey/altKey TRUE-on-press / FALSE-on-release modifier events not emitted.",
-      "wave": 4
+      "summary": "shiftKey/controlKey/altKey TRUE-on-press / FALSE-on-release modifier events not emitted."
     },
     {
       "clause": "21.4.1",
@@ -9837,8 +9786,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "KeySensor isActive per-keystroke lifecycle (TRUE on key-down, FALSE on key-up) not driven.",
-      "wave": 4
+      "summary": "KeySensor isActive per-keystroke lifecycle (TRUE on key-down, FALSE on key-up) not driven."
     },
     {
       "clause": "21.2",
@@ -9850,8 +9798,7 @@
       "note": "Enabling a KeySensor/StringSensor sends enabled FALSE to every other enabled key device sensor (\u00a721.2 'only one key device sensor may be active at a time'), via a field-write listener (events_misc_test).",
       "severity": "minor",
       "status": "closed",
-      "summary": "Key-device exclusive-focus arbitration \u2014 enabling one sensor must send enabled=FALSE to the others \u2014 unimplemented.",
-      "wave": 4
+      "summary": "Key-device exclusive-focus arbitration \u2014 enabling one sensor must send enabled=FALSE to the others \u2014 unimplemented."
     },
     {
       "clause": "21.4.2",
@@ -9861,8 +9808,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "StringSensor enteredText accumulator (append char per key, emit running text) unimplemented.",
-      "wave": 4
+      "summary": "StringSensor enteredText accumulator (append char per key, emit running text) unimplemented."
     },
     {
       "clause": "21.4.2",
@@ -9872,8 +9818,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "StringSensor finalText emission on the termination (Enter) key + accumulator reset unimplemented.",
-      "wave": 4
+      "summary": "StringSensor finalText emission on the termination (Enter) key + accumulator reset unimplemented."
     },
     {
       "clause": "21.4.2",
@@ -9883,8 +9828,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "StringSensor isActive (TRUE on first char, FALSE on finalText) lifecycle unimplemented.",
-      "wave": 4
+      "summary": "StringSensor isActive (TRUE on first char, FALSE on finalText) lifecycle unimplemented."
     },
     {
       "clause": "21.2",
@@ -9896,8 +9840,7 @@
       "note": "Shared seam extension underpinning KDS-1..9.",
       "severity": "major",
       "status": "closed",
-      "summary": "The keyboard input seam must serve BOTH NavigationSystem and the key-device sensors; currently KeyState is nav-only.",
-      "wave": 4
+      "summary": "The keyboard input seam must serve BOTH NavigationSystem and the key-device sensors; currently KeyState is nav-only."
     },
     {
       "clause": "9.4.3",
@@ -9909,8 +9852,7 @@
       "note": "Closed by LoadSensorSystem (runtime/events/LoadSensorSystem.hpp): a time-driven System over the AssetResolver seam (ADR-0023, ADR-0046). Wired by attachStandardRuntime/attachFullRuntime. See docs/wiki/reference/subsystems/system-loadsensor.md. Drives NSN-2..9.",
       "severity": "minor",
       "status": "closed",
-      "summary": "LoadSensor not wired as an active System observing child URL-object load state per tick.",
-      "wave": 4
+      "summary": "LoadSensor not wired as an active System observing child URL-object load state per tick."
     },
     {
       "clause": "9.4.3",
@@ -9921,8 +9863,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "isActive (TRUE on load start; FALSE on all-done/timeout) not emitted.",
-      "wave": 4
+      "summary": "isActive (TRUE on load start; FALSE on all-done/timeout) not emitted."
     },
     {
       "clause": "9.4.3",
@@ -9933,8 +9874,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "isLoaded (TRUE when all children load; FALSE on any failure/timeout) not emitted.",
-      "wave": 4
+      "summary": "isLoaded (TRUE when all children load; FALSE on any failure/timeout) not emitted."
     },
     {
       "clause": "9.4.3",
@@ -9945,8 +9885,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "loadTime (now, on successful completion only) not emitted.",
-      "wave": 4
+      "summary": "loadTime (now, on successful completion only) not emitted."
     },
     {
       "clause": "9.4.3",
@@ -9957,8 +9896,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "progress events (advancing to 1.0 on full load) not emitted.",
-      "wave": 4
+      "summary": "progress events (advancing to 1.0 on full load) not emitted."
     },
     {
       "clause": "9.4.3",
@@ -9969,8 +9907,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "timeOut deadline tracking (emit isLoaded=FALSE/isActive=FALSE on expiry) unimplemented.",
-      "wave": 4
+      "summary": "timeOut deadline tracking (emit isLoaded=FALSE/isActive=FALSE on expiry) unimplemented."
     },
     {
       "clause": "9.4.3",
@@ -9981,8 +9918,7 @@
       ],
       "severity": "major",
       "status": "closed",
-      "summary": "watched child url/load change must reset LoadSensor state and re-evaluate.",
-      "wave": 4
+      "summary": "watched child url/load change must reset LoadSensor state and re-evaluate."
     },
     {
       "clause": "9.4.3",
@@ -9993,8 +9929,7 @@
       ],
       "severity": "critical",
       "status": "closed",
-      "summary": "Already-resolved children at scene-build must emit the immediate isLoaded/loadTime/progress burst.",
-      "wave": 4
+      "summary": "Already-resolved children at scene-build must emit the immediate isLoaded/loadTime/progress burst."
     },
     {
       "clause": "28.2.3, 28.3",
@@ -10008,8 +9943,7 @@
       "note": "Blocked on a DIS/networking transport seam (post-v1).",
       "severity": "major",
       "status": "deferred",
-      "summary": "DIS PDU nodes react to networkMode (standAlone/networkReader/networkWriter) + emit isActive/dead-reckoning \u2014 no DIS transport runtime.",
-      "wave": 4
+      "summary": "DIS PDU nodes react to networkMode (standAlone/networkReader/networkWriter) + emit isActive/dead-reckoning \u2014 no DIS transport runtime."
     },
     {
       "clause": "9.4.3, 9.4.1",
@@ -10021,8 +9955,7 @@
       "note": "AnchorSystem now activates Anchors on click: '#Name' binds that viewpoint, any other url goes to the embedder's AnchorHandler with url + parameter, which implements the replacement-world / separate-window cases (events_misc_test).",
       "severity": "minor",
       "status": "closed",
-      "summary": "Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats \"#Name\" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged.",
-      "wave": 4
+      "summary": "Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats \"#Name\" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged."
     },
     {
       "clause": "9.4.3",
@@ -10044,8 +9977,7 @@
       ],
       "severity": "minor",
       "status": "closed",
-      "summary": "When children.size() < range.size()+1, level_changed must report the index of the child actually rendered (clamp), not the raw range bin.",
-      "wave": 4
+      "summary": "When children.size() < range.size()+1, level_changed must report the index of the child actually rendered (clamp), not the raw range bin."
     },
     {
       "clause": "23.4.3",
@@ -10475,8 +10407,7 @@
       "note": "Closed 2026-09-26: ScriptSystem::resolveSource() fetches external (non-ecmascript:/javascript:) url entries through the injectable extract::AssetResolver (Ready=source, Pending=retry next tick, Failed=advance to the next url), and update() retries Pending fetches once per tick. Default resolver is the IO-free null stub; the CLI injects io::file::makeFileResolver (sim_runtime.hpp). Tested in x3d_script_system (testExternalUrlFetch).",
       "severity": "major",
       "status": "closed",
-      "summary": "Script external-URL (@url in source) loading + auto-refresh interaction unimplemented.",
-      "wave": 4
+      "summary": "Script external-URL (@url in source) loading + auto-refresh interaction unimplemented."
     },
     {
       "clause": "20.4.4",
@@ -11081,8 +11012,7 @@
       "note": "timesensor_test.cpp: Resume continues active-time fraction rather than advancing through paused wall time.",
       "severity": "minor",
       "status": "fixed",
-      "summary": "fraction_changed continues from its paused value (paused-aware elapsed clock), not wall-clock now.",
-      "wave": 4
+      "summary": "fraction_changed continues from its paused value (paused-aware elapsed clock), not wall-clock now."
     },
     {
       "clause": "8.2.1",

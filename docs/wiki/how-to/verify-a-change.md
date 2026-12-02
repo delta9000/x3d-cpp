@@ -2,7 +2,7 @@
 title: Verify a change
 summary: Run the gates that match what you changed before you open a pull request.
 tags: [how-to, contributing, gates]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../reference/gates.md
   - ../reference/build-and-tasks.md
@@ -33,7 +33,8 @@ cmake -S . -B build -G Ninja && cmake --build build
 
 | You changed | Also run |
 |---|---|
-| Risky C++ | `mise run ci-all` (adds sanitizers and the example renderers) |
+| Risky C++ | `mise run ci-all` (adds sanitizers, the import backends, the example renderers and the native SAI provider) |
+| Mesh import (`runtime/import/`, `x3d import`) | `mise run build-import` (needs `libassimp-dev`) |
 | The public surface used by the example renderers | `mise run validate-examples` |
 | Generator emitters or templates | [Regenerate the golden bindings](regenerate-goldens.md) |
 | Generated header ownership, exported include paths or the SAI boundary | `bash scripts/verify_sai_coexistence.sh`, then again with `X3D_CPP_SHARED_NODES=OFF` in the environment |
@@ -46,8 +47,11 @@ cmake -S . -B build -G Ninja && cmake --build build
 mise run docs-drift working
 ```
 
-This lists pages your change may have made stale. It is advisory, and it needs
-`X3D_QDRANT_URL`; see [Search with the RAG tools](search-with-the-rags.md).
+This lists pages your change may have made stale. It is advisory. It always
+reports the pages that cite the changed files and symbols; the semantic search
+also needs the embedding and Qdrant services (`X3D_EMBED_URL`,
+`X3D_QDRANT_URL`). See
+[Search with the RAG tools](search-with-the-rags.md).
 Check the pages it flags, then update:
 
 - the matching page under `reference/subsystems/` (a new subsystem needs a new

@@ -144,8 +144,7 @@ session. Re-pick after scene changes that affect the hit or path. See
 
 The focused cases in `runtime/extract/tests/pointing_without_navigation_test.cpp`
 are registered in `x3d_extract_tests`. They cover installation, opt-in defaults,
-resolution, activation agreement, and absence of SDK navigation. They haven't
-been run for this proposal.
+resolution, activation agreement, and absence of SDK navigation.
 
 ### PickSystem seam
 

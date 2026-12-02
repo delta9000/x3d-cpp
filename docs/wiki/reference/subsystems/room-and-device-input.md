@@ -2,7 +2,7 @@
 title: Room and device input
 summary: "The opt-in physical-room and tracked-device sensor nodes: interfaces, coordinate and lifecycle contract, host submission, RoomGroup placement and the portable fallback."
 tags: [subsystem, ext, sensors, tracking]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ext-firewall.md
   - ../../explanation/decisions/0068-room-frame-sensor-composition.md
@@ -279,3 +279,8 @@ The fallback file is an X3D 4.0 document: RoomGroup's fallback connects
 `visible` and `bboxDisplay`, which are X3D 4 Transform fields. X3D 3.x browsers
 may reject the file or that PROTO; scenes that must degrade in 3.x browsers
 need their own fallback without those two connections.
+
+## Related
+
+- [Ext firewall](ext-firewall.md)
+- [ADR-0068: Room anchoring through sensor composition](../../explanation/decisions/0068-room-frame-sensor-composition.md)

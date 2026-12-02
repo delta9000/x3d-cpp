@@ -2,7 +2,7 @@
 title: "ADR-0022: Second ScriptEngine Backend (QuickJS) + Behavioral Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — established by adding a QuickJS ScriptEngine backend alongside Duktape and a CI-gated swap-test. This is the binding pattern for every seam card.
 tags: [adr, seam, genericity, scriptengine, quickjs, swap-test, ci-gate, thesis]
-updated: 2026-06-23
+updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -52,7 +52,7 @@ quickjs-ng was named there as the migration target) and the dated spec
 fixtures to identical observable behavior, gated in CI.** A second backend alone is not enough
 (it could diverge silently); a swap-test alone is not enough (it could pass by coincidence on
 one backend). The proof is the conjunction — two backends + an automated, gated parity test —
-and it is the **binding pattern for every seam card** in this project.
+and it is the **binding pattern for every seam** in this project.
 
 Concretely, for the `ScriptEngine` pilot:
 
@@ -84,8 +84,8 @@ for a second implementation too).
   permanent CI gate keeps it true (any future change that breaks observable parity fails the
   merge).
 - A **reusable recipe** exists for hardening every other seam: second backend (no core
-  `#ifdef`) → behavioral swap-test → CI gate → freeze `[STABLE]`. This is the seed of the
-  Seam-harness card; the [Seam-Status Matrix](../../reference/seam-matrix.md) is its live tracker.
+  `#ifdef`) → behavioral swap-test → CI gate → freeze `[STABLE]`. The
+  [seam matrix](../../reference/seam-matrix.md) is its live tracker.
 - Freezing the interface `[STABLE]` gives embedders a stability guarantee on the Script/SAI
   surface (breaking change ⇒ major version).
 - A genericity *leak* becomes a **finding**, not a silent risk: if a second backend ever forces

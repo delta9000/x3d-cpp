@@ -2,7 +2,7 @@
 title: "ADR-0063: Resolver base URLs"
 summary: Add optional contextual callbacks without changing stable resolver aliases or authored URL fields.
 tags: [adr, textures, io, sdk]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/extract-textures.md
   - ../../reference/subsystems/system-asset-io.md
@@ -11,9 +11,10 @@ related:
 
 # ADR-0063: Resolver base URLs
 
-Proposed. CAVEOS currently rewrites URL fields to absolute paths before creating
-its session and again for runtime Inline children (`x3d_scene.cpp:58,179,198`).
-A one-argument texture callback cannot distinguish identical relative URLs from
+Accepted; implemented.
+
+A host had to rewrite URL fields to absolute paths before creating its session,
+and again for runtime Inline children. A one-argument texture callback cannot distinguish identical relative URLs from
 different source scenes, although the scene already retains that provenance.
 
 Keep `TextureResolver` and `AssetResolver` unchanged. Add optional experimental
@@ -41,16 +42,15 @@ fetch loop. Hosts can fetch movie bytes using the extracted ref's base without
 rewriting the authored URL. Parse-time asset loaders already resolve URLs
 against the source directory before calling `AssetResolver`, so their callback
 contract stays unchanged. Other asset consumers (audio, shaders, external
-geometry) are outside this proposal; this change does not claim to replace
-CAVEOS normalization for every URL-bearing node.
+geometry) are outside this decision; it does not replace host URL
+normalization for every URL-bearing node.
 
 This preserves source compatibility for existing callback assignments and
 ordinary constructor calls. Added option/descriptor members and changed inline
 function signatures do not promise binary compatibility; consumers must rebuild.
 The new callbacks have not inherited the stable aliases' backend swap proof.
 Regression cases are registered in `x3d_extract_tests` via
-`runtime/extract/tests/resolver_base_test.cpp`; build and execution are deferred
-to the maintainer for this proposal.
+`runtime/extract/tests/resolver_base_test.cpp`.
 
 ## Related
 
