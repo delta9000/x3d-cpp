@@ -35,9 +35,9 @@ entry is `x3d extract -o out.glb` ([CLI suite](cli-suite.md)).
 | `transparency` | base colour alpha with `alphaMode` BLEND; `AlphaMode::Mask` → MASK with its cutoff |
 | `solid=FALSE` or a two-sided material | `doubleSided` |
 | Textures in the base colour/diffuse, normal, emissive, occlusion and metallic-roughness slots | The matching glTF texture property. On an unlit surface (an `Appearance` with a texture and no `Material`, or `UnlitMaterial.emissiveTexture`) the emissive texture is the `baseColorTexture`, since `KHR_materials_unlit` shows the base colour. `repeatS/T` → sampler wrap |
-| Texture images | A PNG or JPEG `ImageTexture` is embedded when `GltfWriteOptions::readImage` returns its bytes (the CLI reads local files, resolved against the texture's source document), so the GLB does not depend on where it is written; otherwise it is an external `images[].uri`, the url as authored. A PixelTexture, or any other url texture the host's `TextureResolver` has decoded → an embedded PNG (stored uncompressed). Identical images are written once |
+| Texture images | The writer embeds the first PNG or JPEG that the host image reader can open in URL order. The CLI resolves files relative to the source document. PixelTexture and host-decoded 2D images can be embedded as PNG. When the resolver has selected pixels from a fallback list, those pixels take precedence. With no usable bytes, the first PNG or JPEG URL becomes an external image URI. Identical embedded images share one buffer view |
 | DirectionalLight, PointLight, SpotLight (`extractor.lights()`) | `KHR_lights_punctual` lights, each on a node with the world location and a rotation aiming −Z along the world direction. `radius` → `range`; `beamWidth`/`cutOffAngle` → inner/outer cone, with inner pulled inside outer |
-| Viewpoint, OrthoViewpoint, GeoViewpoint | Cameras on nodes carrying the viewpoint's authored world pose, the bound one first in `cameras`. `description` (else DEF) → name, `nearDistance`/`farDistance` → `znear`/`zfar` where available. GeoViewpoint uses the runtime's geographic tangent frame and honours `geoSystem` and `geoOrigin` |
+| Viewpoint, OrthoViewpoint, GeoViewpoint | Cameras on nodes carrying the viewpoint's authored world pose, the bound one first in `cameras`. `description` (else DEF) → name, `nearDistance`/`farDistance` → `znear`/`zfar` where available. GeoViewpoint uses the geographic tangent frame defined by `geoSystem` and `geoOrigin`. Import restores it as a Cartesian Viewpoint |
 | An HAnimHumanoid's skin (an item with a `skin` binding) | A glTF skin. The mesh holds the binding's bind-pose coordinates and normals (`skinBindingCoords`/`skinBindingNormals` when authored), with `JOINTS_n`/`WEIGHTS_n` carrying every influence, four per set. Joint 0 is a node with the humanoid's frame and an identity inverse bind, for vertices no joint weights; the others are the palette joints as nodes, with the binding's B_j⁻¹ as inverse bind matrices. glTF's joint world × inverse bind is then the humanoid's world matrix times the runtime's palette D_j = C_j·B_j⁻¹, so the posed mesh equals `SceneExtractor::deformedMesh` |
 
 `writeGlb(items, extras, ...)` takes lights, cameras, environment and
@@ -61,23 +61,24 @@ out-of-range authored value still gives a valid file.
 
 ## Environment extras
 
-glTF core and the KHR and EXT extensions have no mapping for X3D background
-gradients, six-face panoramas, and scoped fog. The active layer's bound
-background and fog are written to `scenes[0].extras.x3d`. A renderer must
-interpret these extras to display the environment.
+The active layer supplies the bound background and fog. Renderers can read
+these values from `scenes[0].extras.x3d`. A scene can carry an environment
+without meshes or cameras.
 
 ### Background
 
-The scene carries `background` when a Background or TextureBackground is
-bound. The built-in importer restores its type and uses the normal image
-import pipeline for the panorama faces.
+The built-in importer restores the type of the bound background. Each
+gradient uses one more colour than angle. The angles increase or stay equal,
+up to π for the sky and π/2 for the ground. A malformed gradient takes its
+X3D default, black for the sky and empty for the ground.
 
 | Key relative to `scenes[0].extras.x3d` | JSON type | Value |
 |---|---|---|
 | `background.type` | string | `Background` or `TextureBackground` |
 | `background.skyColor`, `background.groundColor` | array of RGB triples | The authored colours in order |
 | `background.skyAngle`, `background.groundAngle` | array of numbers | The authored angles in radians |
-| `background.transparency` | number | 0 is opaque and 1 is fully transparent |
+| `background.rotation` | array of four numbers | Optional world rotation as a unit quaternion `[x, y, z, w]`. Applies to the sky, ground, and all six faces. Defaults to identity |
+| `background.transparency` | number | Gradient transparency, from 0 (opaque) to 1 (fully transparent). Panorama transparency comes from image alpha |
 | `background.faces` | object | Present when at least one panorama face has an image. Keys are `front` (−Z), `back` (+Z), `left` (−X), `right` (+X), `top` (+Y), and `bottom` (−Y). Values are zero-based indices into the top-level `images` array |
 | `clearColor` | RGB triple | Optional clear-colour hint equal to `background.skyColor[0]`. Use `background.transparency` separately for opacity |
 
@@ -88,10 +89,8 @@ with ImageTexture nodes.
 
 ### Fog
 
-The scene carries `fog` when a Fog is bound. Enabled LocalFog nodes are
-written in document traversal order at their enclosing group placement. The
-writer keeps that scope as a glTF node even when its group would otherwise
-be flattened. A root-level LocalFog applies scene-wide.
+The writer records enabled LocalFog nodes in traversal order. It retains the
+enclosing group placement even when the group has no geometry.
 
 | Location | JSON type | Scope |
 |---|---|---|
@@ -109,11 +108,8 @@ that scope.
 | `visibilityRange` | number | World-space range in metres. The runtime scales the authored range by the mean length of the world transform's three basis vectors |
 
 The importer restores Fog and LocalFog nodes and converts world ranges to
-the imported scope's local units. Background ancestor rotation, texture
-sampler fields for panorama faces, fog-coordinate depths, and animations
-targeting environment fields are omitted. Import restores a GeoViewpoint's
-camera pose and projection as a Cartesian Viewpoint. It does not restore
-geographic coordinates or navigation fields.
+the imported scope's local units. Panorama sampler fields, per-vertex
+fog depths, and animation of environment fields have no mapping.
 
 ## Animation
 
@@ -124,7 +120,7 @@ described above.
 |---|---|
 | PositionInterpolator / OrientationInterpolator routed to a Transform's `translation`, `scale` or `rotation` | A glTF animation: the Transform is kept as a node (see below), the interpolator's `key`/`keyValue` become a `LINEAR` sampler (rotations as quaternions), and key times are `key × cycleInterval` of the TimeSensor routed to the interpolator's `set_fraction`. One animation per TimeSensor, named by its DEF |
 | PositionInterpolator / OrientationInterpolator routed to a Viewpoint's or OrthoViewpoint's `position` / `orientation`, a PositionInterpolator routed to a PointLight's or SpotLight's `location`, or to a DirectionalLight's or SpotLight's `direction` | Channels in the same animation: the camera or light node carries the authored value as its `translation`/`rotation` (a direction as the rotation aiming −Z along it), under a `matrix` node for the Transforms above it |
-| OrientationInterpolator routed to `GeoViewpoint.orientation` | A `rotation` channel under a `matrix` node for the geographic tangent frame and ancestor transforms. The tangent frame uses the export-time `position` |
+| OrientationInterpolator routed to `GeoViewpoint.orientation` | A `rotation` channel under a `matrix` node for the geographic tangent frame and ancestor transforms. The tangent frame uses the export-time `position`. A ROUTE to geographic `position` is counted in `skippedAnimationRoutes` |
 | PositionInterpolator / OrientationInterpolator routed to a Transform's `center` / `scaleOrientation` | Channels on the helper nodes (below): the `T+C` translation, the `SR` and `SR⁻¹` rotations and the tail translation |
 | Color/ScalarInterpolator routed to a material, light or viewpoint property (table below) | `KHR_animation_pointer` channels on the glTF property, in the same animation |
 | SplinePositionInterpolator, SplineScalarInterpolator, SquadOrientationInterpolator, and ColorInterpolator (X3D blends in HSV) | Sampled: each key interval is split into 8 `LINEAR` steps, valued by the runtime's own interpolation |
@@ -237,15 +233,6 @@ Animated properties (`KHR_animation_pointer`):
   `yfov`, which is the same angle for a landscape viewport.
 - An OrthoViewpoint's off-centre extent is centred.
 - Colours are copied as authored with no sRGB/linear conversion.
-
-## Validation
-
-The JSON and the PNG encoder are written by hand; the tests
-(`runtime/extract/tests/gltf_writer_test.cpp`) check the container and
-selected values, including decoded morph-target attributes. Exports of every
-`.x3d` fixture in the repository pass the Khronos glTF validator with no
-errors. The validator checks `KHR_animation_pointer` channels only partly
-(it reports `INCOMPLETE_EXTENSION_SUPPORT`).
 
 ## Related
 

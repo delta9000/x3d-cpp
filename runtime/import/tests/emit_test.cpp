@@ -244,6 +244,58 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   CHECK(session->extractor().item(snap.added[0]).skin.has_value());
 }
 
+TEST_CASE("emit: relocating skin and rigid joint meshes preserves their original fog") {
+  imp::ImportScene s;
+  auto mesh = triangle(-1);
+  mesh.influences = {{{0, 1}}, {{0, 1}}, {{1, 1}}};
+  s.meshes.push_back(mesh);
+  s.nodes.resize(4);
+  s.roots = {0, 3};
+  s.nodes[0].childIndices = {1};
+  s.nodes[0].trs = imp::Trs{};
+  s.nodes[0].trs->scale = {2, 2, 2};
+  s.nodes[0].localFogs = {{{1, 0, 0}, false, 10}};
+  s.nodes[1].childIndices = {2};
+  s.nodes[1].localFogs = {{{0, 1, 0}, true, 20}};
+  s.nodes[2].meshIndices = {0};  // Rigid attachment on the child joint.
+  s.nodes[3].meshIndices = {0};  // Skin outside the joint tree.
+  s.nodes[3].skin = 0;
+  s.skins.resize(1);
+  s.skins[0].joints = {1, 2};
+  float skinRange = 0;
+  SUBCASE("no scene fog") {}
+  SUBCASE("bound fog") {
+    skinRange = 30;
+    s.fog = imp::ImportFog{{0, 0, 1}, false, skinRange};
+  }
+  SUBCASE("scene-wide LocalFog takes precedence") {
+    skinRange = 40;
+    s.fog = imp::ImportFog{{0, 0, 1}, false, 30};
+    s.localFogs = {{{0, 0, 1}, false, skinRange}};
+  }
+  auto session = sdk::RuntimeSession::create(imp::emitDocument(s));
+  auto &ex = session->extractor();
+  const auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 2);
+  unsigned skinned = 0;
+  for (auto id : snap.added) {
+    const auto &item = ex.item(id);
+    REQUIRE(item.localFog >= 0);
+    const auto &fog = ex.snapshotLocalFogs().at(static_cast<std::size_t>(item.localFog));
+    if (item.skin) {
+      ++skinned;
+      CHECK(fog.visibilityRange == skinRange);
+      CHECK(fog.fogType == sdk::FogDesc::Type::Linear);
+      if (skinRange > 0) CHECK(fog.color == x3d::core::SFColor{0, 0, 1});
+    } else {
+      CHECK(fog.visibilityRange == 20);
+      CHECK(fog.fogType == sdk::FogDesc::Type::Exponential);
+      CHECK(fog.color == x3d::core::SFColor{0, 1, 0});
+    }
+  }
+  CHECK(skinned == 1);
+}
+
 TEST_CASE("emit: transmission becomes blended PhysicalMaterial transparency") {
   imp::ImportMaterial mat;
   mat.pbr = imp::PbrParams{};

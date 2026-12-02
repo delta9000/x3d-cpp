@@ -96,7 +96,7 @@ struct RenderItem {
   // scopeRoot is an ancestor-or-equal of this item's PathKey.
   std::vector<std::size_t> lights;
 
-  // §24.4.3: index into SceneExtractor::snapshotLocalFogs() for the nearest
+  // §24.4.4: index into SceneExtractor::snapshotLocalFogs() for the nearest
   // enabled LocalFog whose scopePath is a prefix of this item's PathKey, or
   // -1 when no LocalFog applies (global Fog governs). A LocalFog is
   // bound-independent and applies only within its enclosing grouping node.
@@ -219,7 +219,7 @@ private:
                          eyeWorld(), &lightDeps_,
                          upWorld());
 
-    // §24.4.3: collect all enabled LocalFogs once per snapshot. emit() tags each
+    // §24.4.4: collect all enabled LocalFogs once per snapshot. emit() tags each
     // RenderItem with the nearest one whose scopePath prefixes its PathKey.
     LocalFogSystem lfs;
     localFogs_ = lfs.collect(scene_, ctx_.geoProjection(), walkBudget_,
@@ -670,7 +670,7 @@ public:
     return lightFrame_;
   }
 
-  // §24.4.3: the LocalFog list the RenderItem::localFog indices reference,
+  // §24.4.4: the LocalFog list the RenderItem::localFog indices reference,
   // captured by the last fullSnapshot() or selection refresh. Resolve an item's
   // localFog index here; -1 means no LocalFog applies (global Fog governs).
   const std::vector<LocalFogDesc> &snapshotLocalFogs() const { return localFogs_; }
@@ -791,7 +791,7 @@ private:
       bg.groundAngle =
           geombounds::getField<std::vector<float>>(*b, "groundAngle", {});
       bg.transparency = geombounds::getField<float>(*b, "transparency", 0.0f);
-      // Panorama faces (§24.4.2 *Url lists, §24.4.5 *Texture nodes).
+      // Panorama faces (§24.4.1 *Url lists, §24.4.5 *Texture nodes).
       const bool textured = dynamic_cast<const x3d::nodes::TextureBackground *>(b) != nullptr;
       TextureRef *faces[] = {&bg.front, &bg.back, &bg.left, &bg.right, &bg.top, &bg.bottom};
       const char *names[] = {"front", "back", "left", "right", "top", "bottom"};
@@ -1954,7 +1954,7 @@ private:
     }
   }
 
-  // §24.4.3: the nearest enabled LocalFog whose scopePath is a prefix of the
+  // §24.4.4: the nearest enabled LocalFog whose scopePath is a prefix of the
   // item's path wins (nested LocalFogs: the innermost grouping node's fog). A
   // root-level LocalFog (empty scopePath, collected as scene-wide) applies
   // to every item but any deeper scoped LocalFog overrides it.

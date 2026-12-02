@@ -11,6 +11,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -249,4 +250,106 @@ TEST_CASE("cgltf: transmission is read, and other unread extensions are reported
   CHECK(warned("KHR_materials_sheen"));
   CHECK(warned("KHR_materials_volume"));
   CHECK_FALSE(warned("KHR_materials_transmission"));
+}
+
+TEST_CASE("cgltf: a default scene with only environment extras imports no other scene's nodes") {
+  const auto path = write("empty-environment.gltf", R"({
+    "asset":{"version":"2.0"}, "scene":1,
+    "nodes":[{"camera":0,"extras":{"x3d":{"localFogs":[{"visibilityRange":12}]}}}],
+    "cameras":[{"type":"perspective","perspective":{"yfov":1,"znear":0.1}}],
+    "scenes":[{"nodes":[0],"extras":{"x3d":{"fog":{"visibilityRange":10}}}},
+              {"extras":{"x3d":{"background":{"skyColor":[[0.5,0,0]]}}}}]
+  })");
+  const auto result = imp::importFile(path);
+  REQUIRE(result.scene.background);
+  CHECK(result.scene.background->skyColor.at(0).x == 0.5f);
+  CHECK_FALSE(result.scene.fog);
+  CHECK(result.report.emit.viewpoints == 0);
+  REQUIRE(result.document.scene.rootNodes.size() == 1);
+  CHECK(result.document.scene.rootNodes[0]->nodeTypeName() == "Background");
+}
+
+TEST_CASE("cgltf: invalid gradient stops and image indices leave valid environment fields usable") {
+  const auto path = write("partial-environment.gltf", R"({
+    "asset":{"version":"2.0"}, "images":[{"uri":"sky.png"}],
+    "scenes":[{"extras":{"x3d":{"fog":{"color":[1e50,0,0],"visibilityRange":-3},
+      "localFogs":[false,null,{"color":[1,0,0],"visibilityRange":4}],
+      "background":{"skyColor":[[1,0,0],false,[0,1,0]],"skyAngle":[0.5],
+                    "groundColor":[[1,0,0],[0,0,1]],"groundAngle":[2],
+                    "transparency":0.25,"rotation":[0,9,0,0],
+                    "faces":{"left":0,"front":-1,"back":1,"right":0.5,"top":"0","bottom":null}}
+    }}}]})");
+  imp::ImportOptions options;
+  options.textures = false;
+  auto result = imp::importFile(path, options);
+  REQUIRE(result.scene.background);
+  const auto &faces = result.scene.background->faces;
+  REQUIRE(faces[2]);
+  CHECK(faces[2]->externalPath == "sky.png");
+  for (std::size_t i : {0, 1, 3, 4, 5}) CHECK_FALSE(faces[i]);
+  auto session = sdk::RuntimeSession::create(std::move(result.document));
+  auto &ex = session->extractor();
+  const auto bg = ex.background();
+  REQUIRE(bg.skyColor.size() == 1);
+  CHECK(bg.skyColor[0] == x3d::core::SFColor{0, 0, 0});
+  CHECK(bg.skyAngle.empty());
+  CHECK(bg.groundAngle.empty());
+  CHECK(bg.groundColor.empty());
+  CHECK(bg.orientation.m == sdk::Mat4::identity().m);
+  CHECK(bg.transparency == 0.25f);
+  CHECK_FALSE(bg.hasPanorama());
+  CHECK(ex.fog().visibilityRange == 0);
+  CHECK(ex.fog().color == x3d::core::SFColor{1, 1, 1});
+  ex.fullSnapshot();
+  REQUIRE(ex.snapshotLocalFogs().size() == 1);
+  CHECK(ex.snapshotLocalFogs()[0].visibilityRange == 4);
+}
+
+TEST_CASE("cgltf: both panorama node types restore all six image slots") {
+  std::string type = "Background";
+  SUBCASE("URL faces") {}
+  SUBCASE("texture faces") { type = "TextureBackground"; }
+  const std::string json = R"({
+    "asset":{"version":"2.0"},
+    "images":[{"uri":"a.png"},{"uri":"b.png"},{"uri":"c.png"},
+              {"uri":"d.png"},{"uri":"e.png"},{"uri":"f.png"}],
+    "scenes":[{"extras":{"x3d":{"background":{"type":")" + type + R"(",
+      "faces":{"front":5,"back":4,"left":3,"right":2,"top":1,"bottom":0}
+    }}}}]})";
+  const auto scene = imp::CgltfSource{}.load(write("panorama-" + type + ".gltf", json));
+  imp::TexturePlan plan;
+  for (char c = 'a'; c <= 'f'; ++c) {
+    const std::string uri = std::string(1, c) + ".png";
+    plan.urlByKey.emplace(uri, "assets/" + uri);
+  }
+  imp::EmitOptions options;
+  options.textures = &plan;
+  auto session = sdk::RuntimeSession::create(imp::emitDocument(scene, options));
+  const auto bg = session->extractor().background();
+  REQUIRE(bg.node);
+  CHECK(bg.node->nodeTypeName() == type);
+  CHECK(bg.front.url == x3d::core::MFString{"assets/f.png"});
+  CHECK(bg.back.url == x3d::core::MFString{"assets/e.png"});
+  CHECK(bg.left.url == x3d::core::MFString{"assets/d.png"});
+  CHECK(bg.right.url == x3d::core::MFString{"assets/c.png"});
+  CHECK(bg.top.url == x3d::core::MFString{"assets/b.png"});
+  CHECK(bg.bottom.url == x3d::core::MFString{"assets/a.png"});
+}
+
+TEST_CASE("cgltf: the largest float fog range survives JSON rounding and local scaling") {
+  const auto path = write("large-range.gltf", R"({
+    "asset":{"version":"2.0"}, "scenes":[{"nodes":[0],"extras":{"x3d":{
+      "fog":{"visibilityRange":3.40282347e38}}}}],
+    "nodes":[{"scale":[0.5,0.5,0.5],"extras":{"x3d":{
+      "localFogs":[{"visibilityRange":3.40282347e38}]}}}]
+  })");
+  auto result = imp::importFile(path);
+  CHECK_FALSE(result.report.emit.warnings.empty());
+  auto session = sdk::RuntimeSession::create(std::move(result.document));
+  auto &ex = session->extractor();
+  ex.fullSnapshot();
+  const float maxRange = std::numeric_limits<float>::max();
+  CHECK(ex.fog().visibilityRange == maxRange);
+  REQUIRE(ex.snapshotLocalFogs().size() == 1);
+  CHECK(ex.snapshotLocalFogs()[0].visibilityRange == maxRange * 0.5f);
 }

@@ -89,7 +89,6 @@ the source name, made unique.
 | Texture | `ImageTexture` with `TextureProperties` for filters and wrap modes; DEF/USE shared |
 | Camera | `Viewpoint` or `OrthoViewpoint` at its node |
 | Light | `DirectionalLight`, `PointLight` or `SpotLight` at its node, `global TRUE` |
-| Environment extras | `Background` or `TextureBackground` with planned face images, global `Fog`, and `LocalFog` at its scope |
 | Skin | `HAnimHumanoid` (version 2.0): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight` |
 | Animation | one `TimeSensor` per animation (loops); `PositionInterpolator`, `OrientationInterpolator`, `ScalarInterpolator`, `ColorInterpolator` and `ROUTE`s to the target fields |
 | Morph weights | `CoordinateInterpolator` and `NormalInterpolator` over the morphed points, keyed at the weight keys |

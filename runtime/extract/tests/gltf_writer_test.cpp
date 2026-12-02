@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -38,7 +39,6 @@ Glb exportScene(const std::string &body, const sdk::GltfWriteOptions &options = 
   const auto frame = ex.fullSnapshot();
   Glb out;
   const std::string glb = sdk::writeGlb(ex, frame.added, options, &out.report);
-  if (ctx.boundBackground()) CHECK(ex.background().backgroundChanged);
 
   REQUIRE(glb.size() >= 20);
   CHECK(glb.compare(0, 4, "glTF") == 0);
@@ -366,7 +366,7 @@ TEST_CASE("glb: GeoViewpoint uses its GeoOrigin and geographic tangent frame") {
       "<Transform translation='1 2 3'>"
       "  <GeoViewpoint DEF='Survey' geoSystem='&quot;GD&quot; &quot;WE&quot; &quot;longitude_first&quot;'"
       "    position='2 1 50' orientation='0 0 1 1.5707963268' fieldOfView='0.625'>"
-      "    <GeoOrigin geoCoords='0 0 10' rotateYUp='true'/>"
+      "    <GeoOrigin geoSystem='&quot;GC&quot;' geoCoords='6378147 0 0' rotateYUp='true'/>"
       "  </GeoViewpoint>"
       "</Transform>"
       "<Viewpoint DEF='Other'/>");
@@ -403,7 +403,7 @@ TEST_CASE("glb: GeoViewpoint orientation and field of view animate") {
       "</GeoViewpoint>"
       "<TimeSensor DEF='Clock' cycleInterval='2'/>"
       "<OrientationInterpolator DEF='Turn' key='0 1' keyValue='0 1 0 0.5, 0 1 0 1.5'/>"
-      "<ScalarInterpolator DEF='Zoom' key='0 1' keyValue='0.75 0.5'/>"
+      "<ScalarInterpolator DEF='Zoom' key='0 1' keyValue='0.00005 3.14158'/>"
       "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Turn' toField='set_fraction'/>"
       "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Zoom' toField='set_fraction'/>"
       "<ROUTE fromNode='Turn' fromField='value_changed' toNode='Survey' toField='orientation'/>"
@@ -420,8 +420,58 @@ TEST_CASE("glb: GeoViewpoint orientation and field of view animate") {
   CHECK(member(camera, "camera").number == 0);
   CHECK(member(camera, "rotation").array.at(1)->number == doctest::Approx(std::sin(0.25)));
   CHECK(!camera.member("translation"));
-  CHECK(has(g.json, "\"path\":\"rotation\""));
-  CHECK(has(g.json, "\"pointer\":\"/cameras/0/perspective/yfov\""));
+  const auto &anim = *member(*json, "animations").array.at(0);
+  const auto &samplers = member(anim, "samplers").array;
+  const auto &channels = member(anim, "channels").array;
+  REQUIRE(channels.size() == 2);
+  bool sawRotation = false, sawFov = false;
+  for (const auto &ch : channels) {
+    const auto &target = member(*ch, "target");
+    const auto &sampler = *samplers.at(static_cast<std::size_t>(member(*ch, "sampler").number));
+    const auto values = accessorRows(g, member(sampler, "output").number);
+    REQUIRE(values.size() == 2);
+    if (member(target, "path").str == "rotation") {
+      sawRotation = true;
+      CHECK(member(target, "node").number == child);
+      CHECK(values.back().at(1) == doctest::Approx(std::sin(0.75)));
+    } else {
+      sawFov = true;
+      const auto &pointer = member(member(target, "extensions"), "KHR_animation_pointer");
+      CHECK(member(pointer, "pointer").str == "/cameras/0/perspective/yfov");
+      CHECK(values.front().at(0) == 0.00005f);
+      CHECK(values.back().at(0) == 3.14158f);
+    }
+  }
+  CHECK(sawRotation);
+  CHECK(sawFov);
+}
+
+TEST_CASE("glb: geographic position animation is reported and retains the static camera") {
+  const Glb g = exportScene(
+      "<GeoViewpoint DEF='Survey' position='0 0 50'>"
+      "<GeoOrigin geoCoords='0 0 10' rotateYUp='true'/></GeoViewpoint>"
+      "<TimeSensor DEF='Clock'/><GeoPositionInterpolator DEF='Fly' key='0 1' "
+      "keyValue='0 0 50, 1 0 50'/>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Fly' toField='set_fraction'/>"
+      "<ROUTE fromNode='Fly' fromField='geovalue_changed' toNode='Survey' toField='set_position'/>");
+  CHECK(g.report.skippedAnimationRoutes == 1);
+  CHECK(g.report.animationChannels == 0);
+  const auto json = x3d::json::parseComplete(g.json);
+  const auto &camera = *member(*json, "nodes").array.at(0);
+  CHECK(member(camera, "matrix").array.at(13)->number == 40);
+}
+
+TEST_CASE("glb: non-finite perspective fields produce a usable projection") {
+  sdk::GltfSceneExtras extras;
+  auto &camera = extras.cameras.emplace_back();
+  camera.znear = camera.zfar = std::numeric_limits<float>::infinity();
+  camera.yfov = std::numeric_limits<float>::quiet_NaN();
+  const auto bytes = sdk::writeGlb({}, extras);
+  const auto json = x3d::json::parseComplete(bytes.substr(20, u32(bytes, 12)));
+  const auto &projection = member(*member(*json, "cameras").array.at(0), "perspective");
+  CHECK(member(projection, "yfov").number == doctest::Approx(std::acos(-1) / 4));
+  CHECK(member(projection, "znear").number == 0.1);
+  CHECK_FALSE(projection.member("zfar"));
 }
 
 TEST_CASE("glb: bound Background writes gradients, the clear colour and six images") {
@@ -467,6 +517,79 @@ TEST_CASE("glb: bound Background writes gradients, the clear colour and six imag
   CHECK(!json->member("textures"));
 }
 
+TEST_CASE("glb: environment and first camera use the active layer's live binding") {
+  const Glb g = exportScene(
+      "<Background skyColor='1 0 0'/><Fog visibilityRange='10'/><Viewpoint DEF='Root'/>"
+      "<LayerSet activeLayer='2' order='1 2'>"
+      "  <Layer><Background skyColor='0 1 0'/><Fog visibilityRange='20'/><Viewpoint/></Layer>"
+      "  <Layer><TextureBackground skyColor='0 0 1'/><Fog visibilityRange='30'/>"
+      "    <GeoViewpoint description='Map' nearDistance='0.125' farDistance='900'/>"
+      "  </Layer></LayerSet>");
+  const auto json = x3d::json::parseComplete(g.json);
+  const auto &env = member(member(*member(*json, "scenes").array.at(0), "extras"), "x3d");
+  CHECK(member(member(env, "background"), "type").str == "TextureBackground");
+  CHECK(member(env, "clearColor").array.at(2)->number == 1);
+  CHECK(member(member(env, "fog"), "visibilityRange").number == 30);
+  const auto &camera = *member(*json, "cameras").array.at(0);
+  CHECK(member(camera, "name").str == "Map");
+  CHECK(member(member(camera, "perspective"), "znear").number == 0.125);
+  CHECK(member(member(camera, "perspective"), "zfar").number == 900);
+}
+
+TEST_CASE("glb: exporting a background leaves its change available to the host") {
+  auto doc = sdk::parseDocument("<X3D><Scene><Background DEF='Sky'/></Scene></X3D>",
+                                sdk::Encoding::XML);
+  auto session = sdk::RuntimeSession::create(std::move(doc));
+  auto &ex = session->extractor();
+  const auto frame = ex.fullSnapshot();
+  (void)sdk::writeGlb(ex, frame.added);
+  CHECK(ex.background().backgroundChanged);
+  (void)sdk::writeGlb(ex, frame.added);
+  CHECK_FALSE(ex.background().backgroundChanged);
+  session->context().postEvent(session->scene().resolve("Sky").get(), "transparency", 0.5f);
+  session->tick(1);
+  const auto changed = sdk::gltfExtrasFrom(ex);
+  REQUIRE(changed.background);
+  CHECK(changed.background->transparency == 0.5f);
+  CHECK(ex.background().backgroundChanged);
+}
+
+TEST_CASE("glb: panorama URLs use the first readable image and share its bytes") {
+  sdk::GltfWriteOptions options;
+  std::vector<std::string> asked;
+  options.readImage = [&](const std::string &url, const std::string &) {
+    asked.push_back(url);
+    return url == "sky.JPG" ? std::string("\xff\xd8\xff-sky") : std::string{};
+  };
+  const Glb g = exportScene(
+      "<Background frontUrl='\"missing.png\" \"sky.JPG\" \"unused.png\"' backUrl='\"sky.JPG\"'/>",
+      options);
+  CHECK(asked == std::vector<std::string>{"missing.png", "sky.JPG"});
+  CHECK(g.report.embeddedImages == 1);
+  CHECK(g.report.externalImages == 0);
+  CHECK(g.bin.find("\xff\xd8\xff-sky") != std::string::npos);
+  CHECK(has(g.json, "\"faces\":{\"front\":0,\"back\":0}"));
+}
+
+TEST_CASE("glb: decoded panorama pixels survive an unavailable PNG URL") {
+  sdk::SessionOptions options;
+  options.textureResolver = [](const std::string &url) {
+    if (url == "available.gif")
+      return sdk::TexturePixelResult::makeReady(sdk::TexturePixels{1, 1, {1, 2, 3, 255}});
+    return sdk::TexturePixelResult::makeFailed();
+  };
+  auto doc = sdk::parseDocument(
+      "<X3D><Scene><Background rightUrl='\"missing.png\" \"available.gif\"'/></Scene></X3D>",
+      sdk::Encoding::XML);
+  auto session = sdk::RuntimeSession::create(std::move(doc), options);
+  const auto frame = session->fullSnapshot();
+  sdk::GltfWriteReport report;
+  const auto glb = sdk::writeGlb(session->extractor(), frame.added, {}, &report);
+  CHECK(report.externalImages == 0);
+  CHECK(report.embeddedImages == 1);
+  CHECK(has(glb, "\"faces\":{\"right\":0}"));
+}
+
 TEST_CASE("glb: TextureBackground faces share the image pipeline") {
   const Glb g = exportScene(
       "<TextureBackground transparency='0.5'>"
@@ -481,6 +604,21 @@ TEST_CASE("glb: TextureBackground faces share the image pipeline") {
   CHECK(g.report.embeddedImages == 1);
   CHECK(g.report.externalImages == 1);
   CHECK(g.report.droppedTextures == 1);
+}
+
+TEST_CASE("glb: large finite scales retain a finite global and local fog range") {
+  const Glb g = exportScene(
+      "<Transform scale='1e20 1e20 1e20'><Fog visibilityRange='2'/>"
+      "<LocalFog visibilityRange='3'/><LocalFog visibilityRange='1e20'/></Transform>");
+  const auto json = x3d::json::parseComplete(g.json);
+  const auto &scene = *member(*json, "scenes").array.at(0);
+  const auto &env = member(member(scene, "extras"), "x3d");
+  CHECK(member(member(env, "fog"), "visibilityRange").number / 1e20 == doctest::Approx(2));
+  const auto &node = *member(*json, "nodes").array.at(0);
+  const auto &locals = member(member(member(node, "extras"), "x3d"), "localFogs").array;
+  CHECK(member(*locals.at(0), "visibilityRange").number / 1e20 == doctest::Approx(3));
+  CHECK(member(*locals.at(1), "visibilityRange").number / std::numeric_limits<float>::max() ==
+        doctest::Approx(1));
 }
 
 TEST_CASE("glb: bound Fog writes its exponential mode and world range") {
@@ -540,6 +678,21 @@ TEST_CASE("glb: LocalFog extras follow enclosing placements and leave siblings o
   CHECK(member(*fogsOf(empty).at(0), "visibilityRange").number == 55);
 }
 
+TEST_CASE("glb: reference lists and collision proxies create no extra fog placements") {
+  const Glb g = exportScene(
+      "<Collision><Group containerField='proxy'><LocalFog visibilityRange='80'/></Group>"
+      "<Shape><Box/></Shape></Collision>"
+      "<MetadataSet><LocalFog containerField='value' visibilityRange='90'/></MetadataSet>"
+      "<HAnimHumanoid><HAnimJoint DEF='J' containerField='skeleton'>"
+      "<HAnimSegment><LocalFog visibilityRange='12'/><Shape><Box/></Shape></HAnimSegment>"
+      "</HAnimJoint><HAnimJoint USE='J' containerField='joints'/></HAnimHumanoid>");
+  CHECK(count(g.json, "\"localFogs\"") == 1);
+  CHECK(has(g.json, "\"visibilityRange\":12"));
+  const auto json = x3d::json::parseComplete(g.json);
+  const auto &scene = *member(*json, "scenes").array.at(0);
+  CHECK_FALSE(scene.member("extras"));
+}
+
 TEST_CASE("glb: a fog scope keeps a static light's extracted world pose") {
   const Glb g = exportScene(
       "<Viewpoint position='10 0 0'/>"
@@ -562,6 +715,7 @@ TEST_CASE("glb: a scene with no viewpoint or light writes neither section") {
   CHECK(g.report.cameras == 0);
   CHECK(g.report.lights == 0);
   CHECK(!has(g.json, "\"cameras\""));
+  CHECK(!has(g.json, "\"extras\""));
   CHECK(!has(g.json, "KHR_lights_punctual"));
 }
 

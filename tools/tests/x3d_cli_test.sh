@@ -435,6 +435,22 @@ else
     echo "ok:   extract .glb has no external image reference"
 fi
 
+cat > "$TD/tex_in/sky.x3d" <<'X3D'
+<X3D profile='Full' version='4.0'><Scene>
+  <Background frontUrl='"missing.png" "photo.png"'/><Fog visibilityRange='25'/>
+</Scene></X3D>
+X3D
+"$CLI" extract "$TD/tex_in/sky.x3d" -o "$TD/tex_out/sky.glb" 2>"$TD/sky.log"
+check "extract environment-only scene" "$?" "0"
+grep -q 'empty GLB' "$TD/sky.log"
+check "environment-only export reports its contents accurately" "$?" "1"
+"$CLI" import "$TD/tex_out/sky.glb" -o "$TD/sky.x3d" >/dev/null 2>&1
+check "import environment-only GLB" "$?" "0"
+grep -q 'frontUrl=.*assets/' "$TD/sky.x3d"
+check "imported background references the embedded fallback image" "$?" "0"
+grep -q 'visibilityRange="25"' "$TD/sky.x3d"
+check "imported Fog keeps its range" "$?" "0"
+
 # x3d canonicalize subcommand
 
 ec=$("$CLI" canonicalize --help >/dev/null 2>&1; echo $?)

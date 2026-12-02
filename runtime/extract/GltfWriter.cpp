@@ -16,12 +16,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <tuple>
@@ -99,6 +101,7 @@ std::string colorsJson(const std::vector<SFColor> &colors) {
 }
 
 std::string fogJson(FogDesc::Type type, const SFColor &color, float range) {
+  range = std::clamp(range, 0.0f, std::numeric_limits<float>::max());
   return std::string("{\"fogType\":") +
          (type == FogDesc::Type::Exponential ? "\"EXPONENTIAL\"" : "\"LINEAR\"") +
          ",\"color\":" + colorJson(color) + ",\"visibilityRange\":" + num(range) + "}";
@@ -110,19 +113,18 @@ int intern(std::vector<std::string> &list, const std::string &value) {
   return static_cast<int>(it - list.begin());
 }
 
-// The first url glTF core can reference: PNG or JPEG by extension.
-std::string imageUrl(const MFString &urls) {
-  for (const std::string &u : urls) {
-    std::string path = u.substr(0, u.find_first_of("?#"));
-    std::transform(path.begin(), path.end(), path.begin(),
-                   [](unsigned char c) { return std::tolower(c); });
-    for (const char *ext : {".png", ".jpg", ".jpeg"}) {
-      const std::size_t n = std::strlen(ext);
-      if (path.size() > n && path.compare(path.size() - n, n, ext) == 0)
-        return u;
-    }
-  }
-  return {};
+bool coreImageUrl(const std::string &url) {
+  std::string path = url.substr(0, url.find_first_of("?#"));
+  std::transform(path.begin(), path.end(), path.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  return path.ends_with(".png") || path.ends_with(".jpg") || path.ends_with(".jpeg");
+}
+
+float perspectiveFov(float radians) {
+  if (!std::isfinite(radians)) return std::numbers::pi_v<float> / 4;
+  if (radians <= 0) return 1e-3f;
+  if (radians >= std::numbers::pi_v<float>) return 3.14f;
+  return radians;
 }
 
 // ---- a minimal PNG encoder (stored, i.e. uncompressed, deflate blocks) ----
@@ -845,12 +847,17 @@ public:
           ",\"groundColor\":" + colorsJson(bg.groundColor) +
           ",\"groundAngle\":" + anglesJson(bg.groundAngle) +
           ",\"transparency\":" + num(bg.transparency);
+      if (!isIdentity(bg.orientation)) {
+        const auto q = quaternion(rotationFromMatrix(bg.orientation));
+        json += ",\"rotation\":" + array({q[0], q[1], q[2], q[3]});
+      }
       const std::pair<const char *, const TextureRef *> faces[] = {
           {"front", &bg.front}, {"back", &bg.back}, {"left", &bg.left},
           {"right", &bg.right}, {"top", &bg.top}, {"bottom", &bg.bottom}};
       std::vector<std::string> images;
       for (const auto &[name, ref] : faces) {
-        if (ref->source == TextureRef::Source::Url && ref->url.empty()) continue;
+        if (ref->source == TextureRef::Source::Url && ref->url.empty() &&
+            !ref->resolvedPixels.ready()) continue;
         const int image = imageFor(*ref);
         if (image >= 0) images.push_back(quote(name) + ":" + std::to_string(image));
         else ++report_.droppedTextures;
@@ -1237,11 +1244,11 @@ public:
           num(camera.ymag != 0 ? std::fabs(camera.ymag) : 1.0) + ",\"znear\":" +
           num(znear) + ",\"zfar\":" + num(zfar) + "}";
     } else {
-      const double znear = camera.znear > 0 ? double(camera.znear) : 0.1;
-      const double yfov = std::clamp(double(camera.yfov), 1e-3, 3.14);
+      const double znear = std::isfinite(camera.znear) && camera.znear > 0 ? double(camera.znear) : 0.1;
+      const double yfov = perspectiveFov(camera.yfov);
       c = "{\"type\":\"perspective\",\"perspective\":{\"yfov\":" + num(yfov) +
           ",\"znear\":" + num(znear);
-      if (camera.zfar > znear) c += ",\"zfar\":" + num(camera.zfar);
+      if (std::isfinite(camera.zfar) && camera.zfar > znear) c += ",\"zfar\":" + num(camera.zfar);
       c += "}";
     }
     if (!camera.name.empty()) c += ",\"name\":" + quote(camera.name);
@@ -2085,7 +2092,7 @@ private:
         const int s = sampler(resample({ch}, 1, false, false,
                                        [&](float time, bool right, float *out) {
                                          valueAt(*ch, 1, false, time, right, out);
-                                         out[0] = std::clamp(out[0], 1e-3f, 3.14f);
+                                         out[0] = perspectiveFov(out[0]);
                                        }),
                               samplers);
         for (int index : cams->second)
@@ -2328,40 +2335,42 @@ private:
   }
 
   int imageFor(const TextureRef &ref) {
-    int image = -1;
-    const std::string url =
-        ref.source == TextureRef::Source::Url ? imageUrl(ref.url) : "";
-    if (!url.empty()) {
-      // Prefer the file's own bytes (a GLB is then self-contained and does
-      // not depend on where it is written); else reference the url.
-      image = embedFile(url, ref.baseUrl);
-      if (image < 0) {
-        image = intern(images_, "{\"uri\":" + quote(url) + "}");
-        ++report_.externalImages;
-      }
-    } else if (ref.source == TextureRef::Source::Inline) {
+    if (ref.source == TextureRef::Source::Inline) {
       const SFImage &img = ref.inlinePixels;
-      if (img.width > 0 && img.height > 0)
-        image = embed(encodePng(static_cast<std::size_t>(img.width),
-                                static_cast<std::size_t>(img.height),
-                                img.numComponents, img.data.data(),
-                                img.data.size()));
-    } else if (ref.source == TextureRef::Source::Url &&
-               ref.resolvedPixels.ready() &&
-               ref.resolvedPixels.pixels->layers == 1) {
-      // No url glTF can reference (a KTX, GIF, data: url, ...), but the
-      // host decoded it: embed the decoded surface.
-      const TexturePixels &px = *ref.resolvedPixels.pixels;
-      auto cached = decodedImages_.find(&px);
-      if (cached != decodedImages_.end()) {
-        image = cached->second;
-      } else {
-        image = embed(encodePng(px.width, px.height, 4, px.rgba.data(),
-                                px.rgba.size()));
+      if (img.width <= 0 || img.height <= 0) return -1;
+      return embed(encodePng(static_cast<std::size_t>(img.width),
+                             static_cast<std::size_t>(img.height),
+                             img.numComponents, img.data.data(), img.data.size()));
+    }
+    if (ref.source != TextureRef::Source::Url) return -1;
+
+    const std::string *external = nullptr;
+    // Keep original encoded bytes when available. With several candidates
+    // the resolver already chose the first usable one in authored order.
+    const auto &pixels = ref.resolvedPixels;
+    if (ref.url.size() == 1 && pixels.ready() && coreImageUrl(ref.url.front())) {
+      const int image = embedFile(ref.url.front(), ref.baseUrl);
+      if (image >= 0) return image;
+    }
+    if (pixels.ready() && pixels.pixels && pixels.pixels->layers == 1) {
+      const TexturePixels &px = *pixels.pixels;
+      const auto cached = decodedImages_.find(&px);
+      if (cached != decodedImages_.end()) return cached->second;
+      const int image = embed(encodePng(px.width, px.height, 4, px.rgba.data(), px.rgba.size()));
+      if (image >= 0) {
         decodedImages_.emplace(&px, image);
+        return image;
       }
     }
-    return image;
+    for (const std::string &url : ref.url) {
+      if (!coreImageUrl(url)) continue;
+      if (!external) external = &url;
+      const int image = embedFile(url, ref.baseUrl);
+      if (image >= 0) return image;
+    }
+    if (!external) return -1;
+    ++report_.externalImages;
+    return intern(images_, "{\"uri\":" + quote(*external) + "}");
   }
 
   // A textureInfo object for `ref`, or "" (counted) when it cannot be written.
@@ -2830,7 +2839,12 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     const auto from = endpoint(route.from, route.fromNode);
     const auto to = endpoint(route.to, route.toNode);
     if (!from || !to || !isInterpolator(*from)) continue;
-    if (fieldName(route.fromField) != "value") continue;
+    const std::string output = fieldName(route.fromField);
+    if (output != "value") {
+      if (output == "geovalue" && to->nodeTypeName() == "GeoViewpoint" &&
+          fieldName(route.toField) == "position") ++skippedRoutes;
+      continue;
+    }
 
     const std::string type = from->nodeTypeName();
     const std::string toType = to->nodeTypeName();

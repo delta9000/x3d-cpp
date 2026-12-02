@@ -1,4 +1,4 @@
-// LocalFogSystem.hpp — §24.4.3 LocalFog extraction: collect every ENABLED
+// LocalFogSystem.hpp — §24.4.4 LocalFog extraction: collect every ENABLED
 // LocalFog in the scene, resolved to world scale at collection time, each
 // carrying the full placement path of its enclosing grouping scope. namespace
 // x3d::runtime::extract. Header-only, node-as-truth (field reads go through
@@ -63,7 +63,7 @@ public:
     for (const auto &root : scene.rootNodes) {
       if (!root) continue;
       // A root LocalFog has no enclosing grouping node => scopeRoot null; a
-      // root-level LocalFog applies scene-wide (§24.4.3).
+      // root-level LocalFog applies scene-wide (§24.4.4).
       walk(root.get(), Mat4::identity(), path, /*scopeDepth=*/0, out, budget,
            eyeWorld, projection, frames, dependencies);
     }
@@ -75,9 +75,9 @@ public:
   static float worldScale(const Mat4 &m) {
     auto norm = [&](int c) {
       const float x = m.m[c * 4 + 0], y = m.m[c * 4 + 1], z = m.m[c * 4 + 2];
-      return std::sqrt(x * x + y * y + z * z);
+      return std::hypot(double(x), double(y), double(z));
     };
-    return (norm(0) + norm(1) + norm(2)) / 3.0f;
+    return static_cast<float>((norm(0) + norm(1) + norm(2)) / 3.0);
   }
 
 private:
@@ -134,7 +134,15 @@ private:
         walk(child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
     } else {
-      forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+      forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
+        // Only visual placements establish fog scopes. H-Anim also indexes
+        // its skeleton through joints, segments, and sites reference lists.
+        if (field.x3dName == "metadata" ||
+            (typeName == "MetadataSet" && field.x3dName == "value") ||
+            (typeName == "GeoMetadata" && field.x3dName == "data") ||
+            (typeName == "Collision" && field.x3dName == "proxy") ||
+            (typeName == "HAnimHumanoid" && field.x3dName != "skeleton" &&
+             field.x3dName != "skin")) return;
         walk(c.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
       });

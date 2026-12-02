@@ -1,7 +1,7 @@
 // ImportEmit.cpp — ImportScene -> X3DDocument.
 #include "ImportEmit.hpp"
 
-#include "Interpolation.hpp" // Quat, rotationFromQuat
+#include "Interpolation.hpp" // quatFromRotation
 #include "LocalFogSystem.hpp"
 #include "Mat4.hpp"
 #include "SceneBuilder.hpp"
@@ -53,6 +53,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
@@ -92,11 +93,11 @@ Vec4 normalizeQuat(Vec4 q) {
 }
 
 SFRotation rotationOf(const Vec4 &q) {
-  const Vec4 n = normalizeQuat(q);
-  SFRotation r = x3d::runtime::rotationFromQuat(x3d::runtime::Quat{n.x, n.y, n.z, n.w});
-  // A zero angle is the default rotation, whatever axis the conversion picked.
-  if (r.angle == 0.0f) r = SFRotation{0, 0, 1, 0};
-  return r;
+  // atan2 retains small rotations even when float rounding makes w exactly 1.
+  const double sinHalf = std::hypot(double(q.x), double(q.y), double(q.z));
+  if (sinHalf == 0) return {0, 0, 1, 0};
+  return {float(q.x / sinHalf), float(q.y / sinHalf), float(q.z / sinHalf),
+          float(2 * std::atan2(sinHalf, double(q.w)))};
 }
 
 RtMat4 matFromTrs(const Trs &t) {
@@ -834,24 +835,48 @@ private:
       node->setBottomUrl(urls(bottom));
       out = std::move(node);
     }
-    MFColor skyColor, groundColor;
-    for (const Vec3 &color : bg.skyColor) skyColor.push_back(color3(color));
-    for (const Vec3 &color : bg.groundColor) groundColor.push_back(color3(color));
-    out->setSkyColor(skyColor);
-    out->setGroundColor(groundColor);
-    out->setSkyAngleUnchecked(bg.skyAngle);
-    out->setGroundAngleUnchecked(bg.groundAngle);
+    auto gradient = [&](const std::vector<Vec3> &colors, const MFFloat &angles,
+                        float maxAngle) -> std::optional<MFColor> {
+      if (colors.empty() && angles.empty()) return std::nullopt;
+      if (colors.size() != angles.size() + 1 ||
+          !std::is_sorted(angles.begin(), angles.end()) ||
+          !std::all_of(angles.begin(), angles.end(),
+                       [maxAngle](float v) { return v >= 0 && v <= maxAngle; })) {
+        clamped("invalid background gradients replaced by their X3D defaults");
+        return std::nullopt;
+      }
+      MFColor stops;
+      for (const Vec3 &color : colors) stops.push_back(color3(color));
+      return stops;
+    };
+    if (auto colors = gradient(bg.skyColor, bg.skyAngle, kPi)) {
+      out->setSkyColor(std::move(*colors));
+      out->setSkyAngle(bg.skyAngle);
+    }
+    if (auto colors = gradient(bg.groundColor, bg.groundAngle, kPi / 2)) {
+      out->setGroundColor(std::move(*colors));
+      out->setGroundAngle(bg.groundAngle);
+    }
     out->setTransparency(clamp01(bg.transparency));
-    return out;
+    const SFRotation rotation = rotationOf(bg.rotation);
+    if (rotation.angle == 0) return out;
+    auto frame = std::make_shared<Transform>();
+    frame->setRotation(rotation);
+    frame->setChildren({out});
+    ++rep_.transforms;
+    return frame;
   }
 
   template <class FogNode>
-  static NodePtr buildFog(const ImportFog &fog, float scale) {
+  NodePtr buildFog(const ImportFog &fog, float scale) {
     auto node = std::make_shared<FogNode>();
     node->setColor(color3(fog.color));
     node->setFogType(fog.exponential ? FogTypeChoices::EXPONENTIAL : FogTypeChoices::LINEAR);
-    const float range = scale > 0 ? fog.visibilityRange / scale : 0;
-    node->setVisibilityRange(std::isfinite(range) ? std::max(0.0f, range) : 0.0f);
+    const double range = scale > 0 ? double(fog.visibilityRange) / scale : 0;
+    const double bounded = std::clamp(range, 0.0, double(std::numeric_limits<float>::max()));
+    if (range != bounded || (scale == 0 && fog.visibilityRange > 0))
+      clamped("fog ranges outside the local coordinate range clamped");
+    node->setVisibilityRange(std::isfinite(bounded) ? static_cast<float>(bounded) : 0.0f);
     return node;
   }
 
@@ -866,6 +891,19 @@ private:
     for (int n = node; n >= 0; n = parent_[static_cast<std::size_t>(n)])
       if (!s_.nodes[static_cast<std::size_t>(n)].localFogs.empty()) return n;
     return -1;
+  }
+
+  void appendScopedFogs(MFNode &children, int scope, int frame) {
+    const float scale = scopeScale(frame);
+    if (scope >= 0) {
+      for (const auto &fog : s_.nodes[static_cast<std::size_t>(scope)].localFogs)
+        children.push_back(buildFog<LocalFog>(fog, scale));
+    } else {
+      // A mesh moved under a foggy skeleton originally saw only scene fog.
+      const ImportFog fallback = s_.localFogs.empty() ? s_.fog.value_or(ImportFog{})
+                                                      : s_.localFogs.front();
+      children.push_back(buildFog<LocalFog>(fallback, scale));
+    }
   }
 
   // ---------------------------------------------------------- cameras, lights
@@ -975,11 +1013,7 @@ private:
   /// The node's own content (meshes not skinned elsewhere, fog, camera, light).
   void ownContent(int node, MFNode &children) {
     const ImportNode &n = s_.nodes[static_cast<std::size_t>(node)];
-    if (!n.localFogs.empty()) {
-      const float scale = scopeScale(node);
-      for (const ImportFog &fog : n.localFogs)
-        children.push_back(buildFog<LocalFog>(fog, scale));
-    }
+    if (!n.localFogs.empty()) appendScopedFogs(children, node, node);
     if (!skinnedHere(node))
       for (int m : n.meshIndices)
         if (m >= 0 && static_cast<std::size_t>(m) < s_.meshes.size())
@@ -1122,6 +1156,12 @@ private:
         rigid.push_back(n);
     }
     if (!rigid.empty()) {
+      // A joint's rigid children move to a Segment. The parent joint's
+      // Segment is its sibling, so fog inside that Segment is out of scope.
+      const int scope = nearestFogScope(node);
+      const int parent = g.root >= 0 ? parent_[static_cast<std::size_t>(g.root)] : -1;
+      if (scope >= 0 && scope != node && scope != nearestFogScope(parent))
+        appendScopedFogs(rigid, scope, node);
       auto seg = std::make_shared<HAnimSegment>();
       seg->setName(def + "_segment");
       seg->setChildren(rigid);
@@ -1306,14 +1346,12 @@ private:
         }
       NodePtr shape = buildSkinShape(m, part, coord, normal);
       const int scope = nearestFogScope(part.node);
-      if (scope >= 0 && scope != inheritedFog) {
+      if (scope != inheritedFog) {
         // The emitter moves this mesh into HAnimHumanoid.skin. Restore any
         // fog it no longer inherits from the original glTF node placement.
         auto group = std::make_shared<Group>();
         MFNode children;
-        const float scale = scopeScale(skinFrame);
-        for (const ImportFog &fog : s_.nodes[static_cast<std::size_t>(scope)].localFogs)
-          children.push_back(buildFog<LocalFog>(fog, scale));
+        appendScopedFogs(children, scope, skinFrame);
         children.push_back(std::move(shape));
         group->setChildren(std::move(children));
         shape = std::move(group);
@@ -1674,7 +1712,8 @@ private:
         bool any = false;
         for (const NodePtr &v : it->second)
           if (dynamic_cast<Viewpoint *>(v.get())) {
-            animateScalar(ctx, tr, v, "fieldOfView", 1e-4f, kPi - 1e-4f);
+            animateScalar(ctx, tr, v, "fieldOfView", std::numeric_limits<float>::denorm_min(),
+                          std::nextafter(kPi, 0.0f));
             any = true;
           }
         if (any) return;

@@ -764,7 +764,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "7.2.2; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.4.1; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "7.2.2; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -796,7 +796,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "7.2.2; 24.4.2; 4.4.2.2, 4.4.8.2; 24.4.2; 24.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "7.2.2; 24.4.2; 4.4.2.2, 4.4.8.2; 24.2.2; 24.4.2; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -849,7 +849,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; 24.2.2; 24.4.3; 24.4.4; 24.4.2; 24.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "4.4.2.2, 4.4.8.2; 24.2.2; 24.4.3; 24.4.4; 24.2.2; 24.4.2; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -875,7 +875,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "7.2.2; 24.4.5; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.4.1; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "7.2.2; 24.4.5; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -12307,27 +12307,27 @@
       "summary": "Global Fog, LocalFog scope and authored FogCoordinate depths work end to end in both reference hosts."
     },
     {
-      "clause": "24.4.1; 24.4.4",
+      "clause": "24.2.1; 24.4.1; 24.4.5",
       "component": "EnvironmentalEffects",
       "id": "GLTF-BACKGROUND",
       "nodes": [
         "Background",
         "TextureBackground"
       ],
-      "note": "The built-in import backend restores the gradients, transparency and face images. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp.",
+      "note": "Import restores the background type and orients its sky and panorama in the world frame. Tests: gltf_writer_test.cpp, cgltf_source_test.cpp, roundtrip_test.cpp.",
       "severity": "minor",
       "status": "fixed",
-      "summary": "GLB scene extras carry the bound background's gradients, transparency, clear colour and panorama images."
+      "summary": "GLB scene extras carry the bound background's orientation, gradients, transparency, clear colour and panorama images."
     },
     {
-      "clause": "24.4.2; 24.4.3",
+      "clause": "24.2.2; 24.4.2; 24.4.4",
       "component": "EnvironmentalEffects",
       "id": "GLTF-FOG",
       "nodes": [
         "Fog",
         "LocalFog"
       ],
-      "note": "Scene and node extras preserve global and grouping scope in glTF export and import. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp.",
+      "note": "Import restores world ranges and the fog applied to each mesh, including rigid joint attachments and relocated skins. Tests: gltf_writer_test.cpp, emit_test.cpp, roundtrip_test.cpp.",
       "severity": "minor",
       "status": "fixed",
       "summary": "GLB extras carry the bound Fog and each enabled LocalFog placement with colour, type and world-space range."

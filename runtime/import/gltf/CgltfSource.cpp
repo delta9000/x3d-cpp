@@ -25,10 +25,11 @@
 #include "JsonLite.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstring>
-#include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -52,10 +53,12 @@ std::unique_ptr<json::Value> parseExtras(const cgltf_extras &extras) {
 }
 
 std::optional<float> numberOf(const json::Value *value) {
-  if (!value || !value->isNumber() || !std::isfinite(value->number) ||
-      std::abs(value->number) > static_cast<double>(std::numeric_limits<float>::max()))
-    return std::nullopt;
-  return static_cast<float>(value->number);
+  if (!value || !value->isNumber()) return std::nullopt;
+  const auto &token = value->numberLexeme;
+  float number;
+  const auto result = std::from_chars(token.data(), token.data() + token.size(), number);
+  if (result.ec != std::errc{} || !std::isfinite(number)) return std::nullopt;
+  return number;
 }
 
 std::optional<Vec3> colorOf(const json::Value *value) {
@@ -68,12 +71,17 @@ std::optional<Vec3> colorOf(const json::Value *value) {
 }
 
 template <class T>
-void readArray(const json::Value *value, std::vector<T> &out,
+bool readArray(const json::Value *value, std::vector<T> &out,
                std::optional<T> (*read)(const json::Value *)) {
-  if (!value || !value->isArray()) return;
+  if (!value) return true;
+  if (!value->isArray()) return false;
   out.clear();
-  for (const auto &entry : value->array)
-    if (auto v = read(entry.get())) out.push_back(*v);
+  for (const auto &entry : value->array) {
+    const auto v = read(entry.get());
+    if (!v) return false;
+    out.push_back(*v);
+  }
+  return true;
 }
 
 ImportFog readFog(const json::Value &entry) {
@@ -183,7 +191,10 @@ public:
       if (!supportedRequired(ext) && ext != "KHR_materials_transmission")
         s_.warnings.push_back("glTF extension " + ext + " is not read; data that only it holds is lost");
     }
-    texcoordSets_ = 1;
+    // An explicitly empty scene may consist solely of environment extras.
+    // The emitter infers roots for backends that supply a node forest.
+    readRoots();
+    if (d_->scenes_count && s_.roots.empty()) return;
     for (cgltf_size m = 0; m < d_->meshes_count; ++m)
       for (cgltf_size p = 0; p < d_->meshes[m].primitives_count; ++p)
         for (cgltf_size a = 0; a < d_->meshes[m].primitives[p].attributes_count; ++a) {
@@ -198,7 +209,6 @@ public:
     readNodes();
     readSkins();
     readAnimations();
-    readRoots();
   }
 
 private:
@@ -324,10 +334,27 @@ private:
     auto &bg = s_.background.emplace();
     if (const auto *type = background->member("type"); type && type->isString())
       bg.textureBackground = type->str == "TextureBackground";
-    readArray(background->member("skyColor"), bg.skyColor, colorOf);
-    readArray(background->member("skyAngle"), bg.skyAngle, numberOf);
-    readArray(background->member("groundColor"), bg.groundColor, colorOf);
-    readArray(background->member("groundAngle"), bg.groundAngle, numberOf);
+    auto gradient = [&](const char *colorKey, const char *angleKey,
+                        std::vector<Vec3> &colors, std::vector<float> &angles) {
+      auto stops = colors;
+      std::vector<float> radians;
+      if (readArray(background->member(colorKey), stops, colorOf) &&
+          readArray(background->member(angleKey), radians, numberOf)) {
+        colors = std::move(stops);
+        angles = std::move(radians);
+      } else {
+        s_.warnings.push_back(std::string("invalid background gradient: ") + colorKey + "/" + angleKey);
+      }
+    };
+    gradient("skyColor", "skyAngle", bg.skyColor, bg.skyAngle);
+    gradient("groundColor", "groundAngle", bg.groundColor, bg.groundAngle);
+    if (const auto *r = background->member("rotation"); r && r->array.size() == 4) {
+      const auto x = numberOf(r->array[0].get()), y = numberOf(r->array[1].get());
+      const auto z = numberOf(r->array[2].get()), w = numberOf(r->array[3].get());
+      if (x && y && z && w &&
+          std::abs(std::hypot(std::hypot(double(*x), *y), std::hypot(double(*z), *w)) - 1) < 1e-5)
+        bg.rotation = {*x, *y, *z, *w};
+    }
     bg.transparency = numberOf(background->member("transparency")).value_or(0);
     const auto *faces = background->member("faces");
     if (!faces) return;

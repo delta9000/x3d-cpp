@@ -245,7 +245,8 @@ struct GltfMorph {
   std::vector<float> weights;
 };
 
-/// Scene content beyond the render items.
+/// Scene content beyond the render items. Source nodes referenced by the
+/// descriptors and placement paths must remain alive until writeGlb returns.
 struct GltfSceneExtras {
   std::vector<LightDesc> lights;
   std::vector<GltfCamera> cameras;

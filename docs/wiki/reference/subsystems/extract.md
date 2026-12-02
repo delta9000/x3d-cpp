@@ -57,7 +57,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
 | `runtime/extract/TextureExtract.hpp` | Texture/material extraction + resolver threading (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LightSystem.hpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
-| `runtime/extract/LocalFogSystem.hpp` | Enabled `LocalFogDesc` collection, each scoped to its enclosing grouping placement path (§24.4.3) |
+| `runtime/extract/LocalFogSystem.hpp` | Enabled `LocalFogDesc` collection, each scoped to its enclosing grouping placement path (§24.4.4) |
 | `runtime/extract/Topology.hpp` | `Topology` enum: `Triangles`, `Lines`, `Points` (see [Topology](extract-topology.md)) |
 | `runtime/extract/NurbsEval.hpp` | Node-free NURBS math unit (`x3d::runtime::extract::nurbs`): Cox–de Boor basis, rational (weighted) curve/surface eval, periodic/closed handling, analytic surface normals — plain arrays, no X3D-node dependency (see [NURBS](extract-geometry.md#nurbs)) |
 
@@ -92,7 +92,7 @@ BackgroundDesc bg  = ex.background(); // sky/ground gradient + six panorama face
                                       // Url faces arrive resolved through the TextureResolver.
                                       // node, orientation and revision: see "Bound background value".
 FogDesc       fog  = ex.fog(); // bound Fog (§24.4.2); visibilityRange world-scaled, 0 = off.
-int           lf   = it.localFog; // §24.4.3: nearest in-scope LocalFog index, or -1.
+int           lf   = it.localFog; // §24.4.4: nearest in-scope LocalFog index, or -1.
 const std::vector<LocalFogDesc>& localFogs = ex.snapshotLocalFogs(); // resolve lf here.
 std::vector<LightDesc> lights = ex.lights(); // fresh collect; or:
 const std::vector<LightDesc>& snapLights = ex.snapshotLights(); // refreshed by snapshots, selection walks, and advancing delta() in lit scenes
@@ -215,32 +215,17 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
   When `lightsChanged` is set, re-read the cache and each placement's `lightsOf()`
   indices together.
 - `LightSystem` collects only lights reached through the same selected `Switch` child or distance-selected `LOD` level as geometry. It resolves locations and directions per path and scales PointLight/SpotLight radius through ancestor transforms (§17.4.2–3).
-- `LocalFogSystem` collects a bound-independent `LocalFog` for each enclosing grouping placement.
-    - `LocalFogDesc::scopePath` contains the complete root-to-enclosing-group node-pointer chain; matching requires an exact prefix of the item path.
-    - The longest matching prefix wins, so USE-shared enclosing groups keep their own world-scaled `visibilityRange`, including shared nested scopes.
-    - An empty scope path is scene-wide root fog.
-    - Disabled fogs are skipped, leaving the nearest outer enabled fog or global `Fog`; `RenderItem::localFog == -1` selects global `Fog`.
-    - Existing equal-scope tie behavior is retained: the last collected scoped fog wins, while the first root fog supplies the scene-wide fallback.
-    - The walk keeps its shared visit budget and depth cap and rejects containment back-edges without deduplicating separate USE paths.
-    - This does not change light scoping.
-
+- `localFog` indexes the nearest enabled LocalFog in `snapshotLocalFogs()`.
+  A value of `-1` selects the bound Fog. The scope path is the chain of
+  scene-node pointers to the enclosing group. The longest matching prefix of
+  the item's path wins, so each USE placement has its own world-space range.
+  An empty path covers the scene. For equal scopes, the last scoped fog or
+  the first root fog wins. `scopeRoot` identifies the group, and
+  `scopePath` distinguishes its placements. These pointers borrow the scene
+  nodes for the lifetime of the snapshot.
 - `clipPlanes` (`ClipPlaneList`) — the enabled `ClipPlane` nodes (§11.4.1) in scope for this placement, resolved to world space (a plane's half-space is invariant, so a consumer maps it into its own frame — e.g. eye space — as needed). A `ClipPlane` affects the *following siblings and their subtrees* within its parent grouping node, threaded down the walk as scoped state. Fixed capacity — `ClipPlaneList::kMaxClipPlanes = 6` (the Annex F.5 minimum); planes beyond the sixth are dropped. `enabled=false` planes are ignored.
 - `beyondVisibilityLimit` — hint: item origin is past `Viewpoint.farDistance` / `NavigationInfo.visibilityLimit`.
 - `castShadow` — `X3DShapeNode.castShadow` (X3D default `true`); whether this shape occludes light. The extractor carries this flag; the CPU consumer applies it in triangle shadow queries and the GL PoC in its per-light depth maps (`shaders/shadow.glsl`, `shadow_gl_test.py`). The shadow-visibility query (technique-defined per §17) is a consumer/seam concern (see [ADR-0028](../../explanation/decisions/0028-shadow-visibility-seam.md)).
-
-- `LocalFogDesc::scopeRoot` remains the enclosing group pointer (or null for
-  root fog), but it is informational and cannot identify a USE placement by
-  itself.
-- The appended `scopePath` field preserves earlier member order, ordinary
-  field access, and four-field aggregate initializers; code doing its own
-  scope resolution must use the complete path, or consume the extractor's
-  `RenderItem::localFog` index.
-- This is an experimental descriptor layout change, not binary compatibility:
-  the descriptor now owns a vector, requires recompilation, and cannot be
-  copied or serialized as raw bytes.
-- Pointer paths borrow scene-node lifetime, just like `RenderItem::path`; they
-  are not persistent cross-scene IDs.
-- Storage is proportional to the collected scope-path lengths.
 
 ### Seam points
 

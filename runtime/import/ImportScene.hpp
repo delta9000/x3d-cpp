@@ -206,6 +206,7 @@ struct ImportBackground {
   bool textureBackground = false;
   /// Front, back, left, right, top, bottom.
   std::array<std::optional<TextureRef>, 6> faces;
+  Vec4 rotation{0, 0, 0, 1}; ///< world orientation of the sky and panorama
 };
 
 struct ImportFog {
