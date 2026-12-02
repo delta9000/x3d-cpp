@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Layers and viewport regions in the render feed.** `SceneExtractor::layers()`
+  lists the layers to draw in `LayerSet.order`, each with its viewport region,
+  `pickable` and active-layer flags; every `RenderItem` carries its layer
+  ordinal and its composed viewport (`Layer.viewport`, Viewport grouping nodes,
+  `LayoutGroup.viewport`). `viewportRegion()` turns a region into the pixel
+  rectangle and aspect ratio of ADR-0035, now accepted.
 - **Mesh import in the SDK, and `x3d import`.** `x3d_cpp::import`
   (`runtime/import/`, re-exported as `sdk::importFile`) reads glTF into an
   X3D 4.0 document: the node hierarchy, triangle, line and point meshes with
@@ -209,6 +215,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   the procedural torus-knot showcase.
 
 ### Changed
+
+- **LayerSet ordinals follow §35.4.2.** Ordinal 1 is now the first
+  `LayerSet.layers` entry and 0 the content outside the LayerSet, which renders
+  only when `order` lists 0 (the default `order` `[0]` shows only that content).
+  Ordinal 0 used to mean the first layer, and content outside the LayerSet
+  always rendered. A repeated ordinal no longer emits its placements twice.
 
 - **Large scenes stay cheap while idle and under a pointer.** The extractor
   reads the eye and up vectors once per pass, re-collects and re-tags lights

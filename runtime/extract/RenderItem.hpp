@@ -735,6 +735,70 @@ struct ProjectorDesc {
   }
 };
 
+// ViewportFractions — a render-surface sub-region in fractions of the full
+// surface, lower-left origin (§35.4.3 Viewport.clipBoundary order: left, right,
+// bottom, top). Nested viewports compose: an inner clipBoundary is a fraction of
+// its enclosing region (a Layer.viewport, a Viewport grouping node, a
+// LayoutGroup.viewport). Components are clamped to [0,1]; a reversed pair
+// (left > right or bottom > top) is a zero-area region that shows nothing.
+struct ViewportFractions {
+  float left = 0.0f, right = 1.0f, bottom = 0.0f, top = 1.0f;
+
+  bool full() const { return left <= 0.0f && right >= 1.0f && bottom <= 0.0f && top >= 1.0f; }
+  bool empty() const { return !(right > left) || !(top > bottom); }
+
+  // The region `inner` (fractions of this region) occupies, as surface fractions.
+  ViewportFractions nested(const ViewportFractions &inner) const {
+    const float w = right - left, h = top - bottom;
+    return {left + w * inner.left, left + w * inner.right,
+            bottom + h * inner.bottom, bottom + h * inner.top};
+  }
+
+  // From an authored clipBoundary MFFloat (missing entries take the defaults).
+  static ViewportFractions fromClipBoundary(const std::vector<float> &cb) {
+    auto at = [&](std::size_t i, float fallback) {
+      const float v = i < cb.size() && std::isfinite(cb[i]) ? cb[i] : fallback;
+      return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+    };
+    return {at(0, 0.0f), at(1, 1.0f), at(2, 0.0f), at(3, 1.0f)};
+  }
+
+  bool operator==(const ViewportFractions &) const = default;
+};
+
+// ViewportRegion — ADR-0035's renderer contract: the pixel rectangle a layer or
+// clipped subtree renders into (lower-left origin, like glViewport), and the
+// aspect ratio its viewpoint projection uses. Remap semantics: the renderer sets
+// its device viewport to {x, y, width, height}, scissors to the same rectangle,
+// and builds the projection with `aspect` (the sub-rectangle's, not the
+// surface's). A zero-area region draws nothing.
+struct ViewportRegion {
+  int x = 0, y = 0, width = 0, height = 0;
+  float aspect = 1.0f;
+
+  bool empty() const { return width <= 0 || height <= 0; }
+  bool operator==(const ViewportRegion &) const = default;
+};
+
+// Map surface fractions onto a surfaceWidth x surfaceHeight pixel surface:
+// x = l*W, y = b*H, w = (r-l)*W, h = (t-b)*H (edges floored, as glViewport
+// consumers expect integer pixels).
+inline ViewportRegion viewportRegion(const ViewportFractions &f, int surfaceWidth,
+                                     int surfaceHeight) {
+  ViewportRegion r;
+  if (surfaceWidth <= 0 || surfaceHeight <= 0 || f.empty()) return r;
+  const int l = static_cast<int>(std::floor(f.left * static_cast<float>(surfaceWidth)));
+  const int rt = static_cast<int>(std::floor(f.right * static_cast<float>(surfaceWidth)));
+  const int b = static_cast<int>(std::floor(f.bottom * static_cast<float>(surfaceHeight)));
+  const int t = static_cast<int>(std::floor(f.top * static_cast<float>(surfaceHeight)));
+  r.x = l;
+  r.y = b;
+  r.width = rt > l ? rt - l : 0;
+  r.height = t > b ? t - b : 0;
+  r.aspect = r.height > 0 ? static_cast<float>(r.width) / static_cast<float>(r.height) : 1.0f;
+  return r;
+}
+
 // CameraDesc — the bound viewpoint resolved for the frame.
 //
 //   * fieldOfView is X3D's MIN-dimension FOV (default 0.7854). A consumer maps
@@ -808,6 +872,20 @@ struct FogDesc {
   float visibilityRange = 0.0f; // world units; 0 disables fog.
 
   bool fogChanged = false; // surfaced for a caching consumer.
+};
+
+// LayerDesc — one entry of the layer render list (§35). SceneExtractor::layers()
+// returns these in LayerSet.order: draw each entry's items (RenderItem.layer ==
+// ordinal) into its viewport, first entry at the bottom and later entries on top.
+// An ordinal listed twice in order appears twice, and its items are drawn again.
+// Ordinal 0 is the content outside the LayerSet; ordinal k >= 1 is the k-th entry
+// of LayerSet.layers. A scene without a LayerSet has one entry, ordinal 0.
+struct LayerDesc {
+  const X3DNode *node = nullptr; // the X3DLayerNode; null for layer 0.
+  int ordinal = 0;
+  ViewportFractions viewport;    // Layer.viewport (full surface when unset).
+  bool pickable = true;          // X3DLayerNode.pickable (layer 0: TRUE).
+  bool active = false;           // LayerSet.activeLayer: the navigation layer.
 };
 
 // LocalFogDesc — the LocalFog's colour/type/range (§24.4.3), read
