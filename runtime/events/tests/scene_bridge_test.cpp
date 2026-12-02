@@ -297,10 +297,10 @@ PROTO Outer [ ] {
 DEF O1 Outer { }
 DEF O2 Outer { }
 )";
-  for (const auto &[name, source, encoding] :
+  for (const auto &bound_ :
        std::vector<std::tuple<std::string, std::string, x3d::codec::Encoding>>{
            {"XML", xml, x3d::codec::Encoding::XML},
-           {"Classic", classic, x3d::codec::Encoding::ClassicVRML}}) {
+           {"Classic", classic, x3d::codec::Encoding::ClassicVRML}}) { const auto &name = std::get<0>(bound_); const auto &source = std::get<1>(bound_); const auto &encoding = std::get<2>(bound_); // named, not bound: clang 14 cannot capture structured bindings
     auto doc = x3d::codec::parseDocument(source, encoding);
     auto o1 = std::dynamic_pointer_cast<Group>(doc.scene.resolve("O1"));
     auto o2 = std::dynamic_pointer_cast<Group>(doc.scene.resolve("O2"));

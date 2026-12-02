@@ -147,8 +147,10 @@ int main() {
   check(has(xml, "USE='Red'") || has(xml, "USE=\"Red\""), "shared node is a USE");
   check(has(xml, "fromNode='Clock'") || has(xml, "fromNode=\"Clock\""),
         "route written with the named endpoint");
-  check(has(xml, "toNode='_OrientationInterpolator1'") ||
-            has(xml, "toNode=\"_OrientationInterpolator1\""),
+  // Both endpoints of the first route were unnamed: the source is named
+  // first (_TimeSensor1, later renamed Clock), then the sink.
+  check(has(xml, "toNode='_OrientationInterpolator2'") ||
+            has(xml, "toNode=\"_OrientationInterpolator2\""),
         "unnamed endpoint got a generated DEF");
   check(has(xml, "<Sphere radius='2'") || has(xml, "<Sphere radius=\"2\""),
         "typed set written");

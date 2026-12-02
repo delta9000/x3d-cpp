@@ -129,7 +129,7 @@ TEST_CASE("nested instance IS survives every writer") {
       {codec::CanonicalXmlWriter().writeDocument(before), codec::Encoding::XML},
       {codec::JsonWriter().writeDocument(before), codec::Encoding::JSON},
       {codec::VrmlWriter().writeDocument(before), codec::Encoding::ClassicVRML}};
-  for (const auto &[output, encoding] : outputs) {
+  for (const auto &bound_ : outputs) { const auto &output = std::get<0>(bound_); const auto &encoding = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
     CAPTURE(output);
     auto after = codec::parseDocument(output, encoding);
     const auto &connections = after.scene.protoDeclarations.at(1)->body.nestedInstances.at(0).isConnections;
@@ -179,7 +179,7 @@ TEST_CASE("writers retain explicit empty prototype node overrides") {
   const std::pair<std::string, codec::Encoding> outputs[] = {
       {codec::JsonWriter().writeDocument(before), codec::Encoding::JSON},
       {codec::VrmlWriter().writeDocument(before), codec::Encoding::ClassicVRML}};
-  for (const auto &[output, encoding] : outputs) {
+  for (const auto &bound_ : outputs) { const auto &output = std::get<0>(bound_); const auto &encoding = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
     CAPTURE(output);
     checkEmpty(codec::parseDocument(output, encoding));
   }

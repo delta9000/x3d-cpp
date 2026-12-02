@@ -225,7 +225,11 @@ public:
                                const std::shared_ptr<X3DNode> &to,
                                const std::string &toField) {
     if (!from || !to) detail::fail("route: null endpoint");
-    x3d::runtime::Route r(ensureDef(from), fromField, ensureDef(to), toField);
+    // Name the source before the sink: constructor-argument evaluation order
+    // is unspecified (gcc and clang differ), and generated DEFs must not be.
+    std::string fromDef = ensureDef(from);
+    std::string toDef = ensureDef(to);
+    x3d::runtime::Route r(std::move(fromDef), fromField, std::move(toDef), toField);
     r.from = from;
     r.to = to;
     doc_.scene.routes.push_back(std::move(r));

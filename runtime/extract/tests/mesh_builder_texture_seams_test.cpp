@@ -52,7 +52,6 @@ using namespace x3d::nodes;
 using x3d::test::setF;
 
 static constexpr float EPS = 1e-4f;
-static const float PI = 3.14159265358979323846f;
 
 static bool feq(float a, float b) { return std::fabs(a - b) < EPS; }
 

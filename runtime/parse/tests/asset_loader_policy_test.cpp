@@ -393,7 +393,7 @@ TEST_CASE("asset policy: URL normalization preserves directory ends and query fr
       {"memory://host/child/..?query=/a/../b#fragment/./c", "memory://host/?query=/a/../b#fragment/./c"},
       {"child/.#fragment/../?query=/a/../b", "child/#fragment/../?query=/a/../b"},
       {"urn:example:a/../b?query=/x/../y#fragment/./z", "urn:example:a/../b?query=/x/../y#fragment/./z"}};
-  for (const auto &[source, expected] : cases) {
+  for (const auto &bound_ : cases) { const auto &source = std::get<0>(bound_); const auto &expected = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
     CAPTURE(source);
     CHECK(normalizeUrl(source) == expected);
   }

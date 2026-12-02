@@ -450,7 +450,7 @@ TEST_CASE("Script node defaults survive canonical JSON and Classic writers") {
       {codec::CanonicalXmlWriter().writeDocument(before), codec::Encoding::XML},
       {codec::JsonWriter().writeDocument(before), codec::Encoding::JSON},
       {codec::VrmlWriter().writeDocument(before), codec::Encoding::ClassicVRML}};
-  for (const auto &[output, encoding] : outputs) {
+  for (const auto &bound_ : outputs) { const auto &output = std::get<0>(bound_); const auto &encoding = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
     CAPTURE(output);
     if (encoding == codec::Encoding::JSON) {
       auto dom = json::parseComplete(output);
@@ -512,7 +512,7 @@ TEST_CASE("shader author interfaces survive every writer") {
         {codec::CanonicalXmlWriter().writeDocument(before), codec::Encoding::XML},
         {codec::JsonWriter().writeDocument(before), codec::Encoding::JSON},
         {codec::VrmlWriter().writeDocument(before), codec::Encoding::ClassicVRML}};
-    for (const auto &[output, encoding] : outputs) {
+    for (const auto &bound_ : outputs) { const auto &output = std::get<0>(bound_); const auto &encoding = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
       CAPTURE(type);
       CAPTURE(output);
       if (encoding == codec::Encoding::JSON) {
