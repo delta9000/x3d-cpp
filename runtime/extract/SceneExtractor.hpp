@@ -253,8 +253,10 @@ private:
     if (!retainPaths) publishedLights_ = lights_;
     delta.cameraChanged = true;
     delta.backgroundChanged = true;
+    deltaBackgroundRevision_ = refreshBackground();
     delta.fogChanged = true;
     delta.lightsChanged = true;
+    lightFrameDirty_ = true;
     snapped_ = true;
     topologyRevision_ = ctx_.sceneTopologyRevision();
     lastDeltaGen_ = ctx_.tickGeneration(); // seed the one-delta-per-tick guard.
@@ -498,7 +500,10 @@ public:
       publishedLights_ = std::move(current);
     }
     delta.cameraChanged = true;
-    delta.backgroundChanged = true;
+    // Exact: the bound Background value's revision moved since the last delta.
+    const std::uint64_t bgRevision = refreshBackground();
+    delta.backgroundChanged = bgRevision != deltaBackgroundRevision_;
+    deltaBackgroundRevision_ = bgRevision;
     delta.fogChanged = true;
     for (RenderItemId id : delta.removed) liveIds_.erase(id);
     liveIds_.insert(delta.added.begin(), delta.added.end());
@@ -521,6 +526,8 @@ public:
                                     upWorld());
       for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
     }
+    if (refreshLights || selectionChanged || !delta.added.empty() || !delta.removed.empty())
+      lightFrameDirty_ = true;
     const std::unordered_set<RenderItemId> added(delta.added.begin(), delta.added.end());
     for (auto *updates : {&delta.updatedTransform, &delta.updatedGeometry,
                          &delta.updatedMaterial, &delta.updatedSkinPose})
@@ -634,6 +641,34 @@ public:
   // publishes index changes as remove-before-add records.
   const std::vector<LightDesc> &snapshotLights() const { return lights_; }
 
+  // lightFrame — the lights and per-placement light sets as one immutable,
+  // revisioned value (see LightFrame). Built on demand after fullSnapshot()
+  // or delta(); a call that finds nothing changed returns the same object.
+  // Its sets equal lightsOf() for every live id, and its lights equal
+  // snapshotLights(), at the time of the call.
+  std::shared_ptr<const LightFrame> lightFrame() {
+    if (lightFrame_ && !lightFrameDirty_) return lightFrame_;
+    lightFrameDirty_ = false;
+    auto frame = std::make_shared<LightFrame>();
+    frame->lights = lights_;
+    frame->setOf.assign(items_.size(), LightFrame::kNoSet);
+    std::map<std::vector<std::uint32_t>, std::uint32_t> index;
+    for (RenderItemId id = 0; id < items_.size(); ++id) {
+      if (!liveIds_.count(id)) continue;
+      std::vector<std::uint32_t> set(items_[id].lights.begin(), items_[id].lights.end());
+      auto [it, inserted] =
+          index.try_emplace(std::move(set), static_cast<std::uint32_t>(frame->sets.size()));
+      if (inserted) frame->sets.push_back(it->first);
+      frame->setOf[id] = it->second;
+    }
+    if (lightFrame_ && lightFrame_->lights == frame->lights &&
+        lightFrame_->sets == frame->sets && lightFrame_->setOf == frame->setOf)
+      return lightFrame_;
+    frame->revision = ++lightFrameRevision_;
+    lightFrame_ = std::move(frame);
+    return lightFrame_;
+  }
+
   // §24.4.3: the LocalFog list the RenderItem::localFog indices reference,
   // captured by the last fullSnapshot() or selection refresh. Resolve an item's
   // localFog index here; -1 means no LocalFog applies (global Fog governs).
@@ -707,15 +742,53 @@ public:
     return out;
   }
 
-  // background — the bound Background's sky/ground gradient, read reflection-
-  // generic. Panorama faces are resolved through the TextureResolver (sharing
-  // the material texture memo), as projectors() are. backgroundChanged is
-  // surfaced for a caching consumer.
-  BackgroundDesc background() const { return background(ctx_.activeLayer()); }
-  // §35: the Background bound in `layer` (null = layer 0).
+  // background — the bound Background value of the navigation layer: identity,
+  // world orientation, sky/ground gradient, transparency and panorama faces
+  // resolved through the TextureResolver (sharing the material texture memo), as
+  // projectors() are. `revision` advances only when that value changes;
+  // `backgroundChanged` says whether it differs from the previous background()
+  // call's.
+  BackgroundDesc background() const {
+    const std::uint64_t revision = refreshBackground();
+    BackgroundDesc out = publishedBackground_;
+    out.revision = revision;
+    out.backgroundChanged = revision != handedBackgroundRevision_;
+    handedBackgroundRevision_ = revision;
+    return out;
+  }
+  // §35: the Background bound in `layer` (null = layer 0). The navigation
+  // layer's carries the revision; another layer's is recomputed per call.
   BackgroundDesc background(const X3DNode *layer) const {
+    if (layer == ctx_.activeLayer()) return background();
+    BackgroundDesc bg = computeBackground(layer);
+    bg.backgroundChanged = true;
+    return bg;
+  }
+
+private:
+  // Recompute the navigation layer's Background value and advance
+  // backgroundRevision_ when it differs from the last published one. Returns the
+  // current revision.
+  std::uint64_t refreshBackground() const {
+    BackgroundDesc bg = computeBackground(ctx_.activeLayer());
+    if (backgroundRevision_ == 0 || !bg.sameValue(publishedBackground_)) {
+      publishedBackground_ = std::move(bg);
+      ++backgroundRevision_;
+    }
+    return backgroundRevision_;
+  }
+
+  BackgroundDesc computeBackground(const X3DNode *layer) const {
     BackgroundDesc bg;
     if (const X3DNode *b = ctx_.boundBackground(layer)) {
+      bg.node = b;
+      Mat4 world = ctx_.worldTransformAny(b);
+      if (orthonormalizeRotation(world)) {
+        world.m[3] = world.m[7] = world.m[11] = 0.0f;
+        world.m[12] = world.m[13] = world.m[14] = 0.0f;
+        world.m[15] = 1.0f;
+        bg.orientation = world;
+      }
       bg.skyColor = geombounds::getField<std::vector<SFColor>>(*b, "skyColor", {});
       bg.skyAngle = geombounds::getField<std::vector<float>>(*b, "skyAngle", {});
       bg.groundColor =
@@ -749,9 +822,10 @@ public:
       recordTextureLoads(refs);
       for (int i = 0; i < 6; ++i) *faces[i] = std::move(refs[i]);
     }
-    bg.backgroundChanged = true;
     return bg;
   }
+
+public:
 
   // fog — the bound Fog's colour/type/range (§24.4.2), read reflection-generic.
   // visibilityRange is spec'd in the Fog node's local frame; it is surfaced here
@@ -2289,7 +2363,18 @@ private:
     std::string base;
   };
   mutable BaseLookup baseLookup_;
+  // background(): the last published value, its revision, and the revisions
+  // last handed to background() callers and to delta().
+  mutable BackgroundDesc publishedBackground_;
+  mutable std::uint64_t backgroundRevision_ = 0;
+  mutable std::uint64_t handedBackgroundRevision_ = 0;
+  std::uint64_t deltaBackgroundRevision_ = 0;
   std::vector<LightDesc> publishedLights_;
+  // lightFrame(): the last published frame, its revision counter, and whether
+  // lights_ or any live placement's tagging may have changed since.
+  std::shared_ptr<const LightFrame> lightFrame_;
+  std::uint64_t lightFrameRevision_ = 0;
+  bool lightFrameDirty_ = true;
   DepMap geomDeps_;
   DepMap materialDeps_;
   struct ShaderMemo {
