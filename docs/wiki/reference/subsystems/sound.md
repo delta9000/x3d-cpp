@@ -24,7 +24,8 @@ related:
 | `SoundSystem(backend)` | Uses the supplied `AudioBackend`. A null backend leaves the system inert. |
 | `attach(node, ctx)` | Enrolls `AudioDestination`, `Sound`, and `SpatialSound` as render destinations. It follows `children` upstream and shares handles for nodes referenced more than once. It also enrolls a standalone `ChannelSplitter` for its `outputs` connections. |
 | `setListener(listener)` | Supplies the `ListenerPointSource` for all `SpatialSound` nodes. With no registered listener, the listener sits at the origin facing −Z with +Y up. |
-| `update(now, ctx)` | Reads scalar fields and changed impulse responses after [event cascade](event-cascade.md) delivery, samples spatial motion, and publishes changed counts from the last render. |
+| `update(now, ctx)` | Reads scalar fields and changed impulse responses after [event cascade](event-cascade.md) delivery, samples spatial motion, and publishes changed scalar measurements from the last render. |
+| `detach(node, ctx)` | Removes the node and its connections from the built-in graph, including any splitter taps. |
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |
 | `renderStereo(frames, sampleRate, outLR, destIndex)` | Pulls stereo PCM in interleaved left/right order from the indexed destination. |
 | `analyserData(analyser)` | Copies the latest analysis snapshot. Returns an empty optional before the first active render or for an unattached node. |
@@ -37,7 +38,8 @@ uses the `children` and splitter `outputs` lists from attachment.
 The backend receives authored fields, PCM data, and geometry through opaque
 node handles. It owns DSP state and calculates attenuation, pan, and pitch
 from the supplied geometry. The host calls render and uses the resulting PCM
-for playback, capture, or measurement.
+for playback, capture, or measurement. Serialize scene updates, rendering, and
+snapshot reads on each built-in backend instance.
 
 ## Processing nodes
 
@@ -46,16 +48,18 @@ for playback, capture, or measurement.
 | `Gain` | Multiplies the input by `gain`. |
 | `BiquadFilter` | Applies low-pass, high-pass, band-pass, notch, or all-pass filtering. Lowshelf, highshelf, and peaking use a flat response. |
 | `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`. |
-| `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The `reduction` output remains unavailable. |
+| `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The next tick publishes the last rendered gain reduction in dB. |
 | `WaveShaper` | Looks up each sample in `curve` by linear interpolation and applies `gain`. An empty curve passes through. All `oversample` values use the `NONE` behavior. |
 | `Analyser` | Measures the input and passes it through with the processing `gain`. |
 | `Convolver` | Applies the mono `buffer` as an impulse response at the render sample rate to each input channel and applies `gain`. |
 
-Disabled analysers and convolvers pass the mixed input through. An active
-convolver with an empty `buffer` emits silence. Replacing `buffer` clears
-convolution history. With `normalize` true, the backend applies Web Audio's
-equal-power impulse response scaling. The built-in convolver accepts a single
-impulse response shared across the input channels.
+Disabled processors pass the mixed input through. A bypassed analyser keeps
+its last snapshot.
+
+An active convolver with an empty `buffer` emits silence. Replacing `buffer`
+or stopping the convolver clears its history. Pausing holds it until playback
+resumes. With `normalize` true, the backend applies Web Audio's equal-power
+impulse response scaling. A nonfinite impulse tap contributes zero.
 
 ### Analyser data
 
@@ -64,7 +68,8 @@ samples. It averages the two channels of stereo input for analysis and
 preserves stereo on output. It clamps `fftSize` to 32–32768 and rounds down to
 a power of two. `smoothingTimeConstant` blends magnitude with the previous
 analysis per render. The latest window has zero padding before the start of
-the input.
+the input. Increasing the FFT size includes earlier samples from the same
+active input stream, up to 32768 samples. Resizing resets spectral smoothing.
 
 | Snapshot member | Values |
 |---|---|
@@ -92,12 +97,12 @@ Analyser has no fields for the four arrays. The host reads them through
 | `CLAMPED_MAX` | The smaller of `MAX` and the configured count. |
 | `EXPLICIT` | The configured count. |
 
-The backend supports widths of one and two channels, with two as the default
-configured count. The generated nodes expose `channelCount` as output-only.
-A positive count supplied when attaching a node configures the count for
-`CLAMPED_MAX` and `EXPLICIT`. After rendering, the field reports the node's
-output width. Backends also accept the configured count in `NodeParams` and
-`Param::ChannelCount`.
+After a render, the next tick publishes the widest input on the output-only
+`channelCount` field. A selector receiving stereo reports two even though its
+output is mono. A merger counts its input slots, including silent slots.
+Direct backend users can configure a mixing width of one or two with
+`NodeParams::channelCount` or `Param::ChannelCount`. Scene nodes use two for
+the configured width.
 
 With `SPEAKERS`, mono duplicates into left and right and stereo averages to
 mono. With `DISCRETE`, mono fills the first channel with silence in the second,
@@ -109,6 +114,11 @@ requested width using speaker rules and applies `AudioDestination.gain`.
 `SpatialSound` uses equal-power panning and the Linear, Inverse, or
 Exponential distance model. The panner takes the source's world `location`
 and the registered listener's world `position` and `orientation`.
+With `trackCurrentView` enabled, the listener takes its pose from the viewer
+in its layer. The panner applies source `gain` and `intensity` and listener
+`gain`. The cone is centred on the transformed `direction`. Its gain falls
+linearly from one at half the inner angle to `coneOuterGain` at half the
+outer angle. Setting `spatialize` to false centres the output.
 
 | Doppler input | Behavior |
 |---|---|
@@ -138,8 +148,8 @@ program streams.
 | Other field or node | Limit |
 |---|---|
 | `Sound.priority`, `AudioClip.description` | Unused. |
-| `SpatialSound.coneInnerAngle`, `coneOuterAngle`, `coneOuterGain`, `direction`, `gain`, `intensity`, `priority`, `spatialize` | Equal-power panning uses source and listener geometry and the distance model. |
-| `ListenerPointSource.trackCurrentView`, `interauralDistance`, `gain` | The panner uses the registered listener's position and orientation. |
+| `SpatialSound.priority`, `ListenerPointSource.interauralDistance` | The built-in panner has no voice prioritization or ear-spacing control. |
+| Processing `tailTime` | A stopped processor emits silence. |
 | `BufferAudioSource.loopStart`, `loopEnd`, `length`, `url`, `description` | The buffer source wraps the whole PCM buffer. Negative playback and URL loading are unsupported. |
 | `AudioDestination.maxChannelCount` | The render call determines the output width. |
 | `StreamAudioDestination`, `StreamAudioSource`, `MicrophoneSource` | Unbuilt. |
@@ -153,7 +163,7 @@ program streams.
 | `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph pull, channel mixing, and DSP. |
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to mono PCM. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
-| `x3d_sound_breadth` | FFT peak, impulse responses, channel routing and mixing, and Doppler pitch within ±10 Hz in a 0.1-second window. |
+| `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, and Doppler pitch. |
 
 ## Related
 

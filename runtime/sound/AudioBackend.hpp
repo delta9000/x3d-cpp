@@ -39,6 +39,14 @@ struct AnalyserData {
   std::vector<std::uint8_t> byteTimeDomainData;
 };
 
+/** @brief Scalar measurements from a node's latest render. A negative channel
+ *         count or zero bin count means the measurement is unavailable. */
+struct AudioMeasurements {
+  int channelCount = -1;
+  int frequencyBinCount = 0;
+  std::optional<float> reduction; ///< Compressor gain change in dB.
+};
+
 /**
  * @brief Distance attenuation model for Panner nodes.
  * @details Mirrors the X3D 4.0 §16 DistanceModel choices. The backend applies
@@ -195,7 +203,7 @@ struct NodeParams {
   float maxDecibels = -30.0f;
   float smoothingTimeConstant = 0.8f;
 
-  // Convolver (§16.4.7), mono impulse response at the render sample rate.
+  // Convolver mono impulse response at the render sample rate.
   std::vector<float> impulseResponse;
   bool normalize = false;
 
@@ -209,6 +217,7 @@ struct NodeParams {
   bool dopplerEnabled = false;
   float sourceVelocity[3] = {};
   float listenerVelocity[3] = {};
+  float coneInnerAngle = 6.2832f, coneOuterAngle = 6.2832f, coneOuterGain = 0.0f;
 };
 
 /**
@@ -240,7 +249,8 @@ enum class Param {
   FftSize, MinDecibels, MaxDecibels, SmoothingTimeConstant, Normalize,
   ChannelCount, ChannelCountMode, ChannelInterpretation, ChannelSelection,
   DopplerEnabled, SourceVelocityX, SourceVelocityY, SourceVelocityZ,
-  ListenerVelocityX, ListenerVelocityY, ListenerVelocityZ
+  ListenerVelocityX, ListenerVelocityY, ListenerVelocityZ, DistanceModel,
+  ReferenceDistance, MaxDistance, RolloffFactor, ConeInnerAngle, ConeOuterAngle, ConeOuterGain
 };
 
 /**
@@ -272,6 +282,10 @@ public:
    * @return A non-zero NodeHandle on success, kInvalidNodeHandle on failure.
    */
   virtual NodeHandle createNode(NodeKind kind, const NodeParams &params) = 0;
+
+  /** @brief Release a detached node and its edges. Fixed-graph backends can
+   *         retain the silent handle until their own destruction. */
+  virtual void removeNode(NodeHandle node) { setParam(node, Param::Gain, 0.0f); }
 
   /**
    * @brief Wire `src` as an input feeding into `dst` (§16 children = inputs).
@@ -306,8 +320,7 @@ public:
     return std::nullopt;
   }
 
-  /** @brief Latest rendered output width, or 0 before a render or if unsupported. */
-  virtual int outputChannelCount(NodeHandle) const { return 0; }
+  virtual AudioMeasurements measurements(NodeHandle) const { return {}; }
 
   /**
    * @brief Render `frames` mono samples pulled through the graph from

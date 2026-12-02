@@ -334,16 +334,14 @@
 - id: SND-3
   nodes: [SpatialSound, ListenerPointSource]
   component: Sound
-  clause: "16.4.16, 16.4.13"
+  clause: "16.4 (SpatialSound, ListenerPointSource)"
   severity: major
   status: open
   summary: SpatialSound.enableHRTF has no HRTF renderer.
   note: >-
-    HRTF is the remaining gap in this finding. SpatialSound and ListenerPointSource
-    use equal-power pan and Linear, Inverse, or Exponential distance attenuation.
-    Doppler uses source and listener world velocities sampled across ticks, with
-    a speed of sound of 343 m/s. x3d_sound_breadth checks the pitch for an approaching
-    source and listener within 10 Hz. The classic Sound ellipsoid follows ADR-0050.
+    The built-in panner supports equal-power panning, directional cones,
+    distance attenuation, and Doppler for oscillator and PCM sources.
+    x3d_sound_breadth measures pitch for source, listener, and ancestor motion.
 - id: SND-4
   nodes: [BufferAudioSource, StreamAudioSource, MicrophoneSource]
   interfaces: [X3DSoundSourceNode]
@@ -357,50 +355,45 @@
   nodes: [Analyser, Convolver, DynamicsCompressor, WaveShaper]
   interfaces: [X3DSoundProcessingNode]
   component: Sound
-  clause: "16.4.1, 16.4.6, 16.4.7, 16.4.9, 16.4.21"
+  clause: "16.3, 16.4"
   severity: minor
-  status: fixed
-  summary: The built-in graph supports Analyser and Convolver alongside the other Sound processing nodes.
+  status: open
+  summary: Analyser arrays are host snapshots, Convolver accepts mono impulse responses, and WaveShaper uses the NONE oversampling mode.
   note: >-
-    Analyser passes audio through and publishes the measured frequencyBinCount.
-    Its float and byte frequency and time-domain arrays are available through
-    SoundSystem::analyserData because the generated node has no corresponding
-    fields. Convolver applies a mono impulse response from buffer, supports
-    normalize, and passes audio through when disabled. x3d_sound_breadth checks
-    FFT output and convolution. DynamicsCompressor.reduction remains unavailable
-    and WaveShaper.oversample uses NONE behavior.
+    x3d_sound_breadth checks FFT bins, time-domain samples, processing gain,
+    timed activation, convolution across render blocks, and the reduction
+    output of DynamicsCompressor. The generated Analyser has no event fields
+    for the four measured arrays.
 - id: SND-6
   nodes: [ChannelMerger, ChannelSelector, ChannelSplitter]
   interfaces: [X3DSoundChannelNode]
   component: Sound
-  clause: "16.4.10, 16.4.11, 16.4.8"
+  clause: "16.3, 16.4"
   severity: minor
-  status: fixed
-  summary: ChannelMerger, ChannelSplitter, and ChannelSelector route mono and stereo audio on the built-in render path.
+  status: open
+  summary: Channel routing supports mono and stereo with connections fixed at attachment.
   note: >-
-    ChannelMerger assigns the first two children to channels, ChannelSplitter
-    routes the first two channels to its outputs, and ChannelSelector selects
-    a channel by index. MAX, CLAMPED_MAX, and EXPLICIT set the mixing width.
-    SPEAKERS and DISCRETE apply Web Audio's mono/stereo conversion rules.
-    channelCount reports the output width after render. x3d_sound_breadth checks
-    routing and mix modes. Channels beyond stereo are outside the render path.
+    x3d_sound_breadth checks ordered merger slots and splitter outputs,
+    zero-based selection, channel counts at the input, and the SPEAKERS and
+    DISCRETE conversions. Wider buses and live changes to the routing lists
+    are unsupported.
 - id: SND-7
   nodes: [AudioDestination, StreamAudioDestination]
   component: Sound
   clause: "16.4.3, 16.4.19"
   severity: minor
   status: closed
-  summary: AudioDestination.gain applied; maxChannelCount remains read but unused (mono); StreamAudioDestination not built.
-  note: SoundSystem pushes AudioDestination.gain to the backend destination. sound_system_test verifies output scaling. maxChannelCount remains read but unused by mono render, and StreamAudioDestination remains unbuilt.
+  summary: AudioDestination applies gain to mono and stereo output.
+  note: The host chooses the render width. The built-in graph ignores maxChannelCount and has no StreamAudioDestination.
 - id: SND-8
   nodes: [Gain, BiquadFilter]
   interfaces: [X3DSoundProcessingNode]
   component: Sound
-  clause: "16.4.12, 16.4.4"
+  clause: "16.3"
   severity: minor
   status: deferred
-  summary: tailTime ignored on processing nodes — a stopped Gain/BiquadFilter does not continue emitting for tailTime seconds.
-  note: Tied to the missing activation lifecycle (SND-2); the backend renders steady-state with no stop edge to tail from. Resolve alongside SND-2.
+  summary: Processing nodes ignore the authored tailTime.
+  note: A stopped processor emits silence from the stop edge.
 - id: SND-9
   nodes: [OscillatorSource, PeriodicWave]
   component: Sound

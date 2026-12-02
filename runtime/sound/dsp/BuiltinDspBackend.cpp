@@ -20,6 +20,7 @@
 #include <complex>
 #include <cstdint>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime {
@@ -59,7 +60,7 @@ void mixInto(AudioBlock &out, const AudioBlock &in,
     }
   } else {
     for (std::size_t i = 0; i < out.samples.size(); ++i)
-      out.samples[i] += speakers ? 0.5f * (in.samples[2 * i] + in.samples[2 * i + 1])
+      out.samples[i] += speakers ? 0.5f * in.samples[2 * i] + 0.5f * in.samples[2 * i + 1]
                                 : in.samples[2 * i];
   }
 }
@@ -82,6 +83,8 @@ struct SampleHistory {
 };
 
 struct AnalyserHistory {
+  // A larger FFT can look back over samples received with a smaller FFT.
+  static constexpr std::size_t capacity = 32768;
   std::vector<float> pcm;
   std::vector<double> magnitudes;
   std::size_t write = 0;
@@ -107,11 +110,12 @@ struct Node {
   std::vector<NodeHandle> inputs;
   std::unordered_map<std::uint64_t, Voice> voices;
   double customGain = 0.0;
+  double impulseScale = 1.0;
   int playState = 0;
   int timeState = 1;
   double rate = 1.0;
   bool pulling = false;
-  int lastOutputChannels = 0;
+  AudioMeasurements measurements;
   std::optional<AnalyserData> analyserData;
 };
 
@@ -327,21 +331,15 @@ void analyse(Node &node, Voice &voice) {
   const NodeParams &p = node.params;
   const auto size = std::bit_floor(static_cast<unsigned>(std::clamp(p.fftSize, 32, 32768)));
   auto &history = voice.analyser;
-  if (history.pcm.size() != size) {
-    // Keep the newest PCM when the size changes, and restart spectral smoothing.
-    auto pcm = std::vector<float>(size, 0.0f);
-    const auto oldSize = history.pcm.size();
-    const auto keep = std::min<std::size_t>(oldSize, size);
-    for (std::size_t i = 0; i < keep; ++i)
-      pcm[size - keep + i] = history.pcm[(history.write + oldSize - keep + i) % oldSize];
-    history = {std::move(pcm), std::vector<double>(size / 2), 0};
-  }
+  if (history.pcm.empty()) history.pcm.resize(AnalyserHistory::capacity);
+  if (history.magnitudes.size() != size / 2)
+    history.magnitudes.assign(size / 2, 0.0);
   const auto &block = voice.block;
   for (std::size_t i = 0; i < block.samples.size(); i += block.channels) {
     float mono = block.samples[i];
-    if (block.channels == 2) mono = 0.5f * (mono + block.samples[i + 1]);
+    if (block.channels == 2) mono = 0.5f * mono + 0.5f * block.samples[i + 1];
     history.pcm[history.write] = mono;
-    history.write = (history.write + 1) % size;
+    history.write = (history.write + 1) % history.pcm.size();
   }
 
   if (!node.analyserData) node.analyserData.emplace();
@@ -349,8 +347,9 @@ void analyse(Node &node, Voice &voice) {
   data.floatTimeDomainData.resize(size);
   data.byteTimeDomainData.resize(size);
   std::vector<std::complex<double>> bins(size);
+  const auto oldest = history.write + history.pcm.size() - size;
   for (std::size_t i = 0; i < size; ++i) {
-    const double sample = history.pcm[(history.write + i) % size];
+    const double sample = history.pcm[(oldest + i) % history.pcm.size()];
     data.floatTimeDomainData[i] = static_cast<float>(sample);
     data.byteTimeDomainData[i] = toByte(128.0 * (1.0 + sample));
     const double angle = kTwoPi * static_cast<double>(i) / size;
@@ -365,11 +364,13 @@ void analyse(Node &node, Voice &voice) {
                           p.minDecibels < p.maxDecibels;
   const double minDb = validRange ? p.minDecibels : -100.0;
   const double maxDb = validRange ? p.maxDecibels : -30.0;
+  node.measurements.frequencyBinCount = static_cast<int>(size / 2);
   data.floatFrequencyData.resize(size / 2);
   data.byteFrequencyData.resize(size / 2);
   for (std::size_t k = 0; k < size / 2; ++k) {
     double &magnitude = history.magnitudes[k];
     magnitude = smoothing * magnitude + (1.0 - smoothing) * std::abs(bins[k]) / size;
+    if (!std::isfinite(magnitude)) magnitude = 0.0;
     const double db = 20.0 * std::log10(magnitude);
     data.floatFrequencyData[k] = static_cast<float>(db);
     data.byteFrequencyData[k] = toByte(255.0 * (db - minDb) / (maxDb - minDb));
@@ -378,22 +379,27 @@ void analyse(Node &node, Voice &voice) {
 
 // Web Audio's equal-power scaling for a mono IR. The IR's rate is the
 // render rate because the X3D buffer field carries samples without a rate.
-double convolutionGain(const NodeParams &params, double sampleRate) {
-  if (!params.normalize) return params.gain;
+void prepareImpulse(Node &node) {
+  auto &ir = node.params.impulseResponse;
+  if (ir.empty()) return;
   double energy = 0.0;
-  for (double tap : params.impulseResponse) energy += tap * tap;
-  const double rms = std::sqrt(energy / static_cast<double>(params.impulseResponse.size()));
-  return params.gain * (0.00125 * 44100.0 / sampleRate) / std::max(rms, 0.000125);
+  for (float &tap : ir) {
+    if (!std::isfinite(tap)) tap = 0.0f;
+    energy += double(tap) * tap;
+  }
+  const double rms = std::sqrt(energy / static_cast<double>(ir.size()));
+  node.impulseScale = (0.00125 * 44100.0) / std::max(rms, 0.000125);
 }
 
-void convolve(Voice &voice, const NodeParams &p, double sampleRate) {
+void convolve(Voice &voice, const Node &node, double sampleRate) {
+  const auto &p = node.params;
   const auto &ir = p.impulseResponse;
   const std::size_t length = ir.size();
   auto &block = voice.block;
   auto &history = voice.history;
   const std::size_t channels = block.channels;
   history.resize(length, block.channels);
-  const double gain = convolutionGain(p, sampleRate);
+  const double gain = p.normalize ? p.gain * node.impulseScale / sampleRate : p.gain;
   for (std::size_t frame = 0; frame < block.samples.size(); frame += channels) {
     for (std::size_t channel = 0; channel < channels; ++channel) {
       history.ring.samples[history.write * channels + channel] = block.samples[frame + channel];
@@ -434,8 +440,8 @@ struct BuiltinDspBackend::Impl {
     return widest;
   }
 
-  AudioBlock sumInputs(const Node &n, const Pull &pull, int width = 0) {
-    int widest = 1;
+  AudioBlock sumInputs(Node &n, const Pull &pull, int width = 0) {
+    int widest = 0;
     std::vector<const AudioBlock *> inputs;
     inputs.reserve(n.inputs.size());
     for (NodeHandle src : n.inputs) {
@@ -445,16 +451,19 @@ struct BuiltinDspBackend::Impl {
       }
     }
     AudioBlock out;
-    out.clear(pull.frames, width == 0 ? mixWidth(n.params, widest) : width);
+    n.measurements.channelCount = widest;
+    out.clear(pull.frames, width == 0 ? mixWidth(n.params, std::max(1, widest)) : width);
     for (const auto *input : inputs) mixInto(out, *input, n.params.channelInterpretation);
     return out;
   }
 
-  void mergeChannels(const Node &n, AudioBlock &out, const Pull &pull) {
+  void mergeChannels(Node &n, AudioBlock &out, const Pull &pull) {
     const int ports = static_cast<int>(std::min<std::size_t>(n.inputs.size(), 2));
-    out.clear(pull.frames, mixWidth(n.params, std::max(1, ports)));
+    const int width = mixWidth(n.params, std::max(1, ports));
+    out.clear(pull.frames, std::max(width, ports));
+    n.measurements.channelCount = ports;
     AudioBlock mono;
-    for (int port = 0; port < std::min(ports, out.channels); ++port) {
+    for (int port = 0; port < ports; ++port) {
       if (const auto *in = renderNode(n.inputs[port], pull)) {
         mono.clear(pull.frames, 1);
         mixInto(mono, *in, n.params.channelInterpretation);
@@ -462,9 +471,14 @@ struct BuiltinDspBackend::Impl {
           out.samples[frame * out.channels + port] = mono.samples[frame] * n.params.gain;
       }
     }
+    if (width < out.channels) {
+      mono.clear(pull.frames, width);
+      mixInto(mono, out, n.params.channelInterpretation);
+      out = std::move(mono);
+    }
   }
 
-  void renderPanner(const Node &n, Voice &voice, Pull pull) {
+  void renderPanner(Node &n, Voice &voice, Pull pull) {
     const NodeParams &np = n.params;
     const double dx = double(np.sourcePosition[0]) - np.listenerPosition[0];
     const double dy = double(np.sourcePosition[1]) - np.listenerPosition[1];
@@ -520,6 +534,22 @@ struct BuiltinDspBackend::Impl {
     }
     }
 
+    if (np.distanceModel != DistanceModel::Ellipsoid) {
+      // X3D cone angles are full angles in radians, centred on the source axis.
+      const auto &axis = np.direction;
+      const double length = std::hypot(double(axis[0]), double(axis[1]), double(axis[2]));
+      if (length > 0 && d > 0) {
+        const double cosine = -(axis[0] * dx + axis[1] * dy + axis[2] * dz) / (length * d);
+        const double angle = 2.0 * std::acos(std::clamp(cosine, -1.0, 1.0));
+        const double inner = np.coneInnerAngle;
+        const double outer = std::max(inner, double(np.coneOuterAngle));
+        if (angle > inner)
+          distGain *= angle >= outer ? np.coneOuterGain
+              : std::lerp(1.0, double(np.coneOuterGain), (angle - inner) / (outer - inner));
+      }
+      distGain *= double(np.intensity) * np.gain;
+    }
+
     // 3. Azimuth in listener frame
     // right = normalize(cross(listenerForward, listenerUp))
     double fX = static_cast<double>(np.listenerForward[0]);
@@ -536,8 +566,7 @@ struct BuiltinDspBackend::Impl {
     double rLen = std::sqrt(rX * rX + rY * rY + rZ * rZ);
 
     double azNorm = 0.0;  // default: centered (degenerate, d=0, or not spatialized)
-    const bool pan = np.distanceModel != DistanceModel::Ellipsoid || np.spatialize;
-    if (pan && rLen > 1e-12 && d > 1e-12) {
+    if (np.spatialize && rLen > 1e-12 && d > 1e-12) {
       // Normalize right vector and source direction
       rX /= rLen; rY /= rLen; rZ /= rLen;
       double srcX = dx / d, srcY = dy / d, srcZ = dz / d;
@@ -553,7 +582,6 @@ struct BuiltinDspBackend::Impl {
     double gL = std::cos(theta);
     double gR = std::sin(theta);
 
-
     voice.block.clear(pull.frames, 2);
     for (std::size_t i = 0; i < in.samples.size(); ++i) {
       const double sample = in.samples[i] * distGain;
@@ -565,23 +593,24 @@ struct BuiltinDspBackend::Impl {
   static void renderDelay(Voice &voice, const NodeParams &p, double sampleRate) {
     // Delay duration is linearly interpolated between sample positions.
     const double maxDelay = std::max(0.0, double(p.maxDelayTime)) * sampleRate;
+    if (!(maxDelay < static_cast<double>(voice.history.ring.samples.max_size() /
+                                         voice.block.channels)) || !std::isfinite(p.delayTime))
+      return;
     const auto cap = static_cast<std::size_t>(std::ceil(maxDelay)) + 1;
     const double delay = std::clamp(double(p.delayTime) * sampleRate, 0.0, maxDelay);
     auto &block = voice.block;
     auto &history = voice.history;
     const std::size_t channels = block.channels;
     history.resize(cap, block.channels);
+    const auto whole = static_cast<std::size_t>(delay);
+    const double frac = delay - static_cast<double>(whole);
     for (std::size_t i = 0; i < block.samples.size(); i += channels) {
-      double pos = std::fmod(static_cast<double>(history.write) - delay,
-                             static_cast<double>(cap));
-      if (pos < 0.0) pos += static_cast<double>(cap);
-      const auto before = static_cast<std::size_t>(pos);
-      const auto after = (before + 1) % cap;
-      const double frac = pos - static_cast<double>(before);
+      const auto recent = (history.write + cap - whole) % cap;
+      const auto older = recent == 0 ? cap - 1 : recent - 1;
       for (std::size_t c = 0; c < channels; ++c) {
         history.ring.samples[history.write * channels + c] = block.samples[i + c];
-        const float a = history.ring.samples[before * channels + c];
-        const float b = history.ring.samples[after * channels + c];
+        const double a = history.ring.samples[recent * channels + c];
+        const double b = history.ring.samples[older * channels + c];
         block.samples[i + c] = static_cast<float>(a + (b - a) * frac);
       }
       history.write = (history.write + 1) % cap;
@@ -628,6 +657,7 @@ struct BuiltinDspBackend::Impl {
       out.clear(pull.frames, 1);
       if (!p.enabled || n.timeState != 1) return;
       const double inc = kTwoPi * detuned(p.frequency, p.detune) * pull.pitch / pull.sampleRate;
+      if (!std::isfinite(inc)) return;
       const bool custom = p.waveform == Waveform::Custom;
       for (float &sample : out.samples) {
         const double s = custom ? customSample(p, n.customGain, voice.phase)
@@ -646,6 +676,7 @@ struct BuiltinDspBackend::Impl {
       const auto &src = p.samples;
       if (n.playState != 1 || src.empty() || p.sampleRate <= 0.0f) return;
       const double step = n.rate * p.sampleRate * pull.pitch / pull.sampleRate;
+      if (!std::isfinite(step)) return;
       const double length = static_cast<double>(src.size());
       for (float &sample : out.samples) {
         const auto i = static_cast<std::size_t>(voice.cursor);
@@ -669,14 +700,13 @@ struct BuiltinDspBackend::Impl {
       break;
     }
 
-    const bool bypassWhenDisabled =
-        n.kind == NodeKind::Analyser || n.kind == NodeKind::Convolver;
-    if (n.timeState != 1 && (p.enabled || !bypassWhenDisabled)) {
-      std::fill(out.samples.begin(), out.samples.end(), 0.0f);
-      return;
+    if (n.kind == NodeKind::Compressor && (!p.enabled || n.timeState != 1)) {
+      n.measurements.reduction = 0.0f;
+      voice.gainDb = 0.0;
     }
-    if (!p.enabled) {
-      if (n.kind == NodeKind::Convolver) voice.history = {};
+    if (!p.enabled) return;
+    if (n.timeState != 1) {
+      std::fill(out.samples.begin(), out.samples.end(), 0.0f);
       return;
     }
 
@@ -706,7 +736,7 @@ struct BuiltinDspBackend::Impl {
       if (p.impulseResponse.empty())
         std::fill(out.samples.begin(), out.samples.end(), 0.0f);
       else
-        convolve(voice, p, pull.sampleRate);
+        convolve(voice, n, pull.sampleRate);
       break;
     case NodeKind::Biquad: {
       const auto c = computeBiquad(p.filterType, p.frequency, p.q, p.detune, pull.sampleRate);
@@ -727,12 +757,14 @@ struct BuiltinDspBackend::Impl {
       break;
     case NodeKind::Compressor:
       renderCompressor(voice, p, pull.sampleRate);
+      n.measurements.reduction = static_cast<float>(voice.gainDb);
       break;
     case NodeKind::WaveShaper: {
       const auto &curve = p.curve;
       if (curve.empty()) break;
       const auto last = curve.size() - 1;
       for (float &sample : out.samples) {
+        if (std::isnan(sample)) continue;
         const double pos = 0.5 * static_cast<double>(last) *
                            (std::clamp(double(sample), -1.0, 1.0) + 1.0);
         const auto first = static_cast<std::size_t>(pos);
@@ -760,7 +792,6 @@ struct BuiltinDspBackend::Impl {
       } guard{n.pulling};
       renderSamples(n, voice, pull);
       voice.renderedAt = renderPass;
-      n.lastOutputChannels = voice.block.channels;
     }
     return &voice.block;
   }
@@ -788,15 +819,42 @@ NodeHandle BuiltinDspBackend::createNode(NodeKind kind,
   Node n;
   n.kind = kind;
   n.params = params;
+  if (kind == NodeKind::Convolver) prepareImpulse(n);
   if (kind == NodeKind::Oscillator && params.waveform == Waveform::Custom)
     n.customGain = periodicWaveGain(params);
   impl_->nodes.emplace(h, std::move(n));
   return h;
 }
 
+void BuiltinDspBackend::removeNode(NodeHandle handle) {
+  const auto it = impl_->nodes.find(handle);
+  if (it == impl_->nodes.end()) return;
+  std::vector<std::uint64_t> paths;
+  for (const auto &[key, voice] : it->second.voices)
+    if (voice.pannerPath) paths.push_back(voice.pannerPath);
+  impl_->nodes.erase(it);
+  for (auto &[key, node] : impl_->nodes) {
+    if (node.kind == NodeKind::ChannelMerger)
+      std::replace(node.inputs.begin(), node.inputs.end(), handle, kInvalidNodeHandle);
+    else
+      std::erase(node.inputs, handle);
+  }
+  // A detached panner also owns playback histories on its shared upstream nodes.
+  while (!paths.empty()) {
+    const auto path = paths.back();
+    paths.pop_back();
+    for (auto &[key, node] : impl_->nodes) {
+      if (auto voice = node.voices.find(path); voice != node.voices.end()) {
+        if (voice->second.pannerPath) paths.push_back(voice->second.pannerPath);
+        node.voices.erase(voice);
+      }
+    }
+  }
+}
+
 void BuiltinDspBackend::connect(NodeHandle dst, NodeHandle src) {
   auto it = impl_->nodes.find(dst);
-  if (it == impl_->nodes.end()) return;
+  if (it == impl_->nodes.end() || !impl_->nodes.contains(src)) return;
   it->second.inputs.push_back(src);
 }
 
@@ -808,7 +866,11 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::Detune:     it->second.params.detune             = value; break;
   case Param::Q:          it->second.params.q                  = value; break;
   case Param::Gain:       it->second.params.gain               = value; break;
-  case Param::Enabled:    it->second.params.enabled            = value != 0.0f; break;
+  case Param::Enabled:
+    if (it->second.kind == NodeKind::Convolver && it->second.params.enabled && value == 0)
+      for (auto &[path, voice] : it->second.voices) voice.history = {};
+    it->second.params.enabled = value != 0.0f;
+    break;
   case Param::PositionX:  it->second.params.sourcePosition[0]  = value; break;
   case Param::PositionY:  it->second.params.sourcePosition[1]  = value; break;
   case Param::PositionZ:  it->second.params.sourcePosition[2]  = value; break;
@@ -826,7 +888,9 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::DirectionZ:        it->second.params.direction[2]        = value; break;
   case Param::Intensity:         it->second.params.intensity           = value; break;
   case Param::PlaybackState: {
-    const int st = static_cast<int>(value);
+    const int st = value == 1.0f ? 1 : value == 2.0f ? 2 : 0;
+    if (st == 0 && it->second.timeState != 0 && it->second.kind == NodeKind::Convolver)
+      for (auto &[path, voice] : it->second.voices) voice.history = {};
     if (st == 0 && it->second.kind == NodeKind::Buffer)
       for (auto &[path, voice] : it->second.voices) voice.cursor = 0.0;
     it->second.playState = st;
@@ -868,6 +932,20 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::ChannelSelection:
     it->second.params.channelSelection = value == 0.0f ? 0 : value == 1.0f ? 1 : -1;
     break;
+  case Param::DistanceModel:
+    if (value == static_cast<float>(DistanceModel::Linear))
+      it->second.params.distanceModel = DistanceModel::Linear;
+    else if (value == static_cast<float>(DistanceModel::Exponential))
+      it->second.params.distanceModel = DistanceModel::Exponential;
+    else
+      it->second.params.distanceModel = DistanceModel::Inverse;
+    break;
+  case Param::ReferenceDistance: it->second.params.referenceDistance = value; break;
+  case Param::MaxDistance: it->second.params.maxDistance = value; break;
+  case Param::RolloffFactor: it->second.params.rolloffFactor = value; break;
+  case Param::ConeInnerAngle: it->second.params.coneInnerAngle = value; break;
+  case Param::ConeOuterAngle: it->second.params.coneOuterAngle = value; break;
+  case Param::ConeOuterGain: it->second.params.coneOuterGain = value; break;
   case Param::DopplerEnabled: it->second.params.dopplerEnabled = value != 0.0f; break;
   case Param::SourceVelocityX: it->second.params.sourceVelocity[0] = value; break;
   case Param::SourceVelocityY: it->second.params.sourceVelocity[1] = value; break;
@@ -895,6 +973,7 @@ void BuiltinDspBackend::setImpulseResponse(NodeHandle node,
   if (it == impl_->nodes.end() || it->second.kind != NodeKind::Convolver) return;
   Node &n = it->second;
   n.params.impulseResponse = samples;
+  prepareImpulse(n);
   for (auto &[path, voice] : n.voices) voice.history = {};
 }
 
@@ -903,9 +982,9 @@ std::optional<AnalyserData> BuiltinDspBackend::analyserData(NodeHandle node) con
   return it == impl_->nodes.end() ? std::nullopt : it->second.analyserData;
 }
 
-int BuiltinDspBackend::outputChannelCount(NodeHandle node) const {
+AudioMeasurements BuiltinDspBackend::measurements(NodeHandle node) const {
   const auto it = impl_->nodes.find(node);
-  return it == impl_->nodes.end() ? 0 : it->second.lastOutputChannels;
+  return it == impl_->nodes.end() ? AudioMeasurements{} : it->second.measurements;
 }
 
 void BuiltinDspBackend::render(NodeHandle destination, int frames,

@@ -80,16 +80,7 @@ TEST_CASE("the §16 graph is recorded correctly and deterministically") {
     case NodeKind::Gain: hGain = cr.handle; gainP = cr.params; break;
     case NodeKind::Biquad: hBiq = cr.handle; biqP = cr.params; break;
     case NodeKind::Oscillator: hOsc = cr.handle; oscP = cr.params; break;
-    case NodeKind::Panner: break;
-    case NodeKind::Buffer: break;
-    case NodeKind::Delay: break;
-    case NodeKind::Compressor: break;
-    case NodeKind::WaveShaper: break;
-    case NodeKind::Analyser: break;
-    case NodeKind::Convolver: break;
-    case NodeKind::ChannelMerger: break;
-    case NodeKind::ChannelSplitter: break;
-    case NodeKind::ChannelSelector: break;
+    default: FAIL("unexpected node in the four-node chain");
     }
   }
   CHECK_MESSAGE((hDest && hGain && hBiq && hOsc), "all four kinds present");
@@ -133,8 +124,6 @@ TEST_CASE("the §16 graph is recorded correctly and deterministically") {
     }
     CHECK_MESSAGE((identical), "op sequence is byte-for-byte deterministic across runs");
   }
-  std::fprintf(stderr, "[recording] 4 nodes, 3 edges, op-seq len=%zu\n",
-               rec->ops.size());
 }
 
 TEST_CASE("a 440 Hz tone through LOWPASS and Gain 0.5 comes out at half amplitude") {

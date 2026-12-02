@@ -20,31 +20,28 @@ Accepted
 
 `AudioBackend` accepts node parameters and returns destination PCM. Analyser
 measures signal inside the graph, where the destination samples cannot recover
-a particular node's input. X3D channel output counts also describe individual
+a particular node's input. Input channel counts and compressor reduction also describe individual
 nodes. Convolver's input/output `buffer` can replace its impulse response
 without replacing the surrounding graph.
 
 ## Decision
 
-The seam adds `analyserData(handle)` and `outputChannelCount(handle)` for the
-latest render. `setImpulseResponse(handle, samples)` replaces a Convolver's
-authored PCM and resets its convolution history. The new methods have default
-implementations for backends without these node capabilities. FFT and filter
-state stay in the backend.
+A host can request an owned snapshot with `analyserData(handle)`.
+`measurements(handle)` returns the input channel count, the last analysis
+bin count, and compressor reduction where available. Separating these calls
+lets the scene publish scalar field changes without copying four arrays on
+each cascade pass.
 
-Channel nodes use ordinary graph connections. A merger assigns channels by
-connection order. A splitter output uses a selector on the appropriate index.
-Panners receive world positions and velocities. The backend derives the
-Doppler ratio with its spatial DSP.
+`setImpulseResponse(handle, samples)` replaces the authored PCM. The backend
+owns the FFT, convolution history, panner playback state, and channel routing.
+`removeNode(handle)` retires a node and its edges. The built-in backend also
+releases its per-path playback history when a panner leaves the graph.
 
 ## Consequences
 
-- Hosts can copy a complete Analyser window without pulling extra audio.
-- The render interface still accepts the same mono and stereo buffers.
-- Measurement is available after the host renders audio. A backend without
-  metering returns no snapshot and reports zero channels.
-- Existing source implementations can inherit the defaults. Hosts rebuild
-  backend binaries against the updated virtual interface.
+Backends without metering can inherit the empty measurements and snapshot.
+Fixed-graph backends can retain detached handles until destruction. Hosts
+rebuild backend binaries against the updated virtual interface.
 
 ## Related
 
