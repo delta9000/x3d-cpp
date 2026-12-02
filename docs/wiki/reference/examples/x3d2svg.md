@@ -2,7 +2,7 @@
 title: Headless SVG projector
 summary: What x3d2svg demonstrates, its options, camera resolution and scope.
 tags: [reference, examples, rendering]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - index.md
 ---
@@ -43,41 +43,41 @@ cmake --build build-x3d2svg
 
 ```sh
 BIN=build-x3d2svg/examples/x3d2svg/x3d_x3d2svg
-$BIN examples/x3d2svg/assets/smoke.x3d -o smoke.svg          # a still
-$BIN scene.x3d -o anim.svg --animate 24 --fps 24             # an animated SVG
-$BIN scene.x3d --fit -o fit.svg                              # force a view-all camera
-$BIN scene.x3d --headless                                    # extract + report, write nothing
+SCENE=examples/x3d2svg/assets/smoke.x3d
+"$BIN" "$SCENE" -o smoke.svg                                 # a still
+"$BIN" "$SCENE" -o anim.svg --animate 24 --fps 24              # an animated SVG
+"$BIN" "$SCENE" --fit -o fit.svg                              # force a view-all camera
+"$BIN" "$SCENE" --headless                                    # extract, project, report counts
 ```
 
 ### Options
 
 | Flag | Meaning |
 |---|---|
+| `scene.x3d` | required input scene |
 | `-o FILE` | output SVG (default `out.svg`) |
 | `-w W`, `-h H` | pixel dimensions (default 900×600) |
-| `--animate N` | emit `N` frames as one animated (SMIL) SVG |
+| `--animate N` | emit `N` frames as one SVG. Values below 1 are treated as 1. Two or more frames loop using SMIL |
 | `--fps F` | frames per second for `--animate` (default 30) |
 | `--fit` | force a view-all camera, ignoring any bound `Viewpoint` |
-| `--headless` | extract + print counts, write no file (the CI probe) |
+| `--headless` | extract, project the first frame, and print counts without writing a file. Exit 1 if no facets project |
+| `--help` | print usage and exit 0 |
 
 ## Camera resolution
 
 - By default the tool honours the scene's bound `Viewpoint`.
-- When none is bound (many authored scenes rely on the browser default), it
-  synthesizes a view-all fit from `extractor().sceneWorldBounds()`, framing
-  the scene from a gentle 3/4 angle — the same fallback `cpu_raster` uses.
-- As a safety net, if a bound `Viewpoint` frames *nothing* (e.g. a geo-located
-  tile the camera doesn't point at), the tool automatically falls back to the
-  fit so an arbitrary scene still yields an image.
+- When none is bound, the tool fits a camera to
+  `extractor().sceneWorldBounds()` and frames the scene from a 3/4 angle.
+- If the bound `Viewpoint` produces zero projected facets and scene bounds are
+  available, the tool retries with the view-all camera.
 - `--fit` forces the fit unconditionally.
 
 ## Scope
 
 - Text uses the SDK's default metrics without a glyph atlas. Glyph quads are
   shaded as geometry; this tool does not rasterize font outlines.
-- Triangles crossing the near plane are culled, not clipped. A whole
-  triangle with any vertex behind the camera is dropped. For most scenes this is
-  invisible; for a large ground plane viewed edge-on it can drop the plane.
+- The projector skips line and point meshes. It drops a triangle if any vertex
+  is closer than 0.02 units in front of the camera.
 - No hidden-surface removal beyond a per-facet painter's sort. Interpenetrating
   geometry can show sort artefacts; this is a technical-illustration renderer,
   not a z-buffer.

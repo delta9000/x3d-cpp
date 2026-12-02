@@ -2,7 +2,7 @@
 title: Run a SAI scene on the native runtime
 summary: Tutorial that builds the headless host example, replays a recording through the native backend and changes the input.
 tags: [sai, tutorial, native]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - first-scene.md
   - ../reference/host-example.md
@@ -12,8 +12,8 @@ related:
 
 In [Animate your first scene](first-scene.md) the reference backend evaluated
 your scene. In this tutorial the real x3d-cpp runtime does it. You will build a
-small headless host, replay a recording through it, and watch the rendered
-frames respond when you change the input.
+small headless host, replay a recording through it, and compare frame
+checksums after you change the input.
 
 You need a C++20 compiler, CMake 3.24 or newer, and Ninja. Run everything from
 the x3d-cpp checkout root. The first build compiles the runtime and takes a few
@@ -87,9 +87,9 @@ Copy the recording and change the fraction sent on the ninth line, the turn that
 becomes tick 9:
 
 ```sh
-cp examples/sai_host/recorded-workload.txt my-workload.txt
-sed -i 's/^0.50 fraction 1.00/0.50 fraction 0.80/' my-workload.txt
-./build-sai-host/sai_cpu_host my-workload.txt
+cp examples/sai_host/recorded-workload.txt build-sai-host/my-workload.txt
+sed -i 's/^0.50 fraction 1.00/0.50 fraction 0.80/' build-sai-host/my-workload.txt
+./build-sai-host/sai_cpu_host build-sai-host/my-workload.txt
 ```
 
 Compare the `tick=9` line with the earlier run. Its checksum is different and
@@ -101,8 +101,8 @@ the moved box to the rasterizer.
 ## 5. Send something invalid
 
 ```sh
-sed -i 's/^0.50 fraction 0.80/0.50 fraction 1.50/' my-workload.txt
-./build-sai-host/sai_cpu_host my-workload.txt
+sed -i 's/^0.50 fraction 0.80/0.50 fraction 1.50/' build-sai-host/my-workload.txt
+./build-sai-host/sai_cpu_host build-sai-host/my-workload.txt
 ```
 
 ```text

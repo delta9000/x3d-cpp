@@ -64,7 +64,7 @@ struct Vertex {
   glsl::vec3 normal{0, 1, 0};
   glsl::vec4 color{1, 1, 1, 1};
   glsl::vec2 texcoord{0, 0};
-  std::vector<glsl::vec2> texcoordSets;
+  std::vector<glsl::vec2> texcoordSets{};
   float fogDepth = -1.0f; // §24.4.3 FogCoordinate depth; < 0 = none.
 };
 

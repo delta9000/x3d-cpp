@@ -2,7 +2,7 @@
 title: Headless CPU rasterizer
 summary: What x3d_cpu_raster covers, how to build and run it, its options and author-shader conventions.
 tags: [reference, examples, rendering]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - index.md
 ---
@@ -12,7 +12,8 @@ related:
 Source: `examples/cpu_raster/`. An out-of-SDK consumer of the `x3d_cpp` extraction seam — like
 `examples/poc_renderer/`, but it draws on the CPU and writes an image
 instead of opening an OpenGL window. No GPU, GLFW, glad, or OpenGL: both the
-binary and its unit tests run on a bare CI runner with no display, It supplies image regression checks for the extraction pipeline.
+binary and its unit tests run on a bare CI runner with no display. The tests
+include image regressions for the extraction pipeline.
 
 Image I/O uses single-header stb (vendored, not system libraries, so the
 bare-runner property holds): output is PNG by default (vendored
@@ -22,17 +23,17 @@ explicitly opting into the SDK's `TextureResolver` decode-seam backend
 (`-DX3D_CPP_BUILD_STB=ON`, ADR-0024) — the example composes a first-party SDK
 seam rather than vendoring its own decoder. `proc:` textures stay built-in.
 
-It is firewalled behind `X3D_CPP_BUILD_CPURASTER=OFF`, so the default
-build/golden/ctest path never compiles any of it.
+Set `X3D_CPP_BUILD_CPURASTER=ON` and `X3D_CPP_BUILD_STB=ON` to build the
+example. Both options default to OFF.
 
 ## What it covers
 
 | Area | Behavior |
 |---|---|
-| Material models | All three `MaterialModel`s the extraction seam emits, as CPU ports of the PoC GLSL shaders: Phong (`Material`; Blinn-Phong, textures, screen-space-derivative normal mapping; `lit.frag`), Physical (`PhysicalMaterial`; metallic-roughness GGX BRDF, directional lights, no IBL; `pbr.frag`) and Unlit (`UnlitMaterial`, lines, points, normal-less geometry; `unlit.frag`) |
+| Material models | CPU ports of the PoC GLSL shaders for Phong (`Material`, Blinn-Phong with screen-space-derivative normal mapping), Physical (`PhysicalMaterial`, metallic-roughness GGX with directional, point, and spot lights and no IBL), and Unlit (`UnlitMaterial`) |
 | `FillProperties` | Independent filling and hatching, hatch color, required styles 1 to 6 and fallback to style 1. Polygon holes leave depth untouched; lines and points are unaffected. Hatches use an eight-pixel window-space grid, preserve material alpha and coverage, and receive fog |
 | GLSL math layer | `glsl::` vec, mat, builtins and `sampler2D`, so the fixed-function shaders read as near-verbatim ports of the GL GLSL: same lighting math, sRGB encode and texture-slot semantics, with `dFdx`/`dFdy` from a 2×2-quad rasterizer with helper invocations |
-| GLSL interpreter | `GlslInterpreter.hpp` executes author `ComposedShader`/`ProgramShader` fragment source. Each item's selected program (`RenderItem::shaderProgram`) runs automatically with its author `<field>`s as uniforms (`AuthorShader.hpp`). A program the interpreter cannot compile is invalid, so the SDK falls through to the next shader or the material. `--frag` forces one shader onto every item |
+| GLSL interpreter | `GlslInterpreter.hpp` executes author `ComposedShader`/`ProgramShader` fragment source on triangle meshes outside the glyph-atlas path, with author `<field>`s as uniforms. The SDK falls through to the next shader or the material if a program cannot compile. `--frag` overrides the selected program on that same draw path |
 | Textures | Through a `TextureResolver`. `ImageTexture url="proc:<name>"` synthesizes a test texture (`checker`, `uvgrid`, `gradient`, `brick`, `bars`). PPM, PNG, JPEG and DDS files decode through the SDK stb seam (`-DX3D_CPP_BUILD_STB=ON`) with bottom-left-origin pixels. `PixelTexture` works directly. `--gentex <dir>` dumps the procedural set as PPMs. `uvgrid` is an orientation probe: red is U, green is V |
 | `TextureCoordinateGenerator` | The reference shaders evaluate the eleven modes and apply each stage's texture transform; see [texture extraction](../subsystems/extract-textures.md) |
 | Text | Readable letters from a built-in public-domain 8×8 glyph atlas (`BuiltinFont.hpp`, `font8x8.hpp`): the rasterizer supplies a `FontMetrics` with atlas UVs and alpha-tests the atlas in the glyph draw. Without an atlas the SDK's metrics-only stub fills each glyph cell solid |
@@ -74,14 +75,14 @@ cmake --build build-cpuraster
 |---|---|
 | `[scene.x3d]` | scene to render (default `assets/raster_smoke.x3d`) |
 | `-o, --out <file.png>` | output image (default `cpu_raster.png`; a `.ppm` extension writes PPM) |
-| `-w, --width` / `-H, --height` | image size (default 800×600) |
-| `--frag <file.glsl>` | run an author fragment shader via the interpreter |
-| `--gentex <dir>` | write the procedural test textures as PPM files and exit |
-| `--animate` | render a frame per timestep instead of one still (drives the demo WebMs) |
+| `-w, --width <px>` / `-H, --height <px>` | image size (default 800×600) |
+| `--frag <file.glsl>` | override the fragment shader on the triangle material path |
+| `--gentex <dir>` | write the procedural test textures as PPM files to an existing directory and exit |
+| `--animate` | write one PPM per timestep, starting at time zero, for `round(duration × fps)` frames |
 | `--fps <n>` | frames per second in `--animate` (default 30) |
 | `--duration <s>` | seconds of animation to render in `--animate` (default 4.0) |
-| `--frames-dir <dir>` | output dir for `frame_%04d.ppm` (required with `--animate`) |
-| `--headless` | extract + self-check only; print counts, write no image |
+| `--frames-dir <dir>` | existing output directory for `frame_%04d.ppm`, starting at `frame_0000.ppm` (required with `--animate`) |
+| `--headless` | extract and print counts without writing an image. Exit 1 if no render items are extracted |
 
 ## Author-shader conventions
 
@@ -90,7 +91,8 @@ Author fragment shaders read the same `in` varyings the PoC's `lit.vert` emits �
 `FragColor`. The interpreter seeds a generous uniform set from the
 `MaterialDesc` + eye-space lights (`uDiffuse`, `uBaseColor`, `uEmissive`,
 `uNumLights`, `uLightDirEye[]`, `uLightColor[]`, `uShininess`, `uMetallic`,
-`uRoughness`, `uTime`, …) and binds the base-color sampler as `uTexture`. See
+`uRoughness`, …) and defaults `uTime` to zero. If a base-color texture is
+available, `uTexture` is an alias for its sampler. See
 `shaders/author_lambert.frag` for a worked example.
 
 Runtime `GlslError` failures keep the material fallback, log once per draw, and
@@ -119,8 +121,8 @@ Encode them to WebM and animated GIF (needs `ffmpeg` with `libvpx-vp9`):
 mise run demos     # -> build-cpuraster/demos/*.webm + anim-*.gif (not committed)
 ```
 
-Regression is byte-exact and needs no ffmpeg: `demo_animation_test` renders fixed
-sample frames and compares them to committed golden PPMs
+The `x3d_cpuraster_demo_animation_test` CTest compares fixed sample frames
+byte-for-byte against committed golden PPMs without ffmpeg
 (`examples/cpu_raster/tests/golden/demos/`). Regenerate goldens after an intentional visual change
 with `mise run demos-bless`.
 
@@ -137,17 +139,18 @@ the README hero `docs/images/gallery/anim-kelp.gif` and
 # 1. Build the rasterizer (once):
 mise run cpuraster
 
-# 2. Fetch the exhibit into ./exhibit/ (needs wget):
+# 2. Fetch the exhibit with wget into examples/cpu_raster/assets/kelp_flythrough/exhibit/:
 examples/cpu_raster/assets/kelp_flythrough/fetch_kelp.sh
 
 # 3a. One-shot, everything wired (fetch-if-needed + render + encode; needs ffmpeg):
-mise run kelp-flythrough        # -> kelp_flythrough.webm
+mise run kelp-flythrough        # writes the WebM and GIF above
 
 # 3b. …or drive the binary yourself — a still:
 build-cpuraster/examples/cpu_raster/x3d_cpu_raster \
     examples/cpu_raster/assets/kelp_flythrough/flythrough_kelp.x3d -o kelp.png -w 800 -H 450
 
 # …or the animated flythrough (PPM frames -> your encoder):
+mkdir -p /tmp/kelp
 build-cpuraster/examples/cpu_raster/x3d_cpu_raster \
     examples/cpu_raster/assets/kelp_flythrough/flythrough_kelp.x3d \
     --animate --fps 30 --duration 12 -w 800 -H 450 --frames-dir /tmp/kelp
@@ -155,8 +158,8 @@ build-cpuraster/examples/cpu_raster/x3d_cpu_raster \
 
 `--animate` runs the standard behavior runtime (TimeSensor + interpolators), so
 the kelp, fish, and pump mechanism move; a plain still freezes them in their
-authored rest pose. Note the exhibit's `ElevationGrid` rock floor renders solid
-thanks to the §13.3.4 surface-winding fix (conformance EXT-003).
+authored rest pose. The exhibit's `ElevationGrid` rock floor renders solid
+with the §13.3.4 surface winding (conformance EXT-003).
 
 ## Layout
 
