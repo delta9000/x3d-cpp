@@ -253,17 +253,41 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
     const auto &load = retained == scene.deferredInlineResolvers.end()
         ? resolver : retained->second;
     std::shared_ptr<Scene> child;
+    const std::string &sourceBase =
+        origin == scene.nodeBaseUrls.end() ? baseUrl : origin->second;
+    // ADR-0079: the typed form of this Inline's own load failures.
+    const auto typed = [&](extract::ResourceDiagnostic::Reason reason,
+                           std::string url) {
+      extract::ResourceDiagnostic d;
+      d.reason = reason;
+      d.sourceUrl = sourceBase;
+      d.url = std::move(url);
+      d.nodeType = "Inline";
+      d.nodeDEF = inl->getDEF();
+      d.field = "url";
+      return d;
+    };
     try {
-      child = load(urls, origin == scene.nodeBaseUrls.end()
-                             ? baseUrl : origin->second);
+      child = load(urls, sourceBase);
     } catch (const InlineCycleError &error) {
-      warnings.push_back({InlineWarning::Kind::Cycle, inl->getDEF(), error.what()});
+      warnings.push_back({InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
+                          typed(extract::ResourceDiagnostic::Reason::Cycle, error.url())});
       return;
     }
     if (!child) {
       warnings.push_back({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
-                          urls.empty() ? "no url" : urls.front()});
+                          urls.empty() ? "no url" : urls.front(),
+                          typed(extract::ResourceDiagnostic::Reason::Unresolved, "")});
       return; // node stays un-expanded; round-trips normally (no map entry)
+    }
+    // Child-document warnings arrive typed Source with the fetched URL; name
+    // the Inline that fetched them where the loader could not.
+    for (InlineWarning &w : child->pendingInlineWarnings) {
+      if (w.resource.reason != extract::ResourceDiagnostic::Reason::Source ||
+          !w.resource.nodeType.empty()) continue;
+      w.resource.nodeType = "Inline";
+      w.resource.nodeDEF = inl->getDEF();
+      w.resource.field = "url";
     }
     warnings.insert(warnings.end(), child->pendingInlineWarnings.begin(),
                     child->pendingInlineWarnings.end());

@@ -18,7 +18,10 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 
+#include <algorithm>
+#include <cstddef>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -134,6 +137,18 @@ public:
 
   X3DDocument &document() { return doc_; }
   const X3DDocument &document() const { return doc_; }
+
+  /// Inline diagnostics appended since `cursor`, an index into
+  /// document().inlineWarnings that the host keeps (start it at 0 to include
+  /// the parse-time warnings). Advances `cursor` past the returned entries.
+  /// Call after tick(): deferred Inline loads report there, not at parse time.
+  /// The span is valid until the next tick().
+  std::span<const InlineWarning> newInlineWarnings(std::size_t &cursor) const {
+    const auto &all = doc_.inlineWarnings;
+    const std::size_t from = std::min(cursor, all.size());
+    cursor = all.size();
+    return {all.data() + from, all.size() - from};
+  }
 
   /// The ROUTE-resolution result from construction: how many ROUTEs bound, and
   /// each one that did not, with a reason. Worth checking once after create() —

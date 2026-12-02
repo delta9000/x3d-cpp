@@ -19,6 +19,7 @@
 #include "X3DRoute.hpp"
 #include "X3DImportExport.hpp"
 #include "x3d/nodes/X3DNode.hpp"
+#include "extract/AssetResolver.hpp" // ResourceDiagnostic
 
 #include <any>
 #include <functional>
@@ -99,6 +100,9 @@ struct ProtoWarning {
   Kind kind;
   std::string instanceName;
   std::string detail;
+  /// Typed form of a resource failure (UnresolvedExtern, SourceWarning);
+  /// reason None for the other kinds. See ADR-0079.
+  extract::ResourceDiagnostic resource{};
 };
 
 /// Non-fatal Inline diagnostic, collected into X3DDocument.inlineWarnings.
@@ -107,6 +111,10 @@ struct InlineWarning {
   Kind kind;
   std::string inlineDEF; // DEF of the Inline node, or "" if anonymous
   std::string detail;    // e.g. the url that failed to resolve
+  /// Typed form of the same report (every kind is a resource failure). A
+  /// SourceWarning forwarded from a nested Inline keeps that Inline's own
+  /// typed reason; other child-document warnings carry reason Source.
+  extract::ResourceDiagnostic resource{};
 };
 
 /// Non-fatal reader diagnostic, collected into X3DDocument.readerWarnings.
