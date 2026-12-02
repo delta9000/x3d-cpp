@@ -2,7 +2,7 @@
 title: Measure tick phases
 summary: Get per-phase tick timings from the profile tool or from your own host.
 tags: [how-to, execution, performance]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - ../reference/native-host-contract.md
 ---
@@ -11,10 +11,13 @@ related:
 
 ## With the profile tool
 
-Build with `X3D_CPP_BUILD_EXAMPLES=ON` and run `x3d_runtime_tick_profile`
-(`tools/runtime_tick_profile.cpp`) with a scene and a positive tick count:
+From the checkout, enable the examples, build `x3d_runtime_tick_profile`,
+and run it with a scene and a positive tick count. Replace the example path
+with the scene you want to measure:
 
 ```sh
+cmake --preset dev -DX3D_CPP_BUILD_EXAMPLES=ON
+cmake --build --preset dev --target x3d_runtime_tick_profile
 ./build/x3d_runtime_tick_profile /path/to/scene.x3d 91
 ```
 
@@ -26,27 +29,26 @@ pointer.
 |---|---|
 | First lines | Parse, session and snapshot milliseconds |
 | CSV rows, one per tick | Systems and cascade, post-cascade hooks, transforms, bounds, total tick, delta |
-| Same rows | Placement and update counts, `lightsChanged` |
+| Same rows | Added and removed placements, geometry, material and transform update counts, `lights_changed` |
+| Last line | Total tick time, total delta time, and mean tick time in milliseconds |
 
 It fails if the extraction walk budget is exhausted.
 
 ## In your own host
 
-Pass a `TickTimings` to the session tick:
+With `x3d/sdk.hpp` included and `namespace sdk = x3d::sdk;` declared,
+pass a `TickTimings` to the session tick:
 
 ```cpp
 sdk::X3DExecutionContext::TickTimings timings;
 session->tick(now, &timings);
 ```
 
-It receives the same per-phase milliseconds. Plain `tick(now)` reads no
-clocks, so leave the argument out in production paths you don't measure.
-Use the session overload to keep deferred Inline diagnostics flowing into
-`session->document().inlineWarnings` while measuring.
+Read `systemsAndCascadeMs`, `postCascadeMs`, `transformsMs`, and
+`boundsMs` from `timings`. Omit the argument to skip phase timing.
 
 ## Reading the numbers
 
-Compare only runs built with identical settings. The timings are measurements
-of one machine, not a real-time guarantee. What each phase does is in
-[The tick model](../explanation/tick-model.md); the rules a host follows are in
-the [native host contract](../reference/native-host-contract.md).
+Use the same build settings when comparing runs. See
+[The tick model](../explanation/tick-model.md) for the phases and the
+[native host contract](../reference/native-host-contract.md) for the session API.

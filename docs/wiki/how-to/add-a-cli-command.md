@@ -2,7 +2,7 @@
 title: Add a CLI command
 summary: Extend CLI dispatch, argument handling, and observable tests.
 tags: [how-to, cli]
-updated: 2026-11-05
+updated: 2026-12-02
 related: []
 ---
 
@@ -15,8 +15,9 @@ describes existing commands.
 
 ## Add the handler
 
-Define `cmdName(const std::vector<std::string>& args)` in the file's anonymous
-namespace. `main` passes arguments after the subcommand name.
+Define an `int` handler taking `const std::vector<std::string> &args` in
+the anonymous namespace of `tools/x3d_cli.cpp`, before `kCmds`. `main`
+passes arguments after the subcommand name.
 
 Handle help before opening input. Reject missing option values, unknown flags,
 and surplus positional arguments. Use the existing conventions:
@@ -28,10 +29,10 @@ and surplus positional arguments. Use the existing conventions:
 | `2` | Parse, IO, or serialization failure |
 | `3` | Reported validation issues |
 
-Use `sdk::parseFile` for file input and `surfaceWarnings(doc)` for range and
-PROTO notices. Catch failures with a useful stderr diagnostic.
-`writeOutput` handles text files or stdout; use an appropriate binary stream
-for binary formats.
+Use `sdk::parseFile` for scene input and `surfaceWarnings(doc)` for reader,
+range, and PROTO notices. Report failures on stderr. For string output, pass
+the destination and content to `writeOutput`. An empty destination writes to
+stdout.
 
 ## Register dispatch and help
 
@@ -46,11 +47,11 @@ fixture directory, golden directory, physics availability flag, and repository
 root. Add fixtures under `tools/x3d-cli/fixtures/` when needed.
 
 Check help, no arguments, unknown options, missing files, and successful output.
-Assert the output's meaning, not only the exit code. For runtime behavior, use
-a fixture with a known nonzero result; two empty traces can agree while both
-implementations are broken. `tools/x3d-cli/sim_behavior_test.cpp` is an example.
+Assert the expected output as well as the exit code. For runtime behavior, use
+a fixture with a known change. See `tools/x3d-cli/sim_behavior_test.cpp`.
 
-Build and run the CLI test:
+From the checkout, build the `x3d_cli` target and run its test. CMake names
+the resulting executable `build/x3d`.
 
 ```sh
 cmake --preset dev

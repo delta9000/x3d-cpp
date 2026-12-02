@@ -1,8 +1,8 @@
 ---
 title: Build a scene in code
-summary: Construct an X3D document with SceneBuilder and write it in any encoding.
+summary: Construct an X3D document with SceneBuilder and write it as XML, JSON, or Classic VRML.
 tags: [how-to, authoring]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../reference/subsystems/authoring.md
   - ../reference/subsystems/codecs-writers.md
@@ -10,10 +10,13 @@ related:
 
 # Build a scene in code
 
-`SceneBuilder` builds an `X3DDocument` with checks at the call site. It needs
-only the slim authoring target: no parser, simulation or extraction.
+Use `SceneBuilder` to create a scene and write the document to standard
+output. Install the SDK before configuring your CMake executable.
+[Build and install the SDK](build-and-install.md)
 
 ## 1. Link the authoring target
+
+Add these lines after declaring the `my_tool` executable in `CMakeLists.txt`.
 
 ```cmake
 find_package(x3d_cpp CONFIG REQUIRED)
@@ -22,6 +25,11 @@ target_link_libraries(my_tool PRIVATE x3d_cpp::authoring)
 
 ```cpp
 #include "x3d/authoring.hpp"
+#include "x3d/nodes/Sphere.hpp"
+#include "x3d/nodes/TimeSensor.hpp"
+#include "x3d/nodes/Transform.hpp"
+
+#include <iostream>
 ```
 
 A host that already links `x3d_cpp::sdk` gets the same class as
@@ -29,8 +37,9 @@ A host that already links `x3d_cpp::sdk` gets the same class as
 
 ## 2. Add nodes
 
-`add` puts each child in the field its type belongs in and throws
-`std::invalid_argument` if the parent has no such field.
+In `main()`, add a root transform and put a sphere inside its shape. The
+child overload of `add` uses the child's default container field when you
+omit the field name.
 
 ```cpp
 x3d::authoring::SceneBuilder scene;
@@ -38,12 +47,16 @@ auto spin = scene.add<x3d::nodes::Transform>().def("Spin");
 spin.add<x3d::nodes::Shape>().add<x3d::nodes::Sphere>().set("radius", "2");
 ```
 
-- `add<T>()` takes a C++ node type; `add("TypeName")` takes an X3D type name.
-- `set(field, "text")` parses X3D attribute text; `set(field, value)` stores a
+- `add<T>()` takes a C++ node type. The root overload `add("TypeName")` takes
+  an X3D type name.
+- `set(field, "text")` parses X3D attribute text. `set(field, value)` stores a
   typed value; `with(fn)` hands you the node for its typed setters.
 - `def(name)` names the node.
 
 ## 3. Add ROUTEs
+
+In the same `main()`, route the clock's fraction to an interpolator and send
+its rotation to the transform.
 
 ```cpp
 auto clock = scene.add<x3d::nodes::TimeSensor>().set("loop", "true");
@@ -58,16 +71,17 @@ An endpoint without a DEF gets a generated name.
 
 ## 4. Write the document
 
+Write the scene at the end of `main()`.
+
 ```cpp
 std::cout << x3d::authoring::XmlWriter{}.writeDocument(scene.document());
 ```
 
-`JsonWriter` and `VrmlWriter` have the same call. See
-[Codec writers](../reference/subsystems/codecs-writers.md).
+Build and run the executable. Look for a `Sphere` with `radius="2"` and two
+`ROUTE` elements in its output.
 
-## What the builder does not check
+Use `JsonWriter` or `VrmlWriter` to write another encoding.
+[Codec writers](../reference/subsystems/codecs-writers.md)
 
-Whether a child's node type is legal in its slot, and value ranges. Every call
-and what makes it throw is in the
+For the builder's field and route checks, see the
 [SceneBuilder reference](../reference/subsystems/authoring.md#scenebuilder).
-A complete program is `examples/embed_minimal/authoring.cpp`.

@@ -2,7 +2,7 @@
 title: Drive the context and extractor directly
 summary: Use X3DExecutionContext and SceneExtractor without RuntimeSession when you need control over what is attached.
 tags: [how-to, execution, extraction, embedding]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../reference/subsystems/execution-context.md
   - ../reference/subsystems/extract.md
@@ -10,42 +10,45 @@ related:
 
 # Drive the context and extractor directly
 
-`RuntimeSession` wires a document, a context and an extractor for you. Use the
-three objects yourself when you want to choose which behaviors are attached,
-or when you need only part of the pipeline (for example ticking with no
-extraction).
+Wire the context and extractor yourself when you want to choose which
+behaviors run. Link `x3d_cpp::sdk`, include `x3d/sdk.hpp`, and declare
+`namespace sdk = x3d::sdk;`. For the file example, use a scene saved as
+`scene.x3dv` in your application's working directory.
 
 ## 1. Load
 
 ```cpp
-sdk::X3DDocument doc = sdk::parseFile("scene.x3dv");   // sniffs encoding and gzip
-// or from memory:
-sdk::X3DDocument doc2 = sdk::parseDocument(text, sdk::Encoding::XML);
+sdk::X3DDocument doc = sdk::parseFile("scene.x3dv");
 ```
 
-Keep `doc` alive for as long as the context and the extractor exist; they
-borrow its scene.
+For XML already in memory, initialize `doc` with
+`sdk::parseDocument(text, sdk::Encoding::XML)`. Keep `doc` alive until after
+you destroy the extractor and context.
 
 ## 2. Build the context
 
 ```cpp
 sdk::X3DExecutionContext ctx;
 ctx.buildSceneGraph(doc.scene);                       // transforms, binding stacks, pick tree
-const auto routes = ctx.buildFrom(doc.scene);         // check routes.rejected
+const auto routes = ctx.buildFrom(doc.scene);
 x3d::runtime::attachStandardRuntime(doc.scene, ctx);  // built-in behaviors
 ```
 
-The build calls alone attach no behaviors. Without `attachStandardRuntime`,
-TimeSensors, interpolators and the view-dependent sensors do not run. Leave it
-out only if you add the Systems you want yourself.
+Check `routes.rejected` for ROUTEs the context could not wire. Call
+`attachStandardRuntime` for built-in scene behavior such as TimeSensors and
+interpolators, or register the systems you need explicitly.
 
 ## 3. Tick
 
 ```cpp
-ctx.setPointer(worldRay);
-ctx.setPointerButton(down);
-ctx.tick(now);   // seconds on any monotonic clock
+ctx.tick(now);
 ```
+
+Pass the current time in seconds, starting at zero for a scene-relative
+timeline. If you need pointing-device sensors, call
+`x3d::runtime::attachPointingSensors(doc.scene, ctx)` after setting up the
+context. Before each tick, pass a world-space `sdk::Ray` to
+`ctx.setPointer(worldRay)` and the button state to `ctx.setPointerButton(down)`.
 
 After the tick, read `ctx.worldTransform(node)`, `ctx.worldBounds(node)`,
 `ctx.viewMatrix()`, `ctx.pick(ray)` and the bound-node accessors.
@@ -58,7 +61,13 @@ sdk::RenderDelta f0 = ex.fullSnapshot();
 for (auto id : f0.added) {
   const sdk::RenderItem &ri = ex.item(id);   // ri.mesh, ri.material, ri.worldTransform
 }
-// per frame, after ctx.tick(now):
+```
+
+For each subsequent frame, tick the context with the new time and then read
+the delta:
+
+```cpp
+ctx.tick(now);
 sdk::RenderDelta d = ex.delta();
 ```
 
@@ -71,7 +80,7 @@ Per-frame descriptors come from `ex.camera()`, `ex.snapshotLights()` with
 std::string xml = sdk::XmlWriter{}.writeDocument(doc);
 ```
 
-`JsonWriter` and `VrmlWriter` work the same way.
+Use `JsonWriter` or `VrmlWriter` to write another encoding.
 
 ## Complete programs
 
