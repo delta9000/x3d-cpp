@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-09-26
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -38,7 +38,7 @@ The pure drag geometry lives in three header-only functions under `runtime/event
 | `runtime/events/drag/SphereDrag.hpp` | Pure SphereSensor drag math: virtual-sphere intersection + relative rotation composed with offset (§20.4.3) |
 | `runtime/events/drag/CylinderDrag.hpp` | Pure CylinderSensor drag math: disk/cylinder mode decision + Y-axis angle + clamp (§20.4.1) |
 | `runtime/scene/PickSystem.hpp` | Ray pick over cached geometry placements; checks live `Switch`/`LOD` selection and `Layer.pickable` on each path, then broad/narrow phase; produces hit point, normal, tex coord, and `PathKey` |
-| `runtime/events/X3DExecutionContext.hpp` | Context that owns `PointerState` and exposes `setPointer` / `setPointerButton` / `setPointerPresent` + `pick()` / `worldOf()` to the system |
+| `runtime/events/X3DExecutionContext.hpp` | Context that owns `PointerState` and exposes `setPointer` / `setPointerButton` / `setPointerPresent` / `setPointerLayerRays` + `pick()` / `pickPointer()` / `worldOf()` to the system |
 
 ## Interfaces and seams
 
@@ -54,13 +54,35 @@ ctx.setPointerButton(bool down);            // primary button state
 ctx.setPointerPresent(bool present);        // pointer in active region
 ```
 
+### Layers
+
+With a `LayerSet`, each drawn layer has its own camera and region, so one window
+position is a different world ray in each layer. The consumer passes them all:
+
+```cpp
+// One entry per drawn, pickable layer under the pointer, built with
+// cameraRay(layerDesc.camera, viewportRegion(layerDesc.viewport, W, H), px, py).
+ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
+```
+
+| Rule | What the SDK does |
+|---|---|
+| Topmost first | Pass the rays bottom layer first, in `SceneExtractor::layers()` order. `ctx.pickPointer()` tries them from the last (the top layer) and returns the first hit, so a miss falls through to the layer below. |
+| Restricted pick | `ctx.pick(ray, layer)` hits only that layer's geometry. `ctx.pick(ray)` hits any drawn, pickable layer. |
+| Undrawn layers | Geometry in a layer absent from `order`, or with `visible` FALSE, is never hit. |
+| `pickable` FALSE | The layer is skipped, so the pick reaches the layer below (§35.3.1). |
+| Drag | A grab keeps the ray of the layer it started in (`PointerState::rayFor(layer)`). |
+| No layer rays | `pickPointer()` is `pick(ray)` with the single `setPointer` ray. |
+
+`PickResult.layer` names the hit's layer (nullptr for layer 0).
+
 The `Ray` carries a world-space origin and direction. The consumer is responsible for constructing this from its viewport / window coordinates before calling `tick`.
 
 ### PointerState
 
 `PointerState` is a plain struct owned by `X3DExecutionContext`. `PointingSensorSystem` reads it via `ctx.pointerState()` each tick and skips processing when `ps.revision == lastRevision_`.
 
-> No-sensor pick skip. `ctx.pick(ps.ray)` is a whole-scene pick; a consumer
+> No-sensor pick skip. `ctx.pickPointer()` is a whole-scene pick; a consumer
 > that re-feeds the pointer every frame (the OpenGL PoC does) would otherwise run it
 > on every tick. The pick is index-backed (see *Lazy pick index* below), so on an
 > unchanged scene it costs only the broad-phase over candidate leaves rather than a
@@ -127,7 +149,7 @@ been run for this proposal.
 
 ### PickSystem seam
 
-`PointingSensorSystem` does not traverse the scene graph itself. It calls `ctx.pick(ps.ray)` (which delegates to `PickSystem::pickClosest`) to get a `PickResult`:
+`PointingSensorSystem` does not traverse the scene graph itself. It calls `ctx.pickPointer()` (which delegates to `PickSystem::pickClosest`) to get a `PickResult`:
 
 ```cpp
 struct PickResult {
@@ -138,6 +160,7 @@ struct PickResult {
     extract::PathKey path;                // root→hit-geometry chain
     SFVec3f         normal   {0,0,0};    // world-space surface normal
     SFVec2f         texCoord {0,0};      // surface tex coord (not spatially transformed)
+    const X3DNode  *layer    = nullptr;   // the hit's §35 layer (nullptr = layer 0)
 };
 ```
 

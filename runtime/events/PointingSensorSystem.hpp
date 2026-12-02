@@ -151,7 +151,7 @@ public:
       PickResult pick;
       std::vector<X3DNode *> resolved;
       if (ps.present) {
-        pick = ctx.pick(ps.ray);
+        pick = ctx.pickPointer();
         if (pick.hit) resolved = resolve(pick);
       }
       // Per-motion behavior is type-specific. TouchSensor emits hit outputs
@@ -163,7 +163,8 @@ public:
         if (isTouchSensor(a.node)) {
           if (stillOver) emitHit(ctx, a.node, pick);
         } else {
-          emitDragMotion(ctx, a, ps.ray);
+          // §35: a drag follows the pointer in the grabbed sensor's layer.
+          emitDragMotion(ctx, a, ps.rayFor(a.layer));
         }
         if (stillOver != contains(over_, a.node)) {
           setOver(ctx, a.node, stillOver);
@@ -198,7 +199,7 @@ public:
     std::vector<X3DNode *> resolved;
     PickResult pick;
     if (ps.present) {
-      pick = ctx.pick(ps.ray);
+      pick = ctx.pickPointer();
       if (pick.hit)
         resolved = resolve(pick);
     }
@@ -220,7 +221,8 @@ public:
       for (X3DNode *s : resolved) {
         emitActive(ctx, s, true);
         active_.push_back(ActiveSensor{s});
-        if (!isTouchSensor(s)) beginDrag(ctx, active_.back(), pick, ps.ray);
+        active_.back().layer = pick.layer;
+        if (!isTouchSensor(s)) beginDrag(ctx, active_.back(), pick, ps.rayFor(pick.layer));
       }
     }
     buttonWasDown_ = ps.buttonDown;
@@ -239,6 +241,7 @@ private:
     SFVec3f lastTranslation{0, 0, 0};
     SFRotation lastRotation{0, 1, 0, 0};
     float lastAngle = 0.0f;
+    const X3DNode *layer = nullptr; // §35: the layer the grab started in
   };
 
   static bool contains(const std::vector<X3DNode *> &nodes, X3DNode *node) {

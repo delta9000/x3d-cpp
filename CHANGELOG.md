@@ -14,6 +14,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   ordinal and its composed viewport (`Layer.viewport`, Viewport grouping nodes,
   `LayoutGroup.viewport`). `viewportRegion()` turns a region into the pixel
   rectangle and aspect ratio of ADR-0035, now accepted.
+- **Per-layer bindings, cameras and picking (§35.2.3).** Each layer has its own
+  Viewpoint, NavigationInfo, Background and Fog stacks, and `LayerSet.activeLayer`
+  selects the layer that navigation, head tracking and `setViewerWorldPose` move.
+  `LayerDesc` carries each layer's camera, Background, Fog and headlight. Lights
+  stay in their layer; Billboard, LOD, ProximitySensor, VisibilitySensor and the
+  Sound listener use their own layer's viewer. Pointer input takes one ray per
+  layer (`setPointerLayerRays`, built with `cameraRay()`), and the topmost hit
+  wins. The x3d-public HUD test scene is a fixture.
 - **Mesh import in the SDK, and `x3d import`.** `x3d_cpp::import`
   (`runtime/import/`, re-exported as `sdk::importFile`) reads glTF into an
   X3D 4.0 document: the node hierarchy, triangle, line and point meshes with
@@ -231,6 +239,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   only when `order` lists 0 (the default `order` `[0]` shows only that content).
   Ordinal 0 used to mean the first layer, and content outside the LayerSet
   always rendered. A repeated ordinal no longer emits its placements twice.
+- **Layered scenes answer for the active layer.** `boundViewpoint()`,
+  `viewMatrix()`, `SceneExtractor::camera()`, `background()` and `fog()` now
+  answer for `LayerSet.activeLayer` instead of the first node in the scene, and
+  picks no longer hit layers absent from `LayerSet.order` or with `visible`
+  FALSE. Scenes without a LayerSet are unchanged.
 
 - **Large scenes stay cheap while idle and under a pointer.** The extractor
   reads the eye and up vectors once per pass, re-collects and re-tags lights

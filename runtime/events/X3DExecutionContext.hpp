@@ -14,6 +14,7 @@
 #include "FieldRead.hpp"
 #include "HeadPose.hpp"
 #include "KeyState.hpp"
+#include "Layering.hpp"
 #include "PickSystem.hpp"
 #include "PointerState.hpp"
 #include "RecursionLimits.hpp"
@@ -201,6 +202,9 @@ public:
     captureSceneNodes(scene);
     transforms_.buildIndex(scene);
     bounds_.buildBounds(scene, transforms_);
+    layersValid_ = false;
+    bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
+                               [this] { return activeLayer(); });
     bindings_.enrollScene(scene,
         [this](X3DNode *n, const std::string &f, std::any v) { postEvent(n, f, std::move(v)); },
         [this] { return now(); },
@@ -220,6 +224,7 @@ public:
     captureSceneNodes(scene);
     transforms_.buildIndex(scene);
     bounds_.buildBounds(scene, transforms_);
+    layersValid_ = false;
     pick_.build(scene);
     vpWorldValid_ = false;
   }
@@ -573,14 +578,46 @@ public:
     return bounds_.localBounds(n).transformed(transforms_.worldTransformAny(n));
   }
 
-  /// Pull surface: the currently bound node per bindable category (null if none).
+  /// §35 layers. Every node belongs to one layer: a LayerSet.layers entry, or
+  /// layer 0 (null) for everything outside them. The index is rebuilt lazily
+  /// after a topology change.
+  const layering::LayerIndex &layerIndex() const {
+    if (!layersValid_ || layersTopology_ != sceneTopologyRevision_) {
+      std::vector<const X3DNode *> roots;
+      for (const auto &weak : sceneRoots_)
+        if (auto root = weak.lock()) roots.push_back(root.get());
+      layers_.build(roots);
+      layersTopology_ = sceneTopologyRevision_;
+      layersValid_ = true;
+    }
+    return layers_;
+  }
+  /// The layer `n` belongs to (null = layer 0).
+  const X3DNode *layerOf(const X3DNode *n) const { return layerIndex().layerOf(n); }
+  /// The navigation layer selected by LayerSet.activeLayer (null = layer 0).
+  /// Navigation, the host viewer pose and the unqualified bound*() queries use it.
+  const X3DNode *activeLayer() const {
+    return layering::activeLayer(layerIndex().layerSet());
+  }
+
+  /// Pull surface: the currently bound node per bindable category (null if
+  /// none), in the navigation layer, or in `layer` (null = layer 0).
   X3DNode *boundBindable(const std::string &category) const { return bindings_.bound(category); }
+  X3DNode *boundBindable(const std::string &category, const X3DNode *layer) const {
+    return bindings_.bound(category, layer);
+  }
   X3DNode *boundViewpoint() const { return bindings_.bound("Viewpoint"); }
+  X3DNode *boundViewpoint(const X3DNode *layer) const { return bindings_.bound("Viewpoint", layer); }
   // a deleted bound node behaves as set_bind `FALSE` (pop its stack).
   void removeBoundNode(X3DNode *node) { bindings_.removeNode(node); }
   X3DNode *boundNavigationInfo() const { return bindings_.bound("NavigationInfo"); }
+  X3DNode *boundNavigationInfo(const X3DNode *layer) const {
+    return bindings_.bound("NavigationInfo", layer);
+  }
   X3DNode *boundBackground() const { return bindings_.bound("Background"); }
+  X3DNode *boundBackground(const X3DNode *layer) const { return bindings_.bound("Background", layer); }
   X3DNode *boundFog() const { return bindings_.bound("Fog"); }
+  X3DNode *boundFog(const X3DNode *layer) const { return bindings_.bound("Fog", layer); }
 
   // side-channel — kind of the latest viewpoint bind transition.
   BindTransition lastViewpointBindTransition() const { return lastVpTransition_; }
@@ -593,6 +630,13 @@ public:
   // world-space ray; no projection/near/far parameters ever cross this seam.
   /// Set the current world-space bearing (ray origin + direction).
   void setPointer(const Ray &worldRay) { pointer_.setRay(worldRay); }
+
+  /// §35 layered scenes: the pointer's world ray in each layer under the cursor,
+  /// in render order (bottom first). Replaces the previous list; pass an empty
+  /// list to go back to the single setPointer ray. See PointerState::layerRays.
+  void setPointerLayerRays(std::vector<PointerState::LayerRay> rays) {
+    pointer_.setLayerRays(std::move(rays));
+  }
 
   /// Set the primary-button pressed state.
   void setPointerButton(bool down) { pointer_.setButtonDown(down); }
@@ -722,6 +766,26 @@ public:
     return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(),
                              cameraWorldUp(), x3d::kMaxGraphWalkVisits, &transforms_);
   }
+  /// Closest pick within one layer (null = layer 0), with that layer's viewer
+  /// orienting its Billboards. Misses if the layer is not drawn or not pickable.
+  PickResult pick(const Ray &worldRay, const X3DNode *layer) const {
+    pickCalls_.fetch_add(1, std::memory_order_relaxed);
+    return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(layer),
+                             cameraWorldUp(layer), x3d::kMaxGraphWalkVisits, &transforms_,
+                             PickLayer{true, layer});
+  }
+  /// The pointer's pick (§35.2: layers are tried from the top down and the
+  /// first layer with a hit wins). With per-layer rays (setPointerLayerRays) each
+  /// layer is tested with its own ray; otherwise the single pointer ray is
+  /// tested against every drawn, pickable layer.
+  PickResult pickPointer() const {
+    if (pointer_.layerRays.empty()) return pick(pointer_.ray);
+    for (auto it = pointer_.layerRays.rbegin(); it != pointer_.layerRays.rend(); ++it) {
+      PickResult hit = pick(it->ray, it->layer);
+      if (hit.hit) return hit;
+    }
+    return {};
+  }
 
   /// Avatar collision query (ISO 19775-1 §23.4.2): the closest collidable hit of
   /// a world ray within maxDist; `groups` receives the enclosing enabled
@@ -731,10 +795,28 @@ public:
     return pick_.castCollidable(worldRay, maxDist, groups);
   }
 
-  /// World->camera (view) matrix. An absolute host pose takes precedence;
-  /// otherwise view = worldOf · authoredPose · navOffset · headPose. Authored
-  /// position/orientation stay pristine (§23.2.3). With no bound Viewpoint,
-  /// head tracking composes at the world origin.
+  /// World->camera matrix of `layer` (null = layer 0). The navigation layer's
+  /// is viewMatrix(). Any other layer views from its own bound Viewpoint and that
+  /// viewpoint's stored offset; host head tracking and the absolute viewer pose
+  /// steer only the navigation layer, so a HUD layer stays fixed on screen.
+  Mat4 viewMatrix(const X3DNode *layer) const {
+    if (layer == activeLayer()) return viewMatrix();
+    X3DNode *vp = boundViewpoint(layer);
+    if (!vp) return Mat4::identity();
+    return (pick_.worldOf(vp) * viewpointLocalPose(*vp) * viewpointOffset(vp).local).inverse();
+  }
+  /// Viewer position / up of `layer`, as cameraWorldPosition() / cameraWorldUp().
+  SFVec3f cameraWorldPosition(const X3DNode *layer) const {
+    return viewMatrix(layer).inverse().transformPoint(SFVec3f{0, 0, 0});
+  }
+  SFVec3f cameraWorldUp(const X3DNode *layer) const {
+    return viewMatrix(layer).inverse().transformDirection(SFVec3f{0, 1, 0});
+  }
+
+  /// World->camera (view) matrix of the navigation layer. An absolute host pose
+  /// takes precedence; otherwise view = worldOf · authoredPose · navOffset ·
+  /// headPose. Authored position/orientation stay pristine (§23.2.3). With no
+  /// bound Viewpoint, head tracking composes at the world origin.
   Mat4 viewMatrix() const {
     if (viewerWorldPose_) return viewerWorldPose_->inverse();
     X3DNode *vp = boundViewpoint();
@@ -751,17 +833,7 @@ public:
   Mat4 boundViewpointWorldPose() const {
     X3DNode *vp = boundViewpoint();
     if (!vp) return Mat4::identity();
-    SFRotation ori = geombounds::getField<SFRotation>(*vp, "orientation", {0,0,1,0});
-    Mat4 pose;
-    if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr) {
-      // §25.3.11: position is geographic; orientation is relative to local east/up/south.
-      if (!geo::tangentFrameOf(*vp, geo::fieldOf<SFVec3d>(*vp, "position", {0,0,0}), pose, geoProjection()))
-        pose = Mat4::identity();
-      pose = pose * Mat4::rotation(ori);
-    } else {
-      pose = Mat4::translation(geombounds::getVec3fLenient(*vp, "position", {0,0,0})) *
-             Mat4::rotation(ori);
-    }
+    const Mat4 pose = viewpointLocalPose(*vp);
     // worldOf walks the scene to find the viewpoint's first path; camera
     // queries come many times per tick (every pick, every Switch/LOD/Billboard
     // consumer). Hold the result until one of its transform ancestors is written,
@@ -774,6 +846,21 @@ public:
       vpWorldValid_ = true;
     }
     return vpWorld_ * pose;
+  }
+
+  /// A viewpoint's authored pose in its parent frame: position + orientation,
+  /// or the GeoViewpoint tangent frame (§25.3.11).
+  Mat4 viewpointLocalPose(const X3DNode &vp) const {
+    SFRotation ori = geombounds::getField<SFRotation>(vp, "orientation", {0,0,1,0});
+    Mat4 pose;
+    if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(&vp) != nullptr) {
+      // §25.3.11: position is geographic; orientation is relative to local east/up/south.
+      if (!geo::tangentFrameOf(vp, geo::fieldOf<SFVec3d>(vp, "position", {0,0,0}), pose, geoProjection()))
+        pose = Mat4::identity();
+      return pose * Mat4::rotation(ori);
+    }
+    return Mat4::translation(geombounds::getVec3fLenient(vp, "position", {0,0,0})) *
+           Mat4::rotation(ori);
   }
 
   // Per-viewpoint user offset (process-local; §23.3.1 relative viewing transform).
@@ -1049,6 +1136,9 @@ private:
     FieldWriteListener fn;
   };
   // boundViewpointWorldPose memo (see there).
+  mutable layering::LayerIndex layers_;
+  mutable std::uint64_t layersTopology_ = 0;
+  mutable bool layersValid_ = false;
   mutable const X3DNode *vpWorldNode_ = nullptr;
   mutable Mat4 vpWorld_ = Mat4::identity();
   mutable std::uint64_t vpWorldTopology_ = 0;

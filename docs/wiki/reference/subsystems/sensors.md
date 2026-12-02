@@ -2,7 +2,7 @@
 title: Sensors overview
 summary: Cross-cutting view of the sensor layer — time, pointing, key, and visibility/transform sensor wiring via the System registry.
 tags: [subsystem, sensors, cross-cutting]
-updated: 2026-06-22
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - execution-context.md
@@ -40,7 +40,7 @@ responsibilities:
 | `runtime/events/X3DExecutionContext.hpp` | Owns the System list; `addSystem(shared_ptr<System>)` registers a family; `tick(now)` calls every system's `update` before draining the cascade. |
 | `runtime/events/X3DTimeDependentSystem.hpp` | Reusable base for time-dependent nodes: the full ISO clock state machine (activation/pause/deactivation/elapsed-time/cycle-index). `TimeSensorSystem` extends it. |
 | `runtime/events/TimeSensorSystem.hpp` | `TimeSensor` driver: guards `attach` to `TimeSensor*`, reads `enabled`/`loop`/`cycleInterval`, and implements `emitCycleOutputs` (→ `fraction_changed`, `time`) and `emitCycleTime` (→ `cycleTime`). |
-| `runtime/events/PointingSensorSystem.hpp` | Pointing-device sensor driver: `TouchSensor` + drag sensors (`PlaneSensor`, `SphereSensor`, `CylinderSensor`). Resolves pointer ray vs. scene each tick via `ctx.pick()`; manages the grab. No `attach` enrollment needed — sensors are resolved live from the pick path. |
+| `runtime/events/PointingSensorSystem.hpp` | Pointing-device sensor driver: `TouchSensor` + drag sensors (`PlaneSensor`, `SphereSensor`, `CylinderSensor`). Resolves pointer ray vs. scene each tick via `ctx.pickPointer()`; manages the grab. No `attach` enrollment needed — sensors are resolved live from the pick path. |
 | `runtime/events/KeyDeviceSensorSystem.hpp` | Key-device sensor driver: `KeySensor` (§21.4.1) + `StringSensor` (§21.4.2). Drains `ctx.keyState().events` on each tick and emits spec-mandated outputs to every enrolled enabled sensor. |
 | `runtime/scene/ViewDependentSystem.hpp` | View-dependent sensor driver: `ProximitySensor` (viewer-in-box) + `VisibilitySensor` (sensor box vs. six view-frustum planes) + `TransformSensor` (targetObject-AABB-in-sensor-box) enter/exit. Also drives LOD level selection and gates all three sensor types to the active transformation hierarchy (ADR-0034: a non-selected `Switch` child / inactive `LOD` level counts as removed). Runs in `update(now, ctx)` using the camera pose and per-path transforms from `ctx.sceneRoots()`; TransformSensor also uses `ctx.worldTransformAny(...)`. |
 
@@ -112,16 +112,18 @@ go through the cascade seam.
   and calls `ctx.clearKeyEvents()` after processing. `NavigationSystem` reads the
   separate `held` set from the same `KeyState`; the two consumers do not conflict.
 
-- `ctx.cameraWorldPosition()` / `ctx.viewMatrix()` — `ViewDependentSystem`
-  reads the camera pose here; the browser sets this by binding a `Viewpoint` (or
-  by `setViewerWorldPose(cameraToWorld)` for a host-owned absolute camera).
+- `ctx.cameraWorldPosition(layer)` / `ctx.viewMatrix(layer)` — `ViewDependentSystem`
+  reads the camera pose of the sensor's or LOD's own layer (`ctx.layerOf(node)`);
+  the browser sets this by binding a `Viewpoint` in that layer (or by
+  `setViewerWorldPose(cameraToWorld)` for a host-owned absolute camera, which
+  moves the active layer's camera only).
 
 - Active path matrices — `ViewDependentSystem` accumulates each active
   transform path to a ProximitySensor or VisibilitySensor. DEF/USE instances
   contribute separate boxes to the union, including ancestor scale.
 
-- `ctx.pick(ray)` / `ctx.worldOf(node)` — `PointingSensorSystem` uses
-  `pick()` to resolve the pointing ray against the scene's `PickSystem` and
+- `ctx.pickPointer()` / `ctx.worldOf(node)` — `PointingSensorSystem` uses
+  `pickPointer()` (per-layer rays, topmost layer first; see [Pointing](system-pointing.md)) to resolve the pointing ray against the scene's `PickSystem` and
   `worldOf(sensor)` to compute the sensor's coordinate frame for drag sensors
   and for `hitPoint`/`hitNormal` transformation.
 

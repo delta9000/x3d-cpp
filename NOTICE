@@ -43,6 +43,11 @@ scene by Don Brutzman, Naval Postgraduate School (NPS) MOVES Institute
 the scene's accessRights metadata. Used only by the optional kelp-flythrough
 example; no part of it is committed here.
 
+BUNDLED test fixture: tests/fixtures/layering/hud-layers.x3d is John Carlson's
+LayerSet HUD test scene (layers.x3d, github.com/coderextreme/layers), shared on
+the x3d-public mailing list in October 2026. Apache-2.0; used unmodified as a
+Layering test input.
+
 ===============================================================================
 2. Vendored libraries
 ===============================================================================

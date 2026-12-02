@@ -6,6 +6,7 @@
 #include "Aabb.hpp"
 #include "Mat4.hpp"
 #include "PackedMesh.hpp"
+#include "Ray.hpp"
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
 #include "Topology.hpp"
@@ -827,6 +828,46 @@ struct CameraDesc {
   bool cameraChanged = false;  // surfaced for a caching consumer.
 };
 
+// cameraRay — the world-space ray through pixel (px, py) of `region` (pixel
+// coordinates on the surface, lower-left origin, as viewportRegion() returns)
+// for `camera`. A layered host builds one per layer under the cursor for
+// X3DExecutionContext::setPointerLayerRays. Perspective: fieldOfView spans the
+// region's shorter side. Ortho: orthoFieldOfView {l, b, r, t} (default
+// -1 -1 1 1), widened along the longer side to keep the region's aspect.
+inline Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, float px,
+                     float py) {
+  const float w = region.width > 0 ? static_cast<float>(region.width) : 1.0f;
+  const float h = region.height > 0 ? static_cast<float>(region.height) : 1.0f;
+  const float nx = (px - static_cast<float>(region.x)) / w * 2.0f - 1.0f;
+  const float ny = (py - static_cast<float>(region.y)) / h * 2.0f - 1.0f;
+  const float aspect = w / h;
+  const Mat4 camToWorld = camera.viewMatrix.inverse();
+  Ray ray;
+  if (camera.ortho) {
+    const auto &f = camera.orthoFieldOfView;
+    const float l = f.size() > 0 ? f[0] : -1.0f, b = f.size() > 1 ? f[1] : -1.0f;
+    const float r = f.size() > 2 ? f[2] : 1.0f, t = f.size() > 3 ? f[3] : 1.0f;
+    float halfW = (r - l) * 0.5f, halfH = (t - b) * 0.5f;
+    const float cx = (l + r) * 0.5f, cy = (b + t) * 0.5f;
+    if (halfH > 0.0f && halfW > 0.0f) {
+      if (aspect > halfW / halfH) halfW = halfH * aspect;
+      else halfH = halfW / aspect;
+    }
+    ray.origin = camToWorld.transformPoint(SFVec3f{cx + nx * halfW, cy + ny * halfH, 0.0f});
+    ray.direction = camToWorld.transformDirection(SFVec3f{0.0f, 0.0f, -1.0f});
+    return ray;
+  }
+  const float tanHalf = std::tan(camera.fieldOfView * 0.5f);
+  const float tanH = aspect >= 1.0f ? tanHalf * aspect : tanHalf;
+  const float tanV = aspect >= 1.0f ? tanHalf : tanHalf / aspect;
+  ray.origin = camToWorld.transformPoint(SFVec3f{0.0f, 0.0f, 0.0f});
+  SFVec3f d = camToWorld.transformDirection(SFVec3f{nx * tanH, ny * tanV, -1.0f});
+  const float len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+  if (len > 0.0f) d = SFVec3f{d.x / len, d.y / len, d.z / len};
+  ray.direction = d;
+  return ray;
+}
+
 // BackgroundDesc — the bound Background's sky/ground gradient.
 struct BackgroundDesc {
   std::vector<SFColor> skyColor;
@@ -882,16 +923,28 @@ struct FogDesc {
 
 // LayerDesc — one entry of the layer render list (§35). SceneExtractor::layers()
 // returns these in LayerSet.order: draw each entry's items (RenderItem.layer ==
-// ordinal) into its viewport, first entry at the bottom and later entries on top.
-// An ordinal listed twice in order appears twice, and its items are drawn again.
+// ordinal) into its viewport with its camera, background and fog, first entry
+// at the bottom and later entries on top (clear depth between entries). An
+// ordinal listed twice in order appears twice, and its items are drawn again.
 // Ordinal 0 is the content outside the LayerSet; ordinal k >= 1 is the k-th entry
 // of LayerSet.layers. A scene without a LayerSet has one entry, ordinal 0.
+// Each layer binds its own Viewpoint, NavigationInfo, Background and Fog
+// (§35.2.3); only the active (navigation) layer's camera follows navigation,
+// head tracking and the host viewer pose.
 struct LayerDesc {
   const X3DNode *node = nullptr; // the X3DLayerNode; null for layer 0.
   int ordinal = 0;
   ViewportFractions viewport;    // Layer.viewport (full surface when unset).
   bool pickable = true;          // X3DLayerNode.pickable (layer 0: TRUE).
   bool active = false;           // LayerSet.activeLayer: the navigation layer.
+  CameraDesc camera;             // the layer's bound viewpoint
+  BackgroundDesc background;     // the layer's bound Background (empty: none)
+  FogDesc fog;                   // the layer's bound Fog (range 0: none)
+  // The layer's bound NavigationInfo (null: none, defaults apply) and its
+  // headlight flag (TRUE without one). avatarSize/visibilityLimit set the
+  // layer's near/far planes as for the single-camera feed.
+  const X3DNode *navigationInfo = nullptr;
+  bool headlight = true;
 };
 
 // LocalFogDesc — the LocalFog's colour/type/range (§24.4.3), read

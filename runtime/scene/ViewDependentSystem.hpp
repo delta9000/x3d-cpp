@@ -88,7 +88,6 @@ public:
 
   void update(double now, X3DExecutionContext &ctx) override {
     (void)now;
-    const SFVec3f eye = ctx.cameraWorldPosition();
     for (auto &[node, last] : lodLevel_) {
       if (dynamic_cast<const x3d::nodes::GeoLOD *>(node) != nullptr) {
         // URL-backed GeoLODs are driven by InlineRuntimeSystem, which waits for
@@ -116,7 +115,8 @@ public:
       // the first-path world matrix; identity if unknown.
       const Mat4 w = ctx.worldTransform(node);
       const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
-      const SFVec3f eyeLocal = w.inverse().transformPoint(eye);
+      // §35: the LOD measures distance to its own layer's viewer.
+      const SFVec3f eyeLocal = w.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(node)));
       const float d = vec3::length(vec3::sub(eyeLocal, center));
       int lvl = lodSelectLevel(*node, d);
       // §23.4.3: when there are fewer children than range bins, the last
@@ -255,7 +255,7 @@ private:
       const auto &kids = childrenOf(*n);
       if (!kids.empty()) {
         const SFVec3f center = geombounds::getField<SFVec3f>(*n, "center", {0, 0, 0});
-        const SFVec3f eyeLocal = world.inverse().transformPoint(ctx.cameraWorldPosition());
+        const SFVec3f eyeLocal = world.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(n)));
         const float d = vec3::length(vec3::sub(eyeLocal, center));
         int lvl = lodSelectLevel(*n, d);
         if (lvl >= static_cast<int>(kids.size())) lvl = static_cast<int>(kids.size()) - 1;
@@ -314,14 +314,15 @@ private:
   // viewpoint's fieldOfView (the smaller of the horizontal/vertical angles,
   // §23.4.6) and the consumer aspect.
   bool boxInFrustum(const Mat4 &w, const SFVec3f &center, const SFVec3f &size,
-                    X3DExecutionContext &ctx) const {
-    const SFVec3f eye = ctx.cameraWorldPosition();
-    const Mat4 cam = ctx.viewMatrix().inverse();
+                    X3DExecutionContext &ctx, const X3DNode *layer) const {
+    // §35: the frustum of the sensor's own layer.
+    const SFVec3f eye = ctx.cameraWorldPosition(layer);
+    const Mat4 cam = ctx.viewMatrix(layer).inverse();
     const SFVec3f f = vec3::normalizeOrZero(cam.transformDirection(SFVec3f{0, 0, -1}), 1e-9f);
-    const SFVec3f u = vec3::normalizeOrZero(ctx.cameraWorldUp(), 1e-9f);
+    const SFVec3f u = vec3::normalizeOrZero(ctx.cameraWorldUp(layer), 1e-9f);
     SFVec3f r = vec3::normalizeOrZero(vec3::cross(f, u), 1e-9f);
     if (vec3::length(r) < 1e-6f) r = vec3::normalizeOrZero(vec3::cross(f, SFVec3f{0, 0, 1}), 1e-9f);
-    X3DNode *vp = ctx.boundViewpoint();
+    X3DNode *vp = ctx.boundViewpoint(layer);
     const float fov = vp ? geombounds::getField<float>(*vp, "fieldOfView", 0.7854f) : 0.7854f;
     float aspect = (viewVolume_.valid && viewVolume_.aspect > 0.0f) ? viewVolume_.aspect : 1.0f;
     const float half = fov * 0.5f;
@@ -390,7 +391,9 @@ private:
       deactivateIfActive(node, last, now, ctx, false);
       return;
     }
-    const SFVec3f eyeWorld = ctx.cameraWorldPosition();
+    // §35: a ProximitySensor tracks the viewer of its own layer.
+    const X3DNode *layer = ctx.layerOf(node);
+    const SFVec3f eyeWorld = ctx.cameraWorldPosition(layer);
     const bool geographic = dynamic_cast<const x3d::nodes::GeoProximitySensor *>(node) != nullptr;
     Mat4 tangent = Mat4::identity();
     if (geographic) {
@@ -426,9 +429,9 @@ private:
     const SFVec3f eyeLocal = inv.transformPoint(eyeWorld);
     if (inside || last) {
       // §22.4.1: pose outputs include the exit instant.
-      const SFVec3f fwdWorld = ctx.viewMatrix().inverse().transformDirection(SFVec3f{0, 0, -1});
+      const SFVec3f fwdWorld = ctx.viewMatrix(layer).inverse().transformDirection(SFVec3f{0, 0, -1});
       const SFVec3f fwdLocal = vec3::normalizeOrZero(inv.transformDirection(fwdWorld), 1e-9f);
-      const SFVec3f upLocal = vec3::normalizeOrZero(inv.transformDirection(ctx.cameraWorldUp()), 1e-9f);
+      const SFVec3f upLocal = vec3::normalizeOrZero(inv.transformDirection(ctx.cameraWorldUp(layer)), 1e-9f);
       const SFRotation ori = lookAtRotation(fwdLocal, upLocal);
       // Emit only when the viewer pose actually changes, not every tick.
       if (!pst.has || !vecEq(eyeLocal, pst.pos)) {
@@ -449,11 +452,11 @@ private:
       pst.pos = eyeLocal;
       pst.ori = ori;
       // §22.4.1: centerOfRotation_changed is available only with LOOKAT navigation.
-      X3DNode *nav = ctx.boundNavigationInfo();
+      X3DNode *nav = ctx.boundNavigationInfo(layer);
       const auto types = nav ? geombounds::getField<std::vector<std::string>>(*nav, "type", {})
                              : std::vector<std::string>{};
       if (std::find(types.begin(), types.end(), "LOOKAT") != types.end()) {
-        X3DNode *vp = ctx.boundViewpoint();
+        X3DNode *vp = ctx.boundViewpoint(layer);
         SFVec3f cor{0, 0, 0};
         if (vp && dynamic_cast<const x3d::nodes::GeoViewpoint *>(vp) != nullptr)
           geo::toWorld(*vp, geo::fieldOf<SFVec3d>(*vp, "centerOfRotation", {0, 0, 0}), cor, ctx.geoProjection());
@@ -503,7 +506,7 @@ private:
       const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
       // §22.4.3: visibility is the union of active DEF/USE instances.
       for (const Mat4 &w : sensorPaths_[node])
-        if (boxInFrustum(w, center, size, ctx)) { visible = true; break; }
+        if (boxInFrustum(w, center, size, ctx, ctx.layerOf(node))) { visible = true; break; }
     }
     if (visible != last) {
       last = visible;

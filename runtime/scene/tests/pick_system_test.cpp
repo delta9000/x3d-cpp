@@ -366,6 +366,8 @@ TEST_CASE("pick_system_skips_non_pickable_layer_and_hits_layer_behind") {
 
   auto layerSet = createX3DNode("LayerSet");
   setF(layerSet, "layers", std::any(std::vector<std::shared_ptr<X3DNode>>{frontLayer, backLayer}));
+  // Both layers drawn (§35.4.2): a layer absent from order is never hit.
+  setF(layerSet, "order", std::any(std::vector<int>{1, 2}));
   Scene scene;
   scene.addRootNode(layerSet);
   TransformSystem ts; ts.buildIndex(scene);

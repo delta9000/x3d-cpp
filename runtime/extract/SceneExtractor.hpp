@@ -8,6 +8,7 @@
 #include "Aabb.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "GeometryBounds.hpp"
+#include "Layering.hpp"
 #include "LightSystem.hpp"
 #include "LocalFogSystem.hpp"
 #include "Mat4.hpp"
@@ -314,7 +315,7 @@ public:
     LocalXfCache localXf;
     for (const auto &[path, previous] : selectionPlacements_) {
       auto selected = traversedChild(*path.back(), worldAlongPath(path, localXf),
-                                     eyeWorld());
+                                     eyeWorld(path));
       if (selected.get() != previous) selectionChanged = true;
     }
 
@@ -646,10 +647,13 @@ public:
   // camera — the bound Viewpoint resolved for the frame. viewMatrix from the ctx
   // (first-path-resolved, documented). fieldOfView read reflection-generic; an
   // OrthoViewpoint is surfaced ortho=true with its MFFloat {l,b,r,t} fieldOfView.
-  CameraDesc camera() const {
+  CameraDesc camera() const { return camera(ctx_.activeLayer()); }
+  // §35: the camera of `layer` (null = layer 0): its own bound Viewpoint. Only
+  // the navigation layer follows navigation, head tracking and the host pose.
+  CameraDesc camera(const X3DNode *layer) const {
     CameraDesc cam;
-    cam.viewMatrix = ctx_.viewMatrix();
-    if (const X3DNode *vp = ctx_.boundViewpoint()) {
+    cam.viewMatrix = ctx_.viewMatrix(layer);
+    if (const X3DNode *vp = ctx_.boundViewpoint(layer)) {
       if (dynamic_cast<const x3d::nodes::OrthoViewpoint *>(vp) != nullptr) {
         cam.ortho = true;
         // OrthoViewpoint.fieldOfView is an MFFloat {l,b,r,t}; surfaced verbatim
@@ -707,9 +711,11 @@ public:
   // generic. Panorama faces are resolved through the TextureResolver (sharing
   // the material texture memo), as projectors() are. backgroundChanged is
   // surfaced for a caching consumer.
-  BackgroundDesc background() const {
+  BackgroundDesc background() const { return background(ctx_.activeLayer()); }
+  // §35: the Background bound in `layer` (null = layer 0).
+  BackgroundDesc background(const X3DNode *layer) const {
     BackgroundDesc bg;
-    if (const X3DNode *b = ctx_.boundBackground()) {
+    if (const X3DNode *b = ctx_.boundBackground(layer)) {
       bg.skyColor = geombounds::getField<std::vector<SFColor>>(*b, "skyColor", {});
       bg.skyAngle = geombounds::getField<std::vector<float>>(*b, "skyAngle", {});
       bg.groundColor =
@@ -752,9 +758,11 @@ public:
   // scaled by the Fog's world scale (uniform exact; non-uniform -> mean column
   // norm, a documented approximation). fogChanged is surfaced for a caching
   // consumer. visibilityRange 0 disables fog (consumer-side).
-  FogDesc fog() const {
+  FogDesc fog() const { return fog(ctx_.activeLayer()); }
+  // §35: the Fog bound in `layer` (null = layer 0).
+  FogDesc fog(const X3DNode *layer) const {
     FogDesc f;
-    if (const X3DNode *n = ctx_.boundFog()) {
+    if (const X3DNode *n = ctx_.boundFog(layer)) {
       f.color = geombounds::getField<SFColor>(*n, "color", SFColor{1.0f, 1.0f, 1.0f});
       // fogType is an SFEnum; read its token to stay decoupled from the
       // generated enum-class type (enumToken in FieldRead.hpp).
@@ -809,31 +817,32 @@ public:
   std::vector<LayerDesc> layers() const {
     std::vector<LayerDesc> out;
     const X3DNode *set = rootLayerSet();
+    const X3DNode *active = ctx_.activeLayer();
+    auto describe = [&](const X3DNode *layer, int ordinal) {
+      LayerDesc d;
+      d.node = layer;
+      d.ordinal = ordinal;
+      d.active = layer == active;
+      d.pickable = layering::pickable(layer);
+      if (layer)
+        if (auto vp = geombounds::getNode(*layer, "viewport")) d.viewport = viewportFractionsOf(*vp);
+      d.camera = camera(layer);
+      d.background = background(layer);
+      d.fog = fog(layer);
+      d.navigationInfo = ctx_.boundNavigationInfo(layer);
+      d.headlight = !d.navigationInfo ||
+                    geombounds::getField<bool>(*d.navigationInfo, "headlight", true);
+      return d;
+    };
     if (!set) {
-      LayerDesc only;
-      only.active = true;
-      out.push_back(only);
+      out.push_back(describe(nullptr, 0));
       return out;
     }
-    const auto layerNodes = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
-        *set, "layers", {});
-    const int active = geombounds::getField<int>(*set, "activeLayer", 0);
     for (int ordinal : geombounds::getField<std::vector<int>>(*set, "order", {0})) {
-      LayerDesc d;
-      d.ordinal = ordinal;
-      d.active = ordinal == active;
-      if (ordinal != 0) {
-        if (ordinal < 0 || static_cast<std::size_t>(ordinal) > layerNodes.size()) continue;
-        const X3DNode *layer = layerNodes[static_cast<std::size_t>(ordinal - 1)].get();
-        if (!layer) continue;
-        // X3D 4.0 visibility: an invisible layer is not drawn.
-        if (!geombounds::getField<bool>(*layer, "visible", true)) continue;
-        d.node = layer;
-        d.pickable = geombounds::getField<bool>(*layer, "pickable", true);
-        if (auto vp = geombounds::getNode(*layer, "viewport"))
-          d.viewport = viewportFractionsOf(*vp);
-      }
-      out.push_back(d);
+      const X3DNode *layer = layering::layerAt(set, ordinal);
+      if (ordinal != 0 && !layer) continue; // out of range, negative or empty slot
+      if (!layering::rendered(set, layer)) continue; // invisible
+      out.push_back(describe(layer, ordinal));
     }
     return out;
   }
@@ -842,7 +851,7 @@ private:
   // The scene's LayerSet (§35.4.2: a root node), or null.
   const X3DNode *rootLayerSet() const {
     for (const auto &root : scene_.rootNodes)
-      if (root && root->nodeTypeName() == "LayerSet") return root.get();
+      if (layering::isLayerSet(root.get())) return root.get();
     return nullptr;
   }
 
@@ -1173,56 +1182,90 @@ private:
   struct ViewScope {
     const SceneExtractor &self;
     explicit ViewScope(const SceneExtractor &s) : self(s) {
-      if (self.viewScopes_++ == 0) self.viewMemo_.reset();
+      if (self.viewScopes_++ == 0) self.viewMemo_.clear();
     }
     ~ViewScope() {
-      if (--self.viewScopes_ == 0) self.viewMemo_.reset();
+      if (--self.viewScopes_ == 0) self.viewMemo_.clear();
     }
     ViewScope(const ViewScope &) = delete;
     ViewScope &operator=(const ViewScope &) = delete;
   };
-  const std::pair<SFVec3f, SFVec3f> &passView() const {
-    if (!viewMemo_) viewMemo_.emplace(ctx_.cameraWorldPosition(), ctx_.cameraWorldUp());
-    return *viewMemo_;
+  // §35: each layer is seen by its own viewer. One pass reads each layer's
+  // eye/up once (memoized per layer while a ViewScope is open).
+  const std::pair<SFVec3f, SFVec3f> &passView(const X3DNode *layer) const {
+    auto it = viewMemo_.find(layer);
+    if (it == viewMemo_.end())
+      it = viewMemo_.emplace(layer, std::make_pair(ctx_.cameraWorldPosition(layer),
+                                                   ctx_.cameraWorldUp(layer))).first;
+    return it->second;
   }
-  SFVec3f eyeWorld() const {
-    return viewScopes_ ? passView().first : ctx_.cameraWorldPosition();
+  // The navigation layer's viewer (lights, projectors and other scene-wide reads).
+  SFVec3f eyeWorld() const { return eyeWorld(ctx_.activeLayer()); }
+  SFVec3f upWorld() const { return upWorld(ctx_.activeLayer()); }
+  SFVec3f eyeWorld(const X3DNode *layer) const {
+    return viewScopes_ ? passView(layer).first : ctx_.cameraWorldPosition(layer);
   }
-  SFVec3f upWorld() const {
-    return viewScopes_ ? passView().second : ctx_.cameraWorldUp();
+  SFVec3f upWorld(const X3DNode *layer) const {
+    return viewScopes_ ? passView(layer).second : ctx_.cameraWorldUp(layer);
   }
+  // The viewer of the layer a root..node path belongs to.
+  SFVec3f eyeWorld(const PathKey &path) const { return eyeWorld(layering::layerOfPath(path)); }
+  SFVec3f upWorld(const PathKey &path) const { return upWorld(layering::layerOfPath(path)); }
   mutable int viewScopes_ = 0;
-  mutable std::optional<std::pair<SFVec3f, SFVec3f>> viewMemo_;
+  mutable std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewMemo_;
 
+  // Per-layer visibility-limit inputs (§23.4.4 with §35 per-layer viewers).
   struct VisibilityInputs {
-    float limit = 0; // nonpositive => unlimited
-    SFVec3f eye{}, up{};
+    struct View {
+      float limit = 0; // nonpositive => unlimited
+      SFVec3f eye{}, up{};
+      bool operator==(const View &) const = default;
+    };
+    std::vector<std::pair<const X3DNode *, View>> layers;
+    const View &of(const X3DNode *layer) const {
+      static const View kNone{};
+      for (const auto &[l, v] : layers)
+        if (l == layer) return v;
+      return kNone;
+    }
+    bool anyLimit() const {
+      for (const auto &entry : layers)
+        if (entry.second.limit > 0) return true;
+      return false;
+    }
+    bool operator==(const VisibilityInputs &) const = default;
   };
 
   VisibilityInputs currentVisibilityInputs() const {
     VisibilityInputs inputs;
-    if (const X3DNode *vp = ctx_.boundViewpoint())
-      inputs.limit = geombounds::getField<float>(*vp, "farDistance", -1.0f);
-    if (!(inputs.limit > 0))
-      if (const X3DNode *ni = ctx_.boundNavigationInfo())
-        inputs.limit = geombounds::getField<float>(*ni, "visibilityLimit", 0.0f);
-    if (!(inputs.limit > 0)) inputs.limit = 0;
-    inputs.eye = eyeWorld();
-    inputs.up = upWorld();
+    for (const X3DNode *layer : ctx_.layerIndex().layers()) {
+      VisibilityInputs::View v;
+      if (const X3DNode *vp = ctx_.boundViewpoint(layer))
+        v.limit = geombounds::getField<float>(*vp, "farDistance", -1.0f);
+      if (!(v.limit > 0))
+        if (const X3DNode *ni = ctx_.boundNavigationInfo(layer))
+          v.limit = geombounds::getField<float>(*ni, "visibilityLimit", 0.0f);
+      if (!(v.limit > 0)) v.limit = 0;
+      v.eye = eyeWorld(layer);
+      v.up = upWorld(layer);
+      inputs.layers.emplace_back(layer, v);
+    }
     return inputs;
   }
 
-  static bool isBeyondVisibilityLimit(const Mat4 &world, const VisibilityInputs &inputs) {
-    if (!(inputs.limit > 0)) return false;
+  static bool isBeyondVisibilityLimit(const Mat4 &world, const VisibilityInputs &inputs,
+                                      const PathKey &path) {
+    const auto &view = inputs.of(layering::layerOfPath(path));
+    if (!(view.limit > 0)) return false;
     const SFVec3f origin = world.transformPoint(SFVec3f{0, 0, 0});
     // An origin-distance hint only: this does not test bounds or a frustum.
-    return vec3::length(vec3::sub(origin, inputs.eye)) > inputs.limit;
+    return vec3::length(vec3::sub(origin, view.eye)) > view.limit;
   }
 
   bool visibilityHintsChanged(const VisibilityInputs &inputs, LocalXfCache &cache) {
     // No per-item work for the common unlimited case, even during head motion.
     // A finite -> unlimited transition clears out-of-range hints.
-    if (!(inputs.limit > 0) && !(visibility_.limit > 0)) return false;
+    if (!inputs.anyLimit() && !visibility_.anyLimit()) return false;
     std::unordered_set<RenderItemId> moved;
     bool billboardEdited = false;
     for (const X3DNode *node : ctx_.dirtyTracker().changedNodes()) {
@@ -1240,18 +1283,13 @@ private:
     auto changed = [&](RenderItemId id) {
       if (!liveIds_.count(id)) return false;
       const auto &rec = items_[id];
-      bool beyond = false;
-      if (inputs.limit > 0) {
-        // Static placements reuse their published world matrix on camera-only
-        // ticks. Only changed frames / Billboard paths need recomposition.
-        const Mat4 world = moved.count(id) || billboardItems_.count(id)
-            ? worldAlongPath(rec.path, cache) : rec.worldTransform;
-        beyond = isBeyondVisibilityLimit(world, inputs);
-      }
-      return beyond != rec.beyondVisibilityLimit;
+      // Static placements reuse their published world matrix on camera-only
+      // ticks. Only changed frames / Billboard paths need recomposition.
+      const Mat4 world = moved.count(id) || billboardItems_.count(id)
+          ? worldAlongPath(rec.path, cache) : rec.worldTransform;
+      return isBeyondVisibilityLimit(world, inputs, rec.path) != rec.beyondVisibilityLimit;
     };
-    if (inputs.limit != visibility_.limit || inputs.eye != visibility_.eye ||
-        inputs.up != visibility_.up) {
+    if (!(inputs == visibility_)) {
       for (RenderItemId id : liveIds_)
         if (changed(id)) return true;
     } else {
@@ -1282,7 +1320,7 @@ private:
       const LocalXf &local = localXfOf(node, cache);
       if (local.isXform) world = world * local.local;
       if (local.isBillboard) {
-        if (!view) view = std::make_pair(eyeWorld(), upWorld());
+        if (!view) view = std::make_pair(eyeWorld(path), upWorld(path));
         world = world * billboardLocalMatrix(world, view->first, view->second,
                                              local.billboardAxis);
       }
@@ -1335,7 +1373,7 @@ private:
           delta.updatedGeometry.push_back(id);
         } else {
           rec.worldTransform = worldAlongPath(rec.path, localXf);
-          rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_);
+          rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_, rec.path);
           delta.added.push_back(id);
         }
         continue;
@@ -1356,7 +1394,7 @@ private:
         // Activation advertises the complete record, including a hint that may
         // have changed while this placement was dormant. Use its current frame.
         rec.worldTransform = worldAlongPath(rec.path, localXf);
-        rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_);
+        rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_, rec.path);
         delta.added.push_back(id);
       }
     }
@@ -1519,8 +1557,8 @@ private:
         ? worldM * TransformSystem::localMatrix(n, ctx_.geoProjection()) : worldM;
     if (dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr) {
       const SFVec3f axis = geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0});
-      here = worldM * billboardLocalMatrix(worldM, eyeWorld(),
-                                           upWorld(), axis);
+      here = worldM * billboardLocalMatrix(worldM, eyeWorld(path),
+                                           upWorld(path), axis);
     }
     path.push_back(n);
 
@@ -1595,7 +1633,7 @@ private:
     // visibility special-cases by nodeTypeName, before the generic child loop.
     const std::string t = n->nodeTypeName();
     if (t == "Switch" || t == "LOD") {
-      auto child = traversedChild(*n, here, eyeWorld());
+      auto child = traversedChild(*n, here, eyeWorld(path));
       selectionPlacements_[path] = child.get();
       if (child) walk(child.get(), here, path, delta);
       path.pop_back();
@@ -1705,7 +1743,7 @@ private:
     // Decode once per URL across shared placements; see ADR-0045.
     resolveTextures(material.textures);
 
-    const bool beyond = isBeyondVisibilityLimit(worldM, visibility_);
+    const bool beyond = isBeyondVisibilityLimit(worldM, visibility_, path);
 
     auto it = index_.find(path);
     RenderItemId id;
@@ -1782,7 +1820,7 @@ private:
     rec.mesh = emptyMeshRef(); // Packed items retain the never-null AoS channel.
     rec.geometry_ext.kind = Geometry::Kind::Packed;
     rec.geometry_ext.packed = std::move(packed);
-    rec.beyondVisibilityLimit = isBeyondVisibilityLimit(worldM, visibility_);
+    rec.beyondVisibilityLimit = isBeyondVisibilityLimit(worldM, visibility_, path);
     rec.castShadow = castShadow;
     assignLayerScope(rec, path);
     // attach the enabled ClipPlanes in scope at this placement.
@@ -1800,8 +1838,12 @@ private:
   // before emit() is first called (fullSnapshot() does this).
   void tagLights(RenderItem &rec, const PathKey &path) {
     rec.lights.clear();
+    // §35: a light illuminates only its own layer, global or not.
+    const X3DNode *layer = layering::layerOfPath(path);
     for (std::size_t i = 0; i < lights_.size(); ++i) {
       const LightDesc &L = lights_[i];
+      if (L.node && layering::layerOfPath(L.path.empty() ? PathKey{L.node} : L.path) != layer)
+        continue;
       if (L.global) {
         // Global light: illuminates every placement.
         rec.lights.push_back(i);
