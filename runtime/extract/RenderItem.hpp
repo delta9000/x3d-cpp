@@ -4,6 +4,7 @@
 #define X3D_RUNTIME_EXTRACT_RENDERITEM_HPP
 
 #include "Aabb.hpp"
+#include "FontMetrics.hpp"
 #include "Mat4.hpp"
 #include "PackedMesh.hpp"
 #include "TextureResolver.hpp"
@@ -17,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -144,11 +146,11 @@ struct MeshData {
   // set to true for meshes produced by the Text extraction
   // path (TextExtract.hpp). Each glyph is a quad: 4 positions in the XY plane
   // (Z=0, in the Text node's local frame), 4 atlas texcoords from
-  // GlyphMetrics::{u0,v0,u1,v1}, 6 indices (two CCW triangles). The associated
-  // glyph atlas is referenced via MaterialDesc::textures[0]. False for all
-  // non-text geometry; existing consumers must check this flag before binding
-  // the text-render shader branch.
+  // GlyphMetrics::{u0,v0,u1,v1}, 6 indices (two CCW triangles). Text consumers
+  // bind the host atlas named by atlas; texcoords here are glyph-atlas UVs.
   bool isGlyphMesh = false;
+  std::optional<GlyphAtlasId> atlas; // Present only for textured glyph meshes.
+  std::uint64_t atlasRevision = 0;  // Revision within the SceneExtractor.
 };
 
 // MeshRef — shared, immutable handle to one MeshData (ADR-0045).

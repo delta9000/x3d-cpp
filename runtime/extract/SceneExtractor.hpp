@@ -153,6 +153,14 @@ public:
   // `added` (so frame 0 and frame N share one upload path).
   RenderDelta fullSnapshot() { return snapshot(false); }
 
+  // Publish a change to a host atlas after its new glyph data is available.
+  // Call on the extractor thread. The next delta refreshes affected Text
+  // meshes, even within the same scene tick; multiple bumps coalesce.
+  void invalidateGlyphs(GlyphAtlasId atlas) {
+    ++glyphAtlasRevisions_[atlas];
+    invalidatedGlyphAtlases_.insert(atlas);
+  }
+
 private:
   // Selection-only walks keep path identities and immutable mesh payloads.
   RenderDelta snapshot(bool retainPaths) {
@@ -187,6 +195,8 @@ private:
       rawMeshCache_.clear();
       segmentMeshCache_.clear();
       bakedMeshCache_.clear();
+      glyphAtlasDeps_.clear();
+      invalidatedGlyphAtlases_.clear();
       dormantGeometry_.clear();
       dormantOwners_.clear();
       textureMemo_.clear();
@@ -252,8 +262,8 @@ public:
   // also owns scoped descriptors (ClipPlane/LocalFog); those need replacement.
   //
   // Before the first snapshot, delta() returns a full snapshot. Repeated calls
-  // within one tick return an empty delta. The guard uses tickGeneration(),
-  // because a paused or replaying clock may repeat ctx_.now().
+  // within one tick return glyph atlas invalidations only. The guard uses
+  // tickGeneration(), because a paused or replaying clock may repeat ctx_.now().
   //
   // Per changed node n: texture-coordinate and transform nodes may affect both
   // geometry UVs and material coordinate-generation descriptors.
@@ -280,7 +290,17 @@ public:
       return replacementSnapshot();
 
     const std::uint64_t gen = ctx_.tickGeneration();
-    if (gen == lastDeltaGen_) return {}; // no advance since the last delta().
+    if (gen == lastDeltaGen_) {
+      RenderDelta delta;
+      if (invalidatedGlyphAtlases_.empty()) return delta;
+      std::unordered_map<const X3DNode *, GeometryChange> changes;
+      appendAtlasInvalidations(changes);
+      LocalXfCache localXf;
+      for (const auto &[geom, change] : changes)
+        refreshGeometry(geom, change, delta, localXf);
+      updateLiveGeometry(delta);
+      return delta;
+    }
 
     // A node-reference change can invalidate stored paths and
     // reverse dependencies, including pointers to already-destroyed nodes.
@@ -378,6 +398,7 @@ public:
       const auto &ids = depsOf(geomDeps_, geom);
       change.items.insert(ids.begin(), ids.end());
     }
+    appendAtlasInvalidations(dirtyGeometry);
     for (const auto &[geom, change] : dirtyGeometry)
       refreshGeometry(geom, change, delta, localXf);
 
@@ -484,8 +505,7 @@ public:
     delta.cameraChanged = true;
     delta.backgroundChanged = true;
     delta.fogChanged = true;
-    for (RenderItemId id : delta.removed) liveIds_.erase(id);
-    liveIds_.insert(delta.added.begin(), delta.added.end());
+    updateLiveGeometry(delta);
     // Re-tag scopes only when the published light state changed (lightDirty
     // above compared it against the light dependencies) or a light was
     // written. Re-collecting every tick re-tagged every live item, which
@@ -789,6 +809,11 @@ public:
   bool budgetExceeded() const { return walkBudget_.tripped; }
 
 private:
+  void updateLiveGeometry(const RenderDelta &delta) {
+    for (RenderItemId id : delta.removed) liveIds_.erase(id);
+    liveIds_.insert(delta.added.begin(), delta.added.end());
+  }
+
   void refreshSelection(RenderDelta &delta) {
     // Keep the post-incremental records: concurrent scalar edits have already
     // refreshed their payloads. Rebuild active dependencies, including empty
@@ -949,6 +974,23 @@ private:
     std::unordered_set<RenderItemId> items;
     std::unordered_set<const X3DNode *> sources;
   };
+
+  void appendAtlasInvalidations(
+      std::unordered_map<const X3DNode *, GeometryChange> &changes) {
+    if (invalidatedGlyphAtlases_.empty()) return;
+    for (const auto &[geom, atlases] : glyphAtlasDeps_) {
+      if (std::none_of(atlases.begin(), atlases.end(), [&](GlyphAtlasId id) {
+            return invalidatedGlyphAtlases_.count(id) != 0;
+          }))
+        continue;
+      auto &change = changes[geom];
+      if (dormantGeometry_.erase(geom)) continue; // Only evict deselected meshes.
+      change.sources.insert(geom);
+      const auto &ids = depsOf(geomDeps_, geom);
+      change.items.insert(ids.begin(), ids.end());
+    }
+    invalidatedGlyphAtlases_.clear();
+  }
 
   std::shared_ptr<const hanim::SkinBinding> skinBinding(const X3DNode *humanoid) {
     auto &binding = skinBindings_[humanoid];
@@ -1250,10 +1292,11 @@ private:
       } else if (liveIds_.count(id)) {
         delta.updatedGeometry.push_back(id);
       } else {
-        // Activation advertises the complete record, including a hint that may
-        // have changed while this placement was dormant. Use its current frame.
+        // Activation advertises the complete record. Its frame and light
+        // indices may have changed while the placement was absent.
         rec.worldTransform = worldAlongPath(rec.path, localXf);
         rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_);
+        tagLights(rec, rec.path);
         delta.added.push_back(id);
       }
     }
@@ -1841,8 +1884,9 @@ private:
       return;
     appendDep(materialDeps_, n, id);
     const auto type = n->nodeTypeName();
-    if (type == "TextureTransform" || type == "MultiTextureTransform" ||
-        type == "TextureTransform2D" || type == "TextureTransformMatrix3D")
+    if (!items_[id].mesh->isGlyphMesh &&
+        (type == "TextureTransform" || type == "MultiTextureTransform" ||
+         type == "TextureTransform2D" || type == "TextureTransformMatrix3D"))
       appendDep(geomDeps_, n, id);
     forEachChildNode(*n,
                      [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
@@ -1876,6 +1920,7 @@ private:
   struct RawMeshEntry {
     MeshRef mesh = emptyMeshRef();
     bool recognized = false; // Cached alongside the mesh.
+    bool pendingGlyphs = false;
   };
   // Ready-only texture resolves, keyed by URL (plus base for contextual
   // callbacks). Pending/Failed are deliberately not memoized so a
@@ -1895,6 +1940,12 @@ private:
   mutable std::unordered_map<const X3DNode *, ReportedLoad> reportedLoads_;
   std::unordered_set<RenderItemId> pendingMaterials_;
   std::unordered_set<const X3DNode *> pendingGeometry_;
+
+  // Record each Text's Ready atlas dependencies, including empty meshes
+  // suppressed by conflicting atlas IDs.
+  std::unordered_map<const X3DNode *, std::unordered_set<GlyphAtlasId>> glyphAtlasDeps_;
+  std::unordered_map<GlyphAtlasId, std::uint64_t> glyphAtlasRevisions_;
+  std::unordered_set<GlyphAtlasId> invalidatedGlyphAtlases_;
 
   // Raw (pre-TextureTransform) build, keyed by geometry node.
   std::unordered_map<const X3DNode *, RawMeshEntry> rawMeshCache_;
@@ -1945,53 +1996,40 @@ private:
   // every other build stays shared per geometry (ADR-0045).
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr) {
-    auto build = [&](const X3DNode *owner, bool &recognized) {
+    auto build = [&](const X3DNode *owner) -> RawMeshEntry {
+      if (dynamic_cast<const x3d::nodes::Text *>(geom)) {
+        TextLayoutResult layout;
+        text_detail::GlyphDependencies glyphs;
+        MeshData built = buildTextMesh(*geom, meshOptions_.fontMetrics, &layout, &glyphs);
+        // ISO/IEC 19775-1 §15.4.2: redraws publish the current layout outputs.
+        extract::setTextOutputs(*const_cast<X3DNode *>(geom), layout);
+        if (!glyphs.atlases.empty())
+          glyphAtlasDeps_.emplace(geom, std::move(glyphs.atlases));
+        if (built.atlas) {
+          auto revision = glyphAtlasRevisions_.find(*built.atlas);
+          if (revision != glyphAtlasRevisions_.end()) built.atlasRevision = revision->second;
+        }
+        return {std::make_shared<const MeshData>(std::move(built)), true, glyphs.pending};
+      }
+
       MeshBuildOptions options = meshOptions_;
       options.hanimSegment = owner;
-      bool pending = false;
-      const bool text = dynamic_cast<const x3d::nodes::Text *>(geom) != nullptr;
-      if (text)
-        options.fontMetrics = [&](const FontKey &key) {
-          auto glyph = meshOptions_.fontMetrics(key);
-          pending = pending || glyph.pending();
-          return glyph;
-        };
+      bool recognized = false;
       MeshData built = buildLocalMesh(geom, ctx_.geoProjection(), options, &recognized);
-      if (text) {
-        // ISO/IEC 19775-1 §15.4.2: redraws publish the current layout outputs.
-        TextLayoutResult layout;
-        (void)buildTextMesh(*geom, options.fontMetrics, &layout);
-        extract::setTextOutputs(*const_cast<X3DNode *>(geom), layout);
-        if (pending) pendingGeometry_.insert(geom);
-        else pendingGeometry_.erase(geom);
-      }
-      return built;
+      return {std::make_shared<const MeshData>(std::move(built)), recognized};
     };
     if (segment) {
       auto key = std::make_pair(geom, segment);
       auto sit = segmentMeshCache_.find(key);
-      if (sit == segmentMeshCache_.end()) {
-        bool rec = false;
-        MeshData built = build(segment, rec);
-        sit = segmentMeshCache_
-                  .emplace(key, RawMeshEntry{std::make_shared<const MeshData>(std::move(built)),
-                                             rec})
-                  .first;
-      }
+      if (sit == segmentMeshCache_.end())
+        sit = segmentMeshCache_.emplace(key, build(segment)).first;
       if (recognized) *recognized = sit->second.recognized;
       return sit->second.mesh;
     }
     auto it = rawMeshCache_.find(geom);
-    if (it == rawMeshCache_.end()) {
-      bool rec = false;
-      MeshData built = build(nullptr, rec);
-      it = rawMeshCache_
-               .emplace(geom,
-                        RawMeshEntry{std::make_shared<const MeshData>(
-                                         std::move(built)),
-                                     rec})
-               .first;
-    }
+    if (it == rawMeshCache_.end())
+      it = rawMeshCache_.emplace(geom, build(nullptr)).first;
+    if (it->second.pendingGlyphs) pendingGeometry_.insert(geom);
     if (recognized) *recognized = it->second.recognized;
     return it->second.mesh;
   }
@@ -2002,7 +2040,7 @@ private:
   // mesh untouched so the common case costs nothing.
   MeshRef bakedMesh(const X3DNode *geom, MeshRef raw,
                     const std::vector<TextureTransform2DParams> &params) {
-    if (params.empty()) return raw;
+    if (raw->isGlyphMesh || params.empty()) return raw;
     auto &variants = bakedMeshCache_[geom][raw.get()];
     auto key = ttParamsKey(params);
     auto it = variants.find(key);
@@ -2019,6 +2057,8 @@ private:
   // variants) so the next lookup rebuilds from current field state.
   void evictMeshCache(const X3DNode *geom) {
     rawMeshCache_.erase(geom);
+    glyphAtlasDeps_.erase(geom);
+    pendingGeometry_.erase(geom);
     {
       auto lo = segmentMeshCache_.lower_bound({geom, nullptr});
       auto hi = lo;
@@ -2199,7 +2239,7 @@ private:
   // One-delta-per-tick contract state. snapped_ says a baseline exists (an
   // un-snapshotted delta() promotes itself to fullSnapshot()); lastDeltaGen_ is
   // the tick generation the last full/delta read consumed, so a second delta()
-  // with no intervening advance returns empty instead of re-diffing a spent set.
+  // with no intervening advance only consumes queued atlas invalidations.
   // Generation, not clock: ctx_.now() may legitimately repeat (paused /
   // fixed-timestep / replay), tickGeneration() cannot.
   bool snapped_ = false;

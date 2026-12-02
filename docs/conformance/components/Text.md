@@ -24,7 +24,7 @@ _Generated. Levels 1,2 · 3 nodes · profiles: Immersive, Full._
 - **DELTA-PENDING-RESOURCES** [major/FIXED] — §ISO/IEC 19775-1 15.4.2, 18.4.6: Pending textures and glyphs retry on later ticks and publish incremental completion.
 - **TXT-5** [minor/CLOSED] — §15.2.2.2: family[] MFString fallback not iterated — should skip unsupported families and fall back to the next entry via the FontMetrics seam.
   - Fixed: FontStyle.family is read as the MFString it is (the enum-token read returned nothing, so every Text used SERIF) and resolved with resolveFontFamily — the first family the FontMetrics backend supports, else SERIF (text_extract_test family fallback).
-- **SEAM-TEXT-METRICS** [minor/CLOSED] — §15.4.2, 15.4.1: Text glyphs are stretched to the advance cell and ascender/descender are hard-coded — GlyphMetrics exposes only advanceEm + atlas UV, so the seam cannot place a proportional-font glyph at its true box even with a real atlas.
-  - text_extract_test.cpp: Glyph boxes position text quads independently of pen advance.
+- **SEAM-TEXT-METRICS** [minor/CLOSED] — §15.4.2, 15.4.1: Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
+  - Glyph boxes position text quads independently of pen advance. Font ascent and descent now determine line placement, reported layout bounds, and no-box glyph quads. Text extraction and geometry-bounds tests cover both orientations and writing directions with non-stub metrics.
 - **DELTA-TEXT-OUTPUTS** [minor/FIXED] — §ISO/IEC 19775-1 15.4.1, 15.4.2: Incremental Text rebuilds refresh textBounds, lineBounds, and origin outputs.
 

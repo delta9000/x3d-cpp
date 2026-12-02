@@ -2242,8 +2242,8 @@
   clause: "15.4.2, 15.4.1"
   severity: minor
   status: closed
-  summary: Text glyphs are stretched to the advance cell and ascender/descender are hard-coded — GlyphMetrics exposes only advanceEm + atlas UV, so the seam cannot place a proportional-font glyph at its true box even with a real atlas.
-  note: "text_extract_test.cpp: Glyph boxes position text quads independently of pen advance."
+  summary: Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
+  note: "Glyph boxes position text quads independently of pen advance. Font ascent and descent now determine line placement, reported layout bounds, and no-box glyph quads. Text extraction and geometry-bounds tests cover both orientations and writing directions with non-stub metrics."
 
 # ── Visual conformance sweep (poc renderer vs Web3D/NIST front refs, 2026-06-27) ──
 # Surfaced by scripts/visual_conformance_sweep.py: poc `--front` screenshots compared

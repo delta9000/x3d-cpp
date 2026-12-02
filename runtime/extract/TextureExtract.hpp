@@ -145,9 +145,11 @@ textureTransformParamsListOf(const x3d::nodes::X3DNode *appearance) {
   return textureTransformParamsListOfNode(*tt);
 }
 
+// Appearance transforms apply to surface-map coordinates. Glyph UVs locate
+// rectangles in a host atlas and must survive the bake verbatim.
 inline void applyTextureTransformsToMesh(
     MeshData &mesh, const std::vector<TextureTransform2DParams> &params) {
-  if (params.empty()) return;
+  if (mesh.isGlyphMesh || params.empty()) return;
   if (mesh.texcoordSets.empty() && !mesh.texcoords.empty())
     mesh.texcoordSets.push_back(mesh.texcoords);
   for (std::size_t i = 0; i < mesh.texcoordSets.size(); ++i) {

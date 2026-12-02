@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -78,7 +78,7 @@ SceneExtractor ex(ctx, scene, meshOptions, textureResolver);
 RenderDelta d0 = ex.fullSnapshot();
 
 // Subsequent frames: incremental; reads ctx.dirtyTracker() exactly once.
-RenderDelta dn = ex.delta(); // one call per tick; a second with no tick = empty.
+RenderDelta dn = ex.delta(); // consume once per tick, or after atlas invalidation.
 
 // Item access by dense handle.
 const RenderItem &it = ex.item(id); // id in delta.added / updatedTransform / etc.
@@ -154,7 +154,7 @@ struct RenderDelta {
   a Billboard, leave it false.
 - Full snapshots initialize the consumer with `lightsChanged=true`; structural
   replacement deltas compare with the previous published list.
-- Camera, background, and fog bits are set on every delta.
+- Camera, background, and fog bits are set on snapshots and advancing deltas.
 - `snapshotLights()` is refreshed by full snapshots, selection walks, and
   every advancing `delta()` in a scene that has lights (or when a light node
   changed), and live items are re-tagged against it.
@@ -248,10 +248,11 @@ Single-threaded producer+consumer. The mutable interning caches (`items_`, `inde
 
 ### One-delta-per-tick contract
 
-`delta()` without a baseline returns `fullSnapshot()`. A second call without an
-intervening tick returns an empty delta. The guard uses `tickGeneration()`, not
-the supplied clock, so repeated timestamps remain valid. `tick()` clears the
-dirty set at its start: consume each tick before advancing again.
+`delta()` without a baseline returns `fullSnapshot()`. Between ticks, calls
+can consume [glyph atlas invalidations](extract-text.md#glyph-atlas-meshes).
+The scene-dirty guard uses `tickGeneration()`, so repeated timestamps remain
+valid. `tick()` clears the dirty set at its start. Consume each tick before
+advancing again.
 
 ## Split-out pages
 

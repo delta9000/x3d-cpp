@@ -2,7 +2,7 @@
 title: SDK capabilities
 summary: Index of the current SDK surface, one row per capability, with the page that states its contract.
 tags: [reference, sdk, capabilities]
-updated: 2026-11-25
+updated: 2026-12-02
 related:
   - native-host-contract.md
   - seam-matrix.md
@@ -40,7 +40,7 @@ resource, and identity rules.
 | Mesh import | `sdk::importFile` and `x3d import` read glTF (built in) and, with the optional source-tree backends, OBJ, FBX, Collada and other Assimp formats and USD/USDA/USDC/USDZ into X3D 4.0: Transform hierarchy, IndexedTriangleSet/LineSet/PointSet with every UV set and vertex colours, Physical/Phong/Unlit materials with textures written once each, viewpoints, lights, skins as HAnimHumanoid, morph targets and TRS, weight, material, light and camera animation as interpolators and ROUTEs. Values X3D cannot hold are clamped or approximated and reported; ior, clearcoat and the specular workflow reach a renderer only through per-material GLSL. | [Mesh import](subsystems/asset-import.md) |
 | Materials and lights | Phong, Physical, and Unlit descriptors with scoped lights and render state. | [Materials and lights](subsystems/materials.md) |
 | Textures | Texture descriptors, multi-UV data, cube-map images, host decoding, and base-URL-aware resolver callbacks. | [Textures](subsystems/extract-textures.md) |
-| Text | Font metrics callback, layout, glyph meshes, and optional stb atlas. | [Text](subsystems/extract-text.md) |
+| Text | Scene and single-node glyph preparation, layout with host font extents, and single-atlas glyph meshes with targeted revision updates. An optional stb atlas is available. | [Text](subsystems/extract-text.md) |
 | Author shaders | GLSL selection, resolved stage sources, and scalar, array, and texture field bindings. | [Author shaders](subsystems/shaders.md) |
 | Geospatial | Context-owned projection, geospatial nodes, and resolver-driven GeoLOD tiles. | [Geospatial](subsystems/geospatial.md) |
 | H-Anim | Skin bindings, pose updates, displacers, and motion playback. | [H-Anim](subsystems/hanim.md) |

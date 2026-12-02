@@ -2,7 +2,7 @@
 title: SDK facade
 summary: The x3d/sdk.hpp entry point and its curated aliases, node-inspection helpers and package boundaries.
 tags: [subsystem, sdk, facade, public-api]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -13,9 +13,9 @@ related:
 # SDK facade
 
 Include `x3d/sdk.hpp` and link `x3d_cpp::sdk`. The façade re-exports selected
-runtime types into `x3d::sdk` and adds the header-only
-[node inspection](#node-inspection) templates; it adds no compiled
-implementation of its own.
+runtime types into `x3d::sdk` and adds header-only helpers, including
+[node inspection](#node-inspection) and
+[glyph preparation](extract-text.md#glyph-preparation).
 The linked node and runtime libraries supply compiled definitions.
 
 ## Loading and execution
@@ -40,6 +40,7 @@ Applications supply resource policy through these interfaces:
 | AssetResolver | [Byte loading](system-asset-io.md) |
 | TextureResolver | [Image decoding](system-texture-decode.md) |
 | FontMetrics | [Glyph metrics](system-font-metrics.md) |
+| `textGlyphRequests`, `textGlyphRequest` | [Glyph preparation](extract-text.md#glyph-preparation) |
 | ScriptEngine | [Script execution](system-script-sai.md) |
 | GeoProjection | [Context-owned geospatial conversion](geospatial.md) |
 | AudioBackend | [Sound](sound.md) |

@@ -2,7 +2,7 @@
 title: RuntimeSession and SessionOptions
 summary: Session construction, configuration defaults, tick overloads, accessors, diagnostics and ownership.
 tags: [reference, sdk, session, embedding]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - native-host-contract.md
   - subsystems/sdk-facade.md
@@ -46,7 +46,7 @@ RenderDelta delta();
 | `tick` with `ingress` | Supplies a retained batch before systems run; admission and value rules are in [retained batch ingress](subsystems/execution-context.md#retained-batch-ingress) |
 | `tick` with `timings` | Fills phase timings when the pointer is non-null. A null pointer disables those clock reads; see [Measure tick phases](../how-to/measure-tick-phases.md) |
 | `fullSnapshot` | Returns every current placement in `added` and replaces the extraction baseline |
-| `delta` | Returns changes for the latest tick. Before a baseline exists it returns a full snapshot; a second call without a tick returns an empty delta |
+| `delta` | Returns changes for the latest tick. Before a baseline exists it returns a full snapshot. Subsequent calls between ticks can consume [glyph atlas invalidations](subsystems/extract-text.md#glyph-atlas-meshes). |
 
 Every `tick` overload appends pending runtime Inline warnings to
 `document().inlineWarnings` and drains the scene's pending warning vector.
