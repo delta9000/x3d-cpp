@@ -57,6 +57,7 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   parseHeaderStatements(tok, doc);
   parseSceneBody(tok, doc.scene, /*inProto=*/false);
 
+  mapRouteFields(doc.scene);
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                             readerWarnings_.end());
@@ -596,6 +597,15 @@ void ClassicVrmlReader::parseRoute(VrmlTokenizer &tok, runtime::Scene &scene) {
   scene.routes.emplace_back(fromNode, fromField, toNode, toField);
 }
 
+void ClassicVrmlReader::mapRouteFields(runtime::Scene &scene) const {
+  for (auto &route : scene.routes) {
+    if (const auto node = scene.resolve(route.fromNode))
+      route.fromField = mapFieldName(node->nodeTypeName(), route.fromField);
+    if (const auto node = scene.resolve(route.toNode))
+      route.toField = mapFieldName(node->nodeTypeName(), route.toField);
+  }
+}
+
 void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
   tok.next(); // IMPORT
   runtime::Import imp;
@@ -691,6 +701,7 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   // deep in the body record IsConnections directly on it.
   parseSceneBody(tok, local, /*inProto=*/true, &decl->body);
   expectPunct(tok, '}', "PROTO body close");
+  mapRouteFields(local);
   decl->body.nodes = std::move(local.rootNodes);
   decl->body.routes = std::move(local.routes);
   decl->body.imports = std::move(local.imports);

@@ -118,6 +118,19 @@ try_convert() {
 out_vrml="$TD/simple.x3dv"
 try_convert "xml-to-classicvrml" "$FIXTURE_XML" "$out_vrml"
 
+out_wrl="$TD/simple.wrl"
+try_convert "xml-to-vrml97" "$FIXTURE_XML" "$out_wrl"
+ec=$("$CLI" convert "$FIXTURE_XML" "$out_wrl" 2>"$TD/wrl.err"; echo $?)
+check "convert accepts positional VRML97 output" "$ec" "0"
+check "positional .wrl uses the VRML97 header" "$(head -n 1 "$out_wrl")" "#VRML V2.0 utf8"
+check "VRML97 reports metadata omission on stderr" "$(cat "$TD/wrl.err")" \
+    "warning: VRML97: omitted X3D metadata"
+flag_wrl="$TD/forced.x3dv"
+try_convert "xml-to-explicit-vrml97" "$FIXTURE_XML" "$flag_wrl" -f vrml97
+check "-f vrml97 overrides the .x3dv extension" "$(head -n 1 "$flag_wrl")" "#VRML V2.0 utf8"
+check "-f vrml97 selects stdout output" \
+    "$("$CLI" convert "$FIXTURE_XML" -f vrml97 2>/dev/null | head -n 1)" "#VRML V2.0 utf8"
+
 out_json="$TD/simple.json"
 try_convert "xml-to-json" "$FIXTURE_XML" "$out_json"
 
@@ -151,10 +164,10 @@ cat > "$TD/precision.x3d" <<'EOF'
   <Transform translation='1.23456789 0.000123456 -0.0000001'/>
 </Scene></X3D>
 EOF
-for format in xml vrml json; do
+for format in xml vrml vrml97 json; do
     case "$format" in
         xml) expected='translation="1.235 0.0001235 -1e-07"' ;;
-        vrml) expected='translation 1.235 0.0001235 -1e-07' ;;
+        vrml|vrml97) expected='translation 1.235 0.0001235 -1e-07' ;;
         json) expected='"@translation": [1.235,0.0001235,-1e-07]' ;;
     esac
     stdout_out=$("$CLI" convert "$TD/precision.x3d" -f "$format" --precision 4)

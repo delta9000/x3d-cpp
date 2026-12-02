@@ -112,6 +112,7 @@ private:
                              const FieldInfo &f);
   // ROUTE statement: ROUTE Name1.field1 TO Name2.field2
   void parseRoute(VrmlTokenizer &tok, runtime::Scene &scene);
+  void mapRouteFields(runtime::Scene &scene) const;
   // IMPORT / EXPORT. Two corpus shapes are accepted for each:
   //   * Single-line dot form (ISO/IEC 19776-2):
   //       IMPORT inlineDEF.importedDEF [AS localName]

@@ -179,18 +179,6 @@ int mfElementComponents(X3DFieldType type) {
   }
 }
 
-std::string decodeInlineScriptSource(const std::vector<std::string> &url) {
-  static const char *kSchemes[] = {"ecmascript:", "javascript:", "vrmlscript:"};
-  for (const std::string &entry : url) {
-    for (const char *scheme : kSchemes) {
-      const std::size_t n = std::char_traits<char>::length(scheme);
-      if (entry.size() >= n && entry.compare(0, n, scheme) == 0)
-        return entry.substr(n);
-    }
-  }
-  return {};
-}
-
 std::string requote(const std::string &s) {
   std::string out = "\"";
   for (char c : s) {

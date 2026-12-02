@@ -75,7 +75,7 @@ void Vrml97Reader::onHeaderLine(const std::vector<std::string> &parts,
     warn("non-utf8 charset '" + charset + "'; parsing as UTF-8");
 
   // VRML97 has no profile/component concept; it maps to the X3D Immersive
-  // baseline. (Writers emit an X3D header on output regardless.)
+  // baseline.
   doc.profile = runtime::Profile::Immersive;
   doc.version = "3.0";
 }

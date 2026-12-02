@@ -60,6 +60,7 @@ nav:
           - Add a behavior System: how-to/add-a-behavior-system.md
           - Drive the context and extractor directly: how-to/use-the-low-level-api.md
           - Build a scene in code: how-to/build-a-scene-in-code.md
+          - Convert a scene: how-to/convert-a-scene.md
           - Import a model: how-to/import-a-model.md
           - Measure tick phases: how-to/measure-tick-phases.md
       - Work on x3d-cpp:

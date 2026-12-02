@@ -90,7 +90,14 @@ int sfComponentCount(X3DFieldType type);
 int mfElementComponents(X3DFieldType type);
 
 /// Body of the first inline ecmascript/javascript/vrmlscript URL, or empty.
-std::string decodeInlineScriptSource(const std::vector<std::string> &url);
+inline std::string decodeInlineScriptSource(const std::vector<std::string> &url) {
+  constexpr std::string_view schemes[] = {"ecmascript:", "javascript:", "vrmlscript:"};
+  for (const auto &entry : url)
+    for (const auto scheme : schemes)
+      if (entry.starts_with(scheme))
+        return entry.substr(scheme.size());
+  return {};
+}
 
 /// Re-quote a string token for handing back into FieldValueIO::parseMFString,
 /// escaping embedded quote/backslash (the inverse of the tokenizer's unescape).

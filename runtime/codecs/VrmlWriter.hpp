@@ -9,6 +9,7 @@
 #include <iosfwd>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -23,6 +24,7 @@ struct IsConnection;
 struct ProtoDeclaration;
 struct ProtoBody;
 struct ProtoField;
+struct Route;
 class ProtoInstance;
 class Scene;
 class AuthoredScalarFields;
@@ -32,12 +34,16 @@ class X3DDocument;
 
 namespace x3d::core {
 enum class X3DFieldType;
+enum class AccessType;
 struct FieldInfo;
 } // namespace x3d::core
 
 namespace x3d::codec {
 using namespace x3d::core;
 using x3d::nodes::X3DNode;
+namespace vrml97 {
+struct WriteScope;
+}
 
 class VrmlWriter {
 public:
@@ -47,6 +53,8 @@ public:
   std::string writeDocument(const runtime::X3DDocument &doc);
 
 private:
+  friend class Vrml97Writer;
+  vrml97::WriteScope *vrml97_ = nullptr;
   // ClassicVRML (ISO 19776-2) writes booleans as TRUE/FALSE, not the XML/JSON
   // lowercase tokens. formatValue() yields lowercase; uppercase each token here
   // for SFBool and the space-separated MFBool list, leaving everything else as
@@ -89,7 +97,7 @@ private:
   X3DNode *defaultFor(const std::string &typeName);
 
   /// Emit a proto instance: `[DEF d ]Name {\n  field value\n}\n`
-  void writeVrmlProtoInstance(std::ostringstream &os,
+  bool writeVrmlProtoInstance(std::ostringstream &os,
                               const runtime::ProtoInstance &src, int depth);
 
   /// emit `slot [ <ProtoInstance> ... ]` blocks for every Case-A nested
@@ -107,8 +115,18 @@ private:
   void writeVrmlExternProtoDeclare(std::ostringstream &os,
                                    const runtime::ExternProtoDeclaration &d);
 
-  void writeNode(std::ostringstream &os, const std::shared_ptr<X3DNode> &node,
+  bool writeNode(std::ostringstream &os, const std::shared_ptr<X3DNode> &node,
                  int depth);
+
+  void writeRoute(std::ostringstream &os, const runtime::Route &route,
+                  const char *indent);
+  const char *accessName(AccessType access) const;
+  std::string wireField(std::string_view type, const std::string &field) const;
+  bool skipNodeField(const X3DNode &node, const std::string &field);
+  const runtime::IsConnection *connection(const X3DNode &node,
+                                          std::string_view field) const;
+  bool supportsIS(std::optional<AccessType> access,
+                  const std::string &protoField) const;
 
   // emit author field interface declarations from the author-field store as
   //   accessType FieldType name [default]
@@ -122,7 +140,7 @@ private:
 
   void writeNodeField(std::ostringstream &os,
                       const std::shared_ptr<X3DNode> &node, const FieldInfo &f,
-                      int depth);
+                      int depth, const std::vector<const runtime::ProtoInstance *> *instances);
 };
 
 } // namespace x3d::codec

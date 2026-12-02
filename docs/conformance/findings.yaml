@@ -1782,6 +1782,14 @@
     codec_string_hardening_test.cpp verifies both attribute quote styles,
     decimal and hexadecimal character references, and nonrecursive decoding.
 
+- id: ENC-VRML97-WRITE
+  nodes: [Transform, IndexedFaceSet, Collision, LOD, Switch, Script]
+  clause: "ISO/IEC 14772-1 §6 and Annex A"
+  severity: major
+  status: fixed
+  summary: VRML97 output uses the VRML97 header, built-in interfaces and statement syntax.
+  note: "The writer down-converts supported content and emits typed warnings for omissions. vrml97_writer_test.cpp verifies reader round trips, aliases, PROTO and Script syntax, and omission diagnostics. x3d_cli_test verifies .wrl and -f vrml97."
+
 - id: ENC-VRML-STRING
   nodes: [MetadataString]
   interfaces: [X3DMetadataObject]
