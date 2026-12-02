@@ -746,7 +746,6 @@ int cmdExtract(const std::vector<std::string> &args) {
         note(glbReport.externalImages, "texture(s) left as url references (file not found, or not local)");
         note(glbReport.droppedTextures, "texture(s) not exported (movie, multi, cube, 3D, generated-coordinate, or undecoded non-PNG/JPEG image)");
         note(glbReport.unmappedTextureSlots, "texture(s) in a slot glTF has no property for (specular, shininess, ambient, or lighting maps of an unlit surface)");
-        note(glbReport.skippedViewpoints, "GeoViewpoint(s) not exported");
         note(glbReport.skippedAnimationRoutes, "interpolator route(s) not exported (no glTF equivalent, a second TimeSensor on one geometry, or a vertex count that changes between keys)");
         note(glbReport.skippedAnimationChannels, "animation channel(s) not exported (target not exported, key/keyValue counts differ, or a colour replaced by vertex colours)");
         note(glbReport.skippedPacked, "packed-geometry item(s) not exported");

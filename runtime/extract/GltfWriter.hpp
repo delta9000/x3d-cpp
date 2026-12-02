@@ -31,7 +31,9 @@
 //     are flipped to glTF's top-left origin;
 //   - lights as KHR_lights_punctual (directional, point, spot), each on a node
 //     placed and aimed in world space;
-//   - Viewpoint and OrthoViewpoint nodes as cameras, the bound one first;
+//   - Viewpoint, OrthoViewpoint and GeoViewpoint nodes as cameras, the bound
+//     one first. GeoViewpoint uses the runtime's geographic tangent frame;
+//   - bound background and fog plus scoped LocalFog in extras.x3d;
 //   - animation: a Transform whose translation, rotation, scale, center or
 //     scaleOrientation is driven by an interpolator is kept as a glTF node
 //     (with helper nodes for center and scaleOrientation), and the
@@ -60,7 +62,7 @@
 // Not written (each is counted in GltfWriteReport): packed/binary geometry
 // items, MovieTexture, MultiTexture, cube and 3D textures, textures on
 // generated texture coordinates, undecoded textures with no PNG/JPEG url,
-// specular/shininess/ambient maps, back materials, author shaders, GeoViewpoint.
+// specular/shininess/ambient maps, back materials and author shaders.
 //
 // H-Anim: a humanoid's skin is a glTF skin (bind-pose mesh, JOINTS_n /
 // WEIGHTS_n with every influence, the binding's inverse bind matrices),
@@ -83,6 +85,7 @@
 #include <any>
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -129,7 +132,7 @@ struct GltfWriteReport {
   std::size_t staticSkins = 0;
   std::size_t droppedBackMaterials = 0;
   std::size_t droppedShaders = 0;
-  std::size_t skippedViewpoints = 0; ///< GeoViewpoint
+  std::size_t skippedViewpoints = 0; ///< retained for existing report consumers
 
   std::size_t animations = 0;        ///< glTF animations written
   /// Channels over all animations, node and KHR_animation_pointer alike.
@@ -248,11 +251,13 @@ struct GltfSceneExtras {
   std::vector<GltfCamera> cameras;
   std::vector<GltfAnimation> animations;
   std::vector<GltfMorph> morphs;
+  std::optional<BackgroundDesc> background;
+  std::optional<FogDesc> fog;
+  std::vector<LocalFogDesc> localFogs;
 };
 
-/// The lights, viewpoints and animations of the extractor's scene:
-/// `extractor.lights()`; every Viewpoint/OrthoViewpoint, the bound one first
-/// (GeoViewpoints are counted in `report->skippedViewpoints`); and one
+/// The snapshot's lights and scoped fog, the active layer's bound background
+/// and fog, every Viewpoint/OrthoViewpoint/GeoViewpoint (bound one first), and one
 /// animation per TimeSensor, from the ROUTEs TimeSensor.fraction_changed ->
 /// interpolator -> a field listed under GltfAnimationChannel. Key times are
 /// key * cycleInterval.
@@ -260,7 +265,7 @@ struct GltfSceneExtras {
 GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
                                GltfWriteReport *report = nullptr);
 
-/// Serialize `items`, plus the lights and cameras in `extras`, to GLB bytes
+/// Serialize `items` and `extras` to GLB bytes
 /// (the string may contain NULs).
 std::string writeGlb(const std::vector<const RenderItem *> &items,
                      const GltfSceneExtras &extras,
@@ -268,7 +273,7 @@ std::string writeGlb(const std::vector<const RenderItem *> &items,
                      GltfWriteReport *report = nullptr);
 
 /// Convenience over an extractor and item ids (a snapshot's `added` list);
-/// includes the scene's lights and viewpoints (see gltfExtrasFrom).
+/// includes the scene content collected by gltfExtrasFrom.
 std::string writeGlb(const SceneExtractor &extractor,
                      const std::vector<RenderItemId> &ids,
                      const GltfWriteOptions &options = {},

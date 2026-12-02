@@ -197,6 +197,23 @@ struct ImportLight {
   Vec3 direction{0, 0, -1}; ///< within the node
 };
 
+struct ImportBackground {
+  std::vector<Vec3> skyColor{{0, 0, 0}};
+  std::vector<float> skyAngle;
+  std::vector<Vec3> groundColor;
+  std::vector<float> groundAngle;
+  float transparency = 0;
+  bool textureBackground = false;
+  /// Front, back, left, right, top, bottom.
+  std::array<std::optional<TextureRef>, 6> faces;
+};
+
+struct ImportFog {
+  Vec3 color{1, 1, 1};
+  bool exponential = false;
+  float visibilityRange = 0; ///< world metres
+};
+
 struct EmbeddedTexture {
   std::string key;     ///< a stable name for diagnostics
   std::string hintExt; ///< "png", "jpg", ... (lower case, no dot)
@@ -227,6 +244,7 @@ struct ImportNode {
   int skin = -1;   ///< index into ImportScene::skins; skins every mesh here
   /// Morph weight override for this node's meshes (empty: the mesh defaults).
   std::vector<float> morphWeights;
+  std::vector<ImportFog> localFogs; ///< scoped to this node and its descendants
 };
 
 struct AnimationChannel {
@@ -277,6 +295,9 @@ struct ImportScene {
   std::vector<ImportAnimation> animations;
   /// Things the backend read but could not carry, as one line each.
   std::vector<std::string> warnings;
+  std::optional<ImportBackground> background;
+  std::optional<ImportFog> fog;
+  std::vector<ImportFog> localFogs; ///< scene-wide LocalFog nodes
 };
 
 } // namespace x3d::runtime::importer

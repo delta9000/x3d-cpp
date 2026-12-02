@@ -14,7 +14,7 @@ _Generated. Levels 1,2 · 11 nodes · profiles: Full._
 | GeoProximitySensor | 2 | ✓ | — | ? | CONF-GEO, ENV-02, ENV-03, GEO-AUDIT-3, GEO-AUDIT-5, GEO-AUDIT-6, GEO-GEOID-DEFAULT, GEOSYSTEM, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DEnvironmentalSensorNode, X3DSensorNode |
 | GeoTouchSensor | 1 | ✓ | — | ? | GEO-AUDIT-3, GEO-GEOID-DEFAULT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TSN-1, TSN-2 | X3DChildNode, X3DPointingDeviceSensorNode, X3DSensorNode, X3DTouchSensorNode |
 | GeoTransform | 2 | ✓ | — | — | DELTA-GEOORIGIN, GEO-AUDIT-3, GEO-GEOID-DEFAULT, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| GeoViewpoint | 1 | ✓ | — | ? | BIND-01, BIND-02, BIND-03, BIND-04, BIND-05, BIND-06, BIND-07, BIND-08, BIND-09, GEO-1, GEO-3, GEO-AUDIT-3, GEO-AUDIT-4, GEO-AUDIT-5, GEO-GEOID-DEFAULT, GEOSYSTEM, META-EXTENDED-ATTRIBUTES-WRITE, NAV-FLY-ROLL, NAV-SMALL-ROTATION, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DViewpointNode |
+| GeoViewpoint | 1 | ✓ | — | ? | BIND-01, BIND-02, BIND-03, BIND-04, BIND-05, BIND-06, BIND-07, BIND-08, BIND-09, GEO-1, GEO-3, GEO-AUDIT-3, GEO-AUDIT-4, GEO-AUDIT-5, GEO-GEOID-DEFAULT, GEOSYSTEM, GLTF-GEOVIEWPOINT, META-EXTENDED-ATTRIBUTES-WRITE, NAV-FLY-ROLL, NAV-SMALL-ROTATION, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DViewpointNode |
 
 ## Findings
 
@@ -79,6 +79,8 @@ _Generated. Levels 1,2 · 11 nodes · profiles: Full._
   - Validation now runs on every geoSystem field and reuses parseGeoSystem and ellipsoidByCode; it accepts AA, ordering tokens, GDC/GCC, and WGS84 while retaining warnings for unknown tokens, N, and bad UTM zones. Regression: geoSystem validation accepts spec tokens on every geospatial node. This completes GEOSYSTEM.
 - **GEO-GEOID-DEFAULT** [minor/CLOSED] — §25.2.3: Default backend has no geoid model, so WGS84 heights are converted as ellipsoidal.
   - tinygeoid_geoid_test.cpp: A host-supplied tinygeoid grid adds WGS84 geoid undulation to the built-in projection.
+- **GLTF-GEOVIEWPOINT** [minor/FIXED] — §25.3.11: GLB cameras carry a GeoViewpoint's Cartesian pose and perspective projection.
+  - The exporter uses the same geoSystem, GeoOrigin and tangent frame as the runtime camera. Import emits a Cartesian Viewpoint. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp.
 - **NAV-FLY-ROLL** [low/CLOSED] — §23.4.4: FLY accumulates orientation incrementally (yaw-about-world-up + pitch-about-local-right), so a long mixed drag can introduce gradual horizon roll.
   - Pre-existing (unchanged by the offset model). Re-level to world-up each step (decompose to yaw/pitch) if a consumer needs roll-free fly.
 

@@ -4,11 +4,11 @@ _Generated. Levels 1,2,3,4 · 5 nodes · profiles: Interchange, Interactive, Imm
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| Background | 1 | ✓ | — | ? | AUD-BG-1, BIND-06, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-BACKGROUND | X3DBackgroundNode, X3DBindableNode, X3DChildNode |
-| Fog | 2 | ✓ | — | ? | BIND-06, ENV-10, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DFogObject |
+| Background | 1 | ✓ | — | ? | AUD-BG-1, BIND-06, GLTF-BACKGROUND, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-BACKGROUND | X3DBackgroundNode, X3DBindableNode, X3DChildNode |
+| Fog | 2 | ✓ | — | ? | BIND-06, ENV-10, GLTF-FOG, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DFogObject |
 | FogCoordinate | 4 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-LOCALFOG, ROUTE-IO-ALIAS | X3DGeometricPropertyNode |
-| LocalFog | 4 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-LOCALFOG, ROUTE-IO-ALIAS | X3DChildNode, X3DFogObject |
-| TextureBackground | 3 | ✓ | — | ? | AUD-BG-1, AUD-BG-2, BIND-06, ENV-11, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-BACKGROUND | X3DBackgroundNode, X3DBindableNode, X3DChildNode |
+| LocalFog | 4 | ✓ | — | — | GLTF-FOG, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-LOCALFOG, ROUTE-IO-ALIAS | X3DChildNode, X3DFogObject |
+| TextureBackground | 3 | ✓ | — | ? | AUD-BG-1, AUD-BG-2, BIND-06, ENV-11, GLTF-BACKGROUND, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-BACKGROUND | X3DBackgroundNode, X3DBindableNode, X3DChildNode |
 
 ## Findings
 
@@ -28,4 +28,8 @@ _Generated. Levels 1,2,3,4 · 5 nodes · profiles: Interchange, Interactive, Imm
   - Range validation emits BACKGROUND_ANGLE_ORDER warnings for decreasing skyAngle and groundAngle, preserving lenient reads (ADR-0003). Test: Background reports decreasing sky and ground angles.
 - **AUD-BG-2** [minor/CLOSED] — §24.4.5: A MultiTexture panorama face is dropped from BackgroundDesc.
   - TextureRef now carries MultiTexture panorama stages and BackgroundDesc counts populated stages. Test: TextureBackground preserves MultiTexture panorama face. Completes ENV-11.
+- **GLTF-BACKGROUND** [minor/FIXED] — §24.4.1; 24.4.4: GLB scene extras carry the bound background's gradients, transparency, clear colour and panorama images.
+  - The built-in import backend restores the gradients, transparency and face images. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp.
+- **GLTF-FOG** [minor/FIXED] — §24.4.2; 24.4.3: GLB extras carry the bound Fog and each enabled LocalFog placement with colour, type and world-space range.
+  - Scene and node extras preserve global and grouping scope in glTF export and import. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp.
 

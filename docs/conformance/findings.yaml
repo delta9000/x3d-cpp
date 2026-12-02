@@ -2488,6 +2488,33 @@
   summary: Global Fog, LocalFog scope and authored FogCoordinate depths work end to end in both reference hosts.
   note: "scene_extractor_fog_test.cpp, local_fog_gl_test.py: LocalFog follows enclosing placement scope and both reference renderer paths."
 
+- id: GLTF-BACKGROUND
+  nodes: [Background, TextureBackground]
+  component: EnvironmentalEffects
+  clause: "24.4.1; 24.4.4"
+  severity: minor
+  status: fixed
+  summary: GLB scene extras carry the bound background's gradients, transparency, clear colour and panorama images.
+  note: "The built-in import backend restores the gradients, transparency and face images. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp."
+
+- id: GLTF-FOG
+  nodes: [Fog, LocalFog]
+  component: EnvironmentalEffects
+  clause: "24.4.2; 24.4.3"
+  severity: minor
+  status: fixed
+  summary: GLB extras carry the bound Fog and each enabled LocalFog placement with colour, type and world-space range.
+  note: "Scene and node extras preserve global and grouping scope in glTF export and import. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp."
+
+- id: GLTF-GEOVIEWPOINT
+  nodes: [GeoViewpoint]
+  component: Geospatial
+  clause: "25.3.11"
+  severity: minor
+  status: fixed
+  summary: GLB cameras carry a GeoViewpoint's Cartesian pose and perspective projection.
+  note: "The exporter uses the same geoSystem, GeoOrigin and tangent frame as the runtime camera. Import emits a Cartesian Viewpoint. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp."
+
 - id: REQ-LAYER
   nodes: [Layer, LayerSet]
   component: Layering

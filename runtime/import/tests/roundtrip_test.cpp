@@ -32,6 +32,105 @@ TEST_CASE("roundtrip: static geometry, materials, lights and viewpoint") {
   compareOver(rt, {0.0});
 }
 
+TEST_CASE("roundtrip: glTF environment and geographic camera") {
+  const std::string background =
+      " skyColor='1 0 0, 0 1 0, 0 0 1' skyAngle='0.25 1'"
+      " groundColor='0.5 0.25 0.75, 0 0 0' groundAngle='0.5' transparency='0.25'";
+  std::string backdrop, name;
+  SUBCASE("Background keeps its type") {
+    const fs::path dir = fs::temp_directory_path() / "x3d_import_roundtrip";
+    fs::create_directories(dir);
+    fs::copy_file(fs::path(X3D_REPO_ROOT) / "runtime/io/tests/fixtures/texture/rgba_gradient.png",
+                  dir / "panorama.png", fs::copy_options::overwrite_existing);
+    backdrop = "<Background" + background + " topUrl='&quot;panorama.png&quot;'/>";
+    name = "background";
+  }
+  SUBCASE("TextureBackground plans embedded images") {
+    backdrop = "<TextureBackground" + background + ">"
+        "<PixelTexture containerField='topTexture' image='1 1 3 0x123456'/>"
+        "</TextureBackground>";
+    name = "texture-background";
+  }
+
+  RoundTrip rt = roundTrip(
+      backdrop +
+      "<GeoViewpoint description='Survey' position='37.25 -122.1 110' fieldOfView='0.625'"
+      "    orientation='0 1 0 0.5'>"
+      "  <GeoOrigin geoCoords='37.25 -122.1 10' rotateYUp='true'/>"
+      "</GeoViewpoint>"
+      "<Transform scale='2 3 4'>"
+      "  <Fog fogType='EXPONENTIAL' color='0.25 0.5 0.75' visibilityRange='20'/>"
+      "  <LocalFog color='1 0 0' visibilityRange='4'/>"
+      "  <Viewpoint description='Other'/>"
+      "  <Shape><Box/></Shape>"
+      "  <Transform translation='5 0 0'>"
+      "    <LocalFog fogType='EXPONENTIAL' color='0 1 0' visibilityRange='3'/>"
+      "    <Shape><Box/></Shape>"
+      "  </Transform>"
+      "</Transform>"
+      "<Transform translation='20 0 0'><Shape><Box/></Shape></Transform>"
+      "<LocalFog color='0 0 1' visibilityRange='100'/>",
+      name);
+
+  REQUIRE(rt.imported.scene.background);
+  REQUIRE(rt.imported.scene.fog);
+  REQUIRE(rt.imported.report.emit.viewpoints == 2);
+  const std::string xml = sdk::XmlWriter{}.writeDocument(rt.imported.document);
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto &ex = session->extractor();
+  const auto bg = ex.background();
+  REQUIRE(bg.node);
+  const bool textured = name == "texture-background";
+  CHECK(bg.node->nodeTypeName() == (textured ? "TextureBackground" : "Background"));
+  CHECK(bg.transparency == 0.25f);
+  CHECK(bg.skyAngle == std::vector<float>{0.25f, 1.0f});
+  CHECK(bg.groundAngle == std::vector<float>{0.5f});
+  REQUIRE(bg.skyColor.size() == 3);
+  CHECK(bg.skyColor[1].g == 1.0f);
+  REQUIRE(bg.groundColor.size() == 2);
+  CHECK(bg.groundColor[0].b == 0.75f);
+  REQUIRE(bg.top.url.size() == 1);
+  CHECK(rt.imported.report.textures.written == 1);
+  const auto path = fs::temp_directory_path() / "x3d_import_roundtrip" / bg.top.url[0];
+  std::array<char, 8> signature{};
+  std::ifstream(path, std::ios::binary).read(signature.data(), signature.size());
+  CHECK(std::string(signature.data(), signature.size()) == std::string("\x89PNG\r\n\x1a\n", 8));
+
+  const auto fog = ex.fog();
+  CHECK(fog.fogType == sdk::FogDesc::Type::Exponential);
+  CHECK(fog.color.r == 0.25f);
+  CHECK(fog.color.g == 0.5f);
+  CHECK(fog.color.b == 0.75f);
+  CHECK(fog.visibilityRange == 60);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 3);
+  const auto &localFogs = ex.snapshotLocalFogs();
+  REQUIRE(localFogs.size() == 3);
+  for (const auto id : snapshot.added) {
+    const auto &item = ex.item(id);
+    CAPTURE(item.worldTransform.m[12]);
+    REQUIRE(item.localFog >= 0);
+    const auto &local = localFogs.at(static_cast<std::size_t>(item.localFog));
+    if (item.worldTransform.m[12] == 0) {
+      CHECK(local.fogType == sdk::FogDesc::Type::Linear);
+      CHECK(local.visibilityRange == 12);
+      CHECK(local.color.r == 1.0f);
+    } else if (item.worldTransform.m[12] == 10) {
+      CHECK(local.fogType == sdk::FogDesc::Type::Exponential);
+      CHECK(local.visibilityRange == 9);
+      CHECK(local.color.g == 1.0f);
+    } else {
+      CHECK(item.worldTransform.m[12] == 20);
+      CHECK(local.visibilityRange == 100);
+      CHECK(local.color.b == 1.0f);
+    }
+  }
+  REQUIRE(session->context().boundViewpoint());
+  CHECK(session->context().boundViewpoint()->nodeTypeName() == "Viewpoint");
+  CHECK(ex.camera().fieldOfView == 0.625f);
+  compareOver(rt, {0.0});
+}
+
 TEST_CASE("roundtrip: transform, material, light and camera animation") {
   RoundTrip rt = roundTrip(
       "<Viewpoint DEF='V' position='0 0 10'/>"
@@ -90,9 +189,11 @@ TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
       "  <HAnimJoint USE='knee' containerField='joints'/>"
       "  <Coordinate DEF='SkinC' containerField='skinCoord'"
       "      point='0 0 0 0.2 0 0 0 1 0 0.2 1 0 0 2 0 0.2 2 0'/>"
-      "  <Shape containerField='skin'><Appearance><Material diffuseColor='0.5 0.5 1'/></Appearance>"
+      "  <Group containerField='skin'><LocalFog fogType='EXPONENTIAL' visibilityRange='5'/>"
+      "  <Shape><Appearance><Material diffuseColor='0.5 0.5 1'/></Appearance>"
       "    <IndexedFaceSet coordIndex='0 1 3 2 -1 2 3 5 4 -1'>"
       "      <Coordinate USE='SkinC'/></IndexedFaceSet></Shape>"
+      "  </Group>"
       "</HAnimHumanoid>"
       "<TimeSensor DEF='Clock' cycleInterval='2' loop='true'/>"
       "<OrientationInterpolator DEF='Bend' key='0 1' keyValue='0 0 1 0  0 0 1 1.2'/>"
@@ -100,5 +201,19 @@ TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
       "<ROUTE fromNode='Bend' fromField='value_changed' toNode='knee' toField='rotation'/>",
       "skin");
   CHECK(rt.imported.report.emit.humanoids == 1);
+  CHECK(rt.exportReport.skins == 1);
+  for (const auto *doc : {&rt.original, &rt.imported.document}) {
+    auto session = sdk::RuntimeSession::create(sdk::parseDocument(
+        sdk::XmlWriter{}.writeDocument(*doc), sdk::Encoding::XML));
+    auto &ex = session->extractor();
+    const auto snap = ex.fullSnapshot();
+    REQUIRE(snap.added.size() == 1);
+    const auto &item = ex.item(snap.added[0]);
+    REQUIRE(item.skin);
+    REQUIRE(item.localFog >= 0);
+    const auto &fog = ex.snapshotLocalFogs().at(static_cast<std::size_t>(item.localFog));
+    CHECK(fog.fogType == sdk::FogDesc::Type::Exponential);
+    CHECK(fog.visibilityRange == 5);
+  }
   compareOver(rt, {0.0, 0.5, 1.3});
 }

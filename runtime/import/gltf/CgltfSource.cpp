@@ -6,7 +6,7 @@
 // WEIGHTS_n, morph targets, metallic-roughness and unlit materials with their
 // extension values, samplers, KHR_texture_transform (baked into texture
 // coordinates), perspective and orthographic cameras, KHR_lights_punctual,
-// skins, and animations including KHR_animation_pointer channels.
+// skins, X3D environment extras, and animations including KHR_animation_pointer channels.
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
@@ -22,10 +22,12 @@
 #endif
 
 #include "CgltfSource.hpp"
+#include "JsonLite.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -39,6 +41,56 @@ namespace x3d::runtime::importer {
 namespace {
 
 std::string str(const char *s) { return s ? s : ""; }
+
+std::unique_ptr<json::Value> parseExtras(const cgltf_extras &extras) {
+  if (!extras.data) return {};
+  try {
+    return json::parseComplete(extras.data);
+  } catch (const std::runtime_error &) {
+    return {};
+  }
+}
+
+std::optional<float> numberOf(const json::Value *value) {
+  if (!value || !value->isNumber() || !std::isfinite(value->number) ||
+      std::abs(value->number) > static_cast<double>(std::numeric_limits<float>::max()))
+    return std::nullopt;
+  return static_cast<float>(value->number);
+}
+
+std::optional<Vec3> colorOf(const json::Value *value) {
+  if (!value || !value->isArray() || value->array.size() != 3) return std::nullopt;
+  const auto r = numberOf(value->array[0].get());
+  const auto g = numberOf(value->array[1].get());
+  const auto b = numberOf(value->array[2].get());
+  if (!r || !g || !b) return std::nullopt;
+  return Vec3{*r, *g, *b};
+}
+
+template <class T>
+void readArray(const json::Value *value, std::vector<T> &out,
+               std::optional<T> (*read)(const json::Value *)) {
+  if (!value || !value->isArray()) return;
+  out.clear();
+  for (const auto &entry : value->array)
+    if (auto v = read(entry.get())) out.push_back(*v);
+}
+
+ImportFog readFog(const json::Value &entry) {
+  ImportFog fog;
+  if (const auto *type = entry.member("fogType"); type && type->isString())
+    fog.exponential = type->str == "EXPONENTIAL";
+  fog.color = colorOf(entry.member("color")).value_or(fog.color);
+  fog.visibilityRange = numberOf(entry.member("visibilityRange")).value_or(0);
+  return fog;
+}
+
+void readLocalFogs(const json::Value &x3d, std::vector<ImportFog> &out) {
+  const auto *fogs = x3d.member("localFogs");
+  if (!fogs || !fogs->isArray()) return;
+  for (const auto &entry : fogs->array)
+    if (entry->isObject()) out.push_back(readFog(*entry));
+}
 
 std::vector<float> floats(const cgltf_accessor *a) {
   if (!a) return {};
@@ -207,14 +259,9 @@ private:
                             " has no image this backend reads");
       return std::nullopt;
     }
-    TextureRef r;
-    if (img->uri && std::strncmp(img->uri, "data:", 5) != 0) {
-      r.externalPath = img->uri;
-    } else if (auto idx = embedImage(img)) {
-      r.embeddedIndex = *idx;
-    } else {
-      return std::nullopt;
-    }
+    auto ref = imageRef(*img);
+    if (!ref) return std::nullopt;
+    TextureRef &r = *ref;
     if (t->sampler) {
       r.wrapS = wrapOf(t->sampler->wrap_s);
       r.wrapT = wrapOf(t->sampler->wrap_t);
@@ -250,7 +297,49 @@ private:
       list.emplace_back(spec, set);
     }
     r.uvSet = set;
-    return r;
+    return ref;
+  }
+
+  std::optional<TextureRef> imageRef(const cgltf_image &image) {
+    TextureRef ref;
+    if (image.uri && std::strncmp(image.uri, "data:", 5) != 0)
+      ref.externalPath = image.uri;
+    else if (auto index = embedImage(&image))
+      ref.embeddedIndex = *index;
+    else
+      return std::nullopt;
+    return ref;
+  }
+
+  void readEnvironment(const cgltf_scene &scene) {
+    const auto extras = parseExtras(scene.extras);
+    const auto *x3d = extras ? extras->member("x3d") : nullptr;
+    if (!x3d) return;
+    if (const auto *fog = x3d->member("fog"); fog && fog->isObject())
+      s_.fog = readFog(*fog);
+    readLocalFogs(*x3d, s_.localFogs);
+
+    const auto *background = x3d->member("background");
+    if (!background || !background->isObject()) return;
+    auto &bg = s_.background.emplace();
+    if (const auto *type = background->member("type"); type && type->isString())
+      bg.textureBackground = type->str == "TextureBackground";
+    readArray(background->member("skyColor"), bg.skyColor, colorOf);
+    readArray(background->member("skyAngle"), bg.skyAngle, numberOf);
+    readArray(background->member("groundColor"), bg.groundColor, colorOf);
+    readArray(background->member("groundAngle"), bg.groundAngle, numberOf);
+    bg.transparency = numberOf(background->member("transparency")).value_or(0);
+    const auto *faces = background->member("faces");
+    if (!faces) return;
+    const char *names[] = {"front", "back", "left", "right", "top", "bottom"};
+    for (std::size_t i = 0; i < bg.faces.size(); ++i) {
+      const auto *face = faces->member(names[i]);
+      if (!face || !face->isNumber()) continue;
+      const double index = face->number;
+      if (index >= 0 && index < static_cast<double>(d_->images_count) &&
+          std::floor(index) == index)
+        bg.faces[i] = imageRef(d_->images[static_cast<std::size_t>(index)]);
+    }
   }
 
   void readMaterials() {
@@ -543,6 +632,9 @@ private:
         n.trs = t;
       }
       n.camera = indexOf(d_->cameras, gn.camera);
+      if (const auto extras = parseExtras(gn.extras))
+        if (const auto *x3d = extras->member("x3d"))
+          readLocalFogs(*x3d, n.localFogs);
       n.light = indexOf(d_->lights, gn.light);
       n.skin = indexOf(d_->skins, gn.skin);
       n.morphWeights.assign(gn.weights, gn.weights + gn.weights_count);
@@ -730,6 +822,7 @@ private:
   void readRoots() {
     const cgltf_scene *scene = d_->scene ? d_->scene : (d_->scenes_count ? &d_->scenes[0] : nullptr);
     if (scene) {
+      readEnvironment(*scene);
       for (cgltf_size i = 0; i < scene->nodes_count; ++i) s_.roots.push_back(indexOf(d_->nodes, scene->nodes[i]));
       if (d_->scenes_count > 1)
         s_.warnings.push_back("glTF file has " + std::to_string(d_->scenes_count) +

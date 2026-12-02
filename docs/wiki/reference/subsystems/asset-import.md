@@ -57,6 +57,7 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 | Textures | external, GLB buffer view, data URI; samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
+| Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
 | Skins | skins with inverse bind matrices | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
 | Morph targets | position and normal targets, default weights | anim meshes (stored as deltas) | BlendShapes |
 | Animation | TRS, weights, `KHR_animation_pointer` (material, light and camera fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, SkelAnimation joints and blend-shape weights |
@@ -88,6 +89,7 @@ the source name, made unique.
 | Texture | `ImageTexture` with `TextureProperties` for filters and wrap modes; DEF/USE shared |
 | Camera | `Viewpoint` or `OrthoViewpoint` at its node |
 | Light | `DirectionalLight`, `PointLight` or `SpotLight` at its node, `global TRUE` |
+| Environment extras | `Background` or `TextureBackground` with planned face images, global `Fog`, and `LocalFog` at its scope |
 | Skin | `HAnimHumanoid` (version 2.0): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight` |
 | Animation | one `TimeSensor` per animation (loops); `PositionInterpolator`, `OrientationInterpolator`, `ScalarInterpolator`, `ColorInterpolator` and `ROUTE`s to the target fields |
 | Morph weights | `CoordinateInterpolator` and `NormalInterpolator` over the morphed points, keyed at the weight keys |

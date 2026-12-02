@@ -88,6 +88,7 @@ std::size_t n        = ex.itemCount();
 CameraDesc    cam  = ex.camera();
 BackgroundDesc bg  = ex.background(); // sky/ground gradient + six panorama face TextureRefs
                                       // (Background *Url / TextureBackground *Texture) + transparency.
+                                      // currentBackground() reads without consuming backgroundChanged.
                                       // Url faces arrive resolved through the TextureResolver.
                                       // node, orientation and revision: see "Bound background value".
 FogDesc       fog  = ex.fog(); // bound Fog (§24.4.2); visibilityRange world-scaled, 0 = off.

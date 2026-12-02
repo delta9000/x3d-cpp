@@ -11,6 +11,7 @@
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
+#include "x3d/nodes/TextureBackground.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
 
 #include <algorithm>
@@ -79,6 +80,34 @@ std::string array(std::initializer_list<double> values) {
   std::vector<std::string> parts;
   for (double v : values) parts.push_back(num(v));
   return "[" + join(parts) + "]";
+}
+
+std::string colorJson(const SFColor &c) {
+  return array({c.r, c.g, c.b});
+}
+
+std::string anglesJson(const std::vector<float> &angles) {
+  std::vector<std::string> parts;
+  for (float angle : angles) parts.push_back(num(angle));
+  return "[" + join(parts) + "]";
+}
+
+std::string colorsJson(const std::vector<SFColor> &colors) {
+  std::vector<std::string> parts;
+  for (const SFColor &color : colors) parts.push_back(colorJson(color));
+  return "[" + join(parts) + "]";
+}
+
+std::string fogJson(FogDesc::Type type, const SFColor &color, float range) {
+  return std::string("{\"fogType\":") +
+         (type == FogDesc::Type::Exponential ? "\"EXPONENTIAL\"" : "\"LINEAR\"") +
+         ",\"color\":" + colorJson(color) + ",\"visibilityRange\":" + num(range) + "}";
+}
+
+int intern(std::vector<std::string> &list, const std::string &value) {
+  auto it = std::find(list.begin(), list.end(), value);
+  if (it == list.end()) it = list.insert(list.end(), value);
+  return static_cast<int>(it - list.begin());
 }
 
 // The first url glTF core can reference: PNG or JPEG by extension.
@@ -614,10 +643,12 @@ Destination destinationOf(const X3DNode &to, const std::string &field) {
     else if (field == "rotation") node(SampleKind::Rotation, Path::Rotation);
     else if (field == "center") property(SampleKind::Vec3);
     else if (field == "scaleOrientation") property(SampleKind::Rotation);
-  } else if (type == "Viewpoint" || type == "OrthoViewpoint") {
-    if (field == "position") node(SampleKind::Vec3, Path::Translation);
+  } else if (type == "Viewpoint" || type == "OrthoViewpoint" ||
+             type == "GeoViewpoint") {
+    if (field == "position" && type != "GeoViewpoint")
+      node(SampleKind::Vec3, Path::Translation);
     else if (field == "orientation") node(SampleKind::Rotation, Path::Rotation);
-    else if (field == "fieldOfView" && type == "Viewpoint")
+    else if (field == "fieldOfView" && type != "OrthoViewpoint")
       property(SampleKind::Scalar);
   } else if (type == "DirectionalLight" || type == "PointLight" ||
              type == "SpotLight") {
@@ -664,6 +695,12 @@ std::string matrixJson(const Mat4 &m) {
 struct Node {
   std::string body;
   std::vector<int> children;
+  int parent;
+};
+
+struct FogScope {
+  std::vector<std::string> fogs;
+  int node = -1;
 };
 
 // One placement of an animated Transform, as the glTF nodes that realise it.
@@ -782,7 +819,7 @@ public:
     // whatever is left of its world matrix, so the composed matrix is still
     // exactly item.worldTransform at export time.
     Mat4 below = Mat4::identity();
-    const int parent = animatedParent(item.path, below);
+    const int parent = contentParent(item.path, below);
     const Mat4 local =
         parent < 0 ? item.worldTransform : below.inverse() * item.worldTransform;
     if (!isIdentity(local)) node += "," + matrixJson(local);
@@ -795,6 +832,57 @@ public:
   void setMorphs(const std::vector<GltfMorph> &morphs) {
     for (const GltfMorph &m : morphs)
       if (m.geometry && !m.targets.empty()) morphs_[m.geometry] = &m;
+  }
+
+  void setEnvironment(const GltfSceneExtras &extras) {
+    if (extras.background) {
+      const BackgroundDesc &bg = *extras.background;
+      const bool textured = dynamic_cast<const x3d::nodes::TextureBackground *>(bg.node);
+      std::string json = std::string("{\"type\":") +
+          (textured ? "\"TextureBackground\"" : "\"Background\"") +
+          ",\"skyColor\":" + colorsJson(bg.skyColor) +
+          ",\"skyAngle\":" + anglesJson(bg.skyAngle) +
+          ",\"groundColor\":" + colorsJson(bg.groundColor) +
+          ",\"groundAngle\":" + anglesJson(bg.groundAngle) +
+          ",\"transparency\":" + num(bg.transparency);
+      const std::pair<const char *, const TextureRef *> faces[] = {
+          {"front", &bg.front}, {"back", &bg.back}, {"left", &bg.left},
+          {"right", &bg.right}, {"top", &bg.top}, {"bottom", &bg.bottom}};
+      std::vector<std::string> images;
+      for (const auto &[name, ref] : faces) {
+        if (ref->source == TextureRef::Source::Url && ref->url.empty()) continue;
+        const int image = imageFor(*ref);
+        if (image >= 0) images.push_back(quote(name) + ":" + std::to_string(image));
+        else ++report_.droppedTextures;
+      }
+      if (!images.empty()) json += ",\"faces\":{" + join(images) + "}";
+      sceneExtras_.push_back("\"background\":" + json + "}");
+      if (!bg.skyColor.empty())
+        sceneExtras_.push_back("\"clearColor\":" + colorJson(bg.skyColor.front()));
+    }
+    if (extras.fog) {
+      const FogDesc &fog = *extras.fog;
+      sceneExtras_.push_back("\"fog\":" +
+                             fogJson(fog.fogType, fog.color, fog.visibilityRange));
+    }
+
+    std::vector<std::string> roots;
+    for (const LocalFogDesc &fog : extras.localFogs) {
+      std::string json = fogJson(fog.fogType, fog.color, fog.visibilityRange);
+      if (fog.scopePath.empty()) roots.push_back(std::move(json));
+      else fogScopes_[fog.scopePath].fogs.push_back(std::move(json));
+    }
+    if (!roots.empty())
+      sceneExtras_.push_back("\"localFogs\":[" + join(roots) + "]");
+  }
+
+  void addFogScopes(const std::vector<LocalFogDesc> &fogs) {
+    for (const LocalFogDesc &fog : fogs) {
+      if (!fog.scopePath.empty() && fogScopes_.at(fog.scopePath).node < 0) {
+        Mat4 below;
+        contentParent(fog.scopePath, below);
+      }
+    }
   }
 
   // Keep the humanoid and palette joints of every skinned item as glTF
@@ -843,7 +931,7 @@ public:
     if (const auto found = skinIndex_.find(key); found != skinIndex_.end())
       return found->second;
     Mat4 below = Mat4::identity();
-    const int anchor = animatedParent(frame, below);
+    const int anchor = contentParent(frame, below);
     std::vector<int> joints{frameNode(anchor, below, frame)};
     const Mat4 identity = Mat4::identity();
     std::vector<float> inverse(identity.m.begin(), identity.m.end());
@@ -854,7 +942,7 @@ public:
         path.insert(path.end(), chain->second.begin(), chain->second.end());
       else
         path.push_back(b.joints[j]); // posed alone, as evaluatePose does
-      joints.push_back(animatedParent(path, below));
+      joints.push_back(contentParent(path, below));
       const Mat4 &m = j < b.inverseBind.size() ? b.inverseBind[j] : Mat4::identity();
       inverse.insert(inverse.end(), m.m.begin(), m.m.end());
     }
@@ -937,14 +1025,24 @@ public:
       found = skinMeshIndex_.emplace(key, static_cast<int>(meshes_.size()) - 1).first;
     }
 
-    // glTF ignores a skinned mesh node's transform: a root with none.
+    // glTF ignores a skinned mesh node's transform. Keep the scope if it
+    // carries a LocalFog, even though the mesh pose comes from its joints.
     std::string node = "{\"mesh\":" + std::to_string(found->second) +
                        ",\"skin\":" + std::to_string(skin);
     std::string name;
     for (const X3DNode *p : item.path)
       if (p && !p->getDEF().empty()) name = p->getDEF();
     if (!name.empty()) node += ",\"name\":" + quote(name);
-    const int index = attach(-1, node);
+    int parent = -1;
+    if (!fogScopes_.empty()) {
+      PathKey scope = item.path;
+      while (!scope.empty() && !fogScopes_.count(scope)) scope.pop_back();
+      if (!scope.empty()) {
+        Mat4 below;
+        parent = contentParent(scope, below);
+      }
+    }
+    const int index = attach(parent, node);
     if (!sm.targets.empty()) {
       skinMeshNodes_[b.humanoid].push_back(index);
       for (std::size_t d = 0; d < b.displacers.size(); ++d)
@@ -1104,9 +1202,10 @@ public:
     // is placed in its own frame so it moves with what drives it.
     const bool moving = light.node && animatedTargets_.count(light.node);
     Mat4 below = Mat4::identity();
-    const int parent = light.node ? animatedParent(light.path, below) : -1;
-    if (parent < 0 && !moving) {
-      attach(-1, node);
+    bool retainedFrame = false;
+    const int parent = light.node ? contentParent(light.path, below, &retainedFrame) : -1;
+    if (!retainedFrame && !moving) {
+      attach(parent, node);
       return;
     }
     node = "{\"extensions\":{\"KHR_lights_punctual\":{\"light\":" +
@@ -1155,27 +1254,37 @@ public:
     if (!camera.name.empty()) node += ",\"name\":" + quote(camera.name);
     const bool moving = camera.node && animatedTargets_.count(camera.node);
     Mat4 below = Mat4::identity();
-    const int parent = camera.node ? animatedParent(camera.path, below) : -1;
-    if (moving) {
-      // Its own position and orientation are the animated properties.
-      const SFVec3f p =
-          geombounds::getVec3fLenient(*camera.node, "position", {0, 0, 10});
-      const auto q = quaternion(geombounds::getField<SFRotation>(
-          *camera.node, "orientation", {0, 0, 1, 0}));
-      node += ",\"translation\":" + array({p.x, p.y, p.z}) +
-              ",\"rotation\":" + array({q[0], q[1], q[2], q[3]});
-      registerTarget(camera.node,
-                     attach(frameNode(parent, below, camera.path), node));
-      return;
-    }
+    int parent = camera.node ? contentParent(camera.path, below) : -1;
     const Mat4 local = parent < 0 ? camera.cameraToWorld
                                   : below.inverse() * camera.cameraToWorld;
-    if (!isIdentity(local)) node += "," + matrixJson(local);
-    attach(parent, node);
+    if (moving) {
+      const SFRotation r = geombounds::getField<SFRotation>(
+          *camera.node, "orientation", {0, 0, 1, 0});
+      if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(camera.node)) {
+        // The keys rotate from an already projected geographic tangent frame.
+        const Mat4 frame = local * Mat4::rotation({r.x, r.y, r.z, -r.angle});
+        if (!isIdentity(frame)) parent = attach(parent, "{" + matrixJson(frame));
+      } else {
+        const SFVec3f p =
+            geombounds::getVec3fLenient(*camera.node, "position", {0, 0, 10});
+        node += ",\"translation\":" + array({p.x, p.y, p.z});
+        parent = frameNode(parent, below, camera.path);
+      }
+      const auto q = quaternion(r);
+      node += ",\"rotation\":" + array({q[0], q[1], q[2], q[3]});
+    } else if (!isIdentity(local)) {
+      node += "," + matrixJson(local);
+    }
+    const int index = attach(parent, node);
+    if (moving) registerTarget(camera.node, index);
+    if (cameras_.size() == 1) firstCameraNode_ = index;
   }
 
   std::string finish() {
     writeAnimations();
+    if (cameras_.size() > 1 && (!fogScopes_.empty() || !animatedTargets_.empty() ||
+                                !keptTransforms_.empty()))
+      prioritizeCamera();
     report_.nodes = itemNodes_;
     report_.lights = lights_.size();
     report_.cameras = cameras_.size();
@@ -1208,9 +1317,11 @@ public:
     std::vector<std::string> roots;
     for (int r : roots_) roots.push_back(std::to_string(r));
     top.push_back("\"scene\":0");
-    top.push_back(roots.empty() ? "\"scenes\":[{}]"
-                                : "\"scenes\":[{\"nodes\":[" + join(roots) +
-                                      "]}]");
+    std::vector<std::string> scene;
+    if (!roots.empty()) scene.push_back("\"nodes\":[" + join(roots) + "]");
+    if (!sceneExtras_.empty())
+      scene.push_back("\"extras\":{\"x3d\":{" + join(sceneExtras_) + "}}");
+    top.push_back("\"scenes\":[{" + join(scene) + "}]");
     auto section = [&](const char *name, const std::vector<std::string> &v) {
       if (!v.empty())
         top.push_back(std::string("\"") + name + "\":[" + join(v) + "]");
@@ -1275,11 +1386,23 @@ private:
 
   // Add a node under `parent` (-1: a scene root) and return its index.
   int attach(int parent, const std::string &body) {
-    nodes_.push_back(Node{body, {}});
+    nodes_.push_back(Node{body, {}, parent});
     const int index = static_cast<int>(nodes_.size()) - 1;
     if (parent < 0) roots_.push_back(index);
     else nodes_[static_cast<std::size_t>(parent)].children.push_back(index);
     return index;
+  }
+
+  // The importer binds in scene traversal order. Keep camera zero first
+  // even when an earlier item's fog scope or animation frame placed its parent.
+  void prioritizeCamera() {
+    for (int node = firstCameraNode_; node >= 0;) {
+      const int parent = nodes_[static_cast<std::size_t>(node)].parent;
+      auto &siblings = parent < 0 ? roots_ : nodes_[static_cast<std::size_t>(parent)].children;
+      const auto first = std::find(siblings.begin(), siblings.end(), node);
+      std::rotate(siblings.begin(), first, first + 1);
+      node = parent;
+    }
   }
 
   // The parent for a leaf (light, camera) that keeps its own local
@@ -1307,9 +1430,23 @@ private:
     targetInstances_[target].push_back(inst);
   }
 
-  // Walk `path` and make sure every animated Transform on it exists as glTF
-  // nodes. Returns the node content below the last one hangs from (-1 if the
-  // path has none) and, in `below`, the estimated world matrix just below it.
+  // An identity node keeps a LocalFog scope in the flattened hierarchy.
+  int fogParent(const PathKey &path, int parent) {
+    const auto found = fogScopes_.find(path);
+    if (found == fogScopes_.end()) return parent;
+    FogScope &scope = found->second;
+    if (scope.node < 0) {
+      std::string body = "{";
+      const std::string &name = path.back()->getDEF();
+      if (!name.empty()) body += "\"name\":" + quote(name) + ",";
+      body += "\"extras\":{\"x3d\":{\"localFogs\":[" + join(scope.fogs) + "]}}";
+      scope.node = attach(parent, body);
+    }
+    return scope.node;
+  }
+
+  // Keep animated Transforms, skin joints, and LocalFog scopes along `path`.
+  // Return the parent for content and its estimated world matrix in `below`.
   //
   // X3D: M = T * C * R * SR * S * SR^-1 * C^-1. glTF nodes are T*R*S, so:
   //   trs   { translation T+C, rotation R, scale S }   and, if C != 0,
@@ -1318,8 +1455,9 @@ private:
   //   trs   { translation T+C, rotation R }
   //   scale { rotation SR, scale S }
   //   tail  { translation SR^-1(-C), rotation SR^-1 }
-  int animatedParent(const PathKey &path, Mat4 &below) {
-    if (animatedTargets_.empty() && keptTransforms_.empty()) return -1;
+  int contentParent(const PathKey &path, Mat4 &below, bool *retainedFrame = nullptr) {
+    if (animatedTargets_.empty() && keptTransforms_.empty() && fogScopes_.empty())
+      return -1;
     const geo::GeoProjection &projection = *geo::builtinProjectionOwner();
     int parent = -1;
     Mat4 world = Mat4::identity(); // estimate at the current path node
@@ -1328,11 +1466,15 @@ private:
     PathKey prefix;
     for (const X3DNode *n : path) {
       prefix.push_back(n);
-      if (!TransformSystem::isTransform(n)) continue;
+      if (!TransformSystem::isTransform(n)) {
+        parent = fogParent(prefix, parent);
+        continue;
+      }
       if (!animatedTargets_.count(n) && !keptTransforms_.count(n)) {
         const Mat4 local = TransformSystem::localMatrix(n, projection);
         world = world * local;
         since = since * local;
+        parent = fogParent(prefix, parent);
         continue;
       }
       auto found = instances_.find(prefix);
@@ -1389,12 +1531,13 @@ private:
         found = instances_.emplace(prefix, inst).first;
         targetInstances_[n].push_back(inst);
       }
-      parent = found->second.tail;
+      parent = fogParent(prefix, found->second.tail);
+      if (retainedFrame) *retainedFrame = true;
       world = anchor = found->second.after;
       since = Mat4::identity();
     }
-    // Content hangs from the last animated node; any plain Transform between
-    // it and the item stays folded into the item's own matrix.
+    // Plain Transforms after the last retained frame stay folded into the
+    // item's matrix. Fog scope nodes themselves are identity transforms.
     below = anchor;
     return parent;
   }
@@ -1670,7 +1813,7 @@ private:
   }
 
   // Translation, rotation, scale, center and scaleOrientation of a node kept
-  // as glTF nodes (see animatedParent for the layout).
+  // as glTF nodes (see contentParent for the layout).
   void writeNodeChannels(const X3DNode &target, const FieldChannels &f,
                          std::vector<std::string> &samplers,
                          std::vector<std::string> &channels) {
@@ -2184,49 +2327,48 @@ private:
     return meshAccessors_.emplace(ref.get(), std::move(acc)).first->second;
   }
 
+  int imageFor(const TextureRef &ref) {
+    int image = -1;
+    const std::string url =
+        ref.source == TextureRef::Source::Url ? imageUrl(ref.url) : "";
+    if (!url.empty()) {
+      // Prefer the file's own bytes (a GLB is then self-contained and does
+      // not depend on where it is written); else reference the url.
+      image = embedFile(url, ref.baseUrl);
+      if (image < 0) {
+        image = intern(images_, "{\"uri\":" + quote(url) + "}");
+        ++report_.externalImages;
+      }
+    } else if (ref.source == TextureRef::Source::Inline) {
+      const SFImage &img = ref.inlinePixels;
+      if (img.width > 0 && img.height > 0)
+        image = embed(encodePng(static_cast<std::size_t>(img.width),
+                                static_cast<std::size_t>(img.height),
+                                img.numComponents, img.data.data(),
+                                img.data.size()));
+    } else if (ref.source == TextureRef::Source::Url &&
+               ref.resolvedPixels.ready() &&
+               ref.resolvedPixels.pixels->layers == 1) {
+      // No url glTF can reference (a KTX, GIF, data: url, ...), but the
+      // host decoded it: embed the decoded surface.
+      const TexturePixels &px = *ref.resolvedPixels.pixels;
+      auto cached = decodedImages_.find(&px);
+      if (cached != decodedImages_.end()) {
+        image = cached->second;
+      } else {
+        image = embed(encodePng(px.width, px.height, 4, px.rgba.data(),
+                                px.rgba.size()));
+        decodedImages_.emplace(&px, image);
+      }
+    }
+    return image;
+  }
+
   // A textureInfo object for `ref`, or "" (counted) when it cannot be written.
   std::string textureInfo(const TextureRef &ref, const MeshAccessors &acc,
                           const std::string &extra = {}) {
-    auto intern = [](std::vector<std::string> &list, const std::string &v) {
-      auto it = std::find(list.begin(), list.end(), v);
-      if (it == list.end()) it = list.insert(list.end(), v);
-      return static_cast<int>(it - list.begin());
-    };
-    int image = -1;
-    if (!ref.hasTexCoordGen && !acc.texcoords.empty()) {
-      const std::string url =
-          ref.source == TextureRef::Source::Url ? imageUrl(ref.url) : "";
-      if (!url.empty()) {
-        // Prefer the file's own bytes (a GLB is then self-contained and does
-        // not depend on where it is written); else reference the url.
-        image = embedFile(url, ref.baseUrl);
-        if (image < 0) {
-          image = intern(images_, "{\"uri\":" + quote(url) + "}");
-          ++report_.externalImages;
-        }
-      } else if (ref.source == TextureRef::Source::Inline) {
-        const SFImage &img = ref.inlinePixels;
-        if (img.width > 0 && img.height > 0)
-          image = embed(encodePng(static_cast<std::size_t>(img.width),
-                                  static_cast<std::size_t>(img.height),
-                                  img.numComponents, img.data.data(),
-                                  img.data.size()));
-      } else if (ref.source == TextureRef::Source::Url &&
-                 ref.resolvedPixels.ready() &&
-                 ref.resolvedPixels.pixels->layers == 1) {
-        // No url glTF can reference (a KTX, GIF, data: url, ...), but the
-        // host decoded it: embed the decoded surface.
-        const TexturePixels &px = *ref.resolvedPixels.pixels;
-        auto cached = decodedImages_.find(&px);
-        if (cached != decodedImages_.end()) {
-          image = cached->second;
-        } else {
-          image = embed(encodePng(px.width, px.height, 4, px.rgba.data(),
-                                  px.rgba.size()));
-          decodedImages_.emplace(&px, image);
-        }
-      }
-    }
+    const int image = !ref.hasTexCoordGen && !acc.texcoords.empty()
+                          ? imageFor(ref) : -1;
     if (image < 0) {
       ++report_.droppedTextures;
       return {};
@@ -2417,6 +2559,9 @@ private:
   std::string bin_;
   std::vector<Node> nodes_;
   std::vector<int> roots_;
+  std::vector<std::string> sceneExtras_;
+  std::map<PathKey, FogScope> fogScopes_;
+  int firstCameraNode_ = -1;
   std::size_t itemNodes_ = 0;
   std::vector<std::string> meshes_, materials_, textures_, images_, samplers_,
       accessors_, views_, lights_, cameras_, animationJson_;
@@ -2470,21 +2615,21 @@ std::string writeGlb(const std::vector<const RenderItem *> &items,
   GltfWriteReport local;
   GltfWriteReport &r = report ? *report : local;
   // gltfExtrasFrom reports what it skipped before the writer runs; keep it.
-  const std::size_t skippedViewpoints = report ? r.skippedViewpoints : 0;
   const std::size_t skippedRoutes = report ? r.skippedAnimationRoutes : 0;
   const std::size_t skippedMotions = report ? r.skippedMotions : 0;
   r = GltfWriteReport{};
-  r.skippedViewpoints = skippedViewpoints;
   r.skippedAnimationRoutes = skippedRoutes;
   r.skippedMotions = skippedMotions;
   Writer writer(options, r);
   writer.setMorphs(extras.morphs);
   writer.setAnimations(extras.animations);
   writer.prepareSkins(items);
+  writer.setEnvironment(extras);
   for (const RenderItem *item : items)
     if (item) writer.add(*item);
   for (const LightDesc &light : extras.lights) writer.add(light);
   for (const GltfCamera &camera : extras.cameras) writer.add(camera);
+  writer.addFogScopes(extras.localFogs);
   return writer.finish();
 }
 
@@ -2492,10 +2637,15 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
                                GltfWriteReport *report) {
   GltfSceneExtras extras;
   extras.lights = extractor.lights();
+  extras.localFogs = extractor.snapshotLocalFogs();
 
   const X3DExecutionContext &ctx = extractor.context();
+  if (auto background = extractor.currentBackground(); background.node)
+    extras.background = std::move(background);
+  const X3DNode *layer = ctx.activeLayer();
+  if (ctx.boundFog(layer)) extras.fog = extractor.fog(layer);
   const X3DNode *bound = ctx.boundViewpoint();
-  std::size_t skipped = 0;
+  if (report) report->skippedViewpoints = 0;
   // First placement of every node, as its ancestors (roots first).
   std::unordered_map<const X3DNode *, PathKey> ancestors;
   {
@@ -2514,21 +2664,15 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     for (const auto &root : extractor.scene().rootNodes) rec(root.get());
   }
   x3d::runtime::detail::forEachNode(extractor.scene(), [&](X3DNode *n) {
-    if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(n)) {
-      ++skipped;
-      return;
-    }
     const bool ortho = dynamic_cast<const x3d::nodes::OrthoViewpoint *>(n);
-    if (!ortho && !dynamic_cast<const x3d::nodes::Viewpoint *>(n)) return;
+    if (!ortho && !dynamic_cast<const x3d::nodes::Viewpoint *>(n) &&
+        !dynamic_cast<const x3d::nodes::GeoViewpoint *>(n))
+      return;
 
     GltfCamera cam;
     cam.name = geombounds::getField<std::string>(*n, "description", {});
     if (cam.name.empty()) cam.name = n->getDEF();
-    cam.cameraToWorld =
-        ctx.worldOf(n) *
-        Mat4::translation(geombounds::getVec3fLenient(*n, "position", {0, 0, 10})) *
-        Mat4::rotation(
-            geombounds::getField<SFRotation>(*n, "orientation", {0, 0, 1, 0}));
+    cam.cameraToWorld = ctx.worldOf(n) * ctx.viewpointLocalPose(*n);
     const float nearDistance = geombounds::getField<float>(*n, "nearDistance", -1.0f);
     const float farDistance = geombounds::getField<float>(*n, "farDistance", -1.0f);
     cam.znear = nearDistance > 0 ? nearDistance : (ortho ? 0.0f : 0.1f);
@@ -2553,7 +2697,6 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     else
       extras.cameras.push_back(std::move(cam));
   });
-  if (report) report->skippedViewpoints = skipped;
 
   // ---- animations: TimeSensor -> interpolator -> Transform/viewpoint/light ----
   const Scene &scene = extractor.scene();

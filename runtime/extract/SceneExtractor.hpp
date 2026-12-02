@@ -739,11 +739,16 @@ public:
   // `backgroundChanged` says whether it differs from the previous background()
   // call's.
   BackgroundDesc background() const {
+    BackgroundDesc out = currentBackground();
+    handedBackgroundRevision_ = out.revision;
+    return out;
+  }
+  // Read the active layer's background without consuming its change flag.
+  BackgroundDesc currentBackground() const {
     const std::uint64_t revision = refreshBackground();
     BackgroundDesc out = publishedBackground_;
     out.revision = revision;
     out.backgroundChanged = revision != handedBackgroundRevision_;
-    handedBackgroundRevision_ = revision;
     return out;
   }
   // §35: the Background bound in `layer` (null = layer 0). The navigation
