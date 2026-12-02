@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, and sim commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim]
-updated: 2026-11-25
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -49,12 +49,14 @@ categories:
 | `value` | warning | A malformed authored value the lenient reader coerced: an unparsable number, the wrong SF tuple arity, or a trailing partial MF tuple (`checkValueSyntax`). |
 | `route` | error | A ROUTE whose endpoint DEF does not exist (IMPORTed names exempt), or that the runtime bridge rejects for an unknown field, access type or field-type mismatch (`checkRoutes`). |
 | `range` | warning | An out-of-range value (`collectRangeWarnings`). |
-| `proto`, `inline`, `node`, `profile` | warning or error | Expansion, reader-recovery and profile-fit diagnostics. |
+| `proto`, `inline`, `node` | warning | Expansion and reader-recovery diagnostics. |
+| `profile` | warning or error | A warning for an unknown `profile=` token the reader coerced to Interchange; an error for a component that exceeds the declared profile. |
 | `use` | warning | A USE inside the body of the node it names, which the reader dropped because the node would contain itself. |
 | `version` | error | An authored node type, field or ROUTE/IS endpoint newer than the declared X3D version, e.g. `EnvironmentLight` in a 4.0 file, or a ROUTE from `ImageTexture.width` (`collectVersionWarnings`, ADR-0077). |
-| `dup-meta`, `unused-proto`, `ifs-coord-index`, `ils-coord-index` | warning | Checks shared with the X3DJSAIL differential gate. |
+| `dup-meta`, `unused-proto` | warning | Checks shared with the X3DJSAIL differential gate. |
+| `ifs-coord-index`, `ils-coord-index` | error | An IndexedFaceSet or IndexedLineSet with a Coordinate node but an empty `coordIndex`; shared with the X3DJSAIL differential gate. |
 
-The report also prints `version fit` (JSON `versionFit`): the lowest X3D version whose
+The report also prints `profile fit` (JSON `profileFit`), the smallest profile that covers the scene, and `version fit` (JSON `versionFit`): the lowest X3D version whose
 nodes and fields cover the scene (`requiredVersion`).
 
 A `node` warning for an unknown element means the XML reader kept it as opaque

@@ -2,7 +2,7 @@
 title: "ADR-0072: Fetched document diagnostics"
 summary: Preserve fetched-source warnings and deferred Inline cycle reasons.
 tags: [adr, inline, proto, diagnostics]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/inline-expand.md
   - ../../reference/subsystems/parse-readers.md
@@ -12,7 +12,7 @@ related:
 
 ## Status
 
-Proposed. Compilation and regression execution await the maintainer.
+Accepted. Implemented; `inline_diagnostics_test.cpp` covers it.
 
 ## Problem
 
@@ -59,33 +59,25 @@ can report another warning. This supersedes ADR-0064's diagnostic exclusion.
 
 ## Host migration
 
-The CAVEOS loops over `document.inlineWarnings` and `protoWarnings` now receive
-child details automatically: `caveos/plugins/x3d/x3d_scene.cpp:205-206` in the
-current round-two host, and `:249-250` in the plain-main host. For runtime
-reasons to appear in `info`, `Scene::updateReport` must also consume new entries
-from `session->document().inlineWarnings` after ticking. This replaces the old
-host cap warning at plain-main `x3d_scene.cpp:289-295`; round two already removed
-that cap. No host files are changed by this proposal.
+A host that loops over `document.inlineWarnings` and `protoWarnings` receives
+child details without changes. To report runtime reasons, it must also read new
+entries from `session->document().inlineWarnings` after ticking.
 
 ## Verification
 
-The 2026-10-19 review found the first version copied a fetched document's
-warnings onto every declaration in it and appended them on every expansion, so
-three instances reported three copies. The case "EXTERNPROTO diagnostics: a
-fetched document's warnings are reported once" covers the corrected behaviour.
+A fetched document's warnings are reported once, however many declarations it
+holds and however many instances expand them; the case "EXTERNPROTO
+diagnostics: a fetched document's warnings are reported once" covers this.
 
 `inline_diagnostics_test.cpp`, registered in `x3d_extract_tests`, checks child
 reader/range/PROTO/Inline warnings, nested source URLs, EXTERNPROTO warnings,
 parse-time cycles, deferred runtime cycle DEF/reason delivery, quiet-tick
-stability, and successful URL fallback. The maintainer built and ran these
-cases in the first round-three build.
+stability, and successful URL fallback.
 
-The maintainer's first build exposed an existing policy test that expected no
-PROTO warnings after intentionally rejecting fetched Inlines. Its expectation
-now requires source-qualified `SourceWarning` diagnostics for both fetched
-documents, while retaining its exact resolver-call and no-file-read assertions.
-The diagnostic addition changes reporting, not the rejecting resource policy.
-This revised test awaits a rebuild.
+A policy test that rejects fetched Inlines expects source-qualified
+`SourceWarning` diagnostics for both fetched documents, alongside its exact
+resolver-call and no-file-read assertions. The diagnostics change reporting,
+not the rejecting resource policy.
 
 ## Related
 

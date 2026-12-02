@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural and scoped replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - extract.md
   - ../native-host-contract.md
@@ -23,7 +23,7 @@ Selection deltas are decided in
 - It retains the reverse dependency index: only SFNode/MFNode replacements can
   change those edges, and those already use a structural baseline.
 - This avoids rescanning a shared material's N-element placement vector once
-  for each of N placements (#144).
+  for each of N placements.
 - The performance regression uses a counted, non-rendered metadata child to
   prove scalar refresh does not walk unchanged dependency subtrees; structural
   replacement and subsequent scalar writes remain covered.
@@ -35,7 +35,7 @@ Selection deltas are decided in
   TextureTransform parameters share their cached mesh and key; different baked
   UVs or HAnimSegment deformation produce distinct content versions.
 - The bake cache includes the raw deformation payload as an input, so equal
-  texture transforms do not collapse different Segment positions (#137).
+  texture transforms do not collapse different Segment positions.
 - Geometry invalidation evicts that owner's current payload lookup, then
   assigns fresh content identities.
 - Versions are never reused inside a baseline, even when only one Segment's
@@ -84,8 +84,7 @@ Selection deltas are decided in
 - Geometry that becomes nonempty again also recomputes its current path frame
   before its addition is published, including tracked motion while it was
   absent.
-- Regression: `runtime/extract/tests/scene_extractor_view_delta_test.cpp`
-  (#136).
+- Regression: `runtime/extract/tests/scene_extractor_view_delta_test.cpp`.
 
 ## Structural delta replacement contract
 
@@ -244,3 +243,9 @@ view-dependent extraction contract; hint checks use current Billboard frames.
   fields change.
 - These statements concern native AoS geometry; packed resolver retry/liveness
   is a separate seam.
+
+## Related
+
+- [Extraction pipeline](extract.md)
+- [Native host contract](../native-host-contract.md)
+- [ADR-0069: Selection deltas and cheap ticks](../../explanation/decisions/0069-selection-deltas-and-cheap-ticks.md)

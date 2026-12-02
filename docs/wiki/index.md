@@ -2,7 +2,7 @@
 title: x3d-cpp documentation
 summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK and the SAI SDK.
 tags: [index]
-updated: 2026-11-15
+updated: 2026-12-02
 related: []
 ---
 
@@ -41,6 +41,7 @@ Embed the runtime:
 - [Add a behavior System](how-to/add-a-behavior-system.md)
 - [Drive the context and extractor directly](how-to/use-the-low-level-api.md)
 - [Build a scene in code](how-to/build-a-scene-in-code.md)
+- [Import a model](how-to/import-a-model.md)
 - [Measure tick phases](how-to/measure-tick-phases.md)
 
 Work on x3d-cpp:

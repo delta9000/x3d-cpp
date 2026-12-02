@@ -2,7 +2,7 @@
 title: "ADR-0045: Shared Mesh Storage — Make GeomId's Instancing Contract Structural"
 summary: RenderItem::mesh becomes a shared, immutable MeshRef (shared_ptr<const MeshData>) backed by a content-keyed build cache in SceneExtractor, so N placements of one DEF'd geometry cost one tessellation and one allocation instead of N. Measured on 200 USEs of one 19,602-triangle IndexedFaceSet - 702 MiB to 3.3 MiB RSS, 1085 ms to 8.7 ms.
 tags: [adr, extract, performance, instancing, memory, render-feed]
-updated: 2026-07-15
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/extract.md
   - 0018-cave-cross-process-delta-contract.md
@@ -55,8 +55,7 @@ re-tessellation, not merely a copy (a 2.47 MiB memcpy would be ~0.1 ms).
 
 The multiplier tracks *placement count*, so it is invisible in a teapot demo and
 severe in exactly the scenes this SDK is pitched at: large DEF/USE worlds, CAD
-assemblies, vegetation, CAVE/distributed scenes. This was reported by an external
-reviewer as the most important technical risk in the pre-0.1 tree, and the
+assemblies, vegetation, CAVE/distributed scenes. An external review called this the most important technical risk in the pre-0.1 tree, and the
 measurement confirmed it understated the problem (rebuild, not just duplicate).
 
 ## Decision
@@ -138,7 +137,7 @@ would have to keep a by-value copy alive to stay correct.
 
 ### Why not resource handles + resource tables?
 
-The reviewer's suggested end-state was `MeshHandle`/`MaterialHandle` on
+The review's suggested end-state was `MeshHandle`/`MaterialHandle` on
 `RenderItem` plus separate `delta.addedMeshes`/`updatedMeshes`/`removedMeshes`
 tables. That is a strictly larger redesign of the delta contract, and it is not
 needed to remove the blowup: the consumer must still read the mesh **at least

@@ -33,7 +33,8 @@ cmake -S . -B build -G Ninja && cmake --build build
 
 | You changed | Also run |
 |---|---|
-| Risky C++ | `mise run ci-all` (adds sanitizers and the example renderers) |
+| Risky C++ | `mise run ci-all` (adds sanitizers, the import backends, the example renderers and the native SAI provider) |
+| Mesh import (`runtime/import/`, `x3d import`) | `mise run build-import` (needs `libassimp-dev`) |
 | The public surface used by the example renderers | `mise run validate-examples` |
 | Generator emitters or templates | [Regenerate the golden bindings](regenerate-goldens.md) |
 | Generated header ownership, exported include paths or the SAI boundary | `bash scripts/verify_sai_coexistence.sh`, then again with `X3D_CPP_SHARED_NODES=OFF` in the environment |

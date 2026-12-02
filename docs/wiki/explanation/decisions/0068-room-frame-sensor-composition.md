@@ -2,7 +2,7 @@
 title: "ADR-0068: Room anchoring through sensor composition"
 summary: A room-frame sensor drives a standard Transform through ROUTEs; RoomGroup is an ext PROTO, with no native transform semantic or render-item flag.
 tags: [adr, ext-firewall, cave, sensors, transforms, externproto]
-updated: 2026-10-20
+updated: 2026-12-02
 related:
   - 0001-ext-firewall.md
   - ../../reference/subsystems/ext-firewall.md
@@ -77,7 +77,7 @@ Device input is sampled state; loss releases held controls, and recovery emits
 complete state. The host owns device freshness and input arbitration.
 
 Keep NavigationInfo mapping in the host. A new viewpoint node and an absolute
-viewer-pose API are outside this proposal.
+viewer-pose API are outside this decision.
 
 ## Alternatives
 

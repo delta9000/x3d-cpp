@@ -1,7 +1,7 @@
 ---
 title: Architecture
 summary: Layers and data flow from generated nodes to runtime consumers.
-tags: [architecture]
+tags: [explanation, architecture]
 updated: 2026-11-05
 related:
   - tick-model.md
