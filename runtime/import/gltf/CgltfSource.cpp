@@ -23,18 +23,18 @@
 
 #include "CgltfSource.hpp"
 #include "JsonLite.hpp"
+#include "x3d/core/X3Denums.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstring>
-#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -591,7 +591,7 @@ private:
   }
 
   void readHAnimIdentity(const cgltf_skin &gs, ImportSkin &skin) {
-    if (!gs.skeleton || !gs.skeleton->extras.data || gs.joints_count < 2 ||
+    if (!gs.skeleton || !gs.skeleton->extras.data || gs.joints_count == 0 ||
         gs.joints[0] != gs.skeleton)
       return;
 
@@ -607,30 +607,45 @@ private:
     const auto *version = hanim->member("version");
     const auto *loa = hanim->member("loa");
     const auto *jointNames = hanim->member("jointNames");
+    core::HanimVersionChoices parsedVersion;
     if (!name || !name->isString() || !version || !version->isString() ||
+        !from_string(version->str, parsedVersion) ||
         !loa || !loa->isNumber() || std::floor(loa->number) != loa->number ||
-        loa->number < std::numeric_limits<std::int32_t>::min() ||
-        loa->number > std::numeric_limits<std::int32_t>::max() ||
+        loa->number < -1 || loa->number > 5 ||
         !jointNames || !jointNames->isObject())
       return;
 
-    std::unordered_map<std::string_view, const json::Value *> names;
-    for (const auto &[index, value] : jointNames->object)
-      names.emplace(index, value.get());
-    if (names.count(std::to_string(skin.skeleton))) return;
-    std::vector<const std::string *> resolved;
+    HAnimIdentity identity;
+    identity.name = name->str;
+    identity.version = version->str;
+    identity.loa = static_cast<std::int32_t>(loa->number);
+    if (const auto *info = hanim->member("info")) {
+      if (!info->isArray()) return;
+      for (const auto &entry : info->array) {
+        if (!entry->isString()) return;
+        identity.info.push_back(entry->str);
+      }
+    }
+    if (const auto *configuration = hanim->member("skeletalConfiguration")) {
+      if (!configuration->isString()) return;
+      identity.skeletalConfiguration = configuration->str;
+    }
+    for (const auto &[key, value] : jointNames->object) {
+      int node = -1;
+      const char *end = key.data() + key.size();
+      const auto [at, error] = std::from_chars(key.data(), end, node);
+      if (error != std::errc{} || at != end || std::to_string(node) != key ||
+          node < 0 || static_cast<cgltf_size>(node) >= d_->nodes_count ||
+          node == skin.skeleton || !value->isString() ||
+          !identity.jointNames.emplace(node, value->str).second)
+        return;
+    }
     for (cgltf_size j = 1; j < gs.joints_count; ++j) {
       const auto *ancestor = gs.joints[j];
       while (ancestor && ancestor != gs.skeleton) ancestor = ancestor->parent;
-      const auto it = names.find(std::to_string(skin.joints[j]));
-      if (!ancestor || gs.joints[j] == gs.skeleton || it == names.end() ||
-          !it->second->isString())
-        return;
-      resolved.push_back(&it->second->str);
+      if (!ancestor || !identity.jointNames.count(skin.joints[j])) return;
     }
-    skin.hanim = HAnimIdentity{name->str, version->str, static_cast<std::int32_t>(loa->number)};
-    for (std::size_t j = 0; j < resolved.size(); ++j)
-      s_.nodes[static_cast<std::size_t>(skin.joints[j + 1])].name = *resolved[j];
+    skin.hanim = std::move(identity);
   }
 
   void readSkins() {

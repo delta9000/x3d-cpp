@@ -1,5 +1,5 @@
 // ImportEmit.hpp
-// Builds an X3D 4.0 document from an ImportScene.
+// Builds an X3D document from an ImportScene.
 //
 // Node hierarchy -> Transform tree (DEF'd by node name); meshes -> Shape with
 // IndexedTriangleSet / IndexedLineSet / PointSet; materials -> Appearance with
@@ -21,8 +21,7 @@
 
 namespace x3d::runtime::importer {
 
-/// Which TimeSensors start enabled. Every one loops; a host starts another by
-/// setting its `enabled` to TRUE.
+/// Which imported clips start enabled (TimeSensor or HAnimMotion).
 enum class Autoplay { First, All, None };
 
 struct EmitOptions {
@@ -50,8 +49,8 @@ struct EmitReport {
   std::vector<std::string> warnings;
 };
 
-/// Builds the document. Profile Full, version 4.0. Never throws on content it
-/// cannot map; that is reported in `report`.
+/// Builds a Full-profile document. LOA 5 requires version 4.1, otherwise
+/// the version is 4.0. Content that cannot be mapped is reported in `report`.
 x3d::runtime::X3DDocument emitDocument(const ImportScene &scene,
                                        const EmitOptions &opts = {},
                                        EmitReport *report = nullptr);

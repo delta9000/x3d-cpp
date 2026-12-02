@@ -9,7 +9,8 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
+#include <limits>
+#include <string_view>
 #include <numbers>
 
 namespace {
@@ -33,6 +34,30 @@ void checkVec(SFVec3f actual, SFVec3f expected) {
   CHECK(actual.y == doctest::Approx(expected.y));
   CHECK(actual.z == doctest::Approx(expected.z));
 }
+// Reserve a private directory even when two builds run this suite at once.
+struct BvhFile {
+  std::filesystem::path dir, path;
+
+  BvhFile() {
+    for (unsigned i = 0; ; ++i) {
+      dir = std::filesystem::temp_directory_path() / ("x3d_bvh_test_" + std::to_string(i));
+      if (std::filesystem::create_directory(dir)) break;
+    }
+    path = dir / "capture.bvh";
+  }
+
+  void write(std::string_view text) const {
+    std::ofstream stream(path, std::ios::binary);
+    stream << text;
+    stream.close();
+    REQUIRE(stream.good());
+  }
+
+  ~BvhFile() {
+    std::error_code ignored;
+    std::filesystem::remove_all(dir, ignored);
+  }
+};
 } // namespace
 
 TEST_CASE("BVH: mixed Euler orders and scaled positions play after XML round trip") {
@@ -62,6 +87,9 @@ TEST_CASE("BVH: mixed Euler orders and scaled positions play after XML round tri
   REQUIRE(knee);
   REQUIRE(site);
   REQUIRE(motion);
+  CHECK(humanoid->getLoa() == -1);
+  CHECK(motion->getLoa() == -1);
+  CHECK(motion->getEnabled());
   CHECK(humanoid->getSkeleton()[0].get() == root);
   REQUIRE(root->getChildren().size() == 1);
   REQUIRE(knee->getChildren().size() == 1);
@@ -83,6 +111,10 @@ TEST_CASE("BVH: mixed Euler orders and scaled positions play after XML round tri
   CHECK(motion->getFrameCount() == 3);
   checkVec(session->context().worldTransformAny(site).transformPoint({}), {0.15f, 0.3f, 0.15f});
   session->tick(0.125);
+  CHECK(motion->getFrameIndex() == 1);
+  checkVec(root->getTranslation(), {0.1f, 0, 0});
+  session->tick(0.24);
+  CHECK(motion->getFrameIndex() == 1);
   session->tick(0.25);
   CHECK(motion->getFrameIndex() == 2);
   checkVec(root->getTranslation(), {0.2f, -0.05f, 0.08f});
@@ -118,21 +150,68 @@ TEST_CASE("BVH: length-scale overrides and autoplay reach the emitted fields") {
   CHECK(motion->getValues().at(20) == 20);
   CHECK(motion->getValues().at(23) == 30);
   CHECK_FALSE(motion->getEnabled());
-  options.bvhMetresPerUnit = 0;
-  CHECK_THROWS_WITH_AS(sdk::importFile(fixture, options),
-                       doctest::Contains("bvhMetresPerUnit must be finite and positive"),
-                       std::runtime_error);
+  for (double scale : {0., -1., std::numeric_limits<double>::infinity(),
+                       std::numeric_limits<double>::quiet_NaN()}) {
+    options.bvhMetresPerUnit = scale;
+    CHECK_THROWS_WITH_AS(sdk::importFile(fixture, options),
+                         doctest::Contains("bvhMetresPerUnit"), std::runtime_error);
+  }
 }
 
-TEST_CASE("BVH: truncated motion values are rejected") {
-  const auto path = std::filesystem::temp_directory_path() / "x3d_truncated_motion.bvh";
-  std::ifstream source(fixture);
-  REQUIRE(source);
-  std::string contents((std::istreambuf_iterator<char>(source)), {});
-  const auto lastFrame = contents.rfind("20 -5");
-  REQUIRE(lastFrame != std::string::npos);
-  std::ofstream(path) << contents.substr(0, lastFrame);
-  CHECK_THROWS_WITH_AS(sdk::importFile(path.string()), doctest::Contains("invalid motion value"),
+TEST_CASE("BVH: malformed hierarchy, timing and frame columns are rejected") {
+  BvhFile file;
+  CHECK_THROWS_WITH_AS(sdk::importFile(file.path.string()), doctest::Contains("cannot open"),
                        std::runtime_error);
-  std::filesystem::remove(path);
+  const std::string valid = "HIERARCHY ROOT Root { OFFSET 0 0 0 CHANNELS 2 Xposition Zrotation "
+                            "JOINT Tip { OFFSET 0 1 0 CHANNELS 0 } } MOTION Frames: 2 "
+                            "Frame Time: 1\n1 2\n3 4";
+  const auto rejects = [&](std::string_view before, std::string_view after, const char *error) {
+    CAPTURE(after);
+    std::string input = valid;
+    input.replace(input.find(before), before.size(), after);
+    file.write(input);
+    CHECK_THROWS_WITH_AS(sdk::importFile(file.path.string()), doctest::Contains(error),
+                         std::runtime_error);
+  };
+  rejects("Tip", "Root", "duplicate joint name");
+  rejects("Tip", "IGNORED", "invalid joint name");
+  rejects("Tip", "left\x01" "arm", "invalid joint name");
+  rejects("Tip", "left,arm", "invalid joint name");
+  rejects("Zrotation", "Xposition", "duplicate channel");
+  rejects("Zrotation", "Wrotation", "unknown channel");
+  rejects("CHANNELS 2", "CHANNELS 7", "between 0 and 6");
+  rejects("2 Xposition Zrotation", "0", "no motion channels");
+  rejects("JOINT", "End", "expected 'Site'");
+  rejects("Frames: 2", "Frames: 0", "frame count must be positive");
+  rejects("Time: 1", "Time: 0", "frame time must be positive");
+  rejects("Time: 1", "Time: inf", "invalid frame time");
+  rejects("3 4", "", "invalid motion value");
+  rejects("3 4", "3", "invalid motion value");
+  rejects("3 4", "3 4\n5 6", "extra data");
+  rejects("3 4", "3 4 5", "extra data");
+  rejects("1 2\n3 4", "1\n2 3 4", "column count");
+  rejects("1 2\n3 4", "1 2 3\n4", "column count");
+  rejects("3 4", "nan 4", "invalid motion value");
+  rejects("3 4", "1e50 4", "float range");
+  rejects("OFFSET 0", "OFFSET 1e50", "float range");
+}
+
+TEST_CASE("BVH: cumulative offsets retain precision through a zero-channel joint") {
+  BvhFile file;
+  file.write("HIERARCHY ROOT Hip { OFFSET +16777217 0 0 CHANNELS 0 "
+             "JOINT Foot { OFFSET -16777216 0 0 CHANNELS 1 Xposition "
+             "End Site { OFFSET 1 0 0 } } } MOTION Frames : +1 Frame Time : 0.25\r\n\r\n+3");
+  sdk::ImportOptions options;
+  options.bvhMetresPerUnit = 1;
+  options.autoplay = imp::Autoplay::All;
+  auto imported = sdk::importFile(file.path.string(), options);
+  auto session = sdk::RuntimeSession::create(std::move(imported.document));
+  auto *foot = dynamic_cast<HAnimJoint *>(session->document().scene.resolve("Foot").get());
+  REQUIRE(foot);
+  checkVec(foot->getCenter(), {1, 0, 0});
+  auto *site = dynamic_cast<HAnimSite *>(foot->getChildren().at(0).get());
+  REQUIRE(site);
+  checkVec(site->getTranslation(), {2, 0, 0});
+  session->tick(0);
+  checkVec(foot->getTranslation(), {3, 0, 0});
 }

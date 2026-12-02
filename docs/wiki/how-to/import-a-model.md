@@ -55,9 +55,7 @@ x3d import capture.bvh -o out/capture.x3d --bvh-unit m --verify
 ```
 
 Omit `--bvh-unit` for a centimetre-based capture. Check that the output
-contains an `HAnimHumanoid` with an `HAnimMotion`. The SDK option for the
-same conversion is `ImportOptions::bvhMetresPerUnit`. [BVH mapping and
-options](../reference/subsystems/asset-import.md#bvh)
+contains an `HAnimHumanoid` with an `HAnimMotion`. [BVH mapping and options](../reference/subsystems/asset-import.md#bvh)
 
 ## 3. Check the round trip
 

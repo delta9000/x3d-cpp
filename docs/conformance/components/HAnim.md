@@ -26,9 +26,9 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 - **HAN-3** [major/FIXED] — §26.3.4: HAnimMotion plays frame-major channels through the event context.
   - HAnimMotionSystem steps Xposition, Yposition, Zposition and ordered Xrotation, Yrotation, Zrotation channels at frameDuration intervals. It honours enable gates, frame controls and channel masks and emits frameCount/cycleTime/elapsedTime. The motion tests cover two joints, Euler order, stepping, looping, gating and ignored groups.
 - **HANIM-BVH** [major/FIXED] — §26.3.2, 26.3.3, 26.3.4, 26.3.6: BVH import emits a humanoid skeleton and one HAnimMotion.
-  - bvh_source_test.cpp checks cumulative offsets, End Site placement, source channel order, length scaling and the world rotation on the third frame.
+  - Offsets and position channels use metres. Each motion row supplies one frame in the declared channel order. bvh_source_test.cpp covers XML playback, endpoint placement, unit conversion and malformed captures.
 - **HANIM-GLTF-IDENTITY** [major/FIXED] — §26.3.2, 26.3.3: glTF skin export and re-import preserve HAnim identity and joint count.
-  - The glTF skin frame carries the humanoid name, loa, version and joint-name map. Import folds the unweighted-vertex frame into the humanoid and preserves intervening transforms as sites. gltf_writer_test.cpp checks the GLB metadata and roundtrip_test.cpp checks identity, joint count and posed geometry.
+  - The marked skin frame carries humanoid identity and the joint-name map, including an empty palette of real joints. Import preserves oriented joint binds and unweighted vertices. gltf_writer_test.cpp checks the wire format, cgltf_source_test.cpp covers marker validation and roundtrip_test.cpp compares animated geometry.
 - **HAN-AUDIT-1** [major/FIXED] — §26.3.2; ISO/IEC 19774-1 6.2: jointBinding* values were treated as absolute; a child Joint's bind matrix omitted its parents'.
   - hanim_skin_test.cpp: Joint binding matrices compose each joint's binding TRS through its ancestors.
 - **HAN-AUDIT-2** [major/FIXED] — §26.3.1, 26.3.5; ISO/IEC 19774-1 6.6: One geometry under two Segments sharing a Coordinate got one Segment's displacement, and delta() disagreed with fullSnapshot().

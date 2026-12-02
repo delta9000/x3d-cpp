@@ -1,5 +1,5 @@
 // AssetImport.hpp
-// Mesh import front door: glTF, OBJ, FBX, USD, ... -> X3D 4.0 document.
+// Mesh import front door: glTF, BVH, OBJ, FBX, USD, ... -> X3D document.
 //
 //   namespace imp = x3d::runtime::importer;
 //   imp::ImportOptions opts;

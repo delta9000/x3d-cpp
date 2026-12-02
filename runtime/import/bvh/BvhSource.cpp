@@ -4,6 +4,7 @@
 #include "RecursionLimits.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <cmath>
@@ -44,9 +45,18 @@ public:
         scale.push_back(channel.ends_with("position") ? metres_ : 1.0);
     if (scale.empty()) fail("the hierarchy has no motion channels");
     // Grow from values read, so an invalid frame count cannot reserve memory.
-    for (int frame = 0; frame < frames; ++frame)
-      for (double factor : scale)
-        bvh.values.push_back(asFloat(number<double>("motion value") * factor));
+    for (int frame = 0; frame < frames; ++frame) {
+      for (std::size_t column = 0; column < scale.size(); ++column) {
+        const auto before = line_;
+        const double value = number<double>("motion value");
+        if (column == 0 && line_ == before)
+          fail(frame == 0 ? "expected a new line after frame time" :
+               "wrong column count at frame " + std::to_string(frame));
+        if (column > 0 && line_ != before)
+          fail("wrong column count at frame " + std::to_string(frame + 1));
+        bvh.values.push_back(asFloat(value * scale[column]));
+      }
+    }
     if (!token().empty()) fail("extra data after the declared frames");
   }
 
@@ -54,6 +64,7 @@ private:
   std::streambuf &input_;
   double metres_;
   std::size_t depth_ = 0;
+  std::size_t line_ = 1;
   std::unordered_set<std::string> names_;
 
   [[noreturn]] static void fail(const std::string &message) {
@@ -66,7 +77,10 @@ private:
       return c == '{' || c == '}' || (splitColon && c == ':');
     };
     int c = input_.sgetc();
-    while (c != eof && std::isspace(static_cast<unsigned char>(c))) c = input_.snextc();
+    while (c != eof && std::isspace(static_cast<unsigned char>(c))) {
+      if (c == '\n' || c == '\r') ++line_;
+      c = input_.snextc();
+    }
     if (c == eof) return {};
     if (delimiter(c)) {
       input_.sbumpc();
@@ -111,24 +125,31 @@ private:
     return static_cast<float>(value);
   }
 
-  Vec3 readCenter(Vec3 parent) {
-    expect("OFFSET");
-    return {asFloat(parent.x + metres_ * number<double>("offset")),
-            asFloat(parent.y + metres_ * number<double>("offset")),
-            asFloat(parent.z + metres_ * number<double>("offset"))};
+  using Center = std::array<double, 3>;
+
+  static Vec3 toVec3(const Center &center) {
+    return {asFloat(center[0]), asFloat(center[1]), asFloat(center[2])};
   }
 
-  void readJoint(ImportBvh &bvh, int parent, Vec3 parentCenter) {
+  Center readCenter(Center parent) {
+    expect("OFFSET");
+    for (double &component : parent) component += metres_ * number<double>("offset");
+    return parent;
+  }
+
+  void readJoint(ImportBvh &bvh, int parent, Center parentCenter) {
     NestingGuard guard(depth_, "BVH hierarchy");
     ImportBvhJoint joint;
     joint.name = token();
     if (joint.name.empty() || joint.name == "{" || joint.name == "}" ||
+        std::any_of(joint.name.begin(), joint.name.end(), [](unsigned char c) { return c < 0x20; }) ||
         joint.name == "IGNORED" || joint.name.find(',') != std::string::npos)
       fail("invalid joint name for HAnimMotion '" + joint.name + "'");
     if (!names_.insert(joint.name).second) fail("duplicate joint name '" + joint.name + "'");
     joint.parent = parent;
     expect("{");
-    const Vec3 center = joint.center = readCenter(parentCenter);
+    const Center center = readCenter(parentCenter);
+    joint.center = toVec3(center);
     expect("CHANNELS");
     const int count = number<int>("channel count");
     if (count < 0 || count > 6) fail("a joint must declare between 0 and 6 channels");
@@ -149,7 +170,7 @@ private:
       } else if (child == "End") {
         expect("Site");
         expect("{");
-        bvh.joints[index].endSites.push_back(readCenter(center));
+        bvh.joints[index].endSites.push_back(toVec3(readCenter(center)));
         expect("}");
       } else {
         fail(child.empty() ? "unexpected end of hierarchy" : "unexpected joint child '" + child + "'");

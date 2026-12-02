@@ -190,8 +190,10 @@ Frame control.
 - A true `next` / `previous` steps once and wraps.
 - Automatic playback stops at the boundary unless `loop` is true.
 
-The motion emits `frameCount`, `cycleTime` (at activation and at each wrap) and
-cumulative `elapsedTime`. Each joint holds its frame values until the next step.
+The motion emits `frameCount`, `cycleTime`, and cumulative `elapsedTime`.
+Each joint holds its pose for one frame interval. If a tick spans several
+intervals, playback publishes the pose at that tick and the start time of
+the most recent cycle it crossed.
 
 The layout and frame rules are public statics that playback itself uses:
 `decode` resolves `joints`/`channels` against a humanoid, `poseAt` gives the
@@ -199,17 +201,13 @@ joint values of one frame, `frameRange` the `[startFrame, endFrame]` range,
 and `motionEnabled` the gating. [glTF export](gltf-export.md) reads motions
 through them.
 
-BVH import builds a humanoid and attaches one `HAnimMotion`. Joint centres
-and endpoint sites come from the hierarchy, and the motion keeps the order
-of each joint's Euler channels. [BVH mapping](asset-import.md#bvh)
-
-glTF export carries the humanoid's `name`, `loa`, `version`, and joint names
-on the exported skin frame. [HAnim identity](gltf-export.md#hanim-identity)
+See the [BVH field mapping](asset-import.md#bvh) and the
+[glTF identity properties](gltf-export.md#hanim-identity).
 
 The channel and control rules follow the
-[ISO/IEC 19774-2 v2.1 working draft §6.3–6.4](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19774/ISO-IEC19774-2/ISO-IEC19774-2v2.1/ISO-IEC19774-2v2.1-WD/MotionDataAnimation/MotionNodes.html),
-because the published 2.0 motion-node page could not be retrieved. Units follow
-[published 19774-2 §5.2.3–5.2.4](https://www.web3d.org/documents/specifications/19774-2/V2.0/MotionDataAnimation/AnimationUsingInterpolators.html).
+[ISO/IEC 19774-2 v2.1 working draft §6.3–6.4](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19774/ISO-IEC19774-2/ISO-IEC19774-2v2.1/ISO-IEC19774-2v2.1-WD/MotionDataAnimation/MotionNodes.html).
+Euler units follow
+[ISO/IEC 19774-2 §5.2.3–5.2.4](https://www.web3d.org/documents/specifications/19774-2/V2.0/MotionDataAnimation/AnimationUsingInterpolators.html).
 
 ## Conformance
 

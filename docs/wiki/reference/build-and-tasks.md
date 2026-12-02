@@ -52,7 +52,7 @@ Each case covers one scenario and is named `<file stem>: <scenario>` (for exampl
 | `x3d_cpp::authoring_runtime` | Field formatting and codec writers |
 | `x3d_cpp::runtime` | Parsers and mesh construction, linked to the authoring layer |
 | `x3d_cpp::authoring` | Interface target for authoring consumers |
-| `x3d_cpp::import` | Mesh import with the built-in glTF backend ([Mesh import](subsystems/asset-import.md)) |
+| `x3d_cpp::import` | Model import with the built-in glTF and BVH backends ([Mesh import](subsystems/asset-import.md)) |
 | `x3d_cpp::sdk` | Interface target for the full SDK |
 
 The implementation libraries are shared by default. Configure with

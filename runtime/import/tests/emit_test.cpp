@@ -227,6 +227,19 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   imp::Mat4 kneeIbm;
   kneeIbm.m[13] = -1;
   skin.inverseBind = {imp::Mat4{}, kneeIbm};
+  SUBCASE("ordinary glTF skin") {}
+  SUBCASE("a marked frame with a blended vertex remains a joint") {
+    skin.skeleton = 0;
+    skin.hanim.emplace();
+    skin.hanim->jointNames.emplace(1, "real_knee");
+  }
+  SUBCASE("a marked frame with a nonidentity bind remains a joint") {
+    skin.skeleton = 0;
+    skin.hanim.emplace();
+    skin.hanim->jointNames.emplace(1, "real_knee");
+    skin.inverseBind[0].m[12] = -2;
+    s.meshes[0].influences[1] = {{0, 0.5f}};
+  }
   s.skins.push_back(skin);
   imp::EmitReport rep;
   const auto doc = imp::emitDocument(s, {}, &rep);
@@ -236,7 +249,8 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   CHECK(has(xml, "<HAnimHumanoid"));
   CHECK(has(xml, "skinCoordIndex=\"0 1\""));
   CHECK(has(xml, "skinCoordWeight=\"1 0.5\""));
-  CHECK(has(xml, "jointBindingPositions=\"0 0 0 0 1 0\""));
+  const std::string bind = skin.inverseBind[0].m[12] == 0 ? "0 0 0 0 1 0" : "2 0 0 -2 1 0";
+  CHECK(has(xml, "jointBindingPositions=\"" + bind + "\""));
   // The document runs: the humanoid builds a skin binding.
   auto session = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
   const auto snap = session->fullSnapshot();

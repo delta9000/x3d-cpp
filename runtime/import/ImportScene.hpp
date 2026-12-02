@@ -1,7 +1,7 @@
 // ImportScene.hpp
 // The engine-independent intermediate scene every mesh-import backend fills.
 //
-// A backend (glTF via cgltf, Assimp, USD via tinyusdz) converts its source
+// A backend (BVH, glTF via cgltf, Assimp, USD via tinyusdz) converts its source
 // format into these plain values and indices; emitDocument() turns them into
 // X3D nodes. No third-party type crosses this boundary, so a backend can be
 // swapped without touching the emitter.
@@ -21,6 +21,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -210,6 +211,9 @@ struct HAnimIdentity {
   std::string name;
   std::string version;
   std::int32_t loa = -1;
+  std::vector<std::string> info;
+  std::string skeletalConfiguration = "BASIC";
+  std::map<int, std::string> jointNames; ///< palette node index to HAnim name
 };
 
 struct ImportSkin {
@@ -218,7 +222,7 @@ struct ImportSkin {
   std::vector<Mat4> inverseBind;    ///< one per joint; mesh space -> joint space
   int skeleton = -1;                ///< optional common root node
   /// With HAnim identity, joints[0] is the skeleton frame for unweighted
-  /// vertices, and the remaining joint nodes carry their authored names.
+  /// vertices. jointNames identifies the remaining palette entries.
   std::optional<HAnimIdentity> hanim;
 };
 

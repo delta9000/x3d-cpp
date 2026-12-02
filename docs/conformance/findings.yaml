@@ -1327,7 +1327,7 @@
   severity: major
   status: fixed
   summary: "BVH import emits a humanoid skeleton and one HAnimMotion."
-  note: "bvh_source_test.cpp checks cumulative offsets, End Site placement, source channel order, length scaling and the world rotation on the third frame."
+  note: "Offsets and position channels use metres. Each motion row supplies one frame in the declared channel order. bvh_source_test.cpp covers XML playback, endpoint placement, unit conversion and malformed captures."
 - id: HANIM-GLTF-IDENTITY
   nodes: [HAnimHumanoid, HAnimJoint]
   component: HAnim
@@ -1335,7 +1335,7 @@
   severity: major
   status: fixed
   summary: "glTF skin export and re-import preserve HAnim identity and joint count."
-  note: "The glTF skin frame carries the humanoid name, loa, version and joint-name map. Import folds the unweighted-vertex frame into the humanoid and preserves intervening transforms as sites. gltf_writer_test.cpp checks the GLB metadata and roundtrip_test.cpp checks identity, joint count and posed geometry."
+  note: "The marked skin frame carries humanoid identity and the joint-name map, including an empty palette of real joints. Import preserves oriented joint binds and unweighted vertices. gltf_writer_test.cpp checks the wire format, cgltf_source_test.cpp covers marker validation and roundtrip_test.cpp compares animated geometry."
 - id: HAN-AUDIT-1
   nodes: [HAnimHumanoid, HAnimJoint]
   component: HAnim

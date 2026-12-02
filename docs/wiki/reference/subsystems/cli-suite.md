@@ -24,7 +24,7 @@ The top-level CMake build produces `build/x3d`.
 | `x3d validate input --json` | Report value, ROUTE, range, expansion, reader, version-fit and profile-fit diagnostics |
 | `x3d extract input -o output.stl` | Export extracted triangle geometry as binary STL |
 | `x3d extract input -o output.glb` (or `-f glb`) | Export the extracted scene as binary glTF 2.0: nodes with world matrices, shared meshes, materials, textures (local PNG/JPEG files and PixelTextures embedded), lights, viewpoints as cameras, and animation of Transforms, viewpoints, lights, material properties, coordinates and texture transforms, and H-Anim skins. See [glTF export](gltf-export.md) for what is left out |
-| `x3d import model.glb -o output.x3d` | Import glTF, BVH or a model from an optional backend as X3D 4.0. Model textures go to `assets/`. See [Mesh import](asset-import.md#cli) |
+| `x3d import model.glb -o output.x3d` | Import glTF, BVH or a model from an optional backend as X3D. Model textures go to `assets/`. See [Mesh import](asset-import.md#cli) |
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
 

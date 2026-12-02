@@ -317,22 +317,41 @@ public:
       const double duration = p.motion->getFrameDuration();
       if (increment == 0 || p.stopped || duration <= 0) continue;
       p.accumulated += dt;
-      while (p.accumulated + 1e-9 >= duration) {
-        p.accumulated = std::max(0.0, p.accumulated - duration);
-        p.elapsed += duration;
-        int next = p.index + increment;
-        const bool wrapped = next > hi || next < lo;
-        if (wrapped && !p.motion->getLoop()) {
+      const double tolerance = std::min(1e-9, duration * 1e-9);
+      if (duration - p.accumulated <= tolerance) {
+        const std::int64_t stride = increment;
+        const std::int64_t span = hi - lo + 1;
+        const std::int64_t toWrap = stride > 0 ? (hi - p.index) / stride + 1
+                                              : (p.index - lo) / -stride + 1;
+        const double boundary = static_cast<double>(toWrap) * duration;
+        if (!p.motion->getLoop() && boundary - p.accumulated <= tolerance) {
+          p.elapsed += boundary;
+          p.accumulated = 0;
           p.stopped = true;
-          p.index = increment > 0 ? hi : lo;
-          break;
+          setIndex(p, increment > 0 ? hi : lo, ctx);
+        } else {
+          // A whole span of steps returns to the same frame for any stride.
+          // Reduce before division so the step count fits even for tiny intervals.
+          const double spanTime = static_cast<double>(span) * duration;
+          const bool fullSpan = p.accumulated >= spanTime;
+          const double within = fullSpan ? std::fmod(p.accumulated, spanTime) : p.accumulated;
+          auto steps = static_cast<std::int64_t>(within / duration);
+          double remainder = std::max(0.0, within - static_cast<double>(steps) * duration);
+          if (duration - remainder <= tolerance) {
+            ++steps;
+            remainder = 0;
+          }
+          p.elapsed += p.accumulated - remainder;
+          p.accumulated = remainder;
+          const auto offset = (p.index - lo + steps * stride) % span;
+          const int next = lo + static_cast<int>((offset + span) % span);
+          if (fullSpan || steps >= toWrap) {
+            const auto sinceWrap = stride > 0 ? (next - lo) / stride : (hi - next) / -stride;
+            const double cycle = now - remainder - static_cast<double>(sinceWrap) * duration;
+            ctx.postEvent(p.motion, "cycleTime", std::any(SFTime{cycle}));
+          }
+          setIndex(p, next, ctx);
         }
-        if (wrapped) {
-          const int span = hi - lo + 1;
-          next = lo + ((next - lo) % span + span) % span;
-          ctx.postEvent(p.motion, "cycleTime", std::any(SFTime{now - p.accumulated}));
-        }
-        setIndex(p, next, ctx);
       }
       ctx.postEvent(p.motion, "elapsedTime", std::any(SFTime{p.elapsed}));
     }

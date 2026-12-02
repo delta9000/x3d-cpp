@@ -20,7 +20,6 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -854,7 +853,9 @@ public:
       return found->second;
     Mat4 below = Mat4::identity();
     const int anchor = animatedParent(frame, below);
-    std::vector<std::string> joints{std::to_string(anchor)}, names;
+    auto &marker = skinMarkers_[anchor];
+    marker.humanoid = dynamic_cast<const HAnimHumanoid *>(b.humanoid);
+    std::vector<std::string> joints{std::to_string(anchor)};
     const Mat4 identity = Mat4::identity();
     std::vector<float> inverse(identity.m.begin(), identity.m.end());
     const auto &skeleton = skeletonOf(b.humanoid);
@@ -864,19 +865,12 @@ public:
         path.insert(path.end(), chain->second.begin(), chain->second.end());
       else
         path.push_back(b.joints[j]); // posed alone, as evaluatePose does
-      const std::string node = std::to_string(animatedParent(path, below));
-      joints.push_back(node);
-      names.push_back(quote(node) + ":" +
-                      quote(jointName(dynamic_cast<const HAnimJoint &>(*b.joints[j]))));
+      const int node = animatedParent(path, below);
+      joints.push_back(std::to_string(node));
+      marker.jointNames.emplace(node, jointName(dynamic_cast<const HAnimJoint &>(*b.joints[j])));
       const Mat4 &m = j < b.inverseBind.size() ? b.inverseBind[j] : Mat4::identity();
       inverse.insert(inverse.end(), m.m.begin(), m.m.end());
     }
-    const auto &humanoid = dynamic_cast<const HAnimHumanoid &>(*b.humanoid);
-    nodes_[static_cast<std::size_t>(anchor)].body +=
-        ",\"extras\":{\"x3dHAnim\":{\"name\":" + quote(humanoid.getName()) +
-        ",\"loa\":" + std::to_string(humanoid.getLoa()) +
-        ",\"version\":" + quote(to_string(humanoid.getVersion())) +
-        ",\"jointNames\":{" + join(names) + "}}}";
     std::string json = "{";
     if (!b.humanoid->getDEF().empty())
       json += "\"name\":" + quote(b.humanoid->getDEF()) + ",";
@@ -898,17 +892,24 @@ public:
     const hanim::SkinBinding &b = *item.skin->binding;
     const MeshData &mesh = *item.mesh;
     const std::size_t n = mesh.positions.size();
-    const auto humanoid = std::find(item.path.begin(), item.path.end(), b.humanoid);
-    if (mesh.sourceCoordIndex.size() != n || item.path.size() < 2 ||
+    if (item.path.size() < 2) return false;
+    const auto leaf = item.path.end() - 1;
+    const auto humanoid = std::find(item.path.begin(), leaf, b.humanoid);
+    if (mesh.sourceCoordIndex.size() != n || !dynamic_cast<const HAnimHumanoid *>(b.humanoid) ||
         b.influenceOffset.size() != b.bindPositions.size() + 1 ||
-        humanoid == item.path.end())
+        humanoid == leaf ||
+        std::any_of(b.joints.begin(), b.joints.end(), [](const X3DNode *joint) {
+          return !dynamic_cast<const HAnimJoint *>(joint);
+        }))
       return false;
     for (std::uint32_t source : mesh.sourceCoordIndex)
       if (source >= b.bindPositions.size()) return false;
 
-    PathKey frame(item.path.begin(), humanoid + 1);
-    std::copy_if(humanoid + 1, item.path.end() - 1, std::back_inserter(frame),
-                 TransformSystem::isTransform);
+    // Match the full instance path used by animatedParent, including groups
+    // above the last transform. Sibling shapes in that frame share one skin.
+    auto end = leaf;
+    while (end > humanoid + 1 && !TransformSystem::isTransform(*(end - 1))) --end;
+    const PathKey frame(item.path.begin(), end);
     const int skin = skinFor(b, frame);
     const auto meshKey = std::make_pair(item.mesh.get(), &b);
     auto bound = skinMeshes_.find(meshKey);
@@ -1200,6 +1201,21 @@ public:
     report_.nodes = itemNodes_;
     report_.lights = lights_.size();
     report_.cameras = cameras_.size();
+    // Several bindings may share a frame. Its single marker names the union
+    // of their palettes, while each skin keeps its own inverse bind accessor.
+    for (const auto &[anchor, marker] : skinMarkers_) {
+      const auto &humanoid = *marker.humanoid;
+      std::vector<std::string> names, info;
+      for (const auto &[node, name] : marker.jointNames)
+        names.push_back(quote(std::to_string(node)) + ":" + quote(name));
+      for (const auto &entry : humanoid.getInfo()) info.push_back(quote(entry));
+      nodes_[static_cast<std::size_t>(anchor)].body +=
+          ",\"extras\":{\"x3dHAnim\":{\"name\":" + quote(humanoid.getName()) +
+          ",\"loa\":" + std::to_string(humanoid.getLoa()) +
+          ",\"version\":" + quote(to_string(humanoid.getVersion())) +
+          ",\"info\":[" + join(info) + "],\"skeletalConfiguration\":" +
+          quote(humanoid.getSkeletalConfiguration()) + ",\"jointNames\":{" + join(names) + "}}}";
+    }
     std::vector<std::string> nodes;
     for (const Node &n : nodes_) {
       std::string json = n.body;
@@ -1357,6 +1373,16 @@ private:
         continue;
       }
       auto found = instances_.find(prefix);
+      // A retained geographic skin frame includes the tangent-frame transform,
+      // which its translation/rotation/scale fields alone cannot reconstruct.
+      if (found == instances_.end() && !animatedTargets_.count(n) &&
+          (n->nodeTypeName() == "GeoLocation" || n->nodeTypeName() == "GeoTransform")) {
+        const Mat4 local = TransformSystem::localMatrix(n, projection);
+        TransformInstance instance;
+        instance.tail = attach(parent, "{" + matrixJson(since * local));
+        instance.after = world * local;
+        found = instances_.emplace(prefix, instance).first;
+      }
       if (found == instances_.end()) {
         if (!isIdentity(since)) parent = attach(parent, "{" + matrixJson(since));
         const SFVec3f t = geombounds::getVec3fLenient(*n, "translation", {0, 0, 0});
@@ -2471,6 +2497,11 @@ private:
   std::unordered_set<const X3DNode *> keptTransforms_;
   std::unordered_map<const X3DNode *, std::unordered_map<const X3DNode *, PathKey>>
       skeletons_;
+  struct SkinMarker {
+    const HAnimHumanoid *humanoid = nullptr;
+    std::map<int, std::string> jointNames;
+  };
+  std::map<int, SkinMarker> skinMarkers_;
   std::map<std::pair<const hanim::SkinBinding *, PathKey>, int> skinIndex_;
   std::vector<std::string> skins_;
   std::map<std::pair<const MeshData *, const hanim::SkinBinding *>, SkinMesh> skinMeshes_;
@@ -2998,14 +3029,18 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
       if (increment != 0 && duration > 0) {
         const int span = hi - lo + 1;
         for (int guard = 0; guard < span; ++guard) {
-          int next = index + increment;
+          std::int64_t next = static_cast<std::int64_t>(index) + increment;
           if (next > hi || next < lo) {
-            if (!motion->getLoop()) break;
+            if (!motion->getLoop()) {
+              const int end = increment > 0 ? hi : lo;
+              if (index != end) frames.push_back(end);
+              break;
+            }
             next = lo + ((next - lo) % span + span) % span;
           }
           if (next == frames.front()) break;
-          frames.push_back(next);
-          index = next;
+          index = static_cast<int>(next);
+          frames.push_back(index);
         }
       }
       GltfAnimation animation;

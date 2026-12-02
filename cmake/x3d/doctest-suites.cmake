@@ -1,11 +1,6 @@
 # cmake/x3d/doctest-suites.cmake — the grouped doctest binaries (math/scene, codecs,
 # parse, extract, events) and the namespace-taxonomy lock.
 
-if(TARGET x3d_import_tests)
-    target_sources(x3d_import_tests PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/tests/bvh_source_test.cpp")
-endif()
-
 # Math and scene doctest suite.
 if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     add_executable(x3d_geometry_scene_tests

@@ -945,8 +945,11 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   CHECK(g.report.staticSkins == 0);
   // Joint 0 is the humanoid's frame, then the five palette joints.
   const auto json = x3d::json::parseComplete(g.json);
+  REQUIRE(json->member("nodes"));
+  REQUIRE(json->member("skins"));
   const auto &nodes = json->member("nodes")->array;
   const auto &skin = json->member("skins")->array.at(0);
+  REQUIRE(skin->member("joints"));
   const auto &joints = skin->member("joints")->array;
   REQUIRE(skin->member("skeleton"));
   REQUIRE(joints.size() == 6);
@@ -956,6 +959,9 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   REQUIRE(extras);
   const auto *identity = extras->member("x3dHAnim");
   REQUIRE(identity);
+  REQUIRE(identity->member("name"));
+  REQUIRE(identity->member("loa"));
+  REQUIRE(identity->member("version"));
   CHECK(identity->member("name")->str == "Performer");
   CHECK(identity->member("loa")->number == 2);
   CHECK(identity->member("version")->str == "2.1");
@@ -985,6 +991,43 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   CHECK(has(g.json, "{\"mesh\":0,\"skin\":0,\"name\":\"Hum\"}"));
 }
 
+TEST_CASE("glb: bindings sharing a skin frame write one identity marker") {
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(
+      std::string("<X3D profile='Full' version='4.0'><Scene>") + kHumanoid +
+      "</HAnimHumanoid></Scene></X3D>", sdk::Encoding::XML));
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  auto first = session->extractor().item(snapshot.added.front());
+  REQUIRE(first.skin);
+  REQUIRE(first.skin->binding);
+  auto second = first;
+  auto binding = std::make_shared<x3d::runtime::hanim::SkinBinding>(*first.skin->binding);
+  second.skin->binding = binding;
+  sdk::GltfWriteReport report;
+  SUBCASE("two palettes share the same frame node") {
+    const auto glb = sdk::writeGlb({&first, &second}, {}, {}, &report);
+    CHECK(report.skins == 2);
+    const auto json = glb.substr(20, u32(glb, 12));
+    CHECK(count(json, "\"x3dHAnim\"") == 1);
+    const auto parsed = x3d::json::parseComplete(json);
+    const auto &skins = parsed->member("skins")->array;
+    REQUIRE(skins.size() == 2);
+    CHECK(skins[0]->member("skeleton")->number == skins[1]->member("skeleton")->number);
+  }
+  SUBCASE("incomplete ancestor path uses the static mesh") {
+    second.path = {first.path.back(), binding->humanoid};
+    sdk::writeGlb({&second}, {}, {}, &report);
+    CHECK(report.skins == 0);
+    CHECK(report.staticSkins == 1);
+  }
+  SUBCASE("non-joint palette entry uses the static mesh") {
+    binding->joints.front() = binding->humanoid;
+    sdk::writeGlb({&second}, {}, {}, &report);
+    CHECK(report.skins == 0);
+    CHECK(report.staticSkins == 1);
+  }
+}
+
 TEST_CASE("glb: joint interpolators, displacer weights and HAnimMotion animate") {
   const Glb g = exportScene(
       std::string(kHumanoid) +
@@ -1012,6 +1055,22 @@ TEST_CASE("glb: joint interpolators, displacer weights and HAnimMotion animate")
   CHECK(has(g.json, "\"name\":\"Clock\""));
   CHECK(count(g.json, "\"path\":\"weights\"") == 1);
   CHECK(count(g.json, "\"path\":\"rotation\"") == 2); // hip, knee
+}
+
+TEST_CASE("glb: a nonlooping motion with a large stride reaches the boundary pose") {
+  const Glb g = exportScene(std::string(kHumanoid) +
+      "<HAnimMotion containerField='motions' joints='knee' channels='1 Xposition' "
+      "values='0 10 20' frameIndex='1' frameIncrement='2147483647' frameDuration='0.5'/>"
+      "</HAnimHumanoid>");
+  const auto doc = x3d::json::parseComplete(g.json);
+  REQUIRE(g.report.animations == 1);
+  const auto &samplers = doc->member("animations")->array.at(0)->member("samplers")->array;
+  REQUIRE(samplers.size() == 1);
+  const auto positions = accessorRows(g, samplers.front()->member("output")->number);
+  REQUIRE(positions.size() == 3);
+  CHECK(positions.at(0).at(0) == 10);
+  CHECK(positions.at(1).at(0) == 20);
+  CHECK(positions.at(2).at(0) == 20);
 }
 
 TEST_CASE("glb: Segment displacers become morph targets on the Segment's mesh") {
