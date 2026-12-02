@@ -449,7 +449,7 @@ TEST_CASE("delta oracle: LayerSet order edits reach delta membership") {
   addChild(first, firstShape); addChild(second, secondShape);
   auto layers = createX3DNode("LayerSet");
   setF(layers, "layers", MFNode{first, second});
-  setF(layers, "order", MFInt32{0});
+  setF(layers, "order", MFInt32{1}); // §35.4.2: ordinal 1 is the first layer.
   Scene scene; scene.rootNodes = {layers};
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
   extract::SceneExtractor ex(ctx, scene);
@@ -457,7 +457,7 @@ TEST_CASE("delta oracle: LayerSet order edits reach delta membership") {
   auto initial = ex.fullSnapshot();
   mirror.apply(initial, ex, ctx, scene);
   REQUIRE(initial.added.size() == 1);
-  ctx.postEvent(layers.get(), "order", MFInt32{1}); ctx.tick(1);
+  ctx.postEvent(layers.get(), "order", MFInt32{2}); ctx.tick(1);
   auto d = ex.delta();
   mirror.apply(d, ex, ctx, scene);
   CHECK(d.removed.size() == 1);
