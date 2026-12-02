@@ -2,12 +2,13 @@
 title: Navigation
 summary: EXAMINE, FLY, WALK, LOOKAT and NONE navigation modes, avatar collision (Collision node) and terrain following, plus head-pose integration for the CAVE consumer.
 tags: [subsystem, navigation, examine, fly, walk, lookat, collision, head-pose]
-updated: 2026-11-05
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md
   - system-pointing.md
   - execution-context.md
+  - ../runtime-session.md
 ---
 
 # Navigation
@@ -45,13 +46,16 @@ tracking; drag deltas depend on the current and previous screen positions.
 
 ### Exposed interface
 
-`NavigationSystem` inherits `x3d::runtime::System` and is registered with `X3DExecutionContext::addSystem`:
+Set `SessionOptions::interaction.navigation` to install SDK navigation and get
+its handle from `session->navigation()`. Low-level hosts can select navigation
+through `attachInteraction`. With that wiring, navigation reads the pointer
+after pointing sensors and Anchors have had their chance to claim it. Hosts
+that own navigation can omit this system and still select either pointer
+system. See [SessionOptions](../runtime-session.md#behavior-and-input).
+
+The host maps native keys to these navigation codes via `ctx.setKey`:
 
 ```cpp
-// Registration (application / scene startup):
-ctx.addSystem(std::make_shared<NavigationSystem>());
-
-// Opaque key codes — consumer maps its native key codes to these via ctx.setKey:
 static constexpr int NavigationSystem::kKeyForward = 1; // UP arrow / W
 static constexpr int NavigationSystem::kKeyBack    = 2; // DOWN arrow / S
 static constexpr int NavigationSystem::kKeyLeft    = 3; // LEFT arrow / A

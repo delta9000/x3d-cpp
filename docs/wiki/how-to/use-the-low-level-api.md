@@ -2,7 +2,7 @@
 title: Drive the context and extractor directly
 summary: Use X3DExecutionContext and SceneExtractor without RuntimeSession when you need control over what is attached.
 tags: [how-to, execution, extraction, embedding]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../reference/subsystems/execution-context.md
   - ../reference/subsystems/extract.md
@@ -38,6 +38,11 @@ x3d::runtime::attachStandardRuntime(doc.scene, ctx);  // built-in behaviors
 The build calls alone attach no behaviors. Without `attachStandardRuntime`,
 TimeSensors, interpolators and the view-dependent sensors do not run. Leave it
 out only if you add the Systems you want yourself.
+
+For pointing sensors and Anchor activation with host-owned navigation, add
+`x3d::runtime::attachInteraction(doc.scene, ctx, {.pointingSensors = true, .anchors = true})`.
+See [Host-owned navigation](../reference/subsystems/system-pointing.md#host-owned-navigation)
+for the callback and target query.
 
 ## 3. Tick
 

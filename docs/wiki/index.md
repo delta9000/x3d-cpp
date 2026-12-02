@@ -93,3 +93,4 @@ groups the findings by component.
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).
+- [ADR-0081: Independent interaction systems](explanation/decisions/0081-independent-interaction-systems.md)

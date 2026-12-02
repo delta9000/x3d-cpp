@@ -2,7 +2,7 @@
 title: Native host contract
 summary: The rules a host follows for session ownership, input, mutation, deltas, lifetimes and resources.
 tags: [reference, embedding, extraction]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - ../how-to/integrate-a-native-host.md
   - ../explanation/tick-model.md
@@ -27,8 +27,8 @@ For the reasoning, see [The tick model](../explanation/tick-model.md).
 | Ownership | `RuntimeSession::create(document, options)` owns the document, context and extractor in dependency order |
 | Movement | The session is heap-pinned and cannot move; its `unique_ptr` can |
 | Standard behaviors | Attached by default |
-| Pointer navigation | Needs `SessionOptions::interactive` |
-| Pointing sensors without navigation | `SessionOptions::pointingSensors`, queried with `session->pointingSensors(hit)`; see [host-owned navigation](subsystems/system-pointing.md#host-owned-navigation) |
+| Pointer navigation | Enable `SessionOptions::interaction.navigation` |
+| Sensors and Anchors with host navigation | Enable `SessionOptions::interaction.pointingSensors` and `.anchors`, then query `session->interactionTargets(hit)` before claiming a trigger. See [host-owned navigation](subsystems/system-pointing.md#host-owned-navigation) |
 | Scripts, physics, audio | Need explicit backend wiring |
 | Reload | No transactional reload API. Prepare a new session and swap it at a frame boundary |
 

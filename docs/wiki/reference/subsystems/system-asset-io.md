@@ -2,7 +2,7 @@
 title: Asset resolution
 summary: AssetResolver carries URL bytes and status through a host callback, with local-file and libcurl HTTP/FTP implementations.
 tags: [subsystem, seam, asset-resolver, io, libcurl, file, ftp]
-updated: 2026-10-02
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -10,6 +10,7 @@ related:
   - ../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md
   - extract.md
   - ext-firewall.md
+  - ../runtime-session.md
 ---
 
 # Asset resolution
@@ -44,6 +45,10 @@ related:
 | `source`, `field` | Authoring node (borrowed for the call) and field name |
 | `candidate`, `candidates` | Position in the authored list, and its size |
 
+`AssetKind::Anchor` marks a candidate included in a host navigation handoff.
+The SDK never fetches it through `AssetResolver` or `ResourceResolver`. See
+[Anchor activation](../runtime-session.md#anchor-activation).
+
 | Helper | Behaviour |
 |---|---|
 | `ResourceResolver` | `AssetResult(const ResourceRequest &)`; the same Ready/Pending/Failed contract as the request's kind |
@@ -54,6 +59,7 @@ related:
 `Pending`, `Malformed`, `Unsupported`, `Cycle`, `Source`), `sourceUrl`, `url`,
 `nodeType`, `nodeDEF` and `field`. Inline and PROTO warnings carry one; see
 [Inline expansion](inline-expand.md#fetched-and-runtime-diagnostics).
+Anchor viewpoint misses appear in the session's `anchorDiagnostics()` list.
 
 ## Invocation contracts
 

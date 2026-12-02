@@ -10,6 +10,7 @@ related:
   - dirty-bounds-transform.md
   - execution-context.md
   - event-cascade.md
+  - ../runtime-session.md
 ---
 
 # Pointing-device sensors
@@ -33,6 +34,8 @@ The pure drag geometry lives in three header-only functions under `runtime/event
 | File / directory | Role |
 |---|---|
 | `runtime/events/PointingSensorSystem.hpp` | The stateful `System` subclass that runs each tick; owns grab bookkeeping and dispatch |
+| `runtime/events/AnchorSystem.hpp` | Resolves the innermost Anchor on a pick path and tracks presses through release |
+| `runtime/events/X3DSceneBridge.hpp` / `.cpp` | Installs the selected interaction systems and exposes the shared sensor resolver |
 | `runtime/events/PointerState.hpp` | Plain-data snapshot of the pointer for one frame (`Ray`, `buttonDown`, `present`, monotonic `revision()`) |
 | `runtime/events/drag/PlaneDrag.hpp` | Pure PlaneSensor drag math: tracking-plane intersection + per-component clamp (§20.4.2) |
 | `runtime/events/drag/SphereDrag.hpp` | Pure SphereSensor drag math: virtual-sphere intersection + relative rotation composed with offset (§20.4.3) |
@@ -64,7 +67,7 @@ The `Ray` carries a world-space origin and direction. The consumer is responsibl
 > that re-feeds the pointer every frame (the OpenGL PoC does) would otherwise run it
 > on every tick. The pick is index-backed (see *Lazy pick index* below), so on an
 > unchanged scene it costs only the broad-phase over candidate leaves rather than a
-> full graph walk. `attachInteractive` takes a one-time inventory pass (`attach` over
+> full graph walk. `attachInteraction` takes an inventory pass (`attach` over
 > every scene node) and, when it finds zero pointing-device sensors, the system
 > skips the pick entirely — the pick could never resolve to a sensor. The skip is
 > conservative: if the inventory was never taken (a test that registers the system
@@ -85,44 +88,61 @@ struct PointerState {
 
 ### Host-owned navigation
 
-Set `SessionOptions::pointingSensors = true` to install pointing-device sensors
-without SDK navigation or Anchor activation. `interactive = true` keeps its
-existing meaning: sensors, anchors, and navigation in arbitration order. Setting
-both flags installs the sensors once. Low-level hosts can call
-`attachPointingSensors(scene, ctx)` after building the scene graph.
-
-Before claiming a trigger, use the same resolver that drives sensor activation:
+Select pointing sensors and Anchors independently of SDK navigation. Use
+`interactionTargets` with an existing pick to decide whether the SDK can
+handle a fresh press.
 
 ```cpp
 sdk::SessionOptions options;
-options.pointingSensors = true;
+options.interaction.pointingSensors = true;
+options.interaction.anchors = true;
 auto session = sdk::RuntimeSession::create(std::move(document), options);
-auto hit = session->context().pick(worldRay);
-auto sensors = session->pointingSensors(hit);
-if (!sensors.empty()) {
+const auto hit = session->context().pick(worldRay);
+const auto targets = session->interactionTargets(hit);
+if (!targets.sensors.empty() || targets.anchor) {
     // Claim the trigger, then feed the pointer ray and button through context().
 }
 ```
 
-- The query returns every enabled sensor tied at the deepest applicable group,
-  including `GeoTouchSensor`, with duplicates removed in child traversal
-  order.
-- A miss or geometry with no applicable sensor returns an empty vector.
-- The query reads current enablement and works even when neither input system
-  is installed.
-- It doesn't emit events, change pointer state, or acquire a grab.
-- It describes a fresh press; an existing grab retains its own targets.
-- Changes between query and tick can change activation.
-- Anchors aren't pointing sensors.
+| `InteractionTargets` member | Shared resolution rule |
+|---|---|
+| `sensors` (`std::vector<X3DNode *>`) | All enabled sensors tied at the deepest applicable group, including `GeoTouchSensor`, with duplicates removed in child traversal order |
+| `anchor` (`X3DNode *`) | The innermost Anchor on the pick path |
+
+A miss gives an empty vector and a null pointer. Each member is empty when its
+corresponding SDK system is absent or the pick has no candidate for it.
+When both are available, the result contains both. The sensors claim the press
+before the Anchor can (§20.2.1), and a held Anchor press has priority over SDK
+navigation.
+
+The query reads current enablement without changing hover, pointer or grab
+state. It describes a fresh press. An existing grab keeps its own targets, and
+changes between the query and tick can affect activation. The sensor-only
+`pointingSensors(pick)` query remains available independently of installation.
 
 Use a current pick from this session. Picks and returned node pointers borrow
 scene storage; discard them before removing their nodes or destroying the
 session. Re-pick after scene changes that affect the hit or path. See
-[ADR-0064](../../explanation/decisions/0064-pointing-without-navigation.md).
+[SessionOptions](../runtime-session.md#behavior-and-input) for compatibility
+flags and Anchor callbacks, and
+[ADR-0081](../../explanation/decisions/0081-independent-interaction-systems.md)
+for the installation and arbitration decision.
 
-The focused cases in `runtime/extract/tests/pointing_without_navigation_test.cpp`
-are registered in `x3d_extract_tests`. They cover installation, opt-in defaults,
-resolution, activation agreement, and absence of SDK navigation.
+Low-level hosts can call
+`x3d::runtime::attachInteraction(scene, ctx, options, anchorHandler, baseUrl)`
+after building the scene graph and before the first tick. Both `anchorHandler`
+(`AnchorActivationHandler`) and the fallback `baseUrl` default to empty.
+Repeated setup calls install each system once and keep the first Anchor
+handler and base. Installation preserves sensor, Anchor, navigation order
+across calls. The return value is the requested navigation system, or null
+when `options.navigation` is `false`. The compatibility helper
+`attachPointingSensors(scene, ctx)` selects sensors only.
+Use `x3d::runtime::resolveInteractionTargets(ctx, pick)` to run the same
+query with a low-level context.
+
+The cases in `runtime/extract/tests/pointing_without_navigation_test.cpp` run in
+`x3d_extract_tests` and cover opt-in installation, sensor and Anchor target
+agreement, and pointer arbitration.
 
 ### PickSystem seam
 

@@ -2,7 +2,7 @@
 title: Supply resources through the seams
 summary: Wire texture, asset, font and script backends into a session and control file access at parse time.
 tags: [how-to, seams, embedding]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - ../reference/seam-matrix.md
   - ../explanation/seams.md
@@ -27,6 +27,7 @@ programs with their own build instructions.
 |---|---|---|
 | Show images | `sdk::TextureResolver` (decoded RGBA for a URL) | Always fails; textured surfaces use the white fallback |
 | Resolve resources watched by `LoadSensor` | `SessionOptions::assetResolver` | No bytes |
+| Handle external Anchor URLs | `SessionOptions::anchorActivationHandler`. See [Anchor activation](../reference/runtime-session.md#anchor-activation) | The SDK performs no external load |
 | Load Inline and EXTERNPROTO while parsing | Both `parseDocument` resolver callbacks | Local-file resolution |
 | Lay out `Text` with a real font | `sdk::FontMetrics` | `makeMonospaceStub()`: fixed-pitch cells, advance 0.6 em |
 | Run `Script` nodes | `sdk::ScriptEngine`, wrapped in `sdk::ScriptSystem` | Scripts do not run |

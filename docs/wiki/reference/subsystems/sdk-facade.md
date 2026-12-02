@@ -2,7 +2,7 @@
 title: SDK facade
 summary: The x3d/sdk.hpp entry point and its curated aliases, node-inspection helpers and package boundaries.
 tags: [subsystem, sdk, facade, public-api]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -31,6 +31,10 @@ Low-level `X3DExecutionContext` and
 `SceneExtractor` remain available. See [Execution context](execution-context.md)
 and [extraction](extract.md) for lifetime, mutation, and delta contracts.
 
+`sdk::InteractionOptions` selects pointing sensors, Anchors and navigation.
+`sdk::InteractionTargets` is the result of the pick-based query described in
+[Host-owned navigation](system-pointing.md#host-owned-navigation).
+
 ## Resource interfaces
 
 Applications supply resource policy through these interfaces:
@@ -38,6 +42,7 @@ Applications supply resource policy through these interfaces:
 | Interface | Contract reference |
 |---|---|
 | AssetResolver | [Byte loading](system-asset-io.md) |
+| AnchorActivationHandler | [Anchor handoff](../runtime-session.md#anchor-activation) |
 | TextureResolver | [Image decoding](system-texture-decode.md) |
 | FontMetrics | [Glyph metrics](system-font-metrics.md) |
 | ScriptEngine | [Script execution](system-script-sai.md) |
@@ -48,6 +53,9 @@ Applications supply resource policy through these interfaces:
 `AssetResolverWithBase` and `TextureResolverWithBase` are experimental
 variants that receive the requesting node's source base URL with the authored
 URL. See [ADR-0063](../../explanation/decisions/0063-resolver-base-urls.md).
+
+`sdk::AnchorActivation` carries `sdk::ResourceRequest` candidates. The
+session reports missed viewpoint targets as `sdk::ResourceDiagnostic` entries.
 
 Not every resource implementation is re-exported by `sdk.hpp`; optional
 backend factories have their own headers and build options.

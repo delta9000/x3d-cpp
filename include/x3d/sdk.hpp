@@ -139,6 +139,10 @@ using x3d::runtime::Aabb;
 //   while (running) { session->tick(now); auto d = session->delta(); }
 using x3d::runtime::RuntimeSession;
 using x3d::runtime::SessionOptions;
+using x3d::runtime::InteractionOptions;
+using x3d::runtime::InteractionTargets;
+using x3d::runtime::AnchorActivation;
+using x3d::runtime::AnchorActivationHandler;
 
 // Extraction / render feed
 // In-process descriptors, not a wire/ABI contract. See docs/wiki/reference/native-host-contract.md.
@@ -183,6 +187,8 @@ using x3d::runtime::extract::MeshBuildOptions;
 // [EXPERIMENTAL] Optional render-time source-base context (ADR-0063).
 using x3d::runtime::extract::AssetResolverWithBase;
 using x3d::runtime::extract::AssetResolver;
+using x3d::runtime::extract::ResourceDiagnostic;
+using x3d::runtime::extract::ResourceRequest;
 using x3d::runtime::extract::AssetResult;
 using x3d::runtime::extract::AssetStatus;
 using x3d::runtime::extract::AssetKind;

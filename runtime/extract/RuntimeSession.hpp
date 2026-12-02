@@ -40,14 +40,11 @@ struct SessionOptions {
   /// supplies its own systems.
   bool standardRuntime = true;
 
-  /// Attach the pointer-driven systems (PointingSensorSystem + NavigationSystem)
-  /// in arbitration order. Disabled by default; the embedder supplies pointer/key
-  /// input. Access the NavigationSystem afterwards via navigation().
+  /// Compatibility shortcut: enables all three `interaction` options.
   bool interactive = false;
 
-  /// With `interactive`: receives each activated Anchor whose url is not an
-  /// in-scene "#Viewpoint" (§9.4.1), with its url and parameter lists. The
-  /// headless session loads nothing itself; null ignores such activations.
+  /// Compatibility callback for host-handled Anchors. Used when
+  /// `anchorActivationHandler` is empty.
   AnchorSystem::AnchorHandler anchorHandler;
 
   /// Forwarded verbatim to SceneExtractor, defaulted identically. The session
@@ -66,16 +63,23 @@ struct SessionOptions {
   /// fetched by the asset-loader factory retain their source policy/ancestry
   /// and use that loader instead of this fallback when activated after parse.
   InlineResolver inlineResolver = {};
-  /// Fallback resolution directory for Inline, textures and watched assets.
+  /// Fallback source directory for Inline, textures, watched assets and Anchors.
   std::string baseUrl;
 
   /// Optional contextual callbacks, preferred over their legacy counterparts.
   /// URL stays authored; base is Scene::nodeBaseUrls, or baseUrl if absent.
   extract::TextureResolverWithBase textureResolverWithBase;
   extract::AssetResolverWithBase assetResolverWithBase; // LoadSensor byte path
-  /// Install pointing-device sensors without anchors or SDK navigation.
-  /// `interactive` already includes these sensors; setting both installs once.
+  /// Compatibility shortcut: enables `interaction.pointingSensors`.
   bool pointingSensors = false;
+
+  /// Independent SDK pointer systems, all off by default. The compatibility
+  /// flags can only enable options. Each selected system is installed once.
+  InteractionOptions interaction{};
+
+  /// Host policy for activated Anchors that reach a non-fragment URL.
+  /// The handler takes precedence over `anchorHandler` when provided.
+  AnchorActivationHandler anchorActivationHandler;
 };
 
 class RuntimeSession {
@@ -164,8 +168,7 @@ public:
   /// never animates.
   const BridgeResult &routes() const { return bridge_; }
 
-  /// The NavigationSystem, iff SessionOptions::interactive was set — the handle
-  /// for setForcedMode etc. Null otherwise.
+  /// The SDK NavigationSystem selected at construction, or a null handle.
   const std::shared_ptr<NavigationSystem> &navigation() const { return nav_; }
 
   /// Enabled pointing sensors tied at the lowest scope of a current pick from
@@ -176,6 +179,21 @@ public:
   /// borrowed from the scene; discard picks/results before removing their nodes.
   std::vector<X3DNode *> pointingSensors(const PickResult &pick) const {
     return resolvePointingSensors(pick);
+  }
+
+  /// Candidates for a fresh press at this pick. A sensor grab wins over the
+  /// Anchor (§20.2.1). The query leaves pointer, hover and grab state untouched.
+  /// Nodes are borrowed from the scene; discard picks/results before removal.
+  InteractionTargets interactionTargets(const PickResult &pick) const {
+    return resolveInteractionTargets(ctx_, pick);
+  }
+
+  /// Missed in-scene #Viewpoint candidates, in activation order.
+  const std::vector<extract::ResourceDiagnostic> &anchorDiagnostics() const {
+    if (const auto *anchors = ctx_.findSystem<AnchorSystem>())
+      return anchors->resourceDiagnostics();
+    static const std::vector<extract::ResourceDiagnostic> empty;
+    return empty;
   }
 
 private:
@@ -203,21 +221,24 @@ private:
     if (options.standardRuntime)
       attachStandardRuntime(doc_.scene, ctx_, std::move(options.assetResolver),
                             std::move(options.inlineResolver),
-                            std::move(options.baseUrl),
+                            options.baseUrl,
                             // The extractor's copy selects the bound program;
                             // this one drives the matching §31 events.
                             options.meshOptions.shaders,
                             std::move(options.assetResolverWithBase));
-    if (options.interactive)
-      nav_ = attachInteractive(doc_.scene, ctx_, std::move(options.anchorHandler));
-    else if (options.pointingSensors)
-      attachPointingSensors(doc_.scene, ctx_);
+    InteractionOptions interaction = options.interaction;
+    if (options.interactive) interaction = {true, true, true};
+    if (options.pointingSensors) interaction.pointingSensors = true;
+    auto handler = std::move(options.anchorActivationHandler);
+    if (!handler) handler = AnchorSystem::adaptAnchorHandler(std::move(options.anchorHandler));
+    nav_ = attachInteraction(doc_.scene, ctx_, interaction, std::move(handler),
+                             std::move(options.baseUrl));
   }
 
   X3DDocument doc_;
   X3DExecutionContext ctx_;
   BridgeResult bridge_;
-  std::shared_ptr<NavigationSystem> nav_; // set iff options.interactive.
+  std::shared_ptr<NavigationSystem> nav_;
   extract::SceneExtractor extractor_; // Must stay last: borrows ctx_ and doc_.scene.
 };
 
