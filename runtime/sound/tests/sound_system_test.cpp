@@ -85,6 +85,11 @@ TEST_CASE("the §16 graph is recorded correctly and deterministically") {
     case NodeKind::Delay: break;
     case NodeKind::Compressor: break;
     case NodeKind::WaveShaper: break;
+    case NodeKind::Analyser: break;
+    case NodeKind::Convolver: break;
+    case NodeKind::ChannelMerger: break;
+    case NodeKind::ChannelSplitter: break;
+    case NodeKind::ChannelSelector: break;
     }
   }
   CHECK_MESSAGE((hDest && hGain && hBiq && hOsc), "all four kinds present");

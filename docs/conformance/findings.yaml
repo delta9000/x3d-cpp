@@ -336,9 +336,14 @@
   component: Sound
   clause: "16.4.16, 16.4.13"
   severity: major
-  status: deferred
-  summary: "Spatialization PARTIAL — SpatialSound/ListenerPointSource equal-power pan + three DistanceModel modes covered by the sound component tests; the §16.4.17 Sound ellipsoid now ships (ADR-0050); HRTF (SpatialSound.enableHRTF) and Doppler (dopplerEnabled) still deferred."
-  note: "The classic Sound node's ellipsoid (minFront/maxFront/minBack/maxBack, direction, intensity, spatialize) crosses the seam as geometry via DistanceModel::Ellipsoid and BuiltinDspBackend evaluates it (sound_immersive_test), so Sound is off this finding. SoundSystem wires SpatialSound+ListenerPointSource through a Panner node; BuiltinDspBackend supplies equal-power pan and distance attenuation over Linear/Inverse/Exponential. NOT proven: HRTF (no second reference HRTF renderer), Doppler. Those remain deferred to v2. See ADR-0026 scope-honesty section. Replacing the ellipsoid attenuation model with a simpler spherical/OpenAL-aligned model, and adding HRTF, have been recurring, long-standing priorities in X3D audio discussion — not a novel or low-priority ask — worth weighting accordingly when scheduling v2."
+  status: open
+  summary: SpatialSound.enableHRTF has no HRTF renderer.
+  note: >-
+    HRTF is the remaining gap in this finding. SpatialSound and ListenerPointSource
+    use equal-power pan and Linear, Inverse, or Exponential distance attenuation.
+    Doppler uses source and listener world velocities sampled across ticks, with
+    a speed of sound of 343 m/s. x3d_sound_breadth checks the pitch for an approaching
+    source and listener within 10 Hz. The classic Sound ellipsoid follows ADR-0050.
 - id: SND-4
   nodes: [BufferAudioSource, StreamAudioSource, MicrophoneSource]
   interfaces: [X3DSoundSourceNode]
@@ -354,18 +359,31 @@
   component: Sound
   clause: "16.4.1, 16.4.6, 16.4.7, 16.4.9, 16.4.21"
   severity: minor
-  status: deferred
-  summary: Sound-processing breadth — Gain, BiquadFilter, Delay, DynamicsCompressor and WaveShaper are built; Analyser/Convolver subtrees are skipped.
-  note: "Delay (§16.4.6) ships on the built-in backend: SoundSystem builds a NodeKind::Delay node and pushes delayTime/maxDelayTime/enabled; BuiltinDspBackend applies a ring-buffer delay, delayTime clamped to [0, maxDelayTime], and enabled=false passes input through (sound_delay_test). DynamicsCompressor ships (§16.4.9): SoundSystem builds it as NodeKind::Compressor (threshold/knee/ratio/attack/release/gain/enabled pushed at build and re-read each tick) and BuiltinDspBackend implements a feed-forward compressor — a dB-domain gain computer with a soft knee and one-pole attack/release smoothing; enabled=false passes the input through (x3d_sound_dynamics). reduction is outputOnly and the AudioBackend seam has no per-node metering path (createNode/connect/setParam/render only), so it is not posted. WaveShaper (§16.4.21) also ships: SoundSystem builds a NodeKind::WaveShaper node reading curve/gain/enabled (the transfer curve crosses the seam once, like a Buffer's samples); BuiltinDspBackend maps input x in [-1,1] through the curve with linear interpolation (Web Audio semantics, index = (N-1)/2*(x+1); out-of-range input clamps to the first/last curve value; an empty curve and enabled=false pass the input through; the processing-node gain multiplies the shaped signal) — sound_waveshaper_test. oversample is NONE-semantics only: the field is not carried across the seam, so 2x/4x is ignored (deferred). WaveShaper.curve is defined by ISO/IEC 19775-1 §16.4.21 but absent from the vendored X3D 4.0 UOM; it is supplied by the cited FIELD_ADDITIONS overlay (src/x3d_cpp_gen/conformance/errata.py, tracked in UOM-SND-1), not by editing the vendored data. Analyser/Convolver remain deferred; each is a clean AudioBackend extension point (add a NodeKind + DSP in the backend .cpp). No new seam needed."
+  status: fixed
+  summary: The built-in graph supports Analyser and Convolver alongside the other Sound processing nodes.
+  note: >-
+    Analyser passes audio through and publishes the measured frequencyBinCount.
+    Its float and byte frequency and time-domain arrays are available through
+    SoundSystem::analyserData because the generated node has no corresponding
+    fields. Convolver applies a mono impulse response from buffer, supports
+    normalize, and passes audio through when disabled. x3d_sound_breadth checks
+    FFT output and convolution. DynamicsCompressor.reduction remains unavailable
+    and WaveShaper.oversample uses NONE behavior.
 - id: SND-6
   nodes: [ChannelMerger, ChannelSelector, ChannelSplitter]
   interfaces: [X3DSoundChannelNode]
   component: Sound
   clause: "16.4.10, 16.4.11, 16.4.8"
   severity: minor
-  status: deferred
-  summary: "Channels + multi-channel PARTIALLY UNBLOCKED — stereo render path (renderStereo) landed (ADR-0026); ChannelMerger/Selector/Splitter still not built; channelCount/channelCountMode/channelInterpretation still ignored."
-  note: "AudioBackend has renderStereo(); BuiltinDspBackend renders stereo output for Panner nodes, covered by sound_system_test. The stereo path is the seam prerequisite for multi-channel; the ChannelMerger/Selector/Splitter nodes and channel-aware routing still require dedicated NodeKinds and a channel-count-aware buffer contract. Deferred. Multi-channel routing has moved beyond a speculative extension: it was an actively-proposed X3D4 spec feature with competing routing-node proposals, and at least one working prototype implementation has demonstrated SFInt32 routing on both source and destination sides plus connect/disconnect handling — concrete precedent for the buffer-contract shape this seam will eventually need."
+  status: fixed
+  summary: ChannelMerger, ChannelSplitter, and ChannelSelector route mono and stereo audio on the built-in render path.
+  note: >-
+    ChannelMerger assigns the first two children to channels, ChannelSplitter
+    routes the first two channels to its outputs, and ChannelSelector selects
+    a channel by index. MAX, CLAMPED_MAX, and EXPLICIT set the mixing width.
+    SPEAKERS and DISCRETE apply Web Audio's mono/stereo conversion rules.
+    channelCount reports the output width after render. x3d_sound_breadth checks
+    routing and mix modes. Channels beyond stereo are outside the render path.
 - id: SND-7
   nodes: [AudioDestination, StreamAudioDestination]
   component: Sound

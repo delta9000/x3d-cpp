@@ -89,6 +89,7 @@ groups the findings by component.
 - [Architecture](explanation/architecture.md)
 - [The tick model](explanation/tick-model.md)
 - [Seams, ports and backends](explanation/seams.md)
+- [ADR-0082 · Analyser snapshots and Convolver impulse responses](explanation/decisions/0082-audio-analysis-and-convolution.md)
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).

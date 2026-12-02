@@ -46,7 +46,7 @@ resource, and identity rules.
 | Author shaders | GLSL selection, resolved stage sources, and scalar, array, and texture field bindings. | [Author shaders](subsystems/shaders.md) |
 | Geospatial | Context-owned projection (built-in backend, optional PROJ backend), geospatial nodes, and resolver-driven GeoLOD tiles. | [Geospatial](subsystems/geospatial.md) |
 | H-Anim | Skin bindings, pose updates, displacers, and motion playback. | [H-Anim](subsystems/hanim.md) |
-| Audio | AudioBackend interface, dependency-free BuiltinDsp implementation, and an AudioDecoder callback for `AudioClip` and `BufferAudioSource` PCM (reference WAV decoder in the source tree). | [Audio](subsystems/sound.md) |
+| Audio | Dependency-free mono and stereo rendering through `AudioBackend`, with synthesis, decoded PCM, Analyser snapshots, convolution, channel routing, and Doppler spatial sound. | [Audio](subsystems/sound.md) |
 | Physics | PhysicsBackend interface and optional Jolt implementation. | [Physics](subsystems/physics.md) |
 | Asset loading | Host byte resolution with file and optional libcurl adapters, and resolver callbacks that receive the requesting node's source base URL. | [Asset loading](subsystems/system-asset-io.md) |
 | Image decoding | Optional stb and Wuffs implementations of TextureResolver; both decode DDS layers and cube maps. | [Image decoding](subsystems/system-texture-decode.md) |

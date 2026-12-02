@@ -7,6 +7,7 @@
 #define X3D_RUNTIME_AUDIO_BACKEND_HPP
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace x3d::runtime {
@@ -24,7 +25,19 @@ inline constexpr NodeHandle kInvalidNodeHandle = 0;
 enum class NodeKind { Oscillator, Biquad, Gain, Destination, Panner, Buffer,
                       Delay,
                       Compressor,
-                      WaveShaper };
+                      WaveShaper, Analyser, Convolver, ChannelMerger,
+                      ChannelSplitter, ChannelSelector };
+
+enum class ChannelCountMode { Max, ClampedMax, Explicit };
+enum class ChannelInterpretation { Speakers, Discrete };
+
+/** @brief Latest Analyser window, oldest sample first, and its FFT bins. */
+struct AnalyserData {
+  std::vector<float> floatFrequencyData;  ///< dB, FFT size / 2 bins.
+  std::vector<float> floatTimeDomainData; ///< PCM, FFT size samples.
+  std::vector<std::uint8_t> byteFrequencyData;
+  std::vector<std::uint8_t> byteTimeDomainData;
+};
 
 /**
  * @brief Distance attenuation model for Panner nodes.
@@ -81,8 +94,8 @@ enum class FilterType { Lowpass, Highpass, Bandpass, Lowshelf, Highshelf,
  *                           — the backend computes pan/attenuation from geometry.
  *                           A precomputed gainL/gainR/coefficient must not cross
  *                           the seam (see seam-purity note at top of file).
- *          Unused fields keep their defaults. Only SF* scalars + bounded enums
- *          cross the seam — never any DSP state.
+ *          Unused fields keep their defaults. Parameters describe authored
+ *          values and geometry. DSP state stays in the backend.
  */
 struct NodeParams {
   /** @brief Oscillator/biquad frequency in hertz. */
@@ -175,6 +188,27 @@ struct NodeParams {
   float attack = 0.003f;
   /** @brief Release time in seconds (DynamicsCompressor). */
   float release = 0.25f;
+
+  // Analyser (§16.4.1).
+  int fftSize = 2048;
+  float minDecibels = -100.0f;
+  float maxDecibels = -30.0f;
+  float smoothingTimeConstant = 0.8f;
+
+  // Convolver (§16.4.7), mono impulse response at the render sample rate.
+  std::vector<float> impulseResponse;
+  bool normalize = false;
+
+  // Channel nodes, with a zero-based channel index for ChannelSelector.
+  int channelCount = 2;
+  ChannelCountMode channelCountMode = ChannelCountMode::Max;
+  ChannelInterpretation channelInterpretation = ChannelInterpretation::Speakers;
+  int channelSelection = 0;
+
+  // SpatialSound Panner motion, in metres per second.
+  bool dopplerEnabled = false;
+  float sourceVelocity[3] = {};
+  float listenerVelocity[3] = {};
 };
 
 /**
@@ -202,7 +236,11 @@ enum class Param {
   DelayTime, MaxDelayTime,
   // DynamicsCompressor (§16.4.9): threshold/knee in dB, ratio, attack/release
   // in seconds.
-  Threshold, Knee, Ratio, Attack, Release
+  Threshold, Knee, Ratio, Attack, Release,
+  FftSize, MinDecibels, MaxDecibels, SmoothingTimeConstant, Normalize,
+  ChannelCount, ChannelCountMode, ChannelInterpretation, ChannelSelection,
+  DopplerEnabled, SourceVelocityX, SourceVelocityY, SourceVelocityZ,
+  ListenerVelocityX, ListenerVelocityY, ListenerVelocityZ
 };
 
 /**
@@ -238,7 +276,9 @@ public:
   /**
    * @brief Wire `src` as an input feeding into `dst` (§16 children = inputs).
    * @details Both handles must already have been created. A node may have many
-   *          inputs (they sum). The destination's inputs are its `children`.
+   *          inputs (they sum). ChannelMerger assigns inputs to output channels
+   *          in connection order. ChannelSplitter exposes its channels to
+   *          ChannelSelector nodes through ordinary connections.
    */
   virtual void connect(NodeHandle dst, NodeHandle src) = 0;
 
@@ -254,6 +294,20 @@ public:
    *        after creation; the oscillator keeps its phase.
    */
   virtual void setWaveform(NodeHandle node, const NodeParams &params) = 0;
+
+  /**
+   * @brief Replace a Convolver's authored mono impulse response.
+   * @details The backend copies it and starts with empty convolution history.
+   */
+  virtual void setImpulseResponse(NodeHandle, const std::vector<float> &) {}
+
+  /** @brief Copy the Analyser data from the latest nonempty render, if any. */
+  virtual std::optional<AnalyserData> analyserData(NodeHandle) const {
+    return std::nullopt;
+  }
+
+  /** @brief Latest rendered output width, or 0 before a render or if unsupported. */
+  virtual int outputChannelCount(NodeHandle) const { return 0; }
 
   /**
    * @brief Render `frames` mono samples pulled through the graph from
