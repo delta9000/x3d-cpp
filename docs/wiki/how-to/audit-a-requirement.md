@@ -2,7 +2,7 @@
 title: Audit a requirement
 summary: Record normative requirements, code evidence, and unresolved behavior.
 tags: [how-to, conformance]
-updated: 2026-11-05
+updated: 2026-12-02
 related: []
 ---
 
@@ -17,8 +17,7 @@ claim boundaries are in the [requirements audit](../reference/x3d4-requirements-
 ## Check the requirement
 
 1. Read the full normative clause, its profile exceptions and the edition that
-   applies. Use the [RAG tools](search-with-the-rags.md) to find the prose and
-   the implementation, then read the actual sources.
+   applies, then find the implementation and read the actual sources.
 2. Name the SDK part or host that owns the behavior, and any backend or
    configuration it needs. Keep field storage, events, extraction and
    presentation apart.

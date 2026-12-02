@@ -60,7 +60,7 @@ The conformance infrastructure joins structural checks, generated-source checks,
 | `src/x3d_cpp_gen/conformance/prose_anchors.json` | Committed artifact: node → ISO-19775-1 prose section anchor map |
 | `docs/conformance/findings.yaml` | Behavioral findings source of truth — the one file authors edit to raise/close gaps |
 | `docs/conformance/INDEX.md` | Generated zoom-out (bug picture + component × dimension matrix) |
-| `docs/conformance/model.json` | Generated machine/agent/RAG-queryable merged conformance model |
+| `docs/conformance/model.json` | Generated machine- and agent-queryable merged conformance model |
 | `docs/conformance/components/` | Generated per-component drill-down pages |
 | `docs/conformance/REPORT.md` | Generated structural conformance report (per-version scorecard + residual findings) |
 | `tools/corpus_audit.hpp` | Header-only oracle-free audit engine (invariants + round-trip fidelity) |

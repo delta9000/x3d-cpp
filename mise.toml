@@ -370,22 +370,6 @@ DIR="${1:-${X3D_CORPUS_DIR:-$PWD/.x3d-corpus}}"
 ./build/x3d_corpus_sweep "$DIR" --min-success-ratio 0.80
 """
 
-[tasks.code-rag]
-description = "Code RAG: semantic search over the C++ runtime (query/symbol). e.g. mise run code-rag query \"how are bounds computed\""
-run = "uv run python scripts/code_rag.py {{arg(name='args', var=true)}}"
-
-[tasks.code-ingest]
-description = "(Re)build the x3d-cpp-code Qdrant collection from the C++ runtime."
-run = "uv run python scripts/code_rag.py ingest"
-
-[tasks.docs-ingest]
-description = "(Re)build the x3d-cpp-docs Qdrant collection from the living docs (wiki/conformance)."
-run = "uv run python scripts/docs_drift.py ingest"
-
-[tasks.docs-drift]
-description = "Advisory: RAG code changes against the docs and suggest pages that may be stale. No arg = uncommitted work (or HEAD if clean); or pass a commit. e.g. mise run docs-drift working"
-run = "uv run python scripts/docs_drift.py suggest {{arg(name='rev', default='auto')}}"
-
 [tasks.cli-golden-gen]
 description = "Run X3DJSAIL -validate over the curated corpus subset; commit fixtures (subset.txt, validate-verdicts.tsv). Requires JDK + corpus archive."
 run = """

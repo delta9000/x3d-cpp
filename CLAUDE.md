@@ -15,15 +15,14 @@ The docs have drifted from the code before (`physics.md` claimed "no events surf
 contact reporting shipped; Followers shipped with no page). When you change `runtime/`,
 `tools/`, or `include/x3d/`:
 
-1. Run `mise run docs-drift` (uncommitted work; or `working` / `<rev>`). Check the `CITES`
-   hits first; a `[NEW FILE]` with no citations probably needs a page. Advisory only.
-2. Update what it flags in the same change:
+1. Find the pages that cite or describe what you changed (grep the wiki for the file and
+   symbol names; a new file with no citations probably needs a page).
+2. Update them in the same change:
    - `docs/wiki/reference/subsystems/<name>.md` (new subsystem → new page + `mkdocs.yml` nav)
    - `docs/conformance/findings.yaml`, then `mise run conformance` (never hand-edit the
      generated `.md`)
    - `docs/wiki/reference/capabilities.md`
    - root `NOTICE` if you added a third-party dependency or backend
-3. If symbols moved: `mise run code-ingest` / `mise run docs-ingest`.
 
 The old dated specs and plans (`docs/superpowers/`, `docs/plans/`, `sai/docs/plans/`) were removed
 from the tree; they live in git history at `db23737`. Don't recreate them: decisions go in ADRs,

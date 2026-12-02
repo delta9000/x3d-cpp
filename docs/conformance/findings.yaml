@@ -1318,7 +1318,7 @@
   summary: touchTime condition-3 (still-over-at-release pick re-resolution) verified — implemented and tested.
   note: "pointing_sensor_test.cpp: TouchSensor emits touchTime only when release remains over the active sensor's geometry."
 
-# ── 2026-06-25 Three-RAG conformance-walk sweep (all 36 components) ──────────
+# ── 2026-06-25 Conformance-walk sweep (all 36 components) ──────────
 # High-severity gaps surfaced by the full per-component walk. Evidence cited at
 # file:line. See x3d-cpp@db23737:docs/superpowers/2026-06-25-conformance-walk-sweep.md.
 

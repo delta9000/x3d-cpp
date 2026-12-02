@@ -16,7 +16,6 @@
            surface to test. Say which, e.g. "N/A: wording only, no behavior
            change" or "N/A: CI config; verified by the run on this PR". Do not
            tick this box for a change that COULD have had a test. -->
-- [ ] Docs updated in this diff (`mise run docs-drift working` lists candidates)
+- [ ] Docs updated in this diff
 - [ ] If a third-party dep/backend was added: root `NOTICE` updated
-- [ ] If symbols moved: `mise run code-ingest` / `mise run docs-ingest` refreshed
 - [ ] If public surface changed: `mise run validate-examples` (not in `mise run ci`)

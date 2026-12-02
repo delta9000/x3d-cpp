@@ -2,7 +2,7 @@
 title: Verify a change
 summary: Run the gates that match what you changed before you open a pull request.
 tags: [how-to, contributing, gates]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../reference/gates.md
   - ../reference/build-and-tasks.md
@@ -42,13 +42,8 @@ cmake -S . -B build -G Ninja && cmake --build build
 
 ## 3. Update the docs in the same diff
 
-```sh
-mise run docs-drift working
-```
-
-This lists pages your change may have made stale. It is advisory, and it needs
-`X3D_QDRANT_URL`; see [Search with the RAG tools](search-with-the-rags.md).
-Check the pages it flags, then update:
+Grep `docs/wiki/` for the files and symbols you changed and check every page
+that cites them. Then update:
 
 - the matching page under `reference/subsystems/` (a new subsystem needs a new
   page and a `mkdocs.yml` nav entry)
