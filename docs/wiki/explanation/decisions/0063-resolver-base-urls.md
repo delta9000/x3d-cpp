@@ -2,7 +2,7 @@
 title: "ADR-0063: Resolver base URLs"
 summary: Add optional contextual callbacks without changing stable resolver aliases or authored URL fields.
 tags: [adr, textures, io, sdk]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/extract-textures.md
   - ../../reference/subsystems/system-asset-io.md
@@ -11,7 +11,7 @@ related:
 
 # ADR-0063: Resolver base URLs
 
-Proposed. CAVEOS currently rewrites URL fields to absolute paths before creating
+Accepted; implemented. CAVEOS currently rewrites URL fields to absolute paths before creating
 its session and again for runtime Inline children (`x3d_scene.cpp:58,179,198`).
 A one-argument texture callback cannot distinguish identical relative URLs from
 different source scenes, although the scene already retains that provenance.

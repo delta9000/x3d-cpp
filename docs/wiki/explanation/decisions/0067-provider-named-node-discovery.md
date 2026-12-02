@@ -2,14 +2,14 @@
 title: "ADR-0067: Provider named-node discovery"
 summary: Read native DEF bindings through the portable provider contract.
 tags: [adr, sai, provider]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../sai/reference/named-nodes.md
 ---
 
 # ADR-0067: Provider named-node discovery
 
-Proposed. CAVEOS retains an application name table to list SAI nodes and format
+Accepted; implemented. CAVEOS retains an application name table to list SAI nodes and format
 node references. Name lookup already belongs to the provider backend, so add
 `do_named_nodes(scene)` to that contract and implement it from native
 `Scene::defs`. The reference backend reads its snapshot bindings. Neither
@@ -30,8 +30,8 @@ must be rebuilt together; this virtual addition offers no binary ABI promise.
 
 The shared `check_provider_named_nodes` oracle runs through the existing
 `sai_provider_reference` and `sai_provider_native_runtime` tests. Frontend
-contract tests exercise unsupported and malformed backend results. These tests
-are added as proposal evidence and have not been run here.
+contract tests exercise unsupported and malformed backend results. CI runs
+both.
 
 ## Related
 

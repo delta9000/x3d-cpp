@@ -2,7 +2,7 @@
 title: Import a model
 summary: Convert a glTF, OBJ, FBX or USD model to X3D with `x3d import` or importFile().
 tags: [how-to, import, gltf, usd, assimp, cli]
-updated: 2026-11-25
+updated: 2026-12-02
 related:
   - ../reference/subsystems/asset-import.md
   - ../reference/subsystems/gltf-export.md
@@ -87,3 +87,8 @@ sdk::ImportResult r = sdk::importFile("model.usdz", opts, reg);
 Set `opts.decoder = x3d::runtime::io::stb::makeStbTextureResolver();` (from
 `StbTextureResolver.hpp`, `x3d_stb`) to have images that are not PNG or JPEG
 written as PNG.
+
+## Related
+
+- [Mesh import](../reference/subsystems/asset-import.md)
+- [glTF export](../reference/subsystems/gltf-export.md)

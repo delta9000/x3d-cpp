@@ -2,7 +2,7 @@
 title: "ADR-0065: Absolute viewer world pose"
 summary: Let a host own the effective camera while retaining authored viewpoint queries and relative navigation state.
 tags: [adr, viewpoint, host]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/system-viewpointbind.md
   - ../../reference/native-host-contract.md
@@ -10,7 +10,7 @@ related:
 
 # ADR-0065: Absolute viewer world pose
 
-Proposed. CAVEOS owns navigation and head tracking in world space. Its trial
+Accepted; implemented. CAVEOS owns navigation and head tracking in world space. Its trial
 integration cancels the SDK's relative camera frame and decomposes the result
 into `setHeadPose(position, orientation)` every frame. Alignment also recovers
 the authored viewpoint by removing the navigation offset from the effective
@@ -64,8 +64,7 @@ first-path semantics for shared viewpoints. Authored fields remain unchanged.
 Existing callers retain their behavior until they opt into the override. This
 is an additive source API; the additional context member changes object layout
 and consumers must rebuild. The focused cases in `viewer_world_pose_test.cpp`
-are registered in `x3d_geometry_scene_tests`; they have not been run as part of
-this proposal.
+are registered in `x3d_geometry_scene_tests`, which CI runs.
 
 ## Related
 

@@ -2,7 +2,7 @@
 title: "ADR-0072: Fetched document diagnostics"
 summary: Preserve fetched-source warnings and deferred Inline cycle reasons.
 tags: [adr, inline, proto, diagnostics]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/inline-expand.md
   - ../../reference/subsystems/parse-readers.md
@@ -12,7 +12,7 @@ related:
 
 ## Status
 
-Proposed. Compilation and regression execution await the maintainer.
+Accepted. Implemented; `inline_diagnostics_test.cpp` covers it.
 
 ## Problem
 
@@ -85,7 +85,6 @@ PROTO warnings after intentionally rejecting fetched Inlines. Its expectation
 now requires source-qualified `SourceWarning` diagnostics for both fetched
 documents, while retaining its exact resolver-call and no-file-read assertions.
 The diagnostic addition changes reporting, not the rejecting resource policy.
-This revised test awaits a rebuild.
 
 ## Related
 

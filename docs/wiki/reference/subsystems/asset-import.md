@@ -2,7 +2,7 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF (and, with optional backends, OBJ, FBX, Collada, USD, ...) into an intermediate scene and emits an X3D 4.0 document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, usd, assimp, texture-pipeline, cli]
-updated: 2026-11-28
+updated: 2026-12-02
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -192,3 +192,11 @@ external license. Commit only CC0 or CC-BY models.
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
 | `tools/x3d_cli.cpp` (`cmdImport`) | `x3d import` |
+
+## Related
+
+- [ADR-0078: Mesh import is an SDK component](../../explanation/decisions/0078-mesh-import-in-the-sdk.md)
+- [ADR-0044: Asset-Import Backend Selection — Priority Registry + cgltf glTF Path](../../explanation/decisions/0044-asset-import-backend-selection.md)
+- [ADR-0043: USD Material Port — UsdPreviewSurface Ceiling & Portable-GLSL Seam](../../explanation/decisions/0043-usd-material-portable-glsl-seam.md)
+- [glTF export](gltf-export.md)
+- [CLI suite](cli-suite.md)

@@ -2,7 +2,7 @@
 title: "ADR-0073: Unbound viewer head tracking"
 summary: Preserve the unbound world origin while making head tracking effective.
 tags: [adr, viewpoint, host]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/execution-context.md
   - ../../reference/subsystems/system-viewdependent.md
@@ -12,8 +12,8 @@ related:
 
 ## Status
 
-Proposed, revised after the maintainer's build. The origin-preserving revision
-and updated regressions await a rebuild.
+Accepted. The origin-preserving revision is implemented; `default_viewer_test.cpp`
+covers it.
 
 ## Problem
 

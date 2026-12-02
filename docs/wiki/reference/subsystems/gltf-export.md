@@ -2,7 +2,7 @@
 title: glTF export
 summary: "writeGlb: how extracted render items become a binary glTF 2.0 file and what is left out."
 tags: [subsystem, extract, gltf, export]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - extract.md
   - cli-suite.md
@@ -186,3 +186,8 @@ selected values, including decoded morph-target attributes. Exports of every
 `.x3d` fixture in the repository pass the Khronos glTF validator with no
 errors. The validator checks `KHR_animation_pointer` channels only partly
 (it reports `INCOMPLETE_EXTENSION_SUPPORT`).
+
+## Related
+
+- [Extraction pipeline](extract.md)
+- [CLI suite](cli-suite.md)

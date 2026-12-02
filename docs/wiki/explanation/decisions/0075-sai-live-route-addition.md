@@ -2,7 +2,7 @@
 title: "ADR-0075: Queued live SAI ROUTE addition"
 summary: Admit live routes through the existing portable FIFO and install them before evaluation.
 tags: [adr, sai, routes, runtime]
-updated: 2026-10-20
+updated: 2026-12-02
 related:
   - ../../sai/reference/live-routes.md
   - 0074-sai-adopt-session.md
@@ -10,7 +10,7 @@ related:
 
 # ADR-0075: Queued live SAI ROUTE addition
 
-Proposed. An adopted session is already active, so setup-only `add_route` cannot
+Accepted; implemented. An adopted session is already active, so setup-only `add_route` cannot
 connect new application-selected behavior. Add optional portable
 `service_id::live_routes` and `enqueue_route(client, from, to)` in x3d-sai.
 Retain setup authoring and existing backend subclasses: the live backend virtual

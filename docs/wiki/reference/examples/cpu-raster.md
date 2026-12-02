@@ -121,7 +121,7 @@ mise run demos     # -> build-cpuraster/demos/*.webm + anim-*.gif (not committed
 
 Regression is byte-exact and needs no ffmpeg: `demo_animation_test` renders fixed
 sample frames and compares them to committed golden PPMs
-(`tests/golden/demos/`). Regenerate goldens after an intentional visual change
+(`examples/cpu_raster/tests/golden/demos/`). Regenerate goldens after an intentional visual change
 with `mise run demos-bless`.
 
 ### Kelp Forest flythrough

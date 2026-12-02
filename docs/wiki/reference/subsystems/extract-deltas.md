@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural and scoped replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - extract.md
   - ../native-host-contract.md
@@ -244,3 +244,9 @@ view-dependent extraction contract; hint checks use current Billboard frames.
   fields change.
 - These statements concern native AoS geometry; packed resolver retry/liveness
   is a separate seam.
+
+## Related
+
+- [Extraction pipeline](extract.md)
+- [Native host contract](../native-host-contract.md)
+- [ADR-0069: Selection deltas and cheap ticks](../../explanation/decisions/0069-selection-deltas-and-cheap-ticks.md)

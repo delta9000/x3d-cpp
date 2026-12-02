@@ -2,7 +2,7 @@
 title: "ADR-0069: Selection deltas and cheap ticks"
 summary: Retain placement identity across LOD/Switch selection, separate local bounds from world motion, and notify actual light changes.
 tags: [adr, runtime, extraction, performance]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/native-host-contract.md
   - ../../reference/subsystems/extract.md
@@ -11,7 +11,7 @@ related:
 
 # ADR-0069: Selection deltas and cheap ticks
 
-Proposed; renumber on merge. Keep the existing host loop:
+Accepted; implemented. Keep the existing host loop:
 
 ```cpp
 session.tick(now);

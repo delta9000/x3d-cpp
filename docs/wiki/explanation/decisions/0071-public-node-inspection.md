@@ -2,7 +2,7 @@
 title: "ADR-0071: Public node inspection"
 summary: Viewer discovery through an identity walk and owned typed field reads.
 tags: [adr, sdk, reflection]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../reference/subsystems/sdk-facade.md
 ---
@@ -11,7 +11,7 @@ related:
 
 ## Status
 
-Proposed. Compilation and test execution await the maintainer.
+Accepted. Implemented; `sdk_node_inspection_test.cpp` covers it.
 
 ## Problem
 

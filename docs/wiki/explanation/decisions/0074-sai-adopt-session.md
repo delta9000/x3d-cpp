@@ -2,7 +2,7 @@
 title: "ADR-0074: Adopt a native session into the SAI provider"
 summary: Keep one authoritative runtime graph and one host extraction consumer.
 tags: [adr, sai, ownership, runtime]
-updated: 2026-10-20
+updated: 2026-12-02
 related:
   - ../../sai/reference/native-provider.md
   - ../../reference/subsystems/execution-context.md
@@ -10,7 +10,7 @@ related:
 
 # ADR-0074: Adopt a native session into the SAI provider
 
-Proposed. CAVEOS loads a RuntimeSession with its own assets, custom geometry,
+Accepted; implemented. CAVEOS loads a RuntimeSession with its own assets, custom geometry,
 textures, Inline policy, and sensor systems. Its file viewer cannot use SAI
 values on that session; its separate SAI app authors a bounded provider scene.
 Copying that graph through another backend would separate editing from native
