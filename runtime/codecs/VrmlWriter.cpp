@@ -45,7 +45,7 @@ void VrmlWriter::writeInterfaceValue(std::ostringstream &os,
                                      X3DFieldType type,
                                      const std::any &value) {
   const std::string val = value.has_value()
-                              ? formatValue(type, value)
+                              ? formatValue(type, value, options_)
                               : defaultVrmlValue(type);
   if (type == X3DFieldType::SFString)
     os << " \"" << vrmlEscapeString(val) << "\"";
@@ -189,7 +189,7 @@ void VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
       const runtime::ProtoField *pf = src.interfaceField(fv.name);
       if (pf) {
         pad(os, depth + 1);
-        std::string valStr = formatValue(pf->type, fv.value);
+        std::string valStr = formatValue(pf->type, fv.value, options_);
         if (pf->type == X3DFieldType::SFString)
           os << fv.name << " \"" << vrmlEscapeString(valStr) << "\"\n";
         else if (pf->type == X3DFieldType::MFNode || isMF(pf->type))
@@ -251,7 +251,7 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &os,
   writePrototypeMetadata(os, d.appinfo, d.documentation);
   os << "PROTO " << d.name << " [\n";
   // One local DEF scope spans interface defaults and body nodes.
-  VrmlWriter bodyWriter;
+  VrmlWriter bodyWriter(options_);
   bodyWriter.version_ = version_;
   bodyWriter.authorFields_ = d.authorFields.get();
   // Raw readers do not snapshot sourceUnits; inherit the document's need to
@@ -405,6 +405,7 @@ void VrmlWriter::writeNode(std::ostringstream &os,
     // Value field.
     std::string text;
     std::string defText;
+    std::any value;
     if (f.isEnum()) {
       if (!f.getEnumString)
         continue;
@@ -412,7 +413,8 @@ void VrmlWriter::writeNode(std::ostringstream &os,
       if (defaults && f.getEnumString)
         defText = enumTokensForDocVersion(f.getEnumString(*defaults), version_);
     } else {
-      text = formatValue(f.type, f.get(*node));
+      value = f.get(*node);
+      text = formatValue(f.type, value);
       if (defaults) {
         for (const FieldInfo &df : defaults->fields()) {
           if (df.x3dName == f.x3dName && df.isReadable()) {
@@ -425,6 +427,8 @@ void VrmlWriter::writeNode(std::ostringstream &os,
     if (defaults && text == defText &&
         !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
+    if (options_.significantDigits && !f.isEnum())
+      text = formatValue(f.type, value, options_);
     // ClassicVRML wraps SFString in quotes; MFString already self-quotes.
     pad(os, depth + 1);
     if (f.type == X3DFieldType::SFString)

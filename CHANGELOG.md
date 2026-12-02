@@ -8,6 +8,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Number precision for the writers.** `WriterOptions::significantDigits`
+  (1 to 17) caps the significant digits of float and double fields in the
+  XML, ClassicVRML and JSON writers; `x3d convert --precision N` passes it
+  through. Unset keeps the shortest round-trip output. Time fields, integers
+  and canonical XML are not rounded.
 - **Layers and viewport regions in the render feed.** `SceneExtractor::layers()`
   lists the layers to draw in `LayerSet.order`, each with its viewport region,
   `pickable` and active-layer flags; every `RenderItem` carries its layer

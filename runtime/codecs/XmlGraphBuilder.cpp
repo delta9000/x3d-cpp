@@ -73,6 +73,13 @@ void XmlGraphBuilder::writeSceneInto(xml::Element *scene,
   }
 }
 
+std::string XmlGraphBuilder::formatEmittedValue(X3DFieldType type,
+                                                const std::any &value) const {
+  if (policy_.options.significantDigits)
+    return formatValue(type, value, policy_.options);
+  return policy_.formatValue(type, value);
+}
+
 X3DNode *XmlGraphBuilder::defaultFor(const std::string &typeName) {
   auto it = defaults_.find(typeName);
   if (it != defaults_.end())
@@ -204,6 +211,7 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     // Value (attribute) field.
     std::string text;
     std::string defText;
+    std::any value;
     if (f.isEnum()) {
       if (!f.getEnumString)
         continue;
@@ -212,8 +220,8 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
         defText =
             enumTokensForDocVersion(f.getEnumString(*defaults), policy_.version);
     } else {
-      std::any v = f.get(*node);
-      text = policy_.formatValue(f.type, v);
+      value = f.get(*node);
+      text = policy_.formatValue(f.type, value);
       if (defaults) {
         // Find the matching field on the defaults instance (same name).
         for (const FieldInfo &df : defaults->fields()) {
@@ -228,6 +236,8 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     if (defaults && text == defText &&
         !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
+    if (policy_.options.significantDigits && !f.isEnum())
+      text = formatValue(f.type, value, policy_.options);
     // An empty SF/MFString that is also the default-empty is already skipped;
     // emit non-default empties (rare) too.
     el->setAttr(f.x3dName, text);
@@ -336,7 +346,7 @@ void XmlGraphBuilder::writeAuthorFields(xml::Element &el, const X3DNode &node) {
             if (auto child = writeNodeElement(n, ""))
               fe->children.push_back(std::move(child));
       } else if (v.has_value()) {
-        fe->setAttr("value", policy_.formatValue(f.type, v));
+        fe->setAttr("value", formatEmittedValue(f.type, v));
       }
     }
   }
@@ -395,7 +405,7 @@ std::unique_ptr<xml::Element> XmlGraphBuilder::writeProtoInstanceElement(
       }
     } else if (fv.value.has_value()) {
       if (const runtime::ProtoField *pf = src.interfaceField(fv.name))
-        fe->setAttr("value", policy_.formatValue(pf->type, fv.value));
+        fe->setAttr("value", formatEmittedValue(pf->type, fv.value));
     }
   }
   if (!src.isConnections.empty()) {
@@ -428,7 +438,7 @@ XmlGraphBuilder::writeProtoFieldElement(const runtime::ProtoField &f) {
     }
   } else if (f.value.has_value() && (f.access == AccessType::InitializeOnly ||
                                      f.access == AccessType::InputOutput)) {
-    fe->setAttr("value", policy_.formatValue(f.type, f.value));
+    fe->setAttr("value", formatEmittedValue(f.type, f.value));
   }
   return fe;
 }

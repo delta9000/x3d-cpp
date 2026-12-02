@@ -16,6 +16,7 @@ std::string XmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   XmlGraphBuilder graph({.formatValue = formatValue,
                          .authoredChildOrder = true,
                          .sortAttributes = false,
+                         .options = options_,
                          .version = doc.version});
   auto root = std::make_unique<xml::Element>();
   root->name = "X3D";
@@ -66,7 +67,8 @@ std::string XmlWriter::writeScene(const runtime::Scene &scene) {
   requireUnnormalizedUnits(scene);
   XmlGraphBuilder graph({.formatValue = formatValue,
                          .authoredChildOrder = true,
-                         .sortAttributes = false});
+                         .sortAttributes = false,
+                         .options = options_});
   auto el = std::make_unique<xml::Element>();
   el->name = "Scene";
   graph.writeSceneInto(el.get(), scene);
@@ -81,7 +83,8 @@ XmlWriter::writeNode(const std::shared_ptr<X3DNode> &node,
                      const runtime::DynamicFieldStore *authorFields) {
   XmlGraphBuilder graph({.formatValue = formatValue,
                          .authoredChildOrder = true,
-                         .sortAttributes = false},
+                         .sortAttributes = false,
+                         .options = options_},
                         authorFields);
   auto el = graph.writeNodeElement(node, "");
   std::ostringstream os;

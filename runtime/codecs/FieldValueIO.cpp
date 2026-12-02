@@ -1,4 +1,5 @@
 #include "FieldValueIO.hpp"
+#include "WriterOptions.hpp"
 
 #include <algorithm>
 #include <array>
@@ -92,6 +93,45 @@ std::string fmtDouble(double v) {
   os << v;
   return os.str();
 }
+
+namespace {
+
+template <typename T>
+void appendRoundedNumber(std::string &out, std::string_view text, int digits) {
+  const auto mantissa = text.substr(0, text.find('e'));
+  const auto first = mantissa.find_first_not_of("-0.");
+  if (first == std::string_view::npos) {
+    out += '0';
+    return;
+  }
+  const auto last = mantissa.find_last_not_of("0.");
+  const auto significant = mantissa.substr(first, last - first + 1);
+  const auto count =
+      significant.size() - (significant.find('.') != std::string_view::npos);
+  if (count <= static_cast<std::size_t>(digits)) {
+    out += text;
+    return;
+  }
+
+  // Recover the original float or double from its round-trip spelling before
+  // rounding. Rounding the decimal as a double could move a float across a tie.
+  T value{};
+  const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
+  if (parsed.ec == std::errc{}) {
+    std::array<char, 32> buf;
+    // General format drops trailing fractional zeros and the empty point.
+    const auto [end, ec] = std::to_chars(buf.data(), buf.data() + buf.size(), value,
+                                        std::chars_format::general, digits);
+    if (ec == std::errc{}) {
+      const std::string_view rounded(buf.data(), end);
+      out += rounded == "-0" ? "0" : rounded;
+      return;
+    }
+  }
+  out += text;
+}
+
+} // namespace
 
 std::string fmtBool(bool b) { return b ? "true" : "false"; }
 
@@ -590,6 +630,72 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
   default:
     return "";
   }
+}
+
+std::string formatValue(X3DFieldType type, const std::any &v,
+                        const WriterOptions &options) {
+  if (!options.significantDigits)
+    return formatValue(type, v);
+  const int digits = *options.significantDigits;
+  if (digits < 1 || digits > 17)
+    throw std::invalid_argument("significantDigits must be between 1 and 17");
+
+  bool useDouble = false;
+  switch (type) {
+  case X3DFieldType::SFDouble:
+  case X3DFieldType::MFDouble:
+  case X3DFieldType::SFVec2d:
+  case X3DFieldType::MFVec2d:
+  case X3DFieldType::SFVec3d:
+  case X3DFieldType::MFVec3d:
+  case X3DFieldType::SFVec4d:
+  case X3DFieldType::MFVec4d:
+  case X3DFieldType::SFMatrix3d:
+  case X3DFieldType::MFMatrix3d:
+  case X3DFieldType::SFMatrix4d:
+  case X3DFieldType::MFMatrix4d:
+    useDouble = true;
+    break;
+  case X3DFieldType::SFFloat:
+  case X3DFieldType::MFFloat:
+  case X3DFieldType::SFVec2f:
+  case X3DFieldType::MFVec2f:
+  case X3DFieldType::SFVec3f:
+  case X3DFieldType::MFVec3f:
+  case X3DFieldType::SFVec4f:
+  case X3DFieldType::MFVec4f:
+  case X3DFieldType::SFRotation:
+  case X3DFieldType::MFRotation:
+  case X3DFieldType::SFColor:
+  case X3DFieldType::MFColor:
+  case X3DFieldType::SFColorRGBA:
+  case X3DFieldType::MFColorRGBA:
+  case X3DFieldType::SFMatrix3f:
+  case X3DFieldType::MFMatrix3f:
+  case X3DFieldType::SFMatrix4f:
+  case X3DFieldType::MFMatrix4f:
+    break;
+  default:
+    return formatValue(type, v);
+  }
+
+  const std::string wire = formatValue(type, v);
+  std::string out;
+  out.reserve(wire.size());
+  for (std::size_t start = 0; start < wire.size();) {
+    const auto end = wire.find(' ', start);
+    const auto token = std::string_view(wire).substr(start, end - start);
+    if (start != 0)
+      out += ' ';
+    if (useDouble)
+      appendRoundedNumber<double>(out, token, digits);
+    else
+      appendRoundedNumber<float>(out, token, digits);
+    if (end == std::string::npos)
+      break;
+    start = end + 1;
+  }
+  return out;
 }
 
 std::any parseValue(X3DFieldType type, const std::string &s) {

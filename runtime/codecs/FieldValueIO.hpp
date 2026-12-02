@@ -15,6 +15,8 @@
 namespace x3d::codec {
 using namespace x3d::core;
 
+struct WriterOptions;
+
 // Enum tokens are bare identifiers; strip MFString-style quotes before matching.
 std::string stripEnumQuotes(const std::string &wire);
 // Multiple-value wire types; node fields are handled by structural codecs.
@@ -117,6 +119,8 @@ SFImage parseImage(const std::string &s);
 //   thunks by the caller, not here.
 
 std::string formatValue(X3DFieldType type, const std::any &v);
+std::string formatValue(X3DFieldType type, const std::any &v,
+                        const WriterOptions &options);
 // parseValue: X3D wire string -> std::any (per X3DFieldType), ready for a
 //   FieldInfo `set` thunk. Returns an empty std::any for types handled
 //   elsewhere (nodes/enums) or unsupported here.

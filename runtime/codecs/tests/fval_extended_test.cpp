@@ -3,6 +3,7 @@
 // image packing (§5.3.6), color components (§5.3.3), and rotation units (§5.3.13).
 
 #include "FieldValueIO.hpp"
+#include "WriterOptions.hpp"
 #include "X3DRuntime.hpp"
 
 #include <any>
@@ -528,6 +529,60 @@ TEST_CASE("fval extended: shortest round trip formatting") {
         std::any_cast<double>(parseValue(X3DFieldType::SFDouble, sd(v)));
     CHECK_MESSAGE((back == v), ("double round-trips exactly: " + sd(v)));
   }
+}
+
+TEST_CASE("fval precision: round the stored type and cap significant digits") {
+  using enum X3DFieldType;
+  const WriterOptions four{.significantDigits = 4};
+  CHECK(formatValue(SFFloat, 1.2345f, four) == "1.235");
+  CHECK(formatValue(SFDouble, 1.2345, four) == "1.234");
+  CHECK(formatValue(SFDouble, 99999.9, four) == "1e+05");
+  CHECK(formatValue(SFDouble, -0.0, four) == "0");
+  CHECK(formatValue(SFDouble, 1.9876, WriterOptions{.significantDigits = 1}) == "2");
+  CHECK(formatValue(SFFloat, 0.9f, WriterOptions{.significantDigits = 12}) == "0.9");
+  CHECK(formatValue(SFDouble, 0.9, WriterOptions{.significantDigits = 17}) == "0.9");
+}
+
+TEST_CASE("fval precision: numeric tuples and lists use component-wise rounding") {
+  using enum X3DFieldType;
+  const struct {
+    X3DFieldType single;
+    X3DFieldType multiple;
+    int components;
+  } types[] = {
+      {SFFloat, MFFloat, 1},       {SFDouble, MFDouble, 1},
+      {SFVec2f, MFVec2f, 2},       {SFVec2d, MFVec2d, 2},
+      {SFVec3f, MFVec3f, 3},       {SFVec3d, MFVec3d, 3},
+      {SFVec4f, MFVec4f, 4},       {SFVec4d, MFVec4d, 4},
+      {SFColor, MFColor, 3},       {SFColorRGBA, MFColorRGBA, 4},
+      {SFRotation, MFRotation, 4}, {SFMatrix3f, MFMatrix3f, 9},
+      {SFMatrix3d, MFMatrix3d, 9}, {SFMatrix4f, MFMatrix4f, 16},
+      {SFMatrix4d, MFMatrix4d, 16},
+  };
+  const WriterOptions options{.significantDigits = 4};
+  for (const auto &[single, multiple, components] : types) {
+    CAPTURE(static_cast<int>(single));
+    std::string tuple = "0.123456789";
+    std::string rounded = "0.1235";
+    for (int i = 1; i < components; ++i) {
+      tuple += " 0.987654321";
+      rounded += " 0.9877";
+    }
+    CHECK(formatValue(single, parseValue(single, tuple), options) == rounded);
+    CHECK(formatValue(multiple, parseValue(multiple, tuple + " " + tuple), options) ==
+          rounded + " " + rounded);
+  }
+}
+
+TEST_CASE("fval precision: excluded fields retain their wire values") {
+  using enum X3DFieldType;
+  const WriterOptions options{.significantDigits = 4};
+  CHECK(formatValue(MFTime, parseValue(MFTime, "1.23456789 123456789.12"), options) ==
+        "1.23456789 1.2345678912e+08");
+  CHECK(formatValue(SFInt32, 12345678, options) == "12345678");
+  CHECK(formatValue(SFString, std::string("0.12345678"), options) == "0.12345678");
+  CHECK(formatValue(SFQuaternion, core::SFQuaternion{0.12345678, 0, 0, 1}, options) ==
+        "0.12345678 0 0 1");
 }
 
 // X3D 4.1 SFQuaternion / MFQuaternion: four doubles x y z w (GaussianSplats).

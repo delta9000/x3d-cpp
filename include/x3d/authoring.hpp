@@ -26,6 +26,7 @@ using x3d::runtime::Unit;
 using x3d::runtime::Meta;
 using x3d::runtime::Route;
 using x3d::runtime::Profile;
+using x3d::codec::WriterOptions;
 using x3d::codec::XmlWriter;
 using x3d::codec::JsonWriter;
 using x3d::codec::VrmlWriter;
