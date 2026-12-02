@@ -31,23 +31,27 @@ public:
   ~Layout() = default;
 
   static std::vector<LayoutAlignChoices> getDefaultAlign() {
-    return std::vector<LayoutAlignChoices>{};
+    return std::vector<LayoutAlignChoices>{LayoutAlignChoices::CENTER,
+                                           LayoutAlignChoices::CENTER};
   }
 
   static MFFloat getDefaultOffset() { return std::vector<float>{0, 0}; }
 
   static std::vector<LayoutUnitsChoices> getDefaultOffsetUnits() {
-    return std::vector<LayoutUnitsChoices>{};
+    return std::vector<LayoutUnitsChoices>{LayoutUnitsChoices::WORLD,
+                                           LayoutUnitsChoices::WORLD};
   }
 
   static std::vector<LayoutScaleModeChoices> getDefaultScaleMode() {
-    return std::vector<LayoutScaleModeChoices>{};
+    return std::vector<LayoutScaleModeChoices>{LayoutScaleModeChoices::NONE,
+                                               LayoutScaleModeChoices::NONE};
   }
 
   static MFFloat getDefaultSize() { return std::vector<float>{1, 1}; }
 
   static std::vector<LayoutUnitsChoices> getDefaultSizeUnits() {
-    return std::vector<LayoutUnitsChoices>{};
+    return std::vector<LayoutUnitsChoices>{LayoutUnitsChoices::WORLD,
+                                           LayoutUnitsChoices::WORLD};
   }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
@@ -208,19 +212,22 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  std::vector<LayoutAlignChoices> _align{std::vector<LayoutAlignChoices>{}};
+  std::vector<LayoutAlignChoices> _align{std::vector<LayoutAlignChoices>{
+      LayoutAlignChoices::CENTER, LayoutAlignChoices::CENTER}};
 
   MFFloat _offset{std::vector<float>{0, 0}};
 
-  std::vector<LayoutUnitsChoices> _offsetUnits{
-      std::vector<LayoutUnitsChoices>{}};
+  std::vector<LayoutUnitsChoices> _offsetUnits{std::vector<LayoutUnitsChoices>{
+      LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD}};
 
   std::vector<LayoutScaleModeChoices> _scaleMode{
-      std::vector<LayoutScaleModeChoices>{}};
+      std::vector<LayoutScaleModeChoices>{LayoutScaleModeChoices::NONE,
+                                          LayoutScaleModeChoices::NONE}};
 
   MFFloat _size{std::vector<float>{1, 1}};
 
-  std::vector<LayoutUnitsChoices> _sizeUnits{std::vector<LayoutUnitsChoices>{}};
+  std::vector<LayoutUnitsChoices> _sizeUnits{std::vector<LayoutUnitsChoices>{
+      LayoutUnitsChoices::WORLD, LayoutUnitsChoices::WORLD}};
 };
 
 } // namespace x3d::nodes

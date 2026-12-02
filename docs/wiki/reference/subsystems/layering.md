@@ -7,6 +7,7 @@ related:
   - extract.md
   - system-viewpointbind.md
   - system-pointing.md
+  - layout.md
   - ../../explanation/decisions/0035-viewport-clipboundary-glviewport.md
 ---
 
@@ -33,7 +34,7 @@ separate camera and a separate pick pass for each layer.
 | Invisible layer | §35.3.1 `visible` | A layer with `visible` FALSE produces no items and no `layers()` entry. |
 | Active layer | §35.4.2 `activeLayer` | `LayerDesc.active` marks the navigation layer. Navigation, head tracking and `setViewerWorldPose` move only its camera. An ordinal that names no layer falls back to layer 0. |
 | Binding stacks | §35.2.3 | Each layer has its own Viewpoint, NavigationInfo, Background and Fog stacks, and default-binds the first of each (see [Viewpoint binding](system-viewpointbind.md#layers)). |
-| Camera | §35.2.3 | `LayerDesc.camera` is built from the layer's own bound Viewpoint. A layer with none gets the default camera. |
+| Camera | §35.2.3 | `LayerDesc.camera` is built from the layer's own bound Viewpoint. A layer with none gets the default camera; a LayoutLayer with none gets the default OrthoViewpoint (see [Layout](layout.md)). |
 | Background, Fog | §35.2.3 | `LayerDesc.background` and `LayerDesc.fog` come from the layer's own stacks. `LayerDesc.headlight` and `LayerDesc.navigationInfo` from its NavigationInfo. |
 | Lights | §35.2.3 | A light illuminates only items in its own layer, whatever its `global` value. |
 | View-dependent nodes | §35.2.3 | Billboard, LOD, GeoLOD, ProximitySensor, VisibilitySensor and the Sound listener use the camera of the node's own layer. |

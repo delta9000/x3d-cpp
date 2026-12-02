@@ -110,6 +110,15 @@ def _is_bounded(appinfo: str) -> bool:
     return "this list is bounded" in text or "list is bounded" in text
 
 
+def _tuple_tokens(value: str) -> List[str]:
+    """The tokens of a multi-token enumeration value ('"LEFT" "TOP"'), or [].
+
+    A single quoted token ('"MIDDLE"') or a bare value is not a tuple.
+    """
+    parts = [p for p in value.replace('"', ' ').split() if p]
+    return parts if value.count('"') >= 4 and len(parts) > 1 else []
+
+
 def parse_enum_defs(root) -> Dict[str, EnumDef]:
     """Parse every BOUNDED ``<SimpleType>`` with enumerations into an EnumDef.
 
@@ -128,10 +137,19 @@ def parse_enum_defs(root) -> Dict[str, EnumDef]:
         base_type = st.get('baseType') or "SFString"
         members: List[EnumMember] = []
         seen: Dict[str, int] = {}
-        for e in enum_elems:
-            raw = e.get('value')
-            if raw is None:
-                continue
+        raws = [e.get('value') for e in enum_elems if e.get('value') is not None]
+        # An MF vocabulary listed only as tuples ('"LEFT" "BOTTOM"', the Layout
+        # align/units/scaleMode choices) is a closed set of TOKENS: an MF value is
+        # a token list, and the codec reads it token by token. Enumerate the
+        # distinct tokens, so '"LEFT" "TOP"' parses as [LEFT, TOP].
+        if base_type.startswith("MF") and raws and all(_tuple_tokens(r) for r in raws):
+            flat: List[str] = []
+            for r in raws:
+                for tok in _tuple_tokens(r):
+                    if tok not in flat:
+                        flat.append(tok)
+            raws = [f'"{t}"' for t in flat]
+        for raw in raws:
             ident = _sanitize_enum_member(raw)
             if ident in seen:
                 seen[ident] += 1

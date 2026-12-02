@@ -9,6 +9,7 @@
 #include "x3d/nodes/Billboard.hpp"
 #include "GeometryBounds.hpp"
 #include "Layering.hpp"
+#include "LayoutFrames.hpp"
 #include "LightSystem.hpp"
 #include "LocalFogSystem.hpp"
 #include "Mat4.hpp"
@@ -172,7 +173,7 @@ private:
     visibility_ = currentVisibilityInputs();
     if (!retainPaths) { items_.clear(); index_.clear(); }
     transformDeps_.clear();
-    billboardItems_.clear();
+    viewDependentItems_.clear();
     selectionPlacements_.clear();
     lightDeps_.clear();
     geomDeps_.clear();
@@ -445,7 +446,7 @@ public:
     // Billboards depend on the tracked eye/up as well as scene fields. A camera
     // change does not dirty a scene node, so compare the affected placements
     // directly. Stable views retain both mesh payloads and transform uploads.
-    for (RenderItemId id : billboardItems_) {
+    for (RenderItemId id : viewDependentItems_) {
       if (!liveIds_.count(id) || transformSeen.count(id) ||
           geometryRemoved.count(id))
         continue;
@@ -685,22 +686,11 @@ public:
   CameraDesc camera() const { return camera(ctx_.activeLayer()); }
   // §35: the camera of `layer` (null = layer 0): its own bound Viewpoint. Only
   // the navigation layer follows navigation, head tracking and the host pose.
+  // OrthoViewpoint.fieldOfView is an MFFloat {l,b,r,t}, surfaced verbatim;
+  // perspective viewpoints carry an SFFloat min-dimension fieldOfView. A
+  // LayoutLayer without a Viewpoint has the default OrthoViewpoint (§36.4.3).
   CameraDesc camera(const X3DNode *layer) const {
-    CameraDesc cam;
-    cam.viewMatrix = ctx_.viewMatrix(layer);
-    if (const X3DNode *vp = ctx_.boundViewpoint(layer)) {
-      if (dynamic_cast<const x3d::nodes::OrthoViewpoint *>(vp) != nullptr) {
-        cam.ortho = true;
-        // OrthoViewpoint.fieldOfView is an MFFloat {l,b,r,t}; surfaced verbatim
-        // (projection-param shape differs; PoC-out-of-scope but contract-stable).
-        cam.orthoFieldOfView =
-            geombounds::getField<std::vector<float>>(*vp, "fieldOfView", {});
-      } else {
-        // Perspective viewpoints carry an SFFloat min-dimension fieldOfView.
-        cam.fieldOfView =
-            geombounds::getField<float>(*vp, "fieldOfView", 0.7854f);
-      }
-    }
+    CameraDesc cam = ctx_.cameraOf(layer);
     cam.cameraChanged = true;
     return cam;
   }
@@ -1358,13 +1348,13 @@ private:
           ((flags & DirtyField) && dynamic_cast<const x3d::nodes::Billboard *>(node) != nullptr);
     }
     // Billboard edits can move child origins without ordinary TRS dirtiness.
-    if (billboardEdited) moved.insert(billboardItems_.begin(), billboardItems_.end());
+    if (billboardEdited) moved.insert(viewDependentItems_.begin(), viewDependentItems_.end());
     auto changed = [&](RenderItemId id) {
       if (!liveIds_.count(id)) return false;
       const auto &rec = items_[id];
       // Static placements reuse their published world matrix on camera-only
       // ticks. Only changed frames / Billboard paths need recomposition.
-      const Mat4 world = moved.count(id) || billboardItems_.count(id)
+      const Mat4 world = moved.count(id) || viewDependentItems_.count(id)
           ? worldAlongPath(rec.path, cache) : rec.worldTransform;
       return isBeyondVisibilityLimit(world, inputs, rec.path) != rec.beyondVisibilityLimit;
     };
@@ -1395,7 +1385,12 @@ private:
   Mat4 worldAlongPath(const PathKey &path, LocalXfCache &cache) {
     Mat4 world = Mat4::identity();
     std::optional<std::pair<SFVec3f, SFVec3f>> view;
-    for (const X3DNode *node : path) {
+    // §36 layout frames are formed in the eye space of the path's layer.
+    std::optional<layout::FrameWalker> walker;
+    if (std::any_of(path.begin(), path.end(), [](const X3DNode *n) { return layout::isLayoutFrame(n); }))
+      walker.emplace(ctx_.cameraOf(layering::layerOfPath(path)), ctx_.surface());
+    for (std::size_t i = 0; i < path.size(); ++i) {
+      const X3DNode *node = path[i];
       const LocalXf &local = localXfOf(node, cache);
       if (local.isXform) world = world * local.local;
       if (local.isBillboard) {
@@ -1403,6 +1398,7 @@ private:
         world = world * billboardLocalMatrix(world, view->first, view->second,
                                              local.billboardAxis);
       }
+      if (walker) world = walker->enter(*node, world, i + 1 < path.size() ? path[i + 1] : nullptr);
     }
     return world;
   }
@@ -1593,7 +1589,8 @@ private:
     scopedStateDeps_.insert(n);
     bool viewDependent = false;
     for (const X3DNode *ancestor : path) {
-      const bool billboard = dynamic_cast<const x3d::nodes::Billboard *>(ancestor) != nullptr;
+      const bool billboard = dynamic_cast<const x3d::nodes::Billboard *>(ancestor) != nullptr ||
+                             layout::isLayoutFrame(ancestor);
       if (TransformSystem::isTransform(ancestor) || billboard) {
         scopedStateDeps_.insert(ancestor);
         if (auto origin = geombounds::getNode(*ancestor, "geoOrigin"))
@@ -1638,6 +1635,14 @@ private:
       const SFVec3f axis = geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0});
       here = worldM * billboardLocalMatrix(worldM, eyeWorld(path),
                                            upWorld(path), axis);
+    }
+    // §36 layout frames depend on everything above them on the path (enclosing
+    // layouts and viewports), so compose this one from the root.
+    if (layout::isLayoutFrame(n)) {
+      PathKey through = path;
+      through.push_back(n);
+      LocalXfCache cache;
+      here = worldAlongPath(through, cache);
     }
     path.push_back(n);
 
@@ -2024,7 +2029,7 @@ private:
         if (auto origin = geombounds::getNode(*anc, "geoOrigin"))
           appendDep(transformDeps_, origin.get(), id);
       }
-      if (billboard) billboardItems_.insert(id);
+      if (billboard || layout::isLayoutFrame(anc)) viewDependentItems_.insert(id);
     }
 
     // geomDeps: the geometry node itself and its direct content child-nodes
@@ -2359,7 +2364,7 @@ private:
 
   // The three reverse indices + the interior-node entry-matrix cache.
   DepMap transformDeps_;
-  std::unordered_set<RenderItemId> billboardItems_;
+  std::unordered_set<RenderItemId> viewDependentItems_;
   std::unordered_map<PathKey, const X3DNode *, PathKeyHash, PathKeyEqual> selectionPlacements_;
   LightDependencies lightDeps_;
   struct BaseLookup {

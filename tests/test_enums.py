@@ -108,6 +108,36 @@ def test_mf_enum_is_multi():
     assert ed.is_multi is True
 
 
+
+def test_mf_tuple_vocabulary_enumerates_tokens():
+    # The UOM lists Layout.align as tuples; an MF value is read token by token,
+    # so the enum holds the distinct tokens and the default resolves to them.
+    xml = """
+    <SimpleTypes>
+      <SimpleType name="layoutAlignChoices" baseType="MFString"
+                  appinfo="This list is bounded, no additional values are allowed.">
+        <enumeration value='"LEFT" "BOTTOM"'/>
+        <enumeration value='"LEFT" "CENTER"'/>
+        <enumeration value='"CENTER" "TOP"'/>
+        <enumeration value='"RIGHT" "TOP"'/>
+      </SimpleType>
+      <SimpleType name="justifyChoices" baseType="MFString"
+                  appinfo="This list is bounded.">
+        <enumeration value='"MIDDLE"'/>
+        <enumeration value='"MIDDLE" "BEGIN"'/>
+      </SimpleType>
+    </SimpleTypes>
+    """
+    defs = parse_enum_defs(_root(xml))
+    ed = defs["layoutAlignChoices"]
+    assert [m.cpp_name for m in ed.members] == ["LEFT", "BOTTOM", "CENTER", "TOP", "RIGHT"]
+    assert enum_default_expr(ed, '"CENTER" "CENTER"') == (
+        "std::vector<LayoutAlignChoices>{LayoutAlignChoices::CENTER, "
+        "LayoutAlignChoices::CENTER}")
+    # A vocabulary with single-token values keeps its listed members.
+    assert [m.cpp_name for m in defs["justifyChoices"].members] == ["MIDDLE", "MIDDLE_BEGIN"]
+
+
 @dataclass
 class FakeField:
     name: str
