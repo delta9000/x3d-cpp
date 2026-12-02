@@ -241,6 +241,7 @@ nav:
           - "ADR-0082: Text presentation contract": explanation/decisions/0082-text-presentation-contract.md
           - "ADR-0083: Native extension registration through EXTERNPROTO resolvers": explanation/decisions/0083-native-extension-registration.md
           - "ADR-0084: Independent interaction systems": explanation/decisions/0084-independent-interaction-systems.md
+          - "ADR-0085: Checked external geometry": explanation/decisions/0085-checked-external-geometry.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

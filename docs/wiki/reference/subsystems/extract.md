@@ -53,6 +53,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
 | `runtime/extract/MeshBuilder.hpp` | Geometry-node → `MeshData` in the node's local frame; handles all composed, lattice, analytic, line, and point types |
 | `runtime/extract/GltfWriter.hpp`, `.cpp` | `writeGlb`: render items → binary glTF 2.0 (see [glTF export](gltf-export.md)) |
 | `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
+| `runtime/extract/PackedMeshView.hpp` | Validation and read-only CPU access for packed geometry |
 | `runtime/extract/RenderItem.hpp` | Pure-POD descriptor layer: `PathKey`, `RenderItemId`, `GeomId`, `MeshData`, `MaterialDesc`, `LightDesc`, `CameraDesc`, `BackgroundDesc`, `FogDesc`, `LocalFogDesc`, `LayerDesc`, `ViewportFractions`, `ViewportRegion`, `RenderDelta` (layers and regions: see [Layering](layering.md)) |
 | `runtime/extract/TextureExtract.hpp` | Texture/material extraction + resolver threading (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
@@ -100,10 +101,10 @@ std::shared_ptr<const LightFrame> frame = ex.lightFrame(); // lights + deduplica
 // World-bounds (per-path-correct, not first-path-only).
 Aabb bounds = ex.sceneWorldBounds();
 
-// Coverage signal: geometry types the builder could not tessellate, plus those
-// an externalGeometryResolver answered Unsupported. Failed answers count apart.
+// Coverage counts and the latest typed refusal per node.
 const std::map<std::string,int>& gaps   = ex.skippedGeometryCounts();
 const std::map<std::string,int>& failed = ex.failedGeometryCounts();
+const auto& diagnostics = ex.geometryDiagnostics();
 
 // DoS signal (#21): true if this walk hit MeshBuildOptions.maxWalkVisits and
 // stopped early — the RenderDelta is then a PARTIAL view of a pathologically
@@ -207,9 +208,15 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - `path` (`PathKey`) — full root-to-leaf node pointer chain; the per-path identity.
 - `worldTransform` (`Mat4`) — re-accumulated fresh per path, never from `TransformSystem::world_`.
 - `geometry` (`GeomId`) — `{node*, contentVersion}`; equal GeomIds share identical GPU geometry. `contentVersion` is opaque: baked/deformed variants of the same node receive distinct values, as do revised payloads. It is not a field-write counter. Full baselines reset the namespace.
-- `geometry_ext` (`Geometry`) — union of AoS `MeshData` (default) and `PackedMesh` (binary resolver path).
+- `geometry_ext` (`Geometry`) selects the mesh representation. Test
+  `item.geometry_ext.is_packed()` first. If true, use `item.geometry_ext.packed`.
+  Otherwise, use `item.mesh`.
 - `material` (`MaterialDesc`) — full Phong/Physical/Unlit descriptor with textures.
-- `mesh` (`MeshRef` = `shared_ptr<const MeshData>`) — local-frame triangles, shared across every placement of one `GeomId` ([ADR-0045](../../explanation/decisions/0045-shared-mesh-instancing.md)), so host RAM is O(distinct content) rather than O(placements). Never null (a Packed item points at `emptyMeshRef()`), so `item.mesh->positions` needs no null check. `external_geom_seam_test.cpp` verifies this on emitted packed items and checks their empty AoS scene-bounds channel. Immutable by contract: a content change builds a new mesh and bumps `GeomId::contentVersion` rather than editing one a co-owner can see.
+- `mesh` (`MeshRef` = `shared_ptr<const MeshData>`) holds the immutable
+  local-frame AoS mesh, shared across placements of one `GeomId`. A packed
+  item points at a non-null `emptyMeshRef()` for compatibility, as covered by
+  `external_geom_seam_test.cpp`. A content change builds a new mesh and bumps
+  `GeomId::contentVersion`. [ADR-0045](../../explanation/decisions/0045-shared-mesh-instancing.md)
 - `lights` — indices into `snapshotLights()` for lights whose scope covers this placement.
   When `lightsChanged` is set, re-read the cache and each placement's `lightsOf()`
   indices together.
@@ -247,24 +254,11 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 
 - `TextureResolver` (embedder-configured) — supplied at `SceneExtractor` construction; the SDK never decodes image bytes. The resolver is called per `TextureRef` with `Source::Url`; its result is threaded onto `TextureRef::resolvedPixels`. Default is `makeNullTextureResolver()` (always `Failed`; PoC white-fallback). See [Texture extraction](extract-textures.md).
 
-- `externalGeometryResolver` / `PackedMesh` — Phase 1 binary geometry path.
-  When `buildLocalMesh` returns `recognized=false` and an
-  `externalGeometryResolver` is wired, the extractor calls it with the
-  unrecognized geometry node and it returns an `ExternalGeometryResult`:
-
-  | Status | Placement | Counted in | Asked again |
-  |---|---|---|---|
-  | `Ready` | `emitPacked()`: a `RenderItem` with `geometry_ext.kind == Geometry::Kind::Packed` | — | after a geometry field edit |
-  | `Pending` | omitted | — | every `delta()` |
-  | `Unsupported` | omitted | `skippedGeometryCounts()` | after a geometry field edit |
-  | `Failed` | omitted | `failedGeometryCounts()` | after a geometry field edit |
-
-  The `PackedMesh` carries glTF-accessor-compatible byte slabs, an
-  `attrib_mask` bitmask and a `VertexBufferView` per attribute. A `PackedMesh`
-  converts to a result implicitly (non-empty is `Ready`, empty is `Pending`),
-  so a resolver returning `PackedMesh` still binds; a `Ready` result without
-  vertices is treated as `Pending`. Counts restart at each `fullSnapshot()`.
-  See [Ext firewall](ext-firewall.md).
+- External geometry resolution handles nodes outside the built-in mesh builder.
+  `SceneExtractor` passes the authoring base and configured resource callback
+  to the contextual resolver. It publishes a packed item for a valid Ready
+  result and exposes refusal diagnostics alongside skip and failure counts.
+  [External geometry contract](extract-geometry.md#external-geometry)
 
 - `X3DExecutionContext` (runtime dependency) — provides `dirtyTracker()` (the `DirtyTracker` read by `delta()`), `tickGeneration()` (the monotonic advance count the one-delta-per-tick guard keys on — deliberately not `now()`, which an embedder may pause or replay), `boundViewpoint()`, `boundBackground()`, `boundNavigationInfo()`, `viewMatrix()`, and `cameraWorldPosition()`. See [Execution context](execution-context.md).
 

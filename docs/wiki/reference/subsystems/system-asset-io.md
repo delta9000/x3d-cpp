@@ -22,10 +22,13 @@ related:
 - `AssetResolverWithBase(url, kind, baseUrl)` is an optional contextual
   callback on `SessionOptions` (`assetResolverWithBase`), `attachLoadSensors`,
   and `LoadSensorSystem`.
-- The URL stays as authored; `baseUrl` is the watched node's source base, or
-  the configured base when the node has no recorded provenance.
+- The URL stays as authored. `baseUrl` is the source base of the requesting
+  node, with the configured base as fallback when the node has no recorded
+  provenance.
 - LoadSensor prefers this callback over the plain resolver, including for
   movie URLs it watches, and its Ready memo keys on base, URL, and asset kind.
+- `RuntimeSession` adapts the preferred byte callback for its external geometry
+  resolver. [External geometry contract](extract-geometry.md#external-geometry)
 - Hosts that fetch movie frames themselves can read `TextureRef::baseUrl`; the
   SDK has no movie fetch loop.
 - The paired parse-time loaders keep passing source-relative resolved URLs to
@@ -57,9 +60,11 @@ The SDK never fetches it through `AssetResolver` or `ResourceResolver`. See
 
 `ResourceDiagnostic` is the typed failure report: `reason` (`Unresolved`,
 `Pending`, `Malformed`, `Unsupported`, `Cycle`, `Source`), `sourceUrl`, `url`,
-`nodeType`, `nodeDEF` and `field`. Inline and PROTO warnings carry one; see
-[Inline expansion](inline-expand.md#fetched-and-runtime-diagnostics).
-Anchor viewpoint misses appear in the session's `anchorDiagnostics()` list.
+`nodeType`, `nodeDEF` and `field`. Inline and PROTO warnings and external
+geometry refusals carry one. Anchor viewpoint misses appear in the session's
+`anchorDiagnostics()` list.
+[Inline expansion](inline-expand.md#fetched-and-runtime-diagnostics) ·
+[External geometry](extract-geometry.md#external-geometry)
 
 ## Invocation contracts
 

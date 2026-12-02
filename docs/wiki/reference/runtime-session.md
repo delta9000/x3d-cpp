@@ -88,10 +88,10 @@ The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 |---|---|---|
 | `textureResolver` (`TextureResolver`) | `makeNullTextureResolver()` | Supplies decoded URL texture pixels to extraction; the default returns `Failed` |
 | `textureResolverWithBase` (`TextureResolverWithBase`) | Empty | Contextual texture callback; takes precedence over `textureResolver` |
-| `assetResolver` (`AssetResolver`) | Null | Supplies the standard runtime's LoadSensor byte requests; null selects a failed-loading stub. Parsing, texture decoding and runtime Inline loading use separate callbacks |
-| `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual LoadSensor callback; takes precedence over `assetResolver` |
+| `assetResolver` (`AssetResolver`) | Null | Supplies LoadSensor and external geometry byte requests. With both asset callbacks absent, LoadSensor uses a failed-loading stub and external geometry receives an empty resolver |
+| `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual callback for LoadSensor and external geometry. Takes precedence over `assetResolver`. [External geometry contract](subsystems/extract-geometry.md#external-geometry) |
 | `inlineResolver` (`runtime::InlineResolver`) | Empty | A nonempty value enables the standard runtime's deferred Inline system and supplies its fallback loader |
-| `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, contextual texture and LoadSensor requests, and Anchor activation |
+| `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, textures, LoadSensor, external geometry, and Anchor activation |
 
 ### Precedence and resource boundaries
 
