@@ -1,25 +1,14 @@
-// input.hpp — reference-consumer input layer: pure unprojection + GLFW→X3D key
-// mapping + the InputBridge that feeds the SDK seam. Pure functions are testable
-// without a GL context.
+// GLFW callbacks and frame-relative pointer input for the OpenGL host.
 #pragma once
-#include "Mat4.hpp"
-#include "Ray.hpp"
-
-// Cursor pixel (top-left origin, glfw convention) → world-space ray. The ray
-// origin is on the near plane; the direction is normalized toward the far plane.
-x3d::runtime::Ray pocUnproject(double cx, double cy, int w, int h,
-                               const x3d::runtime::Mat4 &view,
-                               const x3d::runtime::Mat4 &proj);
-
-// GLFW key code → NavigationSystem::kKey* (0 when not a navigation key).
-int glfwToX3DNavKey(int glfwKey);
-
 #include "NavigationSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "../LayerRender.hpp"
 #include <memory>
 #include <span>
 struct GLFWwindow;
+
+// Zero for keys without a navigation binding.
+int glfwToX3DNavKey(int glfwKey);
 
 // Installs glfw callbacks that translate device input into the SDK input seam,
 // and feeds the per-frame pointer ray. Holds no scene logic — pure device→seam

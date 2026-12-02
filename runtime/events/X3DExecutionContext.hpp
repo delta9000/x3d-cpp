@@ -831,10 +831,16 @@ public:
   PickResult pickPointer() const {
     if (pointer_.layerRays.empty()) return pick(pointer_.ray);
     for (auto it = pointer_.layerRays.rbegin(); it != pointer_.layerRays.rend(); ++it) {
-      PickResult hit = pick(it->ray, it->layer);
+      PickResult hit = pickPointerLayer(*it);
       if (hit.hit) return hit;
     }
     return {};
+  }
+
+  PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const {
+    if (!(bearing.pickDistance > 0)) return {};
+    PickResult hit = pick(bearing.ray, bearing.layer);
+    return hit.distance <= bearing.pickDistance ? hit : PickResult{};
   }
 
   /// Avatar collision query (ISO 19775-1 §23.4.2): the closest collidable hit of

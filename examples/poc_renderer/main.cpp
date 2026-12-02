@@ -44,6 +44,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <unordered_map>
 #include <utility>
@@ -1310,6 +1311,9 @@ int main(int argc, char **argv) {
 
   // 2. GLFW + GL core-3.3 context (Wayland-native, X11/XWayland fallback).
   glfwSetErrorCallback(glfwErrorCallback);
+  const char *osmesa = std::getenv("X3D_POC_OSMESA");
+  const bool offscreen = !screenshotPath.empty() && osmesa && std::string_view(osmesa) == "1";
+  if (offscreen) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
   if (!glfwInit()) {
     std::fprintf(stderr, "[poc] glfwInit failed\n");
     return 1;
@@ -1318,16 +1322,15 @@ int main(int argc, char **argv) {
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
   glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
   glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-  glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+  glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, offscreen ? GLFW_FALSE : GLFW_TRUE);
+  if (offscreen) glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_OSMESA_CONTEXT_API);
   glfwWindowHint(GLFW_DEPTH_BITS, 24);
   glfwWindowHint(GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE);
 
   GLFWwindow *win =
       glfwCreateWindow(1280, 720, "x3d-cpp PoC renderer", nullptr, nullptr);
   if (!win) {
-    std::fprintf(stderr,
-                 "[poc] glfwCreateWindow failed. On Wayland this usually means "
-                 "missing wayland/libxkbcommon/EGL dev libs — see README.\n");
+    std::fprintf(stderr, "[poc] glfwCreateWindow failed\n");
     glfwTerminate();
     return 1;
   }
@@ -1710,36 +1713,23 @@ int main(int argc, char **argv) {
   std::fprintf(stderr, "[poc] extracted %zu render item(s), %zu unique mesh(es)\n",
                extractor.itemCount(), gpuMeshes.size());
 
-  // near/far fit from the per-path scene world bounds (not ctx.worldBounds()).
-  const bool layered = ctx.layerIndex().layerSet() != nullptr;
-  const Aabb sceneBounds = layered ? Aabb{} : extractor.sceneWorldBounds();
-
-  // "View all" default camera: when the scene authors no Viewpoint, viewMatrix()
-  // is identity (eye at origin), which mis-frames any large/offset model (e.g. the
-  // SanCarlos cathedral spans 97 units centered at z=-23.5 — most of it would sit
-  // behind/far from an origin camera). Frame the bounding sphere from a 3/4 angle.
-  // --front selects the canonical fit camera for a scene without a LayerSet.
-  const bool useFitCamera = !layered && (frontView || !ctx.boundViewpoint(nullptr));
-  Mat4 fitView = Mat4::identity();
-  if (useFitCamera && !sceneBounds.empty) {
+  auto boundsRevision = ctx.sceneTopologyRevision();
+  Aabb sceneBounds = ctx.layerIndex().layerSet() ? Aabb{} : extractor.sceneWorldBounds();
+  auto fitCamera = [&](ex::CameraDesc &camera) {
     SFVec3f c = {(sceneBounds.min.x + sceneBounds.max.x) * 0.5f,
                  (sceneBounds.min.y + sceneBounds.max.y) * 0.5f,
                  (sceneBounds.min.z + sceneBounds.max.z) * 0.5f};
     SFVec3f sz = sceneBounds.size();
-    float radius = 0.5f * std::sqrt(sz.x*sz.x + sz.y*sz.y + sz.z*sz.z);
-    float fov = extractor.camera(nullptr).fieldOfView;
-    float dist = radius / std::sin((std::max)(0.1f, fov) * 0.5f) * 1.25f; // margin
+    float radius = 0.5f * std::hypot(sz.x, sz.y, sz.z);
+    float fov = camera.fieldOfView;
+    float dist = radius == 0 ? 1.0f : radius / std::sin((std::max)(0.1f, fov) * 0.5f) * 1.25f; // margin
     // Straight-on front for --front (matches NIST front view); otherwise a 3/4
     // angle that reveals depth for the default "no Viewpoint" framing.
     SFVec3f dir = frontView ? SFVec3f{0.0f, 0.0f, 1.0f}
                             : v3norm({0.45f, 0.35f, 1.0f}); // front, slightly up/right
     SFVec3f eye = v3add(c, v3mul(dir, dist));
-    fitView = lookAt(eye, c, {0.0f, 1.0f, 0.0f});
-    std::fprintf(stderr, "[poc] %s -> view-all camera "
-                 "(center %.1f %.1f %.1f, dist %.1f)\n",
-                 frontView ? "--front" : "no Viewpoint authored",
-                 c.x, c.y, c.z, dist);
-  }
+    camera.viewMatrix = lookAt(eye, c, {0.0f, 1.0f, 0.0f});
+  };
 
   // A 1x1 opaque-white texture bound to unit 0 whenever a draw has no real
   // texture. The lit shader statically samples uTexture (guarded at runtime by
@@ -1938,7 +1928,7 @@ int main(int argc, char **argv) {
       if ((phongProg || unlitProg || pbrProg) && !pass.items.empty()) {
         // Resolve the active lights to eye space (world-resolved LightDescs from
         // the extractor + the §23.4.4 NavigationInfo headlight when headlight is on).
-        const auto lights = render::layerLights(extractor, pass.layer);
+        const auto &lights = pass.lights;
         const bool headlightOn = pass.layer.headlight;
         std::vector<EyeLight> eyeLights = buildEyeLights(lights, view, headlightOn);
         const int litLightCount = static_cast<int>(eyeLights.size());
@@ -1948,7 +1938,7 @@ int main(int argc, char **argv) {
         // whose matrices gate the volume and whose texture (units 13-15) filters
         // the light colour. Scope is a per-draw mask (uProjectorMask).
         constexpr int kMaxProjectors = 3;
-        const auto projectors = render::layerProjectors(extractor, pass.layer);
+        const auto &projectors = pass.projectors;
         std::vector<int> projectorSlot(projectors.size(), -1);
         int lightProjector[kMaxLights] = {0};
         float projectorMatrix[kMaxProjectors * 16] = {0};
@@ -2990,21 +2980,22 @@ int main(int argc, char **argv) {
     });
     lastWidth = w;
     lastHeight = h;
+    const bool layered = ctx.layerIndex().layerSet() != nullptr;
+    if (boundsRevision != ctx.sceneTopologyRevision()) {
+      boundsRevision = ctx.sceneTopologyRevision();
+      sceneBounds = layered ? Aabb{} : extractor.sceneWorldBounds();
+    }
     for (auto &pass : passes) {
-      auto &layer = pass.layer;
-      if (useFitCamera && !sceneBounds.empty) {
-        layer.camera.viewMatrix = fitView;
-        if (frontView) layer.camera.ortho = false;
-      }
-      if (!layered && !sceneBounds.empty) {
-        const auto size = sceneBounds.size();
-        const float diag = std::hypot(size.x, size.y, size.z);
-        if (diag > 0.0f) {
-          layer.camera.farPlane = diag * 100.0f;
-          layer.camera.nearPlane = std::max(0.001f, diag * 0.001f);
+      auto &camera = pass.layer.camera;
+      if (layered) {
+        render::applyClipDistances(pass, ctx, extractor);
+      } else if (!sceneBounds.empty) {
+        if (frontView || !ctx.boundViewpoint(nullptr)) {
+          fitCamera(camera);
+          if (frontView) camera.ortho = false;
         }
+        render::fitClipPlanes(camera, sceneBounds);
       }
-      if (layered) render::applyClipDistances(layer, ctx.boundViewpoint(layer.node));
     }
 
     glEnable(GL_SCISSOR_TEST);

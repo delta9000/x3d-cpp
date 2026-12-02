@@ -223,10 +223,18 @@ private:
     }
     path->push_back(n);
     if (billboard) ++billboardDepth_;
-    forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      walk(c.get(), here, childScope, leaf, budget, eyeWorld, projection, depth + 1,
-           deps, path, upWorld);
-    });
+    auto descend = [&](const std::shared_ptr<X3DNode> &child) {
+      walk(child.get(), here, childScope, leaf, budget, eyeWorld, projection,
+           depth + 1, deps, path, upWorld);
+    };
+    if (typeName == "LayerSet") {
+      // Slots can USE one layer. Each pass sees its lights and projectors once.
+      std::unordered_set<const X3DNode *> visited;
+      for (const auto &layer : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*n, "layers", {}))
+        if (visited.insert(layer.get()).second) descend(layer);
+    } else {
+      forEachChildNode(*n, [&](const FieldInfo &, const auto &child) { descend(child); });
+    }
     if (billboard) --billboardDepth_;
     path->pop_back();
   }

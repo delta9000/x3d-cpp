@@ -290,7 +290,7 @@ inline bool usesGeneratedCube(const rt::extract::RenderItem &it,
 inline void drawBackground(Framebuffer &fb, const rt::extract::BackgroundDesc &bg,
                            const rt::extract::ViewportRegion &region,
                            const rt::Mat4 &view, const rt::Mat4 &proj) {
-  if (!bg.node || bg.transparency >= 1.0f) return;
+  if (!bg.node) return;
   const float opacity = 1.0f - bg.transparency;
   const glsl::vec3 flat = bg.skyColor.empty() ? glsl::vec3{} : glsl::vec3(bg.skyColor.front());
   // Panorama faces are display-referred, like the background colors.
@@ -298,6 +298,7 @@ inline void drawBackground(Framebuffer &fb, const rt::extract::BackgroundDesc &b
   const SkyboxTextures skybox{face(bg.front), face(bg.back), face(bg.right),
                               face(bg.left), face(bg.top), face(bg.bottom)};
   const bool hasSkybox = skybox.any();
+  if (!hasSkybox && opacity <= 0.0f) return;
   const bool hasRamp = bg.skyColor.size() > 1 || !bg.groundColor.empty();
   if (!hasSkybox && !hasRamp && opacity >= 1.0f) {
     fb.fillColor(region.x, region.y, region.width, region.height, flat);
@@ -317,7 +318,14 @@ inline void drawBackground(Framebuffer &fb, const rt::extract::BackgroundDesc &b
         const glsl::vec3 dir = v3norm(glsl::vec3(eyeToBackground.transformDirection(ray)));
         const float angle = std::acos(glsl::clampf(dir.y, -1.0f, 1.0f));
         color = skyGroundColor(angle, bg.skyColor, bg.skyAngle, bg.groundColor, bg.groundAngle);
-        if (hasSkybox) color = skyboxColor(dir, skybox, color);
+        if (hasSkybox) {
+          // §24.4.5: only the gradient uses Background transparency. Each
+          // panorama face composites over it with the texel's own alpha.
+          const auto below = fb.colorAt(region.x + x, region.y + y).xyz();
+          color = below + (color - below) * opacity;
+          fb.setColor(region.x + x, region.y + y, {skyboxColor(dir, skybox, color), 1});
+          continue;
+        }
       }
       fb.blendColor(region.x + x, region.y + y, glsl::vec4(color, opacity));
     }
@@ -340,9 +348,9 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                  examples::projection(camera, region.aspect));
   if (pass.items.empty()) return;
 
-  const auto lights = examples::layerLights(extractor, pass.layer);
+  const auto &lights = pass.lights;
   std::vector<EyeLight> eyeLights = buildEyeLights(lights, viewRT, pass.layer.headlight);
-  const auto projectors = examples::layerProjectors(extractor, pass.layer);
+  const auto &projectors = pass.projectors;
   const std::vector<EyeLight> projectorLights =
       buildProjectorLights(projectors, viewRT);
   // §17.2.2 shadowTest: only visible Shapes with castShadow TRUE occlude.
@@ -580,19 +588,14 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
       const auto size = bounds.size();
       const float diag = std::hypot(size.x, size.y, size.z);
       if (!viewpoint) {
-        const float distance = 0.5f * diag /
+        const float distance = diag == 0 ? 1.0f : 0.5f * diag /
                                std::sin(std::max(0.1f, camera.fieldOfView) * 0.5f) * 1.25f;
         const glsl::vec3 eye = center + v3norm({0.45f, 0.35f, 1.0f}) * distance;
         camera.viewMatrix = lookAt(eye, center, {0, 1, 0});
       }
-      if (diag > 0.0f) {
-        const auto centerEye = camera.viewMatrix.transformPoint(center.toSF());
-        camera.farPlane = std::max(diag * 100.0f,
-                                   std::hypot(centerEye.x, centerEye.y, centerEye.z) + diag);
-        camera.nearPlane = std::max(std::numeric_limits<float>::min(), diag * 0.001f);
-      }
+      examples::fitClipPlanes(camera, bounds);
     }
-    if (layered) examples::applyClipDistances(layer, viewpoint);
+    if (layered) examples::applyClipDistances(pass, ctx, extractor);
   }
 
   // §34.4.2 GeneratedCubeMapTexture faces

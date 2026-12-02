@@ -14,6 +14,7 @@
 #include "ImageWrite.hpp"
 #include "glsl.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <limits>
@@ -40,15 +41,17 @@ public:
   }
 
   void fillColor(int x, int y, int width, int height, glsl::vec3 rgb) {
-    for (int row = y; row < y + height; ++row)
-      for (int col = x; col < x + width; ++col)
+    forRows(x, y, width, height, [&](int left, int right, int row) {
+      for (int col = left; col < right; ++col)
         setColor(col, row, {rgb.x, rgb.y, rgb.z, 1.0f});
+    });
   }
 
   void clearDepth(int x, int y, int width, int height) {
-    for (int row = y; row < y + height; ++row)
-      std::fill_n(depth_.begin() + idx(x, row), width,
+    forRows(x, y, width, height, [&](int left, int right, int row) {
+      std::fill_n(depth_.begin() + idx(left, row), right - left,
                   std::numeric_limits<float>::infinity());
+    });
   }
 
   float depth(int x, int y) const { return depth_[idx(x, y)]; }
@@ -106,6 +109,16 @@ public:
   }
 
 private:
+  template <typename F>
+  void forRows(int x, int y, int width, int height, F visit) const {
+    const int left = std::max(0, x);
+    const auto right = std::min<std::int64_t>(w_, std::int64_t{x} + width);
+    const auto top = std::min<std::int64_t>(h_, std::int64_t{y} + height);
+    if (left >= right) return;
+    for (int row = std::max(0, y); row < top; ++row)
+      visit(left, static_cast<int>(right), row);
+  }
+
   std::size_t idx(int x, int y) const {
     if (x < 0) x = 0; else if (x >= w_) x = w_ - 1;
     if (y < 0) y = 0; else if (y >= h_) y = h_ - 1;

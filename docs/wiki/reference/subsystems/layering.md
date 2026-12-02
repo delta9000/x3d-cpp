@@ -17,12 +17,8 @@ related:
 
 ## Purpose
 
-The Layering component (ISO/IEC 19775-1 §35) splits a scene into layers that are
-drawn one over another, each into its own region of the render surface. The SDK
-does not composite anything itself: the extractor tells a renderer which layers
-to draw, in which order, into which rectangle, from which camera, and which
-items belong to each. The runtime keeps a separate set of bound nodes, a
-separate camera and a separate pick pass for each layer.
+The extractor supplies the ordered layers, cameras, bindings, and viewport
+rectangles for a frame. The renderer composites the layers in that order.
 
 ## Behavior
 
@@ -50,40 +46,18 @@ node inside a layer, author it with `containerField='children'`.
 
 ## Renderer contract
 
-Call `X3DExecutionContext::setSurface({width, height, pixelsPerPoint})` before
-extracting the frame and whenever the framebuffer size or pixel density changes.
-This sets the surface used for [Layout frames](layout.md). Draw with the
-resulting `RenderItem.worldTransform`.
+The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 
-Composite each `LayerDesc` in `SceneExtractor::layers()` in the order returned.
-
-1. Map `LayerDesc.viewport` to pixels with `viewportRegion(fractions, W, H)`.
-   Skip an empty region. Set the viewport and scissor to that rectangle,
-   and build the perspective or orthographic projection from
-   `LayerDesc.camera` and `ViewportRegion.aspect`.
-2. Clear depth inside the layer's region. Paint a bound
-   `LayerDesc.background` into the region, even when the layer has no items.
-   A layer without a bound Background keeps the accumulated color.
-3. Draw the live items whose `RenderItem.layer` equals `LayerDesc.ordinal`. An
-   item with a nested region uses the viewport, scissor, and projection
-   aspect of its composed `RenderItem.viewport`. Skip items whose region is
-   empty. Use `LayerDesc.fog`, `LayerDesc.headlight`, and the layer's lights
-   for shading.
-
-For pointer input, build one ray per drawn, pickable layer with
-`cameraRay(LayerDesc.camera, region, px, py)` and pass the list, in
-`layers()` order, to `X3DExecutionContext::setPointerLayerRays`.
-`LayerDesc.active` selects the layer for navigation input.
-`SceneExtractor::camera()`, `background()` and `fog()` with no argument answer
-for the active layer.
-
-`ViewportFractions` components are clamped to [0,1]. A reversed pair (left > right
-or bottom > top) is a zero-area region that draws nothing.
-
-For scenes with a `LayerSet`, both examples use positive
-`Viewpoint.nearDistance` and `Viewpoint.farDistance` when authored.
-`NavigationInfo.avatarSize[0]` and `visibilityLimit` supply fallback clip
-distances. The near distance fallback is half the avatar radius.
+| Input | Renderer behavior |
+|---|---|
+| Surface size | Both hosts call `setSurface` before extraction. Layout frames use the pixel dimensions of their composed viewport. The PoC updates the surface on resize and uses the window content scale for point units. |
+| `LayerDesc.viewport` | `viewportRegion(fractions, W, H)` floors the edges in framebuffer pixels. Empty regions produce no output. Each pass sets its viewport and scissor, then clears depth inside that rectangle. |
+| `LayerDesc.background` | A bound Background paints the viewport even in a geometry-free layer. An absent Background preserves the accumulated color. |
+| `RenderItem.layer`, `RenderItem.viewport` | Draw the live placements of the layer in that slot. Slots sharing a Layer through USE draw the same placements. Each item uses its composed region for clipping, remapping, and projection aspect. |
+| `LayerDesc.camera` | Perspective uses the shorter viewport dimension for the authored field of view. Orthographic projection centers the authored rectangle and widens it to fit the viewport aspect. |
+| Clip planes with a `LayerSet` | Positive `nearDistance` and `farDistance` take precedence. A bound NavigationInfo supplies half the avatar radius and a positive `visibilityLimit` as fallbacks. An unspecified far limit accommodates the layer geometry. |
+| Lighting | The examples use the layer's lights, headlight, and fog. Authored lights illuminate the whole layer in these examples. |
+| Pointer | The PoC uses one ray per layer viewport, including for items with nested drawing regions. The topmost pickable layer with a hit between its clip planes wins. A grabbed drag retains its layer's bearing when the pointer leaves that viewport. |
 
 ## Key files
 
@@ -137,7 +111,7 @@ PickResult pickPointer() const;
   x3d-public HUD test scene.
 - `x3d_extract_tests`, `scene_extractor_delta_contract_test.cpp`: `LayerSet.order`
   edits change delta membership.
-- `x3d_geometry_scene_tests`, `pick_system_test.cpp`: `Layer.pickable`.
+- `x3d_geometry_scene`, `pick_system_test.cpp`: `Layer.pickable`.
 - `x3d_cpuraster_layer_compositing_test`: golden frame, order, viewport,
   depth reset, layer bindings, and pixel layout frames.
 - `x3d_poc_layer_compositing_gl`: software GL framebuffer probes for layer
