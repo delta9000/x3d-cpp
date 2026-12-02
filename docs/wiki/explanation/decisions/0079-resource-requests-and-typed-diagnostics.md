@@ -68,3 +68,10 @@ root or another resolver.
 `inline_diagnostics_test.cpp` covers typed unresolved, cycle, source and nested
 reasons, the EXTERNPROTO case, the `newInlineWarnings` cursor across a deferred
 load, and `resolveCandidates` order, skipping and adapters.
+
+## Related
+
+- [Asset resolution](../../reference/subsystems/system-asset-io.md)
+- [Inline expansion](../../reference/subsystems/inline-expand.md)
+- [ADR-0063: Resolver base URLs](0063-resolver-base-urls.md)
+- [ADR-0072: Fetched document diagnostics](0072-fetched-document-diagnostics.md)

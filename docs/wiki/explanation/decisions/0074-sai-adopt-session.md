@@ -2,7 +2,7 @@
 title: "ADR-0074: Adopt a native session into the SAI provider"
 summary: Keep one authoritative runtime graph and one host extraction consumer.
 tags: [adr, sai, ownership, runtime]
-updated: 2026-10-20
+updated: 2026-12-02
 related:
   - ../../sai/reference/native-provider.md
   - ../../reference/subsystems/execution-context.md
@@ -10,9 +10,11 @@ related:
 
 # ADR-0074: Adopt a native session into the SAI provider
 
-Proposed. CAVEOS loads a RuntimeSession with its own assets, custom geometry,
-textures, Inline policy, and sensor systems. Its file viewer cannot use SAI
-values on that session; its separate SAI app authors a bounded provider scene.
+Accepted; implemented.
+
+CAVEOS loads a RuntimeSession with its own assets, custom geometry,
+textures, Inline policy, and sensor systems. Its file viewer could not use SAI
+values on that session; its separate SAI app authored a bounded provider scene.
 Copying that graph through another backend would separate editing from native
 execution and rendering.
 
@@ -63,11 +65,10 @@ dispatch after native execution.
 
 The source and relocated `sai_provider_adopt_session` target covers identity,
 extraction, routed/deferred changes, Material writes, refusals, opacity,
-retirement, and the same-pump TimeSensor interval case. No builds or tests were
-run for this proposal. Live ROUTE addition, document convenience adoption,
+retirement, and the same-pump TimeSensor interval case. Live ROUTE addition, document convenience adoption,
 nested contexts, Script interfaces, and running-session transfer are deferred.
 
-## Amendment (2026-10-20, review fixes)
+## Amendment (2026-10-20)
 
 - **Late identities.** Registration at adoption alone made native SFNode/MFNode
   writes (a Script ROUTE into `addChildren`, host edits) throw "foreign node"

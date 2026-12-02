@@ -2,7 +2,7 @@
 title: Authoring and SceneBuilder
 summary: The footprint-gated x3d_cpp::authoring target and SceneBuilder, the checked way to build an X3D document in code.
 tags: [subsystem, authoring, scenebuilder, cmake]
-updated: 2026-11-25
+updated: 2026-12-02
 related:
   - ../../explanation/decisions/0042-authoring-target.md
   - ../../how-to/build-a-scene-in-code.md
@@ -52,3 +52,9 @@ content is not re-checked. Test: `include/x3d/tests/authoring_builder_test.cpp`.
 | `include/x3d/authoring.hpp` | Authoring façade |
 | `runtime/SceneBuilder.hpp` | Checked scene construction |
 | `scripts/authoring-footprint.sh` | Symbol gate |
+
+## Related
+
+- [ADR-0042: Slim Authoring Target & Ingestion Pipeline](../../explanation/decisions/0042-authoring-target.md)
+- [Build a scene in code](../../how-to/build-a-scene-in-code.md)
+- [SDK facade](sdk-facade.md)

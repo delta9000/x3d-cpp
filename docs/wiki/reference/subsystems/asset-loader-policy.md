@@ -2,7 +2,7 @@
 title: Asset loader policy
 summary: How recursive Inline and EXTERNPROTO loading is confined, bounded and reported at parse time.
 tags: [subsystem, parse, security, inline, externproto]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - parse-readers.md
   - system-asset-io.md
@@ -80,7 +80,6 @@ auto doc = x3d::codec::parseDocument(text, encoding, sourceDirectory,
 The `x3d_extract_tests` case
 `Session: deferred asset Inline cycles retain source ancestry` checks self and
 mutual cycles, lexical aliases, independent siblings, and reload after unload.
-Both additions await maintainer execution.
 
 - The front door also captures source-directory provenance separately from
   serialized values.
@@ -97,3 +96,8 @@ Both additions await maintainer execution.
   target.
 
 The front door snapshots each document's authored `head.units` onto its `Scene::sourceUnits` and locally authored `ProtoDeclaration::sourceUnits` before expansion. Child Scenes returned by Inline and declarations selected by file or asset EXTERNPROTO resolution therefore carry their own source UNIT declarations; an empty snapshot means that source declared none. These runtime snapshots do not change `Head` serialization or numeric field values.
+
+## Related
+
+- [Parse readers](parse-readers.md)
+- [Asset resolution](system-asset-io.md)

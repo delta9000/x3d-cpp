@@ -2,7 +2,7 @@
 title: "ADR-0006: Generated Layer as Compiled Static Library"
 summary: The generated bindings are compiled as a static library (x3d_cpp_nodes), yielding ~17x cold-build speedup; PCH was not pursued.
 tags: [adr, static-lib, build, compile-time]
-updated: 2026-06-20
+updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../reference/subsystems/generated-bindings.md
@@ -62,7 +62,7 @@ PCH was explicitly rejected as a remediation path: the profile proves it attacks
 **Trade-offs / costs:**
 
 - Consumers that previously used a hand-rolled `-I`-only include path (not `find_package`, not `target_link_libraries(... x3d_cpp::x3d_cpp)`) must now also link `x3d_cpp_nodes`. The CMake target carries this transitively, so all in-tree and standard downstream consumers are unaffected. A `--header-only` codegen escape hatch is reserved but not built (YAGNI).
-- The golden hash changed once across all generated files (the bodies moved). The regen-and-commit procedure absorbs this, but reviewers must understand the hash is intentionally new, not a correctness regression.
+- The golden hash changed once across all generated files (the bodies moved). The regen-and-commit procedure absorbs this, and the new hash is intentional, not a correctness regression.
 - Static-init / ODR: moving the function-local-static `FieldTable` into a `.cpp` is ODR-safe (one definition, one TU). No cross-TU static-init-order dependency is introduced; the table is still lazily built on first `fields()` call. The thunks in `.cpp` retain access to the full class via the node header they include.
 - The existing CI pipeline (`.github/workflows/ci.yml`) used raw `cmake` + Make (serial); switching CI to Ninja and wiring `X3D_CPP_PER_HEADER_CHECKS=ON` is a documented follow-up, not part of this change.
 

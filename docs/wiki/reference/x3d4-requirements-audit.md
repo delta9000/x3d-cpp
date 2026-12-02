@@ -1,7 +1,7 @@
 ---
 title: X3D 4.0 requirements audit
 summary: Baseline requirement inventory, interpretations, and host acceptance scope.
-tags: [conformance, audit]
+tags: [reference, conformance, audit]
 updated: 2026-11-05
 related: []
 ---
@@ -27,7 +27,8 @@ or a certification of the SDK or a complete browser.
 
 - The target is published ISO/IEC 19775-1:2023, X3D 4.0, including the [Full
   profile](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/fullProfile.html).
-- X3D 4.1 additions are outside this audit.
+- X3D 4.1 additions are outside this audit; the bindings type them, and their
+  runtime behaviour is tracked as `V41-*` findings in the register.
 - [Clause
   6](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/conformance.html)
   distinguishes valid files, generators, and browsers.
