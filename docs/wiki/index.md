@@ -17,6 +17,7 @@ Choose a starting point for your work:
 | You want to | Go to |
 |---|---|
 | Try the runtime without writing code | [Tour the x3d command line](tutorials/cli-tour.md) |
+| Embed the runtime in a C program | [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md) |
 | Write a first C++ host | [Load, run and extract your first scene](tutorials/first-scene.md) |
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | Look up session methods and option defaults | [RuntimeSession and SessionOptions](reference/runtime-session.md) |
@@ -37,6 +38,7 @@ Embed the runtime:
 
 - [Build and install the SDK](how-to/build-and-install.md)
 - [Integrate a native host](how-to/integrate-a-native-host.md)
+- [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md)
 - [Supply resources through the seams](how-to/supply-resources.md)
 - [Add a behavior System](how-to/add-a-behavior-system.md)
 - [Drive the context and extractor directly](how-to/use-the-low-level-api.md)
@@ -59,6 +61,7 @@ Using the SDK:
 | Page | Contents |
 |---|---|
 | [SDK capabilities](reference/capabilities.md) | What the SDK covers, one row per capability |
+| [C API](reference/c-api.md) | C99 function, ownership, field, and render feed contracts |
 | [Runtime session and options](reference/runtime-session.md) | Session API, configuration defaults and callback precedence |
 | [Native host contract](reference/native-host-contract.md) | Session, mutation, delta, lifetime and resource rules |
 | [Seam matrix](reference/seam-matrix.md) | Interfaces, implementations and contract tests |
@@ -88,6 +91,7 @@ groups the findings by component.
 
 - [Architecture](explanation/architecture.md)
 - [The tick model](explanation/tick-model.md)
+- [C ABI design](explanation/decisions/0083-c-api-abi.md)
 - [Seams, ports and backends](explanation/seams.md)
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the

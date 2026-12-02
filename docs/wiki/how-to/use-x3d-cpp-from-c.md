@@ -1,0 +1,98 @@
+---
+title: Use x3d-cpp from C
+summary: Link a C99 program to the C adapter and extract a mesh from an in-memory scene.
+tags: [how-to, c-api, sdk]
+updated: 2026-12-02
+related:
+  - ../reference/c-api.md
+---
+
+# Use x3d-cpp from C
+
+Build the adapter, then use an installed CMake package to link a C99
+application. You need the x3d-cpp source tree, C and C++ compilers, CMake
+3.21 or later, and Ninja.
+
+## Install the adapter
+
+Run these commands from the x3d-cpp checkout. Use the resulting
+`install-c-api` directory as the installation prefix in the next step.
+
+```sh
+cmake --preset dev
+cmake --build --preset dev
+cmake --install build --prefix "$PWD/install-c-api"
+```
+
+## Build and run a C program
+
+In a new application directory, save this as `main.c`.
+
+```c
+#include <stdio.h>
+#include <x3d/x3d_c.h>
+
+int main(void)
+{
+    static const char xml[] =
+        "<X3D version='4.0' profile='Interchange'>"
+        "<Scene><Shape><Box/></Shape></Scene></X3D>";
+    x3d_doc *doc = NULL;
+    x3d_session *session = NULL;
+    x3d_delta *snapshot = NULL;
+    x3d_mesh *mesh = NULL;
+    x3d_render_changes changes;
+    x3d_mesh_data data;
+    int result = 1;
+
+    if (x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, NULL, &doc) ||
+        x3d_session_create(&doc, &session) ||
+        x3d_session_snapshot(session, &snapshot) ||
+        x3d_delta_view(snapshot, &changes))
+        goto error;
+    if (changes.added.count == 0) {
+        fputs("The scene has no render items.\n", stderr);
+        goto done;
+    }
+    if (x3d_session_item_mesh(session, changes.added.data[0], &mesh) ||
+        x3d_mesh_view(mesh, &data))
+        goto error;
+
+    printf("Box has %zu vertices and %zu indices.\n", data.vertex_count, data.index_count);
+    result = 0;
+    goto done;
+
+error:
+    fprintf(stderr, "%s\n", x3d_last_error());
+done:
+    x3d_mesh_free(mesh);
+    x3d_delta_free(snapshot);
+    x3d_session_destroy(session);
+    x3d_doc_free(doc);
+    return result;
+}
+```
+
+Save this as `CMakeLists.txt` beside `main.c`.
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(c_host LANGUAGES C)
+find_package(x3d_cpp CONFIG REQUIRED)
+add_executable(c_host main.c)
+set_target_properties(c_host PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_link_libraries(c_host PRIVATE x3d_cpp::c_api)
+```
+
+Configure with the absolute path to the installation prefix. On Linux,
+build and run the program with the following commands.
+
+```sh
+cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/x3d-cpp/install-c-api
+cmake --build build
+./build/c_host
+```
+
+The program prints `Box has 36 vertices and 36 indices.` To animate a scene,
+keep the session, call `x3d_session_tick` with elapsed seconds, and read
+`x3d_session_delta` after each tick. See the [C API reference](../reference/c-api.md).

@@ -1,0 +1,50 @@
+set(_sources src/x3d_c.cpp src/field_value.cpp)
+
+# Reuse the same position-independent objects for both artifacts when the
+# compiler uses the same export annotation for archives and shared libraries.
+if(NOT WIN32)
+    add_library(x3d_c_objects OBJECT ${_sources})
+    set_target_properties(x3d_c_objects PROPERTIES
+        POSITION_INDEPENDENT_CODE ON CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+    target_include_directories(x3d_c_objects PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/include")
+    target_link_libraries(x3d_c_objects PRIVATE x3d_cpp::x3d_cpp)
+    set(_sources $<TARGET_OBJECTS:x3d_c_objects>)
+endif()
+
+add_library(x3d_c SHARED ${_sources})
+add_library(x3d_c_static STATIC ${_sources})
+add_library(x3d_cpp::c_api ALIAS x3d_c)
+add_library(x3d_cpp::c_api_static ALIAS x3d_c_static)
+set_target_properties(x3d_c PROPERTIES EXPORT_NAME c_api VERSION 1.0.0 SOVERSION 1)
+set_target_properties(x3d_c_static PROPERTIES EXPORT_NAME c_api_static)
+target_compile_definitions(x3d_c PRIVATE X3D_C_BUILDING_LIBRARY)
+target_compile_definitions(x3d_c_static PUBLIC X3D_C_STATIC)
+foreach(_target IN ITEMS x3d_c x3d_c_static)
+    target_include_directories(${_target} PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+        PRIVATE "${PROJECT_SOURCE_DIR}/include")
+    target_link_libraries(${_target} PRIVATE x3d_cpp::x3d_cpp)
+endforeach()
+
+if(NOT X3D_CPP_SHARED_NODES)
+    # A shared C library can also embed the static implementation archives.
+    set_target_properties(x3d_cpp_nodes x3d_cpp_authoring_runtime x3d_cpp_runtime
+        x3d_cpp_import PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
+if(APPLE)
+    target_link_options(x3d_c PRIVATE "LINKER:-exported_symbol,_x3d_*")
+    set_target_properties(x3d_c PROPERTIES INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+    set(_map "${CMAKE_CURRENT_SOURCE_DIR}/x3d_c.map")
+    target_link_options(x3d_c PRIVATE "LINKER:--version-script,${_map}")
+    set_target_properties(x3d_c PROPERTIES LINK_DEPENDS "${_map}" INSTALL_RPATH "$ORIGIN")
+endif()
+
+install(TARGETS x3d_c x3d_c_static EXPORT x3d_cppTargets
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(FILES include/x3d/x3d_c.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d")

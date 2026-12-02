@@ -1,0 +1,45 @@
+#ifndef X3D_C_FIELD_VALUE_HPP
+#define X3D_C_FIELD_VALUE_HPP
+
+#include "x3d/x3d_c.h"
+
+#include "x3d/core/X3DReflection.hpp"
+
+#include <any>
+#include <string>
+#include <variant>
+#include <vector>
+
+struct x3d_field_value {
+  struct Strings {
+    explicit Strings(std::vector<std::string> source);
+
+    std::vector<std::string> text;
+    std::vector<x3d_string> slices;
+  };
+
+  x3d_field_type type;
+  size_t count;
+  std::variant<std::vector<uint8_t>, std::vector<int32_t>, std::vector<float>,
+               std::vector<double>, Strings> data;
+
+  x3d_value view() const;
+};
+
+namespace x3d::c_api {
+
+struct Error {
+  x3d_status status;
+  const char *message;
+};
+
+inline void require(bool condition, x3d_status status, const char *message) {
+  if (!condition) throw Error{status, message};
+}
+
+void checkReadable(const core::FieldInfo &field);
+x3d_field_value readValue(const core::FieldInfo &field, const core::X3DNode &node);
+std::any copyInput(core::X3DFieldType type, const x3d_value &value);
+
+} // namespace x3d::c_api
+#endif

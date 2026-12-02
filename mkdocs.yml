@@ -56,6 +56,7 @@ nav:
       - Embed the runtime:
           - Build and install the SDK: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md
+          - Use x3d-cpp from C: how-to/use-x3d-cpp-from-c.md
           - Supply resources through the seams: how-to/supply-resources.md
           - Add a behavior System: how-to/add-a-behavior-system.md
           - Drive the context and extractor directly: how-to/use-the-low-level-api.md
@@ -71,6 +72,7 @@ nav:
   - Reference:
       - Using the SDK:
           - SDK capabilities: reference/capabilities.md
+          - C API: reference/c-api.md
           - Runtime session and options: reference/runtime-session.md
           - Native host contract: reference/native-host-contract.md
           - Seam matrix: reference/seam-matrix.md
@@ -237,6 +239,7 @@ nav:
           - "ADR-0079: Resource requests and typed resource diagnostics": explanation/decisions/0079-resource-requests-and-typed-diagnostics.md
           - "ADR-0080: Revisioned background value and light frames": explanation/decisions/0080-revisioned-background-and-light-frames.md
           - "ADR-0081: Layout frames are formed in eye space against a host-set surface": explanation/decisions/0081-layout-frames.md
+          - "ADR-0083: Version the C ABI independently of the C++ SDK": explanation/decisions/0083-c-api-abi.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

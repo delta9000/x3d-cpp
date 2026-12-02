@@ -1,0 +1,433 @@
+#include "c_api_test.h"
+
+#include <x3d/x3d_c.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK_C(condition) do {                                                 \
+    if (!(condition)) {                                                         \
+        fprintf(stderr, "%s:%d: %s [%s]\n", __FILE__, __LINE__, #condition,       \
+                x3d_last_error());                                              \
+        return __LINE__;                                                        \
+    }                                                                           \
+} while (0)
+#define OK(call) CHECK_C((call) == X3D_OK)
+
+static x3d_status load_xml(const char *scene, x3d_doc **doc)
+{
+    return x3d_doc_load_memory(scene, strlen(scene), X3D_ENCODING_XML, NULL, doc);
+}
+
+int x3d_c_test_document(void)
+{
+    static const char source[] =
+        "<X3D profile='Immersive' version='3.3'><Scene>"
+        "<EnvironmentLight/><Mystery/>"
+        "<Material DEF='Mat' transparency='2'/>"
+        "<Inline url='&quot;missing-c-api-scene.x3d&quot;'/>"
+        "<ProtoInstance name='Missing'/>"
+        "<TimeSensor DEF='Timer'/>"
+        "<ROUTE fromNode='Timer' fromField='fraction_changed'"
+        " toNode='Timer' toField='enabled'/>"
+        "<ROUTE fromNode='Missing' fromField='fraction_changed'"
+        " toNode='Timer' toField='enabled'/>"
+        "</Scene></X3D>";
+    x3d_doc *doc = NULL;
+    x3d_diagnostics *diagnostics = NULL;
+    x3d_buffer buffer;
+    size_t count, index;
+    unsigned int categories = 0;
+    int route_errors = 0;
+    x3d_encoding encoding;
+
+    CHECK_C(x3d_abi_version() == X3D_C_API_VERSION);
+    CHECK_C(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/no-such-file.x3d", &doc) == X3D_ERR_PARSE);
+    CHECK_C(doc == NULL && x3d_last_error()[0] != '\0');
+    CHECK_C(x3d_doc_load_memory("nonsense", 8, X3D_ENCODING_AUTO, NULL, &doc) == X3D_ERR_PARSE);
+    CHECK_C(x3d_doc_load_memory(source, SIZE_MAX, X3D_ENCODING_XML, NULL, &doc) == X3D_ERR_LIMIT);
+    CHECK_C(x3d_doc_load_memory(source, sizeof source - 1, UINT32_MAX, NULL, &doc) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_doc_validate(NULL, &diagnostics) == X3D_ERR_ARGUMENT);
+    OK(load_xml(source, &doc));
+    CHECK_C(x3d_last_error()[0] == '\0');
+    CHECK_C(x3d_session_create(&doc, NULL) == X3D_ERR_ARGUMENT && doc != NULL);
+    CHECK_C(x3d_doc_write(doc, X3D_ENCODING_AUTO, &buffer) == X3D_ERR_ARGUMENT);
+    CHECK_C(buffer.data == NULL && buffer.size == 0);
+    OK(x3d_doc_validate(doc, &diagnostics));
+    x3d_doc_free(doc);
+    OK(x3d_diagnostics_count(diagnostics, &count));
+    for (index = 0; index < count; ++index) {
+        x3d_diagnostic entry;
+        OK(x3d_diagnostics_get(diagnostics, index, &entry));
+        CHECK_C(entry.message != NULL && entry.message[0] != '\0');
+        CHECK_C(entry.category >= X3D_DIAGNOSTIC_RANGE && entry.category <= X3D_DIAGNOSTIC_ROUTE);
+        categories |= 1u << (entry.category - 1);
+        if (entry.category == X3D_DIAGNOSTIC_ROUTE) {
+            CHECK_C(entry.severity == X3D_DIAGNOSTIC_ERROR);
+            ++route_errors;
+        }
+        if (entry.category == X3D_DIAGNOSTIC_VERSION)
+            CHECK_C(entry.severity == X3D_DIAGNOSTIC_ERROR);
+    }
+    CHECK_C(categories == 0x3fu && route_errors == 2);
+    {
+        x3d_diagnostic entry;
+        CHECK_C(x3d_diagnostics_get(diagnostics, count, &entry) == X3D_ERR_NOT_FOUND);
+        CHECK_C(entry.message == NULL);
+        CHECK_C(x3d_diagnostics_get(diagnostics, 0, NULL) == X3D_ERR_ARGUMENT);
+    }
+    x3d_diagnostics_free(diagnostics);
+
+    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/child.x3d", &doc));
+    for (encoding = X3D_ENCODING_XML; encoding <= X3D_ENCODING_JSON; ++encoding) {
+        x3d_doc *converted = NULL;
+        x3d_session *session = NULL;
+        const x3d_node *node = NULL;
+        OK(x3d_doc_write(doc, encoding, &buffer));
+        CHECK_C(buffer.size == strlen(buffer.data));
+        OK(x3d_doc_load_memory(buffer.data, buffer.size, encoding, NULL, &converted));
+        x3d_buffer_free(&buffer);
+        CHECK_C(buffer.data == NULL && buffer.size == 0);
+        OK(x3d_session_create(&converted, &session));
+        CHECK_C(converted == NULL);
+        OK(x3d_session_find_def(session, "Target", &node));
+        OK(x3d_session_destroy(session));
+    }
+    x3d_doc_free(doc);
+    return 0;
+}
+
+#define FIELD_PAIRS(X)                                                          \
+    X(Bool, BOOL, booleans, 1) X(Int32, INT32, ints, 1)                          \
+    X(Float, FLOAT, floats, 1) X(Double, DOUBLE, doubles, 1)                     \
+    X(Time, TIME, doubles, 1) X(String, STRING, strings, 1)                      \
+    X(Vec2f, VEC2F, floats, 2) X(Vec3f, VEC3F, floats, 3)                         \
+    X(Vec4f, VEC4F, floats, 4) X(Vec2d, VEC2D, doubles, 2)                        \
+    X(Vec3d, VEC3D, doubles, 3) X(Vec4d, VEC4D, doubles, 4)                       \
+    X(Color, COLOR, floats, 3) X(ColorRGBA, COLORRGBA, floats, 4)                 \
+    X(Rotation, ROTATION, floats, 4) X(Quaternion, QUATERNION, doubles, 4)       \
+    X(Matrix3f, MATRIX3F, floats, 9) X(Matrix4f, MATRIX4F, floats, 16)            \
+    X(Matrix3d, MATRIX3D, doubles, 9) X(Matrix4d, MATRIX4D, doubles, 16)
+
+int x3d_c_test_values(void)
+{
+#define DECLARE_FIELDS(name, tag, data, width)                                   \
+    "<field name='s" #name "' type='SF" #name "' accessType='inputOutput'/>"      \
+    "<field name='m" #name "' type='MF" #name "' accessType='inputOutput'/>"
+    static const char source[] =
+        "<X3D profile='Full' version='4.1'><Scene><Script DEF='Fields'>"
+        FIELD_PAIRS(DECLARE_FIELDS)
+        "</Script></Scene></X3D>";
+#undef DECLARE_FIELDS
+    uint8_t booleans[2] = {1, 0};
+    int32_t ints[2] = {INT32_MIN, INT32_MAX};
+    float floats[32];
+    double doubles[32];
+    char embedded[] = {'a', '\0', 'b'};
+    x3d_string strings[2] = {{embedded, sizeof embedded}, {NULL, 0}};
+    x3d_doc *doc = NULL;
+    x3d_session *session = NULL;
+    const x3d_node *node = NULL;
+    size_t i;
+#define CASES(name, tag, data, width)                                           \
+    {"s" #name, {X3D_SF##tag, 1, data}, width * sizeof((data)[0])},               \
+    {"m" #name, {X3D_MF##tag, 2, data}, width * 2 * sizeof((data)[0])},
+    const struct {
+        const char *field;
+        x3d_value input;
+        size_t bytes;
+    } cases[] = { FIELD_PAIRS(CASES) };
+#undef CASES
+
+    for (i = 0; i < 32; ++i) {
+        floats[i] = (float)i / 64.0f;
+        doubles[i] = 1.0 + (double)i / 32.0;
+    }
+    OK(load_xml(source, &doc));
+    OK(x3d_session_create(&doc, &session));
+    OK(x3d_session_find_def(session, "Fields", &node));
+    for (i = 0; i < sizeof cases / sizeof cases[0]; ++i)
+        OK(x3d_session_set_field(session, node, cases[i].field, &cases[i].input));
+    embedded[0] = 'z';
+    OK(x3d_session_tick(session, 0));
+    embedded[0] = 'a';
+    for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        x3d_field_value *stored = NULL;
+        x3d_value view;
+        OK(x3d_session_get_field(session, node, cases[i].field, &stored));
+        OK(x3d_field_value_view(stored, &view));
+        CHECK_C(view.type == cases[i].input.type && view.count == cases[i].input.count);
+        if (view.type == X3D_SFSTRING || view.type == X3D_MFSTRING) {
+            const x3d_string *text = view.data;
+            CHECK_C(text[0].size == sizeof embedded);
+            CHECK_C(memcmp(text[0].data, embedded, sizeof embedded) == 0);
+            if (view.count == 2)
+                CHECK_C(text[1].size == 0);
+        } else {
+            CHECK_C(memcmp(view.data, cases[i].input.data, cases[i].bytes) == 0);
+        }
+        x3d_field_value_free(stored);
+    }
+    {
+        const x3d_value empty = {X3D_MFVEC4D, 0, NULL};
+        const x3d_value too_large = {X3D_MFVEC4D, SIZE_MAX, doubles};
+        x3d_field_value *stored = NULL;
+        x3d_value view;
+        CHECK_C(x3d_session_set_field(session, node, "mVec4d", &too_large) == X3D_ERR_LIMIT);
+        OK(x3d_session_set_field(session, node, "mVec4d", &empty));
+        OK(x3d_session_tick(session, 1));
+        OK(x3d_session_get_field(session, node, "mVec4d", &stored));
+        OK(x3d_session_destroy(session));
+        OK(x3d_field_value_view(stored, &view));
+        CHECK_C(view.count == 0 && view.type == X3D_MFVEC4D);
+        x3d_field_value_free(stored);
+    }
+    return 0;
+}
+
+struct callback_state {
+    x3d_session *session;
+    x3d_listener_id id;
+    int calls;
+    int failure;
+};
+
+static void on_translation(void *user, const x3d_node *node, const char *field,
+                           const x3d_value *value)
+{
+    struct callback_state *state = user;
+    x3d_field_value *other = NULL;
+    x3d_value view;
+    x3d_delta *delta = NULL;
+    const float *translation = value->data;
+    const float scale[] = {2, 3, 4};
+    const x3d_value scale_input = {X3D_SFVEC3F, 1, scale};
+
+    ++state->calls;
+    if (strcmp(field, "translation") != 0 || value->type != X3D_SFVEC3F || value->count != 1 ||
+        x3d_session_destroy(state->session) != X3D_ERR_BUSY ||
+        x3d_session_tick(state->session, 1) != X3D_ERR_BUSY ||
+        x3d_session_snapshot(state->session, &delta) != X3D_ERR_BUSY ||
+        x3d_session_delta(state->session, &delta) != X3D_ERR_BUSY ||
+        x3d_session_get_field(state->session, node, "scale", &other) != X3D_OK ||
+        x3d_field_value_view(other, &view) != X3D_OK ||
+        ((const float *)view.data)[0] != 1 ||
+        translation[0] != 5 || translation[1] != 6 || translation[2] != 7 ||
+        x3d_session_post_event(state->session, node, "scale", &scale_input) != X3D_OK ||
+        x3d_session_remove_field_listener(state->session, state->id) != X3D_OK)
+        state->failure = 1;
+    x3d_field_value_free(other);
+    x3d_delta_free(delta);
+}
+
+static void count_listener(void *user, const x3d_node *node, const char *field,
+                           const x3d_value *value)
+{
+    int *count = user;
+    (void)node;
+    (void)field;
+    (void)value;
+    ++*count;
+}
+
+int x3d_c_test_runtime(void)
+{
+    static const char source[] =
+        "<X3D profile='Immersive' version='4.0'><Scene>"
+        "<Transform DEF='Root'><Shape><Appearance DEF='App'>"
+        "<Material DEF='Mat'/></Appearance><Box DEF='Box'/></Shape></Transform>"
+        "<PositionInterpolator DEF='Interpolator' key='0 1' keyValue='0 0 0 20 0 0'/>"
+        "<ROUTE fromNode='Interpolator' fromField='value_changed' "
+        "toNode='Root' toField='set_translation'/>"
+        "</Scene></X3D>";
+    x3d_doc *doc = NULL;
+    x3d_session *session = NULL;
+    const x3d_node *root = NULL, *material = NULL, *interpolator = NULL, *node = NULL;
+    x3d_field_value *stored = NULL;
+    x3d_value view;
+    x3d_delta *snapshot = NULL, *delta = NULL;
+    x3d_mesh *mesh = NULL;
+    x3d_render_changes changes;
+    x3d_mesh_data vertices;
+    size_t count;
+    uint32_t item;
+    float world[16];
+    float translation[] = {5, 6, 7};
+    const float red[] = {1, 0, 0}, fraction = 0.5f;
+    const uint8_t invalid_boolean = 2;
+    const x3d_string opaque = {"OPAQUE", 6};
+    const x3d_value translate = {X3D_SFVEC3F, 1, translation};
+    const x3d_value color = {X3D_SFCOLOR, 1, red};
+    const x3d_value none = {X3D_SFVEC3F, 1, NULL};
+    const x3d_value input = {X3D_SFFLOAT, 1, &fraction};
+    const x3d_value bad_bool = {X3D_SFBOOL, 1, &invalid_boolean};
+    const x3d_value token = {X3D_SFENUM, 1, &opaque};
+    struct callback_state callback;
+    int second_calls = 0, output_calls = 0;
+    x3d_listener_id second, output_id;
+
+    CHECK_C(x3d_session_tick(NULL, 0) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_session_find_def(NULL, "Root", &root) == X3D_ERR_ARGUMENT);
+    OK(x3d_session_destroy(NULL));
+    OK(load_xml(source, &doc));
+    OK(x3d_session_create(&doc, &session));
+    CHECK_C(doc == NULL);
+    OK(x3d_session_find_def(session, "Root", &root));
+    OK(x3d_session_find_def(session, "Root", &node));
+    CHECK_C(root == node);
+    OK(x3d_session_find_def(session, "Mat", &material));
+    OK(x3d_session_find_def(session, "Interpolator", &interpolator));
+    CHECK_C(x3d_session_find_def(session, "Missing", &node) == X3D_ERR_NOT_FOUND && node == NULL);
+    CHECK_C(x3d_session_get_field(session, NULL, "translation", &stored) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_session_get_field(session, root, "missing", &stored) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_session_get_field(session, root, "children", &stored) == X3D_ERR_UNSUPPORTED);
+    CHECK_C(x3d_session_get_field(session, interpolator, "set_fraction", &stored) == X3D_ERR_NOT_READABLE);
+    CHECK_C(x3d_session_set_field(session, root, "translation", &input) == X3D_ERR_TYPE);
+    CHECK_C(x3d_session_set_field(session, root, "translation", &none) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_session_set_field(session, root, "visible", &bad_bool) == X3D_ERR_ARGUMENT);
+    CHECK_C(x3d_session_set_field(session, interpolator, "set_fraction", &input) == X3D_ERR_NOT_WRITABLE);
+    CHECK_C(x3d_session_post_event(session, interpolator, "value_changed", &translate) == X3D_ERR_NOT_WRITABLE);
+    OK(x3d_session_find_def(session, "Box", &node));
+    CHECK_C(x3d_session_post_event(session, node, "size", &translate) == X3D_ERR_NOT_WRITABLE);
+    OK(x3d_session_find_def(session, "App", &node));
+    CHECK_C(x3d_session_set_field(session, node, "alphaMode", &token) == X3D_ERR_UNSUPPORTED);
+    OK(x3d_session_get_field(session, node, "alphaMode", &stored));
+    OK(x3d_field_value_view(stored, &view));
+    CHECK_C(view.type == X3D_SFENUM && view.count == 1 && ((const x3d_string *)view.data)->size > 0);
+    x3d_field_value_free(stored);
+    CHECK_C(x3d_session_add_field_listener(session, root, "translation", NULL, NULL, &second) ==
+            X3D_ERR_ARGUMENT);
+    OK(x3d_session_item_count(session, &count));
+    CHECK_C(count == 0);
+    OK(x3d_session_snapshot(session, &snapshot));
+    OK(x3d_delta_view(snapshot, &changes));
+    CHECK_C(changes.added.count == 1);
+    item = changes.added.data[0];
+    OK(x3d_session_item_count(session, &count));
+    CHECK_C(count == 1);
+    CHECK_C(x3d_session_item_mesh(session, UINT32_MAX, &mesh) == X3D_ERR_NOT_FOUND);
+    OK(x3d_session_item_mesh(session, item, &mesh));
+    OK(x3d_mesh_view(mesh, &vertices));
+    CHECK_C(vertices.topology == X3D_TRIANGLES && vertices.vertex_count > 0 &&
+            vertices.index_count > 0 && vertices.positions && vertices.normals &&
+            vertices.indices[0] < vertices.vertex_count);
+    OK(x3d_session_item_transform(session, item, world));
+    CHECK_C(world[12] == 0 && world[15] == 1);
+
+    callback = (struct callback_state){session, 0, 0, 0};
+    OK(x3d_session_add_field_listener(session, root, "translation",
+                                     on_translation, &callback, &callback.id));
+    OK(x3d_session_add_field_listener(session, root, "translation", count_listener,
+                                     &second_calls, &second));
+    OK(x3d_session_add_field_listener(session, interpolator, "value_changed", count_listener,
+                                     &output_calls, &output_id));
+    OK(x3d_session_set_field(session, root, "translation", &translate));
+    OK(x3d_session_set_field(session, material, "diffuseColor", &color));
+    translation[0] = -1;
+    OK(x3d_session_get_field(session, root, "translation", &stored));
+    OK(x3d_field_value_view(stored, &view));
+    CHECK_C(((const float *)view.data)[0] == 0);
+    CHECK_C(x3d_session_tick(session, NAN) == X3D_ERR_ARGUMENT);
+    OK(x3d_session_tick(session, 1));
+    CHECK_C(callback.calls == 1 && second_calls == 1 && callback.failure == 0);
+    CHECK_C(x3d_last_error()[0] == '\0');
+    CHECK_C(((const float *)view.data)[0] == 0);
+    x3d_field_value_free(stored);
+    OK(x3d_session_delta(session, &delta));
+    OK(x3d_delta_view(delta, &changes));
+    CHECK_C(changes.updated_transform.count == 1 && changes.updated_transform.data[0] == item);
+    CHECK_C(changes.updated_material.count == 1 && changes.updated_material.data[0] == item);
+    OK(x3d_session_item_transform(session, item, world));
+    CHECK_C(world[12] == 5 && world[13] == 6 && world[14] == 7 && world[0] == 1);
+    x3d_delta_free(delta);
+
+    OK(x3d_session_post_event(session, interpolator, "set_fraction", &input));
+    CHECK_C(x3d_session_tick(session, 0) == X3D_ERR_ARGUMENT);
+    OK(x3d_session_tick(session, 1));
+    OK(x3d_session_delta(session, &delta));
+    OK(x3d_delta_view(delta, &changes));
+    CHECK_C(changes.updated_transform.count == 1 && second_calls == 2 && output_calls == 1);
+    OK(x3d_session_item_transform(session, item, world));
+    CHECK_C(world[12] == 10 && world[0] == 2 && world[5] == 3 && world[10] == 4);
+    x3d_delta_free(delta);
+
+    CHECK_C(x3d_session_remove_field_listener(session, callback.id) == X3D_ERR_NOT_FOUND);
+    OK(x3d_session_remove_field_listener(session, second));
+    OK(x3d_session_remove_field_listener(session, output_id));
+    OK(x3d_session_delta(session, &delta));
+    OK(x3d_delta_view(delta, &changes));
+    CHECK_C(changes.updated_transform.count == 0 && changes.added.count == 0);
+    OK(x3d_session_destroy(session));
+    OK(x3d_delta_view(snapshot, &changes));
+    CHECK_C(changes.added.count == 1 && changes.added.data[0] == item);
+    x3d_delta_free(snapshot);
+    x3d_delta_free(delta);
+    CHECK_C(isfinite(vertices.positions[0]) && isfinite(vertices.normals[2]));
+    x3d_mesh_free(mesh);
+    return 0;
+}
+
+int x3d_c_test_retirement(void)
+{
+    x3d_doc *doc = NULL;
+    x3d_session *session = NULL, *other = NULL;
+    const x3d_node *inline_node = NULL, *imported = NULL, *replacement = NULL;
+    x3d_field_value *value = NULL;
+    x3d_delta *delta = NULL;
+    x3d_render_changes changes;
+    uint8_t load = 0;
+    const x3d_value load_value = {X3D_SFBOOL, 1, &load};
+    float world[16];
+    uint32_t id;
+    size_t count;
+
+    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/parent.x3d", &doc));
+    OK(x3d_session_create(&doc, &session));
+    OK(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/parent.x3d", &doc));
+    OK(x3d_session_create(&doc, &other));
+    OK(x3d_session_find_def(session, "In", &inline_node));
+    OK(x3d_session_find_def(session, "Imported", &imported));
+    CHECK_C(x3d_session_get_field(other, imported, "translation", &value) == X3D_ERR_ARGUMENT);
+    OK(x3d_session_destroy(other));
+
+    OK(x3d_session_delta(session, &delta));
+    OK(x3d_delta_view(delta, &changes));
+    CHECK_C(changes.added.count == 1);
+    id = changes.added.data[0];
+    x3d_delta_free(delta);
+
+    OK(x3d_session_set_field(session, inline_node, "load", &load_value));
+    OK(x3d_session_tick(session, 0));
+    CHECK_C(x3d_session_get_field(session, imported, "translation", &value) == X3D_ERR_DETACHED);
+    CHECK_C(x3d_session_find_def(session, "Imported", &replacement) == X3D_ERR_NOT_FOUND);
+    OK(x3d_session_delta(session, &delta));
+    OK(x3d_delta_view(delta, &changes));
+    CHECK_C(changes.removed.count == 1 && changes.removed.data[0] == id);
+    OK(x3d_session_item_count(session, &count));
+    CHECK_C(count == 0);
+    CHECK_C(x3d_session_item_transform(session, id, world) == X3D_ERR_NOT_FOUND);
+    x3d_delta_free(delta);
+
+    load = 1;
+    OK(x3d_session_set_field(session, inline_node, "load", &load_value));
+    OK(x3d_session_tick(session, 1));
+    OK(x3d_session_find_def(session, "Imported", &replacement));
+    CHECK_C(replacement != imported);
+    CHECK_C(x3d_session_get_field(session, imported, "translation", &value) == X3D_ERR_DETACHED);
+    OK(x3d_session_get_field(session, replacement, "translation", &value));
+    x3d_field_value_free(value);
+    OK(x3d_session_destroy(session));
+    return 0;
+}
+
+#ifdef X3D_C_TEST_MAIN
+int main(void)
+{
+    if (x3d_c_test_document() || x3d_c_test_values() ||
+        x3d_c_test_runtime() || x3d_c_test_retirement())
+        return 1;
+    puts("C API document, field, runtime, reentrancy, and retirement checks passed");
+    return 0;
+}
+#endif

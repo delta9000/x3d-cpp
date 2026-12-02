@@ -1,0 +1,6 @@
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Inline DEF="In" url='"child.x3d"'/>
+    <IMPORT inlineDEF="In" importedDEF="Shared" AS="Imported"/>
+  </Scene>
+</X3D>

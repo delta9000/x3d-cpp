@@ -2,9 +2,10 @@
 title: API stability
 summary: What x3d-cpp promises about API, ABI, interface status and CMake target names before 1.0.
 tags: [reference, stability, packaging]
-updated: 2026-11-20
+updated: 2026-12-02
 related:
   - seam-matrix.md
+  - c-api.md
 ---
 
 # API stability
@@ -21,6 +22,8 @@ x3d-cpp is pre-1.0. The promise is narrow.
 Patch compatibility is intent backed by convention. There is no ABI checker in
 CI. Pin an exact version if you depend on it.
 
+The [C API](c-api.md) publishes its own ABI major for C consumers.
+
 ## Interface status
 
 `include/x3d/sdk.hpp` marks selected features `[EXPERIMENTAL]`: node inspection
@@ -36,6 +39,7 @@ pre-1.0 release policy above.
 
 | Target | Status |
 |---|---|
+| `x3d_cpp::c_api`, `x3d_cpp::c_api_static` | Documented C ABI targets with `X3D_CPP_BUILD_C_API=ON` |
 | `x3d_cpp::sdk`, `x3d_cpp::authoring`, `x3d_cpp::x3d_cpp` | Documented entry points |
 | `x3d_cpp::ecmascript` | Documented entry point when built with `X3D_CPP_BUILD_SCRIPT` (default ON) |
 | `x3d_cpp::import` | Documented entry point (mesh import); the `ImportScene` IR is experimental and may change |

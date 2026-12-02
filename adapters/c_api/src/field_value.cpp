@@ -1,0 +1,180 @@
+#include "field_value.hpp"
+
+#include "x3d/core/X3Dtypes.hpp"
+#include "x3d/nodes/X3DNode.hpp"
+
+#include <limits>
+#include <type_traits>
+#include <utility>
+
+x3d_field_value::Strings::Strings(std::vector<std::string> source)
+    : text(std::move(source)) {
+  slices.reserve(text.size());
+  for (const auto &string : text) slices.push_back({string.data(), string.size()});
+}
+
+x3d_value x3d_field_value::view() const {
+  const void *pointer = std::visit([](const auto &values) -> const void * {
+    if constexpr (std::is_same_v<std::decay_t<decltype(values)>, Strings>)
+      return values.slices.data();
+    else
+      return values.data();
+  }, data);
+  return {type, count, pointer};
+}
+
+namespace x3d::c_api {
+namespace {
+
+using namespace core;
+
+static_assert(std::numeric_limits<SFInt32>::digits == 31);
+
+template <class Native, class Wire, size_t Width>
+void append(std::vector<Wire> &out, const Native &value) {
+  if constexpr (Width == 1) {
+    out.push_back(static_cast<Wire>(value));
+  } else if constexpr (Width == 2) {
+    const auto &[a, b] = value;
+    out.insert(out.end(), {a, b});
+  } else if constexpr (Width == 3) {
+    const auto &[a, b, c] = value;
+    out.insert(out.end(), {a, b, c});
+  } else if constexpr (Width == 4) {
+    const auto &[a, b, c, d] = value;
+    out.insert(out.end(), {a, b, c, d});
+  } else {
+    for (const auto &row : value.matrix) out.insert(out.end(), row, row + std::size(row));
+  }
+}
+
+template <class Native, class Wire, size_t Width>
+Native decode(const Wire *value) {
+  if constexpr (std::is_same_v<Native, bool>) {
+    require(*value <= 1, X3D_ERR_ARGUMENT, "boolean values must be 0 or 1");
+    return *value != 0;
+  } else if constexpr (Width == 1) {
+    return static_cast<Native>(*value);
+  } else if constexpr (Width == 2) {
+    return Native{value[0], value[1]};
+  } else if constexpr (Width == 3) {
+    return Native{value[0], value[1], value[2]};
+  } else if constexpr (Width == 4) {
+    return Native{value[0], value[1], value[2], value[3]};
+  } else {
+    Native matrix{};
+    for (auto &row : matrix.matrix)
+      for (auto &component : row) component = *value++;
+    return matrix;
+  }
+}
+
+// Both directions use the same mapping. Native tags can change independently
+// of the published C tag numbers.
+template <class Map>
+auto dispatch(X3DFieldType type, Map &&map) {
+#define FIELD_PAIR(SF, MF, C_TAG, WIRE, WIDTH)                                        \
+  case X3DFieldType::SF: return map.template operator()<SF, WIRE, WIDTH, false>(X3D_SF##C_TAG); \
+  case X3DFieldType::MF: return map.template operator()<SF, WIRE, WIDTH, true>(X3D_MF##C_TAG)
+  switch (type) {
+    FIELD_PAIR(SFBool, MFBool, BOOL, uint8_t, 1);
+    FIELD_PAIR(SFInt32, MFInt32, INT32, int32_t, 1);
+    FIELD_PAIR(SFFloat, MFFloat, FLOAT, float, 1);
+    FIELD_PAIR(SFDouble, MFDouble, DOUBLE, double, 1);
+    FIELD_PAIR(SFTime, MFTime, TIME, double, 1);
+    FIELD_PAIR(SFString, MFString, STRING, x3d_string, 1);
+    FIELD_PAIR(SFVec2f, MFVec2f, VEC2F, float, 2);
+    FIELD_PAIR(SFVec3f, MFVec3f, VEC3F, float, 3);
+    FIELD_PAIR(SFVec4f, MFVec4f, VEC4F, float, 4);
+    FIELD_PAIR(SFVec2d, MFVec2d, VEC2D, double, 2);
+    FIELD_PAIR(SFVec3d, MFVec3d, VEC3D, double, 3);
+    FIELD_PAIR(SFVec4d, MFVec4d, VEC4D, double, 4);
+    FIELD_PAIR(SFColor, MFColor, COLOR, float, 3);
+    FIELD_PAIR(SFColorRGBA, MFColorRGBA, COLORRGBA, float, 4);
+    FIELD_PAIR(SFRotation, MFRotation, ROTATION, float, 4);
+    FIELD_PAIR(SFQuaternion, MFQuaternion, QUATERNION, double, 4);
+    FIELD_PAIR(SFMatrix3f, MFMatrix3f, MATRIX3F, float, 9);
+    FIELD_PAIR(SFMatrix4f, MFMatrix4f, MATRIX4F, float, 16);
+    FIELD_PAIR(SFMatrix3d, MFMatrix3d, MATRIX3D, double, 9);
+    FIELD_PAIR(SFMatrix4d, MFMatrix4d, MATRIX4D, double, 16);
+    default: throw Error{X3D_ERR_UNSUPPORTED, "field type is unavailable in the C API"};
+  }
+#undef FIELD_PAIR
+}
+
+x3d_field_value strings(x3d_field_type tag, std::vector<std::string> values) {
+  return {tag, values.size(), x3d_field_value::Strings(std::move(values))};
+}
+
+std::string copyString(const x3d_string &value) {
+  require(value.data || value.size == 0, X3D_ERR_ARGUMENT, "null string data");
+  return std::string(value.data ? value.data : "", value.size);
+}
+
+} // namespace
+
+void checkReadable(const FieldInfo &field) {
+  require(field.isReadable(), X3D_ERR_NOT_READABLE, "field has no readable value");
+  if (field.isEnum()) {
+    require(bool(field.getEnumString), X3D_ERR_UNSUPPORTED, "field has no enum token reader");
+  } else {
+    dispatch(field.type, []<class, class, size_t, bool>(x3d_field_type) {});
+  }
+}
+
+x3d_field_value readValue(const FieldInfo &field, const X3DNode &node) {
+  checkReadable(field);
+  if (field.type == X3DFieldType::SFEnum)
+    return strings(X3D_SFENUM, {field.getEnumString(node)});
+  if (field.type == X3DFieldType::MFEnum)
+    return strings(X3D_MFENUM, parseEnumTokens(field.getEnumString(node)));
+
+  const std::any boxed = field.get(node);
+  return dispatch(field.type, [&]<class Native, class Wire, size_t Width, bool Multi>(
+      x3d_field_type tag) -> x3d_field_value {
+    if constexpr (std::is_same_v<Wire, x3d_string>) {
+      if constexpr (Multi) return strings(tag, std::any_cast<const MFString &>(boxed));
+      else return strings(tag, {std::any_cast<const SFString &>(boxed)});
+    } else {
+      std::vector<Wire> values;
+      if constexpr (Multi) {
+        const auto &elements = std::any_cast<const std::vector<Native> &>(boxed);
+        require(elements.size() <= values.max_size() / Width, X3D_ERR_LIMIT,
+                "field result exceeds the array size limit");
+        values.reserve(elements.size() * Width);
+        for (const auto &element : elements) append<Native, Wire, Width>(values, element);
+        return {tag, elements.size(), std::move(values)};
+      } else {
+        values.reserve(Width);
+        append<Native, Wire, Width>(values, std::any_cast<const Native &>(boxed));
+        return {tag, 1, std::move(values)};
+      }
+    }
+  });
+}
+
+std::any copyInput(X3DFieldType type, const x3d_value &value) {
+  return dispatch(type, [&]<class Native, class Wire, size_t Width, bool Multi>(
+      x3d_field_type tag) -> std::any {
+    require(value.type == tag, X3D_ERR_TYPE, "value type does not match the field");
+    require(Multi || value.count == 1, X3D_ERR_ARGUMENT, "SF values require one element");
+    require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
+    require(value.count <= std::numeric_limits<ptrdiff_t>::max() / (Width * sizeof(Wire)),
+            X3D_ERR_LIMIT, "field input exceeds the array size limit");
+    const auto *data = static_cast<const Wire *>(value.data);
+    auto element = [&](size_t i) -> Native {
+      if constexpr (std::is_same_v<Wire, x3d_string>) return copyString(data[i]);
+      else return decode<Native, Wire, Width>(data + i * Width);
+    };
+    if constexpr (Multi) {
+      std::vector<Native> values;
+      values.reserve(value.count);
+      for (size_t i = 0; i < value.count; ++i) values.push_back(element(i));
+      return values;
+    } else {
+      return element(0);
+    }
+  });
+}
+
+} // namespace x3d::c_api
