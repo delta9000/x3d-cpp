@@ -45,7 +45,7 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `runtime/script/ScriptEngine.hpp` | Abstract backend seam; `ScriptHandle` is an opaque `uint64_t`, 0 is invalid |
 | `runtime/script/SaiContext.hpp` | In-process SAI surface bound to one Script node |
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
-| `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes |
+| `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet) |
 | `runtime/script/DeterministicDate.hpp` | QuickJS shim that routes `Date()` to the context clock; Duktape does the same through its `DUK_USE_DATE_GET_NOW` hook |
 | `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine, one heap per script |
 | `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine, one runtime per script |

@@ -15,14 +15,14 @@ related:
 
 ## Purpose
 
-The Time System advances time-dependent nodes one tick at a time and emits their spec-mandated output events into the cascade. It owns the X3D clock state machine for every node that carries `startTime`/`stopTime`/`pauseTime`/`resumeTime` fields (`X3DTimeDependentNode`), driving the full lifecycle: idle → active → (paused) → deactivated. For the `TimeSensor` node specifically it also computes and posts `fraction_changed`, `time`, `cycleTime`, and `elapsedTime` on every relevant tick edge.
+The Time System advances time-dependent nodes one tick at a time and emits their spec-mandated output events into the cascade. It owns the X3D clock state machine for every node that carries `startTime`/`stopTime`/`pauseTime`/`resumeTime` fields (`X3DTimeDependentNode`), driving the full lifecycle: idle → active → (paused) → deactivated. For the `TimeSensor` node specifically it also computes and posts `fraction_changed`, `time`, `cycleTime`, and `elapsedTime` on every relevant tick edge, and the X3D 4.1 `cycleComplete`, `cycleCompleteTime` and `cycleCount` outputs.
 
 ## Key files
 
 | File | Role |
 |---|---|
 | `runtime/events/X3DTimeDependentSystem.hpp` | Base `System` implementing the full X3D clock state machine (activation/pause/deactivation/elapsed-time) shared by every time-dependent node. Per-node state is held in the system, not on the node. |
-| `runtime/events/TimeSensorSystem.hpp` | Concrete `X3DTimeDependentSystem` for `TimeSensor`. Guards `attach` to `TimeSensor*`, reads `enabled`/`loop`/`cycleInterval`, and implements `emitCycleOutputs` (→ `fraction_changed`, `time`) and `emitCycleTime` (→ `cycleTime`). |
+| `runtime/events/TimeSensorSystem.hpp` | Concrete `X3DTimeDependentSystem` for `TimeSensor`. Guards `attach` to `TimeSensor*`, reads `enabled`/`loop`/`cycleInterval`, and implements `emitCycleOutputs` (→ `fraction_changed`, `time`), `emitCycleTime` (→ `cycleTime`) and `emitCycleComplete` (→ `cycleComplete`, `cycleCompleteTime`, `cycleCount`). |
 | `runtime/events/X3DSystem.hpp` | `System` base class — defines `attach(node, ctx)` and the default no-op `update(now, ctx)`. `X3DTimeDependentSystem` inherits from `System`. |
 | `runtime/events/tests/timesensor_test.cpp` | Lifecycle edge-case test suite (doctest case `timesensor_test` in the `x3d_events_tests` target). |
 | `runtime/events/tests/timesensor_rtc_test.cpp` | Regression suite for TimeSensor clock and input edge cases in `x3d_events_tests`. |
@@ -70,6 +70,7 @@ State lives in the system, never on the node — the node and its reflection `Fi
 - `X3DExecutionContext::addSystem` / `tick` — The execution context drives the system on every tick. See [Execution context](execution-context.md).
 - `emitCycleOutputs` (virtual hook) — Derived systems override this to emit their node-specific continuous outputs each active, unpaused tick. `TimeSensorSystem` emits `time` and `fraction_changed` here.
 - `emitCycleTime` (virtual hook) — Derived systems override this to emit a cycle-start pulse. `TimeSensorSystem` emits `cycleTime` here.
+- `emitCycleComplete` (virtual hook) — called with a NaN end time and count 0 at each run start (activation or restart in place), and at the end of each completed cycle with the cycle's end time and the number of cycles completed in the run. Several boundaries crossed in one tick produce one call with the latest values; a stop or disable mid-cycle produces none. `TimeSensorSystem` sends `cycleCount` on every call and `cycleComplete` TRUE plus `cycleCompleteTime` at a cycle end.
 - `readEnabled` / `readLoop` / `readCycleInterval` (virtual reads) — Overridable per node type. `MediaTimeSystem` (`runtime/events/MediaTimeSystem.hpp`, attached by `attachStandardRuntime`) uses them for `AudioClip` and `MovieTexture`: `enabled`, `loop`, and a cycle of one media pass, `duration_changed` divided by the pitch or speed captured at activation; active `set_pitch` and `set_speed` deliveries are ignored. An unknown duration (-1 before load) plays until `stopTime`. A consumer that opens a movie calls `reportMovieDuration(ctx, movie, seconds)` once its duration is known; this posts `duration_changed` through the event cascade and supplies the lifecycle clock.
 - Timing input filter — The shared base registers a filter with the execution context when a node is attached. It rejects active `startTime` and `stopTime <= startTime` input events before the cascade writes or routes them (§8.2.4.3). This covers TimeSensor, AudioClip, MovieTexture, and SoundTimeSystem's v4 sound nodes; ordered stop-then-start restart remains accepted. `MediaTimeSystem` adds its own filter on the same hook for active `set_pitch` / `set_speed`.
 - `ctx.postEvent` — All output writes go through `X3DExecutionContext::postEvent`; the cascade fans them out to connected ROUTEs in the same tick. See [ROUTEs](routes.md).

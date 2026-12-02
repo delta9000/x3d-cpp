@@ -47,6 +47,7 @@ bool isMF(X3DFieldType type) {
   case X3DFieldType::MFVec3f:
   case X3DFieldType::MFVec4d:
   case X3DFieldType::MFVec4f:
+  case X3DFieldType::MFQuaternion:
   case X3DFieldType::MFEnum:
     return true;
   default:
@@ -364,6 +365,11 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
     return fmtDouble(p.x) + " " + fmtDouble(p.y) + " " + fmtDouble(p.z) + " " +
            fmtDouble(p.w);
   }
+  case X3DFieldType::SFQuaternion: {
+    auto p = std::any_cast<SFQuaternion>(v);
+    return fmtDouble(p.x) + " " + fmtDouble(p.y) + " " + fmtDouble(p.z) + " " +
+           fmtDouble(p.w);
+  }
   case X3DFieldType::SFRotation: {
     auto r = std::any_cast<SFRotation>(v);
     return fmtFloat(r.x) + " " + fmtFloat(r.y) + " " + fmtFloat(r.z) + " " +
@@ -489,6 +495,17 @@ std::string formatValue(X3DFieldType type, const std::any &v) {
   }
   case X3DFieldType::MFVec4d: {
     const auto &vec = std::any_cast<std::vector<SFVec4d>>(v);
+    std::string out;
+    for (std::size_t i = 0; i < vec.size(); ++i) {
+      if (i)
+        out += ' ';
+      out += fmtDouble(vec[i].x) + " " + fmtDouble(vec[i].y) + " " +
+             fmtDouble(vec[i].z) + " " + fmtDouble(vec[i].w);
+    }
+    return out;
+  }
+  case X3DFieldType::MFQuaternion: {
+    const auto &vec = std::any_cast<std::vector<SFQuaternion>>(v);
     std::string out;
     for (std::size_t i = 0; i < vec.size(); ++i) {
       if (i)
@@ -678,6 +695,19 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
       p.w = parseDouble(t[3]);
     return std::any(p);
   }
+  case X3DFieldType::SFQuaternion: {
+    auto t = tokenize(s);
+    SFQuaternion p{0, 0, 0, 0};
+    if (t.size() > 0)
+      p.x = parseDouble(t[0]);
+    if (t.size() > 1)
+      p.y = parseDouble(t[1]);
+    if (t.size() > 2)
+      p.z = parseDouble(t[2]);
+    if (t.size() > 3)
+      p.w = parseDouble(t[3]);
+    return std::any(p);
+  }
   case X3DFieldType::SFRotation: {
     auto t = tokenize(s);
     SFRotation r{0, 0, 1, 0};
@@ -779,6 +809,14 @@ std::any parseValue(X3DFieldType type, const std::string &s) {
   case X3DFieldType::MFVec4d: {
     auto t = tokenize(s);
     std::vector<SFVec4d> vec;
+    for (std::size_t i = 0; i + 4 <= t.size(); i += 4)
+      vec.push_back({parseDouble(t[i]), parseDouble(t[i + 1]),
+                     parseDouble(t[i + 2]), parseDouble(t[i + 3])});
+    return std::any(vec);
+  }
+  case X3DFieldType::MFQuaternion: {
+    auto t = tokenize(s);
+    std::vector<SFQuaternion> vec;
     for (std::size_t i = 0; i + 4 <= t.size(); i += 4)
       vec.push_back({parseDouble(t[i]), parseDouble(t[i + 1]),
                      parseDouble(t[i + 2]), parseDouble(t[i + 3])});
@@ -920,7 +958,8 @@ Shape shapeOf(X3DFieldType type) {
   case T::SFFloat: case T::SFDouble: case T::SFTime: return {1, false};
   case T::SFVec2f: case T::SFVec2d: return {2, false};
   case T::SFColor: case T::SFVec3f: case T::SFVec3d: return {3, false};
-  case T::SFColorRGBA: case T::SFVec4f: case T::SFVec4d: case T::SFRotation:
+  case T::SFColorRGBA: case T::SFVec4f: case T::SFVec4d: case T::SFQuaternion:
+  case T::SFRotation:
     return {4, false};
   case T::SFMatrix3f: case T::SFMatrix3d: return {9, false};
   case T::SFMatrix4f: case T::SFMatrix4d: return {16, false};
@@ -929,7 +968,8 @@ Shape shapeOf(X3DFieldType type) {
   case T::MFFloat: case T::MFDouble: case T::MFTime: return {1, true};
   case T::MFVec2f: case T::MFVec2d: return {2, true};
   case T::MFColor: case T::MFVec3f: case T::MFVec3d: return {3, true};
-  case T::MFColorRGBA: case T::MFVec4f: case T::MFVec4d: case T::MFRotation:
+  case T::MFColorRGBA: case T::MFVec4f: case T::MFVec4d: case T::MFQuaternion:
+  case T::MFRotation:
     return {4, true};
   case T::MFMatrix3f: case T::MFMatrix3d: return {9, true};
   case T::MFMatrix4f: case T::MFMatrix4d: return {16, true};

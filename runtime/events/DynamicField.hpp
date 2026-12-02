@@ -45,6 +45,7 @@ inline bool anyMatchesFieldType(const std::any &value, X3DFieldType type) {
   case X3DFieldType::SFVec3d:      return value.type() == typeid(SFVec3d);
   case X3DFieldType::SFVec3f:      return value.type() == typeid(SFVec3f);
   case X3DFieldType::SFVec4d:      return value.type() == typeid(SFVec4d);
+  case X3DFieldType::SFQuaternion: return value.type() == typeid(SFQuaternion);
   case X3DFieldType::SFVec4f:      return value.type() == typeid(SFVec4f);
   case X3DFieldType::MFBool:       return value.type() == typeid(std::vector<bool>);
   case X3DFieldType::MFColor:      return value.type() == typeid(std::vector<SFColor>);
@@ -66,6 +67,7 @@ inline bool anyMatchesFieldType(const std::any &value, X3DFieldType type) {
   case X3DFieldType::MFVec3d:      return value.type() == typeid(std::vector<SFVec3d>);
   case X3DFieldType::MFVec3f:      return value.type() == typeid(std::vector<SFVec3f>);
   case X3DFieldType::MFVec4d:      return value.type() == typeid(std::vector<SFVec4d>);
+  case X3DFieldType::MFQuaternion: return value.type() == typeid(std::vector<SFQuaternion>);
   case X3DFieldType::MFVec4f:      return value.type() == typeid(std::vector<SFVec4f>);
   case X3DFieldType::SFEnum:       return value.type() == typeid(std::string);
   case X3DFieldType::MFEnum:       return value.type() == typeid(std::vector<std::string>);

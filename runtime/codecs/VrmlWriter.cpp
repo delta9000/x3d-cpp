@@ -65,6 +65,7 @@ std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   unitDefaults_ = authoredUnitDefaults(doc.scene.authoredScalarFields,
                                        doc.head.units);
   authorFields_ = doc.scene.authorFields.get();
+  version_ = doc.version;
   std::ostringstream os;
   os << "#X3D V" << headerVersion(doc.version) << " utf8\n";
   os << "PROFILE " << doc.profileToken() << "\n";
@@ -251,6 +252,7 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &os,
   os << "PROTO " << d.name << " [\n";
   // One local DEF scope spans interface defaults and body nodes.
   VrmlWriter bodyWriter;
+  bodyWriter.version_ = version_;
   bodyWriter.authorFields_ = d.authorFields.get();
   // Raw readers do not snapshot sourceUnits; inherit the document's need to
   // retain authored defaults as well as honoring declaration-local units.
@@ -406,9 +408,9 @@ void VrmlWriter::writeNode(std::ostringstream &os,
     if (f.isEnum()) {
       if (!f.getEnumString)
         continue;
-      text = f.getEnumString(*node);
+      text = enumTokensForDocVersion(f.getEnumString(*node), version_);
       if (defaults && f.getEnumString)
-        defText = f.getEnumString(*defaults);
+        defText = enumTokensForDocVersion(f.getEnumString(*defaults), version_);
     } else {
       text = formatValue(f.type, f.get(*node));
       if (defaults) {

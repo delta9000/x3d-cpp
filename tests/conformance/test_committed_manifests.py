@@ -33,12 +33,12 @@ def test_every_committed_manifest_passes_the_meta_validator():
         validate_manifest(m)             # node-count floor + shape
         assert_field_types_mapped(uom)   # strict mode: no unmapped field type
 
-def test_41_has_eight_more_nodes_than_40():
+def test_41_has_nine_more_nodes_than_40():
     # The manifest extracts all UOM node types (concrete + abstract). 4.1 adds the
-    # 6 new concrete nodes (EnvironmentLight, FontLibrary, HAnimPose, InlineGeometry,
-    # RenderedTexture, Tangent) plus 2 new abstract node types (X3DTangentNode,
-    # X3DUrlOutputObject) — confirmed against the authoritative UOM, so the real
-    # extracted delta is 8.
+    # 7 new concrete nodes (EnvironmentLight, FontLibrary, GaussianSplats, HAnimPose,
+    # InlineGeometry, RenderedTexture, Tangent) plus 2 new abstract node types
+    # (X3DTangentNode, X3DUrlOutputObject) — confirmed against the 2026-11-08 UOM,
+    # so the real extracted delta is 9.
     n40 = json.loads(extract_manifest(UOM["4.0"]).to_json())["provenance"]["nodeCount"]
     n41 = json.loads(extract_manifest(UOM["4.1"]).to_json())["provenance"]["nodeCount"]
-    assert n41 - n40 == 8
+    assert n41 - n40 == 9

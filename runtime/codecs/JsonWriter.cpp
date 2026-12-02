@@ -28,6 +28,7 @@ std::string JsonWriter::writeDocument(const runtime::X3DDocument &doc) {
   unitDefaults_ = authoredUnitDefaults(doc.scene.authoredScalarFields,
                                        doc.head.units);
   authorFields_ = doc.scene.authorFields.get();
+  version_ = doc.version;
   std::ostringstream os;
   os << "{\n";
   os << "  \"X3D\": {\n";
@@ -340,6 +341,7 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
                                        int depth) {
   // Interface defaults and body nodes use one declaration-local DEF scope.
   JsonWriter bodyWriter;
+  bodyWriter.version_ = version_;
   bodyWriter.bodyNested_ = &d.body.nestedInstances;
   bodyWriter.authorFields_ = d.authorFields.get();
   // Raw readers do not snapshot sourceUnits; inherit the document's need to
@@ -813,7 +815,7 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f) {
   if (f.isEnum()) {
     if (!f.getEnumString)
       return "";
-    std::string s = f.getEnumString(node);
+    std::string s = enumTokensForDocVersion(f.getEnumString(node), version_);
     if (f.type == X3DFieldType::MFEnum) {
       auto toks = tokenize(s);
       std::string out = "[";

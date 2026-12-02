@@ -223,6 +223,10 @@ JSValue pushSFVec4d(JSContext *c, const SFVec4d &v) {
   JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
   setNum(c, o, "z", v.z); setNum(c, o, "w", v.w); return adopt(c, o, "SFVec4d");
 }
+JSValue pushSFQuaternion(JSContext *c, const SFQuaternion &v) {
+  JSValue o = JS_NewObject(c); setNum(c, o, "x", v.x); setNum(c, o, "y", v.y);
+  setNum(c, o, "z", v.z); setNum(c, o, "w", v.w); return adopt(c, o, "SFQuaternion");
+}
 JSValue pushSFColor(JSContext *c, const SFColor &v) {
   JSValue o = JS_NewObject(c); setNum(c, o, "r", v.r); setNum(c, o, "g", v.g);
   setNum(c, o, "b", v.b); return adopt(c, o, "SFColor");
@@ -257,6 +261,10 @@ SFVec4f toSFVec4f(JSContext *c, JSValueConst i) {
           (float)getNumberProp(c, i, "z"), (float)getNumberProp(c, i, "w")};
 }
 SFVec4d toSFVec4d(JSContext *c, JSValueConst i) {
+  return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
+          getNumberProp(c, i, "z"), getNumberProp(c, i, "w")};
+}
+SFQuaternion toSFQuaternion(JSContext *c, JSValueConst i) {
   return {getNumberProp(c, i, "x"), getNumberProp(c, i, "y"),
           getNumberProp(c, i, "z"), getNumberProp(c, i, "w")};
 }
@@ -431,6 +439,8 @@ JSValue pushValue(JSContext *ctx, const std::any &v, X3DFieldType type) {
       return pushSFVec4f(ctx, has ? std::any_cast<SFVec4f>(v) : SFVec4f{});
     case X3DFieldType::SFVec4d:
       return pushSFVec4d(ctx, has ? std::any_cast<SFVec4d>(v) : SFVec4d{});
+    case X3DFieldType::SFQuaternion:
+      return pushSFQuaternion(ctx, has ? std::any_cast<SFQuaternion>(v) : SFQuaternion{});
     case X3DFieldType::SFColor:
       return pushSFColor(ctx, has ? std::any_cast<SFColor>(v) : SFColor{});
     case X3DFieldType::SFColorRGBA:
@@ -503,6 +513,10 @@ JSValue pushValue(JSContext *ctx, const std::any &v, X3DFieldType type) {
     case X3DFieldType::MFVec4d: {
       MFVec4d d = has ? std::any_cast<MFVec4d>(v) : MFVec4d{};
       return pushMF(ctx, d, pushSFVec4d);
+    }
+    case X3DFieldType::MFQuaternion: {
+      MFQuaternion d = has ? std::any_cast<MFQuaternion>(v) : MFQuaternion{};
+      return pushMF(ctx, d, pushSFQuaternion);
     }
     case X3DFieldType::MFRotation: {
       MFRotation d = has ? std::any_cast<MFRotation>(v) : MFRotation{};
@@ -586,6 +600,7 @@ std::any toValue(JSContext *ctx, JSValueConst i, X3DFieldType type) {
     case X3DFieldType::SFVec3d: return toSFVec3d(ctx, i);
     case X3DFieldType::SFVec4f: return toSFVec4f(ctx, i);
     case X3DFieldType::SFVec4d: return toSFVec4d(ctx, i);
+    case X3DFieldType::SFQuaternion: return toSFQuaternion(ctx, i);
     case X3DFieldType::SFColor: return toSFColor(ctx, i);
     case X3DFieldType::SFColorRGBA: return toSFColorRGBA(ctx, i);
     case X3DFieldType::SFRotation: return toSFRotation(ctx, i);
@@ -631,6 +646,8 @@ std::any toValue(JSContext *ctx, JSValueConst i, X3DFieldType type) {
       return toMF<MFVec4f>(ctx, i, toSFVec4f);
     case X3DFieldType::MFVec4d:
       return toMF<MFVec4d>(ctx, i, toSFVec4d);
+    case X3DFieldType::MFQuaternion:
+      return toMF<MFQuaternion>(ctx, i, toSFQuaternion);
     case X3DFieldType::MFRotation:
       return toMF<MFRotation>(ctx, i, toSFRotation);
     case X3DFieldType::MFNode:

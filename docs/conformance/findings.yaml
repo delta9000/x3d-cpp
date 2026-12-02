@@ -3186,6 +3186,95 @@
   status: open
   summary: "InlineGeometry parses and round-trips but its url is not loaded into geometry; it needs the SDK mesh importer."
 
+- id: V41-QUATERNION
+  nodes: [GaussianSplats]
+  component: Core
+  clause: "ISO/IEC 19775-1 v4.1 5.3.14 SFQuaternion and MFQuaternion"
+  severity: minor
+  status: fixed
+  summary: "X3D 4.1 adds the SFQuaternion/MFQuaternion field types (x y z w doubles); the generator rejected them, so the 2026-11-08 UOM could not be pinned."
+  note: >-
+    x3d::core::SFQuaternion {x, y, z, w} (doubles) and MFQuaternion. Wired
+    through FieldValueIO, CanonicalXmlWriter, every reader and writer, PROTO
+    field declarations, DynamicField, both script backends (SFQuaternion /
+    MFQuaternion constructors in FieldTypesPrelude.hpp), shader uniforms (as a
+    vec4) and x3d-cli scene equivalence. The SAI value model has no quaternion
+    kind, so the SAI provider describes it as sf_vec4d/mf_vec4d. Tests:
+    x3d_codecs_tests fval_extended_test, enum_quote_test.
+
+- id: V41-ENUM-RESPELLING
+  nodes: [TextureCoordinateGenerator, CollisionCollection, Contact]
+  component: Core
+  clause: "ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection"
+  severity: major
+  status: fixed
+  summary: "X3D 4.1 respells enum tokens (SPHERE-LOCAL -> SPHERE_LOCAL, CAMERASPACENORMAL -> CAMERA_SPACE_NORMAL, SPEED-1 -> SPEED_1, ...); bindings from the 4.1 UOM alone would reject every 4.0 file that uses them."
+  note: >-
+    The generator compares each bounded enum with the vendored 4.0 UOM and
+    records the earlier spelling. from_string accepts both spellings; the
+    XML, JSON and ClassicVRML writers emit the spelling of the version the
+    document declares (enumTokensForDocVersion), so 4.0 files round-trip
+    unchanged and 4.1 files use the new tokens. A bare scene or node writes
+    the 4.1 spelling. Tests: x3d_codecs_tests enum_quote_test, tests/test_enums.py.
+
+- id: V41-TIMESENSOR-CYCLE-OUTPUTS
+  nodes: [TimeSensor]
+  component: Time
+  clause: "ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551)"
+  severity: minor
+  status: fixed
+  summary: "The 4.1 draft adds TimeSensor cycleComplete, cycleCompleteTime and cycleCount outputs, which the 2026-11-08 UOM does not declare yet."
+  note: >-
+    Added as cited FIELD_ADDITIONS (errata.py) so the bindings carry them.
+    TimeSensorSystem sends cycleCount 0 at each run start, and at the end of
+    every cycle cycleComplete TRUE, cycleCompleteTime (the cycle's end) and
+    cycleCount (completed cycles in this run). Several boundaries in one tick
+    send one event with the latest values; a stop or disable mid-cycle sends
+    none. Tests: x3d_events_tests timesensor_test.
+
+- id: V41-BOOLEANTRIGGER-FALSE
+  nodes: [BooleanTrigger]
+  component: EventUtilities
+  clause: "ISO/IEC 19775-1 v4.1 CD 30.4.4 BooleanTrigger (Mantis 1550)"
+  severity: minor
+  status: fixed
+  summary: "The 4.1 draft adds BooleanTrigger.triggerFalse, which the 2026-11-08 UOM does not declare yet."
+  note: >-
+    Added as a cited FIELD_ADDITIONS record; BooleanTriggerSystem sends
+    triggerFalse FALSE with triggerTrue on every set_triggerTime. Tests:
+    x3d_events_tests event_utility_test.
+
+- id: V41-HANIM-HUMANOID-DISPLACERS
+  nodes: [HAnimHumanoid, HAnimDisplacer]
+  component: HAnim
+  clause: "ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid"
+  severity: minor
+  status: fixed
+  summary: "X3D 4.1 lets HAnimDisplacer nodes sit in HAnimHumanoid.displacers, displacing skinCoord vertices directly."
+  note: >-
+    compileBinding collects them with JointDisplacer::kHumanoid; deform adds
+    their weighted offsets to the bind positions before skinning, so joints
+    carry them like a glTF morph target (and glTF export writes them as morph
+    targets with no bind-frame change). Weight edits are live pose state;
+    coordIndex/displacements edits rebuild the binding. Tests:
+    x3d_hanim_skin_tests hanim_skin_test.
+
+- id: V41-HANIM-SITE-COORD
+  nodes: [HAnimSite, HAnimDisplacer]
+  component: HAnim
+  clause: "ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite"
+  severity: minor
+  status: open
+  summary: "HAnimSite.coord and HAnimSite.displacers (new in 4.1) parse and round-trip, but nothing reads the site's coord points or applies its displacers."
+
+- id: V41-GAUSSIAN-SPLATS
+  nodes: [GaussianSplats]
+  component: GaussianSplats
+  clause: "ISO/IEC 19775-1 v4.1 CD GaussianSplats component"
+  severity: major
+  status: open
+  summary: "GaussianSplats (new in the 2026-11-08 UOM) parses and round-trips with its MFQuaternion orientations, but the render feed does not extract splats and glTF export skips them."
+
 - id: SCRIPT-FIELD-TYPE-OBJECTS
   nodes: [Script]
   interfaces: [X3DScriptNode]

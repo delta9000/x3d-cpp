@@ -3,7 +3,8 @@
 // TimeSensor lifecycle on top of the shared X3DTimeDependentNode clock
 // (X3DTimeDependentSystem). It reads enabled/loop/cycleInterval off the node
 // and emits the TimeSensor-specific continuous outputs — fraction_changed,
-// time, and the cycleTime pulse — while the base owns isActive/isPaused and the
+// time, the cycleTime pulse and the X3D 4.1 cycleComplete/cycleCompleteTime/
+// cycleCount outputs — while the base owns isActive/isPaused and the
 // elapsed-time clock.
 // A browser registers one TimeSensorSystem
 // and `attach`es every TimeSensor; each `tick(now)` advances them all and the
@@ -15,6 +16,8 @@
 #include "X3DTimeDependentSystem.hpp"
 
 #include "x3d/nodes/TimeSensor.hpp"
+
+#include <cmath>
 
 namespace x3d::runtime {
 
@@ -63,6 +66,16 @@ protected:
     // Spec 8.4.1: cycleTime == time at the beginning of the current cycle
     // (startTime + cycleIndex*cycleInterval), supplied by the base.
     emit<SFTime>(ctx, node, "cycleTime", static_cast<SFTime>(cycleStart));
+  }
+
+  void emitCycleComplete(x3d::nodes::X3DTimeDependentNode *node, double endTime,
+                         long completed, X3DExecutionContext &ctx) override {
+    // X3D 4.1 §8.4.1: cycleCount is 0 at startTime and counts completed cycles;
+    // cycleComplete and cycleCompleteTime are sent only at the end of a cycle.
+    emit<SFInt32>(ctx, node, "cycleCount", static_cast<SFInt32>(completed));
+    if (std::isnan(endTime)) return; // run start: count only
+    emit<SFBool>(ctx, node, "cycleComplete", SFBool{true});
+    emit<SFTime>(ctx, node, "cycleCompleteTime", static_cast<SFTime>(endTime));
   }
 
 private:

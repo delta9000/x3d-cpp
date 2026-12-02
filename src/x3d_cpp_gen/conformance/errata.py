@@ -58,9 +58,9 @@ ERRATA: List[Dict[str, Any]] = [
             "and says it \"indicates whether the movie file includes one or more "
             "audio tracks\"."
         ),
-        "corrected_in": "unresolved (UOM 2026-05-10)",
+        "corrected_in": "unresolved (UOM 2026-11-08)",
         "evidence": (
-            "X3dUnifiedObjectModel-4.1.xml (2026-05-10) MovieTexture hasSound "
+            "X3dUnifiedObjectModel-4.1.xml (2026-05-10 and 2026-11-08) MovieTexture hasSound "
             "type=SFInt32 vs ISO/IEC 19775-1 v4.1 CD §18.4.2 MovieTexture field "
             "table `SFBool [out] hasSound` and Mantis 1534 (x3d-public, 2026-05-03)."
         ),
@@ -104,6 +104,115 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
             "specificationUrl) lists it as MFFloat [in,out]."
         ),
         "corrected_in": "4.1",  # the 4.1 UOM declares it; the guard keeps 4.1 a no-op
+    },    {
+        "version": "4.1",
+        "nodes": ["TimeSensor"],
+        "field": "cycleComplete",
+        "type": "SFBool",
+        "accessType": "outputOnly",
+        "default": None,  # outputOnly: the standard gives no initial value
+        "description": (
+            "The cycleComplete event is only generated at the end of every cycle."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §8.4.1 TimeSensor: "
+            "`SFBool [out] cycleComplete`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/time.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM omission: the draft standard adds TimeSensor.cycleComplete (Mantis 1551) "
+            "but the 2026-11-08 UOM does not declare it yet."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode TimeSensor has no `cycleComplete` "
+            "field; the 4.1 CD field table for the node lists it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["TimeSensor"],
+        "field": "cycleCompleteTime",
+        "type": "SFTime",
+        "accessType": "outputOnly",
+        "default": None,  # outputOnly: the standard gives no initial value
+        "description": (
+            "A cycleCompleteTime outputOnly event is only generated at the end of every cycle."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §8.4.1 TimeSensor: "
+            "`SFTime [out] cycleCompleteTime`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/time.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM omission: the draft standard adds TimeSensor.cycleCompleteTime (Mantis 1551) "
+            "but the 2026-11-08 UOM does not declare it yet."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode TimeSensor has no `cycleCompleteTime` "
+            "field; the 4.1 CD field table for the node lists it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["TimeSensor"],
+        "field": "cycleCount",
+        "type": "SFInt32",
+        "accessType": "outputOnly",
+        "default": None,  # outputOnly: the standard gives no initial value
+        "description": (
+            "A cycleCount outputOnly event reports the number of completed cycles in the "
+            "current period of operation, and is only generated at the end of every cycle."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §8.4.1 TimeSensor: "
+            "`SFInt32 [out] cycleCount`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/time.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM omission: the draft standard adds TimeSensor.cycleCount (Mantis 1551) "
+            "but the 2026-11-08 UOM does not declare it yet."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode TimeSensor has no `cycleCount` "
+            "field; the 4.1 CD field table for the node lists it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["BooleanTrigger"],
+        "field": "triggerFalse",
+        "type": "SFBool",
+        "accessType": "outputOnly",
+        "default": None,  # outputOnly: the standard gives no initial value
+        "description": (
+            "The triggerFalse event is generated when the BooleanTrigger receives a "
+            "set_triggerTime event."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §30.4.4 BooleanTrigger: "
+            "`SFBool [out] triggerFalse`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/eventUtilities.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM omission: the draft standard adds BooleanTrigger.triggerFalse (Mantis 1550) "
+            "but the 2026-11-08 UOM does not declare it yet."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode BooleanTrigger has no `triggerFalse` "
+            "field; the 4.1 CD field table for the node lists it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
     },
 ]
 

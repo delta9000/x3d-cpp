@@ -160,6 +160,16 @@ bool anyEqual(X3DFieldType type, const std::any &a, const std::any &b,
             }
             return true;
         }
+        case X3DFieldType::SFQuaternion: {
+            auto va = std::any_cast<SFQuaternion>(a);
+            auto vb = std::any_cast<SFQuaternion>(b);
+            if (!nearEq(va.x, vb.x) || !nearEq(va.y, vb.y) ||
+                !nearEq(va.z, vb.z) || !nearEq(va.w, vb.w)) {
+                why = "SFQuaternion mismatch";
+                return false;
+            }
+            return true;
+        }
         case X3DFieldType::SFColor: {
             auto va = std::any_cast<SFColor>(a);
             auto vb = std::any_cast<SFColor>(b);
@@ -317,6 +327,18 @@ bool anyEqual(X3DFieldType type, const std::any &a, const std::any &b,
                 if (!nearEq(va[i].x, vb[i].x) || !nearEq(va[i].y, vb[i].y) ||
                     !nearEq(va[i].z, vb[i].z) || !nearEq(va[i].w, vb[i].w)) {
                     why = "MFVec4d[" + std::to_string(i) + "] mismatch"; return false;
+                }
+            }
+            return true;
+        }
+        case X3DFieldType::MFQuaternion: {
+            auto va = std::any_cast<MFQuaternion>(a);
+            auto vb = std::any_cast<MFQuaternion>(b);
+            if (va.size() != vb.size()) { why = "MFQuaternion size mismatch"; return false; }
+            for (size_t i = 0; i < va.size(); ++i) {
+                if (!nearEq(va[i].x, vb[i].x) || !nearEq(va[i].y, vb[i].y) ||
+                    !nearEq(va[i].z, vb[i].z) || !nearEq(va[i].w, vb[i].w)) {
+                    why = "MFQuaternion[" + std::to_string(i) + "] mismatch"; return false;
                 }
             }
             return true;

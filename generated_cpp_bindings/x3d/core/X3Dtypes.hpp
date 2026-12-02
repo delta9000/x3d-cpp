@@ -42,6 +42,13 @@ namespace x3d::core {
         bool operator==(const SFVec4f&) const = default;
     };
 
+    // X3D 4.1: a double-precision quaternion, components in x y z w order
+    // (the UOM's tupleSize 4; default 0 0 0 0).
+    struct SFQuaternion {
+        double x, y, z, w;
+        bool operator==(const SFQuaternion&) const = default;
+    };
+
     struct SFColor {
         float r, g, b;
         bool operator==(const SFColor&) const = default;
@@ -102,6 +109,7 @@ typedef std::vector<SFMatrix3f> MFMatrix3f;
 typedef std::vector<SFMatrix4d> MFMatrix4d;
 typedef std::vector<SFMatrix4f> MFMatrix4f;
 using MFNode = std::vector<std::shared_ptr<nodes::X3DNode>>;
+typedef std::vector<SFQuaternion> MFQuaternion;
 typedef std::vector<SFRotation> MFRotation;
 typedef std::vector<std::string> MFString;
 typedef std::vector<double> MFTime;

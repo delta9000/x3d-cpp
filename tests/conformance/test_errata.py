@@ -103,7 +103,8 @@ def test_every_field_addition_cites_the_standard():
     for a in FIELD_ADDITIONS:
         assert a.get("source") and a.get("source_url") and a.get("reason") and a.get("evidence")
         assert "19775-1" in a["source"] and a["source_url"].startswith("https://www.web3d.org/")
-        assert a["description"].startswith("The ")     # the standard's wording, not a paraphrase
+        # the standard's wording, not a paraphrase
+        assert a["description"].startswith(("The ", "A "))
 
 
 def test_waveshaper_curve_added_to_the_generator_model_and_only_there():
@@ -119,4 +120,5 @@ def test_waveshaper_curve_added_to_the_generator_model_and_only_there():
     assert (curve.type, curve.accessType, curve.x3d_name) == ("MFFloat", "inputOutput", "curve")
     assert curve.inherited_from is None
     assert apply_field_additions_model("4.0", nodes) == []                  # second pass: no-op
-    assert apply_field_additions_model("4.1", nodes) == []                  # other version: no-op
+    # another version's records never touch WaveShaper
+    assert all(a["node"] != "WaveShaper" for a in apply_field_additions_model("4.1", nodes))

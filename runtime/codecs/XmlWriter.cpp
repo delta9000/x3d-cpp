@@ -15,7 +15,8 @@ std::string XmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   requireUnnormalizedUnits(doc.scene);
   XmlGraphBuilder graph({.formatValue = formatValue,
                          .authoredChildOrder = true,
-                         .sortAttributes = false});
+                         .sortAttributes = false,
+                         .version = doc.version});
   auto root = std::make_unique<xml::Element>();
   root->name = "X3D";
   root->setAttr("profile", doc.profileToken());

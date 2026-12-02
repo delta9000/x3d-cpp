@@ -206,6 +206,8 @@
         "REQ-UNIT",
         "ROUTE-IO-ALIAS",
         "V41-BINDINGS",
+        "V41-ENUM-RESPELLING",
+        "V41-QUATERNION",
         "VALIDATE-ROUTES",
         "VALIDATE-VALUE-SYNTAX",
         "XML-ATTRIBUTE-WHITESPACE",
@@ -1062,7 +1064,8 @@
         "TRIG-3",
         "TRIG-4",
         "TRIG-5",
-        "TRIG-6"
+        "TRIG-6",
+        "V41-BOOLEANTRIGGER-FALSE"
       ],
       "levels": [
         1
@@ -1166,7 +1169,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "30.4.4; 30.2.3; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "30.4.4; 30.2.3; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 CD 30.4.4 BooleanTrigger (Mantis 1550)",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -1176,7 +1179,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "TRIG-1",
-            "TRIG-6"
+            "TRIG-6",
+            "V41-BOOLEANTRIGGER-FALSE"
           ],
           "geometry": false,
           "interfaces": [
@@ -1742,6 +1746,48 @@
           ],
           "level": 1,
           "name": "TexCoordDamper2D",
+          "profiles": [
+            "Full"
+          ]
+        }
+      ],
+      "profiles": [
+        "Full"
+      ]
+    },
+    {
+      "findings": [
+        "PROTO-EMPTY-OVERRIDE-WRITE",
+        "PROTO-INSTANCE-IS-WRITE",
+        "V41-GAUSSIAN-SPLATS"
+      ],
+      "levels": [
+        1
+      ],
+      "name": "GaussianSplats",
+      "nodes": [
+        {
+          "behaves": "n/a",
+          "behavioral": false,
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 5.3.14 SFQuaternion and MFQuaternion; ISO/IEC 19775-1 v4.1 CD GaussianSplats component",
+          "exists": true,
+          "extracts": "n/a",
+          "findings": [
+            "META-EXTENDED-ATTRIBUTES-WRITE",
+            "PROTO-EMPTY-OVERRIDE-WRITE",
+            "PROTO-INSTANCE-IS-WRITE",
+            "ROUTE-IO-ALIAS",
+            "V41-GAUSSIAN-SPLATS",
+            "V41-QUATERNION"
+          ],
+          "geometry": false,
+          "interfaces": [
+            "X3DBoundedObject",
+            "X3DChildNode",
+            "X3DNode"
+          ],
+          "level": 1,
+          "name": "GaussianSplats",
           "profiles": [
             "Full"
           ]
@@ -2749,7 +2795,9 @@
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "V41-HANIM-CHILDREN",
-        "V41-HANIM-POSE"
+        "V41-HANIM-HUMANOID-DISPLACERS",
+        "V41-HANIM-POSE",
+        "V41-HANIM-SITE-COORD"
       ],
       "levels": [
         1,
@@ -2760,7 +2808,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.1; 26.3.1, 26.3.5; ISO/IEC 19774-1 6.6; 26.3.1, 26.3.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3",
+          "clause": "26.3.1; 26.3.1, 26.3.5; ISO/IEC 19774-1 6.6; 26.3.1, 26.3.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -2771,7 +2819,9 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "V41-HANIM-HUMANOID-DISPLACERS",
+            "V41-HANIM-SITE-COORD"
           ],
           "geometry": false,
           "interfaces": [
@@ -2787,7 +2837,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.2, 26.3.3; 26.3.2; ISO/IEC 19774-1 6.2; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 HAnim component",
+          "clause": "26.3.2, 26.3.3; 26.3.2; ISO/IEC 19774-1 6.2; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 HAnim component; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -2801,7 +2851,8 @@
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
-            "V41-HANIM-CHILDREN"
+            "V41-HANIM-CHILDREN",
+            "V41-HANIM-HUMANOID-DISPLACERS"
           ],
           "geometry": false,
           "interfaces": [
@@ -2818,12 +2869,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.2, 26.3.3; 26.3.2; ISO/IEC 19774-1 6.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6",
+          "clause": "26.3.2, 26.3.3; 26.3.2; ISO/IEC 19774-1 6.2; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DELTA-SITE-POSE",
             "DELTA-SKIN-BINDING",
+            "GRP-ADDCHILDREN",
             "HAN-1",
             "HAN-AUDIT-1",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -2835,6 +2887,7 @@
           "interfaces": [
             "X3DBoundedObject",
             "X3DChildNode",
+            "X3DGroupingNode",
             "X3DNode"
           ],
           "level": 1,
@@ -2925,7 +2978,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.6; ISO/IEC 19774-1 6.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6",
+          "clause": "26.3.6; ISO/IEC 19774-1 6.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -2935,7 +2988,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "V41-HANIM-SITE-COORD"
           ],
           "geometry": false,
           "interfaces": [
@@ -5783,7 +5837,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -5792,7 +5846,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "V41-ENUM-RESPELLING"
           ],
           "geometry": false,
           "interfaces": [
@@ -5860,7 +5915,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -5868,7 +5923,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "V41-ENUM-RESPELLING"
           ],
           "geometry": false,
           "interfaces": [
@@ -7836,7 +7892,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7845,7 +7901,8 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "TXF-2",
-            "TXF-EYE-COORDINATES"
+            "TXF-EYE-COORDINATES",
+            "V41-ENUM-RESPELLING"
           ],
           "geometry": false,
           "interfaces": [
@@ -8156,7 +8213,8 @@
         "TDN-6",
         "TDN-7",
         "TDN-8",
-        "TIME-ORIGIN-1"
+        "TIME-ORIGIN-1",
+        "V41-TIMESENSOR-CYCLE-OUTPUTS"
       ],
       "levels": [
         1
@@ -8166,7 +8224,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551)",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -8192,6 +8250,7 @@
             "TDN-7",
             "TDN-8",
             "TIME-ORIGIN-1",
+            "V41-TIMESENSOR-CYCLE-OUTPUTS",
             "VALIDATE-ROUTES"
           ],
           "geometry": false,
@@ -13235,6 +13294,92 @@
       "summary": "InlineGeometry parses and round-trips but its url is not loaded into geometry; it needs the SDK mesh importer."
     },
     {
+      "clause": "ISO/IEC 19775-1 v4.1 5.3.14 SFQuaternion and MFQuaternion",
+      "component": "Core",
+      "id": "V41-QUATERNION",
+      "nodes": [
+        "GaussianSplats"
+      ],
+      "note": "x3d::core::SFQuaternion {x, y, z, w} (doubles) and MFQuaternion. Wired through FieldValueIO, CanonicalXmlWriter, every reader and writer, PROTO field declarations, DynamicField, both script backends (SFQuaternion / MFQuaternion constructors in FieldTypesPrelude.hpp), shader uniforms (as a vec4) and x3d-cli scene equivalence. The SAI value model has no quaternion kind, so the SAI provider describes it as sf_vec4d/mf_vec4d. Tests: x3d_codecs_tests fval_extended_test, enum_quote_test.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "X3D 4.1 adds the SFQuaternion/MFQuaternion field types (x y z w doubles); the generator rejected them, so the 2026-11-08 UOM could not be pinned."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection",
+      "component": "Core",
+      "id": "V41-ENUM-RESPELLING",
+      "nodes": [
+        "TextureCoordinateGenerator",
+        "CollisionCollection",
+        "Contact"
+      ],
+      "note": "The generator compares each bounded enum with the vendored 4.0 UOM and records the earlier spelling. from_string accepts both spellings; the XML, JSON and ClassicVRML writers emit the spelling of the version the document declares (enumTokensForDocVersion), so 4.0 files round-trip unchanged and 4.1 files use the new tokens. A bare scene or node writes the 4.1 spelling. Tests: x3d_codecs_tests enum_quote_test, tests/test_enums.py.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "X3D 4.1 respells enum tokens (SPHERE-LOCAL -> SPHERE_LOCAL, CAMERASPACENORMAL -> CAMERA_SPACE_NORMAL, SPEED-1 -> SPEED_1, ...); bindings from the 4.1 UOM alone would reject every 4.0 file that uses them."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551)",
+      "component": "Time",
+      "id": "V41-TIMESENSOR-CYCLE-OUTPUTS",
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "Added as cited FIELD_ADDITIONS (errata.py) so the bindings carry them. TimeSensorSystem sends cycleCount 0 at each run start, and at the end of every cycle cycleComplete TRUE, cycleCompleteTime (the cycle's end) and cycleCount (completed cycles in this run). Several boundaries in one tick send one event with the latest values; a stop or disable mid-cycle sends none. Tests: x3d_events_tests timesensor_test.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "The 4.1 draft adds TimeSensor cycleComplete, cycleCompleteTime and cycleCount outputs, which the 2026-11-08 UOM does not declare yet."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 v4.1 CD 30.4.4 BooleanTrigger (Mantis 1550)",
+      "component": "EventUtilities",
+      "id": "V41-BOOLEANTRIGGER-FALSE",
+      "nodes": [
+        "BooleanTrigger"
+      ],
+      "note": "Added as a cited FIELD_ADDITIONS record; BooleanTriggerSystem sends triggerFalse FALSE with triggerTrue on every set_triggerTime. Tests: x3d_events_tests event_utility_test.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "The 4.1 draft adds BooleanTrigger.triggerFalse, which the 2026-11-08 UOM does not declare yet."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid",
+      "component": "HAnim",
+      "id": "V41-HANIM-HUMANOID-DISPLACERS",
+      "nodes": [
+        "HAnimHumanoid",
+        "HAnimDisplacer"
+      ],
+      "note": "compileBinding collects them with JointDisplacer::kHumanoid; deform adds their weighted offsets to the bind positions before skinning, so joints carry them like a glTF morph target (and glTF export writes them as morph targets with no bind-frame change). Weight edits are live pose state; coordIndex/displacements edits rebuild the binding. Tests: x3d_hanim_skin_tests hanim_skin_test.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "X3D 4.1 lets HAnimDisplacer nodes sit in HAnimHumanoid.displacers, displacing skinCoord vertices directly."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite",
+      "component": "HAnim",
+      "id": "V41-HANIM-SITE-COORD",
+      "nodes": [
+        "HAnimSite",
+        "HAnimDisplacer"
+      ],
+      "severity": "minor",
+      "status": "open",
+      "summary": "HAnimSite.coord and HAnimSite.displacers (new in 4.1) parse and round-trip, but nothing reads the site's coord points or applies its displacers."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 v4.1 CD GaussianSplats component",
+      "component": "GaussianSplats",
+      "id": "V41-GAUSSIAN-SPLATS",
+      "nodes": [
+        "GaussianSplats"
+      ],
+      "severity": "major",
+      "status": "open",
+      "summary": "GaussianSplats (new in the 2026-11-08 UOM) parses and round-trips with its MFQuaternion orientations, but the render feed does not extract splats and glTF export skips them."
+    },
+    {
       "clause": "29.2.4; ISO/IEC 19777-1 clause 7 (field objects)",
       "id": "SCRIPT-FIELD-TYPE-OBJECTS",
       "interfaces": [
@@ -13314,7 +13459,7 @@
     ],
     "finding_schema_errors": {},
     "generator": "scripts/conformance_view.py",
-    "node_count": 266,
+    "node_count": 267,
     "wired_detected": [
       "Anchor",
       "Appearance",
@@ -13469,15 +13614,15 @@
     ]
   },
   "summary": {
-    "closed_count": 330,
-    "component_count": 36,
+    "closed_count": 335,
+    "component_count": 37,
     "deferred_count": 20,
-    "finding_count": 366,
+    "finding_count": 373,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 18,
-      "minor": 16
+      "major": 19,
+      "minor": 17
     }
   },
   "unresolved_findings": []

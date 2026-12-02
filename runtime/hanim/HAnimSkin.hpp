@@ -46,11 +46,15 @@ struct Influence {
   float weight = 0.0f;
 };
 
-/// A Joint displacer (§26.3.1 HAnimDisplacer on an HAnimJoint): offsets in the
-/// owning joint's frame, applied to skin vertices after skinning.
+/// A skin displacer (§26.3.1 HAnimDisplacer). On an HAnimJoint the offsets are
+/// in the owning joint's frame and apply to skin vertices after skinning. On
+/// the HAnimHumanoid itself (X3D 4.1 HAnimHumanoid.displacers) `joint` is
+/// kHumanoid and the offsets are in skinCoord's own (bind) space, applied to
+/// the bind positions before skinning, as a glTF morph target is.
 struct JointDisplacer {
+  static constexpr std::uint32_t kHumanoid = 0xFFFFFFFFu;
   const X3DNode *node = nullptr;          ///< the HAnimDisplacer (its `weight` is live)
-  std::uint32_t joint = 0;                ///< owning joint (palette index)
+  std::uint32_t joint = 0;                ///< owning joint (palette index) or kHumanoid
   std::vector<std::uint32_t> index;       ///< skin source coordinate indices
   std::vector<SFVec3f> displacement;      ///< one per index, joint-local
 };

@@ -16,6 +16,77 @@ const FieldTable &TimeSensor::fields() const {
     FieldTable t;
 
     t.push_back(FieldInfo{
+        "cycleComplete", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              dynamic_cast<const TimeSensor &>(n).getCycleComplete());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<TimeSensor &>(n).emitCycleComplete(
+              std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const TimeSensor &>(n).getCycleComplete(),
+                  &typeid(SFBool)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
+        "cycleCompleteTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              dynamic_cast<const TimeSensor &>(n).getCycleCompleteTime());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<TimeSensor &>(n).emitCycleCompleteTime(
+              std::any_cast<SFTime>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const TimeSensor &>(n).getCycleCompleteTime(),
+                  &typeid(SFTime)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
+        "cycleCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(dynamic_cast<const TimeSensor &>(n).getCycleCount());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<TimeSensor &>(n).emitCycleCount(
+              std::any_cast<SFInt32>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const TimeSensor &>(n).getCycleCount(),
+                  &typeid(SFInt32)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "cycleInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {

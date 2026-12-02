@@ -41,6 +41,7 @@ inline const char *fieldTypeName(X3DFieldType t) {
   case X3DFieldType::SFVec3d:      return "SFVec3d";
   case X3DFieldType::SFVec3f:      return "SFVec3f";
   case X3DFieldType::SFVec4d:      return "SFVec4d";
+  case X3DFieldType::SFQuaternion: return "SFQuaternion";
   case X3DFieldType::SFVec4f:      return "SFVec4f";
   case X3DFieldType::MFBool:       return "MFBool";
   case X3DFieldType::MFColor:      return "MFColor";
@@ -62,6 +63,7 @@ inline const char *fieldTypeName(X3DFieldType t) {
   case X3DFieldType::MFVec3d:      return "MFVec3d";
   case X3DFieldType::MFVec3f:      return "MFVec3f";
   case X3DFieldType::MFVec4d:      return "MFVec4d";
+  case X3DFieldType::MFQuaternion: return "MFQuaternion";
   case X3DFieldType::MFVec4f:      return "MFVec4f";
   case X3DFieldType::SFEnum:       return "SFString";  // X3D has no enum field type
   case X3DFieldType::MFEnum:       return "MFString";  // ditto

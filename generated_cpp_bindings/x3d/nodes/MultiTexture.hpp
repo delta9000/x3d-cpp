@@ -102,14 +102,14 @@ public:
 
   /**
    * MFString; access: inputOutput. Borrows the stored value.
-   * @details function operators COMPLEMENT or ALPHAREPLICATE can be applied
+   * @details function operators COMPLEMENT or ALPHA_REPLICATE can be applied
    * after the mode blending operation.
    */
   const MFString &getFunction() const { return _function; }
 
   /**
    * Access: inputOutput.
-   * @details function operators COMPLEMENT or ALPHAREPLICATE can be applied
+   * @details function operators COMPLEMENT or ALPHA_REPLICATE can be applied
    * after the mode blending operation.
    */
   void setFunction(const MFString &value) { _function = value; }

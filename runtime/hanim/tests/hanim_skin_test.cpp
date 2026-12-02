@@ -153,6 +153,26 @@ TEST_CASE("joint and segment displacers read live weights") {
   CHECK(displaceSegmentPoints(*segment,*c,p)); xy(p[0],0,0);
   CHECK(c->getPoint()[0].x==1); // authored Coordinate untouched
 }
+// X3D 4.1 HAnimHumanoid.displacers: offsets in skinCoord's bind space, applied
+// before skinning, so the joint rotation turns them with the vertex.
+TEST_CASE("humanoid displacers reshape the bind mesh before skinning") {
+  auto c=std::make_shared<Coordinate>(); c->setPoint({{1,0,0},{5,0,0}});
+  auto j=std::make_shared<HAnimJoint>();
+  j->setSkinCoordIndex({0}); j->setSkinCoordWeight({1});
+  j->setRotation({0,0,1,std::numbers::pi_v<float>/2});
+  auto d=std::make_shared<HAnimDisplacer>();
+  d->setCoordIndex({0,1}); d->setDisplacements({{1,0,0},{0,1,0}}); d->setWeight(1);
+  auto h=humanoid(c,{j});
+  h->setDisplacers({d});
+  auto b=compileBinding(*h, x3d::runtime::geo::builtinProjection());
+  REQUIRE(b.displacers.size()==1);
+  CHECK(b.displacers[0].joint==JointDisplacer::kHumanoid);
+  std::vector<SFVec3f> p; deform(b,evaluatePose(b, x3d::runtime::geo::builtinProjection()),p,nullptr);
+  xy(p[0],0,2); // (1,0,0)+(1,0,0) then rotated 90 degrees by the joint
+  xy(p[1],5,1); // unweighted vertex: displaced, not skinned
+  d->setWeight(0); deform(b,evaluatePose(b, x3d::runtime::geo::builtinProjection()),p,nullptr);
+  xy(p[0],0,1); xy(p[1],5,0);
+}
 TEST_CASE("bad input diagnostics and weighted skeleton-only joints") {
   auto c=std::make_shared<Coordinate>(); c->setPoint({{1,0,0}});
   auto a=std::make_shared<HAnimJoint>(), extra=std::make_shared<HAnimJoint>();
