@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+namespace x3d::nodes { class X3DNode; }
+
 namespace x3d::runtime::extract {
 
 // What kind of asset is being requested. Lets one resolver branch on intent
@@ -67,6 +69,88 @@ using AssetResolver =
 // Parse-time loaders already pass resolved URLs to the legacy AssetResolver.
 using AssetResolverWithBase = std::function<AssetResult(
     const std::string &url, AssetKind kind, const std::string &baseUrl)>;
+
+// ResourceRequest — one authored URL candidate with its provenance (ADR-0079).
+// The SDK walks an authored MFString in order and asks once per non-empty
+// entry, stopping at the first Ready (or Pending, which ends this attempt).
+// `url` is the entry verbatim; the SDK never joins it with `baseUrl`, never
+// widens a root and never fetches on its own: the host resolves, confines and
+// reads. `source` is borrowed from the scene and only valid during the call.
+struct ResourceRequest {
+  std::string url;      // authored entry, verbatim
+  std::string baseUrl;  // directory of the document that authored `url`
+  AssetKind kind = AssetKind::Texture;
+  const x3d::nodes::X3DNode *source = nullptr; // authoring node (borrowed)
+  std::string field;    // authoring field, e.g. "url" or "frontUrl"
+  std::size_t candidate = 0;  // index of `url` in the authored list
+  std::size_t candidates = 1; // size of the authored list
+};
+
+// The uniform host callback over ResourceRequest. Same Ready/Pending/Failed
+// contract as AssetResolver for the request's kind.
+using ResourceResolver = std::function<AssetResult(const ResourceRequest &)>;
+
+// Adapters so a host that wrote one of the older callbacks keeps working where
+// a ResourceResolver is expected. A null input yields a null resolver.
+inline ResourceResolver resourceResolverFrom(AssetResolverWithBase r) {
+  if (!r) return {};
+  return [r = std::move(r)](const ResourceRequest &q) {
+    return r(q.url, q.kind, q.baseUrl);
+  };
+}
+inline ResourceResolver resourceResolverFrom(AssetResolver r) {
+  if (!r) return {};
+  return [r = std::move(r)](const ResourceRequest &q) { return r(q.url, q.kind); };
+}
+
+// resolveCandidates — ask `resolver` for each non-empty entry of `urls` in
+// authored order, filling the per-candidate fields of `request` (url, candidate,
+// candidates). Returns the first Ready or Pending result, else Failed; `chosen`
+// receives the index of the answering entry (urls.size() when none answered).
+// A null resolver answers Pending: the host has not wired one yet.
+inline AssetResult resolveCandidates(const ResourceResolver &resolver,
+                                     const std::vector<std::string> &urls,
+                                     ResourceRequest request,
+                                     std::size_t *chosen = nullptr) {
+  if (chosen) *chosen = urls.size();
+  if (!resolver) return AssetResult::makePending();
+  request.candidates = urls.size();
+  for (std::size_t i = 0; i < urls.size(); ++i) {
+    if (urls[i].empty()) continue;
+    request.url = urls[i];
+    request.candidate = i;
+    AssetResult r = resolver(request);
+    if (r.ready() || r.pending()) {
+      if (chosen) *chosen = i;
+      return r;
+    }
+  }
+  return AssetResult::makeFailed();
+}
+
+// ResourceDiagnostic — a typed resource-load report, so a host can count and
+// present failures without parsing prose (ADR-0079). It rides on the existing
+// warning channels (InlineWarning, ProtoWarning) and on consumer-specific
+// lists; `detail` keeps the human-readable text those channels always had.
+struct ResourceDiagnostic {
+  enum class Reason : std::uint8_t {
+    None,        // not a resource diagnostic (the default on older channels)
+    Unresolved,  // every candidate answered Failed, or the list was empty
+    Pending,     // a candidate answered Pending where only Ready/Failed is legal
+    Malformed,   // bytes arrived but could not be decoded/parsed
+    Unsupported, // the format or node type is not handled by the resolver
+    Cycle,       // the load would recurse into a document already loading
+    Source,      // a warning reported inside a fetched child document
+  };
+  Reason reason = Reason::None;
+  std::string sourceUrl; // base of the document that authored the request
+  std::string url;       // the candidate concerned; empty for the whole list
+  std::string nodeType;  // e.g. "Inline", "ExternProtoDeclare", "Anchor"
+  std::string nodeDEF;   // DEF of the authoring node (EXTERNPROTO: its name)
+  std::string field;     // authoring field, e.g. "url"
+
+  bool present() const { return reason != Reason::None; }
+};
 
 // default stub: makeNullAssetResolver() returns a callable that always answers
 // makeFailed() — the IO-free default, mirroring makeNullTextureResolver(). The

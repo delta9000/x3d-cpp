@@ -23,6 +23,13 @@ using InlineResolver = std::function<std::shared_ptr<Scene>(
 class InlineCycleError : public std::runtime_error {
 public:
   using std::runtime_error::runtime_error;
+  InlineCycleError(const std::string &what, std::string url)
+      : std::runtime_error(what), url_(std::move(url)) {}
+  /// The rejected (already loading) document URL; empty when not supplied.
+  const std::string &url() const { return url_; }
+
+private:
+  std::string url_;
 };
 
 } // namespace x3d::runtime

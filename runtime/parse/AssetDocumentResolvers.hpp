@@ -185,16 +185,33 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
                                            std::vector<std::string> active = {});
 
 // A fetched document has no host-facing lifetime of its own. Forward all its
-// warning channels as source-qualified prose on the enclosing load channel.
+// warning channels as source-qualified prose on the enclosing load channel,
+// each with a typed ResourceDiagnostic (ADR-0079): reason Source naming the
+// fetched URL, or the nested warning's own typed reason when it has one.
 template <class Emit>
 void sourceWarnings(const runtime::X3DDocument &doc, const std::string &url,
-                    Emit emit) {
-  for (const auto &warning : doc.readerWarnings) emit(url + ": " + warning.detail);
-  for (const auto &warning : doc.rangeWarnings) emit(url + ": " + warning.message());
+                    const std::string &baseDir, Emit emit) {
+  using Diagnostic = runtime::extract::ResourceDiagnostic;
+  const auto source = [&] {
+    Diagnostic d;
+    d.reason = Diagnostic::Reason::Source;
+    d.sourceUrl = baseDir;
+    d.url = url;
+    return d;
+  };
+  const auto nested = [&](const Diagnostic &own) {
+    return own.present() ? own : source();
+  };
+  for (const auto &warning : doc.readerWarnings)
+    emit(url + ": " + warning.detail, source());
+  for (const auto &warning : doc.rangeWarnings)
+    emit(url + ": " + warning.message(), source());
   for (const auto &warning : doc.protoWarnings)
-    emit(url + ": " + warning.instanceName + ": " + warning.detail);
+    emit(url + ": " + warning.instanceName + ": " + warning.detail,
+         nested(warning.resource));
   for (const auto &warning : doc.inlineWarnings)
-    emit(url + ": " + warning.inlineDEF + ": " + warning.detail);
+    emit(url + ": " + warning.inlineDEF + ": " + warning.detail,
+         nested(warning.resource));
 }
 
 template <typename Result, typename Select>
@@ -233,13 +250,14 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       // EXTERNPROTO: only the selected declaration carries the document's
       // warnings (attached after selection below); its siblings are unused.
       std::vector<runtime::ProtoWarning> protoSource;
-      sourceWarnings(doc, url, [&](const std::string &detail) {
+      sourceWarnings(doc, url, baseDir, [&](const std::string &detail,
+                                            runtime::extract::ResourceDiagnostic typed) {
         if (kind == runtime::extract::AssetKind::Inline)
           doc.scene.pendingInlineWarnings.push_back(
-              {runtime::InlineWarning::Kind::SourceWarning, "", detail});
+              {runtime::InlineWarning::Kind::SourceWarning, "", detail, std::move(typed)});
         else
           protoSource.push_back(
-              {runtime::ProtoWarning::Kind::SourceWarning, "", detail});
+              {runtime::ProtoWarning::Kind::SourceWarning, "", detail, std::move(typed)});
       });
       const auto deferred = context.policy.inlineOverride
           ? context.policy.inlineOverride
@@ -261,7 +279,7 @@ std::shared_ptr<Result> resolveDocument(Context &context,
     }
   }
   if (!cycleUrl.empty() && kind == runtime::extract::AssetKind::Inline)
-    throw runtime::InlineCycleError("Inline cycle rejected: " + cycleUrl);
+    throw runtime::InlineCycleError("Inline cycle rejected: " + cycleUrl, cycleUrl);
   return nullptr;
 }
 
