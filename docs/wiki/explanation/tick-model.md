@@ -2,7 +2,7 @@
 title: The tick model
 summary: Why the runtime is single-threaded, host-driven and pull-based, and what that means for deltas.
 tags: [explanation, execution, embedding]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - architecture.md
   - ../reference/native-host-contract.md
@@ -39,18 +39,17 @@ a `now` value is allowed.
 
 ## Deltas describe one tick
 
-The dirty set that feeds extraction covers exactly one tick, and the next tick
-clears it. A delta is therefore a description of the last tick, not a history.
-Two consequences follow:
+Each tick prepares the dirty set that feeds extraction. The delta describes
+the changes settled by that tick.
 
 - A host that ticks without taking the delta has lost those changes and needs
   a fresh full snapshot.
-- A second `delta()` with no tick in between is empty, because nothing can have
-  changed. The guard keys on a tick counter, not on the clock, which is why
-  repeated `now` values are safe.
+- A second `delta()` with no tick in between is empty. The guard uses a tick
+  counter, so repeating a `now` value is safe.
 
-The first `delta()` before any `fullSnapshot()` returns the snapshot, since
-that is the baseline everything later is relative to.
+The first settled `delta()` returns the snapshot if it needs a baseline.
+The [delta contract](../reference/subsystems/extract.md#one-delta-per-tick-contract)
+describes how pending field writes affect a pull.
 
 ## Callbacks run on your thread
 

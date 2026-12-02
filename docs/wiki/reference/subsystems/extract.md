@@ -288,10 +288,17 @@ Single-threaded producer+consumer. The mutable interning caches (`items_`, `inde
 
 ### One-delta-per-tick contract
 
-`delta()` without a baseline returns `fullSnapshot()`. A second call without an
-intervening tick returns an empty delta. The guard uses `tickGeneration()`, not
-the supplied clock, so repeated timestamps remain valid. `tick()` clears the
-dirty set at its start: consume each tick before advancing again.
+`delta()` returns an empty delta while between-tick field changes await
+propagation. With changes settled, `delta()` returns a full snapshot if it
+needs a baseline. An explicit `fullSnapshot()` reads the live scene, including
+stored values pending propagation. Tick first for a snapshot that agrees with
+the context's derived state.
+
+A second `delta()` without an intervening tick returns an empty delta.
+The guard uses `tickGeneration()`, so repeated timestamps remain valid.
+Consume each tick before advancing again.
+See [host mutation rules](../native-host-contract.md#mutation) for the order of
+between-tick writes, ticks and extraction.
 
 ## Split-out pages
 

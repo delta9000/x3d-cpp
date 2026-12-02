@@ -76,9 +76,9 @@ TEST_CASE("HAnim skin placement, corner remap, pose delta and snapshot") {
   CHECK(bind.positions == item.mesh->positions); // rest pose: deformed == bind
 
   const auto restBinding = extractor.item(skinId).skin->binding;
-  ctx.tick(1.0);
   REQUIRE(ctx.writeField(joint.get(), "rotation", std::any(SFRotation{0,0,1,1})) ==
           FieldWriteResult::Ok);
+  ctx.tick(1.0);
   auto changed = extractor.delta();
   CHECK(changed.updatedSkinPose == std::vector<RenderItemId>{skinId});
   CHECK(changed.updatedGeometry.empty());
@@ -88,9 +88,9 @@ TEST_CASE("HAnim skin placement, corner remap, pose delta and snapshot") {
   CHECK(extractor.item(skinId).skin->poseVersion == version);
   CHECK(extractor.item(skinId).skin->binding == restBinding); // pose change: no recompile
 
-  ctx.tick(2.0);
   REQUIRE(ctx.writeField(displacer.get(), "weight", std::any(1.0f)) ==
           FieldWriteResult::Ok);
+  ctx.tick(2.0);
   auto segmentChange = extractor.delta();
   CHECK(segmentChange.updatedGeometry == std::vector<RenderItemId>{first.added[0]});
   CHECK(segmentChange.updatedSkinPose.empty());
@@ -101,15 +101,15 @@ TEST_CASE("HAnim skin placement, corner remap, pose delta and snapshot") {
   CHECK(std::dynamic_pointer_cast<Coordinate>(segmentCoord)->getPoint()[0].z == 0.0f);
 
   const auto oldBinding = extractor.item(skinId).skin->binding;
-  ctx.tick(2.5);
   REQUIRE(ctx.writeField(jointDisplacer.get(), "weight", std::any(0.5f)) ==
           FieldWriteResult::Ok);
+  ctx.tick(2.5);
   auto weightChange = extractor.delta();
   CHECK(weightChange.updatedSkinPose == std::vector<RenderItemId>{skinId});
   CHECK(extractor.item(skinId).skin->binding == oldBinding); // weight is pose, not binding
-  ctx.tick(3.0);
   REQUIRE(ctx.writeField(joint.get(), "skinCoordWeight", std::any(std::vector<float>{1.0f})) ==
           FieldWriteResult::Ok);
+  ctx.tick(3.0);
   auto bindingChange = extractor.delta();
   CHECK(bindingChange.updatedSkinPose == std::vector<RenderItemId>{skinId});
   CHECK(extractor.item(skinId).skin->binding != oldBinding);
@@ -226,8 +226,8 @@ TEST_CASE("Segment-shared geometry keeps per-Segment displacement in snapshot an
   const auto firstIdentity = extractor.item(initial.added[0]).geometry;
   const auto secondIdentity = extractor.item(initial.added[1]).geometry;
   auto unchangedMesh = extractor.item(initial.added[0]).mesh;
-  ctx.tick(1);
   REQUIRE(ctx.writeField(secondDisplacer.get(), "weight", std::any(3.0f))==FieldWriteResult::Ok);
+  ctx.tick(1);
   auto changed=extractor.delta();
   REQUIRE(changed.updatedGeometry.size()==1);
   CHECK(extractor.item(initial.added[0]).mesh == unchangedMesh);

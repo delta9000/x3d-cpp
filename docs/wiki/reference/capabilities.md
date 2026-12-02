@@ -28,7 +28,7 @@ resource, and identity rules.
 | Serialization | XML, canonical XML, JSON, and ClassicVRML writers. | [Serialization](subsystems/codecs-writers.md) |
 | Prototype expansion | Local and resolved external declarations, instance fields, IS connections, and nested routes. | [Prototype expansion](subsystems/proto-expand.md) |
 | Inline composition | Parse-time expansion, IMPORT/EXPORT, and resolver-driven runtime replacement. Asset-loaded deferred Inlines keep source ancestry to bound self and mutual cycles, and fetched documents forward their reader, range, and expansion warnings with source context. | [Inline composition](subsystems/inline-expand.md) |
-| Execution | Host-driven ticks, routes, event cascades, dirty tracking, and optional per-phase tick timings. | [Execution](subsystems/execution-context.md) |
+| Execution | Host-driven ticks, routes, event cascades, dirty-aware field writes inside and between ticks, and optional per-phase tick timings. | [Execution](subsystems/execution-context.md) |
 | Time and media lifecycle | TimeSensor and shared start/stop/pause/resume handling. | [Time and media lifecycle](subsystems/system-time.md) |
 | Interpolation | Scalar, vector, color, orientation, spline, geospatial, and NURBS systems. | [Interpolation](subsystems/system-interpolators.md) |
 | Event utilities | Filters, toggles, sequencers, and triggers. | [Event utilities](subsystems/system-eventutility.md) |

@@ -127,7 +127,8 @@ public:
 
   /// This tick's incremental changes. Total: calling it before any
   /// fullSnapshot() returns the snapshot, and calling it twice without an
-  /// intervening tick() returns an empty delta. See SceneExtractor::delta().
+  /// intervening tick() returns an empty delta. Pending writes defer both the
+  /// implicit snapshot and the incremental delta until the next tick.
   extract::RenderDelta delta() {
     auto out = extractor_.delta();
     reportTextureLoads();
