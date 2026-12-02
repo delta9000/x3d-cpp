@@ -34,6 +34,7 @@
 #include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
+#include "x3d/nodes/X3DNurbsControlCurveNode.hpp"
 
 #include <algorithm>
 #include <any>
@@ -1109,7 +1110,8 @@ private:
         std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
       vpWorldValid_ = false;
     if (a.node && (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr))
+                   dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr ||
+                   dynamic_cast<const x3d::nodes::X3DNurbsControlCurveNode *>(a.node) != nullptr))
       pick_.invalidateMeshes();
     // Snapshots: a listener may add or remove listeners while it runs, and
     // the write is still offered to exactly the set registered before it.

@@ -59,6 +59,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
 | `runtime/extract/LightSystem.hpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LocalFogSystem.hpp` | Enabled `LocalFogDesc` collection, each scoped to its enclosing grouping placement path (§24.4.3) |
 | `runtime/extract/Topology.hpp` | `Topology` enum: `Triangles`, `Lines`, `Points` (see [Topology](extract-topology.md)) |
+| `runtime/extract/ConstrainedTriangulation.hpp` | 2D constrained mesh over a boundary, oriented contours, and a sampling grid (see [NURBS](extract-geometry.md#nurbs)) |
 | `runtime/extract/NurbsEval.hpp` | Node-free NURBS math unit (`x3d::runtime::extract::nurbs`): Cox–de Boor basis, rational (weighted) curve/surface eval, periodic/closed handling, analytic surface normals — plain arrays, no X3D-node dependency (see [NURBS](extract-geometry.md#nurbs)) |
 
 ## Interfaces and seams

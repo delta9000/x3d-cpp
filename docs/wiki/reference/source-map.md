@@ -66,7 +66,7 @@ The old dated specs and plans are at
 | [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp` |
 | [layout](subsystems/layout.md) | `runtime/scene/LayoutFrames.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/scene/PickSystem.hpp`, `runtime/events/X3DExecutionContext.hpp` |
 | [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.hpp` |
-| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/NurbsEval.hpp` |
+| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/ConstrainedTriangulation.hpp` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
 | [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |

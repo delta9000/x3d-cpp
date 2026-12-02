@@ -376,6 +376,24 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
   }
   if (t == "NurbsCurve" || t == "NurbsPatchSurface")
     return pointsBounds(getNode(*geom, "controlPoint"), projection);
+  if (t == "NurbsTrimmedSurface") {
+    Aabb b;
+    const auto cp = getNode(*geom, "controlPoint");
+    if (!cp) return b;
+    const auto points = getPointsLenient(*cp, "point", projection);
+    const auto weights = getField<MFDouble>(*geom, "weight", {});
+    for (std::size_t i = 0; i < points.size(); ++i) {
+      const auto p = points[i];
+      b.expand(p);
+      // The bounds path has no MeshBuildOptions. Cover both Euclidean and
+      // premultiplied control points for positive rational weights.
+      if (weights.size() == points.size() && weights[i] > 0) {
+        const double w = weights[i];
+        b.expand({float(p.x / w), float(p.y / w), float(p.z / w)});
+      }
+    }
+    return b;
+  }
   if (t == "NurbsSweptSurface") {
     // Conservative: inflate the trajectory control hull by the cross-section's
     // max radius (the swept surface lies in trajectory-hull ⊕ ball(rmax)).
@@ -415,7 +433,9 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
   // Generic mesh: any geometry carrying a Coordinate via "coord" or "controlPoint".
   if (hasField(*geom, "coord"))
     return pointsBounds(getNode(*geom, "coord"), projection);
-  if (hasField(*geom, "controlPoint"))
+  // Trim-segment controlPoint fields contain UVs. They have no spatial AABB.
+  if (const auto *field = findField(*geom, "controlPoint");
+      field && field->type == X3DFieldType::SFNode)
     return pointsBounds(getNode(*geom, "controlPoint"), projection);
 
   if (t == "GeoElevationGrid") {

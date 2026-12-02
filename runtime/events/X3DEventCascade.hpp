@@ -155,7 +155,7 @@ public:
       Delivery d = std::move(pending_.front());
       pending_.pop_front();
       if (removed_.count(d.target.node)) continue;
-      // An empty value is a re-read request (editChildren): deliver the
+      // An empty value is a re-read request (editNodeList): deliver the
       // field's value as it stands now.
       if (!d.value.has_value() && d.target.node) {
         for (const auto &info : d.target.node->fields())
@@ -281,7 +281,13 @@ private:
       return;
     }
     if (addr.field == "addChildren" || addr.field == "removeChildren") {
-      if (editChildren(addr, value)) return;
+      if (editNodeList(addr, value, "children", addr.field == "addChildren"))
+        return;
+    }
+    if ((addr.field == "addTrimmingContour" || addr.field == "removeTrimmingContour") &&
+        addr.node->nodeTypeName() == "NurbsTrimmedSurface") {
+      if (editNodeList(addr, value, "trimmingContour", addr.field == "addTrimmingContour"))
+        return;
     }
     for (const auto &info : addr.node->fields()) {
       if (info.x3dName == addr.field) {
@@ -318,36 +324,35 @@ private:
   }
 
   /// X3D §10.2.1: addChildren appends nodes not already among the children;
-  /// removeChildren removes the listed nodes, ignoring absent ones. The edit is
-  /// applied immediately and a `children` event carrying the then-current
-  /// value follows in this cascade, so the field is marked dirty and ROUTEs
-  /// from children_changed fire. Returns false when the node has no writable
-  /// MFNode `children` field.
-  bool editChildren(const FieldAddress &addr, const std::any &value) {
+  /// removeChildren removes the listed nodes, ignoring absent ones. The same
+  /// edit semantics apply to trimmingContour. Deliver the updated list in
+  /// this cascade so the field is marked dirty and its changed ROUTEs fire.
+  bool editNodeList(const FieldAddress &addr, const std::any &value,
+                    const char *field, bool add) {
     using Nodes = std::vector<std::shared_ptr<X3DNode>>;
     const Nodes *delta = std::any_cast<Nodes>(&value);
     if (!delta) return false;
     for (const auto &info : addr.node->fields()) {
-      if (info.x3dName != "children" || info.type != X3DFieldType::MFNode ||
+      if (info.x3dName != field || info.type != X3DFieldType::MFNode ||
           !info.get || !info.set)
         continue;
       Nodes retained = std::any_cast<Nodes>(info.get(*addr.node));
-      Nodes children = retained;
-      if (addr.field == "addChildren") {
+      Nodes nodes = retained;
+      if (add) {
         for (const auto &n : *delta)
-          if (n && std::find(children.begin(), children.end(), n) == children.end())
-            children.push_back(n);
+          if (n && std::find(nodes.begin(), nodes.end(), n) == nodes.end())
+            nodes.push_back(n);
       } else {
-        std::erase_if(children, [&](const auto &c) {
+        std::erase_if(nodes, [&](const auto &c) {
           return std::find(delta->begin(), delta->end(), c) != delta->end();
         });
       }
       // Apply now so a later add/remove in this cascade sees this result, then
       // queue a re-read of the final value for dirty tracking and fan-out.
-      info.set(*addr.node, std::any(std::move(children)));
+      info.set(*addr.node, std::any(std::move(nodes)));
       if (observer_) observer_(addr, std::any(std::move(retained)));
       pending_.push_back(
-          Delivery{FieldAddress{addr.node, "children"}, std::any{}, Origin::Seed});
+          Delivery{FieldAddress{addr.node, field}, std::any{}, Origin::Seed});
       return true;
     }
     return false;

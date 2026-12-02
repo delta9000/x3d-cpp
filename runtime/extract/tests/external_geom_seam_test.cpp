@@ -1,5 +1,5 @@
 // external_geom_seam_test.cpp — proves the externalGeometryResolver seam
-// end-to-end without any ext module. A NurbsPatchSurface (recognized==false)
+// end-to-end without any ext module. An InlineGeometry (recognized==false)
 // triggers the resolver; a non-empty PackedMesh causes emitPacked(); the
 // RenderItem's geometry_ext.kind == Packed.
 #include "GeoFrame.hpp"
@@ -45,18 +45,18 @@ static PackedMesh makeTrianglePacked() {
   return m;
 }
 
-TEST_CASE("external geom seam: an unrecognized NurbsTrimmedSurface triggers the resolver") {
+TEST_CASE("external geom seam: InlineGeometry is unrecognized by the mesh builder") {
   bool rec = true;
-  auto nurbs = createX3DNode("NurbsTrimmedSurface");
-  auto mesh = buildLocalMesh(nurbs.get(), geo::builtinProjection(), MeshBuildOptions{}, &rec);
+  auto geom = createX3DNode("InlineGeometry");
+  auto mesh = buildLocalMesh(geom.get(), geo::builtinProjection(), MeshBuildOptions{}, &rec);
   CHECK((!rec && mesh.indices.empty())); // still unrecognized
 }
 
-TEST_CASE("external geom seam: without a resolver an unsupported surface is skipped") {
+TEST_CASE("external geom seam: without a resolver an unsupported geometry is skipped") {
   auto root = createX3DNode("Group");
-  auto nurbs = createX3DNode("NurbsTrimmedSurface");
+  auto geom = createX3DNode("InlineGeometry");
   auto shape = createX3DNode("Shape");
-  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(nurbs)));
+  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(geom)));
   addChild(root, shape);
 
   Scene scene;
@@ -70,9 +70,9 @@ TEST_CASE("external geom seam: without a resolver an unsupported surface is skip
 
 TEST_CASE("external geom seam: a resolved PackedMesh is emitted as a packed item") {
   auto root = createX3DNode("Group");
-  auto nurbs = createX3DNode("NurbsTrimmedSurface");
+  auto geom = createX3DNode("InlineGeometry");
   auto shape = createX3DNode("Shape");
-  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(nurbs)));
+  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(geom)));
   addChild(root, shape);
 
   Scene scene;
@@ -102,9 +102,9 @@ TEST_CASE("external geom seam: a resolved PackedMesh is emitted as a packed item
 
 TEST_CASE("external geom seam: an empty PackedMesh is pending and not emitted") {
   auto root = createX3DNode("Group");
-  auto nurbs = createX3DNode("NurbsTrimmedSurface");
+  auto geom = createX3DNode("InlineGeometry");
   auto shape = createX3DNode("Shape");
-  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(nurbs)));
+  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(geom)));
   addChild(root, shape);
 
   Scene scene;
@@ -123,8 +123,8 @@ TEST_CASE("external geom seam: an empty PackedMesh is pending and not emitted") 
 }
 
 TEST_CASE("delta oracle: packed geometry field edits refresh payload and membership") {
-  auto geom = createX3DNode("NurbsTrimmedSurface"), shape = createX3DNode("Shape");
-  setF(geom, "uTessellation", SFInt32{1}); setF(shape, "geometry", geom);
+  auto geom = createX3DNode("InlineGeometry"), shape = createX3DNode("Shape");
+  setF(geom, "url", MFString{"1"}); setF(shape, "geometry", geom);
   Scene scene; scene.rootNodes = {shape};
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
   bool pending = false;
@@ -136,7 +136,7 @@ TEST_CASE("delta oracle: packed geometry field edits refresh payload and members
     ++calls;
     if (pending) return PackedMesh{};
     auto mesh = makeTrianglePacked();
-    float x = float(geombounds::getField<int>(*n, "uTessellation", 0));
+    float x = std::stof(geombounds::getField<MFString>(*n, "url", {"0"}).front());
     std::memcpy(mesh.attribute_data[0].data(), &x, sizeof x);
     return mesh;
   };
@@ -147,7 +147,7 @@ TEST_CASE("delta oracle: packed geometry field edits refresh payload and members
   for (auto id : initial.added) mirror[id] = ex.item(id);
   for (int edit : {2, 3, 4}) {
     pending = edit == 3;
-    ctx.postEvent(geom.get(), "uTessellation", SFInt32{edit}); ctx.tick(1);
+    ctx.postEvent(geom.get(), "url", MFString{std::to_string(edit)}); ctx.tick(1);
     const int before = calls;
     auto d = ex.delta();
     CHECK(calls == before + 1);
@@ -167,7 +167,7 @@ TEST_CASE("delta oracle: packed geometry field edits refresh payload and members
 
 TEST_CASE("delta oracle: pending packed completion retries without a field edit") {
   auto shape = createX3DNode("Shape");
-  setF(shape, "geometry", createX3DNode("NurbsTrimmedSurface"));
+  setF(shape, "geometry", createX3DNode("InlineGeometry"));
   Scene scene; scene.rootNodes = {shape};
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
   bool ready = false;
@@ -197,8 +197,8 @@ TEST_CASE("external geom seam: Unsupported and Failed are counted and not retrie
   using Status = ExternalGeometryResult::Status;
   for (Status answer : {Status::Unsupported, Status::Failed}) {
     CAPTURE(int(answer));
-    auto geom = createX3DNode("NurbsTrimmedSurface"), shape = createX3DNode("Shape");
-    setF(geom, "uTessellation", SFInt32{1}); setF(shape, "geometry", geom);
+    auto geom = createX3DNode("InlineGeometry"), shape = createX3DNode("Shape");
+    setF(geom, "url", MFString{"1"}); setF(shape, "geometry", geom);
     Scene scene; scene.rootNodes = {shape};
     X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
     int calls = 0;
@@ -217,7 +217,7 @@ TEST_CASE("external geom seam: Unsupported and Failed are counted and not retrie
                                                         : ex.failedGeometryCounts();
     const auto &other = answer == Status::Unsupported ? ex.failedGeometryCounts()
                                                       : ex.skippedGeometryCounts();
-    CHECK(counted.at("NurbsTrimmedSurface") == 1);
+    CHECK(counted.at("InlineGeometry") == 1);
     CHECK(other.empty());
 
     // No retry without an edit, unlike Pending.
@@ -226,15 +226,15 @@ TEST_CASE("external geom seam: Unsupported and Failed are counted and not retrie
     CHECK(calls == 1);
 
     // A field edit asks again; a second refusal is counted as well.
-    ctx.postEvent(geom.get(), "uTessellation", SFInt32{3}); ctx.tick(2);
+    ctx.postEvent(geom.get(), "url", MFString{"3"}); ctx.tick(2);
     CHECK(ex.delta().added.empty());
     CHECK(calls == 2);
-    CHECK(counted.at("NurbsTrimmedSurface") == 2);
+    CHECK(counted.at("InlineGeometry") == 2);
     CHECK(other.empty());
 
     // Another edit, and a Ready answer then emits.
     ready = true;
-    ctx.postEvent(geom.get(), "uTessellation", SFInt32{2}); ctx.tick(3);
+    ctx.postEvent(geom.get(), "url", MFString{"2"}); ctx.tick(3);
     auto d = ex.delta();
     CHECK(calls == 3);
     REQUIRE(d.added.size() == 1);
@@ -252,7 +252,7 @@ TEST_CASE("external geom seam: a PackedMesh-returning resolver keeps its meaning
   CHECK(ExternalGeometryResult(makeTrianglePacked()).ready());
   // Ready with no vertices is Pending, not an empty item.
   auto shape = createX3DNode("Shape");
-  setF(shape, "geometry", createX3DNode("NurbsTrimmedSurface"));
+  setF(shape, "geometry", createX3DNode("InlineGeometry"));
   Scene scene; scene.rootNodes = {shape};
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
   int calls = 0;

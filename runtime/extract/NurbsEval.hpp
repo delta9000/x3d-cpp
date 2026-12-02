@@ -19,14 +19,15 @@ using x3d::core::SFVec2f;
 // Unit-weight content is identical in both modes.
 enum class NurbsWeightMode { Premultiplied, Euclidean };
 
-struct CurveDef {
-  std::vector<SFVec3f> cp;     // control points
+template <typename Point> struct BasicCurveDef {
+  std::vector<Point> cp;       // control points
   std::vector<double>  w;      // weights; empty => all 1.0
   std::vector<double>  knot;   // len cp.size()+order; empty/wrong => generated
   int  order = 3;              // = degree + 1 (min 2)
   bool closed = false;
   NurbsWeightMode weightMode = NurbsWeightMode::Premultiplied;
 };
+using CurveDef = BasicCurveDef<SFVec3f>;
 
 struct SurfaceDef {
   std::vector<SFVec3f> cp;     // uDim*vDim, u-index fastest: cp[i + j*uDim]
@@ -93,8 +94,9 @@ inline void basisFuns(int i, double u, int order, const std::vector<double>& kno
 
 // Resolve weights + knots; apply closed/periodic wrap (X3D: wrap only when the
 // first and last control points differ, else it is already a closed clamped loop).
-inline CurveDef prepareCurve(const CurveDef& in) {
-  CurveDef c = in;
+template <typename Point>
+BasicCurveDef<Point> prepareCurve(const BasicCurveDef<Point>& in) {
+  auto c = in;
   int n = (int)c.cp.size();
   if ((int)c.w.size() != n) c.w.assign(n, 1.0);
   const bool endsDiffer = n >= 2 &&
@@ -108,6 +110,31 @@ inline CurveDef prepareCurve(const CurveDef& in) {
     c.knot = clampedKnots(n, c.order);
   }
   return c;
+}
+
+inline bool validKnotDomain(const std::vector<double>& knot, int n, int order) {
+  return std::all_of(knot.begin(), knot.end(), [](double k) { return std::isfinite(k); }) &&
+         std::is_sorted(knot.begin(), knot.end()) &&
+         knot[order - 1] < knot[n] && std::isfinite(knot[n] - knot[order - 1]);
+}
+
+template <typename Point>
+Point curvePoint(const BasicCurveDef<Point>& c, double u, double* basis) {
+  int span = findSpan((int)c.cp.size(), c.order, u, c.knot);
+  basisFuns(span, u, c.order, c.knot, basis);
+  double x = 0, y = 0, z = 0, w = 0;
+  for (int a = 0; a < c.order; ++a) {
+    int idx = span - c.order + 1 + a;
+    const double b = basis[a], weighted = b * c.w[idx];
+    const double num = c.weightMode == NurbsWeightMode::Euclidean ? weighted : b;
+    x += num * c.cp[idx].x;
+    y += num * c.cp[idx].y;
+    z += num * c.cp[idx].z;
+    w += weighted;
+  }
+  const double inv = std::abs(w) > 1e-20 ? 1.0 / w : 0.0;
+  using Scalar = decltype(Point::x);
+  return Point{(Scalar)(x * inv), (Scalar)(y * inv), (Scalar)(z * inv)};
 }
 
 // Basis funcs N[0..p] and first derivatives dN[0..p] at span i (PT A2.3, d=1).
@@ -247,34 +274,52 @@ inline SurfaceDef prepareSurface(const SurfaceDef& in) {
   return s;
 }
 
+inline bool hasSurfaceNet(const SurfaceDef& s) {
+  return s.uOrder >= 2 && s.vOrder >= 2 && s.uDim >= s.uOrder &&
+         s.vDim >= s.vOrder && s.cp.size() / s.uDim >= (std::size_t)s.vDim;
+}
+
+inline bool validSurfaceDomain(const SurfaceDef& s) {
+  return validKnotDomain(s.uKnot, s.uDim, s.uOrder) &&
+         validKnotDomain(s.vKnot, s.vDim, s.vOrder);
+}
+
+inline SurfaceSample sampleSurface(const SurfaceDef& s, double u, double v) {
+  auto sample = evalSurface(s.cp, s.w, s.uKnot, s.vKnot,
+                            s.uDim, s.vDim, s.uOrder, s.vOrder,
+                            std::lerp(s.uKnot[s.uOrder - 1], s.uKnot[s.uDim], u),
+                            std::lerp(s.vKnot[s.vOrder - 1], s.vKnot[s.vDim], v),
+                            s.weightMode);
+  sample.uv = SFVec2f{(float)u, (float)v};
+  return sample;
+}
+
+inline std::vector<SurfaceSample> sampleSurfaceGrid(const SurfaceDef& s,
+                                                     int uSeg, int vSeg) {
+  std::vector<SurfaceSample> out;
+  out.reserve((std::size_t(uSeg) + 1) * (std::size_t(vSeg) + 1));
+  for (int b = 0; b <= vSeg; ++b)
+    for (int a = 0; a <= uSeg; ++a)
+      out.push_back(sampleSurface(s, double(a) / uSeg, double(b) / vSeg));
+  return out;
+}
+
 } // namespace detail
 
 // segments+1 samples across the valid domain [knot[order-1], knot[numCP]].
 inline std::vector<SFVec3f> tessellateCurve(const CurveDef& in, int segments) {
+  if (in.order < 2 || (int)in.cp.size() < in.order || segments < 1) return {};
+  const auto c = detail::prepareCurve(in);
+  const int n = (int)c.cp.size();
+  if (!detail::validKnotDomain(c.knot, n, c.order)) return {};
+  std::vector<double> basis(c.order);
   std::vector<SFVec3f> out;
-  CurveDef c = detail::prepareCurve(in);
-  int numCP = (int)c.cp.size();
-  if (numCP < c.order || segments < 1) return out;
-  int p = c.order - 1;
-  double u0 = c.knot[p], u1 = c.knot[numCP];
-  out.reserve(segments + 1);
-  std::vector<double> N(c.order);
-  for (int s = 0; s <= segments; ++s) {
-    double u = u0 + (u1 - u0) * double(s) / double(segments);
-    int span = detail::findSpan(numCP, c.order, u, c.knot);
-    detail::basisFuns(span, u, c.order, c.knot, N.data());
-    double x=0,y=0,z=0,w=0;
-    for (int a = 0; a <= p; ++a) {
-      int idx = span - p + a;
-      double wi = c.w[idx], nb = N[a] * wi;
-      // Denominator always accumulates N*w. Numerator: Premultiplied uses cp
-      // verbatim (N); Euclidean scales cp by weight (N*w).
-      double cn = c.weightMode == NurbsWeightMode::Euclidean ? nb : N[a];
-      x += cn*c.cp[idx].x; y += cn*c.cp[idx].y; z += cn*c.cp[idx].z; w += nb;
-    }
-    double inv = std::abs(w) > 1e-20 ? 1.0 / w : 0.0; // guard degenerate weights
-    out.push_back(SFVec3f{ (float)(x*inv), (float)(y*inv), (float)(z*inv) });
+  out.reserve(std::size_t(segments) + 1);
+  for (int s = 0; s < segments; ++s) {
+    const double u = std::lerp(c.knot[c.order - 1], c.knot[n], double(s) / segments);
+    out.push_back(detail::curvePoint(c, u, basis.data()));
   }
+  out.push_back(detail::curvePoint(c, c.knot[n], basis.data()));
   return out;
 }
 
@@ -310,26 +355,10 @@ inline bool evalCurve(const CurveDef& in, double fraction, SFVec3f& point) {
 
 inline std::vector<SurfaceSample> tessellateSurface(const SurfaceDef& in,
                                                     int uSeg, int vSeg) {
-  std::vector<SurfaceSample> out;
+  if (!detail::hasSurfaceNet(in) || uSeg < 1 || vSeg < 1) return {};
   SurfaceDef s = detail::prepareSurface(in);
-  if (s.uDim < s.uOrder || s.vDim < s.vOrder || uSeg < 1 || vSeg < 1) return out;
-  if ((int)s.cp.size() < s.uDim * s.vDim) return out;
-  int pu = s.uOrder - 1, pv = s.vOrder - 1;
-  double u0 = s.uKnot[pu], u1 = s.uKnot[s.uDim];
-  double v0 = s.vKnot[pv], v1 = s.vKnot[s.vDim];
-  out.reserve((uSeg + 1) * (vSeg + 1));
-  for (int b = 0; b <= vSeg; ++b) {
-    double v = v0 + (v1 - v0) * double(b) / double(vSeg);
-    for (int a = 0; a <= uSeg; ++a) {
-      double u = u0 + (u1 - u0) * double(a) / double(uSeg);
-      auto sm = detail::evalSurface(s.cp, s.w, s.uKnot, s.vKnot,
-                                    s.uDim, s.vDim, s.uOrder, s.vOrder, u, v,
-                                    s.weightMode);
-      sm.uv = SFVec2f{ (float)(double(a)/uSeg), (float)(double(b)/vSeg) };
-      out.push_back(sm);
-    }
-  }
-  return out;
+  if (!detail::validSurfaceDomain(s)) return {};
+  return detail::sampleSurfaceGrid(s, uSeg, vSeg);
 }
 
 // Swept / swung surfaces (§27.4.4/.5). Both drive a 2D cross-section/profile

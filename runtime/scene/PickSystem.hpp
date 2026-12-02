@@ -267,7 +267,8 @@ private:
   static bool isMeshType(const std::string &t) {
     return t == "IndexedFaceSet" || t == "IndexedTriangleSet" || t == "TriangleSet"
         || t == "TriangleStripSet" || t == "TriangleFanSet"
-        || t == "IndexedTriangleStripSet" || t == "IndexedTriangleFanSet";
+        || t == "IndexedTriangleStripSet" || t == "IndexedTriangleFanSet"
+        || t == "NurbsTrimmedSurface";
   }
 
   // ISO/IEC 19775-1 §13 texture coordinates at the analytic primitive's local hit point.
@@ -435,6 +436,7 @@ private:
         if (found) return hit;
         return std::nullopt;
       }
+      if (t == "NurbsTrimmedSurface") return std::nullopt;
     }
     // Long-tail / AABB-proxy fallback (exact for Box). Best-effort normal from
     // the AABB face the local hit lands on; texcoord (0,0). For Box this yields
