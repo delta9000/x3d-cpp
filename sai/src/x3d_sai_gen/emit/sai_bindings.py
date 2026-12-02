@@ -8,6 +8,12 @@ from x3d_cpp_gen.model.types import X3DType
 
 _NS = "::x3d::sai::experimental::"
 
+# Field types the shared generator knows from a newer UOM than the 4.0 one the
+# SAI SDK pins. No SAI field has them and the SAI value model has no kind for
+# them, so they get no value mapping and sit after the 4.0 tags in the private
+# metadata vocabulary (keeping the 4.0 ordinals).
+NEWER_UOM_TYPES = (X3DType.SFQuaternion, X3DType.MFQuaternion)
+
 SAI_VALUE_TYPE_MAPPING = {
     X3DType.SFBool: "bool",
     X3DType.SFColor: f"{_NS}color3f",
