@@ -503,4 +503,12 @@ if(X3D_CPP_BUILD_TESTS)
     target_link_libraries(x3d_sound_periodicwave PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_periodicwave COMMAND x3d_sound_periodicwave)
 
+    if(X3D_CPP_BUILD_POC)
+        add_test(NAME x3d_poc_layer_compositing_gl
+            COMMAND python3
+                    "${CMAKE_CURRENT_SOURCE_DIR}/examples/poc_renderer/tests/layer_compositing_gl_test.py"
+                    $<TARGET_FILE:x3d_poc_renderer>
+                    "${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster/tests/assets/layer_compositing.x3d")
+    endif()
+
 endif()

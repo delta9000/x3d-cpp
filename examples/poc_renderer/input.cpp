@@ -55,7 +55,6 @@ InputBridge::InputBridge(x3d::runtime::X3DExecutionContext &ctx, GLFWwindow *win
   glfwSetWindowUserPointer(win, this);
   glfwSetKeyCallback(win, &InputBridge::onKey);
   glfwSetMouseButtonCallback(win, &InputBridge::onMouseButton);
-  glfwSetCursorEnterCallback(win, &InputBridge::onCursorEnter);
 }
 
 void InputBridge::onKey(GLFWwindow *win, int key, int, int action, int) {
@@ -86,24 +85,43 @@ void InputBridge::onMouseButton(GLFWwindow *win, int button, int action, int) {
   self->ctx_.setPointerButton(action == GLFW_PRESS);
 }
 
-void InputBridge::onCursorEnter(GLFWwindow *win, int entered) {
-  auto *self = static_cast<InputBridge *>(glfwGetWindowUserPointer(win));
-  if (!self) return;
-  self->ctx_.setPointerPresent(entered != 0);
-}
+void InputBridge::feedPointerRays(std::span<const x3d::examples::LayerPass> passes,
+                                  int framebufferWidth, int framebufferHeight) {
+  namespace render = x3d::examples;
+  int width = 0, height = 0;
+  glfwGetWindowSize(win_, &width, &height);
+  if (captureMouse_ || width <= 0 || height <= 0 ||
+      !glfwGetWindowAttrib(win_, GLFW_HOVERED)) {
+    ctx_.setPointerPresent(false);
+    return;
+  }
 
-void InputBridge::feedPointerRay(const x3d::runtime::Mat4 &view,
-                                 const x3d::runtime::Mat4 &proj, int w, int h) {
-  if (w <= 0 || h <= 0) return;
-  if (captureMouse_) return; // overlay owns the cursor — don't pick into the scene.
   double cx = 0, cy = 0;
   glfwGetCursorPos(win_, &cx, &cy);
-  // World ray for picking / pointing-device sensors.
-  ctx_.setPointer(pocUnproject(cx, cy, w, h, view, proj));
-  // Camera-independent normalized cursor for navigation drag (x right, y up).
-  // NavigationSystem derives its EXAMINE/FLY drag from this, not the world ray —
-  // feeding the ray there made a single click spin the camera (the ray moves as
-  // the camera rotates, so the drag fed back on itself and scaled with scene size).
-  ctx_.setPointerScreen(static_cast<float>(cx) / static_cast<float>(w),
-                        1.0f - static_cast<float>(cy) / static_cast<float>(h));
+  float screenX = static_cast<float>(cx / width);
+  float screenY = static_cast<float>(1.0 - cy / height);
+  const float x = screenX * framebufferWidth;
+  const float y = screenY * framebufferHeight;
+  std::vector<x3d::runtime::PointerState::LayerRay> rays;
+  for (const auto &pass : passes) {
+    const auto &region = pass.region;
+    const bool underPointer = render::contains(region, x, y);
+    if (!underPointer && !pass.layer.active) continue;
+    const double localX = x - region.x;
+    const double localY = y - region.y;
+    const auto &camera = pass.layer.camera;
+    const auto ray = pocUnproject(localX, region.height - localY, region.width, region.height,
+                                  camera.viewMatrix, render::projection(camera, region.aspect));
+    if (pass.layer.active) {
+      screenX = static_cast<float>(localX / region.width);
+      screenY = static_cast<float>(localY / region.height);
+      ctx_.setPointer(ray);
+    }
+    if (underPointer) rays.push_back({pass.layer.node, ray});
+  }
+  // The runtime filters non-pickable layers. An empty list would fall back to
+  // a single ray across all layers, so mark the pointer absent outside them.
+  ctx_.setPointerPresent(!rays.empty());
+  ctx_.setPointerLayerRays(std::move(rays));
+  ctx_.setPointerScreen(screenX, screenY);
 }

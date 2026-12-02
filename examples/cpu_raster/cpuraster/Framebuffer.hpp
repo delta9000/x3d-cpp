@@ -35,10 +35,20 @@ public:
 
   // Clear color is given linear; stored as 8-bit. Depth clears to +inf (far).
   void clear(glsl::vec3 rgb) {
-    for (int y = 0; y < h_; ++y)
-      for (int x = 0; x < w_; ++x) setColor(x, y, {rgb.x, rgb.y, rgb.z, 1.0f});
-    std::fill(depth_.begin(), depth_.end(),
-              std::numeric_limits<float>::infinity());
+    fillColor(0, 0, w_, h_, rgb);
+    clearDepth(0, 0, w_, h_);
+  }
+
+  void fillColor(int x, int y, int width, int height, glsl::vec3 rgb) {
+    for (int row = y; row < y + height; ++row)
+      for (int col = x; col < x + width; ++col)
+        setColor(col, row, {rgb.x, rgb.y, rgb.z, 1.0f});
+  }
+
+  void clearDepth(int x, int y, int width, int height) {
+    for (int row = y; row < y + height; ++row)
+      std::fill_n(depth_.begin() + idx(x, row), width,
+                  std::numeric_limits<float>::infinity());
   }
 
   float depth(int x, int y) const { return depth_[idx(x, y)]; }

@@ -5,6 +5,7 @@ tags: [reference, examples, rendering]
 updated: 2026-12-02
 related:
   - index.md
+  - ../subsystems/layering.md
 ---
 
 # PoC OpenGL renderer
@@ -29,8 +30,16 @@ related:
   checked and logged; rejected ROUTEs are non-fatal — geometry still renders)
 - `tick(0)`, then a GLFW window with a GL core 3.3 context
   (forward-compatible, 24-bit depth) loaded via glad
-- a `GL_KHR_debug` callback when supported, and a clear from the bound
-  `Background`'s first sky color
+- a `GL_KHR_debug` callback when supported
+- [Layer compositing](../subsystems/layering.md) in `LayerSet.order`, with
+  viewport and scissor rectangles, per-layer depth clears, and each layer's
+  bound camera, fog, and headlight. Layout frames use the framebuffer size
+  and window content scale. Pointer picking uses rays through the drawn layers,
+  and `activeLayer` selects the navigation camera.
+- per-layer `Background` sky and ground gradients and
+  `TextureBackground.transparency`. Panorama fields (`frontUrl`, `backUrl`,
+  `leftUrl`, `rightUrl`, `topUrl`, `bottomUrl` and the corresponding
+  `*Texture` fields) are ignored.
 - Phong, Physical, and Unlit programs selected from the extracted
   `MaterialDesc`, with per-draw back-face culling honoring
   `MeshData.ccw` and `MeshData.solid`
@@ -70,7 +79,7 @@ cmake --build build-poc --target x3d_poc_renderer
 |---|---|
 | `[scene.x3d]` | Input scene (default `assets/multishape.x3d`) |
 | `--headless` | Extract and print counts without opening a window. Exit 1 if no render items are extracted |
-| `--front` | Fit a straight-on camera looking down −Z, overriding the bound `Viewpoint` |
+| `--front` | Fit a straight-on camera looking down −Z for scenes without a `LayerSet` |
 | `--screenshot <file.ppm>` | Write a P6 PPM after three frames and exit |
 | `--animate <dir>` | Capture P6 PPMs in an existing directory, starting at `frame_0001.ppm`, then exit |
 | `--fps <n>` | Frames per second for `--animate` (default 30) |

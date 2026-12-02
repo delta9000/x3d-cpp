@@ -8,6 +8,8 @@ related:
   - system-viewpointbind.md
   - system-pointing.md
   - layout.md
+  - ../examples/cpu-raster.md
+  - ../examples/poc-renderer.md
   - ../../explanation/decisions/0035-viewport-clipboundary-glviewport.md
 ---
 
@@ -40,7 +42,7 @@ separate camera and a separate pick pass for each layer.
 | View-dependent nodes | §35.2.3 | Billboard, LOD, GeoLOD, ProximitySensor, VisibilitySensor and the Sound listener use the camera of the node's own layer. |
 | Pickable | §35.3.1 `pickable` | `LayerDesc.pickable` carries the live value; `PickSystem` skips non-pickable layers and layers that are not drawn. |
 | Picking | §35.2.3 | Each layer is picked with its own ray. The topmost hit wins; a miss falls through to the layer below (see [Pointing](system-pointing.md#layers)). |
-| Viewport region | §35.4.3, [ADR-0035](../../explanation/decisions/0035-viewport-clipboundary-glviewport.md) | `Layer.viewport` sets the layer's region. A Viewport grouping node and `LayoutGroup.viewport` nest a region inside the enclosing one. |
+| Viewport region | §35.4.3, [ADR-0035](../../explanation/decisions/0035-viewport-clipboundary-glviewport.md) | `Layer.viewport` and `LayoutLayer.viewport` set the layer's region. A Viewport grouping node and `LayoutGroup.viewport` nest a region inside the enclosing one. |
 | Region edits | §35.4.3 | A `clipBoundary` edit on any viewport an item depends on replaces the `delta()` baseline, so every item carries its new region. |
 
 `Viewport`'s default containerField is `viewport`. To use a Viewport as a grouping
@@ -48,27 +50,40 @@ node inside a layer, author it with `containerField='children'`.
 
 ## Renderer contract
 
-For each `LayerDesc` in `SceneExtractor::layers()`, in order:
+Call `X3DExecutionContext::setSurface({width, height, pixelsPerPoint})` before
+extracting the frame and whenever the framebuffer size or pixel density changes.
+This sets the surface used for [Layout frames](layout.md). Draw with the
+resulting `RenderItem.worldTransform`.
+
+Composite each `LayerDesc` in `SceneExtractor::layers()` in the order returned.
 
 1. Map `LayerDesc.viewport` to pixels with `viewportRegion(fractions, W, H)`.
-   Set the device viewport and the scissor rectangle to the result, and build
-   the projection from `LayerDesc.camera` with `ViewportRegion.aspect`.
-2. Clear depth, so the layer is drawn over everything below it. Draw
-   `LayerDesc.background` if it has one (a layer without a bound Background
-   keeps what is below it), and apply `LayerDesc.fog`.
+   Skip an empty region. Set the viewport and scissor to that rectangle,
+   and build the perspective or orthographic projection from
+   `LayerDesc.camera` and `ViewportRegion.aspect`.
+2. Clear depth inside the layer's region. Paint a bound
+   `LayerDesc.background` into the region, even when the layer has no items.
+   A layer without a bound Background keeps the accumulated color.
 3. Draw the live items whose `RenderItem.layer` equals `LayerDesc.ordinal`. An
-   item whose `RenderItem.viewport` differs from the layer's (a nested Viewport or
-   LayoutGroup) is drawn with its own `viewportRegion()` as viewport and scissor.
-   Skip items whose region is empty.
+   item with a nested region uses the viewport, scissor, and projection
+   aspect of its composed `RenderItem.viewport`. Skip items whose region is
+   empty. Use `LayerDesc.fog`, `LayerDesc.headlight`, and the layer's lights
+   for shading.
 
 For pointer input, build one ray per drawn, pickable layer with
 `cameraRay(LayerDesc.camera, region, px, py)` and pass the list, in
 `layers()` order, to `X3DExecutionContext::setPointerLayerRays`.
+`LayerDesc.active` selects the layer for navigation input.
 `SceneExtractor::camera()`, `background()` and `fog()` with no argument answer
 for the active layer.
 
 `ViewportFractions` components are clamped to [0,1]. A reversed pair (left > right
 or bottom > top) is a zero-area region that draws nothing.
+
+For scenes with a `LayerSet`, both examples use positive
+`Viewpoint.nearDistance` and `Viewpoint.farDistance` when authored.
+`NavigationInfo.avatarSize[0]` and `visibilityLimit` supply fallback clip
+distances. The near distance fallback is half the avatar radius.
 
 ## Key files
 
@@ -123,6 +138,10 @@ PickResult pickPointer() const;
 - `x3d_extract_tests`, `scene_extractor_delta_contract_test.cpp`: `LayerSet.order`
   edits change delta membership.
 - `x3d_geometry_scene_tests`, `pick_system_test.cpp`: `Layer.pickable`.
+- `x3d_cpuraster_layer_compositing_test`: golden frame, order, viewport,
+  depth reset, layer bindings, and pixel layout frames.
+- `x3d_poc_layer_compositing_gl`: software GL framebuffer probes for layer
+  compositing and bindings.
 
 ## Related specs and ADRs
 
@@ -130,3 +149,5 @@ PickResult pickPointer() const;
 - [Viewpoint binding](system-viewpointbind.md)
 - [Pointing](system-pointing.md)
 - [Extraction pipeline](extract.md)
+- [Headless CPU rasterizer](../examples/cpu-raster.md)
+- [PoC OpenGL renderer](../examples/poc-renderer.md)

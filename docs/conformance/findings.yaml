@@ -2511,6 +2511,11 @@
     rays (setPointerLayerRays, cameraRay) with the topmost hit winning, and undrawn or
     non-pickable layers never hit. Covered by layer_bindings_test.cpp with the x3d-public
     HUD test scene (tests/fixtures/layering/hud-layers.x3d).
+    The CPU rasterizer and OpenGL PoC composite the render list with a depth reset in
+    each viewport, preserving prior color for layers without a Background. Each pass
+    uses its layer's Viewpoint, NavigationInfo headlight and clip distances, Background
+    and Fog. The PoC submits pointer rays in draw order, and activeLayer selects
+    navigation. Covered by layer_compositing_test.cpp and layer_compositing_gl_test.py.
 - id: REQ-LAYOUT
   nodes: [Layout, LayoutGroup, LayoutLayer, ScreenGroup, ScreenFontStyle]
   component: Layout

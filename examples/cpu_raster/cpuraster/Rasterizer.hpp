@@ -72,7 +72,10 @@ enum class BlendMode { Opaque, Blend };
 
 class Rasterizer {
 public:
-  explicit Rasterizer(Framebuffer &fb) : fb_(fb) {}
+  explicit Rasterizer(Framebuffer &fb)
+      : Rasterizer(fb, {0, 0, fb.width(), fb.height()}) {}
+  Rasterizer(Framebuffer &fb, runtime::extract::ViewportRegion region)
+      : fb_(fb), region_(region) {}
 
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
@@ -174,6 +177,7 @@ public:
       if (c.w <= 1e-6f) continue;
       float sx, sy, sz;
       toScreen(c, sx, sy, sz);
+      if (sz < -1.0f || sz > 1.0f) continue;
       const float d = glsl::length((mv * glsl::vec4(v.pos, 1.0f)).xyz());
       float size = (attenuation.x + attenuation.y * d + attenuation.z * d * d) *
                    pointSizeScale;
@@ -193,8 +197,7 @@ public:
       for (int dy = -half; dy <= side - 1 - half; ++dy)
         for (int dx = -half; dx <= side - 1 - half; ++dx) {
           const int px = px0 + dx, py = py0 + dy;
-          if (px < 0 || px >= fb_.width() || py < 0 || py >= fb_.height())
-            continue;
+          if (!inViewport(px, py)) continue;
           if (sz < fb_.depth(px, py)) {
             fb_.setDepth(px, py, sz);
             fb_.setColor(px, py, shaded);
@@ -204,6 +207,11 @@ public:
   }
 
 private:
+  bool inViewport(int x, int y) const {
+    return x >= region_.x && x < region_.x + region_.width &&
+           y >= region_.y && y < region_.y + region_.height;
+  }
+
   struct ClipVertex {
     glsl::vec4 clip{0, 0, 0, 1};
     glsl::vec3 posLocal{0, 0, 0}, normalLocal{0, 0, 1};
@@ -257,8 +265,8 @@ private:
   void toScreen(const glsl::vec4 &clip, float &sx, float &sy, float &sz) const {
     const float invw = 1.0f / clip.w;
     const float nx = clip.x * invw, ny = clip.y * invw, nz = clip.z * invw;
-    sx = (nx * 0.5f + 0.5f) * fb_.width();
-    sy = (ny * 0.5f + 0.5f) * fb_.height();
+    sx = region_.x + (nx * 0.5f + 0.5f) * region_.width;
+    sy = region_.y + (ny * 0.5f + 0.5f) * region_.height;
     sz = nz;
   }
 
@@ -289,10 +297,10 @@ private:
 
     // Bounding box clamped to the viewport, snapped to even coords so 2x2 quads
     // align (helper invocations cover the same quad grid a GPU would use).
-    int minX = std::max(0, (int)std::floor(std::min({x[0], x[1], x[2]})));
-    int maxX = std::min(fb_.width() - 1, (int)std::ceil(std::max({x[0], x[1], x[2]})));
-    int minY = std::max(0, (int)std::floor(std::min({y[0], y[1], y[2]})));
-    int maxY = std::min(fb_.height() - 1, (int)std::ceil(std::max({y[0], y[1], y[2]})));
+    int minX = std::max(region_.x, (int)std::floor(std::min({x[0], x[1], x[2]})));
+    int maxX = std::min(region_.x + region_.width - 1, (int)std::ceil(std::max({x[0], x[1], x[2]})));
+    int minY = std::max(region_.y, (int)std::floor(std::min({y[0], y[1], y[2]})));
+    int maxY = std::min(region_.y + region_.height - 1, (int)std::ceil(std::max({y[0], y[1], y[2]})));
     if (minX > maxX || minY > maxY) return;
     minX &= ~1; minY &= ~1; // snap quad origin to even pixel.
 
@@ -310,7 +318,7 @@ private:
           const int px = qx + (sub & 1);
           const int py = qy + (sub >> 1);
           QuadPix &p = q[sub];
-          p.inView = (px < fb_.width() && py < fb_.height());
+          p.inView = inViewport(px, py);
           const float fx = px + 0.5f, fy = py + 0.5f;
           // Barycentric via edge functions, normalized by the signed area.
           float b0 = edge(x[1], y[1], x[2], y[2], fx, fy) * invArea;
@@ -363,7 +371,7 @@ private:
 
         for (int sub = 0; sub < 4; ++sub) {
           QuadPix &p = q[sub];
-          if (!p.inView || !p.inTri) continue;
+          if (!p.inView || !p.inTri || p.depth > 1.0f) continue;
           p.frag.dPosLocalDx = q[1].frag.posLocal - q[0].frag.posLocal;
           p.frag.dPosLocalDy = q[2].frag.posLocal - q[0].frag.posLocal;
           p.frag.dNormalLocalDx = q[1].frag.normalLocal - q[0].frag.normalLocal;
@@ -440,6 +448,7 @@ private:
       const int cx = (int)std::lround(ax + (bx - ax) * t);
       const int cy = (int)std::lround(ay + (by - ay) * t);
       const float pz = az + (bz - az) * t;
+      if (pz < -1.0f || pz > 1.0f) continue;
       glsl::vec4 col = cola + (colb - cola) * t;
       if (fs) {
         FragmentInput f;
@@ -452,8 +461,7 @@ private:
       for (int dy = -half; dy <= side - 1 - half; ++dy)
         for (int dx = -half; dx <= side - 1 - half; ++dx) {
           const int px = cx + dx, py = cy + dy;
-          if (px < 0 || px >= fb_.width() || py < 0 || py >= fb_.height())
-            continue;
+          if (!inViewport(px, py)) continue;
           if (pz < fb_.depth(px, py)) {
             fb_.setDepth(px, py, pz);
             fb_.setColor(px, py, col);
@@ -463,6 +471,7 @@ private:
   }
 
   Framebuffer &fb_;
+  runtime::extract::ViewportRegion region_;
   glsl::mat3 eyeToLocal_ = glsl::mat3::identity(); // of the current drawTriangles.
 };
 

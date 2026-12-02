@@ -222,6 +222,20 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     set_tests_properties(x3d_extract_tests PROPERTIES TIMEOUT 180)
 endif()
 
+if(X3D_CPP_BUILD_TESTS AND X3D_CPP_BUILD_CPURASTER)
+    add_executable(x3d_cpuraster_layer_compositing_test
+        "${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster/tests/layer_compositing_test.cpp")
+    target_link_libraries(x3d_cpuraster_layer_compositing_test PRIVATE
+        x3d_cpp::x3d_cpp x3d_doctest_main)
+    target_include_directories(x3d_cpuraster_layer_compositing_test PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster")
+    target_compile_definitions(x3d_cpuraster_layer_compositing_test PRIVATE
+        "X3D_CPURASTER_TEST_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster/tests\"")
+    add_dependencies(x3d_cpuraster_tests x3d_cpuraster_layer_compositing_test)
+    add_test(NAME x3d_cpuraster_layer_compositing_test
+        COMMAND x3d_cpuraster_layer_compositing_test)
+endif()
+
 # doctest grouped binary: events tests
 if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
     add_executable(x3d_events_tests

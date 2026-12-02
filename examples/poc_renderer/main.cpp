@@ -28,6 +28,7 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
 #include "X3DSceneBridge.hpp"
+#include "../LayerRender.hpp"
 #include "draw_math.hpp"
 #include "input.hpp"
 
@@ -59,26 +60,12 @@ using namespace x3d::nodes;
 
 // Small GL helpers. PoC-local; nothing here belongs in the SDK.
 
-// PoC perspective. fieldOfView from CameraDesc is X3D's min-dimension FOV; we
-// map it to the shorter window dimension and derive the other axis by aspect.
-// Right-handed, Y-up, clip-z in [-1,1] (GL convention). Column-major so it
-// uploads directly via .m.data().
-Mat4 perspective(float minFov, float aspect, float zNear, float zFar) {
-  Mat4 r{}; // all zero
-  // Map the min-dimension FOV to vertical/horizontal depending on orientation.
-  float fovY = minFov;
-  if (aspect < 1.0f) {
-    // Portrait: the shorter dimension is the width, so minFov is horizontal.
-    // fovY = 2*atan(tan(fovX/2)/aspect).
-    fovY = 2.0f * std::atan(std::tan(minFov * 0.5f) / aspect);
-  }
-  const float f = 1.0f / std::tan(fovY * 0.5f);
-  r.m[0] = f / aspect;
-  r.m[5] = f;
-  r.m[10] = (zFar + zNear) / (zNear - zFar);
-  r.m[11] = -1.0f;
-  r.m[14] = (2.0f * zFar * zNear) / (zNear - zFar);
-  return r;
+namespace render = x3d::examples;
+using render::perspective;
+
+void setRegion(const ex::ViewportRegion &region) {
+  glViewport(region.x, region.y, region.width, region.height);
+  glScissor(region.x, region.y, region.width, region.height);
 }
 
 // Minimal vec3 helpers + a right-handed, Y-up, column-major lookAt (GL convention,
@@ -1379,19 +1366,24 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "[poc] GL_KHR_debug callback installed\n");
   }
 
-  // Interaction: attach the pointer-driven systems (PointingSensorSystem +
-  // NavigationSystem) and bridge glfw input into the SDK seam. The bridge needs
-  // the window (callbacks) and the nav system (TAB mode-cycle). lastView/lastProj
-  // carry the previous frame's camera so the cursor ray is unprojected against
-  // the image the user is actually looking at.
+  // The context needs physical framebuffer dimensions before extracting layout frames.
+  auto updateSurface = [&] {
+    int width = 0, height = 0;
+    float scaleY = 1.0f;
+    glfwGetFramebufferSize(win, &width, &height);
+    glfwGetWindowContentScale(win, nullptr, &scaleY);
+    ctx.setSurface({width, height, scaleY * (96.0f / 72.0f)});
+  };
+  updateSurface();
+
   // Light up the full behavior runtime (TimeSensor clock, interpolators,
   // followers, event utilities, view-dependent, key sensors, viewpoint bind) so
   // authored animation/sensors actually run — then add the interactive systems.
   x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOptions.shaders);
   auto navSys = x3d::runtime::attachInteractive(scene, ctx);
   InputBridge input(ctx, win, navSys);
-  Mat4 lastView = Mat4::identity();
-  Mat4 lastProj = Mat4::identity();
+  std::vector<render::LayerPass> passes;
+  int lastWidth = 0, lastHeight = 0;
 
   if (uiEnabled) {
     IMGUI_CHECKVERSION();
@@ -1620,6 +1612,7 @@ int main(int argc, char **argv) {
     std::fprintf(stderr, "[poc] Background gradient shader unavailable; "
                          "flat first-skyColor clear only\n");
   }
+  const GLint uBgOpacity = bgProg ? glGetUniformLocation(bgProg, "uOpacity") : -1;
   const GLint uBgInvView         = bgProg ? glGetUniformLocation(bgProg, "uInvView") : -1;
   const GLint uBgInvP0           = bgProg ? glGetUniformLocation(bgProg, "uInvP0") : -1;
   const GLint uBgInvP5           = bgProg ? glGetUniformLocation(bgProg, "uInvP5") : -1;
@@ -1718,15 +1711,15 @@ int main(int argc, char **argv) {
                extractor.itemCount(), gpuMeshes.size());
 
   // near/far fit from the per-path scene world bounds (not ctx.worldBounds()).
-  Aabb sceneBounds = extractor.sceneWorldBounds();
+  const bool layered = ctx.layerIndex().layerSet() != nullptr;
+  const Aabb sceneBounds = layered ? Aabb{} : extractor.sceneWorldBounds();
 
   // "View all" default camera: when the scene authors no Viewpoint, viewMatrix()
   // is identity (eye at origin), which mis-frames any large/offset model (e.g. the
   // SanCarlos cathedral spans 97 units centered at z=-23.5 — most of it would sit
   // behind/far from an origin camera). Frame the bounding sphere from a 3/4 angle.
-  // --front forces the canonical front fit camera even when a Viewpoint IS
-  // authored, so every scene lines up with the NIST `*-front.jpg` reference.
-  const bool useFitCamera = (frontView || ctx.boundViewpoint() == nullptr);
+  // --front selects the canonical fit camera for a scene without a LayerSet.
+  const bool useFitCamera = !layered && (frontView || !ctx.boundViewpoint(nullptr));
   Mat4 fitView = Mat4::identity();
   if (useFitCamera && !sceneBounds.empty) {
     SFVec3f c = {(sceneBounds.min.x + sceneBounds.max.x) * 0.5f,
@@ -1734,7 +1727,7 @@ int main(int argc, char **argv) {
                  (sceneBounds.min.z + sceneBounds.max.z) * 0.5f};
     SFVec3f sz = sceneBounds.size();
     float radius = 0.5f * std::sqrt(sz.x*sz.x + sz.y*sz.y + sz.z*sz.z);
-    float fov = extractor.camera().fieldOfView;            // X3D min-dimension FOV
+    float fov = extractor.camera(nullptr).fieldOfView;
     float dist = radius / std::sin((std::max)(0.1f, fov) * 0.5f) * 1.25f; // margin
     // Straight-on front for --front (matches NIST front view); otherwise a 3/4
     // angle that reveals depth for the default "no Viewpoint" framing.
@@ -1746,19 +1739,6 @@ int main(int argc, char **argv) {
                  "(center %.1f %.1f %.1f, dist %.1f)\n",
                  frontView ? "--front" : "no Viewpoint authored",
                  c.x, c.y, c.z, dist);
-  }
-
-  // Background clear color from the bound Background (first skyColor), else a
-  // visible default so a successful clear is unmistakable.
-  float clearR = 0.10f, clearG = 0.12f, clearB = 0.18f;
-  if (const X3DNode *bg = ctx.boundBackground()) {
-    auto sky = x3d::runtime::geombounds::getField<std::vector<SFColor>>(
-        *bg, "skyColor", {});
-    if (!sky.empty()) {
-      clearR = sky[0].r;
-      clearG = sky[0].g;
-      clearB = sky[0].b;
-    }
   }
 
   // A 1x1 opaque-white texture bound to unit 0 whenever a draw has no real
@@ -1783,16 +1763,6 @@ int main(int argc, char **argv) {
   // loop). Leave it disabled here as the default state; each draw enables/disables
   // and picks the front-face winding for its own mesh.
   glDisable(GL_CULL_FACE);
-
-  // NavigationInfo headlight flag (default true). §23.4.4: headlight TRUE adds
-  // a camera-space headlight regardless of the scene's own lights.
-  bool headlightOn = true;
-  if (const X3DNode *nav = ctx.boundNavigationInfo()) {
-    headlightOn =
-        x3d::runtime::geombounds::getField<bool>(*nav, "headlight", true);
-  }
-  std::fprintf(stderr, "[poc] NavigationInfo headlight=%s\n",
-               headlightOn ? "true" : "false");
 
   // the consumer's asset resolver (local-file, relative to the scene dir)
   // and a URL/inline-keyed GL texture cache. Both live outside the SDK; the SDK
@@ -1834,9 +1804,9 @@ int main(int argc, char **argv) {
   // a pi/2 field of view from the local origin of the first Shape using it,
   // along that Shape's local axes (ADR-0060), without the Shapes that use it.
   // The faces are stored sRGB-decodable when that Shape is PBR-shaded.
-  auto renderGeneratedCubes = [&](auto &renderView, float zNear, float zFar) {
+  auto renderGeneratedCubes = [&](auto &renderView) {
     std::vector<const void *> done;
-    for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
+    auto renderItemCubes = [&](const render::LayerPass &pass, ex::RenderItemId id) {
       const ex::RenderItem &it = extractor.item(id);
       forEachTextureRef(it.material, [&](const ex::TextureRef &r) {
         const auto &gen = r.generatedCube;
@@ -1885,92 +1855,92 @@ int main(int argc, char **argv) {
             {axis(0, 1, 0), axis(0, 0, 1)},  // top
             {axis(0, -1, 0), axis(0, 0, -1)}, // bottom
         }};
-        const Mat4 faceProj = perspective(1.57079632679f, 1.0f, zNear, zFar);
+        auto faceCamera = pass.layer.camera;
+        faceCamera.ortho = false;
+        faceCamera.fieldOfView = 1.57079632679f;
+        const ex::ViewportRegion region{0, 0, gen.size, gen.size, 1.0f};
         for (int layer = 0; layer < 6; ++layer) {
           const SFVec3f look = faces[layer][0];
           glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, cube.tex, 0,
                                     layer);
-          glViewport(0, 0, gen.size, gen.size);
-          renderView(lookAt(origin,
-                            {origin.x + look.x, origin.y + look.y, origin.z + look.z},
-                            faces[layer][1]),
-                     faceProj, gen.size, gen.size, gen.node);
+          setRegion(region);
+          glClearColor(0.10f, 0.12f, 0.18f, 1.0f);
+          glClear(GL_COLOR_BUFFER_BIT);
+          faceCamera.viewMatrix = lookAt(origin,
+              {origin.x + look.x, origin.y + look.y, origin.z + look.z}, faces[layer][1]);
+          renderView(pass, faceCamera, region, gen.size, gen.size, gen.node);
         }
       });
-    }
+    };
+    for (const auto &pass : passes)
+      for (ex::RenderItemId id : pass.items)
+        renderItemCubes(pass, id);
   };
 
   while (!glfwWindowShouldClose(win)) {
-    // One scene pass from `view`/`proj` into the bound framebuffer (w x h):
-    // background, shadow maps, opaque then blended items. Items whose
-    // material uses the GeneratedCubeMapTexture `exclude` are skipped (§34.4.2:
-    // a generated cube does not see the geometry it is applied to).
-    auto renderView = [&](const Mat4 &view, const Mat4 &proj, int w, int h,
+    // Draw one layer or generated cube face into the bound framebuffer.
+    auto renderView = [&](const render::LayerPass &pass, const ex::CameraDesc &camera,
+                          const ex::ViewportRegion &region, int w, int h,
                           const void *exclude) {
-      // Forced full-screen clear sanity step: if nothing else draws, the window
-      // uses the Background color.
-      glClearColor(clearR, clearG, clearB, 1.0f);
-      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      const Mat4 &view = camera.viewMatrix;
+      setRegion(region);
+      glClear(GL_DEPTH_BUFFER_BIT);
 
-      // Paint the bound Background's full sky/ground gradient as a
-      // depth-test-disabled fullscreen dome, before scene geometry. A single
-      // skyColor (or no Background at all) is already exactly the flat clear
-      // above, so the shader pass only runs when there's a real ramp to paint
-      // (matches examples/cpu_raster's same "stay flat" fast path).
-      if (bgProg) {
-        if (const X3DNode *bg = ctx.boundBackground()) {
-          auto skyC = x3d::runtime::geombounds::getField<std::vector<SFColor>>(
-              *bg, "skyColor", {});
-          auto skyA = x3d::runtime::geombounds::getField<std::vector<float>>(
-              *bg, "skyAngle", {});
-          auto grC = x3d::runtime::geombounds::getField<std::vector<SFColor>>(
-              *bg, "groundColor", {});
-          auto grA = x3d::runtime::geombounds::getField<std::vector<float>>(
-              *bg, "groundAngle", {});
-          if (skyC.size() > 1 || !grC.empty()) {
-            glDisable(GL_DEPTH_TEST);
-            glUseProgram(bgProg);
-            const Mat4 invView = view.inverse();
-            glUniformMatrix4fv(uBgInvView, 1, GL_FALSE, invView.m.data());
-            glUniform1f(uBgInvP0, 1.0f / proj.m[0]);
-            glUniform1f(uBgInvP5, 1.0f / proj.m[5]);
-            auto uploadBand = [&](GLint locColor, GLint locAngle,
-                                  GLint locColorCount, GLint locAngleCount,
-                                  const std::vector<SFColor> &cols,
-                                  const std::vector<float> &angs) {
-              float colBuf[kMaxBgBands * 3] = {0};
-              float angBuf[kMaxBgBands - 1] = {0};
-              const int cn = (std::min)(static_cast<int>(cols.size()), kMaxBgBands);
-              const int an = (std::min)(static_cast<int>(angs.size()), kMaxBgBands - 1);
-              for (int i = 0; i < cn; ++i) {
-                colBuf[i * 3 + 0] = cols[i].r;
-                colBuf[i * 3 + 1] = cols[i].g;
-                colBuf[i * 3 + 2] = cols[i].b;
-              }
-              for (int i = 0; i < an; ++i) angBuf[i] = angs[i];
-              if (locColor >= 0) glUniform3fv(locColor, kMaxBgBands, colBuf);
-              if (locAngle >= 0) glUniform1fv(locAngle, kMaxBgBands - 1, angBuf);
-              if (locColorCount >= 0) glUniform1i(locColorCount, cn);
-              if (locAngleCount >= 0) glUniform1i(locAngleCount, an);
-            };
-            uploadBand(uBgSkyColor, uBgSkyAngle, uBgSkyColorCount,
-                       uBgSkyAngleCount, skyC, skyA);
-            uploadBand(uBgGroundColor, uBgGroundAngle, uBgGroundColorCount,
-                       uBgGroundAngleCount, grC, grA);
-            glBindVertexArray(bgVao);
-            glDrawArrays(GL_TRIANGLES, 0, 3);
-            glBindVertexArray(0);
-            glEnable(GL_DEPTH_TEST);
-          }
+      const auto &bg = pass.layer.background;
+      if (bg.node && bg.transparency < 1.0f) {
+        const bool hasRamp = bg.skyColor.size() > 1 || !bg.groundColor.empty();
+        if (bgProg && (hasRamp || bg.transparency > 0.0f)) {
+          glDisable(GL_DEPTH_TEST);
+          glEnable(GL_BLEND);
+          glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+          glUseProgram(bgProg);
+          const Mat4 eyeToBackground = bg.orientation.inverse() * view.inverse();
+          const Mat4 proj = render::projection(camera, region.aspect);
+          glUniformMatrix4fv(uBgInvView, 1, GL_FALSE, eyeToBackground.m.data());
+          glUniform1f(uBgInvP0, camera.ortho ? 0.0f : 1.0f / proj.m[0]);
+          glUniform1f(uBgInvP5, camera.ortho ? 0.0f : 1.0f / proj.m[5]);
+          glUniform1f(uBgOpacity, 1.0f - bg.transparency);
+          auto uploadBand = [&](GLint locColor, GLint locAngle,
+                                GLint locColorCount, GLint locAngleCount,
+                                const std::vector<SFColor> &cols,
+                                const std::vector<float> &angs) {
+            float colBuf[kMaxBgBands * 3] = {0};
+            float angBuf[kMaxBgBands - 1] = {0};
+            const int cn = (std::min)(static_cast<int>(cols.size()), kMaxBgBands);
+            const int an = (std::min)(static_cast<int>(angs.size()), kMaxBgBands - 1);
+            for (int i = 0; i < cn; ++i) {
+              colBuf[i * 3 + 0] = cols[i].r;
+              colBuf[i * 3 + 1] = cols[i].g;
+              colBuf[i * 3 + 2] = cols[i].b;
+            }
+            for (int i = 0; i < an; ++i) angBuf[i] = angs[i];
+            glUniform3fv(locColor, kMaxBgBands, colBuf);
+            glUniform1fv(locAngle, kMaxBgBands - 1, angBuf);
+            glUniform1i(locColorCount, cn);
+            glUniform1i(locAngleCount, an);
+          };
+          uploadBand(uBgSkyColor, uBgSkyAngle, uBgSkyColorCount,
+                     uBgSkyAngleCount, bg.skyColor, bg.skyAngle);
+          uploadBand(uBgGroundColor, uBgGroundAngle, uBgGroundColorCount,
+                     uBgGroundAngleCount, bg.groundColor, bg.groundAngle);
+          glBindVertexArray(bgVao);
+          glDrawArrays(GL_TRIANGLES, 0, 3);
+          glBindVertexArray(0);
+          glDisable(GL_BLEND);
+          glEnable(GL_DEPTH_TEST);
+        } else if (bg.transparency <= 0.0f) {
+          const SFColor clear = bg.skyColor.empty() ? SFColor{0, 0, 0} : bg.skyColor.front();
+          glClearColor(clear.r, clear.g, clear.b, 1.0f);
+          glClear(GL_COLOR_BUFFER_BIT);
         }
       }
 
-      if ((phongProg || unlitProg || pbrProg) && !gpuMeshes.empty()) {
+      if ((phongProg || unlitProg || pbrProg) && !pass.items.empty()) {
         // Resolve the active lights to eye space (world-resolved LightDescs from
         // the extractor + the §23.4.4 NavigationInfo headlight when headlight is on).
-        std::vector<ex::LightDesc> lights = extractor.lights();
-        std::vector<EyeLight> eyeLights =
-            buildEyeLights(lights, view, headlightOn);
+        const auto lights = render::layerLights(extractor, pass.layer);
+        const bool headlightOn = pass.layer.headlight;
+        std::vector<EyeLight> eyeLights = buildEyeLights(lights, view, headlightOn);
         const int litLightCount = static_cast<int>(eyeLights.size());
         // §42 texture projectors (ADR-0061, projector.glsl): each joins the
         // light arrays as a positional (perspective) or directional (parallel)
@@ -1978,7 +1948,7 @@ int main(int argc, char **argv) {
         // whose matrices gate the volume and whose texture (units 13-15) filters
         // the light colour. Scope is a per-draw mask (uProjectorMask).
         constexpr int kMaxProjectors = 3;
-        const std::vector<ex::ProjectorDesc> projectors = extractor.projectors();
+        const auto projectors = render::layerProjectors(extractor, pass.layer);
         std::vector<int> projectorSlot(projectors.size(), -1);
         int lightProjector[kMaxLights] = {0};
         float projectorMatrix[kMaxProjectors * 16] = {0};
@@ -2062,8 +2032,10 @@ int main(int argc, char **argv) {
         std::fill(std::begin(shadowCount), std::end(shadowCount), 0);
         std::fill(std::begin(shadowIntensity), std::end(shadowIntensity), 0.0f);
         std::vector<float> shadowMatrices; // 16 per layer: eye -> light clip.
-        const Aabb shadowBounds = extractor.sceneWorldBounds();
-        if (shadowProg && !shadowBounds.empty) {
+        const bool castsShadows = shadowProg && std::any_of(lights.begin(), lights.end(),
+                                                          [](const auto &l) { return l.shadows; });
+        const Aabb shadowBounds = castsShadows ? render::layerBounds(extractor, pass) : Aabb{};
+        if (!shadowBounds.empty) {
           const SFVec3f c{(shadowBounds.min.x + shadowBounds.max.x) * 0.5f,
                           (shadowBounds.min.y + shadowBounds.max.y) * 0.5f,
                           (shadowBounds.min.z + shadowBounds.max.z) * 0.5f};
@@ -2104,7 +2076,7 @@ int main(int argc, char **argv) {
             glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo);
             glDrawBuffer(GL_NONE);
             glReadBuffer(GL_NONE);
-            glViewport(0, 0, kShadowSize, kShadowSize);
+            setRegion({0, 0, kShadowSize, kShadowSize});
             glUseProgram(shadowProg);
             glEnable(GL_DEPTH_TEST);
             glDepthMask(GL_TRUE);
@@ -2133,7 +2105,7 @@ int main(int argc, char **argv) {
               const Mat4 eyeToLight = layers[layer] * invView;
               shadowMatrices.insert(shadowMatrices.end(), eyeToLight.m.begin(),
                                     eyeToLight.m.end());
-              for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
+              for (ex::RenderItemId id : pass.items) {
                 const ex::RenderItem &item = extractor.item(id);
                 if (!item.castShadow || usesGeneratedCube(item, exclude)) continue;
                 auto mit = gpuMeshes.find(item.geometry);
@@ -2157,7 +2129,7 @@ int main(int argc, char **argv) {
             }
             glDisable(GL_POLYGON_OFFSET_FILL);
             glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previousFbo));
-            glViewport(0, 0, w, h);
+            setRegion(region);
             glUseProgram(0);
             glActiveTexture(GL_TEXTURE5);
             glBindTexture(GL_TEXTURE_2D_ARRAY, shadowTex);
@@ -2332,7 +2304,7 @@ int main(int argc, char **argv) {
         // 0 disables fog (the shaders no-op). §24.4.3: an item inside a
         // LocalFog's grouping scope is fogged by that LocalFog instead (the
         // extractor tags the nearest enabled one), so fog is uploaded per draw.
-        const ex::FogDesc fogDesc = extractor.fog();
+        const ex::FogDesc &fogDesc = pass.layer.fog;
         auto uploadFog = [&](const ex::RenderItem &item, GLint locColor, GLint locType,
                              GLint locRange) {
           SFColor color = fogDesc.color;
@@ -2365,6 +2337,8 @@ int main(int argc, char **argv) {
         // Track which program is currently bound so we only re-upload the shared
         // view/proj uniforms (and re-glUseProgram) when the path actually changes.
         GLuint boundProg = 0;
+        ex::ViewportRegion currentRegion = region;
+        Mat4 proj = render::projection(camera, region.aspect);
 
         // Per-program dispatch selector.
         //   unlit  — topology!=Triangles or !hasNormals OR model==Unlit.
@@ -2379,6 +2353,14 @@ int main(int argc, char **argv) {
         auto drawItem = [&](ex::RenderItemId id) {
           const ex::RenderItem &it = extractor.item(id);
           if (usesGeneratedCube(it, exclude)) return;
+          const auto itemRegion = exclude ? region : ex::viewportRegion(it.viewport, w, h);
+          if (itemRegion.empty()) return;
+          if (currentRegion != itemRegion) {
+            currentRegion = itemRegion;
+            setRegion(currentRegion);
+            proj = render::projection(camera, currentRegion.aspect);
+            boundProg = 0; // re-upload the projection even when the shader stays the same.
+          }
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) return;
           auto skinIt = gpuSkins.find(id);
@@ -2884,7 +2866,7 @@ int main(int argc, char **argv) {
         // Centroid sorting can produce artifacts for intersecting or concave meshes.
         std::vector<ex::RenderItemId> opaqueItems;
         std::vector<std::pair<float, ex::RenderItemId>> blendedItems; // (depthEye, id)
-        for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
+        for (ex::RenderItemId id : pass.items) {
           const ex::RenderItem &it = extractor.item(id);
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) continue;
@@ -2946,12 +2928,9 @@ int main(int argc, char **argv) {
     // last frame at EOF so a non-looping clip holds, not blanks). --screenshot
     // captures ~t=0 -> the clip's first frame.
     movieState.mediaTime = now;
-    // Feed the cursor ray into the SDK seam before tick, unprojected against the
-    // previous frame's camera (the image the user is pointing at). Keys + mouse
-    // buttons arrive via glfw callbacks (fired during glfwPollEvents below).
-    int fbw = 0, fbh = 0;
-    glfwGetFramebufferSize(win, &fbw, &fbh);
-    input.feedPointerRay(lastView, lastProj, fbw, fbh);
+    // Use the previous frame's layers for input, then extract at the current size.
+    input.feedPointerRays(passes, lastWidth, lastHeight);
+    updateSurface();
     ctx.tick(now); // exactly one tick per frame (seam contract).
 
     // Call delta() exactly once per tick (the seam contract —
@@ -3005,38 +2984,40 @@ int main(int argc, char **argv) {
     // updatedTransform needs no GPU work: the model uniform is sourced from
     // extractor.item(id).worldTransform in the draw loop every frame.
 
-    int w = 0, h = 0;
-    glfwGetFramebufferSize(win, &w, &h);
-    if (h == 0) h = 1;
-    glViewport(0, 0, w, h);
-
-    // Background-only scenes still need a camera for the gradient pass.
-    ex::CameraDesc cam = extractor.camera();
-    const Mat4 view = (useFitCamera && !sceneBounds.empty)
-                          ? fitView : cam.viewMatrix;
-    const float aspect = static_cast<float>(w) / static_cast<float>(h);
-
-    // near/far from scene bounds; sane defaults when empty.
-    float zNear = 0.1f, zFar = 10000.0f;
-    if (!sceneBounds.empty) {
-      SFVec3f sz = sceneBounds.size();
-      float diag = std::sqrt(sz.x * sz.x + sz.y * sz.y + sz.z * sz.z);
-      if (diag > 0.0f) {
-        zFar = diag * 100.0f;
-        zNear = (std::max)(0.001f, diag * 0.001f);
+    const int w = ctx.surface().width, h = ctx.surface().height;
+    passes = render::planLayers(extractor, w, h, [&](ex::RenderItemId id) {
+      return itemGeom.contains(id);
+    });
+    lastWidth = w;
+    lastHeight = h;
+    for (auto &pass : passes) {
+      auto &layer = pass.layer;
+      if (useFitCamera && !sceneBounds.empty) {
+        layer.camera.viewMatrix = fitView;
+        if (frontView) layer.camera.ortho = false;
       }
+      if (!layered && !sceneBounds.empty) {
+        const auto size = sceneBounds.size();
+        const float diag = std::hypot(size.x, size.y, size.z);
+        if (diag > 0.0f) {
+          layer.camera.farPlane = diag * 100.0f;
+          layer.camera.nearPlane = std::max(0.001f, diag * 0.001f);
+        }
+      }
+      if (layered) render::applyClipDistances(layer, ctx.boundViewpoint(layer.node));
     }
-    const Mat4 proj = perspective(cam.fieldOfView, aspect, zNear, zFar);
-    // Stash for next frame's cursor-ray unprojection (feedPointerRay above).
-    lastView = view;
-    lastProj = proj;
 
-    // §34.4.2 GeneratedCubeMapTexture: refresh every cube whose update is not
-    // NONE before the frame (renderGeneratedCubes), then draw the frame.
-    renderGeneratedCubes(renderView, zNear, zFar);
+    glEnable(GL_SCISSOR_TEST);
+    renderGeneratedCubes(renderView);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0.10f, 0.12f, 0.18f, 1.0f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glEnable(GL_SCISSOR_TEST);
+    for (const auto &pass : passes)
+      renderView(pass, pass.layer.camera, pass.region, w, h, nullptr);
+    glDisable(GL_SCISSOR_TEST);
     glViewport(0, 0, w, h);
-    renderView(view, proj, w, h, nullptr);
 
     if (uiEnabled) {
       // F1 toggles the diagnostics panel (edge-triggered). F1 is not a nav key,
