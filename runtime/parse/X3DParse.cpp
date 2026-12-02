@@ -17,6 +17,7 @@
 #include <charconv>
 #include <cmath>
 #include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <stdexcept>
 #include <unordered_set>
@@ -416,9 +417,9 @@ localFileProtoResolver(const std::vector<std::string> &urls,
   return nullptr;
 }
 
-std::shared_ptr<runtime::Scene>
-localFileInlineResolver(const std::vector<std::string> &urls,
-                        const std::string &baseUrl) {
+static std::shared_ptr<runtime::Scene>
+loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl,
+                const std::string &confineRoot) {
   static thread_local std::vector<std::string> activeFiles;
   for (const std::string &u : urls) {
     std::string url = u;
@@ -428,7 +429,7 @@ localFileInlineResolver(const std::vector<std::string> &urls,
         url.rfind("urn:", 0) == 0)
       continue;
     auto confined =
-        confineLocalIncludePath(url, baseUrl, detail::activeConfineRoot());
+        confineLocalIncludePath(url, baseUrl, confineRoot);
     if (!confined)
       continue; // absolute / escaping / unresolvable -> skip this candidate
     const std::string path = std::move(*confined);
@@ -439,7 +440,7 @@ localFileInlineResolver(const std::vector<std::string> &urls,
     std::shared_ptr<runtime::Scene> result;
     try {
       runtime::X3DDocument sub =
-          parseFile(path); // recurses (expands sub-Inlines)
+          parseFile(path, confineRoot); // recurses (expands sub-Inlines)
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
     } catch (const ParseResourceLimitError &) {
       throw;
@@ -450,6 +451,18 @@ localFileInlineResolver(const std::vector<std::string> &urls,
       return result;
   }
   return nullptr;
+}
+
+std::shared_ptr<runtime::Scene>
+localFileInlineResolver(const std::vector<std::string> &urls,
+                        const std::string &baseUrl) {
+  return loadLocalInline(urls, baseUrl, detail::activeConfineRoot());
+}
+
+runtime::InlineResolver makeLocalFileInlineResolver(std::string confineRoot) {
+  return [root = std::move(confineRoot)](const auto &urls, const auto &baseUrl) {
+    return loadLocalInline(urls, baseUrl, root);
+  };
 }
 
 runtime::X3DDocument parseFile(const std::string &path,
@@ -494,16 +507,7 @@ runtime::X3DDocument parseFile(const std::string &path,
                              path);
   // Derive the base directory so relative EXTERNPROTO urls resolve against the
   // source file's location rather than the process cwd.
-  // Only Windows treats a backslash as a separator; on POSIX it is a legal filename
-  // character, so splitting on it would put the base inside the file's name.
-#ifdef _WIN32
-  constexpr const char *kPathSeparators = "/\\";
-#else
-  constexpr const char *kPathSeparators = "/";
-#endif
-  std::string base;
-  if (auto slash = path.find_last_of(kPathSeparators); slash != std::string::npos)
-    base = path.substr(0, slash);
+  const auto base = std::filesystem::path(path).parent_path().string();
   // Default the confinement root to this top-level file's directory (secure
   // per-file default) unless a trusted caller widened it. `.` when base is
   // empty (a bare filename) so the root is never the empty "fall back to

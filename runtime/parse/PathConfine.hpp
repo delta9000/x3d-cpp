@@ -6,6 +6,8 @@
 #ifndef X3D_PATH_CONFINE_HPP
 #define X3D_PATH_CONFINE_HPP
 
+#include "../InlineResolver.hpp"
+
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -55,6 +57,10 @@ confineLocalIncludePath(const std::string &url, const std::string &baseDir,
 
   return cand.string();
 }
+
+/// Keep deferred Inline loads within the same tree as the original document.
+/// URLs resolve relative to the Inline's own source directory.
+runtime::InlineResolver makeLocalFileInlineResolver(std::string confineRoot);
 
 } // namespace x3d::codec
 

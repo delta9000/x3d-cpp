@@ -25,7 +25,7 @@ the shared adapter embeds the SDK implementation.
 | Function | Behavior |
 |---|---|
 | `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. |
-| `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO` sniffs the content. Pass a base directory for relative includes, or NULL for the SDK default. |
+| `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO` sniffs the content. The optional base directory anchors relative includes. |
 | `x3d_doc_validate` | Collects parse diagnostics and checks ROUTEs without creating a session. |
 | `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
@@ -41,7 +41,10 @@ to determine whether the document has errors.
 
 An unresolved IMPORT endpoint can bind when its Inline loads. Validation
 covers the checks in the table. File loading and session Inline resolution use
-the SDK's confined local-file resolvers.
+the same local-file boundary. Relative URLs resolve from the file that declares
+them. The top-level file's directory, or the memory loader's base directory,
+bounds the entire include tree. The memory loader uses the working directory
+at load time when `base_dir` is NULL or empty.
 
 ### Sessions, fields, and listeners
 
@@ -58,7 +61,8 @@ the SDK's confined local-file resolvers.
 | `x3d_session_add_field_listener` | Registers a callback for observed writes to a readable `inputOutput` or `outputOnly` field. Returns a session-local ID. |
 | `x3d_session_remove_field_listener` | Removes the registration identified by the ID. |
 
-Field functions accept generated and author-declared reflected names. Use
+Field functions accept generated and author-declared reflected names. For an
+expanded PROTO instance, field lookup uses the expanded primary node. Use
 `translation` for a Transform's `inputOutput` field, and `set_fraction`
 for a PositionInterpolator's actual `inputOnly` field. Input calls copy
 their data before returning. Delivery goes through the SDK cascade on the
@@ -89,14 +93,19 @@ Read a delta after each tick. Apply removals first because an ID can occur in
 both `removed` and `added`. IDs may have gaps and can be reused on rebuild.
 Use the live IDs from the snapshot and deltas for item lookup. Meshes expose
 positions, optional normals, indices, topology, winding, and solidity.
-Material and skin-pose updates and camera, background, fog, and light changes
-are reported as signals. The C feed exposes base meshes and world matrices.
+The change flags have the following meanings.
+
+| Signal | When it is set |
+|---|---|
+| `updated_material`, `updated_skin_pose` | The listed placements have material or skin changes. The C feed exposes the base mesh and world matrix. |
+| `background_changed`, `lights_changed` | A snapshot initializes the state, or the extractor reports a changed background or light list. |
+| `camera_changed`, `fog_changed` | A snapshot or advancing delta requests a refresh, including when the values stay the same. |
 
 ## Field representations
 
 `x3d_value.count` is one for an SF field and the number of elements for an
 MF field. An empty MF value can have a NULL data pointer. The tag selects
-the element type of the array at `x3d_value.data`.
+the element type and required alignment of the array at `x3d_value.data`.
 
 | X3D field types | Array element type | Entries per X3D element |
 |---|---|---|
@@ -115,7 +124,7 @@ the element type of the array at `x3d_value.data`.
 | SF/MFEnum | `x3d_string` | 1 per token, read and listen only |
 
 SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
-Enum inputs return `X3D_ERR_UNSUPPORTED`. The C adapter attaches no script
+The C adapter attaches no script
 engine, audio or physics backend, or interactive input system. It uses the
 SDK defaults for texture decoding and asset resolution outside local
 document includes.
@@ -129,7 +138,7 @@ document includes.
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
 | Diagnostics, buffers, field values, meshes, deltas | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
-| Last-error text | Thread-local. Copy it before the next status-returning API call completes on the same thread. |
+| Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
 
 Release functions accept NULL. Outputs that receive an owned result must
 refer to an empty slot or uninitialized storage. Release the previous result
@@ -150,11 +159,11 @@ the adapter.
 | `X3D_ERR_LIMIT`, `X3D_ERR_MEMORY` | A resource limit or allocation failure prevented the operation. |
 | `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
-| `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation. |
+| `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
 | `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API. |
 | `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, or destroy its own session, or a different thread attempted a session call. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
-| `X3D_ERR_SESSION_FAILED` | A tick or extraction failed after it started. Destroy the session and create a new one. |
+| `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major. See the [C ABI decision](../explanation/decisions/0083-c-api-abi.md)

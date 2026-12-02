@@ -84,6 +84,10 @@ set_target_properties(c_host PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_E
 target_link_libraries(c_host PRIVATE x3d_cpp::c_api)
 ```
 
+To link the static adapter, enable the C++ linker with
+`project(c_host LANGUAGES C CXX)` and use `x3d_cpp::c_api_static` in
+`target_link_libraries`.
+
 Configure with the absolute path to the installation prefix. On Linux,
 build and run the program with the following commands.
 

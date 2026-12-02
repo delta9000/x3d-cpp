@@ -1,5 +1,8 @@
 #include "field_value.hpp"
 
+#include "FieldRead.hpp"
+#include "PathConfine.hpp"
+#include "RouteDiagnostics.hpp"
 #include "x3d/sdk.hpp"
 
 #include <algorithm>
@@ -179,36 +182,6 @@ std::string serialize(const sdk::X3DDocument &doc, x3d_encoding encoding) {
   }
 }
 
-void validateRoutes(sdk::Scene scene, std::vector<x3d_diagnostics::Entry> &out) {
-  sdk::X3DExecutionContext context(scene.authorFields);
-  const auto result = runtime::buildRoutes(scene, context);
-  std::unordered_set<std::string> imported;
-  for (const auto &entry : scene.imports)
-    imported.insert(entry.as.empty() ? entry.importedDEF : entry.as);
-  auto routeName = [](const sdk::Route &route) {
-    return "ROUTE " + route.fromNode + "." + route.fromField + " TO " +
-           route.toNode + "." + route.toField;
-  };
-  auto error = [&](std::string message) {
-    out.push_back({X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR, std::move(message)});
-  };
-  for (const auto &route : scene.routes) {
-    if (route.binding != sdk::Route::Binding::DefNames) continue;
-    if (route.from.expired() && !imported.contains(route.fromNode))
-      error(routeName(route) + ": unknown DEF '" + route.fromNode + "'");
-    if (route.to.expired() && !imported.contains(route.toNode))
-      error(routeName(route) + ": unknown DEF '" + route.toNode + "'");
-  }
-  for (const auto &entry : result.rejected) {
-    using Scope = sdk::RouteError::Scope;
-    auto where = entry.scope == Scope::Scene
-        ? routeName(scene.routes.at(entry.index))
-        : std::string(entry.scope == Scope::ProtoBody ? "PROTO ROUTE #" : "Inline ROUTE #") +
-              std::to_string(entry.index);
-    error(std::move(where) + ": " + entry.reason);
-  }
-}
-
 std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle) {
   auto node = handle.node.lock();
   if (node && session.runtime->scene().resolve(handle.def) == node) return node;
@@ -225,8 +198,7 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 
 FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
-  for (const auto &field : node.fields())
-    if (field.x3dName == name) return field;
+  if (const auto *field = runtime::findField(node, name)) return *field;
   for (auto &field : session.runtime->context().authorFields().authorFields(node))
     if (field.x3dName == name) return std::move(field);
   throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
@@ -318,8 +290,9 @@ x3d_status x3d_doc_load_file(const char *path, x3d_doc **out) {
   return boundary([&] {
     auto &result = output(out);
     require(path && *path, X3D_ERR_ARGUMENT, "file path is empty");
-    auto doc = sdk::parseFile(path);
-    auto base = std::filesystem::path(path).parent_path().string();
+    const auto file = std::filesystem::absolute(path);
+    auto doc = sdk::parseFile(file.string());
+    auto base = file.parent_path().string();
     result = new x3d_doc{std::move(doc), std::move(base)};
   }, X3D_ERR_PARSE);
 }
@@ -332,7 +305,8 @@ x3d_status x3d_doc_load_memory(const char *data, size_t size, x3d_encoding encod
     const auto hint = parseEncoding(encoding);
     require(size <= x3d::codec::ParseLimits{}.maxInputBytes, X3D_ERR_LIMIT,
             "document exceeds the input byte limit");
-    std::string base = base_dir ? base_dir : "";
+    auto base = base_dir && *base_dir ? std::filesystem::absolute(base_dir).string()
+                                      : std::filesystem::current_path().string();
     auto doc = sdk::parseDocument(std::string(data, size), hint, base);
     result = new x3d_doc{std::move(doc), std::move(base)};
   }, X3D_ERR_PARSE);
@@ -378,13 +352,21 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
           version ? X3D_DIAGNOSTIC_VERSION : X3D_DIAGNOSTIC_READER,
           version ? X3D_DIAGNOSTIC_ERROR : X3D_DIAGNOSTIC_WARNING, warning.detail});
     }
-    validateRoutes(doc.scene, entries);
+    if (!doc.scene.routes.empty() || !doc.scene.resolvedProtoRoutes.empty() ||
+        !doc.scene.resolvedInlineRoutes.empty()) {
+      auto scene = doc.scene;
+      for (auto &error : runtime::routeDiagnostics(scene))
+        entries.push_back({X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR, std::move(error)});
+    }
     result = diagnostics.release();
   });
 }
 
 x3d_status x3d_diagnostics_count(const x3d_diagnostics *diagnostics, size_t *out) {
-  return boundary([&] { output(out) = required(diagnostics).entries.size(); });
+  return boundary([&] {
+    auto &count = output(out);
+    count = required(diagnostics).entries.size();
+  });
 }
 
 x3d_status x3d_diagnostics_get(const x3d_diagnostics *diagnostics, size_t index,
@@ -409,7 +391,7 @@ x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out) {
     auto session = std::make_unique<x3d_session>();
     sdk::SessionOptions options;
     options.baseUrl = std::move(consumed->baseDir);
-    options.inlineResolver = x3d::codec::localFileInlineResolver;
+    options.inlineResolver = x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     session->runtime = sdk::RuntimeSession::create(std::move(consumed->document), std::move(options));
     session->runtime->context().addFieldWriteListener(
         [state = session.get()](const runtime::FieldAddress &address) {

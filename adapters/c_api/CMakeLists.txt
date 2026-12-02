@@ -32,7 +32,7 @@ endforeach()
 if(NOT X3D_CPP_SHARED_NODES)
     # A shared C library can also embed the static implementation archives.
     set_target_properties(x3d_cpp_nodes x3d_cpp_authoring_runtime x3d_cpp_runtime
-        x3d_cpp_import PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
 if(APPLE)
     target_link_options(x3d_c PRIVATE "LINKER:-exported_symbol,_x3d_*")

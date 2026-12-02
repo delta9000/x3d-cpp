@@ -13,6 +13,7 @@
 struct x3d_field_value {
   struct Strings {
     explicit Strings(std::vector<std::string> source);
+    Strings(Strings &&) noexcept = default; // slices point into the transferred text
 
     std::vector<std::string> text;
     std::vector<x3d_string> slices;

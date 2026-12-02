@@ -70,7 +70,7 @@ typedef struct x3d_buffer {
 } x3d_buffer;
 
 X3D_C_API x3d_status x3d_doc_load_file(const char *path, x3d_doc **out);
-/* Exact byte count, with an optional base directory for relative includes. */
+/* Exact byte count. A NULL or empty base_dir uses the current directory at load time. */
 X3D_C_API x3d_status x3d_doc_load_memory(const char *data, size_t size,
                                         x3d_encoding encoding, const char *base_dir,
                                         x3d_doc **out);
@@ -147,7 +147,7 @@ typedef struct x3d_string {
 } x3d_string;
 
 /* Data is an array of uint8_t (bool 0/1), int32_t, float, double, or x3d_string
- * as selected by the field type. Tuples are flattened in X3D field order.
+ * aligned for the selected element type. Tuples are flattened in X3D field order.
  * count is the number of X3D elements, 1 for SF and possibly 0 for MF.
  * A NULL data pointer is valid for an empty array. */
 typedef struct x3d_value {

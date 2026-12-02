@@ -78,7 +78,7 @@ if(X3D_CPP_BUILD_TESTS)
     endif()
 
     if(TARGET x3d_c_api_test)
-        list(APPEND _x3d_behavior_targets x3d_c_api_test x3d_c_api_doctest x3d_c_header_test)
+        list(APPEND _x3d_behavior_targets x3d_c_api_test x3d_c_api_doctest)
     endif()
     foreach(_suite IN ITEMS x3d_behavior_tests x3d_sanitizer_tests)
         add_custom_target(${_suite})

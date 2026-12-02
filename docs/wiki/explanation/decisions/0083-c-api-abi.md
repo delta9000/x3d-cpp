@@ -31,25 +31,11 @@ layouts independently of the C++ SDK release.
 
 ## Consequences
 
-**Positive**
-
-- Changes to SDK node identity, field values, validation, and listener payloads
-  can fit behind the same C entry points.
-- Explicit destroy and free functions keep allocation and release in the same
-  library. Owned result data survives ticks, session destruction, and nested
-  field reads.
-- The shared artifact exposes C symbols under the ABI major. ABI-compatible
-  additions can use new symbols and types while existing layouts, tag values,
-  and function signatures stay fixed.
-
-**Trade-offs and costs**
-
-- The adapter checks session affinity and resolves node handles before calls
-  enter the SDK.
-- The adapter copies values and marshals mesh coordinates into C arrays.
-- The C boundary reports failures as status codes and diagnostic strings.
-  Changes incompatible with the published symbols or layouts require a new
-  ABI major.
+| Design choice | Effect |
+|---|---|
+| Opaque handles | The SDK can change its node and session representations while C callers retain the same function signatures. |
+| Library-owned allocation and release | A host can keep a result independently of its session. Copying field data and mesh coordinates into C arrays costs time and memory. |
+| An independent ABI major | Compatible additions can introduce new symbols and types. Changing an existing layout, tag value, or signature requires a new major. |
 
 ## Related
 

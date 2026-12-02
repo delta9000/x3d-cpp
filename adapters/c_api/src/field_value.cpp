@@ -108,6 +108,7 @@ x3d_field_value strings(x3d_field_type tag, std::vector<std::string> values) {
 
 std::string copyString(const x3d_string &value) {
   require(value.data || value.size == 0, X3D_ERR_ARGUMENT, "null string data");
+  require(value.size <= std::string{}.max_size(), X3D_ERR_LIMIT, "string exceeds the size limit");
   return std::string(value.data ? value.data : "", value.size);
 }
 
@@ -130,6 +131,7 @@ x3d_field_value readValue(const FieldInfo &field, const X3DNode &node) {
     return strings(X3D_MFENUM, parseEnumTokens(field.getEnumString(node)));
 
   const std::any boxed = field.get(node);
+  require(boxed.has_value(), X3D_ERR_NOT_READABLE, "field has no stored value");
   return dispatch(field.type, [&]<class Native, class Wire, size_t Width, bool Multi>(
       x3d_field_type tag) -> x3d_field_value {
     if constexpr (std::is_same_v<Wire, x3d_string>) {
@@ -161,6 +163,8 @@ std::any copyInput(X3DFieldType type, const x3d_value &value) {
     require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
     require(value.count <= std::numeric_limits<ptrdiff_t>::max() / (Width * sizeof(Wire)),
             X3D_ERR_LIMIT, "field input exceeds the array size limit");
+    require(!value.count || reinterpret_cast<uintptr_t>(value.data) % alignof(Wire) == 0,
+            X3D_ERR_ARGUMENT, "field data is misaligned for its type");
     const auto *data = static_cast<const Wire *>(value.data);
     auto element = [&](size_t i) -> Native {
       if constexpr (std::is_same_v<Wire, x3d_string>) return copyString(data[i]);

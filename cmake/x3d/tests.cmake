@@ -12,7 +12,10 @@ if(X3D_CPP_BUILD_TESTS)
         add_executable(x3d_c_api_doctest
             "${_c_api_tests}/c_api_doctest.cpp"
             "${_c_api_tests}/c_api_test.c")
-        target_link_libraries(x3d_c_api_doctest PRIVATE x3d_cpp::c_api_static x3d_doctest_main)
+        target_compile_definitions(x3d_c_api_doctest PRIVATE
+            X3D_C_TEST_GZIP="${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data/gzip/HelloWorld.x3dv.gz")
+        find_package(Threads REQUIRED)
+        target_link_libraries(x3d_c_api_doctest PRIVATE x3d_cpp::c_api_static x3d_doctest_main Threads::Threads)
 
         add_executable(x3d_c_header_test "${_c_api_tests}/header_test.c")
         target_include_directories(x3d_c_header_test PRIVATE
@@ -32,7 +35,6 @@ if(X3D_CPP_BUILD_TESTS)
         add_test(NAME x3d_c_api_doctest COMMAND x3d_c_api_doctest)
         add_test(NAME x3d_c_header_test COMMAND x3d_c_header_test)
     endif()
-
 
     add_executable(x3d_structural_lifetime
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/events_misc_test.cpp"
