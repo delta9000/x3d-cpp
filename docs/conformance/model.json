@@ -10011,7 +10011,7 @@
         "LoadSensor",
         "Anchor"
       ],
-      "note": "AnchorSystem activates Anchors on click. A matching '#Name' binds the viewpoint. A missing viewpoint produces an Unresolved diagnostic and falls through. External URLs reach the embedder's activation handler with authored candidate provenance for host-owned replacement-world and separate-window policy (ADR-0081, events_misc_test).",
+      "note": "AnchorSystem activates Anchors on click. A matching '#Name' binds the viewpoint. A missing viewpoint produces an Unresolved diagnostic and falls through. External URLs reach the embedder's activation handler with authored candidate provenance for host-owned replacement-world and separate-window policy (ADR-0084, events_misc_test).",
       "severity": "minor",
       "status": "closed",
       "summary": "Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats \"#Name\" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged."
