@@ -71,7 +71,7 @@ The old dated specs and plans are at
 | [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
 | [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp` |
-| [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `include/x3d/ext.hpp` |
+| [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |
 | [room-and-device-input](subsystems/room-and-device-input.md) | `runtime/ext/`, `include/x3d/ext.hpp` |
 | [math](subsystems/math.md) | `runtime/math/` |
 | [sdk-facade](subsystems/sdk-facade.md) | `include/x3d/sdk.hpp` |
