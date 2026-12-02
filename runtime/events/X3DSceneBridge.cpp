@@ -9,6 +9,7 @@
 #include "FieldRead.hpp"
 #include "FollowerRegistration.hpp"
 #include "GeneratedCubeMapSystem.hpp"
+#include "RenderedTextureSystem.hpp"
 #include "InlineRuntimeSystem.hpp"
 #include "InterpolatorRegistration.hpp"
 #include "KeyDeviceSensorSystem.hpp"
@@ -328,6 +329,14 @@ attachGeneratedCubeMaps(Scene &scene, X3DExecutionContext &ctx) {
   return sys;
 }
 
+std::shared_ptr<RenderedTextureSystem>
+attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx) {
+  auto sys = std::make_shared<RenderedTextureSystem>();
+  detail::forEachNode(scene, [&](X3DNode *n) { sys->attach(n, ctx); });
+  ctx.addSystem(sys);
+  return sys;
+}
+
 void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
                            extract::AssetResolver assetResolver,
                            InlineResolver inlineResolver,
@@ -358,6 +367,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
                     std::move(assetResolverWithBase), baseUrl); // §9 LoadSensor
   attachShaders(scene, ctx, std::move(shaderOptions)); // §31 isSelected/isValid
   attachGeneratedCubeMaps(scene, ctx); // §34.4.2 `NEXT_FRAME_ONLY` reset
+  attachRenderedTextures(scene, ctx);  // §18.4.7 capture schedule, isActive
   attachTextureProjectors(scene, ctx); // §42 aspectRatio
   if (inlineResolver) {
     auto inlines = std::make_shared<InlineRuntimeSystem>(

@@ -47,11 +47,13 @@ Colour, metallic, roughness and alpha factors are clamped to [0,1], so an
 out-of-range authored value still gives a valid file.
 
 - Not written, each counted in `GltfWriteReport`: packed (binary) geometry
-  items; MovieTexture, MultiTexture, cube and 3D textures, textures on
+  items; MovieTexture, MultiTexture, cube, 3D and RenderedTexture textures, textures on
   generated texture coordinates and undecoded textures with no PNG/JPEG url
   (`droppedTextures`); specular, shininess and ambient textures and the
   lighting maps of an unlit surface (`unmappedTextureSlots`); back materials;
   author shaders; GeoViewpoint.
+- Not written: the items of a RenderedTexture's scene (`RenderItem.renderedTexture`
+  set), which `writeGlb(extractor, ids)` skips.
 - A normal map is written without a `TANGENT` attribute, so viewers derive the
   tangent space.
 - A skinned item is written as a plain mesh with its stored coordinates

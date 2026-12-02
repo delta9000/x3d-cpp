@@ -29,6 +29,7 @@ class LoadSensorSystem;
 class ShaderSystem;
 class TextureProjectorSystem;
 class GeneratedCubeMapSystem;
+class RenderedTextureSystem;
 class NavigationSystem;
 
 /**
@@ -141,6 +142,13 @@ attachTextureProjectors(Scene &scene, X3DExecutionContext &ctx);
  */
 std::shared_ptr<GeneratedCubeMapSystem>
 attachGeneratedCubeMaps(Scene &scene, X3DExecutionContext &ctx);
+
+/**
+ * @brief §18.4.7 RenderedTexture (X3D 4.1): per-tick capture schedule and
+ *        isActive, read by SceneExtractor::renderedTextures().
+ */
+std::shared_ptr<RenderedTextureSystem>
+attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx);
 
 /**
  * Attach standard behavior systems after buildSceneGraph and buildFrom (for ROUTEs).

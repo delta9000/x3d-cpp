@@ -237,6 +237,7 @@ nav:
           - "ADR-0079: Resource requests and typed resource diagnostics": explanation/decisions/0079-resource-requests-and-typed-diagnostics.md
           - "ADR-0080: Revisioned background value and light frames": explanation/decisions/0080-revisioned-background-and-light-frames.md
           - "ADR-0081: Layout frames are formed in eye space against a host-set surface": explanation/decisions/0081-layout-frames.md
+          - "ADR-0082: A RenderedTexture's children are a separate scene in the render feed": explanation/decisions/0082-rendered-texture-scenes.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

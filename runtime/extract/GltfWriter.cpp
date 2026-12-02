@@ -3038,7 +3038,10 @@ std::string writeGlb(const SceneExtractor &extractor,
                      const GltfWriteOptions &options, GltfWriteReport *report) {
   std::vector<const RenderItem *> items;
   items.reserve(ids.size());
-  for (RenderItemId id : ids) items.push_back(&extractor.item(id));
+  // §18.4.7: a RenderedTexture's scene is drawn into the texture, which glTF
+  // cannot express; only the main scene is written.
+  for (RenderItemId id : ids)
+    if (!extractor.item(id).renderedTexture) items.push_back(&extractor.item(id));
   GltfWriteReport local;
   GltfWriteReport &r = report ? *report : local;
   const GltfSceneExtras extras = gltfExtrasFrom(extractor, &r);
