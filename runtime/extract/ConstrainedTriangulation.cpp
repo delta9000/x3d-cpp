@@ -5,6 +5,7 @@
 #include <limits>
 #include <numeric>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 
 namespace x3d::runtime::extract::triangulation {
@@ -19,9 +20,12 @@ struct Edge {
       return left.y;
     if (x >= right.x)
       return right.y;
-    return std::lerp(
-        static_cast<long double>(left.y), static_cast<long double>(right.y),
-        (x - left.x) / (static_cast<long double>(right.x) - left.x));
+    const long double width = static_cast<long double>(right.x) - left.x;
+    const auto fraction = std::isfinite(width) ? (x - left.x) / width
+                                               : (x / 2 - left.x / 2) /
+                                                     (right.x / 2 - left.x / 2);
+    return std::lerp(static_cast<long double>(left.y),
+                     static_cast<long double>(right.y), fraction);
   }
 };
 
@@ -45,9 +49,8 @@ struct Cut {
   std::vector<Intersection> points;
   std::vector<double> edgeY;
 
-  std::size_t at(std::size_t edge, double tolerance) const {
-    return std::lower_bound(points.begin(), points.end(),
-                            edgeY[edge] - tolerance,
+  std::size_t at(std::size_t edge) const {
+    return std::lower_bound(points.begin(), points.end(), edgeY[edge],
                             [](const Intersection &p, double lower) {
                               return p.y < lower;
                             }) -
@@ -57,6 +60,8 @@ struct Cut {
   std::uint32_t vertex(Triangulation &out, std::size_t i) {
     auto &p = points[i];
     if (p.index == std::numeric_limits<std::uint32_t>::max()) {
+      if (out.vertices.size() == std::numeric_limits<std::uint32_t>::max())
+        throw std::length_error("triangulation exceeds the mesh index range");
       p.index = static_cast<std::uint32_t>(out.vertices.size());
       out.vertices.push_back({x, p.y});
     }
@@ -81,17 +86,7 @@ void addLoop(std::vector<Edge> &edges, const Loop &loop, bool boundary) {
   }
 }
 
-void mergeCoordinates(std::vector<double> &coordinates, double tolerance) {
-  std::sort(coordinates.begin(), coordinates.end());
-  auto end = coordinates.begin();
-  for (double value : coordinates)
-    if (end == coordinates.begin() || value - *(end - 1) > tolerance)
-      *end++ = value;
-  coordinates.erase(end, coordinates.end());
-}
-
-Cut makeCut(std::span<const Event> events, const std::vector<Edge> &edges,
-            double tolerance) {
+Cut makeCut(std::span<const Event> events, const std::vector<Edge> &edges) {
   const long double x = events.front().x;
   Cut cut{static_cast<double>(x), {}, std::vector<double>(edges.size())};
   std::vector<double> ys;
@@ -118,7 +113,8 @@ Cut makeCut(std::span<const Event> events, const std::vector<Edge> &edges,
         events.back().x >= edges[i].left.x && x <= edges[i].right.x)
       ys.push_back(cut.edgeY[i]);
 
-  mergeCoordinates(ys, tolerance);
+  std::sort(ys.begin(), ys.end());
+  ys.erase(std::unique(ys.begin(), ys.end()), ys.end());
   cut.points.reserve(ys.size());
   for (double y : ys)
     cut.points.push_back({y});
@@ -126,11 +122,11 @@ Cut makeCut(std::span<const Event> events, const std::vector<Edge> &edges,
 }
 
 void emitBand(Triangulation &out, Cut &left, Cut &right, std::size_t low,
-              std::size_t high, double tolerance) {
-  const auto lowerLeft = left.at(low, tolerance);
-  const auto upperLeft = left.at(high, tolerance);
-  const auto lowerRight = right.at(low, tolerance);
-  const auto upperRight = right.at(high, tolerance);
+              std::size_t high) {
+  const auto lowerLeft = left.at(low);
+  const auto upperLeft = left.at(high);
+  const auto lowerRight = right.at(low);
+  const auto upperRight = right.at(high);
 
   // Clip ears up the right side from the lower-left corner, then up the
   // left side from the upper-right. Each ear retains a shared side subedge.
@@ -161,12 +157,8 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
     min = {std::min(min.x, p.x), std::min(min.y, p.y)};
     max = {std::max(max.x, p.x), std::max(max.y, p.y)};
   }
-  const double width = max.x - min.x, height = max.y - min.y;
-  if (!(width > 0 && height > 0 && std::isfinite(width) &&
-        std::isfinite(height)))
+  if (max.x <= min.x || max.y <= min.y)
     return {};
-  constexpr double epsilon = 32 * std::numeric_limits<double>::epsilon();
-  const double yTolerance = height * epsilon;
   for (const Loop &loop : contours)
     addLoop(edges, loop, false);
 
@@ -225,15 +217,16 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
     return end;
   };
   auto begin = cutEnd(0);
-  Cut left = makeCut(sweeps.first(begin), edges, yTolerance);
+  Cut left = makeCut(sweeps.first(begin), edges);
   while (begin < events.size()) {
     const auto end = cutEnd(begin);
-    Cut right = makeCut(sweeps.subspan(begin, end - begin), edges, yTolerance);
-    const auto middle = std::midpoint(events[begin - 1].x, events[begin].x);
+    Cut right = makeCut(sweeps.subspan(begin, end - begin), edges);
+    const auto lo = events[begin - 1].x, hi = events[begin].x;
     active.clear();
-    for (std::size_t i = 0; i < edges.size() && edges[i].left.x < middle; ++i)
-      if (middle < edges[i].right.x)
-        active.emplace_back(edges[i].yAt(middle), i);
+    for (std::size_t i = 0; i < edges.size() && edges[i].left.x <= lo; ++i)
+      if (hi <= edges[i].right.x)
+        active.emplace_back(std::midpoint(edges[i].yAt(lo), edges[i].yAt(hi)),
+                            i);
     std::sort(active.begin(), active.end());
     int boundaryWinding = 0, contourWinding = includeBoundary ? 1 : 0;
     for (std::size_t j = 1; j < active.size(); ++j) {
@@ -241,9 +234,8 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
       const auto [upperY, upperEdge] = active[j];
       boundaryWinding += edges[lowerEdge].boundaryStep;
       contourWinding += edges[lowerEdge].contourStep;
-      if (boundaryWinding != 0 && contourWinding > 0 &&
-          upperY - lowerY > yTolerance)
-        emitBand(out, left, right, lowerEdge, upperEdge, yTolerance);
+      if (boundaryWinding != 0 && contourWinding > 0 && upperY > lowerY)
+        emitBand(out, left, right, lowerEdge, upperEdge);
     }
     left = std::move(right);
     begin = end;

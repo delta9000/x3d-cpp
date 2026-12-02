@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-10-07
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -251,7 +251,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 
 - `addPostCascadeHook` — `ScriptSystem` installs `runEventsProcessed` here so `Script::eventsProcessed()` fires after the batch cascade drains (ISO 19775-1 §29.2.4). Hooks may post further events, which are drained before `tick()` returns.
 
-- `addChildren` / `removeChildren` — handled in the cascade (`EventCascade::editChildren`) for any node with an MFNode `children` field (§10.2.1): add appends nodes not already present, remove drops the listed ones, edits apply in delivery order, and a `children` event with the final value follows in the same cascade, so dirty tracking and `children_changed` ROUTEs see it.
+- `addChildren` / `removeChildren` edit the MFNode `children` field in delivery order (§10.2.1). Adding skips existing children. Removing skips absent children. A change publishes the final list through `children_changed` in the same cascade.
 - `classifyDirty` (private) — the cascade's field-delivery observer; maps any delivered `FieldAddress` to dirty flags (`DirtyField`, `DirtyLocalTransform`, `DirtyChildren`, `DirtyBounds`, `DirtyActiveChild`) on the owning node.
     - `writeField` mirrors this classification for direct System writes.
     - `DirtyChildren` (a `children`/`addChildren`/`removeChildren` write) is what drives `TransformSystem`'s structural re-walk each tick.

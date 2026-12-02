@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <map>
 #include <utility>
 
@@ -110,4 +111,35 @@ TEST_CASE("constrained_triangulation_welds_a_steep_edge_to_a_grid_row") {
                        std::max({side(a, b, p), side(b, c, p),
                                  side(c, a, p)}) >= -1e-12;
               });
+}
+
+TEST_CASE("constrained_triangulation_preserves_a_narrow_retained_region") {
+  const Loop boundary{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  const double h = std::ldexp(1.0, -50);
+  const Loop contours[] = {{{0, 0}, {1, 0}, {1, h}}};
+  const auto mesh = triangulate(boundary, contours, false);
+  REQUIRE(mesh.indices.size() == 3);
+  REQUIRE(mesh.vertices.size() == 3);
+  const auto a = mesh.vertices.at(mesh.indices[0]);
+  const auto b = mesh.vertices.at(mesh.indices[1]);
+  const auto c = mesh.vertices.at(mesh.indices[2]);
+  CHECK((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y) == h);
+}
+
+TEST_CASE("constrained_triangulation_rejects_an_unusable_boundary_or_grid") {
+  const Loop square{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  CHECK(triangulate({}, {}).indices.empty());
+  CHECK(triangulate({{0, 0}, {0, 1}, {0, 2}}, {}).indices.empty());
+  CHECK(triangulate(square, {}, true, 0, 1).indices.empty());
+  CHECK(triangulate(square, {}, true, 1, -1).indices.empty());
+}
+
+TEST_CASE("constrained_triangulation_accepts_finite_endpoints_across_the_"
+          "double_range") {
+  const double x = std::numeric_limits<double>::max();
+  const Loop boundary{{-x, 0}, {x, 0}, {x, 1}, {-x, 1}};
+  const auto mesh = triangulate(boundary, {}, true, 2, 1);
+  REQUIRE(mesh.indices.size() == 12);
+  CHECK(std::ranges::find(mesh.vertices, Point{0, 0}) != mesh.vertices.end());
+  CHECK(std::ranges::find(mesh.vertices, Point{0, 1}) != mesh.vertices.end());
 }

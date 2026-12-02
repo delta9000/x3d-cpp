@@ -94,21 +94,11 @@ public:
     interp->setOnSet_fractionHandler(ctx.guardCallback(*this, [&ctx,interp](const SFVec2f& uv) {
       nurbs::SurfaceDef s; s.cp=nurbsPoints(interp->getControlPoint()); s.w=interp->getWeight();
       s.uDim=interp->getUDimension(); s.vDim=interp->getVDimension(); s.uOrder=interp->getUOrder(); s.vOrder=interp->getVOrder(); s.uKnot=interp->getUKnot(); s.vKnot=interp->getVKnot();
-      auto prepared=nurbs::detail::prepareSurface(s);
-      if (prepared.uDim < prepared.uOrder || prepared.vDim < prepared.vOrder ||
-          (int)prepared.cp.size() < prepared.uDim*prepared.vDim ||
-          (int)prepared.uKnot.size()!=prepared.uDim+prepared.uOrder ||
-          (int)prepared.vKnot.size()!=prepared.vDim+prepared.vOrder) return;
-      for (std::size_t i=0;i<prepared.uKnot.size();++i)
-        if (!std::isfinite(prepared.uKnot[i]) || (i && prepared.uKnot[i]<prepared.uKnot[i-1])) return;
-      for (std::size_t i=0;i<prepared.vKnot.size();++i)
-        if (!std::isfinite(prepared.vKnot[i]) || (i && prepared.vKnot[i]<prepared.vKnot[i-1])) return;
-      if (!std::isfinite(uv.x) || !std::isfinite(uv.y)) return;
-      double u0=prepared.uKnot[prepared.uOrder-1], u1=prepared.uKnot[prepared.uDim];
-      double v0=prepared.vKnot[prepared.vOrder-1], v1=prepared.vKnot[prepared.vDim];
-      if (!(u1>u0) || !(v1>v0)) return;
-      auto sample=nurbs::detail::evalSurface(prepared.cp,prepared.w,prepared.uKnot,prepared.vKnot,prepared.uDim,prepared.vDim,prepared.uOrder,prepared.vOrder,
-          u0+std::clamp((double)uv.x,0.0,1.0)*(u1-u0), v0+std::clamp((double)uv.y,0.0,1.0)*(v1-v0), prepared.weightMode);
+      if (!nurbs::detail::hasSurfaceNet(s) || !std::isfinite(uv.x) || !std::isfinite(uv.y)) return;
+      const auto prepared = nurbs::detail::prepareSurface(std::move(s));
+      if (!nurbs::detail::validSurfaceDomain(prepared)) return;
+      const auto sample = nurbs::detail::sampleSurface(prepared,
+          std::clamp(double(uv.x), 0.0, 1.0), std::clamp(double(uv.y), 0.0, 1.0));
       if (!std::isfinite(sample.p.x)||!std::isfinite(sample.p.y)||!std::isfinite(sample.p.z)||!std::isfinite(sample.n.x)||!std::isfinite(sample.n.y)||!std::isfinite(sample.n.z)) return;
       if (sample.n.x*sample.n.x+sample.n.y*sample.n.y+sample.n.z*sample.n.z < 1e-12f) return;
       ctx.postOutputEvent(interp,"position_changed",std::any(sample.p));

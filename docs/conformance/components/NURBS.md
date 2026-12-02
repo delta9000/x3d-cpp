@@ -20,10 +20,10 @@ _Generated. Levels 1,2,3,4 · 13 nodes · profiles: Full._
 
 ## Findings
 
-- **NRB-1** [major/FIXED `5ddbe5d`] — §27.4: NurbsCurve → Lines and NurbsPatchSurface → Triangles now tessellate in extract.
-  - Resolved for curve + patch by the first-party NURBS math unit runtime/extract/NurbsEval.hpp (Cox–de Boor + rational eval + analytic normals + periodic closed/uClosed/vClosed handling), wired into two MeshBuilder arms; recognizedGeometryType() now returns true for both. Clamped-uniform default knots, control-point convex-hull bounds. Trimmed, swept, and swung surface extraction is tracked by NRB-3. See ADR-0040. (NURBS curve+patch wave 2026-06-27)
+- **NRB-1** [major/FIXED `5ddbe5d`] — §27.4: NurbsCurve extracts as line segments and NurbsPatchSurface as triangles.
+  - Both use rational spline evaluation. Patch normals come from the surface derivatives.
 - **NRB-3** [major/FIXED] — §27.2.5, 27.4.10, 27.4.11, 27.4.13: NurbsSweptSurface, NurbsSwungSurface, and NurbsTrimmedSurface extract as triangle meshes.
-  - NurbsTrimmedSurface clips the patch domain against oriented Contour2D loops and samples the surface and texture coordinates on the constrained mesh. Tests cover linear and rational trims, nesting, clipping, bounds, picking, and contour edits after XML parsing. Swept and swung surfaces use the 2D control-curve and trajectory evaluators and have dedicated MeshBuilder tests.
+  - Trimmed surfaces retain the region bounded by oriented Contour2D segments. Curved trims use sampled chords. Picking uses the retained triangles and their texture coordinates.
 - **NRB-2** [major/CLOSED] — §27.4.5: NURBS interpolator set_fraction handlers are dead — value_changed never emitted.
   - Registered event systems for all three NURBS interpolators reuse runtime/extract/NurbsEval.hpp for rational curve and surface evaluation; tangent orientation follows increasing knot direction. Covered by interpolator_conformance_test (linear curve, rational quarter circle/tangent, bilinear surface, degenerate input).
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.

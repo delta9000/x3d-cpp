@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -374,9 +375,9 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
       r2.expand({p.x, p.y, 0.0f});
     return r2;
   }
-  if (t == "NurbsCurve" || t == "NurbsPatchSurface")
+  if (t == "NurbsCurve")
     return pointsBounds(getNode(*geom, "controlPoint"), projection);
-  if (t == "NurbsTrimmedSurface") {
+  if (t == "NurbsPatchSurface" || t == "NurbsTrimmedSurface") {
     Aabb b;
     const auto cp = getNode(*geom, "controlPoint");
     if (!cp) return b;
@@ -384,12 +385,17 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
     const auto weights = getField<MFDouble>(*geom, "weight", {});
     for (std::size_t i = 0; i < points.size(); ++i) {
       const auto p = points[i];
+      if (!(std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z)))
+        return {};
       b.expand(p);
       // The bounds path has no MeshBuildOptions. Cover both Euclidean and
       // premultiplied control points for positive rational weights.
       if (weights.size() == points.size() && weights[i] > 0) {
         const double w = weights[i];
-        b.expand({float(p.x / w), float(p.y / w), float(p.z / w)});
+        if (std::max({std::abs(p.x), std::abs(p.y), std::abs(p.z)}) /
+                double(std::numeric_limits<float>::max()) <=
+            w)
+          b.expand({float(p.x / w), float(p.y / w), float(p.z / w)});
       }
     }
     return b;

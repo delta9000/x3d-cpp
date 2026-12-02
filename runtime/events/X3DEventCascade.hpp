@@ -280,21 +280,15 @@ private:
     if (!addr.node) {
       return;
     }
-    if (addr.field == "addChildren" || addr.field == "removeChildren") {
-      if (editNodeList(addr, value, "children", addr.field == "addChildren"))
-        return;
-    }
-    if ((addr.field == "addTrimmingContour" || addr.field == "removeTrimmingContour") &&
-        addr.node->nodeTypeName() == "NurbsTrimmedSurface") {
-      if (editNodeList(addr, value, "trimmingContour", addr.field == "addTrimmingContour"))
-        return;
-    }
     for (const auto &info : addr.node->fields()) {
       if (info.x3dName == addr.field) {
         if (info.set) {
           std::any retained = info.get &&
               (info.type == X3DFieldType::SFNode || info.type == X3DFieldType::MFNode)
               ? info.get(*addr.node) : std::any{};
+          if (info.access == AccessType::InputOnly &&
+              info.type == X3DFieldType::MFNode)
+            retained = editNodeList(addr, value, true);
           info.set(*addr.node, value);
           if (observer_) observer_(addr, std::move(retained));
         }
@@ -327,11 +321,23 @@ private:
   /// removeChildren removes the listed nodes, ignoring absent ones. The same
   /// edit semantics apply to trimmingContour. Deliver the updated list in
   /// this cascade so the field is marked dirty and its changed ROUTEs fire.
-  bool editNodeList(const FieldAddress &addr, const std::any &value,
-                    const char *field, bool add) {
+  std::any editNodeList(const FieldAddress &addr, const std::any &value,
+                        bool publish) {
+    const bool add =
+        addr.field == "addChildren" || addr.field == "addTrimmingContour";
+    const char *field;
+    if (addr.field == "addChildren" || addr.field == "removeChildren")
+      field = "children";
+    else if ((addr.field == "addTrimmingContour" ||
+              addr.field == "removeTrimmingContour") &&
+             addr.node->nodeTypeName() == "NurbsTrimmedSurface")
+      field = "trimmingContour";
+    else
+      return {};
     using Nodes = std::vector<std::shared_ptr<X3DNode>>;
     const Nodes *delta = std::any_cast<Nodes>(&value);
-    if (!delta) return false;
+    if (!delta)
+      return {};
     for (const auto &info : addr.node->fields()) {
       if (info.x3dName != field || info.type != X3DFieldType::MFNode ||
           !info.get || !info.set)
@@ -349,13 +355,15 @@ private:
       }
       // Apply now so a later add/remove in this cascade sees this result, then
       // queue a re-read of the final value for dirty tracking and fan-out.
+      if (nodes == retained)
+        return {};
       info.set(*addr.node, std::any(std::move(nodes)));
-      if (observer_) observer_(addr, std::any(std::move(retained)));
-      pending_.push_back(
-          Delivery{FieldAddress{addr.node, field}, std::any{}, Origin::Seed});
-      return true;
+      if (publish)
+        pending_.push_back(
+            Delivery{FieldAddress{addr.node, field}, std::any{}, Origin::Seed});
+      return std::any(std::move(retained));
     }
-    return false;
+    return {};
   }
 
   friend class X3DExecutionContext;

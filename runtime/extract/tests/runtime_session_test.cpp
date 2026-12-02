@@ -629,3 +629,23 @@ TEST_CASE("Session: deferred asset Inline cycles retain source ancestry") {
     CHECK(loads == (mutual ? 5 : 3)); // unloading doesn't permanently blacklist a URL
   }
 }
+
+TEST_CASE("RuntimeSession uses the extraction weight mode for trimmed picks "
+          "and collisions") {
+  const char *xml = R"(<X3D profile='Full' version='4.0'><Scene><Shape>
+    <NurbsTrimmedSurface uOrder='2' vOrder='2' uDimension='2' vDimension='2' weight='2 2 2 2'>
+      <Coordinate containerField='controlPoint' point='0 0 0, 1 0 0, 0 1 0, 1 1 0'/>
+      <Contour2D><ContourPolyline2D controlPoint='0 0, 1 0, 1 1, 0 0'/></Contour2D>
+    </NurbsTrimmedSurface></Shape></Scene></X3D>)";
+  SessionOptions options;
+  options.meshOptions.nurbsWeightMode = nurbs::NurbsWeightMode::Euclidean;
+  auto session = RuntimeSession::create(
+      x3d::codec::parseDocument(xml, x3d::codec::Encoding::XML), options);
+  REQUIRE(session->fullSnapshot().added.size() == 1);
+  CHECK(session->extractor().sceneWorldBounds().max == SFVec3f{1, 1, 0});
+  const Ray ray{{0.75f, 0.25f, 1}, {0, 0, -1}};
+  const auto hit = session->context().pick(ray);
+  REQUIRE(hit.hit);
+  CHECK(hit.texCoord == SFVec2f{0.75f, 0.25f});
+  CHECK(session->context().collide(ray, 2).hit);
+}

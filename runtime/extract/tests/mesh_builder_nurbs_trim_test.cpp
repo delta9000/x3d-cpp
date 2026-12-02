@@ -5,12 +5,14 @@
 #include "X3DParse.hpp"
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
+#include "x3d/nodes/NurbsTrimmedSurface.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <numbers>
 
 using namespace x3d::core;
@@ -58,7 +60,7 @@ double meshArea(const MeshData &mesh) {
     const auto c = mesh.positions.at(mesh.indices[i + 2]);
     const double cross = (double(b.x) - a.x) * (double(c.y) - a.y) -
                          (double(b.y) - a.y) * (double(c.x) - a.x);
-    CHECK(cross >= 0);
+    CHECK(cross > 0);
     area += cross / 2;
   }
   return area;
@@ -106,7 +108,9 @@ TEST_CASE(
 }
 
 TEST_CASE("nurbs_trimmed_bounds_cover_premultiplied_control_points") {
-  const auto node = patch();
+  auto node = patch();
+  SUBCASE("trimmed") { setF(node, "trimmingContour", MFNode{outer()}); }
+  SUBCASE("untrimmed patch") { node = patch("NurbsPatchSurface"); }
   setF(node, "weight", MFDouble{0.5, 0.5, 0.5, 0.5});
   const auto bounds = localGeometryBounds(node.get(), geo::builtinProjection());
   CHECK(bounds.min == SFVec3f{0, 0, 0});
@@ -227,6 +231,7 @@ TEST_CASE("nurbs_trimmed_fixture_extracts_and_updates_after_contour_events") {
   auto snapshot = extractor.fullSnapshot();
   REQUIRE(snapshot.added.size() == 1);
   auto id = snapshot.added.front();
+  REQUIRE(extractor.item(id).mesh);
   CHECK(meshArea(*extractor.item(id).mesh) == doctest::Approx(0.75));
   CHECK(extractor.sceneWorldBounds().min == SFVec3f{0, 0, 0});
   CHECK(extractor.sceneWorldBounds().max == SFVec3f{1, 1, 0});
@@ -271,4 +276,304 @@ TEST_CASE("nurbs_trimmed_fixture_extracts_and_updates_after_contour_events") {
   CHECK(clipped.added.empty());
   CHECK(clipped.removed.size() == 1);
   CHECK_FALSE(context.pick(across).hit);
+}
+
+TEST_CASE("nurbs_trimmed_ignores_invalid_segments_and_retains_other_contours") {
+  auto node = patch();
+  const auto keep = contour({polyline({{0, 0}, {1, 0}, {0, 1}, {0, 0}})});
+  SFNode invalid;
+  SUBCASE("open") {
+    invalid = contour({polyline({{0, 0}, {1, 0}, {1, 1}, {0, 1}})});
+  }
+  SUBCASE("disconnected but ending at the starting point") {
+    invalid = contour(
+        {polyline({{0, 0}, {1, 0}}), polyline({{1, 1}, {0, 1}, {0, 0}})});
+  }
+  SUBCASE("unusable typed child") {
+    invalid = contour({createX3DNode("NurbsPatchSurface")});
+  }
+  SUBCASE("nonfinite component") {
+    invalid = contour({polyline({{0, 0},
+                                 {1, 0},
+                                 {1, std::numeric_limits<double>::infinity()},
+                                 {0, 0}})});
+  }
+  SUBCASE("collinear") {
+    invalid = contour({polyline({{0, 0}, {1, 0}, {2, 0}, {0, 0}})});
+  }
+  setF(node, "trimmingContour", MFNode{invalid});
+  const auto reference = buildLocalMesh(patch("NurbsPatchSurface").get(),
+                                        geo::builtinProjection());
+  CHECK(buildLocalMesh(node.get(), geo::builtinProjection()).positions ==
+        reference.positions);
+  setF(node, "trimmingContour", MFNode{invalid, keep});
+  const auto mesh = buildLocalMesh(node.get(), geo::builtinProjection());
+  CHECK(meshArea(mesh) == doctest::Approx(0.5));
+}
+
+TEST_CASE("nurbs_trimmed_invalid_surface_is_recognized_and_empty") {
+  auto node = patch();
+  SUBCASE("short net") { setF(node, "uDimension", SFInt32{3}); }
+  SUBCASE("surplus control point") {
+    setF(geombounds::getNode(*node, "controlPoint"), "point", MFVec3f(5));
+  }
+  SUBCASE("invalid order") { setF(node, "vOrder", SFInt32{1}); }
+  SUBCASE("dimensions cannot overflow into a valid net") {
+    setF(node, "uDimension", SFInt32{65536});
+    setF(node, "vDimension", SFInt32{65536});
+  }
+  SUBCASE("decreasing knots") { setF(node, "uKnot", MFDouble{0, 1, 0, 1}); }
+  SUBCASE("empty active interval") { setF(node, "vKnot", MFDouble(4, 1)); }
+  SUBCASE("zero weight") { setF(node, "weight", MFDouble{1, 1, 0, 1}); }
+  SUBCASE("dehomogenized coordinates exceed float storage") {
+    setF(node, "weight", MFDouble(4, 1e-100));
+  }
+  SUBCASE("nonfinite control point") {
+    MFVec3f points(4);
+    points[3].x = std::numeric_limits<float>::quiet_NaN();
+    setF(geombounds::getNode(*node, "controlPoint"), "point", points);
+  }
+  bool recognized = false;
+  const auto mesh =
+      buildLocalMesh(node.get(), geo::builtinProjection(), {}, &recognized);
+  CHECK(recognized);
+  CHECK(mesh.positions.empty());
+  CHECK(mesh.indices.empty());
+}
+
+TEST_CASE("nurbs_trimmed_closed_flags_ignore_distinct_boundary_points") {
+  auto node = patch();
+  setF(node, "uClosed", true);
+  setF(node, "vClosed", true);
+  setF(node, "trimmingContour", MFNode{outer()});
+  CHECK(meshArea(buildLocalMesh(node.get(), geo::builtinProjection())) ==
+        doctest::Approx(1));
+
+  auto curve = createX3DNode("NurbsCurve2D");
+  setF(curve, "order", SFInt32{2});
+  setF(curve, "closed", true);
+  setF(curve, "controlPoint", MFVec2d{{0, 0}, {0.5, 0}, {0.5, 1}});
+  setF(node, "trimmingContour", MFNode{contour({curve})});
+  CHECK(meshArea(buildLocalMesh(node.get(), geo::builtinProjection())) ==
+        doctest::Approx(1));
+  setF(curve, "controlPoint", MFVec2d{{0, 0}, {0.5, 0}, {0.5, 1}, {0, 0}});
+  CHECK(meshArea(buildLocalMesh(node.get(), geo::builtinProjection())) ==
+        doctest::Approx(0.25));
+}
+
+TEST_CASE("nurbs_trimmed_samples_curved_patch_normals_at_trim_vertices") {
+  auto node = patch();
+  setF(geombounds::getNode(*node, "controlPoint"), "point",
+       MFVec3f{{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 1}});
+  // P(u,v)=(u,v,uv), with a knot scale small enough to overflow a float
+  // derivative.
+  constexpr double k = 1e-30;
+  setF(node, "uKnot", MFDouble{0, 0, k, k});
+  setF(node, "vKnot", MFDouble{0, 0, k, k});
+  setF(node, "trimmingContour",
+       MFNode{contour({polyline({{0, 0}, {0.6 * k, 0}, {0, k}, {0, 0}})})});
+  const auto mesh = buildLocalMesh(node.get(), geo::builtinProjection());
+  CHECK(meshArea(mesh) == doctest::Approx(0.3));
+  REQUIRE(mesh.normals.size() == mesh.positions.size());
+  for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+    const auto p = mesh.positions[i], n = mesh.normals[i];
+    CHECK(p.z == doctest::Approx(p.x * p.y));
+    const double length = std::hypot(double(p.y), double(p.x), 1.0);
+    CHECK(n.x == doctest::Approx(-p.y / length));
+    CHECK(n.y == doctest::Approx(-p.x / length));
+    CHECK(n.z == doctest::Approx(1.0 / length));
+  }
+}
+
+TEST_CASE("nurbs_periodic_patch_preserves_explicit_texture_seam") {
+  auto node = patch();
+  auto tex = createX3DNode("TextureCoordinate");
+  MFVec3f positions;
+  MFVec2f uv;
+  for (float z : {0.f, 1.f}) {
+    for (SFVec2f p : MFVec2f{{1, 0}, {0, 1}, {-1, 0}, {0, -1}, {1, 0}})
+      positions.push_back({p.x, p.y, z});
+    for (int i = 0; i < 5; ++i)
+      uv.push_back({float(i), z});
+  }
+  setF(geombounds::getNode(*node, "controlPoint"), "point", positions);
+  setF(tex, "point", uv);
+  setF(node, "texCoord", tex);
+  setF(node, "uDimension", SFInt32{5});
+  setF(node, "uOrder", SFInt32{3});
+  setF(node, "uClosed", true);
+  setF(node, "uTessellation", SFInt32{4});
+  setF(node, "vTessellation", SFInt32{1});
+  const auto mesh = buildLocalMesh(node.get(), geo::builtinProjection());
+  REQUIRE(mesh.positions.size() == 24);
+  REQUIRE(mesh.texcoords.size() == mesh.positions.size());
+  CHECK(mesh.positions[0] == SFVec3f{0.5f, 0.5f, 0});
+  CHECK(mesh.positions[19] == mesh.positions[0]);
+  CHECK(mesh.texcoords[0] == SFVec2f{0.5f, 0});
+  CHECK(mesh.texcoords[19] == SFVec2f{2.5f, 0});
+}
+
+TEST_CASE(
+    "nurbs_patch_multitexture_preserves_channels_and_falls_back_per_net") {
+  auto node = patch();
+  auto coords = createX3DNode("MultiTextureCoordinate");
+  auto shortNet = createX3DNode("TextureCoordinate"),
+       valid = createX3DNode("TextureCoordinate");
+  setF(shortNet, "point", MFVec2f{{9, 9}});
+  setF(valid, "point", MFVec2f{{2, 3}, {4, 3}, {2, 4}, {4, 4}});
+  setF(coords, "texCoord", MFNode{shortNet, valid});
+  setF(node, "texCoord", coords);
+  SUBCASE("trimmed") { setF(node, "trimmingContour", MFNode{outer()}); }
+  SUBCASE("untrimmed") {}
+  const auto mesh = buildLocalMesh(node.get(), geo::builtinProjection());
+  REQUIRE_FALSE(mesh.positions.empty());
+  REQUIRE(mesh.texcoordSets.size() == 2);
+  REQUIRE(mesh.texcoordSets[0].size() == mesh.positions.size());
+  REQUIRE(mesh.texcoordSets[1].size() == mesh.positions.size());
+  CHECK(mesh.texcoords == mesh.texcoordSets[0]);
+  for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+    const auto p = mesh.positions[i];
+    CHECK(mesh.texcoords[i] == SFVec2f{p.x, p.y});
+    CHECK(mesh.texcoordSets[1][i] == SFVec2f{2 + 2 * p.x, 3 + p.y});
+  }
+}
+
+TEST_CASE("nurbs_trimmed_contour_child_edits_and_input_handlers") {
+  auto node = std::dynamic_pointer_cast<NurbsTrimmedSurface>(patch());
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", SFNode{node});
+  auto first = polyline({{0, 0}, {1, 0}}),
+       second = polyline({{1, 0}, {0, 1}, {0, 0}});
+  auto loop = contour({first});
+  Scene scene;
+  scene.addRootNode(shape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  int calls = 0;
+  node->setOnAddTrimmingContourHandler([&](const MFNode &value) {
+    CHECK(value == MFNode{loop});
+    ++calls;
+  });
+  ctx.postEvent(node.get(), "addTrimmingContour", MFNode{loop});
+  ctx.tick(1);
+  CHECK(calls == 1);
+  const Ray ray{{0.75f, 0.75f, 1}, {0, 0, -1}};
+  CHECK(ctx.pick(ray).hit);
+  ctx.postEvent(loop.get(), "addChildren", MFNode{second, second});
+  ctx.tick(2);
+  CHECK(geombounds::getField<MFNode>(*loop, "children", {}) ==
+        MFNode{first, second});
+  CHECK_FALSE(ctx.pick(ray).hit);
+  REQUIRE(ctx.writeField(loop.get(), "removeChildren", MFNode{second}) ==
+          FieldWriteResult::Ok);
+  CHECK(geombounds::getField<MFNode>(*loop, "children", {}) == MFNode{first});
+  CHECK(ctx.pick(ray).hit);
+
+  auto mirror = patch();
+  ctx.addRoute({node.get(), "trimmingContour_changed"},
+               {mirror.get(), "set_trimmingContour"});
+  ctx.postEvent(node.get(), "addTrimmingContour", MFNode{loop});
+  ctx.postEvent(node.get(), "removeTrimmingContour", MFNode{outer()});
+  ctx.tick(3);
+  CHECK(calls == 2);
+  CHECK(geombounds::getField<MFNode>(*node, "trimmingContour", {}) ==
+        MFNode{loop});
+  CHECK(geombounds::getField<MFNode>(*mirror, "trimmingContour", {}).empty());
+}
+
+TEST_CASE(
+    "nurbs_trimmed_rational_texture_edits_reach_extractor_and_pick_cache") {
+  auto node = patch(), texture = createX3DNode("NurbsTextureCoordinate");
+  for (auto field : {"uOrder", "vOrder", "uDimension", "vDimension"})
+    setF(texture, field, SFInt32{2});
+  setF(texture, "controlPoint", MFVec2f(4, {2, 3}));
+  setF(node, "texCoord", texture);
+  setF(node, "trimmingContour",
+       MFNode{contour({polyline({{0, 0}, {0.5, 0}, {0, 1}, {0, 0}})})});
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", node);
+  Scene scene;
+  scene.addRootNode(shape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor extractor(ctx, scene);
+  const auto first = extractor.fullSnapshot();
+  REQUIRE(first.added.size() == 1);
+  CHECK(extractor.sceneWorldBounds().max == SFVec3f{0.5, 1, 0});
+  const Ray ray{{0.125f, 0.25f, 1}, {0, 0, -1}};
+  const auto hit = ctx.pick(ray);
+  REQUIRE(hit.hit);
+  CHECK(hit.texCoord == SFVec2f{2, 3});
+
+  ctx.postEvent(texture.get(), "controlPoint", MFVec2f(4, {4, 7}));
+  ctx.tick(1);
+  REQUIRE(extractor.delta().updatedGeometry == first.added);
+  const auto mesh = extractor.item(first.added.front()).mesh;
+  REQUIRE_FALSE(mesh->texcoords.empty());
+  CHECK(mesh->texcoords.front() == SFVec2f{4, 7});
+  const auto changed = ctx.pick(ray);
+  REQUIRE(changed.hit);
+  CHECK(changed.texCoord == SFVec2f{4, 7});
+
+  ctx.postEvent(texture.get(), "weight", MFDouble{1, -1, 1, 1});
+  ctx.tick(2);
+  const auto fallback = ctx.pick(ray);
+  REQUIRE(fallback.hit);
+  CHECK(fallback.texCoord == SFVec2f{0.125f, 0.25f});
+}
+
+TEST_CASE("nurbs_trimmed_small_triangles_remain_pickable") {
+  auto node = patch();
+  constexpr float size = 1e-7f;
+  setF(geombounds::getNode(*node, "controlPoint"), "point",
+       MFVec3f{{0, 0, 0}, {size, 0, 0}, {0, size, 0}, {size, size, 0}});
+  setF(node, "trimmingContour", MFNode{outer()});
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", node);
+  Scene scene;
+  scene.addRootNode(shape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  const auto hit = ctx.pick({{size / 8, size / 2, 1}, {0, 0, -1}});
+  REQUIRE(hit.hit);
+  CHECK(hit.normal == SFVec3f{0, 0, 1});
+  CHECK(hit.texCoord.x == doctest::Approx(0.125));
+  CHECK(hit.texCoord.y == doctest::Approx(0.5));
+}
+
+TEST_CASE("nurbs_trimmed_samples_every_nonempty_curve_knot_span") {
+  auto node = patch(), curve = createX3DNode("NurbsCurve2D");
+  setF(curve, "order", SFInt32{2});
+  setF(curve, "controlPoint", MFVec2d{{0, 0}, {1, 0}, {0, 1}, {0, 0}});
+  // The first span is smaller than even one representable fraction of the
+  // range.
+  setF(curve, "knot", MFDouble{0, 0, 1e-220, 1e220, 2e220, 2e220});
+  setF(node, "trimmingContour", MFNode{contour({curve})});
+  CHECK(meshArea(buildLocalMesh(node.get(), geo::builtinProjection())) ==
+        doctest::Approx(0.5));
+}
+
+TEST_CASE("nurbs_trimmed_normalizes_external_contours_over_large_knot_ranges") {
+  const auto node = patch();
+  setF(node, "uKnot", MFDouble{-1e308, -1e308, 0, 0});
+  setF(node, "trimmingContour",
+       MFNode{contour({polyline(
+           {{-5e307, 0}, {1e308, 0}, {1e308, 1}, {-5e307, 1}, {-5e307, 0}})})});
+  CHECK(meshArea(buildLocalMesh(node.get(), geo::builtinProjection())) ==
+        doctest::Approx(0.5));
+}
+
+TEST_CASE("nurbs_trimmed_patch_and_curve_accept_opposite_extreme_knots") {
+  constexpr double k = 1e308;
+  const auto node = patch(), curve = createX3DNode("NurbsCurve2D");
+  setF(node, "uKnot", MFDouble{-k, -k, k, k});
+  setF(curve, "order", SFInt32{2});
+  setF(curve, "knot", MFDouble{-k, -k, -k / 2, 0, k, k});
+  setF(curve, "controlPoint", MFVec2d{{-k, 0}, {0, 0}, {-k, 1}, {-k, 0}});
+  setF(node, "trimmingContour", MFNode{contour({curve})});
+  const auto mesh = buildLocalMesh(node.get(), geo::builtinProjection());
+  CHECK(meshArea(mesh) == doctest::Approx(0.25));
+  REQUIRE(mesh.normals.size() == mesh.positions.size());
+  for (auto n : mesh.normals)
+    CHECK(n == SFVec3f{0, 0, 1});
 }

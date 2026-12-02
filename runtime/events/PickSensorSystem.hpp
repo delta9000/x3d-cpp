@@ -176,7 +176,7 @@ private:
           for (const Segment &seg : segs) {
             const SFVec3f dir = vec3::sub(seg.b, seg.a);
             Ray localRay{inv.transformPoint(seg.a), inv.transformDirection(dir)};
-            auto t = PickSystem::intersectGeometry(shapeGeom.get(), ctx.geoProjection(), localRay);
+            auto t = PickSystem::intersectGeometry(shapeGeom.get(), ctx.geoProjection(), localRay, ctx.nurbsWeightMode());
             if (!t || *t < -1e-5f || *t > 1.0f + 1e-5f) continue; // beyond segment
             const SFVec3f worldHit = wm.transformPoint(localRay.pointAt(*t));
             pickedPoints.push_back(geomInv.transformPoint(worldHit));
