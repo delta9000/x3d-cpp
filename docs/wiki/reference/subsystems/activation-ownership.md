@@ -2,7 +2,7 @@
 title: Activation ownership
 summary: Which context owns activated scene state, how it retires, who owns author fields, and the process-wide diagnostics.
 tags: [subsystem, execution, lifetime]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - execution-context.md
 ---
@@ -148,3 +148,7 @@ node `shared_ptr` beyond the session, but that does not retain its runtime.
   runtime calls, then attach the replacement.
 - This is a source-compatibility tightening; downstream applications need a
   rebuild and call-site audit.
+
+## Related
+
+- [Execution context](execution-context.md)

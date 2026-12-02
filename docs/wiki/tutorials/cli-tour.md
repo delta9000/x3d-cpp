@@ -1,8 +1,8 @@
 ---
 title: Tour the x3d command line
-summary: Convert, validate, simulate and export one small scene with the x3d tool, without writing code.
+summary: Convert, validate, simulate, export, canonicalize and import one small scene with the x3d tool, without writing code.
 tags: [tutorial, cli]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../reference/subsystems/cli-suite.md
   - first-scene.md
@@ -12,7 +12,8 @@ related:
 
 In this tutorial you take one small animated scene through every `x3d`
 subcommand: convert it to another encoding, validate it, watch its behavior
-run, and export its geometry. You write no code.
+run, export its geometry, write its canonical form, and import the exported
+model back. You write no code.
 
 You need a built checkout. If you don't have one, run step 1 of
 [Load, run and extract your first scene](first-scene.md); the build leaves the
@@ -98,6 +99,7 @@ x3d validate spin.x3d
 file:          spin.x3d
 declared:      Interchange 4.0
 profile fit:   Interchange
+version fit:   3.0
 valid:         yes
 
 No diagnostics found.
@@ -114,6 +116,7 @@ x3d validate broken.x3d
 file:          broken.x3d
 declared:      Interchange 4.0
 profile fit:   Interchange
+version fit:   3.0
 valid:         no
 
 [route]
@@ -123,7 +126,9 @@ Total: 1 diagnostic(s)
 ```
 
 The exit status is 3 when there are diagnostics and 0 when there are none, so
-a script can branch on it. Add `--json` for structured output.
+a script can branch on it. `version fit` is the lowest X3D version whose nodes
+and fields cover the scene; this one would also be valid as X3D 3.0. Add
+`--json` for structured output.
 
 ## 4. Run the behavior
 
@@ -182,14 +187,40 @@ The output is the same scene in X3D Canonical Form: a fixed DOCTYPE,
 single-quoted attributes and a fixed attribute order, which gives diff-based
 tools a deterministic form to compare.
 
+## 7. Import the model back
+
+`import` goes the other way: it reads a mesh model and writes X3D. Feed it the
+glTF file from step 5:
+
+```sh
+x3d import spin.glb -o back.x3d --stats
+```
+
+```text
+backend: gltf
+profile: Immersive
+transforms: 2
+shapes: 1
+materials: 1
+textures: 0 nodes, 0 files (0 reused, 0 re-encoded)
+viewpoints: 0
+lights: 0
+humanoids: 0 (0 joints)
+animations: 1 (1 interpolators, 2 routes)
+```
+
+`back.x3d` holds the box, its material and the turn again, now as a
+TimeSensor, an interpolator and two ROUTEs. `x3d import --list-backends` shows
+which model formats your build reads.
+
 ## What you did
 
-You converted, validated, simulated and exported a scene with five
-subcommands. Each one is a thin layer over the SDK calls from
+You converted, validated, simulated, exported, canonicalized and imported a
+scene with six subcommands. Each one is a thin layer over the SDK calls from
 [the first tutorial](first-scene.md).
 
 ## Next steps
 
 - [CLI suite](../reference/subsystems/cli-suite.md) lists every option, the
   diagnostic categories and the loss rules for `convert`.
-- [Add a CLI command](../how-to/add-a-cli-command.md) shows how to add a sixth.
+- [Add a CLI command](../how-to/add-a-cli-command.md) shows how to add another.

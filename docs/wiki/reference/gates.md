@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-11-15
+updated: 2026-12-02
 related: []
 ---
 
@@ -11,6 +11,11 @@ related: []
 Run `mise tasks` for the task catalog. `mise.toml` owns task commands and
 aggregate dependencies; `.github/workflows/ci.yml` owns the GitHub job selection.
 Local aggregates and GitHub jobs do not select every optional configuration.
+
+| Aggregate | Runs |
+|---|---|
+| `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions, the authoring footprint and `sai-ci` |
+| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `validate-examples` and `sai-provider` |
 
 ## Generated bindings
 
@@ -70,7 +75,7 @@ The GitHub checks job runs this build. The local `ci` aggregate includes the
 CTest documentation check below; run `mise run docs-build` separately for wiki
 changes.
 
-`python3 scripts/doc_ctest_gate.py` checks that documented `ctest -R x3d_*`
+`mise run doc-ctest-gate` (`scripts/doc_ctest_gate.py`) checks that documented `ctest -R x3d_*`
 patterns match a CTest registration in the CMake sources. It includes gated
 registrations; it does not prove that an optional target is configured locally.
 

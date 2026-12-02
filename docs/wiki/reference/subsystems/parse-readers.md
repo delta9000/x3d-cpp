@@ -183,10 +183,9 @@ document or a fragment in any encoding, expands PROTOs declared in the text,
 returns the root nodes, and never opens a file: its PROTO and Inline resolvers
 decline every url. See [Script execution](system-script-sai.md).
 
-## Fetched-source diagnostics proposal
+## Fetched-source diagnostics
 
-- The [fetched-document diagnostics
-  proposal](../../explanation/decisions/0072-fetched-document-diagnostics.md)
+- [ADR-0072](../../explanation/decisions/0072-fetched-document-diagnostics.md)
   preserves warnings from selected asset-loaded child documents as
   source-qualified `SourceWarning` details in the enclosing document's
   Inline/PROTO warning channel.

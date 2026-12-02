@@ -2,7 +2,7 @@
 title: "ADR-0023: Second AssetResolver/IO Backend (S3 SDK) + Behavioral Swap-Test as the Genericity Proof"
 summary: An interface is *proven generic* only when a second, independent backend runs identical fixtures to identical observable behavior, gated in CI — applied to the AssetResolver/IO seam by adding an S3 SDK backend alongside the libcurl HTTP backend and a CI-gated swap-test. The pattern from ADR-0022; the highest-leverage IO seam because it unblocks LoadSensor, http/urn EXTERNPROTO, Script external-URL, and autoRefresh.
 tags: [adr, seam, genericity, assetresolver, io, libcurl, s3, swap-test, ci-gate, thesis]
-updated: 2026-06-23
+updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
@@ -87,8 +87,8 @@ Concretely, for the `AssetResolver` pilot:
 - **Four P1 dependency cards unblock**: LoadSensor (NSN-*), http/urn EXTERNPROTO (PRF-6), Script
   external-URL (CONF-CRITIC-2), autoRefresh (SCR-005) — each can now build on top of an
   interface that is *proven* generic rather than *claimed* generic.
-- The PRF-6 parse-time seam (`ProtoDeclarationResolver`) follows the same pattern; the
-  http/urn EXTERNPROTO card picks it up.
+- The PRF-6 parse-time seam (`ProtoDeclarationResolver`) follows the same pattern; http/urn
+  EXTERNPROTO resolution picks it up.
 - A genericity *leak* becomes a **finding**, not a silent risk: if the S3 SDK ever forces an
   `AssetResolver` signature change, the swap-test fails loudly.
 
@@ -112,7 +112,7 @@ Concretely, for the `AssetResolver` pilot:
 
 - [Seam-Status Matrix](../../reference/seam-matrix.md) — the live tracker this ADR establishes the rule for.
 - [ADR-0022: Second ScriptEngine Backend (QuickJS) + Behavioral Swap-Test](0022-scriptengine-second-backend-swap-test.md)
-  — the pattern this card applies to the IO seam.
+  — the pattern this decision applies to the IO seam.
 - [ADR-0019: Physics via a Flag-Gated Engine Backend](0019-physics-seam.md) — the flag-gated
   isolated-backend precedent (Jolt) this build isolation mirrors.
 - Design spec: [`docs/superpowers/specs/2026-06-23-assetresolver-http-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-23-assetresolver-http-design.md).

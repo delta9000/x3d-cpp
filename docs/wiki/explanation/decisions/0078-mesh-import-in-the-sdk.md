@@ -2,7 +2,7 @@
 title: "ADR-0078: Mesh import is an SDK component"
 summary: The glTF/OBJ/FBX/USD importer moves from examples/asset_import into runtime/import as x3d_cpp::import, with glTF built in, Assimp and USD as source-tree backends, and `x3d import` as its CLI.
 tags: [adr, import, gltf, usd, assimp, cli, build]
-updated: 2026-11-25
+updated: 2026-12-02
 related:
   - 0042-authoring-target.md
   - 0043-usd-material-portable-glsl-seam.md
@@ -71,3 +71,10 @@ come back. Hosts that wanted import had to copy example code.
 - Fixes to tinyusdz live in one vendored patch, `runtime/import/usd/tinyusdz.patch`.
 - `examples/asset_import/` is removed. The authoring footprint gate now scans
   `x3d_authoring_link_contract`, which already linked only `x3d_cpp::authoring`.
+
+## Related
+
+- [ADR-0042: Slim Authoring Target & Ingestion Pipeline](0042-authoring-target.md)
+- [ADR-0043: USD Material Port — UsdPreviewSurface Ceiling & Portable-GLSL Seam](0043-usd-material-portable-glsl-seam.md)
+- [ADR-0044: Asset-Import Backend Selection — Priority Registry + cgltf glTF Path](0044-asset-import-backend-selection.md)
+- [Mesh import](../../reference/subsystems/asset-import.md)

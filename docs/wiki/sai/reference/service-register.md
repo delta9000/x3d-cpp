@@ -2,7 +2,7 @@
 title: SAI service register
 summary: The SAI SDK's service and invariant registers, their statuses, current counts and the tasks that check them.
 tags: [sai, reference, conformance]
-updated: 2026-11-14
+updated: 2026-12-02
 related:
   - ../how-to/update-the-service-register.md
   - ../explanation/iso-binding.md
@@ -48,7 +48,7 @@ A test name may be written `planned:<name>` before the CTest exists. Removing
 the prefix is a conformance claim: the normal gate then requires a literal
 CTest of that name.
 
-## Counts on 2026-11-14
+## Counts
 
 | Measure | Value |
 |---|---|

@@ -2,15 +2,16 @@
 title: "ADR-0066: Native SAI presentation materials and frame deltas"
 summary: Carry extracted materials and compare retained presentation frames by placement key.
 tags: [adr, sai, provider, extraction]
-updated: 2026-10-18
+updated: 2026-12-02
 related:
   - ../../sai/reference/presentation-feed.md
 ---
 
 # ADR-0066: Native SAI presentation materials and frame deltas
 
-Proposed. CAVEOS currently invents a material for every native SAI placement and
-diffs snapshot placement keys, mesh identities, and matrices in its host adapter.
+Accepted; implemented.
+
+CAVEOS invented a material for every native SAI placement and diffed snapshot placement keys, mesh identities, and matrices in its host adapter.
 The provider can supply both without adding a frame queue or changing portable
 SAI authority.
 
@@ -43,8 +44,7 @@ the portable interface. Existing callers keep their source calls; the item layou
 changes in this experimental package and requires a rebuild.
 
 The existing `sai_provider_presentation` executable includes the focused
-`materials_and_frame_deltas` case. Build and test execution remain pending for
-this proposal.
+`materials_and_frame_deltas` case.
 
 ## Related
 
