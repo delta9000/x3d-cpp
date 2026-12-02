@@ -35,6 +35,7 @@ class X3DType(Enum):
     SFMatrix4d = "SFMatrix4d"
     SFMatrix4f = "SFMatrix4f"
     SFNode = "SFNode"
+    SFQuaternion = "SFQuaternion"
     SFRotation = "SFRotation"
     SFString = "SFString"
     SFTime = "SFTime"
@@ -56,6 +57,7 @@ class X3DType(Enum):
     MFMatrix4d = "MFMatrix4d"
     MFMatrix4f = "MFMatrix4f"
     MFNode = "MFNode"
+    MFQuaternion = "MFQuaternion"
     MFRotation = "MFRotation"
     MFString = "MFString"
     MFTime = "MFTime"
@@ -86,6 +88,8 @@ _COMPONENTS = {
     X3DType.SFVec4d: ("x", "y", "z", "w"),
     X3DType.MFVec4f: ("x", "y", "z", "w"),
     X3DType.MFVec4d: ("x", "y", "z", "w"),
+    X3DType.SFQuaternion: ("x", "y", "z", "w"),
+    X3DType.MFQuaternion: ("x", "y", "z", "w"),
     X3DType.SFRotation: ("x", "y", "z", "angle"),
     X3DType.MFRotation: ("x", "y", "z", "angle"),
 }

@@ -73,6 +73,9 @@ sai::value_kind kind(x3d::core::X3DFieldType t) {
     KIND(SFVec3f, sf_vec3f);
     KIND(SFVec4d, sf_vec4d);
     KIND(SFVec4f, sf_vec4f);
+    // The SAI value model has no quaternion kind; SFQuaternion has the same
+    // four-double shape as SFVec4d (x, y, z, w), so it is described as one.
+    KIND(SFQuaternion, sf_vec4d);
     KIND(MFBool, mf_bool);
     KIND(MFColor, mf_color);
     KIND(MFColorRGBA, mf_color_rgba);
@@ -94,6 +97,7 @@ sai::value_kind kind(x3d::core::X3DFieldType t) {
     KIND(MFVec3f, mf_vec3f);
     KIND(MFVec4d, mf_vec4d);
     KIND(MFVec4f, mf_vec4f);
+    KIND(MFQuaternion, mf_vec4d);
     KIND(SFEnum, sf_string);
     KIND(MFEnum, mf_string);
 #undef KIND

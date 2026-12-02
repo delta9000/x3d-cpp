@@ -14,6 +14,8 @@
 
 #include "x3d/nodes/X3DBoundedObject.hpp"
 
+#include "x3d/nodes/X3DGroupingNode.hpp"
+
 namespace x3d::nodes {
 using namespace x3d::core;
 
@@ -23,7 +25,7 @@ using namespace x3d::core;
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimJoint
  */
-class HAnimJoint : public virtual X3DChildNode,
+class HAnimJoint : public virtual X3DGroupingNode,
                    public virtual X3DBoundedObject {
 public:
   HAnimJoint() = default;
@@ -63,33 +65,6 @@ public:
   static int componentLevel() { return 1; }
 
   /**
-   * @details Permitted X3D node types: HAnimJoint, HAnimSegment
-   */
-  static const std::vector<std::string> &acceptableAddChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimJoint",
-                                                   "HAnimSegment"};
-    return types;
-  }
-
-  /**
-   * MFNode; access: inputOnly.
-   * @details
-   *          Dispatches to the handler registered via
-   * setOnAddChildrenHandler(); a no-op if none is set.
-   */
-  void onAddChildren(const MFNode &value) {
-    if (_onAddChildrenHandler)
-      _onAddChildrenHandler(value);
-  }
-
-  /**
-   * Replaces the prior event callback.
-   */
-  void setOnAddChildrenHandler(std::function<void(const MFNode &)> handler) {
-    _onAddChildrenHandler = std::move(handler);
-  }
-
-  /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
    * @details Translation offset from origin of local coordinate system.
    */
@@ -102,29 +77,6 @@ public:
   void setCenter(const SFVec3f &value) { _center = value; }
 
   void setCenter(SFVec3f &&value) { _center = std::move(value); }
-
-  /**
-   * MFNode; access: inputOutput. Borrows the stored value.
-   * @details Grouping nodes contain an ordered list of children nodes.
-   */
-  const MFNode &getChildren() const { return _children; }
-
-  /**
-   * @details Permitted X3D node types: HAnimJoint, HAnimSegment
-   */
-  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimJoint",
-                                                   "HAnimSegment"};
-    return types;
-  }
-
-  /**
-   * Access: inputOutput.
-   * @details Grouping nodes contain an ordered list of children nodes.
-   */
-  void setChildren(const MFNode &value) { _children = value; }
-
-  void setChildren(MFNode &&value) { _children = std::move(value); }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -217,33 +169,6 @@ public:
   void setName(const SFString &value) { _name = value; }
 
   void setName(SFString &&value) { _name = std::move(value); }
-
-  /**
-   * @details Permitted X3D node types: HAnimJoint, HAnimSegment
-   */
-  static const std::vector<std::string> &acceptableRemoveChildrenNodeTypes() {
-    static const std::vector<std::string> types = {"HAnimJoint",
-                                                   "HAnimSegment"};
-    return types;
-  }
-
-  /**
-   * MFNode; access: inputOnly.
-   * @details
-   *          Dispatches to the handler registered via
-   * setOnRemoveChildrenHandler(); a no-op if none is set.
-   */
-  void onRemoveChildren(const MFNode &value) {
-    if (_onRemoveChildrenHandler)
-      _onRemoveChildrenHandler(value);
-  }
-
-  /**
-   * Replaces the prior event callback.
-   */
-  void setOnRemoveChildrenHandler(std::function<void(const MFNode &)> handler) {
-    _onRemoveChildrenHandler = std::move(handler);
-  }
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -473,14 +398,7 @@ private:
     }
   }
 
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const MFNode &)> _onAddChildrenHandler{};
-
   SFVec3f _center{SFVec3f{0, 0, 0}};
-
-  MFNode _children{};
 
   SFString _description{};
 
@@ -491,11 +409,6 @@ private:
   MFFloat _llimit{std::vector<float>{0, 0, 0}};
 
   SFString _name{};
-
-  /**
-   * Empty callbacks leave input events unhandled.
-   */
-  std::function<void(const MFNode &)> _onRemoveChildrenHandler{};
 
   SFRotation _rotation{SFRotation{0, 0, 1, 0}};
 

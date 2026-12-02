@@ -373,7 +373,8 @@ Node<T> &Node<T>::set(const std::string &field, const std::string &text) {
     // the value back. An MFEnum is a list of tokens, each quoted or bare.
     std::vector<std::string> want;
     for (const std::string &token : x3d::codec::tokenize(text))
-      want.push_back(x3d::codec::stripEnumQuotes(token));
+      want.push_back(
+          x3d::core::canonicalEnumTokens(x3d::codec::stripEnumQuotes(token)));
     if (x3d::codec::tokenize(f->getEnumString(*node_)) != want)
       detail::fail("set: '" + text + "' is not a value of " +
                    detail::describe(*node_) + "." + field);

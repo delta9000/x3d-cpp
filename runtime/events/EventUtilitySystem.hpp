@@ -20,7 +20,8 @@
 namespace x3d::runtime {
 using namespace x3d::core;
 
-/// §30.4.4 BooleanTrigger: any set_triggerTime -> triggerTrue=`TRUE`.
+/// §30.4.4 BooleanTrigger: any set_triggerTime -> triggerTrue=`TRUE` and, from
+/// X3D 4.1, triggerFalse=`FALSE`.
 class BooleanTriggerSystem : public System {
 public:
   ~BooleanTriggerSystem() override { retireCallbacksBeforeDestruction(); }
@@ -30,6 +31,7 @@ public:
     if (!n) return;
     n->setOnSet_triggerTimeHandler(ctx.guardCallback(*this, [&ctx, n](const SFTime &) {
       ctx.postOutputEvent(n, "triggerTrue", std::any(SFBool{true}));
+      ctx.postOutputEvent(n, "triggerFalse", std::any(SFBool{false}));
     }));
   }
   void detach(X3DNode *node, X3DExecutionContext &) override {

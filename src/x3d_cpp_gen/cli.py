@@ -24,6 +24,9 @@ from x3d_cpp_gen.generator import (
 )
 from x3d_cpp_gen.model.version import SpecVersion
 from x3d_cpp_gen.conformance.errata import apply_errata_model, apply_field_additions_model
+from x3d_cpp_gen.conformance.node_floor import X3D_VERSIONS, version_key
+from x3d_cpp_gen.emit.versions import parse_version
+from x3d_cpp_gen.model.enums import attach_legacy_tokens
 
 # Packaged default spec, resolved relative to the installed package (never CWD).
 DEFAULT_SPEC = files("x3d_cpp_gen").joinpath("data", "X3dUnifiedObjectModel-4.1.xml")
@@ -191,6 +194,19 @@ def main(argv=None) -> int:
               f"{applied['from']} -> {applied['to']}")
     dependency_graph = build_dependency_graph(nodes)
     enum_defs = parse_enum_definitions(str(spec))
+    # Tokens an earlier vendored UOM spells differently stay readable and are
+    # written in the spelling of the version a document declares.
+    for older in X3D_VERSIONS:
+        if version_key(older) >= version_key(spec_version.version):
+            break
+        older_spec = files("x3d_cpp_gen").joinpath(
+            "data", f"X3dUnifiedObjectModel-{older}.xml")
+        if not older_spec.is_file():
+            continue
+        for line in attach_legacy_tokens(enum_defs,
+                                         parse_enum_definitions(str(older_spec)),
+                                         parse_version(older)):
+            print(f"UOM respelling ({older}): {line}")
 
     write_types_header(str(core_dir))
     write_enums_header(str(core_dir), enum_defs)

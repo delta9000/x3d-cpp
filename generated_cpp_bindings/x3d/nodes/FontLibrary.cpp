@@ -93,14 +93,14 @@ const FieldTable &FontLibrary::fields() const {
         X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
-        "family", X3DFieldType::MFString, AccessType::InputOutput, "",
+        "family", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(dynamic_cast<const FontLibrary &>(n).getFamily());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontLibrary &>(n).setFamily(std::any_cast<MFString>(v));
+          dynamic_cast<FontLibrary &>(n).setFamily(std::any_cast<SFString>(v));
         },
 
         nullptr, nullptr
@@ -109,7 +109,7 @@ const FieldTable &FontLibrary::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {&dynamic_cast<const FontLibrary &>(n).getFamily(),
-                  &typeid(MFString)};
+                  &typeid(SFString)};
         },
 
         X3DVersion{4, 1}});

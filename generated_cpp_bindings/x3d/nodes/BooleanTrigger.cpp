@@ -83,6 +83,30 @@ const FieldTable &BooleanTrigger::fields() const {
                           X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
+        "triggerFalse", X3DFieldType::SFBool, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              dynamic_cast<const BooleanTrigger &>(n).getTriggerFalse());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<BooleanTrigger &>(n).emitTriggerFalse(
+              std::any_cast<SFBool>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const BooleanTrigger &>(n).getTriggerFalse(),
+                  &typeid(SFBool)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "triggerTrue", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {

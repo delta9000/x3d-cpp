@@ -269,7 +269,7 @@ const FieldTable &BufferAudioSource::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BufferAudioSource &>(n).setDetuneUnchecked(
+          dynamic_cast<BufferAudioSource &>(n).setDetune(
               std::any_cast<SFFloat>(v));
         },
 
@@ -923,8 +923,6 @@ void BufferAudioSource::validateRanges(
 
   checkRangesBufferDuration(getBufferDuration(), nodeTypeName(), "", out);
 
-  checkRangesDetune(getDetune(), nodeTypeName(), "", out);
-
   checkRangesLoopEnd(getLoopEnd(), nodeTypeName(), "", out);
 
   checkRangesLoopStart(getLoopStart(), nodeTypeName(), "", out);
@@ -955,15 +953,6 @@ void BufferAudioSource::checkRangesBufferDuration(
   if (value < 0)
     out.push_back(RangeDiagnostic{nodeType, defName, "bufferDuration",
                                   "bufferDuration below minimum of 0"});
-}
-
-void BufferAudioSource::checkRangesDetune(const SFFloat &value,
-                                          const std::string &nodeType,
-                                          const std::string &defName,
-                                          std::vector<RangeDiagnostic> &out) {
-  if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "detune",
-                                  "detune below minimum of 0"});
 }
 
 void BufferAudioSource::checkRangesLoopEnd(const SFFloat &value,

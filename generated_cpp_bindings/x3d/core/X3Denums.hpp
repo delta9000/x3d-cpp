@@ -3,6 +3,7 @@
 // Auto-generated C++ 'enum class' definitions for the bounded X3D
 // SimpleType enumerations (closed vocabularies) in the UOM spec.
 
+#include <cstddef>
 #include <string>
 
 namespace x3d::core {
@@ -27,13 +28,13 @@ enum class AlphaModeChoices {
 enum class AppliedParametersChoices {
     BOUNCE,  // ""BOUNCE""
     USER_FRICTION,  // ""USER_FRICTION""
-    FRICTION_COEFFICIENT_2,  // ""FRICTION_COEFFICIENT-2""
+    FRICTION_COEFFICIENT_2,  // ""FRICTION_COEFFICIENT_2""
     ERROR_REDUCTION,  // ""ERROR_REDUCTION""
     CONSTANT_FORCE,  // ""CONSTANT_FORCE""
-    SPEED_1,  // ""SPEED-1""
-    SPEED_2,  // ""SPEED-2""
-    SLIP_1,  // ""SLIP-1""
-    SLIP_2,  // ""SLIP-2""
+    SPEED_1,  // ""SPEED_1""
+    SPEED_2,  // ""SPEED_2""
+    SLIP_1,  // ""SLIP_1""
+    SLIP_2,  // ""SLIP_2""
 };
 
 // BiquadTypeFilterChoices: Permitted values for BiquadFilter type. X3D enumeration naming conventions are capitalized versions of Web Audio API enumerations, also changing hyphens to underscores. This list is bounded, no additional values are allowed.
@@ -67,6 +68,12 @@ enum class ClosureTypeChoices {
     CHORD,  // "CHORD"
 };
 
+// ColorSpaceChoices: Permitted values for GaussianSplats colorSpace field, indicating color space of the reconstructed color values. This list is bounded, no additional values are allowed.
+enum class ColorSpaceChoices {
+    SRGB_REC709_DISPLAY,  // "SRGB_REC709_DISPLAY"
+    LIN_REC709_DISPLAY,  // "LIN_REC709_DISPLAY"
+};
+
 // ComponentNameChoices: componentNameChoices are enumeration constants used to identify the profile for each scene-graph node, and also utilized by X3D element to identify the components required by the contained Scene. This list is bounded, no additional values are allowed.
 enum class ComponentNameChoices {
     CORE,  // "Core"
@@ -77,6 +84,7 @@ enum class ComponentNameChoices {
     ENVIRONMENTALSENSOR,  // "EnvironmentalSensor"
     EVENTUTILITIES,  // "EventUtilities"
     FOLLOWERS,  // "Followers"
+    GAUSSIANSPLATS,  // "GaussianSplats"
     GEOMETRY2D,  // "Geometry2D"
     GEOMETRY3D,  // "Geometry3D"
     GEOSPATIAL,  // "Geospatial"
@@ -133,6 +141,8 @@ enum class FieldTypeChoices {
     MFINT32,  // "MFInt32"
     SFNODE,  // "SFNode"
     MFNODE,  // "MFNode"
+    SFQUATERNION,  // "SFQuaternion"
+    MFQUATERNION,  // "MFQuaternion"
     SFROTATION,  // "SFRotation"
     MFROTATION,  // "MFRotation"
     SFSTRING,  // "SFString"
@@ -328,16 +338,16 @@ enum class TextureCompressionModeChoices {
 // TextureCoordinateGeneratorModeChoices: textureCoordinateGeneratorModeChoices are strictly allowed enumeration values for TextureCoordinateGenerator mode field. This list is bounded, no additional values are allowed.
 enum class TextureCoordinateGeneratorModeChoices {
     SPHERE,  // "SPHERE"
-    CAMERASPACENORMAL,  // "CAMERASPACENORMAL"
-    CAMERASPACEPOSITION,  // "CAMERASPACEPOSITION"
-    CAMERASPACEREFLECTIONVECTOR,  // "CAMERASPACEREFLECTIONVECTOR"
-    SPHERE_LOCAL,  // "SPHERE-LOCAL"
+    CAMERA_SPACE_NORMAL,  // "CAMERA_SPACE_NORMAL"
+    CAMERA_SPACE_POSITION,  // "CAMERA_SPACE_POSITION"
+    CAMERA_SPACE_REFLECTION_VECTOR,  // "CAMERA_SPACE_REFLECTION_VECTOR"
+    SPHERE_LOCAL,  // "SPHERE_LOCAL"
     COORD,  // "COORD"
-    COORD_EYE,  // "COORD-EYE"
+    COORD_EYE,  // "COORD_EYE"
     NOISE,  // "NOISE"
-    NOISE_EYE,  // "NOISE-EYE"
-    SPHERE_REFLECT,  // "SPHERE-REFLECT"
-    SPHERE_REFLECT_LOCAL,  // "SPHERE-REFLECT-LOCAL"
+    NOISE_EYE,  // "NOISE_EYE"
+    SPHERE_REFLECT,  // "SPHERE_REFLECT"
+    SPHERE_REFLECT_LOCAL,  // "SPHERE_REFLECT_LOCAL"
 };
 
 // TextureMagnificationModeChoices: textureMagnificationModeChoices are strictly allowed enumeration values for TextureProperties field magnificationFilter. This list is bounded, no additional values are allowed.
@@ -428,13 +438,13 @@ inline std::string to_string(AppliedParametersChoices value) {
     switch (value) {
     case AppliedParametersChoices::BOUNCE: return "BOUNCE";
     case AppliedParametersChoices::USER_FRICTION: return "USER_FRICTION";
-    case AppliedParametersChoices::FRICTION_COEFFICIENT_2: return "FRICTION_COEFFICIENT-2";
+    case AppliedParametersChoices::FRICTION_COEFFICIENT_2: return "FRICTION_COEFFICIENT_2";
     case AppliedParametersChoices::ERROR_REDUCTION: return "ERROR_REDUCTION";
     case AppliedParametersChoices::CONSTANT_FORCE: return "CONSTANT_FORCE";
-    case AppliedParametersChoices::SPEED_1: return "SPEED-1";
-    case AppliedParametersChoices::SPEED_2: return "SPEED-2";
-    case AppliedParametersChoices::SLIP_1: return "SLIP-1";
-    case AppliedParametersChoices::SLIP_2: return "SLIP-2";
+    case AppliedParametersChoices::SPEED_1: return "SPEED_1";
+    case AppliedParametersChoices::SPEED_2: return "SPEED_2";
+    case AppliedParametersChoices::SLIP_1: return "SLIP_1";
+    case AppliedParametersChoices::SLIP_2: return "SLIP_2";
     }
     return "";
 }
@@ -442,12 +452,17 @@ inline std::string to_string(AppliedParametersChoices value) {
 inline bool from_string(const std::string& token, AppliedParametersChoices& out) {
     if (token == "BOUNCE") { out = AppliedParametersChoices::BOUNCE; return true; }
     if (token == "USER_FRICTION") { out = AppliedParametersChoices::USER_FRICTION; return true; }
+    if (token == "FRICTION_COEFFICIENT_2") { out = AppliedParametersChoices::FRICTION_COEFFICIENT_2; return true; }
     if (token == "FRICTION_COEFFICIENT-2") { out = AppliedParametersChoices::FRICTION_COEFFICIENT_2; return true; }
     if (token == "ERROR_REDUCTION") { out = AppliedParametersChoices::ERROR_REDUCTION; return true; }
     if (token == "CONSTANT_FORCE") { out = AppliedParametersChoices::CONSTANT_FORCE; return true; }
+    if (token == "SPEED_1") { out = AppliedParametersChoices::SPEED_1; return true; }
     if (token == "SPEED-1") { out = AppliedParametersChoices::SPEED_1; return true; }
+    if (token == "SPEED_2") { out = AppliedParametersChoices::SPEED_2; return true; }
     if (token == "SPEED-2") { out = AppliedParametersChoices::SPEED_2; return true; }
+    if (token == "SLIP_1") { out = AppliedParametersChoices::SLIP_1; return true; }
     if (token == "SLIP-1") { out = AppliedParametersChoices::SLIP_1; return true; }
+    if (token == "SLIP_2") { out = AppliedParametersChoices::SLIP_2; return true; }
     if (token == "SLIP-2") { out = AppliedParametersChoices::SLIP_2; return true; }
     return false;
 }
@@ -522,6 +537,20 @@ inline bool from_string(const std::string& token, ClosureTypeChoices& out) {
     return false;
 }
 
+inline std::string to_string(ColorSpaceChoices value) {
+    switch (value) {
+    case ColorSpaceChoices::SRGB_REC709_DISPLAY: return "SRGB_REC709_DISPLAY";
+    case ColorSpaceChoices::LIN_REC709_DISPLAY: return "LIN_REC709_DISPLAY";
+    }
+    return "";
+}
+
+inline bool from_string(const std::string& token, ColorSpaceChoices& out) {
+    if (token == "SRGB_REC709_DISPLAY") { out = ColorSpaceChoices::SRGB_REC709_DISPLAY; return true; }
+    if (token == "LIN_REC709_DISPLAY") { out = ColorSpaceChoices::LIN_REC709_DISPLAY; return true; }
+    return false;
+}
+
 inline std::string to_string(ComponentNameChoices value) {
     switch (value) {
     case ComponentNameChoices::CORE: return "Core";
@@ -532,6 +561,7 @@ inline std::string to_string(ComponentNameChoices value) {
     case ComponentNameChoices::ENVIRONMENTALSENSOR: return "EnvironmentalSensor";
     case ComponentNameChoices::EVENTUTILITIES: return "EventUtilities";
     case ComponentNameChoices::FOLLOWERS: return "Followers";
+    case ComponentNameChoices::GAUSSIANSPLATS: return "GaussianSplats";
     case ComponentNameChoices::GEOMETRY2D: return "Geometry2D";
     case ComponentNameChoices::GEOMETRY3D: return "Geometry3D";
     case ComponentNameChoices::GEOSPATIAL: return "Geospatial";
@@ -574,11 +604,13 @@ inline bool from_string(const std::string& token, ComponentNameChoices& out) {
     if (token == "EnvironmentalSensor") { out = ComponentNameChoices::ENVIRONMENTALSENSOR; return true; }
     if (token == "EventUtilities") { out = ComponentNameChoices::EVENTUTILITIES; return true; }
     if (token == "Followers") { out = ComponentNameChoices::FOLLOWERS; return true; }
+    if (token == "GaussianSplats") { out = ComponentNameChoices::GAUSSIANSPLATS; return true; }
     if (token == "Geometry2D") { out = ComponentNameChoices::GEOMETRY2D; return true; }
     if (token == "Geometry3D") { out = ComponentNameChoices::GEOMETRY3D; return true; }
     if (token == "Geospatial") { out = ComponentNameChoices::GEOSPATIAL; return true; }
     if (token == "Grouping") { out = ComponentNameChoices::GROUPING; return true; }
     if (token == "HAnim") { out = ComponentNameChoices::HANIM; return true; }
+    if (token == "H-Anim") { out = ComponentNameChoices::HANIM; return true; }
     if (token == "H-Anim") { out = ComponentNameChoices::H_ANIM; return true; }
     if (token == "Interpolation") { out = ComponentNameChoices::INTERPOLATION; return true; }
     if (token == "KeyDeviceSensor") { out = ComponentNameChoices::KEYDEVICESENSOR; return true; }
@@ -640,6 +672,8 @@ inline std::string to_string(FieldTypeChoices value) {
     case FieldTypeChoices::MFINT32: return "MFInt32";
     case FieldTypeChoices::SFNODE: return "SFNode";
     case FieldTypeChoices::MFNODE: return "MFNode";
+    case FieldTypeChoices::SFQUATERNION: return "SFQuaternion";
+    case FieldTypeChoices::MFQUATERNION: return "MFQuaternion";
     case FieldTypeChoices::SFROTATION: return "SFRotation";
     case FieldTypeChoices::MFROTATION: return "MFRotation";
     case FieldTypeChoices::SFSTRING: return "SFString";
@@ -687,6 +721,8 @@ inline bool from_string(const std::string& token, FieldTypeChoices& out) {
     if (token == "MFInt32") { out = FieldTypeChoices::MFINT32; return true; }
     if (token == "SFNode") { out = FieldTypeChoices::SFNODE; return true; }
     if (token == "MFNode") { out = FieldTypeChoices::MFNODE; return true; }
+    if (token == "SFQuaternion") { out = FieldTypeChoices::SFQUATERNION; return true; }
+    if (token == "MFQuaternion") { out = FieldTypeChoices::MFQUATERNION; return true; }
     if (token == "SFRotation") { out = FieldTypeChoices::SFROTATION; return true; }
     if (token == "MFRotation") { out = FieldTypeChoices::MFROTATION; return true; }
     if (token == "SFString") { out = FieldTypeChoices::SFSTRING; return true; }
@@ -1079,31 +1115,39 @@ inline bool from_string(const std::string& token, TextureCompressionModeChoices&
 inline std::string to_string(TextureCoordinateGeneratorModeChoices value) {
     switch (value) {
     case TextureCoordinateGeneratorModeChoices::SPHERE: return "SPHERE";
-    case TextureCoordinateGeneratorModeChoices::CAMERASPACENORMAL: return "CAMERASPACENORMAL";
-    case TextureCoordinateGeneratorModeChoices::CAMERASPACEPOSITION: return "CAMERASPACEPOSITION";
-    case TextureCoordinateGeneratorModeChoices::CAMERASPACEREFLECTIONVECTOR: return "CAMERASPACEREFLECTIONVECTOR";
-    case TextureCoordinateGeneratorModeChoices::SPHERE_LOCAL: return "SPHERE-LOCAL";
+    case TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_NORMAL: return "CAMERA_SPACE_NORMAL";
+    case TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_POSITION: return "CAMERA_SPACE_POSITION";
+    case TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_REFLECTION_VECTOR: return "CAMERA_SPACE_REFLECTION_VECTOR";
+    case TextureCoordinateGeneratorModeChoices::SPHERE_LOCAL: return "SPHERE_LOCAL";
     case TextureCoordinateGeneratorModeChoices::COORD: return "COORD";
-    case TextureCoordinateGeneratorModeChoices::COORD_EYE: return "COORD-EYE";
+    case TextureCoordinateGeneratorModeChoices::COORD_EYE: return "COORD_EYE";
     case TextureCoordinateGeneratorModeChoices::NOISE: return "NOISE";
-    case TextureCoordinateGeneratorModeChoices::NOISE_EYE: return "NOISE-EYE";
-    case TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT: return "SPHERE-REFLECT";
-    case TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT_LOCAL: return "SPHERE-REFLECT-LOCAL";
+    case TextureCoordinateGeneratorModeChoices::NOISE_EYE: return "NOISE_EYE";
+    case TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT: return "SPHERE_REFLECT";
+    case TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT_LOCAL: return "SPHERE_REFLECT_LOCAL";
     }
     return "";
 }
 
 inline bool from_string(const std::string& token, TextureCoordinateGeneratorModeChoices& out) {
     if (token == "SPHERE") { out = TextureCoordinateGeneratorModeChoices::SPHERE; return true; }
-    if (token == "CAMERASPACENORMAL") { out = TextureCoordinateGeneratorModeChoices::CAMERASPACENORMAL; return true; }
-    if (token == "CAMERASPACEPOSITION") { out = TextureCoordinateGeneratorModeChoices::CAMERASPACEPOSITION; return true; }
-    if (token == "CAMERASPACEREFLECTIONVECTOR") { out = TextureCoordinateGeneratorModeChoices::CAMERASPACEREFLECTIONVECTOR; return true; }
+    if (token == "CAMERA_SPACE_NORMAL") { out = TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_NORMAL; return true; }
+    if (token == "CAMERASPACENORMAL") { out = TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_NORMAL; return true; }
+    if (token == "CAMERA_SPACE_POSITION") { out = TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_POSITION; return true; }
+    if (token == "CAMERASPACEPOSITION") { out = TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_POSITION; return true; }
+    if (token == "CAMERA_SPACE_REFLECTION_VECTOR") { out = TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_REFLECTION_VECTOR; return true; }
+    if (token == "CAMERASPACEREFLECTIONVECTOR") { out = TextureCoordinateGeneratorModeChoices::CAMERA_SPACE_REFLECTION_VECTOR; return true; }
+    if (token == "SPHERE_LOCAL") { out = TextureCoordinateGeneratorModeChoices::SPHERE_LOCAL; return true; }
     if (token == "SPHERE-LOCAL") { out = TextureCoordinateGeneratorModeChoices::SPHERE_LOCAL; return true; }
     if (token == "COORD") { out = TextureCoordinateGeneratorModeChoices::COORD; return true; }
+    if (token == "COORD_EYE") { out = TextureCoordinateGeneratorModeChoices::COORD_EYE; return true; }
     if (token == "COORD-EYE") { out = TextureCoordinateGeneratorModeChoices::COORD_EYE; return true; }
     if (token == "NOISE") { out = TextureCoordinateGeneratorModeChoices::NOISE; return true; }
+    if (token == "NOISE_EYE") { out = TextureCoordinateGeneratorModeChoices::NOISE_EYE; return true; }
     if (token == "NOISE-EYE") { out = TextureCoordinateGeneratorModeChoices::NOISE_EYE; return true; }
+    if (token == "SPHERE_REFLECT") { out = TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT; return true; }
     if (token == "SPHERE-REFLECT") { out = TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT; return true; }
+    if (token == "SPHERE_REFLECT_LOCAL") { out = TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT_LOCAL; return true; }
     if (token == "SPHERE-REFLECT-LOCAL") { out = TextureCoordinateGeneratorModeChoices::SPHERE_REFLECT_LOCAL; return true; }
     return false;
 }
@@ -1210,6 +1254,71 @@ inline bool from_string(const std::string& token, X3dVersionChoices& out) {
     if (token == "4.0") { out = X3dVersionChoices::_4_0; return true; }
     if (token == "4.1") { out = X3dVersionChoices::_4_1; return true; }
     return false;
+}
+
+// Tokens an earlier X3D version spells differently (X3D 4.1 replaced
+// hyphens and run-together words with underscores). from_string accepts
+// both spellings. Each row is: current spelling, earlier spelling, and the
+// last version that used the earlier one.
+struct EnumRespelling {
+    const char* current;
+    const char* legacy;
+    int lastMajor;
+    int lastMinor;
+};
+inline constexpr EnumRespelling kEnumRespellings[] = {
+    {"FRICTION_COEFFICIENT_2", "FRICTION_COEFFICIENT-2", 4, 0},
+    {"SPEED_1", "SPEED-1", 4, 0},
+    {"SPEED_2", "SPEED-2", 4, 0},
+    {"SLIP_1", "SLIP-1", 4, 0},
+    {"SLIP_2", "SLIP-2", 4, 0},
+    {"HAnim", "H-Anim", 4, 0},
+    {"CAMERA_SPACE_NORMAL", "CAMERASPACENORMAL", 4, 0},
+    {"CAMERA_SPACE_POSITION", "CAMERASPACEPOSITION", 4, 0},
+    {"CAMERA_SPACE_REFLECTION_VECTOR", "CAMERASPACEREFLECTIONVECTOR", 4, 0},
+    {"SPHERE_LOCAL", "SPHERE-LOCAL", 4, 0},
+    {"COORD_EYE", "COORD-EYE", 4, 0},
+    {"NOISE_EYE", "NOISE-EYE", 4, 0},
+    {"SPHERE_REFLECT", "SPHERE-REFLECT", 4, 0},
+    {"SPHERE_REFLECT_LOCAL", "SPHERE-REFLECT-LOCAL", 4, 0},
+};
+
+namespace enum_detail {
+template <class F>
+inline std::string mapTokens(const std::string& tokens, F&& one) {
+    std::string out;
+    std::size_t i = 0;
+    while (i < tokens.size()) {
+        const std::size_t j = tokens.find(' ', i);
+        const std::size_t end = j == std::string::npos ? tokens.size() : j;
+        out += one(tokens.substr(i, end - i));
+        if (j == std::string::npos) break;
+        out += ' ';
+        i = j + 1;
+    }
+    return out;
+}
+} // namespace enum_detail
+
+/// The spelling a document declaring X3D major.minor uses for each token.
+inline std::string enumTokensForVersion(const std::string& tokens, int major,
+                                        int minor) {
+    return enum_detail::mapTokens(tokens, [&](const std::string& t) {
+        for (const auto& r : kEnumRespellings)
+            if (t == r.current && (major < r.lastMajor ||
+                                   (major == r.lastMajor && minor <= r.lastMinor)))
+                return std::string(r.legacy);
+        return t;
+    });
+}
+
+/// Each token in its current spelling.
+inline std::string canonicalEnumTokens(const std::string& tokens) {
+    return enum_detail::mapTokens(tokens, [](const std::string& t) {
+        for (const auto& r : kEnumRespellings)
+            if (t == r.legacy) return std::string(r.current);
+        return t;
+    });
 }
 
 } // namespace x3d::core

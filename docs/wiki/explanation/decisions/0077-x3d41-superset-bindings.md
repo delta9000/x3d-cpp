@@ -47,6 +47,11 @@ We chose option B.
   direction, so the parse front door gives a projector without `upVector` in a document
   declaring a version below 4.1 the old default (`applyVersionDefaults`); 4.0 files keep
   their frame for every direction. It also widens HAnim `loa` to 5.
+- 4.1 respells some enum tokens (`SPHERE-LOCAL` to `SPHERE_LOCAL`,
+  `CAMERASPACENORMAL` to `CAMERA_SPACE_NORMAL`, `SPEED-1` to `SPEED_1`). The value is
+  the same, so it is a spelling, not a version use: readers accept both spellings,
+  and writers use the spelling of the version the document declares. The generator
+  finds the pairs by comparing the vendored 4.0 and 4.1 UOMs.
 - Each generated node type implements `X3DVersion introducedIn() const`, and each
   `FieldInfo` carries `X3DVersion since`. Both come from the earliest committed manifest
   that defines the node, or the field on that node (`emit/versions.py`).

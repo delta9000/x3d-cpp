@@ -51,7 +51,7 @@ const FieldTable &OscillatorSource::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<OscillatorSource &>(n).setDetuneUnchecked(
+          dynamic_cast<OscillatorSource &>(n).setDetune(
               std::any_cast<SFFloat>(v));
         },
 
@@ -525,18 +525,7 @@ void OscillatorSource::accept(NodeVisitor &visitor) const {
 
 void OscillatorSource::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesDetune(getDetune(), nodeTypeName(), "", out);
-
   checkRangesFrequency(getFrequency(), nodeTypeName(), "", out);
-}
-
-void OscillatorSource::checkRangesDetune(const SFFloat &value,
-                                         const std::string &nodeType,
-                                         const std::string &defName,
-                                         std::vector<RangeDiagnostic> &out) {
-  if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "detune",
-                                  "detune below minimum of 0"});
 }
 
 void OscillatorSource::checkRangesFrequency(const SFFloat &value,

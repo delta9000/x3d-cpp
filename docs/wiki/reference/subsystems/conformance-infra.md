@@ -147,9 +147,16 @@ the bindings carry the corrected field.
   vendored XML, the committed manifests and their `uomManifestHash` remain
   byte-faithful.
 - An addition is a no-op once the UOM carries the field.
-- The only current addition is `WaveShaper.curve` (X3D 4.0, ISO/IEC 19775-1
-  §16.4.21). The 4.1 UOM declares it, so the generator, which reads 4.1, no longer
-  needs it; the 4.0 manifest still does. Other Sound differences are tracked in `UOM-`.
+- Current additions:
+
+| Version | Field | Source | Upstream |
+|---|---|---|---|
+| 4.0 | `WaveShaper.curve` | ISO/IEC 19775-1 §16.4.21 | declared by the 4.1 UOM, so only the 4.0 manifest needs it |
+| 4.1 | `TimeSensor.cycleComplete`, `cycleCompleteTime`, `cycleCount` | 4.1 CD §8.4.1 (Mantis 1551) | not in the 2026-11-08 UOM |
+| 4.1 | `BooleanTrigger.triggerFalse` | 4.1 CD §30.4.4 (Mantis 1550) | not in the 2026-11-08 UOM |
+
+Other Sound differences are tracked in `UOM-`.
+
 - Never edit `src/x3d_cpp_gen/data/` to fix a UOM gap.
 
 ### Fidelity check (generator moat)

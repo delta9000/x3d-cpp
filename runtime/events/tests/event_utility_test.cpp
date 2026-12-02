@@ -38,6 +38,19 @@ TEST_CASE("event utility: boolean trigger") {
   CHECK_MESSAGE((n->getTriggerTrue() == true), ("BooleanTrigger: set_triggerTime -> triggerTrue=TRUE"));
 }
 
+// X3D 4.1 §30.4.4: the same set_triggerTime also sends triggerFalse=FALSE.
+TEST_CASE("event utility: boolean trigger triggerFalse") {
+  auto n = std::make_shared<BooleanTrigger>();
+  X3DExecutionContext ctx;
+  BooleanTriggerSystem sys;
+  sys.attach(n.get(), ctx);
+  n->emitTriggerFalse(SFBool{true}); // sentinel: the event must overwrite it
+  ctx.postEvent(n.get(), "set_triggerTime", std::any(SFTime{1.5}));
+  ctx.process();
+  CHECK(n->getTriggerFalse() == false);
+  CHECK(n->getTriggerTrue() == true);
+}
+
 // IntegerTrigger (honor `TRUE` only)
 TEST_CASE("event utility: integer trigger") {
   auto n = std::make_shared<IntegerTrigger>();

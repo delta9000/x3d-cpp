@@ -93,6 +93,8 @@ The `CppHeaderBackend.emit(nodes, graph, out_dir)` method is the render loop: fo
 - Fixed namespace — generated node classes use `x3d::nodes`; value and
   reflection types use `x3d::core`. The Python API and CLI use the same layout.
 
+- Respelled enum tokens — for each X3D version older than the spec being generated whose UOM is vendored in `data/` (today 4.0), `attach_legacy_tokens` (`model/enums.py`) matches each bounded enum's values ignoring hyphens, underscores and case and records the older spelling on the `EnumMember`. `X3Denums.hpp` then accepts both spellings in `from_string` and emits `kEnumRespellings`, `enumTokensForVersion` and `canonicalEnumTokens`. The run prints one `UOM respelling` line per token.
+
 - `FIELD_TYPE_MAPPING` / `XS_TYPES` — the type allowlists in `generator.py` act as a seam: adding a new UOM field type requires an entry here (and in `model/types.py`) before the parser will accept it. Unknown types are logged and skipped rather than crashing.
 
 - `get_own_fields(node)` — the parser seam between the UOM's flattened field list (every inherited field present on each node) and the emitter's per-class output. Only own fields (those without `field/@inheritedFrom`) get members and accessors on the class; inherited ones are provided via C++ inheritance.

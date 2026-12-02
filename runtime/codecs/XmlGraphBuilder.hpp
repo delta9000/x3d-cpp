@@ -39,6 +39,9 @@ struct XmlGraphPolicy {
   std::string (*formatValue)(core::X3DFieldType, const std::any &);
   bool authoredChildOrder;
   bool sortAttributes;
+  // Declared document version; enum tokens are written in its spelling.
+  // Empty (a bare scene or node) writes the current spelling.
+  std::string version = {};
 };
 
 class XmlGraphBuilder {

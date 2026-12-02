@@ -518,7 +518,8 @@ expandInstance(ProtoInstance &inst, Scene &scene,
     if (fi->isEnum() && fi->setEnumString && val.type() == typeid(std::string)) {
       const auto &token = std::any_cast<const std::string &>(val);
       fi->setEnumString(cloned, token);
-      return fi->getEnumString && fi->getEnumString(cloned) == token;
+      return fi->getEnumString &&
+             fi->getEnumString(cloned) == x3d::core::canonicalEnumTokens(token);
     }
     if (fi->set) fi->set(cloned, val);
     else {
@@ -972,7 +973,8 @@ inline std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
       else if (fi->isEnum() && fi->setEnumString && fv.value.type() == typeid(std::string)) {
         const auto &token = std::any_cast<const std::string &>(fv.value);
         fi->setEnumString(*node, token);
-        if (authored && fi->getEnumString && fi->getEnumString(*node) == token)
+        if (authored && fi->getEnumString &&
+            fi->getEnumString(*node) == x3d::core::canonicalEnumTokens(token))
           authored->record(node, fv.name);
       } else if (fv.value.has_value()) {
         fi->set(*node, fv.value);

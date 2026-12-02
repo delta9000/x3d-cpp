@@ -21,8 +21,8 @@ using namespace x3d::core;
 
 /**
  * @class LoadSensor
- * @brief LoadSensor generates events as watchList child nodes are either loaded
- * or fail to load.
+ * @brief LoadSensor generates events as children (watchList in X3Dv3) child
+ * nodes are either loaded or fail to load.
  * @details
  * https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#LoadSensor
  */
@@ -68,15 +68,15 @@ public:
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
-   * @details Notify when all watchList child nodes are loaded, or at least one
-   * has failed.
+   * @details Notify when all children/watchList child nodes are loaded, or at
+   * least one has failed.
    */
   const SFBool &getIsLoaded() const { return _isLoaded; }
 
   /**
    * Access: outputOnly. Runtime output write path.
-   * @details Notify when all watchList child nodes are loaded, or at least one
-   * has failed.
+   * @details Notify when all children/watchList child nodes are loaded, or at
+   * least one has failed.
    */
   void emitIsLoaded(const SFBool &value) { _isLoaded = value; }
 

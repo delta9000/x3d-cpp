@@ -347,3 +347,61 @@ TEST_CASE("timesensor: no reactivation after completion") {
 
 } // namespace
 
+
+// X3D 4.1 §8.4.1: cycleCount is 0 at startTime and counts completed cycles;
+// cycleComplete/cycleCompleteTime are sent at the end of each cycle.
+TEST_CASE("timesensor: 4.1 cycle completion outputs (looping)") {
+  Rig r;
+  r.ts->setCycleInterval(1.0);
+  r.ts->setStartTime(0.0);
+  r.ts->setLoop(true);
+  r.ts->emitCycleCount(SFInt32{-1}); // sentinel: the start must send 0
+
+  r.ctx.tick(0.0);
+  CHECK(r.ts->getCycleCount() == 0);
+  CHECK(r.ts->getCycleComplete() == false);
+
+  r.ctx.tick(0.5);
+  CHECK(r.ts->getCycleCount() == 0);
+
+  r.ctx.tick(1.2);
+  CHECK(r.ts->getCycleCount() == 1);
+  CHECK(r.ts->getCycleComplete() == true);
+  CHECK(deq(r.ts->getCycleCompleteTime(), 1.0));
+
+  // Several boundaries in one tick: one event with the latest count and end.
+  r.ctx.tick(3.5);
+  CHECK(r.ts->getCycleCount() == 3);
+  CHECK(deq(r.ts->getCycleCompleteTime(), 3.0));
+}
+
+TEST_CASE("timesensor: 4.1 cycle completion outputs (single shot, stop)") {
+  Rig r;
+  r.ts->setCycleInterval(2.0);
+  r.ts->setStartTime(10.0);
+  r.ctx.tick(10.0);
+  CHECK(r.ts->getCycleCount() == 0);
+  r.ctx.tick(12.5);
+  CHECK(active(r.ts) == false);
+  CHECK(r.ts->getCycleCount() == 1);
+  CHECK(r.ts->getCycleComplete() == true);
+  CHECK(deq(r.ts->getCycleCompleteTime(), 12.0));
+
+  // A stop cuts the cycle short: no completion, and a new run starts at 0.
+  Rig s;
+  s.ts->setCycleInterval(2.0);
+  s.ts->setStartTime(0.0);
+  s.ts->setLoop(true);
+  s.ctx.tick(0.0);
+  s.ctx.tick(2.5);
+  CHECK(s.ts->getCycleCount() == 1);
+  s.ts->setStopTime(3.0);
+  s.ctx.tick(3.5);
+  CHECK(active(s.ts) == false);
+  CHECK(s.ts->getCycleCount() == 1);
+  CHECK(deq(s.ts->getCycleCompleteTime(), 2.0));
+  s.ts->setStartTime(5.0);
+  s.ctx.tick(5.0);
+  CHECK(active(s.ts) == true);
+  CHECK(s.ts->getCycleCount() == 0);
+}

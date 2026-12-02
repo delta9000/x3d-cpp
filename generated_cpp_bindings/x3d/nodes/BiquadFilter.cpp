@@ -171,8 +171,7 @@ const FieldTable &BiquadFilter::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<BiquadFilter &>(n).setDetuneUnchecked(
-              std::any_cast<SFFloat>(v));
+          dynamic_cast<BiquadFilter &>(n).setDetune(std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -697,23 +696,12 @@ void BiquadFilter::accept(NodeVisitor &visitor) const {
 
 void BiquadFilter::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesDetune(getDetune(), nodeTypeName(), "", out);
-
   checkRangesFrequency(getFrequency(), nodeTypeName(), "", out);
 
   checkRangesQualityFactor(getQualityFactor(), nodeTypeName(), "", out);
 
   X3DSoundProcessingNode::checkRangesTailTime(
       X3DSoundProcessingNode::getTailTime(), nodeTypeName(), "", out);
-}
-
-void BiquadFilter::checkRangesDetune(const SFFloat &value,
-                                     const std::string &nodeType,
-                                     const std::string &defName,
-                                     std::vector<RangeDiagnostic> &out) {
-  if (value < 0.0f)
-    out.push_back(RangeDiagnostic{nodeType, defName, "detune",
-                                  "detune below minimum of 0"});
 }
 
 void BiquadFilter::checkRangesFrequency(const SFFloat &value,

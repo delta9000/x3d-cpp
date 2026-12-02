@@ -157,6 +157,28 @@ const FieldTable &HAnimSite::fields() const {
         X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
+        "coord", X3DFieldType::SFNode, AccessType::InputOutput, "coord",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(dynamic_cast<const HAnimSite &>(n).getCoord());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<HAnimSite &>(n).setCoord(std::any_cast<SFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const HAnimSite &>(n).getCoord(),
+                  &typeid(SFNode)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
@@ -178,6 +200,29 @@ const FieldTable &HAnimSite::fields() const {
         },
 
         X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
+        "displacers", X3DFieldType::MFNode, AccessType::InputOutput,
+        "displacers",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(dynamic_cast<const HAnimSite &>(n).getDisplacers());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<HAnimSite &>(n).setDisplacers(std::any_cast<MFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const HAnimSite &>(n).getDisplacers(),
+                  &typeid(MFNode)};
+        },
+
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",

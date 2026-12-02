@@ -38,6 +38,8 @@ public:
 
   static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 
+  static SFNode getDefaultCoord() { return nullptr; }
+
   static SFRotation getDefaultRotation() { return SFRotation{0, 0, 1, 0}; }
 
   static SFVec3f getDefaultScale() { return SFVec3f{1, 1, 1}; }
@@ -73,6 +75,32 @@ public:
   void setCenter(SFVec3f &&value) { _center = std::move(value); }
 
   /**
+   * SFNode; access: inputOutput. Borrows the stored value.
+   * @details the coord field is used for HAnimSite objects that have deformable
+   * meshes and shall contain coordinates referenced from the mesh in the
+   * current object.
+   */
+  const SFNode &getCoord() const { return _coord; }
+
+  /**
+   * @details Permitted X3D node types: X3DCoordinateNode
+   */
+  static const std::vector<std::string> &acceptableCoordNodeTypes() {
+    static const std::vector<std::string> types = {"X3DCoordinateNode"};
+    return types;
+  }
+
+  /**
+   * Access: inputOutput.
+   * @details the coord field is used for HAnimSite objects that have deformable
+   * meshes and shall contain coordinates referenced from the mesh in the
+   * current object.
+   */
+  void setCoord(const SFNode &value) { _coord = value; }
+
+  void setCoord(SFNode &&value) { _coord = std::move(value); }
+
+  /**
    * SFString; access: inputOutput. Borrows the stored value.
    * @details Author-provided prose that describes intended purpose of this
    * node.
@@ -87,6 +115,30 @@ public:
   void setDescription(const SFString &value) { _description = value; }
 
   void setDescription(SFString &&value) { _description = std::move(value); }
+
+  /**
+   * MFNode; access: inputOutput. Borrows the stored value.
+   * @details the displacers field stores HAnimDisplacer objects for a
+   * particular HAnimJoint object.
+   */
+  const MFNode &getDisplacers() const { return _displacers; }
+
+  /**
+   * @details Permitted X3D node types: HAnimDisplacer
+   */
+  static const std::vector<std::string> &acceptableDisplacersNodeTypes() {
+    static const std::vector<std::string> types = {"HAnimDisplacer"};
+    return types;
+  }
+
+  /**
+   * Access: inputOutput.
+   * @details the displacers field stores HAnimDisplacer objects for a
+   * particular HAnimJoint object.
+   */
+  void setDisplacers(const MFNode &value) { _displacers = value; }
+
+  void setDisplacers(MFNode &&value) { _displacers = std::move(value); }
 
   /**
    * SFString; access: inputOutput. Borrows the stored value.
@@ -192,7 +244,11 @@ public:
 private:
   SFVec3f _center{SFVec3f{0, 0, 0}};
 
+  SFNode _coord{nullptr};
+
   SFString _description{};
+
+  MFNode _displacers{};
 
   SFString _name{};
 

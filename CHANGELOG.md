@@ -57,6 +57,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `reportMovieHasSound` (`TextureOutputs.hpp`). `TexturePixels` gains
   `components`. `MovieTexture.hasSound` is `SFBool` through a cited UOM
   erratum (the UOM declares SFInt32).
+- **X3D 4.1 UOM re-pinned to the 2026-11-08 copy.** New `GaussianSplats`
+  node (typed and round-tripped; not yet extracted) and the
+  `SFQuaternion`/`MFQuaternion` field types, carried by every reader,
+  writer, PROTO declaration, both script backends and shader uniforms. 4.1's
+  respelled enum tokens (`SPHERE-LOCAL` to `SPHERE_LOCAL`,
+  `CAMERASPACENORMAL` to `CAMERA_SPACE_NORMAL`, `SPEED-1` to `SPEED_1`, ...)
+  read in either spelling and are written in the spelling of the declared
+  version, so 4.0 files round-trip unchanged. Also from the new UOM:
+  `HAnimHumanoid.displacers` (applied to the bind mesh before skinning),
+  `HAnimSite.coord`/`displacers` (typed only), `HAnimJoint` as an
+  `X3DGroupingNode`, `FontLibrary.family` as `SFString`, and
+  `RenderedTexture.update` removed.
+- **X3D 4.1 draft fields the UOM lacks**, as cited `FIELD_ADDITIONS`:
+  `TimeSensor.cycleComplete`/`cycleCompleteTime`/`cycleCount` (sent at the
+  end of each cycle, `cycleCount` 0 at start) and `BooleanTrigger.triggerFalse`
+  (FALSE on every `set_triggerTime`).
 
 - **Installed ECMAScript backend.** The Duktape `ScriptEngine` installs and
   exports as `x3d_cpp::ecmascript`, with `EcmaScriptBackend.hpp` and the two

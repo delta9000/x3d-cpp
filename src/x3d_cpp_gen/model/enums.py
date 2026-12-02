@@ -11,8 +11,8 @@ A field links to an enumeration via its ``simpleType`` attribute. Only bounded
 enumerations participate; a field naming an open SimpleType keeps its base type.
 """
 
-from dataclasses import dataclass, field as dataclass_field
-from typing import Dict, List, Optional
+from dataclasses import dataclass, field as dataclass_field, replace
+from typing import Dict, List, Optional, Tuple
 
 from x3d_cpp_gen.emit.naming import pascal
 
@@ -23,6 +23,12 @@ class EnumMember:
 
     value: str          # raw spec value (may contain quotes/spaces/dashes)
     cpp_name: str       # sanitized C++ enum member identifier
+    # Spellings an earlier X3D version used for this value, each with the last
+    # version that used it: (token, (major, minor)). X3D 4.1 respelled some
+    # tokens (SPHERE-LOCAL -> SPHERE_LOCAL, CAMERASPACENORMAL ->
+    # CAMERA_SPACE_NORMAL); readers accept both and writers emit the spelling
+    # of the version a document declares.
+    legacy: Tuple[Tuple[str, Tuple[int, int]], ...] = ()
 
 
 @dataclass
@@ -143,3 +149,39 @@ def parse_enum_defs(root) -> Dict[str, EnumDef]:
             description=appinfo,
         )
     return defs
+
+
+def _respell_key(raw: str) -> str:
+    """Match key for one value across versions: hyphens, underscores and case
+    are the only things a respelling changed."""
+    t = (raw or "").strip().strip('"')
+    return t.replace("-", "").replace("_", "").upper()
+
+
+def attach_legacy_tokens(defs: Dict[str, EnumDef], older: Dict[str, EnumDef],
+                         older_version: Tuple[int, int]) -> List[str]:
+    """Record on each member of ``defs`` the spelling ``older`` used for it when
+    that spelling differs (same SimpleType, same value up to hyphens,
+    underscores and case). Returns ``"Type: OLD -> NEW"`` lines for each one.
+
+    Call once per earlier version, oldest first, so a member keeps every older
+    spelling with the last version that used it.
+    """
+    applied: List[str] = []
+    for name, ed in defs.items():
+        old = older.get(name)
+        if old is None:
+            continue
+        by_key = {_respell_key(m.value): m.value.strip().strip('"')
+                  for m in old.members}
+        members = []
+        for m in ed.members:
+            current = m.value.strip().strip('"')
+            prev = by_key.get(_respell_key(m.value))
+            if prev is not None and prev != current:
+                kept = tuple(x for x in m.legacy if x[0] != prev)
+                m = replace(m, legacy=kept + ((prev, older_version),))
+                applied.append(f"{name}: {prev} -> {current}")
+            members.append(m)
+        ed.members = members
+    return applied

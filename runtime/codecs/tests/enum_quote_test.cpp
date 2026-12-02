@@ -2,6 +2,7 @@
 // SFEnum/MFEnum readers accept MFString-style quoted tokens.
 
 #include "ProtoNameMaps.hpp"
+#include "X3DSceneBridge.hpp"
 #include "x3d/sdk.hpp"
 #include <string>
 
@@ -52,4 +53,95 @@ TEST_CASE("fieldTypeFromName inverts fieldTypeName") {
   CHECK(fieldTypeFromName("SFVec3f") == X3DFieldType::SFVec3f);
   CHECK(fieldTypeFromName("SFFrobnicator") == X3DFieldType::SFString);
   CHECK(fieldTypeFromName("") == X3DFieldType::SFString);
+}
+
+// X3D 4.1 respelled some tokens (SPHERE-LOCAL -> SPHERE_LOCAL, CAMERASPACENORMAL
+// -> CAMERA_SPACE_NORMAL, SPEED-1 -> SPEED_1). Readers take either spelling;
+// writers use the spelling of the version the document declares.
+static std::string respellScene(const char *version, const char *mode,
+                                const char *applied) {
+  return std::string(R"(<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version=")") + version + R"("><Scene>
+  <Shape><IndexedFaceSet coordIndex="0 1 2 -1">
+    <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+    <TextureCoordinateGenerator mode=")" + mode + R"("/>
+  </IndexedFaceSet></Shape>
+  <CollisionCollection appliedParameters=')" + applied + R"('/>
+</Scene></X3D>)";
+}
+
+static std::string enumOf(const sdk::X3DDocument &d, const std::string &type,
+                          const std::string &field) {
+  std::string out;
+  x3d::runtime::detail::forEachNode(d.scene, [&](x3d::nodes::X3DNode *n) {
+    if (n->nodeTypeName() != type) return;
+    for (const auto &f : n->fields())
+      if (f.x3dName == field && f.getEnumString) out = f.getEnumString(*n);
+  });
+  return out;
+}
+
+TEST_CASE("enum respelling: either spelling reads, writers follow the version") {
+  for (const char *version : {"4.0", "4.1"}) {
+    for (auto [mode, applied] :
+         {std::pair{"SPHERE-LOCAL", R"("BOUNCE" "SPEED-1")"},
+          std::pair{"SPHERE_LOCAL", R"("BOUNCE" "SPEED_1")"}}) {
+      CAPTURE(version);
+      CAPTURE(mode);
+      const auto d = sdk::parseDocument(respellScene(version, mode, applied),
+                                        sdk::Encoding::XML);
+      CHECK(enumOf(d, "TextureCoordinateGenerator", "mode") == "SPHERE_LOCAL");
+      CHECK(enumOf(d, "CollisionCollection", "appliedParameters") == "BOUNCE SPEED_1");
+      const bool legacy = std::string(version) == "4.0";
+      const std::string wantMode = legacy ? "SPHERE-LOCAL" : "SPHERE_LOCAL";
+      const std::string wantSpeed = legacy ? "SPEED-1" : "SPEED_1";
+      const std::string other = legacy ? "SPHERE_LOCAL" : "SPHERE-LOCAL";
+      for (const std::string &out :
+           {sdk::XmlWriter().writeDocument(d), sdk::JsonWriter().writeDocument(d),
+            sdk::VrmlWriter().writeDocument(d)}) {
+        CHECK(out.find(wantMode) != std::string::npos);
+        CHECK(out.find(other) == std::string::npos);
+        CHECK(out.find(wantSpeed) != std::string::npos);
+      }
+      // Nothing is reported as an unknown token.
+      for (const auto &w : d.readerWarnings) CHECK(w.detail.find("SPHERE") == std::string::npos);
+    }
+  }
+}
+
+TEST_CASE("enum respelling: token mapping helpers") {
+  using x3d::core::canonicalEnumTokens;
+  using x3d::core::enumTokensForVersion;
+  CHECK(canonicalEnumTokens("CAMERASPACENORMAL") == "CAMERA_SPACE_NORMAL");
+  CHECK(canonicalEnumTokens("BOUNCE SLIP-2") == "BOUNCE SLIP_2");
+  CHECK(canonicalEnumTokens("SPHERE") == "SPHERE");
+  CHECK(enumTokensForVersion("CAMERA_SPACE_NORMAL", 4, 0) == "CAMERASPACENORMAL");
+  CHECK(enumTokensForVersion("CAMERA_SPACE_NORMAL", 3, 3) == "CAMERASPACENORMAL");
+  CHECK(enumTokensForVersion("CAMERA_SPACE_NORMAL", 4, 1) == "CAMERA_SPACE_NORMAL");
+  CHECK(enumTokensForVersion("BOUNCE SLIP_2", 4, 0) == "BOUNCE SLIP-2");
+}
+
+// X3D 4.1 GaussianSplats.orientations is the first MFQuaternion field; every
+// encoding carries it.
+TEST_CASE("quaternion fields survive every encoding") {
+  const char *scene = R"X3D(<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Full" version="4.1"><Scene>
+  <GaussianSplats positions="0 0 0 1 0 0" orientations="0 0 0 1 0.5 0.5 0.5 0.5"/>
+</Scene></X3D>)X3D";
+  auto orientations = [](const sdk::X3DDocument &d) {
+    std::vector<x3d::core::SFQuaternion> out;
+    x3d::runtime::detail::forEachNode(d.scene, [&](x3d::nodes::X3DNode *n) {
+      if (n->nodeTypeName() != "GaussianSplats") return;
+      for (const auto &f : n->fields())
+        if (f.x3dName == "orientations")
+          out = std::any_cast<std::vector<x3d::core::SFQuaternion>>(f.get(*n));
+    });
+    return out;
+  };
+  const auto d = sdk::parseDocument(scene, sdk::Encoding::XML);
+  const std::vector<x3d::core::SFQuaternion> want{{0, 0, 0, 1}, {0.5, 0.5, 0.5, 0.5}};
+  CHECK(orientations(d) == want);
+  CHECK(orientations(sdk::parseDocument(sdk::XmlWriter().writeDocument(d), sdk::Encoding::XML)) == want);
+  CHECK(orientations(sdk::parseDocument(sdk::JsonWriter().writeDocument(d), sdk::Encoding::JSON)) == want);
+  CHECK(orientations(sdk::parseDocument(sdk::VrmlWriter().writeDocument(d), sdk::Encoding::ClassicVRML)) == want);
 }

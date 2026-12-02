@@ -93,7 +93,7 @@ public:
   /**
    * MFNode; access: inputOutput. Borrows the stored value.
    * @details The value field provides a list of X3DMetadataObject nodes whose
-   * meaning is determined by the name field.
+   * meaning is each determined by their respective name field.
    */
   const MFNode &getValue() const { return _value; }
 
@@ -108,7 +108,7 @@ public:
   /**
    * Access: inputOutput.
    * @details The value field provides a list of X3DMetadataObject nodes whose
-   * meaning is determined by the name field.
+   * meaning is each determined by their respective name field.
    */
   void setValue(const MFNode &value) { _value = value; }
 

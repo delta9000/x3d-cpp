@@ -39,20 +39,22 @@ public:
   static int componentLevel() { return 2; }
 
   /**
-   * MFString; access: inputOutput. Borrows the stored value.
-   * @details Array of quoted font family names in preference order, browsers
-   * use the first supported family.
+   * SFString; access: inputOutput. Borrows the stored value.
+   * @details The family field provides an identifying alias for the font in the
+   * associated file, if that file only contains a single font family (possibly
+   * with multiple styles).
    */
-  const MFString &getFamily() const { return _family; }
+  const SFString &getFamily() const { return _family; }
 
   /**
    * Access: inputOutput.
-   * @details Array of quoted font family names in preference order, browsers
-   * use the first supported family.
+   * @details The family field provides an identifying alias for the font in the
+   * associated file, if that file only contains a single font family (possibly
+   * with multiple styles).
    */
-  void setFamily(const MFString &value) { _family = value; }
+  void setFamily(const SFString &value) { _family = value; }
 
-  void setFamily(MFString &&value) { _family = std::move(value); }
+  void setFamily(SFString &&value) { _family = std::move(value); }
 
   std::string nodeTypeName() const override;
 
@@ -76,7 +78,7 @@ public:
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
 private:
-  MFString _family{};
+  SFString _family{};
 };
 
 } // namespace x3d::nodes

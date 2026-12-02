@@ -58,6 +58,20 @@ public:
 
   /**
    * SFBool; access: outputOnly. Borrows the stored value.
+   * @details The triggerFalse event is generated when the BooleanTrigger
+   * receives a set_triggerTime event.
+   */
+  const SFBool &getTriggerFalse() const { return _triggerFalse; }
+
+  /**
+   * Access: outputOnly. Runtime output write path.
+   * @details The triggerFalse event is generated when the BooleanTrigger
+   * receives a set_triggerTime event.
+   */
+  void emitTriggerFalse(const SFBool &value) { _triggerFalse = value; }
+
+  /**
+   * SFBool; access: outputOnly. Borrows the stored value.
    * @details triggerTrue outputs a true value whenever a triggerTime event is
    * received.
    */
@@ -94,6 +108,8 @@ private:
    * Empty callbacks leave input events unhandled.
    */
   std::function<void(const SFTime &)> _onSet_triggerTimeHandler{};
+
+  SFBool _triggerFalse{};
 
   SFBool _triggerTrue{};
 };
