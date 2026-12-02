@@ -1037,8 +1037,8 @@ private:
     dormantGeometry_.clear();
     dormantOwners_.clear();
     std::unordered_set<const X3DNode *> inactive;
-    for (const auto &[geom, entry] : rawMeshCache_)
-      if (!geomOwners_.count(geom)) {
+    for (const auto &cached : rawMeshCache_) // not bound: clang 14 lambda capture
+      if (const X3DNode *geom = cached.first; !geomOwners_.count(geom)) {
         dormantGeometry_.insert(geom);
         forEachGeometrySource(geom, PathKey{}, [&](const X3DNode *source) {
           dormantOwners_[source].insert(geom);

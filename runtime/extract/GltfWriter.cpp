@@ -2032,7 +2032,7 @@ private:
             !writePointerChannels(*target, pointerFields, samplers, channels))
           report_.skippedAnimationChannels += pointerFields.size();
       }
-      for (const auto &[binding, list] : displacerWeights) {
+      for (const auto &bound_ : displacerWeights) { const auto &binding = std::get<0>(bound_); const auto &list = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
         const std::size_t n = binding->displacers.size();
         std::vector<float> rest;
         for (const hanim::JointDisplacer &d : binding->displacers)

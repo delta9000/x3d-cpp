@@ -60,7 +60,7 @@ example; no part of it is committed here.
                      backend of x3d_cpp::import; always built)
   tinfl.h (miniz)   runtime/parse/tinfl.h                   Public Domain (Unlicense)
   glad              third_party/glad/                       Apache-2.0 AND (WTFPL OR CC0-1.0)
-  doctest           runtime/test_support/doctest/           MIT  (test-only; v2.4.11)
+  doctest           runtime/test_support/doctest/           MIT  (test-only; v2.4.11 + the 2.4.12 <ciso646> fix)
   wuffs (v0.3.4)    runtime/io/wuffs/vendor/wuffs-v0.3.c    Apache-2.0  (-DX3D_CPP_BUILD_WUFFS=ON)
                     (see runtime/io/wuffs/vendor/WUFFS_LICENSE.txt; TextureResolver
                      decode Backend B. Flag-gated OFF — the default build stays

@@ -496,7 +496,18 @@ DOCTEST_GCC_SUPPRESS_WARNING_POP
 // https://github.com/doctest/doctest/issues/126
 // https://github.com/doctest/doctest/issues/356
 #if DOCTEST_CLANG
+// x3d-cpp local patch (as upstream doctest 2.4.12): <ciso646> is deprecated
+// in C++20 and GCC 15's libstdc++ warns on it; <version> defines the same
+// _LIBCPP_VERSION macro.
+#if DOCTEST_CPLUSPLUS >= 201703L && defined(__has_include)
+#if __has_include(<version>)
+#include <version>
+#else
 #include <ciso646>
+#endif
+#else
+#include <ciso646>
+#endif
 #endif // clang
 
 #ifdef _LIBCPP_VERSION

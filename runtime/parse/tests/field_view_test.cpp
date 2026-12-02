@@ -29,7 +29,7 @@ const FieldInfo &fieldNamed(const X3DNode &n, const char *name) {
 
 TEST_CASE("every readable generated field has a view typed like its get") {
   std::size_t checked = 0;
-  for (const auto &[type, create] : x3d::nodes::X3DNodeFactory::registry()) {
+  for (const auto &bound_ : x3d::nodes::X3DNodeFactory::registry()) { const auto &type = std::get<0>(bound_); const auto &create = std::get<1>(bound_); // named, not bound: clang 14 cannot capture structured bindings
     std::shared_ptr<X3DNode> n = create();
     REQUIRE(n);
     for (const auto &f : n->fields()) {
