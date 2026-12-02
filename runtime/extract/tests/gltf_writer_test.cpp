@@ -150,6 +150,28 @@ TEST_CASE("glb: DEF/USE placements share one mesh and keep their transforms") {
   CHECK(has(g.json, "\"byteLength\":" + std::to_string(g.bin.size()) + "}]"));
 }
 
+TEST_CASE("glb: an X3D 4.1 Tangent becomes a unit TANGENT with a sign") {
+  const Glb g = exportScene(
+      "<Shape><IndexedFaceSet coordIndex='0 1 2 -1'>"
+      "  <Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+      "  <Tangent vector='0.5 0 0 0.5 0 0.25 0 -0.25 0 0 0 1'/>"
+      "</IndexedFaceSet></Shape>"
+      "<Transform translation='3 0 0'><Shape><IndexedFaceSet coordIndex='0 1 2 -1'>"
+      "  <Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedFaceSet></Shape></Transform>");
+  CHECK(count(g.json, "\"TANGENT\":") == 1); // only the mesh that authored one
+  const auto json = x3d::json::parse(g.json);
+  REQUIRE(json);
+  const auto *attrs = json->member("meshes")->array.at(0)->member("primitives")
+                          ->array.at(0)->member("attributes");
+  REQUIRE(attrs->member("NORMAL"));
+  REQUIRE(attrs->member("TANGENT"));
+  const auto rows = accessorRows(g, attrs->member("TANGENT")->number);
+  REQUIRE(rows.size() == 3);
+  CHECK(rows[0] == std::vector<float>{1, 0, 0, 1});
+  CHECK(rows[1] == std::vector<float>{0, 1, 0, -1});
+  CHECK(rows[2] == std::vector<float>{1, 0, 0, 1}); // degenerate -> +X
+}
+
 TEST_CASE("glb: material models map to PBR, unlit and alpha") {
   const Glb g = exportScene(
       "<Shape><Appearance><PhysicalMaterial baseColor='0.2 0.4 0.6' "

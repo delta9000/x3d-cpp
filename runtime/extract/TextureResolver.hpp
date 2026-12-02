@@ -46,6 +46,11 @@ struct TexturePixels {
     std::uint32_t height = 0;
     std::vector<std::uint8_t> rgba; // width * height * 4 * layers bytes when Ready.
     std::uint32_t layers = 1;
+    // Colour channels in the source image (1 intensity, 2 intensity + alpha,
+    // 3 RGB, 4 RGBA; ISO/IEC 19775-1 §18.2.1), as the decoder read them. The
+    // rgba buffer is always RGBA8; 0 means the decoder did not say, and the SDK
+    // infers the count from the pixels (TextureOutputs.hpp).
+    std::uint32_t components = 0;
 };
 
 // TextureResolveStatus — lifecycle state of a texture resolve.

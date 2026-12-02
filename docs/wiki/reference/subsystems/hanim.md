@@ -126,6 +126,8 @@ The shared `item.mesh` carries each expanded corner's `sourceCoordIndex` and
   normal the mesh builder generated for the bind pose) skinned through the
   palette's inverse transpose with the influences of the corner's source
   *coordinate*, so `normalIndex` may differ from `coordIndex`.
+- An authored X3D 4.1 `Tangent` is skinned the same way through the palette
+  itself (tangents lie in the surface), keeping its `w` sign.
 - The `cpu_raster` example draws skins this way.
 - `poc_renderer` skins on the GPU with the same math.
 - It uploads each skin item's per-corner (offset, count) ranges and its

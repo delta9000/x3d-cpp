@@ -45,6 +45,26 @@ ERRATA: List[Dict[str, Any]] = [
             "3.0 corpus files route through it."
         ),
     },
+    {
+        "version": "4.1",
+        "nodes": ["MovieTexture"],
+        "field": "hasSound",
+        "attr": "type",
+        "from": "SFInt32",
+        "to": "SFBool",
+        "reason": (
+            "X3D 4.1 UOM erratum: MovieTexture.hasSound is declared SFInt32, but it "
+            "is a yes/no output: the draft standard declares `SFBool [out] hasSound` "
+            "and says it \"indicates whether the movie file includes one or more "
+            "audio tracks\"."
+        ),
+        "corrected_in": "unresolved (UOM 2026-05-10)",
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-05-10) MovieTexture hasSound "
+            "type=SFInt32 vs ISO/IEC 19775-1 v4.1 CD §18.4.2 MovieTexture field "
+            "table `SFBool [out] hasSound` and Mantis 1534 (x3d-public, 2026-05-03)."
+        ),
+    },
 ]
 
 
@@ -146,6 +166,32 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
                       len(node.fields))
             node.fields.insert(at, new)
             applied.append({**a, "node": node_name})
+    return applied
+
+
+def apply_errata_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Apply this version's `type` / `accessType` errata to the generator's parsed
+    model (name -> X3DNode) IN PLACE, with the same guards as apply_errata.
+
+    The bindings then carry the corrected field while the vendored XML stays
+    byte-faithful. Returns the corrections applied."""
+    applied: List[Dict[str, Any]] = []
+    for e in errata_for(version):
+        if e["attr"] not in ("type", "accessType"):
+            continue
+        for node_name in e["nodes"]:
+            node = nodes.get(node_name)
+            if node is None:
+                continue
+            for f in node.fields:
+                if (f.x3d_name or f.name) != e["field"]:
+                    continue
+                if "type" in e and e["attr"] != "type" and f.type != e["type"]:
+                    continue
+                if getattr(f, e["attr"]) != e["from"]:
+                    continue  # guard miss: self-disabling no-op
+                setattr(f, e["attr"], e["to"])
+                applied.append({**e, "node": node_name})
     return applied
 
 
