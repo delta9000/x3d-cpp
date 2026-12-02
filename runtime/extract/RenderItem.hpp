@@ -101,6 +101,11 @@ struct MeshData {
   std::vector<SFVec3f> positions;
   std::vector<std::uint32_t> indices; // always populated (0..N-1 when expanded).
   std::vector<SFVec3f> normals;
+  // X3D 4.1 Tangent: the authored tangent of each emitted position, xyz plus
+  // the bitangent sign in w (the glTF TANGENT layout). Parallel to `positions`
+  // when the geometry's tangent node resolved for every corner; empty
+  // otherwise (never generated).
+  std::vector<SFVec4f> tangents;
   std::vector<SFVec2f> texcoords;
   std::vector<std::vector<SFVec2f>> texcoordSets;
   std::vector<SFColorRGBA> colors;
@@ -133,6 +138,7 @@ struct MeshData {
   bool ccw = true;        // winding: X3D default true (CCW front).
   bool solid = true;      // solid=true => back-face cullable.
   bool hasNormals = false;
+  bool hasTangents = false; // `tangents` is parallel to `positions`.
   bool hasColors = false; // per-vertex Color present => OVERRIDES Material diffuse.
 
   // set to true for meshes produced by the Text extraction

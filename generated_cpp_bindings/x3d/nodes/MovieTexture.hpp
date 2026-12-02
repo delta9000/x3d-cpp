@@ -89,16 +89,16 @@ public:
   void emitDuration_changed(const SFTime &value) { _duration_changed = value; }
 
   /**
-   * SFInt32; access: outputOnly. Borrows the stored value.
+   * SFBool; access: outputOnly. Borrows the stored value.
    * @details
    */
-  const SFInt32 &getHasSound() const { return _hasSound; }
+  const SFBool &getHasSound() const { return _hasSound; }
 
   /**
    * Access: outputOnly. Runtime output write path.
    * @details
    */
-  void emitHasSound(const SFInt32 &value) { _hasSound = value; }
+  void emitHasSound(const SFBool &value) { _hasSound = value; }
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
@@ -211,7 +211,7 @@ private:
 
   SFTime _duration_changed{};
 
-  SFInt32 _hasSound{};
+  SFBool _hasSound{};
 
   SFInt32 _height{};
 

@@ -144,6 +144,9 @@ TEST_CASE("HAnim skin normalIndex follows each corner's coordinate influences") 
   set(geom, "normal", std::shared_ptr<X3DNode>(normal));
   set(geom, "coordIndex", std::vector<int>{0,1,2,-1,0,2,3,-1});
   set(geom, "normalIndex", std::vector<int>{3,0,1,-1,3,1,2,-1});
+  auto tangent = createX3DNode("Tangent"); // X3D 4.1, indexed like the normals
+  set(tangent, "vector", std::vector<SFVec4f>(4, {1,0,0,-1}));
+  set(geom, "tangent", std::shared_ptr<X3DNode>(tangent));
   auto shape = createX3DNode("Shape");
   set(shape, "geometry", std::shared_ptr<X3DNode>(geom));
   auto joint = createX3DNode("HAnimJoint");
@@ -170,6 +173,15 @@ TEST_CASE("HAnim skin normalIndex follows each corner's coordinate influences") 
   CHECK(mesh.normals[1].x == doctest::Approx(0));
   CHECK(mesh.normals[2].x == doctest::Approx(0));
   CHECK(mesh.normals[5].x == doctest::Approx(0));
+  // Tangents follow the surface: corner 0 (coordinate 0, weight 1) turns with
+  // the joint's 1 rad rotation about +Y; the w sign is kept.
+  REQUIRE(mesh.tangents.size() == mesh.positions.size());
+  CHECK(mesh.tangents[0].x == doctest::Approx(std::cos(1.0f)));
+  CHECK(mesh.tangents[0].z == doctest::Approx(-std::sin(1.0f)));
+  CHECK(mesh.tangents[0].w == -1.0f);
+  CHECK(mesh.tangents[3].x == doctest::Approx(std::cos(1.0f)));
+  CHECK(mesh.tangents[1].x == doctest::Approx(1));
+  CHECK(mesh.tangents[5].z == doctest::Approx(0));
 }
 
 TEST_CASE("Segment-shared geometry keeps per-Segment displacement in snapshot and delta") {

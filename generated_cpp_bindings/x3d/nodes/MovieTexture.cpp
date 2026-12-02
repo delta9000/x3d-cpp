@@ -216,7 +216,7 @@ const FieldTable &MovieTexture::fields() const {
                   X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
-        "hasSound", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
+        "hasSound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(dynamic_cast<const MovieTexture &>(n).getHasSound());
@@ -224,7 +224,7 @@ const FieldTable &MovieTexture::fields() const {
 
         [](X3DNode &n, const std::any &v) {
           dynamic_cast<MovieTexture &>(n).emitHasSound(
-              std::any_cast<SFInt32>(v));
+              std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr
@@ -233,7 +233,7 @@ const FieldTable &MovieTexture::fields() const {
 
         [](const X3DNode &n) -> FieldView {
           return {&dynamic_cast<const MovieTexture &>(n).getHasSound(),
-                  &typeid(SFInt32)};
+                  &typeid(SFBool)};
         },
 
         X3DVersion{4, 1}});

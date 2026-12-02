@@ -224,6 +224,9 @@ public:
 - The Buffer follows MovieTexture `isActive`/`isPaused` and the speed captured
   at activation; the consumer separately calls `reportMovieDuration` for the
   movie's duration.
+- Decoding the movie's audio track sends `MovieTexture.hasSound` TRUE (X3D
+  4.1). A failed decode proves nothing, so FALSE is the host's to report
+  (`reportMovieHasSound`, [texture load outputs](extract-textures.md#texture-load-outputs-x3d-41)).
 - `io::plmpeg::makePlMpegMovieAudioDecoder()` handles MP2 tracks in MPEG
   program streams.
 - Raw `.m1v` video has no audio track.

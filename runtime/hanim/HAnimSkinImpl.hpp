@@ -71,6 +71,26 @@ inline SFVec3f deformNormalWithCoordinate(const SkinBinding &b,
   }
   return unit(sum, bind);
 }
+// Skin one bind-pose tangent direction (X3D 4.1 Tangent xyz) with the
+// influences of source coordinate `coordinate`: normalize(sum w * (D_j)3x3 * t).
+// Tangents lie in the surface, so they take the palette itself, not its
+// inverse transpose.
+inline SFVec3f deformTangentWithCoordinate(const SkinBinding &b,
+                                           const std::vector<Mat4> &palette,
+                                           std::uint32_t coordinate, SFVec3f bind) {
+  const std::size_t source = coordinate;
+  if (source + 1 >= b.influenceOffset.size()) return bind;
+  const auto first = b.influenceOffset[source];
+  const auto last = b.influenceOffset[source + 1];
+  if (first == last) return bind;
+  SFVec3f sum{0,0,0};
+  for (auto k = first; k < last; ++k) {
+    const auto &in = b.influences[k];
+    if (in.joint < palette.size())
+      sum = vec3::add(sum, vec3::scale(palette[in.joint].transformDirection(bind), in.weight));
+  }
+  return unit(sum, bind);
+}
 inline SFVec3f deformCornerNormal(const SkinBinding &b,
                                  const std::vector<Mat4> &inversePalette,
                                  std::uint32_t coordinate, std::uint32_t normal) {

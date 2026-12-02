@@ -165,10 +165,14 @@ struct Corner {
 struct AttrResolvers {
   // Normal node present?
   bool hasNormal = false;
+  bool hasTangent = false; // Tangent node with vectors present.
   bool hasColor = false; // Color or ColorRGBA present.
   bool hasTexCoord = false;
 
   std::vector<SFVec3f> normals;    // authored Normal.vector
+  // authored Tangent.vector (X3D 4.1); indexed like normals (normalIndex,
+  // normalPerVertex).
+  std::vector<SFVec4f> tangents;
   std::vector<SFColorRGBA> colors; // promoted (Color->RGBA) or ColorRGBA
   std::vector<SFVec2f> texcoords;  // authored TextureCoordinate.point
   std::vector<std::vector<SFVec2f>> texcoordSets;

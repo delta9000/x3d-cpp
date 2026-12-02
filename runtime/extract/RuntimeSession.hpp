@@ -119,12 +119,20 @@ public:
 
   /// Every item, all in `added` — the frame-0 upload. Also re-baselines the
   /// incremental channel, so a later delta() diffs against this walk.
-  extract::RenderDelta fullSnapshot() { return extractor_.fullSnapshot(); }
+  extract::RenderDelta fullSnapshot() {
+    auto out = extractor_.fullSnapshot();
+    reportTextureLoads();
+    return out;
+  }
 
   /// This tick's incremental changes. Total: calling it before any
   /// fullSnapshot() returns the snapshot, and calling it twice without an
   /// intervening tick() returns an empty delta. See SceneExtractor::delta().
-  extract::RenderDelta delta() { return extractor_.delta(); }
+  extract::RenderDelta delta() {
+    auto out = extractor_.delta();
+    reportTextureLoads();
+    return out;
+  }
 
   X3DExecutionContext &context() { return ctx_; }
   const X3DExecutionContext &context() const { return ctx_; }
@@ -171,6 +179,12 @@ public:
   }
 
 private:
+  // X3D 4.1 ImageTexture width/height/colorDepth: the extractor's resolved
+  // surfaces become output events, delivered on the next tick().
+  void reportTextureLoads() {
+    extract::reportTextureLoads(ctx_, extractor_.takeTextureLoads());
+  }
+
   RuntimeSession(X3DDocument doc, SessionOptions options)
       // Member order is the contract: doc_ first (ctx_ and extractor_ both refer
       // into its scene), then ctx_, then extractor_ last (it captures both by

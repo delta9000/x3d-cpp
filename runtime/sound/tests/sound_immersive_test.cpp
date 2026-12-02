@@ -190,6 +190,8 @@ TEST_CASE("movie texture source lifecycle") {
   movie->setLoad(true);
   CHECK_MESSAGE((levelAt(1.0) > 0.05), "movie audio plays while active");
   CHECK_MESSAGE((fetches == 1), "movie audio is fetched once when load becomes TRUE");
+  ctx.process();
+  CHECK_MESSAGE((movie->getHasSound()), "a decoded audio track sends hasSound TRUE (X3D 4.1)");
   movie->setSpeed(4.0f); // active speed remains captured at 2.
   CHECK_MESSAGE((levelAt(1.5) > 0.05), "movie audio keeps playing after active speed write");
   movie->setPauseTime(2.0);

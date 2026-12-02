@@ -3234,18 +3234,34 @@
 - id: V41-TANGENT
   nodes: [Tangent, IndexedFaceSet, IndexedTriangleSet, IndexedTriangleFanSet, IndexedTriangleStripSet, IndexedQuadSet, TriangleSet, TriangleFanSet, TriangleStripSet, QuadSet]
   component: Rendering
-  clause: "ISO/IEC 19775-1 v4.1 Rendering component"
+  clause: "ISO/IEC 19775-1 v4.1 11.4.13 Tangent"
   severity: minor
-  status: open
-  summary: "Authored Tangent vectors parse and round-trip but are not carried into extracted meshes or glTF TANGENT attributes."
+  status: fixed
+  summary: "Authored Tangent vectors parsed and round-tripped but were not carried into extracted meshes or glTF TANGENT attributes."
+  note: >-
+    MeshData::tangents carries the authored Tangent per expanded corner, picked
+    with normalIndex/normalPerVertex (the Normal node's order and count, 11.4.13);
+    a corner without a tangent drops the stream. deformedMesh skins tangents
+    through the palette; glTF export writes TANGENT (unit xyz, w +-1) beside
+    NORMAL. Tangents are never generated. Tests: x3d_extract_tests
+    mesh_builder_attributes_test, scene_extractor_hanim_test, gltf_writer_test.
 
 - id: V41-TEXTURE-OUTPUTS
   nodes: [ImageTexture, ImageTexture3D, MovieTexture]
   component: Texturing
-  clause: "ISO/IEC 19775-1 v4.1 Texturing component"
+  clause: "ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D"
   severity: minor
-  status: open
-  summary: "The 4.1 outputOnly fields width, height, colorDepth (and depth on ImageTexture3D, hasSound on MovieTexture) are typed but never emitted after a texture loads."
+  status: fixed
+  summary: "The 4.1 outputOnly fields width, height, colorDepth (and depth on ImageTexture3D, hasSound on MovieTexture) were typed but never emitted after a texture loads."
+  note: >-
+    runtime/extract/TextureOutputs.hpp. RuntimeSession sends ImageTexture
+    width/height/colorDepth from the surfaces the extractor resolved (colorDepth
+    = channel count, from TexturePixels::components or inferred from RGBA8).
+    SoundSystem sends MovieTexture.hasSound TRUE when it decodes the audio
+    track. Movie frame size and ImageTexture3D are decoded by the host, which
+    reports them with reportTextureLoaded / reportMovieHasSound. hasSound is
+    SFBool through a cited UOM erratum (the UOM says SFInt32). Tests:
+    x3d_extract_tests texture_outputs_test, x3d_sound_immersive.
 
 - id: V41-ENVIRONMENT-LIGHT
   nodes: [EnvironmentLight]

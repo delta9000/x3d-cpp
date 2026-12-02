@@ -303,6 +303,25 @@ URL and lifecycle state; the host supplies the requested media time and uploads
 the returned frame. `x3d_plmpeg` provides MPEG-1 decoding when
 `X3D_CPP_BUILD_PLMPEG` is enabled, and the PoC renderer uses this path. The host selects a decoder for its media format.
 
+### Texture load outputs (X3D 4.1)
+
+X3D 4.1 adds outputOnly fields that describe a loaded texture
+(`runtime/extract/TextureOutputs.hpp`). They are sent once a load succeeds,
+never before a load or after a failure, and an unchanged value is not re-sent.
+They do not dirty the texture, so they republish no material.
+
+| Node | Outputs | Who reports them |
+|---|---|---|
+| `ImageTexture` | `width`, `height`, `colorDepth` | `RuntimeSession`, after each `fullSnapshot()`/`delta()`, from the surfaces the extractor resolved (`SceneExtractor::takeTextureLoads()` + `reportTextureLoads()`); delivered on the next tick. A host that drives `SceneExtractor` directly makes the same two calls. |
+| `MovieTexture` | `width`, `height`, `colorDepth` | The host, from its decoded frames: `reportTextureLoaded(ctx, movie, {w, h, depth})` |
+| `MovieTexture` | `hasSound` | `SoundSystem` sends TRUE when it decodes the movie's audio track; otherwise the host calls `reportMovieHasSound` |
+| `ImageTexture3D` | `width`, `height`, `depth`, `colorDepth` | The host (the SDK has no 3D image decoder): `reportTextureLoaded` |
+
+`colorDepth` is the number of colour channels, 1 to 4 (§18.2.1). The decoder
+sets `TexturePixels::components` when it knows the file's channel count;
+otherwise `colorDepthOf` infers it from the RGBA8 pixels (grey when R = G = B
+everywhere, alpha when any A is below 255).
+
 ### Seam points
 
 - `TextureResolver` seam — the consumer (or an adapter around stb_image/libpng) supplies a `TextureResolver` and calls `resolveTextureRefs()` after `materialOf()`; the SDK provides the stub `makeNullTextureResolver()` (always-failed, white-fallback rendering).
