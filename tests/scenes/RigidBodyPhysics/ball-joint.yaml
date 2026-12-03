@@ -1,0 +1,53 @@
+title: BallJoint defaults and forceOutput suppression
+component: RigidBodyPhysics
+spec:
+- §37.4.1 BallJoint
+- §37.3.3 X3DRigidJointNode
+covers:
+- BallJoint
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.1
+  send: Joint.anchorPoint
+  value: 0 1 0
+- at: 0.3
+  send: Joint.forceOutput
+  value: '"NONE" "body1AnchorPoint"'
+- at: 0.6
+  send: Joint.forceOutput
+  value: ''
+expect:
+- field: Joint.forceOutput
+  at: 0
+  equals: '"NONE"'
+  why: '§37.3.3: joint outputs default to NONE.'
+- field: Joint.anchorPoint
+  at: 0
+  equals: 0 0 0
+  why: '§37.4.1: the node declaration gives this default for anchorPoint.'
+- event: Joint.body1AnchorPoint
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- event: Joint.body2AnchorPoint
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- field: Joint.forceOutput
+  at: 0.6
+  equals: ''
+  why: '§37.3.3: an empty list is retained and treated as NONE.'
+- field: Joint.anchorPoint
+  at: 0.1
+  equals: 0 1 0
+  why: '§37.4.1 and §37.2.5.1: the writable anchor is supplied in world coordinates.'

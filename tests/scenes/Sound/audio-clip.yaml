@@ -1,0 +1,42 @@
+title: AudioClip defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.2 AudioClip"
+  - "§4.4.2.2 Field semantics"
+covers: [AudioClip]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_pitch, value: 2}
+  - {at: 0.2, send: Subject.set_pitch, value: 0.5}
+expect:
+  - field: Subject.pitch
+    at: 0
+    equals: 1
+    why: "§16.4.2: the declaration specifies this default for pitch; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.loop
+    at: 0
+    equals: false
+    why: "§16.4.2: the declaration specifies this default for loop; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.load
+    at: 0
+    equals: true
+    why: "§16.4.2: the declaration specifies this default for load; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0
+    equals: 1
+    why: "§16.4.2: the declaration specifies this default for gain; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.pitch
+    at: 0.1
+    equals: 2
+    why: "§16.4.2: pitch is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.pitch
+    at: 0.2
+    equals: 0.5
+    why: "§16.4.2: pitch is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.pitch_changed
+    count: 2
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 2 pitch_changed events."
+  - field: Subject.pitch
+    at: 0.5
+    equals: 0.5
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

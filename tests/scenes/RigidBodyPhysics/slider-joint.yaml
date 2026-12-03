@@ -1,0 +1,58 @@
+title: SliderJoint defaults and forceOutput suppression
+component: RigidBodyPhysics
+spec:
+- §37.4.13 SliderJoint
+- §37.3.3 X3DRigidJointNode
+covers:
+- SliderJoint
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: Joint.forceOutput
+  value: '"NONE" "separation"'
+- at: 0.6
+  send: Joint.forceOutput
+  value: ''
+expect:
+- field: Joint.forceOutput
+  at: 0
+  equals: '"NONE"'
+  why: '§37.3.3: joint outputs default to NONE.'
+- field: Joint.axis
+  at: 0
+  equals: 0 1 0
+  why: '§37.4.13: the node declaration gives this default for axis.'
+- field: Joint.minSeparation
+  at: 0
+  equals: 0
+  why: '§37.4.13: the node declaration gives this default for minSeparation.'
+- field: Joint.maxSeparation
+  at: 0
+  equals: 1
+  why: '§37.4.13: the node declaration gives this default for maxSeparation.'
+- field: Joint.sliderForce
+  at: 0
+  equals: 0
+  why: '§37.4.13: the node declaration gives this default for sliderForce.'
+- event: Joint.separation
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- event: Joint.separationRate
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- field: Joint.forceOutput
+  at: 0.6
+  equals: ''
+  why: '§37.3.3: an empty list is retained and treated as NONE.'

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="VolumeRendering" level="3"/>
+    <component name="Texturing3D" level="2"/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="View" position="0 0 6"/>
+    <VolumeData DEF="Volume">
+      <PixelTexture3D containerField="voxels" image="1 2 2 2 0 255 0 255 0 255 0 255"/>
+      <EdgeEnhancementVolumeStyle DEF="Style" containerField="renderStyle"></EdgeEnhancementVolumeStyle>
+    </VolumeData>
+  </Scene>
+</X3D>

@@ -1,0 +1,64 @@
+title: "ParticleSystem defaults and event-driven state"
+component: "ParticleSystems"
+spec: ["§40.4.5 ParticleSystem", "§4.4.2.2 Field semantics", "§40.3.1 X3DParticleEmitterNode", "§40.4.5 ParticleSystem"]
+covers: ["ParticleSystem"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "N.maxParticles"
+    value: 10
+  - at: 0.4
+    send: "N.enabled"
+    value: false
+  - at: 0.6
+    send: "N.enabled"
+    value: true
+expect:
+  - field: "N.enabled"
+    at: 0
+    equals: true
+    why: "§40.4.5: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.createParticles"
+    at: 0
+    equals: true
+    why: "§40.4.5: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.maxParticles"
+    at: 0
+    equals: 200
+    why: "§40.4.5: the declared field value is 200; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.particleLifetime"
+    at: 0
+    equals: 5
+    why: "§40.4.5: the declared field value is 5; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.lifetimeVariation"
+    at: 0
+    equals: 0.25
+    why: "§40.4.5: the declared field value is 0.25; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.particleSize"
+    at: 0
+    equals: "0.02 0.02"
+    why: "§40.4.5: the declared field value is 0.02 0.02; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.geometryType"
+    at: 0
+    equals: "QUAD"
+    why: "§40.4.5: the declared field value is QUAD; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.isActive"
+    at: 0
+    equals: false
+    why: "§40.4.5: a system without an emitter can never be active."
+  - field: "N.isActive"
+    at: 0.6
+    equals: false
+    why: "§40.4.5: enabling a system without an emitter cannot make it active."
+  - field: "N.maxParticles"
+    at: 0.2
+    equals: 10
+    why: "§40.4.5: the declared field value is 10; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.enabled"
+    at: 0.4
+    equals: false
+    why: "§40.4.5: the declared field value is False; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.enabled"
+    at: 0.6
+    equals: true
+    why: "§40.4.5: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."

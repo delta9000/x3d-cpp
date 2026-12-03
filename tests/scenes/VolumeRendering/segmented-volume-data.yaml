@@ -1,0 +1,67 @@
+title: SegmentedVolumeData local dimensions and declared fields
+component: VolumeRendering
+spec:
+- §41.4.9 SegmentedVolumeData
+- §4.4.2.2 Field semantics
+covers:
+- SegmentedVolumeData
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Volume.dimensions
+  value: 2 4 6
+- at: 0.2
+  send: Volume.dimensions
+  value: 4 2 2
+- at: 0.3
+  send: Volume.segmentEnabled
+  value: true false true
+- at: 0.4
+  send: Volume.segmentEnabled
+  value: true true true
+expect:
+- field: Volume.dimensions
+  at: 0
+  equals: 1 1 1
+  why: '§41.4.9: dimensions defaults to 1 1 1.'
+- field: Volume.visible
+  at: 0
+  equals: true
+  why: '§41.4.9: visible defaults to TRUE.'
+- field: Volume.bboxDisplay
+  at: 0
+  equals: false
+  why: '§41.4.9: bboxDisplay defaults to FALSE.'
+- field: Volume.bboxCenter
+  at: 0
+  equals: 0 0 0
+  why: '§41.4.9: bboxCenter defaults to the local origin.'
+- field: Volume.bboxSize
+  at: 0
+  equals: -1 -1 -1
+  why: '§41.4.9: bboxSize defaults to the unspecified-bounds sentinel.'
+- field: Volume.dimensions
+  at: 0.1
+  equals: 2 4 6
+  why: '§41.4.9 and §4.4.2.2: dimensions accepts new local extents.'
+- field: Volume.dimensions
+  at: 0.2
+  equals: 4 2 2
+  why: '§41.4.9 and §4.4.2.2: a second dimensions event replaces the extents.'
+- event: Volume.dimensions
+  count: 2
+  why: '§4.4.2.2: both dimensions input events are delivered.'
+- field: Volume.segmentEnabled
+  at: 0
+  length: 0
+  why: '§41.4.9: segmentEnabled defaults to an empty array.'
+- field: Volume.segmentEnabled
+  at: 0.3
+  equals: true false true
+  why: '§41.4.9 and §4.4.2.2: the segment mask retains each supplied boolean.'
+- field: Volume.segmentEnabled
+  at: 0.4
+  equals: true true true
+  why: '§41.4.9 and §4.4.2.2: re-enabling the second segment replaces its mask entry.'

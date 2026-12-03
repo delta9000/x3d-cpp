@@ -1,0 +1,65 @@
+title: "ConeEmitter defaults and event-driven state"
+component: "ParticleSystems"
+spec: ["§40.4.2 ConeEmitter", "§4.4.2.2 Field semantics", "§40.3.1 X3DParticleEmitterNode", "§40.4.5 ParticleSystem"]
+covers: ["ConeEmitter"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "N.on"
+    value: false
+  - at: 0.4
+    send: "N.speed"
+    value: 2
+  - at: 0.6
+    send: "P.enabled"
+    value: false
+expect:
+  - field: "N.angle"
+    at: 0
+    equals: 0.7853981633974483
+    why: "§40.4.2: the declared field value is 0.7853981633974483; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.direction"
+    at: 0
+    equals: "0 1 0"
+    why: "§40.4.2: the declared field value is 0 1 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.position"
+    at: 0
+    equals: "0 0 0"
+    why: "§40.4.2: the declared field value is 0 0 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.speed"
+    at: 0
+    equals: 0
+    why: "§40.4.2: the declared field value is 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.mass"
+    at: 0
+    equals: 0
+    why: "§40.4.2: the declared field value is 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.surfaceArea"
+    at: 0
+    equals: 0
+    why: "§40.4.2: the declared field value is 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.variation"
+    at: 0
+    equals: 0.25
+    why: "§40.4.2: the declared field value is 0.25; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.on"
+    at: 0
+    equals: true
+    why: "§40.4.2: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.on"
+    at: 0.2
+    equals: false
+    why: "§40.4.2: the declared field value is False; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.speed"
+    at: 0.4
+    equals: 2
+    why: "§40.4.2: the declared field value is 2; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.on"
+    at: 0.6
+    equals: false
+    why: "§40.4.5: the declared field value is False; §4.4.2.2 defines defaults and inputOutput updates."
+  - event: "N.on_changed"
+    at: 0.2
+    count: 1
+    equals: false
+    why: "§4.4.2.2: receiving an inputOutput event generates the corresponding event with the same value and timestamp."

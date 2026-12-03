@@ -1,0 +1,45 @@
+title: RigidBodyCollection disabled model preserves body position
+component: RigidBodyPhysics
+spec:
+- §37.4.11 RigidBodyCollection
+covers:
+- RigidBodyCollection
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: World.gravity
+  value: 0 -2 0
+expect:
+- field: World.gravity
+  at: 0
+  equals: 0 -9.8 0
+  why: '§37.4.11: default gravity is 9.8 downward.'
+- field: World.iterations
+  at: 0
+  equals: 10
+  why: '§37.4.11: default iteration count is 10.'
+- field: World.preferAccuracy
+  at: 0
+  equals: false
+  why: '§37.4.11: the default hint favors speed.'
+- field: World.contactSurfaceThickness
+  at: 0
+  equals: 0
+  why: '§37.4.11: default permitted interpenetration is zero.'
+- field: World.gravity
+  at: 0.3
+  equals: 0 -2 0
+  why: '§37.4.11: gravity accepts a new acceleration vector.'
+- field: Body.position
+  at: 1
+  equals: 1 2 3
+  why: '§37.4.11: disabled collection does not run the model, so velocity and gravity do not move the
+    body.'
+- feed: items
+  at: 1
+  keys: []
+  why: '§37.4.11: the collection and its children are not renderable parts of the scene graph.'

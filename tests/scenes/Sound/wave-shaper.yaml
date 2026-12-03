@@ -1,0 +1,42 @@
+title: WaveShaper defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.21 WaveShaper"
+  - "§4.4.2.2 Field semantics"
+covers: [WaveShaper]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_oversample, value: "2X"}
+  - {at: 0.2, send: Subject.set_oversample, value: "4X"}
+expect:
+  - field: Subject.oversample
+    at: 0
+    equals: "NONE"
+    why: "§16.4.21: the declaration specifies this default for oversample; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0
+    equals: 1
+    why: "§16.4.21: the declaration specifies this default for gain; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelCountMode
+    at: 0
+    equals: "MAX"
+    why: "§16.4.21: the declaration specifies this default for channelCountMode; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelInterpretation
+    at: 0
+    equals: "SPEAKERS"
+    why: "§16.4.21: the declaration specifies this default for channelInterpretation; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.oversample
+    at: 0.1
+    equals: "2X"
+    why: "§16.4.21: oversample is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.oversample
+    at: 0.2
+    equals: "4X"
+    why: "§16.4.21: oversample is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.oversample_changed
+    count: 2
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 2 oversample_changed events."
+  - field: Subject.oversample
+    at: 0.5
+    equals: "4X"
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

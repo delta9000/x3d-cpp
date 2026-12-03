@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="World" enabled="false">
+      <RigidBody DEF="Body" containerField="bodies" position="1 2 3" linearVelocity="5 0 0" finiteRotationAxis="0 1 0">
+        <CollidableShape containerField="geometry"><Shape DEF="Hidden"><Box/></Shape></CollidableShape>
+      </RigidBody>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

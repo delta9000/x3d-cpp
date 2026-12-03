@@ -1,0 +1,65 @@
+title: ProjectionVolumeStyle defaults and inputOutput updates
+component: VolumeRendering
+spec:
+- §41.4.8 ProjectionVolumeStyle
+- §4.4.2.2 Field semantics
+covers:
+- ProjectionVolumeStyle
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Style.enabled
+  value: false
+- at: 0.2
+  send: Style.enabled
+  value: true
+- at: 0.3
+  send: Style.enabled
+  value: true
+- at: 0.4
+  send: Style.intensityThreshold
+  value: 0.75
+- at: 0.4
+  send: Style.type
+  value: AVERAGE
+expect:
+- field: Style.enabled
+  at: 0
+  equals: true
+  why: '§41.4.8: enabled defaults to TRUE.'
+- field: Style.enabled
+  at: 0.1
+  equals: false
+  why: '§41.4.8 and §4.4.2.2: enabled is inputOutput and stores FALSE.'
+- field: Style.enabled
+  at: 0.2
+  equals: true
+  why: '§41.4.8 and §4.4.2.2: enabled accepts TRUE again.'
+- field: Style.enabled
+  at: 0.3
+  equals: true
+  why: '§4.4.2.2: repeating TRUE preserves the stored value.'
+- event: Style.enabled
+  count: 3
+  why: '§4.4.2.2: each of the three delivered inputOutput events is observable, including repeated TRUE.'
+- field: Style.enabled
+  changes: 2
+  why: '§4.4.2.2: the stored value changes only on FALSE and the first subsequent TRUE.'
+- field: Style.intensityThreshold
+  at: 0
+  equals: 0
+  why: '§41.4.8: the declared default for intensityThreshold is 0.'
+- field: Style.intensityThreshold
+  at: 0.4
+  equals: 0.75
+  why: '§41.4.8 and §4.4.2.2: intensityThreshold is inputOutput and retains the supplied value.'
+- field: Style.type
+  at: 0
+  equals: MAX
+  why: '§41.4.8: the declared default for type is MAX.'
+- field: Style.type
+  at: 0.4
+  equals: AVERAGE
+  why: '§41.4.8 and §4.4.2.2: type is inputOutput and retains the supplied value.'

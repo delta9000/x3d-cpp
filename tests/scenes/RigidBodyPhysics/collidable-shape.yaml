@@ -1,0 +1,62 @@
+title: CollidableShape offsets visual geometry independently of collision eligibility
+component: RigidBodyPhysics
+spec:
+- §37.4.3 CollidableShape
+- §37.3.1 X3DNBodyCollidableNode
+- §13.3.1 Box
+covers:
+- CollidableShape
+run:
+  fps: 10
+  duration: 1
+inputs:
+- at: 0.3
+  send: Target.translation
+  value: -2 0 0
+- at: 0.6
+  send: Target.enabled
+  value: false
+expect:
+- field: Target.enabled
+  at: 0
+  equals: true
+  why: '§37.3.1: collision participation defaults to TRUE.'
+- field: Target.rotation
+  at: 0
+  equals: 0 0 1 0
+  why: '§37.3.1: the default rotation is identity.'
+- feed: items.Visual.origin
+  at: 0
+  equals:
+  - 2
+  - 3
+  - 0
+  why: '§37.4.3 and §37.3.1: collidable translation offsets the rendered geometry; nested translations
+    add.'
+- feed: items.Visual.boundsMin
+  at: 0
+  equals:
+  - -1
+  - -2
+  - -3
+  why: '§13.3.1: Box half-extents are size divided by two.'
+- feed: items.Visual.origin
+  at: 0.3
+  equals:
+  - -2
+  - 0
+  - 0
+  why: '§37.4.3 and §37.3.1: collidable translation offsets the rendered geometry; nested translations
+    add.'
+- feed: items.Visual.origin
+  at: 0.6
+  equals:
+  - -2
+  - 0
+  - 0
+  why: '§37.3.1: enabled controls collision eligibility, so disabling collisions does not remove or reposition
+    the visual geometry.'
+- field: Target.enabled
+  at: 0.6
+  equals: false
+  why: '§37.3.1: FALSE disables collision eligibility.'

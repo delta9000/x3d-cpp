@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="World" gravity="0 0 0">
+      <RigidBody DEF="A" containerField="bodies" fixed="true" finiteRotationAxis="0 1 0"/>
+      <RigidBody DEF="B" containerField="bodies" finiteRotationAxis="0 1 0"/>
+      <UniversalJoint DEF="Joint" containerField="joints">
+        <RigidBody USE="A" containerField="body1"/>
+        <RigidBody USE="B" containerField="body2"/>
+      </UniversalJoint>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

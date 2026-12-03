@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="DIS" level="2"/></head>
+  <Scene>
+    <DISEntityManager>
+      <DISEntityTypeMapping DEF="Mapping" load="false"/>
+    </DISEntityManager>
+  </Scene>
+</X3D>
