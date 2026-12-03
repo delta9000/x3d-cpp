@@ -20,7 +20,7 @@ The top-level CMake build produces `build/x3d`.
 
 | Command | Behavior |
 |---|---|
-| `x3d convert input -o output -f xml\|vrml\|json` | Parse a document and serialize it in the selected encoding |
+| `x3d convert input -o output` | Parse a document and serialize it in the selected encoding |
 | `x3d validate input --json` | Report value, ROUTE, range, expansion, reader, version-fit and profile-fit diagnostics |
 | `x3d extract input -o output.stl` | Export extracted triangle geometry as binary STL |
 | `x3d extract input -o output.glb` (or `-f glb`) | Export the extracted scene as [binary glTF 2.0](gltf-export.md) |
@@ -28,16 +28,32 @@ The top-level CMake build produces `build/x3d`.
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
 
-`VrmlWriter` emits ClassicVRML. A `.wrl` output request warns rather than
-providing a separate VRML97 writer. Extraction uses the geometry supported by
-[MeshBuilder](extract.md); line and point items do not become STL triangles.
+Extraction uses the geometry supported by [MeshBuilder](extract.md). Line and
+point items do not become STL triangles.
 Canonical output is described in [canonical XML](canonical-xml.md).
 
+## Convert
+
+Supply the output path as the second positional argument or with `-o`.
+Supplying two output paths is a usage error. An explicit `-f` overrides the extension. Supply `-f` with no output path
+to write to stdout.
+
+| Format | Output extension | Flag |
+|---|---|---|
+| X3D XML | `.x3d` | `-f xml` |
+| X3D ClassicVRML | `.x3dv` | `-f vrml` |
+| VRML97 | `.wrl` | `-f vrml97` |
+| X3D JSON | `.json` | `-f json` |
+
+VRML97 down-conversion warnings go to stderr and permit output. The
+[codec writer reference](codecs-writers.md#vrml97-down-conversion) lists
+the mappings and omissions. See [Convert a scene](../../how-to/convert-a-scene.md)
+for examples.
+
 `convert` rejects unknown-node data loss before opening its output file.
-XML-to-XML opaque-node preservation is permitted, but conversion to JSON or
-ClassicVRML is not lossless for those nodes. JSON/Classic reader discards also
-fail conversion. Pass `--allow-lossy` to opt in; diagnostics remain visible.
-This protects the CLI, not arbitrary direct calls to the lower-level writers.
+XML output can preserve opaque nodes captured by the XML reader. For other
+outputs or nodes the reader has discarded, pass `--allow-lossy` to permit
+conversion. Diagnostics remain visible.
 
 ## Validation
 

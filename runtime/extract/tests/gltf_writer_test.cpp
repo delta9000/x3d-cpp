@@ -1370,3 +1370,27 @@ TEST_CASE("glb: Segment displacers become morph targets on the Segment's mesh") 
   // Two keys x three weights.
   CHECK(has(g.json, "\"count\":6,\"type\":\"SCALAR\"}"));
 }
+
+TEST_CASE("glb: GaussianSplats become KHR_gaussian_splatting point primitives") {
+  const Glb g = exportScene(R"(
+    <GaussianSplats DEF='S' positions='0 0 0 1 0 0' scales='1 2 3 4 5 6'
+      orientations='0 0 0 1 0 0 0 1' opacities='0.5 1'
+      sphericalHarmonicsDegree0Coef0='0 0 0 1 1 1'/>
+    <Transform translation='0 2 0'><GaussianSplats USE='S'/></Transform>)");
+  CHECK(g.report.splats == 1); // one mesh, placed twice
+  CHECK(g.report.nodes == 2);
+  CHECK(has(g.json, "\"KHR_gaussian_splatting\"]"));
+  CHECK(has(g.json, "\"KHR_gaussian_splatting\":{\"kernel\":\"ellipse\","
+                    "\"colorSpace\":\"srgb_rec709_display\"}"));
+  CHECK(has(g.json, "\"mode\":0"));
+  CHECK(count(g.json, "KHR_gaussian_splatting:SH_DEGREE_") == 1); // degree 0 only
+  const auto scale = morphAttribute(g, 0, -1, "KHR_gaussian_splatting:SCALE");
+  REQUIRE(scale.size() == 2);
+  CHECK(scale[1] == std::vector<float>{4, 5, 6});
+  const auto rotation = morphAttribute(g, 0, -1, "KHR_gaussian_splatting:ROTATION");
+  CHECK(rotation[0] == std::vector<float>{0, 0, 0, 1});
+  const auto opacity = morphAttribute(g, 0, -1, "KHR_gaussian_splatting:OPACITY");
+  CHECK(opacity[0][0] == doctest::Approx(0.5f));
+  const auto color = morphAttribute(g, 0, -1, "COLOR_0");
+  CHECK(color[1][0] == doctest::Approx(0.5f + 0.2820948f));
+}

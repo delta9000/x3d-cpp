@@ -353,3 +353,61 @@ TEST_CASE("cgltf: the largest float fog range survives JSON rounding and local s
   REQUIRE(ex.snapshotLocalFogs().size() == 1);
   CHECK(ex.snapshotLocalFogs()[0].visibilityRange == maxRange * 0.5f);
 }
+
+TEST_CASE("cgltf: KHR_gaussian_splatting round-trips as an X3D 4.1 GaussianSplats node") {
+  sdk::X3DDocument in = sdk::parseDocument(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Transform translation='0 1 0'>
+      <GaussianSplats DEF='Cloud' colorSpace='LIN_REC709_DISPLAY'
+        positions='0 0 0 1 2 3' scales='0.1 0.2 0.3 0.4 0.5 0.6'
+        orientations='0 0 0 1 0 0.7071068 0 0.7071068' opacities='0.25 0.75'
+        sphericalHarmonicsDegree0Coef0='0.1 0.2 0.3 -0.1 -0.2 -0.3'
+        sphericalHarmonicsDegree1Coef0='1 1 1 2 2 2'
+        sphericalHarmonicsDegree1Coef1='3 3 3 4 4 4'
+        sphericalHarmonicsDegree1Coef2='5 5 5 6 6 6'/>
+    </Transform></Scene></X3D>)",
+                                           sdk::Encoding::XML);
+  sdk::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(in.scene);
+  ctx.buildFrom(in.scene);
+  sdk::SceneExtractor ex(ctx, in.scene);
+  const auto frame = ex.fullSnapshot();
+  sdk::GltfWriteReport report;
+  const std::string glb = sdk::writeGlb(ex, frame.added, {}, &report);
+  CHECK(report.splats == 1);
+  const fs::path dir = fs::temp_directory_path() / "x3d_import_cgltf";
+  fs::create_directories(dir);
+  const std::string path = (dir / "splats.glb").string();
+  std::ofstream(path, std::ios::binary) << glb;
+
+  const imp::ImportScene s = imp::CgltfSource{}.load(path);
+  REQUIRE(s.meshes.size() == 1);
+  REQUIRE(s.meshes[0].splats.has_value());
+  CHECK(s.meshes[0].splats->sh.size() == 4); // degrees 0 and 1
+
+  imp::ImportOptions options;
+  options.textures = false;
+  const auto out = imp::importFile(path, options);
+  CHECK(out.report.emit.splats == 1);
+  CHECK(out.document.version == "4.1");
+  std::shared_ptr<const x3d::nodes::GaussianSplats> g;
+  std::function<void(const std::shared_ptr<x3d::nodes::X3DNode> &)> find =
+      [&](const std::shared_ptr<x3d::nodes::X3DNode> &n) {
+        if (!n || g) return;
+        if (auto c = std::dynamic_pointer_cast<const x3d::nodes::GaussianSplats>(n)) g = c;
+        x3d::runtime::forEachChildNode(*n, [&](const x3d::core::FieldInfo &,
+                                               const std::shared_ptr<x3d::nodes::X3DNode> &c) {
+          find(c);
+        });
+      };
+  for (const auto &root : out.document.scene.rootNodes) find(root);
+  REQUIRE(g);
+  CHECK(g->getColorSpace() == x3d::core::ColorSpaceChoices::LIN_REC709_DISPLAY);
+  REQUIRE(g->getPositions().size() == 2);
+  CHECK(g->getPositions()[1].z == doctest::Approx(3.0f));
+  CHECK(g->getScales()[1].y == doctest::Approx(0.5f));
+  CHECK(g->getOrientations()[1].y == doctest::Approx(0.7071068));
+  CHECK(g->getOpacities()[0] == doctest::Approx(0.25f));
+  CHECK(g->getSphericalHarmonicsDegree0Coef0()[1].z == doctest::Approx(-0.3f));
+  CHECK(g->getSphericalHarmonicsDegree1Coef2()[1].x == doctest::Approx(6.0f));
+  CHECK(g->getSphericalHarmonicsDegree2Coef0().empty());
+}

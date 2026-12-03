@@ -45,17 +45,16 @@ bool nearly(double a, double b) { return std::fabs(a - b) < 1e-5; }
 // Round-trip a boxed value through the public seam (pushValue on invoke's arg +
 // toValue on the author-field readback), proving the marshalling is observable
 // and reversible exactly as a real script would see it. Mechanism: declare an
-// inputOutput author field `echo` of `type`, load a handler that copies its
+// outputOnly author field `echo` of `type`, load a handler that copies its
 // (value) argument into the `echo` global, invoke it, then read `echo` back out
 // of the dynamic-field store. Returns the recovered std::any.
 std::any roundTrip(ScriptEngine &backend, const std::any &v,
                   X3DFieldType type) {
   Fixture fix;
-  // An inputOutput author field is readable+writable, so seed/readback handle it
-  // and the store keeps its value. Seed an empty initialValue so any non-empty
-  // echo differs from the prior value and is not suppressed as a no-op.
+  // An outputOnly author field: every assignment emits (§29.2.4), so the
+  // store receives the echo even when it equals the type default.
   fix.ctx.authorFields().addAuthorField(
-      fix.script, AuthorFieldDecl{"echo", type, AccessType::InputOutput, {}});
+      fix.script, AuthorFieldDecl{"echo", type, AccessType::OutputOnly, {}});
   ScriptHandle h = backend.load(fix.script,
       "function set_echo(value, ts) { echo = value; }", fix.sai);
   if (h == kInvalidScriptHandle) return {};
@@ -1307,6 +1306,56 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     ctx.authorFields().erase(otherScript);
     backend.setMemoryLimit(ScriptEngine::kDefaultMemoryLimit);
     backend.setTotalMemoryLimit(ScriptEngine::kDefaultTotalMemoryLimit);
+  }
+
+  // A field declared without a value holds its type's default: the script
+  // reads "", 0, [], 0 0 1 0 rather than undefined, an outputOnly field can be
+  // changed in place before its first assignment, and a declared default is
+  // not re-sent as an event.
+
+  SUBCASE("value-less author fields read as their type default") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    auto add = [&](const char *name, X3DFieldType t, AccessType a) {
+      store.addAuthorField(fix.script, AuthorFieldDecl{name, t, a, {}});
+    };
+    add("s", X3DFieldType::SFString, AccessType::InitializeOnly);
+    add("n", X3DFieldType::SFInt32, AccessType::InputOutput);
+    add("r", X3DFieldType::SFRotation, AccessType::InitializeOnly);
+    add("tm", X3DFieldType::SFTime, AccessType::InitializeOnly);
+    add("nd", X3DFieldType::SFNode, AccessType::InitializeOnly);
+    add("v", X3DFieldType::SFVec3f, AccessType::InputOutput);
+    add("m", X3DFieldType::MFString, AccessType::OutputOnly);
+    add("rot", X3DFieldType::SFRotation, AccessType::OutputOnly);
+    add("idle", X3DFieldType::MFFloat, AccessType::OutputOnly);
+    ScriptHandle h = loadSource(backend, fix,
+        "function initialize() {"
+        "  Browser.print(s.length + '|' + n + '|' + r.z + ',' + r.angle + '|' +"
+        "                tm + '|' + (nd === null) + '|' + v.x + '|' +"
+        "                m.length + '|' + idle.length);"
+        "}"
+        "function go(val, ts) {"
+        "  m[0] = 'a';"
+        "  rot.angle = 1.5;"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    CHECK(fix.sai.log() == "0|0|1,0|-1|true|0|0|0");
+    CHECK_MESSAGE(!store.getValue(fix.script, "m").has_value(),
+                  "an untouched outputOnly default emits nothing");
+    CHECK_MESSAGE(!store.getValue(fix.script, "n").has_value(),
+                  "an inputOutput default is not echoed back");
+
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    std::any m = store.getValue(fix.script, "m");
+    REQUIRE(m.has_value());
+    CHECK(std::any_cast<MFString>(m) == MFString{"a"});
+    std::any rot = store.getValue(fix.script, "rot");
+    REQUIRE(rot.has_value());
+    CHECK(std::any_cast<SFRotation>(rot) == SFRotation{0, 0, 1, 1.5f});
+    CHECK(!store.getValue(fix.script, "idle").has_value());
+    backend.shutdown(h);
+    store.erase(fix.script);
   }
 }
 

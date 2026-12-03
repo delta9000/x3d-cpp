@@ -34,6 +34,7 @@
 #include "x3d/nodes/PhysicalMaterial.hpp"
 #include "x3d/nodes/PointLight.hpp"
 #include "x3d/nodes/PointSet.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/PositionInterpolator.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
 #include "x3d/nodes/Shape.hpp"
@@ -337,6 +338,7 @@ private:
   std::map<std::pair<int, bool>, MaterialOut> materials_;
   std::map<std::string, NodePtr> textures_;
   std::map<std::pair<int, int>, NodePtr> shapes_; ///< (mesh, node or -1)
+  std::map<int, NodePtr> splats_;                  ///< mesh -> GaussianSplats
   /// node -> (mesh, Coordinate, Normal) of shapes whose weights it animates
   std::map<int, std::vector<std::tuple<int, NodePtr, NodePtr>>> morphShapes_;
   std::map<int, std::vector<NodePtr>> lightNodes_, cameraNodes_;
@@ -906,6 +908,46 @@ private:
     }
   }
 
+  /// The X3D 4.1 GaussianSplats node of a KHR_gaussian_splatting mesh,
+  /// shared (DEF/USE) by every node that places it.
+  NodePtr splatsFor(int meshIndex) {
+    if (auto it = splats_.find(meshIndex); it != splats_.end()) return it->second;
+    const ImportMesh &mesh = s_.meshes[static_cast<std::size_t>(meshIndex)];
+    const ImportSplats &in = *mesh.splats;
+    auto g = std::make_shared<GaussianSplats>();
+    g->setPositions(toMF(mesh.positions));
+    g->setScales(toMF(in.scales));
+    MFQuaternion q;
+    q.reserve(in.rotations.size());
+    for (const Vec4 &r : in.rotations) q.push_back({r.x, r.y, r.z, r.w});
+    g->setOrientations(q);
+    g->setOpacities(in.opacities);
+    if (in.linearColor) g->setColorSpace(ColorSpaceChoices::LIN_REC709_DISPLAY);
+    using Setter = void (GaussianSplats::*)(const MFVec3f &);
+    static const Setter setters[16] = {
+        &GaussianSplats::setSphericalHarmonicsDegree0Coef0,
+        &GaussianSplats::setSphericalHarmonicsDegree1Coef0,
+        &GaussianSplats::setSphericalHarmonicsDegree1Coef1,
+        &GaussianSplats::setSphericalHarmonicsDegree1Coef2,
+        &GaussianSplats::setSphericalHarmonicsDegree2Coef0,
+        &GaussianSplats::setSphericalHarmonicsDegree2Coef1,
+        &GaussianSplats::setSphericalHarmonicsDegree2Coef2,
+        &GaussianSplats::setSphericalHarmonicsDegree2Coef3,
+        &GaussianSplats::setSphericalHarmonicsDegree2Coef4,
+        &GaussianSplats::setSphericalHarmonicsDegree3Coef0,
+        &GaussianSplats::setSphericalHarmonicsDegree3Coef1,
+        &GaussianSplats::setSphericalHarmonicsDegree3Coef2,
+        &GaussianSplats::setSphericalHarmonicsDegree3Coef3,
+        &GaussianSplats::setSphericalHarmonicsDegree3Coef4,
+        &GaussianSplats::setSphericalHarmonicsDegree3Coef5,
+        &GaussianSplats::setSphericalHarmonicsDegree3Coef6};
+    for (std::size_t k = 0; k < in.sh.size() && k < 16; ++k) (g.get()->*setters[k])(toMF(in.sh[k]));
+    define(g, names_.make(mesh.name, "Splats" + std::to_string(meshIndex)));
+    doc_.version = "4.1"; // GaussianSplats is new in X3D 4.1
+    ++rep_.splats;
+    return splats_.emplace(meshIndex, g).first->second;
+  }
+
   // ---------------------------------------------------------- cameras, lights
 
   NodePtr buildCamera(int index) {
@@ -1017,7 +1059,8 @@ private:
     if (!skinnedHere(node))
       for (int m : n.meshIndices)
         if (m >= 0 && static_cast<std::size_t>(m) < s_.meshes.size())
-          children.push_back(shapeFor(m, node));
+          children.push_back(s_.meshes[static_cast<std::size_t>(m)].splats ? splatsFor(m)
+                                                                           : shapeFor(m, node));
     if (n.camera >= 0 && static_cast<std::size_t>(n.camera) < s_.cameras.size()) {
       children.push_back(buildCamera(n.camera));
       placedCameras_.insert(n.camera);

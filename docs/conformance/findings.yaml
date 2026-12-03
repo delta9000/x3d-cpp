@@ -399,6 +399,19 @@
   status: open
   summary: The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
   note: 'Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD_ADDITIONS overlay in src/x3d_cpp_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD_ADDITIONS with a citation and report it to Web3D.'
+- id: UOM-PICKABLEGROUP-OBJECTTYPE
+  nodes: [PickableGroup]
+  component: Picking
+  clause: "38.3.2 X3DPickableObject, 38.4.3 PickableGroup"
+  severity: minor
+  status: open
+  summary: "The UOM lists PickableGroup.objectType as inherited from X3DPickableObject, whose UOM declaration lacks it, so the bindings have no objectType field and the writers drop an authored value."
+  note: >-
+    The same UOM inconsistency gave RenderedTexture no isActive; that one is a cited
+    FIELD_ADDITIONS record (an inherited field whose declaring type omits it becomes
+    the node's own). PickableGroup.objectType needs the same record, but it exists
+    since X3D 3.2 and the committed 3.x manifests come from UOMs with the same gap,
+    so its `since` version has to be corrected with it.
 - id: CONF-PICKSENSOR
   interfaces: [X3DPickSensorNode]
   component: Picking
@@ -905,7 +918,7 @@
   severity: minor
   status: closed
   summary: Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats "#Name" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged.
-  note: "AnchorSystem now activates Anchors on click: '#Name' binds that viewpoint, any other url goes to the embedder's AnchorHandler with url + parameter, which implements the replacement-world / separate-window cases (events_misc_test)."
+  note: "AnchorSystem activates Anchors on click. A matching '#Name' binds the viewpoint. A missing viewpoint produces an Unresolved diagnostic and falls through. External URLs reach the embedder's activation handler with authored candidate provenance for host-owned replacement-world and separate-window policy (ADR-0084, events_misc_test)."
 - id: NSN-12
   nodes: [LoadSensor, Inline]
   clause: "9.4.3"
@@ -1782,6 +1795,18 @@
     codec_string_hardening_test.cpp verifies both attribute quote styles,
     decimal and hexadecimal character references, and nonrecursive decoding.
 
+- id: ENC-VRML97-WRITE
+  nodes: [Transform, IndexedFaceSet, Collision, LOD, Switch, Script, Fog, FontStyle, NavigationInfo, SpotLight, CylinderSensor, Viewpoint]
+  clause: "ISO/IEC 14772-1 §6 and Annex A"
+  severity: major
+  status: fixed
+  summary: VRML97 export preserves representable scene data and reports omissions.
+  note: >-
+    vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric
+    narrowing, typed ROUTE and IS endpoints, prototype interfaces, child
+    positions, resource URLs, and omission diagnostics. x3d_cli_test covers
+    .wrl inference, explicit format selection, and output errors.
+
 - id: ENC-VRML-STRING
   nodes: [MetadataString]
   interfaces: [X3DMetadataObject]
@@ -2114,8 +2139,8 @@
   clause: "15.4.2, 15.4.1"
   severity: minor
   status: closed
-  summary: Text glyphs are stretched to the advance cell and ascender/descender are hard-coded — GlyphMetrics exposes only advanceEm + atlas UV, so the seam cannot place a proportional-font glyph at its true box even with a real atlas.
-  note: "text_extract_test.cpp: Glyph boxes position text quads independently of pen advance."
+  summary: Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
+  note: "Glyph boxes position text quads independently of pen advance. Font ascent and descent now determine line placement, reported layout bounds, and no-box glyph quads. Text extraction and geometry-bounds tests cover both orientations and writing directions with non-stub metrics."
 
 # ── Visual comparison with the Web3D/NIST reference renders ───────────────────
 - id: VIS-EXTRUSION-EMPTY
@@ -2857,7 +2882,7 @@
   severity: minor
   status: fixed
   summary: A RuntimeSession host could not receive Anchor activations whose url is not an in-scene viewpoint.
-  note: "AnchorSystem already bound \"#Name\" viewpoints and called an optional handler for other urls, but attachInteractive created the system without exposing it. SessionOptions::anchorHandler (and an attachInteractive parameter) now install the handler, which receives the url and parameter lists. The headless runtime still loads nothing itself. Test: interactive_profile_test Anchor case."
+  note: "SessionOptions::anchorActivationHandler receives authored URL candidates, source base, description and parameters whenever Anchor activation hands off an external URL. Anchors can be enabled independently of SDK navigation. SessionOptions::anchorHandler and the attachInteractive handler retain the original signature. Covered by the Anchor cases in interactive_profile_test, pointing_without_navigation_test and resolver_base_test."
 
 - id: JSON-TYPED-FIELD-VALUES
   nodes: [Script, Box]
@@ -3195,8 +3220,21 @@
   component: Texturing
   clause: "ISO/IEC 19775-1 v4.1 Texturing component"
   severity: major
-  status: open
-  summary: "RenderedTexture parses and round-trips but the render feed has no render-to-texture descriptor for it."
+  status: fixed
+  summary: "RenderedTexture parsed and round-tripped but the render feed had no render-to-texture descriptor for it, and its children were walked as part of the Shape that used it."
+  note: >-
+    Fixed by ADR-0086. The 2026-11-08 UOM omits children and enabled; both are
+    cited FIELD_ADDITIONS (errata.py). The texture is a TextureRef::Source::Rendered
+    ref; its children are a separate scene (RenderItem::renderedTexture, paths from
+    the texture node) that the main render, light, LocalFog, pick and binding walks
+    skip. SceneExtractor::renderedTextures() gives each texture's camera (first
+    X3DViewpointNode among the children, else the bound Viewpoint), Background, Fog,
+    headlight, size, colorDepth, depthMap and this tick's draw and output decision.
+    RenderedTextureSystem schedules draws (enabled, singleFrame, updateInterval) and
+    output series (url, replaceImage, maxNumberFrames) and sends isActive. Both
+    reference renderers draw the textures; neither writes the output files, which is
+    the host's file policy. Tests: x3d_extract_tests rendered_texture_test,
+    cpu_raster rendered_texture_test.
 
 - id: V41-HANIM-POSE
   nodes: [HAnimPose]
@@ -3219,16 +3257,37 @@
   component: Text
   clause: "ISO/IEC 19775-1 v4.1 Text component"
   severity: minor
-  status: open
-  summary: "FontLibrary parses and round-trips but its url is not used to resolve FontStyle families."
+  status: fixed
+  summary: "FontLibrary parsed and round-tripped but its url was not used to resolve FontStyle families."
+  note: >-
+    SceneExtractor::fontLibraries() lists each FontLibrary whose load is TRUE
+    (alias, url candidates, base url) and invalidateText() lays Text out again
+    when the host's fonts change; the SDK opens no font file (ADR-0025).
+    StbttFontLibrary loads the urls (AssetKind::Font) and serves each file's
+    families and the alias through FontMetrics, Pending while loading, with an
+    optional rebaked atlas; the PoC renderer uses it. Fonts are scene-wide,
+    the first library providing a family wins, and a missing style uses the
+    family's PLAIN face. autoRefresh and autoRefreshTimeLimit are not acted on.
 
 - id: V41-INLINE-GEOMETRY
   nodes: [InlineGeometry]
   component: Networking
   clause: "ISO/IEC 19775-1 v4.1 Networking component"
   severity: major
-  status: open
-  summary: "InlineGeometry parses and round-trips but its url is not loaded into geometry; it needs the SDK mesh importer."
+  status: fixed
+  summary: "InlineGeometry parsed and round-tripped but its url was not loaded into geometry."
+  note: >-
+    expandInlines loads an InlineGeometry through the Inline loader and puts
+    the document's geometry node (the url fragment's DEF, else the first
+    X3DGeometryNode) in the Shape's geometry slot, with solid written through
+    and smooth setting creaseAngle and normalPerVertex on a geometry without a
+    Normal; expandedInlines keeps the InlineGeometry for the writers, and
+    InlineRuntimeSystem handles load and url changes. meshInlineResolver
+    (runtime/import/ImportInlineResolver.hpp) imports glTF and the optional
+    backends' formats; the x3d CLI uses it. The rest of the document is not
+    placed (only ROUTEs inside the geometry come along); autoRefresh is not
+    acted on. Tests: inline_geometry_test (x3d_extract_tests),
+    inline_import_test (x3d_import).
 
 - id: V41-QUATERNION
   nodes: [GaussianSplats]
@@ -3316,8 +3375,16 @@
   component: GaussianSplats
   clause: "ISO/IEC 19775-1 v4.1 CD GaussianSplats component"
   severity: major
-  status: open
-  summary: "GaussianSplats (new in the 2026-11-08 UOM) parses and round-trips with its MFQuaternion orientations, but the render feed does not extract splats and glTF export skips them."
+  status: fixed
+  summary: "GaussianSplats (new in the 2026-11-08 UOM) parsed and round-tripped with its MFQuaternion orientations, but the render feed did not extract splats and glTF export skipped them."
+  note: >-
+    Each placement is a point RenderItem whose MeshData::splats carries scales,
+    orientations, opacities and the spherical harmonics of every complete
+    degree; projectSplats() gives renderers sorted screen-space splats. Bounds,
+    pointer picking (pointerEvents) and glTF KHR_gaussian_splatting export and
+    import are wired, and the CPU and OpenGL example renderers draw the
+    ellipse kernel. LIN_REC709_DISPLAY colours are encoded to sRGB per splat in
+    those renderers rather than after blending.
 
 - id: SCRIPT-FIELD-TYPE-OBJECTS
   nodes: [Script]

@@ -6,7 +6,9 @@
 #include "FontMetrics.hpp"  // x3d::runtime::extract::FontMetrics
 
 #include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 namespace x3d::runtime::io::stbtt {
 
@@ -21,6 +23,28 @@ using FontFaceMap = std::map<std::string, std::string>;
 /// returns Ready with advanceEm = rawAdvance / rawUnitsPerEm (unscaled), and
 /// hasAtlasUv = false. See the adapter contract in FontMetrics.hpp.
 x3d::runtime::extract::FontMetrics makeStbttFontMetrics(FontFaceMap faces);
+
+/// One in-memory face: the font file's bytes (shared; the metrics built from it
+/// keep them alive), its index in a font collection, and the X3D family and
+/// FontStyle.style ("PLAIN", "BOLD", "ITALIC", "BOLDITALIC") it serves.
+struct FontFace {
+  std::string family;
+  std::string style = "PLAIN";
+  std::shared_ptr<const std::vector<unsigned char>> bytes;
+  int index = 0;
+};
+using FontFaces = std::vector<FontFace>;
+
+/// FontMetrics over in-memory faces, by the same rules as the file-path
+/// variant. A key's family selects its faces; the first face with the key's
+/// style serves it, else the family's first PLAIN face, else its first face
+/// (style substitution). Faces stb_truetype cannot read are dropped.
+x3d::runtime::extract::FontMetrics makeStbttFaceMetrics(FontFaces faces);
+
+/// The faces in a font file, one per font (a collection holds several), each
+/// named by its typographic family (name ID 16, else ID 1) with the style its
+/// head.macStyle bits give. Empty when stb_truetype cannot read the bytes.
+FontFaces stbttFacesOf(std::shared_ptr<const std::vector<unsigned char>> bytes);
 
 }  // namespace x3d::runtime::io::stbtt
 

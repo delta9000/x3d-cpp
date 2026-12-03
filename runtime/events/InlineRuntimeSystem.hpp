@@ -20,7 +20,9 @@
 
 namespace x3d::runtime {
 
-// §9.4.2: load=`FALSE` removes the content; a changed URL replaces it.
+// §9.4.2: load=`FALSE` removes the content; a changed URL replaces it. The
+// same holds for an X3D 4.1 InlineGeometry, whose loaded geometry node stands
+// in its Shape's geometry slot while loaded.
 class InlineRuntimeSystem : public System {
 public:
   InlineRuntimeSystem(Scene &scene, InlineResolver resolver, std::string baseUrl)
@@ -29,13 +31,12 @@ public:
       X3DNode *parent = nullptr;
       auto owned = findGroup(group, parent);
       if (owned && original)
-        loaded_[original.get()] = {original, owned, parent,
-                                   dynamic_cast<x3d::nodes::Inline *>(original.get())->getUrl()};
+        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original)};
     }
   }
 
   void attach(X3DNode *node, X3DExecutionContext &) override {
-    if (dynamic_cast<x3d::nodes::Inline *>(node) && seen_.insert(node).second)
+    if (inline_detail::isInlineLike(node) && seen_.insert(node).second)
       inlines_.push_back(node);
     if (auto *lod = dynamic_cast<x3d::nodes::GeoLOD *>(node);
         lod && (!lod->getRootUrl().empty() || !lod->getChild1Url().empty() ||
@@ -60,20 +61,20 @@ public:
     // A parent unload can remove nested Inlines during this pass.
     for (X3DNode *n : std::vector<X3DNode *>(inlines_)) {
       if (!seen_.count(n)) continue;
-      auto *inl = dynamic_cast<x3d::nodes::Inline *>(n);
       auto it = loaded_.find(n);
-      if (it != loaded_.end() && (!inl->getLoad() || it->second.url != inl->getUrl()))
+      if (it != loaded_.end() &&
+          (!inline_detail::readLoad(*n) || it->second.url != inline_detail::readUrl(*n)))
         unload(n, ctx);
     }
 
     bool needsExpansion = false;
     for (X3DNode *n : inlines_) {
-      auto *inl = dynamic_cast<x3d::nodes::Inline *>(n);
       if (loaded_.count(n)) continue;
-      if (!inl->getLoad()) { attempted_.erase(n); continue; }
-      if (auto it = attempted_.find(n); it != attempted_.end() && it->second == inl->getUrl())
+      if (!inline_detail::readLoad(*n)) { attempted_.erase(n); continue; }
+      const auto url = inline_detail::readUrl(*n);
+      if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url)
         continue;
-      attempted_[n] = inl->getUrl();
+      attempted_[n] = url;
       needsExpansion = true;
     }
     if (!needsExpansion) return;
@@ -98,16 +99,14 @@ public:
     ctx.markSceneTopologyChanged();
     for (const Splice &s : splices) {
       auto original = scene_.expandedInlines.at(s.group.get());
-      auto *inl = dynamic_cast<x3d::nodes::Inline *>(original.get());
-      loaded_[inl] = {original, s.group, s.parent, inl->getUrl()};
+      loaded_[original.get()] = {original, s.group, s.parent, inline_detail::readUrl(*original)};
       ctx.attachNewSubtree(s.group.get());
     }
     for (const auto &[group, original] : scene_.expandedInlines) {
       if (!original || seen_.count(original.get())) continue;
       X3DNode *parent = nullptr;
       if (auto owned = findGroup(group, parent)) {
-        auto *inl = dynamic_cast<x3d::nodes::Inline *>(original.get());
-        loaded_[original.get()] = {original, owned, parent, inl->getUrl()};
+        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original)};
         attach(original.get(), ctx);
       }
     }

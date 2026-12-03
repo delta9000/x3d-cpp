@@ -42,6 +42,8 @@ public:
 
   static SFBool getDefaultDepthMap() { return false; }
 
+  static SFBool getDefaultEnabled() { return true; }
+
   static SFInt32 getDefaultHeight() { return 128; }
 
   static SFInt32 getDefaultMaxNumberFrames() { return 1000; }
@@ -63,6 +65,35 @@ public:
   static std::string componentName() { return "Texturing"; }
 
   static int componentLevel() { return 4; }
+
+  /**
+   * MFNode; access: inputOutput. Borrows the stored value.
+   * @details The children field can include a single specific viewpoint from
+   * which to render to texture. If no X3DViewpointNode is defined, then the
+   * currently bound viewpoint in the scene is used.
+   */
+  const MFNode &getChildren() const { return _children; }
+
+  /**
+   * @details Permitted X3D node types: X3DBackgroundNode, X3DFogObject,
+   * X3DViewpointNode, X3DChildNode
+   */
+  static const std::vector<std::string> &acceptableChildrenNodeTypes() {
+    static const std::vector<std::string> types = {
+        "X3DBackgroundNode", "X3DFogObject", "X3DViewpointNode",
+        "X3DChildNode"};
+    return types;
+  }
+
+  /**
+   * Access: inputOutput.
+   * @details The children field can include a single specific viewpoint from
+   * which to render to texture. If no X3DViewpointNode is defined, then the
+   * currently bound viewpoint in the scene is used.
+   */
+  void setChildren(const MFNode &value) { _children = value; }
+
+  void setChildren(MFNode &&value) { _children = std::move(value); }
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -91,6 +122,18 @@ public:
   void setDepthMap(const SFBool &value) { _depthMap = value; }
 
   /**
+   * SFBool; access: inputOutput. Borrows the stored value.
+   * @details The enabled field enables and disables node operation.
+   */
+  const SFBool &getEnabled() const { return _enabled; }
+
+  /**
+   * Access: inputOutput.
+   * @details The enabled field enables and disables node operation.
+   */
+  void setEnabled(const SFBool &value) { _enabled = value; }
+
+  /**
    * SFInt32; access: initializeOnly. Borrows the stored value.
    * @details image height in pixels.
    */
@@ -100,6 +143,20 @@ public:
    * events.
    */
   void setHeightUnchecked(const SFInt32 &value) { _height = value; }
+
+  /**
+   * SFBool; access: outputOnly. Borrows the stored value.
+   * @details provides a TRUE event when the data output process becomes active,
+   * and a FALSE event when the data output process is stopped.
+   */
+  const SFBool &getIsActive() const { return _isActive; }
+
+  /**
+   * Access: outputOnly. Runtime output write path.
+   * @details provides a TRUE event when the data output process becomes active,
+   * and a FALSE event when the data output process is stopped.
+   */
+  void emitIsActive(const SFBool &value) { _isActive = value; }
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -191,11 +248,17 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
+  MFNode _children{};
+
   SFInt32 _colorDepth{4};
 
   SFBool _depthMap{false};
 
+  SFBool _enabled{true};
+
   SFInt32 _height{128};
+
+  SFBool _isActive{};
 
   SFInt32 _maxNumberFrames{1000};
 

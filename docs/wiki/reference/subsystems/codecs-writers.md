@@ -1,6 +1,6 @@
 ---
 title: Codec writers
-summary: XML, VRML, and JSON serialization writers plus field-value IO — the full set of output codecs.
+summary: Look up the XML, ClassicVRML, VRML97, JSON and canonical XML writers.
 tags: [subsystem, codecs, writers, xml, vrml, json, serialization]
 updated: 2026-12-02
 related:
@@ -13,17 +13,17 @@ related:
 
 ## Purpose
 
-The codec writers subsystem converts an in-memory `x3d::runtime::X3DDocument` (or a `Scene` / single node) into one of the three X3D encoding wire formats: X3D-XML (`.x3d`), ClassicVRML (`.x3dv`), and X3D-JSON (`.x3dj`). A fourth writer, `CanonicalXmlWriter`, produces the deterministic X3D Canonical Form (X3DC14N) used by the differential conformance gate.
+The codec writers serialize an in-memory `x3d::runtime::X3DDocument`.
+
+| Output | Writer | Extension |
+|---|---|---|
+| X3D XML | `XmlWriter` | `.x3d` |
+| X3D ClassicVRML | `VrmlWriter` | `.x3dv` |
+| VRML97 | `Vrml97Writer` | `.wrl` |
+| X3D JSON | `JsonWriter` | `.json`, `.x3dj` |
+| X3D Canonical Form | `CanonicalXmlWriter` | `.x3d` |
 
 ## Behavior
-
-- All four writers are driven purely by the generated reflection `FieldTable`
-  and the `X3DNodeFactory`; none contain per-node code.
-- The shared field-value formatting kernel (`FieldValueIO.hpp`) is the
-  bidirectional text↔`std::any` bridge shared by the writers and the codec
-  readers alike.
-
-The writers sit between the runtime document model and any consumer that needs a serialized representation — the `x3d convert` CLI command, the round-trip conformance auditor, golden-file regression fixtures, and the canonical-form differencer.
 
 - PROTO serialization preserves `IS/connect` mappings and node-valued
   interface defaults across XML, JSON, and ClassicVRML.
@@ -39,15 +39,50 @@ The writers sit between the runtime document model and any consumer that needs a
 - Standard-only consumers may discard those comments; this is an SDK
   round-trip convention, not an ISO metadata production.
 
-ClassicVRML can serialize a declaration that splits one node field after an
-ordinary node prefix by moving the declaration before that prefix. It preserves
-child order and sharing, and refuses this rewrite when the prefix contains a
-prototype instance or declaration. See [PROTO expansion](proto-expand.md) for
+The ClassicVRML and VRML97 writers can move a prototype declaration before a
+sequence of ordinary child nodes to keep an MFNode list together. They
+preserve child order and sharing. A prototype instance or declaration in
+the sequence prevents this rewrite. See [PROTO expansion](proto-expand.md) for
 the remaining cross-encoding ordering limits.
+
+## VRML97 down-conversion
+
+`Vrml97Writer::writeDocument(doc)` returns UTF-8 text beginning with
+`#VRML V2.0 utf8`. The SDK and authoring headers expose the writer and
+`Vrml97WriteWarning`. Read `writer.warnings()` after each call for the
+diagnostics from that write.
+
+For the complete list of built-in nodes, fields, and events, see
+[ISO/IEC 14772-1 clause 6](https://www.web3d.org/documents/specifications/14772/V2.0/part1/nodesRef.html).
+
+| X3D input | VRML97 output |
+|---|---|
+| `PROFILE`, `COMPONENT` | Omitted. |
+| `META`, `Metadata*` nodes, built-in `metadata` fields, and prototype `appinfo` / `documentation` | Omitted with one `Metadata` warning per document. |
+| `UNIT` | Omitted. Numeric values keep their authored units. Each nonidentity unit emits an `UnsupportedStatement` warning. |
+| `Collision.enabled`, `LOD.children`, `Switch.children` | `collide`, `level`, and `choice`, including event aliases and `IS` bindings. X3D’s integer `LOD.level_changed` is omitted. VRML97’s `level_changed` carries the child list. |
+| `StaticGroup` | `Group` with its children and bounding box. |
+| `ColorRGBA` | `Color` when every alpha equals 1. |
+| `CoordinateDouble` | `Coordinate` when each coordinate is exactly representable as a finite single-precision value. |
+| Node without a supported mapping | Omitted with an `UnsupportedNode` warning naming its type and DEF. An empty group preserves its index in a `Switch` choice list, an `LOD` level list, or an MFNode prototype default or override. |
+| Field absent from its VRML97 node interface | Omitted. Nondefault values and incompatible `IS` bindings emit `UnsupportedField`, for example `Viewpoint.centerOfRotation`, `TimeSensor.pauseTime`, `Appearance.shaders`, and `ImageTexture.textureProperties`. |
+| Defaults | The reader and writer use the VRML97 defaults for `CylinderSensor.diskAngle`, `NavigationInfo.type`, `SpotLight.beamWidth`, `SpotLight.cutOffAngle`, and `Viewpoint.fieldOfView`. X3D values that differ are written explicitly. |
+| PROTO and EXTERNPROTO | `field`, `eventIn`, `eventOut`, and `exposedField` declarations, compatible `IS` bindings, node defaults, and instance values. Field types outside VRML97 are omitted with `UnsupportedField`. A PROTO with an unavailable primary node is omitted with `UnsupportedStatement`, and its instances emit `UnsupportedNode`. |
+| Script | `url`, `directOutput`, `mustEvaluate`, and compatible author fields. Inline `sourceCode` becomes a `javascript:` URL. VRML97 Script accepts `field`, `eventIn`, and `eventOut`. An author `inputOutput` declaration emits `UnsupportedField`. |
+| ROUTE | Written when both DEFs survive and the events have compatible directions and matching VRML97 types. An incompatible or missing endpoint emits `UnsupportedRoute`. Converting `ColorRGBA.color` or `CoordinateDouble.point` changes the field type, so their ROUTEs and `IS` connections are omitted. |
+| IMPORT and EXPORT | Omitted with `UnsupportedStatement`. |
+
+Serialization raises an error for a cyclic node graph, a retained name
+that is invalid as a VRML97 identifier, or a numeric literal containing
+infinity or NaN.
+
+The writer preserves local DEF/USE identity for retained nodes. It writes
+resource URLs as supplied. Convert linked scenes separately for a VRML97
+viewer, and use Script code and assets that the viewer supports.
 
 ## Number precision
 
-Pass `WriterOptions` to the `XmlWriter`, `VrmlWriter`, or `JsonWriter`
+Pass `WriterOptions` to the `XmlWriter`, `VrmlWriter`, `Vrml97Writer`, or `JsonWriter`
 constructor. The type is available through `x3d/sdk.hpp` and `x3d/authoring.hpp`.
 
 | Option | Default | Applies to | Not applied to |
@@ -78,6 +113,7 @@ constructor. The type is available through `x3d/sdk.hpp` and `x3d/authoring.hpp`
 | `runtime/codecs/X3DCodecs.hpp` | Umbrella include that pulls in all codecs (writers + readers + XmlLite) |
 | `runtime/codecs/XmlWriter.{hpp,cpp}` | Runtime model → X3D-XML; public entry points and ordinary renderer in `x3d::codec` |
 | `runtime/codecs/VrmlWriter.hpp` | Runtime model → ClassicVRML (X3D ClassicVRML / `.x3dv`); definitions in `VrmlWriter.cpp` |
+| `runtime/codecs/Vrml97Writer.{hpp,cpp}` | Runtime model → VRML97 (`.wrl`), including the built-in interfaces and write diagnostics |
 | `runtime/codecs/JsonWriter.hpp` | Runtime model → X3D-JSON; definitions in `JsonWriter.cpp` |
 | `runtime/codecs/CanonicalXmlWriter.{hpp,cpp}` | X3DC14N entry point, renderer, and value-formatting helpers |
 | `runtime/codecs/XmlGraphBuilder.{hpp,cpp}` | Shared XML graph construction; explicit value-format/default-comparison and child/attribute-order policies |
@@ -100,7 +136,7 @@ constructor. The type is available through `x3d/sdk.hpp` and `x3d/authoring.hpp`
 
 ### Exposed interface
 
-All three primary writers expose the same method shape:
+All writers expose `writeDocument`:
 
 ```cpp
 // namespace x3d::codec
@@ -123,6 +159,12 @@ public:
 class VrmlWriter {
 public:
     std::string writeDocument(const runtime::X3DDocument &doc);
+};
+
+class Vrml97Writer {
+public:
+    std::string writeDocument(const runtime::X3DDocument &doc);
+    const std::vector<Vrml97WriteWarning> &warnings() const;
 };
 
 class JsonWriter {
@@ -152,11 +194,11 @@ std::string stripEnumQuotes(const std::string &wire);
 
 ### Serialization strategy common to all writers
 
-Every writer applies the same three-phase strategy, driven entirely by reflection — no per-node code anywhere in the subsystem:
-
-1. Default elision. For each field, a fresh factory instance of the node's type is obtained via `X3DNodeFactory::create(typeName)` and cached. Fields whose current value formats identically to the factory default are omitted, producing clean output.
-2. DEF/USE deduplication. Node identity (raw pointer) is tracked in an `unordered_set<const X3DNode *>`. The first emission of a shared node writes a `DEF`; all subsequent references emit a `USE` reference with no fields or children.
-3. PROTO / Inline round-trip redirect. Before emitting a node the writer checks `scene.expandedSources` (for expanded `ProtoInstance`s) and `scene.expandedInlines` (for expanded `Inline` nodes). If a match is found, the original captured source structure is re-emitted instead of the expansion, so the written output can be re-parsed to re-expand rather than serializing the expanded tree.
+| Operation | Behavior |
+|---|---|
+| Default elision | Writers compare reflected values with defaults for the output encoding. |
+| DEF/USE | The first occurrence of a named node carries its DEF. Later references to the same node use that name. |
+| Expanded prototypes and Inlines | Writers emit the captured instance or Inline, including its authored fields. |
 
 #### Unknown nodes
 
@@ -165,15 +207,15 @@ Every writer applies the same three-phase strategy, driven entirely by reflectio
   character data and children, plus any entries in `Scene::opaqueChildren` for
   the parent.
 - XML to XML conversion of a file with extension nodes is therefore lossless and
-  stable. X3D 4.1 nodes are typed (ADR-0077), so every writer handles them.
-- Writers do not down-convert to the declared version. A document declared 4.0 is
+  stable.
+- X3D writers use the generated field types for all declared X3D versions. A document declared 4.0 is
   written with the 4.1 field types, so `streamIdentifier` (MFString since 4.1, SFString
   in the 4.0 UOM, MFString in the 4.0 ISO text) is written quoted, `streamIdentifier='"mic"'`.
   A reader that follows the 4.0 UOM keeps the quotes as part of the name.
 - The ClassicVRML and JSON writers have no schema for those attributes; they
   write only the type name and DEF (READ-UNKNOWN-NODE-PASSTHROUGH).
 
-The three ordinary writers emit the document's `profile` from `X3DDocument::profileToken()` (`runtime/X3DDocument.hpp`): the authored spelling when a reader preserved one, else the canonical name for the resolved `Profile`. An unknown/misspelled `profile=` token therefore round-trips unchanged instead of being silently rewritten to `Interchange` (DIAG-PROFILE-COERCE); the reader still resolves it to `Interchange` for profile-fit.
+The XML, JSON, and ClassicVRML writers emit the document's `profile` from `X3DDocument::profileToken()` (`runtime/X3DDocument.hpp`): the authored spelling when a reader preserved one, else the canonical name for the resolved `Profile`. An unknown/misspelled `profile=` token therefore round-trips unchanged instead of being silently rewritten to `Interchange` (DIAG-PROFILE-COERCE); the reader still resolves it to `Interchange` for profile-fit.
 
 - The two XML writers use `XmlGraphBuilder` for scene traversal, Inline and
   ProtoInstance redirection, DEF/USE, node and author fields, declarations,
@@ -202,9 +244,9 @@ VrmlWriter:
 - MF values are always bracketed with `[... ]` to satisfy the ClassicVRML grammar (ISO/IEC 19776-2 `mfValue ::= '['... ']'` — bare runs truncate on reparse).
 - `SFBool`/`MFBool` tokens are uppercased to `TRUE`/`FALSE` (VRML convention, not XML/JSON).
 - `SFString` values are double-quoted with `\"` / `\\` escaping; `MFString` self-quotes via `fmtMFString`.
-- Author Script field declarations (from the `DynamicFieldStore`) are re-emitted as `accessType FieldType name [default]` interface lines inside the node body (Task B).
-- `IS` connections are emitted as `nodeField IS protoField` lines inside the body node's braces (PRF-1).
-- Case-A nested ProtoInstances inside a ProtoBody are injected into the parent body node's braces via `writeVrmlNestedFor` (PRF-3).
+- Author Script field declarations (from the `DynamicFieldStore`) are re-emitted as `accessType FieldType name [default]` interface lines inside the node body.
+- `IS` connections are emitted as `nodeField IS protoField` lines inside the body node's braces.
+- Nested prototype instances occupy their parent’s SFNode or MFNode field.
 
 JsonWriter:
 
@@ -212,7 +254,7 @@ JsonWriter:
 - SF structured types (vectors, colors, rotations) are serialized as JSON number arrays; scalars use native JSON types (numbers, booleans, strings).
 - MFString is a JSON string array.
 - ROUTEs, IMPORT, and EXPORT are emitted as sibling members of `-children` in the `"Scene"` object so the `JsonReader` can recover them.
-- `IS` connections are emitted as an `"IS": { "connect": [...] }` member (PRF-1).
+- `IS` connections are emitted as an `"IS": { "connect": [...] }` member.
 - Script inline source is emitted as `"#sourceText": [...]` (one element per line); author fields as a `"field": [...]` array member.
 
 CanonicalXmlWriter (X3DC14N):
@@ -230,7 +272,7 @@ CanonicalXmlWriter (X3DC14N):
 - `X3DNode::fields()` → `FieldTable` — the reflection table that drives field iteration; writers call `FieldInfo::get`, `FieldInfo::isNode()`, `FieldInfo::isEnum()`, `FieldInfo::getEnumString`, `FieldInfo::isReadable()`.
 - `X3DNodeFactory::create(typeName)` — instantiates a fresh default node for default-elision comparison; cached in `defaults_`; for the XML writers, the cache belongs to the per-serialization graph builder.
 - `runtime::effectiveFields(script, store)` — used by `XmlWriter` and `CanonicalXmlWriter` to obtain the merged static + dynamic field list for `Script` nodes, so author `<field>` declarations are included in the emit.
-- Scene/declaration author owner — `VrmlWriter` and `JsonWriter` retrieve declarations from the current `Scene::authorFields` or `ProtoDeclaration::authorFields` store. All four body writers switch to the declaration owner. Bare-node XML writing accepts an optional explicit store; without one it emits generated fields and Script source only. See [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md).
+- Scene/declaration author owner — the VRML and JSON writers retrieve declarations from the current `Scene::authorFields` or `ProtoDeclaration::authorFields` store. Writers use the declaration owner for prototype bodies. Bare-node XML writing accepts an optional explicit store; without one it emits generated fields and Script source only. See [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md).
 - `Script::getSourceCode()` — queried by `XmlWriter`, `JsonWriter`, and `CanonicalXmlWriter` to retrieve the inline source body for re-emit. `VrmlWriter` does not call `getSourceCode()` directly; it emits the `sourceCode` field value via the generic reflection `formatValue` path.
 - `FieldValueIO::formatValue` / `parseValue` — the single text↔value bridge; both readers and writers call this; it is the only place where `X3DFieldType` → wire-format logic lives.
 

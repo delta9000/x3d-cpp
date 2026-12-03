@@ -5,6 +5,7 @@
 #define X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_HPP
 
 #include "FieldRead.hpp"
+#include "FontLibrary.hpp"
 #include "Aabb.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "GeometryBounds.hpp"
@@ -18,8 +19,11 @@
 #include "MeshBuilder.hpp"
 #include "HAnimSkin.hpp"
 #include "PackedMesh.hpp"
+#include "PackedMeshView.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
+#include "RenderedTextureScope.hpp"
+#include "RenderedTextureSystem.hpp"
 #include "ShaderExtract.hpp"
 #include "TextExtract.hpp"
 #include "TextureExtract.hpp"
@@ -31,6 +35,7 @@
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -51,6 +56,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -73,9 +79,9 @@ struct RenderItem {
   GeomId geometry;                    // content identity of the mesh.
   MaterialDesc material;
   std::optional<ShaderProgramDesc> shaderProgram;  // absent = fixed-function path
-  // local-frame triangles, shared across every placement of one GeomId
-  // (ADR-0045). Never null — a Packed item points at emptyMeshRef() — so
-  // `item.mesh->positions` needs no null check.
+  // Local-frame AoS mesh, shared by GeomId (ADR-0045). Always non-null.
+  // Use geometry_ext.is_packed() to select the payload: packed items use
+  // geometry_ext.packed and carry emptyMeshRef() here.
   MeshRef mesh = emptyMeshRef();
   struct SkinDesc {
     std::shared_ptr<const hanim::SkinBinding> binding;
@@ -84,10 +90,7 @@ struct RenderItem {
   };
   std::optional<SkinDesc> skin;
 
-  // For AoS items,
-  // geometry_ext.kind == AoS and mesh above carries the payload.
-  // For Packed items (emitted via emitPacked()),
-  // geometry_ext.kind == Packed and geometry_ext.packed carries the binary slab.
+  // is_packed() selects the owned packed slabs; otherwise use mesh above.
   Geometry geometry_ext;
 
   // indices into the SceneExtractor::lights_ vector for lights that
@@ -127,12 +130,20 @@ struct RenderItem {
   // considers shapes with castShadow == true (§17; technique is consumer-defined
   // — see ADR-0028). Carried, not interpreted, by the SDK.
   bool castShadow = true;
+
+  // §18.4.7 (X3D 4.1): the RenderedTexture whose scene (its `children`) holds
+  // this placement, or null for the main scene. The main pass and layers skip
+  // these; the consumer draws them into that texture (renderedTextures()).
+  // Paths of such placements start with the RenderedTexture node.
+  const X3DNode *renderedTexture = nullptr;
 };
 
 // §42 texture projector scope (ADR-0061): a global projector lights every
 // placement; a scoped one only placements whose path passes through its
 // enclosing grouping placement (a root-level projector lights the whole scene).
 inline bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
+  // §18.4.7: a projector lights only the scene (main or RenderedTexture) it is in.
+  if (p.renderedScene != item.renderedTexture) return false;
   if (p.global || !p.scopeRoot) return true;
   return p.scopePath.size() <= item.path.size() &&
       std::equal(p.scopePath.begin(), p.scopePath.end(), item.path.begin());
@@ -154,18 +165,36 @@ public:
                  MeshBuildOptions meshOptions = {},
                  TextureResolver textureResolver = makeNullTextureResolver(),
                  TextureResolverWithBase textureResolverWithBase = {},
-                 std::string baseUrl = {})
+                 std::string baseUrl = {}, ResourceResolver resourceResolver = {})
       : ctx_(ctx), scene_(scene), meshOptions_(std::move(meshOptions)),
         textureResolver_(std::move(textureResolver)),
         textureResolverWithBase_(std::move(textureResolverWithBase)),
-        baseUrl_(std::move(baseUrl)) {}
+        baseUrl_(std::move(baseUrl)),
+        resourceResolver_(resourceResolver
+                              ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
+                              : nullptr) {}
 
   // fullSnapshot — one full walk; (re)builds the PathIndex + per-item records +
   // the dependency indices + the entry-matrix cache and returns every item in
   // `added` (so frame 0 and frame N share one upload path).
   RenderDelta fullSnapshot() { return snapshot(false); }
 
+  // Publish a change to a host atlas after its new glyph data is available.
+  // Call on the extractor thread. The next delta refreshes affected Text
+  // meshes, even within the same scene tick; multiple bumps coalesce.
+  void invalidateGlyphs(GlyphAtlasId atlas) {
+    ++glyphAtlasRevisions_[atlas];
+    invalidatedGlyphAtlases_.insert(atlas);
+  }
+
 private:
+  using ExternalGeometryStatus = ExternalGeometryResult::Status;
+  struct ExternalGeometryAnswer {
+    ExternalGeometryStatus status = ExternalGeometryStatus::Pending;
+    RenderItemId firstItem = 0; // Used for Ready answers.
+  };
+  using ExternalGeometryAnswers = std::unordered_map<const X3DNode *, ExternalGeometryAnswer>;
+
   // Selection-only walks keep path identities and immutable mesh payloads.
   RenderDelta snapshot(bool retainPaths) {
     const ViewScope view(*this);
@@ -192,6 +221,7 @@ private:
     entryMatrix_.clear();
     skippedGeometry_.clear(); // Recount unsupported drops for this full walk.
     failedGeometry_.clear();
+    geometryDiagnostics_.clear();
     // ADR-0045: a full walk is authoritative — it must re-read current field
     // state, so no mesh survives from a previous snapshot. Within this walk the
     // caches then collapse N placements onto one build/one allocation.
@@ -199,10 +229,24 @@ private:
       rawMeshCache_.clear();
       segmentMeshCache_.clear();
       bakedMeshCache_.clear();
+      glyphAtlasDeps_.clear();
+      invalidatedGlyphAtlases_.clear();
       dormantGeometry_.clear();
       dormantOwners_.clear();
       textureMemo_.clear();
+    } else if (textInvalidated_) {
+      std::vector<const X3DNode *> texts;
+      for (const auto &cached : rawMeshCache_)
+        if (dynamic_cast<const x3d::nodes::Text *>(cached.first)) texts.push_back(cached.first);
+      for (const auto &cached : segmentMeshCache_)
+        if (dynamic_cast<const x3d::nodes::Text *>(cached.first.first))
+          texts.push_back(cached.first.first);
+      for (const X3DNode *text : texts) {
+        evictMeshCache(text);
+        advanceGeometryVersion(text);
+      }
     }
+    textInvalidated_ = false; // every Text is laid out on this walk
     pendingMaterials_.clear();
     pendingGeometry_.clear();
     shaderMemo_.clear();
@@ -214,7 +258,7 @@ private:
 
     // collect all active lights once per snapshot. emit() uses this to
     // tag each RenderItem with the lights whose scope covers its PathKey.
-    LightSystem ls;
+    LightSystem ls = lightSystem();
     lights_ = ls.collect(scene_, ctx_.geoProjection(), walkBudget_,
                          eyeWorld(), &lightDeps_,
                          upWorld());
@@ -222,6 +266,7 @@ private:
     // §24.4.4: collect all enabled LocalFogs once per snapshot. emit() tags each
     // RenderItem with the nearest one whose scopePath prefixes its PathKey.
     LocalFogSystem lfs;
+    lfs.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
     localFogs_ = lfs.collect(scene_, ctx_.geoProjection(), walkBudget_,
                              eyeWorld(),
                              &scopedStateDeps_);
@@ -241,12 +286,26 @@ private:
     // when LayerSet.order lists ordinal 0.
     const X3DNode *layerSet = rootLayerSet();
     const bool layerZeroRendered = !layerSet || layerSetOrderLists(*layerSet, 0);
+    ExternalGeometryAnswers externalAnswers;
     for (const auto &root : scene_.rootNodes) {
       if (!root) continue;
       if (maybeClipPlane(root.get(), Mat4::identity(), rootPath)) continue;
       if (root.get() != layerSet && !layerZeroRendered) continue;
       PathKey path;
-      walk(root.get(), Mat4::identity(), path, delta);
+      walk(root.get(), Mat4::identity(), path, delta, externalAnswers);
+    }
+    // §18.4.7: each RenderedTexture's scene, on paths starting at the texture
+    // node (the origin of its children); ClipPlanes there scope as at a root.
+    renderedTextureNodes_ = rendered::collect(scene_);
+    fontLibraryNodes_ = collectFontLibraries(scene_);
+    for (const X3DNode *texture : renderedTextureNodes_) {
+      activeClips_.clear();
+      PathKey path{texture};
+      for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+               *texture, "children", {})) {
+        if (!child || maybeClipPlane(child.get(), Mat4::identity(), path)) continue;
+        walk(child.get(), Mat4::identity(), path, delta, externalAnswers);
+      }
     }
     liveIds_.clear();
     liveIds_.insert(delta.added.begin(), delta.added.end());
@@ -271,8 +330,8 @@ public:
   // also owns scoped descriptors (ClipPlane/LocalFog); those need replacement.
   //
   // Before the first snapshot, delta() returns a full snapshot. Repeated calls
-  // within one tick return an empty delta. The guard uses tickGeneration(),
-  // because a paused or replaying clock may repeat ctx_.now().
+  // within one tick return glyph atlas invalidations only. The guard uses
+  // tickGeneration(), because a paused or replaying clock may repeat ctx_.now().
   //
   // Per changed node n: texture-coordinate and transform nodes may affect both
   // geometry UVs and material coordinate-generation descriptors.
@@ -299,7 +358,18 @@ public:
       return replacementSnapshot();
 
     const std::uint64_t gen = ctx_.tickGeneration();
-    if (gen == lastDeltaGen_) return {}; // no advance since the last delta().
+    if (gen == lastDeltaGen_) {
+      RenderDelta delta;
+      if (invalidatedGlyphAtlases_.empty() && !textInvalidated_) return delta;
+      std::unordered_map<const X3DNode *, GeometryChange> changes;
+      appendAtlasInvalidations(changes);
+      appendTextInvalidation(changes);
+      LocalXfCache localXf;
+      for (const auto &[geom, change] : changes)
+        refreshGeometry(geom, change, delta, localXf);
+      updateLiveGeometry(delta);
+      return delta;
+    }
 
     // A node-reference change can invalidate stored paths and
     // reverse dependencies, including pointers to already-destroyed nodes.
@@ -397,6 +467,8 @@ public:
       const auto &ids = depsOf(geomDeps_, geom);
       change.items.insert(ids.begin(), ids.end());
     }
+    appendAtlasInvalidations(dirtyGeometry);
+    appendTextInvalidation(dirtyGeometry);
     for (const auto &[geom, change] : dirtyGeometry)
       refreshGeometry(geom, change, delta, localXf);
 
@@ -506,8 +578,7 @@ public:
     delta.backgroundChanged = bgRevision != deltaBackgroundRevision_;
     deltaBackgroundRevision_ = bgRevision;
     delta.fogChanged = true;
-    for (RenderItemId id : delta.removed) liveIds_.erase(id);
-    liveIds_.insert(delta.added.begin(), delta.added.end());
+    updateLiveGeometry(delta);
     // Re-tag scopes only when the published light state changed (lightDirty
     // above compared it against the light dependencies) or a light was
     // written. Re-collecting every tick re-tagged every live item, which
@@ -521,13 +592,12 @@ public:
       }
     }
     if (refreshLights) {
-      LightSystem lightSystem;
-      lights_ = lightSystem.collect(scene_, ctx_.geoProjection(), walkBudget_,
+      lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), walkBudget_,
                                     eyeWorld(), nullptr,
                                     upWorld());
       for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
     }
-    if (refreshLights || selectionChanged || !delta.added.empty() || !delta.removed.empty())
+    if (refreshLights || selectionChanged)
       lightFrameDirty_ = true;
     const std::unordered_set<RenderItemId> added(delta.added.begin(), delta.added.end());
     for (auto *updates : {&delta.updatedTransform, &delta.updatedGeometry,
@@ -700,10 +770,17 @@ public:
   // idiom), so a USE'd light under two Transforms is not first-path-collapsed.
   // For per-RenderItem light indices use snapshotLights() (the cached snapshot the
   // lightsOf() indices are positions in); this fresh collect is for standalone use.
-  std::vector<LightDesc> lights() const {
-    LightSystem ls;
-    return ls.collect(scene_, ctx_.geoProjection(), eyeWorld(),
-                      upWorld());
+  std::vector<LightDesc> lights() const { return lights(nullptr); }
+  // §18.4.7: the lights of RenderedTexture `renderedTexture`'s scene (null:
+  // the main scene, as lights()). Each scene's lights light only that scene.
+  std::vector<LightDesc> lights(const X3DNode *renderedTexture) const {
+    LightSystem ls = lightSystem();
+    std::vector<LightDesc> out = ls.collect(scene_, ctx_.geoProjection(), eyeWorld(),
+                                            upWorld());
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const LightDesc &light) {
+      return rendered::sceneOfPath(light.path) != renderedTexture;
+    }), out.end());
+    return out;
   }
 
   // projectors — the active §42 texture projectors, world-resolved like
@@ -712,7 +789,7 @@ public:
   // and the projection follow the resolved image's width / height. Scope with
   // projectorApplies(). Not tagged per RenderItem.
   std::vector<ProjectorDesc> projectors() {
-    LightSystem ls;
+    LightSystem ls = lightSystem();
     WalkBudget budget(meshOptions_.maxWalkVisits);
     std::vector<ProjectorDesc> out = ls.collectProjectors(
         scene_, ctx_.geoProjection(), budget, eyeWorld(),
@@ -774,10 +851,16 @@ private:
   }
 
   BackgroundDesc computeBackground(const X3DNode *layer) const {
+    const X3DNode *b = ctx_.boundBackground(layer);
+    return backgroundOf(b, b ? ctx_.worldTransformAny(b) : Mat4::identity());
+  }
+
+  // The value of Background/TextureBackground `b` (null: none) whose world
+  // transform is `world`.
+  BackgroundDesc backgroundOf(const X3DNode *b, Mat4 world) const {
     BackgroundDesc bg;
-    if (const X3DNode *b = ctx_.boundBackground(layer)) {
+    if (b) {
       bg.node = b;
-      Mat4 world = ctx_.worldTransformAny(b);
       if (orthonormalizeRotation(world)) {
         world.m[3] = world.m[7] = world.m[11] = 0.0f;
         world.m[12] = world.m[13] = world.m[14] = 0.0f;
@@ -830,8 +913,160 @@ public:
   FogDesc fog() const { return fog(ctx_.activeLayer()); }
   // §35: the Fog bound in `layer` (null = layer 0).
   FogDesc fog(const X3DNode *layer) const {
+    const X3DNode *n = ctx_.boundFog(layer);
+    return fogOf(n, n ? ctx_.worldTransformAny(n) : Mat4::identity());
+  }
+
+  // renderedTextures — every RenderedTexture in the scene (including those
+  // used inside another one's scene) as of the last fullSnapshot()/delta(),
+  // with this tick's draw/output decision (see RenderedTextureDesc). Draw
+  // nested textures before the ones whose scenes use them. Without a
+  // RenderedTextureSystem attached, an enabled texture draws every frame and
+  // offers no output.
+  std::vector<RenderedTextureDesc> renderedTextures() const {
+    std::vector<RenderedTextureDesc> out;
+    const auto *schedule = ctx_.findSystem<RenderedTextureSystem>();
+    for (auto it = renderedTextureNodes_.rbegin(); it != renderedTextureNodes_.rend(); ++it) {
+      const X3DNode *t = *it;
+      RenderedTextureDesc d;
+      d.node = t;
+      d.width = std::max(1, geombounds::getField<int>(*t, "width", 128));
+      d.height = std::max(1, geombounds::getField<int>(*t, "height", 128));
+      d.colorDepth = std::clamp(geombounds::getField<int>(*t, "colorDepth", 4), 1, 4);
+      d.depthMap = geombounds::getField<bool>(*t, "depthMap", false);
+      d.camera = renderedCamera(t);
+      if (auto bg = findInRenderedScene(t, [](const X3DNode &n) {
+            return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
+                &n, x3d::nodes::InterfaceId::X3DBackgroundNode);
+          }))
+        d.background = backgroundOf(bg->back(), frameAlong(*bg));
+      d.background.backgroundChanged = true;
+      if (auto f = findInRenderedScene(t, [](const X3DNode &n) { return n.nodeTypeName() == "Fog"; }))
+        d.fog = fogOf(f->back(), frameAlong(*f));
+      if (auto nav = findInRenderedScene(
+              t, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; }))
+        d.headlight = geombounds::getField<bool>(*nav->back(), "headlight", true);
+      RenderedTextureSystem::Capture capture;
+      if (schedule) capture = schedule->capture(t);
+      else capture.render = geombounds::getField<bool>(*t, "enabled", true);
+      d.render = capture.render;
+      if (capture.write) {
+        d.output.write = true;
+        d.output.frame = capture.frame;
+        d.output.baseUrl = baseUrlOf(t);
+        const bool numbered = !geombounds::getField<bool>(*t, "replaceImage", true);
+        for (const std::string &url : geombounds::getField<MFString>(*t, "url", {}))
+          d.output.urls.push_back(numbered ? numberedUrl(url, capture.frame) : url);
+      }
+      out.push_back(std::move(d));
+    }
+    return out;
+  }
+
+  // fontLibraries — every FontLibrary in the scene whose `load` is TRUE, as of
+  // the last fullSnapshot()/delta(), in discovery order (FontLibrary.hpp). The
+  // consumer's font backend loads them; call invalidateText() when the fonts it
+  // serves change.
+  std::vector<FontLibraryDesc> fontLibraries() const {
+    std::vector<FontLibraryDesc> out;
+    for (const X3DNode *n : fontLibraryNodes_) {
+      if (!geombounds::getField<bool>(*n, "load", true)) continue;
+      FontLibraryDesc d;
+      d.node = n;
+      d.family = geombounds::getField<std::string>(*n, "family", {});
+      d.urls = geombounds::getField<MFString>(*n, "url", {});
+      d.baseUrl = baseUrlOf(n);
+      out.push_back(std::move(d));
+    }
+    return out;
+  }
+
+  // invalidateText — lay out every Text again on the next delta(), even
+  // within the same scene tick, for a consumer whose set of fonts changed
+  // (FontLibrary fonts arrived or were replaced): family resolution can change,
+  // and Text that drew no glyph may now draw. invalidateGlyphs() covers only
+  // Text bound to one atlas. Placed Text is reported in updatedGeometry.
+  void invalidateText() { textInvalidated_ = true; }
+
+  // §18.4.7 replaceImage FALSE: `url` with `frame` inserted before the file
+  // extension ("shot.png", 3 -> "shot3.png"; no extension: appended).
+  static std::string numberedUrl(const std::string &url, int frame) {
+    const std::size_t slash = url.find_last_of('/');
+    const std::size_t dot = url.find_last_of('.');
+    const std::size_t cut =
+        dot != std::string::npos && (slash == std::string::npos || dot > slash) ? dot : url.size();
+    return url.substr(0, cut) + std::to_string(frame) + url.substr(cut);
+  }
+
+  // The camera of RenderedTexture `texture`: its scene's first
+  // X3DViewpointNode, else the navigation layer's bound Viewpoint.
+  CameraDesc renderedCamera(const X3DNode *texture) const {
+    auto found = findInRenderedScene(texture, [](const X3DNode &n) {
+      return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
+          &n, x3d::nodes::InterfaceId::X3DViewpointNode);
+    });
+    if (!found) return camera();
+    const X3DNode *vp = found->back();
+    CameraDesc cam;
+    cam.viewMatrix = (frameAlong(*found) * ctx_.viewpointLocalPose(*vp)).inverse();
+    if (vp->nodeTypeName() == "OrthoViewpoint") {
+      cam.ortho = true;
+      cam.orthoFieldOfView = geombounds::getField<std::vector<float>>(*vp, "fieldOfView", {});
+    } else {
+      cam.fieldOfView = geombounds::getField<float>(*vp, "fieldOfView", 0.7854f);
+    }
+    cam.cameraChanged = true;
+    return cam;
+  }
+
+private:
+  // The first node in RenderedTexture `texture`'s scene (depth first, document
+  // order, not entering nested RenderedTexture scenes) that `match` accepts,
+  // as the path texture..node; nullopt when none does.
+  template <class Match>
+  std::optional<PathKey> findInRenderedScene(const X3DNode *texture, Match match) const {
+    PathKey path{texture};
+    std::size_t visits = 0;
+    auto visit = [&](auto &&self, const X3DNode *n) -> bool {
+      if (!n || path.size() >= kMaxNestingDepth || ++visits > kMaxGraphWalkVisits) return false;
+      if (std::find(path.begin(), path.end(), n) != path.end()) return false;
+      path.push_back(n);
+      if (match(*n)) return true;
+      bool found = false;
+      forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+        if (!found && !rendered::isSceneField(*n, f)) found = self(self, c.get());
+      });
+      if (!found) path.pop_back();
+      return found;
+    };
+    for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+             *texture, "children", {}))
+      if (visit(visit, child.get())) return path;
+    return std::nullopt;
+  }
+
+  // The frame a node on `path` sits in: its ancestors' Transform matrices.
+  Mat4 frameAlong(const PathKey &path) const {
+    Mat4 world = Mat4::identity();
+    for (const X3DNode *n : path)
+      if (TransformSystem::isTransform(n))
+        world = world * TransformSystem::localMatrix(n, ctx_.geoProjection());
+    return world;
+  }
+
+  // A LightSystem whose RenderedTexture scenes are seen by their own cameras.
+  LightSystem lightSystem() const {
+    LightSystem ls;
+    ls.renderedView = [this](const X3DNode *texture) {
+      return std::make_pair(eyeWorld(texture), upWorld(texture));
+    };
+    return ls;
+  }
+
+  // The value of Fog `n` (null: none) whose world transform is `world`.
+  FogDesc fogOf(const X3DNode *n, const Mat4 &world) const {
     FogDesc f;
-    if (const X3DNode *n = ctx_.boundFog(layer)) {
+    if (n) {
       f.color = geombounds::getField<SFColor>(*n, "color", SFColor{1.0f, 1.0f, 1.0f});
       // fogType is an SFEnum; read its token to stay decoupled from the
       // generated enum-class type (enumToken in FieldRead.hpp).
@@ -840,11 +1075,13 @@ public:
                                          : FogDesc::Type::Linear;
       f.visibilityRange =
           geombounds::getField<float>(*n, "visibilityRange", 0.0f);
-      f.visibilityRange *= LocalFogSystem::worldScale(ctx_.worldTransformAny(n));
+      f.visibilityRange *= LocalFogSystem::worldScale(world);
     }
     f.fogChanged = true;
     return f;
   }
+
+public:
 
   // sceneWorldBounds — union over every emitted item of (its local mesh AABB
   // transformed by that item's per-path world matrix). Per-path-correct: it does
@@ -854,6 +1091,7 @@ public:
     Aabb out; // empty == union identity.
     for (RenderItemId id : liveIds_) {
       const RenderItem &it = items_[id];
+      if (it.renderedTexture) continue; // drawn into a texture, not the world
       Aabb local;
       for (const SFVec3f &p : it.mesh->positions) local.expand(p);
       if (!local.empty) out.unionWith(local.transformed(it.worldTransform));
@@ -872,6 +1110,12 @@ public:
   // by node type, accumulating since the last fullSnapshot().
   const std::map<std::string, int> &failedGeometryCounts() const {
     return failedGeometry_;
+  }
+
+  // Latest refusal per geometry node in the current walk, updated on retry.
+  // A new walk rebuilds the map. Keys are borrowed scene node identities.
+  const std::unordered_map<const X3DNode *, ResourceDiagnostic> &geometryDiagnostics() const {
+    return geometryDiagnostics_;
   }
 
   // true if the last fullSnapshot()/delta() walk (geometry OR light
@@ -917,6 +1161,12 @@ public:
   }
 
 private:
+  void updateLiveGeometry(const RenderDelta &delta) {
+    for (RenderItemId id : delta.removed) liveIds_.erase(id);
+    liveIds_.insert(delta.added.begin(), delta.added.end());
+    if (!delta.added.empty() || !delta.removed.empty()) lightFrameDirty_ = true;
+  }
+
   // The scene's LayerSet (§35.4.2: a root node), or null.
   const X3DNode *rootLayerSet() const {
     for (const auto &root : scene_.rootNodes)
@@ -943,6 +1193,7 @@ private:
   // path nests its clipBoundary inside the region so far. The viewport nodes
   // become item-state dependencies: a clipBoundary edit replaces the baseline.
   void assignLayerScope(RenderItem &rec, const PathKey &path) {
+    rec.renderedTexture = rendered::sceneOfPath(path);
     rec.layer = 0;
     rec.viewport = ViewportFractions{};
     for (std::size_t i = 0; i < path.size(); ++i) {
@@ -1097,7 +1348,7 @@ private:
   // Re-collect the rendered light list and the dependencies that decide when
   // to collect it again; snapshotLights() indices are left as they are.
   std::vector<LightDesc> collectTrackedLights() {
-    LightSystem ls;
+    LightSystem ls = lightSystem();
     WalkBudget budget(kMaxGraphWalkVisits);
     lightDeps_.clear();
     auto out = ls.collect(scene_, ctx_.geoProjection(), budget,
@@ -1130,6 +1381,50 @@ private:
     std::unordered_set<RenderItemId> items;
     std::unordered_set<const X3DNode *> sources;
   };
+
+  void appendAtlasInvalidations(
+      std::unordered_map<const X3DNode *, GeometryChange> &changes) {
+    if (invalidatedGlyphAtlases_.empty()) return;
+    for (const auto &[geom, atlases] : glyphAtlasDeps_) {
+      if (std::none_of(atlases.begin(), atlases.end(), [&](GlyphAtlasId id) {
+            return invalidatedGlyphAtlases_.count(id) != 0;
+          }))
+        continue;
+      auto &change = changes[geom];
+      if (dormantGeometry_.erase(geom)) continue; // Only evict deselected meshes.
+      change.sources.insert(geom);
+      const auto &ids = depsOf(geomDeps_, geom);
+      change.items.insert(ids.begin(), ids.end());
+    }
+    invalidatedGlyphAtlases_.clear();
+  }
+
+  // invalidateText(): every placed Text, and every Text that drew no glyph.
+  void appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes) {
+    if (!textInvalidated_) return;
+    textInvalidated_ = false;
+    std::unordered_set<const X3DNode *> texts;
+    for (RenderItemId id : liveIds_)
+      if (dynamic_cast<const x3d::nodes::Text *>(items_[id].geometry.node))
+        texts.insert(items_[id].geometry.node);
+    for (const auto &unplaced : unplacedGeometry_)
+      if (dynamic_cast<const x3d::nodes::Text *>(unplaced.first)) texts.insert(unplaced.first);
+    // A deselected Text keeps no stale layout for its reselection.
+    for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
+      if (dynamic_cast<const x3d::nodes::Text *>(*it) && !texts.count(*it)) {
+        evictMeshCache(*it);
+        advanceGeometryVersion(*it);
+        it = dormantGeometry_.erase(it);
+      } else {
+        ++it;
+      }
+    for (const X3DNode *geom : texts) {
+      auto &change = changes[geom];
+      change.sources.insert(geom);
+      const auto &ids = depsOf(geomDeps_, geom);
+      change.items.insert(ids.begin(), ids.end());
+    }
+  }
 
   std::shared_ptr<const hanim::SkinBinding> skinBinding(const X3DNode *humanoid) {
     auto &binding = skinBindings_[humanoid];
@@ -1268,23 +1563,34 @@ private:
   // eye/up once (memoized per layer while a ViewScope is open).
   const std::pair<SFVec3f, SFVec3f> &passView(const X3DNode *layer) const {
     auto it = viewMemo_.find(layer);
-    if (it == viewMemo_.end())
-      it = viewMemo_.emplace(layer, std::make_pair(ctx_.cameraWorldPosition(layer),
-                                                   ctx_.cameraWorldUp(layer))).first;
+    if (it == viewMemo_.end()) it = viewMemo_.emplace(layer, viewOf(layer)).first;
     return it->second;
+  }
+  // The viewer of a layer (null = layer 0) or of a RenderedTexture's scene.
+  std::pair<SFVec3f, SFVec3f> viewOf(const X3DNode *scope) const {
+    if (rendered::isRenderedTexture(scope)) {
+      const Mat4 toWorld = renderedCamera(scope).viewMatrix.inverse();
+      return {toWorld.transformPoint(SFVec3f{0, 0, 0}),
+              toWorld.transformDirection(SFVec3f{0, 1, 0})};
+    }
+    return {ctx_.cameraWorldPosition(scope), ctx_.cameraWorldUp(scope)};
   }
   // The navigation layer's viewer (lights, projectors and other scene-wide reads).
   SFVec3f eyeWorld() const { return eyeWorld(ctx_.activeLayer()); }
   SFVec3f upWorld() const { return upWorld(ctx_.activeLayer()); }
   SFVec3f eyeWorld(const X3DNode *layer) const {
-    return viewScopes_ ? passView(layer).first : ctx_.cameraWorldPosition(layer);
+    return viewScopes_ ? passView(layer).first : viewOf(layer).first;
   }
   SFVec3f upWorld(const X3DNode *layer) const {
-    return viewScopes_ ? passView(layer).second : ctx_.cameraWorldUp(layer);
+    return viewScopes_ ? passView(layer).second : viewOf(layer).second;
   }
-  // The viewer of the layer a root..node path belongs to.
-  SFVec3f eyeWorld(const PathKey &path) const { return eyeWorld(layering::layerOfPath(path)); }
-  SFVec3f upWorld(const PathKey &path) const { return upWorld(layering::layerOfPath(path)); }
+  // The viewer of the RenderedTexture scene or layer a root..node path is in.
+  static const X3DNode *viewScopeOf(const PathKey &path) {
+    if (const X3DNode *texture = rendered::sceneOfPath(path)) return texture;
+    return layering::layerOfPath(path);
+  }
+  SFVec3f eyeWorld(const PathKey &path) const { return eyeWorld(viewScopeOf(path)); }
+  SFVec3f upWorld(const PathKey &path) const { return upWorld(viewScopeOf(path)); }
   mutable int viewScopes_ = 0;
   mutable std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewMemo_;
 
@@ -1329,6 +1635,9 @@ private:
 
   static bool isBeyondVisibilityLimit(const Mat4 &world, const VisibilityInputs &inputs,
                                       const PathKey &path) {
+    // §23.4.4 visibilityLimit belongs to a layer's NavigationInfo; it does not
+    // reach a RenderedTexture's scene.
+    if (rendered::sceneOfPath(path)) return false;
     const auto &view = inputs.of(layering::layerOfPath(path));
     if (!(view.limit > 0)) return false;
     const SFVec3f origin = world.transformPoint(SFVec3f{0, 0, 0});
@@ -1412,32 +1721,91 @@ private:
     items_[id].worldTransform = worldAlongPath(items_[id].path, cache);
   }
 
+  bool hasExternalGeometryResolver() const {
+    return meshOptions_.externalGeometryResolverWithContext ||
+           meshOptions_.externalGeometryResolver;
+  }
+
+  ExternalGeometryResult resolveExternalGeometry(const X3DNode *geom) {
+    ExternalGeometryRequest request{geom, baseUrlOf(geom), {}};
+    if (resourceResolver_)
+      request.resourceResolver = [resolver = resourceResolver_](const ResourceRequest &r) {
+        return (*resolver)(r);
+      };
+    ExternalGeometryResult result;
+    if (meshOptions_.externalGeometryResolverWithContext) {
+      result = meshOptions_.externalGeometryResolverWithContext(request);
+    } else {
+      AssetResolver legacy;
+      if (request.resourceResolver)
+        legacy = [resolver = request.resourceResolver, base = request.baseUrl](
+                     const std::string &url, AssetKind kind) {
+          return resolver(ResourceRequest{url, base, kind, nullptr, {}});
+        };
+      result = meshOptions_.externalGeometryResolver(geom, std::move(legacy));
+    }
+
+    using Reason = ResourceDiagnostic::Reason;
+    if (result.ready()) {
+      if (result.mesh.empty()) {
+        result = ExternalGeometryResult::pending();
+      } else if (!PackedMeshView(result.mesh).valid()) {
+        ResourceDiagnostic diagnostic = std::move(result.diagnostic);
+        diagnostic.reason = Reason::Malformed;
+        result = ExternalGeometryResult::failed(std::move(diagnostic));
+      }
+    }
+    if (result.status == ExternalGeometryStatus::Pending)
+      pendingGeometry_.insert(geom);
+    else
+      pendingGeometry_.erase(geom);
+
+    if (result.status == ExternalGeometryStatus::Unsupported ||
+        result.status == ExternalGeometryStatus::Failed) {
+      ResourceDiagnostic &d = result.diagnostic;
+      if (!d.present())
+        d.reason = result.status == ExternalGeometryStatus::Unsupported
+                       ? Reason::Unsupported : Reason::Unresolved;
+      if (d.nodeType.empty()) d.nodeType = geom->nodeTypeName();
+      if (d.nodeDEF.empty()) d.nodeDEF = geom->getDEF();
+      if (d.sourceUrl.empty()) d.sourceUrl = request.baseUrl;
+      if (d.field.empty() && geombounds::hasField(*geom, "url")) d.field = "url";
+      if (d.url.empty() && d.field == "url") {
+        const auto *field = findField(*geom, d.field);
+        if (field && field->type == X3DFieldType::MFString) {
+          const FieldRef<MFString> urls(*geom, *field);
+          if (urls) {
+            const auto nonempty = [](const std::string &url) { return !url.empty(); };
+            const auto first = std::find_if(urls->begin(), urls->end(), nonempty);
+            if (first != urls->end() && std::none_of(first + 1, urls->end(), nonempty))
+              d.url = *first;
+          }
+        }
+      }
+      geometryDiagnostics_.insert_or_assign(geom, d);
+    } else {
+      geometryDiagnostics_.erase(geom);
+    }
+    if (!result.ready()) result.mesh = {};
+    return result;
+  }
+
+  // Counts remain per placement and include refusals during refresh.
+  void countGeometryRefusal(const X3DNode *geom, ExternalGeometryStatus status) {
+    if (status == ExternalGeometryStatus::Unsupported)
+      ++skippedGeometry_[geom->nodeTypeName()];
+    else if (status == ExternalGeometryStatus::Failed)
+      ++failedGeometry_[geom->nodeTypeName()];
+  }
+
   void refreshGeometry(const X3DNode *geom, const GeometryChange &change,
                        RenderDelta &delta, LocalXfCache &localXf) {
     evictMeshCache(geom);
     const auto version = advanceGeometryVersion(geom);
     std::optional<ExternalGeometryResult> external;
     auto packedMesh = [&]() -> const PackedMesh & {
-      if (!external) {
-        external = meshOptions_.externalGeometryResolver(geom, AssetResolver{});
-        // Only Pending retries without an edit. A Ready with no vertices is
-        // Pending, as in walk().
-        if (external->ready() && external->mesh.empty())
-          external->status = ExternalGeometryResult::Status::Pending;
-        if (!external->ready()) external->mesh = PackedMesh{};
-        if (external->status == ExternalGeometryResult::Status::Pending)
-          pendingGeometry_.insert(geom);
-        else
-          pendingGeometry_.erase(geom);
-      }
+      if (!external) external = resolveExternalGeometry(geom);
       return external->mesh;
-    };
-    // Count an Unsupported or Failed answer once per placement, as walk() does.
-    auto countRefused = [&] {
-      if (external->status == ExternalGeometryResult::Status::Unsupported)
-        ++skippedGeometry_[geom->nodeTypeName()];
-      else if (external->status == ExternalGeometryResult::Status::Failed)
-        ++failedGeometry_[geom->nodeTypeName()];
     };
     // Keep the source's placement scope. A Coordinate affects every use, but
     // an HAnimSegment displacer only affects uses inside that Segment.
@@ -1447,7 +1815,7 @@ private:
       if (rec.geometry_ext.is_packed()) {
         rec.geometry_ext.packed = packedMesh();
         if (rec.geometry_ext.packed.empty()) {
-          countRefused();
+          countGeometryRefusal(geom, external->status);
           if (liveIds_.count(id)) delta.removed.push_back(id);
         } else if (liveIds_.count(id)) {
           delta.updatedGeometry.push_back(id);
@@ -1471,10 +1839,11 @@ private:
       } else if (liveIds_.count(id)) {
         delta.updatedGeometry.push_back(id);
       } else {
-        // Activation advertises the complete record, including a hint that may
-        // have changed while this placement was dormant. Use its current frame.
+        // Activation advertises the complete record. Its frame and light
+        // indices may have changed while the placement was absent.
         rec.worldTransform = worldAlongPath(rec.path, localXf);
         rec.beyondVisibilityLimit = isBeyondVisibilityLimit(rec.worldTransform, visibility_, rec.path);
+        tagLights(rec, rec.path);
         delta.added.push_back(id);
       }
     }
@@ -1489,9 +1858,9 @@ private:
       if (!affected) return false;
       bool recognized = false;
       MeshRef mesh = cachedRawMesh(geom, &recognized, displacingSegment(geom, placement.path));
-      const bool packed = !recognized && meshOptions_.externalGeometryResolver;
+      const bool packed = !recognized && hasExternalGeometryResolver();
       if (packed ? packedMesh().empty() : mesh->indices.empty()) {
-        if (packed) countRefused();
+        if (packed) countGeometryRefusal(geom, external->status);
         return false;
       }
       auto savedClips = std::move(activeClips_);
@@ -1613,12 +1982,38 @@ private:
     return true;
   }
 
+  void walkExternalGeometry(const X3DNode &shape, const X3DNode *geom,
+                            const PathKey &path, const Mat4 &world,
+                            RenderDelta &delta, ExternalGeometryAnswers &answers) {
+    if (!hasExternalGeometryResolver()) {
+      countGeometryRefusal(geom, ExternalGeometryStatus::Unsupported);
+      return;
+    }
+
+    // Resolve and validate once per node. Each placement uses the same answer.
+    auto [it, first] = answers.try_emplace(geom);
+    ExternalGeometryAnswer &answer = it->second;
+    if (first) {
+      auto result = resolveExternalGeometry(geom);
+      answer.status = result.status;
+      if (result.ready()) {
+        answer.firstItem = emitPacked(shape, path, world, geom, std::move(result.mesh), delta);
+        return;
+      }
+    } else if (answer.status == ExternalGeometryStatus::Ready) {
+      emitPacked(shape, path, world, geom, items_[answer.firstItem].geometry_ext.packed, delta);
+      return;
+    }
+    rememberUnplacedGeometry(geom, path);
+    countGeometryRefusal(geom, answer.status);
+  }
+
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix
   // (= worldM, the matrix in effect above n) is cached per interior path-node so
   // a later DirtyChildren subtree re-walk can resume correctly.
   void walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
-            RenderDelta &delta) {
+            RenderDelta &delta, ExternalGeometryAnswers &externalAnswers) {
     if (!n) return;
     // bound total node-visits so an acyclic fan-out ("doubling DAG") that
     // escapes the cycle/depth guards cannot emit per-path without limit.
@@ -1668,6 +2063,13 @@ private:
       MeshRef mesh = cachedRawMesh(n, nullptr);
       if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
       else rememberUnplacedGeometry(n, path);
+    } else if (dynamic_cast<const x3d::nodes::GaussianSplats *>(n) != nullptr) {
+      // X3D 4.1: a GaussianSplats node is its own placement, with no Shape or
+      // Appearance; its splats are a point mesh carrying MeshData::splats.
+      itemStateDeps_.insert(n);
+      MeshRef mesh = cachedRawMesh(n, nullptr);
+      if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
+      else rememberUnplacedGeometry(n, path);
     }
     if (geombounds::hasField(*n, "geometry")) {
       // Includes recognized-empty geometry: later revival must read current state.
@@ -1683,38 +2085,12 @@ private:
         // deform this geometry's points (when it uses that Segment's coord).
         MeshRef mesh = cachedRawMesh(geom.get(), &recognized,
                                      displacingSegment(geom.get(), path));
-        // Any geometry MeshBuilder cannot tessellate yields an empty mesh and is
-        // skipped (no proxy path at this seam) — UNLESS the embedder has wired
-        // an externalGeometryResolver, in which case we offer the unrecognized
-        // node to it and emit via emitPacked() if it returns a non-empty PackedMesh.
         if (!mesh->indices.empty()) {
           emit(*n, path, here, geom.get(), std::move(mesh), delta);
         } else if (recognized) {
           rememberUnplacedGeometry(geom.get(), path);
         } else {
-          if (meshOptions_.externalGeometryResolver) {
-            // Offer unrecognized geometry to the embedder resolver. Ready
-            // emits. Pending retries on every delta(). Unsupported and Failed
-            // are counted and wait for a field edit (refreshGeometry asks
-            // again). See ExternalGeometryResult.
-            using Status = ExternalGeometryResult::Status;
-            ExternalGeometryResult result =
-                meshOptions_.externalGeometryResolver(geom.get(), AssetResolver{});
-            if (result.ready() && !result.mesh.empty()) {
-              emitPacked(*n, path, here, geom.get(), std::move(result.mesh), delta);
-            } else {
-              rememberUnplacedGeometry(geom.get(), path);
-              if (result.status == Status::Unsupported)
-                ++skippedGeometry_[geom->nodeTypeName()];
-              else if (result.status == Status::Failed)
-                ++failedGeometry_[geom->nodeTypeName()];
-              else
-                pendingGeometry_.insert(geom.get());
-            }
-          } else {
-            // Count unsupported types, excluding recognized but empty geometry.
-            ++skippedGeometry_[geom->nodeTypeName()];
-          }
+          walkExternalGeometry(*n, geom.get(), path, here, delta, externalAnswers);
         }
       }
     }
@@ -1724,7 +2100,7 @@ private:
     if (t == "Switch" || t == "LOD") {
       auto child = traversedChild(*n, here, eyeWorld(path));
       selectionPlacements_[path] = child.get();
-      if (child) walk(child.get(), here, path, delta);
+      if (child) walk(child.get(), here, path, delta, externalAnswers);
       path.pop_back();
       return;
     }
@@ -1737,7 +2113,7 @@ private:
       if (displayed.empty()) displayed = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
           *n, "rootNode", {});
       for (const auto &c : displayed)
-        if (c) walk(c.get(), here, path, delta);
+        if (c) walk(c.get(), here, path, delta, externalAnswers);
       path.pop_back();
       return;
     }
@@ -1755,7 +2131,7 @@ private:
         const X3DNode *layer = layers[static_cast<std::size_t>(ordinal - 1)].get();
         if (!layer || std::find(walked.begin(), walked.end(), layer) != walked.end()) continue;
         walked.push_back(layer);
-        walk(layer, here, path, delta);
+        walk(layer, here, path, delta, externalAnswers);
       }
       path.pop_back();
       return;
@@ -1764,11 +2140,11 @@ private:
     if (t == "HAnimHumanoid") {
       // X3D §26.3.2: reference lists are not visual placements.
       const auto skeleton = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*n, "skeleton", {});
-      for (const auto &child : skeleton) if (child) walk(child.get(), here, path, delta);
+      for (const auto &child : skeleton) if (child) walk(child.get(), here, path, delta, externalAnswers);
       const auto skin = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*n, "skin", {});
       const X3DNode *previous = activeSkinHumanoid_;
       activeSkinHumanoid_ = n;
-      for (const auto &child : skin) if (child) walk(child.get(), here, path, delta);
+      for (const auto &child : skin) if (child) walk(child.get(), here, path, delta, externalAnswers);
       activeSkinHumanoid_ = previous;
       path.pop_back();
       return;
@@ -1783,6 +2159,8 @@ private:
     // following sibling of the group.
     const std::size_t clipMark = activeClips_.size();
     forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+      // §18.4.7: a RenderedTexture's scene is walked on its own (snapshot()).
+      if (rendered::isSceneField(*n, f)) return;
       // Metadata references describe scene content; they are not placements.
       if (f.x3dName == "metadata" ||
           (t == "GeoMetadata" && f.x3dName == "data") ||
@@ -1799,7 +2177,7 @@ private:
         if (ct != "Shape" && ct != "LOD" && ct != "Transform") return;
       }
       if (maybeClipPlane(c.get(), here, path)) return; // scoped state, not geometry.
-      walk(c.get(), here, path, delta);
+      walk(c.get(), here, path, delta, externalAnswers);
     });
     activeClips_.resize(clipMark);
     path.pop_back();
@@ -1876,13 +2254,9 @@ private:
     delta.added.push_back(id);
   }
 
-  // emit a binary-geometry RenderItem (Packed path).
-  // Called from walk() when the externalGeometryResolver returns a non-empty PackedMesh.
-  // Mirrors emit() but sets geometry_ext.kind = Packed (and leaves mesh empty so
-  // sceneWorldBounds(), which reads mesh.positions, naturally returns an empty Aabb
-  // for packed items — the packed mesh carries its own bounds field).
-  void emitPacked(const X3DNode& shape, const PathKey& path, const Mat4& worldM,
-                  const X3DNode* geom, PackedMesh packed, RenderDelta& delta) {
+  // Publish a validated packed payload with the same placement state as emit().
+  RenderItemId emitPacked(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
+                          const X3DNode *geom, PackedMesh packed, RenderDelta &delta) {
     auto appearance = geombounds::getNode(shape, "appearance");
     MaterialDesc material = materialOf(appearance ? appearance.get() : nullptr);
     const bool castShadow = geombounds::getField<bool>(shape, "castShadow", true);
@@ -1920,6 +2294,7 @@ private:
     buildReverseIndices(id, path, geom, appearance.get());
     rememberPendingMaterial(id);
     delta.added.push_back(id);
+    return id;
   }
 
   // compute the light index list for one RenderItem. Called by emit()
@@ -1929,8 +2304,11 @@ private:
     rec.lights.clear();
     // §35: a light illuminates only its own layer, global or not.
     const X3DNode *layer = layering::layerOfPath(path);
+    const X3DNode *renderScene = rendered::sceneOfPath(path);
     for (std::size_t i = 0; i < lights_.size(); ++i) {
       const LightDesc &L = lights_[i];
+      // §18.4.7: lights in a RenderedTexture's scene light only that scene.
+      if (rendered::sceneOfPath(L.path) != renderScene) continue;
       if (L.node && layering::layerOfPath(L.path.empty() ? PathKey{L.node} : L.path) != layer)
         continue;
       if (L.global) {
@@ -1970,7 +2348,7 @@ private:
           bestDepth = depth;
           rec.localFog = static_cast<int>(i);
         }
-      } else if (rec.localFog < 0) {
+      } else if (rec.localFog < 0 && !rec.renderedTexture) {
         // Scene-wide root LocalFog: applies unless a scoped one overrides.
         bestDepth = 0;
         rec.localFog = static_cast<int>(i);
@@ -2084,8 +2462,9 @@ private:
       return;
     appendDep(materialDeps_, n, id);
     const auto type = n->nodeTypeName();
-    if (type == "TextureTransform" || type == "MultiTextureTransform" ||
-        type == "TextureTransform2D" || type == "TextureTransformMatrix3D")
+    if (!items_[id].mesh->isGlyphMesh &&
+        (type == "TextureTransform" || type == "MultiTextureTransform" ||
+         type == "TextureTransform2D" || type == "TextureTransformMatrix3D"))
       appendDep(geomDeps_, n, id);
     forEachChildNode(*n,
                      [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
@@ -2119,6 +2498,7 @@ private:
   struct RawMeshEntry {
     MeshRef mesh = emptyMeshRef();
     bool recognized = false; // Cached alongside the mesh.
+    bool pendingGlyphs = false;
   };
   // Ready-only texture resolves, keyed by URL (plus base for contextual
   // callbacks). Pending/Failed are deliberately not memoized so a
@@ -2131,6 +2511,10 @@ private:
   // queued again). Raw pointers are identity keys only; TextureLoad holds the
   // node weakly and the surface strongly.
   mutable std::vector<TextureLoad> textureLoads_;
+  // §18.4.7: the RenderedTextures found by the last walk (rendered::collect).
+  std::vector<const X3DNode *> renderedTextureNodes_;
+  std::vector<const X3DNode *> fontLibraryNodes_;
+  bool textInvalidated_ = false;
   struct ReportedLoad {
     std::weak_ptr<X3DNode> node;
     const TexturePixels *pixels = nullptr;
@@ -2138,6 +2522,12 @@ private:
   mutable std::unordered_map<const X3DNode *, ReportedLoad> reportedLoads_;
   std::unordered_set<RenderItemId> pendingMaterials_;
   std::unordered_set<const X3DNode *> pendingGeometry_;
+
+  // Record each Text's Ready atlas dependencies, including empty meshes
+  // suppressed by conflicting atlas IDs.
+  std::unordered_map<const X3DNode *, std::unordered_set<GlyphAtlasId>> glyphAtlasDeps_;
+  std::unordered_map<GlyphAtlasId, std::uint64_t> glyphAtlasRevisions_;
+  std::unordered_set<GlyphAtlasId> invalidatedGlyphAtlases_;
 
   // Raw (pre-TextureTransform) build, keyed by geometry node.
   std::unordered_map<const X3DNode *, RawMeshEntry> rawMeshCache_;
@@ -2188,53 +2578,40 @@ private:
   // every other build stays shared per geometry (ADR-0045).
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr) {
-    auto build = [&](const X3DNode *owner, bool &recognized) {
+    auto build = [&](const X3DNode *owner) -> RawMeshEntry {
+      if (dynamic_cast<const x3d::nodes::Text *>(geom)) {
+        TextLayoutResult layout;
+        text_detail::GlyphDependencies glyphs;
+        MeshData built = buildTextMesh(*geom, meshOptions_.fontMetrics, &layout, &glyphs);
+        // ISO/IEC 19775-1 §15.4.2: redraws publish the current layout outputs.
+        extract::setTextOutputs(*const_cast<X3DNode *>(geom), layout);
+        if (!glyphs.atlases.empty())
+          glyphAtlasDeps_.emplace(geom, std::move(glyphs.atlases));
+        if (built.atlas) {
+          auto revision = glyphAtlasRevisions_.find(*built.atlas);
+          if (revision != glyphAtlasRevisions_.end()) built.atlasRevision = revision->second;
+        }
+        return {std::make_shared<const MeshData>(std::move(built)), true, glyphs.pending};
+      }
+
       MeshBuildOptions options = meshOptions_;
       options.hanimSegment = owner;
-      bool pending = false;
-      const bool text = dynamic_cast<const x3d::nodes::Text *>(geom) != nullptr;
-      if (text)
-        options.fontMetrics = [&](const FontKey &key) {
-          auto glyph = meshOptions_.fontMetrics(key);
-          pending = pending || glyph.pending();
-          return glyph;
-        };
+      bool recognized = false;
       MeshData built = buildLocalMesh(geom, ctx_.geoProjection(), options, &recognized);
-      if (text) {
-        // ISO/IEC 19775-1 §15.4.2: redraws publish the current layout outputs.
-        TextLayoutResult layout;
-        (void)buildTextMesh(*geom, options.fontMetrics, &layout);
-        extract::setTextOutputs(*const_cast<X3DNode *>(geom), layout);
-        if (pending) pendingGeometry_.insert(geom);
-        else pendingGeometry_.erase(geom);
-      }
-      return built;
+      return {std::make_shared<const MeshData>(std::move(built)), recognized};
     };
     if (segment) {
       auto key = std::make_pair(geom, segment);
       auto sit = segmentMeshCache_.find(key);
-      if (sit == segmentMeshCache_.end()) {
-        bool rec = false;
-        MeshData built = build(segment, rec);
-        sit = segmentMeshCache_
-                  .emplace(key, RawMeshEntry{std::make_shared<const MeshData>(std::move(built)),
-                                             rec})
-                  .first;
-      }
+      if (sit == segmentMeshCache_.end())
+        sit = segmentMeshCache_.emplace(key, build(segment)).first;
       if (recognized) *recognized = sit->second.recognized;
       return sit->second.mesh;
     }
     auto it = rawMeshCache_.find(geom);
-    if (it == rawMeshCache_.end()) {
-      bool rec = false;
-      MeshData built = build(nullptr, rec);
-      it = rawMeshCache_
-               .emplace(geom,
-                        RawMeshEntry{std::make_shared<const MeshData>(
-                                         std::move(built)),
-                                     rec})
-               .first;
-    }
+    if (it == rawMeshCache_.end())
+      it = rawMeshCache_.emplace(geom, build(nullptr)).first;
+    if (it->second.pendingGlyphs) pendingGeometry_.insert(geom);
     if (recognized) *recognized = it->second.recognized;
     return it->second.mesh;
   }
@@ -2245,7 +2622,7 @@ private:
   // mesh untouched so the common case costs nothing.
   MeshRef bakedMesh(const X3DNode *geom, MeshRef raw,
                     const std::vector<TextureTransform2DParams> &params) {
-    if (params.empty()) return raw;
+    if (raw->isGlyphMesh || params.empty()) return raw;
     auto &variants = bakedMeshCache_[geom][raw.get()];
     auto key = ttParamsKey(params);
     auto it = variants.find(key);
@@ -2262,6 +2639,8 @@ private:
   // variants) so the next lookup rebuilds from current field state.
   void evictMeshCache(const X3DNode *geom) {
     rawMeshCache_.erase(geom);
+    glyphAtlasDeps_.erase(geom);
+    pendingGeometry_.erase(geom);
     {
       auto lo = segmentMeshCache_.lower_bound({geom, nullptr});
       auto hi = lo;
@@ -2350,6 +2729,7 @@ private:
   TextureResolver textureResolver_;
   TextureResolverWithBase textureResolverWithBase_;
   std::string baseUrl_;
+  std::shared_ptr<ResourceResolver> resourceResolver_;
 
   std::vector<RenderItem> items_; // dense, indexed by RenderItemId.
   std::unordered_set<RenderItemId> liveIds_;
@@ -2442,6 +2822,7 @@ private:
   // Counts() iterates deterministically (a coverage report is reproducible).
   std::map<std::string, int> skippedGeometry_;
   std::map<std::string, int> failedGeometry_;
+  std::unordered_map<const X3DNode *, ResourceDiagnostic> geometryDiagnostics_;
 
   // per-walk node-visit budget (set from meshOptions_.maxWalkVisits at the
   // start of fullSnapshot()/delta()). Latches `tripped` when exhausted; surfaced
@@ -2453,7 +2834,7 @@ private:
   // One-delta-per-tick contract state. snapped_ says a baseline exists (an
   // un-snapshotted delta() promotes itself to fullSnapshot()); lastDeltaGen_ is
   // the tick generation the last full/delta read consumed, so a second delta()
-  // with no intervening advance returns empty instead of re-diffing a spent set.
+  // with no intervening advance only consumes queued atlas invalidations.
   // Generation, not clock: ctx_.now() may legitimately repeat (paused /
   // fixed-timestep / replay), tickGeneration() cannot.
   bool snapped_ = false;

@@ -73,6 +73,11 @@ if(X3D_CPP_BUILD_EXT)
         target_link_libraries(x3d_ext_external_geometry_e2e PRIVATE x3d_cpp::ext x3d_doctest_main)
         add_test(NAME x3d_ext_external_geometry_e2e COMMAND x3d_ext_external_geometry_e2e)
 
+        add_executable(x3d_ext_extension_registration
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext/tests/extension_registration_test.cpp")
+        target_link_libraries(x3d_ext_extension_registration PRIVATE x3d_cpp::ext x3d_doctest_main)
+        add_test(NAME x3d_ext_extension_registration COMMAND x3d_ext_extension_registration)
+
         add_executable(x3d_ext_cave_tests
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/ext/tests/cave_extensions_test.cpp")
         target_link_libraries(x3d_ext_cave_tests PRIVATE x3d_cpp::ext x3d_doctest_main)
@@ -93,6 +98,7 @@ if(X3D_CPP_BUILD_EXT)
         add_custom_target(x3d_ext_tests DEPENDS
             x3d_ext_stl_reader x3d_stl_write_test x3d_extract_oracle_test
             x3d_ext_external_geometry_node x3d_ext_external_geometry_roundtrip
-            x3d_ext_external_geometry_e2e x3d_ext_cave_tests)
+            x3d_ext_external_geometry_e2e x3d_ext_extension_registration
+            x3d_ext_cave_tests)
     endif()
 endif()

@@ -8,6 +8,39 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **GaussianSplats (X3D 4.1).** Each placement is a point RenderItem (centres,
+  degree-0 colour with opacity) whose `MeshData::splats` carries scales,
+  orientations, opacities and spherical harmonics up to degree 3.
+  `projectSplats()` gives renderers splats sorted back to front in screen
+  space (2D conic, 3-sigma radius, view-dependent colour); `splatColor`,
+  `splatCovariance` and `raySplat` are public helpers. Splats have bounds and
+  pointer picking (`pointerEvents`), glTF export and the glTF importer read and
+  write `KHR_gaussian_splatting`, and the CPU and OpenGL example renderers draw
+  them.
+- **InlineGeometry (X3D 4.1).** Inline expansion and `InlineRuntimeSystem`
+  load an InlineGeometry's url and put the document's geometry node (the url
+  fragment's node, else the first one) in the Shape's geometry slot, with
+  `solid` and `smooth` applied; writers emit the InlineGeometry, and `load`
+  and url changes take effect at run time. `importer::meshInlineResolver()`
+  imports mesh files (glTF; OBJ, STL, PLY, USD, ... with the optional
+  backends) for Inline and InlineGeometry urls, and the `x3d` CLI uses it. A
+  `parseFile` overload takes the PROTO and Inline loaders.
+- **FontLibrary (X3D 4.1).** `SceneExtractor::fontLibraries()` lists each
+  FontLibrary (alias, url candidates, base url) for the host's font backend,
+  and `invalidateText()` lays Text out again when its fonts change.
+  `StbttFontLibrary` loads the urls (`AssetKind::Font`) and serves each file's
+  family names and the alias through FontMetrics, Pending while loading, with
+  an optional rebaked glyph atlas; the PoC renderer uses it. New
+  `makeStbttFaceMetrics`, `makeStbttFaceAtlas` and `stbttFacesOf` work on
+  in-memory faces with styles.
+- **RenderedTexture (X3D 4.1 §18.4.7).** A `TextureRef::Source::Rendered` ref
+  the consumer draws from the texture's `children`, which become a separate
+  scene: items tagged `RenderItem::renderedTexture`, lit only by that scene's
+  lights, kept out of the main scene's placements, picking and bindings.
+  `SceneExtractor::renderedTextures()` gives each texture's camera, Background,
+  Fog, headlight, size and this tick's draw and file-output decision;
+  `RenderedTextureSystem` schedules draws and output series and sends
+  `isActive`. Both reference renderers draw the textures (ADR-0086).
 - **Number precision for the writers.** `WriterOptions::significantDigits`
   (1 to 17) caps the significant digits of float and double fields in the
   XML, ClassicVRML and JSON writers; `x3d convert --precision N` passes it
@@ -350,6 +383,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Script fields declared without a value.** A Script field with no `value`
+  (and an outputOnly field before its first assignment) was `undefined` in
+  both engines, so `s.length`, `m[0] = 'a'` or `r.multiply(...)` threw. It
+  now reads as its type's default; the default is not emitted as an event.
 - **Script outputOnly values are not re-sent.** A value a Script assigned to
   an outputOnly field on one call was emitted again after every later call,
   re-driving its ROUTEs. Now an assignment emits (even the same value), and
