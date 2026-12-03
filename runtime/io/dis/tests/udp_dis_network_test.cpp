@@ -168,6 +168,19 @@ TEST_CASE("DIS UDP: malformed and unread datagrams decode to nothing") {
   auto sb = udp::encodePdu(pdu(sig));
   CHECK(sb.size() == 32 + 8);
   CHECK_FALSE(udp::decodePdu(sb.data(), sb.size() - 4).has_value());
+
+  // The data field pads to 32 bits; dataLength and the decode ignore the pad.
+  dis::SignalPdu odd;
+  odd.data = {1, 2, 3, 4, 5};
+  const auto ob = udp::encodePdu(pdu(odd));
+  CHECK(ob.size() == 32 + 8);
+  CHECK(((ob[8] << 8) | ob[9]) == 40);
+  CHECK(((ob[28] << 8) | ob[29]) == 40);
+  const auto back = udp::decodePdu(ob.data(), ob.size());
+  REQUIRE(back.has_value());
+  const auto *decoded = std::get_if<dis::SignalPdu>(&back->body);
+  REQUIRE(decoded != nullptr);
+  CHECK(decoded->data == std::vector<std::uint8_t>{1, 2, 3, 4, 5});
 }
 
 TEST_CASE("DIS UDP: a socket carries PDUs, with and without an RTP header") {

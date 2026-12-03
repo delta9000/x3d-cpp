@@ -304,7 +304,9 @@ struct Encoder {
     std::vector<std::uint8_t> data = b.data;
     int bits = std::clamp(b.dataLength, 0, 32767);
     if (bits == 0) bits = static_cast<int>(std::min<std::size_t>(data.size() * 8, 32760));
-    data.resize(static_cast<std::size_t>((bits + 7) / 8), 0);
+    // IEEE 1278.1 pads the data field to a 32-bit boundary; the padding is
+    // not counted in dataLength.
+    data.resize(static_cast<std::size_t>((bits + 31) / 32 * 4), 0);
     o.setDataLength(static_cast<short>(bits));
     o.setData(data);
     return bytes(o);

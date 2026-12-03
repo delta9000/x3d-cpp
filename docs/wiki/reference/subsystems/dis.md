@@ -137,7 +137,8 @@ non-finite numbers. A receive takes at most 1024 datagrams. Transmitter PDU
 modulation parameters and antenna pattern are octets, as IEEE 1278.1 lays
 them out (open-dis models them as 12-byte records, so the backend handles
 those parts itself); a writer with only the X3D length fields sends that many
-zero octets. A frequency outside 0 to 1.8·10¹⁹ Hz saturates.
+zero octets. Signal data pads to a 32-bit boundary, outside `dataLength`. A
+frequency outside 0 to 1.8·10¹⁹ Hz saturates.
 
 ## How it is tested
 
