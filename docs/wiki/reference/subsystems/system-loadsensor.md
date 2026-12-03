@@ -50,6 +50,7 @@ emits `isActive`, `progress`, `isLoaded` and `loadTime`.
 | Terminal success (all watched children Ready) | `isLoaded=TRUE`, `loadTime=now`, `progress=1`, `isActive=FALSE` |
 | Terminal failure (any child Failed, or timeout) | `isLoaded=FALSE`, `isActive=FALSE` |
 | First-evaluation all-Ready | `isLoaded=TRUE`, `loadTime=now`, `progress=1` — no isActive pulse |
+| All-Ready found at a later evaluation with the sensor not active (a load began and ended between two evaluations) | `isActive=TRUE`; the terminal success events follow at the next evaluation |
 | `enabled` → FALSE while active | `isActive=FALSE` only; state resets, re-enable starts fresh |
 
 `progress` is `readyCount / watchedCount` over unique watched children, emitted
@@ -82,7 +83,7 @@ Each watched, non-pre-seeded child runs
 - R7 — first-evaluation-all-Ready emits the success burst with no `isActive`
   pulse.
 - R8 — an Inline counts as loaded only when it and every nested
-  sub-Inline it asks to load (`load` TRUE) have loaded. Parse-time expansion
+  sub-Inline it asks to load (`load` TRUE and a non-empty `url`) have loaded. Parse-time expansion
   replaces each loaded Inline with a Group, so an `Inline` node still inside an
   expanded child's content is a sub-Inline that failed: the child is `Failed`.
 

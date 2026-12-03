@@ -38,7 +38,7 @@ claim of correctness.
 | `scene_suite.py lint [paths]` | Checks every expectation file against the rules below | No |
 | `scene_suite.py check --runner BIN [paths]` | Runs each scene, evaluates the assertions, compares with the recorded file | Yes |
 | `scene_suite.py check --runner BIN --record` | The same, and rewrites the recorded files | Yes |
-| `scene_suite.py mutate --runner BIN` | Reruns each scene broken three ways and reports scenes whose assertions all still hold | Yes |
+| `scene_suite.py mutate --runner BIN` | Reruns each scene broken (below) and reports scenes whose assertions all still hold | Yes |
 | `scene_suite.py coverage [-v]` | Lists, per component, the nodes named by a scene's `covers` | No |
 
 `mise run scenes` builds the runner and runs `check`. CTest runs the same check
@@ -80,7 +80,7 @@ An input runs before the tick at its `at` time.
 
 | Form | Effect |
 |---|---|
-| `send: Node.field`, `value: V` | Posts an event. `V` uses XML attribute syntax |
+| `send: Node.field`, `value: V` | Posts an event. `V` uses XML attribute syntax. `set_x` and `x_changed` name an inputOutput field `x`. A send to an initializeOnly field is an error |
 | `viewer: {position: [x, y, z], orientation: [x, y, z, angle]}` | Sets the viewer pose relative to the bound Viewpoint |
 | `pointer: {origin: [x, y, z], direction: [x, y, z]}` | Puts the pointer on a world-space ray |
 | `pointer: away` | Takes the pointer out of the view |
@@ -113,6 +113,11 @@ Each assertion has one subject, an optional time, one or more comparators and a
 | `changes: N` | With `field`: the stored value changed on exactly `N` ticks, counted from the value the scene has after loading |
 | `finding: ID` | The assertion fails today because of that open finding in `findings.yaml`. The check fails when it starts to hold |
 
+A `field` or `event` subject may name an inputOutput field `x` as `set_x` or
+`x_changed`. An SFNode or MFNode field reads as the names of its nodes: `NULL`,
+one name, or the names separated by spaces. A quoted string compares by its
+content.
+
 An `event` assertion sees an event whose value repeats the previous one; a
 `field` assertion does not. A node re-posting an output during the tick's
 quiescence loop counts once. A second arrival at an `inputOnly` field counts
@@ -131,7 +136,8 @@ and is not checked.
 `x3d_scene_run <scene> <scenario>` prints one JSON object. Its scenario grammar
 is at the top of `tools/scene_run.cpp`. The session is a `RuntimeSession` with
 the standard runtime, pointing sensors and Anchor activation, plus the
-ECMAScript and Jolt backends when built.
+ECMAScript and Jolt backends when built. Inline and LoadSensor read local files
+relative to the scene's directory.
 
 | Key | Holds |
 |---|---|
@@ -144,8 +150,9 @@ ECMAScript and Jolt backends when built.
 | `feeds[].feed` | A feed snapshot: `items`, `lights`, `camera`, `background`, `fog`, `layers` |
 
 A node is named by its DEF, else `<Type>#<index>` in document order. A feed
-item is named by the DEF nearest the leaf of its path; a repeat gets `@2`,
-`@3`.
+item is named by the DEF nearest the leaf of its path. An unnamed Shape takes
+the DEF of its geometry before an ancestor's, and a DEF inside a loaded Inline
+counts like one of the scene. A repeat gets `@2`, `@3`.
 
 Each `items` entry carries `origin`, `world` (column-major), `layer`,
 `topology`, `vertices`, `indices`, `hasNormals`, `hasColors`, `texcoords`,
@@ -163,7 +170,7 @@ ParticleSystem, `particles` (`type`, `count`, `maxAge`, `maxSpeed`,
 | Lint | A key is unknown, a DEF or time does not resolve, an assertion lacks a `§` citation, a cited clause number does not exist, or a covered node is never read |
 | Assertions | The runtime's behaviour differs from the value derived from the specification |
 | Recorded baseline | Any traced field, render delta or feed value moved since the file was recorded, beyond 1e-4 |
-| Mutation | Every assertion of a scene still holds with its ROUTEs removed, its inputs dropped and its clock frozen |
+| Mutation | Every assertion of a scene still holds with its ROUTEs removed, its inputs dropped and its clock frozen. A scene with no ROUTE and no input is also run with every authored field value removed |
 
 A failed assertion has two possible causes: the assertion misreads the
 specification, or the runtime does. Settle it against the clause text. Correct
@@ -175,7 +182,10 @@ the assertion with `finding: ID`.
 - The event log comes from `EventCascade::addDeliveryTap`. A system that writes
   a field directly with `writeField` produces a `changes` entry and no event.
 - The field trace covers nodes present at load, including a Script's author
-  fields. Nodes added by an Inline load or a Script are not traced.
+  fields and the nodes they hold. Nodes added by an Inline load or a Script are
+  not traced.
+- A LayerSet's repeated ordinal is a second `layers` entry. Its items appear
+  once in `items`.
 - A ProtoInstance is expanded at load and its DEF names the first body node.
   Its interface fields are not addressable by `send` or `field`. Drive one
   through a ROUTE and read the body node or the feed.

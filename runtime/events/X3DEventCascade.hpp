@@ -325,6 +325,26 @@ private:
     return false;
   }
 
+  // An inputOnly set_xxx beside an initializeOnly xxx of the same type replaces
+  // that field's value: Extrusion set_spine, ElevationGrid set_height, the
+  // set_coordIndex and set_index families (§13.3.4-§13.3.6, §11.4). The field
+  // observer then sees xxx change, which is what rebuilds the geometry.
+  void replaceInitialValue(const FieldAddress &addr, const FieldInfo &input,
+                           const std::any &value) {
+    if (input.access != AccessType::InputOnly || addr.field.rfind("set_", 0) != 0)
+      return;
+    const std::string base = addr.field.substr(4);
+    for (const auto &paired : addr.node->fields()) {
+      if (paired.x3dName != base) continue;
+      if (paired.access == AccessType::InitializeOnly && paired.type == input.type &&
+          paired.set) {
+        paired.set(*addr.node, value);
+        if (observer_) observer_(FieldAddress{addr.node, base}, {});
+      }
+      return;
+    }
+  }
+
   // Deliver a value to one field endpoint via the node's reflection table, then
   // notify the field observer (the dirty-tracking feed). Fields with no writable
   // thunk are ignored; a ROUTE to an undeliverable field is a no-op.
@@ -344,6 +364,7 @@ private:
             retained = editNodeList(addr, value, true);
           info.set(*addr.node, value);
           if (observer_) observer_(addr, std::move(retained));
+          replaceInitialValue(addr, info, value);
         }
         return;
       }

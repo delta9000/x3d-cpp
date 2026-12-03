@@ -75,6 +75,22 @@ TEST_CASE("Particles: steady emission, ageing and isActive") {
   for (float age : later.ages) CHECK(age < 2.0f);
 }
 
+TEST_CASE("Particles: writing an emitter field keeps the item while no particle is alive") {
+  auto s = session(kSteady);
+  const RenderItemId id = particleItem(*s);
+  const auto *emitter = systemOf(*s).getEmitter().get();
+  REQUIRE(emitter != nullptr);
+  REQUIRE(s->context().writeField(const_cast<x3d::nodes::X3DNode *>(
+              static_cast<const x3d::nodes::X3DNode *>(emitter)), "speed", 2.0f) == FieldWriteResult::Ok);
+  s->tick(0.0);
+  const auto delta = s->delta();
+  // The item stays live: a removal is only allowed beside a re-add of the same id.
+  const bool removed = std::find(delta.removed.begin(), delta.removed.end(), id) != delta.removed.end();
+  const bool added = std::find(delta.added.begin(), delta.added.end(), id) != delta.added.end();
+  CHECK((!removed || added));
+  CHECK(particleItem(*s) == id);
+}
+
 TEST_CASE("Particles: enabled, createParticles and a missing emitter") {
   auto s = session(kSteady);
   auto &ps = systemOf(*s);

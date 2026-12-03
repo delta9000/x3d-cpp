@@ -682,3 +682,46 @@ TEST_CASE("RuntimeSession uses the extraction weight mode for trimmed picks "
   CHECK(hit.texCoord == SFVec2f{0.75f, 0.25f});
   CHECK(session->context().collide(ray, 2).hit);
 }
+
+TEST_CASE("RuntimeSession: Inline visible hides and shows the loaded content") {
+  const std::string childText = R"(<X3D profile='Interchange' version='4.0'><Scene>
+    <Shape><Box/></Shape></Scene></X3D>)";
+  InlineResolver inl = [&](const std::vector<std::string> &, const std::string &) {
+    return std::make_shared<Scene>(x3d::codec::parseDocument(childText).scene);
+  };
+  auto doc = x3d::codec::parseDocument(R"(<X3D profile='Interchange' version='4.0'><Scene>
+    <Inline DEF='Content' url='"memory"' visible='false'/></Scene></X3D>)",
+    x3d::codec::Encoding::XML, "", x3d::codec::localFileProtoResolver, inl);
+  SessionOptions options; options.inlineResolver = inl;
+  auto s = RuntimeSession::create(std::move(doc), options);
+  // §9.4.2: authored visible FALSE keeps the loaded content out of the feed.
+  CHECK(s->fullSnapshot().added.empty());
+  X3DNode *content = s->scene().resolve("Content").get();
+  REQUIRE(s->context().writeField(content, "visible", true) == FieldWriteResult::Ok);
+  s->tick(0); s->tick(0.1);
+  CHECK(s->fullSnapshot().added.size() == 1);
+  REQUIRE(s->context().writeField(content, "visible", false) == FieldWriteResult::Ok);
+  s->tick(0.2); s->tick(0.3);
+  CHECK(s->fullSnapshot().added.empty());
+}
+
+TEST_CASE("RuntimeSession: a set_ input replaces its initializeOnly field and rebuilds the mesh") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(
+    R"(<X3D profile='Interchange' version='4.0'><Scene><Shape>
+    <Extrusion DEF='Bar' spine='0 0 0 0 1 0'/></Shape></Scene></X3D>)"));
+  const auto first = s->fullSnapshot();
+  REQUIRE(first.added.size() == 1);
+  const auto height = [&]() {
+    float top = 0;
+    for (const auto &p : s->extractor().item(first.added.front()).mesh->positions)
+      top = std::max(top, p.y);
+    return top;
+  };
+  CHECK(height() == doctest::Approx(1));
+  // §13.3.5: set_spine is an inputOnly field beside the initializeOnly spine.
+  X3DNode *bar = s->scene().resolve("Bar").get();
+  s->context().postEvent(bar, "set_spine", std::any(MFVec3f{{0, 0, 0}, {0, 4, 0}}));
+  s->tick(0); s->delta();
+  CHECK(height() == doctest::Approx(4));
+  CHECK(std::any_cast<MFVec3f>(findField(*bar, "spine")->get(*bar)).back().y == 4);
+}

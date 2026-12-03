@@ -54,13 +54,16 @@ TEST_CASE("geom2d_arc2d") {
   CHECK(!b.empty);
   CHECK((feq(b.min.x, 0) && feq(b.min.y, 0) && feq(b.max.x, 2) && feq(b.max.y, 2)));
 
-  // Degenerate: startAngle == endAngle -> a single point -> empty.
+  // §14.3.1: equal startAngle and endAngle specify a circle.
   auto d = createX3DNode("Arc2D");
   setF(d, "startAngle", std::any(1.0f));
   setF(d, "endAngle", std::any(1.0f));
   MeshData dm = buildLocalMesh(d.get(), geo::builtinProjection());
-  CHECK(dm.positions.empty());
-  CHECK(localGeometryBounds(d.get(), geo::builtinProjection()).empty);
+  auto full = createX3DNode("Circle2D");
+  CHECK(dm.positions.size() == buildLocalMesh(full.get(), geo::builtinProjection()).positions.size());
+  Aabb db = localGeometryBounds(d.get(), geo::builtinProjection());
+  CHECK(!db.empty);
+  CHECK((feq(db.min.x, -1) && feq(db.min.y, -1) && feq(db.max.x, 1) && feq(db.max.y, 1)));
 }
 
 TEST_CASE("geom2d_circle2d") {
@@ -218,10 +221,11 @@ TEST_CASE("geom2d_arcclose2d") {
   Aabb cb = localGeometryBounds(c.get(), geo::builtinProjection());
   CHECK((feq(cb.min.x, 0) && feq(cb.max.x, 1) && feq(cb.max.y, 1)));
 
-  // Degenerate: startAngle == endAngle -> empty.
+  // §14.3.2: equal startAngle and endAngle specify a circle.
   auto d = createX3DNode("ArcClose2D");
   setF(d, "startAngle", std::any(0.5f));
   setF(d, "endAngle", std::any(0.5f));
-  CHECK(buildLocalMesh(d.get(), geo::builtinProjection()).positions.empty());
-  CHECK(localGeometryBounds(d.get(), geo::builtinProjection()).empty);
+  CHECK(buildLocalMesh(d.get(), geo::builtinProjection()).positions.size() == 64 * 3);
+  Aabb db = localGeometryBounds(d.get(), geo::builtinProjection());
+  CHECK((feq(db.min.x, -1) && feq(db.min.y, -1) && feq(db.max.x, 1) && feq(db.max.y, 1)));
 }

@@ -3161,7 +3161,7 @@
   severity: major
   status: fixed
   summary: "LayerSet ordinals were zero-based (0 = first layers entry) and the content outside a LayerSet always rendered."
-  note: "Fixed 2026-12-02. §35.4.2: ordinal values start at 1 for the first layers entry, and nodes not in a layer are layer 0. SceneExtractor now renders root content outside the LayerSet only when order lists 0 (the default order [0] renders only that content), walks each listed layer once, and lists repeats in layers() instead of re-emitting placements. Matches X_ITE and the x3d-public HUD test file (order '1 2'). Covered by scene_extractor_layers_test.cpp."
+  note: "Fixed 2026-12-02. §35.4.2 of the 2013 edition: ordinal values start at 1 for the first layers entry, and nodes not in a layer are layer 0. The 2023 edition starts at 0 (LAY-ORDINAL-BASE). SceneExtractor now renders root content outside the LayerSet only when order lists 0 (the default order [0] renders only that content), walks each listed layer once, and lists repeats in layers() instead of re-emitting placements. Matches X_ITE and the x3d-public HUD test file (order '1 2'). Covered by scene_extractor_layers_test.cpp."
 - id: DELTA-GEOORIGIN
   nodes: [GeoOrigin, GeoLocation, GeoTransform, GeoCoordinate, GeoElevationGrid]
   clause: "ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10"
@@ -3666,3 +3666,140 @@
     The script's own write to the field comes back as an event on it and calls nothing
     (SaiContext::takeSelfPost). Tests: script_system_test.cpp "routed event invokes handler",
     tests/scenes/Scripting/script-field-access.
+
+- id: NURBS-SET-BBOXDISPLAY
+  nodes: [NurbsSet]
+  component: NURBS
+  clause: "27.4.8"
+  severity: minor
+  status: open
+  summary: "NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE."
+  note: >-
+    The bindings take the default from the UOM, which gives FALSE as for every other
+    X3DBoundedObject (10.2.2). 27.4.8 is the only signature that declares TRUE, so the
+    published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.
+
+- id: LAY-ORDINAL-BASE
+  nodes: [LayerSet, Layer, LayoutLayer]
+  component: Layering
+  clause: "35.4.2"
+  severity: major
+  status: open
+  summary: "Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry."
+  note: >-
+    ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft
+    say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the
+    default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose
+    nodes and needs order "0 1" for the same picture, as X_ITE does (LAY-ORDINALS). Scenes written to the
+    4.0 wording therefore show one layer less or a different one. Held by tests/scenes/Layering/layer,
+    Layering/layer-set, Layout/layout-group and Layout/layout-layer.
+
+- id: RBP-COLLIDABLE-RENDER
+  nodes: [CollidableShape, CollidableOffset, RigidBodyCollection, RigidBody]
+  interfaces: [X3DNBodyCollidableNode]
+  component: RigidBodyPhysics
+  clause: "37.3.1, 37.4.2, 37.4.3, 37.4.11"
+  severity: major
+  status: open
+  summary: "A collidable in the transformation hierarchy is drawn without its translation and rotation and does not follow its body; shapes under a RigidBodyCollection are drawn."
+  note: >-
+    37.4.3 lets a CollidableShape placed in the transformation hierarchy represent the movement of the
+    object, and 37.3.1 makes translation and rotation its offset from the body. TransformSystem does not
+    treat CollidableShape or CollidableOffset as transforms, and PhysicsSystem moves no collidable, so a
+    visual follows a body only through ROUTEs from RigidBody.position and orientation. 37.4.11 says the
+    collection and its children are not renderable; the extractor walks RigidBody.geometry and emits the
+    shapes. Held by tests/scenes/RigidBodyPhysics/collidable-shape, collidable-offset and
+    rigid-body-collection.
+
+- id: TEXT-BOUNDS-EVENTS
+  nodes: [Text]
+  component: Text
+  clause: "15.4.2"
+  severity: minor
+  status: open
+  summary: "Text origin, lineBounds and textBounds are written to the fields without events, so a ROUTE from them never fires."
+  note: >-
+    The extractor computes the three outputs when it lays the text out and stores them on the node; nothing
+    is posted to the event cascade. Held by tests/scenes/Text/text.
+
+- id: EVT-GEOMETRY-SET-INPUTS
+  nodes: [Extrusion, ElevationGrid, GeoElevationGrid, IndexedFaceSet, IndexedLineSet, IndexedQuadSet, IndexedTriangleFanSet, IndexedTriangleSet, IndexedTriangleStripSet, PolylineEmitter, VolumeEmitter]
+  clause: "4.4.2.2, 13.3.4, 13.3.5, 13.3.6"
+  severity: major
+  status: fixed
+  summary: "An event to an inputOnly set_xxx field that stands beside an initializeOnly xxx field (Extrusion set_spine, ElevationGrid set_height, IndexedFaceSet set_coordIndex and 15 more) changed nothing."
+  note: >-
+    The generated setter of such an input stores nothing. EventCascade::deliver now writes the value to the
+    initializeOnly field of the same type and reports that field to the cascade observer, so the mesh is
+    rebuilt (replaceInitialValue in X3DEventCascade.hpp). Tests: events_misc_test.cpp "set_ input replaces
+    its initializeOnly field", tests/scenes/Geometry3D/extrusion and elevation-grid.
+
+- id: G2D-ARC-FULL-CIRCLE
+  nodes: [Arc2D, ArcClose2D]
+  component: Geometry2D
+  clause: "14.3.1, 14.3.2"
+  severity: minor
+  status: fixed
+  summary: "Arc2D and ArcClose2D with startAngle equal to endAngle built an empty arc; the clauses specify a circle."
+  note: "geom2DArcSweep returns a full turn for equal angles. Tests: mesh_builder_geom2d_test.cpp, tests/scenes/Geometry2D."
+
+- id: DIS-ARTICULATION-OUTPUTS
+  nodes: [EspduTransform]
+  component: DIS
+  clause: "28.3.3"
+  severity: minor
+  status: fixed
+  summary: "set_articulationParameterValueN stored the value and sent no articulationParameterValueN_changed event."
+  note: "DisSystem::setArticulation posts the matching output. Test: tests/scenes/DIS/espdu-transform."
+
+- id: PS-ITEM-REMOVED-ON-CHILD-WRITE
+  nodes: [ParticleSystem]
+  component: ParticleSystems
+  clause: "40.4.5"
+  severity: major
+  status: fixed
+  summary: "Writing a field of a ParticleSystem's emitter or physics model removed the system's render item while it had no live particle."
+  note: "SceneExtractor::refreshGeometry keeps a particle placement whose mesh is empty. Tests: tests/scenes/ParticleSystems."
+
+- id: LAY-PICK-HIDDEN
+  nodes: [Layer, LayoutLayer, LayerSet]
+  component: Layering
+  clause: "35.4.2"
+  severity: major
+  status: fixed
+  summary: "A layer with visible FALSE took no part in picking; 35.4.2 says picking by the pickable field occurs even if the layer is not visible."
+  note: "PickSystem admits every layer listed in order and pickable (layering::listed). Tests: pick_system_test.cpp, tests/scenes/Layering/layer."
+
+- id: INLINE-VISIBLE
+  nodes: [Inline]
+  component: Networking
+  clause: "9.4.2, 10.2.2"
+  severity: major
+  status: fixed
+  summary: "Inline.visible and bboxDisplay were ignored, authored or sent: the loaded content was always drawn."
+  note: >-
+    The Group that stands in for a loaded Inline takes both fields at expansion (copyBoundedFields in
+    InlineExpand.hpp), and InlineRuntimeSystem forwards later writes to it. Tests: inline_runtime_test.cpp,
+    tests/scenes/Networking/inline.
+
+- id: LOADSENSOR-EMPTY-NESTED-INLINE
+  nodes: [LoadSensor, Inline]
+  component: Networking
+  clause: "9.4.3"
+  severity: minor
+  status: fixed
+  summary: "A watched Inline whose content holds an Inline with an empty url counted as failed."
+  note: "hasUnloadedInline skips an Inline that names nothing to load. Test: tests/scenes/Networking/load-sensor."
+
+- id: LOADSENSOR-SAMETICK-ACTIVE
+  nodes: [LoadSensor]
+  component: Networking
+  clause: "9.4.3"
+  severity: minor
+  status: fixed
+  summary: "A watched child that began and finished loading between two evaluations produced isLoaded and loadTime with no isActive TRUE and FALSE."
+  note: >-
+    After its first evaluation the sensor sends isActive TRUE when it finds every child loaded and the
+    completion events (isLoaded, loadTime, progress 1, isActive FALSE) at the next evaluation. Children
+    already loaded at the first evaluation still give the single isLoaded and progress burst.
+    Tests: events_misc_test.cpp, tests/scenes/Networking/load-sensor.

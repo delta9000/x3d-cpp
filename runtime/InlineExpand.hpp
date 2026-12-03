@@ -120,6 +120,15 @@ makeGroup(const std::vector<std::shared_ptr<X3DNode>> &content) {
   return g;
 }
 
+// §9.4.2: an Inline is an X3DBoundedObject; the Group that stands in for it
+// takes its visible and bboxDisplay so the content shows as the Inline says.
+inline void copyBoundedFields(const X3DNode &inl, X3DNode &group) {
+  for (const char *name : {"visible", "bboxDisplay"}) {
+    const FieldInfo *from = findField(inl, name), *to = findField(group, name);
+    if (from && from->get && to && to->set) to->set(group, from->get(inl));
+  }
+}
+
 // Pre-resolve the child scene's own ROUTEs (against the child's defs) and append
 // to dst, plus hoist any routes the child already pre-resolved (nested inlines /
 // protos). All become endpoint-concrete, parent-DEF-independent.
@@ -361,6 +370,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
     // copy child.defs into scene.defs).
     scene.authorFields->importFrom(*child->authorFields);
     auto group = makeGroup(child->rootNodes);
+    copyBoundedFields(*inl, *group);
     hoistChildRoutes(*child, scene.resolvedInlineRoutes);
     scene.deferredProtoRoutes.insert(scene.deferredProtoRoutes.end(),
         child->deferredProtoRoutes.begin(), child->deferredProtoRoutes.end());

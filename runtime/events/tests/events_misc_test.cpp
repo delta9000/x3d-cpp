@@ -284,6 +284,7 @@ TEST_CASE("events misc: anchor loadsensor waits for viewpoint bind") {
   ctx.postEvent(vp.get(), "set_bind", std::any(SFBool{true}));
   ctx.tick(0.2);
   ctx.tick(0.3);
+  ctx.tick(0.4); // isActive TRUE, then the completion events one evaluation later
   CHECK_MESSAGE((dynamic_cast<LoadSensor &>(*sensor).getIsLoaded()), ("Anchor target counts as loaded after binding, even with load FALSE"));
 }
 

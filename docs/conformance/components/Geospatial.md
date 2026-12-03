@@ -5,7 +5,7 @@ _Generated. Levels 1,2 · 11 nodes · profiles: Full._
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
 | GeoCoordinate | 1 | ✓ | — | — | DELTA-GEOORIGIN, GEO-2, GEO-AUDIT-3, GEO-GEOID-DEFAULT, GEOSYSTEM, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DCoordinateNode, X3DGeometricPropertyNode |
-| GeoElevationGrid | 1 | ✓ | ✓ | — | DELTA-GEOORIGIN, EXT-001, EXT-003, GEO-2, GEO-AUDIT-1, GEO-AUDIT-3, GEO-GEOID-DEFAULT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DGeometryNode |
+| GeoElevationGrid | 1 | ✓ | ✓ | — | DELTA-GEOORIGIN, EVT-GEOMETRY-SET-INPUTS, EXT-001, EXT-003, GEO-2, GEO-AUDIT-1, GEO-AUDIT-3, GEO-GEOID-DEFAULT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DGeometryNode |
 | GeoLOD | 1 | ✓ | — | — | GEO-AUDIT-3, GEO-GEOID-DEFAULT, GEOLOD-1, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-AUTHOR-FIELD-OWNERSHIP, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
 | GeoLocation | 1 | ✓ | — | — | DELTA-GEOORIGIN, GEO-AUDIT-3, GEO-GEOID-DEFAULT, GEOSYSTEM, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 | GeoMetadata | 1 | ✓ | — | — | GEO-AUDIT-2, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS | X3DChildNode, X3DInfoNode, X3DUrlObject |
@@ -60,6 +60,8 @@ _Generated. Levels 1,2 · 11 nodes · profiles: Full._
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
 - **DELTA-GEOORIGIN** [major/FIXED] — §ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10: GeoOrigin edits refresh dependent geographic placements and meshes.
+- **EVT-GEOMETRY-SET-INPUTS** [major/FIXED] — §4.4.2.2, 13.3.4, 13.3.5, 13.3.6: An event to an inputOnly set_xxx field that stands beside an initializeOnly xxx field (Extrusion set_spine, ElevationGrid set_height, IndexedFaceSet set_coordIndex and 15 more) changed nothing.
+  - The generated setter of such an input stores nothing. EventCascade::deliver now writes the value to the initializeOnly field of the same type and reports that field to the cascade observer, so the mesh is rebuilt (replaceInitialValue in X3DEventCascade.hpp). Tests: events_misc_test.cpp "set_ input replaces its initializeOnly field", tests/scenes/Geometry3D/extrusion and elevation-grid.
 - **ENV-03** [minor/CLOSED] — §22.4.1: centerOfRotation_changed never emitted.
   - ProximitySensor and GeoProximitySensor emit centerOfRotation_changed (bound Viewpoint's centerOfRotation in the sensor's frame) under LOOKAT, change-gated.
 - **PIV-1** [minor/CLOSED] — §—: attachInterpolators enrolls scene nodes using the makeInterpolatorSystems factory; the unused add-only registration helper was removed.

@@ -3,6 +3,7 @@
     {
       "findings": [
         "CAD-1",
+        "EVT-GEOMETRY-SET-INPUTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
       ],
@@ -121,10 +122,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
+            "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -565,6 +567,7 @@
     },
     {
       "findings": [
+        "DIS-ARTICULATION-OUTPUTS",
         "NSN-10",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
@@ -629,10 +632,11 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "28.2.3, 28.3; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "28.2.3, 28.3; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 28.3.3",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "DIS-ARTICULATION-OUTPUTS",
             "GRP-ADDCHILDREN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NSN-10",
@@ -1818,6 +1822,7 @@
       "findings": [
         "G2D-1",
         "G2D-2",
+        "G2D-ARC-FULL-CIRCLE",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SEAM-2D-NURBS"
@@ -1831,12 +1836,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "14.3; 4.4.2.2, 4.4.8.2; 14 (Geometry2D); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "14.3; 4.4.2.2, 4.4.8.2; 14 (Geometry2D); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.3.1, 14.3.2",
           "exists": true,
           "extracts": "yes",
           "findings": [
             "G2D-1",
             "G2D-2",
+            "G2D-ARC-FULL-CIRCLE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -1857,12 +1863,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "14.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 14.3.1, 14.3.2",
           "exists": true,
           "extracts": "yes",
           "findings": [
             "G2D-1",
             "G2D-2",
+            "G2D-ARC-FULL-CIRCLE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2046,6 +2053,7 @@
       "findings": [
         "AUD-EXT-1",
         "ENC-VRML97-WRITE",
+        "EVT-GEOMETRY-SET-INPUTS",
         "EXT-001",
         "EXT-003",
         "EXTRUSION-SCP",
@@ -2149,10 +2157,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.4, 25.3.2; 13.3.4; 18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1 13.3.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "13.3.4, 25.3.2; 13.3.4; 18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1 13.3.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
+            "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -2178,11 +2187,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.5.4.5; 4.4.2.2, 4.4.8.2; 13.3.5; 13.3.5.6, 11.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "13.3.5.4.5; 4.4.2.2, 4.4.8.2; 13.3.5; 13.3.5.6, 11.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
             "AUD-EXT-1",
+            "EVT-GEOMETRY-SET-INPUTS",
             "EXTRUSION-SCP",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -2205,11 +2215,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
             "ENC-VRML97-WRITE",
+            "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2283,6 +2294,7 @@
         "DELTA-GEOORIGIN",
         "ENV-02",
         "ENV-03",
+        "EVT-GEOMETRY-SET-INPUTS",
         "GEO-1",
         "GEO-2",
         "GEO-3",
@@ -2344,11 +2356,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "13.3.4, 25.3.2; 13.3.4; 25.3.1; 25.3.2; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10",
+          "clause": "13.3.4, 25.3.2; 13.3.4; 25.3.1; 25.3.2; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
             "DELTA-GEOORIGIN",
+            "EVT-GEOMETRY-SET-INPUTS",
             "EXT-001",
             "EXT-003",
             "GEO-2",
@@ -3557,7 +3570,9 @@
         "LAY-1",
         "LAY-2",
         "LAY-3",
+        "LAY-ORDINAL-BASE",
         "LAY-ORDINALS",
+        "LAY-PICK-HIDDEN",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-LAYER",
@@ -3571,12 +3586,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "35.3.1; 35.4.3; 4.4.2.2, 4.4.8.2; 35.2.3; 35.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "35.3.1; 35.4.3; 4.4.2.2, 4.4.8.2; 35.2.3; 35.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 35.4.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "LAY-2",
             "LAY-3",
+            "LAY-ORDINAL-BASE",
+            "LAY-PICK-HIDDEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3604,7 +3621,9 @@
           "findings": [
             "DELTA-LAYERSET-ORDER",
             "LAY-1",
+            "LAY-ORDINAL-BASE",
             "LAY-ORDINALS",
+            "LAY-PICK-HIDDEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3723,10 +3742,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; 36.2; 36.4.1-36.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "4.4.2.2, 4.4.8.2; 36.2; 36.4.1-36.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 35.4.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "LAY-ORDINAL-BASE",
+            "LAY-PICK-HIDDEN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -3969,6 +3990,7 @@
         "NRB-2",
         "NRB-3",
         "NRB-4",
+        "NURBS-SET-BBOXDISPLAY",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
       ],
@@ -4154,11 +4176,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 27.4.8",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "NURBS-SET-BBOXDISPLAY",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS"
@@ -4593,7 +4616,10 @@
         "DELTA-PACKED-PAYLOAD",
         "IACC-4",
         "IMPORT-EXPORT-WIRE",
+        "INLINE-VISIBLE",
         "JSON-STATEMENT-PLACEMENT",
+        "LOADSENSOR-EMPTY-NESTED-INLINE",
+        "LOADSENSOR-SAMETICK-ACTIVE",
         "NATIVE-AUTHOR-FIELD-OWNERSHIP",
         "NSN-1",
         "NSN-11",
@@ -4655,7 +4681,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 9.4.2, 10.2.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4663,7 +4689,9 @@
             "AUD-NET-1",
             "AUD-NET-2",
             "IMPORT-EXPORT-WIRE",
+            "INLINE-VISIBLE",
             "JSON-STATEMENT-PLACEMENT",
+            "LOADSENSOR-EMPTY-NESTED-INLINE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NATIVE-AUTHOR-FIELD-OWNERSHIP",
             "NSN-12",
@@ -4725,6 +4753,8 @@
           "extracts": "n/a",
           "findings": [
             "AUD-NET-3",
+            "LOADSENSOR-EMPTY-NESTED-INLINE",
+            "LOADSENSOR-SAMETICK-ACTIVE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NSN-1",
             "NSN-11",
@@ -4763,9 +4793,11 @@
     },
     {
       "findings": [
+        "EVT-GEOMETRY-SET-INPUTS",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
-        "PRT-1"
+        "PRT-1",
+        "PS-ITEM-REMOVED-ON-CHILD-WRITE"
       ],
       "levels": [
         1,
@@ -4872,7 +4904,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 40.4.5",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4880,6 +4912,7 @@
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "PRT-1",
+            "PS-ITEM-REMOVED-ON-CHILD-WRITE",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4922,10 +4955,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -4970,10 +5004,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -5334,6 +5369,7 @@
         "CONTAINERFIELD-FALSEPOS",
         "DELTA-HOST-WRITES",
         "DELTA-SWEPT-TRAJECTORY",
+        "EVT-GEOMETRY-SET-INPUTS",
         "EXT-002",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -5488,12 +5524,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; 12.4.6 (LineProperties), 12.4.8 (PointProperties); 11.2.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "4.4.2.2, 4.4.8.2; 12.4.6 (LineProperties), 12.4.8 (PointProperties); 11.2.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
             "AUD-RND-1",
             "AUD-RND-2",
+            "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -5517,10 +5554,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
+            "EVT-GEOMETRY-SET-INPUTS",
             "EXT-002",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -5546,10 +5584,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
+            "EVT-GEOMETRY-SET-INPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -5574,10 +5613,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "11.3.2, 11.4.13, 11.4.15; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent; 4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
           "exists": true,
           "extracts": "yes",
           "findings": [
+            "EVT-GEOMETRY-SET-INPUTS",
             "EXT-002",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -5821,7 +5861,8 @@
         "CONF-RBP-JOINTS",
         "CONF-RBP-SOLVER",
         "PROTO-EMPTY-OVERRIDE-WRITE",
-        "PROTO-INSTANCE-IS-WRITE"
+        "PROTO-INSTANCE-IS-WRITE",
+        "RBP-COLLIDABLE-RENDER"
       ],
       "levels": [
         1,
@@ -5856,7 +5897,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -5864,6 +5905,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "RBP-COLLIDABLE-RENDER",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -5882,7 +5924,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -5890,6 +5932,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "RBP-COLLIDABLE-RENDER",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -6059,7 +6102,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6070,6 +6113,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "RBP-COLLIDABLE-RENDER",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -6087,7 +6131,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6098,6 +6142,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "RBP-COLLIDABLE-RENDER",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -7493,6 +7538,7 @@
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SEAM-TEXT-METRICS",
+        "TEXT-BOUNDS-EVENTS",
         "TXT-1",
         "TXT-2",
         "TXT-4",
@@ -7568,7 +7614,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "15.2.2.3; 15.2.2.2; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2; ISO/IEC 19775-1 15.4.2, 18.4.6",
+          "clause": "15.2.2.3; 15.2.2.2; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2; ISO/IEC 19775-1 15.4.2, 18.4.6; 15.4.2",
           "exists": true,
           "extracts": "yes",
           "findings": [
@@ -7579,6 +7625,7 @@
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
             "SEAM-TEXT-METRICS",
+            "TEXT-BOUNDS-EVENTS",
             "TXT-1",
             "TXT-2",
             "TXT-4",
@@ -13269,7 +13316,7 @@
       "nodes": [
         "LayerSet"
       ],
-      "note": "Fixed 2026-12-02. \u00a735.4.2: ordinal values start at 1 for the first layers entry, and nodes not in a layer are layer 0. SceneExtractor now renders root content outside the LayerSet only when order lists 0 (the default order [0] renders only that content), walks each listed layer once, and lists repeats in layers() instead of re-emitting placements. Matches X_ITE and the x3d-public HUD test file (order '1 2'). Covered by scene_extractor_layers_test.cpp.",
+      "note": "Fixed 2026-12-02. \u00a735.4.2 of the 2013 edition: ordinal values start at 1 for the first layers entry, and nodes not in a layer are layer 0. The 2023 edition starts at 0 (LAY-ORDINAL-BASE). SceneExtractor now renders root content outside the LayerSet only when order lists 0 (the default order [0] renders only that content), walks each listed layer once, and lists repeats in layers() instead of re-emitting placements. Matches X_ITE and the x3d-public HUD test file (order '1 2'). Covered by scene_extractor_layers_test.cpp.",
       "severity": "major",
       "status": "fixed",
       "summary": "LayerSet ordinals were zero-based (0 = first layers entry) and the content outside a LayerSet always rendered."
@@ -13766,6 +13813,171 @@
       "severity": "major",
       "status": "fixed",
       "summary": "An event to a Script inputOutput field updated the script's variable and called no function. It now calls set_<field>, the name ISO/IEC 19777-1 4.3.5.2.1 gives."
+    },
+    {
+      "clause": "27.4.8",
+      "component": "NURBS",
+      "id": "NURBS-SET-BBOXDISPLAY",
+      "nodes": [
+        "NurbsSet"
+      ],
+      "note": "The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.2.2). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE."
+    },
+    {
+      "clause": "35.4.2",
+      "component": "Layering",
+      "id": "LAY-ORDINAL-BASE",
+      "nodes": [
+        "LayerSet",
+        "Layer",
+        "LayoutLayer"
+      ],
+      "note": "ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose nodes and needs order \"0 1\" for the same picture, as X_ITE does (LAY-ORDINALS). Scenes written to the 4.0 wording therefore show one layer less or a different one. Held by tests/scenes/Layering/layer, Layering/layer-set, Layout/layout-group and Layout/layout-layer.",
+      "severity": "major",
+      "status": "open",
+      "summary": "Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry."
+    },
+    {
+      "clause": "37.3.1, 37.4.2, 37.4.3, 37.4.11",
+      "component": "RigidBodyPhysics",
+      "id": "RBP-COLLIDABLE-RENDER",
+      "interfaces": [
+        "X3DNBodyCollidableNode"
+      ],
+      "nodes": [
+        "CollidableShape",
+        "CollidableOffset",
+        "RigidBodyCollection",
+        "RigidBody"
+      ],
+      "note": "37.4.3 lets a CollidableShape placed in the transformation hierarchy represent the movement of the object, and 37.3.1 makes translation and rotation its offset from the body. TransformSystem does not treat CollidableShape or CollidableOffset as transforms, and PhysicsSystem moves no collidable, so a visual follows a body only through ROUTEs from RigidBody.position and orientation. 37.4.11 says the collection and its children are not renderable; the extractor walks RigidBody.geometry and emits the shapes. Held by tests/scenes/RigidBodyPhysics/collidable-shape, collidable-offset and rigid-body-collection.",
+      "severity": "major",
+      "status": "open",
+      "summary": "A collidable in the transformation hierarchy is drawn without its translation and rotation and does not follow its body; shapes under a RigidBodyCollection are drawn."
+    },
+    {
+      "clause": "15.4.2",
+      "component": "Text",
+      "id": "TEXT-BOUNDS-EVENTS",
+      "nodes": [
+        "Text"
+      ],
+      "note": "The extractor computes the three outputs when it lays the text out and stores them on the node; nothing is posted to the event cascade. Held by tests/scenes/Text/text.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "Text origin, lineBounds and textBounds are written to the fields without events, so a ROUTE from them never fires."
+    },
+    {
+      "clause": "4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
+      "id": "EVT-GEOMETRY-SET-INPUTS",
+      "nodes": [
+        "Extrusion",
+        "ElevationGrid",
+        "GeoElevationGrid",
+        "IndexedFaceSet",
+        "IndexedLineSet",
+        "IndexedQuadSet",
+        "IndexedTriangleFanSet",
+        "IndexedTriangleSet",
+        "IndexedTriangleStripSet",
+        "PolylineEmitter",
+        "VolumeEmitter"
+      ],
+      "note": "The generated setter of such an input stores nothing. EventCascade::deliver now writes the value to the initializeOnly field of the same type and reports that field to the cascade observer, so the mesh is rebuilt (replaceInitialValue in X3DEventCascade.hpp). Tests: events_misc_test.cpp \"set_ input replaces its initializeOnly field\", tests/scenes/Geometry3D/extrusion and elevation-grid.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "An event to an inputOnly set_xxx field that stands beside an initializeOnly xxx field (Extrusion set_spine, ElevationGrid set_height, IndexedFaceSet set_coordIndex and 15 more) changed nothing."
+    },
+    {
+      "clause": "14.3.1, 14.3.2",
+      "component": "Geometry2D",
+      "id": "G2D-ARC-FULL-CIRCLE",
+      "nodes": [
+        "Arc2D",
+        "ArcClose2D"
+      ],
+      "note": "geom2DArcSweep returns a full turn for equal angles. Tests: mesh_builder_geom2d_test.cpp, tests/scenes/Geometry2D.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Arc2D and ArcClose2D with startAngle equal to endAngle built an empty arc; the clauses specify a circle."
+    },
+    {
+      "clause": "28.3.3",
+      "component": "DIS",
+      "id": "DIS-ARTICULATION-OUTPUTS",
+      "nodes": [
+        "EspduTransform"
+      ],
+      "note": "DisSystem::setArticulation posts the matching output. Test: tests/scenes/DIS/espdu-transform.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "set_articulationParameterValueN stored the value and sent no articulationParameterValueN_changed event."
+    },
+    {
+      "clause": "40.4.5",
+      "component": "ParticleSystems",
+      "id": "PS-ITEM-REMOVED-ON-CHILD-WRITE",
+      "nodes": [
+        "ParticleSystem"
+      ],
+      "note": "SceneExtractor::refreshGeometry keeps a particle placement whose mesh is empty. Tests: tests/scenes/ParticleSystems.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Writing a field of a ParticleSystem's emitter or physics model removed the system's render item while it had no live particle."
+    },
+    {
+      "clause": "35.4.2",
+      "component": "Layering",
+      "id": "LAY-PICK-HIDDEN",
+      "nodes": [
+        "Layer",
+        "LayoutLayer",
+        "LayerSet"
+      ],
+      "note": "PickSystem admits every layer listed in order and pickable (layering::listed). Tests: pick_system_test.cpp, tests/scenes/Layering/layer.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A layer with visible FALSE took no part in picking; 35.4.2 says picking by the pickable field occurs even if the layer is not visible."
+    },
+    {
+      "clause": "9.4.2, 10.2.2",
+      "component": "Networking",
+      "id": "INLINE-VISIBLE",
+      "nodes": [
+        "Inline"
+      ],
+      "note": "The Group that stands in for a loaded Inline takes both fields at expansion (copyBoundedFields in InlineExpand.hpp), and InlineRuntimeSystem forwards later writes to it. Tests: inline_runtime_test.cpp, tests/scenes/Networking/inline.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Inline.visible and bboxDisplay were ignored, authored or sent: the loaded content was always drawn."
+    },
+    {
+      "clause": "9.4.3",
+      "component": "Networking",
+      "id": "LOADSENSOR-EMPTY-NESTED-INLINE",
+      "nodes": [
+        "LoadSensor",
+        "Inline"
+      ],
+      "note": "hasUnloadedInline skips an Inline that names nothing to load. Test: tests/scenes/Networking/load-sensor.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A watched Inline whose content holds an Inline with an empty url counted as failed."
+    },
+    {
+      "clause": "9.4.3",
+      "component": "Networking",
+      "id": "LOADSENSOR-SAMETICK-ACTIVE",
+      "nodes": [
+        "LoadSensor"
+      ],
+      "note": "After its first evaluation the sensor sends isActive TRUE when it finds every child loaded and the completion events (isLoaded, loadTime, progress 1, isActive FALSE) at the next evaluation. Children already loaded at the first evaluation still give the single isLoaded and progress burst. Tests: events_misc_test.cpp, tests/scenes/Networking/load-sensor.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A watched child that began and finished loading between two evaluations produced isLoaded and loadTime with no isActive TRUE and FALSE."
     }
   ],
   "meta": {
@@ -14013,15 +14225,15 @@
     ]
   },
   "summary": {
-    "closed_count": 367,
+    "closed_count": 375,
     "component_count": 37,
     "deferred_count": 10,
-    "finding_count": 389,
+    "finding_count": 401,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 5,
-      "minor": 15
+      "major": 7,
+      "minor": 17
     }
   },
   "unresolved_findings": []

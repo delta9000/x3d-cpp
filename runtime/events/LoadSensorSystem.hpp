@@ -40,8 +40,8 @@ using namespace x3d::core;
 namespace detail_loadsensor {
 // an Inline counts as loaded only once it and every nested sub-Inline
 // it asks to load have loaded. Parse-time expansion replaces each loaded Inline
-// with a Group, so an Inline node still present (load `TRUE`) in an expanded
-// child's content is a sub-Inline that failed to load.
+// with a Group, so an Inline node still present (load `TRUE`, url not empty)
+// in an expanded child's content is a sub-Inline that failed to load.
 inline bool hasUnloadedInline(const X3DNode &n, std::size_t depth = 0) {
   if (depth >= kMaxNestingDepth) return false;
   bool found = false;
@@ -49,7 +49,8 @@ inline bool hasUnloadedInline(const X3DNode &n, std::size_t depth = 0) {
     if (found) return;
     if (dynamic_cast<const x3d::nodes::Inline *>(c.get()) != nullptr) {
       auto *uo = dynamic_cast<const x3d::nodes::X3DUrlObject *>(c.get());
-      if (!uo || uo->getLoad()) found = true;
+      // An empty url names nothing to load, so it cannot have failed.
+      if (!uo || (uo->getLoad() && !uo->getUrl().empty())) found = true;
       return;
     }
     found = hasUnloadedInline(*c, depth + 1);
@@ -414,7 +415,19 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
     } else if (failedCount > 0) {
       failureBurst();
     } else if (readyCount == total) {
-      successBurst();
+      if (st.everEvaluated && !st.active) {
+        // §9.4.3: a load that began and finished between two evaluations still
+        // begins and ends. isActive TRUE goes out now, the completion events
+        // at the next evaluation, so isActive carries one event per timestamp.
+        st.active = true;
+        if (!restartTimeout)
+          st.activatedAt = now;
+        emit(ctx, ls, "isActive", SFBool{true});
+        if (sensorHook_)
+          sensorHook_(ls, true, now);
+      } else {
+        successBurst();
+      }
     } else if (loadingCount > 0) {
       const float progress =
           static_cast<float>(readyCount) / static_cast<float>(total);

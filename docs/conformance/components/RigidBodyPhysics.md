@@ -5,22 +5,24 @@ _Generated. Levels 1,2 · 14 nodes · profiles: Full._
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
 | BallJoint | 2 | ✓ | — | — | CONF-RBP-JOINT-OUT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
-| CollidableOffset | 1 | ✓ | — | — | CONF-RBP-GEOM, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DNBodyCollidableNode |
-| CollidableShape | 1 | ✓ | — | — | CONF-RBP-GEOM, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DNBodyCollidableNode |
+| CollidableOffset | 1 | ✓ | — | — | CONF-RBP-GEOM, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, RBP-COLLIDABLE-RENDER, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DNBodyCollidableNode |
+| CollidableShape | 1 | ✓ | — | — | CONF-RBP-GEOM, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, RBP-COLLIDABLE-RENDER, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DNBodyCollidableNode |
 | CollisionCollection | 1 | ✓ | — | — | CONF-RBP, CONF-RBP-FRICTION-BOUNCE, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-ENUM-RESPELLING | X3DBoundedObject, X3DChildNode |
 | CollisionSensor | 1 | ✓ | — | ? | CONF-NAV-COLLISION, CONF-RBP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DSensorNode |
 | CollisionSpace | 1 | ✓ | — | — | CONF-RBP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DNBodyCollisionSpaceNode |
 | Contact | 2 | ✓ | — | — | CONF-RBP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-ENUM-RESPELLING |  |
 | DoubleAxisHingeJoint | 2 | ✓ | — | — | CONF-RBP-DAH-STOP, CONF-RBP-JOINTS, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
 | MotorJoint | 2 | ✓ | — | — | CONF-RBP-JOINTS, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
-| RigidBody | 2 | ✓ | — | — | CONF-RBP-DAMP, CONF-RBP-ENABLED, CONF-RBP-FORCES, CONF-RBP-INERTIA, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
-| RigidBodyCollection | 2 | ✓ | — | — | CONF-RBP-CAP, CONF-RBP-DAMP, CONF-RBP-DETERMINISM, CONF-RBP-SOLVER, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
+| RigidBody | 2 | ✓ | — | — | CONF-RBP-DAMP, CONF-RBP-ENABLED, CONF-RBP-FORCES, CONF-RBP-INERTIA, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, RBP-COLLIDABLE-RENDER, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
+| RigidBodyCollection | 2 | ✓ | — | — | CONF-RBP-CAP, CONF-RBP-DAMP, CONF-RBP-DETERMINISM, CONF-RBP-SOLVER, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, RBP-COLLIDABLE-RENDER, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
 | SingleAxisHingeJoint | 2 | ✓ | — | — | CONF-RBP-HINGE-LIMITS, CONF-RBP-JOINT-OUT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
 | SliderJoint | 2 | ✓ | — | — | CONF-RBP-JOINT-OUT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
 | UniversalJoint | 2 | ✓ | — | — | CONF-RBP-JOINTS, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
 
 ## Findings
 
+- **RBP-COLLIDABLE-RENDER** [major/OPEN] — §37.3.1, 37.4.2, 37.4.3, 37.4.11: A collidable in the transformation hierarchy is drawn without its translation and rotation and does not follow its body; shapes under a RigidBodyCollection are drawn.
+  - 37.4.3 lets a CollidableShape placed in the transformation hierarchy represent the movement of the object, and 37.3.1 makes translation and rotation its offset from the body. TransformSystem does not treat CollidableShape or CollidableOffset as transforms, and PhysicsSystem moves no collidable, so a visual follows a body only through ROUTEs from RigidBody.position and orientation. 37.4.11 says the collection and its children are not renderable; the extractor walks RigidBody.geometry and emits the shapes. Held by tests/scenes/RigidBodyPhysics/collidable-shape, collidable-offset and rigid-body-collection.
 - **CONF-RBP-GEOM** [minor/DEFERRED] — §37: Box/Sphere/Cylinder (exact) + Cone (analytic AABB) collidables are supported; non-analytic meshes (IndexedFaceSet etc.) still exclude the body. CollidableOffset is unhandled; only the first CollidableShape per body is used (no compound).
   - As of 68eb39b Cylinder/Cone enroll; the mesh exclusion is OBSERVABLE via droppedBodyCount() (was silent). Remaining closure = a mesh/convex-hull shape path + CollidableOffset transform + compound shapes.
 - **CONF-RBP-DAH-STOP** [minor/DEFERRED] — §37: DoubleAxisHingeJoint stop1Bounce, stop1ErrorCorrection and stop1ConstantForceMix are not applied: the minAngle1/maxAngle1 stop is always hard.

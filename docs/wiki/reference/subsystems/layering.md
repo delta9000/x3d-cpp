@@ -24,7 +24,7 @@ rectangles for a frame. The renderer composites the layers in that order.
 
 | Rule | Source | What the SDK does |
 |---|---|---|
-| Layer ordinals | §35.4.2 | Ordinal 0 is the content outside the LayerSet; ordinal k is the k-th entry of `LayerSet.layers`. |
+| Layer ordinals | §35.4.2 | Ordinal 0 is the content outside the LayerSet; ordinal k is the k-th entry of `LayerSet.layers`. This is the numbering of the 2013 edition and of X_ITE; the 2023 text starts ordinals at 0 for the first entry (finding LAY-ORDINAL-BASE). |
 | Render order | §35.4.2 | `layers()` lists entries in `LayerSet.order`; the first is drawn at the bottom, later entries on top. |
 | Unlisted layers | §35.4.2 | A layer absent from `order` produces no items. The default `order` `[0]` renders only the content outside the LayerSet. |
 | Repeated ordinals | §35.4.2 | A repeated ordinal is a second `layers()` entry; its items are emitted once and drawn again. |
@@ -36,7 +36,7 @@ rectangles for a frame. The renderer composites the layers in that order.
 | Background, Fog | §35.2.3 | `LayerDesc.background` and `LayerDesc.fog` come from the layer's own stacks. `LayerDesc.headlight` and `LayerDesc.navigationInfo` from its NavigationInfo. |
 | Lights | §35.2.3 | A light illuminates only items in its own layer, whatever its `global` value. |
 | View-dependent nodes | §35.2.3 | Billboard, LOD, GeoLOD, ProximitySensor, VisibilitySensor and the Sound listener use the camera of the node's own layer. |
-| Pickable | §35.3.1 `pickable` | `LayerDesc.pickable` carries the live value; `PickSystem` skips non-pickable layers and layers that are not drawn. |
+| Pickable | §35.3.1 `pickable` | `LayerDesc.pickable` carries the live value; `PickSystem` skips non-pickable layers and layers not listed in `order`. A layer with `visible` FALSE is still picked (§35.4.2). |
 | Picking | §35.2.3 | Each layer is picked with its own ray. The topmost hit wins; a miss falls through to the layer below (see [Pointing](system-pointing.md#layers)). |
 | Viewport region | §35.4.3, [ADR-0035](../../explanation/decisions/0035-viewport-clipboundary-glviewport.md) | `Layer.viewport` and `LayoutLayer.viewport` set the layer's region. A Viewport grouping node and `LayoutGroup.viewport` nest a region inside the enclosing one. |
 | Region edits | §35.4.3 | A `clipBoundary` edit on any viewport an item depends on replaces the `delta()` baseline, so every item carries its new region. |
@@ -63,12 +63,12 @@ The CPU rasterizer and OpenGL PoC consume the same layer descriptors.
 
 | File | Role |
 |---|---|
-| `runtime/scene/Layering.hpp` | `LayerIndex` (node to layer), `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
+| `runtime/scene/Layering.hpp` | `LayerIndex` (node to layer), `listed()`, `rendered()`, `pickable()`, `activeLayer()`, `layerOfPath()` |
 | `runtime/extract/RenderItem.hpp` | `ViewportFractions`, `ViewportRegion`, `viewportRegion()`, `LayerDesc`, `cameraRay()` |
 | `runtime/extract/SceneExtractor.hpp` | `layers()`, `camera(layer)`, `background(layer)`, `fog(layer)`, `RenderItem.layer` and `RenderItem.viewport`, per-layer lights and view-dependent selection |
 | `runtime/scene/BindingSystem.hpp` | Binding stacks keyed by (layer, category) |
 | `runtime/events/X3DExecutionContext.hpp` | `layerOf()`, `activeLayer()`, `bound*(layer)`, `viewMatrix(layer)`, `pick(ray, layer)`, `pickPointer()` |
-| `runtime/scene/PickSystem.hpp` | Drawn and `pickable` filtering, `PickResult.layer` |
+| `runtime/scene/PickSystem.hpp` | Listed and `pickable` filtering, `PickResult.layer` |
 
 ## Interfaces and seams
 

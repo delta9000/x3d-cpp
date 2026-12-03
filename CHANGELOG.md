@@ -478,6 +478,28 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Geometry `set_` inputs (§4.4.2.2).** An event to an inputOnly field that
+  stands beside an initializeOnly field of the same name changed nothing:
+  Extrusion `set_spine`, `set_scale`, `set_crossSection`, `set_orientation`,
+  ElevationGrid and GeoElevationGrid `set_height`, the `set_*Index` inputs of
+  the indexed sets and of PolylineEmitter and VolumeEmitter. The event now
+  replaces the stored value and the mesh is rebuilt.
+- **Inline `visible` and `bboxDisplay` (§9.4.2).** Both were ignored, so the
+  content of a hidden Inline was drawn. They now apply to the loaded content,
+  authored or sent.
+- **Picking in a hidden layer (§35.4.2).** A Layer with `visible` FALSE took
+  no part in picking. Every layer listed in `order` and pickable is picked.
+- **LoadSensor (§9.4.3).** A watched Inline whose content holds an Inline with
+  an empty `url` no longer counts as failed. A child that loads between two
+  evaluations of the sensor now gives `isActive` TRUE, then the completion
+  events at the next evaluation.
+- **Arc2D and ArcClose2D with equal angles (§14.3.1, §14.3.2)** are a full
+  circle. They built no geometry.
+- **EspduTransform articulation outputs (§28.3.3).** A
+  `set_articulationParameterValueN` input sends
+  `articulationParameterValueN_changed`.
+- **ParticleSystem render item.** Writing a field of the emitter or of a
+  physics model removed the system's item while no particle was alive.
 - **Follower `set_value` keeps the destination (§39.3.3).** A chaser or damper
   that received `set_value` took the value as its destination and stayed
   there. It now outputs the value and runs a new transition towards the

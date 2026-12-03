@@ -48,6 +48,18 @@ preserves every direct seed occurrence and retains the old cap for routed
 non-inputOnly destinations. Legacy output producers are not covered by the new
 output guarantee. See the [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml) for conformance status.
 
+## inputOnly fields beside an initializeOnly field
+
+18 geometry inputs are an inputOnly `set_xxx` declared beside an initializeOnly
+`xxx` of the same type: Extrusion `set_crossSection`, `set_orientation`,
+`set_scale`, `set_spine`; ElevationGrid and GeoElevationGrid `set_height`;
+IndexedFaceSet and IndexedLineSet `set_colorIndex`, `set_coordIndex`,
+IndexedFaceSet `set_normalIndex`, `set_texCoordIndex`; the `set_index` of the
+four indexed triangle and quad sets; PolylineEmitter and VolumeEmitter
+`set_coordIndex`. Delivery of such an event writes the value to `xxx` and
+reports `xxx` to the field observer, so the mesh is rebuilt
+(`replaceInitialValue`).
+
 ## Key files
 
 | File | Role |

@@ -1908,7 +1908,9 @@ private:
         rec.skin->binding = skinBinding(humanoid);
         rec.skin->poseVersion = skinVersions_[humanoid];
       }
-      if (mesh->indices.empty()) {
+      // §40: a ParticleSystem placement draws its particle frame; its own mesh
+      // is empty unless it is the GEOMETRY template, and that never removes it.
+      if (mesh->indices.empty() && !rec.particles) {
         if (liveIds_.count(id)) delta.removed.push_back(id);
       } else if (liveIds_.count(id)) {
         delta.updatedGeometry.push_back(id);
