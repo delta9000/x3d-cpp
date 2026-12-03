@@ -78,7 +78,8 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${_x3d_import_src}/tests/material_glsl_test.cpp"
         "${_x3d_import_src}/tests/bvh_source_test.cpp"
         "${_x3d_import_src}/tests/cgltf_source_test.cpp"
-        "${_x3d_import_src}/tests/roundtrip_test.cpp")
+        "${_x3d_import_src}/tests/roundtrip_test.cpp"
+        "${_x3d_import_src}/tests/inline_import_test.cpp")
     target_link_libraries(x3d_import_tests PRIVATE x3d_cpp::sdk x3d_doctest_main)
     target_include_directories(x3d_import_tests PRIVATE
         "${_x3d_import_src}"

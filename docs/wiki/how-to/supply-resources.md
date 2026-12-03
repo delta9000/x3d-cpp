@@ -26,6 +26,7 @@ programs with their own build instructions.
 |---|---|---|
 | Decode images | `SessionOptions::textureResolver` | Always fails; textured surfaces use the white fallback |
 | Resolve resources watched by `LoadSensor` | `SessionOptions::assetResolver` | No bytes |
+| Handle external Anchor URLs | `SessionOptions::anchorActivationHandler`. See [Anchor activation](../reference/runtime-session.md#anchor-activation) | The SDK performs no external load |
 | Control Inline and EXTERNPROTO reads during parsing | Both `parseDocument` resolver callbacks | Local-file resolution |
 | Lay out `Text` with a real font | `SessionOptions::meshOptions.fontMetrics` | `makeMonospaceStub()`: fixed-pitch cells, advance 0.6 em |
 | Run `Script` nodes | `sdk::ScriptEngine`, wrapped in `sdk::ScriptSystem` | Scripts do not run |

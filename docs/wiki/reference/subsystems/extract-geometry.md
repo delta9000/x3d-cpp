@@ -1,12 +1,13 @@
 ---
 title: Geometry extraction
-summary: buildLocalMesh, the geometry node types MeshBuilder turns into MeshData, and first-party NURBS tessellation.
+summary: Look up built-in mesh extraction, the host external geometry resolver, and checked reads of packed mesh slabs.
 tags: [subsystem, extract, mesh-builder, nurbs]
 updated: 2026-12-02
 related:
   - extract.md
   - extract-topology.md
   - ../../explanation/decisions/0040-nurbs-tessellation-first-party.md
+  - ../../explanation/decisions/0085-checked-external-geometry.md
 ---
 
 # Geometry extraction
@@ -43,6 +44,85 @@ Geometry types handled:
 - NURBS: `NurbsCurve` → `Topology::Lines`; `NurbsPatchSurface`, `NurbsSweptSurface` and `NurbsSwungSurface` → `Topology::Triangles` with analytic normals + implicit texcoords (see [NURBS](#nurbs))
 - Text: delegated to `buildTextMesh` (see [Text extraction](extract-text.md)); sets `MeshData.isGlyphMesh = true`
 
+## External geometry
+
+Set `MeshBuildOptions::externalGeometryResolverWithContext` to a callable of
+`ExternalGeometryResult(const ExternalGeometryRequest &)`. `SceneExtractor`
+asks it for geometry types outside `buildLocalMesh`'s built-in coverage during
+initial extraction and when refreshing geometry.
+
+| Request member | Value |
+|---|---|
+| `node` | Borrowed pointer to the unrecognized geometry node |
+| `baseUrl` | Source document directory from `Scene::nodeBaseUrls`, with the extractor's base as fallback |
+| `resourceResolver` | Session byte callback adapted through `resourceResolverFrom`, preferring `SessionOptions::assetResolverWithBase` over `assetResolver` |
+
+Use `resolveCandidates` with the authored URL list and a `ResourceRequest`
+whose kind is `AssetKind::ExternalGeometry`. Set its `source`, `baseUrl`, and
+`field` from the authoring node and field. The host receives each verbatim,
+non-empty candidate in authored order until it answers Ready or Pending. The
+host owns resource resolution and decoding, including X3DOM BinaryGeometry.
+The extension provides an implementation for `ExternalGeometry`.
+[STL resolver](ext-firewall.md#seam-points)
+
+The existing `MeshBuildOptions::externalGeometryResolver` accepts
+`ExternalGeometryResult(const X3DNode *, AssetResolver)` and runs when the
+contextual callback is absent. Its `AssetResolver` adapts the configured byte
+callback to the node's source base. Both forms accept a returned `PackedMesh`
+through implicit conversion. An empty mesh converts to Pending,
+and the extractor also treats an explicit Ready result with zero vertices as
+Pending.
+
+| Result | Extraction behavior |
+|---|---|
+| Ready | Validate the packed mesh and publish a packed item. Invalid slabs are recorded as Failed with `ResourceDiagnostic::Reason::Malformed`. |
+| Pending | Omit the item and retry on an advancing extraction delta. |
+| Unsupported | Omit the item, increment `skippedGeometryCounts()`, and retain its diagnostic when the resolver declines the node. |
+| Failed | Omit the item, increment `failedGeometryCounts()`, and retain its diagnostic. |
+
+Use `ExternalGeometryResult::unsupported(diagnostic)` and
+`ExternalGeometryResult::failed(diagnostic)` to report the reason
+(`Unsupported`, `Malformed`, or `Unresolved`), source base, URL, node type,
+DEF, and authoring field. The extractor fills missing node and source metadata
+and can infer a sole authored candidate from a reflected `url` field. The URL
+can be empty for a refusal covering several candidates.
+`SceneExtractor::geometryDiagnostics()` retains one entry per
+refusing node and replaces or clears it when the node is asked again. Its keys
+are borrowed scene node identities. Unsupported and Failed are terminal for
+the attempt. A geometry edit or new full extraction can ask again. Full walks
+rebuild the diagnostics and counts. Placements sharing a geometry node use
+one resolver answer per walk, and each refused placement contributes to the
+counts. Unknown geometry without a resolver also counts as skipped.
+
+## Checked packed mesh access
+
+`PackedMesh` owns glTF-style attribute byte slabs, views selected by
+`attrib_mask`, and an optional index slab. Construct a
+`PackedMeshView` from `runtime/extract/PackedMeshView.hpp` with a mesh that
+will stay alive and unmodified for the view's lifetime. Construction checks
+the active attribute layouts and any index stream. `valid()` reports success
+and `error()` returns the first typed `PackedMeshError` on failure.
+
+| Check | Requirement |
+|---|---|
+| Attribute layout | A nonempty mesh requires positions. Each view needs an existing buffer, a supported component type, and a count matching `vertex_count`. The offset and stride must align to the component size. `byte_stride == 0` means tightly packed. The final element must fit, with overflow-safe address checks. |
+| Attribute components | Position, normal, and color take three or four components. Each UV set takes two. Tangent, joints, and weights take four. Normalization applies to integer components only. |
+| Indices | The index slab contains scalar `UShort` or `UnsignedInt` values with no normalization. The count and layout must fit the slab and every decoded index must be less than `vertex_count`. |
+
+`position(i)`, `normal(i)`, `tangent(i)`, `texcoord(set, i)`, `color(i)`,
+`joints(i)`, and `weights(i)` read floating-point components from little-endian
+slabs. Positions and normals return XYZ, texture coordinates return UV, and
+RGB colors read with alpha 1. Optional getters return no value for an absent
+attribute, invalid view, or out-of-range access. Normalized integers use glTF
+decoding, scaling unsigned values to `[0, 1]` and signed values to `[-1, 1]`.
+`index(i)` reads an index or uses the implicit vertex index for a non-indexed
+mesh. `triangleCount()` counts complete triangles for triangle topology.
+`computeBounds()` scans decoded positions for a local AABB independently of
+the resolver-supplied `PackedMesh::bounds`. The host can use these reads to
+build an AoS mesh or upload the original slabs directly.
+
+See [ADR-0085](../../explanation/decisions/0085-checked-external-geometry.md).
+
 ## NURBS
 
 `NurbsEval.hpp` is a first-party, node-free math unit (namespace
@@ -73,7 +153,7 @@ Two thin `MeshBuilder` arms read the X3D fields and call it:
 - `NurbsTrimmedSurface` remains unrecognized — it needs 2D contour-loop
   point-in-region clipping plus polygon triangulation in the `(u,v)` domain,
   and no such helper exists — and continues to route through the
-  `externalGeometryResolver` fallback.
+  [external geometry fallback](#external-geometry).
 - The "first-party, not a seam" rationale is in
   [ADR-0040](../../explanation/decisions/0040-nurbs-tessellation-first-party.md).
 

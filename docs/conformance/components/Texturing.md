@@ -18,7 +18,6 @@ _Generated. Levels 1,2,3,4 · 11 nodes · profiles: Interchange, Interactive, Im
 
 ## Findings
 
-- **V41-RENDERED-TEXTURE** [major/OPEN] — §ISO/IEC 19775-1 v4.1 Texturing component: RenderedTexture parses and round-trips but the render feed has no render-to-texture descriptor for it.
 - **TDN-5** [major/CLOSED] — §8.2.4.1, 16.4.2, 18.4.2: AudioClip/MovieTexture have no time-lifecycle System — startTime/loop/isActive inert.
   - MediaTimeSystem (attached by attachStandardRuntime) runs the shared X3DTimeDependentSystem lifecycle for AudioClip, MovieTexture and BufferAudioSource: enabled, loop, and a cycle of duration_changed / pitch (AudioClip), / speed (MovieTexture), or buffer seconds over playbackRate x detune (BufferAudioSource); an unknown duration plays until stopTime (media_time_test, sound_immersive_test). Decoding and playback remain separate (SND-4).
 - **TXF-2** [major/FIXED] — §18.4.8: Both reference hosts implement all eleven TextureCoordinateGenerator modes and transform the generated coordinates.
@@ -40,6 +39,8 @@ _Generated. Levels 1,2,3,4 · 11 nodes · profiles: Interchange, Interactive, Im
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
 - **DELTA-PENDING-RESOURCES** [major/FIXED] — §ISO/IEC 19775-1 15.4.2, 18.4.6: Pending textures and glyphs retry on later ticks and publish incremental completion.
+- **V41-RENDERED-TEXTURE** [major/FIXED] — §ISO/IEC 19775-1 v4.1 Texturing component: RenderedTexture parsed and round-tripped but the render feed had no render-to-texture descriptor for it, and its children were walked as part of the Shape that used it.
+  - Fixed by ADR-0086. The 2026-11-08 UOM omits children and enabled; both are cited FIELD_ADDITIONS (errata.py). The texture is a TextureRef::Source::Rendered ref; its children are a separate scene (RenderItem::renderedTexture, paths from the texture node) that the main render, light, LocalFog, pick and binding walks skip. SceneExtractor::renderedTextures() gives each texture's camera (first X3DViewpointNode among the children, else the bound Viewpoint), Background, Fog, headlight, size, colorDepth, depthMap and this tick's draw and output decision. RenderedTextureSystem schedules draws (enabled, singleFrame, updateInterval) and output series (url, replaceImage, maxNumberFrames) and sends isActive. Both reference renderers draw the textures; neither writes the output files, which is the host's file policy. Tests: x3d_extract_tests rendered_texture_test, cpu_raster rendered_texture_test.
 - **TXF-4** [minor/FIXED] — §18.4.9: CPU reference sampler honored only repeat/clamp — MIRRORED_REPEAT and CLAMP_TO_BOUNDARY were ignored and the magnification filter was not applied.
   - texture_render_test.cpp, interchange_test.cpp: The CPU sampler applies extracted boundary, filter, mipmap, and anisotropy settings.
 - **TXF-1** [minor/CLOSED] — §18.4.10: TextureTransform matrix application order divergence (translate/center/rotate/scale/−center) — UVs transformed incorrectly for non-trivial transforms.

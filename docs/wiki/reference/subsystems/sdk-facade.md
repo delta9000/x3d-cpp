@@ -13,9 +13,9 @@ related:
 # SDK facade
 
 Include `x3d/sdk.hpp` and link `x3d_cpp::sdk`. The façade re-exports selected
-runtime types into `x3d::sdk` and adds the header-only
-[node inspection](#node-inspection) templates; it adds no compiled
-implementation of its own.
+runtime types into `x3d::sdk` and adds header-only helpers, including
+[node inspection](#node-inspection) and
+[glyph preparation](extract-text.md#glyph-preparation).
 The linked node and runtime libraries supply compiled definitions.
 
 ## Loading and execution
@@ -31,6 +31,10 @@ Low-level `X3DExecutionContext` and
 `SceneExtractor` remain available. See [Execution context](execution-context.md)
 and [extraction](extract.md) for lifetime, mutation, and delta contracts.
 
+`sdk::InteractionOptions` selects pointing sensors, Anchors and navigation.
+`sdk::InteractionTargets` is the result of the pick-based query described in
+[Host-owned navigation](system-pointing.md#host-owned-navigation).
+
 ## Resource interfaces
 
 Applications supply resource policy through these interfaces:
@@ -38,8 +42,10 @@ Applications supply resource policy through these interfaces:
 | Interface | Contract reference |
 |---|---|
 | AssetResolver | [Byte loading](system-asset-io.md) |
+| AnchorActivationHandler | [Anchor handoff](../runtime-session.md#anchor-activation) |
 | TextureResolver | [Image decoding](system-texture-decode.md) |
 | FontMetrics | [Glyph metrics](system-font-metrics.md) |
+| `textGlyphRequests`, `textGlyphRequest` | [Glyph preparation](extract-text.md#glyph-preparation) |
 | ScriptEngine | [Script execution](system-script-sai.md) |
 | GeoProjection | [Context-owned geospatial conversion](geospatial.md) |
 | AudioBackend | [Sound](sound.md) |
@@ -48,6 +54,9 @@ Applications supply resource policy through these interfaces:
 `AssetResolverWithBase` and `TextureResolverWithBase` are experimental
 variants that receive the requesting node's source base URL with the authored
 URL. See [ADR-0063](../../explanation/decisions/0063-resolver-base-urls.md).
+
+`sdk::AnchorActivation` carries `sdk::ResourceRequest` candidates. The
+session reports missed viewpoint targets as `sdk::ResourceDiagnostic` entries.
 
 Not every resource implementation is re-exported by `sdk.hpp`; optional
 backend factories have their own headers and build options.

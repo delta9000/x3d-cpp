@@ -2,7 +2,7 @@
 // An Anchor's children are pointer-sensitive: a click (button press and release
 // over the same Anchor's geometry) activates it. Its url is tried in order:
 //   * "#Name"  — bind the Viewpoint DEF'd Name in this scene (the in-scene case);
-//   * anything else — handed to the embedder's AnchorHandler, which loads a
+//   * anything else — handed to the embedder's activation handler, which loads a
 //     replacement world, opens a separate window (§9.4.1 cases b/c, steered by
 //     `parameter`, e.g. "target=_blank"), or ignores it. The runtime is headless,
 //     so with no handler installed a non-fragment url does nothing.
@@ -12,6 +12,7 @@
 #ifndef X3D_RUNTIME_ANCHOR_SYSTEM_HPP
 #define X3D_RUNTIME_ANCHOR_SYSTEM_HPP
 
+#include "AssetResolver.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
@@ -19,20 +20,68 @@
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 
 #include <any>
+#include <cstddef>
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace x3d::runtime {
 using namespace x3d::core;
 
+/// The innermost Anchor on the pick path. Returns null if the pick has none.
+inline X3DNode *resolveAnchor(const PickResult &pick) {
+  if (!pick.hit) return nullptr;
+  for (auto it = pick.path.rbegin(); it != pick.path.rend(); ++it)
+    if (dynamic_cast<const x3d::nodes::Anchor *>(*it))
+      return const_cast<X3DNode *>(*it);
+  return nullptr;
+}
+
+/// An activation handed to the host when ordered URL processing reaches an
+/// external target. The node is borrowed for the duration of the callback.
+struct AnchorActivation {
+  X3DNode *anchor = nullptr;
+  MFString url; // Complete authored list, in order.
+  MFString parameter;
+  std::string baseUrl; // Directory of the document that authored the Anchor.
+  std::string description;
+  // One descriptor per authored entry, including empty entries and fragments.
+  std::vector<extract::ResourceRequest> requests;
+};
+
+using AnchorActivationHandler = std::function<void(const AnchorActivation &)>;
+
 class AnchorSystem : public System {
 public:
-  /// Called for an activated Anchor whose url is not an in-scene "#Name":
-  /// the Anchor, its url list and its parameter list (§9.4.1).
+  /// Legacy callback for an external activation (§9.4.1).
   using AnchorHandler = std::function<void(X3DNode *anchor, const MFString &url,
                                            const MFString &parameter)>;
-  void setAnchorHandler(AnchorHandler h) { handler_ = std::move(h); }
+  static AnchorActivationHandler adaptAnchorHandler(AnchorHandler handler) {
+    if (!handler) return {};
+    return [handler = std::move(handler)](const AnchorActivation &activation) {
+      handler(activation.anchor, activation.url, activation.parameter);
+    };
+  }
+
+  void setAnchorHandler(AnchorHandler handler) {
+    setAnchorActivationHandler(adaptAnchorHandler(std::move(handler)));
+  }
+
+  void setAnchorActivationHandler(AnchorActivationHandler handler) {
+    handler_ = std::move(handler);
+  }
+
+  /// Look up the source directory for an Anchor when it activates.
+  void setBaseUrlResolver(std::function<std::string(const X3DNode &)> resolver) {
+    baseUrlResolver_ = std::move(resolver);
+  }
+
+  /// In-scene fragment misses recorded during activation, in occurrence order.
+  const std::vector<extract::ResourceDiagnostic> &resourceDiagnostics() const {
+    return resourceDiagnostics_;
+  }
 
   // Inventory: Anchors present (else the per-click pick is skipped) and the
   // scene's viewpoints by DEF name, for "#Name" urls.
@@ -60,45 +109,55 @@ public:
     if (anchors_ == 0) return;
 
     if (pressEdge) {
-      pressed_ = ctx.pointerConsumedBySensor() ? nullptr : anchorUnder(ctx, ps);
+      pressed_ = ctx.pointerConsumedBySensor() ? nullptr
+                                               : resolveAnchor(ctx.pickPointer());
     }
     if (pressed_ && down) ctx.setPointerConsumedBySensor(true); // hold the pointer
     if (releaseEdge && pressed_) {
       X3DNode *a = pressed_;
       pressed_ = nullptr;
-      if (ps.present && anchorUnder(ctx, ps) == a) activate(a, ctx);
+      if (ps.present && resolveAnchor(ctx.pickPointer()) == a) activate(a, ctx);
     }
   }
 
 private:
-  // The innermost Anchor on the pick path under the pointer, if any.
-  static X3DNode *anchorUnder(X3DExecutionContext &ctx, const PointerState &ps) {
-    (void)ps;
-    PickResult pick = ctx.pickPointer(); // §35: topmost layer under the pointer
-    if (!pick.hit) return nullptr;
-    for (auto it = pick.path.rbegin(); it != pick.path.rend(); ++it)
-      if (dynamic_cast<const x3d::nodes::Anchor *>(*it))
-        return const_cast<X3DNode *>(*it);
-    return nullptr;
-  }
-
   void activate(X3DNode *node, X3DExecutionContext &ctx) {
     auto *a = dynamic_cast<x3d::nodes::Anchor *>(node);
     if (!a) return;
-    for (const std::string &u : a->getUrl()) {
-      if (u.size() > 1 && u[0] == '#') {
-        auto it = viewpointsByDef_.find(u.substr(1));
-        if (it == viewpointsByDef_.end()) continue; // try the next url
+    const std::string baseUrl =
+        baseUrlResolver_ ? baseUrlResolver_(*node) : std::string{};
+    const MFString &urls = a->getUrl();
+    for (const std::string &url : urls) {
+      if (url.size() > 1 && url[0] == '#') {
+        auto it = viewpointsByDef_.find(url.substr(1));
+        if (it == viewpointsByDef_.end()) {
+          resourceDiagnostics_.push_back(
+              {extract::ResourceDiagnostic::Reason::Unresolved, baseUrl, url,
+               "Anchor", node->getDEF(), "url"});
+          continue;
+        }
         ctx.postEvent(it->second, "set_bind", std::any(SFBool{true}));
         return;
       }
-      if (u.empty()) continue;
-      if (handler_) handler_(node, a->getUrl(), a->getParameter());
+      if (url.empty()) continue;
+      if (handler_) {
+        AnchorActivation activation{node, urls, a->getParameter(), baseUrl,
+                                    a->getDescription(), {}};
+        activation.requests.reserve(urls.size());
+        for (std::size_t i = 0; i < urls.size(); ++i) {
+          activation.requests.push_back(
+              {urls[i], baseUrl, extract::AssetKind::Anchor, node, "url", i,
+               urls.size()});
+        }
+        handler_(activation);
+      }
       return;
     }
   }
 
-  AnchorHandler handler_;
+  AnchorActivationHandler handler_;
+  std::function<std::string(const X3DNode &)> baseUrlResolver_;
+  std::vector<extract::ResourceDiagnostic> resourceDiagnostics_;
   std::unordered_map<std::string, X3DNode *> viewpointsByDef_;
   std::size_t anchors_ = 0;
   X3DNode *pressed_ = nullptr;

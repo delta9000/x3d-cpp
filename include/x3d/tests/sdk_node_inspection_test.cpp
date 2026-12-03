@@ -1,6 +1,7 @@
 // Public discovery must work through sdk.hpp without runtime helper names.
 #include "x3d/sdk.hpp"
 
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -13,6 +14,99 @@ static void check(bool cond, const char *what) {
     std::cerr << "FAIL: " << what << "\n";
     ++failures;
   }
+}
+
+static void checkTextGlyphRequests() {
+  auto doc = sdk::parseDocument(R"(
+    <X3D profile="Immersive" version="4.0"><Scene>
+      <Switch whichChoice="-1">
+        <Shape>
+          <Text DEF="Title" string='"Z&#xE9;Z" "&#x1F642;&#xE9; "'>
+            <FontStyle family='"Missing" "Packable" "Unused"' style="BOLDITALIC"/>
+          </Text>
+        </Shape>
+        <Shape><Text USE="Title"/></Shape>
+      </Switch>
+      <Shape><Text DEF="Default" string='"Z"'/></Shape>
+      <Shape>
+        <Text DEF="Empty">
+          <FontStyle DEF="Replacement" family='"TYPEWRITER"' style="ITALIC"/>
+        </Text>
+      </Shape>
+      <Shape>
+        <Text DEF="Fallback" string='"Q"'><FontStyle family='"Missing"'/></Text>
+      </Shape>
+    </Scene></X3D>)", sdk::Encoding::XML);
+
+  std::vector<sdk::FontKey> probes;
+  const sdk::FontMetrics metrics = [&](const sdk::FontKey &key) {
+    probes.push_back(key);
+    if (key.family == "Packable") return sdk::GlyphResult::makePending();
+    if (key.family == "TYPEWRITER") return sdk::GlyphResult::makeReady({});
+    return sdk::GlyphResult::makeFailed();
+  };
+
+  const auto title = doc.scene.resolve("Title");
+  const auto replacement = doc.scene.resolve("Replacement");
+  const std::vector<sdk::TextGlyphRequest> requests =
+      sdk::textGlyphRequests(doc.scene, metrics);
+  check(requests.size() == 4,
+        "one request per reachable Text, including shared and inactive Text");
+  check(title && replacement, "resolve the Text and replacement FontStyle");
+  if (requests.size() != 4 || !title || !replacement) return;
+
+  check(requests[0].node == title.get() &&
+            requests[0].families ==
+                std::vector<std::string>{"Missing", "Packable", "Unused"} &&
+            requests[0].style == "BOLDITALIC" &&
+            requests[0].resolvedFamily == "Packable",
+        "family selection skips a Failed probe and accepts Pending support");
+  const std::vector<std::uint32_t> titleCodepoints{U'Z', 0xE9, 0x1F642, U' '};
+  check(requests[0].codepoints == titleCodepoints,
+        "unique UTF-32 codepoints in encounter order across strings");
+  check(requests[1].node == doc.scene.resolve("Default").get() &&
+            requests[1].families.empty() && requests[1].style == "PLAIN" &&
+            requests[1].resolvedFamily == "SERIF" &&
+            requests[1].codepoints == std::vector<std::uint32_t>{U'Z'},
+        "missing FontStyle uses default family and style");
+  check(requests[2].node == doc.scene.resolve("Empty").get() &&
+            requests[2].codepoints.empty(),
+        "empty Text has an empty glyph request");
+  check(requests[3].node == doc.scene.resolve("Fallback").get() &&
+            requests[3].resolvedFamily == "SERIF",
+        "unsupported family list falls back to SERIF");
+  check(probes.size() == 4 &&
+            probes[0].family == "Missing" && probes[0].style == "BOLDITALIC" &&
+            probes[1].family == "Packable" && probes[1].style == "BOLDITALIC" &&
+            probes[2].family == "TYPEWRITER" && probes[3].family == "Missing",
+        "preparation calls only the necessary family probes");
+  for (const auto &probe : probes)
+    check(probe.codepoint == U'A', "family probes use U+0041");
+
+  const auto noBackend = sdk::textGlyphRequest(*title);
+  check(noBackend && noBackend->resolvedFamily == "Missing",
+        "without a backend the first listed family is selected");
+  check(!sdk::textGlyphRequest(*replacement, metrics), "no request for FontStyle");
+
+  sdk::X3DExecutionContext context;
+  context.buildSceneGraph(doc.scene);
+  const std::string edited = std::string("!") + static_cast<char>(0xFF);
+  const auto stringWrite =
+      context.writeField(title.get(), "string", x3d::core::MFString{edited});
+  check(stringWrite == sdk::FieldWriteResult::Ok,
+        "write Text.string through the facade");
+  check(context.writeField(title.get(), "fontStyle", replacement) ==
+            sdk::FieldWriteResult::Ok,
+        "replace Text.fontStyle through the facade");
+  const auto refreshed = sdk::textGlyphRequest(*title, metrics);
+  check(refreshed && refreshed->node == title.get() &&
+            refreshed->style == "ITALIC" &&
+            refreshed->resolvedFamily == "TYPEWRITER" &&
+            refreshed->codepoints == std::vector<std::uint32_t>{U'!', 0xFFFD},
+        "one-node refresh sees current string and replacement FontStyle");
+  check(requests[0].resolvedFamily == "Packable" &&
+            requests[0].codepoints == titleCodepoints,
+        "each request owns its font and codepoint values");
 }
 
 int main() {
@@ -83,6 +177,8 @@ int main() {
   sdk::forEachNode(empty, [](sdk::X3DNode *) {
     check(false, "empty scene has no visits");
   });
+  check(sdk::textGlyphRequests(empty).empty(), "empty scene has no glyph requests");
+  checkTextGlyphRequests();
   if (failures == 0) std::cout << "sdk_node_inspection_test: OK\n";
   return failures == 0 ? 0 : 1;
 }

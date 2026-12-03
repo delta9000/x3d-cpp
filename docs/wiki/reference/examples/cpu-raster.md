@@ -41,6 +41,7 @@ example. Both options default to OFF.
 | `Background` skybox | The six panorama faces are resolved through the texture resolver and drawn as an infinite cube around the viewer, composited over the gradient by texel alpha. A CC0 cubemap is in `assets/skybox/` (`assets/skybox_smoke.x3d`) |
 | Two-sided materials | `Appearance.backMaterial`: back-facing fragments use the back material when present and model-compatible |
 | Rasterization | Per-path world transforms, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, the view-all fit camera and a back-to-front transparency pass |
+| GaussianSplats | X3D 4.1 splats drawn after transparent items from the SDK's sorted screen-space splats (`projectSplats`): ellipse kernel cut at 3 sigma, depth-tested without depth writes, `LIN_REC709_DISPLAY` colours encoded to sRGB per splat (`SplatRender.hpp`; see [Gaussian splats](../subsystems/extract-splats.md)) |
 | Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
 
 The conventions match the PoC renderer's, so a CPU frame lines up with the GL
@@ -174,6 +175,7 @@ cpuraster/BuiltinFont.hpp     glyph atlas + FontMetrics so Text renders as lette
 cpuraster/font8x8.hpp         vendored public-domain 8x8 font (CC0/Public Domain)
 cpuraster/ProceduralTexture.hpp generated test textures + PPM IO + TextureResolver
 cpuraster/SceneRender.hpp     extractor items -> framebuffer (framing/lights/text)
+cpuraster/SplatRender.hpp     GaussianSplats from projectSplats -> framebuffer
 main.cpp                      CLI driver
 assets/raster_smoke.x3d       all-three-models smoke scene
 assets/text_smoke.x3d         Text node for the glyph regression test

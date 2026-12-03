@@ -38,9 +38,11 @@ Embed the runtime:
 - [Build and install the SDK](how-to/build-and-install.md)
 - [Integrate a native host](how-to/integrate-a-native-host.md)
 - [Supply resources through the seams](how-to/supply-resources.md)
+- [Register a native extension node](how-to/register-an-extension-node.md)
 - [Add a behavior System](how-to/add-a-behavior-system.md)
 - [Drive the context and extractor directly](how-to/use-the-low-level-api.md)
 - [Build a scene in code](how-to/build-a-scene-in-code.md)
+- [Convert a scene](how-to/convert-a-scene.md)
 - [Import a model](how-to/import-a-model.md)
 - [Measure tick phases](how-to/measure-tick-phases.md)
 

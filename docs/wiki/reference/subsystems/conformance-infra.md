@@ -146,7 +146,9 @@ the bindings carry the corrected field.
 - `parse_x3d_model` itself and `conformance/manifest.py` stay pure, so the
   vendored XML, the committed manifests and their `uomManifestHash` remain
   byte-faithful.
-- An addition is a no-op once the UOM carries the field.
+- An addition is a no-op once the UOM carries the field as the node's own or
+  through a type that declares it. A field the UOM lists as inherited from a
+  type whose declaration lacks it becomes the node's own field in the model.
 - Current additions:
 
 | Version | Field | Source | Upstream |
@@ -154,6 +156,8 @@ the bindings carry the corrected field.
 | 4.0 | `WaveShaper.curve` | ISO/IEC 19775-1 §16.4.21 | declared by the 4.1 UOM, so only the 4.0 manifest needs it |
 | 4.1 | `TimeSensor.cycleComplete`, `cycleCompleteTime`, `cycleCount` | 4.1 CD §8.4.1 (Mantis 1551) | not in the 2026-11-08 UOM |
 | 4.1 | `BooleanTrigger.triggerFalse` | 4.1 CD §30.4.4 (Mantis 1550) | not in the 2026-11-08 UOM |
+| 4.1 | `RenderedTexture.children`, `enabled` | 4.1 CD §18.4.7 | not in the 2026-11-08 UOM |
+| 4.1 | `RenderedTexture.isActive` | 4.1 CD §18.4.7, §9.3.3 | listed as inherited from `X3DUrlOutputObject`, which the 2026-11-08 UOM declares without it |
 
 Other Sound differences are tracked in `UOM-`.
 

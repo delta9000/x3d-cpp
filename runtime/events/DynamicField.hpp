@@ -76,6 +76,68 @@ inline bool anyMatchesFieldType(const std::any &value, X3DFieldType type) {
 }
 
 /**
+ * @brief The boxed default value of an X3D field type (fieldTypes.md §5).
+ * @details A field declared without a value holds its type's default, so a
+ *          Script reads `""`, `0`, `[]`, `0 0 1 0` and so on rather than
+ *          `undefined`. Matrices default to identity, SFRotation to `0 0 1 0`,
+ *          SFImage to `0 0 0`, SFNode to NULL. The result matches
+ *          anyMatchesFieldType() for every type it covers.
+ */
+inline std::any fieldTypeDefault(X3DFieldType type) {
+  switch (type) {
+  case X3DFieldType::SFBool:       return SFBool(false);
+  case X3DFieldType::SFColor:      return SFColor{0, 0, 0};
+  case X3DFieldType::SFColorRGBA:  return SFColorRGBA{0, 0, 0, 0};
+  case X3DFieldType::SFDouble:     return SFDouble(0);
+  case X3DFieldType::SFFloat:      return SFFloat(0);
+  case X3DFieldType::SFImage:      return SFImage{0, 0, 0, {}};
+  case X3DFieldType::SFInt32:      return SFInt32(0);
+  case X3DFieldType::SFMatrix3d:   return SFMatrix3d{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+  case X3DFieldType::SFMatrix3f:   return SFMatrix3f{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
+  case X3DFieldType::SFMatrix4d:
+    return SFMatrix4d{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+  case X3DFieldType::SFMatrix4f:
+    return SFMatrix4f{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+  case X3DFieldType::SFNode:       return std::shared_ptr<X3DNode>{};
+  case X3DFieldType::SFRotation:   return SFRotation{0, 0, 1, 0};
+  case X3DFieldType::SFString:     return SFString{};
+  case X3DFieldType::SFTime:       return SFTime(-1);
+  case X3DFieldType::SFVec2d:      return SFVec2d{0, 0};
+  case X3DFieldType::SFVec2f:      return SFVec2f{0, 0};
+  case X3DFieldType::SFVec3d:      return SFVec3d{0, 0, 0};
+  case X3DFieldType::SFVec3f:      return SFVec3f{0, 0, 0};
+  case X3DFieldType::SFVec4d:      return SFVec4d{0, 0, 0, 0};
+  case X3DFieldType::SFVec4f:      return SFVec4f{0, 0, 0, 0};
+  case X3DFieldType::SFQuaternion: return SFQuaternion{0, 0, 0, 0};
+  case X3DFieldType::MFBool:       return MFBool{};
+  case X3DFieldType::MFColor:      return MFColor{};
+  case X3DFieldType::MFColorRGBA:  return MFColorRGBA{};
+  case X3DFieldType::MFDouble:     return MFDouble{};
+  case X3DFieldType::MFFloat:      return MFFloat{};
+  case X3DFieldType::MFImage:      return MFImage{};
+  case X3DFieldType::MFInt32:      return MFInt32{};
+  case X3DFieldType::MFMatrix3d:   return MFMatrix3d{};
+  case X3DFieldType::MFMatrix3f:   return MFMatrix3f{};
+  case X3DFieldType::MFMatrix4d:   return MFMatrix4d{};
+  case X3DFieldType::MFMatrix4f:   return MFMatrix4f{};
+  case X3DFieldType::MFNode:       return std::vector<std::shared_ptr<X3DNode>>{};
+  case X3DFieldType::MFRotation:   return MFRotation{};
+  case X3DFieldType::MFString:     return MFString{};
+  case X3DFieldType::MFTime:       return MFTime{};
+  case X3DFieldType::MFVec2d:      return MFVec2d{};
+  case X3DFieldType::MFVec2f:      return MFVec2f{};
+  case X3DFieldType::MFVec3d:      return MFVec3d{};
+  case X3DFieldType::MFVec3f:      return MFVec3f{};
+  case X3DFieldType::MFVec4d:      return MFVec4d{};
+  case X3DFieldType::MFVec4f:      return MFVec4f{};
+  case X3DFieldType::MFQuaternion: return MFQuaternion{};
+  case X3DFieldType::SFEnum:       return std::string{};
+  case X3DFieldType::MFEnum:       return std::vector<std::string>{};
+  default:                          return {};
+  }
+}
+
+/**
  * @brief One author-declared field, encoding-agnostic.
  * @details Readers parse `<field name accessType type value>` (XML) /
  *          `field SFFloat x 0.5` (VRML) / a JSON field member into this neutral

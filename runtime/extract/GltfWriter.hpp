@@ -29,6 +29,10 @@
 //     url as authored. A PixelTexture, and any other texture the host's
 //     TextureResolver has decoded, is embedded as a PNG. Texture coordinates
 //     are flipped to glTF's top-left origin;
+//   - GaussianSplats as KHR_gaussian_splatting point primitives (ellipse
+//     kernel; SCALE, ROTATION, OPACITY and the spherical-harmonic
+//     coefficients of every complete degree, with COLOR_0 as the point-cloud
+//     fallback);
 //   - lights as KHR_lights_punctual (directional, point, spot), each on a node
 //     placed and aimed in world space;
 //   - Viewpoint and OrthoViewpoint nodes as cameras, the bound one first;
@@ -111,6 +115,7 @@ struct GltfWriteReport {
   std::size_t lights = 0;    ///< KHR_lights_punctual lights
   std::size_t cameras = 0;   ///< cameras
   std::size_t triangles = 0; ///< triangles over all nodes (instances counted)
+  std::size_t splats = 0;    ///< KHR_gaussian_splatting primitives (GaussianSplats)
 
   std::size_t skippedEmpty = 0;    ///< items with no positions or indices
   std::size_t skippedPacked = 0;   ///< packed/binary geometry items

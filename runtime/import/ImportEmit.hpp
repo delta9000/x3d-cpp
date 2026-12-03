@@ -36,6 +36,7 @@ struct EmitOptions {
 struct EmitReport {
   std::size_t transforms = 0;
   std::size_t shapes = 0;
+  std::size_t splats = 0; ///< GaussianSplats nodes (KHR_gaussian_splatting meshes)
   std::size_t materials = 0;
   std::size_t textures = 0; ///< ImageTexture nodes
   std::size_t viewpoints = 0;
@@ -49,8 +50,9 @@ struct EmitReport {
   std::vector<std::string> warnings;
 };
 
-/// Builds a Full-profile document. LOA 5 requires version 4.1, otherwise
-/// the version is 4.0. Content that cannot be mapped is reported in `report`.
+/// Builds a Full-profile document. The version is 4.0, or 4.1 when it holds
+/// GaussianSplats or an LOA 5 humanoid. Never throws on content it cannot
+/// map; that is reported in `report`.
 x3d::runtime::X3DDocument emitDocument(const ImportScene &scene,
                                        const EmitOptions &opts = {},
                                        EmitReport *report = nullptr);

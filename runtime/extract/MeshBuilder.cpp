@@ -7,6 +7,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/ContourPolyline2D.hpp"
 #include "x3d/nodes/ElevationGrid.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1315,7 +1316,10 @@ bool recognizedGeometryType(const std::string &t) {
       // Geometry2D (§14): XY-plane primitives tessellated by buildGeometry2D
       t == "Arc2D" || t == "ArcClose2D" || t == "Circle2D" || t == "Disk2D" ||
       t == "Polyline2D" || t == "Polypoint2D" || t == "Rectangle2D" ||
-      t == "TriangleSet2D";
+      t == "TriangleSet2D" ||
+      // X3D 4.1 GaussianSplats: a child node, not a geometry; its splats are
+      // a point mesh carrying MeshData::splats (Splats.hpp)
+      t == "GaussianSplats";
 }
 
 namespace {
@@ -1336,6 +1340,74 @@ void applyFogCoordinate(const X3DNode &geom, MeshData &mesh) {
   for (std::size_t i = 0; i < source.size(); ++i)
     mesh.fogDepths[i] =
         std::clamp(depth[std::min<std::size_t>(source[i], depth.size() - 1)], 0.0f, 1.0f);
+}
+} // namespace
+
+namespace {
+// X3D 4.1 GaussianSplats -> a point mesh carrying SplatData. The splat count
+// is the shortest of positions, scales, orientations, opacities and the
+// degree-0 coefficients (extra values are ignored); a higher degree is used
+// when it and every lower degree have all their coefficients for each splat.
+void buildGaussianSplats(const x3d::nodes::GaussianSplats &g, MeshData &mesh) {
+  const auto &positions = g.getPositions();
+  const auto &scales = g.getScales();
+  const auto &orientations = g.getOrientations();
+  const auto &opacities = g.getOpacities();
+  const std::vector<const MFVec3f *> coefs = {
+      &g.getSphericalHarmonicsDegree0Coef0(),
+      &g.getSphericalHarmonicsDegree1Coef0(), &g.getSphericalHarmonicsDegree1Coef1(),
+      &g.getSphericalHarmonicsDegree1Coef2(),
+      &g.getSphericalHarmonicsDegree2Coef0(), &g.getSphericalHarmonicsDegree2Coef1(),
+      &g.getSphericalHarmonicsDegree2Coef2(), &g.getSphericalHarmonicsDegree2Coef3(),
+      &g.getSphericalHarmonicsDegree2Coef4(),
+      &g.getSphericalHarmonicsDegree3Coef0(), &g.getSphericalHarmonicsDegree3Coef1(),
+      &g.getSphericalHarmonicsDegree3Coef2(), &g.getSphericalHarmonicsDegree3Coef3(),
+      &g.getSphericalHarmonicsDegree3Coef4(), &g.getSphericalHarmonicsDegree3Coef5(),
+      &g.getSphericalHarmonicsDegree3Coef6()};
+  const std::size_t n = std::min({positions.size(), scales.size(), orientations.size(),
+                                  opacities.size(), coefs[0]->size()});
+  mesh.topology = Topology::Points;
+  mesh.solid = false;
+  if (n == 0) return;
+  SplatData s;
+  for (int degree = 1; degree <= 3; ++degree) {
+    bool full = true;
+    for (int k = degree * degree; k < (degree + 1) * (degree + 1); ++k)
+      full = full && coefs[k]->size() >= n;
+    if (!full) break;
+    s.shDegree = degree;
+  }
+  s.linearColor = g.getColorSpace() == ColorSpaceChoices::LIN_REC709_DISPLAY;
+  const std::size_t per = s.coefficientsPerSplat();
+  s.scales.reserve(n);
+  s.rotations.reserve(n);
+  s.opacities.reserve(n);
+  s.sh.reserve(n * per);
+  mesh.positions.reserve(n);
+  mesh.colors.reserve(n);
+  mesh.indices.reserve(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    const SFVec3f sc = scales[i];
+    s.scales.push_back({std::max(sc.x, 0.0f), std::max(sc.y, 0.0f), std::max(sc.z, 0.0f)});
+    const SFQuaternion q = orientations[i];
+    const double len = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    s.rotations.push_back(len > 0 ? SFVec4f{static_cast<float>(q.x / len),
+                                            static_cast<float>(q.y / len),
+                                            static_cast<float>(q.z / len),
+                                            static_cast<float>(q.w / len)}
+                                  : SFVec4f{0, 0, 0, 1});
+    s.opacities.push_back(std::clamp(opacities[i], 0.0f, 1.0f));
+    for (std::size_t k = 0; k < per; ++k) s.sh.push_back((*coefs[k])[i]);
+    mesh.positions.push_back(positions[i]);
+    mesh.indices.push_back(static_cast<std::uint32_t>(i));
+    const SFVec3f dc = (*coefs[0])[i];
+    constexpr float kY00 = 0.2820947917738781f;
+    mesh.colors.push_back({std::clamp(dc.x * kY00 + 0.5f, 0.0f, 1.0f),
+                           std::clamp(dc.y * kY00 + 0.5f, 0.0f, 1.0f),
+                           std::clamp(dc.z * kY00 + 0.5f, 0.0f, 1.0f), s.opacities.back()});
+  }
+  mesh.hasColors = true;
+  mesh.splats = std::move(s);
 }
 } // namespace
 
@@ -1371,6 +1443,10 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   mesh.ccw = geombounds::getField<SFBool>(*geom, "ccw", true);
   mesh.solid = geombounds::getField<SFBool>(*geom, "solid", true);
 
+  if (const auto *splats = dynamic_cast<const x3d::nodes::GaussianSplats *>(geom)) {
+    buildGaussianSplats(*splats, mesh);
+    return mesh;
+  }
   if (t == "NurbsCurve") {
     auto cpNode = geombounds::getNode(*geom, "controlPoint");
     if (!cpNode)

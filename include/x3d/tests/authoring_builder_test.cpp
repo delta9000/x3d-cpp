@@ -66,6 +66,12 @@ int main() {
   check(shape->getGeometry() != nullptr, "geometry slot filled");
   check(clock->getLoop(), "text set parsed a bool");
 
+  x3d::authoring::Vrml97Writer writer;
+  const auto wrl = writer.writeDocument(b.document());
+  check(wrl.starts_with("#VRML V2.0 utf8\n") && has(wrl, "USE Red"),
+        "authoring target exports VRML97 with shared nodes");
+  check(writer.warnings().empty(), "VRML97 authoring scene is representable");
+
   // ---- every promised rejection ----
   check(rejects([&] { spin.add<Material>(); }, "has no field 'material'"),
         "child with no matching slot is rejected");

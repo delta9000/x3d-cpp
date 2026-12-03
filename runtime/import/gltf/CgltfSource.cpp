@@ -61,7 +61,7 @@ bool supportedRequired(const std::string &ext) {
       "KHR_mesh_quantization",     "KHR_animation_pointer",
       "KHR_materials_ior",         "KHR_materials_clearcoat",
       "KHR_materials_pbrSpecularGlossiness",
-      "EXT_mesh_gpu_instancing"};
+      "KHR_gaussian_splatting",    "EXT_mesh_gpu_instancing"};
   return kSupported.count(ext) > 0;
 }
 
@@ -343,6 +343,53 @@ private:
       out[k] = {f[k * comp], f[k * comp + 1], f[k * comp + 2]};
   }
 
+  // KHR_gaussian_splatting on a point primitive: SCALE, ROTATION, OPACITY
+  // and the spherical-harmonic coefficients of every complete degree. None
+  // when the extension is absent or a required attribute is missing or short.
+  static std::optional<ImportSplats> readSplats(const cgltf_primitive &prim, std::size_t nv) {
+    const cgltf_extension *ext = nullptr;
+    for (cgltf_size e = 0; e < prim.extensions_count; ++e)
+      if (prim.extensions[e].name &&
+          std::string(prim.extensions[e].name) == "KHR_gaussian_splatting")
+        ext = &prim.extensions[e];
+    if (!ext || nv == 0) return std::nullopt;
+    const std::string prefix = "KHR_gaussian_splatting:";
+    auto find = [&](const std::string &semantic) -> const cgltf_accessor * {
+      for (cgltf_size a = 0; a < prim.attributes_count; ++a)
+        if (prim.attributes[a].name && prefix + semantic == prim.attributes[a].name)
+          return prim.attributes[a].data;
+      return nullptr;
+    };
+    ImportSplats out;
+    out.linearColor = ext->data && std::string(ext->data).find("lin_rec709_display") != std::string::npos;
+    const cgltf_accessor *scale = find("SCALE"), *rotation = find("ROTATION"),
+                         *opacity = find("OPACITY");
+    if (!scale || !rotation || !opacity) return std::nullopt;
+    readVec3(scale, out.scales);
+    const auto r = floats(rotation);
+    if (cgltf_num_components(rotation->type) != 4) return std::nullopt;
+    for (std::size_t k = 0; k + 3 < r.size(); k += 4)
+      out.rotations.push_back({r[k], r[k + 1], r[k + 2], r[k + 3]});
+    out.opacities = floats(opacity);
+    if (out.scales.size() < nv || out.rotations.size() < nv || out.opacities.size() < nv)
+      return std::nullopt;
+    for (int l = 0; l <= 3; ++l) {
+      std::vector<std::vector<Vec3>> degree;
+      for (int n = 0; n <= 2 * l; ++n) {
+        const cgltf_accessor *a =
+            find("SH_DEGREE_" + std::to_string(l) + "_COEF_" + std::to_string(n));
+        std::vector<Vec3> c;
+        if (a) readVec3(a, c);
+        if (c.size() < nv) break;
+        degree.push_back(std::move(c));
+      }
+      if (degree.size() != static_cast<std::size_t>(2 * l + 1)) break;
+      for (auto &c : degree) out.sh.push_back(std::move(c));
+    }
+    if (out.sh.empty()) return std::nullopt; // degree 0 is required
+    return out;
+  }
+
   void readMeshes() {
     for (cgltf_size i = 0; i < d_->meshes_count; ++i) {
       const cgltf_mesh &gmesh = d_->meshes[i];
@@ -480,6 +527,7 @@ private:
             break;
           case cgltf_primitive_type_points:
             mesh.topology = ImportMesh::Topology::Points;
+            mesh.splats = readSplats(prim, nv);
             break;
           default: break;
         }

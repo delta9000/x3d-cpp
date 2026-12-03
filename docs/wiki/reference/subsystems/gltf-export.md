@@ -29,6 +29,7 @@ entry is `x3d extract -o out.glb` ([CLI suite](cli-suite.md)).
 | positions, normals, `texcoords` and further `texcoordSets`, per-vertex colours | `POSITION` (with min/max), `NORMAL` (normalized), `TEXCOORD_n` with `t` flipped to glTF's top-left origin, `COLOR_0` (RGBA float) |
 | An authored X3D 4.1 `Tangent` (`MeshData::tangents`) | `TANGENT` (VEC4: unit xyz, `w` ±1; a zero vector becomes +X). Written only beside `NORMAL`, on plain and skinned meshes. Without one, glTF viewers generate tangents (MikkTSpace); morph targets carry no tangent deltas |
 | Triangles, Lines, Points | modes 4, 1, 0; `ccw=FALSE` triangles are turned round |
+| X3D 4.1 GaussianSplats (`MeshData::splats`) | A point primitive with `KHR_gaussian_splatting` (ellipse kernel, the node's colour space) and its `SCALE`, `ROTATION`, `OPACITY` and spherical-harmonic attributes; `GltfWriteReport::splats` counts them ([Gaussian splats](extract-splats.md)) |
 | `PhysicalMaterial` | `pbrMetallicRoughness` directly |
 | `Material` | Approximation: diffuse → base colour, metallic 0, roughness `(2 / (128·shininess + 2))^¼`. Specular colour and ambient intensity are lost |
 | `UnlitMaterial`, no material, lines/points without normals | `KHR_materials_unlit` with the emissive colour |
@@ -47,11 +48,13 @@ Colour, metallic, roughness and alpha factors are clamped to [0,1], so an
 out-of-range authored value still gives a valid file.
 
 - Not written, each counted in `GltfWriteReport`: packed (binary) geometry
-  items; MovieTexture, MultiTexture, cube and 3D textures, textures on
+  items; MovieTexture, MultiTexture, cube, 3D and RenderedTexture textures, textures on
   generated texture coordinates and undecoded textures with no PNG/JPEG url
   (`droppedTextures`); specular, shininess and ambient textures and the
   lighting maps of an unlit surface (`unmappedTextureSlots`); back materials;
   author shaders; GeoViewpoint.
+- Not written: the items of a RenderedTexture's scene (`RenderItem.renderedTexture`
+  set), which `writeGlb(extractor, ids)` skips.
 - A normal map is written without a `TANGENT` attribute, so viewers derive the
   tangent space.
 - A skinned item is written as a plain mesh with its stored coordinates

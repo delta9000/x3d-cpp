@@ -1,8 +1,8 @@
 ---
 title: Mesh import
-summary: x3d_cpp::import reads glTF, BVH and optional formats into an intermediate scene and emits an X3D document.
+summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -56,7 +56,7 @@ the scene content listed below.
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances; Z-up and `metersPerUnit` wrapped in a `stage` root |
-| Geometry | triangles, strips, fans, lines, points; positions, normals, every `TEXCOORD_n`, `COLOR_0` | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Geometry | triangles, strips, fans, lines, points; positions, normals, every `TEXCOORD_n`, `COLOR_0`; `KHR_gaussian_splatting` points | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, data URI; samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
@@ -83,6 +83,7 @@ the source name, made unique.
 |---|---|
 | Node | `Transform` (translation, rotation, scale; a sheared matrix is approximated) |
 | Mesh | `Shape` with `IndexedTriangleSet`, `IndexedLineSet` or `PointSet`; `Coordinate`, `Normal`, `ColorRGBA` |
+| `KHR_gaussian_splatting` points | X3D 4.1 `GaussianSplats` (DEF/USE shared; the document version becomes 4.1), counted in `EmitReport::splats` ([Gaussian splats](extract-splats.md)) |
 | UV sets | `TextureCoordinate`, or `MultiTextureCoordinate` with `mapping` `uv<n>` when a material uses more than one set |
 | Metallic-roughness material | `PhysicalMaterial` with base, metallic-roughness, normal, emissive and occlusion textures |
 | Phong material | `Material` with diffuse, specular, shininess, ambient, normal, emissive and occlusion textures |
@@ -184,11 +185,25 @@ issues. The CLI links the Assimp and USD backends when they are built, and stb
 when `X3D_CPP_BUILD_STB` is on. Steps are in
 [Import a model](../../how-to/import-a-model.md).
 
+## Inline and InlineGeometry urls
+
+`runtime/import/ImportInlineResolver.hpp` (header-only; `sdk::meshInlineResolver`)
+returns an `InlineResolver` for local files. A url that a backend in the given
+registry claims is imported with `textures = false`, and the document becomes
+the loaded scene, so an X3D 4.1 InlineGeometry can name a `.glb` (or, with the
+optional backends, OBJ, STL, PLY, USD, ...) file directly. Any other url is
+parsed as X3D through `parseFile` with the same resolver, so nested documents
+load mesh files too. Paths are confined as for the parser's local loader
+(ADR-0038), self-referencing documents are skipped, and remote urls are
+skipped. Pass it to the `parseFile` overload that takes loaders, or to
+`SessionOptions::inlineResolver` for run-time loads. The `x3d` CLI parses its
+inputs this way.
+
 ## Tests
 
 | Test | Covers |
 |---|---|
-| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend, and the round-trip oracle |
+| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
 | `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `import` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
@@ -209,6 +224,7 @@ bound camera at the same playback times before export and after import.
 | `runtime/import/bvh/BvhSource.cpp` | BVH backend |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
+| `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver`: Inline loader that imports mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
 | `tools/x3d_cli.cpp` (`cmdImport`) | `x3d import` |
 
