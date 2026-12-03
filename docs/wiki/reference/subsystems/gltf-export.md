@@ -63,9 +63,9 @@ out-of-range authored value still gives a valid file.
 
 The node referenced by `skin.skeleton` is the humanoid's skin frame. Each
 HAnim joint in the skin is named by `HAnimJoint.name`, with its DEF as
-fallback. The frame node carries `extras.x3dHAnim`.
+fallback. The frame node carries `extras.x3d.hanim`.
 
-| Property of `extras.x3dHAnim` | JSON type | Value |
+| Property of `extras.x3d.hanim` | JSON type | Value |
 |---|---|---|
 | `name` | string | `HAnimHumanoid.name` |
 | `loa` | integer | `HAnimHumanoid.loa` |

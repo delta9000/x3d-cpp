@@ -269,8 +269,8 @@ TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {
   SUBCASE("info contains a non-string") { fields += R"(,"info":["actor",3])"; }
   SUBCASE("wrong configuration type") { fields += R"(,"skeletalConfiguration":false)"; }
 
-  const std::string doc = R"({"asset":{"version":"2.0"},"nodes":[{"name":"Frame","children":[1],"extras":{"x3dHAnim":{)"
-      + fields + R"(}}},{"name":"Joint"}],"skins":[{"skeleton":0,"joints":[0,1]}],"scenes":[{"nodes":[0]}]})";
+  const std::string doc = R"({"asset":{"version":"2.0"},"nodes":[{"name":"Frame","children":[1],"extras":{"x3d":{"hanim":{)"
+      + fields + R"(}}}},{"name":"Joint"}],"skins":[{"skeleton":0,"joints":[0,1]}],"scenes":[{"nodes":[0]}]})";
   const auto result = sdk::importFile(write("hanim.gltf", doc));
   REQUIRE(result.scene.skins.size() == 1);
   CHECK(result.scene.skins[0].hanim.has_value() == marked);
@@ -292,9 +292,9 @@ TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {
 TEST_CASE("cgltf: an ordinary skin sharing a marked frame keeps its palette joints") {
   const std::string doc = R"({
     "asset":{"version":"2.0"},
-    "nodes":[{"name":"Frame","children":[1],"extras":{"x3dHAnim":{
+    "nodes":[{"name":"Frame","children":[1],"extras":{"x3d":{"hanim":{
       "name":"Actor","loa":1,"version":"2.0","jointNames":{"1":"mapped"}
-    }}},{"name":"Knee"}],
+    }}}},{"name":"Knee"}],
     "skins":[{"skeleton":0,"joints":[0,1]},{"joints":[0,1]}],
     "scenes":[{"nodes":[0]}]
   })";

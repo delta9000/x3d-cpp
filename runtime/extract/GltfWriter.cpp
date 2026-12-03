@@ -1210,11 +1210,11 @@ public:
         names.push_back(quote(std::to_string(node)) + ":" + quote(name));
       for (const auto &entry : humanoid.getInfo()) info.push_back(quote(entry));
       nodes_[static_cast<std::size_t>(anchor)].body +=
-          ",\"extras\":{\"x3dHAnim\":{\"name\":" + quote(humanoid.getName()) +
+          ",\"extras\":{\"x3d\":{\"hanim\":{\"name\":" + quote(humanoid.getName()) +
           ",\"loa\":" + std::to_string(humanoid.getLoa()) +
           ",\"version\":" + quote(to_string(humanoid.getVersion())) +
           ",\"info\":[" + join(info) + "],\"skeletalConfiguration\":" +
-          quote(humanoid.getSkeletalConfiguration()) + ",\"jointNames\":{" + join(names) + "}}}";
+          quote(humanoid.getSkeletalConfiguration()) + ",\"jointNames\":{" + join(names) + "}}}}";
     }
     std::vector<std::string> nodes;
     for (const Node &n : nodes_) {

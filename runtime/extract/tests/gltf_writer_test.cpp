@@ -957,7 +957,9 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   CHECK(joints[0]->number == static_cast<double>(root));
   const auto *extras = nodes.at(root)->member("extras");
   REQUIRE(extras);
-  const auto *identity = extras->member("x3dHAnim");
+  const auto *x3d = extras->member("x3d");
+  REQUIRE(x3d);
+  const auto *identity = x3d->member("hanim");
   REQUIRE(identity);
   REQUIRE(identity->member("name"));
   REQUIRE(identity->member("loa"));
@@ -1008,7 +1010,7 @@ TEST_CASE("glb: bindings sharing a skin frame write one identity marker") {
     const auto glb = sdk::writeGlb({&first, &second}, {}, {}, &report);
     CHECK(report.skins == 2);
     const auto json = glb.substr(20, u32(glb, 12));
-    CHECK(count(json, "\"x3dHAnim\"") == 1);
+    CHECK(count(json, "\"hanim\"") == 1);
     const auto parsed = x3d::json::parseComplete(json);
     const auto &skins = parsed->member("skins")->array;
     REQUIRE(skins.size() == 2);

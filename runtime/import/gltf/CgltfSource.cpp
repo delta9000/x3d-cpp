@@ -601,7 +601,8 @@ private:
     } catch (const std::runtime_error &) {
       return; // Optional extras do not affect ordinary glTF skins.
     }
-    const auto *hanim = extras->member("x3dHAnim");
+    const auto *x3d = extras->member("x3d");
+    const auto *hanim = x3d && x3d->isObject() ? x3d->member("hanim") : nullptr;
     if (!hanim || !hanim->isObject()) return;
     const auto *name = hanim->member("name");
     const auto *version = hanim->member("version");
