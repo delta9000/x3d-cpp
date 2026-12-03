@@ -149,6 +149,15 @@ inline bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
       std::equal(p.scopePath.begin(), p.scopePath.end(), item.path.begin());
 }
 
+/// A global EnvironmentLight lights every placement of its scene; a scoped one
+/// only placements whose path passes through its enclosing grouping placement.
+inline bool environmentLightApplies(const EnvironmentLightDesc &L, const RenderItem &item) {
+  if (L.renderedScene != item.renderedTexture) return false;
+  if (L.global || !L.scopeRoot) return true;
+  return L.scopePath.size() <= item.path.size() &&
+         std::equal(L.scopePath.begin(), L.scopePath.end(), item.path.begin());
+}
+
 class SceneExtractor {
 public:
   // Holds the ctx (camera/dirty pull surface) and the scene (root traversal).
@@ -810,6 +819,26 @@ public:
           p.updateProjection();
         }
       }
+    }
+    return out;
+  }
+
+  // environmentLights — the active X3D 4.1 EnvironmentLights, world-resolved
+  // like lights() and recollected on each call. diffuseTexture and
+  // specularTexture are resolved through the TextureResolver (sharing the
+  // material texture memo). Scope with environmentLightApplies(); light with
+  // irradianceCoefficients() / evalIrradiance() and environmentDirection()
+  // (EnvironmentLight.hpp). Not tagged per RenderItem.
+  std::vector<EnvironmentLightDesc> environmentLights() {
+    LightSystem ls = lightSystem();
+    WalkBudget budget(meshOptions_.maxWalkVisits);
+    std::vector<EnvironmentLightDesc> out = ls.collectEnvironmentLights(
+        scene_, ctx_.geoProjection(), budget, eyeWorld(), upWorld());
+    for (EnvironmentLightDesc &L : out) {
+      std::vector<TextureRef> refs{std::move(L.diffuseTexture), std::move(L.specularTexture)};
+      resolveTextures(refs);
+      L.diffuseTexture = std::move(refs[0]);
+      L.specularTexture = std::move(refs[1]);
     }
     return out;
   }

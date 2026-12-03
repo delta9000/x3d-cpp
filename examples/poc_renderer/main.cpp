@@ -46,6 +46,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -147,10 +148,13 @@ std::vector<Mat4> shadowLayers(const ex::LightDesc &L, const SFVec3f &center,
 
 // §18.4.3 MultiTexture stages the programs combine (texgen.glsl
 // POC_MAX_STAGES): eight on units 8-11 and 16-19 with a §33 3D texture on unit
-// 20, or four and no 3D texture when the context has fewer than 21 fragment
-// texture image units. Set once the context exists.
+// 20 and EnvironmentLight specular cubes on units 21-22, or four and neither
+// when the context has fewer than 23 fragment texture image units. Set once
+// the context exists.
 int gMaxStages = 8;
-constexpr int kVolumeUnit = 20; // multitexture.glsl uStageVolume.
+constexpr int kVolumeUnit = 20;      // multitexture.glsl uStageVolume.
+constexpr int kEnvSpecularUnit = 21; // env.glsl uEnvSpecular0 (and 1 on 22).
+constexpr int kMaxEnvLights = 2;     // env.glsl
 
 // Texture unit of MultiTexture stage i (units 12-15 hold the cube and the
 // projectors).
@@ -1465,7 +1469,7 @@ int main(int argc, char **argv) {
   {
     GLint units = 0;
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
-    if (units <= kVolumeUnit) gMaxStages = 4;
+    if (units <= kEnvSpecularUnit + kMaxEnvLights - 1) gMaxStages = 4;
   }
   // aFogDepth's value wherever the attribute array is off: no authored depth.
   glVertexAttrib1f(12, -1.0f);
@@ -1705,6 +1709,15 @@ int main(int argc, char **argv) {
       glUseProgram(p);
       glUniform1i(loc, kVolumeUnit); // multitexture.glsl's 3D-texture stage.
     }
+  if (gMaxStages == 8)
+    for (GLuint p : {phongProg, pbrProg})
+      for (int e = 0; e < kMaxEnvLights; ++e) {
+        const std::string name = "uEnvSpecular" + std::to_string(e);
+        const GLint loc = p ? glGetUniformLocation(p, name.c_str()) : -1;
+        if (loc < 0) continue;
+        glUseProgram(p);
+        glUniform1i(loc, kEnvSpecularUnit + e); // env.glsl's specular cubes.
+      }
   glUseProgram(0);
   constexpr int kShadowSize = 1024;
   constexpr int kMaxShadowLayers = 24; // shadow.glsl
@@ -1946,81 +1959,125 @@ int main(int argc, char **argv) {
     auto found = generatedCubes.find(node);
     return found == generatedCubes.end() ? 0 : found->second.tex;
   };
-  // Re-render each cube whose update is not NONE: six size x size views with
-  // a pi/2 field of view from the local origin of the first Shape using it,
-  // along that Shape's local axes (ADR-0060), without the Shapes that use it.
-  // The faces are stored sRGB-decodable when that Shape is PBR-shaded.
+  // X3D 4.1 EnvironmentLight: irradiance coefficients of each generated
+  // diffuse cube, read back after it is drawn, and of each other diffuse cube
+  // by its GL texture (env.glsl uEnvSH).
+  std::unordered_map<const void *, std::array<SFVec3f, 9>> generatedIrradiance;
+  std::unordered_map<GLuint, std::array<SFVec3f, 9>> irradianceByTex;
+  // Draw one cube: six size x size views with a pi/2 field of view from the
+  // origin of `world`, along its axes, without the Shapes that use the cube.
+  auto renderCube = [&](auto &renderView, const render::LayerPass &pass,
+                        const ex::TextureRef::GeneratedCube &gen, const Mat4 &world, bool srgb) {
+    GeneratedCube &cube = generatedCubes[gen.node];
+    if (!cube.tex || cube.size != gen.size || cube.srgb != srgb) {
+      if (cube.tex) glDeleteTextures(1, &cube.tex);
+      glGenTextures(1, &cube.tex);
+      glBindTexture(GL_TEXTURE_2D_ARRAY, cube.tex);
+      glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8,
+                   gen.size, gen.size, 6, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+      cube.size = gen.size;
+      cube.srgb = srgb;
+    }
+    if (!generatedFbo) glGenFramebuffers(1, &generatedFbo);
+    if (!generatedDepth) glGenRenderbuffers(1, &generatedDepth);
+    glBindFramebuffer(GL_FRAMEBUFFER, generatedFbo);
+    if (generatedDepthSize < gen.size) {
+      glBindRenderbuffer(GL_RENDERBUFFER, generatedDepth);
+      glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, gen.size, gen.size);
+      glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
+                                generatedDepth);
+      generatedDepthSize = gen.size;
+    }
+    // Never leave the target bound where a draw could sample it.
+    glActiveTexture(GL_TEXTURE12);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    if (gMaxStages == 8)
+      for (int e = 0; e < kMaxEnvLights; ++e) {
+        glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + kEnvSpecularUnit + e));
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+      }
+    glActiveTexture(GL_TEXTURE0);
+    const SFVec3f origin = world.transformPoint({0, 0, 0});
+    auto axis = [&](float x, float y, float z) {
+      return v3norm(world.transformDirection({x, y, z}));
+    };
+    const std::array<std::array<SFVec3f, 2>, 6> faces{{
+        {axis(0, 0, -1), axis(0, 1, 0)}, // front
+        {axis(0, 0, 1), axis(0, 1, 0)},  // back
+        {axis(-1, 0, 0), axis(0, 1, 0)}, // left
+        {axis(1, 0, 0), axis(0, 1, 0)},  // right
+        {axis(0, 1, 0), axis(0, 0, 1)},  // top
+        {axis(0, -1, 0), axis(0, 0, -1)}, // bottom
+    }};
+    auto faceCamera = pass.layer.camera;
+    faceCamera.ortho = false;
+    faceCamera.fieldOfView = 1.57079632679f;
+    const ex::ViewportRegion region{0, 0, gen.size, gen.size, 1.0f};
+    for (int layer = 0; layer < 6; ++layer) {
+      const SFVec3f look = faces[layer][0];
+      glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, cube.tex, 0,
+                                layer);
+      setRegion(region);
+      glClearColor(0.10f, 0.12f, 0.18f, 1.0f);
+      glClear(GL_COLOR_BUFFER_BIT);
+      faceCamera.viewMatrix = lookAt(origin,
+          {origin.x + look.x, origin.y + look.y, origin.z + look.z}, faces[layer][1]);
+      renderView(pass, faceCamera, region, gen.size, gen.size, gen.node);
+    }
+  };
+  // Re-render each cube whose update is not NONE: from the local origin of the
+  // first Shape using it, along that Shape's local axes (ADR-0060), or for an
+  // EnvironmentLight's cube from the light's origin along its environment frame
+  // (environmentDirection looks it up). The faces are stored sRGB-decodable
+  // when that Shape is PBR-shaded, or for an EnvironmentLight when the PBR
+  // program exists. A generated diffuse cube is read back and projected to
+  // irradiance coefficients.
   auto renderGeneratedCubes = [&](auto &renderView) {
     std::vector<const void *> done;
-    auto renderItemCubes = [&](const render::LayerPass &pass, ex::RenderItemId id) {
-      const ex::RenderItem &it = extractor.item(id);
-      forEachTextureRef(it.material, [&](const ex::TextureRef &r) {
-        const auto &gen = r.generatedCube;
-        if (!gen.node || gen.update == "NONE" ||
-            std::find(done.begin(), done.end(), gen.node) != done.end())
-          return;
-        done.push_back(gen.node);
-        const bool srgb = it.material.model == ex::MaterialModel::Physical && pbrProg;
-        GeneratedCube &cube = generatedCubes[gen.node];
-        if (!cube.tex || cube.size != gen.size || cube.srgb != srgb) {
-          if (cube.tex) glDeleteTextures(1, &cube.tex);
-          glGenTextures(1, &cube.tex);
-          glBindTexture(GL_TEXTURE_2D_ARRAY, cube.tex);
-          glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8,
-                       gen.size, gen.size, 6, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-          glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-          glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-          glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-          glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-          cube.size = gen.size;
-          cube.srgb = srgb;
-        }
-        if (!generatedFbo) glGenFramebuffers(1, &generatedFbo);
-        if (!generatedDepth) glGenRenderbuffers(1, &generatedDepth);
-        glBindFramebuffer(GL_FRAMEBUFFER, generatedFbo);
-        if (generatedDepthSize < gen.size) {
-          glBindRenderbuffer(GL_RENDERBUFFER, generatedDepth);
-          glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, gen.size, gen.size);
-          glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
-                                    generatedDepth);
-          generatedDepthSize = gen.size;
-        }
-        // Never leave the target bound where a draw could sample it.
-        glActiveTexture(GL_TEXTURE12);
-        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
-        glActiveTexture(GL_TEXTURE0);
-        const SFVec3f origin = it.worldTransform.transformPoint({0, 0, 0});
-        auto axis = [&](float x, float y, float z) {
-          return v3norm(it.worldTransform.transformDirection({x, y, z}));
-        };
-        const std::array<std::array<SFVec3f, 2>, 6> faces{{
-            {axis(0, 0, -1), axis(0, 1, 0)}, // front
-            {axis(0, 0, 1), axis(0, 1, 0)},  // back
-            {axis(-1, 0, 0), axis(0, 1, 0)}, // left
-            {axis(1, 0, 0), axis(0, 1, 0)},  // right
-            {axis(0, 1, 0), axis(0, 0, 1)},  // top
-            {axis(0, -1, 0), axis(0, 0, -1)}, // bottom
-        }};
-        auto faceCamera = pass.layer.camera;
-        faceCamera.ortho = false;
-        faceCamera.fieldOfView = 1.57079632679f;
-        const ex::ViewportRegion region{0, 0, gen.size, gen.size, 1.0f};
-        for (int layer = 0; layer < 6; ++layer) {
-          const SFVec3f look = faces[layer][0];
-          glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, cube.tex, 0,
-                                    layer);
-          setRegion(region);
-          glClearColor(0.10f, 0.12f, 0.18f, 1.0f);
-          glClear(GL_COLOR_BUFFER_BIT);
-          faceCamera.viewMatrix = lookAt(origin,
-              {origin.x + look.x, origin.y + look.y, origin.z + look.z}, faces[layer][1]);
-          renderView(pass, faceCamera, region, gen.size, gen.size, gen.node);
-        }
-      });
+    auto claim = [&](const ex::TextureRef::GeneratedCube &gen) {
+      if (!gen.node || gen.update == "NONE" ||
+          std::find(done.begin(), done.end(), gen.node) != done.end())
+        return false;
+      done.push_back(gen.node);
+      return true;
     };
-    for (const auto &pass : passes)
-      for (ex::RenderItemId id : pass.items)
-        renderItemCubes(pass, id);
+    for (const auto &pass : passes) {
+      for (const ex::EnvironmentLightDesc &L : pass.environmentLights) {
+        const Mat4 world = Mat4::translation(L.worldOrigin) * L.environmentToWorld;
+        if (claim(L.specularTexture.generatedCube))
+          renderCube(renderView, pass, L.specularTexture.generatedCube, world, pbrProg != 0);
+        const auto &diffuse = L.diffuseTexture.generatedCube;
+        if (!claim(diffuse)) continue;
+        renderCube(renderView, pass, diffuse, world, pbrProg != 0);
+        const GeneratedCube &cube = generatedCubes[diffuse.node];
+        const std::size_t face = static_cast<std::size_t>(cube.size) * cube.size * 4;
+        std::vector<unsigned char> rgba(face * 6);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, cube.tex);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glGetTexImage(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+        std::array<ex::TexturePixels, 6> faces;
+        for (std::size_t f = 0; f < 6; ++f) {
+          faces[f].width = faces[f].height = static_cast<std::uint32_t>(cube.size);
+          faces[f].components = 3;
+          faces[f].rgba.assign(rgba.begin() + static_cast<std::ptrdiff_t>(f * face),
+                               rgba.begin() + static_cast<std::ptrdiff_t>((f + 1) * face));
+        }
+        generatedIrradiance[diffuse.node] = ex::projectIrradiance(faces);
+      }
+      for (ex::RenderItemId id : pass.items) {
+        const ex::RenderItem &it = extractor.item(id);
+        const bool srgb = it.material.model == ex::MaterialModel::Physical && pbrProg;
+        forEachTextureRef(it.material, [&](const ex::TextureRef &r) {
+          if (claim(r.generatedCube))
+            renderCube(renderView, pass, r.generatedCube, it.worldTransform, srgb);
+        });
+      }
+    }
   };
 
   // §18.4.7 RenderedTexture: a width x height colour target per texture node
@@ -2211,6 +2268,66 @@ int main(int argc, char **argv) {
             projectorSlot[p] = slot++;
           }
           glActiveTexture(GL_TEXTURE0);
+        }
+        // X3D 4.1 EnvironmentLight (env.glsl): per light, its irradiance
+        // coefficients (authored, projected from the diffuse cube, or read back
+        // from a generated one), the eye -> environment rotation, and the
+        // specular cube (none while drawing that cube's own faces).
+        struct EnvGl {
+          std::array<float, 27> sh{};
+          std::array<float, 9> eyeToEnv{};
+          GLuint specular = 0;
+          bool specularLinear = false;
+        };
+        std::vector<EnvGl> envGl;
+        {
+          const Mat4 invView = view.inverse();
+          for (const ex::EnvironmentLightDesc &L : pass.environmentLights) {
+            EnvGl e;
+            std::optional<std::array<SFVec3f, 9>> c;
+            if (L.hasDiffuseCoefficients()) {
+              c = ex::irradianceCoefficients(L);
+            } else if (const void *gen = L.diffuseTexture.generatedCube.node) {
+              if (auto f = generatedIrradiance.find(gen); f != generatedIrradiance.end())
+                c = f->second;
+            } else if (const GLuint t = resolveCubeTex(L.diffuseTexture, texCache, assetResolver,
+                                                       /*srgb=*/true)) {
+              if (auto f = irradianceByTex.find(t); f != irradianceByTex.end()) {
+                c = f->second;
+              } else if ((c = ex::irradianceCoefficients(L))) {
+                irradianceByTex[t] = *c;
+              }
+            }
+            if (c)
+              for (int k = 0; k < 9; ++k) {
+                e.sh[k * 3] = (*c)[k].x;
+                e.sh[k * 3 + 1] = (*c)[k].y;
+                e.sh[k * 3 + 2] = (*c)[k].z;
+              }
+            // eyeToEnv = environmentToWorld^T * (view^-1 rotation), column-major.
+            const auto &m = L.environmentToWorld.m;
+            const auto &iv = invView.m;
+            for (int col = 0; col < 3; ++col)
+              for (int row = 0; row < 3; ++row) {
+                float sum = 0.0f;
+                for (int k = 0; k < 3; ++k) sum += m[row * 4 + k] * iv[col * 4 + k];
+                e.eyeToEnv[col * 3 + row] = sum;
+              }
+            const ex::TextureRef &spec = L.specularTexture;
+            if (gMaxStages == 8) {
+              if (const void *gen = spec.generatedCube.node) {
+                if (gen != exclude)
+                  if (auto f = generatedCubes.find(gen); f != generatedCubes.end()) {
+                    e.specular = f->second.tex;
+                    e.specularLinear = f->second.srgb;
+                  }
+              } else {
+                e.specular = resolveCubeTex(spec, texCache, assetResolver, /*srgb=*/true);
+                e.specularLinear = true;
+              }
+            }
+            envGl.push_back(e);
+          }
         }
         const int numLights = static_cast<int>(eyeLights.size());
         // Flatten into contiguous arrays for the uniform array upload.
@@ -2544,6 +2661,47 @@ int main(int argc, char **argv) {
           glUniform1i(loc, mask);
         };
 
+        // X3D 4.1 EnvironmentLight scope: the first kMaxEnvLights lights that
+        // apply to this draw (env.glsl).
+        auto uploadEnvironment = [&](GLuint program, const ex::RenderItem &item) {
+          const GLint locNum = glGetUniformLocation(program, "uNumEnv");
+          if (locNum < 0) return;
+          float sh[kMaxEnvLights * 27] = {0}, color[kMaxEnvLights * 3] = {0},
+                ambient[kMaxEnvLights * 3] = {0}, rotation[kMaxEnvLights * 9] = {0};
+          int hasSpecular[kMaxEnvLights] = {0}, specularLinear[kMaxEnvLights] = {0};
+          int n = 0;
+          for (std::size_t i = 0; i < pass.environmentLights.size() && n < kMaxEnvLights; ++i) {
+            const ex::EnvironmentLightDesc &L = pass.environmentLights[i];
+            if (!ex::environmentLightApplies(L, item)) continue;
+            const EnvGl &e = envGl[i];
+            std::copy(e.sh.begin(), e.sh.end(), sh + n * 27);
+            std::copy(e.eyeToEnv.begin(), e.eyeToEnv.end(), rotation + n * 9);
+            const float rgb[3] = {L.color.r, L.color.g, L.color.b};
+            for (int k = 0; k < 3; ++k) {
+              color[n * 3 + k] = rgb[k] * L.intensity;
+              ambient[n * 3 + k] = rgb[k] * L.ambientIntensity;
+            }
+            hasSpecular[n] = e.specular ? 1 : 0;
+            specularLinear[n] = e.specularLinear ? 1 : 0;
+            if (gMaxStages == 8) {
+              glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + kEnvSpecularUnit + n));
+              glBindTexture(GL_TEXTURE_2D_ARRAY, e.specular);
+            }
+            ++n;
+          }
+          glActiveTexture(GL_TEXTURE0);
+          glUniform1i(locNum, n);
+          glUniform3fv(glGetUniformLocation(program, "uEnvSH"), kMaxEnvLights * 9, sh);
+          glUniform3fv(glGetUniformLocation(program, "uEnvColor"), kMaxEnvLights, color);
+          glUniform3fv(glGetUniformLocation(program, "uEnvAmbient"), kMaxEnvLights, ambient);
+          glUniformMatrix3fv(glGetUniformLocation(program, "uEyeToEnv"), kMaxEnvLights, GL_FALSE,
+                             rotation);
+          glUniform1iv(glGetUniformLocation(program, "uEnvHasSpecular"), kMaxEnvLights,
+                       hasSpecular);
+          glUniform1iv(glGetUniformLocation(program, "uEnvSpecularLinear"), kMaxEnvLights,
+                       specularLinear);
+        };
+
         // §24.4.2: the bound Fog, world-scaled by the extractor. visibilityRange
         // 0 disables fog (the shaders no-op). §24.4.3: an item inside a
         // LocalFog's grouping scope is fogged by that LocalFog instead (the
@@ -2708,6 +2866,7 @@ int main(int argc, char **argv) {
             glUniformMatrix4fv(uModel, 1, GL_FALSE, it.worldTransform.m.data());
             uploadFog(it, uFogColor, uFogType, uFogRange);
             uploadProjectorMask(phongProg, it);
+            uploadEnvironment(phongProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uNormalMat, 1, GL_FALSE, nrm.data());
             uploadLitPointSize(phongProg);
@@ -2781,7 +2940,8 @@ int main(int argc, char **argv) {
             uploadStages(phongProg, it, g, /*srgb=*/false);
             applyCull(g, it.worldTransform);
 
-          // PBR uses an analytic metallic-roughness BRDF without environment lighting.
+          // PBR: an analytic metallic-roughness BRDF, plus image-based light
+          // from EnvironmentLights (env.glsl).
           } else if (wantPbr) {
             if (boundProg != pbrProg) {
               glUseProgram(pbrProg);
@@ -2793,6 +2953,7 @@ int main(int argc, char **argv) {
             glUniformMatrix4fv(uPbrModel, 1, GL_FALSE, it.worldTransform.m.data());
             uploadFog(it, uPbrFogColor, uPbrFogType, uPbrFogRange);
             uploadProjectorMask(pbrProg, it);
+            uploadEnvironment(pbrProg, it);
             std::array<float, 9> nrm = poc::normalMatrix3(view, it.worldTransform);
             glUniformMatrix3fv(uPbrNormalMat, 1, GL_FALSE, nrm.data());
             uploadLitPointSize(pbrProg);

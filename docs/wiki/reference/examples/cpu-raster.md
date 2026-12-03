@@ -31,7 +31,8 @@ example. Both options default to OFF.
 
 | Area | Behavior |
 |---|---|
-| Material models | CPU ports of the PoC GLSL shaders for Phong (`Material`, Blinn-Phong with screen-space-derivative normal mapping), Physical (`PhysicalMaterial`, metallic-roughness GGX with directional, point, and spot lights and no IBL), and Unlit (`UnlitMaterial`) |
+| Material models | CPU ports of the PoC GLSL shaders for Phong (`Material`, Blinn-Phong with screen-space-derivative normal mapping), Physical (`PhysicalMaterial`, metallic-roughness GGX with directional, point, and spot lights), and Unlit (`UnlitMaterial`) |
+| EnvironmentLight (X3D 4.1) | Every EnvironmentLight that applies to a draw (`EnvironmentEyeLight`): diffuse from the irradiance coefficients, specular from the specular cube along the reflection vector, generated cubes drawn from the light's origin. Formulas in [Shaders](../subsystems/shaders.md#ibl-environmentlight) |
 | `FillProperties` | Independent filling and hatching, hatch color, required styles 1 to 6 and fallback to style 1. Polygon holes leave depth untouched; lines and points are unaffected. Hatches use an eight-pixel window-space grid, preserve material alpha and coverage, and receive fog |
 | GLSL math layer | `glsl::` vec, mat, builtins and `sampler2D`, so the fixed-function shaders read as near-verbatim ports of the GL GLSL: same lighting math, sRGB encode and texture-slot semantics, with `dFdx`/`dFdy` from a 2×2-quad rasterizer with helper invocations |
 | GLSL interpreter | `GlslInterpreter.hpp` executes author `ComposedShader`/`ProgramShader` fragment source on triangle meshes outside the glyph-atlas path, with author `<field>`s as uniforms. The SDK falls through to the next shader or the material if a program cannot compile. `--frag` overrides the selected program on that same draw path |

@@ -250,6 +250,44 @@ buildProjectorLights(const std::vector<rt::extract::ProjectorDesc> &projectors,
   return out;
 }
 
+// X3D 4.1 EnvironmentLights as eye-space image-based lights. A
+// GeneratedCubeMapTexture diffuse or specular texture takes its faces from
+// `cubes` (drawn from the light's origin along its environment frame).
+inline std::vector<EyeLight>
+buildEnvironmentLights(const std::vector<rt::extract::EnvironmentLightDesc> &envs,
+                       const rt::Mat4 &view, const GeneratedCubeCache &cubes) {
+  namespace ex = rt::extract;
+  std::vector<EyeLight> out;
+  const rt::Mat4 invView = view.inverse();
+  for (ex::EnvironmentLightDesc L : envs) {
+    for (ex::TextureRef *r : {&L.diffuseTexture, &L.specularTexture})
+      if (r->generatedCube.node) {
+        auto found = cubes.faces.find(r->generatedCube.node);
+        r->resolvedPixels = found == cubes.faces.end()
+                                ? ex::TexturePixelResult::makeFailed()
+                                : ex::TexturePixelResult::makeReady(found->second);
+      }
+    auto E = std::make_shared<EnvironmentEyeLight>();
+    auto desc = std::make_shared<const ex::EnvironmentLightDesc>(L);
+    E->toEnvironment = [desc, invView](const glsl::vec3 &dEye) {
+      return glsl::vec3(ex::environmentDirection(*desc, invView.transformDirection(dEye.toSF())));
+    };
+    if (auto c = ex::irradianceCoefficients(L)) {
+      E->hasIrradiance = true;
+      for (int k = 0; k < 9; ++k) E->irradiance[k] = glsl::vec3((*c)[k]);
+    }
+    E->specularLinear = Texture::fromRef(L.specularTexture, true);
+    E->specularDisplay = Texture::fromRef(L.specularTexture, false);
+    EyeLight e;
+    e.color = glsl::vec3{L.color.r, L.color.g, L.color.b};
+    e.intensity = L.intensity;
+    e.ambientIntensity = L.ambientIntensity;
+    e.environment = std::move(E);
+    out.push_back(std::move(e));
+  }
+  return out;
+}
+
 // MeshData -> rasterizer Vertex array (defaults fill missing normal/color/uv).
 // `volumeBoxDefault`: texture3DBoxDefault() of the item's material.
 inline std::vector<Vertex> toVertices(const rt::extract::MeshData &m,
@@ -385,6 +423,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   const auto &projectors = pass.projectors;
   const std::vector<EyeLight> projectorLights =
       buildProjectorLights(projectors, viewRT);
+  const std::vector<EyeLight> environmentLights =
+      buildEnvironmentLights(pass.environmentLights, viewRT, drawn.cubes);
   // §17.2.2 shadowTest: only visible Shapes with castShadow TRUE occlude.
   // Build eye-space triangles once, shared by every shadow-enabled light.
   if (std::any_of(lights.begin(), lights.end(),
@@ -517,6 +557,10 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     std::vector<EyeLight> itemLights = eyeLights;
     for (std::size_t p = 0; p < projectors.size(); ++p)
       if (ex::projectorApplies(projectors[p], it)) itemLights.push_back(projectorLights[p]);
+    // X3D 4.1 EnvironmentLights in scope.
+    for (std::size_t e = 0; e < pass.environmentLights.size(); ++e)
+      if (ex::environmentLightApplies(pass.environmentLights[e], it))
+        itemLights.push_back(environmentLights[e]);
 
     // §24.4.3: an item inside a LocalFog's grouping scope is fogged by that
     // LocalFog (nearest wins); otherwise the bound global Fog applies.
@@ -717,6 +761,18 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   };
   std::vector<PendingCube> pending;
   for (const auto &pass : passes) {
+    // An EnvironmentLight's generated cube is drawn from the light's origin
+    // along its environment frame, so environmentDirection() looks it up.
+    for (const ex::EnvironmentLightDesc &L : pass.environmentLights)
+      for (const ex::TextureRef *r : {&L.diffuseTexture, &L.specularTexture}) {
+        const auto &g = r->generatedCube;
+        if (!g.node || g.update == "NONE") continue;
+        bool known = false;
+        for (const auto &p : pending) known = known || p.node == g.node;
+        if (!known)
+          pending.push_back({g.node, g.size,
+                             rt::Mat4::translation(L.worldOrigin) * L.environmentToWorld, &pass});
+      }
     for (ex::RenderItemId id : pass.items) {
       const auto &it = extractor.item(id);
       forEachTextureRef(it.material.textures, [&](const ex::TextureRef &r) {

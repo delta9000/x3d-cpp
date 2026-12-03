@@ -184,6 +184,11 @@ add_test(NAME x3d_poc_texture_3d_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/texture_3d_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
 
+# Real GL regression: X3D 4.1 EnvironmentLight image-based lighting.
+add_test(NAME x3d_poc_environment_light_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/environment_light_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>)
+
 # Real GL regression: GeneratedCubeMapTexture faces rendered from the scene.
 add_test(NAME x3d_poc_generated_cube_map_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/generated_cube_map_gl_test.py"
