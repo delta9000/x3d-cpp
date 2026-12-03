@@ -57,7 +57,7 @@ bool isMF(X3DFieldType type) {
 }
 
 std::string fmtFloat(float v) {
-  if (v == static_cast<long long>(v) && std::fabs(v) < 1e15f) {
+  if (std::fabs(v) < 1e15f && v == static_cast<long long>(v)) {
     return std::to_string(static_cast<long long>(v));
   }
   // Shortest round-trip form (to_chars general): emits the fewest digits that
@@ -79,7 +79,7 @@ std::string fmtFloat(float v) {
 }
 
 std::string fmtDouble(double v) {
-  if (v == static_cast<long long>(v) && std::fabs(v) < 1e15) {
+  if (std::fabs(v) < 1e15 && v == static_cast<long long>(v)) {
     return std::to_string(static_cast<long long>(v));
   }
   std::array<char, 32> buf;

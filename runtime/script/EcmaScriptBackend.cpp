@@ -1187,6 +1187,12 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
                      DUK_DEFPROP_HAVE_GETTER | DUK_DEFPROP_HAVE_SETTER |
                          DUK_DEFPROP_SET_ENUMERABLE |
                          DUK_DEFPROP_SET_CONFIGURABLE);
+        // Until the script assigns it, the field reads as its type's default,
+        // so `out[0] = x` or `out.multiply(...)` work on a fresh field.
+        if (std::any v = fieldTypeDefault(info.type); v.has_value()) {
+          pushValue(c, v, info.type);
+          duk_put_prop_string(c, -2, valueKey.c_str());
+        }
       }
       duk_pop(c);
     });
@@ -1347,7 +1353,10 @@ void EcmaScriptBackend::seedAuthorGlobals(Entry &e) {
     // global; inputOnly/outputOnly carry no initial value. isReadable() == has
     // a get thunk, which the store synthesizes exactly for those two accesses.
     if (!info.isReadable() || !info.get) continue;
+    if (info.access == AccessType::OutputOnly) continue;  // seeded at load
     std::any v = info.get(*e.node);
+    // A field declared without a value holds its type's default (ISO 19775-1 §5).
+    if (!v.has_value()) v = fieldTypeDefault(info.type);
     if (!v.has_value()) continue;
     // Protected: the script's top level may already have made this global a
     // throwing accessor.
@@ -1371,6 +1380,9 @@ void EcmaScriptBackend::readbackAuthorGlobals(Entry &e) {
     // accessor, carry a toJSON, or be a Proxy, and any of those can throw. A
     // throw drops this field's event for this callback (logged), nothing else.
     std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
+    // Never emitted / declared without a value: compare with the type default
+    // the global was seeded with.
+    if (!prev.has_value()) prev = fieldTypeDefault(info.type);
     std::any value;
     protectedRun(ctx, "readback of '" + info.x3dName + "'",
                  [&](duk_context *c) {

@@ -29,6 +29,13 @@ TEST_CASE("an expanded Inline is written back as an Inline") {
            "expanded child content must NOT be serialized (VRML): 'Box {' node must be absent"));
   }
 
+  SUBCASE("VRML97") {
+    const auto text = x3d::sdk::Vrml97Writer{}.writeDocument(doc);
+    CHECK(text.find(" Inline {") != std::string::npos);
+    CHECK(text.find(R"(url [ "child.x3d" ])") != std::string::npos);
+    CHECK(text.find("Box {") == std::string::npos);
+  }
+
   SUBCASE("JSON") {
     std::string json = x3d::codec::JsonWriter{}.writeDocument(doc);
     REQUIRE((json.find("Inline") != std::string::npos && "Inline must re-emit (JSON)"));

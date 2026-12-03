@@ -30,6 +30,8 @@ using x3d::codec::WriterOptions;
 using x3d::codec::XmlWriter;
 using x3d::codec::JsonWriter;
 using x3d::codec::VrmlWriter;
+using x3d::codec::Vrml97Writer;
+using x3d::codec::Vrml97WriteWarning;
 using x3d::codec::CanonicalXmlWriter;
 // SceneBuilder and Node<T> (SceneBuilder.hpp) are declared in this namespace.
 } // namespace x3d::authoring

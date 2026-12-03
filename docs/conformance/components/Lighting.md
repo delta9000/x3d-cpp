@@ -7,7 +7,7 @@ _Generated. Levels 1,2 · 4 nodes · profiles: Interchange, Interactive, Immersi
 | DirectionalLight | 1 | ✓ | — | — | AUD-LGT-2, DELTA-LIGHT-CACHE, LGT-1, LGT-2, LGT-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-SHADOW, ROUTE-IO-ALIAS | X3DChildNode, X3DLightNode |
 | EnvironmentLight | 1 | ✓ | — | — | DELTA-LIGHT-CACHE, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-BINDINGS, V41-ENVIRONMENT-LIGHT | X3DChildNode, X3DLightNode |
 | PointLight | 2 | ✓ | — | — | AUD-LGT-1, AUD-LGT-2, DELTA-LIGHT-CACHE, LGT-1, LGT-2, LGT-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-SHADOW, ROUTE-IO-ALIAS | X3DChildNode, X3DLightNode |
-| SpotLight | 2 | ✓ | — | — | AUD-LGT-1, AUD-LGT-2, DELTA-LIGHT-CACHE, LGT-1, LGT-2, LGT-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-SHADOW, ROUTE-IO-ALIAS | X3DChildNode, X3DLightNode |
+| SpotLight | 2 | ✓ | — | — | AUD-LGT-1, AUD-LGT-2, DELTA-LIGHT-CACHE, ENC-VRML97-WRITE, LGT-1, LGT-2, LGT-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-SHADOW, ROUTE-IO-ALIAS | X3DChildNode, X3DLightNode |
 
 ## Findings
 
@@ -16,6 +16,8 @@ _Generated. Levels 1,2 · 4 nodes · profiles: Interchange, Interactive, Immersi
   - light_ambient_test.cpp: The CPU reference shader accumulates attenuated ambient contributions per light.
 - **LGT-3** [major/FIXED] — §23.4.4: NavigationInfo.headlight TRUE (default) must turn on a headlight regardless of scene lights; both consumers only added it when the scene had no lights.
   - interchange_test.cpp: NavigationInfo.headlight controls the synthetic headlight independently of authored lights.
+- **ENC-VRML97-WRITE** [major/FIXED] — §ISO/IEC 14772-1 §6 and Annex A: VRML97 export preserves representable scene data and reports omissions.
+  - vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric narrowing, typed ROUTE and IS endpoints, prototype interfaces, child positions, resource URLs, and omission diagnostics. x3d_cli_test covers .wrl inference, explicit format selection, and output errors.
 - **AUD-LGT-1** [major/CLOSED] — §17.4.2, 17.4.3: Light radius ignores ancestor scale.
   - LightSystem scales radius through ancestor transforms. Covered by point_light_radius_scales_with_parent_transform and spot_light_radius_scales_with_parent_transform.
 - **AUD-LGT-2** [major/CLOSED] — §10.4.3: Lights in an unchosen Switch branch (or inactive LOD level) still illuminate.

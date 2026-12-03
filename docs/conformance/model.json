@@ -744,6 +744,7 @@
         "AUD-BG-1",
         "AUD-BG-2",
         "BIND-06",
+        "ENC-VRML97-WRITE",
         "ENV-10",
         "ENV-11",
         "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -793,11 +794,12 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "7.2.2; 24.4.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "7.2.2; 24.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "BIND-06",
+            "ENC-VRML97-WRITE",
             "ENV-10",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -2028,6 +2030,7 @@
     {
       "findings": [
         "AUD-EXT-1",
+        "ENC-VRML97-WRITE",
         "EXT-001",
         "EXT-003",
         "EXTRUSION-SCP",
@@ -2187,10 +2190,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "18.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
+          "clause": "18.4.8; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 11.4.13 Tangent",
           "exists": true,
           "extracts": "yes",
           "findings": [
+            "ENC-VRML97-WRITE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2633,6 +2637,7 @@
     {
       "findings": [
         "DELTA-HOST-WRITES",
+        "ENC-VRML97-WRITE",
         "EXTRACT-VISIBILITY-HINT-DELTA",
         "GRP-ADDCHILDREN",
         "JSON-STATEMENT-PLACEMENT",
@@ -2707,13 +2712,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 10.3.10; 22.4, 22.4.3; 10.2.1; 4.4.2.2, 4.4.8.2; 10.4.3, 20.2.3; 10.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 10.3.10; 22.4, 22.4.3; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; 10.4.3, 20.2.3; 10.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "AUD-LGT-2",
             "AUD-PDS-3",
             "DELTA-HOST-WRITES",
+            "ENC-VRML97-WRITE",
             "GRP-ADDCHILDREN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -2740,11 +2746,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 10.2.1; 4.4.2.2, 4.4.8.2; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 5 (field types); ISO/IEC 19776-1 5, 19776-2 5; ISO/IEC 19775-1 4.4.3 (DEF/USE semantics); ISO/IEC 19775-1 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 5 (field types); ISO/IEC 19776-1 5, 19776-2 5; ISO/IEC 19775-1 4.4.3 (DEF/USE semantics); ISO/IEC 19775-1 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DELTA-HOST-WRITES",
+            "ENC-VRML97-WRITE",
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "GRP-ADDCHILDREN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -3764,6 +3771,7 @@
         "AUD-LGT-1",
         "AUD-LGT-2",
         "DELTA-LIGHT-CACHE",
+        "ENC-VRML97-WRITE",
         "ENVLIGHT-ORPHAN",
         "LGT-1",
         "LGT-2",
@@ -3878,13 +3886,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "17.3.1; 17.2.2.4; 23.4.4; 4.4.2.2, 4.4.8.2; 17.4.2, 17.4.3; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1",
+          "clause": "17.3.1; 17.2.2.4; 23.4.4; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 17.4.2, 17.4.3; 10.4.3; 17.2.2.8; 17.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "AUD-LGT-1",
             "AUD-LGT-2",
             "DELTA-LIGHT-CACHE",
+            "ENC-VRML97-WRITE",
             "LGT-1",
             "LGT-2",
             "LGT-3",
@@ -4278,6 +4287,7 @@
         "COL-2",
         "COL-3",
         "CONF-NAV-COLLISION",
+        "ENC-VRML97-WRITE",
         "EXTRACT-VISIBILITY-HINT-DELTA",
         "FOV-TYPE",
         "JSON-EMPTY-NUMERIC-MF",
@@ -4329,7 +4339,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "23.2.4, 23.3.2; 23.4.2; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "23.2.4, 23.3.2; 23.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4337,6 +4347,7 @@
             "COL-2",
             "COL-3",
             "CONF-NAV-COLLISION",
+            "ENC-VRML97-WRITE",
             "GRP-ADDCHILDREN",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -4361,10 +4372,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "23.4.3; 22.4, 22.4.3; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3",
+          "clause": "23.4.3; 22.4, 22.4.3; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "ENC-VRML97-WRITE",
             "GRP-ADDCHILDREN",
             "LOD-1",
             "LOD-DELTA-1",
@@ -4392,7 +4404,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "23.4.4; 7.2.2; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2",
+          "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4401,6 +4413,7 @@
             "AUD-NAV-2",
             "BIND-05",
             "BIND-06",
+            "ENC-VRML97-WRITE",
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "JSON-EMPTY-NUMERIC-MF",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -4463,7 +4476,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; 4.4.2.2, 4.4.8.2; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4479,6 +4492,7 @@
             "BIND-08",
             "BIND-09",
             "BIND-UNBOUND-ORIGIN",
+            "ENC-VRML97-WRITE",
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NAV-FLY-ROLL",
@@ -5120,6 +5134,7 @@
         "CONF-CRITIC-3",
         "DS-1",
         "DS-2",
+        "ENC-VRML97-WRITE",
         "IACC-1",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE"
@@ -5132,7 +5147,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "20.4.1; 20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -5141,6 +5156,7 @@
             "AUD-PDS-3",
             "DS-1",
             "DS-2",
+            "ENC-VRML97-WRITE",
             "IACC-1",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -6136,6 +6152,7 @@
         "DELTA-DIRECTOUTPUT-AUTHOR",
         "DO-CASCADE",
         "ENC-CDATA-SCRIPT",
+        "ENC-VRML97-WRITE",
         "JSON-TYPED-FIELD-VALUES",
         "LIFE-SCRIPT-RETIRE",
         "LIFE-STRUCTURAL-DETACH",
@@ -6172,7 +6189,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO 19776-1 (CDATA); 19775-1 29; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object)",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object)",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6183,6 +6200,7 @@
             "DELTA-DIRECTOUTPUT-AUTHOR",
             "DO-CASCADE",
             "ENC-CDATA-SCRIPT",
+            "ENC-VRML97-WRITE",
             "JSON-TYPED-FIELD-VALUES",
             "LIFE-SCRIPT-RETIRE",
             "LIFE-STRUCTURAL-DETACH",
@@ -7420,6 +7438,7 @@
       "findings": [
         "DELTA-PENDING-RESOURCES",
         "DELTA-TEXT-OUTPUTS",
+        "ENC-VRML97-WRITE",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "SEAM-TEXT-METRICS",
@@ -7466,11 +7485,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "15.2.2.3; 15.2.2.2; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2",
+          "clause": "15.2.2.3; 15.2.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DELTA-TEXT-OUTPUTS",
+            "ENC-VRML97-WRITE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -11369,6 +11389,28 @@
       "summary": "Literal XML attribute whitespace normalizes to spaces before reference decoding."
     },
     {
+      "clause": "ISO/IEC 14772-1 \u00a76 and Annex A",
+      "id": "ENC-VRML97-WRITE",
+      "nodes": [
+        "Transform",
+        "IndexedFaceSet",
+        "Collision",
+        "LOD",
+        "Switch",
+        "Script",
+        "Fog",
+        "FontStyle",
+        "NavigationInfo",
+        "SpotLight",
+        "CylinderSensor",
+        "Viewpoint"
+      ],
+      "note": "vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric narrowing, typed ROUTE and IS endpoints, prototype interfaces, child positions, resource URLs, and omission diagnostics. x3d_cli_test covers .wrl inference, explicit format selection, and output errors.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "VRML97 export preserves representable scene data and reports omissions."
+    },
+    {
       "clause": "ISO 19776-2 5.3 (sfstringValue/mfstringValue)",
       "commit": "1e3c51d",
       "id": "ENC-VRML-STRING",
@@ -13532,6 +13574,7 @@
       "ColorChaser",
       "ColorDamper",
       "ColorInterpolator",
+      "ColorRGBA",
       "Cone",
       "Coordinate",
       "CoordinateChaser",
@@ -13662,10 +13705,10 @@
     ]
   },
   "summary": {
-    "closed_count": 342,
+    "closed_count": 343,
     "component_count": 37,
     "deferred_count": 20,
-    "finding_count": 375,
+    "finding_count": 376,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,

@@ -1803,6 +1803,18 @@
     codec_string_hardening_test.cpp verifies both attribute quote styles,
     decimal and hexadecimal character references, and nonrecursive decoding.
 
+- id: ENC-VRML97-WRITE
+  nodes: [Transform, IndexedFaceSet, Collision, LOD, Switch, Script, Fog, FontStyle, NavigationInfo, SpotLight, CylinderSensor, Viewpoint]
+  clause: "ISO/IEC 14772-1 §6 and Annex A"
+  severity: major
+  status: fixed
+  summary: VRML97 export preserves representable scene data and reports omissions.
+  note: >-
+    vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric
+    narrowing, typed ROUTE and IS endpoints, prototype interfaces, child
+    positions, resource URLs, and omission diagnostics. x3d_cli_test covers
+    .wrl inference, explicit format selection, and output errors.
+
 - id: ENC-VRML-STRING
   nodes: [MetadataString]
   interfaces: [X3DMetadataObject]
