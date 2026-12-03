@@ -34,6 +34,10 @@ public:
 
   ~PickableGroup() = default;
 
+  static MFString getDefaultObjectType() {
+    return std::vector<std::string>{"ALL"};
+  }
+
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
   static std::string getDefaultContainerField() { return "children"; }
@@ -56,6 +60,22 @@ public:
 
   void setDescription(SFString &&value) { _description = std::move(value); }
 
+  /**
+   * MFString; access: inputOutput. Borrows the stored value.
+   * @details The objectType field specifies a set of labels used in the picking
+   * process.
+   */
+  const MFString &getObjectType() const { return _objectType; }
+
+  /**
+   * Access: inputOutput.
+   * @details The objectType field specifies a set of labels used in the picking
+   * process.
+   */
+  void setObjectType(const MFString &value) { _objectType = value; }
+
+  void setObjectType(MFString &&value) { _objectType = std::move(value); }
+
   std::string nodeTypeName() const override;
 
   /**
@@ -77,6 +97,8 @@ public:
 
 private:
   SFString _description{};
+
+  MFString _objectType{std::vector<std::string>{"ALL"}};
 };
 
 } // namespace x3d::nodes

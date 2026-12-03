@@ -5017,7 +5017,7 @@
       "name": "Picking",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "38; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
@@ -9340,9 +9340,9 @@
       "interfaces": [
         "X3DPickSensorNode"
       ],
-      "note": "Pick engine ships (M2D-2); the sensor nodes await a consumer (Picking-component kickoff).",
+      "note": "PickSensorSystem drives all four sensors with BOUNDS and GEOMETRY tests, sortOrder, and PickableGroup objectType/matchCriterion/pickable filtering (pick_sensor_component_test).",
       "severity": "minor",
-      "status": "deferred",
+      "status": "fixed",
       "summary": "Pick-sensor nodes (Line/Point/Primitive/Volume) don't run the pick engine against pickingGeometry/pickTarget."
     },
     {
@@ -13773,7 +13773,9 @@
       "OrthoViewpoint",
       "OscillatorSource",
       "PeriodicWave",
+      "PickableGroup",
       "PlaneSensor",
+      "PointPickSensor",
       "PointSet",
       "Polyline2D",
       "Polypoint2D",
@@ -13783,6 +13785,7 @@
       "PositionDamper2D",
       "PositionInterpolator",
       "PositionInterpolator2D",
+      "PrimitivePickSensor",
       "ProximitySensor",
       "RenderedTexture",
       "RigidBody",
@@ -13823,11 +13826,13 @@
       "TriangleStripSet",
       "Viewpoint",
       "VisibilitySensor",
+      "VolumePickSensor",
       "WaveShaper",
       "X3DBackgroundNode",
       "X3DBindableNode",
       "X3DGeometricPropertyNode",
       "X3DGeometryNode",
+      "X3DPickSensorNode",
       "X3DProgrammableShaderObject",
       "X3DRigidJointNode",
       "X3DSensorNode",
@@ -13839,15 +13844,15 @@
     ]
   },
   "summary": {
-    "closed_count": 351,
+    "closed_count": 352,
     "component_count": 37,
-    "deferred_count": 20,
+    "deferred_count": 19,
     "finding_count": 384,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
       "major": 14,
-      "minor": 17
+      "minor": 16
     }
   },
   "unresolved_findings": []
