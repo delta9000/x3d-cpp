@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.3, "changes": [["Sensor.enabled", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Sensor.enabled", "true"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

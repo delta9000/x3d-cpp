@@ -1,0 +1,149 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Track.geovalue_changed", "6378187 50 0"], ["Track.value_changed", "50 50 0"], ["Pin.geoCoords", "6378187 50 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Terrain.geovalue_changed", "0 0 50"], ["Terrain.value_changed", "6378187 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Terrain.geovalue_changed", "5 10 50"], ["Terrain.value_changed", "6257545 1103374 552188.3"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Terrain.geovalue_changed", "10 20 0"], ["Terrain.value_changed", "5.9030295e+06 2148527 1.1002485e+06"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 5,
+      "t": 0.5,
+      "feed": {
+        "items": {
+          "Marker": {
+            "origin": [
+              50,
+              50,
+              0
+            ],
+            "world": [
+              -7.83922e-06,
+              1,
+              0,
+              0,
+              1,
+              7.83922e-06,
+              0,
+              0,
+              0,
+              0,
+              -1,
+              0,
+              50,
+              50,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 1440,
+            "indices": 1440,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 1440,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -0.5,
+              -0.5,
+              -0.5
+            ],
+            "boundsMax": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "worldMin": [
+              49.5,
+              49.5,
+              -0.5
+            ],
+            "worldMax": [
+              50.5,
+              50.5,
+              0.5
+            ],
+            "material": {
+              "model": "UNLIT",
+              "emissive": [
+                1,
+                1,
+                1
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    }
+  ]
+}

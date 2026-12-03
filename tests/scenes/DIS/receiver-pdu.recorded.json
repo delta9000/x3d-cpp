@@ -1,0 +1,61 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Radio.isStandAlone", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Radio.isNetworkReader", "true"], ["Radio.isStandAlone", "false"], ["Radio.networkMode", "networkReader"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Radio.isNetworkReader", "false"], ["Radio.isNetworkWriter", "true"], ["Radio.networkMode", "networkWriter"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Radio.isNetworkWriter", "false"], ["Radio.isStandAlone", "true"], ["Radio.networkMode", "standAlone"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Radio.receiverState", "2"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 5,
+      "t": 0.5,
+      "feed": {
+        "items": {},
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    }
+  ]
+}

@@ -42,7 +42,8 @@ struct TickTrace {
 class FieldTracer {
 public:
   /// `watch`: if non-empty, restrict tracing to these "Node.field" specs;
-  /// otherwise trace every readable non-node field (broad mode).
+  /// otherwise trace every readable non-node field (broad mode). Node
+  /// fields join the trace after traceNodeFields(true).
   /// `authorFields`: when given, author-declared fields (a Script's <field>
   /// children) are traced as well as the node's own.
   explicit FieldTracer(const x3d::runtime::Scene &scene,
@@ -52,6 +53,10 @@ public:
     buildNodeIndex(scene);
     for (auto &w : watch) watch_.insert(std::move(w));
   }
+
+  /// Also trace SFNode and MFNode fields, as the trace names of their nodes.
+  /// Call before baseline().
+  void traceNodeFields(bool on) { traceNodeFields_ = on; }
 
   /// Take the baseline snapshot (call once, before the first tick).
   void baseline() { capture(prev_); }
@@ -131,7 +136,11 @@ private:
                               ? x3d::runtime::effectiveFields(*rec.node, *authorFields_)
                               : rec.node->fields();
       for (const auto &f : fields) {
-        if (f.isNode() || !f.isReadable()) continue;
+        if (!f.isReadable()) continue;
+        if (f.isNode()) {
+          if (traceNodeFields_ && f.get) m[f.x3dName] = nodeNames(f, *rec.node);
+          continue;
+        }
         if (f.isEnum()) {
           m[f.x3dName] = f.getEnumString ? f.getEnumString(*rec.node) : "";
           continue;
@@ -139,6 +148,26 @@ private:
         m[f.x3dName] = safeFormat(f, *rec.node);
       }
     }
+  }
+
+  // An SFNode or MFNode value as trace names: "NULL" or one name, or the
+  // names separated by spaces (empty for an empty list). A node that joined
+  // the scene after the tracer was built shows as its type name.
+  std::string nodeNames(const FieldInfo &f, const X3DNode &n) const {
+    const auto label = [&](const X3DNode *child) {
+      const std::string name = nameOf(child);
+      return name.empty() ? child->nodeTypeName() : name;
+    };
+    std::any v = f.get(n);
+    if (f.type == X3DFieldType::SFNode) {
+      const auto *p = std::any_cast<std::shared_ptr<X3DNode>>(&v);
+      return p && *p ? label(p->get()) : std::string("NULL");
+    }
+    std::string out;
+    if (const auto *p = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&v))
+      for (const auto &child : *p)
+        if (child) out += (out.empty() ? "" : " ") + label(child.get());
+    return out;
   }
 
   static std::string safeFormat(const FieldInfo &f,
@@ -185,7 +214,10 @@ private:
             r.name = ty + "#" + std::to_string(typeCounter[ty]++);
           }
           nodes_.push_back(std::move(r));
-          for (const auto &f : n->fields()) {
+          const auto fields = authorFields_
+                                  ? x3d::runtime::effectiveFields(*n, *authorFields_)
+                                  : n->fields();
+          for (const auto &f : fields) {
             if (!f.get) continue;
             if (f.type == X3DFieldType::SFNode) {
               // Use pointer-form any_cast: returns nullptr on type mismatch
@@ -209,6 +241,7 @@ private:
   }
 
   const x3d::runtime::DynamicFieldStore *authorFields_ = nullptr;
+  bool traceNodeFields_ = false;
   std::vector<NodeRec> nodes_;
   Snapshot prev_;
   std::unordered_set<std::string> watch_;

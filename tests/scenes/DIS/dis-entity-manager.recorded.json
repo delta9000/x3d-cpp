@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Manager.siteID", "7"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Manager.applicationID", "9"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Manager.port", "62040"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

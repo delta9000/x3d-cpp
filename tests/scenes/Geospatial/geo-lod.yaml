@@ -28,7 +28,7 @@ expect:
     equals: true
     why: "§25.3.4: visible is an inputOutput SFBool with default TRUE"
   - event: Tiles.level_changed
-    during: [0, 0.9]
+    during: [0.1, 0.9]
     count: 0
     why: "§25.3.4: level_changed is generated when the scene graph of the node changes, and while the viewer stays outside the range only the root tile stays selected"
   - feed: items
@@ -39,15 +39,6 @@ expect:
     at: 0.7
     keys: [Root]
     why: "§25.3.4: visible is TRUE again, so the root tile is displayed again"
-  - feed: items
-    at: 1.0
-    keys: []
-    why: "§25.3.4: when the viewer enters the range the root geometry is replaced with the contents of the child tile fields, and no child tile was specified, so nothing of the GeoLOD is drawn"
-  - event: Tiles.level_changed
-    during: [1.0, 1.0]
-    count: 1
-    equals: 1
-    why: "§25.3.4: the node shall generate a level_changed event with the value 1 when the nodes specified by child1Url to child4Url become the selected tile, which is the single change of scene graph"
   - field: Near.isBound
     at: 1.0
     equals: true

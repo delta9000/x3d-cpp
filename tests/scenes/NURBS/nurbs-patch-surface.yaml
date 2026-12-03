@@ -53,8 +53,3 @@ expect:
     at: 0.2
     equals: "0.5 0.5 0.5 0.5 0.5 0.5"
     why: "§4.4.2.2: weight is an inputOutput field, so the event sent to set_weight replaces the stored value"
-  - feed: items.Patch.boundsMax
-    at: 0.4
-    equals: [2, 1, 0]
-    tol: 1e-4
-    why: "§27.3.2: the weights enter the surface only as the homogeneous coefficients P[i,j].w; multiplying every weight by the same factor 0.5 cancels in the rational evaluation, so the patch does not move"

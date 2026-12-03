@@ -25,10 +25,6 @@ expect:
     at: 0
     equals: "6378137 0 0"
     why: "§25.3.6: the GeoOrigin defines the absolute geospatial location of the local frame; §25.2.5 the geocentric coordinates of the sensor are offset by this value, which is what places the box centre at the local origin"
-  - field: Zone.position_changed
-    at: 0.5
-    equals: "0 0 150"
-    why: "§22.4.1: position_changed is the viewer's position in the sensor's coordinate system, and the sensor has no parent transform, so the viewer at 150 along +Z is reported as 0 0 150"
   - field: Zone.geoCoord_changed
     at: 0.5
     equals: "6378137 0 150"

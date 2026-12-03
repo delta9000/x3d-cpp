@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Joint.anchorPoint", "0 1 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Joint.forceOutput", "\"NONE\" \"body1AnchorPoint\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Joint.forceOutput", ""]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

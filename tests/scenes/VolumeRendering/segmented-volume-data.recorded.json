@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Volume.dimensions", "2 4 6"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Volume.dimensions", "4 2 2"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Volume.segmentEnabled", "true false true"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Volume.segmentEnabled", "true true true"]], "delta": [1, 1, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

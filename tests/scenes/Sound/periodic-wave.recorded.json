@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Subject.type", "SINE"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Subject.type", "TRIANGLE"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

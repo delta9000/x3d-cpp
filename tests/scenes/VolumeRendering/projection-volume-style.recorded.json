@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Style.enabled", "false"]], "delta": [0, 0, 0, 1, 1, 0]},
+    {"t": 0.2, "changes": [["Style.enabled", "true"]], "delta": [0, 0, 0, 1, 1, 0]},
+    {"t": 0.3, "changes": [], "delta": [0, 0, 0, 1, 1, 0]},
+    {"t": 0.4, "changes": [["Style.intensityThreshold", "0.75"], ["Style.type", "AVERAGE"]], "delta": [0, 0, 0, 1, 1, 0]}
+  ],
+  "feeds": []
+}

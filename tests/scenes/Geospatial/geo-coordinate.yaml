@@ -14,9 +14,9 @@ inputs:
 expect:
   - feed: items.Seam.boundsMin
     at: 0
-    equals: [-70.710678, 0, 0]
-    tol: 1e-4
-    why: "§25.2.4: with no geoSystem given the default is GD with latitude first, so 0 45 100 is latitude 0, longitude 45 east, elevation 100 m; §25.2.2 the coordinates become earth fixed geocentric metres and the point at longitude 135 lies at geocentric (-cos45, sin45, 0) times 100, whose x is -70.710678"
+    equals: [-9020118.0, 0, 0]
+    tol: 5
+    why: "§25.2.4 and §25.2.5: 0 135 100 is 100 m above the equator at longitude 135, a quarter of the globe from the GeoOrigin at longitude 45; on the WGS84 equator radius 6378137 m its geocentric x is -(6378137+100) cos45, and subtracting the GeoOrigin x of 6378137 cos45 gives -9020118"
   - feed: items.Seam.boundsMax
     at: 0
     equals: [70.710678, 70.710678, 0]
@@ -43,11 +43,11 @@ expect:
     why: "§4.4.2.2: an inputOutput field that receives an event generates an event with the same value; one event is sent"
   - feed: items.Seam.boundsMin
     at: 0.5
-    equals: [-70.710678, -70.710678, 0]
-    tol: 1e-4
-    why: "§25.3.1: the coordinates are transparently transformed into the geocentric representation, so an elevation of -100 m at longitude 45 is 100 m back along the radial direction -(cos45, sin45, 0)"
+    equals: [-9019976.5, -70.710678, 0]
+    tol: 5
+    why: "§25.2.4 and §25.2.5: at elevation -100 the point at longitude 135 is -(6378137-100) cos45 - 6378137 cos45 = -9019976.5 on x, and both lowered points are 70.710678 below the GeoOrigin on y"
   - feed: items.Seam.boundsMax
     at: 0.5
-    equals: [70.710678, 0, 0]
+    equals: [0, 0, 0]
     tol: 1e-4
-    why: "§25.2.4: at longitude 135 the radial direction is (-cos45, sin45, 0), so an elevation of -100 m puts that point at 70.710678 on x and -70.710678 on y, and with every elevation negative the y and z maxima are the GeoOrigin point itself at 0"
+    why: "§25.2.5: with every elevation negative no point lies beyond the GeoOrigin point on any axis, so the maximum is the GeoOrigin point itself at 0 0 0"

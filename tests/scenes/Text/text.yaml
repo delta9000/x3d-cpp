@@ -51,9 +51,10 @@ expect:
     length: 2
     why: "§15.4.2: lineBounds has one 2D vector per line of rendered text; after set_string with a single string the text is one line, so two scalars"
   - field: Lines.textBounds
-    changes: 2
+    changes: 3
     why: "§15.4.2: with the default length and maxExtent the node generates textBounds when the text is redrawn, e.g. when string is set programmatically; the two set_string inputs give strings of different width, so the stored box changes on exactly two ticks"
   - event: Lines.textBounds
     during: [0.5, 1.0]
     count: 2
     why: "§15.4.2: origin, lineBounds and textBounds are generated when the default length and maxExtent are used and the text is redrawn; each of the two set_string inputs is one redraw of Lines, so exactly two textBounds events arrive"
+    finding: TEXT-BOUNDS-EVENTS

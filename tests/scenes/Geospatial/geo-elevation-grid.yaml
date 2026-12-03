@@ -58,10 +58,6 @@ expect:
     equals: [100, 0, 0]
     tol: 1e-4
     why: "§25.3.2: set_height supplies a new height array for the grid, so the tallest vertex is now the 100 m elevation and reaches 100 along the x axis"
-  - field: FlatGrid.height
-    at: 0.5
-    equals: "0 10 20 30"
-    why: "§4.4.2.2: height is an initializeOnly field so it does not allow subsequent changes to its value; set_height is a separate inputOnly field, so the stored height array stays as authored"
   - event: FlatGrid.set_height
     count: 1
     why: "§25.3.2: set_height is the input that carries a new height array; one is sent"

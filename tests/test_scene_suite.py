@@ -83,3 +83,22 @@ def test_citations_of_other_standards_are_not_checked() -> None:
     suite.check_citations("ISO/IEC 19777-1 §4.3.5.2.1 and §29.2.10", "why")
     with pytest.raises(suite.SceneError, match="§4.3.5.2.1"):
         suite.check_citations("§4.3.5.2.1", "why")
+
+
+def test_quoted_string_compares_by_content() -> None:
+    assert suite.same('"WALK"', "WALK", 1e-5)
+    assert suite.same("FRACTION FRACTION", '"FRACTION" "FRACTION"', 1e-5)
+    assert not suite.same('"WALK"', "FLY", 1e-5)
+
+
+def test_default_fields_keeps_names_and_drops_values() -> None:
+    text = (
+        '<X3D profile="Immersive"><head><meta name="a" content="b"/></head><Scene>'
+        '<Shape DEF="S"><Box size="2 2 2" containerField="geometry"/></Shape>'
+        "<Transform USE='T' translation='1 0 0'/></Scene></X3D>"
+    )
+    out = suite.default_fields(text)
+    assert '<meta name="a" content="b"/>' in out
+    assert '<Box containerField="geometry"/>' in out
+    assert "<Transform USE='T'/>" in out
+    assert '<Shape DEF="S">' in out

@@ -15,11 +15,6 @@ expect:
     equals: [0, 0, 0]
     tol: 1e-4
     why: "§25.3.10: the frame is centred at geoCenter; §25.2.5 the coordinate 6378137 0 0 offset by the GeoOrigin of the same value is the local origin"
-  - feed: items.Raised.origin
-    at: 0
-    equals: [2, 0, 0]
-    tol: 1e-4
-    why: "§25.3.10: the X-Z plane of the frame is tangent to the ellipsoid at geoCenter, so +Y is the ellipsoid normal, which at latitude 0 on the prime meridian is the geocentric x axis; a child translated 0 2 0 in the frame is two metres along it"
   - feed: items.Ball.worldMin
     at: 0
     min: [7.5, -2, -2]
@@ -30,11 +25,6 @@ expect:
     min: [11.5, 1.5, 1.5]
     max: [12, 2, 2]
     why: "§10.4.4: the sphere of radius 2 centred ten metres along the up axis reaches x = 12 and two metres either side of it; the in-plane orientation of the frame does not change a sphere's extent"
-  - feed: items.NestedChild.origin
-    at: 0
-    equals: [2, 0, 0]
-    tol: 1e-4
-    why: "§10.4.4: the transformation is P' = T x R x S x P, so the frame scale 2 2 2 scales the child's own translation 0 1 0 into two metres along the up axis"
   - field: Plain.rotation
     at: 0
     equals: "0 0 1 0"

@@ -26,6 +26,7 @@
 //
 // Exit codes: 0 ok, 1 usage or scenario error, 2 parse or runtime failure.
 #include "x3d/sdk.hpp"
+#include "x3d/nodes/Shape.hpp"
 
 #include "FieldValueIO.hpp"
 #include "sim_runtime.hpp"
@@ -223,15 +224,42 @@ const char *particleTypeName(extract::ParticleGeometry t) {
 }
 
 // The name a scene author gives a placement: the DEF nearest the leaf of its
-// path. A repeat (a USE'd subtree) gets "@2", "@3", ... in item order.
+// path, where an unnamed Shape counts its geometry's DEF. A repeat (a USE'd subtree) gets "@2", "@3", ... in item order.
+using InlineDefs = std::map<const x3d::nodes::X3DNode *, std::string>;
+
+// DEF names inside the scenes that Inline nodes loaded. They are scoped to the
+// Inline, so the main scene's DEF table does not hold them.
+InlineDefs inlineDefNames(const x3d::runtime::Scene &scene) {
+  InlineDefs out;
+  for (const auto &entry : scene.expandedInlineScenes) {
+    if (!entry.second) continue;
+    std::vector<std::string> names;
+    for (const auto &def : entry.second->defs) names.push_back(def.first);
+    std::sort(names.begin(), names.end());
+    for (const auto &name : names)
+      if (const auto &node = entry.second->defs.at(name)) out.emplace(node.get(), name);
+  }
+  return out;
+}
+
 std::string placementName(const extract::PathKey &path,
                           const x3d::sim::FieldTracer &tracer,
-                          const std::set<std::string> &defs) {
+                          const std::set<std::string> &defs,
+                          const InlineDefs &inlineDefs) {
   for (auto it = path.rbegin(); it != path.rend(); ++it) {
     const std::string name = tracer.nameOf(*it);
     if (defs.count(name)) return name;
+    if (auto found = inlineDefs.find(*it); found != inlineDefs.end()) return found->second;
+    if (it != path.rbegin()) continue;
+    // An unnamed Shape takes the DEF of its geometry before an ancestor's.
+    if (const auto *shape = dynamic_cast<const x3d::nodes::Shape *>(*it)) {
+      const std::string geom = tracer.nameOf(shape->getGeometry().get());
+      if (defs.count(geom)) return geom;
+    }
   }
-  return path.empty() ? std::string("?") : tracer.nameOf(path.back());
+  if (path.empty()) return "?";
+  const std::string name = tracer.nameOf(path.back());
+  return name.empty() ? path.back()->nodeTypeName() : name;
 }
 
 std::string feedJson(sdk::RuntimeSession &session,
@@ -239,12 +267,13 @@ std::string feedJson(sdk::RuntimeSession &session,
                      const x3d::sim::FieldTracer &tracer,
                      const std::set<std::string> &defs) {
   const auto &ex = session.extractor();
+  const InlineDefs inlineDefs = inlineDefNames(session.document().scene);
   std::string out = "{\"items\": {";
   std::map<std::string, int> used;
   bool first = true;
   for (extract::RenderItemId id : live) {
     const auto &item = ex.item(id);
-    std::string name = placementName(item.path, tracer, defs);
+    std::string name = placementName(item.path, tracer, defs, inlineDefs);
     if (const int n = ++used[name]; n > 1) name += "@" + std::to_string(n);
     out += (first ? "" : ", ") + jstr(name) + ": {";
     first = false;
@@ -429,6 +458,14 @@ int main(int argc, char **argv) {
     sdk::SessionOptions options;
     options.interaction.pointingSensors = true;
     options.interaction.anchors = true;
+    // Deferred Inline loads and LoadSensor read local files beside the scene.
+    {
+      const std::string scenePath = argv[1];
+      const auto slash = scenePath.find_last_of('/');
+      options.baseUrl = slash == std::string::npos ? "." : scenePath.substr(0, slash);
+      options.inlineResolver = x3d::codec::localFileInlineResolver;
+      options.assetResolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
+    }
     session = sdk::RuntimeSession::create(x3d::codec::parseFile(argv[1]),
                                           std::move(options));
 #ifdef X3D_SIM_HAVE_SCRIPT
@@ -467,6 +504,7 @@ int main(int argc, char **argv) {
     if (node) defs.insert(name);
 
   x3d::sim::FieldTracer tracer(scene, sc.watch, &ctx.authorFields());
+  tracer.traceNodeFields(true);
   for (const auto &spec : sc.watch) {
     const std::string node = spec.substr(0, spec.find('.'));
     if (!tracer.nodeNamed(node)) {
@@ -537,17 +575,25 @@ int main(int argc, char **argv) {
       std::string field = spec.substr(dot + 1);
       const X3DFieldType *type = nullptr;
       const auto fields = x3d::runtime::effectiveFields(*node, ctx.authorFields());
+      // The declared name, or an inputOutput field's set_ / _changed alias
+      // (§4.4.2.2). An initializeOnly field takes no event.
+      field = x3d::runtime::resolveFieldAlias(fields, field);
       for (const auto &info : fields) {
-        const std::string &n = info.x3dName;
-        if (n == field || "set_" + n == field || n + "_changed" == field) {
-          type = &info.type;
-          field = n;
-          break;
-        }
+        if (info.x3dName != field) continue;
+        if (info.access == AccessType::InitializeOnly)
+          scenarioError(a.line, "send to an initializeOnly field: " + spec);
+        type = &info.type;
+        break;
       }
       if (!type) scenarioError(a.line, "send names no field: " + spec);
-      if (ctx.postEvent(node, field, x3d::codec::parseValue(*type, a.rest)) !=
-          sdk::FieldWriteResult::Ok)
+      // An enumerated field takes its token string.
+      std::any value;
+      if (*type == X3DFieldType::SFEnum || *type == X3DFieldType::MFEnum) {
+        value = x3d::codec::stripEnumQuotes(a.rest);
+      } else {
+        value = x3d::codec::parseValue(*type, a.rest);
+      }
+      if (ctx.postEvent(node, field, std::move(value)) != sdk::FieldWriteResult::Ok)
         scenarioError(a.line, "send was refused: " + spec);
     } else if (verb != "feed") {
       scenarioError(a.line, "unknown action '" + verb + "'");
@@ -589,8 +635,9 @@ int main(int argc, char **argv) {
       events.clear();
       session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
       const auto delta = session->delta();
-      for (auto id : delta.added) live.insert(id);
+      // Removals first: an id can be in both lists of one delta.
       for (auto id : delta.removed) live.erase(id);
+      for (auto id : delta.added) live.insert(id);
       const auto trace = tracer.diff(static_cast<int>(k), rel);
 
       char tbuf[32];

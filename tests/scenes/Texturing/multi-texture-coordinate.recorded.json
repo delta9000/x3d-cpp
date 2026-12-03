@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Child.point", "-1 -1 2 -1 -1 2"]], "delta": [0, 0, 0, 1, 1, 0]},
+    {"t": 0.4, "changes": [["Child.mapping", "channel0"]], "delta": [0, 0, 0, 1, 1, 0]},
+    {"t": 0.6, "changes": [["Child.point", "0 0 1 0 0 1"]], "delta": [0, 0, 0, 1, 1, 0]}
+  ],
+  "feeds": []
+}

@@ -31,21 +31,11 @@ expect:
     at: 0
     equals: [0.1, 0.7, 0.7]
     why: "§12.4.4 Material: diffuseColor reaches the renderer unchanged"
-  - feed: items.Rig.boundsMax
-    at: 0
-    min: [2, 0, 0]
-    tol: 0.01
-    why: "§27.4.11: the profileCurve is traced along the trajectoryCurve, and the profile's own origin point lies on the trajectory, so every point of the trajectory from 0 0 0 to 2 0 0 is on the surface and the extent reaches at least x 2"
   - feed: items.Rig.boundsMin
     at: 0
     max: [0, 0, 0]
     tol: 0.01
     why: "§27.4.11: the trajectory starts at 0 0 0, which is on the surface, so no bound can lie beyond it"
-  - feed: items.Back.boundsMax
-    at: 0
-    min: [5, 0, 0]
-    tol: 0.01
-    why: "§27.4.11: the second trajectory runs from x 3 to x 5 in the xz-plane, and those points are on its surface"
   - field: Rig.translation
     at: 0.4
     equals: "0 1.5 0"

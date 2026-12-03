@@ -364,6 +364,9 @@ def tokens(value) -> list:
         return [t for v in value for t in tokens(v)]
     out = []
     for tok in re.findall(r'"(?:[^"\\]|\\.)*"|[^\s,]+', str(value)):
+        if len(tok) >= 2 and tok[0] == tok[-1] == '"':
+            out.append(tok[1:-1].replace('\\"', '"'))  # a quoted string is its content
+            continue
         try:
             out.append(float(tok))
         except ValueError:
@@ -453,6 +456,19 @@ def evaluate(case: Case, result: dict) -> list[str | None]:
                          tick_of(case, exp["during"][1], "during") + 1)
         return range(len(ticks))
 
+    seen_events = {r for tick in ticks for r, _ in tick["events"]}
+
+    def event_ref(ref: str) -> str:
+        """An inputOutput field's events are logged under the field name."""
+        node, name = ref.split(".")
+        if ref in seen_events or ref in result["initial"]:
+            return ref
+        for bare in (name.removeprefix("set_"), name.removesuffix("_changed")):
+            if bare != name and (f"{node}.{bare}" in seen_events
+                                 or f"{node}.{bare}" in result["initial"]):
+                return f"{node}.{bare}"
+        return ref
+
     out: list[str | None] = []
     for exp in case.doc["expect"]:
         failure = None
@@ -473,7 +489,7 @@ def evaluate(case: Case, result: dict) -> list[str | None]:
                             failure = f"{ref} at t={ticks[k]['t']:g} {why}"
                             break
             elif "event" in exp:
-                ref = exp["event"]
+                ref = event_ref(exp["event"])
                 hits = [(k, v) for k in span(exp) for r, v in ticks[k]["events"] if r == ref]
                 if "count" in exp:
                     if len(hits) != exp["count"]:
@@ -491,7 +507,7 @@ def evaluate(case: Case, result: dict) -> list[str | None]:
                 k = tick_of(case, exp["at"], "at")
                 seen = [r for r, _ in ticks[k]["events"]]
                 pos = -1
-                for ref in exp["order"]:
+                for ref in map(event_ref, exp["order"]):
                     try:
                         pos = seen.index(ref, pos + 1)
                     except ValueError:
@@ -627,6 +643,20 @@ def cmd_check(args) -> int:
     return 1 if failed else 0
 
 
+def default_fields(text: str) -> str:
+    """The scene with every authored field value under <Scene> removed."""
+    head, sep, body = text.partition("<Scene")
+    keep = {"DEF", "USE", "containerField", "name", "type", "accessType"}
+
+    def strip(m: re.Match) -> str:
+        attrs = re.findall(r"""\s+([\w:]+)\s*=\s*("[^"]*"|'[^']*')""", m.group(2))
+        kept = "".join(f" {k}={v}" for k, v in attrs if k in keep)
+        return f"<{m.group(1)}{kept}{m.group(3)}"
+
+    body = re.sub(r"""<([A-Za-z]\w*)((?:\s+[\w:]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?>)""", strip, body)
+    return head + sep + body
+
+
 def cmd_mutate(args) -> int:
     """Break each scene three ways; an assertion no break can fail is weak."""
     cases, bad = load_all(args.paths)
@@ -647,6 +677,15 @@ def cmd_mutate(args) -> int:
             if case.doc.get("inputs"):
                 runs["no inputs"] = run(case, args.runner, watch=watched(case), inputs=False)
             runs["frozen clock"] = run(case, args.runner, watch=watched(case), frozen=True)
+            if len(runs) == 1:
+                # A static scene: no ROUTE and no input to take away. Its
+                # assertions must depend on what the author wrote in the fields.
+                tmp = case.scene.with_name(f".{case.scene.stem}.defaults.x3d")
+                tmp.write_text(default_fields(text))
+                try:
+                    runs["default fields"] = run(case, args.runner, watch=watched(case), scene=tmp)
+                finally:
+                    tmp.unlink()
             killed = [False] * len(case.doc["expect"])
             for result in runs.values():
                 for i, failure in enumerate(evaluate(case, result)):

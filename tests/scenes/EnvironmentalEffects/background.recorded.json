@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["Base.bindTime", "0.2"], ["Base.isBound", "false"], ["Other.bindTime", "0.2"], ["Other.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Base.bindTime", "0.4"], ["Base.isBound", "true"], ["Other.bindTime", "0.4"], ["Other.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Base.skyColor", "0.2 0.4 0.6"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Base.transparency", "0.75"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}
