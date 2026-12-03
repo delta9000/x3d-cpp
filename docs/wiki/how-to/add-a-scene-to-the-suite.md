@@ -17,7 +17,10 @@ A scene tests one clause of node behaviour. Format and comparators:
 
 ## Write the scene and its assertions
 
-Have the clause text open. Do this part without running the scene.
+Have the clause text open. Do this part without running the scene and without
+reading what the runtime does: its source, the subsystem pages, the ADRs,
+`docs/conformance/`, `CHANGELOG.md` or any `.recorded.json` file. An assertion
+written with the runtime's answer in view checks nothing.
 
 1. Pick the node and the clause. `uv run python scripts/scene_suite.py coverage -v`
    lists nodes with no scene.
