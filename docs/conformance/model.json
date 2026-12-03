@@ -13762,10 +13762,10 @@
       "nodes": [
         "Script"
       ],
-      "note": "ScriptSystem::onAuthorInput invokes a handler for inputOnly fields only. 4.3.5.2.1 says the function for an inputOutput field is the field name with set_ prepended; 4.3.5.4 says the name carries no modifier, which cannot hold because the bare name is the field's variable. X_ITE calls set_<field>. A handler that assigns the field re-enters the same field in the same timestamp, so the fix needs a guard against the script's own write calling the handler again. Marked in tests/scenes/Scripting/script-field-access.",
+      "note": "ScriptSystem::onAuthorInput refreshes the script's variable and then invokes set_<field> with the value and timestamp; a script without that function ignores the event. 4.3.5.4 says the name carries no modifier, which cannot hold because the bare name is the field's variable; X_ITE calls set_<field>. The script's own write to the field comes back as an event on it and calls nothing (SaiContext::takeSelfPost). Tests: script_system_test.cpp \"routed event invokes handler\", tests/scenes/Scripting/script-field-access.",
       "severity": "major",
-      "status": "open",
-      "summary": "An event to a Script inputOutput field updates the script's variable and calls no function. ISO/IEC 19777-1 4.3.5.2.1 names the function set_<field>."
+      "status": "fixed",
+      "summary": "An event to a Script inputOutput field updated the script's variable and called no function. It now calls set_<field>, the name ISO/IEC 19777-1 4.3.5.2.1 gives."
     }
   ],
   "meta": {
@@ -14013,14 +14013,14 @@
     ]
   },
   "summary": {
-    "closed_count": 366,
+    "closed_count": 367,
     "component_count": 37,
     "deferred_count": 10,
     "finding_count": 389,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 6,
+      "major": 5,
       "minor": 15
     }
   },

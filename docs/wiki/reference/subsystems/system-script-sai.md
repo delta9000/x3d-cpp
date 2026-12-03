@@ -88,7 +88,7 @@ three hooks:
 |---|---|---|
 | `update(now, ctx)` | Each tick, ahead of every other system | prepareEvents for every loaded script, once per timestamp (§29.2.5) |
 | `runEventsProcessed(ctx)` | After the cascade drains | Flushes deferred inputs, then eventsProcessed at most once per script that received an event (§29.2.4) |
-| `onAuthorInput(...)` | On each event that reaches a Script author field | `inputOnly`: runs the handler through `deliverInputEvent`. `inputOutput`: refreshes the script global through `ScriptEngine::updateField` |
+| `onAuthorInput(...)` | On each event that reaches a Script author field | `inputOnly`: runs the handler through `deliverInputEvent`. `inputOutput`: refreshes the script global through `ScriptEngine::updateField`, then runs `set_<field>` through `deliverInputEvent`. The script's own write to the field runs nothing |
 
 Hosts must not forward author inputs to `deliverInputEvent` themselves; the
 handler would run twice.

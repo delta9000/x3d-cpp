@@ -17,12 +17,10 @@ expect:
   - field: Access.level
     at: 0.1
     equals: 7
-    finding: SCRIPT-INPUTOUTPUT-HANDLER
     why: "ISO/IEC 19777-1 §4.3.5.2.1, §29.2.10: an event to inputOutput level calls set_level(), which reads the persistent initializeOnly k (5) and assigns level; 2 + 5 = 7"
   - field: Access.level
     at: 0.2
     equals: 8
-    finding: SCRIPT-INPUTOUTPUT-HANDLER
     why: "ISO/IEC 19777-1 §4.3.5.2.1, §29.4.1: an inputOutput field can be set from outside by an event; set_level() then assigns 3 + 5 = 8"
   - field: Access.level
     changes: 2

@@ -488,6 +488,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and the stale event displaced the next real assignment in its timestamp, so
   ROUTEs kept the old value. Both ECMAScript backends compare the script's
   value in the field's own type.
+- **Script inputOutput fields call `set_<field>`.** An event to a Script
+  inputOutput field refreshed the script's variable and ran no function. It
+  now runs `set_<field>(value, timestamp)` (ISO/IEC 19777-1 4.3.5.2.1).
 - **Pick sensor fields are not placements.** The render feed, pointer picking
   and viewer collision walked a pick sensor's `pickTarget` and
   `pickedGeometry` as scene content, so a USE'd target was drawn twice and a

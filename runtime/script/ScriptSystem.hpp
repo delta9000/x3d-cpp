@@ -205,6 +205,7 @@ public:
       }
     }
     ctx.process();  // drain any events eventsProcessed()/the flush produced
+    for (auto &up : scripts_) up->sai.clearSelfPosts();
   }
 
   // Event delivery seam (called from the cascade / a x3d::nodes::Script inputOnly handler).
@@ -243,7 +244,9 @@ public:
    *          (inputOnly) invokes the script's function of that name with the
    *          value and the current timestamp. An event to an inputOutput author
    *          field updates the script's view of that field, so the script reads
-   *          the new value and does not later write its stale copy back. Ignores
+   *          the new value and does not later write its stale copy back, then
+   *          invokes the function set_<field> (ISO/IEC 19777-1 4.3.5.2.1). The
+   *          script's own write to the field is not such an event. Ignores
    *          nodes that are not Scripts enrolled in this system (another
    *          language's system, or a shader's uniform).
    */
@@ -255,7 +258,14 @@ public:
     if (info.access == AccessType::InputOnly) {
       deliverInputEvent(script, info.x3dName, value, info.type, ctx.now());
     } else if (e->handle != kInvalidScriptHandle) {
+      // The script's own write to the field arrives here as an event too; it
+      // is not an event sent to the script, so no function runs for it.
+      if (e->sai.takeSelfPost(info.x3dName)) return;
       engine_->updateField(e->handle, info.x3dName, value, info.type);
+      // ISO/IEC 19777-1 4.3.5.2.1: the function for an inputOutput field is
+      // the field name with set_ prepended. A script without one ignores the
+      // event (4.3.5.4).
+      deliverInputEvent(script, "set_" + info.x3dName, value, info.type, ctx.now());
     }
   }
 
