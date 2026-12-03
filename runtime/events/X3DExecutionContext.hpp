@@ -840,6 +840,25 @@ public:
     return pickCalls_.load(std::memory_order_relaxed);
   }
 
+  /** @brief Current particle surfaces for picking (installParticleSystems). */
+  void setParticlePickSource(PickSystem::ParticleSource source) {
+    pick_.setParticleSource(std::move(source));
+  }
+  /// §40: the pickable particle surface of a ParticleSystem in its local
+  /// frame (QUAD, TRIANGLE and GEOMETRY particles), or null.
+  std::shared_ptr<const extract::MeshData> particlePickMesh(const X3DNode *system) const {
+    return pick_.particleMesh(system);
+  }
+  /// §40: the source of ParticleSystem bounds (installParticleSystems).
+  void setParticleBoundsSource(BoundsSystem::ParticleSource source) {
+    bounds_.setParticleSource(std::move(source));
+  }
+  /// A node whose bounds changed without a field write (live particles); the
+  /// tick's bounds pass recomputes it and its ancestors.
+  void markBoundsChanged(X3DNode *n) {
+    if (n) dirty_.markDirty(n, DirtyBounds);
+  }
+
   PickResult pick(const Ray &worldRay) const {
     pickCalls_.fetch_add(1, std::memory_order_relaxed);
     const layout::FrameSource frames = frameSource();

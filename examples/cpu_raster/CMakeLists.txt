@@ -47,6 +47,7 @@ set(CPURASTER_TESTS
     rendered_texture_test
     splat_render_test
     volume_render_test
+    particle_render_test
     texture_projector_test
     fog_shader_test
     glsl_interp_test

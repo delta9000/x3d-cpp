@@ -753,6 +753,11 @@ public:
       ++report_.skippedVolumes;
       return;
     }
+    // §40 particles change every tick; a static file has no form for them.
+    if (item.particles) {
+      ++report_.skippedParticles;
+      return;
+    }
     const MeshData &mesh = *item.mesh;
     if (mesh.positions.empty() || mesh.indices.empty()) {
       ++report_.skippedEmpty;

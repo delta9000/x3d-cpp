@@ -8,6 +8,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Particle systems (§40).** `ParticleSystemSim` simulates every
+  ParticleSystem after each tick's event cascade: Point, Cone, Explosion,
+  Polyline, Surface and Volume emitters, Force, Wind and Bounded physics
+  models, lifetimes with variation, the `maxParticles` cap, colour and
+  texture-coordinate ramps keyed by age, `enabled`, `createParticles` and
+  `isActive`. Each ParticleSystem is a RenderItem (`RenderItem::particles`);
+  `SceneExtractor::particleFrame` returns the live particles and
+  `particleMesh` expands them for POINT, LINE, QUAD, TRIANGLE, SPRITE and
+  GEOMETRY. QUAD, TRIANGLE and GEOMETRY particles are hit by pointer picking,
+  pick sensors and viewer collision (§40.2.5), bounds follow the live
+  particles, glTF export skips particles (`skippedParticles`), and both
+  example renderers draw them.
 - **Live audio (§16.4.14, §16.4.19, §16.4.20).** StreamAudioSource and
   MicrophoneSource pull PCM from a host `AudioInputOpener`
   (`AudioStreams.hpp`), reopened when `streamIdentifier` or `mediaDeviceID`
@@ -443,6 +455,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Pick sensor fields are not placements.** The render feed, pointer picking
+  and viewer collision walked a pick sensor's `pickTarget` and
+  `pickedGeometry` as scene content, so a USE'd target was drawn twice and a
+  picked node collided at the sensor's frame. OutputOnly node fields and
+  `pickTarget` are no longer walked.
 - **Script fields declared without a value.** A Script field with no `value`
   (and an outputOnly field before its first assignment) was `undefined` in
   both engines, so `s.length`, `m[0] = 'a'` or `r.multiply(...)` threw. It

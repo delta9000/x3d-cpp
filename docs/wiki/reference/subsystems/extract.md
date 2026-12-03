@@ -62,6 +62,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
 | `runtime/extract/Topology.hpp` | `Topology` enum: `Triangles`, `Lines`, `Points` (see [Topology](extract-topology.md)) |
 | `runtime/extract/ConstrainedTriangulation.hpp` | 2D constrained mesh over a boundary, oriented contours, and a sampling grid (see [NURBS](extract-geometry.md#nurbs)) |
 | `runtime/extract/Splats.hpp`, `SplatProjection.hpp` | X3D 4.1 GaussianSplats: `SplatData` on a placement's point mesh, and `projectSplats` for renderers (see [Gaussian splats](extract-splats.md)) |
+| `runtime/extract/Particles.hpp` | §40 particles: `ParticleDesc` on a ParticleSystem placement, `ParticleFrame`, and `particleMesh` (see [Particle systems](particles.md)) |
 | `runtime/extract/Volume.hpp`, `VolumeTrace.hpp` | §41 volume rendering: `VolumeDesc` on a volume placement, and the reference evaluator `traceVolume` (see [Volume rendering](extract-volume.md)) |
 | `runtime/extract/NurbsEval.hpp` | Node-free NURBS math unit (`x3d::runtime::extract::nurbs`): Cox–de Boor basis, rational (weighted) curve/surface eval, periodic/closed handling, analytic surface normals — plain arrays, no X3D-node dependency (see [NURBS](extract-geometry.md#nurbs)) |
 
@@ -137,6 +138,11 @@ bool partial = ex.budgetExceeded();
   budget caps the node-visits and `budgetExceeded()` flags a partial result.
 - See
   [ADR-0037](../../explanation/decisions/0037-graph-walk-traversal-budget.md).
+- The walk enters node fields that place content. It skips metadata,
+  `Collision.proxy`, layer and LayoutGroup `viewport`s, a RenderedTexture's
+  scene, outputOnly node fields (a pick sensor's `pickedGeometry`) and a pick
+  sensor's `pickTarget`; a ParticleSystem is one item and its emitter,
+  physics and template are not walked.
 
 `RenderDelta` is the single authoritative change channel:
 
@@ -246,6 +252,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - `clipPlanes` (`ClipPlaneList`) — the enabled `ClipPlane` nodes (§11.4.1) in scope for this placement, resolved to world space (a plane's half-space is invariant, so a consumer maps it into its own frame — e.g. eye space — as needed). A `ClipPlane` affects the *following siblings and their subtrees* within its parent grouping node, threaded down the walk as scoped state. Fixed capacity — `ClipPlaneList::kMaxClipPlanes = 6` (the Annex F.5 minimum); planes beyond the sixth are dropped. `enabled=false` planes are ignored.
 - `beyondVisibilityLimit` — hint: item origin is past `Viewpoint.farDistance` / `NavigationInfo.visibilityLimit`.
 - `volume` (`shared_ptr<const VolumeDesc>`) — set only on a VolumeData, IsoSurfaceVolumeData or SegmentedVolumeData placement, whose `mesh` is the box of its dimensions: the data kind, resolved textures and render style tree ([Volume rendering](extract-volume.md)).
+- `particles` (`optional<ParticleDesc>`) — set only on a ParticleSystem placement: the system node and its `geometryType`. The live particles are read each frame with `particleFrame(id)` or `particleMesh(id, cameraRight, cameraUp)`; `mesh` is the `geometry` template for GEOMETRY and empty otherwise ([Particle systems](particles.md)).
 - `renderedTexture` — the RenderedTexture whose `children` hold this placement (its path starts with that node), or null for the main scene. Draw these only into that texture ([Textures](extract-textures.md), RenderedTexture).
 - `castShadow` — `X3DShapeNode.castShadow` (X3D default `true`); whether this shape occludes light. The extractor carries this flag; the CPU consumer applies it in triangle shadow queries and the GL PoC in its per-light depth maps (`shaders/shadow.glsl`, `shadow_gl_test.py`). The shadow-visibility query (technique-defined per §17) is a consumer/seam concern (see [ADR-0028](../../explanation/decisions/0028-shadow-visibility-seam.md)).
 

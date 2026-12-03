@@ -1,0 +1,428 @@
+// §40 ParticleSystems: emission, emitters, physics models, ramps, the
+// renderer-facing frame and mesh, extraction and picking.
+#include "x3d/sdk.hpp"
+#include "Particles.hpp"
+#include "ParticleSystemSim.hpp"
+#include "doctest/doctest.h"
+#include "x3d/nodes/LinePickSensor.hpp"
+
+#include <cmath>
+#include <string>
+
+using namespace x3d::runtime;
+using namespace x3d::runtime::extract;
+using x3d::core::SFVec3f;
+
+namespace {
+
+std::unique_ptr<RuntimeSession> session(const std::string &body) {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>"));
+  s->fullSnapshot();
+  return s;
+}
+
+RenderItemId particleItem(RuntimeSession &s) {
+  for (RenderItemId id = 0; id < s.extractor().itemCount(); ++id)
+    if (s.extractor().item(id).particles) return id;
+  FAIL("no particle item");
+  return 0;
+}
+
+const ParticleFrame &frameOf(RuntimeSession &s) {
+  const ParticleFrame *f = s.extractor().particleFrame(particleItem(s));
+  REQUIRE(f != nullptr);
+  return *f;
+}
+
+void run(RuntimeSession &s, double from, double to, double step = 1.0 / 60.0) {
+  for (double t = from; t <= to + 1e-9; t += step) s.tick(t);
+  s.delta();
+}
+
+x3d::nodes::ParticleSystem &systemOf(RuntimeSession &s) {
+  auto *n = dynamic_cast<x3d::nodes::ParticleSystem *>(
+      const_cast<x3d::nodes::X3DNode *>(s.extractor().item(particleItem(s)).particles->node));
+  REQUIRE(n != nullptr);
+  return *n;
+}
+
+float len(const SFVec3f &v) { return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+
+const std::string kSteady =
+    "<ParticleSystem maxParticles='100' particleLifetime='2' lifetimeVariation='0'>"
+    "<PointEmitter containerField='emitter' speed='1' direction='0 1 0' variation='0'/>"
+    "</ParticleSystem>";
+
+} // namespace
+
+TEST_CASE("Particles: steady emission, ageing and isActive") {
+  auto s = session(kSteady);
+  run(*s, 0.0, 1.0);
+  const auto &f = frameOf(*s);
+  CHECK(systemOf(*s).getIsActive());
+  CHECK(f.size() > 45);
+  CHECK(f.size() < 55);
+  for (std::size_t i = 0; i < f.size(); ++i) {
+    // Straight up at speed 1: height equals age.
+    CHECK(f.positions[i].y == doctest::Approx(f.ages[i]).epsilon(0.02));
+    CHECK(f.lifetimes[i] == doctest::Approx(2.0f));
+  }
+  run(*s, 1.0 + 1.0 / 60.0, 6.0);
+  const auto &later = frameOf(*s);
+  CHECK(later.size() <= 100);
+  CHECK(later.size() > 90);
+  for (float age : later.ages) CHECK(age < 2.0f);
+}
+
+TEST_CASE("Particles: enabled, createParticles and a missing emitter") {
+  auto s = session(kSteady);
+  auto &ps = systemOf(*s);
+  run(*s, 0.0, 1.0);
+  ps.setCreateParticles(false);
+  run(*s, 1.02, 1.5);
+  const std::size_t kept = frameOf(*s).size();
+  CHECK(kept > 0);
+  run(*s, 1.52, 3.2);
+  CHECK(frameOf(*s).empty()); // the last ones died after 2 s
+  CHECK(ps.getIsActive());    // still active and enabled with no particles
+  ps.setCreateParticles(true);
+  run(*s, 3.22, 3.6);
+  CHECK(!frameOf(*s).empty());
+  ps.setEnabled(false);
+  run(*s, 3.62, 3.7);
+  CHECK(frameOf(*s).empty());
+  CHECK_FALSE(ps.getIsActive());
+  ps.setEnabled(true);
+  run(*s, 3.72, 4.2);
+  CHECK(!frameOf(*s).empty());
+  CHECK(ps.getIsActive());
+
+  auto none = session("<ParticleSystem/>");
+  run(*none, 0.0, 0.5);
+  CHECK(frameOf(*none).empty());
+  CHECK_FALSE(systemOf(*none).getIsActive());
+}
+
+TEST_CASE("Particles: maxParticles caps the live count") {
+  auto s = session("<ParticleSystem maxParticles='10' particleLifetime='0.5'>"
+                   "<PointEmitter containerField='emitter' speed='0'/></ParticleSystem>");
+  run(*s, 0.0, 2.0);
+  CHECK(frameOf(*s).size() <= 10);
+  systemOf(*s).setMaxParticles(3);
+  run(*s, 2.02, 2.1);
+  CHECK(frameOf(*s).size() <= 3);
+}
+
+TEST_CASE("Particles: ExplosionEmitter emits everything once") {
+  auto s = session("<ParticleSystem maxParticles='50' particleLifetime='1' lifetimeVariation='0'>"
+                   "<ExplosionEmitter containerField='emitter' position='1 2 3' speed='2' variation='0'/>"
+                   "</ParticleSystem>");
+  s->tick(0.0);
+  s->delta();
+  const auto &f = frameOf(*s);
+  REQUIRE(f.size() == 50);
+  for (const SFVec3f &p : f.positions) CHECK(len({p.x - 1, p.y - 2, p.z - 3}) < 1e-4f);
+  run(*s, 0.1, 0.5);
+  CHECK(frameOf(*s).size() == 50);
+  for (std::size_t i = 0; i < 50; ++i) CHECK(len(frameOf(*s).velocities[i]) == doctest::Approx(2.0f));
+  run(*s, 0.52, 1.2);
+  CHECK(frameOf(*s).empty());
+}
+
+TEST_CASE("Particles: ConeEmitter, PolylineEmitter and SurfaceEmitter placement") {
+  auto cone = session("<ParticleSystem maxParticles='200' particleLifetime='5'>"
+                      "<ConeEmitter containerField='emitter' direction='0 0 1' angle='0.3' speed='1'/>"
+                      "</ParticleSystem>");
+  run(*cone, 0.0, 1.0);
+  REQUIRE(!frameOf(*cone).empty());
+  for (const SFVec3f &v : frameOf(*cone).velocities)
+    CHECK(std::acos(std::clamp(v.z / len(v), -1.0f, 1.0f)) <= 0.3f + 1e-4f);
+
+  auto line = session("<ParticleSystem maxParticles='200' particleLifetime='5'>"
+                      "<PolylineEmitter containerField='emitter' speed='0' coordIndex='0 1 -1'>"
+                      "<Coordinate point='0 0 0 2 0 0'/></PolylineEmitter></ParticleSystem>");
+  run(*line, 0.0, 1.0);
+  REQUIRE(!frameOf(*line).empty());
+  bool spread = false;
+  for (const SFVec3f &p : frameOf(*line).positions) {
+    CHECK(p.x >= -1e-5f);
+    CHECK(p.x <= 2.0f + 1e-5f);
+    CHECK(std::fabs(p.y) < 1e-5f);
+    spread = spread || p.x > 1.0f;
+  }
+  CHECK(spread);
+
+  auto surface = session("<ParticleSystem maxParticles='200' particleLifetime='5'>"
+                         "<SurfaceEmitter containerField='emitter' speed='1' variation='0'>"
+                         "<Sphere containerField='surface' radius='2'/></SurfaceEmitter>"
+                         "</ParticleSystem>");
+  run(*surface, 0.0, 0.2);
+  const auto &f = frameOf(*surface);
+  REQUIRE(!f.empty());
+  for (std::size_t i = 0; i < f.size(); ++i) {
+    // Emitted on the sphere along its outward normal, then travelled radially.
+    const float r = len(f.positions[i]);
+    CHECK(r == doctest::Approx(2.0f + f.ages[i]).epsilon(0.03));
+    const SFVec3f &v = f.velocities[i], &p = f.positions[i];
+    CHECK((v.x * p.x + v.y * p.y + v.z * p.z) / (len(v) * r) > 0.99f);
+  }
+}
+
+TEST_CASE("Particles: ForcePhysicsModel needs mass; WindPhysicsModel caps at wind speed") {
+  auto s = session("<ParticleSystem maxParticles='60' particleLifetime='3' lifetimeVariation='0'>"
+                   "<PointEmitter containerField='emitter' speed='0' mass='2' variation='0'/>"
+                   "<ForcePhysicsModel containerField='physics' force='0 -4 0'/></ParticleSystem>");
+  run(*s, 0.0, 1.0);
+  const auto &f = frameOf(*s);
+  REQUIRE(!f.empty());
+  for (std::size_t i = 0; i < f.size(); ++i) {
+    // a = F/m = -2: y = -t^2 (explicit Euler at 60 Hz).
+    CHECK(f.positions[i].y == doctest::Approx(-f.ages[i] * f.ages[i]).epsilon(0.1));
+    CHECK(f.velocities[i].y == doctest::Approx(-2.0f * f.ages[i]).epsilon(0.05));
+  }
+
+  auto massless = session("<ParticleSystem maxParticles='60' particleLifetime='3'>"
+                          "<PointEmitter containerField='emitter' speed='0' mass='0'/>"
+                          "<ForcePhysicsModel containerField='physics' force='0 -4 0'/></ParticleSystem>");
+  run(*massless, 0.0, 1.0);
+  for (const SFVec3f &p : frameOf(*massless).positions) CHECK(len(p) < 1e-6f);
+
+  auto wind = session("<ParticleSystem maxParticles='60' particleLifetime='5'>"
+                      "<PointEmitter containerField='emitter' speed='0' mass='0.01' surfaceArea='1' variation='0'/>"
+                      "<WindPhysicsModel containerField='physics' direction='1 0 0' speed='3' gustiness='0'/>"
+                      "</ParticleSystem>");
+  run(*wind, 0.0, 2.0);
+  const auto &w = frameOf(*wind);
+  REQUIRE(!w.empty());
+  for (const SFVec3f &v : w.velocities) {
+    CHECK(v.x <= 3.0f + 1e-3f);
+    CHECK(std::fabs(v.y) < 1e-4f);
+  }
+  CHECK(w.velocities.front().x == doctest::Approx(3.0f)); // the oldest reached wind speed
+
+  // Two winds both push: each caps only the velocity along its own direction.
+  auto winds = session("<ParticleSystem maxParticles='60' particleLifetime='5'>"
+                       "<PointEmitter containerField='emitter' speed='0' mass='0.01' surfaceArea='1' variation='0'/>"
+                       "<WindPhysicsModel containerField='physics' direction='1 0 0' speed='3' gustiness='0'/>"
+                       "<WindPhysicsModel containerField='physics' direction='0 0 1' speed='2' gustiness='0'/>"
+                       "</ParticleSystem>");
+  run(*winds, 0.0, 2.0);
+  const auto &ww = frameOf(*winds);
+  REQUIRE(!ww.empty());
+  CHECK(ww.velocities.front().x == doctest::Approx(3.0f));
+  CHECK(ww.velocities.front().z == doctest::Approx(2.0f));
+}
+
+TEST_CASE("Particles: bounds follow the live particles") {
+  auto s = session("<Transform translation='5 0 0'>"
+                   "<ParticleSystem maxParticles='100' particleLifetime='2' lifetimeVariation='0' particleSize='0.2 0.4'>"
+                   "<PointEmitter containerField='emitter' speed='1' direction='0 1 0' variation='0'/>"
+                   "<BoundedPhysicsModel containerField='physics'><Box containerField='geometry' size='50 50 50'/></BoundedPhysicsModel>"
+                   "</ParticleSystem></Transform>");
+  auto &ps = systemOf(*s);
+  CHECK(s->context().localBounds(&ps).empty);
+  run(*s, 0.0, 1.0);
+  const auto &f = frameOf(*s);
+  float top = 0.0f;
+  for (const SFVec3f &p : f.positions) top = std::max(top, p.y);
+  const Aabb b = s->context().localBounds(&ps);
+  REQUIRE(!b.empty);
+  CHECK(b.min.x == doctest::Approx(-0.1f));
+  CHECK(b.max.x == doctest::Approx(0.1f));
+  CHECK(b.max.y == doctest::Approx(top + 0.2f));
+  CHECK(b.max.z == doctest::Approx(0.0f)); // the 50 m box is not part of the extent
+  CHECK(s->context().worldBounds(&ps).min.x == doctest::Approx(4.9f));
+  // Bounds grow with the particles and empty when they are removed.
+  run(*s, 1.0 + 1.0 / 60.0, 1.5);
+  CHECK(s->context().localBounds(&ps).max.y > b.max.y);
+  ps.setEnabled(false);
+  run(*s, 1.5 + 1.0 / 60.0, 1.6);
+  CHECK(s->context().localBounds(&ps).empty);
+}
+
+TEST_CASE("Particles: BoundedPhysicsModel and an internal VolumeEmitter keep particles inside") {
+  auto s = session("<ParticleSystem maxParticles='100' particleLifetime='10'>"
+                   "<PointEmitter containerField='emitter' direction='0 0 0' speed='4'/>"
+                   "<BoundedPhysicsModel containerField='physics'><Box size='2 2 2'/></BoundedPhysicsModel>"
+                   "</ParticleSystem>");
+  run(*s, 0.0, 3.0);
+  REQUIRE(frameOf(*s).size() > 20);
+  for (const SFVec3f &p : frameOf(*s).positions) {
+    CHECK(std::fabs(p.x) <= 1.0f + 1e-3f);
+    CHECK(std::fabs(p.y) <= 1.0f + 1e-3f);
+    CHECK(std::fabs(p.z) <= 1.0f + 1e-3f);
+  }
+  // The bounds geometry is a parameter, not a drawn shape.
+  CHECK(s->extractor().itemCount() == 1);
+
+  auto v = session(
+      "<ParticleSystem maxParticles='100' particleLifetime='10'>"
+      "<VolumeEmitter containerField='emitter' direction='0 0 0' speed='3' internal='true' "
+      "coordIndex='0 3 2 1 -1 4 5 6 7 -1 0 1 5 4 -1 2 3 7 6 -1 1 2 6 5 -1 0 4 7 3 -1'>"
+      "<Coordinate point='-1 -1 -1 1 -1 -1 1 1 -1 -1 1 -1 -1 -1 1 1 -1 1 1 1 1 -1 1 1'/>"
+      "</VolumeEmitter></ParticleSystem>");
+  run(*v, 0.0, 3.0);
+  REQUIRE(frameOf(*v).size() > 20);
+  for (const SFVec3f &p : frameOf(*v).positions) {
+    CHECK(std::fabs(p.x) <= 1.0f + 1e-3f);
+    CHECK(std::fabs(p.y) <= 1.0f + 1e-3f);
+    CHECK(std::fabs(p.z) <= 1.0f + 1e-3f);
+  }
+}
+
+TEST_CASE("Particles: colour and texture coordinate ramps") {
+  auto s = session(
+      "<ParticleSystem maxParticles='100' particleLifetime='3' lifetimeVariation='0' "
+      "colorKey='0 1' texCoordKey='0 0.5'>"
+      "<PointEmitter containerField='emitter' speed='0'/>"
+      "<ColorRGBA containerField='color' color='1 0 0 1 0 0 1 0'/>"
+      "<TextureCoordinate containerField='texCoord' "
+      "point='0 0 0.5 0 0.5 0.5 0 0.5 0.5 0.5 1 0.5 1 1 0.5 1'/>"
+      "</ParticleSystem>");
+  run(*s, 0.0, 2.0);
+  const auto &f = frameOf(*s);
+  REQUIRE(f.colors.size() == f.size());
+  REQUIRE(f.texCoords.size() == f.size());
+  for (std::size_t i = 0; i < f.size(); ++i) {
+    const float age = f.ages[i];
+    if (age >= 1.0f) {
+      CHECK(f.colors[i].b == doctest::Approx(1.0f)); // held after the last key
+      CHECK(f.colors[i].a == doctest::Approx(0.0f));
+    } else {
+      CHECK(f.colors[i].a == doctest::Approx(1.0f - age).epsilon(0.01));
+    }
+    const float u0 = f.texCoords[i][0].x;
+    CHECK(u0 == doctest::Approx(age < 0.5f ? 0.0f : 0.5f));
+  }
+}
+
+TEST_CASE("Particles: particleMesh expands each geometry type") {
+  ParticleFrame f;
+  f.positions = {{1, 2, 3}};
+  f.velocities = {{0, 0, 5}};
+  f.sizes = {{2, 4}};
+  f.ages = {0};
+  f.lifetimes = {1};
+  f.colors = {{1, 0, 0, 1}};
+
+  f.type = ParticleGeometry::Quad;
+  MeshData q = particleMesh(f);
+  REQUIRE(q.positions.size() == 6);
+  CHECK(q.topology == Topology::Triangles);
+  CHECK(q.hasColors);
+  CHECK(q.normals[0].z == doctest::Approx(1.0f));
+  CHECK(q.positions[0].x == doctest::Approx(0.0f)); // lower left
+  CHECK(q.positions[0].y == doctest::Approx(0.0f));
+  CHECK(q.positions[2].x == doctest::Approx(2.0f)); // upper right
+  CHECK(q.positions[2].y == doctest::Approx(4.0f));
+  CHECK(q.texcoords[2].x == doctest::Approx(1.0f));
+
+  f.type = ParticleGeometry::Sprite;
+  MeshData sp = particleMesh(f, ParticleView{{0, 0, -1}, {0, 1, 0}});
+  CHECK(sp.positions[0].z == doctest::Approx(4.0f)); // right is -Z, so lower left is +Z
+  CHECK(sp.normals[0].x == doctest::Approx(1.0f));
+
+  f.type = ParticleGeometry::Line;
+  MeshData l = particleMesh(f);
+  REQUIRE(l.positions.size() == 2);
+  CHECK(l.topology == Topology::Lines);
+  CHECK(l.positions[0].z == doctest::Approx(1.0f));
+  CHECK(l.positions[1].z == doctest::Approx(5.0f));
+
+  f.type = ParticleGeometry::Point;
+  MeshData p = particleMesh(f);
+  CHECK(p.topology == Topology::Points);
+  CHECK(p.positions.size() == 1);
+
+  f.type = ParticleGeometry::Geometry;
+  MeshData tri;
+  tri.positions = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}};
+  tri.indices = {0, 1, 2};
+  MeshData g = particleMesh(f, {}, &tri);
+  REQUIRE(g.positions.size() == 3);
+  CHECK(g.positions[1].x == doctest::Approx(2.0f));
+  CHECK(g.colors.size() == 3);
+  CHECK(particleMesh(f).positions.empty());
+}
+
+TEST_CASE("Particles: extraction places the system and picking hits quads only") {
+  const auto scene = [](const std::string &type) {
+    return session("<Transform translation='0 0 -5'>"
+                   "<ParticleSystem maxParticles='200' particleLifetime='2' particleSize='1 1' "
+                   "geometryType='" + type + "'>"
+                   "<PointEmitter containerField='emitter' speed='0'/>"
+                   "<Box containerField='geometry'/>"
+                   "</ParticleSystem></Transform>");
+  };
+  auto s = scene("QUAD");
+  run(*s, 0.0, 0.5);
+  REQUIRE(s->extractor().itemCount() == 1);
+  const RenderItemId id = particleItem(*s);
+  const RenderItem &item = s->extractor().item(id);
+  CHECK(item.particles->type == ParticleGeometry::Quad);
+  CHECK(item.mesh->positions.empty()); // the template is only for GEOMETRY
+  CHECK(item.worldTransform.transformPoint({0, 0, 0}).z == doctest::Approx(-5.0f));
+  const MeshData mesh = s->extractor().particleMesh(id);
+  CHECK(mesh.positions.size() == 6 * frameOf(*s).size());
+
+  auto hit = s->context().pick(Ray{{0.1f, 0.1f, 0}, {0, 0, -1}});
+  CHECK(hit.hit);
+  CHECK(hit.distance == doctest::Approx(5.0f));
+  CHECK(hit.node == item.particles->node);
+
+  auto points = scene("POINT");
+  run(*points, 0.0, 0.5);
+  CHECK(!frameOf(*points).empty());
+  CHECK_FALSE(points->context().pick(Ray{{0.1f, 0.1f, 0}, {0, 0, -1}}).hit);
+
+  auto boxes = scene("GEOMETRY");
+  run(*boxes, 0.0, 0.5);
+  const RenderItem &geometryItem = boxes->extractor().item(particleItem(*boxes));
+  CHECK(geometryItem.particles->type == ParticleGeometry::Geometry);
+  CHECK(!geometryItem.mesh->positions.empty()); // the Box template
+  CHECK(boxes->extractor().particleMesh(particleItem(*boxes)).positions.size() ==
+        geometryItem.mesh->positions.size() * frameOf(*boxes).size());
+  CHECK(boxes->context().pick(Ray{{0.9f, 0.9f, 0}, {0, 0, -1}}).hit);
+}
+
+TEST_CASE("Particles: pick sensors and viewer collision see QUAD particles, not POINT ones") {
+  // A vertical segment through the emitter at x = 0.1 crosses the particle quads.
+  const auto scene = [](const std::string &type) {
+    return session("<Transform DEF='T' translation='0 0 -5'>"
+                   "<ParticleSystem DEF='P' maxParticles='200' particleLifetime='2' particleSize='1 1' "
+                   "geometryType='" + type + "'>"
+                   "<PointEmitter containerField='emitter' speed='0'/>"
+                   "</ParticleSystem></Transform>"
+                   "<LinePickSensor DEF='S' intersectionType='GEOMETRY'>"
+                   "<IndexedLineSet containerField='pickingGeometry' coordIndex='0 1 -1'>"
+                   "<Coordinate point='0.1 0.1 0, 0.1 0.1 -10'/></IndexedLineSet>"
+                   "<Transform USE='T' containerField='pickTarget'/></LinePickSensor>");
+  };
+  const auto sensor = [](RuntimeSession &s) {
+    return dynamic_cast<x3d::nodes::LinePickSensor *>(
+        s.document().getScene().defs.at("S").get());
+  };
+  auto quads = scene("QUAD");
+  run(*quads, 0.0, 0.5);
+  auto *line = sensor(*quads);
+  REQUIRE(line != nullptr);
+  CHECK(line->getIsActive());
+  REQUIRE(!line->getPickedGeometry().empty());
+  CHECK(line->getPickedGeometry()[0].get() == &systemOf(*quads));
+  REQUIRE(!line->getPickedPoint().empty());
+  CHECK(line->getPickedPoint()[0].z == doctest::Approx(-5.0f));
+
+  const auto collide = quads->context().collide(Ray{{0.1f, 0.1f, 0}, {0, 0, -1}}, 10.0f);
+  CHECK(collide.hit);
+  CHECK(collide.distance == doctest::Approx(5.0f));
+  CHECK(collide.node == &systemOf(*quads));
+  // pickedGeometry reports the system; it is not a second placement.
+  CHECK(quads->extractor().itemCount() == 1);
+
+  auto points = scene("POINT");
+  run(*points, 0.0, 0.5);
+  CHECK(!frameOf(*points).empty());
+  CHECK_FALSE(sensor(*points)->getIsActive());
+  CHECK_FALSE(points->context().collide(Ray{{0.1f, 0.1f, 0}, {0, 0, -1}}, 10.0f).hit);
+}

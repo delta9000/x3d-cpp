@@ -495,7 +495,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   std::vector<const ex::RenderItem *> volumes;             // §41 volume data
   for (ex::RenderItemId id : pass.items) {
     const ex::RenderItem &it = extractor.item(id);
-    if (it.mesh->positions.empty()) continue;
+    if (it.mesh->positions.empty() && !it.particles) continue;
     if (it.volume) {
       volumes.push_back(&it);
       continue;
@@ -510,7 +510,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (!isBlended) {
       opaque.push_back(id);
     } else {
-      glsl::vec3 wc = it.worldTransform.transformPoint(centroid(*it.mesh).toSF());
+      const SFVec3f local = it.particles ? SFVec3f{0, 0, 0} : centroid(*it.mesh).toSF();
+      glsl::vec3 wc = it.worldTransform.transformPoint(local);
       glsl::vec3 ec = viewRT.transformPoint(wc.toSF());
       blended.emplace_back(ec.z, id);
     }
@@ -577,8 +578,13 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       fog.type = (lf.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
       fog.visibilityRange = lf.visibilityRange;
     }
-    const ex::MeshData deformed = it.skin ? extractor.deformedMesh(id) : ex::MeshData{};
-    const ex::MeshData &mesh = it.skin ? deformed : *it.mesh;
+    // §40: particles are expanded each frame, sprites facing the camera.
+    const rt::Mat4 cameraToWorld = viewRT.inverse();
+    const ex::MeshData deformed = it.skin ? extractor.deformedMesh(id)
+        : it.particles ? extractor.particleMesh(id, cameraToWorld.transformDirection({1, 0, 0}),
+                                                cameraToWorld.transformDirection({0, 1, 0}))
+                       : ex::MeshData{};
+    const ex::MeshData &mesh = it.skin || it.particles ? deformed : *it.mesh;
     if (mesh.positions.empty() || mesh.indices.empty()) return;
     const std::vector<Vertex> verts =
         toVertices(mesh, ex::texture3DBoxDefault(it.material.textures));

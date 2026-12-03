@@ -190,6 +190,11 @@ add_test(NAME x3d_poc_volume_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/volume_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
 
+# Real GL regression: §40 particle systems (QUAD, SPRITE, colour ramp).
+add_test(NAME x3d_poc_particle_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/particle_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>)
+
 # Real GL regression: X3D 4.1 EnvironmentLight image-based lighting.
 add_test(NAME x3d_poc_environment_light_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/environment_light_gl_test.py"

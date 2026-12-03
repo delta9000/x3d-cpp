@@ -16,6 +16,7 @@
 #include "LoadSensorSystem.hpp"
 #include "MediaTimeSystem.hpp"
 #include "NavigationSystem.hpp"
+#include "ParticleSystemSim.hpp"
 #include "PickSensorSystem.hpp"
 #include "PointingSensorSystem.hpp"
 #include "ShaderSystem.hpp"
@@ -339,6 +340,14 @@ attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx) {
   return sys;
 }
 
+std::shared_ptr<ParticleSystemSim>
+attachParticleSystems(Scene &scene, X3DExecutionContext &ctx) {
+  auto sys = std::make_shared<ParticleSystemSim>();
+  detail::forEachNode(scene, [&](X3DNode *n) { sys->attach(n, ctx); });
+  installParticleSystems(sys, ctx);
+  return sys;
+}
+
 void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
                            extract::AssetResolver assetResolver,
                            InlineResolver inlineResolver,
@@ -374,6 +383,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   attachGeneratedCubeMaps(scene, ctx); // §34.4.2 `NEXT_FRAME_ONLY` reset
   attachRenderedTextures(scene, ctx);  // §18.4.7 capture schedule, isActive
   attachTextureProjectors(scene, ctx); // §42 aspectRatio
+  attachParticleSystems(scene, ctx);   // §40 particle simulation
   if (inlineResolver) {
     auto inlines = std::make_shared<InlineRuntimeSystem>(
         scene, std::move(inlineResolver), std::move(baseUrl));
