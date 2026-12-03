@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <deque>
@@ -44,12 +45,36 @@ struct EntityType {
   bool operator==(const EntityType &) const = default;
 };
 
+/**
+ * @brief One articulation parameter record (IEEE 1278.1 articulation
+ *        parameter; a variable parameter record in DIS 7).
+ *
+ * The parameter value is a 64-bit field whose layout depends on the
+ * designator. For an articulated part (designator 0) it is a 32-bit float
+ * followed by 32 zero bits; value() and setValue() read and write that float.
+ * For an attached part (designator 1) it is the attached entity's type.
+ */
 struct ArticulationParameter {
   int designator = 0;      ///< parameterTypeDesignator
   int changeIndicator = 0;
   int attachedTo = 0;      ///< partAttachedTo
   int type = 0;            ///< parameterType
-  double value = 0;        ///< parameterValue (the 64-bit field read as a double)
+  std::uint64_t bits = 0;  ///< parameterValue, the 64-bit field as it is on the wire (big-endian order)
+
+  /** @brief The articulated-part value: the float in the first 32 bits (0 when not finite). */
+  float value() const {
+    const float v = std::bit_cast<float>(static_cast<std::uint32_t>(bits >> 32));
+    return std::isfinite(v) ? v : 0.0f;
+  }
+  /** @brief Set the articulated-part value: the float, then 32 zero bits. */
+  void setValue(float v) { bits = std::uint64_t{std::bit_cast<std::uint32_t>(v)} << 32; }
+
+  /** @brief A record whose value field holds the float `v` (an articulated part's layout). */
+  static ArticulationParameter articulated(int designator, int changeIndicator, int attachedTo, int type, float v) {
+    ArticulationParameter a{designator, changeIndicator, attachedTo, type};
+    a.setValue(v);
+    return a;
+  }
   bool operator==(const ArticulationParameter &) const = default;
 };
 
@@ -184,7 +209,33 @@ struct Received {
   Pdu pdu;
   bool rtpHeader = false;         ///< an RTP header preceded the PDU
   double arrival = 0;             ///< scene time it was taken from the channel (set by DisSystem)
+  double pduTime = 0;             ///< the PDU's header timestamp as a scene time (pduSceneTime; set by DisSystem)
 };
+
+/// DIS timestamps count 2^31 - 1 units per hour in their upper 31 bits.
+inline constexpr double kTimestampUnitsPerHour = 2147483647.0;
+
+/**
+ * @brief Seconds past the hour of a DIS header timestamp. The low bit (1:
+ *        absolute, 0: relative) does not change the count.
+ */
+inline double secondsPastHour(std::uint32_t timestamp) {
+  return static_cast<double>(timestamp >> 1) * 3600.0 / kTimestampUnitsPerHour;
+}
+
+/**
+ * @brief The DIS header timestamp of a received PDU as a scene time: its
+ *        seconds past the hour, placed in the hour that puts it nearest
+ *        `arrival` (so a PDU stamped just before the hour that arrives just
+ *        after it reads as the previous hour).
+ */
+inline double pduSceneTime(std::uint32_t timestamp, double arrival) {
+  const double past = secondsPastHour(timestamp);
+  double t = std::floor(arrival / 3600.0) * 3600.0 + past;
+  if (t - arrival > 1800.0) t -= 3600.0;
+  else if (arrival - t > 1800.0) t += 3600.0;
+  return t;
+}
 
 /// Appearance bit 23: the entity is deactivated (IEEE 1278.1 appearance "state").
 inline constexpr std::uint32_t kAppearanceDeactivated = 1u << 23;
@@ -202,6 +253,12 @@ inline void sanitize(Pdu &pdu) {
     f(v.y);
     f(v.z);
   };
+  // An articulated part's float; an attached part's value is an entity type, not a number.
+  const auto articulation = [](std::vector<ArticulationParameter> &records) {
+    for (auto &a : records)
+      if (a.designator == 0 && !std::isfinite(std::bit_cast<float>(static_cast<std::uint32_t>(a.bits >> 32))))
+        a.setValue(0.0f);
+  };
   std::visit(
       [&](auto &b) {
         using T = std::decay_t<decltype(b)>;
@@ -213,7 +270,7 @@ inline void sanitize(Pdu &pdu) {
           f(b.orientation.phi);
           v3(b.linearAcceleration);
           v3(b.angularVelocity);
-          for (auto &a : b.articulation) f(a.value);
+          articulation(b.articulation);
         } else if constexpr (std::is_same_v<T, FirePdu>) {
           v3(b.location);
           v3(b.velocity);
@@ -222,7 +279,7 @@ inline void sanitize(Pdu &pdu) {
           v3(b.velocity);
           v3(b.location);
           v3(b.relativeLocation);
-          for (auto &a : b.articulation) f(a.value);
+          articulation(b.articulation);
         } else if constexpr (std::is_same_v<T, CollisionPdu>) {
           v3(b.velocity);
           f(b.mass);

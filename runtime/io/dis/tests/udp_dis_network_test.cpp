@@ -58,7 +58,9 @@ TEST_CASE("DIS UDP: every PDU type survives an IEEE 1278.1 round trip") {
   es.angularVelocity = {0, 0.1f, 0};
   es.marking = "ELEVENCHARS";
   es.appearance = 0x00800001;
-  es.articulation = {{0, 1, 0, 4096, 0.75}, {1, 2, 3, 4097, -1.5}};
+  es.articulation = {dis::ArticulationParameter::articulated(0, 1, 0, 4096, 0.75f), dis::ArticulationParameter::articulated(0, 2, 3, 4097, -1.5f)};
+  // An attached part: the 64-bit value is an entity type, carried as-is.
+  es.articulation.push_back({1, 0, 0, 4096 + 1, 0x0102000303040506ull});
   CHECK(roundTrip(pdu(es)) == pdu(es));
 
   dis::FirePdu fire;
@@ -83,7 +85,7 @@ TEST_CASE("DIS UDP: every PDU type survives an IEEE 1278.1 round trip") {
   det.burst = fire.burst;
   det.relativeLocation = {0.5f, 0, 0};
   det.result = 5;
-  det.articulation = {{0, 0, 0, 1, 2.0}};
+  det.articulation = {dis::ArticulationParameter::articulated(0, 0, 0, 1, 2.0f)};
   CHECK(roundTrip(pdu(det)) == pdu(det));
 
   dis::CollisionPdu col;
@@ -151,9 +153,54 @@ TEST_CASE("DIS UDP: every PDU type survives an IEEE 1278.1 round trip") {
   CHECK(roundTrip(pdu(sig)) == pdu(sig));
 }
 
+// The loopback suite cannot catch a codec that agrees with itself; these pin
+// the octets IEEE 1278.1 puts on the wire. An articulated part's 64-bit value
+// is a 32-bit float followed by 32 zero bits.
+TEST_CASE("DIS UDP: articulation values are a 32-bit float then 32 zero bits on the wire") {
+  dis::EntityStatePdu es;
+  es.entity = {1, 2, 3};
+  es.articulation = {dis::ArticulationParameter::articulated(0, 1, 0, 4096 + 11, 0.75f),
+                     dis::ArticulationParameter::articulated(0, 2, 1, 4096 + 12, -1.5f)};
+  const auto bytes = udp::encodePdu(pdu(es));
+  REQUIRE(bytes.size() == 144 + 2 * 16);
+  CHECK(bytes[19] == 2); // articulation count
+  const std::vector<std::uint8_t> first(bytes.begin() + 144, bytes.begin() + 160);
+  const std::vector<std::uint8_t> second(bytes.begin() + 160, bytes.end());
+  // designator, change, part attached to (16), parameter type (32), value (64)
+  CHECK(first == std::vector<std::uint8_t>{0, 1, 0, 0, 0x00, 0x00, 0x10, 0x0B, 0x3F, 0x40, 0, 0, 0, 0, 0, 0});
+  CHECK(second == std::vector<std::uint8_t>{0, 2, 0, 1, 0x00, 0x00, 0x10, 0x0C, 0xBF, 0xC0, 0, 0, 0, 0, 0, 0});
+
+  // Detonation PDU records start at octet 104.
+  dis::DetonationPdu det;
+  det.articulation = {dis::ArticulationParameter::articulated(0, 0, 0, 1, 0.75f)};
+  const auto db = udp::encodePdu(pdu(det));
+  REQUIRE(db.size() == 104 + 16);
+  CHECK(db[101] == 1);
+  CHECK(std::vector<std::uint8_t>(db.begin() + 112, db.end()) ==
+        std::vector<std::uint8_t>{0x3F, 0x40, 0, 0, 0, 0, 0, 0});
+
+  // A peer's octets decode to the float (0.75, -1.5), not a double read of the field.
+  auto in = bytes;
+  const auto got = udp::decodePdu(in.data(), in.size());
+  REQUIRE(got.has_value());
+  const auto &b = std::get<dis::EntityStatePdu>(got->body);
+  REQUIRE(b.articulation.size() == 2);
+  CHECK(b.articulation[0].value() == 0.75f);
+  CHECK(b.articulation[1].value() == -1.5f);
+  CHECK(b.articulation[1].attachedTo == 1);
+  CHECK(b.articulation[1].type == 4096 + 12);
+
+  // A non-finite articulated-part float is zeroed on receive.
+  in[152] = 0x7F;
+  in[153] = 0xC0; // quiet NaN
+  const auto nan = udp::decodePdu(in.data(), in.size());
+  REQUIRE(nan.has_value());
+  CHECK(std::get<dis::EntityStatePdu>(nan->body).articulation[0].bits == 0);
+}
+
 TEST_CASE("DIS UDP: malformed and unread datagrams decode to nothing") {
   dis::EntityStatePdu es;
-  es.articulation = {{0, 0, 0, 1, 1.0}, {0, 0, 0, 2, 2.0}};
+  es.articulation = {dis::ArticulationParameter::articulated(0, 0, 0, 1, 1.0f), dis::ArticulationParameter::articulated(0, 0, 0, 2, 2.0f)};
   auto bytes = udp::encodePdu(pdu(es));
   CHECK(bytes.size() == 144 + 32);
   // Shorter than the articulation count declares.
