@@ -94,11 +94,16 @@ BackgroundDesc bg  = ex.background(); // sky/ground gradient + six panorama face
 FogDesc       fog  = ex.fog(); // bound Fog (§24.4.2); visibilityRange world-scaled, 0 = off.
 int           lf   = it.localFog; // §24.4.3: nearest in-scope LocalFog index, or -1.
 const std::vector<LocalFogDesc>& localFogs = ex.snapshotLocalFogs(); // resolve lf here.
-std::vector<LightDesc> lights = ex.lights(); // fresh collect; or:
+std::vector<LightDesc> lights = ex.lights(); // fresh collect of the main scene; or:
 const std::vector<LightDesc>& snapLights = ex.snapshotLights(); // refreshed by snapshots, selection walks, and advancing delta() in lit scenes
 std::shared_ptr<const LightFrame> frame = ex.lightFrame(); // lights + deduplicated per-placement sets, revisioned
 
-// World-bounds (per-path-correct, not first-path-only).
+// §18.4.7 RenderedTexture scenes, nested first: camera, Background, Fog,
+// this tick's draw/output decision. Their items carry renderedTexture.
+std::vector<RenderedTextureDesc> rendered = ex.renderedTextures();
+std::vector<LightDesc> textureLights = ex.lights(rendered.front().node);
+
+// World-bounds of the main scene (per-path-correct, not first-path-only).
 Aabb bounds = ex.sceneWorldBounds();
 
 // Coverage counts and the latest typed refusal per node.
@@ -232,6 +237,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 
 - `clipPlanes` (`ClipPlaneList`) — the enabled `ClipPlane` nodes (§11.4.1) in scope for this placement, resolved to world space (a plane's half-space is invariant, so a consumer maps it into its own frame — e.g. eye space — as needed). A `ClipPlane` affects the *following siblings and their subtrees* within its parent grouping node, threaded down the walk as scoped state. Fixed capacity — `ClipPlaneList::kMaxClipPlanes = 6` (the Annex F.5 minimum); planes beyond the sixth are dropped. `enabled=false` planes are ignored.
 - `beyondVisibilityLimit` — hint: item origin is past `Viewpoint.farDistance` / `NavigationInfo.visibilityLimit`.
+- `renderedTexture` — the RenderedTexture whose `children` hold this placement (its path starts with that node), or null for the main scene. Draw these only into that texture ([Textures](extract-textures.md), RenderedTexture).
 - `castShadow` — `X3DShapeNode.castShadow` (X3D default `true`); whether this shape occludes light. The extractor carries this flag; the CPU consumer applies it in triangle shadow queries and the GL PoC in its per-light depth maps (`shaders/shadow.glsl`, `shadow_gl_test.py`). The shadow-visibility query (technique-defined per §17) is a consumer/seam concern (see [ADR-0028](../../explanation/decisions/0028-shadow-visibility-seam.md)).
 
 - `LocalFogDesc::scopeRoot` remains the enclosing group pointer (or null for

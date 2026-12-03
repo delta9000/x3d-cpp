@@ -119,6 +119,25 @@ Mat4 orthographic(float r, float zNear, float zFar) {
   return m;
 }
 
+// OrthoViewpoint projection: fieldOfView {l, b, r, t} (default -1 -1 1 1),
+// widened along the longer side to keep the target's aspect.
+Mat4 orthographic(const std::vector<float> &f, float aspect, float zNear, float zFar) {
+  const float l = f.size() > 0 ? f[0] : -1.0f, b = f.size() > 1 ? f[1] : -1.0f;
+  const float r = f.size() > 2 ? f[2] : 1.0f, t = f.size() > 3 ? f[3] : 1.0f;
+  float halfW = (r - l) * 0.5f, halfH = (t - b) * 0.5f;
+  const float cx = (l + r) * 0.5f, cy = (b + t) * 0.5f;
+  if (halfW > 0.0f && halfH > 0.0f) {
+    if (aspect > halfW / halfH) halfW = halfH * aspect;
+    else halfH = halfW / aspect;
+  }
+  Mat4 m = orthographic(1.0f, zNear, zFar);
+  m.m[0] = 1.0f / halfW;
+  m.m[5] = 1.0f / halfH;
+  m.m[12] = -cx / halfW;
+  m.m[13] = -cy / halfH;
+  return m;
+}
+
 // §17.3.1 shadows (shadow.glsl): the world view-projection of each depth-map
 // layer for one shadow-enabled light, framed on the scene's bounding sphere.
 // A DirectionalLight gets one orthographic layer; a SpotLight one perspective
@@ -871,10 +890,18 @@ GLuint uploadMovieFrame(GLuint tex, const ex::VideoFrame &f, bool repeatS,
 // Emissive); srgb=false → GL_RGBA (data textures: Normal/MetallicRoughness/
 // Occlusion/Specular — linear space, no driver decode).
 // `movie` (when non-null) routes Source::Movie refs through the MovieDecoder seam.
+// §18.4.7 RenderedTexture targets, keyed by TextureRef::rendered.node: the
+// image last drawn (kept across frames), or none before the first draw.
+std::unordered_map<const void *, GLuint> gRenderedTextures;
+
 GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
                      const ex::AssetResolver &resolver, bool srgb = false,
                      MovieState *movie = nullptr) {
   if (!pick) return 0;
+  if (pick->source == ex::TextureRef::Source::Rendered) {
+    auto found = gRenderedTextures.find(pick->rendered.node);
+    return found == gRenderedTextures.end() ? 0 : found->second;
+  }
   TextureCacheFormat &cache = caches.format(srgb);
 
   // §33 3D texture (T3D-1): the descriptor carries voxel bytes / slice refs, but
@@ -1900,16 +1927,110 @@ int main(int argc, char **argv) {
     }
   };
 
+  // §18.4.7 RenderedTexture: a width x height colour target per texture node
+  // (gRenderedTextures, sampled by resolveTexRef) with its own depth texture,
+  // drawn from the texture's camera when renderedTextures() says so. colorDepth
+  // selects the channels sampled (1: R as grey, 2: R as grey + A, 3: RGB,
+  // 4: RGBA); depthMap samples the depth texture as grey instead.
+  struct RenderedTarget {
+    GLuint color = 0, depth = 0;
+    int width = 0, height = 0;
+  };
+  std::unordered_map<const void *, RenderedTarget> renderedTargets;
+  GLuint renderedFbo = 0;
+  auto renderRenderedTextures = [&](auto &renderView) {
+    for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
+      if (!d.render) continue;
+      RenderedTarget &target = renderedTargets[d.node];
+      if (!target.color || target.width != d.width || target.height != d.height) {
+        if (target.color) glDeleteTextures(1, &target.color);
+        if (target.depth) glDeleteTextures(1, &target.depth);
+        glGenTextures(1, &target.color);
+        glBindTexture(GL_TEXTURE_2D, target.color);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, d.width, d.height, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, nullptr);
+        glGenTextures(1, &target.depth);
+        glBindTexture(GL_TEXTURE_2D, target.depth);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, d.width, d.height, 0,
+                     GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+        for (GLuint tex : {target.color, target.depth}) {
+          glBindTexture(GL_TEXTURE_2D, tex);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+        target.width = d.width;
+        target.height = d.height;
+      }
+      const GLint grey = GL_RED, one = GL_ONE, alpha = GL_ALPHA;
+      const GLint swizzle[4] = {
+          d.depthMap || d.colorDepth <= 2 ? grey : GL_RED,
+          d.depthMap || d.colorDepth <= 2 ? grey : GL_GREEN,
+          d.depthMap || d.colorDepth <= 2 ? grey : GL_BLUE,
+          d.depthMap || d.colorDepth == 1 || d.colorDepth == 3 ? one : alpha};
+      const GLuint sampled = d.depthMap ? target.depth : target.color;
+      glBindTexture(GL_TEXTURE_2D, sampled);
+      glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
+      glBindTexture(GL_TEXTURE_2D, 0);
+      // Never leave the target bound where this pass could sample it.
+      gRenderedTextures.erase(d.node);
+      if (!renderedFbo) glGenFramebuffers(1, &renderedFbo);
+      glBindFramebuffer(GL_FRAMEBUFFER, renderedFbo);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                             target.color, 0);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                             target.depth, 0);
+      glViewport(0, 0, d.width, d.height);
+      const float zNearRT = d.camera.nearPlane, zFarRT = d.camera.farPlane;
+      const float aspectRT = static_cast<float>(d.width) / static_cast<float>(d.height);
+      const Mat4 projRT = d.camera.ortho
+          ? orthographic(d.camera.orthoFieldOfView, aspectRT, zNearRT, zFarRT)
+          : perspective(d.camera.fieldOfView, aspectRT, zNearRT, zFarRT);
+      renderView(d.camera.viewMatrix, projRT, d.width, d.height, nullptr, &d);
+      gRenderedTextures[d.node] = sampled;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  };
+
   while (!glfwWindowShouldClose(win)) {
     // One scene pass from `view`/`proj` into the bound framebuffer (w x h):
     // background, shadow maps, opaque then blended items. Items whose
     // material uses the GeneratedCubeMapTexture `exclude` are skipped (§34.4.2:
     // a generated cube does not see the geometry it is applied to).
+    // `scene` null draws the main scene with the bound Background, Fog and
+    // NavigationInfo; otherwise the scene of that RenderedTexture (§18.4.7)
+    // with its own (no Background: transparent black).
     auto renderView = [&](const Mat4 &view, const Mat4 &proj, int w, int h,
-                          const void *exclude) {
+                          const void *exclude,
+                          const ex::RenderedTextureDesc *scene = nullptr) {
+      const X3DNode *sceneNode = scene ? scene->node : nullptr;
+      const bool passHeadlight = scene ? scene->headlight : headlightOn;
+      std::vector<SFColor> skyC, grC;
+      std::vector<float> skyA, grA;
+      bool hasSky = false;
+      if (scene) {
+        hasSky = scene->background.node != nullptr;
+        skyC = scene->background.skyColor;
+        skyA = scene->background.skyAngle;
+        grC = scene->background.groundColor;
+        grA = scene->background.groundAngle;
+      } else if (const X3DNode *bg = ctx.boundBackground()) {
+        hasSky = true;
+        skyC = x3d::runtime::geombounds::getField<std::vector<SFColor>>(*bg, "skyColor", {});
+        skyA = x3d::runtime::geombounds::getField<std::vector<float>>(*bg, "skyAngle", {});
+        grC = x3d::runtime::geombounds::getField<std::vector<SFColor>>(*bg, "groundColor", {});
+        grA = x3d::runtime::geombounds::getField<std::vector<float>>(*bg, "groundAngle", {});
+      }
       // Forced full-screen clear sanity step: if nothing else draws, the window
       // uses the Background color.
-      glClearColor(clearR, clearG, clearB, 1.0f);
+      if (scene) {
+        const SFColor c = !skyC.empty() ? skyC[0] : SFColor{0, 0, 0};
+        glClearColor(c.r, c.g, c.b, hasSky ? 1.0f : 0.0f);
+      } else {
+        glClearColor(clearR, clearG, clearB, 1.0f);
+      }
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
       // Paint the bound Background's full sky/ground gradient as a
@@ -1918,15 +2039,7 @@ int main(int argc, char **argv) {
       // above, so the shader pass only runs when there's a real ramp to paint
       // (matches examples/cpu_raster's same "stay flat" fast path).
       if (bgProg) {
-        if (const X3DNode *bg = ctx.boundBackground()) {
-          auto skyC = x3d::runtime::geombounds::getField<std::vector<SFColor>>(
-              *bg, "skyColor", {});
-          auto skyA = x3d::runtime::geombounds::getField<std::vector<float>>(
-              *bg, "skyAngle", {});
-          auto grC = x3d::runtime::geombounds::getField<std::vector<SFColor>>(
-              *bg, "groundColor", {});
-          auto grA = x3d::runtime::geombounds::getField<std::vector<float>>(
-              *bg, "groundAngle", {});
+        if (hasSky) {
           if (skyC.size() > 1 || !grC.empty()) {
             glDisable(GL_DEPTH_TEST);
             glUseProgram(bgProg);
@@ -1968,9 +2081,9 @@ int main(int argc, char **argv) {
       if ((phongProg || unlitProg || pbrProg) && !gpuMeshes.empty()) {
         // Resolve the active lights to eye space (world-resolved LightDescs from
         // the extractor + the §23.4.4 NavigationInfo headlight when headlight is on).
-        std::vector<ex::LightDesc> lights = extractor.lights();
+        std::vector<ex::LightDesc> lights = extractor.lights(sceneNode);
         std::vector<EyeLight> eyeLights =
-            buildEyeLights(lights, view, headlightOn);
+            buildEyeLights(lights, view, passHeadlight);
         const int litLightCount = static_cast<int>(eyeLights.size());
         // §42 texture projectors (ADR-0061, projector.glsl): each joins the
         // light arrays as a positional (perspective) or directional (parallel)
@@ -2070,7 +2183,7 @@ int main(int argc, char **argv) {
           const SFVec3f sz = shadowBounds.size();
           const float radius =
               (std::max)(0.5f * std::sqrt(v3dot(sz, sz)), 1e-3f) * 1.01f;
-          const int sceneLights = litLightCount - (headlightOn ? 1 : 0);
+          const int sceneLights = litLightCount - (passHeadlight ? 1 : 0);
           std::vector<Mat4> layers;
           for (int i = 0; i < sceneLights && i < static_cast<int>(lights.size()); ++i) {
             if (!lights[i].shadows) continue;
@@ -2135,7 +2248,9 @@ int main(int argc, char **argv) {
                                     eyeToLight.m.end());
               for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
                 const ex::RenderItem &item = extractor.item(id);
-                if (!item.castShadow || usesGeneratedCube(item, exclude)) continue;
+                if (!item.castShadow || item.renderedTexture != sceneNode ||
+                    usesGeneratedCube(item, exclude))
+                  continue;
                 auto mit = gpuMeshes.find(item.geometry);
                 if (mit == gpuMeshes.end()) continue;
                 auto sit = gpuSkins.find(id);
@@ -2332,7 +2447,7 @@ int main(int argc, char **argv) {
         // 0 disables fog (the shaders no-op). §24.4.3: an item inside a
         // LocalFog's grouping scope is fogged by that LocalFog instead (the
         // extractor tags the nearest enabled one), so fog is uploaded per draw.
-        const ex::FogDesc fogDesc = extractor.fog();
+        const ex::FogDesc fogDesc = scene ? scene->fog : extractor.fog();
         auto uploadFog = [&](const ex::RenderItem &item, GLint locColor, GLint locType,
                              GLint locRange) {
           SFColor color = fogDesc.color;
@@ -2886,6 +3001,7 @@ int main(int argc, char **argv) {
         std::vector<std::pair<float, ex::RenderItemId>> blendedItems; // (depthEye, id)
         for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
           const ex::RenderItem &it = extractor.item(id);
+          if (it.renderedTexture != sceneNode) continue; // another scene's
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) continue;
           const ex::MaterialDesc &mat = it.material;
@@ -3031,8 +3147,10 @@ int main(int argc, char **argv) {
     lastView = view;
     lastProj = proj;
 
-    // §34.4.2 GeneratedCubeMapTexture: refresh every cube whose update is not
-    // NONE before the frame (renderGeneratedCubes), then draw the frame.
+    // §18.4.7 RenderedTexture: draw each texture due this frame (nested ones
+    // first), then §34.4.2 GeneratedCubeMapTexture: refresh every cube whose
+    // update is not NONE (renderGeneratedCubes), then draw the frame.
+    renderRenderedTextures(renderView);
     renderGeneratedCubes(renderView, zNear, zFar);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, w, h);

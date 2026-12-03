@@ -37,6 +37,8 @@ The subsystem is intentionally IO-free: it never loads image bytes, opens files,
 | `runtime/extract/LightSystem.hpp` | `LightSystem::collect(scene)` — scene walk → `std::vector<LightDesc>`, world-resolved; per-path transform re-accumulation to handle USE'd lights under multiple transforms. |
 | `runtime/extract/AssetResolver.hpp` | Generic IO seam: `AssetResolver` (`std::function<AssetResult(url, AssetKind)>`), `AssetResult`, `AssetStatus`, `AssetKind`. Two invocation contracts: render-time (Pending allowed) vs parse-time/SYNC (Pending is incoherent). |
 | `runtime/events/GeneratedCubeMapSystem.hpp` | §34.4.2 runtime half of GeneratedCubeMapTexture: resets `update` NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)). Attached by `attachStandardRuntime`. |
+| `runtime/events/RenderedTextureSystem.hpp` | §18.4.7 RenderedTexture (X3D 4.1) draw schedule and file-output series per tick, and `isActive` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)). Attached by `attachStandardRuntime`. |
+| `runtime/scene/RenderedTextureScope.hpp` | `rendered::collect`, `isSceneField`, `sceneOfPath`: a RenderedTexture's `children` as a separate scene, skipped by the render, light, LocalFog, pick and binding walks. |
 | `runtime/events/TextureProjectorSystem.hpp` | §42 `aspectRatio` output: emits width/height for a PixelTexture projector texture on load and when the texture or its image changes ([ADR-0061](../../explanation/decisions/0061-texture-projectors-as-lights.md)). Attached by `attachStandardRuntime`. |
 | `runtime/extract/RenderItem.hpp` | Descriptor contract shared by the whole extraction layer: `TextureRef`, `MaterialDesc`, `LightDesc`, `MeshData`, `SamplerParams`. Includes `TextureTransform2D.hpp`. |
 
@@ -198,6 +200,28 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 - `GeneratedCubeMapSystem` resets NEXT_FRAME_ONLY to NONE at the start of the
   following tick (cpu_raster `GeneratedCubeCache`; the GL PoC keeps a
   six-layer render target per node). Finding REQ-CUBE in `docs/conformance/findings.yaml` lists the other limits.
+
+#### RenderedTexture (§18.4.7, X3D 4.1)
+
+A RenderedTexture is drawn by the consumer from a separate scene, its
+`children` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)).
+
+| Part | Behaviour |
+|---|---|
+| Texture ref | `Source::Rendered` carrying `rendered` (node, `width`, `height`, `depthMap`). Sample the image last drawn for `rendered.node`; white before the first draw. |
+| Scene | Items whose `RenderItem::renderedTexture` is the node, on paths starting at it (its frame is the origin). The main pass, `layers()`, `sceneWorldBounds()` and `lights()` leave them out. Lights, LocalFogs, projectors and ClipPlanes there apply only there. |
+| Descriptor | `SceneExtractor::renderedTextures()`: one `RenderedTextureDesc` per RenderedTexture, nested ones first. Draw in list order. |
+| Camera | The first X3DViewpointNode among the children (placed by its Transform ancestors), else the navigation layer's bound Viewpoint. Billboards and LODs in the scene face this camera. |
+| Background, Fog, headlight | The first X3DBackgroundNode, Fog and NavigationInfo among the children. Without them: transparent black, no fog, headlight on. None of them binds. |
+| Image | `width` x `height`; `colorDepth` 1..4 channels; `depthMap` stores depth instead of colour. |
+| Draws | `render` is this tick's decision from `RenderedTextureSystem`: never while `enabled` is FALSE; with `singleFrame` TRUE once (again after any field write other than `isActive`); otherwise every `updateInterval` seconds (0: every tick). Nothing draws before the first tick. Without the System, an enabled texture draws every frame. |
+| Output | `output.write` when the frame may be saved: `url` is not empty and fewer than `maxNumberFrames` (0: unlimited) files are in the series. `output.urls` are the url entries, numbered before the extension when `replaceImage` is FALSE (`shot.png` → `shot3.png`), relative to `output.baseUrl`. The host decides whether it may write files. |
+| `isActive` | TRUE from the first saved frame until the series ends (singleFrame: after its file; otherwise at `maxNumberFrames`), `url` empties or the node is disabled. |
+
+| Host | Drawing |
+|---|---|
+| cpu_raster | `RenderedTextureCache` (`RenderOptions::renderedTextures` keeps images across frames); depth as linear eye depth (0 near, 1 far); `colorDepth` 1 and 2 keep R as grey. Files are not written. |
+| GL PoC | One colour and depth texture pair per node; `colorDepth` and `depthMap` select the channels by texture swizzle. Files are not written. |
 
 #### Texture projectors (§42)
 

@@ -242,6 +242,7 @@ nav:
           - "ADR-0083: Native extension registration through EXTERNPROTO resolvers": explanation/decisions/0083-native-extension-registration.md
           - "ADR-0084: Independent interaction systems": explanation/decisions/0084-independent-interaction-systems.md
           - "ADR-0085: Checked external geometry": explanation/decisions/0085-checked-external-geometry.md
+          - "ADR-0086: A RenderedTexture's children are a separate scene in the render feed": explanation/decisions/0086-rendered-texture-scenes.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

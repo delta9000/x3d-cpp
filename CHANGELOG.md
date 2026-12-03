@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **RenderedTexture (X3D 4.1 §18.4.7).** A `TextureRef::Source::Rendered` ref
+  the consumer draws from the texture's `children`, which become a separate
+  scene: items tagged `RenderItem::renderedTexture`, lit only by that scene's
+  lights, kept out of the main scene's placements, picking and bindings.
+  `SceneExtractor::renderedTextures()` gives each texture's camera, Background,
+  Fog, headlight, size and this tick's draw and file-output decision;
+  `RenderedTextureSystem` schedules draws and output series and sends
+  `isActive`. Both reference renderers draw the textures (ADR-0086).
 - **Number precision for the writers.** `WriterOptions::significantDigits`
   (1 to 17) caps the significant digits of float and double fields in the
   XML, ClassicVRML and JSON writers; `x3d convert --precision N` passes it

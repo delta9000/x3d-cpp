@@ -17,6 +17,7 @@
 #include "MeshBuilder.hpp" // extract::buildLocalMesh
 #include "Ray.hpp"
 #include "RenderItem.hpp"  // extract::PathKey (root→hit node chain)
+#include "RenderedTextureScope.hpp"
 #include "TransformSystem.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/Billboard.hpp"
@@ -786,7 +787,9 @@ private:
 
   template <class F>
   static void forEachChild(const X3DNode *n, F &&f) {
-    forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    // §18.4.7: a RenderedTexture's scene is drawn into the texture, not placed.
+    forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
+      if (rendered::isSceneField(*n, field)) return;
       f(c.get());
     });
   }

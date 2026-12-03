@@ -399,6 +399,19 @@
   status: open
   summary: The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
   note: 'Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD_ADDITIONS overlay in src/x3d_cpp_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD_ADDITIONS with a citation and report it to Web3D.'
+- id: UOM-PICKABLEGROUP-OBJECTTYPE
+  nodes: [PickableGroup]
+  component: Picking
+  clause: "38.3.2 X3DPickableObject, 38.4.3 PickableGroup"
+  severity: minor
+  status: open
+  summary: "The UOM lists PickableGroup.objectType as inherited from X3DPickableObject, whose UOM declaration lacks it, so the bindings have no objectType field and the writers drop an authored value."
+  note: >-
+    The same UOM inconsistency gave RenderedTexture no isActive; that one is a cited
+    FIELD_ADDITIONS record (an inherited field whose declaring type omits it becomes
+    the node's own). PickableGroup.objectType needs the same record, but it exists
+    since X3D 3.2 and the committed 3.x manifests come from UOMs with the same gap,
+    so its `since` version has to be corrected with it.
 - id: CONF-PICKSENSOR
   interfaces: [X3DPickSensorNode]
   component: Picking
@@ -3168,8 +3181,21 @@
   component: Texturing
   clause: "ISO/IEC 19775-1 v4.1 Texturing component"
   severity: major
-  status: open
-  summary: "RenderedTexture parses and round-trips but the render feed has no render-to-texture descriptor for it."
+  status: fixed
+  summary: "RenderedTexture parsed and round-tripped but the render feed had no render-to-texture descriptor for it, and its children were walked as part of the Shape that used it."
+  note: >-
+    Fixed by ADR-0086. The 2026-11-08 UOM omits children and enabled; both are
+    cited FIELD_ADDITIONS (errata.py). The texture is a TextureRef::Source::Rendered
+    ref; its children are a separate scene (RenderItem::renderedTexture, paths from
+    the texture node) that the main render, light, LocalFog, pick and binding walks
+    skip. SceneExtractor::renderedTextures() gives each texture's camera (first
+    X3DViewpointNode among the children, else the bound Viewpoint), Background, Fog,
+    headlight, size, colorDepth, depthMap and this tick's draw and output decision.
+    RenderedTextureSystem schedules draws (enabled, singleFrame, updateInterval) and
+    output series (url, replaceImage, maxNumberFrames) and sends isActive. Both
+    reference renderers draw the textures; neither writes the output files, which is
+    the host's file policy. Tests: x3d_extract_tests rendered_texture_test,
+    cpu_raster rendered_texture_test.
 
 - id: V41-HANIM-POSE
   nodes: [HAnimPose]

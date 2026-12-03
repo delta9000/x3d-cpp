@@ -21,6 +21,8 @@
 #include "PackedMeshView.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
+#include "RenderedTextureScope.hpp"
+#include "RenderedTextureSystem.hpp"
 #include "ShaderExtract.hpp"
 #include "TextExtract.hpp"
 #include "TextureExtract.hpp"
@@ -52,6 +54,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -125,12 +128,20 @@ struct RenderItem {
   // considers shapes with castShadow == true (§17; technique is consumer-defined
   // — see ADR-0028). Carried, not interpreted, by the SDK.
   bool castShadow = true;
+
+  // §18.4.7 (X3D 4.1): the RenderedTexture whose scene (its `children`) holds
+  // this placement, or null for the main scene. The main pass and layers skip
+  // these; the consumer draws them into that texture (renderedTextures()).
+  // Paths of such placements start with the RenderedTexture node.
+  const X3DNode *renderedTexture = nullptr;
 };
 
 // §42 texture projector scope (ADR-0061): a global projector lights every
 // placement; a scoped one only placements whose path passes through its
 // enclosing grouping placement (a root-level projector lights the whole scene).
 inline bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
+  // §18.4.7: a projector lights only the scene (main or RenderedTexture) it is in.
+  if (p.renderedScene != item.renderedTexture) return false;
   if (p.global || !p.scopeRoot) return true;
   return p.scopePath.size() <= item.path.size() &&
       std::equal(p.scopePath.begin(), p.scopePath.end(), item.path.begin());
@@ -233,7 +244,7 @@ private:
 
     // collect all active lights once per snapshot. emit() uses this to
     // tag each RenderItem with the lights whose scope covers its PathKey.
-    LightSystem ls;
+    LightSystem ls = lightSystem();
     lights_ = ls.collect(scene_, ctx_.geoProjection(), walkBudget_,
                          eyeWorld(), &lightDeps_,
                          upWorld());
@@ -241,6 +252,7 @@ private:
     // §24.4.3: collect all enabled LocalFogs once per snapshot. emit() tags each
     // RenderItem with the nearest one whose scopePath prefixes its PathKey.
     LocalFogSystem lfs;
+    lfs.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
     localFogs_ = lfs.collect(scene_, ctx_.geoProjection(), walkBudget_,
                              eyeWorld(),
                              &scopedStateDeps_);
@@ -267,6 +279,18 @@ private:
       if (root.get() != layerSet && !layerZeroRendered) continue;
       PathKey path;
       walk(root.get(), Mat4::identity(), path, delta, externalAnswers);
+    }
+    // §18.4.7: each RenderedTexture's scene, on paths starting at the texture
+    // node (the origin of its children); ClipPlanes there scope as at a root.
+    renderedTextureNodes_ = rendered::collect(scene_);
+    for (const X3DNode *texture : renderedTextureNodes_) {
+      activeClips_.clear();
+      PathKey path{texture};
+      for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+               *texture, "children", {})) {
+        if (!child || maybeClipPlane(child.get(), Mat4::identity(), path)) continue;
+        walk(child.get(), Mat4::identity(), path, delta, externalAnswers);
+      }
     }
     liveIds_.clear();
     liveIds_.insert(delta.added.begin(), delta.added.end());
@@ -551,8 +575,7 @@ public:
       }
     }
     if (refreshLights) {
-      LightSystem lightSystem;
-      lights_ = lightSystem.collect(scene_, ctx_.geoProjection(), walkBudget_,
+      lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), walkBudget_,
                                     eyeWorld(), nullptr,
                                     upWorld());
       for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
@@ -730,10 +753,17 @@ public:
   // idiom), so a USE'd light under two Transforms is not first-path-collapsed.
   // For per-RenderItem light indices use snapshotLights() (the cached snapshot the
   // lightsOf() indices are positions in); this fresh collect is for standalone use.
-  std::vector<LightDesc> lights() const {
-    LightSystem ls;
-    return ls.collect(scene_, ctx_.geoProjection(), eyeWorld(),
-                      upWorld());
+  std::vector<LightDesc> lights() const { return lights(nullptr); }
+  // §18.4.7: the lights of RenderedTexture `renderedTexture`'s scene (null:
+  // the main scene, as lights()). Each scene's lights light only that scene.
+  std::vector<LightDesc> lights(const X3DNode *renderedTexture) const {
+    LightSystem ls = lightSystem();
+    std::vector<LightDesc> out = ls.collect(scene_, ctx_.geoProjection(), eyeWorld(),
+                                            upWorld());
+    out.erase(std::remove_if(out.begin(), out.end(), [&](const LightDesc &light) {
+      return rendered::sceneOfPath(light.path) != renderedTexture;
+    }), out.end());
+    return out;
   }
 
   // projectors — the active §42 texture projectors, world-resolved like
@@ -742,7 +772,7 @@ public:
   // and the projection follow the resolved image's width / height. Scope with
   // projectorApplies(). Not tagged per RenderItem.
   std::vector<ProjectorDesc> projectors() {
-    LightSystem ls;
+    LightSystem ls = lightSystem();
     WalkBudget budget(meshOptions_.maxWalkVisits);
     std::vector<ProjectorDesc> out = ls.collectProjectors(
         scene_, ctx_.geoProjection(), budget, eyeWorld(),
@@ -799,10 +829,16 @@ private:
   }
 
   BackgroundDesc computeBackground(const X3DNode *layer) const {
+    const X3DNode *b = ctx_.boundBackground(layer);
+    return backgroundOf(b, b ? ctx_.worldTransformAny(b) : Mat4::identity());
+  }
+
+  // The value of Background/TextureBackground `b` (null: none) whose world
+  // transform is `world`.
+  BackgroundDesc backgroundOf(const X3DNode *b, Mat4 world) const {
     BackgroundDesc bg;
-    if (const X3DNode *b = ctx_.boundBackground(layer)) {
+    if (b) {
       bg.node = b;
-      Mat4 world = ctx_.worldTransformAny(b);
       if (orthonormalizeRotation(world)) {
         world.m[3] = world.m[7] = world.m[11] = 0.0f;
         world.m[12] = world.m[13] = world.m[14] = 0.0f;
@@ -855,8 +891,135 @@ public:
   FogDesc fog() const { return fog(ctx_.activeLayer()); }
   // §35: the Fog bound in `layer` (null = layer 0).
   FogDesc fog(const X3DNode *layer) const {
+    const X3DNode *n = ctx_.boundFog(layer);
+    return fogOf(n, n ? ctx_.worldTransformAny(n) : Mat4::identity());
+  }
+
+  // renderedTextures — every RenderedTexture in the scene (including those
+  // used inside another one's scene) as of the last fullSnapshot()/delta(),
+  // with this tick's draw/output decision (see RenderedTextureDesc). Draw
+  // nested textures before the ones whose scenes use them. Without a
+  // RenderedTextureSystem attached, an enabled texture draws every frame and
+  // offers no output.
+  std::vector<RenderedTextureDesc> renderedTextures() const {
+    std::vector<RenderedTextureDesc> out;
+    const auto *schedule = ctx_.findSystem<RenderedTextureSystem>();
+    for (auto it = renderedTextureNodes_.rbegin(); it != renderedTextureNodes_.rend(); ++it) {
+      const X3DNode *t = *it;
+      RenderedTextureDesc d;
+      d.node = t;
+      d.width = std::max(1, geombounds::getField<int>(*t, "width", 128));
+      d.height = std::max(1, geombounds::getField<int>(*t, "height", 128));
+      d.colorDepth = std::clamp(geombounds::getField<int>(*t, "colorDepth", 4), 1, 4);
+      d.depthMap = geombounds::getField<bool>(*t, "depthMap", false);
+      d.camera = renderedCamera(t);
+      if (auto bg = findInRenderedScene(t, [](const X3DNode &n) {
+            return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
+                &n, x3d::nodes::InterfaceId::X3DBackgroundNode);
+          }))
+        d.background = backgroundOf(bg->back(), frameAlong(*bg));
+      d.background.backgroundChanged = true;
+      if (auto f = findInRenderedScene(t, [](const X3DNode &n) { return n.nodeTypeName() == "Fog"; }))
+        d.fog = fogOf(f->back(), frameAlong(*f));
+      if (auto nav = findInRenderedScene(
+              t, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; }))
+        d.headlight = geombounds::getField<bool>(*nav->back(), "headlight", true);
+      RenderedTextureSystem::Capture capture;
+      if (schedule) capture = schedule->capture(t);
+      else capture.render = geombounds::getField<bool>(*t, "enabled", true);
+      d.render = capture.render;
+      if (capture.write) {
+        d.output.write = true;
+        d.output.frame = capture.frame;
+        d.output.baseUrl = baseUrlOf(t);
+        const bool numbered = !geombounds::getField<bool>(*t, "replaceImage", true);
+        for (const std::string &url : geombounds::getField<MFString>(*t, "url", {}))
+          d.output.urls.push_back(numbered ? numberedUrl(url, capture.frame) : url);
+      }
+      out.push_back(std::move(d));
+    }
+    return out;
+  }
+
+  // §18.4.7 replaceImage FALSE: `url` with `frame` inserted before the file
+  // extension ("shot.png", 3 -> "shot3.png"; no extension: appended).
+  static std::string numberedUrl(const std::string &url, int frame) {
+    const std::size_t slash = url.find_last_of('/');
+    const std::size_t dot = url.find_last_of('.');
+    const std::size_t cut =
+        dot != std::string::npos && (slash == std::string::npos || dot > slash) ? dot : url.size();
+    return url.substr(0, cut) + std::to_string(frame) + url.substr(cut);
+  }
+
+  // The camera of RenderedTexture `texture`: its scene's first
+  // X3DViewpointNode, else the navigation layer's bound Viewpoint.
+  CameraDesc renderedCamera(const X3DNode *texture) const {
+    auto found = findInRenderedScene(texture, [](const X3DNode &n) {
+      return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
+          &n, x3d::nodes::InterfaceId::X3DViewpointNode);
+    });
+    if (!found) return camera();
+    const X3DNode *vp = found->back();
+    CameraDesc cam;
+    cam.viewMatrix = (frameAlong(*found) * ctx_.viewpointLocalPose(*vp)).inverse();
+    if (vp->nodeTypeName() == "OrthoViewpoint") {
+      cam.ortho = true;
+      cam.orthoFieldOfView = geombounds::getField<std::vector<float>>(*vp, "fieldOfView", {});
+    } else {
+      cam.fieldOfView = geombounds::getField<float>(*vp, "fieldOfView", 0.7854f);
+    }
+    cam.cameraChanged = true;
+    return cam;
+  }
+
+private:
+  // The first node in RenderedTexture `texture`'s scene (depth first, document
+  // order, not entering nested RenderedTexture scenes) that `match` accepts,
+  // as the path texture..node; nullopt when none does.
+  template <class Match>
+  std::optional<PathKey> findInRenderedScene(const X3DNode *texture, Match match) const {
+    PathKey path{texture};
+    std::size_t visits = 0;
+    auto visit = [&](auto &&self, const X3DNode *n) -> bool {
+      if (!n || path.size() >= kMaxNestingDepth || ++visits > kMaxGraphWalkVisits) return false;
+      if (std::find(path.begin(), path.end(), n) != path.end()) return false;
+      path.push_back(n);
+      if (match(*n)) return true;
+      bool found = false;
+      forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+        if (!found && !rendered::isSceneField(*n, f)) found = self(self, c.get());
+      });
+      if (!found) path.pop_back();
+      return found;
+    };
+    for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+             *texture, "children", {}))
+      if (visit(visit, child.get())) return path;
+    return std::nullopt;
+  }
+
+  // The frame a node on `path` sits in: its ancestors' Transform matrices.
+  Mat4 frameAlong(const PathKey &path) const {
+    Mat4 world = Mat4::identity();
+    for (const X3DNode *n : path)
+      if (TransformSystem::isTransform(n))
+        world = world * TransformSystem::localMatrix(n, ctx_.geoProjection());
+    return world;
+  }
+
+  // A LightSystem whose RenderedTexture scenes are seen by their own cameras.
+  LightSystem lightSystem() const {
+    LightSystem ls;
+    ls.renderedView = [this](const X3DNode *texture) {
+      return std::make_pair(eyeWorld(texture), upWorld(texture));
+    };
+    return ls;
+  }
+
+  // The value of Fog `n` (null: none) whose world transform is `world`.
+  FogDesc fogOf(const X3DNode *n, const Mat4 &world) const {
     FogDesc f;
-    if (const X3DNode *n = ctx_.boundFog(layer)) {
+    if (n) {
       f.color = geombounds::getField<SFColor>(*n, "color", SFColor{1.0f, 1.0f, 1.0f});
       // fogType is an SFEnum; read its token to stay decoupled from the
       // generated enum-class type (enumToken in FieldRead.hpp).
@@ -865,11 +1028,13 @@ public:
                                          : FogDesc::Type::Linear;
       f.visibilityRange =
           geombounds::getField<float>(*n, "visibilityRange", 0.0f);
-      f.visibilityRange *= LocalFogSystem::worldScale(ctx_.worldTransformAny(n));
+      f.visibilityRange *= LocalFogSystem::worldScale(world);
     }
     f.fogChanged = true;
     return f;
   }
+
+public:
 
   // sceneWorldBounds — union over every emitted item of (its local mesh AABB
   // transformed by that item's per-path world matrix). Per-path-correct: it does
@@ -879,6 +1044,7 @@ public:
     Aabb out; // empty == union identity.
     for (RenderItemId id : liveIds_) {
       const RenderItem &it = items_[id];
+      if (it.renderedTexture) continue; // drawn into a texture, not the world
       Aabb local;
       for (const SFVec3f &p : it.mesh->positions) local.expand(p);
       if (!local.empty) out.unionWith(local.transformed(it.worldTransform));
@@ -980,6 +1146,7 @@ private:
   // path nests its clipBoundary inside the region so far. The viewport nodes
   // become item-state dependencies: a clipBoundary edit replaces the baseline.
   void assignLayerScope(RenderItem &rec, const PathKey &path) {
+    rec.renderedTexture = rendered::sceneOfPath(path);
     rec.layer = 0;
     rec.viewport = ViewportFractions{};
     for (std::size_t i = 0; i < path.size(); ++i) {
@@ -1134,7 +1301,7 @@ private:
   // Re-collect the rendered light list and the dependencies that decide when
   // to collect it again; snapshotLights() indices are left as they are.
   std::vector<LightDesc> collectTrackedLights() {
-    LightSystem ls;
+    LightSystem ls = lightSystem();
     WalkBudget budget(kMaxGraphWalkVisits);
     lightDeps_.clear();
     auto out = ls.collect(scene_, ctx_.geoProjection(), budget,
@@ -1322,23 +1489,34 @@ private:
   // eye/up once (memoized per layer while a ViewScope is open).
   const std::pair<SFVec3f, SFVec3f> &passView(const X3DNode *layer) const {
     auto it = viewMemo_.find(layer);
-    if (it == viewMemo_.end())
-      it = viewMemo_.emplace(layer, std::make_pair(ctx_.cameraWorldPosition(layer),
-                                                   ctx_.cameraWorldUp(layer))).first;
+    if (it == viewMemo_.end()) it = viewMemo_.emplace(layer, viewOf(layer)).first;
     return it->second;
+  }
+  // The viewer of a layer (null = layer 0) or of a RenderedTexture's scene.
+  std::pair<SFVec3f, SFVec3f> viewOf(const X3DNode *scope) const {
+    if (rendered::isRenderedTexture(scope)) {
+      const Mat4 toWorld = renderedCamera(scope).viewMatrix.inverse();
+      return {toWorld.transformPoint(SFVec3f{0, 0, 0}),
+              toWorld.transformDirection(SFVec3f{0, 1, 0})};
+    }
+    return {ctx_.cameraWorldPosition(scope), ctx_.cameraWorldUp(scope)};
   }
   // The navigation layer's viewer (lights, projectors and other scene-wide reads).
   SFVec3f eyeWorld() const { return eyeWorld(ctx_.activeLayer()); }
   SFVec3f upWorld() const { return upWorld(ctx_.activeLayer()); }
   SFVec3f eyeWorld(const X3DNode *layer) const {
-    return viewScopes_ ? passView(layer).first : ctx_.cameraWorldPosition(layer);
+    return viewScopes_ ? passView(layer).first : viewOf(layer).first;
   }
   SFVec3f upWorld(const X3DNode *layer) const {
-    return viewScopes_ ? passView(layer).second : ctx_.cameraWorldUp(layer);
+    return viewScopes_ ? passView(layer).second : viewOf(layer).second;
   }
-  // The viewer of the layer a root..node path belongs to.
-  SFVec3f eyeWorld(const PathKey &path) const { return eyeWorld(layering::layerOfPath(path)); }
-  SFVec3f upWorld(const PathKey &path) const { return upWorld(layering::layerOfPath(path)); }
+  // The viewer of the RenderedTexture scene or layer a root..node path is in.
+  static const X3DNode *viewScopeOf(const PathKey &path) {
+    if (const X3DNode *texture = rendered::sceneOfPath(path)) return texture;
+    return layering::layerOfPath(path);
+  }
+  SFVec3f eyeWorld(const PathKey &path) const { return eyeWorld(viewScopeOf(path)); }
+  SFVec3f upWorld(const PathKey &path) const { return upWorld(viewScopeOf(path)); }
   mutable int viewScopes_ = 0;
   mutable std::unordered_map<const X3DNode *, std::pair<SFVec3f, SFVec3f>> viewMemo_;
 
@@ -1383,6 +1561,9 @@ private:
 
   static bool isBeyondVisibilityLimit(const Mat4 &world, const VisibilityInputs &inputs,
                                       const PathKey &path) {
+    // §23.4.4 visibilityLimit belongs to a layer's NavigationInfo; it does not
+    // reach a RenderedTexture's scene.
+    if (rendered::sceneOfPath(path)) return false;
     const auto &view = inputs.of(layering::layerOfPath(path));
     if (!(view.limit > 0)) return false;
     const SFVec3f origin = world.transformPoint(SFVec3f{0, 0, 0});
@@ -1897,6 +2078,8 @@ private:
     // following sibling of the group.
     const std::size_t clipMark = activeClips_.size();
     forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+      // §18.4.7: a RenderedTexture's scene is walked on its own (snapshot()).
+      if (rendered::isSceneField(*n, f)) return;
       // Metadata references describe scene content; they are not placements.
       if (f.x3dName == "metadata" ||
           (t == "GeoMetadata" && f.x3dName == "data") ||
@@ -2040,8 +2223,11 @@ private:
     rec.lights.clear();
     // §35: a light illuminates only its own layer, global or not.
     const X3DNode *layer = layering::layerOfPath(path);
+    const X3DNode *renderScene = rendered::sceneOfPath(path);
     for (std::size_t i = 0; i < lights_.size(); ++i) {
       const LightDesc &L = lights_[i];
+      // §18.4.7: lights in a RenderedTexture's scene light only that scene.
+      if (rendered::sceneOfPath(L.path) != renderScene) continue;
       if (L.node && layering::layerOfPath(L.path.empty() ? PathKey{L.node} : L.path) != layer)
         continue;
       if (L.global) {
@@ -2081,7 +2267,7 @@ private:
           bestDepth = depth;
           rec.localFog = static_cast<int>(i);
         }
-      } else if (rec.localFog < 0) {
+      } else if (rec.localFog < 0 && !rec.renderedTexture) {
         // Scene-wide root LocalFog: applies unless a scoped one overrides.
         bestDepth = 0;
         rec.localFog = static_cast<int>(i);
@@ -2244,6 +2430,8 @@ private:
   // queued again). Raw pointers are identity keys only; TextureLoad holds the
   // node weakly and the surface strongly.
   mutable std::vector<TextureLoad> textureLoads_;
+  // §18.4.7: the RenderedTextures found by the last walk (rendered::collect).
+  std::vector<const X3DNode *> renderedTextureNodes_;
   struct ReportedLoad {
     std::weak_ptr<X3DNode> node;
     const TexturePixels *pixels = nullptr;
