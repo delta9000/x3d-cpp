@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="NavigationInfo binding: set_bind pushes and pops the NavigationInfo stack and sends isBound."/>
+  </head>
+  <Scene>
+    <NavigationInfo DEF="Nav" type='"WALK" "ANY"'/>
+    <Shape>
+      <Appearance><Material diffuseColor="0.5 0.5 0.8"/></Appearance>
+      <Box size="1 1 1"/>
+    </Shape>
+  </Scene>
+</X3D>

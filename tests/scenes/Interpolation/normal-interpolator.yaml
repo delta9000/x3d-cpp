@@ -1,0 +1,38 @@
+title: NormalInterpolator moves along the 90 degree arc from +Z to +X at equal arc length per fraction step
+component: Interpolation
+spec:
+  - "§19.4.5 NormalInterpolator"
+  - "§19.3.1 X3DInterpolatorNode set_fraction"
+covers: [NormalInterpolator]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Normals.set_fraction, value: 0.25}
+  - {at: 0.2, send: Normals.set_fraction, value: 0.5}
+  - {at: 0.3, send: Normals.set_fraction, value: 0.75}
+  - {at: 0.4, send: Normals.set_fraction, value: 0}
+  - {at: 0.5, send: Normals.set_fraction, value: 1}
+expect:
+  - field: Normals.value_changed
+    at: 0.1
+    equals: "0.3826834 0 0.9238795"
+    length: 3
+    why: "§19.4.5: the shortest arc from P = (0,0,1) to Q = (1,0,0) on the unit sphere is 90 degrees. Equal fraction steps give equal arcs, so fraction 0.25 is 22.5 degrees from P: (sin 22.5, 0, cos 22.5)"
+  - field: Normals.value_changed
+    at: 0.2
+    equals: "0.7071068 0 0.7071068"
+    why: "§19.4.5: fraction 0.5 is 45 degrees along the arc: (sin 45, 0, cos 45), a unit vector"
+  - field: Normals.value_changed
+    at: 0.3
+    equals: "0.9238795 0 0.3826834"
+    why: "§19.4.5: fraction 0.75 is 67.5 degrees along the arc: (sin 67.5, 0, cos 67.5)"
+  - field: Normals.value_changed
+    at: 0.4
+    equals: "0 0 1"
+    why: "§19.4.5: fraction 0 yields the first keyValue normal"
+  - field: Normals.value_changed
+    at: 0.5
+    equals: "1 0 0"
+    why: "§19.4.5: fraction 1 yields the last keyValue normal"
+  - event: Normals.value_changed
+    count: 5
+    why: "§19.3.1: each set_fraction event produces one value_changed event"

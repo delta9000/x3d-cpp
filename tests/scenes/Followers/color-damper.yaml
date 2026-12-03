@@ -1,0 +1,43 @@
+title: ColorDamper approaches its destination colour, ends isActive FALSE, and set_value jumps the output
+component: Followers
+spec:
+  - "§39.4.2 ColorDamper"
+  - "§39.3.2 X3DDamperNode"
+  - "§39.3.3 X3DFollowerNode"
+covers: [ColorDamper]
+run: {fps: 10, duration: 8}
+inputs:
+  - {at: 0.1, send: Damper.set_destination, value: "1 0 0"}
+  - {at: 3.0, send: Damper.set_value, value: "0 0 1"}
+expect:
+  - field: Damper.value_changed
+    at: 0
+    equals: "0.8 0.8 0.8"
+    why: "§39.3.3: initialValue and initialDestination are both 0.8 0.8 0.8, so the node sends that colour through value_changed"
+  - field: Damper.value_changed
+    during: [0.1, 1.0]
+    min: "0.8 0 0"
+    max: "1 0.8 0.8"
+    why: "§39.3.2: each colour component approaches its destination value from 0.8, so it stays between 0.8 and the destination"
+  - field: Damper.isActive
+    during: [0.2, 1.0]
+    equals: true
+    why: "§39.3.3: isActive is TRUE while the follower animates towards the destination"
+  - field: Damper.value_changed
+    at: 3.0
+    equals: "0 0 1"
+    why: "§39.3.3: set_value stops any current transition and the current value assumes that value"
+  - field: Damper.value_changed
+    during: [3.0, 8.0]
+    min: "0 0 0"
+    max: "1 0 1"
+    why: "§39.3.2: after set_value the output approaches 1 0 0 from 0 0 1, so each component stays between them"
+  - field: Damper.value_changed
+    at: 8.0
+    equals: "1 0 0"
+    tol: 0.01
+    why: "§39.3.2: the output approaches the destination only asymptotically; after a long run, within tolerance, it is the destination"
+  - field: Damper.isActive
+    during: [7.6, 8.0]
+    equals: false
+    why: "§39.3.2: once the output is within tolerance of the destination the node sets isActive to FALSE. Three filters with tau 0.3 leave under 0.0001 of the distance 4.5 s after set_value"

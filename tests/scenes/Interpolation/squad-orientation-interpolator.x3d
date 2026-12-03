@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="SquadOrientationInterpolator: spline interpolation of rotations in quaternion space through three keys about +Y."/>
+  </head>
+  <Scene>
+    <SquadOrientationInterpolator DEF="Orient" key="0 0.5 1" keyValue="0 1 0 0  0 1 0 1.5707963  0 1 0 3.1415927"/>
+  </Scene>
+</X3D>

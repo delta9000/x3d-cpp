@@ -1,0 +1,39 @@
+title: OrthoViewpoint switches the projection to orthographic with extents as fieldOfView when bound
+component: Navigation
+spec:
+  - "§23.4.5 OrthoViewpoint"
+  - "§23.3.1 X3DViewpointNode"
+covers: [OrthoViewpoint]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Ortho.set_bind, value: true}
+  - {at: 1.0, send: Ortho.set_bind, value: false}
+expect:
+  - feed: camera.ortho
+    at: 0
+    equals: false
+    why: "§23.3.1: the first encountered viewpoint, Persp, is bound at read and is a perspective Viewpoint"
+  - feed: camera.ortho
+    at: 0.5
+    equals: true
+    why: "§23.4.5: an orthographic view is one in which all projectors are parallel; set_bind TRUE makes Ortho the bound viewpoint"
+  - feed: camera.position
+    at: 0.5
+    equals: [0, 0, 15]
+    why: "§23.4.6: the bound viewpoint's position is the viewer location"
+  - feed: camera.orthoFieldOfView
+    at: 0.5
+    equals: [-2, -1, 2, 1]
+    why: "§23.4.5: fieldOfView is the extents (minimum_x, minimum_y, maximum_x, maximum_y) in local units, not an angle"
+  - field: Ortho.isBound
+    at: 0.5
+    equals: true
+    why: "§23.3.1: a viewpoint moved to the top of the stack sends isBound TRUE"
+  - feed: camera.ortho
+    at: 1.0
+    equals: false
+    why: "§23.3.1: set_bind FALSE pops Ortho, so the perspective Persp viewpoint is bound again"
+  - feed: camera.position
+    at: 1.0
+    equals: [0, 0, 10]
+    why: "§23.3.1: Persp is the bound viewpoint again and its position is the viewer location"

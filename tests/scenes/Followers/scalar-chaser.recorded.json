@@ -1,0 +1,28 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Chaser.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Chaser.value_changed", "0.2447173"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Chaser.value_changed", "0.954915"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Chaser.value_changed", "2.061074"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Chaser.value_changed", "3.4549153"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Chaser.value_changed", "5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Chaser.value_changed", "6.545086"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Chaser.value_changed", "7.938926"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Chaser.value_changed", "9.045085"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Chaser.value_changed", "9.755282"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.1, "changes": [["Chaser.isActive", "false"], ["Chaser.value_changed", "10"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.0, "changes": [["Chaser.isActive", "true"], ["Chaser.value_changed", "5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.1, "changes": [["Chaser.value_changed", "5.122359"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.2, "changes": [["Chaser.value_changed", "5.4774575"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.3, "changes": [["Chaser.value_changed", "6.030537"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.4, "changes": [["Chaser.value_changed", "6.7274575"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.5, "changes": [["Chaser.value_changed", "7.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.6, "changes": [["Chaser.value_changed", "8.272543"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.7, "changes": [["Chaser.value_changed", "8.969463"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.8, "changes": [["Chaser.value_changed", "9.522543"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.9, "changes": [["Chaser.value_changed", "9.877642"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 3.0, "changes": [["Chaser.isActive", "false"], ["Chaser.value_changed", "10"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

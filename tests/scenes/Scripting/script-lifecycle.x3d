@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Script special functions: initialize(), eventsProcessed() and prepareEvents(), reported through output fields."/>
+  </head>
+  <Scene>
+    <Script DEF="Life">
+      <field name="ping" type="SFFloat" accessType="inputOnly"/>
+      <field name="booted" type="SFInt32" accessType="outputOnly"/>
+      <field name="processed" type="SFInt32" accessType="outputOnly"/>
+      <field name="prepared" type="SFInt32" accessType="outputOnly"/>
+      <field name="pos" type="SFVec3f" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+var nBoot = 0;
+var nProc = 0;
+var nPrep = 0;
+function initialize() {
+  nBoot = nBoot + 1;
+  booted = nBoot;
+  pos = new SFVec3f(1, 2, 3);
+}
+function ping(value, timestamp) {
+}
+function eventsProcessed() {
+  nProc = nProc + 1;
+  processed = nProc;
+}
+function prepareEvents() {
+  nPrep = nPrep + 1;
+  prepared = nPrep;
+}
+]]>
+    </Script>
+    <Transform DEF="Mover">
+      <Shape><Box/></Shape>
+    </Transform>
+    <ROUTE fromNode="Life" fromField="pos" toNode="Mover" toField="set_translation"/>
+  </Scene>
+</X3D>

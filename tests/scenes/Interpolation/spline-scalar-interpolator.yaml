@@ -1,0 +1,32 @@
+title: SplineScalarInterpolator with no key velocities gives the smoothstep curve 3s^2 - 2s^3 between its keys
+component: Interpolation
+spec:
+  - "§19.2.4 Hermite spline interpolation"
+  - "§19.4.12 SplineScalarInterpolator"
+covers: [SplineScalarInterpolator]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Ramp.set_fraction, value: 0.25}
+  - {at: 0.2, send: Ramp.set_fraction, value: 0.5}
+  - {at: 0.3, send: Ramp.set_fraction, value: 0.75}
+  - {at: 0.4, send: Ramp.set_fraction, value: 0}
+expect:
+  - field: Ramp.value_changed
+    at: 0.1
+    equals: "0.15625"
+    why: "§19.2.4: with no keyVelocity and open ends, both end tangents are 0. p(s) = h00 p0 + h01 p1 = h01(s) with p0 = 0, p1 = 1, and h01 = 3s^2 - 2s^3. At s = 0.25: 3(0.0625) - 2(0.015625) = 0.15625"
+  - field: Ramp.value_changed
+    at: 0.2
+    equals: "0.5"
+    why: "§19.2.4: at s = 0.5, h01 = 0.75 - 0.25 = 0.5"
+  - field: Ramp.value_changed
+    at: 0.3
+    equals: "0.84375"
+    why: "§19.2.4: at s = 0.75, h01 = 3(0.5625) - 2(0.421875) = 0.84375, which is 1 - 0.15625, the mirror of the 0.25 value"
+  - field: Ramp.value_changed
+    at: 0.4
+    equals: "0"
+    why: "§19.2.4: at s = 0 the value is the first keyValue, 0"
+  - event: Ramp.value_changed
+    count: 4
+    why: "§19.3.1: each set_fraction event produces one value_changed event"

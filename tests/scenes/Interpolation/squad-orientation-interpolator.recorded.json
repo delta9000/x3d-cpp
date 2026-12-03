@@ -1,0 +1,7 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["Orient.value_changed", "0 1 0 1.5707963"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

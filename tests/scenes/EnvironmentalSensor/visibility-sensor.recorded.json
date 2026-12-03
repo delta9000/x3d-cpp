@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Sensor.isActive", "true"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Sensor.exitTime", "1"], ["Sensor.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.0, "changes": [["Sensor.enterTime", "2"], ["Sensor.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.5, "changes": [["Holder.translation", "0 0 10"], ["Sensor.exitTime", "2.5"], ["Sensor.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

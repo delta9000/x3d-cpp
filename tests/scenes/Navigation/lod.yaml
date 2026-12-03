@@ -1,0 +1,48 @@
+title: LOD selects the child for the viewer's distance, with a distance equal to a range value taking the next level
+component: Navigation
+spec:
+  - "§23.4.3 LOD"
+covers: [LOD]
+run: {fps: 10, duration: 4}
+inputs:
+  - {at: 0, viewer: {position: [0, 0, 20]}}
+  - {at: 1.0, viewer: {position: [0, 0, 7]}}
+  - {at: 2.0, viewer: {position: [0, 0, 5]}}
+  - {at: 2.5, viewer: {position: [0, 0, 4.9]}}
+  - {at: 3.0, viewer: {position: [0, 0, 10]}}
+expect:
+  - feed: items
+    at: 0
+    keys: [L2]
+    why: "§23.4.3: d = 20 is not less than R1 = 10, so L(d) = L2 is the child displayed"
+  - feed: items
+    at: 1.0
+    keys: [L1]
+    why: "§23.4.3: R0 = 5 <= d = 7 < R1 = 10, so L1 is displayed"
+  - event: Lod.level_changed
+    during: [1.0, 1.0]
+    count: 1
+    equals: 1
+    why: "§23.4.3: when L1 is activated for display the LOD generates a level_changed event with value 1"
+  - feed: items
+    at: 2.0
+    keys: [L1]
+    why: "§23.4.3: L(d) = Li+1 when Ri <= d < Ri+1, so d = 5 = R0 selects L1, not L0"
+  - feed: items
+    at: 2.5
+    keys: [L0]
+    why: "§23.4.3: d = 4.9 < R0 = 5, so L0 is displayed"
+  - event: Lod.level_changed
+    during: [2.5, 2.5]
+    count: 1
+    equals: 0
+    why: "§23.4.3: L0 is activated for display, so a level_changed event with value 0 is generated"
+  - feed: items
+    at: 3.0
+    keys: [L2]
+    why: "§23.4.3: d = 10 = R1 selects L2, since L(d) = Ln-1 when d >= Rn-1"
+  - event: Lod.level_changed
+    during: [3.0, 3.0]
+    count: 1
+    equals: 2
+    why: "§23.4.3: L2 is activated for display, so level_changed with value 2 is generated"

@@ -1,0 +1,71 @@
+title: SphereSensor rotates about the centre by the drag from the initial hit, and carries the offset over
+component: PointingDeviceSensor
+spec:
+  - "§20.4.3 SphereSensor"
+  - "§20.3.1 X3DDragSensorNode"
+covers: [SphereSensor]
+run: {fps: 10, duration: 3}
+inputs:
+  # Sphere of radius 1 at the origin. Ray at x = 0 hits (0,0,1); ray at x = 0.6 hits (0.6,0,0.8)
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: down}
+  - {at: 0.5, pointer: {origin: [0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.0, button: up}
+  # Hover back onto (0.6,0,0.8) without a drag
+  - {at: 1.2, pointer: {origin: [0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.5, button: down}
+  # Drag back to (0,0,1) from the new initial hit
+  - {at: 1.8, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 2.2, button: up}
+expect:
+  - field: Sphere.isOver
+    during: [0, 0.1]
+    equals: false
+    why: "§20.3.1 X3DDragSensorNode: before the pointer ray reaches the sphere, isOver is FALSE"
+  - field: Sphere.isOver
+    during: [0.2, 2.5]
+    equals: true
+    why: "§20.3.1 X3DDragSensorNode: every ray used after 0.2 s (x = 0 and x = 0.6) meets the sphere, so isOver is TRUE"
+  - field: Sphere.isActive
+    during: [0.3, 0.9]
+    equals: true
+    why: "§20.4.3 SphereSensor: isActive TRUE when the button is pressed while indicating the sphere (press at (0,0,1))"
+  - field: Sphere.isActive
+    during: [1.0, 1.4]
+    equals: false
+    why: "§20.4.3 SphereSensor: isActive FALSE on release at 1.0"
+  - field: Sphere.isActive
+    during: [2.2, 2.5]
+    equals: false
+    why: "§20.4.3 SphereSensor: isActive FALSE on release at 2.2"
+  - event: Sphere.isActive
+    count: 4
+    why: "§20.4.3 SphereSensor: presses at 0.3 and 1.5 send TRUE, releases at 1.0 and 2.2 send FALSE"
+  - field: Sphere.trackPoint_changed
+    at: 0.5
+    equals: "0.6 0 0.8"
+    why: "§20.4.3 SphereSensor: trackPoint_changed is the unclamped drag position on the surface of the sphere of radius 1; the ray at x = 0.6 meets it at z = sqrt(1 - 0.36) = 0.8"
+  - field: Sphere.rotation_changed
+    at: 0.5
+    equals: "0 1 0 0.6435011"
+    as: rotation
+    why: "§20.4.3 SphereSensor: rotation_changed is the relative rotation from the original hit (0,0,1) to (0.6,0,0.8), plus offset 0. That rotation takes (0,0,1) to (sin t, 0, cos t) about +Y, so t = atan2(0.6, 0.8) = 0.6435011 rad"
+  - field: Sphere.offset
+    at: 1.2
+    equals: "0 1 0 0.6435011"
+    as: rotation
+    why: "§20.4.3 SphereSensor: with autoOffset TRUE, offset is set to the last rotation_changed value on release at 1.0, which is the 0.6435 rad rotation about +Y"
+  - event: Sphere.rotation_changed
+    during: [1.1, 1.4]
+    count: 0
+    why: "§20.4.3 SphereSensor: rotation_changed is sent only during a drag (isActive TRUE); after the release tick at 1.0, hovering at 1.2 with the button up sends nothing"
+  - field: Sphere.rotation_changed
+    at: 1.8
+    equals: "0 1 0 0"
+    as: rotation
+    why: "§20.4.3 SphereSensor: the drag from the new original hit (0.6,0,0.8) back to (0,0,1) is a relative rotation of -0.6435 rad about +Y. Adding the offset +0.6435 rad about +Y gives the identity, so the value is 0 rad (axis irrelevant for angle 0)"
+  - field: Sphere.offset
+    during: [2.3, 2.5]
+    equals: "0 1 0 0"
+    as: rotation
+    why: "§20.4.3 SphereSensor: autoOffset TRUE sets offset to the last rotation_changed value, the identity, on release at 2.2"

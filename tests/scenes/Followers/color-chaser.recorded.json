@@ -1,0 +1,28 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Chaser.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Chaser.value_changed", "0.8048943 0.7804226 0.7804226"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Chaser.value_changed", "0.8190983 0.7236068 0.7236068"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Chaser.value_changed", "0.8412215 0.6351141 0.6351141"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Chaser.value_changed", "0.8690983 0.5236068 0.5236068"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Chaser.value_changed", "0.9 0.4 0.4"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Chaser.value_changed", "0.9309017 0.27639312 0.27639312"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Chaser.value_changed", "0.9587785 0.16488588 0.16488588"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Chaser.value_changed", "0.9809017 0.07639319 0.07639319"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Chaser.value_changed", "0.9951056 0.019577384 0.019577384"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.1, "changes": [["Chaser.isActive", "false"], ["Chaser.value_changed", "1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.0, "changes": [["Chaser.isActive", "true"], ["Chaser.value_changed", "0 0 1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.1, "changes": [["Chaser.value_changed", "0.02447173 0 0.97552824"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.2, "changes": [["Chaser.value_changed", "0.0954915 0 0.9045085"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.3, "changes": [["Chaser.value_changed", "0.20610741 0 0.7938926"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.4, "changes": [["Chaser.value_changed", "0.34549153 0 0.6545085"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.5, "changes": [["Chaser.value_changed", "0.5 0 0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.6, "changes": [["Chaser.value_changed", "0.6545086 0 0.3454914"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.7, "changes": [["Chaser.value_changed", "0.7938926 0 0.20610738"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.8, "changes": [["Chaser.value_changed", "0.90450853 0 0.09549147"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.9, "changes": [["Chaser.value_changed", "0.97552824 0 0.02447176"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 3.0, "changes": [["Chaser.isActive", "false"], ["Chaser.value_changed", "1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

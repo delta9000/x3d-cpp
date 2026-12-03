@@ -1,0 +1,25 @@
+title: Billboard turns its child about the Y axis so the child's local Z axis points at the viewer
+component: Navigation
+spec:
+  - "§23.4.1 Billboard"
+covers: [Billboard]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0, viewer: {position: [10, 0, 0]}}
+  - {at: 1.0, viewer: {position: [0, 0, -10]}}
+expect:
+  - feed: items.Card.world
+    at: 0
+    equals: [0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1]
+    tol: 1e-4
+    why: "§23.4.1: the local Z axis of the child is rotated into the plane containing the viewer, pivoting about axisOfRotation 0 1 0; the viewer on +X gives a 90 degree turn about Y, so local Z maps to +X and local X maps to -Z"
+  - feed: items.Card.origin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§23.4.1: the billboard rotates its child about the billboard's origin, which is the child's origin here"
+  - feed: items.Card.world
+    at: 1.0
+    equals: [-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1]
+    tol: 1e-4
+    why: "§23.4.1: with the viewer on -Z the local Z axis turns to -Z, a 180 degree turn about Y, so local X maps to -X"

@@ -1,0 +1,29 @@
+title: Script reads an initializeOnly field and reads and writes an inputOutput field
+component: Scripting
+spec:
+  - "§29.4.1 Script"
+  - "§29.2.10 Accessing fields and events"
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Access.set_level, value: 2}
+  - {at: 0.2, send: Access.level, value: 3}
+expect:
+  - field: Access.level
+    at: 0
+    equals: 10
+    why: "§29.2.10: the script reads initializeOnly k (5) in initialize() and writes inputOutput level; 5 * 2 = 10"
+  - field: Access.level
+    at: 0.1
+    equals: 7
+    finding: SCRIPT-INPUTOUTPUT-HANDLER
+    why: "ISO/IEC 19777-1 §4.3.5.2.1, §29.2.10: an event to inputOutput level calls set_level(), which reads the persistent initializeOnly k (5) and assigns level; 2 + 5 = 7"
+  - field: Access.level
+    at: 0.2
+    equals: 8
+    finding: SCRIPT-INPUTOUTPUT-HANDLER
+    why: "ISO/IEC 19777-1 §4.3.5.2.1, §29.4.1: an inputOutput field can be set from outside by an event; set_level() then assigns 3 + 5 = 8"
+  - field: Access.level
+    changes: 2
+    why: "§29.2.10: initialize() runs before the first tick, so 10 is the starting value; level then changes on tick 0.1 and tick 0.2 only"
