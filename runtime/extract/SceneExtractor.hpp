@@ -236,7 +236,7 @@ private:
     // caches then collapse N placements onto one build/one allocation.
     if (!retainPaths) {
       rawMeshCache_.clear();
-      segmentMeshCache_.clear();
+      displacedMeshCache_.clear();
       bakedMeshCache_.clear();
       glyphAtlasDeps_.clear();
       invalidatedGlyphAtlases_.clear();
@@ -247,7 +247,7 @@ private:
       std::vector<const X3DNode *> texts;
       for (const auto &cached : rawMeshCache_)
         if (dynamic_cast<const x3d::nodes::Text *>(cached.first)) texts.push_back(cached.first);
-      for (const auto &cached : segmentMeshCache_)
+      for (const auto &cached : displacedMeshCache_)
         if (dynamic_cast<const x3d::nodes::Text *>(cached.first.first))
           texts.push_back(cached.first.first);
       for (const X3DNode *text : texts) {
@@ -1341,22 +1341,22 @@ private:
           dormantOwners_[source].insert(geom);
         });
       }
-    // A geometry can remain active under one Segment while another variant
-    // loses its displacer dependencies. Evict the owner's variants together.
-    std::set<std::pair<const X3DNode *, const X3DNode *>> activeSegments;
+    // A geometry can remain active under one Segment or Site while another
+    // variant loses its displacer dependencies. Evict the owner's variants together.
+    std::set<std::pair<const X3DNode *, const X3DNode *>> activeOwners;
     for (auto id : next) {
       const auto &item = items_[id];
-      if (const auto *segment = displacingSegment(item.geometry.node, item.path))
-        activeSegments.emplace(item.geometry.node, segment);
+      if (const auto *segment = displacingCoordOwner(item.geometry.node, item.path))
+        activeOwners.emplace(item.geometry.node, segment);
     }
     for (const auto &[geom, placements] : unplacedGeometry_)
       for (const auto &placement : placements)
-        if (const auto *segment = displacingSegment(geom, placement.path))
-          activeSegments.emplace(geom, segment);
-    // Displaced (HAnimSegment) variants depend on path-scoped displacers that
+        if (const auto *segment = displacingCoordOwner(geom, placement.path))
+          activeOwners.emplace(geom, segment);
+    // Displaced (HAnimSegment/HAnimSite) variants depend on path-scoped displacers that
     // the dormant index does not cover: evict them, and their owner, as before.
-    for (const auto &[key, entry] : segmentMeshCache_)
-      if (!activeSegments.count(key)) inactive.insert(key.first);
+    for (const auto &[key, entry] : displacedMeshCache_)
+      if (!activeOwners.count(key)) inactive.insert(key.first);
     for (const auto *geom : inactive) {
       evictMeshCache(geom);
       advanceGeometryVersion(geom);
@@ -1842,7 +1842,7 @@ private:
       return external->mesh;
     };
     // Keep the source's placement scope. A Coordinate affects every use, but
-    // an HAnimSegment displacer only affects uses inside that Segment.
+    // an HAnimSegment or HAnimSite displacer only affects uses inside it.
     for (RenderItemId id : change.items) {
       RenderItem &rec = items_[id];
       rec.geometry.contentVersion = version;
@@ -1860,7 +1860,7 @@ private:
         }
         continue;
       }
-      MeshRef mesh = cachedRawMesh(geom, nullptr, displacingSegment(geom, rec.path));
+      MeshRef mesh = cachedRawMesh(geom, nullptr, displacingCoordOwner(geom, rec.path));
       rec.mesh = bakedMesh(geom, mesh, ttParamsOfItem(id));
       rec.geometry.contentVersion = meshContentVersion(geom, rec.mesh);
       if (rec.skin) {
@@ -1891,7 +1891,7 @@ private:
       });
       if (!affected) return false;
       bool recognized = false;
-      MeshRef mesh = cachedRawMesh(geom, &recognized, displacingSegment(geom, placement.path));
+      MeshRef mesh = cachedRawMesh(geom, &recognized, displacingCoordOwner(geom, placement.path));
       const bool packed = !recognized && hasExternalGeometryResolver();
       if (packed ? packedMesh().empty() : mesh->indices.empty()) {
         if (packed) countGeometryRefusal(geom, external->status);
@@ -2115,10 +2115,10 @@ private:
               geombounds::FieldRead::Ok && geom) {
         bool recognized = false;
         // ADR-0045: build-once per distinct geometry node, not per placement.
-        // ISO/IEC 19774-1 §6.6: the nearest enclosing Segment's displacers
-        // deform this geometry's points (when it uses that Segment's coord).
+        // §26.3.1: the nearest enclosing Segment's or Site's displacers
+        // deform this geometry's points (when it uses that node's coord).
         MeshRef mesh = cachedRawMesh(geom.get(), &recognized,
-                                     displacingSegment(geom.get(), path));
+                                     displacingCoordOwner(geom.get(), path));
         if (!mesh->indices.empty()) {
           emit(*n, path, here, geom.get(), std::move(mesh), delta);
         } else if (recognized) {
@@ -2411,9 +2411,8 @@ private:
             visit(coordinate.get());
         });
     });
-    for (const X3DNode *ancestor : path) {
-      if (ancestor->nodeTypeName() != "HAnimSegment")
-        continue;
+    // Only the owner whose displacers deform this geometry (its coord) is a source.
+    if (const X3DNode *ancestor = displacingCoordOwner(geom, path)) {
       forEachChildNode(*ancestor, [&](const FieldInfo &field,
                                       const std::shared_ptr<X3DNode> &c) {
         if (field.x3dName == "displacers")
@@ -2565,20 +2564,21 @@ private:
 
   // Raw (pre-TextureTransform) build, keyed by geometry node.
   std::unordered_map<const X3DNode *, RawMeshEntry> rawMeshCache_;
-  // Displaced Segment meshes, keyed by (geometry, Segment).
-  std::map<std::pair<const X3DNode *, const X3DNode *>, RawMeshEntry> segmentMeshCache_;
-  // The nearest HAnimSegment on `path` when `geom`'s coord is that Segment's
-  // coord (the only case its displacers apply, 19775-1 §26.3.4), else null.
-  static const X3DNode *displacingSegment(const X3DNode *geom, const PathKey &path) {
+  // Displaced Segment and Site meshes, keyed by (geometry, Segment or Site).
+  std::map<std::pair<const X3DNode *, const X3DNode *>, RawMeshEntry> displacedMeshCache_;
+  // The nearest HAnimSegment or HAnimSite on `path` when `geom`'s coord is
+  // that node's coord (the only case its displacers apply, §26.3.1), else null.
+  static const X3DNode *displacingCoordOwner(const X3DNode *geom, const PathKey &path) {
     for (auto it = path.rbegin(); it != path.rend(); ++it) {
-      if ((*it)->nodeTypeName() != "HAnimSegment") continue;
+      const std::string type = (*it)->nodeTypeName();
+      if (type != "HAnimSegment" && type != "HAnimSite") continue;
       auto coord = geombounds::getNode(**it, "coord");
       return coord && coord == geombounds::getNode(*geom, "coord") ? *it : nullptr;
     }
     return nullptr;
   }
   // TextureTransform baking depends on the raw payload as well as parameters:
-  // one geometry can have different HAnimSegment displacement variants. Keep
+  // one geometry can have different HAnimSegment/HAnimSite displacement variants. Keep
   // each raw variant's bake namespace distinct and evict them together by owner.
   using BakedVariants = std::unordered_map<const MeshData *, std::map<std::string, MeshRef>>;
   std::unordered_map<const X3DNode *, BakedVariants> bakedMeshCache_;
@@ -2606,9 +2606,9 @@ private:
   }
 
   // The one place buildLocalMesh() is called. `recognized` may be null.
-  // `segment` is the HAnimSegment whose displacers deform this geometry (see
-  // displacingSegment), or null. Displaced builds are cached per (geometry,
-  // Segment), so one geometry under two Segments gets each Segment's result;
+  // `segment` is the HAnimSegment or HAnimSite whose displacers deform this
+  // geometry (see displacingCoordOwner), or null. Displaced builds are cached
+  // per (geometry, owner), so one geometry under two owners gets each one's result;
   // every other build stays shared per geometry (ADR-0045).
   MeshRef cachedRawMesh(const X3DNode *geom, bool *recognized,
                         const X3DNode *segment = nullptr) {
@@ -2629,16 +2629,16 @@ private:
       }
 
       MeshBuildOptions options = meshOptions_;
-      options.hanimSegment = owner;
+      options.hanimCoordOwner = owner;
       bool recognized = false;
       MeshData built = buildLocalMesh(geom, ctx_.geoProjection(), options, &recognized);
       return {std::make_shared<const MeshData>(std::move(built)), recognized};
     };
     if (segment) {
       auto key = std::make_pair(geom, segment);
-      auto sit = segmentMeshCache_.find(key);
-      if (sit == segmentMeshCache_.end())
-        sit = segmentMeshCache_.emplace(key, build(segment)).first;
+      auto sit = displacedMeshCache_.find(key);
+      if (sit == displacedMeshCache_.end())
+        sit = displacedMeshCache_.emplace(key, build(segment)).first;
       if (recognized) *recognized = sit->second.recognized;
       return sit->second.mesh;
     }
@@ -2676,10 +2676,10 @@ private:
     glyphAtlasDeps_.erase(geom);
     pendingGeometry_.erase(geom);
     {
-      auto lo = segmentMeshCache_.lower_bound({geom, nullptr});
+      auto lo = displacedMeshCache_.lower_bound({geom, nullptr});
       auto hi = lo;
-      while (hi != segmentMeshCache_.end() && hi->first.first == geom) ++hi;
-      segmentMeshCache_.erase(lo, hi);
+      while (hi != displacedMeshCache_.end() && hi->first.first == geom) ++hi;
+      displacedMeshCache_.erase(lo, hi);
     }
     bakedMeshCache_.erase(geom);
     meshContentVersions_.erase(geom);

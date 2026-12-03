@@ -17,6 +17,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   pointer picking (`pointerEvents`), glTF export and the glTF importer read and
   write `KHR_gaussian_splatting`, and the CPU and OpenGL example renderers draw
   them.
+- **HAnimPose and HAnimSite displacers (X3D 4.1).** `HAnimPoseSystem` runs
+  the poses in `HAnimHumanoid.children`: commencePose and set_startTime blend
+  the named skeleton joints to the pose over transitionDuration (isActive),
+  set_fraction blends by fraction, resetAllJoints restores the binding pose,
+  and loa filters joints. `HAnimPose.set_fraction` is SFFloat (UOM erratum).
+  HAnimSite `coord`/`displacers` displace the Site's own geometry, as a
+  Segment's do, and export as glTF morph targets.
 - **EnvironmentLight (X3D 4.1).** `SceneExtractor::environmentLights()`
   returns world-resolved `EnvironmentLightDesc` values (colour, intensities,
   diffuse coefficients, resolved diffuse and specular cube textures, origin,

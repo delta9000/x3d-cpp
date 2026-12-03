@@ -1,6 +1,6 @@
 ---
 title: H-Anim
-summary: HAnim 2.0 skeleton validation, joint limits, motion playback, and skin deformation.
+summary: HAnim 2.0 skeleton validation, joint limits, motion and pose playback, and skin deformation.
 tags: [subsystem, hanim, skinning, motion, extraction]
 updated: 2026-12-02
 related:
@@ -72,15 +72,15 @@ document's angle unit. Runtime writes use radians.
 
 ## Order within a tick
 
-1. `HAnimMotionSystem` and ROUTEs set joint `rotation` / `translation`.
+1. `HAnimMotionSystem`, `HAnimPoseSystem` and ROUTEs set joint `rotation` / `translation` (poses also `scale`).
 2. Transforms propagate.
 3. Extraction evaluates the skin pose (on `delta()` / `fullSnapshot()`).
 4. A consumer skins: on the GPU from the descriptor, or on the CPU with
    `deformedMesh()`. Humanoid displacers apply to the bind mesh before
    skinning; Joint displacers apply after skinning.
 
-Segment displacers apply to their Segment's own mesh when it is built, before
-placement.
+Segment and Site displacers apply to their Segment's or Site's own mesh when it
+is built, before placement.
 
 ## Binding and pose
 
@@ -133,15 +133,14 @@ weight change reports a pose update and does not recompile the binding.
   so the joints carry them like a glTF morph target; glTF export writes them
   as morph targets unchanged.
 - A Segment displacer offsets points of its Segment's own `coord`, in Segment
-  coordinates.
-- `HAnimSite.coord` and `HAnimSite.displacers` (X3D 4.1) are typed and
-  round-trip; nothing reads them yet (V41-HANIM-SITE-COORD).
-- When the extractor builds a mesh under an HAnimSegment, it passes the
-  nearest enclosing Segment in `MeshBuildOptions::hanimSegment`.
-- The mesh builder then calls `displaceSegmentPoints(segment, coord, points)`,
-  which applies only when the geometry's `coord` is that Segment's `coord`.
+  coordinates. An X3D 4.1 Site displacer does the same with the Site's
+  `coord` (`displaceCoordOwnerPoints`).
+- When the extractor builds a mesh under an HAnimSegment or HAnimSite, it
+  passes the nearest enclosing one in `MeshBuildOptions::hanimCoordOwner`;
+  only a geometry using that node's `coord` is displaced: the mesh builder
+  calls `displaceCoordOwnerPoints(owner, coord, points)`.
 - The authored Coordinate is not modified and no `point_changed` is emitted.
-- A weight or displacement edit rebuilds the Segment mesh through
+- A weight or displacement edit rebuilds only those meshes through
   `updatedGeometry`.
 - Displaced meshes are cached per (geometry, Segment), and each placement
   finds its Segment from its own path.
@@ -264,6 +263,30 @@ The channel and control rules follow the
 [ISO/IEC 19774-2 v2.1 working draft §6.3–6.4](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19774/ISO-IEC19774-2/ISO-IEC19774-2v2.1/ISO-IEC19774-2v2.1-WD/MotionDataAnimation/MotionNodes.html).
 Euler units follow
 [ISO/IEC 19774-2 §5.2.3–5.2.4](https://www.web3d.org/documents/specifications/19774-2/V2.0/MotionDataAnimation/AnimationUsingInterpolators.html).
+
+## Poses
+
+`HAnimPoseSystem` (`runtime/hanim/HAnimPoseSystem.hpp`, registered by
+`attachStandardRuntime`) runs the X3D 4.1 HAnimPose nodes in an
+HAnimHumanoid's `children` field (the 4.1 object model types that field
+`[HAnimPose]`; the extractor does not render it). The draft standard defers
+the field semantics to ISO/IEC 19774; the behaviour follows the object
+model's field descriptions.
+
+| Field | Behaviour |
+|---|---|
+| `children` | The pose's HAnimJoint tree. Each joint drives the skeleton joint with the same name (`HAnimMotionSystem::jointsByName`); a name two skeleton joints share drives neither. A pose joint sets `translation`, `rotation` and `scale`. |
+| `commencePose` | TRUE starts a transition now. |
+| `set_startTime` | Starts a transition at that time, or now when it has passed. |
+| `transitionDuration` | A transition blends from each joint's values at its start to the pose (rotation by slerp) over this many seconds; 0 sets the pose at once. |
+| `isActive` | TRUE when a transition starts, FALSE when it ends or stops. |
+| `set_fraction` | SFFloat (a UOM erratum: the UOM says SFTime, the draft SFFloat). Blends from the joints' values when the first fraction arrived (0) to the pose (1); a TimeSensor's `fraction_changed` routes to it. |
+| `resetAllJoints` | TRUE returns every skeleton joint to the binding pose: translation 0, rotation and scaleOrientation identity, scale 1. |
+| `enabled` | FALSE ignores the inputs and stops a running transition. |
+| `loa` | -1 applies every pose joint; otherwise only joints whose standard name's level of articulation is at most `loa`. |
+
+Starting a pose (by any input) stops the other poses of the same humanoid.
+When the `children` list changes, the system re-syncs on the next tick.
 
 ## Conformance
 

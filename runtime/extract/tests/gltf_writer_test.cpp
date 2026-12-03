@@ -1458,6 +1458,24 @@ TEST_CASE("glb: Segment displacers become morph targets on the Segment's mesh") 
   CHECK(has(g.json, "\"count\":6,\"type\":\"SCALAR\"}"));
 }
 
+TEST_CASE("glb: Site displacers (X3D 4.1) become morph targets on the Site's mesh") {
+  const Glb g = exportScene(
+      "<HAnimHumanoid name='H'><HAnimJoint DEF='j' containerField='skeleton' name='j'>"
+      "<HAnimSite DEF='site' name='marker_pt'>"
+      "  <Coordinate DEF='P' containerField='coord' point='0 0 0 1 0 0 0 1 0'/>"
+      "  <HAnimDisplacer DEF='d1' containerField='displacers' name='d1' coordIndex='2' "
+      "    displacements='0 0 1' weight='0.5'/>"
+      "  <Shape><IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='P'/></IndexedFaceSet></Shape>"
+      "</HAnimSite></HAnimJoint></HAnimHumanoid>"
+      "<TimeSensor DEF='Clock'/>"
+      "<ScalarInterpolator DEF='W' key='0 1' keyValue='0 1'/>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='W' toField='set_fraction'/>"
+      "<ROUTE fromNode='W' fromField='value_changed' toNode='d1' toField='weight'/>");
+  CHECK(g.report.skippedAnimationRoutes == 0);
+  CHECK(has(g.json, "\"weights\":[0.5,0.5]"));
+  CHECK(count(g.json, "\"path\":\"weights\"") == 1);
+}
+
 TEST_CASE("glb: GaussianSplats become KHR_gaussian_splatting point primitives") {
   const Glb g = exportScene(R"(
     <GaussianSplats DEF='S' positions='0 0 0 1 0 0' scales='1 2 3 4 5 6'

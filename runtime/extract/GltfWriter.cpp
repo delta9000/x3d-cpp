@@ -3008,8 +3008,9 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
           continue;
         }
         const X3DNode *clock = clockOf(from);
-        if (owner->second->nodeTypeName() == "HAnimSegment") {
-          // Segment displacers move the Segment's own mesh: morph targets.
+        if (owner->second->nodeTypeName() == "HAnimSegment" ||
+            owner->second->nodeTypeName() == "HAnimSite") {
+          // Segment and Site displacers move their own coord's meshes: morph targets.
           const auto key = std::make_pair(owner->second, clock);
           auto &sources = bySegment[key];
           if (sources.empty()) segmentOrder.push_back(key);
@@ -3090,9 +3091,9 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
     extras.morphs.push_back(std::move(morph));
     animationFor(surface.second).channels.push_back(std::move(channel));
   }
-  // Segment displacers: per Segment, the meshes it displaces (a geometry
-  // whose coord is the Segment's coord) get targets [no displacement, each
-  // displacer at weight 1] on a clone of the Segment. Positions are linear
+  // Segment and Site displacers: per Segment or Site, the meshes it displaces
+  // (a geometry whose coord is its coord) get targets [no displacement, each
+  // displacer at weight 1] on a clone of it. Positions are linear
   // in the weights, so weights [1 - sum(w), w...] give the X3D mesh exactly.
   auto lerpFloat = [](float a, float b, float t) { return a + (b - a) * t; };
   std::unordered_set<const X3DNode *> displacedSegments;
@@ -3122,7 +3123,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
           return;
         }
         const std::string t = n->nodeTypeName();
-        if (depth > 0 && (t == "HAnimJoint" || t == "HAnimSegment")) return;
+        if (depth > 0 && (t == "HAnimJoint" || t == "HAnimSegment" || t == "HAnimSite")) return;
         forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
           if (f.x3dName == "children") rec(c.get(), depth + 1);
         });
@@ -3176,7 +3177,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
               if (f.x3dName == "weight" && f.set)
                 f.set(*weightClones[k], std::any(float(std::ptrdiff_t(k) == only ? 1 : 0)));
         MeshBuildOptions options = extractor.meshOptions();
-        options.hanimSegment = clone.get();
+        options.hanimCoordOwner = clone.get();
         return buildLocalMesh(geometryClone->second.get(), ctx.geoProjection(), options);
       };
       GltfMorph morph;

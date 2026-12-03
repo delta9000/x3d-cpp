@@ -53,11 +53,11 @@ struct MeshBuildOptions {
   // (and check SceneExtractor::budgetExceeded() to detect truncation).
   std::size_t maxWalkVisits = kMaxGraphWalkVisits;
 
-  // The HAnimSegment enclosing the geometry being built, or null. When the
-  // geometry's coord is that Segment's coord, the Segment's displacers are
-  // applied to the points (ISO/IEC 19774-1 §6.6; ADR-0055). Set per build by
+  // The HAnimSegment or HAnimSite (X3D 4.1) enclosing the geometry being
+  // built, or null. When the geometry's coord is that node's coord, its
+  // displacers are applied to the points (§26.3.1; ADR-0055). Set per build by
   // SceneExtractor; the authored Coordinate is never modified.
-  const X3DNode *hanimSegment = nullptr;
+  const X3DNode *hanimCoordOwner = nullptr;
 
   // Premultiplied control points are used by default. Euclidean mode multiplies
   // coordinates by weight; unit-weight content is identical in either mode.
