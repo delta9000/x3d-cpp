@@ -119,6 +119,7 @@ nav:
               - Pointing-device sensors: reference/subsystems/system-pointing.md
               - Key-device sensors: reference/subsystems/system-keydevice.md
               - LoadSensor: reference/subsystems/system-loadsensor.md
+              - Pick sensors: reference/subsystems/system-picksensor.md
               - View-dependent behavior: reference/subsystems/system-viewdependent.md
               - Viewpoint binding: reference/subsystems/system-viewpointbind.md
               - Navigation: reference/subsystems/system-navigation.md

@@ -2,7 +2,7 @@
 title: Sensors overview
 summary: Cross-cutting view of the sensor layer — time, pointing, key, and visibility/transform sensor wiring via the System registry.
 tags: [subsystem, sensors, cross-cutting]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - execution-context.md
@@ -11,6 +11,7 @@ related:
   - system-pointing.md
   - system-keydevice.md
   - system-viewdependent.md
+  - system-picksensor.md
 ---
 
 # Sensors overview
@@ -42,6 +43,7 @@ responsibilities:
 | `runtime/events/TimeSensorSystem.hpp` | `TimeSensor` driver: guards `attach` to `TimeSensor*`, reads `enabled`/`loop`/`cycleInterval`, and implements `emitCycleOutputs` (→ `fraction_changed`, `time`) and `emitCycleTime` (→ `cycleTime`). |
 | `runtime/events/PointingSensorSystem.hpp` | Pointing-device sensor driver: `TouchSensor` + drag sensors (`PlaneSensor`, `SphereSensor`, `CylinderSensor`). Resolves pointer ray vs. scene each tick via `ctx.pickPointer()`; manages the grab. No `attach` enrollment needed — sensors are resolved live from the pick path. |
 | `runtime/events/KeyDeviceSensorSystem.hpp` | Key-device sensor driver: `KeySensor` (§21.4.1) + `StringSensor` (§21.4.2). Drains `ctx.keyState().events` on each tick and emits spec-mandated outputs to every enrolled enabled sensor. |
+| `runtime/events/PickSensorSystem.hpp` | §38 pick sensors: Line, Point, Primitive and Volume pick sensors tested against their `pickTarget` shapes each tick, with PickableGroup filtering. See [Pick sensors](system-picksensor.md). |
 | `runtime/scene/ViewDependentSystem.hpp` | View-dependent sensor driver: `ProximitySensor` (viewer-in-box) + `VisibilitySensor` (sensor box vs. six view-frustum planes) + `TransformSensor` (targetObject-AABB-in-sensor-box) enter/exit. Also drives LOD level selection and gates all three sensor types to the active transformation hierarchy (ADR-0034: a non-selected `Switch` child / inactive `LOD` level counts as removed). Runs in `update(now, ctx)` using the camera pose and per-path transforms from `ctx.sceneRoots()`; TransformSensor also uses `ctx.worldTransformAny(...)`. |
 
 ## Interfaces and seams

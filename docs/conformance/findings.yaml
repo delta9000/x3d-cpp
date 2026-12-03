@@ -417,9 +417,9 @@
   component: Picking
   clause: "38"
   severity: minor
-  status: deferred
+  status: fixed
   summary: Pick-sensor nodes (Line/Point/Primitive/Volume) don't run the pick engine against pickingGeometry/pickTarget.
-  note: Pick engine ships (M2D-2); the sensor nodes await a consumer (Picking-component kickoff).
+  note: "PickSensorSystem drives all four sensors with BOUNDS and GEOMETRY tests, sortOrder, and PickableGroup objectType/matchCriterion/pickable filtering (pick_sensor_component_test)."
 - id: CONF-GEO
   component: Geospatial
   nodes: [GeoProximitySensor, GeoPositionInterpolator]
