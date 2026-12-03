@@ -17,6 +17,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   pointer picking (`pointerEvents`), glTF export and the glTF importer read and
   write `KHR_gaussian_splatting`, and the CPU and OpenGL example renderers draw
   them.
+- **3D textures (§33).** ImageTexture3D loads a volume through the
+  TextureResolver (`TexturePixels::depth`); the stb and Wuffs backends and the
+  OpenGL example decode DDS volumes and NRRD (`runtime/io/nrrd`). Meshes carry
+  TextureCoordinate3D/4D as `MeshData::texcoords3`, texture refs carry the
+  TextureTransform3D / TextureTransformMatrix3D matrix, and
+  `runtime/extract/Texture3D.hpp` gives renderers `volumeOf`, `sampleVolume`,
+  `texCoords3Of` (with the §33.2.4 default) and `applyTexture3DMatrix`.
+  ImageTexture3D reports width, height, depth and colorDepth; both example
+  renderers sample 3D textures; LinePickSensor reports r in
+  pickedTextureCoordinate.
 - **Compound joints and joint outputs (§37).** UniversalJoint and
   DoubleAxisHingeJoint (axis1 limits, desiredAngularVelocity/maxTorque motors,
   suspension spring) run on the Jolt backend; MotorJoint torques and

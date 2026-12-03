@@ -3,6 +3,7 @@
 #include "WuffsTextureResolver.hpp"
 #include "../ReadFile.hpp"
 #include "DdsDecode.hpp"
+#include "NrrdDecode.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -43,6 +44,12 @@ x3d::runtime::extract::TextureResolver makeWuffsTextureResolver() {
       return TexturePixelResult::makeFailed();
     }
     // DDS: the same std-only decoder as the stb backend (wuffs has none).
+    // NRRD volumes and images (§33.4.2 ImageTexture3D): std-only decoder.
+    if (io::nrrd::isNrrd(bytes.data(), bytes.size())) {
+      auto px = io::nrrd::decodeNrrd(bytes.data(), bytes.size());
+      return px ? TexturePixelResult::makeReady(std::move(*px))
+                : TexturePixelResult::makeFailed();
+    }
     if (io::dds::isDds(bytes.data(), bytes.size())) {
       auto px = io::dds::decodeDds(bytes.data(), bytes.size());
       return px ? TexturePixelResult::makeReady(std::move(*px))

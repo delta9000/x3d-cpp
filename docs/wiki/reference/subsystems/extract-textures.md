@@ -80,12 +80,37 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
   width/height resolve only once the consumer decodes those slices.
 - `repeatR` is surfaced on `TextureRef::repeatR` and
   `ExtendedSamplerParams::{repeatR, boundaryModeR}`.
-- `ImageTexture3D` is not handled — the SDK ships no 3D image decoder
-  (NRRD/DDS/etc.), so it yields neither a descriptor nor a url and falls back
-  to white.
-- Neither bundled renderer samples 3D textures: `cpu_raster`
-  `Texture::fromRef` and `poc_renderer` `resolveTexRef` return the flat
-  material color for `Source::Tex3D` (no `sampler3D` path yet).
+- `ImageTexture3D` is a `Source::Tex3D` ref with a `url` (none when
+  `load` is FALSE). `resolveTextureRefs()` resolves it like any url, and the
+  `TextureResolver` decodes the file to a volume: `TexturePixels::depth`
+  slices stored one after another (DDS volumes and NRRD through the bundled
+  decode backends, see [Image decoding](system-texture-decode.md)). It also
+  resolves each `ComposedTexture3D` slice.
+- `TextureRef::texture3DMatrix` is the appearance's §33.4.4
+  TextureTransform3D (`-C x S x R x C x T`) or §33.4.5
+  TextureTransformMatrix3D, picked from a MultiTextureTransform by the ref's
+  channel (else its first 3D child); identity without one.
+  `enrichTextureRefs()` sets it on Tex3D refs and stages.
+- `MeshData::texcoords3` holds the authored TextureCoordinate3D (or
+  TextureCoordinate4D divided by w) per emitted position, through
+  `texCoordIndex` like 2D coordinates, for the indexed and non-indexed face
+  sets and ElevationGrid/GeoElevationGrid; `texcoords` keeps their (s, t).
+
+`runtime/extract/Texture3D.hpp` is what a renderer needs to draw one:
+
+| Function | Result |
+|---|---|
+| `volumeOf(ref)` | The RGBA8 `Volume3D` (width x height x depth, x fastest) of a PixelTexture3D, ImageTexture3D or ComposedTexture3D ref; nullopt while a file or slice is pending. A slice of another size is sampled (nearest) to the first slice's size. |
+| `sampleVolume(v, s, t, r, repeatS, repeatT, repeatR, linear)` | Trilinear or nearest sample, each axis repeating or clamped. |
+| `texture3DBoxDefault(textures)` | True when Appearance.texture is a 3D texture or a MultiTexture whose first stage is one (`TextureRef::appearanceTexture`, channel 0): the only case §33.2.4's 3D default applies. |
+| `texCoords3Of(mesh, boxDefault)` | `MeshData::texcoords3`; else with `boxDefault` the §33.2.4 default over the bounding box (S along x, T along y, R from front (+z) to back (-z), each in [0, 1]); else the 2D coordinates with r = 0. |
+| `applyTexture3DMatrix(ref, c)` | (s, t, r) after `texture3DMatrix`, dividing by a non-unit w. |
+
+Both bundled renderers sample 3D textures in the base-colour slot and as
+MultiTexture stages: `cpu_raster` (`Texture::sample3D`, trilinear unless the
+magnification filter is nearest) and the OpenGL PoC (a `GL_TEXTURE_3D` on
+unit 20 sampled at the `aVolumeCoord` attribute, one 3D texture per material,
+in contexts with at least 21 texture units).
 
 Null/default rules:
 
@@ -340,7 +365,7 @@ They do not dirty the texture, so they republish no material.
 | `ImageTexture` | `width`, `height`, `colorDepth` | `RuntimeSession`, after each `fullSnapshot()`/`delta()`, from the surfaces the extractor resolved (`SceneExtractor::takeTextureLoads()` + `reportTextureLoads()`); delivered on the next tick. A host that drives `SceneExtractor` directly makes the same two calls. |
 | `MovieTexture` | `width`, `height`, `colorDepth` | The host, from its decoded frames: `reportTextureLoaded(ctx, movie, {w, h, depth})` |
 | `MovieTexture` | `hasSound` | `SoundSystem` sends TRUE when it decodes the movie's audio track; otherwise the host calls `reportMovieHasSound` |
-| `ImageTexture3D` | `width`, `height`, `depth`, `colorDepth` | The host (the SDK has no 3D image decoder): `reportTextureLoaded` |
+| `ImageTexture3D` | `width`, `height`, `depth`, `colorDepth` | `RuntimeSession`, as for `ImageTexture`; `depth` is `TexturePixels::depth`. |
 
 `colorDepth` is the number of colour channels, 1 to 4 (§18.2.1). The decoder
 sets `TexturePixels::components` when it knows the file's channel count;

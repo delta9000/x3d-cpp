@@ -41,11 +41,16 @@ namespace x3d::runtime::extract {
 // e.g. a DDS cube) decodes to layers = 6 equal faces stored one after another
 // in X3D face order front, back, left, right, top, bottom, each bottom-left
 // origin and upright as seen from the cube's centre (Figure 34.1).
+//
+// depth is 1 for a 2D image. A volume (§33.4.2 ImageTexture3D, a DDS volume or
+// NRRD file) decodes to depth = number of slices stored one after another,
+// slice 0 first, so texel (x, y, z) is at ((z * height + y) * width + x) * 4.
 struct TexturePixels {
     std::uint32_t width  = 0;
     std::uint32_t height = 0;
-    std::vector<std::uint8_t> rgba; // width * height * 4 * layers bytes when Ready.
+    std::vector<std::uint8_t> rgba; // width * height * 4 * layers * depth bytes when Ready.
     std::uint32_t layers = 1;
+    std::uint32_t depth = 1;
     // Colour channels in the source image (1 intensity, 2 intensity + alpha,
     // 3 RGB, 4 RGBA; ISO/IEC 19775-1 §18.2.1), as the decoder read them. The
     // rgba buffer is always RGBA8; 0 means the decoder did not say, and the SDK

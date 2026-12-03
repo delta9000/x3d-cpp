@@ -3,6 +3,7 @@
 #include "StbTextureResolver.hpp"
 #include "../ReadFile.hpp"
 #include "DdsDecode.hpp"
+#include "NrrdDecode.hpp"
 
 #include <cstdint>
 #include <limits>
@@ -38,6 +39,12 @@ makeStbTextureResolver(x3d::runtime::extract::AssetResolver fetch) {
     }
     // DDS (2D or the six faces of a §34.4.3 cube map): std-only decoder,
     // shared with the wuffs backend. stb_image has no DDS support.
+    // NRRD volumes and images (§33.4.2 ImageTexture3D): std-only decoder.
+    if (nrrd::isNrrd(bytes.data(), bytes.size())) {
+      auto px = nrrd::decodeNrrd(bytes.data(), bytes.size());
+      return px ? TexturePixelResult::makeReady(std::move(*px))
+                : TexturePixelResult::makeFailed();
+    }
     if (dds::isDds(bytes.data(), bytes.size())) {
       auto px = dds::decodeDds(bytes.data(), bytes.size());
       return px ? TexturePixelResult::makeReady(std::move(*px))

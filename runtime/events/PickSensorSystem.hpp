@@ -337,6 +337,7 @@ private:
     if (mesh && mesh->topology == extract::Topology::Triangles && !mesh->indices.empty()) {
       const bool smooth = mesh->normals.size() == mesh->positions.size();
       const bool uv = mesh->texcoords.size() == mesh->positions.size();
+      const bool uvw = mesh->texcoords3.size() == mesh->positions.size();
       const Ray ray{a, dir};
       for (std::size_t i = 0; i + 2 < mesh->indices.size(); i += 3) {
         const std::uint32_t ia = mesh->indices[i], ib = mesh->indices[i + 1], ic = mesh->indices[i + 2];
@@ -357,7 +358,12 @@ private:
               vec3::cross(vec3::sub(mesh->positions[ib], mesh->positions[ia]),
                           vec3::sub(mesh->positions[ic], mesh->positions[ia])));
         }
-        if (uv) {
+        if (uvw) { // §33 TextureCoordinate3D/4D: (s, t, r).
+          const auto &ta = mesh->texcoords3[ia], &tb = mesh->texcoords3[ib],
+                     &tc = mesh->texcoords3[ic];
+          hit.texCoord = {w * ta.x + u * tb.x + v * tc.x, w * ta.y + u * tb.y + v * tc.y,
+                          w * ta.z + u * tb.z + v * tc.z};
+        } else if (uv) {
           const auto &ta = mesh->texcoords[ia], &tb = mesh->texcoords[ib], &tc = mesh->texcoords[ic];
           hit.texCoord = {w * ta.x + u * tb.x + v * tc.x, w * ta.y + u * tb.y + v * tc.y, 0};
         }

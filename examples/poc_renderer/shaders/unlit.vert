@@ -18,6 +18,7 @@ layout(location = 9) in vec2 aTexCoord5;
 layout(location = 10) in vec2 aTexCoord6;
 layout(location = 11) in vec2 aTexCoord7;
 layout(location = 12) in float aFogDepth; // §24.4.3 FogCoordinate; -1 = none.
+layout(location = 13) in vec3 aVolumeCoord; // §33 3D texture coordinate (s, t, r).
 
 layout(location = 4) in uvec2 aSkinRange;
 uniform bool uSkinEnabled;
@@ -55,6 +56,7 @@ uniform float uPointSizeMax;
 
 out vec4 vColor;
 out vec2 vTexCoord;        // passed through un-flipped for the sampler.
+out vec3 vVolumeCoord;     // §33 (multitexture.glsl).
 out vec4 vUvPairs[4];       // §18.4.3 UV sets 0..7, two per vector (texgen.glsl).
 out float vFogDepth;
 out vec3 vPosLocal;        // §18.4.8 generator inputs (texgen.glsl).
@@ -66,6 +68,7 @@ void main() {
     vColor = aColor;
     vTexCoord = aTexCoord;
     vFogDepth = aFogDepth;
+    vVolumeCoord = aVolumeCoord;
     vUvPairs[0] = vec4(aTexCoord, aTexCoord1);
     vUvPairs[1] = vec4(aTexCoord2, aTexCoord3);
     vUvPairs[2] = vec4(aTexCoord4, aTexCoord5);

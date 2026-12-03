@@ -64,7 +64,7 @@ Transforms, including non-uniform scale, apply to sensor and target alike.
 | `pickedGeometry` | The picked geometry nodes (or Inlines), by `sortOrder`: `ANY` the first in pickTarget order, `CLOSEST` (default, and any unknown value) the nearest, `ALL` all in pickTarget order, `ALL_SORTED` all nearest first |
 | `pickedPoint` (Line) | Every crossing of the picked geometry, nearest the segment start first, in the sensor's local frame |
 | `pickedNormal` (Line) | The surface normal at each crossing, in the sensor's local frame |
-| `pickedTextureCoordinate` (Line) | The first texture coordinate set at each crossing, z = 0 |
+| `pickedTextureCoordinate` (Line) | The texture coordinate at each crossing: (s, t, r) from a TextureCoordinate3D or 4D, else the first 2D set with r = 0 |
 | `pickedPoint` (Point) | The picking points inside the picked geometry, in the sensor's local frame |
 | `isActive` | TRUE while anything is picked |
 

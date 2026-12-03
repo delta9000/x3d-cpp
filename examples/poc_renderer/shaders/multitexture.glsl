@@ -26,6 +26,27 @@ uniform vec4      uStageFactor[kMaxStages];  // MultiTexture color.rgb + alpha.
 // cube stage).
 uniform int            uStageIsCube[kMaxStages];
 uniform sampler2DArray uStageCube;
+// §33 3D texture: a stage with uStageIsVolume set samples uStageVolume (unit
+// 20) at the vertex shaders' vVolumeCoord (s, t, r) after uStageVolumeMatrix
+// (TextureTransform3D / TextureTransformMatrix3D). One 3D texture per material;
+// eight-stage contexts only (main.cpp kVolumeUnit).
+uniform int uStageIsVolume[kMaxStages];
+#if POC_MAX_STAGES > 4
+uniform sampler3D uStageVolume;
+uniform mat4      uStageVolumeMatrix;
+uniform int       uVolumeFromUv; // 1: (stage uv, 0) instead of vVolumeCoord (§33.2.4).
+#endif
+in vec3 vVolumeCoord;
+
+vec4 sampleVolumeStage(vec2 uv) {
+#if POC_MAX_STAGES > 4
+    vec3 str = uVolumeFromUv != 0 ? vec3(uv, 0.0) : vVolumeCoord;
+    vec4 c = uStageVolumeMatrix * vec4(str, 1.0);
+    return texture(uStageVolume, c.xyz / (c.w != 0.0 ? c.w : 1.0));
+#else
+    return vec4(1.0);
+#endif
+}
 
 // The face a direction pierces and the in-face UV, as cpu_raster cubeFaceUv
 // (Texture.hpp): front -Z, back +Z, left -X, right +X, top +Y, bottom -Y, each
@@ -85,6 +106,7 @@ vec4 mtCombine(int mode, int func, vec4 a1, vec4 a2, float diffuseAlpha,
 vec4 mtStage(int i, vec4 texel, vec4 acc, vec3 diffuse, vec3 specular,
              float alpha0, vec3 posEye, vec3 normalEye) {
     if (uStageIsCube[i] != 0) texel = sampleCubeFaces(envDirection(5 + i, posEye, normalEye));
+    else if (uStageIsVolume[i] != 0) texel = sampleVolumeStage(mapUv(5 + i, posEye, normalEye));
     else if (uStageHasTex[i] == 0) texel = vec4(1.0);
     int s = uStageSource[i];
     vec4 arg2 = s == 3 ? uStageFactor[i]

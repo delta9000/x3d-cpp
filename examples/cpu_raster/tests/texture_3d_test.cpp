@@ -1,0 +1,124 @@
+// texture_3d_test.cpp — §33 Texturing3D sampled by the CPU reference host.
+//
+// An unlit 4 x 4 quad at z = 0 faces a camera on +Z. Its 3D texture is
+// 2 x 1 x 2: slice 0 red | green, slice 1 blue | yellow. Pixels over
+// s = 0.25 and s = 0.75 (the texel centres) name the texel sampled.
+//   * PixelTexture3D with the §33.2.4 default coordinates: the flat quad has
+//     no depth, so r = 0 (slice 0).
+//   * TextureCoordinate3D r = 1 selects slice 1.
+//   * TextureTransform3D translation s + 0.5 with repeatS swaps the halves.
+//   * ComposedTexture3D stacks two PixelTexture slices.
+//   * ImageTexture3D decodes an NRRD file (x3d_stb) to the same volume.
+//   * On a quad leaning from z = +1 (bottom) to -1 (top), the default R at
+//     y = 0 is 0.5, blending both slices; as a later MultiTexture stage the
+//     3D texture takes the 2D default coordinates instead, r = 0 (§33.2.4).
+#include "RuntimeSession.hpp"
+#include "StbTextureResolver.hpp"
+#include "X3DParse.hpp"
+#include "cpuraster/SceneRender.hpp"
+
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+
+using namespace x3d::cpuraster;
+namespace rt = x3d::runtime;
+namespace g = x3d::cpuraster::glsl;
+
+static int failures = 0;
+#define CHECK(cond)                                                            \
+  do {                                                                         \
+    if (!(cond)) {                                                             \
+      std::fprintf(stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);     \
+      ++failures;                                                              \
+    }                                                                          \
+  } while (0)
+
+static const char *kPixel3D =
+    "<PixelTexture3D repeatS='true' image='3 2 1 2 0xFF0000 0x00FF00 0x0000FF 0xFFFF00'/>";
+
+static Framebuffer render(const std::string &appearance, const std::string &texCoord = "",
+                          const std::string &points = "-2 -2 0, 2 -2 0, 2 2 0, -2 2 0") {
+  const std::string scene =
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<Viewpoint position='0 0 10'/><NavigationInfo headlight='false'/>"
+      "<Shape><Appearance>" + appearance + "</Appearance>"
+      "<IndexedFaceSet coordIndex='0 1 2 3 -1'>"
+      "<Coordinate point='" + points + "'/>" + texCoord +
+      "</IndexedFaceSet></Shape></Scene></X3D>";
+  rt::SessionOptions options;
+  options.textureResolver = x3d::runtime::io::stb::makeStbTextureResolver();
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(scene), options);
+  session->fullSnapshot();
+  RenderOptions opt;
+  opt.width = opt.height = 128;
+  return renderScene(session->context(), session->extractor(), opt);
+}
+
+// The texel colour nearest a pixel ("?" when none is close).
+static char texel(const Framebuffer &fb, int x, int y) {
+  const g::vec3 c = fb.colorAt(x, y).xyz();
+  struct { char name; g::vec3 rgb; } texels[] = {
+      {'r', {1, 0, 0}}, {'g', {0, 1, 0}}, {'b', {0, 0, 1}}, {'y', {1, 1, 0}}};
+  for (const auto &t : texels) {
+    const g::vec3 d = c - t.rgb;
+    if (g::dot(d, d) < 0.02f) return t.name;
+  }
+  std::fprintf(stderr, "  pixel (%d,%d) = %.2f %.2f %.2f\n", x, y, c.x, c.y, c.z);
+  return '?';
+}
+
+int main() {
+  // x = -1 and +1 (s = 0.25, 0.75) seen from 10 away with fieldOfView pi/4.
+  const int left = 48, right = 80, mid = 64;
+  {
+    auto fb = render(kPixel3D);
+    CHECK(texel(fb, left, mid) == 'r');
+    CHECK(texel(fb, right, mid) == 'g');
+  }
+  {
+    auto fb = render(kPixel3D, "<TextureCoordinate3D point='0 0 1, 1 0 1, 1 1 1, 0 1 1'/>");
+    CHECK(texel(fb, left, mid) == 'b');
+    CHECK(texel(fb, right, mid) == 'y');
+  }
+  {
+    auto fb = render(std::string(kPixel3D) + "<TextureTransform3D translation='0.5 0 0'/>");
+    CHECK(texel(fb, left, mid) == 'g');
+    CHECK(texel(fb, right, mid) == 'r');
+  }
+  {
+    auto fb = render("<ComposedTexture3D>"
+                     "<PixelTexture image='2 1 3 0x0000FF 0xFFFF00'/>"
+                     "<PixelTexture image='2 1 3 0xFF0000 0x00FF00'/>"
+                     "</ComposedTexture3D>");
+    CHECK(texel(fb, left, mid) == 'b');
+    CHECK(texel(fb, right, mid) == 'y');
+  }
+  {
+    const auto path = std::filesystem::temp_directory_path() / "x3d_texture_3d_test.nrrd";
+    std::ofstream(path) << "NRRD0004\ntype: uchar\ndimension: 4\nsizes: 3 2 1 2\n"
+                           "kinds: RGB-color domain domain domain\nencoding: ascii\n\n"
+                           "255 0 0  0 255 0  0 0 255  255 255 0\n";
+    auto fb = render("<ImageTexture3D url='\"" + path.string() + "\"'/>");
+    CHECK(texel(fb, left, mid) == 'r');
+    CHECK(texel(fb, right, mid) == 'g');
+    std::filesystem::remove(path);
+  }
+  {
+    const std::string leaning = "-2 -2 1, 2 -2 1, 2 2 -1, -2 2 -1";
+    auto fb = render(kPixel3D, "", leaning);
+    const g::vec3 c = fb.colorAt(left, mid).xyz();
+    CHECK(c.x > 0.3f && c.z > 0.3f && std::fabs(c.x - c.z) < 0.05f && c.y < 0.05f);
+    auto multi = render(std::string("<MultiTexture mode='\"MODULATE\" \"MODULATE\"'>"
+                                    "<PixelTexture image='1 1 1 0xFF'/>") +
+                            kPixel3D + "</MultiTexture>",
+                        "", leaning);
+    CHECK(texel(multi, left, mid) == 'r');
+    CHECK(texel(multi, right, mid) == 'g');
+  }
+  if (failures) std::fprintf(stderr, "%d failure(s)\n", failures);
+  else std::printf("texture_3d_test: OK\n");
+  return failures ? 1 : 0;
+}

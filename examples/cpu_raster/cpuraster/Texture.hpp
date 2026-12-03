@@ -26,6 +26,7 @@
 #define X3D_CPURASTER_TEXTURE_HPP
 
 #include "RenderItem.hpp" // ex::TextureRef / SFImage / TexturePixels
+#include "Texture3D.hpp"  // ex::volumeOf / sampleVolume (§33)
 #include "glsl.hpp"
 
 #include <array>
@@ -185,10 +186,9 @@ public:
     const Sampler s = samplerOf(ref);
     if (ref.source == Src::Inline)
       return fromSFImage(ref.inlinePixels, s, srgb);
-    // Source::Tex3D (§33): the descriptor carries voxel bytes / slice refs, but
-    // a 3D texture cannot be sampled as a sampler2D — fall back to the flat
-    // material color (T3D-1; no 3D samplers in this renderer).
-    if (ref.source == Src::Tex3D) return {};
+    // Source::Tex3D (§33): one RGBA8 volume (PixelTexture3D, ImageTexture3D
+    // or ComposedTexture3D), sampled with sample3D at (s, t, r).
+    if (ref.source == Src::Tex3D) return fromVolumeRef(ref, srgb);
     if (ref.source == Src::Cube) return fromCubeRef(ref, srgb);
     // Url: the host's decode; Rendered (§18.4.7): the image the renderer drew.
     if ((ref.source == Src::Url || ref.source == Src::Rendered) &&
@@ -242,6 +242,40 @@ public:
     if (!cube_ || (dir.x == 0 && dir.y == 0 && dir.z == 0)) return {1, 1, 1, 1};
     const FaceSample fs = cubeFaceUv(dir);
     return (*cube_)[static_cast<std::size_t>(fs.face)].sample(fs.uv);
+  }
+
+  // A §33 3D texture: trilinear (nearest under NEAREST_PIXEL/FASTEST
+  // magnification), REPEAT on an axis whose repeat flag is set and
+  // clamp-to-edge otherwise, after the appearance's 3D texture transform.
+  static Texture fromVolumeRef(const ex::TextureRef &ref, bool srgb) {
+    Texture t;
+    auto v = ex::volumeOf(ref);
+    if (!v || v->empty()) return t;
+    t.w_ = static_cast<int>(v->width);
+    t.h_ = static_cast<int>(v->height);
+    t.srgb_ = srgb;
+    t.sampler_ = samplerOf(ref);
+    t.volume_ = std::make_shared<const ex::Volume3D>(std::move(*v));
+    ex::TextureRef r;
+    r.repeatS = ref.repeatS;
+    r.repeatT = ref.repeatT;
+    r.repeatR = ref.repeatR;
+    r.texture3DMatrix = ref.texture3DMatrix;
+    t.volumeRef_ = std::make_shared<const ex::TextureRef>(std::move(r));
+    return t;
+  }
+  bool isVolume() const { return volume_ != nullptr; }
+
+  // GLSL texture(sampler3D, vec3) at an untransformed (s, t, r).
+  glsl::vec4 sample3D(const glsl::vec3 &str) const {
+    if (!volume_) return {1, 1, 1, 1};
+    const ex::TextureRef &r = *volumeRef_;
+    const SFVec3f c = ex::applyTexture3DMatrix(r, SFVec3f{str.x, str.y, str.z});
+    const auto s = ex::sampleVolume(*volume_, c.x, c.y, c.z, r.repeatS, r.repeatT,
+                                    r.repeatR, !sampler_.nearestMagnification);
+    glsl::vec4 out{s[0], s[1], s[2], s[3]};
+    if (srgb_) { out.x = srgbToLinear(out.x); out.y = srgbToLinear(out.y); out.z = srgbToLinear(out.z); }
+    return out;
   }
 
   // GLSL texture(sampler2D, vec2) — wrapped, filtered, sRGB-decoded if color.
@@ -413,6 +447,8 @@ private:
   std::vector<Texture> mipmaps_;
   std::vector<std::uint8_t> data_; // RGBA8, bottom-left origin.
   std::shared_ptr<const std::array<Texture, 6>> cube_; // CubeFace order.
+  std::shared_ptr<const ex::Volume3D> volume_;          // §33 3D texture.
+  std::shared_ptr<const ex::TextureRef> volumeRef_;     // its repeat + transform.
 };
 
 } // namespace x3d::cpuraster

@@ -35,7 +35,7 @@ example. Both options default to OFF.
 | `FillProperties` | Independent filling and hatching, hatch color, required styles 1 to 6 and fallback to style 1. Polygon holes leave depth untouched; lines and points are unaffected. Hatches use an eight-pixel window-space grid, preserve material alpha and coverage, and receive fog |
 | GLSL math layer | `glsl::` vec, mat, builtins and `sampler2D`, so the fixed-function shaders read as near-verbatim ports of the GL GLSL: same lighting math, sRGB encode and texture-slot semantics, with `dFdx`/`dFdy` from a 2×2-quad rasterizer with helper invocations |
 | GLSL interpreter | `GlslInterpreter.hpp` executes author `ComposedShader`/`ProgramShader` fragment source on triangle meshes outside the glyph-atlas path, with author `<field>`s as uniforms. The SDK falls through to the next shader or the material if a program cannot compile. `--frag` overrides the selected program on that same draw path |
-| Textures | Through a `TextureResolver`. `ImageTexture url="proc:<name>"` synthesizes a test texture (`checker`, `uvgrid`, `gradient`, `brick`, `bars`). PPM, PNG, JPEG and DDS files decode through the SDK stb seam (`-DX3D_CPP_BUILD_STB=ON`) with bottom-left-origin pixels. `PixelTexture` works directly. `--gentex <dir>` dumps the procedural set as PPMs. `uvgrid` is an orientation probe: red is U, green is V |
+| Textures | Through a `TextureResolver`. `ImageTexture url="proc:<name>"` synthesizes a test texture (`checker`, `uvgrid`, `gradient`, `brick`, `bars`). PPM, PNG, JPEG and DDS files and NRRD volumes decode through the SDK stb seam (`-DX3D_CPP_BUILD_STB=ON`) with bottom-left-origin pixels. `PixelTexture` works directly. §33 3D textures (PixelTexture3D, ImageTexture3D, ComposedTexture3D) sample trilinearly at the mesh's 3D texture coordinates after its TextureTransform3D (`Texture::sample3D`). `--gentex <dir>` dumps the procedural set as PPMs. `uvgrid` is an orientation probe: red is U, green is V |
 | `TextureCoordinateGenerator` | The reference shaders evaluate the eleven modes and apply each stage's texture transform; see [texture extraction](../subsystems/extract-textures.md) |
 | Text | Readable letters from a built-in public-domain 8×8 glyph atlas (`BuiltinFont.hpp`, `font8x8.hpp`): the rasterizer supplies a `FontMetrics` with atlas UVs and alpha-tests the atlas in the glyph draw. Without an atlas the SDK's metrics-only stub fills each glyph cell solid |
 | Layers | Composites the extracted passes at the output image size. See the [layer renderer contract](../subsystems/layering.md#renderer-contract). |
@@ -167,7 +167,7 @@ with the §13.3.4 surface winding (conformance EXT-003).
 ```
 cpuraster/glsl.hpp            GLSL-emulation vec/mat/builtins/sampler
 cpuraster/Framebuffer.hpp     RGBA8 + depth buffer + PPM writer
-cpuraster/Texture.hpp         CPU sampler2D (§18.4.9 wrap/filter, sRGB-on-sample)
+cpuraster/Texture.hpp         CPU sampler2D and 3D-texture sampling (§18.4.9 wrap/filter, sRGB-on-sample)
 cpuraster/Rasterizer.hpp      2x2-quad scan-convert, clip, z-buffer, cull
 cpuraster/MaterialShader.hpp  Phong/PBR/Unlit CPU ports
 cpuraster/GlslInterpreter.hpp GLSL-subset interpreter (author ComposedShader)

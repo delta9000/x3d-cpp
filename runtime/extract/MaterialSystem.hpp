@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace x3d::runtime::extract {
@@ -121,6 +122,13 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
     for (const auto &slice : geombounds::getField<MFNode>(*texNode, "texture", {}))
       ref.tex3dSlices.push_back(refOf(slice, slot));
     ref.tex3d.depth = static_cast<uint32_t>(ref.tex3dSlices.size());
+  } else if (t == "ImageTexture3D") {
+    // §33.4.2: a volume file (DDS, NRRD) the TextureResolver decodes into
+    // resolvedPixels with TexturePixels::depth slices. load FALSE defers it.
+    ref.source = TextureRef::Source::Tex3D;
+    ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", false);
+    if (geombounds::getField<bool>(*texNode, "load", true))
+      ref.url = geombounds::getField<MFString>(*texNode, "url", {});
   } else if (t == "MultiTexture") {
     ref.source = TextureRef::Source::Multi;
     const auto kids = geombounds::getField<MFNode>(*texNode, "texture", {});
@@ -161,16 +169,19 @@ inline bool appendSlot(const X3DNode &materialNode, const char *fieldName,
   auto node = geombounds::getNode(materialNode, fieldName);
   if (!node) return false;
   SFString mapping = mappingOf(materialNode, fieldName);
+  const bool appearanceTexture = std::string_view(fieldName) == "texture";
   if (dynamic_cast<const x3d::nodes::MultiTexture *>(node.get()) != nullptr) {
     // Keep the existing per-channel material shape while carrying §18.4.3 controls.
     TextureRef multi = refOf(node, slot);
     for (auto &r : multi.multiStages) {
       r.texCoordMapping = mapping;
+      r.appearanceTexture = appearanceTexture;
       out.push_back(std::move(r));
     }
   } else {
     TextureRef r = refOf(node, slot);
     r.texCoordMapping = mapping;
+    r.appearanceTexture = appearanceTexture;
     out.push_back(std::move(r));
   }
   return true;
