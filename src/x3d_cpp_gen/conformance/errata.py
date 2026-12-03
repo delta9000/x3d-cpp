@@ -65,6 +65,26 @@ ERRATA: List[Dict[str, Any]] = [
             "table `SFBool [out] hasSound` and Mantis 1534 (x3d-public, 2026-05-03)."
         ),
     },
+    {
+        "version": "4.1",
+        "nodes": ["HAnimPose"],
+        "field": "set_fraction",
+        "attr": "type",
+        "from": "SFTime",
+        "to": "SFFloat",
+        "reason": (
+            "X3D 4.1 UOM erratum: HAnimPose.set_fraction is declared SFTime, but it "
+            "is a fraction in [0,1] (the UOM's own description) and the draft "
+            "standard declares `SFFloat [in] set_fraction`, so a TimeSensor's "
+            "fraction_changed could not be routed to it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml HAnimPose set_fraction type=SFTime vs "
+            "ISO/IEC 19775-1 v4.1 CD §26.3.5 HAnimPose field table "
+            "`SFFloat [in] set_fraction`."
+        ),
+    },
 ]
 
 

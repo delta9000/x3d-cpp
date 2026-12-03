@@ -6,6 +6,7 @@
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/HAnimSegment.hpp"
+#include "x3d/nodes/HAnimSite.hpp"
 #include "x3d/nodes/HAnimDisplacer.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
@@ -148,10 +149,23 @@ TEST_CASE("joint and segment displacers read live weights") {
   segment->setDisplacers({d}); h->setSegments({segment});
   p=c->getPoint();
   // Displacer coordIndex refers to the Segment's own coord (§26.3.4).
-  CHECK_FALSE(displaceSegmentPoints(*segment,*c,p)); xy(p[0],1,0);
+  CHECK_FALSE(displaceCoordOwnerPoints(*segment,*c,p)); xy(p[0],1,0);
   segment->setCoord(c);
-  CHECK(displaceSegmentPoints(*segment,*c,p)); xy(p[0],0,0);
+  CHECK(displaceCoordOwnerPoints(*segment,*c,p)); xy(p[0],0,0);
   CHECK(c->getPoint()[0].x==1); // authored Coordinate untouched
+}
+// X3D 4.1 HAnimSite.coord/displacers: the same rule as a Segment's.
+TEST_CASE("Site displacers offset the Site's own coord") {
+  auto c=std::make_shared<Coordinate>(); c->setPoint({{1,0,0},{2,0,0}});
+  auto d=std::make_shared<HAnimDisplacer>();
+  d->setCoordIndex({1}); d->setDisplacements({{0,1,0}}); d->setWeight(0.5f);
+  auto site=std::make_shared<HAnimSite>();
+  site->setDisplacers({d});
+  std::vector<SFVec3f> p=c->getPoint();
+  CHECK_FALSE(displaceCoordOwnerPoints(*site,*c,p)); // no coord yet
+  site->setCoord(c);
+  CHECK(displaceCoordOwnerPoints(*site,*c,p)); xy(p[1],2,0.5f);
+  CHECK_FALSE(displaceCoordOwnerPoints(*std::make_shared<HAnimJoint>(),*c,p)); // not an owner
 }
 // X3D 4.1 HAnimHumanoid.displacers: offsets in skinCoord's bind space, applied
 // before skinning, so the joint rotation turns them with the vertex.

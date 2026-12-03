@@ -80,11 +80,7 @@ public:
     width = 0;
     auto names = tokens(motion.getJoints());
     auto words = tokens(motion.getChannels());
-    std::unordered_map<std::string, HAnimJoint *> joints;
-    std::unordered_set<X3DNode *> seen;
-    for (const auto &root : humanoid.getSkeleton()) collectJoints(root.get(), joints, seen);
-    for (const auto &ref : humanoid.getJoints())
-      if (ref && seen.insert(ref.get()).second) addJoint(ref.get(), joints);
+    const auto joints = jointsByName(humanoid);
     std::size_t at = 0;
     for (const auto &name : names) {
       if (at >= words.size()) break;
@@ -111,6 +107,35 @@ public:
       groups.clear(); width = 0;
     }
     return groups;
+  }
+
+  /// Calls `f` once for each HAnimJoint of `humanoid`: the skeleton's joint
+  /// tree (through `children`, not into nested humanoids), then the
+  /// deprecated `joints` list's other entries.
+  template <typename F> static void forEachSkeletonJoint(HAnimHumanoid &humanoid, F &&f) {
+    std::unordered_set<X3DNode *> seen;
+    auto visit = [&](auto &self, X3DNode *node) -> void {
+      if (!node || dynamic_cast<HAnimHumanoid *>(node) || !seen.insert(node).second) return;
+      if (auto *joint = dynamic_cast<HAnimJoint *>(node)) f(joint);
+      forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
+        if (field.x3dName == "children") self(self, child.get());
+      });
+    };
+    for (const auto &root : humanoid.getSkeleton()) visit(visit, root.get());
+    for (const auto &ref : humanoid.getJoints())
+      if (auto *joint = dynamic_cast<HAnimJoint *>(ref.get()); joint && seen.insert(joint).second)
+        f(joint);
+  }
+
+  /// `humanoid`'s joints by name (forEachSkeletonJoint); a name two joints
+  /// share maps to null.
+  static std::unordered_map<std::string, HAnimJoint *> jointsByName(HAnimHumanoid &humanoid) {
+    std::unordered_map<std::string, HAnimJoint *> out;
+    forEachSkeletonJoint(humanoid, [&](HAnimJoint *joint) {
+      auto [it, inserted] = out.emplace(joint->getName(), joint);
+      if (!inserted) it->second = nullptr;
+    });
+    return out;
   }
 
   /// The joint values of frame `index` (in [0, frame count)). A joint keeps
@@ -189,20 +214,6 @@ private:
   std::uint64_t jointNameRevision_ = 0;
   bool watchingJointNames_ = false;
 
-  static void collectJoints(X3DNode *node, std::unordered_map<std::string, HAnimJoint *> &out,
-                            std::unordered_set<X3DNode *> &seen) {
-    if (!node || dynamic_cast<HAnimHumanoid *>(node) || !seen.insert(node).second) return;
-    addJoint(node, out);
-    forEachChildNode(*node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
-      if (f.x3dName == "children") collectJoints(child.get(), out, seen);
-    });
-  }
-  static void addJoint(X3DNode *node, std::unordered_map<std::string, HAnimJoint *> &out) {
-    if (auto *joint = dynamic_cast<HAnimJoint *>(node)) {
-      auto [it, inserted] = out.emplace(joint->getName(), joint);
-      if (!inserted) it->second = nullptr;
-    }
-  }
   void parse(Playback &p, const X3DExecutionContext &ctx) {
     if (p.channelText == p.motion->getChannels() && p.jointText == p.motion->getJoints() &&
         p.topology == ctx.sceneTopologyRevision() && p.jointNames == jointNameRevision_) return;

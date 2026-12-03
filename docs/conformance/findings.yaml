@@ -3332,16 +3332,29 @@
   component: HAnim
   clause: "ISO/IEC 19775-1 v4.1 HAnim component"
   severity: major
-  status: open
-  summary: "HAnimPose parses and round-trips but no system applies its joint poses to a humanoid."
+  status: fixed
+  summary: "HAnimPose parsed and round-tripped but no system applied its joint poses to a humanoid."
+  note: >-
+    HAnimPoseSystem runs the poses in HAnimHumanoid.children: pose joints drive
+    skeleton joints by name (translation, rotation, scale); commencePose and
+    set_startTime start a transitionDuration blend with isActive, set_fraction
+    blends from the values at the first fraction, resetAllJoints restores the
+    binding pose, enabled gates the inputs and loa filters joints by standard
+    level of articulation. set_fraction is SFFloat through a UOM erratum (UOM
+    SFTime, 4.1 draft SFFloat). Tests: runtime/events/tests/hanim_pose_test.cpp.
 
 - id: V41-HANIM-CHILDREN
   nodes: [HAnimHumanoid]
   component: HAnim
   clause: "ISO/IEC 19775-1 v4.1 HAnim component"
   severity: minor
-  status: open
-  summary: "HAnimHumanoid.children (4.1) parses but the extractor walks only skeleton and skin, so children placed in the humanoid are not rendered."
+  status: fixed
+  summary: "HAnimHumanoid.children (4.1) parsed but nothing used it."
+  note: >-
+    The 4.1 UOM types HAnimHumanoid.children [HAnimPose] (the HAnimPose default
+    containerField), so it holds pose data, not scene content: the extractor
+    correctly leaves it unrendered and HAnimPoseSystem runs the poses
+    (V41-HANIM-POSE).
 
 - id: V41-FONT-LIBRARY
   nodes: [FontLibrary]
@@ -3458,8 +3471,15 @@
   component: HAnim
   clause: "ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite"
   severity: minor
-  status: open
-  summary: "HAnimSite.coord and HAnimSite.displacers (new in 4.1) parse and round-trip, but nothing reads the site's coord points or applies its displacers."
+  status: fixed
+  summary: "HAnimSite.coord and HAnimSite.displacers (new in 4.1) parsed and round-tripped, but nothing read the site's coord points or applied its displacers."
+  note: >-
+    As for a Segment (26.3.1), a Site's displacers offset the points of its
+    coord in a geometry under the Site that uses that coord
+    (displaceCoordOwnerPoints, MeshBuildOptions::hanimCoordOwner); weight and
+    displacement edits rebuild only those meshes, and glTF export writes Site
+    displacer weight animation as morph targets. Tests: hanim_skin_test.cpp,
+    scene_extractor_hanim_test.cpp.
 
 - id: V41-GAUSSIAN-SPLATS
   nodes: [GaussianSplats]

@@ -129,6 +129,7 @@ Errata are applied on `load_manifest`; the committed JSON files remain byte-fait
 |---|---|---|---|
 | 3.0 | `Viewpoint`/`GeoViewpoint.orientation` | accessType `initializeOnly` → `inputOutput` | corrected in 3.1 |
 | 4.1 | `MovieTexture.hasSound` | type `SFInt32` → `SFBool` (the 4.1 draft's `SFBool [out] hasSound`) | still SFInt32 in the 2026-11-08 UOM |
+| 4.1 | `HAnimPose.set_fraction` | type `SFTime` → `SFFloat` (the 4.1 draft's `SFFloat [in] set_fraction`) | still SFTime in the 2026-11-08 UOM |
 
 A `type` or `accessType` erratum also applies to the generator's parsed model
 (`apply_errata_model`, called by `x3d-cpp-gen` after `parse_x3d_model`), so

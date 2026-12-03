@@ -2081,8 +2081,8 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     return mesh;
   auto pts = geombounds::getPointsLenient(*coord, "point", projection);
   // ISO/IEC 19774-1 §6.6: Segment displacers act in Segment coordinates.
-  if (opt.hanimSegment)
-    hanim::displaceSegmentPoints(*opt.hanimSegment, *coord, pts);
+  if (opt.hanimCoordOwner)
+    hanim::displaceCoordOwnerPoints(*opt.hanimCoordOwner, *coord, pts);
   if (pts.empty())
     return mesh;
 

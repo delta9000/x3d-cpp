@@ -230,22 +230,23 @@ const FieldTable &HAnimPose::fields() const {
 
                           X3DVersion{4, 1}});
 
-    t.push_back(FieldInfo{
-        "set_fraction", X3DFieldType::SFTime, AccessType::InputOnly, "",
+    t.push_back(FieldInfo{"set_fraction", X3DFieldType::SFFloat,
+                          AccessType::InputOnly, "",
 
-        nullptr,
+                          nullptr,
 
-        [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimPose &>(n).onSet_fraction(std::any_cast<SFTime>(v));
-        },
+                          [](X3DNode &n, const std::any &v) {
+                            dynamic_cast<HAnimPose &>(n).onSet_fraction(
+                                std::any_cast<SFFloat>(v));
+                          },
 
-        nullptr, nullptr
+                          nullptr, nullptr
 
-        ,
+                          ,
 
-        nullptr,
+                          nullptr,
 
-        X3DVersion{4, 1}});
+                          X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{"set_startTime", X3DFieldType::SFTime,
                           AccessType::InputOnly, "",

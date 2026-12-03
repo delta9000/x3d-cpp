@@ -14,9 +14,6 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 
 ## Findings
 
-- **V41-HANIM-POSE** [major/OPEN] — §ISO/IEC 19775-1 v4.1 HAnim component: HAnimPose parses and round-trips but no system applies its joint poses to a humanoid.
-- **V41-HANIM-CHILDREN** [minor/OPEN] — §ISO/IEC 19775-1 v4.1 HAnim component: HAnimHumanoid.children (4.1) parses but the extractor walks only skeleton and skin, so children placed in the humanoid are not rendered.
-- **V41-HANIM-SITE-COORD** [minor/OPEN] — §ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite: HAnimSite.coord and HAnimSite.displacers (new in 4.1) parse and round-trip, but nothing reads the site's coord points or applies its displacers.
 - **NATIVE-CALLBACK-RETIREMENT** [critical/FIXED] — §4.4.3 (execution-context integration lifetime): Native runtime callbacks retained by nodes are revoked before their activation or behavior state is destroyed.
   - runtime_callback_retirement_test.cpp: Native callback leases retire before owner state and reject retained callbacks after retirement.
 - **DELTA-HOST-WRITES** [major/FIXED] — §ISO/IEC 19775-1 §4.4.8.3: Field writes from the native host between ticks reach the render feed.
@@ -48,10 +45,16 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 - **DELTA-SHARED-HUMANOID** [major/FIXED] — §ISO/IEC 19775-1 26.3.2: Scalar humanoid edits preserve every shared render placement.
 - **DELTA-SKIN-BINDING** [major/FIXED] — §ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3: Joint binding-frame and displacer payload edits invalidate cached skin bindings.
 - **DELTA-SITE-POSE** [major/FIXED] — §ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6: Motion of skeletal frames above joints publishes dependent skin-pose updates.
+- **V41-HANIM-POSE** [major/FIXED] — §ISO/IEC 19775-1 v4.1 HAnim component: HAnimPose parsed and round-tripped but no system applied its joint poses to a humanoid.
+  - HAnimPoseSystem runs the poses in HAnimHumanoid.children: pose joints drive skeleton joints by name (translation, rotation, scale); commencePose and set_startTime start a transitionDuration blend with isActive, set_fraction blends from the values at the first fraction, resetAllJoints restores the binding pose, enabled gates the inputs and loa filters joints by standard level of articulation. set_fraction is SFFloat through a UOM erratum (UOM SFTime, 4.1 draft SFFloat). Tests: runtime/events/tests/hanim_pose_test.cpp.
 - **HAN-AUDIT-4** [minor/FIXED] — §26.3.2; ISO/IEC 19774-2 6.4: A Motion assigned to HAnimHumanoid.motions after load never played.
   - HAnimMotionSystem captured the motions list only at attach. It now re-syncs each tick when the [in,out] motions list changes, keeping the playback state of motions still referenced. Test: hanim_motion_test "HAnimHumanoid motions accepts a newly assigned Motion". (2026-09-27)
 - **HANIM-DISP** [minor/FIXED] — §26.3.1, 26.3.5: Segment displacers deform the extracted Segment mesh; the authored Coordinate is unchanged.
   - ADR-0055 resolves the policy: displacement is applied to the mesh built for the Segment's coord, never written back into Coordinate.point, so no point_changed event is emitted (superseding the ADR-0032 mutation policy). The extractor passes the nearest enclosing HAnimSegment to the mesh builder. PickSystem builds meshes without a Segment and so picks against the undisplaced points. (2026-09-27)
+- **V41-HANIM-CHILDREN** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 HAnim component: HAnimHumanoid.children (4.1) parsed but nothing used it.
+  - The 4.1 UOM types HAnimHumanoid.children [HAnimPose] (the HAnimPose default containerField), so it holds pose data, not scene content: the extractor correctly leaves it unrendered and HAnimPoseSystem runs the poses (V41-HANIM-POSE).
 - **V41-HANIM-HUMANOID-DISPLACERS** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid: X3D 4.1 lets HAnimDisplacer nodes sit in HAnimHumanoid.displacers, displacing skinCoord vertices directly.
   - compileBinding collects them with JointDisplacer::kHumanoid; deform adds their weighted offsets to the bind positions before skinning, so joints carry them like a glTF morph target (and glTF export writes them as morph targets with no bind-frame change). Weight edits are live pose state; coordIndex/displacements edits rebuild the binding. Tests: x3d_hanim_skin_tests hanim_skin_test.
+- **V41-HANIM-SITE-COORD** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite: HAnimSite.coord and HAnimSite.displacers (new in 4.1) parsed and round-tripped, but nothing read the site's coord points or applied its displacers.
+  - As for a Segment (26.3.1), a Site's displacers offset the points of its coord in a geometry under the Site that uses that coord (displaceCoordOwnerPoints, MeshBuildOptions::hanimCoordOwner); weight and displacement edits rebuild only those meshes, and glTF export writes Site displacer weight animation as morph targets. Tests: hanim_skin_test.cpp, scene_extractor_hanim_test.cpp.
 

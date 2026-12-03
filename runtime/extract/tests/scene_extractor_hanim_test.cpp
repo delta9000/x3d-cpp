@@ -473,6 +473,46 @@ TEST_CASE("HAnimSite transforms its child geometry") {
   CHECK(origin.z == doctest::Approx(4));
 }
 
+// X3D 4.1 §26.3.1: a Site's displacers write to the points of its coord, so a
+// child geometry using that coord is displaced (and follows weight edits).
+TEST_CASE("HAnimSite coord and displacers deform the Site's own geometry") {
+  auto coord = createX3DNode("Coordinate");
+  set(coord, "point", std::vector<SFVec3f>{{0,0,0}, {1,0,0}, {0,1,0}, {1,1,0}});
+  auto other = createX3DNode("Coordinate");
+  set(other, "point", std::vector<SFVec3f>{{0,0,0}, {1,0,0}, {0,1,0}, {1,1,0}});
+  auto displacer = createX3DNode("HAnimDisplacer");
+  set(displacer, "name", std::string("marker_bulge"));
+  set(displacer, "coordIndex", std::vector<int>{0});
+  set(displacer, "displacements", std::vector<SFVec3f>{{0,0,1}});
+  set(displacer, "weight", 0.5f);
+  auto site = createX3DNode("HAnimSite");
+  set(site, "name", std::string("marker_pt"));
+  set(site, "coord", std::shared_ptr<X3DNode>(coord));
+  set(site, "displacers", std::vector<std::shared_ptr<X3DNode>>{displacer});
+  set(site, "children", std::vector<std::shared_ptr<X3DNode>>{shapeWith(coord), shapeWith(other)});
+  auto humanoid = createX3DNode("HAnimHumanoid");
+  set(humanoid, "name", std::string("figure"));
+  set(humanoid, "skeleton", std::vector<std::shared_ptr<X3DNode>>{site});
+  Scene scene;
+  scene.addRootNode(humanoid);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.buildFrom(scene);
+  SceneExtractor extractor(ctx, scene);
+  auto snapshot = extractor.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 2);
+  const auto &displaced = extractor.item(snapshot.added[0]);
+  const auto &plain = extractor.item(snapshot.added[1]);
+  CHECK(displaced.mesh->positions[0].z == doctest::Approx(0.5));
+  CHECK(plain.mesh->positions[0].z == doctest::Approx(0)); // another coord: untouched
+  REQUIRE(ctx.writeField(displacer.get(), "weight", std::any(2.0f)) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  auto changed = extractor.delta();
+  REQUIRE(changed.updatedGeometry.size() == 1);
+  CHECK(extractor.item(snapshot.added[0]).mesh->positions[0].z == doctest::Approx(2));
+  CHECK(geombounds::getField<std::vector<SFVec3f>>(*coord, "point", {})[0].z == 0); // authored
+}
+
 TEST_CASE("delta oracle: compiled skin inputs match a fresh extractor after edits") {
   int edit = 0;
   SUBCASE("joint displacement payload") {}

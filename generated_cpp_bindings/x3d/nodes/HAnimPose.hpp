@@ -183,13 +183,13 @@ public:
   }
 
   /**
-   * SFTime; access: inputOnly.
+   * SFFloat; access: inputOnly.
    * @details setting fraction in range [0,1] provides an input event that
    * allows gradual change of each joint in the pose, where 0 indicates no
    * change and 1 indicates fully changed. Dispatches to the handler registered
    * via setOnSet_fractionHandler(); a no-op if none is set.
    */
-  void onSet_fraction(const SFTime &value) {
+  void onSet_fraction(const SFFloat &value) {
     if (_onSet_fractionHandler)
       _onSet_fractionHandler(value);
   }
@@ -197,7 +197,7 @@ public:
   /**
    * Replaces the prior event callback.
    */
-  void setOnSet_fractionHandler(std::function<void(const SFTime &)> handler) {
+  void setOnSet_fractionHandler(std::function<void(const SFFloat &)> handler) {
     _onSet_fractionHandler = std::move(handler);
   }
 
@@ -330,7 +330,7 @@ private:
   /**
    * Empty callbacks leave input events unhandled.
    */
-  std::function<void(const SFTime &)> _onSet_fractionHandler{};
+  std::function<void(const SFFloat &)> _onSet_fractionHandler{};
 
   /**
    * Empty callbacks leave input events unhandled.
