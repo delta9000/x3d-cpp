@@ -17,6 +17,7 @@
 #include "MediaTimeSystem.hpp"
 #include "NavigationSystem.hpp"
 #include "ParticleSystemSim.hpp"
+#include "DisSystem.hpp"
 #include "PickSensorSystem.hpp"
 #include "PointingSensorSystem.hpp"
 #include "ShaderSystem.hpp"
@@ -348,6 +349,14 @@ attachParticleSystems(Scene &scene, X3DExecutionContext &ctx) {
   return sys;
 }
 
+std::shared_ptr<DisSystem>
+attachDis(Scene &scene, X3DExecutionContext &ctx, std::shared_ptr<dis::Network> network) {
+  auto sys = std::make_shared<DisSystem>(std::move(network));
+  detail::forEachNode(scene, [&](X3DNode *n) { sys->attach(n, ctx); });
+  ctx.addSystem(sys);
+  return sys;
+}
+
 void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
                            extract::AssetResolver assetResolver,
                            InlineResolver inlineResolver,
@@ -384,6 +393,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   attachRenderedTextures(scene, ctx);  // §18.4.7 capture schedule, isActive
   attachTextureProjectors(scene, ctx); // §42 aspectRatio
   attachParticleSystems(scene, ctx);   // §40 particle simulation
+  attachDis(scene, ctx);               // §28 DIS (network via DisSystem::setNetwork)
   if (inlineResolver) {
     auto inlines = std::make_shared<InlineRuntimeSystem>(
         scene, std::move(inlineResolver), std::move(baseUrl));

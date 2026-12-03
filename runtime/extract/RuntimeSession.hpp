@@ -11,6 +11,7 @@
 #define X3D_RUNTIME_SESSION_HPP
 
 #include "AssetResolver.hpp"
+#include "DisSystem.hpp"
 #include "MeshBuilder.hpp"
 #include "SceneExtractor.hpp"
 #include "TextureResolver.hpp"
@@ -78,6 +79,12 @@ struct SessionOptions {
   /// Host policy for activated Anchors that reach a non-fragment URL.
   /// The handler takes precedence over `anchorHandler` when provided.
   AnchorActivationHandler anchorActivationHandler;
+
+  /// §28 DIS transport for the standard runtime's DisSystem. Null keeps every
+  /// DIS node standAlone in effect (no PDUs are sent or received).
+  std::shared_ptr<dis::Network> disNetwork;
+  /// §28 DIS settings: entity timeout, exercise ID written and filtered, limits.
+  DisOptions disOptions;
 };
 
 class RuntimeSession {
@@ -228,6 +235,11 @@ private:
                             // this one drives the matching §31 events.
                             options.meshOptions.shaders,
                             std::move(options.assetResolverWithBase));
+    if (options.standardRuntime)
+      if (auto dis = ctx_.findSystem<DisSystem>()) {
+        dis->setOptions(options.disOptions);
+        if (options.disNetwork) dis->setNetwork(std::move(options.disNetwork));
+      }
     InteractionOptions interaction = options.interaction;
     if (options.interactive) interaction = {true, true, true};
     if (options.pointingSensors) interaction.pointingSensors = true;

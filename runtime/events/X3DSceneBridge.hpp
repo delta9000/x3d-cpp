@@ -31,6 +31,8 @@ class TextureProjectorSystem;
 class GeneratedCubeMapSystem;
 class RenderedTextureSystem;
 class ParticleSystemSim;
+class DisSystem;
+namespace dis { class Network; }
 class NavigationSystem;
 
 /**
@@ -158,6 +160,14 @@ attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx);
  */
 std::shared_ptr<ParticleSystemSim>
 attachParticleSystems(Scene &scene, X3DExecutionContext &ctx);
+
+/**
+ * @brief §28 DIS: EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu and
+ *        DISEntityManager over `network` (null: standAlone behaviour until
+ *        DisSystem::setNetwork supplies one).
+ */
+std::shared_ptr<DisSystem>
+attachDis(Scene &scene, X3DExecutionContext &ctx, std::shared_ptr<dis::Network> network = nullptr);
 
 /**
  * Attach standard behavior systems after buildSceneGraph and buildFrom (for ROUTEs).
