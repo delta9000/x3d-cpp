@@ -913,8 +913,16 @@ struct QuickJsBackend::Impl {
       // default the global was seeded with.
       if (!prev.has_value()) prev = fieldTypeDefault(info.type);
       if (!assigned && prev.has_value()) {
+        // Compare in the field's own type: a script number is a double and an
+        // SFFloat component is a float, so `0.2` read from the global never
+        // equals the stored 0.2f as text.
         JsValue prevJs(ctx, pushValue(ctx, prev, info.type));
-        const bool same = jsonOf(ctx, g.get()) == jsonOf(ctx, prevJs.get());
+        std::any current = toValue(ctx, g.get(), info.type);
+        bool same = !current.has_value();
+        if (!same && !JS_HasException(ctx)) {
+          JsValue currentJs(ctx, pushValue(ctx, current, info.type));
+          same = jsonOf(ctx, currentJs.get()) == jsonOf(ctx, prevJs.get());
+        }
         if (JS_HasException(ctx)) {
           logException(ctx, what.c_str());
           continue;

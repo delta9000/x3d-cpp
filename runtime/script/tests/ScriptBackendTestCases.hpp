@@ -750,6 +750,42 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     ctx.authorFields().erase(script);
   }
 
+  SUBCASE("T18c: an untouched outputOnly value that is inexact in single precision is not re-sent") {
+    X3DExecutionContext ctx;
+    Script script;
+    script.setMustEvaluateUnchecked(true);
+    SaiContext sai(ctx, script, "x3d-cpp-gen", "dev");
+    ctx.authorFields().addAuthorField(
+        script, AuthorFieldDecl{"out", X3DFieldType::SFVec3f,
+                                AccessType::OutputOnly, {}});
+    ctx.authorFields().addAuthorField(
+        script, AuthorFieldDecl{"gain", X3DFieldType::SFFloat,
+                                AccessType::OutputOnly, {}});
+    Transform sink;
+    ScalarInterpolator gainSink;
+    ScriptHandle h = backend.load(script,
+        "function step(v, t) {"
+        "  if (v == 1) { out = new SFVec3f(0.2, 0.1, 0); gain = 0.3; }"
+        "}", sai);
+    CHECK_MESSAGE((h != kInvalidScriptHandle), "T18c: load script");
+    backend.initialize(h);
+    ctx.addRoute(FieldAddress{&script, "out"}, FieldAddress{&sink, "translation"});
+    ctx.addRoute(FieldAddress{&script, "gain"}, FieldAddress{&gainSink, "set_fraction"});
+
+    backend.invoke(h, "step", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    ctx.process();
+    CHECK_MESSAGE((sink.getTranslation().x == 0.2f), "T18c-pre: the assignment emits");
+
+    sink.setTranslation(SFVec3f{0, 0, 0});
+    backend.invoke(h, "step", std::any(2.0), X3DFieldType::SFTime, 2.0);
+    backend.prepareEvents(h, 3.0);
+    ctx.process();
+    CHECK_MESSAGE((sink.getTranslation().x == 0.0f), "T18c: 0.2 read back as a double is not a change from the stored 0.2f");
+
+    backend.shutdown(h);
+    ctx.authorFields().erase(script);
+  }
+
   // directOutput=FALSE — Browser.addRoute throws into JS (not a crash);
   // the route is not added.
 

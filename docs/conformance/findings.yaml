@@ -3623,3 +3623,46 @@
     fields throw. Not covered: the SFNode methods (getNodeName, getNodeType,
     getFieldDefinitions, toVRMLString, toXMLString). Tests: ecmascript/quickjs
     backend "node fields" cases.
+
+- id: FOL-6
+  interfaces: [X3DFollowerNode]
+  component: Followers
+  clause: "39.3.3"
+  severity: major
+  status: fixed
+  summary: "set_value moved the destination to the received value, so a follower stayed at that value and never returned to the destination that was set."
+  note: >-
+    DamperSystem and ChaserSystem now keep the destination on set_value: the output takes the received
+    value and a new transition runs from it towards the destination, shaped as if set_destination had just
+    arrived. A set_value that stops a running transition sends isActive FALSE in that timestamp and TRUE on
+    the next tick (an output sends one event per timestamp); an idle follower sends TRUE at once; a value
+    equal to the destination starts nothing. Tests: follower_conformance_test.cpp set_value cases and the
+    14 scenes under tests/scenes/Followers.
+
+- id: SCRIPT-OUTPUTONLY-FLOAT-REEMIT
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.4; ISO/IEC 19777-1 4.3.5.3"
+  severity: major
+  status: fixed
+  summary: "A Script outputOnly field holding a value that is not exact in single precision (0.2, 0.1) was re-sent on every later tick, and the stale event took the field's one event of the timestamp, so the next real assignment was written to the field and never reached its ROUTEs."
+  note: >-
+    readbackAuthorGlobals compared the script global (double) with the stored field value (float) as JSON
+    text, so 0.2 never equalled 0.2f and the changed-in-place test of SCRIPT-OUTPUTONLY-STALE fired after
+    every prepareEvents. Both backends now convert the global to the field's type before comparing. Test:
+    tests/scenes/Scripting/script-events.
+
+- id: SCRIPT-INPUTOUTPUT-HANDLER
+  nodes: [Script]
+  interfaces: [X3DScriptNode]
+  clause: "29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4"
+  severity: major
+  status: open
+  summary: "An event to a Script inputOutput field updates the script's variable and calls no function. ISO/IEC 19777-1 4.3.5.2.1 names the function set_<field>."
+  note: >-
+    ScriptSystem::onAuthorInput invokes a handler for inputOnly fields only. 4.3.5.2.1 says the function
+    for an inputOutput field is the field name with set_ prepended; 4.3.5.4 says the name carries no
+    modifier, which cannot hold because the bare name is the field's variable. X_ITE calls set_<field>.
+    A handler that assigns the field re-enters the same field in the same timestamp, so the fix needs a
+    guard against the script's own write calling the handler again. Marked in
+    tests/scenes/Scripting/script-field-access.

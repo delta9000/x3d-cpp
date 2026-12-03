@@ -1410,10 +1410,15 @@ void EcmaScriptBackend::readbackAuthorGlobals(Entry &e) {
       // Otherwise suppress a no-op re-emit: for inputOutput the JS global is
       // an echo of the value the field already holds; for an unassigned
       // outputOnly it is the value last emitted.
+      // Compare in the field's own type: a script number is a double and an
+      // SFFloat component is a float, so `0.2` read from the global never
+      // equals the stored 0.2f as text.
+      std::any current = toValue(c, -1, info.type);
       if (!assigned && (info.access == AccessType::OutputOnly || prev.has_value()) &&
-          (!prev.has_value() || jsonOfTop(c) == jsonOfAny(c, prev, info.type)))
+          (!prev.has_value() || !current.has_value() ||
+           jsonOfAny(c, current, info.type) == jsonOfAny(c, prev, info.type)))
         return;
-      value = toValue(c, -1, info.type);
+      value = std::move(current);
     });
     if (!value.has_value()) continue;
     // Record the new value, then post it as an event on the script's own field

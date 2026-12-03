@@ -478,6 +478,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Follower `set_value` keeps the destination (§39.3.3).** A chaser or damper
+  that received `set_value` took the value as its destination and stayed
+  there. It now outputs the value and runs a new transition towards the
+  destination that is set. A `set_value` that stops a running transition
+  sends `isActive` FALSE in that timestamp and TRUE on the next tick.
+- **Script outputs that are inexact in single precision.** An outputOnly
+  Script field holding a value such as 0.2 was re-sent on every later tick,
+  and the stale event displaced the next real assignment in its timestamp, so
+  ROUTEs kept the old value. Both ECMAScript backends compare the script's
+  value in the field's own type.
 - **Pick sensor fields are not placements.** The render feed, pointer picking
   and viewer collision walked a pick sensor's `pickTarget` and
   `pickedGeometry` as scene content, so a USE'd target was drawn twice and a
