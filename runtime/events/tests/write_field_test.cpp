@@ -1,11 +1,6 @@
-// write_field_test.cpp — ctx.writeField(node, fieldName, value) must
-// (a) update the field value and (b) mark dirty with the same flags that a
-// cascade-delivered event would produce, so a subsequent re-resolve sees the
-// new world transform.
-// Realistic usage: a System calls writeField from inside update(), which runs
-// after dirty_.clear() and before cascade_.process() + transforms_.propagate()
-// inside the same tick().  The test wires a one-shot System to make that
-// call, then checks the dirty state pulled after tick completes.
+// Reflective writes update storage, notify listeners, and mark the node dirty
+// for propagation after systems and the cascade drain. Hosts can write between
+// ticks and systems can write during update().
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 #include "DirtyTracker.hpp"
@@ -18,6 +13,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 using namespace x3d::runtime;
 using namespace x3d::core;
 using namespace x3d::nodes;
@@ -87,6 +83,51 @@ TEST_CASE("write field: writing a Transform translation marks it dirty") {
   // Second tick: system no longer fires -> dirty set is empty.
   ctx.tick(2.0);
   CHECK((ctx.dirtyTracker().changedNodes().empty()));
+}
+
+TEST_CASE("write field: host aliases carry transform changes into the next tick") {
+  auto transform = createX3DNode("Transform");
+  Scene scene;
+  scene.addRootNode(transform);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.tick(0.0);
+
+  int notifications = 0;
+  ctx.addNodeFieldWriteListener(transform.get(), [&](const FieldAddress &address) {
+    CHECK(address.field == "translation");
+    ++notifications;
+  });
+
+  std::string alias = "set_translation";
+  SUBCASE("input alias") {}
+  SUBCASE("output alias") { alias = "translation_changed"; }
+
+  CHECK(ctx.writeField(transform.get(), alias, SFVec3f{3, 0, 0}) == FieldWriteResult::Ok);
+  CHECK(notifications == 1);
+  ctx.tick(1.0);
+  CHECK((ctx.dirtyTracker().flags(transform.get()) & DirtyWorldTransform));
+  CHECK(ctx.worldTransform(transform.get()).transformPoint({0, 0, 0}).x == 3.0f);
+  ctx.tick(2.0);
+  CHECK(ctx.dirtyTracker().changedNodes().empty());
+}
+
+TEST_CASE("write field: detaching a node discards its pending dirty marks") {
+  auto root = createX3DNode("Transform");
+  auto child = createX3DNode("Transform");
+  addChild(root, child);
+  Scene scene;
+  scene.addRootNode(root);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.tick(0.0);
+
+  REQUIRE(ctx.writeField(child.get(), "translation", SFVec3f{1, 0, 0}) == FieldWriteResult::Ok);
+  REQUIRE(ctx.writeField(root.get(), "children", MFNode{}) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(child.get(), "translation", SFVec3f{2, 0, 0}) ==
+        FieldWriteResult::DetachedNode);
+  ctx.tick(1.0);
+  CHECK(ctx.dirtyTracker().flags(child.get()) == DirtyNone);
 }
 
 // test 2: writeField on a non-transform field (Shape bboxSize) marks
@@ -166,17 +207,32 @@ TEST_CASE("writeField: every failure mode has its own answer") {
     CHECK(feq(getField<SFVec3f>(*T, "translation").x, 0.0f));
   }
 
-  SUBCASE("outputOnly fields ARE writable — the thunk routes to the emitter") {
-    // Pins a fact that is easy to assume backwards (this test caught the author
-    // assuming it): `outputOnly` does not mean "no set thunk". The generator
-    // gives every access type a set thunk; an outputOnly field's routes to the
-    // field's emitter. So writing TouchSensor.isActive succeeds and fires the
-    // event — it is not rejected as read-only. All 4914 generated FieldInfos
-    // carry a set thunk, which is why FieldWriteResult::NotWritable is defensive
-    // depth rather than a state any current node reaches.
+  SUBCASE("outputOnly fields require an output event") {
     auto ts = createX3DNode("TouchSensor");
-    CHECK(ctx.writeField(ts.get(), "isActive", std::any(true)) ==
-          FieldWriteResult::Ok);
+    CHECK(ctx.writeField(ts.get(), "isActive", true) == FieldWriteResult::NotWritable);
+    CHECK_FALSE(getField<bool>(*ts, "isActive"));
+    CHECK(ctx.dirtyTracker().flags(ts.get()) == DirtyNone);
+  }
+
+  SUBCASE("author-declared outputOnly fields are also unwritable") {
+    auto script = createX3DNode("Script");
+    ctx.authorFields().addAuthorField(script, {"out", X3DFieldType::SFBool,
+                                               AccessType::OutputOnly, {}});
+    CHECK(ctx.writeField(script.get(), "out", true) == FieldWriteResult::NotWritable);
+    CHECK_FALSE(ctx.authorFields().getValue(*script, "out").has_value());
+  }
+
+  SUBCASE("a filtered alias leaves the field and observers untouched") {
+    ctx.addInputFilter([&](const FieldAddress &address, const std::any &) {
+      CHECK(address.node == T.get());
+      CHECK(address.field == "translation");
+      return false;
+    });
+    ctx.addFieldWriteListener([](const FieldAddress &) { FAIL("filtered write was observed"); });
+    CHECK(ctx.writeField(T.get(), "set_translation", SFVec3f{1, 2, 3}) == FieldWriteResult::Filtered);
+    CHECK(getField<SFVec3f>(*T, "translation").x == 0.0f);
+    ctx.tick(1.0);
+    CHECK(ctx.dirtyTracker().flags(T.get()) == DirtyNone);
   }
 
   SUBCASE("an undeclared Script field is UnknownField") {
@@ -201,10 +257,99 @@ TEST_CASE("writeField: every failure mode has its own answer") {
   }
 }
 
+TEST_CASE("write field: enum tokens update storage, dirty flags, and listeners") {
+  std::shared_ptr<X3DNode> node;
+  std::string field, valid, invalid;
+  SUBCASE("SFEnum") {
+    node = createX3DNode("Appearance");
+    field = "alphaMode";
+    valid = "BLEND";
+    invalid = "NOPE";
+  }
+  SUBCASE("MFEnum") {
+    node = createX3DNode("FontStyle");
+    field = "justify";
+    valid = "MIDDLE END";
+    invalid = "BEGIN NOPE";
+  }
+  REQUIRE(node);
+  const FieldInfo *info = nullptr;
+  for (const auto &candidate : node->fields())
+    if (candidate.x3dName == field) info = &candidate;
+  REQUIRE(info);
+  REQUIRE(info->getEnumString);
+
+  X3DExecutionContext ctx;
+  int notifications = 0;
+  ctx.addNodeFieldWriteListener(node.get(), [&](const FieldAddress &address) {
+    CHECK(address.field == field);
+    CHECK(info->getEnumString(*node) == valid);
+    ++notifications;
+  });
+
+  CHECK(ctx.writeField(node.get(), field, valid) == FieldWriteResult::Ok);
+  CHECK(info->getEnumString(*node) == valid);
+  CHECK(notifications == 1);
+  ctx.tick(1.0);
+  CHECK((ctx.dirtyTracker().flags(node.get()) & DirtyField));
+  CHECK(ctx.writeField(node.get(), field, invalid) == FieldWriteResult::TypeMismatch);
+  CHECK(info->getEnumString(*node) == valid);
+  CHECK(notifications == 1);
+  ctx.tick(2.0);
+  CHECK(ctx.dirtyTracker().flags(node.get()) == DirtyNone);
+}
+
+TEST_CASE("write field: postEvent delivers valid enum tokens through a ROUTE") {
+  auto source = createX3DNode("Appearance");
+  auto sink = createX3DNode("Appearance");
+  X3DExecutionContext ctx;
+  ctx.addRoute({source.get(), "alphaMode_changed"}, {sink.get(), "set_alphaMode"});
+  int notifications = 0;
+  ctx.addFieldWriteListener([&](const FieldAddress &address) {
+    CHECK(address.field == "alphaMode");
+    CHECK(getField<AlphaModeChoices>(*address.node, "alphaMode") == AlphaModeChoices::BLEND);
+    ++notifications;
+  });
+
+  CHECK(ctx.postEvent(source.get(), "set_alphaMode", std::string("BLEND")) == FieldWriteResult::Ok);
+  CHECK(getField<AlphaModeChoices>(*source, "alphaMode") == AlphaModeChoices::AUTO);
+  CHECK_NOTHROW(ctx.tick(1.0));
+  CHECK(getField<AlphaModeChoices>(*source, "alphaMode") == AlphaModeChoices::BLEND);
+  CHECK(getField<AlphaModeChoices>(*sink, "alphaMode") == AlphaModeChoices::BLEND);
+  CHECK(notifications == 2);
+  CHECK((ctx.dirtyTracker().flags(source.get()) & DirtyField));
+  CHECK((ctx.dirtyTracker().flags(sink.get()) & DirtyField));
+
+  CHECK(ctx.postEvent(source.get(), "set_alphaMode", std::string("NOPE")) ==
+        FieldWriteResult::TypeMismatch);
+  CHECK_NOTHROW(ctx.tick(2.0));
+  CHECK(getField<AlphaModeChoices>(*source, "alphaMode") == AlphaModeChoices::BLEND);
+  CHECK(getField<AlphaModeChoices>(*sink, "alphaMode") == AlphaModeChoices::BLEND);
+  CHECK(notifications == 2);
+  CHECK(ctx.dirtyTracker().changedNodes().empty());
+}
+
+TEST_CASE("write field: postEvent rejects an MFEnum list containing an unknown token") {
+  auto style = createX3DNode("FontStyle");
+  X3DExecutionContext ctx;
+  CHECK(ctx.postEvent(style.get(), "justify", std::string("MIDDLE, END")) == FieldWriteResult::Ok);
+  ctx.tick(1.0);
+  const std::vector expected{JustifyChoices::MIDDLE, JustifyChoices::END};
+  CHECK(getField<std::vector<JustifyChoices>>(*style, "justify") == expected);
+
+  CHECK(ctx.postEvent(style.get(), "justify", std::string("BEGIN NOPE")) ==
+        FieldWriteResult::TypeMismatch);
+  ctx.tick(2.0);
+  CHECK(getField<std::vector<JustifyChoices>>(*style, "justify") == expected);
+  CHECK(ctx.dirtyTracker().changedNodes().empty());
+}
+
 TEST_CASE("writeField: fieldWriteResultName round-trips every result for diagnostics") {
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::Ok)) == "Ok");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::NullNode)) == "NullNode");
+  CHECK(std::string(fieldWriteResultName(FieldWriteResult::DetachedNode)) == "DetachedNode");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::UnknownField)) == "UnknownField");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::NotWritable)) == "NotWritable");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::TypeMismatch)) == "TypeMismatch");
+  CHECK(std::string(fieldWriteResultName(FieldWriteResult::Filtered)) == "Filtered");
 }

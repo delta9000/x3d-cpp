@@ -22,10 +22,14 @@ void require(bool ok, const std::string &message) {
   if (!ok) throw std::runtime_error(message); // also checked in Release/NDEBUG
 }
 bool near(float a, float b) { return std::abs(a - b) < 0.00001f; }
+bool noItemChanges(const sdk::RenderDelta &delta) {
+  return delta.added.empty() && delta.removed.empty() &&
+         delta.updatedTransform.empty() && delta.updatedGeometry.empty() &&
+         delta.updatedMaterial.empty() && delta.updatedSkinPose.empty();
+}
 
-// Host-owned command queue: all writes occur inside tick(), after the SDK has
-// cleared the previous tick's dirty set. Retain node ownership until delivery.
-// A System may update multiple times during one event cascade; drain once.
+// A System can apply a host-owned command queue during tick(). Retain node
+// ownership until delivery and drain once per cascade.
 class HostWrites final : public sdk::System {
 public:
   struct Write { std::shared_ptr<sdk::X3DNode> node; std::string field; std::any value; };
@@ -282,6 +286,142 @@ void exerciseLifecycle() {
 
 }
 
+void exerciseHostWritesBetweenTicks() {
+  auto session = sdk::RuntimeSession::create(parseMemory(R"(<X3D version='4.0'><Scene>
+    <Switch DEF='Choice' whichChoice='0'>
+      <Transform DEF='Move'>
+        <Shape DEF='Triangle'>
+          <Appearance DEF='App'><Material DEF='Mat'/></Appearance>
+          <IndexedFaceSet coordIndex='0 1 2 -1'>
+            <Coordinate DEF='Points' point='0 0 0 1 0 0 0 1 0'/>
+          </IndexedFaceSet>
+        </Shape>
+      </Transform>
+      <Group DEF='Other'><Shape DEF='Alternate'><Box/></Shape></Group>
+    </Switch>
+  </Scene></X3D>)"));
+  auto &ctx = session->context();
+  const auto &scene = session->scene();
+  const auto &extractor = session->extractor();
+  auto write = [&](const char *def, const char *field, std::any value) {
+    const auto node = scene.resolve(def);
+    require(node != nullptr, std::string("missing fixture node ") + def);
+    return ctx.writeField(node.get(), field, std::move(value));
+  };
+  auto advance = [&](double now) {
+    session->tick(now);
+    return session->delta();
+  };
+  const auto ids = session->fullSnapshot().added;
+  require(ids.size() == 1, "one initially selected placement");
+  const auto id = ids.front();
+
+  require(write("Move", "translation", SFVec3f{6, 0, 0}) == sdk::FieldWriteResult::Ok,
+          "between-tick translation accepted");
+  require(noItemChanges(session->delta()), "translation awaits the first tick after the snapshot");
+  require(advance(0).updatedTransform == ids, "between-tick translation reaches the delta");
+  require(near(extractor.item(id).worldTransform.transformPoint({0, 0, 0}).x, 6),
+          "delta publishes the new world transform");
+  const auto triangle = scene.resolve("Triangle");
+  const auto hit = ctx.pick(sdk::Ray{{6.25f, 0.25f, 4}, {0, 0, -1}});
+  require(hit.hit && hit.node == triangle.get(), "pick follows the published translation");
+  const auto bounds = ctx.worldBounds(triangle.get());
+  const auto renderBounds = extractor.sceneWorldBounds();
+  require(!bounds.empty && !renderBounds.empty && near(bounds.min.x, 6) &&
+          near(bounds.max.x, 7) && bounds.min == renderBounds.min && bounds.max == renderBounds.max,
+          "context and render bounds agree at the new position");
+
+  session->tick(1);
+  require(write("Move", "set_translation", SFVec3f{8, 0, 0}) == sdk::FieldWriteResult::Ok,
+          "between-tick translation alias accepted");
+  const auto first = session->delta();
+  const auto next = advance(2);
+  require(noItemChanges(first) && next.updatedTransform == ids,
+          "write between tick and delta is published once after the next tick");
+  require(near(extractor.item(id).worldTransform.transformPoint({0, 0, 0}).x, 8),
+          "alias write updates the published world transform");
+
+  require(write("Mat", "diffuseColor", SFColor{1, 0, 0}) == sdk::FieldWriteResult::Ok,
+          "between-tick material write accepted");
+  require(advance(3).updatedMaterial == ids &&
+          extractor.item(id).material.phong.diffuse == SFColor{1, 0, 0},
+          "between-tick material write reaches the delta");
+
+  const auto oldMesh = extractor.item(id).mesh;
+  require(write("Points", "point", MFVec3f{{0, 0, 0}, {2, 0, 0}, {0, 2, 0}}) ==
+          sdk::FieldWriteResult::Ok, "between-tick geometry write accepted");
+  require(advance(4).updatedGeometry == ids && extractor.item(id).mesh != oldMesh,
+          "between-tick point write replaces geometry in the delta");
+  const auto enlargedHit = ctx.pick(sdk::Ray{{9.25f, 0.25f, 4}, {0, 0, -1}});
+  require(enlargedHit.hit && enlargedHit.node == triangle.get() &&
+          near(ctx.worldBounds(triangle.get()).max.x, 10) &&
+          near(extractor.sceneWorldBounds().max.x, 10), "picking and bounds follow the new mesh");
+
+  require(write("App", "alphaMode", std::string("BLEND")) == sdk::FieldWriteResult::Ok,
+          "valid enum token accepted");
+  require(advance(5).updatedMaterial == ids &&
+          extractor.item(id).material.alphaMode == sdk::AlphaMode::Blend,
+          "enum token reaches the material delta");
+  require(write("App", "alphaMode", std::string("NOPE")) == sdk::FieldWriteResult::TypeMismatch,
+          "invalid enum token is rejected");
+  require(advance(6).updatedMaterial.empty() &&
+          extractor.item(id).material.alphaMode == sdk::AlphaMode::Blend,
+          "invalid enum write leaves the material untouched");
+
+  require(write("Choice", "whichChoice", SFInt32{1}) == sdk::FieldWriteResult::Ok,
+          "between-tick Switch write accepted");
+  const auto switched = advance(7);
+  require(switched.removed == ids && switched.added.size() == 1,
+          "between-tick Switch write removes and adds placements");
+
+  require(write("Alternate", "visible", false) == sdk::FieldWriteResult::Ok,
+          "between-tick visibility write accepted");
+  const auto hidden = advance(8);
+  require(hidden.removed == switched.added && hidden.added.empty(),
+          "between-tick visibility write removes placement");
+  require(write("Alternate", "visible", true) == sdk::FieldWriteResult::Ok,
+          "between-tick visibility restore accepted");
+  const auto visible = advance(9);
+  require(visible.added.size() == 1, "between-tick visibility restore adds placement");
+
+  session->tick(10);
+  require(write("Other", "children", MFNode{triangle}) == sdk::FieldWriteResult::Ok,
+          "between-tick children write accepted");
+  require(noItemChanges(session->delta()), "replacement children await the next tick");
+  const auto replaced = advance(11);
+  require(replaced.removed == visible.added && replaced.added.size() == 1 &&
+          extractor.item(replaced.added.front()).path.back() == triangle.get(),
+          "between-tick children write replaces the rendered placement");
+  require(noItemChanges(advance(12)), "replacement children are published once");
+}
+
+void exerciseHostSkinPoseWrite() {
+  auto session = sdk::RuntimeSession::create(parseMemory(R"(<X3D profile='Full' version='4.0'><Scene>
+    <HAnimHumanoid>
+      <HAnimJoint DEF='Joint' containerField='skeleton' name='humanoid_root'
+                 skinCoordIndex='0 1 2' skinCoordWeight='1 1 1'/>
+      <HAnimJoint USE='Joint' containerField='joints'/>
+      <Coordinate DEF='Skin' containerField='skinCoord' point='0 0 0 1 0 0 0 1 0'/>
+      <Shape containerField='skin'>
+        <IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate USE='Skin'/></IndexedFaceSet>
+      </Shape>
+    </HAnimHumanoid>
+  </Scene></X3D>)"));
+  const auto ids = session->fullSnapshot().added;
+  require(ids.size() == 1 && session->extractor().item(ids.front()).skin.has_value(),
+          "one skinned placement");
+  const auto id = ids.front();
+  const auto rest = session->extractor().deformedMesh(id);
+  const auto joint = session->scene().resolve("Joint");
+  require(session->context().writeField(joint.get(), "rotation", SFRotation{0, 0, 1, 1}) ==
+          sdk::FieldWriteResult::Ok, "between-tick joint rotation accepted");
+  session->tick(0);
+  const auto delta = session->delta();
+  require(delta.updatedSkinPose == ids && delta.updatedGeometry.empty() &&
+          session->extractor().deformedMesh(id).positions != rest.positions,
+          "between-tick joint rotation changes the skin pose in the delta");
+}
+
 void exerciseResourcesAndDiagnostics() {
   int deniedIncludes = 0;
   auto doc = sdk::parseDocument(R"(<X3D version='4.0'><Scene>
@@ -384,7 +524,11 @@ void exercisePartialSnapshotRecovery() {
 
 int main() {
   try {
-    exerciseLifecycle(); exerciseResourcesAndDiagnostics(); exercisePartialSnapshotRecovery();
+    exerciseLifecycle();
+    exerciseHostWritesBetweenTicks();
+    exerciseHostSkinPoseWrite();
+    exerciseResourcesAndDiagnostics();
+    exercisePartialSnapshotRecovery();
     std::cout << "native host contract: lifecycle, input, time, resources, deltas and snapshots passed\n";
     return 0;
   }

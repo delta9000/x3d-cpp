@@ -54,8 +54,13 @@ private:
 ## 2. Write through the context
 
 Use `ctx.writeField(node, "field", value)` inside `update` so the context
-marks the rotation dirty for extraction. Check its `FieldWriteResult` and
-use `sdk::fieldWriteResultName(r)` to report a failed write.
+marks the rotation dirty for extraction.
+
+Check the `FieldWriteResult` and use `sdk::fieldWriteResultName(r)` to report
+a failed write. An input filter rejection returns `Filtered`, an outputOnly
+field returns `NotWritable`, and a value of the wrong type returns
+`TypeMismatch`. To produce an outputOnly value from your System, call
+`ctx.postOutputEvent(node, "field", value)`.
 
 ## 3. Register it and attach the node
 
@@ -89,9 +94,6 @@ Check that `d.updatedTransform` contains the spun placement after a tick.
 
 - Settlement can call `update` more than once in a tick. If your System
   consumes a queue of host commands, drain it once.
-- A write made just before `tick` loses its dirty mark when the tick clears the
-  previous set. Write from inside `update`, or post an X3D input event with
-  `postEvent` for delivery in the next cascade.
 
 The full mutation rules are in the
 [native host contract](../reference/native-host-contract.md#mutation); the

@@ -68,11 +68,17 @@ API clip conventions.
 
 | Way to change the scene | Behavior |
 |---|---|
+| `context.writeField` between ticks | Writes storage immediately. The next tick settles the change for extraction, bounds and picking |
+| `context.writeField` from `System::update` | Writes storage and tracks the change in the active tick |
+| `context.postEvent` | Queues an X3D input event for cascade delivery |
+| `context.postOutputEvent` | Queues a System's generated outputOnly value for cascade delivery |
 | Raw generated setter | Bypasses context dirty tracking |
-| `context.writeField` from `System::update` | Dirty-aware. Returns a `FieldWriteResult`; check it |
-| `context.writeField` immediately before `tick` | Loses its dirty mark when the tick clears the previous set |
-| `postEvent` | Delivers an X3D input event in the next cascade |
 
+- Check [`FieldWriteResult`](subsystems/execution-context.md#event-injection-and-direct-writes)
+  after each direct write.
+- Take a completed tick's delta before writing the next frame's edits.
+  See the [delta contract](subsystems/extract.md#one-delta-per-tick-contract)
+  for pulls while writes await propagation.
 - Settlement can run a System more than once during one tick. A System that
   drains a host queue must consume it once.
 - A field write does not enroll arbitrary behavior nodes, resolve new ROUTEs
