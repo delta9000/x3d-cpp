@@ -3,12 +3,12 @@
 #ifndef X3D_RUNTIME_PHYSICS_SYSTEM_HPP
 #define X3D_RUNTIME_PHYSICS_SYSTEM_HPP
 
+#include "JointDriver.hpp"
 #include "PhysicsBackend.hpp"
 
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
-#include "x3d/nodes/BallJoint.hpp"
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/CollidableShape.hpp"
 #include "x3d/nodes/Cone.hpp"
@@ -16,12 +16,9 @@
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/Shape.hpp"
-#include "x3d/nodes/SingleAxisHingeJoint.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
 #include "ContactReporter.hpp"
-#include "x3d/nodes/SliderJoint.hpp"
 #include "x3d/nodes/Sphere.hpp"
-#include "x3d/nodes/X3DRigidJointNode.hpp"
 
 #include <algorithm>
 #include <any>
@@ -47,7 +44,9 @@ public:
    *        it and so the System retains it for the worlds' lifetime.
    */
   explicit PhysicsSystem(std::shared_ptr<PhysicsBackend> backend)
-      : backend_(std::move(backend)) {}
+      : backend_(std::move(backend)) {
+    if (backend_) joints_ = std::make_unique<JointDriver>(*backend_);
+  }
 
   /** No-op for unsupported node types or without a backend. */
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
@@ -127,9 +126,8 @@ public:
         disableTime > 0.0 ? static_cast<float>(disableTime) : -1.0f,
         disableLinSpeed > 0.0f ? disableLinSpeed : -1.0f);
 
-    // Joints require every body in the collection to exist,
-    // so resolve each §37 RigidJoint into a ConstraintDesc and add it.
-    attachJoints(*collection, world, handleFor);
+    // Joints require every body in the collection to exist.
+    joints_->attach(collection->getJoints(), world, handleFor);
 
     // §37 contact-response params: appliedParameters selects which response
     // params the solver applies — FRICTION_COEFFICIENT-2 gates
@@ -181,6 +179,7 @@ public:
     if (auto it = worlds_.find(node); it != worlds_.end()) {
       world = it->second;
       worlds_.erase(it);
+      if (joints_) joints_->detachWorld(world);
     }
     bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(), [&](const Mapped &m) {
       return m.body == node || (world != kInvalidWorldHandle && m.world == world);
@@ -225,7 +224,10 @@ public:
       // §37: forces/torques are applied every frame (continuously, until the
       // author resets them). Re-apply before each substep — engines clear
       // accumulated forces after each integration.
+      if (substeps == 0) joints_->syncParameters();
+      joints_->applyForces();
       for (const auto &m : bodies_) applyBodyForces(m);
+      joints_->clearPushes();
       WorldHandle lastWorld = kInvalidWorldHandle;
       for (const auto &m : bodies_) {
         if (m.world != lastWorld) {
@@ -248,6 +250,8 @@ public:
       ctx.postEvent(m.body, "position", std::any(pos));
       ctx.postEvent(m.body, "orientation", std::any(ori));
     }
+    // §37 joint outputs (forceOutput) from the integrated poses.
+    joints_->postOutputs(ctx);
 
     // §37 contact reporting: drain each world's contacts, resolve handles to the
     // scene's RigidBody/CollidableShape nodes (with a stable pairKey), and let
@@ -294,6 +298,9 @@ public:
   }
 
   std::size_t bodyCount() const { return bodies_.size(); }
+
+  /** Count the joints driven (each supported joint with a resolvable body). */
+  std::size_t jointCount() const { return joints_ ? joints_->jointCount() : 0; }
 
   /**
    * @brief Whether the enrolled body at `index` is awake (observable sleeping).
@@ -359,6 +366,16 @@ private:
       torque.y -= ka * ang.y;
       torque.z -= ka * ang.z;
     }
+    // SliderJoint.sliderForce and MotorJoint torques on this body.
+    SFVec3f jf{0, 0, 0}, jt{0, 0, 0};
+    if (joints_->take(m.world, m.handle, jf, jt)) {
+      force.x += jf.x;
+      force.y += jf.y;
+      force.z += jf.z;
+      torque.x += jt.x;
+      torque.y += jt.y;
+      torque.z += jt.z;
+    }
     backend_->applyForce(m.world, m.handle, force, torque);
   }
 
@@ -410,86 +427,8 @@ private:
     return false;
   }
 
-  /** Unset or unenrolled bodies resolve to the world-anchor sentinel. */
-  static BodyHandle resolveBody(
-      const SFNode &node,
-      const std::unordered_map<const xn::RigidBody *, BodyHandle> &handleFor) {
-    if (!node) return kInvalidBodyHandle;
-    auto *rb = dynamic_cast<const xn::RigidBody *>(node.get());
-    if (!rb) return kInvalidBodyHandle;
-    auto it = handleFor.find(rb);
-    return it == handleFor.end() ? kInvalidBodyHandle : it->second;
-  }
-
-  /** Unsupported joint types are skipped with a stderr diagnostic. */
-  void attachJoints(
-      const xn::RigidBodyCollection &collection, WorldHandle world,
-      const std::unordered_map<const xn::RigidBody *, BodyHandle> &handleFor) {
-    for (const auto &jointNode : collection.getJoints()) {
-      auto *joint = dynamic_cast<xn::X3DRigidJointNode *>(jointNode.get());
-      if (!joint) continue;
-
-      BodyHandle a = resolveBody(joint->getBody1(), handleFor);
-      BodyHandle b = resolveBody(joint->getBody2(), handleFor);
-      // bodyA must be a real body (the constrained one). If body1 is unset/not
-      // found but body2 is real, swap so bodyA is the real body bound to world.
-      if (a == kInvalidBodyHandle && b != kInvalidBodyHandle) std::swap(a, b);
-      if (a == kInvalidBodyHandle) {
-        std::cerr << "[PhysicsSystem] joint has no resolvable body; skipping\n";
-        continue;
-      }
-
-      ConstraintDesc desc;
-      desc.bodyA = a;
-      desc.bodyB = b;
-
-      const std::string &kind = joint->nodeTypeName();
-      if (kind == "BallJoint") {
-        auto *bj = dynamic_cast<xn::BallJoint *>(joint);
-        if (!bj) continue;
-        desc.kind = ConstraintDesc::Kind::Ball;
-        desc.anchor = bj->getAnchorPoint();
-      } else if (kind == "SingleAxisHingeJoint") {
-        auto *hj = dynamic_cast<xn::SingleAxisHingeJoint *>(joint);
-        if (!hj) continue;
-        desc.kind = ConstraintDesc::Kind::Hinge;
-        desc.anchor = hj->getAnchorPoint();
-        desc.axis = hj->getAxis();
-        desc.minLimit = hj->getMinAngle();
-        desc.maxLimit = hj->getMaxAngle();
-      } else if (kind == "SliderJoint") {
-        auto *sj = dynamic_cast<xn::SliderJoint *>(joint);
-        if (!sj) continue;
-        desc.kind = ConstraintDesc::Kind::Slider;
-        // SliderJoint has no anchorPoint; the slider rides body1's center.
-        desc.anchor = aPosition(joint, handleFor);
-        desc.axis = sj->getAxis();
-        desc.minLimit = sj->getMinSeparation();
-        desc.maxLimit = sj->getMaxSeparation();
-      } else {
-        std::cerr << "[PhysicsSystem] unsupported joint type '" << kind
-                  << "'; skipping\n";
-        continue;
-      }
-
-      backend_->addConstraint(world, desc);
-    }
-  }
-
-  /// The world-space position of a joint's body1 (its anchor when none is
-  /// authored, e.g. SliderJoint). Falls back to the origin if unresolved.
-  static SFVec3f aPosition(
-      const xn::X3DRigidJointNode *joint,
-      const std::unordered_map<const xn::RigidBody *, BodyHandle> &handleFor) {
-    (void)handleFor;
-    if (auto *rb = dynamic_cast<const xn::RigidBody *>(joint->getBody1().get()))
-      return rb->getPosition();
-    if (auto *rb = dynamic_cast<const xn::RigidBody *>(joint->getBody2().get()))
-      return rb->getPosition();
-    return SFVec3f{0, 0, 0};
-  }
-
   std::shared_ptr<PhysicsBackend> backend_;
+  std::unique_ptr<JointDriver> joints_; // §37 joints of every enrolled collection
   std::vector<Mapped> bodies_;
   std::unordered_map<X3DNode *, WorldHandle> worlds_;
   std::size_t droppedBodies_ = 0;  // excluded for unsupported collidable geometry

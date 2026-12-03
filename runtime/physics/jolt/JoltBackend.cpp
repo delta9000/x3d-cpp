@@ -24,6 +24,7 @@
 #include <Jolt/Physics/Collision/Shape/SphereShape.h>
 #include <Jolt/Physics/Constraints/HingeConstraint.h>
 #include <Jolt/Physics/Constraints/PointConstraint.h>
+#include <Jolt/Physics/Constraints/SixDOFConstraint.h>
 #include <Jolt/Physics/Constraints/SliderConstraint.h>
 #include <Jolt/Physics/PhysicsSettings.h>
 #include <Jolt/Physics/PhysicsSystem.h>
@@ -220,6 +221,7 @@ struct JoltWorld {
   std::vector<BodyID> bodies;       // index+1 is the BodyHandle we hand out
   std::vector<Body *> bodyPtrs;     // parallel: the Body* for constraint Create()
   std::vector<Ref<Constraint>> constraints;  // keep joints alive for the world
+  std::vector<ConstraintDesc> constraintDescs;  // parallel: what each was built from
   std::unique_ptr<ContactCollector> contacts;  // per-world contact buffer
   bool optimized = false;           // broadphase optimized after bulk insertion
 };
@@ -447,6 +449,190 @@ static Vec3 perpendicularTo(Vec3 axis) {
   return perp.Normalized();
 }
 
+namespace {
+
+constexpr float kFreeAngle = 3.14159f; // |limit| at or past pi leaves an angle free
+
+// §37 stopBounce / stopErrorCorrection as a Jolt limit spring. A zero bounce
+// keeps Jolt's hard limit. A bouncy stop becomes a soft limit: its damping
+// ratio is 1 - bounce (bounce 1 = undamped, full reflection) and its
+// stiffness grows with the error-correction fraction (1 = 30 Hz).
+SpringSettings stopSpring(float bounce, float errorCorrection) {
+  SpringSettings s;
+  if (bounce <= 0.0f) return s; // frequency 0: a hard limit
+  s.mMode = ESpringMode::FrequencyAndDamping;
+  s.mFrequency = 30.0f * std::clamp(errorCorrection, 0.05f, 1.0f);
+  s.mDamping = std::clamp(1.0f - bounce, 0.0f, 1.0f);
+  return s;
+}
+
+Vec3 toVec3(const SFVec3f &v) { return Vec3(v.x, v.y, v.z); }
+
+Vec3 unitOr(const SFVec3f &v, Vec3 fallback) {
+  const Vec3 a = toVec3(v);
+  return a.LengthSq() < 1e-12f ? fallback : a.Normalized();
+}
+
+bool isZero(const SFVec3f &v) { return v.x * v.x + v.y * v.y + v.z * v.z < 1e-12f; }
+
+// Hinge limits in Jolt's convention (see addConstraint's Hinge case).
+void hingeLimits(const ConstraintDesc &desc, float &outMin, float &outMax) {
+  float lo = std::clamp(desc.minLimit, -JPH_PI, 0.0f);
+  float hi = std::clamp(desc.maxLimit, 0.0f, JPH_PI);
+  constexpr float kMinGap = 1e-4f;
+  if (hi - lo < kMinGap) { // degenerate (locked) range — Jolt needs min != max
+    lo = std::min(lo, -kMinGap);
+    hi = std::max(hi, kMinGap);
+  }
+  if (lo != desc.minLimit || hi != desc.maxLimit) {
+    std::fprintf(stderr,
+                 "[JoltBackend] hinge limits [%g, %g] clamped to the §37 valid "
+                 "domain [%g, %g] (minAngle must be <= 0, maxAngle >= 0, |angle| "
+                 "<= pi; the initial pose must be in range) — see "
+                 "CONF-RBP-HINGE-LIMITS\n",
+                 desc.minLimit, desc.maxLimit, lo, hi);
+  }
+  // Jolt's hinge angle is the negative of the body's rotation about the axis
+  // (theta = -authoredAngle), so negate: authored [lo, hi] -> Jolt [-hi, -lo].
+  outMin = -hi;
+  outMax = -lo;
+}
+
+// The constraint frame of a Universal / DoubleAxisHinge six-DOF joint:
+// X is the twist axis, Y the first swing axis (Z = X x Y).
+struct SixDofFrame {
+  Vec3 x, y;
+};
+
+// Universal: twist about axis x axis2 is locked; swing about axis (Y) and
+// axis2 (Z) is free. DoubleAxisHinge: twist about axis2 (the wheel) and
+// swing about axis (the steering, limited); the third rotation is locked.
+SixDofFrame sixDofFrame(const ConstraintDesc &desc) {
+  const Vec3 a1 = unitOr(desc.axis, Vec3::sAxisX());
+  Vec3 a2 = unitOr(desc.axis2, Vec3::sAxisY());
+  if (std::abs(a1.Dot(a2)) > 0.999f) a2 = perpendicularTo(a1);
+  if (desc.kind == ConstraintDesc::Kind::Universal) {
+    const Vec3 x = a1.Cross(a2).Normalized();
+    return {x, a1};
+  }
+  const Vec3 y = (a1 - a1.Dot(a2) * a2).Normalized();
+  return {a2, y};
+}
+
+void applySixDofParams(SixDOFConstraintSettings &ss, const ConstraintDesc &desc) {
+  using A = SixDOFConstraintSettings::EAxis;
+  ss.MakeFixedAxis(A::TranslationX);
+  ss.MakeFixedAxis(A::TranslationZ);
+  ss.MakeFixedAxis(A::TranslationY);
+  if (desc.kind == ConstraintDesc::Kind::Universal) {
+    ss.MakeFixedAxis(A::RotationX);
+    if (isZero(desc.axis)) ss.MakeFixedAxis(A::RotationY); else ss.MakeFreeAxis(A::RotationY);
+    if (isZero(desc.axis2)) ss.MakeFixedAxis(A::RotationZ); else ss.MakeFreeAxis(A::RotationZ);
+    return;
+  }
+  // DoubleAxisHinge.
+  if (desc.suspensionForce > 0.0f) {
+    // §37 suspension: a spring along axis (constraint Y) at rest at 0.
+    ss.SetLimitedAxis(A::TranslationY, 0.0f, 0.0f);
+    SpringSettings spring;
+    spring.mMode = ESpringMode::StiffnessAndDamping;
+    spring.mStiffness = desc.suspensionForce;
+    spring.mDamping = std::clamp(desc.suspensionErrorCorrection, 0.0f, 1.0f) * 2.0f *
+                      std::sqrt(desc.suspensionForce);
+    ss.mLimitsSpringSettings[A::TranslationY] = spring;
+  }
+  if (isZero(desc.axis2)) ss.MakeFixedAxis(A::RotationX); else ss.MakeFreeAxis(A::RotationX);
+  if (isZero(desc.axis)) {
+    ss.MakeFixedAxis(A::RotationY);
+  } else if (desc.minLimit <= -kFreeAngle && desc.maxLimit >= kFreeAngle) {
+    ss.MakeFreeAxis(A::RotationY);
+  } else {
+    // desc limits are bodyA's rotation relative to bodyB; Jolt measures
+    // bodyB relative to bodyA, so authored [lo, hi] -> Jolt [-hi, -lo].
+    const float lo = std::clamp(desc.minLimit, -JPH_PI, JPH_PI);
+    const float hi = std::clamp(desc.maxLimit, lo, JPH_PI);
+    ss.SetLimitedAxis(A::RotationY, -std::max(hi, lo + 1e-4f), -lo);
+  }
+  ss.MakeFixedAxis(A::RotationZ);
+  ss.mMotorSettings[A::RotationX].SetTorqueLimit(std::max(0.0f, desc.motor2MaxTorque));
+  ss.mMotorSettings[A::RotationY].SetTorqueLimit(std::max(0.0f, desc.motor1MaxTorque));
+}
+
+// Motors run in velocity mode when their torque limit is positive.
+void applySixDofMotors(SixDOFConstraint &c, const ConstraintDesc &desc) {
+  if (desc.kind != ConstraintDesc::Kind::DoubleAxisHinge) return;
+  using A = SixDOFConstraintSettings::EAxis;
+  c.GetMotorSettings(A::RotationX).SetTorqueLimit(std::max(0.0f, desc.motor2MaxTorque));
+  c.GetMotorSettings(A::RotationY).SetTorqueLimit(std::max(0.0f, desc.motor1MaxTorque));
+  c.SetMotorState(A::RotationX, desc.motor2MaxTorque > 0.0f && !isZero(desc.axis2)
+                                    ? EMotorState::Velocity : EMotorState::Off);
+  c.SetMotorState(A::RotationY, desc.motor1MaxTorque > 0.0f && !isZero(desc.axis)
+                                    ? EMotorState::Velocity : EMotorState::Off);
+  // desc velocities are bodyA's rate relative to bodyB; Jolt's target is
+  // bodyB's rate relative to bodyA.
+  c.SetTargetAngularVelocityCS(Vec3(-desc.motor2Velocity, -desc.motor1Velocity, 0.0f));
+}
+
+Ref<Constraint> createConstraint(Body &bodyA, Body &b2, const ConstraintDesc &desc) {
+  const RVec3 anchor(desc.anchor.x, desc.anchor.y, desc.anchor.z);
+  switch (desc.kind) {
+  case ConstraintDesc::Kind::Ball: {
+    PointConstraintSettings ps;
+    ps.mSpace = EConstraintSpace::WorldSpace;
+    ps.mPoint1 = ps.mPoint2 = anchor;
+    return ps.Create(bodyA, b2);
+  }
+  case ConstraintDesc::Kind::Hinge: {
+    HingeConstraintSettings hs;
+    hs.mSpace = EConstraintSpace::WorldSpace;
+    hs.mPoint1 = hs.mPoint2 = anchor;
+    const Vec3 a = unitOr(desc.axis, Vec3(0, 1, 0));
+    hs.mHingeAxis1 = hs.mHingeAxis2 = a;
+    hs.mNormalAxis1 = hs.mNormalAxis2 = perpendicularTo(a);
+    // §37 SingleAxisHingeJoint limits are measured from the initial pose: a valid
+    // hinge has minAngle <= 0 <= maxAngle and travels at most pi each way.
+    hingeLimits(desc, hs.mLimitsMin, hs.mLimitsMax);
+    hs.mLimitsSpringSettings = stopSpring(desc.stopBounce, desc.stopErrorCorrection);
+    return hs.Create(bodyA, b2);
+  }
+  case ConstraintDesc::Kind::Slider: {
+    SliderConstraintSettings ss;
+    ss.mSpace = EConstraintSpace::WorldSpace;
+    ss.mPoint1 = ss.mPoint2 = anchor;
+    const Vec3 a = unitOr(desc.axis, Vec3(0, 1, 0));
+    ss.mSliderAxis1 = ss.mSliderAxis2 = a;
+    ss.mNormalAxis1 = ss.mNormalAxis2 = perpendicularTo(a);
+    // §37: minSeparation > maxSeparation means the stops have no effect.
+    if (desc.minLimit <= desc.maxLimit) {
+      ss.mLimitsMin = desc.minLimit;
+      ss.mLimitsMax = desc.maxLimit;
+    } else {
+      ss.mLimitsMin = -FLT_MAX;
+      ss.mLimitsMax = FLT_MAX;
+    }
+    ss.mLimitsSpringSettings = stopSpring(desc.stopBounce, desc.stopErrorCorrection);
+    return ss.Create(bodyA, b2);
+  }
+  case ConstraintDesc::Kind::Universal:
+  case ConstraintDesc::Kind::DoubleAxisHinge: {
+    SixDOFConstraintSettings ss;
+    ss.mSpace = EConstraintSpace::WorldSpace;
+    ss.mPosition1 = ss.mPosition2 = anchor;
+    const SixDofFrame f = sixDofFrame(desc);
+    ss.mAxisX1 = ss.mAxisX2 = f.x;
+    ss.mAxisY1 = ss.mAxisY2 = f.y;
+    ss.mSwingType = ESwingType::Pyramid;
+    applySixDofParams(ss, desc);
+    Ref<Constraint> c = ss.Create(bodyA, b2);
+    if (c != nullptr) applySixDofMotors(static_cast<SixDOFConstraint &>(*c), desc);
+    return c;
+  }
+  }
+  return nullptr;
+}
+
+} // namespace
+
 ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
                                             const ConstraintDesc &desc) {
   auto it = impl_->worlds.find(world);
@@ -457,75 +643,96 @@ ConstraintHandle JoltBackend::addConstraint(WorldHandle world,
   Body *bodyA = bodyPtrForHandle(w, desc.bodyA);
   if (bodyA == nullptr) return kInvalidConstraintHandle;
   Body *bodyB = bodyPtrForHandle(w, desc.bodyB);
-  Body &b2 = bodyB ? *bodyB : Body::sFixedToWorld;
-
-  const RVec3 anchor(desc.anchor.x, desc.anchor.y, desc.anchor.z);
-  const Vec3 axis(desc.axis.x, desc.axis.y, desc.axis.z);
-
-  Ref<Constraint> c;
-  switch (desc.kind) {
-  case ConstraintDesc::Kind::Ball: {
-    PointConstraintSettings ps;
-    ps.mSpace = EConstraintSpace::WorldSpace;
-    ps.mPoint1 = ps.mPoint2 = anchor;
-    c = ps.Create(*bodyA, b2);
-    break;
-  }
-  case ConstraintDesc::Kind::Hinge: {
-    HingeConstraintSettings hs;
-    hs.mSpace = EConstraintSpace::WorldSpace;
-    hs.mPoint1 = hs.mPoint2 = anchor;
-    Vec3 a = axis.LengthSq() < 1e-12f ? Vec3(0, 1, 0) : axis.Normalized();
-    hs.mHingeAxis1 = hs.mHingeAxis2 = a;
-    Vec3 n = perpendicularTo(a);
-    hs.mNormalAxis1 = hs.mNormalAxis2 = n;
-    // §37 SingleAxisHingeJoint limits are measured from the initial pose: a valid
-    // hinge has minAngle <= 0 <= maxAngle and travels at most pi each way. Clamp
-    // into that domain (out-of-domain input is malformed — the initial pose must
-    // be reachable — and is clamped + warned; see §37 SingleAxisHingeJoint).
-    float lo = std::clamp(desc.minLimit, -JPH_PI, 0.0f);
-    float hi = std::clamp(desc.maxLimit, 0.0f, JPH_PI);
-    constexpr float kMinGap = 1e-4f;
-    if (hi - lo < kMinGap) {  // degenerate (locked) range — Jolt needs min != max
-      lo = std::min(lo, -kMinGap);
-      hi = std::max(hi, kMinGap);
-    }
-    if (lo != desc.minLimit || hi != desc.maxLimit) {
-      std::fprintf(stderr,
-                   "[JoltBackend] hinge limits [%g, %g] clamped to the §37 valid "
-                   "domain [%g, %g] (minAngle must be <= 0, maxAngle >= 0, |angle| "
-                   "<= pi; the initial pose must be in range) — see "
-                   "CONF-RBP-HINGE-LIMITS\n",
-                   desc.minLimit, desc.maxLimit, lo, hi);
-    }
-    // Jolt's hinge angle is the negative of the body's rotation about the axis
-    // (theta = -authoredAngle), so negate: authored [lo, hi] -> Jolt [-hi, -lo].
-    // (-hi in [-pi,0], -lo in [0,pi] — Jolt's required ranges still hold.)
-    hs.mLimitsMin = -hi;
-    hs.mLimitsMax = -lo;
-    c = hs.Create(*bodyA, b2);
-    break;
-  }
-  case ConstraintDesc::Kind::Slider: {
-    SliderConstraintSettings ss;
-    ss.mSpace = EConstraintSpace::WorldSpace;
-    ss.mPoint1 = ss.mPoint2 = anchor;
-    Vec3 a = axis.LengthSq() < 1e-12f ? Vec3(0, 1, 0) : axis.Normalized();
-    ss.mSliderAxis1 = ss.mSliderAxis2 = a;
-    ss.mNormalAxis1 = ss.mNormalAxis2 = perpendicularTo(a);
-    ss.mLimitsMin = desc.minLimit;
-    ss.mLimitsMax = desc.maxLimit;
-    c = ss.Create(*bodyA, b2);
-    break;
-  }
-  default:
-    return kInvalidConstraintHandle;
-  }
-
+  Ref<Constraint> c = createConstraint(*bodyA, bodyB ? *bodyB : Body::sFixedToWorld, desc);
   if (c == nullptr) return kInvalidConstraintHandle;
   w.physics->AddConstraint(c.GetPtr());
   w.constraints.push_back(c);  // keep the Ref alive for the world's lifetime
+  w.constraintDescs.push_back(desc);
   return static_cast<ConstraintHandle>(w.constraints.size());  // 1-based handle
+}
+
+bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
+                                   const ConstraintDesc &desc) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  JoltWorld &w = it->second;
+  if (handle == kInvalidConstraintHandle || handle > w.constraints.size()) return false;
+  const std::size_t i = static_cast<std::size_t>(handle) - 1;
+  const ConstraintDesc &old = w.constraintDescs[i];
+  if (old.kind != desc.kind || old.bodyA != desc.bodyA || old.bodyB != desc.bodyB ||
+      old.anchor != desc.anchor || old.axis != desc.axis || old.axis2 != desc.axis2)
+    return false; // geometry changed: replaceConstraint
+  Constraint *c = w.constraints[i].GetPtr();
+  switch (desc.kind) {
+  case ConstraintDesc::Kind::Ball:
+    break;
+  case ConstraintDesc::Kind::Hinge: {
+    auto *h = static_cast<HingeConstraint *>(c);
+    float lo = 0, hi = 0;
+    hingeLimits(desc, lo, hi);
+    h->SetLimits(lo, hi);
+    h->SetLimitsSpringSettings(stopSpring(desc.stopBounce, desc.stopErrorCorrection));
+    break;
+  }
+  case ConstraintDesc::Kind::Slider: {
+    auto *sl = static_cast<SliderConstraint *>(c);
+    if (desc.minLimit <= desc.maxLimit) sl->SetLimits(desc.minLimit, desc.maxLimit);
+    else sl->SetLimits(-FLT_MAX, FLT_MAX);
+    sl->SetLimitsSpringSettings(stopSpring(desc.stopBounce, desc.stopErrorCorrection));
+    break;
+  }
+  case ConstraintDesc::Kind::Universal:
+    break; // no scalar parameters
+  case ConstraintDesc::Kind::DoubleAxisHinge: {
+    // Limits and the suspension change which axes are free: rebuild.
+    if (old.minLimit != desc.minLimit || old.maxLimit != desc.maxLimit ||
+        (old.suspensionForce > 0.0f) != (desc.suspensionForce > 0.0f))
+      return false;
+    auto *sd = static_cast<SixDOFConstraint *>(c);
+    if (desc.suspensionForce > 0.0f) {
+      SpringSettings spring;
+      spring.mMode = ESpringMode::StiffnessAndDamping;
+      spring.mStiffness = desc.suspensionForce;
+      spring.mDamping = std::clamp(desc.suspensionErrorCorrection, 0.0f, 1.0f) * 2.0f *
+                        std::sqrt(desc.suspensionForce);
+      sd->SetLimitsSpringSettings(SixDOFConstraintSettings::EAxis::TranslationY, spring);
+    }
+    applySixDofMotors(*sd, desc);
+    break;
+  }
+  }
+  // Wake the bodies so a changed motor or limit acts on a resting joint.
+  // Every constraint this backend creates is two-body (Jolt builds without RTTI).
+  {
+    auto *two = static_cast<TwoBodyConstraint *>(c);
+    BodyInterface &bi = w.physics->GetBodyInterface();
+    for (Body *b : {two->GetBody1(), two->GetBody2()})
+      if (b != nullptr && !b->IsStatic() && b != &Body::sFixedToWorld) bi.ActivateBody(b->GetID());
+  }
+  w.constraintDescs[i] = desc;
+  return true;
+}
+
+bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
+                                    const ConstraintDesc &desc) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return false;
+  JoltWorld &w = it->second;
+  if (handle == kInvalidConstraintHandle || handle > w.constraints.size()) return false;
+  Body *bodyA = bodyPtrForHandle(w, desc.bodyA);
+  if (bodyA == nullptr) return false;
+  Body *bodyB = bodyPtrForHandle(w, desc.bodyB);
+  Ref<Constraint> c = createConstraint(*bodyA, bodyB ? *bodyB : Body::sFixedToWorld, desc);
+  if (c == nullptr) return false;
+  const std::size_t i = static_cast<std::size_t>(handle) - 1;
+  w.physics->RemoveConstraint(w.constraints[i].GetPtr());
+  w.physics->AddConstraint(c.GetPtr());
+  w.constraints[i] = c;
+  w.constraintDescs[i] = desc;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (!bodyA->IsStatic()) bi.ActivateBody(bodyA->GetID());
+  if (bodyB != nullptr && !bodyB->IsStatic()) bi.ActivateBody(bodyB->GetID());
+  return true;
 }
 
 void JoltBackend::applyForce(WorldHandle world, BodyHandle body,

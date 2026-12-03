@@ -79,6 +79,12 @@ if(X3D_CPP_BUILD_PHYSICS)
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/physics_system_test.cpp")
         target_link_libraries(x3d_physics_system_test PRIVATE x3d_physics_jolt x3d_doctest_main)
         add_test(NAME x3d_physics_system COMMAND x3d_physics_system_test)
+
+        # (c) §37 compound joints, motors, stops and joint outputs on Jolt.
+        add_executable(x3d_physics_joint_engine_test
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/joint_engine_test.cpp")
+        target_link_libraries(x3d_physics_joint_engine_test PRIVATE x3d_physics_jolt x3d_doctest_main)
+        add_test(NAME x3d_physics_joint_engine COMMAND x3d_physics_joint_engine_test)
     endif()
 endif()
 
