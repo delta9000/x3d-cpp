@@ -80,6 +80,10 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_script_author_runtime
             x3d_script_corpus_e2e)
     endif()
+
+    if(TARGET x3d_c_api_test)
+        list(APPEND _x3d_behavior_targets x3d_c_api_test x3d_c_api_doctest)
+    endif()
     foreach(_suite IN ITEMS x3d_behavior_tests x3d_sanitizer_tests)
         add_custom_target(${_suite})
         add_dependencies(${_suite} ${_x3d_behavior_targets})
@@ -177,6 +181,10 @@ if(X3D_CPP_BUILD_TESTS)
     if(NOT X3D_CPP_SAN)
         list(APPEND _x3d_behavior_tests x3d_install_embed_smoke)
     endif()
+
+    if(TARGET x3d_c_api_test)
+        list(APPEND _x3d_behavior_tests x3d_c_api_test x3d_c_api_doctest)
+    endif()
     set_tests_properties(${_x3d_behavior_tests} PROPERTIES LABELS behavior)
 
     set(_x3d_compile_contract_tests
@@ -188,6 +196,11 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_no_tests_build_contract)
     if(X3D_CPP_PER_HEADER_CHECKS)
         list(APPEND _x3d_compile_contract_tests x3d_header_isolation)
+    endif()
+
+    if(TARGET x3d_c_header_test)
+        add_dependencies(x3d_compile_contracts x3d_c_header_test)
+        list(APPEND _x3d_compile_contract_tests x3d_c_header_test)
     endif()
     set_tests_properties(
         ${_x3d_compile_contract_tests} PROPERTIES LABELS compile-contract)

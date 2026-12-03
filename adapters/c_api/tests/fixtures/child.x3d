@@ -1,0 +1,8 @@
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Target">
+      <Shape><Box/></Shape>
+    </Transform>
+    <EXPORT localDEF="Target" AS="Shared"/>
+  </Scene>
+</X3D>

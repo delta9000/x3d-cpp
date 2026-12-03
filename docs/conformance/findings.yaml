@@ -2396,8 +2396,8 @@
   clause: "9.4.2"
   severity: major
   status: closed
-  summary: "An Inline cannot load (or unload/replace) at runtime: load/url events after parse do nothing."
-  note: "events_misc_test.cpp: Runtime Inline unload and URL replacement detach old content before loading new content."
+  summary: "Runtime load and url events unload or replace Inline content."
+  note: "The runtime detaches old content before loading its replacement (events_misc_test.cpp). The C adapter resolves deferred loads from the declaring file within the original document tree and invalidates handles to replaced imports (x3d_c_api_doctest)."
 
 - id: AUD-NET-3
   nodes: [LoadSensor, Anchor, Viewpoint]

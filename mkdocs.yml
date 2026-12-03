@@ -56,6 +56,7 @@ nav:
       - Embed the runtime:
           - Build and install the SDK: how-to/build-and-install.md
           - Integrate a native host: how-to/integrate-a-native-host.md
+          - Use x3d-cpp from C: how-to/use-x3d-cpp-from-c.md
           - Supply resources through the seams: how-to/supply-resources.md
           - Register a native extension node: how-to/register-an-extension-node.md
           - Add a behavior System: how-to/add-a-behavior-system.md
@@ -73,6 +74,7 @@ nav:
   - Reference:
       - Using the SDK:
           - SDK capabilities: reference/capabilities.md
+          - C API: reference/c-api.md
           - Runtime session and options: reference/runtime-session.md
           - Native host contract: reference/native-host-contract.md
           - Seam matrix: reference/seam-matrix.md
@@ -246,6 +248,7 @@ nav:
           - "ADR-0085: Checked external geometry": explanation/decisions/0085-checked-external-geometry.md
           - "ADR-0086: A RenderedTexture's children are a separate scene in the render feed": explanation/decisions/0086-rendered-texture-scenes.md
           - "ADR-0087: Analyser snapshots and Convolver impulse responses": explanation/decisions/0087-audio-analysis-and-convolution.md
+          - "ADR-0089: Version the C ABI independently of the C++ SDK": explanation/decisions/0089-c-api-abi.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

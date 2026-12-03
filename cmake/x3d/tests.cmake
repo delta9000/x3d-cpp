@@ -3,6 +3,39 @@
 if(X3D_CPP_BUILD_TESTS)
     enable_testing()
 
+    if(TARGET x3d_c)
+        set(_c_api_tests "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/tests")
+        add_executable(x3d_c_api_test "${_c_api_tests}/c_api_test.c")
+        target_compile_definitions(x3d_c_api_test PRIVATE X3D_C_TEST_MAIN)
+        target_link_libraries(x3d_c_api_test PRIVATE x3d_cpp::c_api)
+
+        add_executable(x3d_c_api_doctest
+            "${_c_api_tests}/c_api_doctest.cpp"
+            "${_c_api_tests}/c_api_test.c")
+        target_compile_definitions(x3d_c_api_doctest PRIVATE
+            X3D_C_TEST_GZIP="${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data/gzip/HelloWorld.x3dv.gz")
+        find_package(Threads REQUIRED)
+        target_link_libraries(x3d_c_api_doctest PRIVATE x3d_cpp::c_api_static x3d_doctest_main Threads::Threads)
+
+        add_executable(x3d_c_header_test "${_c_api_tests}/header_test.c")
+        target_include_directories(x3d_c_header_test PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/include")
+        foreach(_target IN ITEMS x3d_c_api_test x3d_c_api_doctest)
+            target_compile_definitions(${_target} PRIVATE
+                X3D_C_TEST_FIXTURES="${_c_api_tests}/fixtures")
+        endforeach()
+        set_target_properties(x3d_c_api_test x3d_c_api_doctest x3d_c_header_test
+            PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+        if(MSVC)
+            target_compile_options(x3d_c_header_test PRIVATE /W4 /WX)
+        else()
+            target_compile_options(x3d_c_header_test PRIVATE -Wall -Wextra -pedantic -Werror)
+        endif()
+        add_test(NAME x3d_c_api_test COMMAND x3d_c_api_test)
+        add_test(NAME x3d_c_api_doctest COMMAND x3d_c_api_doctest)
+        add_test(NAME x3d_c_header_test COMMAND x3d_c_header_test)
+    endif()
+
     add_executable(x3d_structural_lifetime
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/events_misc_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/tests/runtime_callback_retirement_test.cpp")
