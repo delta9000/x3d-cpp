@@ -9,10 +9,12 @@
     <GeoMetadata DEF="Meta"
                  url='"https://example.org/ridge-a.xml" "https://example.org/ridge-b.xml"'
                  summary='"title" "Test ridge" "ellipsoid" "WE"'>
-      <Shape DEF="Tile" containerField="data">
-        <Appearance><Material diffuseColor="0.9 0.4 0.1"/></Appearance>
-        <Box size="2 2 2"/>
-      </Shape>
+      <GeoLocation containerField="data">
+        <Shape DEF="Tile">
+          <Appearance><Material diffuseColor="0.9 0.4 0.1"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </GeoLocation>
     </GeoMetadata>
     <Transform translation="5 0 0">
       <Shape USE="Tile"/>

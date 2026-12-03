@@ -34,7 +34,7 @@
       <Group USE="Near" containerField="pickTarget"/>
     </PrimitivePickSensor>
     <PrimitivePickSensor DEF="TubePick">
-      <Cylinder containerField="pickingGeometry" radius="1" height="2" side="FALSE"/>
+      <Cylinder containerField="pickingGeometry" radius="1" height="2" side="false"/>
       <Shape USE="Inner" containerField="pickTarget"/>
     </PrimitivePickSensor>
     <PositionInterpolator DEF="Drive" key="0 1" keyValue="1.5 0 0 1.5 8 0"/>
