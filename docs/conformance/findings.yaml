@@ -3235,8 +3235,20 @@
   component: Networking
   clause: "ISO/IEC 19775-1 v4.1 Networking component"
   severity: major
-  status: open
-  summary: "InlineGeometry parses and round-trips but its url is not loaded into geometry; it needs the SDK mesh importer."
+  status: fixed
+  summary: "InlineGeometry parsed and round-tripped but its url was not loaded into geometry."
+  note: >-
+    expandInlines loads an InlineGeometry through the Inline loader and puts
+    the document's geometry node (the url fragment's DEF, else the first
+    X3DGeometryNode) in the Shape's geometry slot, with solid written through
+    and smooth setting creaseAngle and normalPerVertex on a geometry without a
+    Normal; expandedInlines keeps the InlineGeometry for the writers, and
+    InlineRuntimeSystem handles load and url changes. meshInlineResolver
+    (runtime/import/ImportInlineResolver.hpp) imports glTF and the optional
+    backends' formats; the x3d CLI uses it. The rest of the document is not
+    placed (only ROUTEs inside the geometry come along); autoRefresh is not
+    acted on. Tests: inline_geometry_test (x3d_extract_tests),
+    inline_import_test (x3d_import).
 
 - id: V41-QUATERNION
   nodes: [GaussianSplats]

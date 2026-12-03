@@ -2,7 +2,7 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF (and, with optional backends, OBJ, FBX, Collada, USD, ...) into an intermediate scene and emits an X3D 4.0 document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -160,11 +160,25 @@ issues. The CLI links the Assimp and USD backends when they are built, and stb
 when `X3D_CPP_BUILD_STB` is on. Steps are in
 [Import a model](../../how-to/import-a-model.md).
 
+## Inline and InlineGeometry urls
+
+`runtime/import/ImportInlineResolver.hpp` (header-only; `sdk::meshInlineResolver`)
+returns an `InlineResolver` for local files. A url that a backend in the given
+registry claims is imported with `textures = false`, and the document becomes
+the loaded scene, so an X3D 4.1 InlineGeometry can name a `.glb` (or, with the
+optional backends, OBJ, STL, PLY, USD, ...) file directly. Any other url is
+parsed as X3D through `parseFile` with the same resolver, so nested documents
+load mesh files too. Paths are confined as for the parser's local loader
+(ADR-0038), self-referencing documents are skipped, and remote urls are
+skipped. Pass it to the `parseFile` overload that takes loaders, or to
+`SessionOptions::inlineResolver` for run-time loads. The `x3d` CLI parses its
+inputs this way.
+
 ## Tests
 
 | Test | Covers |
 |---|---|
-| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, the glTF backend, and the round-trip oracle |
+| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, the glTF backend, the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
 | `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `import` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
@@ -190,6 +204,7 @@ external license. Commit only CC0 or CC-BY models.
 | `runtime/import/gltf/CgltfSource.cpp` | glTF backend |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
+| `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver`: Inline loader that imports mesh files |
 | `cmake/x3d/import.cmake` | Optional backends and tests |
 | `tools/x3d_cli.cpp` (`cmdImport`) | `x3d import` |
 

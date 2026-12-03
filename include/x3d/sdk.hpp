@@ -49,6 +49,7 @@
 #include "MeshBuilder.hpp"
 #include "GltfWriter.hpp"
 #include "AssetImport.hpp"
+#include "ImportInlineResolver.hpp"
 #include "AssetResolver.hpp"
 #include "TextureResolver.hpp"
 #include "TextureOutputs.hpp"
@@ -174,6 +175,7 @@ namespace importer = x3d::runtime::importer;
 using x3d::runtime::importer::importFile; ///< glTF / OBJ / FBX / USD -> X3D 4.0
 using x3d::runtime::importer::ImportOptions;
 using x3d::runtime::importer::ImportResult;
+using x3d::runtime::importer::meshInlineResolver; ///< Inline/InlineGeometry loader that imports mesh files
 using x3d::runtime::extract::Topology;
 using x3d::runtime::extract::MaterialDesc;
 using x3d::runtime::extract::MaterialModel;
