@@ -25,6 +25,7 @@
 #include "x3d/nodes/BufferAudioSource.hpp"
 #include "x3d/nodes/MovieTexture.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <unordered_map>
@@ -107,11 +108,15 @@ protected:
       duration = m->getDuration_changed();
     } else if (auto *b = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
       // §16.4.5: bufferDuration is the seconds to use (0 = the whole buffer);
-      // the whole buffer's seconds are knowable only with an authored
-      // sampleRate — a 0 sampleRate means the context rate, unknown here.
+      // the whole buffer's seconds are knowable only with a sampleRate — a 0
+      // sampleRate means the context rate, unknown here. The buffer holds
+      // interleaved frames; a url asset reports its frames through length.
+      const auto channels = static_cast<std::size_t>(std::max(1, b->getNumberOfChannels()));
+      const double frames = b->getBuffer().empty() ? double(std::max(0, b->getLength()))
+                                                   : double(b->getBuffer().size() / channels);
       if (b->getBufferDuration() > 0.0) duration = b->getBufferDuration();
-      else if (b->getSampleRate() > 0.0f && !b->getBuffer().empty())
-        duration = double(b->getBuffer().size()) / b->getSampleRate();
+      else if (b->getSampleRate() > 0.0f && frames > 0.0)
+        duration = frames / b->getSampleRate();
     }
     const double rate = playbackRate(node);
     // Unknown duration (or a stopped / reversed rate): play until stopTime.

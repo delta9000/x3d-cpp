@@ -356,9 +356,9 @@
   component: Sound
   clause: "16.4.5, 16.4.20, 16.4.14"
   severity: major
-  status: deferred
-  summary: "Audio source breadth PARTIAL — OscillatorSource, AudioClip and BufferAudioSource are built; StreamAudioSource and MicrophoneSource subtrees are still skipped (buildChild returns early; they need a streaming/capture contract)."
-  note: "AudioClip ships (ADR-0050): url fetched through the AssetResolver oracle (AssetKind::Audio, Pending retried), decoded by an injected AudioDecoder (reference WAV decoder in runtime/io/wav/), played as a Buffer node holding decoded mono PCM; duration_changed posted; not read: AudioClip.description. BufferAudioSource ships (§16.4.5) through the same Buffer node: the authored buffer MFFloat IS PCM and crosses the seam as mono — a numberOfChannels > 1 buffer is read as interleaved frames and averaged down (the WAV decoder's downmix policy); bufferDuration limits the seconds used (0 = the whole buffer); sampleRate resamples, 0 (spec: the context rate) falling back to 44100 Hz; gain scales output; playbackRate x detune (computedPlaybackRate) is captured at activation like AudioClip.pitch — reversed (negative) playback is not modeled; loop rides the MediaTimeSystem lifecycle (TDN-5: startTime/stopTime/pauseTime/resumeTime -> isActive/isPaused/elapsedTime), an unknowable duration (no authored sampleRate) playing until stopTime. NOT read on BufferAudioSource: loopStart/loopEnd (the Buffer node wraps the whole buffer; a loop region needs a seam extension), the X3DUrlObject url/description (audio comes from the buffer field), the length output. StreamAudioSource and MicrophoneSource remain deferred to v2. Covered by sound_immersive_test."
+  status: fixed
+  summary: "Every audio source is built: OscillatorSource, AudioClip, BufferAudioSource, StreamAudioSource and MicrophoneSource."
+  note: "AudioClip (ADR-0050): url fetched through the AssetResolver oracle (AssetKind::Audio, Pending retried), decoded by an injected AudioDecoder, played as a Buffer node of mono PCM; duration_changed posted. BufferAudioSource (§16.4.5): the buffer MFFloat is interleaved PCM averaged to mono; an empty buffer loads url through the same resolver and decoder, honouring load, and posts the decoded rate as sampleRate when none is authored; bufferDuration limits the frames used; length and bufferlength report those frames; gain scales output; playbackRate x detune is captured at activation and a negative rate plays in reverse; with loop, playback wraps from loopEnd to loopStart (loopEnd 0 = the end, an empty region loops the whole buffer); the lifecycle duration counts frames, not interleaved samples. StreamAudioSource and MicrophoneSource (§16.4.20, §16.4.14) pull PCM from a host AudioInputOpener (runtime/sound/AudioStreams.hpp) keyed by streamIdentifier or mediaDeviceID, reopened when either changes, mono or stereo, scaled by gain, gated by enabled and the SoundTimeSystem lifecycle. Not read: AudioClip.description, BufferAudioSource autoRefresh/autoRefreshTimeLimit/description (the url asset loads once), StreamAudioSource channelCountMode/channelInterpretation (they govern input mixing, and a source has no inputs). Covered by sound_immersive_test and sound_streams_test."
 - id: SND-5
   nodes: [Analyser, Convolver, DynamicsCompressor, WaveShaper]
   interfaces: [X3DSoundProcessingNode]
@@ -392,8 +392,8 @@
   clause: "16.4.3, 16.4.19"
   severity: minor
   status: closed
-  summary: AudioDestination applies gain to mono and stereo output.
-  note: The host chooses the render width. The built-in graph ignores maxChannelCount and has no StreamAudioDestination.
+  summary: AudioDestination and StreamAudioDestination apply gain and enabled, and report isActive while rendered.
+  note: The host chooses the render width; the built-in graph ignores maxChannelCount. AudioDestination exposes mediaDeviceID through SoundSystem::mediaDeviceID. StreamAudioDestination graphs render through SoundSystem::renderStreams to a host AudioOutputSink with their streamIdentifier and mediaDeviceID. Covered by sound_streams_test.
 - id: SND-8
   nodes: [Gain, BiquadFilter]
   interfaces: [X3DSoundProcessingNode]

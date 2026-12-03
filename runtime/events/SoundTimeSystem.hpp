@@ -1,12 +1,15 @@
 // SoundTimeSystem.hpp — shared §8.2.4 clock lifecycle for time-dependent
-// source and processing nodes in the §16 audio graph.
+// source (oscillator, stream, microphone) and processing nodes in the §16
+// audio graph.
 #ifndef X3D_RUNTIME_SOUND_TIME_SYSTEM_HPP
 #define X3D_RUNTIME_SOUND_TIME_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
 #include "X3DTimeDependentSystem.hpp"
 
+#include "x3d/nodes/MicrophoneSource.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
+#include "x3d/nodes/StreamAudioSource.hpp"
 #include "x3d/nodes/X3DSoundProcessingNode.hpp"
 
 #include <limits>
@@ -19,6 +22,8 @@ public:
 
   void attach(x3d::nodes::X3DNode *node, X3DExecutionContext &ctx) override {
     if (dynamic_cast<x3d::nodes::OscillatorSource *>(node) ||
+        dynamic_cast<x3d::nodes::StreamAudioSource *>(node) ||
+        dynamic_cast<x3d::nodes::MicrophoneSource *>(node) ||
         dynamic_cast<x3d::nodes::X3DSoundProcessingNode *>(node))
       X3DTimeDependentSystem::attach(node, ctx);
   }
@@ -26,6 +31,8 @@ public:
 protected:
   bool readEnabled(x3d::nodes::X3DTimeDependentNode *node) const override {
     if (auto *n = dynamic_cast<x3d::nodes::OscillatorSource *>(node)) return n->getEnabled();
+    if (auto *n = dynamic_cast<x3d::nodes::StreamAudioSource *>(node)) return n->getEnabled();
+    if (auto *n = dynamic_cast<x3d::nodes::MicrophoneSource *>(node)) return n->getEnabled();
     if (auto *n = dynamic_cast<x3d::nodes::X3DSoundProcessingNode *>(node))
       return n->getEnabled();
     return true;

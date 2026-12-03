@@ -7,6 +7,7 @@
 #define X3D_RUNTIME_AUDIO_BACKEND_HPP
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -26,7 +27,17 @@ enum class NodeKind { Oscillator, Biquad, Gain, Destination, Panner, Buffer,
                       Delay,
                       Compressor,
                       WaveShaper, Analyser, Convolver, ChannelMerger,
-                      ChannelSplitter, ChannelSelector };
+                      ChannelSplitter, ChannelSelector, Stream };
+
+/**
+ * @brief Host-supplied live PCM input for a NodeKind::Stream source.
+ * @details Called once per render call while the source plays. Write `frames`
+ *          sample-frames at `sampleRate` Hz into `out` (interleaved when
+ *          stereo) and return the channel count, 1 or 2. Missing frames are
+ *          silent. A null callback is a silent source.
+ */
+using AudioInputCallback =
+    std::function<int(int frames, float sampleRate, std::vector<float> &out)>;
 
 enum class ChannelCountMode { Max, ClampedMax, Explicit };
 enum class ChannelInterpretation { Speakers, Discrete };
@@ -90,7 +101,9 @@ enum class FilterType { Lowpass, Highpass, Bandpass, Lowshelf, Highshelf,
  *                           filterType.
  *            - Gain:        gain.
  *            - Destination: maxChannelCount.
- *            - Buffer:      samples, sampleRate (PCM crosses once, ADR-0050).
+ *            - Buffer:      samples, sampleRate (PCM crosses once, ADR-0050),
+ *                           loop, loopStart, loopEnd.
+ *            - Stream:      input (the host's live PCM), gain, enabled.
  *            - Delay:       delayTime, maxDelayTime, enabled (a pure delay).
  *            - Compressor:  threshold, knee (dB), ratio, attack, release
  *                           (seconds), gain, enabled.
@@ -184,6 +197,15 @@ struct NodeParams {
   std::vector<float> samples;
   /** @brief The samples' own rate in hertz. */
   float sampleRate = 44100.0f;
+  /** @brief Loop region (BufferAudioSource): with `loop`, playback wraps from
+   *         loopEnd back to loopStart, in seconds. loopEnd 0 means the end; an
+   *         empty or out-of-range region loops the whole buffer. Without
+   *         `loop` the source wraps the whole buffer and the lifecycle stops it. */
+  bool loop = false;
+  float loopStart = 0.0f, loopEnd = 0.0f;
+
+  // Live input (NodeKind::Stream): StreamAudioSource or MicrophoneSource.
+  AudioInputCallback input;
 
   // DynamicsCompressor fields (NodeKind::Compressor, §16.4.9)
   /** @brief Compression threshold in dB (DynamicsCompressor). */
@@ -238,9 +260,11 @@ enum class Param {
   ListenerUpX, ListenerUpY, ListenerUpZ,
   DirectionX, DirectionY, DirectionZ, Intensity,
   // Buffer source: 0 = stopped (rewinds), 1 = playing, 2 = paused (holds the
-  // position); rate = playback speed (AudioClip.pitch). The source loops when
-  // it runs past its end — the time lifecycle stops a non-looping clip.
-  PlaybackState, PlaybackRate, Enabled,
+  // position); rate = playback speed (AudioClip.pitch), negative plays in
+  // reverse. The source loops when it runs past its end — the time lifecycle
+  // stops a non-looping clip. Loop (0/1), LoopStart and LoopEnd (seconds) set
+  // the loop region.
+  PlaybackState, PlaybackRate, Enabled, Loop, LoopStart, LoopEnd,
   // Delay node: the delay duration and its maximum (the ring-buffer bound).
   DelayTime, MaxDelayTime,
   // DynamicsCompressor (§16.4.9): threshold/knee in dB, ratio, attack/release
@@ -314,6 +338,9 @@ public:
    * @details The backend copies it and starts with empty convolution history.
    */
   virtual void setImpulseResponse(NodeHandle, const std::vector<float> &) {}
+
+  /** @brief Replace a Stream source's live input (null = silent). */
+  virtual void setAudioInput(NodeHandle, AudioInputCallback) {}
 
   /** @brief Copy the Analyser data from the latest nonempty render, if any. */
   virtual std::optional<AnalyserData> analyserData(NodeHandle) const {

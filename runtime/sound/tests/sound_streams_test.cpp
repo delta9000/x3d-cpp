@@ -1,0 +1,353 @@
+// Live audio (§16.4.14 MicrophoneSource, §16.4.20 StreamAudioSource,
+// §16.4.19 StreamAudioDestination), destination enabled/isActive, and the
+// BufferAudioSource loop region, reverse playback, length outputs and url.
+#include "doctest/doctest.h"
+#include "AudioBackend.hpp"
+#include "AudioStreams.hpp"
+#include "MediaTimeSystem.hpp"
+#include "SoundSystem.hpp"
+#include "SoundTimeSystem.hpp"
+#include "dsp/BuiltinDspBackend.hpp"
+
+#include "X3DExecutionContext.hpp"
+
+#include "x3d/nodes/AudioDestination.hpp"
+#include "x3d/nodes/BufferAudioSource.hpp"
+#include "x3d/nodes/Gain.hpp"
+#include "x3d/nodes/MicrophoneSource.hpp"
+#include "x3d/nodes/OscillatorSource.hpp"
+#include "x3d/nodes/StreamAudioDestination.hpp"
+#include "x3d/nodes/StreamAudioSource.hpp"
+
+#include <cmath>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace x3d::runtime;
+using namespace x3d::core;
+using namespace x3d::nodes;
+
+namespace {
+
+constexpr float kRate = 48000.0f;
+constexpr int kFrames = 256;
+
+// A host input that writes a constant level and counts its pulls.
+struct ConstantInput {
+  float level = 0.25f;
+  int channels = 1;
+  int pulls = 0;
+  std::vector<AudioStreamRequest> opened;
+
+  AudioInputOpener opener() {
+    return [this](const AudioStreamRequest &r) -> AudioInputCallback {
+      opened.push_back(r);
+      if (!r.streamIdentifier.empty() && r.streamIdentifier.front() == "missing") return {};
+      return [this](int frames, float, std::vector<float> &out) {
+        ++pulls;
+        out.assign(static_cast<std::size_t>(frames) * channels, level);
+        if (channels == 2)
+          for (std::size_t i = 1; i < out.size(); i += 2) out[i] = -level;
+        return channels;
+      };
+    };
+  }
+};
+
+template <class Node> SFNode asNode(const std::shared_ptr<Node> &n) {
+  return std::static_pointer_cast<X3DNode>(n);
+}
+
+struct LiveScene {
+  X3DExecutionContext ctx;
+  std::shared_ptr<SoundTimeSystem> clock = std::make_shared<SoundTimeSystem>();
+  std::shared_ptr<SoundSystem> sound =
+      std::make_shared<SoundSystem>(std::make_shared<BuiltinDspBackend>());
+
+  LiveScene() { ctx.addSystem(clock); }
+  void step(double t) {
+    ctx.tick(t);
+    sound->update(t, ctx);
+    ctx.process(); // deliver the outputs update posted
+  }
+};
+
+float mean(const std::vector<float> &v) {
+  double s = 0.0;
+  for (float x : v) s += x;
+  return v.empty() ? 0.0f : static_cast<float>(s / double(v.size()));
+}
+
+} // namespace
+
+TEST_CASE("StreamAudioSource plays the host input through the graph") {
+  auto src = std::make_shared<StreamAudioSource>();
+  src->setStreamIdentifier(MFString{"peer-a", "peer-b"});
+  auto gain = std::make_shared<Gain>();
+  gain->setGain(0.5f);
+  gain->setChildren(MFNode{asNode(src)});
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{asNode(gain)});
+
+  LiveScene s;
+  ConstantInput input;
+  s.sound->setAudioInputOpener(input.opener());
+  s.clock->attach(src.get(), s.ctx);
+  s.clock->attach(gain.get(), s.ctx);
+  s.sound->attach(dest.get(), s.ctx);
+  REQUIRE(input.opened.size() == 1);
+  CHECK(input.opened[0].kind == AudioStreamRequest::Kind::Stream);
+  CHECK(input.opened[0].streamIdentifier == MFString{"peer-a", "peer-b"});
+  CHECK(input.opened[0].node == src.get());
+
+  s.step(0.0);
+  s.step(0.1);
+  CHECK(src->getIsActive());
+  std::vector<float> out;
+  s.sound->render(kFrames, kRate, out);
+  CHECK(mean(out) == doctest::Approx(0.125f));
+  CHECK(input.pulls == 1);
+
+  // A new identifier reopens the input; an unavailable stream is silent.
+  src->setStreamIdentifier(MFString{"missing"});
+  s.step(0.2);
+  REQUIRE(input.opened.size() == 2);
+  CHECK(input.opened[1].streamIdentifier == MFString{"missing"});
+  s.sound->render(kFrames, kRate, out);
+  CHECK(mean(out) == doctest::Approx(0.0f));
+
+  src->setStreamIdentifier(MFString{"peer-c"});
+  src->setGain(2.0f);
+  s.step(0.3);
+  s.sound->render(kFrames, kRate, out);
+  CHECK(mean(out) == doctest::Approx(0.25f));
+
+  // Stopped and disabled sources do not pull the input.
+  const int pulls = input.pulls;
+  src->setEnabled(false);
+  s.step(0.4);
+  s.sound->render(kFrames, kRate, out);
+  CHECK(mean(out) == doctest::Approx(0.0f));
+  CHECK(input.pulls == pulls);
+}
+
+TEST_CASE("MicrophoneSource opens its device and keeps stereo input") {
+  auto mic = std::make_shared<MicrophoneSource>();
+  mic->setMediaDeviceID("usb-mic");
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setChildren(MFNode{asNode(mic)});
+
+  LiveScene s;
+  ConstantInput input;
+  input.channels = 2;
+  s.clock->attach(mic.get(), s.ctx);
+  s.sound->attach(dest.get(), s.ctx);
+  s.step(0.0);
+  s.step(0.1);
+  std::vector<float> lr;
+  s.sound->renderStereo(kFrames, kRate, lr);
+  CHECK(mean(lr) == doctest::Approx(0.0f));
+  CHECK(lr[0] == doctest::Approx(0.0f));
+
+  // An opener set after attachment reopens the source.
+  s.sound->setAudioInputOpener(input.opener());
+  REQUIRE(input.opened.size() == 1);
+  CHECK(input.opened[0].kind == AudioStreamRequest::Kind::Microphone);
+  CHECK(input.opened[0].mediaDeviceID == "usb-mic");
+  s.sound->renderStereo(kFrames, kRate, lr);
+  CHECK(lr[0] == doctest::Approx(0.25f));
+  CHECK(lr[1] == doctest::Approx(-0.25f));
+
+  mic->setMediaDeviceID("headset");
+  s.step(0.2);
+  REQUIRE(input.opened.size() == 2);
+  CHECK(input.opened[1].mediaDeviceID == "headset");
+
+  // The mono render downmixes the stereo stream.
+  std::vector<float> mono;
+  s.sound->render(kFrames, kRate, mono);
+  CHECK(mono[0] == doctest::Approx(0.0f));
+}
+
+TEST_CASE("StreamAudioDestination renders to the host sink") {
+  auto osc = std::make_shared<OscillatorSource>();
+  osc->setFrequency(1000.0f);
+  auto dest = std::make_shared<StreamAudioDestination>();
+  dest->setStreamIdentifier(MFString{"outbound"});
+  dest->setMediaDeviceID("recorder");
+  dest->setChildren(MFNode{asNode(osc)});
+
+  LiveScene s;
+  s.clock->attach(osc.get(), s.ctx);
+  s.sound->attach(dest.get(), s.ctx);
+  CHECK(s.sound->destinationCount() == 0);
+  CHECK(s.sound->streamDestinationCount() == 1);
+
+  int blocks = 0;
+  int channels = 2;
+  double energy = 0.0;
+  s.sound->setAudioOutputSink([&](const AudioStreamOutput &o) {
+    ++blocks;
+    CHECK(o.node == dest.get());
+    CHECK(*o.streamIdentifier == MFString{"outbound"});
+    CHECK(*o.mediaDeviceID == "recorder");
+    CHECK(o.channels == channels);
+    CHECK(o.frames == kFrames);
+    CHECK(o.sampleRate == kRate);
+    REQUIRE(o.samples->size() == std::size_t(kFrames) * channels);
+    for (float x : *o.samples) energy += double(x) * x;
+  });
+  s.step(0.0);
+  s.step(0.1);
+  CHECK_FALSE(dest->getIsActive());
+  s.sound->renderStreams(kFrames, kRate);
+  CHECK(blocks == 1);
+  CHECK(energy > 1.0);
+  s.step(0.2);
+  CHECK(dest->getIsActive());
+
+  // Disabled: silent, and inactive.
+  dest->setEnabled(false);
+  s.step(0.3);
+  energy = 0.0;
+  channels = 1;
+  s.sound->renderStreams(kFrames, kRate, 1);
+  CHECK(energy == 0.0);
+  s.step(0.4);
+  CHECK_FALSE(dest->getIsActive());
+
+  // Not rendered since the last update: inactive.
+  dest->setEnabled(true);
+  channels = 2;
+  s.step(0.5);
+  s.sound->renderStreams(kFrames, kRate);
+  s.step(0.6);
+  CHECK(dest->getIsActive());
+  s.step(0.7);
+  CHECK_FALSE(dest->getIsActive());
+
+  s.sound->detach(dest.get(), s.ctx);
+  CHECK(s.sound->streamDestinationCount() == 0);
+}
+
+TEST_CASE("AudioDestination reports enabled, isActive and its device") {
+  auto osc = std::make_shared<OscillatorSource>();
+  auto dest = std::make_shared<AudioDestination>();
+  dest->setMediaDeviceID("speakers");
+  dest->setChildren(MFNode{asNode(osc)});
+  LiveScene s;
+  s.clock->attach(osc.get(), s.ctx);
+  s.sound->attach(dest.get(), s.ctx);
+  CHECK(s.sound->mediaDeviceID(0) == "speakers");
+  CHECK(s.sound->mediaDeviceID(1).empty());
+  s.step(0.0);
+  std::vector<float> out;
+  s.sound->render(kFrames, kRate, out);
+  s.step(0.1);
+  CHECK(dest->getIsActive());
+  dest->setEnabled(false);
+  s.step(0.2);
+  s.sound->render(kFrames, kRate, out);
+  double energy = 0.0;
+  for (float x : out) energy += double(x) * x;
+  CHECK(energy == 0.0);
+  s.step(0.3);
+  CHECK_FALSE(dest->getIsActive());
+}
+
+namespace {
+// Render a Buffer of the ramp 0..7 at its own rate, one sample per frame.
+std::vector<float> renderRamp(float rate, bool loop, float loopStart, float loopEnd, int frames) {
+  BuiltinDspBackend dsp;
+  NodeParams bp;
+  for (int i = 0; i < 8; ++i) bp.samples.push_back(float(i));
+  bp.sampleRate = 8.0f;
+  const auto buffer = dsp.createNode(NodeKind::Buffer, bp);
+  const auto dest = dsp.createNode(NodeKind::Destination, {});
+  dsp.connect(dest, buffer);
+  dsp.setParam(buffer, Param::PlaybackState, 1.0f);
+  dsp.setParam(buffer, Param::PlaybackRate, rate);
+  dsp.setParam(buffer, Param::Loop, loop ? 1.0f : 0.0f);
+  dsp.setParam(buffer, Param::LoopStart, loopStart);
+  dsp.setParam(buffer, Param::LoopEnd, loopEnd);
+  std::vector<float> out;
+  dsp.render(dest, frames, 8.0f, out);
+  return out;
+}
+} // namespace
+
+TEST_CASE("Buffer loop region and reverse playback") {
+  const auto region = renderRamp(1.0f, true, 0.25f, 0.75f, 12);
+  CHECK(region == std::vector<float>{0, 1, 2, 3, 4, 5, 2, 3, 4, 5, 2, 3});
+  // loopEnd 0 runs to the end; without loop the region is ignored.
+  CHECK(renderRamp(1.0f, true, 0.5f, 0.0f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 4, 5});
+  CHECK(renderRamp(1.0f, false, 0.25f, 0.75f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 0, 1});
+  // An empty region loops the whole buffer.
+  CHECK(renderRamp(1.0f, true, 0.75f, 0.25f, 10) == std::vector<float>{0, 1, 2, 3, 4, 5, 6, 7, 0, 1});
+  // A negative rate plays backwards and wraps to the end.
+  CHECK(renderRamp(-1.0f, false, 0.0f, 0.0f, 5) == std::vector<float>{0, 7, 6, 5, 4});
+  CHECK(renderRamp(-1.0f, true, 0.25f, 0.75f, 6) == std::vector<float>{0, 5, 4, 3, 2, 5});
+}
+
+TEST_CASE("BufferAudioSource reports length and loads its url") {
+  SUBCASE("authored buffer") {
+    auto src = std::make_shared<BufferAudioSource>();
+    src->setNumberOfChannels(2);
+    src->setSampleRate(4.0f);
+    src->setBuffer(MFFloat{0, 0, 0.5f, 0.5f, -0.5f, -0.5f, 0.25f, 0.25f});
+    auto dest = std::make_shared<AudioDestination>();
+    dest->setChildren(MFNode{asNode(src)});
+    X3DExecutionContext ctx;
+    SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+    sound.attach(dest.get(), ctx);
+    ctx.process();
+    CHECK(src->getLength() == 4);
+    CHECK(src->getBufferlength() == 4);
+  }
+  SUBCASE("url asset") {
+    auto src = std::make_shared<BufferAudioSource>();
+    src->setUrl(MFString{"absent.wav", "tone.wav"});
+    src->setLoad(false);
+    src->setStartTime(1.0);
+    src->setBufferDuration(0.5);
+    auto dest = std::make_shared<AudioDestination>();
+    dest->setChildren(MFNode{asNode(src)});
+    X3DExecutionContext ctx;
+    auto media = std::make_shared<MediaTimeSystem>();
+    media->attach(src.get(), ctx);
+    ctx.addSystem(media);
+    SoundSystem sound(std::make_shared<BuiltinDspBackend>());
+    int fetches = 0;
+    sound.setAssetResolver([&](const std::string &url, extract::AssetKind kind) {
+      ++fetches;
+      CHECK(kind == extract::AssetKind::Audio);
+      return url == "tone.wav" ? extract::AssetResult::makeReady({1})
+                               : extract::AssetResult::makeFailed();
+    });
+    sound.setAudioDecoder([](const std::vector<std::uint8_t> &) {
+      DecodedAudio audio;
+      audio.ok = true;
+      audio.sampleRate = 1000.0f;
+      audio.samples.assign(1000, 0.5f);
+      return audio;
+    });
+    sound.attach(dest.get(), ctx);
+    ctx.tick(0.0);
+    sound.update(0.0, ctx);
+    CHECK(fetches == 0);
+    src->setLoad(true);
+    ctx.tick(1.0);
+    sound.update(1.0, ctx);
+    ctx.process();
+    CHECK(fetches == 2);
+    CHECK(src->getSampleRate() == 1000.0f);
+    CHECK(src->getLength() == 500);
+    ctx.tick(1.1);
+    sound.update(1.1, ctx);
+    CHECK(src->getIsActive());
+    std::vector<float> out;
+    sound.render(64, 1000.0f, out);
+    CHECK(mean(out) == doctest::Approx(0.5f));
+  }
+}
