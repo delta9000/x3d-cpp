@@ -52,7 +52,7 @@ spot` factor so renderers can check shader code against the CPU.
 - `delta()` now computes the background value each advancing tick. Faces go
   through the texture memo, so a Ready face costs a lookup; a Pending face is
   asked again each tick, which is the texture contract anyway.
-- Camera and fog flags remain set on every delta.
+- Camera and fog flags are set on snapshots and advancing deltas.
 - `lightsOf()` and `snapshotLights()` are unchanged; the frame is a coherent
   copy of them.
 

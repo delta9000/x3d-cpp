@@ -22,8 +22,12 @@
 #define X3D_SDK_HPP
 
 #include <any>
+#include <cstdint>
 #include <optional>
+#include <string>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 // Implementation headers (all reachable bare-name via the x3d_cpp include path).
 #include "X3DParse.hpp"
@@ -49,9 +53,11 @@
 #include "TextureResolver.hpp"
 #include "TextureOutputs.hpp"
 #include "FontMetrics.hpp"
+#include "GeometryBounds.hpp"
 #include "ScriptEngine.hpp"
 #include "ScriptSystem.hpp"
 #include "SaiContext.hpp"
+#include "x3d/nodes/Text.hpp"
 
 namespace x3d::sdk {
 
@@ -140,6 +146,10 @@ using x3d::runtime::Aabb;
 //   while (running) { session->tick(now); auto d = session->delta(); }
 using x3d::runtime::RuntimeSession;
 using x3d::runtime::SessionOptions;
+using x3d::runtime::InteractionOptions;
+using x3d::runtime::InteractionTargets;
+using x3d::runtime::AnchorActivation;
+using x3d::runtime::AnchorActivationHandler;
 
 // Extraction / render feed
 // In-process descriptors, not a wire/ABI contract. See docs/wiki/reference/native-host-contract.md.
@@ -184,6 +194,8 @@ using x3d::runtime::extract::MeshBuildOptions;
 // [EXPERIMENTAL] Optional render-time source-base context (ADR-0063).
 using x3d::runtime::extract::AssetResolverWithBase;
 using x3d::runtime::extract::AssetResolver;
+using x3d::runtime::extract::ResourceDiagnostic;
+using x3d::runtime::extract::ResourceRequest;
 using x3d::runtime::extract::AssetResult;
 using x3d::runtime::extract::AssetStatus;
 using x3d::runtime::extract::AssetKind;
@@ -209,10 +221,58 @@ using x3d::runtime::extract::reportMovieHasSound;
 // The default is a monospaced stub.
 using x3d::runtime::extract::FontMetrics;
 using x3d::runtime::extract::FontKey;
+using x3d::runtime::extract::GlyphAtlasId;
 using x3d::runtime::extract::GlyphMetrics;
 using x3d::runtime::extract::GlyphResult;
 using x3d::runtime::extract::GlyphStatus;
 using x3d::runtime::extract::makeMonospaceStub; ///< default glyph advance is 0.6 em
+
+struct TextGlyphRequest {
+  const X3DNode *node = nullptr;         ///< Borrowed Text node identity.
+  std::vector<std::string> families;     ///< FontStyle.family fallback list.
+  std::string style;                     ///< Effective FontStyle.style.
+  std::string resolvedFamily;            ///< Family used in FontKey.
+  std::vector<std::uint32_t> codepoints; ///< Unique, in first appearance order.
+};
+
+/// Read the current glyph request for one Text node. Returns nullopt for other
+/// node types. Pass the extraction FontMetrics for the same family support
+/// probes. With no backend, selection matches the default monospace stub.
+inline std::optional<TextGlyphRequest>
+textGlyphRequest(const X3DNode &node, const FontMetrics &fontMetrics = {}) {
+  if (!dynamic_cast<const x3d::nodes::Text *>(&node)) return std::nullopt;
+
+  using x3d::runtime::geombounds::readFontStyleParams;
+  using x3d::runtime::geombounds::readTextParams;
+  using x3d::runtime::geombounds::utf8ToCodepoints;
+
+  TextGlyphRequest request;
+  request.node = &node;
+  readFontStyleParams(node, request.resolvedFamily, request.style,
+                      &request.families);
+  request.resolvedFamily = x3d::runtime::extract::resolveFontFamily(
+      request.families, request.style, fontMetrics);
+
+  std::unordered_set<std::uint32_t> seen;
+  for (const auto &line : readTextParams(node).strings) {
+    for (std::uint32_t codepoint : utf8ToCodepoints(line)) {
+      if (seen.insert(codepoint).second) request.codepoints.push_back(codepoint);
+    }
+  }
+  return request;
+}
+
+/// Collect one request per reachable Text in forEachNode order, including
+/// inactive branches. Keep the scene stable while collecting requests.
+inline std::vector<TextGlyphRequest>
+textGlyphRequests(const Scene &scene, const FontMetrics &fontMetrics = {}) {
+  std::vector<TextGlyphRequest> requests;
+  forEachNode(scene, [&](const X3DNode *node) {
+    if (auto request = textGlyphRequest(*node, fontMetrics))
+      requests.push_back(std::move(*request));
+  });
+  return requests;
+}
 
 // Geospatial worlds retain a constructor-fixed projection through
 // SessionOptions::geoProjection or X3DExecutionContext(fields, projection).

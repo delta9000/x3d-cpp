@@ -37,7 +37,7 @@ The subsystem is intentionally IO-free: it never loads image bytes, opens files,
 | `runtime/extract/LightSystem.hpp` | `LightSystem::collect(scene)` — scene walk → `std::vector<LightDesc>`, world-resolved; per-path transform re-accumulation to handle USE'd lights under multiple transforms. |
 | `runtime/extract/AssetResolver.hpp` | Generic IO seam: `AssetResolver` (`std::function<AssetResult(url, AssetKind)>`), `AssetResult`, `AssetStatus`, `AssetKind`. Two invocation contracts: render-time (Pending allowed) vs parse-time/SYNC (Pending is incoherent). |
 | `runtime/events/GeneratedCubeMapSystem.hpp` | §34.4.2 runtime half of GeneratedCubeMapTexture: resets `update` NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)). Attached by `attachStandardRuntime`. |
-| `runtime/events/RenderedTextureSystem.hpp` | §18.4.7 RenderedTexture (X3D 4.1) draw schedule and file-output series per tick, and `isActive` ([ADR-0082](../../explanation/decisions/0082-rendered-texture-scenes.md)). Attached by `attachStandardRuntime`. |
+| `runtime/events/RenderedTextureSystem.hpp` | §18.4.7 RenderedTexture (X3D 4.1) draw schedule and file-output series per tick, and `isActive` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)). Attached by `attachStandardRuntime`. |
 | `runtime/scene/RenderedTextureScope.hpp` | `rendered::collect`, `isSceneField`, `sceneOfPath`: a RenderedTexture's `children` as a separate scene, skipped by the render, light, LocalFog, pick and binding walks. |
 | `runtime/events/TextureProjectorSystem.hpp` | §42 `aspectRatio` output: emits width/height for a PixelTexture projector texture on load and when the texture or its image changes ([ADR-0061](../../explanation/decisions/0061-texture-projectors-as-lights.md)). Attached by `attachStandardRuntime`. |
 | `runtime/extract/RenderItem.hpp` | Descriptor contract shared by the whole extraction layer: `TextureRef`, `MaterialDesc`, `LightDesc`, `MeshData`, `SamplerParams`. Includes `TextureTransform2D.hpp`. |
@@ -111,7 +111,8 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 ```
 
 - `applyTextureTransformsToMesh()` bakes §18.4.10 UV transforms into
-  `MeshData::texcoordSets` and keeps `texcoords` as the set-zero mirror.
+  surface `MeshData::texcoordSets` and keeps `texcoords` as the set-zero mirror.
+  Glyph atlas coordinates follow the [Text mesh contract](extract-text.md#glyph-atlas-meshes).
 - A single transform applies to every set; a list selects transforms by set
   index.
 - Empty lists leave the mesh unchanged.
@@ -203,7 +204,7 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 #### RenderedTexture (§18.4.7, X3D 4.1)
 
 A RenderedTexture is drawn by the consumer from a separate scene, its
-`children` ([ADR-0082](../../explanation/decisions/0082-rendered-texture-scenes.md)).
+`children` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)).
 
 | Part | Behaviour |
 |---|---|

@@ -1,5 +1,5 @@
 ---
-title: "ADR-0082: A RenderedTexture's children are a separate scene in the render feed"
+title: "ADR-0086: A RenderedTexture's children are a separate scene in the render feed"
 summary: RenderedTexture is a TextureRef::Source::Rendered ref the consumer draws; its children are extracted as their own scene on paths that start at the texture node, kept out of the main scene's walks, and drawn on a schedule a runtime System decides.
 tags: [adr, rendered-texture, render-feed, consumer, x3d-4.1]
 updated: 2026-12-02
@@ -9,7 +9,7 @@ related:
   - ../../reference/subsystems/extract.md
 ---
 
-# ADR-0082: A RenderedTexture's children are a separate scene in the render feed
+# ADR-0086: A RenderedTexture's children are a separate scene in the render feed
 
 - Status: Accepted
 - Date: 2026-12-02

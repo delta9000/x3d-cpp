@@ -38,6 +38,11 @@ Check `routes.rejected` for ROUTEs the context could not wire. Call
 `attachStandardRuntime` for built-in scene behavior such as TimeSensors and
 interpolators, or register the systems you need explicitly.
 
+For pointing sensors and Anchor activation with host-owned navigation, add
+`x3d::runtime::attachInteraction(doc.scene, ctx, {.pointingSensors = true, .anchors = true})`.
+See [Host-owned navigation](../reference/subsystems/system-pointing.md#host-owned-navigation)
+for the callback and target query.
+
 ## 3. Tick
 
 ```cpp

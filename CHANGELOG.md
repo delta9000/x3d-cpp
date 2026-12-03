@@ -15,7 +15,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `SceneExtractor::renderedTextures()` gives each texture's camera, Background,
   Fog, headlight, size and this tick's draw and file-output decision;
   `RenderedTextureSystem` schedules draws and output series and sends
-  `isActive`. Both reference renderers draw the textures (ADR-0082).
+  `isActive`. Both reference renderers draw the textures (ADR-0086).
 - **Number precision for the writers.** `WriterOptions::significantDigits`
   (1 to 17) caps the significant digits of float and double fields in the
   XML, ClassicVRML and JSON writers; `x3d convert --precision N` passes it

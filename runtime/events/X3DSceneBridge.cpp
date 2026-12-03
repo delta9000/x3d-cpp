@@ -28,6 +28,7 @@
 #include "x3d/nodes/BooleanSequencer.hpp"
 #include "x3d/nodes/IntegerSequencer.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <unordered_set>
 
@@ -380,26 +381,57 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   attachViewpointBind(ctx);           // §23.3.1 post-cascade viewpoint bind hook
 }
 
+std::shared_ptr<NavigationSystem>
+attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions options,
+                  AnchorActivationHandler anchorHandler, std::string baseUrl) {
+  auto &systems = ctx.systems_;
+  const auto positionOf = [&](const System *system) {
+    return std::find_if(systems.begin(), systems.end(),
+                       [system](const auto &entry) { return entry.get() == system; });
+  };
+  auto *nav = ctx.findSystem<NavigationSystem>();
+  auto *anchors = ctx.findSystem<AnchorSystem>();
+
+  if (options.pointingSensors && !ctx.findSystem<PointingSensorSystem>()) {
+    auto sensors = std::make_shared<PointingSensorSystem>();
+    // Inventory once so scenes with no sensors skip the per-tick pick.
+    detail::forEachNode(scene, [&](X3DNode *n) { sensors->attach(n, ctx); });
+    const System *next = anchors ? static_cast<System *>(anchors) : nav;
+    systems.insert(positionOf(next), std::move(sensors));
+  }
+  if (options.anchors && !anchors) {
+    auto system = std::make_shared<AnchorSystem>();
+    system->setAnchorActivationHandler(std::move(anchorHandler));
+    system->setBaseUrlResolver(
+        [&scene, baseUrl = std::move(baseUrl)](const X3DNode &node) {
+          // The map is keyed by shared ownership; the picked node is borrowed.
+          // Read the live map so deferred Inline loads supply their own source.
+          for (const auto &[owner, base] : scene.nodeBaseUrls)
+            if (owner.lock().get() == &node) return base;
+          return baseUrl;
+        });
+    detail::forEachNode(scene, [&](X3DNode *n) { system->attach(n, ctx); });
+    systems.insert(positionOf(nav), std::move(system));
+  }
+  if (!options.navigation) return {};
+  if (nav) return std::static_pointer_cast<NavigationSystem>(*positionOf(nav));
+
+  auto system = std::make_shared<NavigationSystem>();
+  ctx.addSystem(system);
+  return system;
+}
+
 void attachPointingSensors(Scene &scene, X3DExecutionContext &ctx) {
-  auto pss = std::make_shared<PointingSensorSystem>();
-  // One-time inventory pass: lets the system skip the per-tick whole-scene pick
-  // when the scene holds no pointing-device sensors (the common static-exhibit
-  // case). Sensors still resolve live from the pick path; this only counts them.
-  detail::forEachNode(scene, [&](X3DNode *n) { pss->attach(n, ctx); });
-  ctx.addSystem(pss);
+  attachInteraction(scene, ctx, {.pointingSensors = true});
 }
 
 std::shared_ptr<NavigationSystem>
 attachInteractive(Scene &scene, X3DExecutionContext &ctx,
                   AnchorSystem::AnchorHandler anchorHandler) {
-  attachPointingSensors(scene, ctx); // claims pointer first
-  auto anchors = std::make_shared<AnchorSystem>(); // §9.4.1 Anchor activation
-  anchors->setAnchorHandler(std::move(anchorHandler)); // non-"#Name" urls
-  detail::forEachNode(scene, [&](X3DNode *n) { anchors->attach(n, ctx); });
-  ctx.addSystem(anchors); // after the sensors, before navigation
-  auto nav = std::make_shared<NavigationSystem>();
-  ctx.addSystem(nav);                                      // reads pointer after
-  return nav;
+  return attachInteraction(scene, ctx,
+                           {.pointingSensors = true, .anchors = true,
+                            .navigation = true},
+                           AnchorSystem::adaptAnchorHandler(std::move(anchorHandler)));
 }
 
 BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
@@ -410,6 +442,14 @@ BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
 
 std::vector<X3DNode *> resolvePointingSensors(const PickResult &pick) {
   return PointingSensorSystem::resolve(pick);
+}
+
+InteractionTargets resolveInteractionTargets(const X3DExecutionContext &ctx,
+                                             const PickResult &pick) {
+  InteractionTargets out;
+  if (ctx.findSystem<PointingSensorSystem>()) out.sensors = resolvePointingSensors(pick);
+  if (ctx.findSystem<AnchorSystem>()) out.anchor = resolveAnchor(pick);
+  return out;
 }
 
 } // namespace x3d::runtime

@@ -918,7 +918,7 @@
   severity: minor
   status: closed
   summary: Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats "#Name" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged.
-  note: "AnchorSystem now activates Anchors on click: '#Name' binds that viewpoint, any other url goes to the embedder's AnchorHandler with url + parameter, which implements the replacement-world / separate-window cases (events_misc_test)."
+  note: "AnchorSystem activates Anchors on click. A matching '#Name' binds the viewpoint. A missing viewpoint produces an Unresolved diagnostic and falls through. External URLs reach the embedder's activation handler with authored candidate provenance for host-owned replacement-world and separate-window policy (ADR-0084, events_misc_test)."
 - id: NSN-12
   nodes: [LoadSensor, Inline]
   clause: "9.4.3"
@@ -2127,8 +2127,8 @@
   clause: "15.4.2, 15.4.1"
   severity: minor
   status: closed
-  summary: Text glyphs are stretched to the advance cell and ascender/descender are hard-coded — GlyphMetrics exposes only advanceEm + atlas UV, so the seam cannot place a proportional-font glyph at its true box even with a real atlas.
-  note: "text_extract_test.cpp: Glyph boxes position text quads independently of pen advance."
+  summary: Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
+  note: "Glyph boxes position text quads independently of pen advance. Font ascent and descent now determine line placement, reported layout bounds, and no-box glyph quads. Text extraction and geometry-bounds tests cover both orientations and writing directions with non-stub metrics."
 
 # ── Visual comparison with the Web3D/NIST reference renders ───────────────────
 - id: VIS-EXTRUSION-EMPTY
@@ -2843,7 +2843,7 @@
   severity: minor
   status: fixed
   summary: A RuntimeSession host could not receive Anchor activations whose url is not an in-scene viewpoint.
-  note: "AnchorSystem already bound \"#Name\" viewpoints and called an optional handler for other urls, but attachInteractive created the system without exposing it. SessionOptions::anchorHandler (and an attachInteractive parameter) now install the handler, which receives the url and parameter lists. The headless runtime still loads nothing itself. Test: interactive_profile_test Anchor case."
+  note: "SessionOptions::anchorActivationHandler receives authored URL candidates, source base, description and parameters whenever Anchor activation hands off an external URL. Anchors can be enabled independently of SDK navigation. SessionOptions::anchorHandler and the attachInteractive handler retain the original signature. Covered by the Anchor cases in interactive_profile_test, pointing_without_navigation_test and resolver_base_test."
 
 - id: JSON-TYPED-FIELD-VALUES
   nodes: [Script, Box]
@@ -3184,7 +3184,7 @@
   status: fixed
   summary: "RenderedTexture parsed and round-tripped but the render feed had no render-to-texture descriptor for it, and its children were walked as part of the Shape that used it."
   note: >-
-    Fixed by ADR-0082. The 2026-11-08 UOM omits children and enabled; both are
+    Fixed by ADR-0086. The 2026-11-08 UOM omits children and enabled; both are
     cited FIELD_ADDITIONS (errata.py). The texture is a TextureRef::Source::Rendered
     ref; its children are a separate scene (RenderItem::renderedTexture, paths from
     the texture node) that the main render, light, LocalFog, pick and binding walks
