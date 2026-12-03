@@ -14,6 +14,7 @@ Format and rules: docs/wiki/reference/scene-suite.md.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import re
@@ -136,6 +137,22 @@ def open_findings() -> set[str]:
             if f.get("status") in ("open", "deferred")}
 
 
+CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
+CITATION = re.compile(r"(19777-\d\s+)?§\s*(\d+(?:\.\d+)+)")
+
+
+@functools.cache
+def known_clauses() -> frozenset[str]:
+    return frozenset(json.loads(CLAUSES.read_text()))
+
+
+def check_citations(text: str, what: str) -> None:
+    """Every ISO/IEC 19775-1 clause number cited in `text` is a real heading."""
+    for other, number in CITATION.findall(text):
+        if not other and number not in known_clauses():
+            raise SceneError(f"{what}: §{number} is not a clause of ISO/IEC 19775-1")
+
+
 def lint(case: Case, nodes: dict[str, str], findings: set[str]) -> None:
     """Raise SceneError on the first rule the case breaks."""
     doc = case.doc
@@ -154,6 +171,7 @@ def lint(case: Case, nodes: dict[str, str], findings: set[str]) -> None:
     for clause in doc["spec"]:
         if not isinstance(clause, str) or "§" not in clause:
             raise SceneError(f"spec entry '{clause}' names no § clause")
+        check_citations(clause, "spec")
     if not isinstance(doc["covers"], list) or not doc["covers"]:
         raise SceneError("'covers' must list at least one node")
     for node in doc["covers"]:
@@ -202,6 +220,7 @@ def lint(case: Case, nodes: dict[str, str], findings: set[str]) -> None:
         subject = subjects[0]
         if "§" not in str(exp.get("why", "")):
             raise SceneError(f"{what}: 'why' must cite the § clause the value follows from")
+        check_citations(exp["why"], what)
         if "at" in exp and "during" in exp:
             raise SceneError(f"{what}: 'at' and 'during' are exclusive")
         if "at" in exp:

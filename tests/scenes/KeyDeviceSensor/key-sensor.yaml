@@ -1,8 +1,7 @@
 title: KeySensor reports character and action keys, modifier state and isActive
 component: KeyDeviceSensor
 spec:
-  - "§21.4.1 KeySensor"
-  - "§21.3.2 Action keys, Table 21.2"
+  - "§21.4.1 KeySensor, Table 21.2 Action key values"
 covers: [KeySensor]
 run: {fps: 10, duration: 1}
 inputs:

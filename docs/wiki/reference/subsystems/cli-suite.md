@@ -91,7 +91,8 @@ field tracing, and `--json` selects structured output.
 
 `tools/x3d-cli/sim_runtime.hpp` attaches the standard runtime and optional
 Script and physics implementations when linked. `sim_tracer.hpp` compares
-readable reflected field values between ticks. This reports value changes,
+readable reflected field values between ticks, and a Script's author fields
+when given the author-field store. This reports value changes,
 not every occurrence of an event with an unchanged value.
 
 `tools/scene_run.cpp` (`x3d_scene_run`) reuses the tracer under a

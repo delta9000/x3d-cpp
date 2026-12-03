@@ -2,8 +2,8 @@ title: BooleanSequencer selects by set_fraction, steps with next and previous, w
 component: EventUtilities
 spec:
   - "§30.4.2 BooleanSequencer"
-  - "§30.3.1 BooleanSequencer next, previous and wrap-around"
-  - "§30.2.4 Interval selection by set_fraction"
+  - "§30.3.1 X3DSequencerNode next, previous and wrap-around"
+  - "§30.2.4 Sequencing Single Field (SF) events"
 covers: [BooleanSequencer]
 run: {fps: 10, duration: 1}
 inputs:

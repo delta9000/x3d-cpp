@@ -41,6 +41,8 @@ def broken(mutate):
         (lambda d: d.update(component="Time"), "not the directory name"),
         (lambda d: d["expect"][0].update(finding="NO-SUCH-FINDING"), "is not open"),
         (lambda d: d["inputs"][0].update(at=5), "outside the run"),
+        (lambda d: d["expect"][0].update(why="§19.4.99: no such clause"), "not a clause"),
+        (lambda d: d["spec"].append("§23.9.1 Nothing"), "not a clause"),
     ],
 )
 def test_lint_rejects(registers, mutate, message) -> None:
@@ -75,3 +77,9 @@ def test_recorded_comparison_ignores_float_noise() -> None:
     b = copy.deepcopy(a)
     b["ticks"][0]["delta"][2] = 2
     assert suite.differs(a, b)
+
+
+def test_citations_of_other_standards_are_not_checked() -> None:
+    suite.check_citations("ISO/IEC 19777-1 §4.3.5.2.1 and §29.2.10", "why")
+    with pytest.raises(suite.SceneError, match="§4.3.5.2.1"):
+        suite.check_citations("§4.3.5.2.1", "why")

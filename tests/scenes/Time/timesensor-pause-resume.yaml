@@ -1,8 +1,8 @@
 title: A paused TimeSensor holds its fraction, excludes the pause from elapsedTime, and resumes
 component: Time
 spec:
-  - "§8.2.4.2 Elapsed time"
-  - "§8.2.4.3 Activation events"
+  - "§8.2.4.2 Time cycles"
+  - "§8.2.4.3 Time activation"
   - "§8.2.4.4 Pausing and resuming time"
   - "§8.4.1 TimeSensor"
 covers: [TimeSensor]

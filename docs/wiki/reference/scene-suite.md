@@ -22,6 +22,9 @@ cascade, render feed. Every scene has two companions.
 | `<name>.yaml` | The run, the inputs and the assertions, each citing the clause it follows from | The author, from the specification text, without running the scene |
 | `<name>.recorded.json` | Every field change, render delta and feed snapshot of the run | `scene_suite.py check --record` |
 
+`tests/scenes/spec-clauses.json` lists the clause numbers and titles of
+ISO/IEC 19775-1 version 4.0. Lint checks every cited number against it.
+
 The assertions state what ISO/IEC 19775-1 requires. The recorded file states
 what the runtime did when it was last recorded; it detects change and makes no
 claim of correctness.
@@ -63,7 +66,7 @@ expect:
 | Key | Rule |
 |---|---|
 | `component` | An X3D component name, equal to the scene's directory |
-| `spec` | At least one entry, each naming a `§` clause |
+| `spec` | At least one entry, each naming a `§` clause of ISO/IEC 19775-1 that exists |
 | `covers` | Concrete nodes present in the scene. Some assertion reads a DEF of each, or the render feed |
 | `requires` | Backends the scene needs. The scene is skipped when the runner was built without one |
 | `run.fps`, `run.duration` | Tick `k` runs at `t0 + k / fps`, for `k` from 0 to `duration * fps`. At most 1200 ticks |
@@ -107,13 +110,21 @@ Each assertion has one subject, an optional time, one or more comparators and a
 | `length: N` | The value has `N` scalar components |
 | `keys: [..]` | A feed object has exactly these keys |
 | `count: N` | With `event`: exactly `N` events arrived. Any `equals` then applies to each |
-| `changes: N` | With `field`: the stored value changed on exactly `N` ticks |
+| `changes: N` | With `field`: the stored value changed on exactly `N` ticks, counted from the value the scene has after loading |
 | `finding: ID` | The assertion fails today because of that open finding in `findings.yaml`. The check fails when it starts to hold |
 
 An `event` assertion sees an event whose value repeats the previous one; a
 `field` assertion does not. A node re-posting an output during the tick's
 quiescence loop counts once. A second arrival at an `inputOnly` field counts
 again.
+
+A Script's `initialize()` runs during loading, before tick 0. A value it writes
+is the starting value: it shows in a `field` assertion at tick 0 and does not
+count as a change.
+
+A `why` cites ISO/IEC 19775-1 as `§N.N`. A clause of another standard is
+written with the standard's number first, as in `ISO/IEC 19777-1 §4.3.5.2.1`,
+and is not checked.
 
 ## Runner output
 
@@ -149,7 +160,7 @@ ParticleSystem, `particles` (`type`, `count`, `maxAge`, `maxSpeed`,
 
 | Check | Fails when |
 |---|---|
-| Lint | A key is unknown, a DEF or time does not resolve, an assertion lacks a `§` citation, or a covered node is never read |
+| Lint | A key is unknown, a DEF or time does not resolve, an assertion lacks a `§` citation, a cited clause number does not exist, or a covered node is never read |
 | Assertions | The runtime's behaviour differs from the value derived from the specification |
 | Recorded baseline | Any traced field, render delta or feed value moved since the file was recorded, beyond 1e-4 |
 | Mutation | Every assertion of a scene still holds with its ROUTEs removed, its inputs dropped and its clock frozen |
@@ -163,7 +174,10 @@ the assertion with `finding: ID`.
 
 - The event log comes from `EventCascade::addDeliveryTap`. A system that writes
   a field directly with `writeField` produces a `changes` entry and no event.
-- The field trace covers nodes present at load. Nodes added by an Inline load
-  or a Script are not traced.
+- The field trace covers nodes present at load, including a Script's author
+  fields. Nodes added by an Inline load or a Script are not traced.
+- A ProtoInstance is expanded at load and its DEF names the first body node.
+  Its interface fields are not addressable by `send` or `field`. Drive one
+  through a ROUTE and read the body node or the feed.
 - The feed snapshot summarises a mesh by counts and bounds. It does not hold
   vertex data, texture pixels, volume data or shader source.

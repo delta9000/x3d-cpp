@@ -466,7 +466,7 @@ int main(int argc, char **argv) {
   for (const auto &[name, node] : scene.defs)
     if (node) defs.insert(name);
 
-  x3d::sim::FieldTracer tracer(scene, sc.watch);
+  x3d::sim::FieldTracer tracer(scene, sc.watch, &ctx.authorFields());
   for (const auto &spec : sc.watch) {
     const std::string node = spec.substr(0, spec.find('.'));
     if (!tracer.nodeNamed(node)) {

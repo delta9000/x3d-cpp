@@ -3,6 +3,7 @@
 #ifndef X3D_SIM_TRACER_HPP
 #define X3D_SIM_TRACER_HPP
 
+#include "DynamicField.hpp"      // x3d::runtime::effectiveFields
 #include "FieldValueIO.hpp"      // x3d::codec::formatValue
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/core/X3DReflection.hpp"
@@ -42,8 +43,12 @@ class FieldTracer {
 public:
   /// `watch`: if non-empty, restrict tracing to these "Node.field" specs;
   /// otherwise trace every readable non-node field (broad mode).
+  /// `authorFields`: when given, author-declared fields (a Script's <field>
+  /// children) are traced as well as the node's own.
   explicit FieldTracer(const x3d::runtime::Scene &scene,
-                       std::vector<std::string> watch = {}) {
+                       std::vector<std::string> watch = {},
+                       const x3d::runtime::DynamicFieldStore *authorFields = nullptr)
+      : authorFields_(authorFields) {
     buildNodeIndex(scene);
     for (auto &w : watch) watch_.insert(std::move(w));
   }
@@ -122,7 +127,10 @@ private:
     snap.clear();
     for (const NodeRec &rec : nodes_) {
       auto &m = snap[rec.node];
-      for (const auto &f : rec.node->fields()) {
+      const auto fields = authorFields_
+                              ? x3d::runtime::effectiveFields(*rec.node, *authorFields_)
+                              : rec.node->fields();
+      for (const auto &f : fields) {
         if (f.isNode() || !f.isReadable()) continue;
         if (f.isEnum()) {
           m[f.x3dName] = f.getEnumString ? f.getEnumString(*rec.node) : "";
@@ -200,6 +208,7 @@ private:
     for (const auto &root : scene.rootNodes) rec(root.get());
   }
 
+  const x3d::runtime::DynamicFieldStore *authorFields_ = nullptr;
   std::vector<NodeRec> nodes_;
   Snapshot prev_;
   std::unordered_set<std::string> watch_;
