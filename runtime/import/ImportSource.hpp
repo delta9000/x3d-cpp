@@ -17,11 +17,17 @@
 
 namespace x3d::runtime::importer {
 
+struct ImportOptions;
+
 /// Reads one file. Throws std::runtime_error with a readable message when the
 /// file cannot be read or uses something the backend must refuse (for
 /// example a required glTF extension it does not implement).
 struct ImportSource {
   virtual ImportScene load(const std::string &path) = 0;
+  /// Override when source interpretation depends on an import option.
+  virtual ImportScene loadWithOptions(const std::string &path, const ImportOptions &) {
+    return load(path);
+  }
   virtual ~ImportSource() = default;
 };
 

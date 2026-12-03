@@ -1,7 +1,7 @@
 // ImportScene.hpp
 // The engine-independent intermediate scene every mesh-import backend fills.
 //
-// A backend (glTF via cgltf, Assimp, USD via tinyusdz) converts its source
+// A backend (BVH, glTF via cgltf, Assimp, USD via tinyusdz) converts its source
 // format into these plain values and indices; emitDocument() turns them into
 // X3D nodes. No third-party type crosses this boundary, so a backend can be
 // swapped without touching the emitter.
@@ -21,6 +21,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -221,11 +222,23 @@ struct EmbeddedTexture {
   std::uint32_t width = 0, height = 0;
 };
 
+struct HAnimIdentity {
+  std::string name;
+  std::string version;
+  std::int32_t loa = -1;
+  std::vector<std::string> info;
+  std::string skeletalConfiguration = "BASIC";
+  std::map<int, std::string> jointNames; ///< palette node index to HAnim name
+};
+
 struct ImportSkin {
   std::string name;
   std::vector<int> joints;          ///< node indices
   std::vector<Mat4> inverseBind;    ///< one per joint; mesh space -> joint space
   int skeleton = -1;                ///< optional common root node
+  /// With HAnim identity, joints[0] is the skeleton frame for unweighted
+  /// vertices. jointNames identifies the remaining palette entries.
+  std::optional<HAnimIdentity> hanim;
 };
 
 struct ImportNode {
@@ -280,6 +293,21 @@ struct ImportAnimation {
   std::vector<AnimationChannel> channels;
 };
 
+struct ImportBvhJoint {
+  std::string name;
+  int parent = -1;
+  Vec3 center;                ///< cumulative offset in the rest frame
+  std::vector<Vec3> endSites; ///< cumulative offsets in the same frame
+  std::vector<std::string> channels; ///< HAnimMotion position/rotation tokens in BVH order
+};
+
+struct ImportBvh {
+  std::string name;
+  std::vector<ImportBvhJoint> joints; ///< hierarchy in frame-column order
+  double frameDuration = 0;
+  std::vector<float> values; ///< frame-major; metres for positions, degrees for rotations
+};
+
 struct ImportScene {
   std::vector<ImportNode> nodes;
   std::vector<int> roots; ///< top-level nodes of the scene, in order
@@ -292,6 +320,7 @@ struct ImportScene {
   std::vector<ImportAnimation> animations;
   /// Things the backend read but could not carry, as one line each.
   std::vector<std::string> warnings;
+  std::optional<ImportBvh> bvh;
 };
 
 } // namespace x3d::runtime::importer

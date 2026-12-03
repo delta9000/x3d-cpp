@@ -251,6 +251,61 @@ TEST_CASE("cgltf: transmission is read, and other unread extensions are reported
   CHECK_FALSE(warned("KHR_materials_transmission"));
 }
 
+TEST_CASE("cgltf: only a complete HAnim marker folds palette entry zero") {
+  std::string fields = R"("name":"Actor","loa":4,"version":"2.0","jointNames":{"1":"knee/left"})";
+  bool marked = false;
+  SUBCASE("older extras without optional identity fields") { marked = true; }
+  SUBCASE("the highest LOA requires X3D 4.1") {
+    fields.replace(fields.find("4"), 1, "5");
+    marked = true;
+  }
+  SUBCASE("unknown version") { fields.replace(fields.find("2.0"), 3, "9.0"); }
+  SUBCASE("out-of-range LOA") { fields.replace(fields.find("4"), 1, "6"); }
+  SUBCASE("fractional LOA") { fields.replace(fields.find("4"), 1, "1.5"); }
+  SUBCASE("joint-name map misses the palette joint") { fields.replace(fields.find("\"1\""), 3, "\"2\""); }
+  SUBCASE("noncanonical node index") { fields.insert(fields.find("\"1\"") + 1, "0"); }
+  SUBCASE("duplicate node index") { fields.insert(fields.find("\"1\""), "\"1\":\"other\","); }
+  SUBCASE("frame appears in the joint-name map") { fields.insert(fields.find("\"1\""), "\"0\":\"root\","); }
+  SUBCASE("info contains a non-string") { fields += R"(,"info":["actor",3])"; }
+  SUBCASE("wrong configuration type") { fields += R"(,"skeletalConfiguration":false)"; }
+
+  const std::string doc = R"({"asset":{"version":"2.0"},"nodes":[{"name":"Frame","children":[1],"extras":{"x3d":{"hanim":{)"
+      + fields + R"(}}}},{"name":"Joint"}],"skins":[{"skeleton":0,"joints":[0,1]}],"scenes":[{"nodes":[0]}]})";
+  const auto result = sdk::importFile(write("hanim.gltf", doc));
+  REQUIRE(result.scene.skins.size() == 1);
+  CHECK(result.scene.skins[0].hanim.has_value() == marked);
+  // Applying the name map to the humanoid leaves the glTF node name available in the IR.
+  CHECK(result.scene.nodes.at(1).name == "Joint");
+  REQUIRE(result.document.scene.rootNodes.size() == 1);
+  const auto *h = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(result.document.scene.rootNodes[0].get());
+  REQUIRE(h);
+  REQUIRE(h->getJoints().size() == (marked ? 1 : 2));
+  const auto *joint = dynamic_cast<const x3d::nodes::HAnimJoint *>(h->getJoints().back().get());
+  REQUIRE(joint);
+  CHECK(joint->getName() == (marked ? "knee/left" : "Joint"));
+  CHECK(h->getName() == (marked ? "Actor" : "Humanoid"));
+  CHECK(h->getInfo().empty());
+  CHECK(h->getSkeletalConfiguration() == "BASIC");
+  CHECK(result.document.version == (fields.find("\"loa\":5") == std::string::npos ? "4.0" : "4.1"));
+}
+
+TEST_CASE("cgltf: an ordinary skin sharing a marked frame keeps its palette joints") {
+  const std::string doc = R"({
+    "asset":{"version":"2.0"},
+    "nodes":[{"name":"Frame","children":[1],"extras":{"x3d":{"hanim":{
+      "name":"Actor","loa":1,"version":"2.0","jointNames":{"1":"mapped"}
+    }}}},{"name":"Knee"}],
+    "skins":[{"skeleton":0,"joints":[0,1]},{"joints":[0,1]}],
+    "scenes":[{"nodes":[0]}]
+  })";
+  const auto result = sdk::importFile(write("shared_frame.gltf", doc));
+  CHECK(result.report.emit.humanoids == 1);
+  CHECK(result.report.emit.joints == 2);
+  const auto *joint = dynamic_cast<const x3d::nodes::HAnimJoint *>(result.document.scene.resolve("Knee").get());
+  REQUIRE(joint);
+  CHECK(joint->getName() == "Knee");
+}
+
 TEST_CASE("cgltf: KHR_gaussian_splatting round-trips as an X3D 4.1 GaussianSplats node") {
   sdk::X3DDocument in = sdk::parseDocument(R"(<X3D profile='Full' version='4.1'><Scene>
     <Transform translation='0 1 0'>
