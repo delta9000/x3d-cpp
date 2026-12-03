@@ -947,7 +947,8 @@
     siteID/applicationID/entityID (plus radioID for radios), post every PDU
     field, isActive, timestamp and isRtpHeaderHeard, dead-reckon EspduTransform
     between Entity State PDUs (IEEE 1278.1 algorithms 1-9), honour readInterval
-    (0 disables), dead-reckon from each PDU's arrival, and go inactive after
+    (0 disables), dead-reckon from each PDU's arrival, post timestamp from the
+    PDU header (DIS-RECEIVE-TIMESTAMP), and go inactive after
     DisOptions::entityTimeout (12 s, IEEE 1278.1's 2.4 heartbeats; 28.2.3
     quotes 5 s and allows another value) or on a deactivated appearance.
     Writers send
@@ -968,6 +969,35 @@
     relay fallback and RTP headers. Interpretations: a received Fire PDU sets
     fired1 (the PDU names no weapon slot). Tests: dis_test,
     udp_dis_network_test (ADR-0092).
+- id: DIS-ARTICULATION-VALUE
+  nodes: [EspduTransform]
+  component: DIS
+  clause: "28.3.3"
+  severity: major
+  status: fixed
+  summary: "The UDP backend wrote and read an articulation parameter value as a 64-bit double; IEEE 1278.1 puts an articulated part's value in the field as a 32-bit float followed by 32 zero bits, so 0.75 reached a peer as 1.8125 and a peer's 0.75 arrived as 0.00048828125."
+  note: >-
+    dis::ArticulationParameter carries the 64-bit field as bits (value() and
+    setValue() read and write an articulated part's float; an attached part's
+    entity type passes through unchanged). UdpDisNetwork writes and reads the
+    8 octets itself at their Entity State and Detonation offsets. Found by an
+    independent UDP peer; the loopback round trip agreed with itself. Tests:
+    udp_dis_network_test pins the wire octets, dis_test the writer's bits.
+- id: DIS-RECEIVE-TIMESTAMP
+  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu]
+  component: DIS
+  clause: "28.2.3"
+  severity: minor
+  status: fixed
+  summary: "A reader's timestamp output was the tick the PDU arrived; it now comes from the received PDU's header timestamp."
+  note: >-
+    Interpretation: 28.2.3 (4.0 and 4.1) says the time the message arrived,
+    referenced to local system time; the Web3D X3D tooltip says the DIS
+    timestamp of the latest PDU converted to SFTime. dis::pduSceneTime places
+    the PDU's seconds past the hour (2^31 - 1 units per hour; the
+    absolute/relative bit does not change the count) in the local hour nearest
+    its arrival, which keeps it on the local clock across an hour rollover.
+    Dead reckoning and entityTimeout still run from arrival. Tests: dis_test.
 - id: NSN-11
   nodes: [LoadSensor, Anchor]
   clause: "9.4.3, 9.4.1"

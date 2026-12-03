@@ -104,6 +104,14 @@ d::BurstDescriptor burst(const DIS::BurstDescriptor &b) {
   return {entityType(b.getMunition()), b.getWarhead(), b.getFuse(), b.getQuantity(), b.getRate()};
 }
 
+// open-dis 6 models the 64-bit articulation parameter value as a double, but
+// IEEE 1278.1 defines its layout per designator (an articulated part is a
+// 32-bit float then 32 zero bits). The records go through open-dis with a zero
+// value and the 64 bits are written and read here, at their offsets: each
+// record is 16 octets, its value the last 8.
+constexpr std::size_t kArticulationRecord = 16, kArticulationValueAt = 8;
+constexpr std::size_t kEntityStateArticulationAt = 144, kDetonationArticulationAt = 104;
+
 std::vector<DIS::ArticulationParameter> articulation(const std::vector<d::ArticulationParameter> &in) {
   std::vector<DIS::ArticulationParameter> out;
   for (std::size_t i = 0; i < std::min(in.size(), kMaxArticulation); ++i) {
@@ -112,16 +120,33 @@ std::vector<DIS::ArticulationParameter> articulation(const std::vector<d::Articu
     a.setChangeIndicator(static_cast<unsigned char>(in[i].changeIndicator));
     a.setPartAttachedTo(static_cast<unsigned short>(in[i].attachedTo));
     a.setParameterType(in[i].type);
-    a.setParameterValue(in[i].value);
+    a.setParameterValue(0.0);
     out.push_back(a);
   }
   return out;
 }
-std::vector<d::ArticulationParameter> articulation(const std::vector<DIS::ArticulationParameter> &in) {
+/** @brief Write each record's 64-bit value, big-endian, into the marshalled PDU. */
+void writeArticulationValues(std::vector<std::uint8_t> &pdu, std::size_t first,
+                             const std::vector<d::ArticulationParameter> &in) {
+  for (std::size_t i = 0; i < std::min(in.size(), kMaxArticulation); ++i) {
+    const std::size_t at = first + i * kArticulationRecord + kArticulationValueAt;
+    if (at + 8 > pdu.size()) return;
+    for (int k = 0; k < 8; ++k) pdu[at + k] = static_cast<std::uint8_t>(in[i].bits >> (56 - 8 * k));
+  }
+}
+/** @brief The records, their 64-bit values read from the PDU octets. */
+std::vector<d::ArticulationParameter> articulation(const std::vector<DIS::ArticulationParameter> &in,
+                                                   const std::uint8_t *pdu, std::size_t size, std::size_t first) {
   std::vector<d::ArticulationParameter> out;
-  for (const auto &a : in)
-    out.push_back({a.getParameterTypeDesignator(), a.getChangeIndicator(), a.getPartAttachedTo(),
-                   a.getParameterType(), a.getParameterValue()});
+  for (std::size_t i = 0; i < in.size(); ++i) {
+    const auto &a = in[i];
+    d::ArticulationParameter r{a.getParameterTypeDesignator(), a.getChangeIndicator(), a.getPartAttachedTo(),
+                               a.getParameterType()};
+    const std::size_t at = first + i * kArticulationRecord + kArticulationValueAt;
+    if (at + 8 <= size)
+      for (int k = 0; k < 8; ++k) r.bits = (r.bits << 8) | pdu[at + k];
+    out.push_back(r);
+  }
   return out;
 }
 
@@ -169,7 +194,9 @@ struct Encoder {
     marking.setCharacters(chars);
     o.setMarking(marking);
     o.setArticulationParameters(articulation(b.articulation));
-    return bytes(o);
+    auto out = bytes(o);
+    writeArticulationValues(out, kEntityStateArticulationAt, b.articulation);
+    return out;
   }
   std::vector<std::uint8_t> operator()(const d::FirePdu &b) const {
     DIS::FirePdu o;
@@ -198,7 +225,9 @@ struct Encoder {
     o.setLocationInEntityCoordinates(vec(b.relativeLocation));
     o.setDetonationResult(static_cast<unsigned char>(b.result));
     o.setArticulationParameters(articulation(b.articulation));
-    return bytes(o);
+    auto out = bytes(o);
+    writeArticulationValues(out, kDetonationArticulationAt, b.articulation);
+    return out;
   }
   std::vector<std::uint8_t> operator()(const d::CollisionPdu &b) const {
     DIS::CollisionPdu o;
@@ -319,9 +348,9 @@ std::uint16_t u16(const std::uint8_t *p) { return static_cast<std::uint16_t>((p[
 std::size_t declaredSize(const std::uint8_t *data, std::size_t size) {
   const auto at = [&](std::size_t offset) -> std::size_t { return offset < size ? data[offset] : 0; };
   switch (data[2]) {
-  case kEntityState: return 144 + 16 * at(19);
+  case kEntityState: return kEntityStateArticulationAt + kArticulationRecord * at(19);
   case kFire: return 96;
-  case kDetonation: return 104 + 16 * at(101);
+  case kDetonation: return kDetonationArticulationAt + kArticulationRecord * at(101);
   case kCollision: return 60;
   case kCreateEntity:
   case kRemoveEntity: return 28;
@@ -398,7 +427,7 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
     b.appearance = static_cast<std::uint32_t>(in.getEntityAppearance());
     const char *chars = in.getMarking().getCharacters();
     b.marking.assign(chars, strnlen(chars, 11));
-    b.articulation = articulation(in.getArticulationParameters());
+    b.articulation = articulation(in.getArticulationParameters(), data, size, kEntityStateArticulationAt);
     out.body = b;
     break;
   }
@@ -429,7 +458,7 @@ std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) 
     b.burst = burst(in.getBurstDescriptor());
     b.relativeLocation = vec(in.getLocationInEntityCoordinates());
     b.result = in.getDetonationResult();
-    b.articulation = articulation(in.getArticulationParameters());
+    b.articulation = articulation(in.getArticulationParameters(), data, size, kDetonationArticulationAt);
     out.body = b;
     break;
   }

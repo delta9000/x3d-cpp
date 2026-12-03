@@ -161,10 +161,10 @@ public:
     trimLogs();
   }
 
-  /** @brief DIS timestamp (relative, 2^31 units per hour) of a scene time. */
+  /** @brief DIS timestamp (relative, 2^31 - 1 units per hour) of a scene time. */
   static std::uint32_t disTimestamp(double seconds) {
     const double hour = std::fmod(std::max(0.0, seconds), 3600.0) / 3600.0;
-    return static_cast<std::uint32_t>(hour * 2147483647.0) << 1;
+    return static_cast<std::uint32_t>(hour * dis::kTimestampUnitsPerHour) << 1;
   }
 
 private:
@@ -185,6 +185,7 @@ private:
     Kind kind = Kind::None;
     bool attached = false;
     bool primed = false; // created by a manager from a PDU: active on first update
+    double primedTime = 0; // that PDU's timestamp (Received::pduTime)
     std::optional<Mode> announced;
     Mode mode = Mode::StandAlone;
     dis::Endpoint endpoint;
@@ -296,6 +297,7 @@ private:
         if (options_.filterExercise && r.pdu.exercise != options_.exercise) continue;
         dis::sanitize(r.pdu);
         r.arrival = now;
+        r.pduTime = dis::pduSceneTime(r.pdu.timestamp, now);
         ep.log.push_back({ep.nextSeq++, std::move(r)});
       }
       // A slow reader loses the oldest PDUs rather than growing the log.
@@ -345,7 +347,7 @@ private:
       s.primed = false;
       s.lastHeard = now;
       setActive(n, s, true, ctx);
-      post(ctx, n, "timestamp", std::any(SFTime{now}));
+      post(ctx, n, "timestamp", std::any(SFTime{s.primedTime}));
     }
     s.consumes = interval > 0;
     if (ep && interval > 0 && now - s.lastRead >= interval - 1e-9) {
@@ -359,7 +361,7 @@ private:
       const dis::Received *latest = nullptr;
       const auto heard = [&](const dis::Received &r) {
         s.lastHeard = r.arrival;
-        post(ctx, n, "timestamp", std::any(SFTime{r.arrival}));
+        post(ctx, n, "timestamp", std::any(SFTime{r.pduTime}));
         if (r.rtpHeader) post(ctx, n, "isRtpHeaderHeard", std::any(SFBool{true}));
       };
       consume(s, *ep, [&](const dis::Received &r) {
@@ -541,7 +543,7 @@ private:
       change.push_back(a.changeIndicator);
       attached.push_back(a.attachedTo);
       type.push_back(a.type);
-      values.push_back(static_cast<float>(a.value));
+      values.push_back(a.value());
     }
     const MFFloat previous = e.getArticulationParameterArray();
     post(ctx, n, "articulationParameterCount", std::any(SFInt32{static_cast<int>(values.size())}));
@@ -751,11 +753,10 @@ private:
     const auto &values = e.getArticulationParameterArray();
     const auto at = [](const MFInt32 &v, std::size_t i) { return i < v.size() ? v[i] : 0; };
     for (std::size_t i = 0; i < count; ++i)
-      b.articulation.push_back({at(e.getArticulationParameterDesignatorArray(), i),
-                                at(e.getArticulationParameterChangeIndicatorArray(), i),
-                                at(e.getArticulationParameterIdPartAttachedToArray(), i),
-                                at(e.getArticulationParameterTypeArray(), i),
-                                i < values.size() ? values[i] : 0.0});
+      b.articulation.push_back(dis::ArticulationParameter::articulated(
+          at(e.getArticulationParameterDesignatorArray(), i), at(e.getArticulationParameterChangeIndicatorArray(), i),
+          at(e.getArticulationParameterIdPartAttachedToArray(), i), at(e.getArticulationParameterTypeArray(), i),
+          i < values.size() ? values[i] : 0.0f));
     return b;
   }
 
@@ -892,7 +893,7 @@ private:
                (m.getApplicationID() == 0 || m.getApplicationID() == id.application);
       };
       std::vector<dis::EntityId> gone;
-      std::map<dis::EntityId, std::pair<dis::EntityStatePdu, double>> born;
+      std::map<dis::EntityId, const dis::Received *> born; // the log outlives this read
       consume(s, *ep, [&](const dis::Received &r) {
         if (const auto *es = std::get_if<dis::EntityStatePdu>(&r.pdu.body); es && accepts(es->entity)) {
           if (es->appearance & dis::kAppearanceDeactivated) {
@@ -903,7 +904,7 @@ private:
           if (s.entities.contains(es->entity)) {
             s.entityHeard[es->entity] = r.arrival;
           } else if (born.contains(es->entity) || s.entities.size() + born.size() < options_.maxEntities) {
-            born[es->entity] = {*es, r.arrival};
+            born[es->entity] = &r;
           } else {
             ++s.refused;
           }
@@ -912,10 +913,10 @@ private:
           gone.push_back(rm->receiving);
         }
       });
-      for (const auto &[id, state] : born) {
-        auto node = createEntity(m, state.first, state.second, ctx);
+      for (const auto &[id, r] : born) {
+        auto node = createEntity(m, std::get<dis::EntityStatePdu>(r->pdu.body), r->arrival, r->pduTime, ctx);
         s.entities[id] = node;
-        s.entityHeard[id] = state.second;
+        s.entityHeard[id] = r->arrival;
         added.push_back(node);
       }
       for (const auto &id : gone) remove(id);
@@ -931,7 +932,8 @@ private:
   /// A networkReader EspduTransform for the entity, its model the mapping's
   /// url in an Inline (§28.3.1), placed at the entity's first state.
   std::shared_ptr<X3DNode> createEntity(const x3d::nodes::DISEntityManager &m,
-                                        const dis::EntityStatePdu &state, double now, X3DExecutionContext &ctx) {
+                                        const dis::EntityStatePdu &state, double now, double pduTime,
+                                        X3DExecutionContext &ctx) {
     auto node = x3d::nodes::X3DNodeFactory::create("EspduTransform");
     auto *e = dynamic_cast<x3d::nodes::EspduTransform *>(node.get());
     e->setNetworkMode(NetworkModeChoices::NETWORKREADER);
@@ -972,6 +974,7 @@ private:
     s.stateTime = now;
     s.lastHeard = now;
     s.primed = true;
+    s.primedTime = pduTime;
     born_.emplace_back(node.get(), std::move(s));
     return node;
   }

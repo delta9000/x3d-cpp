@@ -54,7 +54,8 @@ class Network {
 | Endpoint | `address`, `port`, `multicastRelayHost`, `multicastRelayPort`, `rtpHeaderExpected` from the node's §28.2.3 fields. Nodes with equal endpoints share one channel. |
 | Threading | `send` and `receive` are called from the thread that ticks the scene. |
 | Coordinates | PDU locations, velocities and accelerations are in DIS axes: X3D (x, y, z) is DIS (x, −z, y). Orientation is DIS Euler psi, theta, phi. |
-| Timestamp | Written PDUs carry the DIS relative timestamp of the scene time (units of 3600/2³¹ s past the hour, low bit 0). |
+| Timestamp | Written PDUs carry the DIS relative timestamp of the scene time (units of 3600/(2³¹−1) s past the hour, low bit 0). A received PDU's timestamp, absolute or relative, becomes `Received::pduTime` by `dis::pduSceneTime`: its seconds past the hour, placed in the local hour nearest its arrival. |
+| Articulation | `ArticulationParameter::bits` is the record's 64-bit value field as on the wire. An articulated part (designator 0) holds a 32-bit float then 32 zero bits; `value()` and `setValue()` read and write it, and `sanitize` zeroes a non-finite one. An attached part (designator 1) holds an entity type, passed through unchanged. X3D's articulation fields are SFFloat/MFFloat, so DisSystem reads and writes every record as an articulated-part float. |
 | No network | Every node behaves as standAlone: it reports its mode flags and sends nothing. |
 | `LoopbackNetwork` | In-process: every channel on an address and port receives what any channel there sends, its own sends included. `inject` delivers a PDU as from a remote host; `sent` lists what was sent. |
 
@@ -81,7 +82,7 @@ Received PDUs pass `dis::sanitize`, which zeroes NaN and infinite numbers.
 | Node / mode | Behaviour |
 |---|---|
 | All PDU nodes | `networkMode` sets `isStandAlone`, `isNetworkReader`, `isNetworkWriter`. |
-| Reader | Accepts PDUs for its `siteID`/`applicationID`/`entityID` (plus `radioID` for radios). Applies them every `readInterval` (0 disables reading and holds nothing), posts every PDU field, `timestamp` (the tick the PDU arrived), `isActive` and `isRtpHeaderHeard`. Of the Entity States buffered between reads only the newest applies; Fire, Detonation and Collision apply in order. Inactive after `entityTimeout` with no PDU, or on an Entity State whose appearance is deactivated (bit 23). |
+| Reader | Accepts PDUs for its `siteID`/`applicationID`/`entityID` (plus `radioID` for radios). Applies them every `readInterval` (0 disables reading and holds nothing), posts every PDU field, `timestamp` (the PDU's header timestamp as `pduTime`; a DISEntityManager's new entity reports its first PDU's), `isActive` and `isRtpHeaderHeard`. Of the Entity States buffered between reads only the newest applies; Fire, Detonation and Collision apply in order. Inactive after `entityTimeout` with no PDU, or on an Entity State whose appearance is deactivated (bit 23). |
 | `EspduTransform` reader | Entity State fields set translation, rotation, velocities, type, marking and articulation (with `articulationParameterValueN_changed`). Between PDUs the transform is dead-reckoned with the PDU's algorithm from its arrival time. Fire PDUs from the entity set `fired1`, `firedTime`, munition fields, `firingRange` and `munitionEndPoint` (along the velocity, at the range); Detonation PDUs set `isDetonated`, `detonateTime`, `detonationResult` and locations; Collision PDUs set `isCollided`, `collideTime`, `collisionType` and the colliding entity in `eventSiteID`/`eventApplicationID`/`eventEntityID`, as Fire and Detonation do with their target. |
 | `EspduTransform` writer | Sends CreateEntity, then Entity State every `writeInterval` (0 disables), with angular velocity from the rotation change since the last write. A `set_articulationParameterValueN` input stores the value and posts `articulationParameterValueN_changed`. Sends Fire when `fired1` or `fired2` becomes TRUE, Detonation when `detonationResult` or `detonationLocation` is written, Collision when `collisionType` is written; each event increments `eventNumber`. X3D has no munition speed, so the Fire velocity points from `munitionStartPoint` to `munitionEndPoint` with that distance as its magnitude; X3D has no collision mass or contact point, so those go out as zero. When it stops writing or leaves the scene it sends an Entity State with the deactivated appearance bit, then RemoveEntity. `set_articulationParameterValue0`–`7` store the value and increment its change indicator. |
 | Radio nodes | `TransmitterPdu`, `ReceiverPdu` and `SignalPdu` read or write their PDU with every field the node has. `frequency` is SFInt32, so a received frequency above 2³¹−1 Hz saturates. |
@@ -115,6 +116,7 @@ Unknown algorithm values are static.
 | When Detonation and Collision PDUs are written | On writes of the fields that describe them. |
 | Entity lifetime on the wire | CreateEntity before the first Entity State; on stop a deactivated Entity State, then RemoveEntity. |
 | How long an entity lives without PDUs | `entityTimeout`, 12 s by default. |
+| What `timestamp` reports | The received PDU's header timestamp on the local clock (`pduSceneTime`). The 28.2.3 text says the arrival time on the local system clock; the Web3D X3D tooltip says the PDU's timestamp converted to SFTime. Dead reckoning and `entityTimeout` run from arrival. |
 
 ## UDP backend
 
@@ -137,13 +139,16 @@ non-finite numbers. A receive takes at most 1024 datagrams. Transmitter PDU
 modulation parameters and antenna pattern are octets, as IEEE 1278.1 lays
 them out (open-dis models them as 12-byte records, so the backend handles
 those parts itself); a writer with only the X3D length fields sends that many
-zero octets. Signal data pads to a 32-bit boundary, outside `dataLength`. A
+zero octets. Articulation parameter values are 64-bit fields whose layout
+depends on the designator, which open-dis models as a double; the backend
+writes and reads those 8 octets itself. Signal data pads to a 32-bit boundary, outside `dataLength`. A
 frequency outside 0 to 1.8·10¹⁹ Hz saturates.
 
 ## How it is tested
 
 - `runtime/events/tests/dis_test.cpp` (`x3d_events_tests -tc="DIS*"`): axis
-  change, Euler and dead-reckoning helpers, mode flags, the writer's PDUs and
+  change, Euler and dead-reckoning helpers, received timestamps across the
+  hour, mode flags, the writer's PDUs and
   events, the reader with dead reckoning, events and timeout, a writer feeding
   a reader, the radio nodes, DISEntityManager mapping and removal, buffer
   limits, the entity cap, the exercise filter, deactivated appearance, a
@@ -151,7 +156,9 @@ frequency outside 0 to 1.8·10¹⁹ Hz saturates.
   non-finite input, and small-turn body-axis dead reckoning, over
   `LoopbackNetwork`.
 - `runtime/io/dis/tests/udp_dis_network_test.cpp` (`x3d_dis_udp`, needs
-  `-DX3D_CPP_BUILD_DIS=ON`): round trips for every PDU type, malformed
+  `-DX3D_CPP_BUILD_DIS=ON`): round trips for every PDU type, the exact
+  articulation record octets of Entity State and Detonation PDUs (a round trip
+  alone cannot catch a codec that agrees with itself), malformed
   datagrams, a hand-built Transmitter PDU with octet lengths, clamped and
   zeroed numbers, RTP header lengths, unicast, RTP and multicast sockets, and
   an EspduTransform writer feeding a reader through a real socket.
