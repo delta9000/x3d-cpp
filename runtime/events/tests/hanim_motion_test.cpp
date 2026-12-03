@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "HAnimMotionSystem.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -87,6 +88,100 @@ TEST_CASE("HAnimMotion frames, ordered Euler degrees and context events") {
   CHECK(f.motion->getFrameIndex() == 2);
   f.tick(1.4);
   CHECK(f.motion->getFrameIndex() == 2);
+}
+
+TEST_CASE("HAnimMotion skips and reports ambiguous joint names") {
+  Fixture f;
+  f.arm->setName("root");
+  std::size_t width = 0;
+  const auto groups = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(groups.size() == 2);
+  CHECK(width == 6);
+  CHECK(groups[0].joint == nullptr);
+  CHECK(groups[0].ambiguousJointName == "root");
+  f.tick(0);
+  CHECK(f.root->getTranslation() == SFVec3f{0, 0, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 0, 0});
+
+  f.ctx.postEvent(f.arm.get(), "name", SFString{"arm"});
+  f.ctx.process();
+  f.tick(0.1);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 6, 0});
+
+  f.ctx.postEvent(f.arm.get(), "name", SFString{"root"});
+  f.ctx.process();
+  f.tick(0.2);
+  CHECK(f.motion->getFrameIndex() == 2);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 6, 0});
+}
+
+TEST_CASE("HAnimMotion consumes ambiguous channels and rebinds on a topology change") {
+  Fixture f;
+  auto duplicate = std::make_shared<HAnimJoint>();
+  duplicate->setName("root");
+  // Only the first group is ambiguous. The arm must read its own channels.
+  REQUIRE(f.ctx.writeField(f.human.get(), "joints", MFNode{f.root, f.arm, duplicate}) == FieldWriteResult::Ok);
+  f.tick(0);
+  CHECK(f.root->getTranslation() == SFVec3f{0, 0, 0});
+  CHECK(f.arm->getTranslation().y == 5);
+  REQUIRE(f.ctx.writeField(f.human.get(), "joints", MFNode{f.arm}) == FieldWriteResult::Ok);
+  duplicate.reset();
+  f.tick(0.1);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation().y == 6);
+}
+
+TEST_CASE("HAnimMotion rejects partial counts and inconsistent frame widths") {
+  Fixture f;
+  std::size_t width = 0;
+  const auto groups = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(width == 6);
+  CHECK(hanim::HAnimMotionSystem::poseAt(groups, *f.motion, width - 1, 0).empty());
+  CHECK(hanim::HAnimMotionSystem::poseAt(groups, *f.motion, width + 1, 0).empty());
+  CHECK(hanim::HAnimMotionSystem::poseAt(groups, *f.motion, width, -1).empty());
+  f.motion->setChannels("1oops Xposition 1 Yposition");
+  CHECK(hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width).empty());
+  CHECK(width == 0);
+}
+
+TEST_CASE("a shared motion still steps after one humanoid drops it") {
+  Fixture f;
+  auto other = std::make_shared<HAnimHumanoid>();
+  auto otherArm = std::make_shared<HAnimJoint>();
+  otherArm->setName("arm");
+  other->setSkeleton({otherArm});
+  other->setMotions({f.motion});
+  REQUIRE(f.ctx.writeField(f.mirror.get(), "children", MFNode{other}) == FieldWriteResult::Ok);
+  f.motion->setFrameIncrement(0);
+  f.tick(0);
+  CHECK(otherArm->getTranslation().y == 5);
+  REQUIRE(f.ctx.writeField(other.get(), "motions", MFNode{}) == FieldWriteResult::Ok);
+  f.tick(1);
+  f.ctx.postEvent(f.motion.get(), "next", true);
+  f.ctx.process();
+  CHECK(f.arm->getTranslation().y == 6);
+  CHECK(otherArm->getTranslation().y == 5);
+}
+
+TEST_CASE("HAnimMotion joint names are scoped to their humanoid") {
+  Fixture f;
+  auto nested = std::make_shared<HAnimHumanoid>();
+  auto otherRoot = std::make_shared<HAnimJoint>();
+  otherRoot->setName("root");
+  nested->setSkeleton({otherRoot});
+  auto segment = std::make_shared<HAnimSegment>();
+  segment->setChildren({nested});
+  f.root->setChildren({segment});
+
+  std::size_t width = 0;
+  const auto outer = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(outer.size() == 2);
+  CHECK(outer.front().joint == f.root.get());
+  const auto inner = hanim::HAnimMotionSystem::decode(*nested, *f.motion, width);
+  REQUIRE(inner.size() == 2);
+  CHECK(inner.front().joint == otherRoot.get());
 }
 
 TEST_CASE("HAnimMotion pause, reverse, loops and manual steps") {
