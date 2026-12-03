@@ -70,10 +70,10 @@ TEST_CASE("delta contract: a PAUSED clock still yields deltas") {
   ex.fullSnapshot();
 
   for (int i = 1; i <= 3; ++i) {
-    ctx.tick(2.0); // clock FROZEN across every iteration.
     REQUIRE(ctx.writeField(xf.get(), "translation",
                            std::any(SFVec3f{static_cast<float>(i), 0, 0})) ==
             FieldWriteResult::Ok);
+    ctx.tick(2.0); // clock FROZEN across every iteration.
     RenderDelta d = ex.delta();
     // Each frozen-clock tick still reports its own change.
     CHECK(d.updatedTransform.size() == 1);
@@ -90,9 +90,9 @@ TEST_CASE("delta contract: second delta() with no tick returns EMPTY, not garbag
   SceneExtractor ex(ctx, scene);
   ex.fullSnapshot();
 
-  ctx.tick(1.0);
   REQUIRE(ctx.writeField(xf.get(), "translation", std::any(SFVec3f{5, 0, 0})) ==
           FieldWriteResult::Ok);
+  ctx.tick(1.0);
 
   RenderDelta first = ex.delta();
   CHECK(first.updatedTransform.size() == 1);
@@ -107,9 +107,9 @@ TEST_CASE("delta contract: second delta() with no tick returns EMPTY, not garbag
   CHECK(second.updatedMaterial.empty());
 
   // ...and a real advance resumes reporting.
-  ctx.tick(2.0);
   REQUIRE(ctx.writeField(xf.get(), "translation", std::any(SFVec3f{6, 0, 0})) ==
           FieldWriteResult::Ok);
+  ctx.tick(2.0);
   RenderDelta third = ex.delta();
   CHECK(third.updatedTransform.size() == 1);
 }
@@ -519,9 +519,9 @@ TEST_CASE("delta oracle: swept trajectory coordinate edits rebuild the surface")
   auto initial = ex.fullSnapshot();
   mirror.apply(initial, ex, ctx, scene);
   REQUIRE(initial.added.size() == 1);
-  ctx.tick(1);
   REQUIRE(ctx.writeField(coord.get(), "point", MFVec3f{{0,0,5},{0,0,6}}) ==
           FieldWriteResult::Ok);
+  ctx.tick(1);
   auto d = ex.delta();
   mirror.apply(d, ex, ctx, scene);
   CHECK((!d.updatedGeometry.empty() || !d.added.empty()));

@@ -6,11 +6,13 @@ _Generated. Levels 1,2,3 · 4 nodes · profiles: Interchange, Interactive, Immer
 |------|-----|--------|---------|---------|----------|------------|
 | Group | 1 | ✓ | — | — | GRP-ADDCHILDREN, JSON-STATEMENT-PLACEMENT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 | StaticGroup | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
-| Switch | 2 | ✓ | — | — | AUD-LGT-2, AUD-PDS-3, ENC-VRML97-WRITE, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SENSOR-SWITCH, SW-DELTA-1 | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| Transform | 1 | ✓ | — | — | ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, READ-NUMERIC-LEXEMES, REQ-UNIT, ROUTE-IO-ALIAS, VALIDATE-ROUTES, VALIDATE-VALUE-SYNTAX | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| Switch | 2 | ✓ | — | — | AUD-LGT-2, AUD-PDS-3, DELTA-HOST-WRITES, ENC-VRML97-WRITE, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SENSOR-SWITCH, SW-DELTA-1 | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| Transform | 1 | ✓ | — | — | DELTA-HOST-WRITES, ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, READ-NUMERIC-LEXEMES, REQ-UNIT, ROUTE-IO-ALIAS, VALIDATE-ROUTES, VALIDATE-VALUE-SYNTAX | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 
 ## Findings
 
+- **DELTA-HOST-WRITES** [major/FIXED] — §ISO/IEC 19775-1 §4.4.8.3: Field writes from the native host between ticks reach the render feed.
+  - The tick incorporates pending field dirtiness before updating transforms and bounds. x3d_native_host_contract covers transform, material, geometry, skin pose and selection changes, and checks picking and bounds after translation. write_field_test.cpp covers field aliases, input filter rejections, outputOnly access and enum tokens.
 - **SW-DELTA-1** [major/FIXED] — §10.3.10: Switch.whichChoice change was invisible to the incremental delta() channel — a runtime change of whichChoice swapped the active child for full-snapshot consumers (cpuraster) but NOT for incremental ones (the OpenGL PoC), which stayed on the old child.
   - scene_extractor_incremental_test.cpp: Switch selection changes replace the extracted child set.
 - **SENSOR-SWITCH** [major/CLOSED] — §22.4, 22.4.3: Environmental sensors in non-selected Switch children / inactive LOD levels are still ticked (active) instead of treated as removed from the transformation hierarchy.

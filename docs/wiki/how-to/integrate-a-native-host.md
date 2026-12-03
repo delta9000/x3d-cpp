@@ -104,9 +104,21 @@ Choose one:
 
 ## 6. Change the scene from the host
 
-Queue your edits and apply them with `context.writeField` from a `System`; see
-[Add a behavior System](add-a-behavior-system.md). To replace the whole scene,
-build a new session and swap it at a frame boundary.
+Apply an edit on the session thread before the frame's `tick()`. For example,
+use a Transform pointer from the session to move that node.
+
+```cpp
+const auto result = session->context().writeField(
+    transform, "translation", x3d::core::SFVec3f{3, 0, 0});
+```
+
+Check for `sdk::FieldWriteResult::Ok` and use
+`sdk::fieldWriteResultName(result)` when reporting a failure. Tick and consume
+the delta as in step 4, then read the updated transform, bounds or pick result.
+
+Use `context.postEvent` when the edit should arrive as an X3D input event.
+For per-tick logic, see [Add a behavior System](add-a-behavior-system.md). To
+replace the whole scene, build a new session and swap it at a frame boundary.
 
 ## 7. Retire GPU resources safely
 
