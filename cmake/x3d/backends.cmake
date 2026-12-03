@@ -131,6 +131,72 @@ if(X3D_CPP_BUILD_QUICKJS)
     endif()
 endif()
 
+# Optional DIS UDP network (ADR-0092): IEEE 1278.1 v6 PDUs via open-dis-cpp,
+# UDP sockets via standalone asio. Both stay private to UdpDisNetwork.cpp.
+option(X3D_CPP_BUILD_DIS "Build the open-dis-cpp + asio UDP DIS network backend (OFF default)" OFF)
+
+if(X3D_CPP_BUILD_DIS)
+    include(FetchContent)
+    # open-dis-cpp's own CMake project installs OpenDIS6 unconditionally, which
+    # would leak into `cmake --install` of the SDK. Fetch its sources only and
+    # build the DIS 6 codec as a private static library here.
+    FetchContent_Declare(open_dis_cpp
+        GIT_REPOSITORY https://github.com/open-dis/open-dis-cpp.git
+        GIT_TAG d1288ace9ea9a5630c10d9d458c01be889833345 # v1.2.0
+        SOURCE_SUBDIR no-cmake-project)
+    # asio ships no CMake project; fetch its headers only.
+    FetchContent_Declare(asio_standalone
+        GIT_REPOSITORY https://github.com/chriskohlhoff/asio.git
+        GIT_TAG 231cb29bab30f82712fcd54faaea42424cc6e710 # asio-1-36-0
+        SOURCE_SUBDIR no-cmake-project)
+    FetchContent_MakeAvailable(open_dis_cpp asio_standalone)
+
+    file(GLOB _x3d_opendis6_sources CONFIGURE_DEPENDS
+        "${open_dis_cpp_SOURCE_DIR}/src/dis6/*.cpp"
+        "${open_dis_cpp_SOURCE_DIR}/src/dis6/utils/*.cpp")
+    add_library(x3d_opendis6 STATIC ${_x3d_opendis6_sources})
+    set_target_properties(x3d_opendis6 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    include(GenerateExportHeader)
+    generate_export_header(x3d_opendis6 BASE_NAME OPENDIS6
+        EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/opendis6/dis6/opendis6_export.h")
+    target_compile_definitions(x3d_opendis6 PUBLIC OPENDIS6_STATIC_DEFINE)
+    target_include_directories(x3d_opendis6 SYSTEM PUBLIC
+        "${open_dis_cpp_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_BINARY_DIR}/opendis6")
+    if(WIN32)
+        target_link_libraries(x3d_opendis6 PRIVATE ws2_32)
+    endif()
+    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+        target_compile_options(x3d_opendis6 PRIVATE -w)
+    endif()
+
+    find_package(Threads REQUIRED)
+    add_library(x3d_dis_udp STATIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dis/UdpDisNetwork.cpp")
+    target_link_libraries(x3d_dis_udp PUBLIC x3d_cpp::x3d_cpp)
+    target_link_libraries(x3d_dis_udp PRIVATE x3d_opendis6 Threads::Threads)
+    if(WIN32)
+        target_link_libraries(x3d_dis_udp PRIVATE ws2_32 mswsock)
+    endif()
+    target_include_directories(x3d_dis_udp PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dis")
+    target_include_directories(x3d_dis_udp SYSTEM PRIVATE
+        "${asio_standalone_SOURCE_DIR}/asio/include")
+    target_compile_definitions(x3d_dis_udp PRIVATE ASIO_STANDALONE ASIO_NO_DEPRECATED)
+    target_compile_definitions(x3d_dis_udp PUBLIC X3D_HAVE_DIS_UDP=1)
+
+    if(X3D_CPP_BUILD_TESTS)
+        enable_testing()
+        # Codec round trips for every PDU type, then EspduTransform writer ->
+        # UDP socket -> EspduTransform reader in one scene.
+        add_executable(x3d_dis_udp_test
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dis/tests/udp_dis_network_test.cpp")
+        target_link_libraries(x3d_dis_udp_test PRIVATE x3d_dis_udp x3d_cpp::sdk x3d_doctest_main)
+        add_test(NAME x3d_dis_udp COMMAND x3d_dis_udp_test)
+        set_tests_properties(x3d_dis_udp PROPERTIES TIMEOUT 120)
+    endif()
+endif()
+
 # Optional libcurl AssetResolver; keep backend dependencies private.
 option(X3D_CPP_BUILD_CURL "Build libcurl HTTP AssetResolver backend (OFF default)" OFF)
 

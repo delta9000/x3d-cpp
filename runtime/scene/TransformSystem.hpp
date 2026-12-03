@@ -207,6 +207,17 @@ public:
                                      getVec(n, "scale"), {0,0,0},
                                      getRot(n, "scaleOrientation")) * frame.inverse();
     }
+    if (type == "EspduTransform") {
+      // §28.2.3: authored geoCoords place the entity's frame on the globe
+      // (as GeoLocation); the Transform fields act within it.
+      const SFVec3d coords = geo::fieldOf<SFVec3d>(*n, "geoCoords", {0, 0, 0});
+      const Mat4 trs = transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), getVec(n, "scale"),
+                                       getVec(n, "center"), getRot(n, "scaleOrientation"));
+      Mat4 frame;
+      if ((coords.x != 0 || coords.y != 0 || coords.z != 0) && geo::tangentFrameOf(*n, coords, frame, projection))
+        return frame * trs;
+      return trs;
+    }
     const auto rotation = getRot(n, "rotation");
     return transformMatrix(getVec(n, "translation"),
                            type == "HAnimJoint" ? hanim::limitedJointRotation(*n, rotation) : rotation,
@@ -223,7 +234,8 @@ public:
     const std::string t = n->nodeTypeName();
     return t == "Transform" || t == "HAnimHumanoid" || t == "HAnimJoint" ||
            t == "HAnimSite" || // 19774-1 §6.5: Site has its own coordinate system
-           t == "CADPart" || t == "GeoLocation" || t == "GeoTransform";
+           t == "CADPart" || t == "GeoLocation" || t == "GeoTransform" ||
+           t == "EspduTransform"; // §28.3.3: a Transform for a DIS entity
   }
 
 private:

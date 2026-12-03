@@ -576,13 +576,14 @@
       "name": "DIS",
       "nodes": [
         {
-          "behaves": "n/a",
-          "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "behaves": "unverified",
+          "behavioral": true,
+          "clause": "28.2.3, 28.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "NSN-10",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS"
@@ -601,11 +602,12 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "28.2.3, 28.3; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
+            "NSN-10",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "REQ-FTP",
@@ -10119,12 +10121,14 @@
         "EspduTransform",
         "ReceiverPdu",
         "SignalPdu",
-        "TransmitterPdu"
+        "TransmitterPdu",
+        "DISEntityManager",
+        "DISEntityTypeMapping"
       ],
-      "note": "Blocked on a DIS/networking transport seam (post-v1).",
+      "note": "WIRED (2026-12-03): DisSystem (attached by attachStandardRuntime; network from SessionOptions::disNetwork or DisSystem::setNetwork) opens one dis::Channel per address/port/relay/RTP endpoint. networkMode sets isStandAlone/isNetworkReader/isNetworkWriter. Readers match siteID/applicationID/entityID (plus radioID for radios), post every PDU field, isActive, timestamp and isRtpHeaderHeard, dead-reckon EspduTransform between Entity State PDUs (IEEE 1278.1 algorithms 1-9), honour readInterval (0 disables), dead-reckon from each PDU's arrival, and go inactive after DisOptions::entityTimeout (12 s, IEEE 1278.1's 2.4 heartbeats; 28.2.3 quotes 5 s and allows another value) or on a deactivated appearance. Writers send CreateEntity on start, Entity State every writeInterval (angular velocity from the rotation change), Fire on fired1/fired2, Detonation on detonationResult/detonationLocation writes, Collision on collisionType writes, a deactivated Entity State and RemoveEntity on stop; set_articulationParameterValue0-7 update the array and change indicators. TransmitterPdu/ReceiverPdu/SignalPdu read and write their PDUs. DISEntityManager filters by siteID/applicationID, creates a reader EspduTransform holding an Inline of the most specific DISEntityTypeMapping (0 is a wildcard), and posts addedEntities and removedEntities on RemoveEntity (by receiving entity), deactivated appearance or timeout, creating at most DisOptions::maxEntities. Non-zero geoCoords switch an EspduTransform to geocentric DIS coordinates. EspduTransform is a transform (geoCoords apply a geocentric tangent frame). Axes follow 28.3.3 (X3D (x, y, z) is DIS (x, -z, y)). The optional X3D_CPP_BUILD_DIS backend (open-dis-cpp v6 PDUs, asio UDP) provides unicast, broadcast, multicast with relay fallback and RTP headers. Interpretations: a received Fire PDU sets fired1 (the PDU names no weapon slot). Tests: dis_test, udp_dis_network_test (ADR-0092).",
       "severity": "major",
-      "status": "deferred",
-      "summary": "DIS PDU nodes react to networkMode (standAlone/networkReader/networkWriter) + emit isActive/dead-reckoning \u2014 no DIS transport runtime."
+      "status": "fixed",
+      "summary": "DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping."
     },
     {
       "clause": "9.4.3, 9.4.1",
@@ -13802,10 +13806,13 @@
       "CoordinateInterpolator2D",
       "Cylinder",
       "CylinderSensor",
+      "DISEntityManager",
+      "DISEntityTypeMapping",
       "Delay",
       "DoubleAxisHingeJoint",
       "DynamicsCompressor",
       "EaseInEaseOut",
+      "EspduTransform",
       "ExplosionEmitter",
       "Fog",
       "ForcePhysicsModel",
@@ -13882,6 +13889,7 @@
       "PositionInterpolator2D",
       "PrimitivePickSensor",
       "ProximitySensor",
+      "ReceiverPdu",
       "RenderedTexture",
       "RigidBody",
       "RigidBodyCollection",
@@ -13894,6 +13902,7 @@
       "ShaderPart",
       "ShaderProgram",
       "Shape",
+      "SignalPdu",
       "SingleAxisHingeJoint",
       "SliderJoint",
       "Sound",
@@ -13920,6 +13929,7 @@
       "TouchSensor",
       "Transform",
       "TransformSensor",
+      "TransmitterPdu",
       "TriangleFanSet",
       "TriangleSet",
       "TriangleStripSet",
@@ -13952,14 +13962,14 @@
     ]
   },
   "summary": {
-    "closed_count": 363,
+    "closed_count": 364,
     "component_count": 37,
-    "deferred_count": 11,
+    "deferred_count": 10,
     "finding_count": 386,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 6,
+      "major": 5,
       "minor": 15
     }
   },
