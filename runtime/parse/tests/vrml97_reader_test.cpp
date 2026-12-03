@@ -1,6 +1,6 @@
 // vrml97_reader_test.cpp
 // Unit test for the VRML97 (.wrl) reader (runtime/parse/Vrml97Reader), the
-// one-way VRML97 -> X3D bridge layered on the shared ClassicVRML parser via the
+// VRML97 -> X3D reader layered on the shared ClassicVRML parser via the
 // thin Vrml97Dialect rename table.
 //
 // Four layers of coverage:
@@ -112,7 +112,7 @@ TEST_CASE("dialect table resolves") {
     CHECK_MESSAGE((static_cast<bool>(X3DNodeFactory::create(t))), (std::string("dialect: node '") + t + "' resolves via factory"));
   }
 
-  // Field mappings: the two real renames must land on a field that exists on
+  // Field mappings must land on a field that exists on
   // the mapped node's reflection table.
   auto hasField = [](const std::string &type, const std::string &x3dName) {
     auto n = X3DNodeFactory::create(type);
@@ -127,6 +127,8 @@ TEST_CASE("dialect table resolves") {
             hasField("LOD", "children")), "dialect: LOD.level -> children resolves to a real field");
   CHECK_MESSAGE((codec::vrml97::mapFieldName("Switch", "choice") == "children" &&
             hasField("Switch", "children")), "dialect: Switch.choice -> children resolves to a real field");
+  CHECK(codec::vrml97::mapFieldName("Collision", "collide") == "enabled");
+  CHECK(hasField("Collision", "enabled"));
   // Deny-by-omission: an unmapped name passes through unchanged.
   CHECK_MESSAGE((codec::vrml97::mapFieldName("Transform", "translation") ==
             "translation"), "dialect: unmapped field passes through unchanged");
