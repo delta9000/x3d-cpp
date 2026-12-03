@@ -83,6 +83,26 @@ std::string ext(const std::string &path) {
     return toLower(fs::path(path).extension().string());
 }
 
+// The mesh-import backends this build carries (glTF always).
+x3d::runtime::importer::BackendRegistry importBackends() {
+    auto registry = x3d::runtime::importer::builtinBackends();
+#ifdef X3D_IMPORT_HAVE_ASSIMP
+    x3d::runtime::importer::addAssimpBackend(registry);
+#endif
+#ifdef X3D_IMPORT_HAVE_USD
+    x3d::runtime::importer::addUsdBackend(registry);
+#endif
+    return registry;
+}
+
+// Parse an input file. Inline and X3D 4.1 InlineGeometry urls that name a mesh
+// file (glTF, and with the optional backends OBJ, STL, PLY, USD, ...) are
+// imported in place.
+sdk::X3DDocument parseInput(const std::string &path) {
+    return x3d::codec::parseFile(path, "", {}, x3d::codec::localFileProtoResolver,
+                                 sdk::meshInlineResolver(importBackends()));
+}
+
 // Write bytes to a file, or to stdout if path is empty.
 void writeOutput(const std::string &out, const std::string &content) {
     if (out.empty()) {
@@ -262,7 +282,7 @@ int cmdConvert(const std::vector<std::string> &args) {
     // Parse.
     sdk::X3DDocument doc;
     try {
-        doc = sdk::parseFile(inPath);
+        doc = parseInput(inPath);
     } catch (const std::exception &e) {
         std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
         return 2;
@@ -462,7 +482,7 @@ int cmdValidate(const std::vector<std::string> &args) {
     // Parse
     sdk::X3DDocument doc;
     try {
-        doc = sdk::parseFile(inPath);
+        doc = parseInput(inPath);
     } catch (const std::exception &e) {
         std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
         return 2;
@@ -656,7 +676,7 @@ int cmdExtract(const std::vector<std::string> &args) {
     // Parse.
     sdk::X3DDocument doc;
     try {
-        doc = sdk::parseFile(inPath);
+        doc = parseInput(inPath);
     } catch (const std::exception &e) {
         std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
         return 2;
@@ -866,7 +886,7 @@ int cmdCanonicalize(const std::vector<std::string> &args) {
     // Parse (any encoding).
     sdk::X3DDocument doc;
     try {
-        doc = sdk::parseFile(inPath);
+        doc = parseInput(inPath);
     } catch (const std::exception &e) {
         std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
         return 2;
@@ -1076,7 +1096,7 @@ int cmdSim(const std::vector<std::string> &args) {
     // Parse the scene
     sdk::X3DDocument doc;
     try {
-        doc = sdk::parseFile(inPath);
+        doc = parseInput(inPath);
     } catch (const std::exception &e) {
         std::cerr << "error: failed to parse '" << inPath << "': " << e.what() << "\n";
         return 2;
@@ -1218,13 +1238,7 @@ int cmdImport(const std::vector<std::string> &args) {
         "\n"
         "  Exit codes: 0 ok, 1 usage error, 2 import/IO failure, 3 --verify found issues.\n";
 
-    imp::BackendRegistry registry = imp::builtinBackends();
-#ifdef X3D_IMPORT_HAVE_ASSIMP
-    imp::addAssimpBackend(registry);
-#endif
-#ifdef X3D_IMPORT_HAVE_USD
-    imp::addUsdBackend(registry);
-#endif
+    imp::BackendRegistry registry = importBackends();
 
     if (args.empty()) {
         std::cerr << kUsage;

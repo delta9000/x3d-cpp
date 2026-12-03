@@ -225,7 +225,8 @@ option(X3D_CPP_BUILD_STBTT "Build stb_truetype FontMetrics backend (OFF default)
 if(X3D_CPP_BUILD_STBTT OR X3D_CPP_BUILD_POC)
     add_library(x3d_stbtt STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/StbttFontMetrics.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/StbttGlyphAtlas.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/StbttGlyphAtlas.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt/StbttFontLibrary.cpp")
     target_link_libraries(x3d_stbtt PUBLIC x3d_cpp::x3d_cpp)
     target_include_directories(x3d_stbtt PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stbtt")
@@ -276,7 +277,8 @@ endif()
 if(TARGET x3d_stbtt AND X3D_CPP_BUILD_TESTS)
     enable_testing()
     add_executable(x3d_text_tests
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/font_metrics_tests.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/font_metrics_tests.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/tests/font_library_tests.cpp")
     target_link_libraries(x3d_text_tests PRIVATE
         x3d_stbtt x3d_doctest_main)
     target_include_directories(x3d_text_tests PRIVATE

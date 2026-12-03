@@ -3,6 +3,7 @@
 #include "BoundsSystem.hpp"
 #include "TransformSystem.hpp"
 #include "TextExtract.hpp"
+#include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DScene.hpp"
 #include "X3DDocument.hpp"
@@ -182,4 +183,122 @@ TEST_CASE("text_bounds_fontmetrics") {
   Aabb s = bs.localBounds(shape.get());
   CHECK((feq(s.min.x, -1.0f) && feq(s.max.x, 1.0f)));
   CHECK((feq(s.min.y, -1.0f) && feq(s.max.y, 1.0f)));
+}
+
+TEST_CASE("Text uses font ascent and descent for layout, outputs and advance-cell quads") {
+  const FontMetrics fm = [](const FontKey& k) {
+    if (k.codepoint == U'?') return GlyphResult::makeFailed();
+    GlyphMetrics glyph;
+    glyph.advanceEm = 0.75f;
+    glyph.ascent = 1.0625f;
+    glyph.descent = -0.4375f;
+    return GlyphResult::makeReady(glyph);
+  };
+  auto font = createX3DNode("FontStyle");
+  auto text = createX3DNode("Text");
+  auto& typed = dynamic_cast<Text&>(*text);
+  setF(font, "size", 2.0f);
+  setF(font, "spacing", 0.75f);
+  setF(text, "fontStyle", font);
+  setF(text, "string", MFString{"?AB", "C"});
+
+  // At size 2, each Ready glyph advances by 1.5. Each line's extent on
+  // the minor axis is [-0.875, 2.125] from its baseline, and the baseline
+  // pitch is 1.5. The major extent is 3 and the minor extent is 4.5.
+  const auto minOnAxis = [](JustifyChoices justify, bool increasing, float extent) {
+    if (justify == JustifyChoices::MIDDLE_MIDDLE) return -extent / 2.0f;
+    return (justify == JustifyChoices::BEGIN_BEGIN) == increasing ? 0.0f : -extent;
+  };
+  for (const bool horizontal : {true, false}) {
+    setF(font, "horizontal", horizontal);
+    for (const bool leftToRight : {true, false}) {
+      setF(font, "leftToRight", leftToRight);
+      for (const bool topToBottom : {true, false}) {
+        setF(font, "topToBottom", topToBottom);
+        for (const auto justify : {JustifyChoices::BEGIN_BEGIN,
+                                  JustifyChoices::MIDDLE_MIDDLE,
+                                  JustifyChoices::END_END}) {
+          CAPTURE(horizontal);
+          CAPTURE(leftToRight);
+          CAPTURE(topToBottom);
+          CAPTURE(static_cast<int>(justify));
+          setF(font, "justify", std::vector<JustifyChoices>{justify});
+
+          const bool majorIncreasing = horizontal ? leftToRight : !topToBottom;
+          const bool minorIncreasing = horizontal ? !topToBottom : leftToRight;
+          const float majorMin = minOnAxis(justify, majorIncreasing, 3.0f);
+          const float minorMin = minOnAxis(justify, minorIncreasing, 4.5f);
+          const float minX = horizontal ? majorMin : minorMin;
+          const float minY = horizontal ? minorMin : majorMin;
+          const float width = horizontal ? 3.0f : 4.5f;
+          const float height = horizontal ? 4.5f : 3.0f;
+
+          TextLayoutResult layout;
+          const auto mesh = buildTextMesh(*text, fm, &layout);
+          REQUIRE(mesh.positions.size() == 12);
+          REQUIRE(setTextOutputs(*text, layout) == 3);
+          CHECK(typed.getTextBounds() == SFVec2f{width, height});
+          CHECK(typed.getOrigin() == SFVec3f{minX, minY + height, 0.0f});
+          const auto lines = typed.getLineBounds();
+          REQUIRE(lines.size() == 2);
+          CHECK(lines[0] == SFVec2f{3.0f, 3.0f});
+          CHECK(lines[1] == (horizontal ? SFVec2f{1.5f, 3.0f} : SFVec2f{3.0f, 1.5f}));
+          const float firstMinorBaseline = minorIncreasing ? minorMin + 0.875f
+                                                           : minorMin + 2.375f;
+          for (std::size_t i = 0; i < lines.size(); ++i) {
+            const float advance = i == 0 ? 3.0f : 1.5f;
+            const float majorStart = minOnAxis(justify, majorIncreasing, advance)
+                                   + (majorIncreasing ? 0.0f : advance);
+            const float minorBaseline = firstMinorBaseline
+                                      + static_cast<float>(i) * (minorIncreasing ? 1.5f : -1.5f);
+            CHECK(layout.lineBaselineOrigins[i][horizontal ? 0 : 1] == majorStart);
+            CHECK(layout.lineBaselineOrigins[i][horizontal ? 1 : 0] == minorBaseline);
+          }
+
+          const auto bounds = localGeometryBounds(text.get(), geo::builtinProjection(), fm);
+          const auto rendered = aabbOfPositions(mesh);
+          for (const auto& extent : {bounds, rendered}) {
+            CHECK_FALSE(extent.empty);
+            CHECK(extent.min == SFVec3f{minX, minY, 0.0f});
+            CHECK(extent.max == SFVec3f{minX + width, minY + height, 0.0f});
+          }
+        }
+      }
+    }
+  }
+}
+
+TEST_CASE("Text line metrics use the first Ready glyph and probe the face for empty lines") {
+  bool probeReady = true;
+  unsigned probes = 0;
+  const FontMetrics fm = [&](const FontKey& key) {
+    if (key.codepoint == U'?') return GlyphResult::makePending();
+    if (key.codepoint == U'A') {
+      ++probes;
+      if (!probeReady) return GlyphResult::makeFailed();
+    }
+    GlyphMetrics glyph;
+    glyph.advanceEm = 0.5f;
+    glyph.ascent = key.codepoint == U'Q' ? 1.0f : 1.25f;
+    glyph.descent = -0.5f;
+    return GlyphResult::makeReady(glyph);
+  };
+  FontStyleParams style;
+  const TextParams text{{"?QB", "", "?"}, {}, 0.0f};
+  const auto measure = [&] {
+    return computeTextLayout(style, text, makeLayoutMetricsAdapter(fm, "SERIF", "PLAIN"));
+  };
+  const auto layout = measure();
+  CHECK(probes == 1);
+  CHECK(layout.lineBounds[0].width == 1.0f);
+  CHECK(layout.lineBounds[0].height == 1.5f);
+  CHECK(layout.lineBounds[1].height == 1.75f);
+  CHECK(layout.lineBounds[2].height == 1.75f);
+
+  probeReady = false;
+  const auto fallback = measure();
+  CHECK(probes == 2);
+  CHECK(fallback.lineBounds[0].height == 1.5f);
+  CHECK(fallback.lineBounds[1].height == 1.0f);
+  CHECK(fallback.lineBounds[2].height == 1.0f);
 }

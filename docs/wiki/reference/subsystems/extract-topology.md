@@ -2,7 +2,7 @@
 title: Topology classification
 summary: Minimal enum that classifies extracted mesh primitives as Triangles, Lines, or Points so the extraction pipeline and renderers agree on draw mode without an ad-hoc integer.
 tags: [subsystem, extract, topology, mesh, lines, points]
-updated: 2026-06-20
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -63,7 +63,9 @@ Both fields default to `Triangles`, so code written before B4 is unaffected.
 ### Seam points
 
 - MeshBuilder → MeshData — `buildLocalMesh()` in `runtime/extract/MeshBuilder.hpp` is the only producer for the AoS path. It sets `mesh.topology = Topology::Lines` in the `IndexedLineSet` and `LineSet` branches, and `mesh.topology = Topology::Points` in the `PointSet` branch. All other branches (T1/T2 composed sets, T4 analytic primitives, Text glyph quads) leave the default `Triangles`.
-- Embedder resolver → PackedMesh — an embedder supplying binary geometry via the `externalGeometryResolver` seam fills `PackedMesh::topology` directly. The SDK does not inspect it; the consumer reads it at draw time.
+- An embedder supplying a `PackedMesh` fills `PackedMesh::topology`.
+  `PackedMeshView::triangleCount()` uses this value, and consumers read it at
+  draw time. [External geometry contract](extract-geometry.md#external-geometry)
 - Consumer renderer — the renderer reads `MeshData::topology` (or `PackedMesh::topology`) and selects `GL_TRIANGLES`, `GL_LINES`, or `GL_POINTS`. The `RenderItem.hpp` header documents the exact shading-path selector the consumer must honor:
   ```
   topology != Triangles  OR  !hasNormals  =>  bind the UNLIT program,

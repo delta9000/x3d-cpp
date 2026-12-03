@@ -121,6 +121,81 @@ TEST_CASE("resolver base: runtime Inline additions retain their texture base") {
             .material.textures.front().resolvedPixels.ready());
 }
 
+TEST_CASE("resolver base: Anchor activation retains eager and deferred Inline origins") {
+  const auto child = document(R"(
+    <Anchor DEF='ChildLink' url='"#Missing" "" "../next/world.x3d" "fallback.x3d"'
+        parameter='"target=_blank" "flag=value"' description='child link'>
+      <Shape><Box/></Shape>
+    </Anchor>)");
+  const auto loaders = x3d::codec::assetResolversFrom([&](const auto &url, auto kind) {
+    CHECK(kind == sdk::AssetKind::Inline);
+    CHECK(url == "/scene/child/child.x3d");
+    return AssetResult::makeReady({child.begin(), child.end()});
+  });
+  for (const bool eager : {true, false}) {
+    CAPTURE(eager);
+    const auto scene = eager ? R"(<Inline DEF='Child' url='"child/child.x3d"'/>)"
+                             : R"(<Inline DEF='Child' load='false' url='"child/child.x3d"'/>)";
+    auto doc = sdk::parseDocument(document(scene), sdk::Encoding::XML,
+                                  "/scene", loaders.proto, loaders.inlineScene);
+    REQUIRE(doc.inlineWarnings.empty());
+    sdk::SessionOptions options;
+    options.interaction.anchors = true;
+    options.inlineResolver = loaders.inlineScene;
+    options.baseUrl = "/session-fallback";
+    options.assetResolver = [](const auto &, auto) {
+      FAIL("the SDK must not fetch Anchor URLs");
+      return AssetResult::makeFailed();
+    };
+    unsigned calls = 0;
+    options.anchorActivationHandler = [&](const sdk::AnchorActivation &activation) {
+      ++calls;
+      REQUIRE(activation.anchor);
+      CHECK(activation.anchor->getDEF() == "ChildLink");
+      CHECK(activation.url == x3d::core::MFString{"#Missing", "", "../next/world.x3d",
+                                                 "fallback.x3d"});
+      CHECK(activation.parameter == x3d::core::MFString{"target=_blank", "flag=value"});
+      CHECK(activation.description == "child link");
+      CHECK(activation.baseUrl == "/scene/child");
+      REQUIRE(activation.requests.size() == activation.url.size());
+      for (std::size_t i = 0; i < activation.requests.size(); ++i) {
+        const auto &request = activation.requests[i];
+        CHECK(request.url == activation.url[i]);
+        CHECK(request.baseUrl == activation.baseUrl);
+        CHECK(request.kind == sdk::AssetKind::Anchor);
+        CHECK(request.source == activation.anchor);
+        CHECK(request.field == "url");
+        CHECK(request.candidate == i);
+        CHECK(request.candidates == activation.url.size());
+      }
+    };
+    auto session = sdk::RuntimeSession::create(std::move(doc), options);
+    auto &ctx = session->context();
+    if (!eager)
+      REQUIRE(ctx.writeField(session->scene().resolve("Child").get(),
+                             "load", true) == FieldWriteResult::Ok);
+    session->tick(0);
+    const sdk::Ray ray{{0, 0, 10}, {0, 0, -1}};
+    REQUIRE(session->interactionTargets(ctx.pick(ray)).anchor);
+    ctx.setPointerPresent(true);
+    ctx.setPointer(ray);
+    ctx.setPointerButton(true);
+    session->tick(0.1);
+    CHECK(session->anchorDiagnostics().empty());
+    ctx.setPointerButton(false);
+    session->tick(0.2);
+    CHECK(calls == 1);
+    const auto &diagnostics = session->anchorDiagnostics();
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.front().reason == ResourceDiagnostic::Reason::Unresolved);
+    CHECK(diagnostics.front().sourceUrl == "/scene/child");
+    CHECK(diagnostics.front().url == "#Missing");
+    CHECK(diagnostics.front().nodeType == "Anchor");
+    CHECK(diagnostics.front().nodeDEF == "ChildLink");
+    CHECK(diagnostics.front().field == "url");
+  }
+}
+
 TEST_CASE("resolver base: recursive refs, movie descriptors and legacy callbacks") {
   auto doc = sdk::parseDocument(document(R"(
     <Shape><Appearance><MultiTexture>

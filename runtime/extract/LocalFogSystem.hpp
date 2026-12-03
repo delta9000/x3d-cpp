@@ -25,12 +25,14 @@
 #include "Mat4.hpp"
 #include "RecursionLimits.hpp"
 #include "RenderItem.hpp"
+#include "RenderedTextureScope.hpp"
 #include "TransformSystem.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/LocalFog.hpp"
 #include "X3DScene.hpp"
 
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -67,8 +69,23 @@ public:
       walk(root.get(), Mat4::identity(), path, /*scopeDepth=*/0, out, budget,
            eyeWorld, projection, frames, dependencies);
     }
+    // §18.4.7: each RenderedTexture's scene, on paths starting at the
+    // RenderedTexture; a LocalFog among its children covers that whole scene.
+    for (const X3DNode *texture : rendered::collect(scene)) {
+      const SFVec3f eye = renderedEye ? renderedEye(texture) : eyeWorld;
+      PathKey scenePath{texture};
+      for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+               *texture, "children", {}))
+        if (child)
+          walk(child.get(), Mat4::identity(), scenePath, /*scopeDepth=*/1, out, budget, eye,
+               projection, frames, dependencies);
+    }
     return out;
   }
+
+  // The viewer position of a RenderedTexture's scene, for LOD choices there.
+  // Unset: the navigation layer's viewer.
+  std::function<SFVec3f(const X3DNode *)> renderedEye;
 
   // Mean of the upper-3x3 column norms: uniform scale is exact; non-uniform
   // scale uses the documented isotropic approximation for global and local fog.
@@ -134,7 +151,8 @@ private:
         walk(child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
     } else {
-      forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+      forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+        if (rendered::isSceneField(*n, f)) return; // walked as its own scene
         walk(c.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
       });

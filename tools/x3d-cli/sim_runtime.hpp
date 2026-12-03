@@ -118,6 +118,8 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
 
   // §34.4.2: update NEXT_FRAME_ONLY to NONE.
   attachGeneratedCubeMaps(scene, ctx);
+  // §18.4.7: RenderedTexture capture schedule and isActive.
+  attachRenderedTextures(scene, ctx);
   attachTextureProjectors(scene, ctx);
 
   // §23.3.1: apply viewpoint jumps and bind transitions after the cascade.
