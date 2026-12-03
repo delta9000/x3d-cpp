@@ -7,8 +7,10 @@
 #include "GeoNodes.hpp"
 #include "FieldRead.hpp"     // enumToken — FontStyle enum fields (justify/family/style)
 #include "FontMetrics.hpp"   // extract::FontMetrics seam
+#include "Splats.hpp"        // extract::splatCovariance (GaussianSplats)
 #include "TextLayout.hpp"    // extract::computeTextLayout + textLayoutExtent
 #include "x3d/nodes/X3DNode.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include <algorithm>
@@ -315,6 +317,30 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
   if (!geom) return {};
   const std::string t = geom->nodeTypeName();
 
+  // X3D 4.1 GaussianSplats: each drawn splat's 3-sigma extent (the splats
+  // the render feed draws: as many as the shortest per-splat list).
+  if (const auto *g = dynamic_cast<const x3d::nodes::GaussianSplats *>(geom)) {
+    const auto &pos = g->getPositions();
+    const auto &scales = g->getScales();
+    const auto &rot = g->getOrientations();
+    const std::size_t n = std::min({pos.size(), scales.size(), rot.size(),
+                                    g->getOpacities().size(),
+                                    g->getSphericalHarmonicsDegree0Coef0().size()});
+    Aabb box;
+    for (std::size_t i = 0; i < n; ++i) {
+      const double ql = std::sqrt(rot[i].x * rot[i].x + rot[i].y * rot[i].y +
+                                  rot[i].z * rot[i].z + rot[i].w * rot[i].w);
+      const SFVec4f q = ql > 0 ? SFVec4f{float(rot[i].x / ql), float(rot[i].y / ql),
+                                         float(rot[i].z / ql), float(rot[i].w / ql)}
+                               : SFVec4f{0, 0, 0, 1};
+      const SFVec3f sc{std::max(scales[i].x, 0.0f), std::max(scales[i].y, 0.0f),
+                       std::max(scales[i].z, 0.0f)};
+      const auto c = extract::splatCovariance(sc, q);
+      box.unionWith(Aabb::fromCenterSize(
+          pos[i], {6 * std::sqrt(c[0]), 6 * std::sqrt(c[3]), 6 * std::sqrt(c[5])}));
+    }
+    return box;
+  }
   if (t == "Box")
     return Aabb::fromCenterSize({0,0,0}, getField<SFVec3f>(*geom, "size", {2,2,2}));
   if (t == "Sphere") {

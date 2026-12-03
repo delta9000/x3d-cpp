@@ -133,6 +133,7 @@ nav:
               - Materials: reference/subsystems/materials.md
               - Shaders: reference/subsystems/shaders.md
               - Text extraction: reference/subsystems/extract-text.md
+              - Gaussian splats: reference/subsystems/extract-splats.md
               - glTF export: reference/subsystems/gltf-export.md
           - Seams and consumers:
               - Ext firewall: reference/subsystems/ext-firewall.md

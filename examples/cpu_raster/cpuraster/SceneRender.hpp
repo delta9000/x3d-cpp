@@ -1,6 +1,7 @@
 // Render a SceneExtractor snapshot to a framebuffer.
 // Use a fitted camera when no Viewpoint is authored. Draw opaque items first,
-// then blended items back-to-front. An author program can override the material.
+// then blended items back-to-front, then GaussianSplats (SplatRender.hpp). An
+// author program can override the material.
 #ifndef X3D_CPURASTER_SCENE_RENDER_HPP
 #define X3D_CPURASTER_SCENE_RENDER_HPP
 
@@ -10,6 +11,7 @@
 #include "MaterialShader.hpp"
 #include "Rasterizer.hpp"
 #include "SceneExtractor.hpp"
+#include "SplatRender.hpp"
 #include "X3DExecutionContext.hpp"
 #include "glsl.hpp"
 
@@ -521,9 +523,14 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
   // Partition opaque and transparent items.
   std::vector<ex::RenderItemId> opaque;
   std::vector<std::pair<float, ex::RenderItemId>> blended; // (eyeZ, id)
+  std::vector<const ex::RenderItem *> splats;              // X3D 4.1 GaussianSplats
   for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
     const ex::RenderItem &it = extractor.item(id);
     if (it.mesh->positions.empty() || it.renderedTexture != sceneNode) continue;
+    if (it.mesh->splats) {
+      splats.push_back(&it);
+      continue;
+    }
     const ex::MaterialDesc &mat = it.material;
     const bool isBlended =
         (mat.alphaMode == ex::AlphaMode::Blend) || (mat.transparency > 0.0f);
@@ -669,6 +676,7 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
+  drawSplats(fb, splats, viewRT, projRT);
 
   return fb;
 }

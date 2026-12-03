@@ -48,6 +48,7 @@
 #include "RenderItem.hpp"
 #include "MeshBuilder.hpp"
 #include "GltfWriter.hpp"
+#include "SplatProjection.hpp"
 #include "AssetImport.hpp"
 #include "ImportInlineResolver.hpp"
 #include "AssetResolver.hpp"
@@ -186,6 +187,9 @@ using x3d::runtime::extract::BackgroundDesc;
 using x3d::runtime::extract::FogDesc; ///< bound Fog (§24.4.2)
 using x3d::runtime::extract::RenderedTextureDesc; ///< X3D 4.1 RenderedTexture scene
 using x3d::runtime::extract::FontLibraryDesc;     ///< X3D 4.1 FontLibrary for the font backend
+using x3d::runtime::extract::SplatData;           ///< X3D 4.1 GaussianSplats (MeshData::splats)
+using x3d::runtime::extract::ProjectedSplat;      ///< a splat in screen space
+using x3d::runtime::extract::projectSplats;       ///< sorted screen-space splats for a camera
 
 // Seams (embedder-supplied IO)
 

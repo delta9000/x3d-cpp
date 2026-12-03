@@ -21,6 +21,7 @@
 #include "ShaderOptions.hpp"        // §31 shader validator/resolver seam
 #include "io/file/FileResolver.hpp" // §31 ShaderPart urls (scene-relative files)
 #include "ShaderBindingPlan.hpp"
+#include "SplatProjection.hpp"       // X3D 4.1 GaussianSplats in screen space
 #include "StbttFontLibrary.hpp"
 #include "StbttGlyphAtlas.hpp"
 #include "TextureResolver.hpp"
@@ -1526,6 +1527,37 @@ int main(int argc, char **argv) {
   const GLint uFogType        = phongProg ? glGetUniformLocation(phongProg, "uFogType") : -1;
   const GLint uFogRange       = phongProg ? glGetUniformLocation(phongProg, "uFogVisibilityRange") : -1;
 
+  // X3D 4.1 GaussianSplats: instanced screen quads (splat.vert / splat.frag)
+  // fed with the SDK's sorted screen-space splats each frame.
+  GLuint splatProg = 0, splatVao = 0, splatQuad = 0, splatInstances = 0;
+  {
+    GLuint svs = compileShader(GL_VERTEX_SHADER, readTextFile(shaderDir + "/splat.vert"),
+                               "splat.vert");
+    GLuint sfs = compileShader(GL_FRAGMENT_SHADER, readTextFile(shaderDir + "/splat.frag"),
+                               "splat.frag");
+    splatProg = (svs && sfs) ? linkProgram(svs, sfs) : 0;
+    if (svs) glDeleteShader(svs);
+    if (sfs) glDeleteShader(sfs);
+    const float corners[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
+    glGenVertexArrays(1, &splatVao);
+    glBindVertexArray(splatVao);
+    glGenBuffers(1, &splatQuad);
+    glBindBuffer(GL_ARRAY_BUFFER, splatQuad);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glGenBuffers(1, &splatInstances);
+    glBindBuffer(GL_ARRAY_BUFFER, splatInstances);
+    for (GLuint a = 1; a <= 3; ++a) {
+      glEnableVertexAttribArray(a);
+      glVertexAttribPointer(a, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(float),
+                            reinterpret_cast<const void *>((a - 1) * 4 * sizeof(float)));
+      glVertexAttribDivisor(a, 1);
+    }
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+  }
+
   // unlit program — lines/points/normal-less meshes
   GLuint uvs = compileShader(GL_VERTEX_SHADER,
                              readTextFile(shaderDir + "/unlit.vert"), "unlit.vert");
@@ -3023,9 +3055,14 @@ int main(int argc, char **argv) {
         // Centroid sorting can produce artifacts for intersecting or concave meshes.
         std::vector<ex::RenderItemId> opaqueItems;
         std::vector<std::pair<float, ex::RenderItemId>> blendedItems; // (depthEye, id)
+        std::vector<const ex::RenderItem *> splatItems; // X3D 4.1 GaussianSplats
         for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
           const ex::RenderItem &it = extractor.item(id);
           if (it.renderedTexture != sceneNode) continue; // another scene's
+          if (it.mesh->splats) {
+            splatItems.push_back(&it);
+            continue;
+          }
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) continue;
           const ex::MaterialDesc &mat = it.material;
@@ -3060,6 +3097,37 @@ int main(int argc, char **argv) {
           for (const auto &kv : blendedItems) drawItem(kv.second);
           glDepthMask(GL_TRUE);   // restore for the next frame's depth clear+opaque.
           glDisable(GL_BLEND);
+        }
+
+        // GaussianSplats last, back to front across all items: depth-tested,
+        // no depth writes, alpha-blended (SplatProjection.hpp).
+        if (!splatItems.empty() && splatProg) {
+          const auto splats = ex::projectSplats(splatItems, view, proj, w, h);
+          std::vector<float> data;
+          data.reserve(splats.size() * 12);
+          for (const ex::ProjectedSplat &sp : splats)
+            data.insert(data.end(), {sp.x, sp.y, sp.depth, sp.radius, sp.conicA, sp.conicB,
+                                     sp.conicC, sp.linearColor ? 1.0f : 0.0f, sp.color.r,
+                                     sp.color.g, sp.color.b, sp.color.a});
+          glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+          glDisable(GL_CULL_FACE);
+          for (int ci = 0; ci < static_cast<int>(ex::ClipPlaneList::kMaxClipPlanes); ++ci)
+            glDisable(GL_CLIP_DISTANCE0 + ci);
+          glEnable(GL_BLEND);
+          glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+          glDepthMask(GL_FALSE);
+          glUseProgram(splatProg);
+          glUniform2f(glGetUniformLocation(splatProg, "uViewport"), static_cast<float>(w),
+                      static_cast<float>(h));
+          glBindBuffer(GL_ARRAY_BUFFER, splatInstances);
+          glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(data.size() * sizeof(float)),
+                       data.data(), GL_STREAM_DRAW);
+          glBindBuffer(GL_ARRAY_BUFFER, 0);
+          glBindVertexArray(splatVao);
+          glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(splats.size()));
+          glDepthMask(GL_TRUE);
+          glDisable(GL_BLEND);
+          glUseProgram(0);
         }
 
         glBindVertexArray(0);
@@ -3281,6 +3349,10 @@ int main(int argc, char **argv) {
   if (phongProg) glDeleteProgram(phongProg);
   if (unlitProg) glDeleteProgram(unlitProg);
   if (pbrProg)   glDeleteProgram(pbrProg);
+  if (splatProg) glDeleteProgram(splatProg);
+  glDeleteVertexArrays(1, &splatVao);
+  glDeleteBuffers(1, &splatQuad);
+  glDeleteBuffers(1, &splatInstances);
   for (auto &kv : authorProgCache) if (kv.second) glDeleteProgram(kv.second);
   glfwDestroyWindow(win);
   glfwTerminate();

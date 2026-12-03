@@ -144,6 +144,17 @@ struct MorphTarget {
 /// One vertex's joint influences: (index into ImportSkin::joints, weight).
 using JointInfluences = std::vector<std::pair<int, float>>;
 
+/// KHR_gaussian_splatting data of a point mesh (X3D 4.1 GaussianSplats).
+struct ImportSplats {
+  std::vector<Vec3> scales;    ///< one per position, linear
+  std::vector<Vec4> rotations; ///< one per position, unit quaternions (x, y, z, w)
+  std::vector<float> opacities;
+  /// sh[l*l + n]: the SH_DEGREE_l_COEF_n values, one per position, for every
+  /// complete degree from 0.
+  std::vector<std::vector<Vec3>> sh;
+  bool linearColor = false; ///< colorSpace "lin_rec709_display"
+};
+
 struct ImportMesh {
   enum class Topology { Triangles, Lines, Points };
   std::string name;
@@ -166,6 +177,10 @@ struct ImportMesh {
   /// Skin influences, empty or one entry per position. Meaningful only on a
   /// node that names a skin.
   std::vector<JointInfluences> influences;
+
+  /// Points only: the splats of a KHR_gaussian_splatting primitive, emitted
+  /// as a GaussianSplats node instead of a Shape.
+  std::optional<ImportSplats> splats;
 };
 
 struct ImportCamera {
