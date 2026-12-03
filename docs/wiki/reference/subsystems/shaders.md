@@ -152,7 +152,7 @@ A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind th
 | Material (shared) | `emissiveColor`, `occlusionStrength`, `normalScale`, `transparency`, `alphaMode`, `alphaCutoff` |
 | Texture samplers | `baseColorTex`, `diffuseTex`, `normalTex`, `emissiveTex`, `occlusionTex`, `metallicRoughnessTex`, `shininessTex`, `ambientTex` |
 | Texture presence flags | `hasBaseColorTex`, `hasDiffuseTex`, `hasNormalTex`, … |
-| Environment / IBL slots | `envDiffuse`, `envSpecular`, `envSH`, `brdfLUT`, `envIntensity`, `envRotation` (reserved in the vocabulary; EnvironmentLight / IBL is deferred — see below) |
+| Environment / IBL slots | `envDiffuse`, `envSpecular`, `envSH`, `brdfLUT`, `envIntensity`, `envRotation` (fed by `EnvironmentLightDesc`; see below) |
 | Fog | `fogColor`, `fogType`, `fogVisibilityRange` |
 | Clip planes | `numClipPlanes`, `clipPlane[]` (eye space; bound by the PoC for author programs, which clip themselves) |
 | Per-frame | `time`, `viewportSize`, `nearFar` |
@@ -187,7 +187,7 @@ The PoC consumer in `examples/poc_renderer/main.cpp` demonstrates the four-progr
 | `model == Physical` | PBR | `lit.vert` / `pbr.frag` |
 | `model == Phong` | Phong | `lit.vert` / `lit.frag` |
 
-`pbr.frag` implements a metallic-roughness analytic BRDF (Cook-Torrance NDF + Schlick Fresnel + Smith geometry, sRGB output).  IBL (image-based lighting) is not implemented: `EnvironmentLight` (X3D 4.1) is typed and parsed but not yet extracted (V41-ENVIRONMENT-LIGHT); see the deferred note below.
+`pbr.frag` implements a metallic-roughness analytic BRDF (Cook-Torrance NDF + Schlick Fresnel + Smith geometry, sRGB output), plus image-based light from X3D 4.1 EnvironmentLights (`shaders/env.glsl`, below).
 
 ## Lighting model (reference evaluator)
 
@@ -197,9 +197,19 @@ The Phong/PBR programs (GLSL and their cpu_raster CPU ports, `cpuraster/Material
 - Per-light `ambientIntensity` (§17.2.2.4). Each light contributes `ambientIntensity_i · diffuseColor · material.ambientIntensity` (PhysicalMaterial has no ambientIntensity, so the ambient surface is `diffColor`), gated by attenuation/spot like the light's other terms. `LightDesc.ambientIntensity` (extracted by `runtime/extract/LightSystem.hpp`) surfaces as `EyeLight::ambientIntensity`; the PoC uploads it as `uLightAmbient[]` (vocab `lightAmbientIntensity[]`). This keeps today's squared-diffuse ambient convention (an ADR-0027 open question, card RND-2) unchanged.
 - `NavigationInfo.headlight` (§23.4.4). headlight TRUE (default) turns the camera-space headlight ON regardless of the scene's own lights; FALSE turns it OFF. Both consumers' `buildEyeLights()` add it whenever the flag is on (reserving a `kMaxLights` slot so it is never dropped), not only as a no-lights fallback. §23.4.4 pins the headlight exactly: intensity 1, color (1 1 1), `ambientIntensity` 0.0, direction (0 0 −1).
 
-## IBL / EnvironmentLight — DEFERRED
+## IBL / EnvironmentLight
 
-The vocabulary reserves `EnvDiffuse`, `EnvSpecular`, `EnvSH`, `BrdfLUT`, `EnvIntensity`, `EnvRotation` entries so author shaders can declare them today without a vocab change when IBL ships.  `EnvironmentLight` is in the generated bindings since they moved to the X3D 4.1 UOM (ADR-0077); extracting it into a light descriptor and binding these slots is tracked as V41-ENVIRONMENT-LIGHT.
+`SceneExtractor::environmentLights()` returns the world-resolved `EnvironmentLightDesc` values ([Textures](extract-textures.md#environmentlight-x3d-41)). Both example hosts shade them through the same formulas (`shaders/env.glsl`, `cpuraster/MaterialShader.hpp`):
+
+| Term | Phong (`lit.frag`) | Physical (`pbr.frag`) |
+|---|---|---|
+| Ambient | `color × ambientIntensity × material.ambientIntensity × base` | `color × ambientIntensity × diffColor` |
+| Diffuse | `base × E(N) × color × intensity`, E sRGB-encoded (display space) | `diffColor × E(N) × color × intensity × ao` |
+| Specular | `specularColor × specularCube(R) × color × intensity` | `mix(specularCube(R), E(R), roughness) × envBRDFApprox(F0, roughness, N·V) × color × intensity × ao` |
+
+`E(d)` evaluates the nine irradiance coefficients (`irradianceCoefficients`, irradiance / pi) in the environment frame; `R` is the reflection vector; `envBRDFApprox` is Karis' analytic split-sum fit. The specular cube's base level is sampled (no prefiltered mip chain). The GL PoC takes up to two EnvironmentLights per draw, with specular cubes on units 21-22 (none in a four-stage context).
+
+The vocabulary's `envDiffuse`, `envSpecular`, `envSH`, `envIntensity` and `envRotation` name these inputs for author shaders; `brdfLUT` is consumer-managed. The PoC does not bind them to author programs.
 
 ## Two-channel split
 

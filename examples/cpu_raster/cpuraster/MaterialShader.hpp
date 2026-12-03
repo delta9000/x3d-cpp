@@ -4,13 +4,17 @@
 #ifndef X3D_CPURASTER_MATERIAL_SHADER_HPP
 #define X3D_CPURASTER_MATERIAL_SHADER_HPP
 
+#include "EnvironmentLight.hpp"
 #include "RenderItem.hpp"
 #include "Rasterizer.hpp"
 #include "Texture.hpp"
 #include "glsl.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
+#include <memory>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -34,6 +38,27 @@ namespace ex = x3d::runtime::extract;
 //   `spotDirEye`
 //     (eye-space beam axis, direction of travel) — full inside `beamWidth`,
 //     linear falloff to zero at `cutOffAngle` (radians).
+// X3D 4.1 EnvironmentLight (image-based lighting) as the shaders see it. The
+// linear values serve the Physical model; the display (sRGB-encoded) ones the
+// Phong model, which shades in display space (ADR-0027).
+struct EnvironmentEyeLight {
+  // Eye-space direction -> environment-map direction.
+  std::function<glsl::vec3(const glsl::vec3 &)> toEnvironment;
+  bool hasIrradiance = false;
+  std::array<glsl::vec3, 9> irradiance{}; // ex::irradianceCoefficients, linear.
+  // The specular cube map: linear (sRGB-decoded) and display samplers.
+  Texture specularLinear, specularDisplay;
+  bool hasSpecular() const { return specularLinear.isCube(); }
+  // Irradiance / pi toward eye-space direction `dEye` (linear; zero without a
+  // diffuse source).
+  glsl::vec3 irradianceAt(const glsl::vec3 &dEye) const {
+    if (!hasIrradiance) return glsl::vec3(0.0f);
+    std::array<SFVec3f, 9> c;
+    for (int k = 0; k < 9; ++k) c[k] = irradiance[k].toSF();
+    return glsl::vec3(ex::evalIrradiance(c, glsl::normalize(toEnvironment(dEye)).toSF()));
+  }
+};
+
 struct EyeLight {
   glsl::vec3 dirEye{0, 0, -1};
   glsl::vec3 color{1, 1, 1};
@@ -53,6 +78,9 @@ struct EyeLight {
   // §42 texture projector (ADR-0061): the texel filtering the light colour at
   // an eye-space point; false outside the projection volume. Empty for lights.
   std::function<bool(const glsl::vec3 &, glsl::vec3 &)> projected;
+  // X3D 4.1 EnvironmentLight: set for an image-based light (none of the
+  // direction/position fields apply).
+  std::shared_ptr<const EnvironmentEyeLight> environment;
 };
 
 // The bound Fog reduced to what the fragment shaders consume (§24.4.2). The
@@ -539,6 +567,16 @@ inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
 
 // GGX helpers — identical to pbr.frag.
 constexpr float kPI = 3.14159265358979323846f;
+// Split-sum environment BRDF, Karis' analytic approximation ("Physically
+// Based Shading on Mobile", 2014): F0 * A + B.
+inline glsl::vec3 envBRDFApprox(const glsl::vec3 &F0, float roughness, float NdV) {
+  const float r0 = roughness * -1.0f + 1.0f, r1 = roughness * -0.0275f + 0.0425f;
+  const float r2 = roughness * -0.572f + 1.04f, r3 = roughness * 0.022f - 0.04f;
+  const float a004 = std::min(r0 * r0, std::exp2(-9.28f * NdV)) * r0 + r1;
+  const float A = -1.04f * a004 + r2, B = 1.04f * a004 + r3;
+  return F0 * A + glsl::vec3(B);
+}
+
 inline float D_GGX(float NdotH, float alpha2) {
   float denom = NdotH * NdotH * (alpha2 - 1.0f) + 1.0f;
   return alpha2 / (kPI * denom * denom);
@@ -644,6 +682,15 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
     const float expo = glsl::maxf(uShininess * textureShininess * 128.0f, 1.0f);
     glsl::vec3 lit = emissive;
     for (const EyeLight &Lt : lights) {
+      if (Lt.environment) { // X3D 4.1 EnvironmentLight, in display space.
+        const EnvironmentEyeLight &E = *Lt.environment;
+        lit = lit + (base * ai * textureAmbient) * Lt.color * Lt.ambientIntensity;
+        const glsl::vec3 lc = Lt.color * Lt.intensity;
+        lit = lit + base * glsl::linearToSRGB(E.irradianceAt(N)) * lc;
+        if (E.hasSpecular())
+          lit = lit + specCol * E.specularDisplay.sampleCube(E.toEnvironment(glsl::reflect(-V, N))).xyz() * lc;
+        continue;
+      }
       glsl::vec3 L;
       float atten;
       glsl::vec3 lc;
@@ -673,8 +720,8 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
 }
 
 // PHYSICAL (pbr.frag): metallic-roughness analytic GGX over directional and
-// positional (point/spot) lights (no IBL, matching the PoC). Two-sided, normal
-// map, sRGB output.
+// positional (point/spot) lights, plus EnvironmentLight image-based light, as
+// the PoC. Two-sided, normal map, sRGB output.
 inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
                                     std::vector<EyeLight> lights, bool hasColors,
                                     const FogParams &fog = {}) {
@@ -750,6 +797,24 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
 
     glsl::vec3 color = emissive;
     for (const EyeLight &Lt : lights) {
+      if (Lt.environment) {
+        // X3D 4.1 EnvironmentLight: diffuse from the irradiance coefficients;
+        // specular from the specular cube's base level along the reflection
+        // (blended toward the irradiance as roughness rises) times the
+        // split-sum environment BRDF (Karis' analytic fit).
+        const EnvironmentEyeLight &E = *Lt.environment;
+        color = color + diffColor * Lt.color * Lt.ambientIntensity;
+        const glsl::vec3 lc = Lt.color * Lt.intensity;
+        const glsl::vec3 R = glsl::reflect(-V, N);
+        glsl::vec3 radiance = E.irradianceAt(R);
+        if (E.hasSpecular())
+          radiance = glsl::mix(E.specularLinear.sampleCube(E.toEnvironment(R)).xyz(), radiance,
+                               roughness);
+        color = color + (diffColor * E.irradianceAt(N) +
+                         radiance * detail::envBRDFApprox(F0, roughness, NdV)) *
+                            lc * ao;
+        continue;
+      }
       glsl::vec3 L;
       float atten;
       glsl::vec3 lc;

@@ -17,6 +17,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   pointer picking (`pointerEvents`), glTF export and the glTF importer read and
   write `KHR_gaussian_splatting`, and the CPU and OpenGL example renderers draw
   them.
+- **EnvironmentLight (X3D 4.1).** `SceneExtractor::environmentLights()`
+  returns world-resolved `EnvironmentLightDesc` values (colour, intensities,
+  diffuse coefficients, resolved diffuse and specular cube textures, origin,
+  environment frame and scope). `runtime/extract/EnvironmentLight.hpp` gives
+  renderers `irradianceCoefficients` (authored, or projected from the diffuse
+  cube), `evalIrradiance`, `environmentDirection` and `environmentLightApplies`.
+  Both example renderers light with them, including GeneratedCubeMapTexture
+  environments drawn from the light's origin.
 - **3D textures (§33).** ImageTexture3D loads a volume through the
   TextureResolver (`TexturePixels::depth`); the stb and Wuffs backends and the
   OpenGL example decode DDS volumes and NRRD (`runtime/io/nrrd`). Meshes carry

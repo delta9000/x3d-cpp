@@ -13478,9 +13478,10 @@
       "nodes": [
         "EnvironmentLight"
       ],
+      "note": "SceneExtractor::environmentLights() returns EnvironmentLightDesc per active placement: color, intensity, ambientIntensity, shadows, shadowIntensity, diffuseCoefficients, diffuseTexture and specularTexture resolved as cube TextureRefs (generatedCube for a GeneratedCubeMapTexture), world origin, environment frame (world rotation times rotation), global/scope and the RenderedTexture scene. EnvironmentLight.hpp evaluates the coefficients (authored, or projected from the diffuse cube's faces) and scope. cpu_raster and the GL PoC shade diffuse and specular image-based light and draw generated environment cubes from the light's origin; neither host casts EnvironmentLight shadows, and glTF export drops the light.",
       "severity": "major",
-      "status": "open",
-      "summary": "EnvironmentLight parses and round-trips but is not extracted into a light descriptor, so a renderer gets no image-based lighting inputs."
+      "status": "fixed",
+      "summary": "EnvironmentLight parsed and round-tripped but was not extracted into a light descriptor, so a renderer got no image-based lighting inputs."
     },
     {
       "clause": "ISO/IEC 19775-1 v4.1 Texturing component",
@@ -13882,14 +13883,14 @@
     ]
   },
   "summary": {
-    "closed_count": 355,
+    "closed_count": 356,
     "component_count": 37,
     "deferred_count": 15,
     "finding_count": 386,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 12,
+      "major": 11,
       "minor": 17
     }
   },

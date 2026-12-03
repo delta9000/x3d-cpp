@@ -3292,8 +3292,19 @@
   component: Lighting
   clause: "ISO/IEC 19775-1 v4.1 Lighting component"
   severity: major
-  status: open
-  summary: "EnvironmentLight parses and round-trips but is not extracted into a light descriptor, so a renderer gets no image-based lighting inputs."
+  status: fixed
+  summary: "EnvironmentLight parsed and round-tripped but was not extracted into a light descriptor, so a renderer got no image-based lighting inputs."
+  note: >-
+    SceneExtractor::environmentLights() returns EnvironmentLightDesc per active
+    placement: color, intensity, ambientIntensity, shadows, shadowIntensity,
+    diffuseCoefficients, diffuseTexture and specularTexture resolved as cube
+    TextureRefs (generatedCube for a GeneratedCubeMapTexture), world origin,
+    environment frame (world rotation times rotation), global/scope and the
+    RenderedTexture scene. EnvironmentLight.hpp evaluates the coefficients
+    (authored, or projected from the diffuse cube's faces) and scope. cpu_raster
+    and the GL PoC shade diffuse and specular image-based light and draw
+    generated environment cubes from the light's origin; neither host casts
+    EnvironmentLight shadows, and glTF export drops the light.
 
 - id: V41-RENDERED-TEXTURE
   nodes: [RenderedTexture]

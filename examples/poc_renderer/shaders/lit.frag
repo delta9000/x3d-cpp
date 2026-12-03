@@ -138,6 +138,8 @@ vec3 linearToSRGB(vec3 lin) {
     return mix(upper, lower, cutoff);
 }
 
+#include "env.glsl"
+
 in float vFogDepth; // §24.4.3 FogCoordinate depth; < 0 = none.
 
 // §17 fog: fogInterpolant(d) then blend with the fog colour. d = eye-space
@@ -246,6 +248,20 @@ void main() {
             float ndh  = max(dot(N, H), 0.0);
             lit       += specCol * lightColor * pow(ndh, expo);
         }
+    }
+
+    // X3D 4.1 EnvironmentLight: ambient as the other lights; diffuse from the
+    // irradiance coefficients and specular from the specular cube along the
+    // reflection, in the space the program shades in (display unless
+    // uGammaOutput).
+    bool linearShading = uGammaOutput != 0;
+    vec3 R = reflect(-V, N);
+    for (int e = 0; e < uNumEnv && e < kMaxEnvLights; ++e) {
+        lit += (uAmbientColor * base) * uEnvAmbient[e];
+        vec3 E = envIrradiance(e, N);
+        lit += base * (linearShading ? E : linearToSRGB(E)) * uEnvColor[e];
+        if (envHasSpecular(e))
+            lit += specCol * envSpecular(e, R, linearShading) * uEnvColor[e];
     }
 
     // sRGB output encoding

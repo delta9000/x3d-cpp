@@ -2,7 +2,8 @@
 // pbr.frag — PoC PhysicalMaterial (metallic-roughness) fragment shader.
 //
 // Implements the glTF 2.0 §3.9 metallic-roughness BRDF using analytic
-// directional and positional lights, without environment lighting.
+// directional and positional lights, plus image-based light from EnvironmentLights
+// (env.glsl).
 //
 // BRDF summary:
 //   f = f_diffuse + f_specular
@@ -160,6 +161,8 @@ vec3 linearToSRGB(vec3 lin) {
     return mix(upper, lower, cutoff);
 }
 
+#include "env.glsl"
+
 in float vFogDepth; // §24.4.3 FogCoordinate depth; < 0 = none.
 
 // §17 fog: fogInterpolant(d) then blend with the fog colour. d = eye-space
@@ -293,6 +296,18 @@ void main() {
         vec3 kD = (1.0 - F) * (1.0 - metallic);
 
         color += (kD * diffColor / PI + spec) * lightColor * NdL;
+    }
+
+    // X3D 4.1 EnvironmentLight: diffuse from the irradiance coefficients;
+    // specular from the specular cube along the reflection (blended toward the
+    // irradiance as roughness rises) times the split-sum environment BRDF.
+    vec3 R = reflect(-V, N);
+    for (int e = 0; e < uNumEnv && e < kMaxEnvLights; ++e) {
+        color += diffColor * uEnvAmbient[e];
+        vec3 radiance = envIrradiance(e, R);
+        if (envHasSpecular(e)) radiance = mix(envSpecular(e, R, true), radiance, roughness);
+        color += (diffColor * envIrradiance(e, N) + radiance * envBRDFApprox(F0, roughness, NdV)) *
+                 uEnvColor[e] * ao;
     }
 
     // Apply AO on the diffuse component (ambient occlusion)

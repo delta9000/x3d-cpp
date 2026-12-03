@@ -21,12 +21,13 @@ struct LayerPass {
   std::vector<ex::RenderItemId> items;
   std::vector<ex::LightDesc> lights;
   std::vector<ex::ProjectorDesc> projectors;
+  std::vector<ex::EnvironmentLightDesc> environmentLights; // X3D 4.1 IBL
 };
 
 // Use the extractor's live order verbatim, including repeated ordinals and
 // layers that only have a background. An incremental consumer supplies its
 // live-item set since allocated slots can outlive their placements. Items,
-// lights and projectors of a RenderedTexture scene (§18.4.7) are left out: the
+// lights, projectors and environment lights of a RenderedTexture scene (§18.4.7) are left out: the
 // host draws those scenes into their textures (renderedTexturePass).
 template <typename IsLive>
 std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
@@ -42,7 +43,11 @@ std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
 
   std::unordered_map<const nodes::X3DNode *, std::vector<ex::LightDesc>> lights;
   std::unordered_map<const nodes::X3DNode *, std::vector<ex::ProjectorDesc>> projectors;
+  std::unordered_map<const nodes::X3DNode *, std::vector<ex::EnvironmentLightDesc>> environment;
   if (!itemsByLayer.empty()) {
+    for (auto &light : extractor.environmentLights())
+      if (!light.renderedScene)
+        environment[runtime::layering::layerOfPath(light.path)].push_back(std::move(light));
     for (const auto &light : extractor.snapshotLights())
       if (!runtime::rendered::sceneOfPath(light.path))
         lights[runtime::layering::layerOfPath(light.path)].push_back(light);
@@ -56,7 +61,8 @@ std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
     if (region.empty())
       continue;
     const auto *node = layer.node;
-    passes.push_back({std::move(layer), region, itemsByLayer[node], lights[node], projectors[node]});
+    passes.push_back({std::move(layer), region, itemsByLayer[node], lights[node], projectors[node],
+                      environment[node]});
   }
   return passes;
 }
@@ -214,6 +220,8 @@ inline LayerPass renderedTexturePass(ex::SceneExtractor &extractor,
   for (auto &projector : extractor.projectors())
     if (runtime::rendered::sceneOfPath(projector.scopePath) == texture.node)
       pass.projectors.push_back(std::move(projector));
+  for (auto &light : extractor.environmentLights())
+    if (light.renderedScene == texture.node) pass.environmentLights.push_back(std::move(light));
   if (const auto bounds = layerBounds(extractor, pass); !bounds.empty)
     fitClipPlanes(pass.layer.camera, bounds);
   return pass;
