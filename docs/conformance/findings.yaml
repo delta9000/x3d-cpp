@@ -3691,7 +3691,8 @@
     say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the
     default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose
     nodes and needs order "0 1" for the same picture, as X_ITE does (LAY-ORDINALS). Scenes written to the
-    4.0 wording therefore show one layer less or a different one. Held by tests/scenes/Layering/layer,
+    4.0 wording therefore show one layer less or a different one. Kept deliberately (2026-12-03): the runtime
+    stays with the 2013 numbering that X_ITE and existing content use. Held by tests/scenes/Layering/layer,
     Layering/layer-set, Layout/layout-group and Layout/layout-layer.
 
 - id: RBP-COLLIDABLE-RENDER

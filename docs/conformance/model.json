@@ -13835,7 +13835,7 @@
         "Layer",
         "LayoutLayer"
       ],
-      "note": "ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose nodes and needs order \"0 1\" for the same picture, as X_ITE does (LAY-ORDINALS). Scenes written to the 4.0 wording therefore show one layer less or a different one. Held by tests/scenes/Layering/layer, Layering/layer-set, Layout/layout-group and Layout/layout-layer.",
+      "note": "ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose nodes and needs order \"0 1\" for the same picture, as X_ITE does (LAY-ORDINALS). Scenes written to the 4.0 wording therefore show one layer less or a different one. Kept deliberately (2026-12-03): the runtime stays with the 2013 numbering that X_ITE and existing content use. Held by tests/scenes/Layering/layer, Layering/layer-set, Layout/layout-group and Layout/layout-layer.",
       "severity": "major",
       "status": "open",
       "summary": "Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry."
