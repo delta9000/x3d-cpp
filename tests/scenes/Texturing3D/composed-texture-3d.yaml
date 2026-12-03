@@ -1,0 +1,43 @@
+title: ComposedTexture3D repeat defaults and description events with two depth slices
+component: Texturing3D
+spec:
+  - "§33.4.1 ComposedTexture3D"
+  - "§4.4.2.2 Field semantics"
+covers: [ComposedTexture3D]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {"at": 0.1, "send": "Subject.description", "value": "two slices"}
+  - {"at": 0.2, "send": "Subject.description", "value": "two slices"}
+  - {"at": 0.3, "send": "Subject.description", "value": "depth ordered"}
+expect:
+  - field: Subject.repeatR
+    at: 0
+    equals: false
+    why: "\u00a733.4.1: repeatR defaults to FALSE for a 3D texture."
+  - field: Subject.repeatS
+    at: 0
+    equals: false
+    why: "\u00a733.4.1: repeatS defaults to FALSE for a 3D texture."
+  - field: Subject.repeatT
+    at: 0
+    equals: false
+    why: "\u00a733.4.1: repeatT defaults to FALSE for a 3D texture."
+  - field: Subject.description
+    at: 0
+    equals: ""
+    why: "\u00a733.4.1: description defaults to the empty string."
+  - field: Subject.description
+    at: 0.1
+    equals: "two slices"
+    why: "\u00a733.4.1 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.description
+    at: 0.2
+    equals: "two slices"
+    why: "\u00a733.4.1 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.description
+    at: 0.3
+    equals: "depth ordered"
+    why: "\u00a733.4.1 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - event: Subject.description
+    count: 3
+    why: "§4.4.2.2: each scheduled input to this inputOutput field is delivered, including a repeated value."

@@ -1,0 +1,52 @@
+title: TextureTransform3D defaults and independent transform parameter updates
+component: Texturing3D
+spec:
+  - "§33.4.6 TextureTransform3D"
+  - "§4.4.2.2 Field semantics"
+covers: [TextureTransform3D]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {"at": 0.1, "send": "Subject.scale", "value": "1 2 2"}
+  - {"at": 0.2, "send": "Subject.translation", "value": "0.5 0 0"}
+  - {"at": 0.3, "send": "Subject.center", "value": "0.5 0.5 0.5"}
+  - {"at": 0.4, "send": "Subject.rotation", "value": "0 0 1 1.57079632679"}
+expect:
+  - field: Subject.center
+    at: 0
+    equals: "0 0 0"
+    why: "\u00a733.4.6: center has the declared default 0 0 0."
+  - field: Subject.rotation
+    at: 0
+    equals: "0 0 1 0"
+    why: "\u00a733.4.6: rotation has the declared default 0 0 1 0."
+  - field: Subject.scale
+    at: 0
+    equals: "1 1 1"
+    why: "\u00a733.4.6: scale has the declared default 1 1 1."
+  - field: Subject.translation
+    at: 0
+    equals: "0 0 0"
+    why: "\u00a733.4.6: translation has the declared default 0 0 0."
+  - field: Subject.mapping
+    at: 0
+    equals: ""
+    why: "\u00a733.4.6: mapping has the declared default ."
+  - field: Subject.scale
+    at: 0.1
+    equals: "1 2 2"
+    why: "\u00a733.4.6 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.translation
+    at: 0.2
+    equals: "0.5 0 0"
+    why: "\u00a733.4.6 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.center
+    at: 0.3
+    equals: "0.5 0.5 0.5"
+    why: "\u00a733.4.6 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.rotation
+    at: 0.4
+    equals: "0 0 1 1.57079632679"
+    why: "\u00a733.4.6 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - event: Subject.scale
+    count: 1
+    why: "§4.4.2.2: each scheduled input to this inputOutput field is delivered, including a repeated value."

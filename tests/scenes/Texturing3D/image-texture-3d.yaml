@@ -1,0 +1,55 @@
+title: ImageTexture3D empty URL defaults and load updates
+component: Texturing3D
+spec:
+  - "§33.4.2 ImageTexture3D"
+  - "§4.4.2.2 Field semantics"
+covers: [ImageTexture3D]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {"at": 0.1, "send": "Subject.load", "value": false}
+  - {"at": 0.2, "send": "Subject.load", "value": true}
+  - {"at": 0.3, "send": "Subject.url", "value": ""}
+expect:
+  - field: Subject.repeatR
+    at: 0
+    equals: false
+    why: "\u00a733.4.2: repeatR defaults to FALSE for a 3D texture."
+  - field: Subject.repeatS
+    at: 0
+    equals: false
+    why: "\u00a733.4.2: repeatS defaults to FALSE for a 3D texture."
+  - field: Subject.repeatT
+    at: 0
+    equals: false
+    why: "\u00a733.4.2: repeatT defaults to FALSE for a 3D texture."
+  - field: Subject.url
+    at: 0
+    equals: ""
+    why: "\u00a733.4.2: url defaults to an empty list, disabling texturing."
+  - field: Subject.load
+    at: 0
+    equals: true
+    why: "\u00a733.4.2: load defaults to TRUE."
+  - field: Subject.autoRefresh
+    at: 0
+    equals: 0
+    why: "\u00a733.4.2: autoRefresh defaults to zero."
+  - field: Subject.autoRefreshTimeLimit
+    at: 0
+    equals: 3600
+    why: "\u00a733.4.2: autoRefreshTimeLimit defaults to 3600 seconds."
+  - field: Subject.load
+    at: 0.1
+    equals: false
+    why: "\u00a733.4.2 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.load
+    at: 0.2
+    equals: true
+    why: "\u00a733.4.2 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.url
+    at: 0.3
+    equals: ""
+    why: "\u00a733.4.2 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - event: Subject.load
+    count: 2
+    why: "§4.4.2.2: each scheduled input to this inputOutput field is delivered, including a repeated value."
