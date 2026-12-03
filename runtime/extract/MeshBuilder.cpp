@@ -1,6 +1,7 @@
 #include "MeshBuilder.hpp"
 #include "HAnimSkin.hpp"
 
+#include "ConstrainedTriangulation.hpp"
 #include "GeometryBounds.hpp"
 #include "NurbsEval.hpp"
 #include "TextExtract.hpp"
@@ -11,6 +12,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numeric>
+#include <optional>
 #include <unordered_map>
 
 namespace x3d::runtime::extract::mesh_detail {
@@ -19,15 +23,19 @@ SFColorRGBA promote(const SFColor &c) {
   return SFColorRGBA{c.r, c.g, c.b, 1.0f};
 }
 
+static SFVec3d triangleAreaVector(const SFVec3f &a, const SFVec3f &b,
+                                  const SFVec3f &c) {
+  const SFVec3d u{double(b.x) - a.x, double(b.y) - a.y, double(b.z) - a.z};
+  const SFVec3d v{double(c.x) - a.x, double(c.y) - a.y, double(c.z) - a.z};
+  return {u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x};
+}
+
 SFVec3f faceNormal(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c) {
-  const SFVec3f u{b.x - a.x, b.y - a.y, b.z - a.z};
-  const SFVec3f v{c.x - a.x, c.y - a.y, c.z - a.z};
-  SFVec3f n{u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z,
-            u.x * v.y - u.y * v.x};
-  const float len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
-  if (len <= 0.0f)
-    return SFVec3f{0.0f, 0.0f, 0.0f};
-  return SFVec3f{n.x / len, n.y / len, n.z / len};
+  const auto n = triangleAreaVector(a, b, c);
+  const double len = std::hypot(n.x, n.y, n.z);
+  if (len == 0)
+    return {};
+  return {float(n.x / len), float(n.y / len), float(n.z / len)};
 }
 
 std::vector<std::array<int, 3>>
@@ -1288,6 +1296,285 @@ nurbs::CurveDef readTrajectoryCurve3D(const X3DNode &n,
   return c;
 }
 
+// Shared knot and control-net fields on geometry and NurbsTextureCoordinate.
+nurbs::SurfaceDef readSurface(const X3DNode &node,
+                              nurbs::NurbsWeightMode weightMode) {
+  using namespace geombounds;
+  nurbs::SurfaceDef s;
+  s.w = getField<MFDouble>(node, "weight", {});
+  s.uKnot = getField<MFDouble>(node, "uKnot", {});
+  s.vKnot = getField<MFDouble>(node, "vKnot", {});
+  s.uDim = getField<SFInt32>(node, "uDimension", 0);
+  s.vDim = getField<SFInt32>(node, "vDimension", 0);
+  s.uOrder = getField<SFInt32>(node, "uOrder", 3);
+  s.vOrder = getField<SFInt32>(node, "vOrder", 3);
+  s.uClosed = getField<SFBool>(node, "uClosed", false);
+  s.vClosed = getField<SFBool>(node, "vClosed", false);
+  s.weightMode = weightMode;
+  return s;
+}
+
+std::optional<nurbs::SurfaceDef> textureSurface(const X3DNode &texCoord,
+                                                const nurbs::SurfaceDef &patch,
+                                                int uDimension,
+                                                int vDimension) {
+  if (texCoord.nodeTypeName() == "NurbsTextureCoordinate") {
+    auto texture = readSurface(texCoord, patch.weightMode);
+    for (const auto &p :
+         geombounds::getField<MFVec2f>(texCoord, "controlPoint", {}))
+      texture.cp.push_back({p.x, p.y, 0});
+    if (!nurbs::detail::hasSurfaceNet(texture))
+      return std::nullopt;
+    texture = nurbs::detail::prepareSurface(std::move(texture));
+    if (!nurbs::detail::validSurfaceDomain(texture))
+      return std::nullopt;
+    return texture;
+  }
+  // Explicit UVs use the same knots and periodic expansion as the geometry.
+  const auto type = texCoord.nodeTypeName();
+  if (type != "TextureCoordinate" && type != "TextureCoordinate3D" &&
+      type != "TextureCoordinate4D")
+    return std::nullopt;
+  const auto points = mesh_detail::texturePoints2D(texCoord);
+  if (points.size() != std::size_t(uDimension) * vDimension ||
+      !std::all_of(points.begin(), points.end(), [](const SFVec2f &p) {
+        return std::isfinite(p.x) && std::isfinite(p.y);
+      }))
+    return std::nullopt;
+  auto texture = patch;
+  texture.weightMode = nurbs::NurbsWeightMode::Euclidean;
+  for (int j = 0; j < patch.vDim; ++j)
+    for (int i = 0; i < patch.uDim; ++i) {
+      const auto &p =
+          points[nurbs::detail::sourceIndex(i, j, uDimension, vDimension)];
+      texture.cp[std::size_t(j) * patch.uDim + i] = {p.x, p.y, 0};
+    }
+  return texture;
+}
+
+std::vector<SFVec2d> trimSegment(const X3DNode &node, int density,
+                                 nurbs::NurbsWeightMode weightMode) {
+  using namespace geombounds;
+  if (node.nodeTypeName() == "ContourPolyline2D")
+    return getField<MFVec2d>(node, "controlPoint", {});
+  if (node.nodeTypeName() != "NurbsCurve2D")
+    return {};
+  auto points = getField<MFVec2d>(node, "controlPoint", {});
+
+  nurbs::BasicCurveDef<SFVec3d> c;
+  c.order = getField<SFInt32>(node, "order", 3);
+  if (c.order < 2 || points.size() < std::size_t(c.order))
+    return {};
+  for (const auto &p : points)
+    c.cp.push_back({p.x, p.y, 0});
+  c.w = getField<MFDouble>(node, "weight", {});
+  c.knot = getField<MFDouble>(node, "knot", {});
+  c.closed = getField<SFBool>(node, "closed", false);
+  c.weightMode = weightMode;
+  const int steps = std::max(
+      density,
+      nurbs::tessellationToSegments(getField<SFInt32>(node, "tessellation", 0),
+                                    (int)points.size()));
+  c = nurbs::detail::prepareCurve(std::move(c));
+  const int n = (int)c.cp.size(), first = c.order - 1;
+  if (!nurbs::detail::validControls(c.cp, c.w, c.weightMode) ||
+      !nurbs::detail::validKnotDomain(c.knot, n, c.order))
+    return {};
+
+  std::vector<double> basis(c.order);
+  points.clear();
+  auto append = [&](double t) {
+    const auto p = nurbs::detail::curvePoint(c, t, basis.data());
+    points.push_back({p.x, p.y});
+  };
+  for (int i = first; i < n; ++i) {
+    const double a = c.knot[i], b = c.knot[i + 1];
+    if (a == b)
+      continue;
+    // Include every nonempty knot span, including features smaller than one
+    // uniform tessellation step.
+    const auto fraction =
+        nurbs::detail::intervalRatio(a, b, c.knot[first], c.knot[n]);
+    const int count = std::max(1, int(std::ceil(steps * fraction)));
+    for (int j = 0; j < count; ++j)
+      append(std::lerp(a, b, double(j) / count));
+  }
+  append(c.knot[n]);
+  return points;
+}
+
+triangulation::Loop trimLoop(const X3DNode &contour, const nurbs::SurfaceDef &s,
+                             int density) {
+  const double u0 = s.uKnot[s.uOrder - 1], v0 = s.vKnot[s.vOrder - 1];
+  auto joins = [](triangulation::Point a, triangulation::Point b) {
+    constexpr double tolerance = 1e-12;
+    return std::abs(a.x - b.x) <= tolerance && std::abs(a.y - b.y) <= tolerance;
+  };
+  triangulation::Loop loop;
+  for (const auto &segment :
+       geombounds::getField<MFNode>(contour, "children", {})) {
+    if (!segment)
+      return {};
+    const auto points = trimSegment(*segment, density, s.weightMode);
+    if (points.size() < 2)
+      return {};
+    for (std::size_t i = 0; i < points.size(); ++i) {
+      const triangulation::Point p{
+          nurbs::detail::intervalRatio(u0, points[i].x, u0, s.uKnot[s.uDim]),
+          nurbs::detail::intervalRatio(v0, points[i].y, v0, s.vKnot[s.vDim])};
+      if (!std::isfinite(p.x) || !std::isfinite(p.y))
+        return {};
+      if (i == 0 && !loop.empty()) {
+        if (!joins(loop.back(), p))
+          return {};
+      } else if (loop.empty() || loop.back() != p) {
+        loop.push_back(p);
+      }
+    }
+  }
+  if (loop.size() < 4 || !joins(loop.front(), loop.back()))
+    return {};
+  loop.pop_back();
+  return loop;
+}
+
+long double trimArea(const triangulation::Loop &loop) {
+  long double area = 0;
+  const auto origin = loop.front();
+  for (std::size_t i = 2; i < loop.size(); ++i) {
+    const auto a = loop[i - 1], b = loop[i];
+    area += (static_cast<long double>(a.x) - origin.x) *
+                (static_cast<long double>(b.y) - origin.y) -
+            (static_cast<long double>(a.y) - origin.y) *
+                (static_cast<long double>(b.x) - origin.x);
+  }
+  return area;
+}
+
+void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
+                     const geo::GeoProjection &projection,
+                     nurbs::NurbsWeightMode weightMode) {
+  using namespace geombounds;
+  const auto cp = getNode(geom, "controlPoint");
+  if (!cp)
+    return;
+  auto definition = readSurface(geom, weightMode);
+  definition.cp = getPointsLenient(*cp, "point", projection);
+  if (!nurbs::detail::hasSurfaceNet(definition))
+    return;
+  const int uDim = definition.uDim, vDim = definition.vDim;
+  const auto s = nurbs::detail::prepareSurface(std::move(definition));
+  if (!nurbs::detail::validSurfaceDomain(s))
+    return;
+  const int uSeg = nurbs::tessellationToSegments(
+      getField<SFInt32>(geom, "uTessellation", 0), uDim);
+  const int vSeg = nurbs::tessellationToSegments(
+      getField<SFInt32>(geom, "vTessellation", 0), vDim);
+  std::vector<std::optional<nurbs::SurfaceDef>> textures;
+  if (const auto tc = getNode(geom, "texCoord")) {
+    if (tc->nodeTypeName() == "MultiTextureCoordinate") {
+      for (const auto &child : getField<MFNode>(*tc, "texCoord", {}))
+        textures.push_back(child ? textureSurface(*child, s, uDim, vDim)
+                                 : std::nullopt);
+    } else {
+      textures.push_back(textureSurface(*tc, s, uDim, vDim));
+    }
+  }
+  std::vector<triangulation::Loop> loops;
+  bool hasOuter = false;
+  for (const auto &contour : getField<MFNode>(geom, "trimmingContour", {})) {
+    if (!contour || contour->nodeTypeName() != "Contour2D")
+      continue;
+    auto loop = trimLoop(*contour, s, std::max(uSeg, vSeg));
+    if (loop.empty())
+      continue;
+    const auto area = trimArea(loop);
+    if (area == 0)
+      continue;
+    hasOuter |= area > 0;
+    loops.push_back(std::move(loop));
+  }
+
+  triangulation::Triangulation domainMesh;
+  if (loops.empty()) {
+    const auto stride = static_cast<std::uint32_t>(uSeg + 1);
+    for (int j = 0; j <= vSeg; ++j)
+      for (int i = 0; i <= uSeg; ++i)
+        domainMesh.vertices.push_back({double(i) / uSeg, double(j) / vSeg});
+    for (int j = 0; j < vSeg; ++j)
+      for (int i = 0; i < uSeg; ++i) {
+        const auto k = j * stride + i;
+        domainMesh.indices.insert(
+            domainMesh.indices.end(),
+            {k, k + 1, k + stride + 1, k, k + stride + 1, k + stride});
+      }
+  } else {
+    const triangulation::Loop domain{{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    domainMesh =
+        triangulation::triangulate(domain, loops, !hasOuter, uSeg, vSeg);
+  }
+
+  std::vector<nurbs::SurfaceSample> samples;
+  samples.reserve(domainMesh.vertices.size());
+  for (auto &uv : domainMesh.vertices) {
+    uv.x = std::clamp(uv.x, 0.0, 1.0);
+    uv.y = std::clamp(uv.y, 0.0, 1.0);
+    samples.push_back(nurbs::detail::sampleSurface(s, uv.x, uv.y));
+  }
+
+  std::vector<std::uint32_t> sources;
+  if (loops.empty()) {
+    // Preserve the expanded corners of the regular patch API.
+    sources = std::move(domainMesh.indices);
+    mesh.indices.resize(sources.size());
+    std::iota(mesh.indices.begin(), mesh.indices.end(), 0u);
+  } else {
+    // Distinct UV corners can project to the same float position. Emit only
+    // faces with area in mesh storage, retaining shared indices and UV seams.
+    constexpr auto unused = std::numeric_limits<std::uint32_t>::max();
+    std::vector<std::uint32_t> remap(samples.size(), unused);
+    for (std::size_t i = 0; i < domainMesh.indices.size(); i += 3) {
+      const auto a = domainMesh.indices[i], b = domainMesh.indices[i + 1],
+                 c = domainMesh.indices[i + 2];
+      if (mesh_detail::triangleAreaVector(samples[a].p, samples[b].p,
+                                          samples[c].p) == SFVec3d{})
+        continue;
+      for (auto index : {a, b, c}) {
+        if (remap[index] == unused) {
+          remap[index] = static_cast<std::uint32_t>(sources.size());
+          sources.push_back(index);
+        }
+        mesh.indices.push_back(remap[index]);
+      }
+    }
+  }
+  for (auto index : sources) {
+    mesh.positions.push_back(samples[index].p);
+    mesh.normals.push_back(samples[index].n);
+    mesh.texcoords.push_back(samples[index].uv);
+  }
+  for (const auto &texture : textures) {
+    auto &set = mesh.texcoordSets.emplace_back();
+    if (!texture) {
+      set = mesh.texcoords;
+      continue;
+    }
+    std::vector<SFVec2f> uvSamples;
+    uvSamples.reserve(samples.size());
+    for (auto [u, v] : domainMesh.vertices) {
+      const auto p = nurbs::detail::sampleSurface(*texture, u, v).p;
+      uvSamples.push_back({p.x, p.y});
+    }
+    set.reserve(sources.size());
+    for (auto index : sources)
+      set.push_back(uvSamples[index]);
+  }
+  if (!textures.empty())
+    mesh.texcoords = mesh.texcoordSets.front();
+  mesh.topology = Topology::Triangles;
+  mesh.hasNormals = !mesh.indices.empty();
+}
+
 // Emit a row-major (rows x cols) position grid as a triangle mesh with
 // per-vertex normals from central differences and unit-square texcoords. The
 // cell winding/normal is (du x dv), matching the emitted vertex order.
@@ -1345,9 +1632,8 @@ bool recognizedGeometryType(const std::string &t) {
       t == "TriangleFanSet" || t == "TriangleStripSet" || t == "QuadSet" ||
       // line/point sets (Topology::Lines / Topology::Points; always unlit)
       t == "IndexedLineSet" || t == "LineSet" || t == "PointSet" ||
-      // NURBS: curve -> Lines, patch surface -> Triangles
-      t == "NurbsCurve" || t == "NurbsPatchSurface" ||
-      // NURBS swept/swung surfaces -> Triangles (trimmed stays unrecognized)
+      // NURBS: curve -> Lines, surfaces -> Triangles
+      t == "NurbsCurve" || t == "NurbsPatchSurface" || t == "NurbsTrimmedSurface" ||
       t == "NurbsSweptSurface" || t == "NurbsSwungSurface" ||
       // Geometry2D (§14): XY-plane primitives tessellated by buildGeometry2D
       t == "Arc2D" || t == "ArcClose2D" || t == "Circle2D" || t == "Disk2D" ||
@@ -1515,54 +1801,9 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
     return mesh;
   }
 
-  if (t == "NurbsPatchSurface") {
-    auto cpNode = geombounds::getNode(*geom, "controlPoint");
-    if (!cpNode)
-      return mesh;
-    nurbs::SurfaceDef s;
-    s.cp = geombounds::getPointsLenient(*cpNode, "point", projection);
-    s.w = geombounds::getField<std::vector<double>>(*geom, "weight", {});
-    s.uKnot = geombounds::getField<std::vector<double>>(*geom, "uKnot", {});
-    s.vKnot = geombounds::getField<std::vector<double>>(*geom, "vKnot", {});
-    s.uDim = geombounds::getField<SFInt32>(*geom, "uDimension", 0);
-    s.vDim = geombounds::getField<SFInt32>(*geom, "vDimension", 0);
-    s.uOrder = geombounds::getField<SFInt32>(*geom, "uOrder", 3);
-    s.vOrder = geombounds::getField<SFInt32>(*geom, "vOrder", 3);
-    s.uClosed = geombounds::getField<SFBool>(*geom, "uClosed", false);
-    s.vClosed = geombounds::getField<SFBool>(*geom, "vClosed", false);
-    s.weightMode = opt.nurbsWeightMode;
-
-    if (s.uDim < s.uOrder || s.vDim < s.vOrder ||
-        (int)s.cp.size() < s.uDim * s.vDim)
-      return mesh; // recognized, empty
-    int uSeg = nurbs::tessellationToSegments(
-        geombounds::getField<SFInt32>(*geom, "uTessellation", 0), s.uDim);
-    int vSeg = nurbs::tessellationToSegments(
-        geombounds::getField<SFInt32>(*geom, "vTessellation", 0), s.vDim);
-    auto grid = nurbs::tessellateSurface(s, uSeg, vSeg);
-    if (grid.empty())
-      return mesh;
-    int gw = uSeg + 1;
-    for (int j = 0; j < vSeg; ++j)
-      for (int i = 0; i < uSeg; ++i) {
-        const nurbs::SurfaceSample *quad[6] = {&grid[j * gw + i],
-                                               &grid[j * gw + (i + 1)],
-                                               &grid[(j + 1) * gw + (i + 1)],
-                                               &grid[j * gw + i],
-                                               &grid[(j + 1) * gw + (i + 1)],
-                                               &grid[(j + 1) * gw + i]};
-        for (auto *v : quad) {
-          mesh.positions.push_back(v->p);
-          mesh.normals.push_back(v->n);
-          mesh.texcoords.push_back(v->uv);
-        }
-      }
-    mesh.indices.resize(mesh.positions.size());
-    for (std::uint32_t k = 0; k < mesh.indices.size(); ++k)
-      mesh.indices[k] = k;
-    mesh.topology = Topology::Triangles;
-    mesh.hasNormals = true;
-    return mesh; // mesh.solid was carried from getField at the top
+  if (t == "NurbsPatchSurface" || t == "NurbsTrimmedSurface") {
+    buildNurbsPatch(mesh, *geom, projection, opt.nurbsWeightMode);
+    return mesh;
   }
 
   if (t == "NurbsSweptSurface") {

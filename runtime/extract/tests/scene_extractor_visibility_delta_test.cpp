@@ -292,7 +292,7 @@ TEST_CASE("visibility hint delta: packed geometry uses the same origin rule with
     return mesh;
   };
   auto vp = viewpoint(5);
-  auto packed = shape(createX3DNode("NurbsTrimmedSurface"));
+  auto packed = shape(createX3DNode("InlineGeometry"));
   Fixture f({vp, packed}, options);
   REQUIRE(f.mirror.size() == 1);
   CHECK(f.under(packed).geometry_ext.is_packed());

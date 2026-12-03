@@ -6,7 +6,7 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 |------|-----|--------|---------|---------|----------|------------|
 | Anchor | 2 | ✓ | — | — | AUD-NET-3, GRP-ADDCHILDREN, IACC-4, META-EXTENDED-ATTRIBUTES-WRITE, NSN-11, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode, X3DUrlObject |
 | Inline | 2 | ✓ | — | — | ASSET-LOADER-TRANSITIVE-POLICY, AUD-NET-1, AUD-NET-2, IMPORT-EXPORT-WIRE, JSON-STATEMENT-PLACEMENT, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-AUTHOR-FIELD-OWNERSHIP, NSN-12, PROTO-BODY-IMPORT-MODEL, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, VRML-IMPORT-EXPORT-WRITE | X3DBoundedObject, X3DChildNode, X3DUrlObject |
-| InlineGeometry | 4 | ✓ | ✗ | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, V41-BINDINGS, V41-INLINE-GEOMETRY | X3DGeometryNode, X3DUrlObject |
+| InlineGeometry | 4 | ✓ | ✗ | — | DELTA-PACKED-PAYLOAD, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, V41-BINDINGS, V41-INLINE-GEOMETRY | X3DGeometryNode, X3DUrlObject |
 | LoadSensor | 3 | ✓ | — | ? | AUD-NET-3, META-EXTENDED-ATTRIBUTES-WRITE, NSN-1, NSN-11, NSN-12, NSN-2, NSN-3, NSN-4, NSN-5, NSN-6, NSN-7, NSN-9, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
 
 ## Findings
@@ -33,6 +33,7 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **VRML-IMPORT-EXPORT-WRITE** [major/FIXED] — §ISO/IEC 19776-2, A.2: Classic writer emits IMPORT and EXPORT statements with their effective aliases.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
+- **DELTA-PACKED-PAYLOAD** [major/FIXED] — §ISO/IEC 19775-1 4.4.8: Packed geometry deltas refresh resolver payloads and retry Pending placements.
 - **V41-INLINE-GEOMETRY** [major/FIXED] — §ISO/IEC 19775-1 v4.1 Networking component: InlineGeometry parsed and round-tripped but its url was not loaded into geometry.
   - expandInlines loads an InlineGeometry through the Inline loader and puts the document's geometry node (the url fragment's DEF, else the first X3DGeometryNode) in the Shape's geometry slot, with solid written through and smooth setting creaseAngle and normalPerVertex on a geometry without a Normal; expandedInlines keeps the InlineGeometry for the writers, and InlineRuntimeSystem handles load and url changes. meshInlineResolver (runtime/import/ImportInlineResolver.hpp) imports glTF and the optional backends' formats; the x3d CLI uses it. The rest of the document is not placed (only ROUTEs inside the geometry come along); autoRefresh is not acted on. Tests: inline_geometry_test (x3d_extract_tests), inline_import_test (x3d_import).
 - **NSN-1** [minor/CLOSED `9bb71c2`] — §9.4.3: LoadSensor not wired as an active System observing child URL-object load state per tick.

@@ -36,6 +36,9 @@
 #include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/X3DGeometryNode.hpp"
 #include "x3d/nodes/X3DGeometricPropertyNode.hpp"
+#include "x3d/nodes/X3DNurbsControlCurveNode.hpp"
+#include "x3d/nodes/NurbsTextureCoordinate.hpp"
+#include "x3d/nodes/Contour2D.hpp"
 
 #include <algorithm>
 #include <any>
@@ -105,15 +108,17 @@ public:
   X3DExecutionContext() { installFieldWriteObserver(); }
   /// Bind the scene field owner and resolve null to the built-in backend once.
   explicit X3DExecutionContext(std::shared_ptr<DynamicFieldStore> fields,
-                               std::shared_ptr<const geo::GeoProjection> projection = {})
+                               std::shared_ptr<const geo::GeoProjection> projection = {},
+                               PickSystem::NurbsWeightMode weightMode = PickSystem::NurbsWeightMode::Premultiplied)
       : geoProjection_(projection ? std::move(projection) : geo::builtinProjectionOwner()),
         authorFields_(std::move(fields)), authorOwnerFixed_(true),
-        cascade_(graph_, authorFields_) {
+        cascade_(graph_, authorFields_), pick_(geoProjection_, weightMode) {
     installFieldWriteObserver();
   }
 
   /// Immutable backend selection shared by all runtime paths in this context.
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
+  PickSystem::NurbsWeightMode nurbsWeightMode() const { return pick_.nurbsWeightMode(); }
 
   /// A standalone context owns fresh fields. Access fixes that owner; a parsed
   /// Scene should be supplied at construction, or bound before first access.
@@ -399,6 +404,9 @@ public:
         return FieldWriteResult::NotWritable;
       if (!cascade_.acceptsInput(address, value)) return FieldWriteResult::Filtered;
       std::any retained = info->get && info->isNode() ? info->get(*node) : std::any{};
+      // add/remove MFNode inputs edit the stored list; retain what they drop.
+      if (info->access == AccessType::InputOnly && info->type == X3DFieldType::MFNode)
+        retained = cascade_.editNodeList(address, value, false);
       if (const auto *tokens = std::any_cast<std::string>(&value); info->isEnum() && tokens) {
         if (!EventCascade::acceptsEnumString(*node, *info, *tokens))
           return FieldWriteResult::TypeMismatch;
@@ -1143,6 +1151,9 @@ private:
       vpWorldValid_ = false;
     if (a.node && (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(a.node) != nullptr ||
                    dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr ||
+                   dynamic_cast<const x3d::nodes::X3DNurbsControlCurveNode *>(a.node) != nullptr ||
+                   dynamic_cast<const x3d::nodes::NurbsTextureCoordinate *>(a.node) != nullptr ||
+                   dynamic_cast<const x3d::nodes::Contour2D *>(a.node) != nullptr ||
                    dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr))
       pick_.invalidateMeshes();
     // Snapshots: a listener may add or remove listeners while it runs, and

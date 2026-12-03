@@ -33,9 +33,9 @@ static std::shared_ptr<X3DNode> makeTriShape() {
   return shape;
 }
 
-// NurbsTrimmedSurface has no MeshBuilder arm and exercises unsupported geometry.
+// InlineGeometry has no MeshBuilder arm and exercises unsupported geometry.
 static std::shared_ptr<X3DNode> makeUnsupportedShape() {
-  auto ex = createX3DNode("NurbsTrimmedSurface");
+  auto ex = createX3DNode("InlineGeometry");
   auto shape = createX3DNode("Shape");
   setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(ex)));
   return shape;
@@ -63,12 +63,12 @@ TEST_CASE("scene extractor skipped geometry") {
   CHECK((extract::recognizedGeometryType("ElevationGrid")));
   CHECK((extract::recognizedGeometryType("Extrusion")));
   CHECK((extract::recognizedGeometryType("Text")));       // recognized at T-TEXT.
-  CHECK((!extract::recognizedGeometryType("NurbsTrimmedSurface")));
+  CHECK((!extract::recognizedGeometryType("InlineGeometry")));
 
   // buildLocalMesh sets `recognized` per the same oracle, independent of emptiness.
   SUBCASE("buildLocalMesh sets recognized independently of emptiness") {
     bool rec = true;
-    auto ex = createX3DNode("NurbsTrimmedSurface");
+    auto ex = createX3DNode("InlineGeometry");
     auto m = extract::buildLocalMesh(ex.get(), geo::builtinProjection(), extract::MeshBuildOptions{}, &rec);
     CHECK((m.indices.empty() && !rec)); // unrecognized -> empty + recognized=false.
 
@@ -81,8 +81,8 @@ TEST_CASE("scene extractor skipped geometry") {
     CHECK((m2.indices.empty() && rec)); // recognized-but-empty -> recognized=true.
   }
 
-  // 1) NurbsTrimmedSurface increments the count; empty IFS does not
-  SUBCASE("NurbsTrimmedSurface is counted; an empty IFS is not") {
+  // 1) InlineGeometry increments the count; empty IFS does not
+  SUBCASE("InlineGeometry is counted; an empty IFS is not") {
     auto root = createX3DNode("Group");
     addChild(root, makeUnsupportedShape()); // unsupported -> counted.
     addChild(root, makeEmptyIfsShape());    // legitimately empty -> NOT counted.
@@ -99,8 +99,8 @@ TEST_CASE("scene extractor skipped geometry") {
     CHECK((snap.added.size() == 1));
 
     const auto &counts = ex.skippedGeometryCounts();
-    // NurbsTrimmedSurface counted exactly once...
-    auto it = counts.find("NurbsTrimmedSurface");
+    // InlineGeometry counted exactly once...
+    auto it = counts.find("InlineGeometry");
     CHECK((it != counts.end() && it->second == 1));
     // ...and the legitimately-empty IFS is not a coverage gap.
     CHECK((counts.find("IndexedFaceSet") == counts.end()));
@@ -120,10 +120,10 @@ TEST_CASE("scene extractor skipped geometry") {
     ctx.buildSceneGraph(scene);
     extract::SceneExtractor ex(ctx, scene);
     ex.fullSnapshot();
-    CHECK((ex.skippedGeometryCounts().at("NurbsTrimmedSurface") == 2));
+    CHECK((ex.skippedGeometryCounts().at("InlineGeometry") == 2));
 
     // 3) fullSnapshot() recounts from scratch (map cleared each full walk) =
     ex.fullSnapshot();
-    CHECK((ex.skippedGeometryCounts().at("NurbsTrimmedSurface") == 2)); // not 4.
+    CHECK((ex.skippedGeometryCounts().at("InlineGeometry") == 2)); // not 4.
   }
 }

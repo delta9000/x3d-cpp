@@ -33,6 +33,7 @@
 #include "Vec3.hpp"
 #include "ViewDependentSystem.hpp"
 #include "X3DExecutionContext.hpp"
+#include "x3d/nodes/Contour2D.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
@@ -2409,6 +2410,12 @@ private:
                                  const std::shared_ptr<X3DNode> &coordinate) {
           if (field.x3dName == "texCoord")
             visit(coordinate.get());
+        });
+      if (dynamic_cast<const x3d::nodes::Contour2D *>(c.get()) != nullptr)
+        forEachChildNode(*c, [&](const FieldInfo &field,
+                                 const std::shared_ptr<X3DNode> &segment) {
+          if (field.x3dName == "children")
+            visit(segment.get());
         });
     });
     for (const X3DNode *ancestor : path) {

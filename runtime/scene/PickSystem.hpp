@@ -79,8 +79,13 @@ struct NarrowHit {
 
 class PickSystem {
 public:
-  explicit PickSystem(std::shared_ptr<const geo::GeoProjection> projection = {})
-      : geoProjection_(projection ? std::move(projection) : geo::builtinProjectionOwner()) {}
+  using NurbsWeightMode = extract::nurbs::NurbsWeightMode;
+  explicit PickSystem(std::shared_ptr<const geo::GeoProjection> projection = {},
+                      NurbsWeightMode mode = NurbsWeightMode::Premultiplied)
+      : geoProjection_(projection ? std::move(projection) : geo::builtinProjectionOwner()),
+        nurbsWeightMode_(mode) {}
+
+  NurbsWeightMode nurbsWeightMode() const { return nurbsWeightMode_; }
 
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
 
@@ -258,8 +263,9 @@ public:
   /// the direction is transformed without renormalizing), or nullopt.
   static std::optional<float> intersectGeometry(const X3DNode *geom,
                                                 const geo::GeoProjection &projection,
-                                                const Ray &local) {
-    auto h = narrowPhase(geom, projection, local);
+                                                const Ray &local,
+                                                NurbsWeightMode mode = NurbsWeightMode::Premultiplied) {
+    auto h = narrowPhase(geom, projection, local, mode);
     if (!h) return std::nullopt;
     return h->t;
   }
@@ -268,8 +274,9 @@ public:
   /// surface texture coordinate at the hit (see NarrowHit).
   static std::optional<NarrowHit> intersectGeometryHit(const X3DNode *geom,
                                                        const geo::GeoProjection &projection,
-                                                       const Ray &local) {
-    return narrowPhase(geom, projection, local);
+                                                       const Ray &local,
+                                                       NurbsWeightMode mode = NurbsWeightMode::Premultiplied) {
+    return narrowPhase(geom, projection, local, mode);
   }
 
 private:
@@ -281,7 +288,8 @@ private:
   static bool isMeshType(const std::string &t) {
     return t == "IndexedFaceSet" || t == "IndexedTriangleSet" || t == "TriangleSet"
         || t == "TriangleStripSet" || t == "TriangleFanSet"
-        || t == "IndexedTriangleStripSet" || t == "IndexedTriangleFanSet";
+        || t == "IndexedTriangleStripSet" || t == "IndexedTriangleFanSet"
+        || t == "NurbsTrimmedSurface";
   }
 
   // ISO/IEC 19775-1 §13 texture coordinates at the analytic primitive's local hit point.
@@ -324,7 +332,8 @@ private:
   // resting on a large IndexedFaceSet otherwise rebuilds it every frame.
   static std::optional<NarrowHit> narrowPhase(const X3DNode *geom,
                                              const geo::GeoProjection &projection,
-                                             const Ray &local, MeshCache *cache = nullptr) {
+                                             const Ray &local, NurbsWeightMode mode,
+                                             MeshCache *cache = nullptr) {
     NarrowHit hit;
     const std::string t = geom->nodeTypeName();
     if (t == "Sphere") {
@@ -428,13 +437,18 @@ private:
       return hit;
     }
     if (isMeshType(t)) {
+      auto build = [&] {
+        extract::MeshBuildOptions options;
+        options.nurbsWeightMode = mode;
+        return std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection, options));
+      };
       std::shared_ptr<const extract::MeshData> held;
       if (cache) {
         auto &slot = (*cache)[geom];
-        if (!slot) slot = std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection));
+        if (!slot) slot = build();
         held = slot;
       } else {
-        held = std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection));
+        held = build();
       }
       const extract::MeshData &mesh = *held;
       // Use triangles when available; otherwise fall back to the geometry AABB.
@@ -451,13 +465,7 @@ private:
             found = true;
             hit.t = *h;
             const float w = 1.0f - u - v; // weight of a
-            // Geometric face normal (CCW): (b-a) x (c-a), normalized.
-            const SFVec3f e1{b.x-a.x, b.y-a.y, b.z-a.z};
-            const SFVec3f e2{c.x-a.x, c.y-a.y, c.z-a.z};
-            SFVec3f nrm{e1.y*e2.z - e1.z*e2.y, e1.z*e2.x - e1.x*e2.z, e1.x*e2.y - e1.y*e2.x};
-            const float nl = std::sqrt(nrm.x*nrm.x + nrm.y*nrm.y + nrm.z*nrm.z);
-            if (nl > 1e-12f) nrm = {nrm.x/nl, nrm.y/nl, nrm.z/nl};
-            hit.normal = nrm;
+            hit.normal = extract::mesh_detail::faceNormal(a, b, c);
             // Barycentric-interpolate vertex texcoords; (0,0) if none authored.
             if (mesh.texcoords.size() > ia && mesh.texcoords.size() > ib && mesh.texcoords.size() > ic) {
               const auto &ta = mesh.texcoords[ia];
@@ -472,6 +480,7 @@ private:
         if (found) return hit;
         return std::nullopt;
       }
+      if (t == "NurbsTrimmedSurface") return std::nullopt;
     }
     // Long-tail / AABB-proxy fallback (exact for Box). Best-effort normal from
     // the AABB face the local hit lands on; texcoord (0,0). For Box this yields
@@ -647,7 +656,7 @@ private:
     if (!geom) return;
     Mat4 inv = worldM.inverse();
     Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
-    auto h = narrowPhase(geom.get(), geoProjection(), local, &meshCache_);
+    auto h = narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, &meshCache_);
     if (!h) return;
     SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
     float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
@@ -785,7 +794,7 @@ private:
         Mat4 inv = worldM.inverse();
         Ray local{inv.transformPoint(worldRay.origin),
                   inv.transformDirection(worldRay.direction)};
-        if (auto t = intersectGeometry(geom.get(), geoProjection(), local); t && *t >= 0.0f) {
+        if (auto t = intersectGeometry(geom.get(), geoProjection(), local, nurbsWeightMode_); t && *t >= 0.0f) {
           SFVec3f wp = worldM.transformPoint(local.pointAt(*t));
           float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
                 dz = wp.z - worldRay.origin.z;
@@ -839,6 +848,7 @@ private:
   }
 
   const std::shared_ptr<const geo::GeoProjection> geoProjection_;
+  const NurbsWeightMode nurbsWeightMode_;
   std::vector<X3DNode *> roots_;
 
   // Lazily-maintained pick index (see pickClosest). Mutable so the const pick can

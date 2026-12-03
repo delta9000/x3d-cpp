@@ -172,9 +172,12 @@ private:
 
   const extract::MeshData &meshOf(const X3DNode *geom, X3DExecutionContext &ctx) {
     auto &slot = meshes_[geom];
-    if (!slot)
+    if (!slot) {
+      extract::MeshBuildOptions options;
+      options.nurbsWeightMode = ctx.nurbsWeightMode();
       slot = std::make_shared<const extract::MeshData>(
-          extract::buildLocalMesh(geom, ctx.geoProjection()));
+          extract::buildLocalMesh(geom, ctx.geoProjection(), options));
+    }
     return *slot;
   }
 
@@ -386,7 +389,7 @@ private:
     float start = 0.0f;
     for (int k = 0; k < 16 && start <= 1.0f; ++k) {
       const Ray ray{vec3::add(a, vec3::scale(dir, start)), dir};
-      auto h = PickSystem::intersectGeometryHit(geom, ctx.geoProjection(), ray);
+      auto h = PickSystem::intersectGeometryHit(geom, ctx.geoProjection(), ray, ctx.nurbsWeightMode());
       if (!h) break;
       const float tAbs = start + h->t;
       if (tAbs > 1.0f + 1e-6f) break;

@@ -1,5 +1,5 @@
 // Build geometry in its local frame. Unsupported types return an empty mesh.
-// Triangle meshes expand each corner to preserve per-face and per-corner attributes.
+// Meshes expand corners where needed to preserve per-face and per-corner attributes.
 #ifndef X3D_RUNTIME_EXTRACT_MESH_BUILDER_HPP
 #define X3D_RUNTIME_EXTRACT_MESH_BUILDER_HPP
 

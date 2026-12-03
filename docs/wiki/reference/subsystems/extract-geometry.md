@@ -7,6 +7,7 @@ related:
   - extract.md
   - extract-topology.md
   - ../../explanation/decisions/0040-nurbs-tessellation-first-party.md
+  - ../../explanation/decisions/0088-nurbs-trim-triangulation.md
   - ../../explanation/decisions/0085-checked-external-geometry.md
 ---
 
@@ -22,9 +23,10 @@ topology rules are in [Topology classification](extract-topology.md).
 
 ```cpp
 // Returns local-frame MeshData; empty mesh = unsupported or legitimately empty.
-// `recognized` out-param: false = unknown geometry type (coverage gap), not called
-// for legitimately-empty recognized types.
+// If supplied, `recognized` reports whether the builder handles this type,
+// including when it emits an empty mesh.
 MeshData buildLocalMesh(const X3DNode *geom,
+                        const geo::GeoProjection &projection,
                         const MeshBuildOptions &opt = {},
                         bool *recognized = nullptr);
 ```
@@ -41,7 +43,7 @@ Geometry types handled:
 - Fog depths (§24.4.3): a `FogCoordinate` in `fogCoord` (composed, line and point sets, `ElevationGrid`) fills `MeshData::fogDepths`, parallel to `positions`: each corner takes the depth of its Coordinate point (`sourceCoordIndex`) or grid vertex (`latticeIndex`), a short list repeats its last depth, and depths clamp to [0,1]. Both reference renderers blend a fragment by its interpolated depth toward the applicable fog colour instead of the distance-derived interpolant.
 - Custom vertex attributes (§31.4.2): `MeshData::vertexAttributes` carries named, fixed-width `FloatVertexAttribute`, `Matrix3VertexAttribute`, and `Matrix4VertexAttribute` streams. Their vertex-major values follow emitted positions through composed-geometry expansion and indexed coordinate lookup.
 - Geometry2D (§14): the eight XY-plane primitives — `Arc2D`/`Circle2D`/`Polyline2D` → `Lines`, `Polypoint2D` → `Points` (unlit, `solid=false`), and `ArcClose2D` (PIE/CHORD)/`Disk2D` (fan + annulus; `innerRadius==outerRadius` → a circle line)/`Rectangle2D`/`TriangleSet2D` → `Triangles` with +Z normals and per-node `solid`. Circular primitives use one chord per `2π/64` rad (64 chords per full circle); texture coordinates map the geometry's XY bounding box to `[0,1]²`
-- NURBS: `NurbsCurve` → `Topology::Lines`; `NurbsPatchSurface`, `NurbsSweptSurface` and `NurbsSwungSurface` → `Topology::Triangles` with analytic normals + implicit texcoords (see [NURBS](#nurbs))
+- NURBS curves and patch, trimmed, swept, and swung surfaces (see [NURBS](#nurbs))
 - Text: delegated to `buildTextMesh` (see [Text extraction](extract-text.md)); sets `MeshData.isGlyphMesh = true`
 
 ## External geometry
@@ -125,37 +127,49 @@ See [ADR-0085](../../explanation/decisions/0085-checked-external-geometry.md).
 
 ## NURBS
 
-`NurbsEval.hpp` is a first-party, node-free math unit (namespace
-`x3d::runtime::extract::nurbs`) that evaluates NURBS curves and surfaces over plain
-arrays — Cox–de Boor basis, rational (weighted) homogeneous accumulation, periodic
-`closed`/`uClosed`/`vClosed` wrap, and analytic surface normals via the quotient rule
-(`∂S/∂u = (A_u − w_u·S)/w`, `n = normalize(S_u × S_v)` — no `creaseAngle` post-pass).
-Sampling spans the valid domain `[knot[order−1], knot[numCP]]`; authored knot vectors of
-the wrong length default to clamped-uniform; weights of the wrong length default to all-1.
-Two thin `MeshBuilder` arms read the X3D fields and call it:
+`NurbsEval.hpp` evaluates rational curves and surfaces over the active knot
+interval `[knot[order−1], knot[dimension]]`. Patch normals follow the cross
+product of the two surface derivatives. Positions and normals use
+single-precision mesh storage.
 
-- `NurbsCurve` → resolves the `controlPoint` child, reads `knot`/`weight`/`order`/
-  `tessellation`/`closed`, calls `tessellateCurve`, and emits expanded line-pair
-  positions as `Topology::Lines` (`solid=false`, unlit — the B4 convention).
-- `NurbsPatchSurface` → resolves the control net + `u*/v*` fields, calls
-  `tessellateSurface`, and emits two triangles per grid cell as `Topology::Triangles`
-  with populated analytic normals and implicit normalized `(u,v)` texcoords.
-- `NurbsSweptSurface` / `NurbsSwungSurface`  → read a 2D control curve (`crossSectionCurve`/`profileCurve` and the swung `trajectoryCurve`) via `tessellateCurve2D` — the shared evaluator lifted to z=0, with `ContourPolyline2D` forced to its piecewise-linear order 2 — plus a 3D `trajectoryCurve` for the swept case.
-    - `sweptSurfaceGrid` carries the cross-section in the frame perpendicular to the trajectory tangent (a circle swept along a straight line is a cylinder); `swungSurfaceGrid` builds the classic swung surface `S(u,v) = (px·tx, px·ty, py)` (a line profile swung around a circle is a surface of revolution).
-    - Both emit the same `Topology::Triangles` form as the patch surface (central-difference per-vertex normals, unit-square texcoords) and honor `solid`/`ccw`/`tessellation`.
+| Node | Mesh | Bounds |
+|---|---|---|
+| `NurbsCurve` | Expanded line pairs with `solid=false`. | Control-point AABB. |
+| `NurbsPatchSurface` | Two triangles per grid cell with analytic normals. | AABB covering stored and dehomogenized control points for positive weights. |
+| `NurbsTrimmedSurface` | Constrained triangles with analytic normals. Clipped faces with zero area in mesh coordinates are omitted. Without usable contours, uses the patch grid. | Same local AABB as the patch. Extracted scene bounds use the emitted vertices. |
+| `NurbsSweptSurface` | Triangles with central-difference normals and unit-square UVs. Carries `crossSectionCurve` perpendicular to the 3D `trajectoryCurve` tangent. | Trajectory control hull expanded by the cross-section radius. |
+| `NurbsSwungSurface` | Triangles with central-difference normals and unit-square UVs. Maps the 2D `profileCurve` and `trajectoryCurve` to `(px·tx, px·ty, py)`. | X/Y span the product of profile and trajectory radii, and Z spans the profile height. |
 
-- All five flip to `true` in `recognizedGeometryType()` (kept in lockstep with
-  the dispatch).
-- `GeometryBounds.hpp` gives them conservative AABB bounds (control-point
-  convex hull for curve/patch; for swept the trajectory hull ⊕ the
-  cross-section radius; for swung `|px|·|t|` in x/y with the profile height as
-  z).
-- `NurbsTrimmedSurface` remains unrecognized — it needs 2D contour-loop
-  point-in-region clipping plus polygon triangulation in the `(u,v)` domain,
-  and no such helper exists — and continues to route through the
-  [external geometry fallback](#external-geometry).
-- The "first-party, not a seam" rationale is in
-  [ADR-0040](../../explanation/decisions/0040-nurbs-tessellation-first-party.md).
+Surface meshes carry `solid`. Patch and trimmed triangles use counterclockwise
+winding. `MeshBuildOptions::nurbsWeightMode` defaults to premultiplied control
+points. Euclidean mode multiplies each control point by its weight during
+evaluation. A `RuntimeSession` uses its selected mode for extraction, picking,
+and collisions. When constructing the execution context and extractor
+separately, pass the same weight mode to both.
+
+### Patch and trim fields
+
+The patch fields and contour orientation rules are defined in [X3D 4.0 §27.2.5 and §27.4.13](https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/components/nurbs.html#TrimmedNURBS).
+
+| Field | Behaviour |
+|---|---|
+| `uDimension`, `vDimension`, `uOrder`, `vOrder` | The point count must equal the product of the dimensions. Each order must be at least two and fit its dimension. An unusable patch produces an empty mesh. |
+| `uKnot`, `vKnot` | A missing or wrong-length vector uses uniform knots, clamped for open dimensions. An authored vector of the expected length must be finite, nondecreasing, and have a nonempty active interval. Interior knots may repeat up to `order−1` times. The runtime accepts clamped endpoints of multiplicity `order`. |
+| `weight` | A missing or wrong-length vector uses unit weights. A complete vector must contain finite positive values. |
+| `uClosed`, `vClosed`, `NurbsCurve2D.closed` | Periodic evaluation requires coincident seam controls and compatible weights. Curves require unit weights on the `order−1` controls at each end. An authored clamped knot vector keeps its endpoint interpolation. |
+| `uTessellation`, `vTessellation` | A positive value gives that many segments. A negative value multiplies its magnitude by the corresponding control-point count. Zero gives twice the count. The runtime caps each tessellation hint at 1,024 segments after conversion. |
+| `trimmingContour` | X3D requires a counterclockwise outer loop. Nested loops alternate winding to cut holes and restore islands. As an extension, a set of clockwise loops alone uses the patch perimeter as its outer loop. |
+| `Contour2D.children` | Consecutive segments must join and close in the patch's knot coordinates. Open or zero-area loops are ignored. |
+| `ContourPolyline2D.controlPoint` | Supplies the piecewise-linear segment vertices directly. |
+| `NurbsCurve2D` | Samples each nonempty knot span. The sampling density uses the largest segment count from the curve's `tessellation` and the patch's `uTessellation` and `vTessellation`. |
+| `texCoord` | The default is normalized patch coordinates. Explicit texture points use the patch control net. Each `MultiTextureCoordinate` child supplies a separate UV set in field order. `NurbsTextureCoordinate` evaluates its own rational net at the same normalized fractions. An unusable net uses the default mapping. |
+| `addTrimmingContour`, `removeTrimmingContour` | Edit `trimmingContour`. Event delivery publishes the changed list when membership changes. Contour and segment edits refresh extracted geometry and picking. |
+
+`triangulation::triangulate` in `ConstrainedTriangulation.hpp` accepts a closed
+polyline boundary, oriented contours, and optional grid dimensions. It returns
+indexed counterclockwise triangles with shared vertices along subdivided edges.
+A fully clipped patch produces an empty mesh and a ray through it misses.
+See [ADR-0088](../../explanation/decisions/0088-nurbs-trim-triangulation.md).
 
 ## Related
 

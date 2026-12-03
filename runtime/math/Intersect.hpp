@@ -8,6 +8,7 @@
 #include "Ray.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace x3d::runtime {
@@ -56,24 +57,35 @@ inline std::optional<float> raySphere(const Ray &ray, float radius) {
 inline std::optional<float> rayTriangleBary(const Ray &ray, const SFVec3f &v0,
                                             const SFVec3f &v1, const SFVec3f &v2,
                                             float &u, float &v) {
-  auto sub = [](const SFVec3f &a, const SFVec3f &b) { return SFVec3f{a.x-b.x, a.y-b.y, a.z-b.z}; };
-  auto cross = [](const SFVec3f &a, const SFVec3f &b) {
-    return SFVec3f{a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x};
+  const auto sub = [](const SFVec3f &a, const SFVec3f &b) -> SFVec3d {
+    return {double(a.x) - b.x, double(a.y) - b.y, double(a.z) - b.z};
   };
-  auto dot = [](const SFVec3f &a, const SFVec3f &b) { return a.x*b.x + a.y*b.y + a.z*b.z; };
-  SFVec3f e1 = sub(v1, v0), e2 = sub(v2, v0);
-  SFVec3f p = cross(ray.direction, e2);
-  float det = dot(e1, p);
-  if (std::fabs(det) < 1e-12f) return std::nullopt;
-  float inv = 1.0f / det;
-  SFVec3f tv = sub(ray.origin, v0);
-  u = dot(tv, p) * inv;
-  if (u < 0 || u > 1) return std::nullopt;
-  SFVec3f q = cross(tv, e1);
-  v = dot(ray.direction, q) * inv;
-  if (v < 0 || u + v > 1) return std::nullopt;
-  float t = dot(e2, q) * inv;
-  return t < 0 ? std::nullopt : std::optional<float>(t);
+  const auto cross = [](const SFVec3d &a, const SFVec3d &b) -> SFVec3d {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z,
+            a.x * b.y - a.y * b.x};
+  };
+  const auto dot = [](const SFVec3d &a, const SFVec3d &b) {
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+  };
+  const SFVec3d d{ray.direction.x, ray.direction.y, ray.direction.z};
+  const auto e1 = sub(v1, v0), e2 = sub(v2, v0);
+  const auto p = cross(d, e2);
+  const double det = dot(e1, p);
+  // A fixed area threshold discards entire small patches. Compare against
+  // roundoff in the determinant at the triangle's own scale.
+  const double scale =
+      std::abs(e1.x * p.x) + std::abs(e1.y * p.y) + std::abs(e1.z * p.z);
+  if (std::abs(det) <= std::numeric_limits<double>::epsilon() * 4 * scale)
+    return std::nullopt;
+  const auto tv = sub(ray.origin, v0), q = cross(tv, e1);
+  const double b = dot(tv, p) / det, c = dot(d, q) / det;
+  const double t = dot(e2, q) / det;
+  if (!(b >= 0 && c >= 0 && b + c <= 1 && t >= 0 &&
+        t <= std::numeric_limits<float>::max()))
+    return std::nullopt;
+  u = float(b);
+  v = float(c);
+  return float(t);
 }
 
 inline std::optional<float> rayTriangle(const Ray &ray, const SFVec3f &v0,

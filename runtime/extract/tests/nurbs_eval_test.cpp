@@ -2,6 +2,7 @@
 #include "NurbsEval.hpp"
 #include "doctest/doctest.h"
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace x3d::core;
@@ -100,7 +101,7 @@ TEST_CASE("nurbs_curve_closed_periodic") {
   // Square control net, degree 2, closed. Verified against a reference closed
   // spline: wrapping order-1 points + uniform knots traces a smooth closed loop.
   nurbs::CurveDef c;
-  c.cp = {{0,0,0},{1,0,0},{1,1,0},{0,1,0}};
+  c.cp = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 0}};
   c.order = 3;
   c.closed = true;
   auto pts = nurbs::tessellateCurve(c, 12);
@@ -176,34 +177,36 @@ TEST_CASE("nurbs_surface_analytic_normal_matches_finite_difference") {
   CHECK(std::fabs(dot) > 0.999); // same direction (sign may differ)
 }
 
-TEST_CASE("nurbs_surface_already_closed_net_not_wrapped") {
-  // Author supplies a net whose first u-column == last u-column (already closed)
-  // and sets uClosed. The coincident-boundary guard must SKIP the periodic wrap
-  // (wrapping would duplicate the seam into zero-area sliver triangles). Proof:
-  // the uClosed result is identical to the unwrapped (uClosed=false) result.
+TEST_CASE("nurbs_surface_clamped_knot_vector_retains_its_seam") {
   nurbs::SurfaceDef base;
   base.uDim = 3; base.vDim = 2; base.uOrder = 3; base.vOrder = 2;
   base.cp = {{1,0,0},{0,1,0},{1,0,0},   // v=0: col0 == col2
              {1,1,0},{0,1,1},{1,1,0}};  // v=1: col0 == col2
+  base.uKnot = {0, 0, 0, 1, 1, 1};
   auto open   = base;  open.uClosed = false;
   auto closed = base;  closed.uClosed = true;
   auto go = nurbs::tessellateSurface(open, 5, 2);
   auto gc = nurbs::tessellateSurface(closed, 5, 2);
-  REQUIRE(go.size() == gc.size());
+  REQUIRE(go.size() == 18);
+  REQUIRE(gc.size() == go.size());
   for (size_t k = 0; k < go.size(); ++k)
     CHECK((feq(go[k].p.x,gc[k].p.x) && feq(go[k].p.y,gc[k].p.y) && feq(go[k].p.z,gc[k].p.z)));
 }
 
 TEST_CASE("nurbs_surface_closed_cylinder") {
-  // Open square profile in XZ, swept along +Y, uClosed => a closed tube. The
+  // Closed square profile in XZ, swept along +Y, uClosed => a closed tube. The
   // u-seam vertices must coincide and normals stay continuous across it.
   nurbs::SurfaceDef s;
-  s.uDim = 4; s.vDim = 2; s.uOrder = 3; s.vOrder = 2; s.uClosed = true;
+  s.uDim = 5;
+  s.vDim = 2;
+  s.uOrder = 3;
+  s.vOrder = 2;
+  s.uClosed = true;
   // v=0 ring (y=0), then v=1 ring (y=4); u fastest
-  s.cp = {{1,0,0},{0,0,1},{-1,0,0},{0,0,-1},
-          {1,4,0},{0,4,1},{-1,4,0},{0,4,-1}};
+  s.cp = {{1, 0, 0}, {0, 0, 1}, {-1, 0, 0}, {0, 0, -1}, {1, 0, 0},
+          {1, 4, 0}, {0, 4, 1}, {-1, 4, 0}, {0, 4, -1}, {1, 4, 0}};
   auto g = nurbs::tessellateSurface(s, 16, 1);
-  CHECK(g.size() == (16+1)*(1+1));
+  REQUIRE(g.size() == (16+1)*(1+1));
   int gw = 16 + 1;
   // u-seam: first and last column of each v-row coincide (closed in u)
   for (int b=0;b<=1;++b){
@@ -213,4 +216,84 @@ TEST_CASE("nurbs_surface_closed_cylinder") {
     double ndot = a0.n.x*a1.n.x + a0.n.y*a1.n.y + a0.n.z*a1.n.z;
     CHECK(ndot > 0.99); // continuous normal across the seam
   }
+}
+
+TEST_CASE("nurbs_curve_uses_nonempty_spans_at_repeated_active_endpoints") {
+  nurbs::CurveDef curve;
+  curve.order = 2;
+  curve.cp = {{9, 9, 9}, {1, 2, 3}, {4, 5, 6}, {9, 9, 9}};
+  curve.knot = {0, 1, 1, 2, 2, 3};
+  CHECK(nurbs::tessellateCurve(curve, 1) == MFVec3f{{1, 2, 3}, {4, 5, 6}});
+}
+
+TEST_CASE("nurbs_curve_nonunit_weights_near_seam_ignore_closure") {
+  nurbs::CurveDef c;
+  c.order = 3;
+  c.cp = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 0}};
+  c.w = {1, 0.5, 1, 1, 1};
+  auto open = nurbs::tessellateCurve(c, 8);
+  c.closed = true;
+  REQUIRE_FALSE(open.empty());
+  CHECK(nurbs::tessellateCurve(c, 8) == open);
+}
+
+TEST_CASE("nurbs_curve_rejects_a_discontinuous_interior_knot") {
+  nurbs::CurveDef c;
+  c.order = 2;
+  c.cp = {{0, 0, 0}, {1, 0, 0}, {4, 0, 0}, {5, 0, 0}};
+  c.knot = {0, 0, 1, 1, 2, 2};
+  CHECK(nurbs::tessellateCurve(c, 4).empty());
+}
+
+TEST_CASE("nurbs_periodic_v_axis_preserves_authored_knot_scale") {
+  nurbs::SurfaceDef s;
+  s.uDim = 2;
+  s.vDim = 5;
+  s.uOrder = 2;
+  s.vOrder = 3;
+  s.vClosed = true;
+  s.cp = {{1, 0, 0},  {1, 0, 1},  {0, 1, 0},  {0, 1, 1}, {-1, 0, 0},
+          {-1, 0, 1}, {0, -1, 0}, {0, -1, 1}, {1, 0, 0}, {1, 0, 1}};
+  // Repeat the four intervals 1,2,3,4 around the ring.
+  s.vKnot = {10, 11, 13, 16, 20, 21, 23, 26};
+  auto prepared = nurbs::detail::prepareSurface(s);
+  CHECK(prepared.vKnot == MFDouble{10, 11, 13, 16, 20, 21, 23, 26, 30});
+  const auto grid = nurbs::tessellateSurface(s, 1, 8);
+  REQUIRE(grid.size() == 18);
+  for (int i = 0; i < 2; ++i) {
+    CHECK(grid[i].p == grid[16 + i].p);
+    CHECK(grid[i].n == grid[16 + i].n);
+  }
+}
+
+TEST_CASE("nurbs_tessellation_hints_saturate_without_signed_overflow") {
+  CHECK(nurbs::tessellationToSegments(std::numeric_limits<int>::min(), 2) ==
+        1024);
+  CHECK(nurbs::tessellationToSegments(std::numeric_limits<int>::max(), 2) ==
+        1024);
+  CHECK(nurbs::tessellationToSegments(-2, std::numeric_limits<int>::max()) ==
+        1024);
+  CHECK(nurbs::tessellationToSegments(-3, 2) == 6);
+  CHECK(nurbs::tessellationToSegments(0, 2) == 4);
+}
+
+TEST_CASE("nurbs_positive_weights_preserve_euclidean_geometry_under_uniform_"
+          "scaling") {
+  nurbs::SurfaceDef surface;
+  surface.uDim = surface.vDim = surface.uOrder = surface.vOrder = 2;
+  surface.cp = {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}};
+  surface.weightMode = nurbs::NurbsWeightMode::Euclidean;
+  surface.w.assign(4, 1e-100);
+  const auto samples = nurbs::tessellateSurface(surface, 2, 2);
+  REQUIRE(samples.size() == 9);
+  CHECK(samples[4].p == SFVec3f{0.5f, 0.5f, 0});
+  CHECK(samples[4].n == SFVec3f{0, 0, 1});
+  nurbs::CurveDef curve;
+  curve.cp = {{0, 0, 0}, {1, 0, 0}};
+  curve.order = 2;
+  curve.w.assign(2, 1e-100);
+  curve.weightMode = nurbs::NurbsWeightMode::Euclidean;
+  const auto points = nurbs::tessellateCurve(curve, 2);
+  REQUIRE(points.size() == 3);
+  CHECK(points[1] == SFVec3f{0.5f, 0, 0});
 }
