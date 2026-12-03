@@ -1,0 +1,21 @@
+HIERARCHY
+ROOT Capture:Hips
+{
+  OFFSET 10 20 -30
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Knee
+  {
+    OFFSET 5 10 20
+    CHANNELS 4 Xrotation Yrotation Zrotation Zposition
+    End Site
+    {
+      OFFSET 0 0 25
+    }
+  }
+}
+MOTION
+Frames: 3
+Frame Time: 0.125
+0 0 0 0 0 0 0 0 0 0
+10 0 0 5 10 15 20 25 30 0
+20 -5 8 30 40 -25 15 55 -35 4

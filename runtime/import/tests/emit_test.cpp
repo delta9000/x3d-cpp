@@ -235,6 +235,19 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   imp::Mat4 kneeIbm;
   kneeIbm.m[13] = -1;
   skin.inverseBind = {imp::Mat4{}, kneeIbm};
+  SUBCASE("ordinary glTF skin") {}
+  SUBCASE("a marked frame with a blended vertex remains a joint") {
+    skin.skeleton = 0;
+    skin.hanim.emplace();
+    skin.hanim->jointNames.emplace(1, "real_knee");
+  }
+  SUBCASE("a marked frame with a nonidentity bind remains a joint") {
+    skin.skeleton = 0;
+    skin.hanim.emplace();
+    skin.hanim->jointNames.emplace(1, "real_knee");
+    skin.inverseBind[0].m[12] = -2;
+    s.meshes[0].influences[1] = {{0, 0.5f}};
+  }
   s.skins.push_back(skin);
   imp::EmitReport rep;
   const auto doc = imp::emitDocument(s, {}, &rep);
@@ -244,7 +257,8 @@ TEST_CASE("emit: a skin becomes an HAnimHumanoid with the bind pose") {
   CHECK(has(xml, "<HAnimHumanoid"));
   CHECK(has(xml, "skinCoordIndex=\"0 1\""));
   CHECK(has(xml, "skinCoordWeight=\"1 0.5\""));
-  CHECK(has(xml, "jointBindingPositions=\"0 0 0 0 1 0\""));
+  const std::string bind = skin.inverseBind[0].m[12] == 0 ? "0 0 0 0 1 0" : "2 0 0 -2 1 0";
+  CHECK(has(xml, "jointBindingPositions=\"" + bind + "\""));
   // The document runs: the humanoid builds a skin binding.
   auto session = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
   const auto snap = session->fullSnapshot();
@@ -444,7 +458,7 @@ TEST_CASE("HAnim import uses only the selected scene's rig ancestors") {
   s.nodes[1].childIndices = {2};
   s.nodes[2].name = "rig:HiPs";
   s.roots = {1};
-  s.skins.push_back({"Body", {2}, {}});
+  s.skins.push_back({"Body", {2}, {}, -1, std::nullopt});
   imp::EmitOptions opts;
   opts.hanim = true;
   imp::EmitReport report;
@@ -498,7 +512,7 @@ TEST_CASE("HAnim import preserves normal direction under large anisotropic scale
   mesh.normals.assign(3, {1, 0, 0});
   mesh.influences.assign(3, {{0, 1}});
   s.meshes.push_back(mesh);
-  s.skins.push_back({"Rig", {1}, {}});
+  s.skins.push_back({"Rig", {1}, {}, -1, std::nullopt});
   imp::EmitOptions opts;
   opts.hanim = true;
   const auto document = imp::emitDocument(s, opts);
@@ -525,7 +539,7 @@ TEST_CASE("HAnim import keeps small rig rotations and morphed point positions") 
   points.morphTargets = {{{{2, 0, 0}}, {}}};
   points.morphWeights = {0.5f};
   s.meshes.push_back(points);
-  s.skins.push_back({"Rig", {1}, {}});
+  s.skins.push_back({"Rig", {1}, {}, -1, std::nullopt});
   imp::EmitOptions opts;
   opts.hanim = true;
   const auto document = imp::emitDocument(s, opts);
@@ -555,7 +569,7 @@ TEST_CASE("HAnim import retains a singular frame and maps the joints") {
   s.nodes[0].childIndices = {1, 2};
   s.nodes[1].name = "LEFTFOOT";
   s.nodes[2].name = "RIGHTFOOT";
-  s.skins.push_back({"Feet", {1, 2}, {}});
+  s.skins.push_back({"Feet", {1, 2}, {}, -1, std::nullopt});
   imp::EmitOptions opts;
   opts.hanim = true;
   imp::EmitReport report;
@@ -578,7 +592,7 @@ TEST_CASE("HAnim import emits each tree of a multi-root skin once") {
   s.nodes[0].meshIndices = {0}; // rigid geometry attached to a joint
   s.meshes.push_back(triangle(-1));
   s.nodes[1].name = "leftHand";
-  s.skins.push_back({"Rig", {0, 1}, {}});
+  s.skins.push_back({"Rig", {0, 1}, {}, -1, std::nullopt});
   SUBCASE("explicit scene roots") { s.roots = {1, 0}; }
   SUBCASE("inferred scene roots") {}
   imp::EmitOptions opts;
@@ -601,7 +615,7 @@ TEST_CASE("HAnim import breaks a cycle in a programmatic joint hierarchy") {
   s.nodes[0].childIndices = {1};
   s.nodes[1].name = "Spine";
   s.nodes[1].childIndices = {0};
-  s.skins.push_back({"Rig", {0, 1}, {}});
+  s.skins.push_back({"Rig", {0, 1}, {}, -1, std::nullopt});
   imp::EmitOptions opts;
   opts.hanim = true;
   imp::EmitReport report;
