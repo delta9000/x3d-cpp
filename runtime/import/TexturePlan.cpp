@@ -143,6 +143,9 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
 
   std::vector<const TextureRef *> refs;
   for (const ImportMaterial &mat : scene.materials) collectRefs(mat.textures, refs);
+  if (scene.background)
+    for (const auto &face : scene.background->faces)
+      if (face) refs.push_back(&*face);
   if (refs.empty()) return plan;
 
   const fs::path assetsDir = fs::path(opts.assetsRoot.empty() ? "." : opts.assetsRoot) / "assets";

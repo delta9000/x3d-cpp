@@ -3,6 +3,8 @@
 // frame (RoundTripOracle.hpp).
 #include "RoundTripOracle.hpp"
 
+#include <iterator>
+
 using namespace roundtrip;
 
 TEST_CASE("roundtrip: static geometry, materials, lights and viewpoint") {
@@ -30,6 +32,151 @@ TEST_CASE("roundtrip: static geometry, materials, lights and viewpoint") {
   CHECK(rt.imported.report.emit.lights == 3);
   CHECK(rt.imported.report.emit.viewpoints == 1);
   compareOver(rt, {0.0});
+}
+
+TEST_CASE("roundtrip: glTF environment and geographic camera") {
+  const std::string background =
+      " skyColor='1 0 0, 0 1 0, 0 0 1' skyAngle='0.25 1'"
+      " groundColor='0.5 0.25 0.75, 0 0 0' groundAngle='0.5' transparency='0.25'";
+  std::string backdrop, name;
+  SUBCASE("Background keeps its type") {
+    const fs::path dir = fs::temp_directory_path() / "x3d_import_roundtrip";
+    fs::create_directories(dir);
+    fs::copy_file(fs::path(X3D_REPO_ROOT) / "runtime/io/tests/fixtures/texture/rgba_gradient.png",
+                  dir / "panorama.png", fs::copy_options::overwrite_existing);
+    backdrop = "<Background" + background + " topUrl='&quot;panorama.png&quot;'/>";
+    name = "background";
+  }
+  SUBCASE("TextureBackground plans embedded images") {
+    backdrop = "<TextureBackground" + background + ">"
+        "<PixelTexture containerField='topTexture' image='1 1 3 0x123456'/>"
+        "</TextureBackground>";
+    name = "texture-background";
+  }
+
+  const bool textured = name == "texture-background";
+  const std::string angle = textured ? "0.0001" : "1.5707963";
+  RoundTrip rt = roundTrip(
+      "<Transform rotation='0 1 0 " + angle + "' scale='2 3 4' translation='7 8 9'>" +
+      backdrop + "</Transform>" +
+      "<GeoViewpoint description='Survey' position='37.25 -122.1 110' fieldOfView='0.625'"
+      "    orientation='0 1 0 0.5'>"
+      "  <GeoOrigin geoCoords='37.25 -122.1 10' rotateYUp='true'/>"
+      "</GeoViewpoint>"
+      "<Transform scale='2 3 4'>"
+      "  <Fog fogType='EXPONENTIAL' color='0.25 0.5 0.75' visibilityRange='20'/>"
+      "  <LocalFog visibilityRange='1'/><LocalFog color='1 0 0' visibilityRange='4'/>"
+      "  <Viewpoint description='Other'/>"
+      "  <Shape><Box/></Shape>"
+      "  <Transform translation='5 0 0'>"
+      "    <LocalFog fogType='EXPONENTIAL' color='0 1 0' visibilityRange='3'/>"
+      "    <Shape><Box/></Shape>"
+      "  </Transform>"
+      "</Transform>"
+      "<Transform translation='20 0 0'><Shape><Box/></Shape></Transform>"
+      "<LocalFog color='0 0 1' visibilityRange='100'/><LocalFog visibilityRange='500'/>",
+      name);
+
+  REQUIRE(rt.imported.scene.background);
+  REQUIRE(rt.imported.scene.fog);
+  REQUIRE(rt.imported.report.emit.viewpoints == 2);
+  const std::string xml = sdk::XmlWriter{}.writeDocument(rt.imported.document);
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(xml, sdk::Encoding::XML));
+  auto &ex = session->extractor();
+  const auto bg = ex.background();
+  REQUIRE(bg.node);
+  CHECK(bg.node->nodeTypeName() == (textured ? "TextureBackground" : "Background"));
+  CHECK(bg.transparency == 0.25f);
+  const auto front = bg.orientation.transformPoint({0, 0, -1});
+  CHECK(std::abs(front.x + std::sin(std::stof(angle))) < 1e-6f);
+  CHECK(std::abs(front.y) < 1e-6f);
+  CHECK(std::abs(front.z + std::cos(std::stof(angle))) < 1e-6f);
+  CHECK(bg.skyAngle == std::vector<float>{0.25f, 1.0f});
+  CHECK(bg.groundAngle == std::vector<float>{0.5f});
+  REQUIRE(bg.skyColor.size() == 3);
+  CHECK(bg.skyColor[1].g == 1.0f);
+  REQUIRE(bg.groundColor.size() == 2);
+  CHECK(bg.groundColor[0].b == 0.75f);
+  REQUIRE(bg.top.url.size() == 1);
+  CHECK(rt.imported.report.textures.written == 1);
+  const auto path = fs::temp_directory_path() / "x3d_import_roundtrip" / bg.top.url[0];
+  std::ifstream image(path, std::ios::binary);
+  REQUIRE(image.good());
+  const std::vector<unsigned char> bytes(std::istreambuf_iterator<char>{image}, {});
+  if (textured) {
+    REQUIRE(rt.imported.scene.embedded.size() == 1);
+    CHECK(bytes == rt.imported.scene.embedded[0].bytes);
+    // The PixelTexture PNG uses a stored deflate block in IDAT.
+    const std::string png(bytes.begin(), bytes.end());
+    const auto idat = png.find("IDAT");
+    REQUIRE(idat != std::string::npos);
+    CHECK(png.substr(idat + 11, 4) == std::string("\0\x12\x34\x56", 4));
+  } else {
+    std::ifstream source(fs::path(X3D_REPO_ROOT) / "runtime/io/tests/fixtures/texture/rgba_gradient.png",
+                         std::ios::binary);
+    REQUIRE(source.good());
+    const std::vector<unsigned char> expected(std::istreambuf_iterator<char>{source}, {});
+    CHECK(bytes == expected);
+  }
+
+  const auto fog = ex.fog();
+  CHECK(fog.fogType == sdk::FogDesc::Type::Exponential);
+  CHECK(fog.color.r == 0.25f);
+  CHECK(fog.color.g == 0.5f);
+  CHECK(fog.color.b == 0.75f);
+  CHECK(fog.visibilityRange == 60);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 3);
+  const auto &localFogs = ex.snapshotLocalFogs();
+  REQUIRE(localFogs.size() == 5);
+  for (const auto id : snapshot.added) {
+    const auto &item = ex.item(id);
+    CAPTURE(item.worldTransform.m[12]);
+    REQUIRE(item.localFog >= 0);
+    const auto &local = localFogs.at(static_cast<std::size_t>(item.localFog));
+    if (item.worldTransform.m[12] == 0) {
+      CHECK(local.fogType == sdk::FogDesc::Type::Linear);
+      CHECK(local.visibilityRange == 12);
+      CHECK(local.color.r == 1.0f);
+    } else if (item.worldTransform.m[12] == 10) {
+      CHECK(local.fogType == sdk::FogDesc::Type::Exponential);
+      CHECK(local.visibilityRange == 9);
+      CHECK(local.color.g == 1.0f);
+    } else {
+      CHECK(item.worldTransform.m[12] == 20);
+      CHECK(local.visibilityRange == 100);
+      CHECK(local.color.b == 1.0f);
+    }
+  }
+  REQUIRE(session->context().boundViewpoint());
+  CHECK(session->context().boundViewpoint()->nodeTypeName() == "Viewpoint");
+  CHECK(ex.camera().fieldOfView == 0.625f);
+  compareOver(rt, {0.0});
+}
+
+TEST_CASE("roundtrip: geographic camera rotates in its tangent frame and zooms") {
+  RoundTrip rt = roundTrip(
+      "<Transform translation='3 1 2'>"
+      "<GeoViewpoint DEF='Survey' description='Survey camera' position='50 35 240'"
+      "  orientation='1 0 0 0.4' fieldOfView='0.00005' nearDistance='0.5' farDistance='120'>"
+      "  <GeoOrigin geoCoords='50 35 190'/>"
+      "</GeoViewpoint></Transform><Shape><Box/></Shape>"
+      "<TimeSensor DEF='Clock' cycleInterval='2' loop='true'/>"
+      "<OrientationInterpolator DEF='Turn' key='0 1' keyValue='1 0 0 0.4, 0 1 0 1'/>"
+      "<ScalarInterpolator DEF='Zoom' key='0 1' keyValue='0.00005 1.5'/>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Turn' toField='set_fraction'/>"
+      "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Zoom' toField='set_fraction'/>"
+      "<ROUTE fromNode='Turn' fromField='value_changed' toNode='Survey' toField='orientation'/>"
+      "<ROUTE fromNode='Zoom' fromField='value_changed' toNode='Survey' toField='fieldOfView'/>",
+      "geo-camera-animation");
+  REQUIRE(rt.imported.scene.cameras.size() == 1);
+  const auto &camera = rt.imported.scene.cameras.front();
+  CHECK(camera.name == "Survey camera");
+  CHECK(camera.yfov == 0.00005f);
+  CHECK(camera.znear == 0.5f);
+  CHECK(camera.zfar == 120);
+  CHECK(rt.imported.report.emit.interpolators == 2);
+  compareOver(rt, {0.0, 0.3, 1.1, 1.9});
 }
 
 TEST_CASE("roundtrip: transform, material, light and camera animation") {
@@ -79,18 +226,26 @@ TEST_CASE("roundtrip: coordinate animation comes back as morph weights") {
 }
 
 TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
+  enum class Fog { None, Group, Humanoid };
   bool nested = false, geographic = false;
+  Fog fog = Fog::None;
   SUBCASE("skin directly under the humanoid") {}
   SUBCASE("skin under a group and a translated transform") { nested = true; }
   SUBCASE("skin in a geographic tangent frame") { geographic = true; }
+  SUBCASE("skin under a group with a LocalFog") { fog = Fog::Group; }
+  SUBCASE("LocalFog beside the skin in the humanoid") { fog = Fog::Humanoid; }
+  const std::string localFog = "<LocalFog fogType='EXPONENTIAL' visibilityRange='5'/>";
   const std::string start = geographic
       ? "<GeoLocation containerField='skin' geoSystem='&quot;GC&quot;' geoCoords='6378137 0 0'>"
         "<GeoOrigin geoSystem='&quot;GC&quot;' geoCoords='6378137 0 0'/>"
-      : nested
-      ? "<Group containerField='skin'><Transform DEF='SkinFrame' translation='3 0 0'>"
+      : nested ? "<Group containerField='skin'><Transform DEF='SkinFrame' translation='3 0 0'>"
+      : fog == Fog::Group ? "<Group containerField='skin'>" + localFog
+      : fog == Fog::Humanoid ? "<LocalFog containerField='skin' fogType='EXPONENTIAL' visibilityRange='5'/>"
       : "";
-  const std::string end = geographic ? "</GeoLocation>" : nested ? "</Transform></Group>" : "";
-  const std::string skinField = nested || geographic ? "" : " containerField='skin'";
+  const std::string end = geographic ? "</GeoLocation>"
+      : nested ? "</Transform></Group>"
+      : fog == Fog::Group ? "</Group>" : "";
+  const std::string skinField = nested || geographic || fog == Fog::Group ? "" : " containerField='skin'";
   RoundTrip rt = roundTrip(
       "<HAnimHumanoid DEF='Hum' name='Capture performer' version='2.1' loa='2'"
       "    translation='1 2 3' center='1 0 -1' scaleOrientation='0 1 0 0.5' scale='1 1.5 0.8'"
@@ -112,8 +267,30 @@ TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
       "<OrientationInterpolator DEF='Bend' key='0 1' keyValue='0 0 1 0.3  0 0 1 1.2'/>"
       "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Bend' toField='set_fraction'/>"
       "<ROUTE fromNode='Bend' fromField='value_changed' toNode='knee' toField='rotation'/>",
-      geographic ? "hanim_identity_geo" : nested ? "hanim_identity_nested" : "hanim_identity_direct");
+      geographic ? "hanim_identity_geo" : nested ? "hanim_identity_nested"
+      : fog == Fog::Group ? "hanim_identity_fog_group" : fog == Fog::Humanoid ? "hanim_identity_fog"
+      : "hanim_identity_direct");
   CHECK(rt.imported.report.emit.humanoids == 1);
+  CHECK(rt.exportReport.skins == 1);
+  if (fog != Fog::None) {
+    // The LocalFog scope survives export and import around the skin. Its
+    // range is reported in world units, so the humanoid's scale applies.
+    std::vector<float> ranges;
+    for (const auto *doc : {&rt.original, &rt.imported.document}) {
+      auto session = sdk::RuntimeSession::create(sdk::parseDocument(
+          sdk::XmlWriter{}.writeDocument(*doc), sdk::Encoding::XML));
+      auto &ex = session->extractor();
+      const auto snap = ex.fullSnapshot();
+      REQUIRE(snap.added.size() == 1);
+      const auto &item = ex.item(snap.added[0]);
+      REQUIRE(item.skin);
+      REQUIRE(item.localFog >= 0);
+      const auto &scoped = ex.snapshotLocalFogs().at(static_cast<std::size_t>(item.localFog));
+      CHECK(scoped.fogType == sdk::FogDesc::Type::Exponential);
+      ranges.push_back(scoped.visibilityRange);
+    }
+    CHECK(ranges[1] == doctest::Approx(ranges[0]));
+  }
   CHECK(rt.imported.report.emit.joints == 2);
   CHECK(rt.imported.report.emit.warnings.empty());
   const x3d::nodes::HAnimHumanoid *humanoid = nullptr;
@@ -133,7 +310,8 @@ TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
   REQUIRE(knee);
   CHECK(hip->getName() == "pelvis/main");
   CHECK(knee->getName() == "knee");
-  REQUIRE(humanoid->getSkeleton().size() == 1);
+  // A LocalFog scope node beside the joints comes back as a skeleton Site.
+  REQUIRE(humanoid->getSkeleton().size() == (fog == Fog::None ? 1u : 2u));
   CHECK_FALSE(humanoid->getSites().empty());
   compareOver(rt, {0.0, 0.5, 1.3});
 }

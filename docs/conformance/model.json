@@ -747,6 +747,8 @@
         "ENC-VRML97-WRITE",
         "ENV-10",
         "ENV-11",
+        "GLTF-BACKGROUND",
+        "GLTF-FOG",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-LOCALFOG",
@@ -763,12 +765,13 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "7.2.2; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "7.2.2; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "AUD-BG-1",
             "BIND-06",
+            "GLTF-BACKGROUND",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -794,13 +797,14 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "7.2.2; 24.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "7.2.2; 24.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 24.2.2; 24.4.2; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "BIND-06",
             "ENC-VRML97-WRITE",
             "ENV-10",
+            "GLTF-FOG",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -847,10 +851,11 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; 24.2.2; 24.4.3; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "4.4.2.2, 4.4.8.2; 24.2.2; 24.4.3; 24.4.4; 24.2.2; 24.4.2; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "GLTF-FOG",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -872,7 +877,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "7.2.2; 24.4.5; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "7.2.2; 24.4.5; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -880,6 +885,7 @@
             "AUD-BG-2",
             "BIND-06",
             "ENV-11",
+            "GLTF-BACKGROUND",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2280,6 +2286,7 @@
         "GEO-GEOID-DEFAULT",
         "GEOLOD-1",
         "GEOSYSTEM",
+        "GLTF-GEOVIEWPOINT",
         "INTERP-02",
         "NATIVE-AUTHOR-FIELD-OWNERSHIP",
         "NAV-FLY-ROLL",
@@ -2609,6 +2616,7 @@
             "GEO-AUDIT-5",
             "GEO-GEOID-DEFAULT",
             "GEOSYSTEM",
+            "GLTF-GEOVIEWPOINT",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NAV-FLY-ROLL",
             "NAV-SMALL-ROTATION",
@@ -12469,6 +12477,44 @@
       "summary": "Global Fog, LocalFog scope and authored FogCoordinate depths work end to end in both reference hosts."
     },
     {
+      "clause": "24.2.1; 24.4.1; 24.4.5",
+      "component": "EnvironmentalEffects",
+      "id": "GLTF-BACKGROUND",
+      "nodes": [
+        "Background",
+        "TextureBackground"
+      ],
+      "note": "Import restores the background type and orients its sky and panorama in the world frame. Tests: gltf_writer_test.cpp, cgltf_source_test.cpp, roundtrip_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "GLB scene extras carry the bound background's orientation, gradients, transparency, clear colour and panorama images."
+    },
+    {
+      "clause": "24.2.2; 24.4.2; 24.4.4",
+      "component": "EnvironmentalEffects",
+      "id": "GLTF-FOG",
+      "nodes": [
+        "Fog",
+        "LocalFog"
+      ],
+      "note": "Import restores world ranges and the fog applied to each mesh, including rigid joint attachments and relocated skins. Tests: gltf_writer_test.cpp, emit_test.cpp, roundtrip_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "GLB extras carry the bound Fog and each enabled LocalFog placement with colour, type and world-space range."
+    },
+    {
+      "clause": "25.3.11",
+      "component": "Geospatial",
+      "id": "GLTF-GEOVIEWPOINT",
+      "nodes": [
+        "GeoViewpoint"
+      ],
+      "note": "The exporter uses the same geoSystem, GeoOrigin and tangent frame as the runtime camera. Import emits a Cartesian Viewpoint. Evidence: gltf_writer_test.cpp and roundtrip_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "GLB cameras carry a GeoViewpoint's Cartesian pose and perspective projection."
+    },
+    {
       "clause": "35.2.3; 35.4.2",
       "component": "Layering",
       "id": "REQ-LAYER",
@@ -13805,10 +13851,10 @@
     ]
   },
   "summary": {
-    "closed_count": 349,
+    "closed_count": 352,
     "component_count": 37,
     "deferred_count": 16,
-    "finding_count": 381,
+    "finding_count": 384,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
