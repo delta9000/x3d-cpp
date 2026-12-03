@@ -55,7 +55,7 @@ TEST_CASE("scene extractor audit: unsupported node types are skipped") {
   auto root = createX3DNode("Group");
   addChild(root, makeTriShape()); // supported
 
-  auto unsupported = createX3DNode("NurbsTrimmedSurface");
+  auto unsupported = createX3DNode("InlineGeometry");
   auto badShape = createX3DNode("Shape");
   setF(badShape, "geometry", std::any(std::shared_ptr<X3DNode>(unsupported)));
   addChild(root, badShape);
@@ -70,8 +70,8 @@ TEST_CASE("scene extractor audit: unsupported node types are skipped") {
   // Only the TriangleSet emits; unsupported is skipped silently.
   CHECK((snap.added.size() == 1));
   const auto &counts = ex.skippedGeometryCounts();
-  CHECK((counts.find("NurbsTrimmedSurface") != counts.end()));
-  CHECK((counts.at("NurbsTrimmedSurface") == 1));
+  CHECK((counts.find("InlineGeometry") != counts.end()));
+  CHECK((counts.at("InlineGeometry") == 1));
 }
 
 TEST_CASE("scene extractor audit: world transforms accumulate scale and rotation") {

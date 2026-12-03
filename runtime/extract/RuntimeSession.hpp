@@ -207,7 +207,7 @@ private:
       // into its scene), then ctx_, then extractor_ last (it captures both by
       // reference). Declaration order below fixes this; do not reorder.
       : doc_(std::move(doc)),
-        ctx_(doc_.scene.authorFields, std::move(options.geoProjection)),
+        ctx_(doc_.scene.authorFields, std::move(options.geoProjection), options.meshOptions.nurbsWeightMode),
         extractor_(ctx_, doc_.scene, options.meshOptions,
                    std::move(options.textureResolver),
                    std::move(options.textureResolverWithBase), options.baseUrl,

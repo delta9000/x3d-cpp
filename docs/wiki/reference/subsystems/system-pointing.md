@@ -205,7 +205,7 @@ see [Gaussian splats](extract-splats.md)).
 - re-enumerated only when `TransformSystem::structureRevision()` changes (a hierarchy re-index) or the caller passes a different `maxVisits` budget;
 - refit along the cached paths when only `TransformSystem::revision()` changes (an animated transform): each placement's world matrix is rebuilt from `TransformSystem::cachedLocal()`, and its world AABB only if the matrix moved or bounds changed;
 - refit only when `BoundsSystem::revision()` changes (a geometry/bounds edit with no transform change);
-- tessellated meshes for the narrow phase are cached per geometry node and dropped on a write to any geometry, geometric-property or GaussianSplats node (`PickSystem::invalidateMeshes()`, called by the context), a bounds change, or a re-enumeration;
+- tessellated meshes for the narrow phase are cached per geometry node and dropped on a write to any geometry, geometric-property, trim contour, control curve, rational texture coordinate or GaussianSplats node (`PickSystem::invalidateMeshes()`, called by the context), a bounds change, or a re-enumeration;
 - Billboard-affected placements are view-dependent and therefore never cached: they live in a separate list whose world frame is re-resolved from the stored path on every pick, so a new camera pose produces a new result.
 - Switch and LOD selection is live: each retained path is checked against `whichChoice` and the LOD level selected from the camera in that LOD's local frame. Selection changes take effect without rebuilding the placement index (ADR-0034).
 
