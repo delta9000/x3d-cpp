@@ -248,6 +248,7 @@ nav:
           - "ADR-0084: Independent interaction systems": explanation/decisions/0084-independent-interaction-systems.md
           - "ADR-0085: Checked external geometry": explanation/decisions/0085-checked-external-geometry.md
           - "ADR-0086: A RenderedTexture's children are a separate scene in the render feed": explanation/decisions/0086-rendered-texture-scenes.md
+          - "ADR-0087: Analyser snapshots and Convolver impulse responses": explanation/decisions/0087-audio-analysis-and-convolution.md
           - "ADR-0088: Constrained triangulation for NURBS trims": explanation/decisions/0088-nurbs-trim-triangulation.md
           - "ADR-0089: Version the C ABI independently of the C++ SDK": explanation/decisions/0089-c-api-abi.md
   - SAI SDK:

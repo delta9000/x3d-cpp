@@ -95,6 +95,7 @@ groups the findings by component.
 - [The tick model](explanation/tick-model.md)
 - [C ABI design](explanation/decisions/0089-c-api-abi.md)
 - [Seams, ports and backends](explanation/seams.md)
+- [ADR-0087 · Analyser snapshots and Convolver impulse responses](explanation/decisions/0087-audio-analysis-and-convolution.md)
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).

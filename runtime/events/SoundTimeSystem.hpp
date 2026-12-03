@@ -6,12 +6,8 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DTimeDependentSystem.hpp"
 
-#include "x3d/nodes/BiquadFilter.hpp"
-#include "x3d/nodes/Delay.hpp"
-#include "x3d/nodes/DynamicsCompressor.hpp"
-#include "x3d/nodes/Gain.hpp"
 #include "x3d/nodes/OscillatorSource.hpp"
-#include "x3d/nodes/WaveShaper.hpp"
+#include "x3d/nodes/X3DSoundProcessingNode.hpp"
 
 #include <limits>
 
@@ -23,22 +19,15 @@ public:
 
   void attach(x3d::nodes::X3DNode *node, X3DExecutionContext &ctx) override {
     if (dynamic_cast<x3d::nodes::OscillatorSource *>(node) ||
-        dynamic_cast<x3d::nodes::Gain *>(node) ||
-        dynamic_cast<x3d::nodes::BiquadFilter *>(node) ||
-        dynamic_cast<x3d::nodes::Delay *>(node) ||
-        dynamic_cast<x3d::nodes::DynamicsCompressor *>(node) ||
-        dynamic_cast<x3d::nodes::WaveShaper *>(node))
+        dynamic_cast<x3d::nodes::X3DSoundProcessingNode *>(node))
       X3DTimeDependentSystem::attach(node, ctx);
   }
 
 protected:
   bool readEnabled(x3d::nodes::X3DTimeDependentNode *node) const override {
     if (auto *n = dynamic_cast<x3d::nodes::OscillatorSource *>(node)) return n->getEnabled();
-    if (auto *n = dynamic_cast<x3d::nodes::Gain *>(node)) return n->getEnabled();
-    if (auto *n = dynamic_cast<x3d::nodes::BiquadFilter *>(node)) return n->getEnabled();
-    if (auto *n = dynamic_cast<x3d::nodes::Delay *>(node)) return n->getEnabled();
-    if (auto *n = dynamic_cast<x3d::nodes::DynamicsCompressor *>(node)) return n->getEnabled();
-    if (auto *n = dynamic_cast<x3d::nodes::WaveShaper *>(node)) return n->getEnabled();
+    if (auto *n = dynamic_cast<x3d::nodes::X3DSoundProcessingNode *>(node))
+      return n->getEnabled();
     return true;
   }
   double readCycleInterval(x3d::nodes::X3DTimeDependentNode *) const override {
