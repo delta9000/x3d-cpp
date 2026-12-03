@@ -105,7 +105,7 @@ def normal_ctest_executable_targets(build_dir: Path) -> set[str]:
         if command.parent.resolve() != build_dir.resolve():
             continue
         target = command.name
-        if target == "x3d_cpp_all_headers":
+        if target in {"x3d_cpp_all_headers", "x3d_c_header_test"}:
             continue
         targets.add(target)
     # Shell-driven tests still need their owning binaries in both aggregates.
@@ -138,6 +138,7 @@ def test_behavior_and_sanitizer_aggregates_cover_normal_ctest_executables(
     behavior = query_target_inputs(configured_ci, "x3d_behavior_tests")
     sanitizer = query_target_inputs(configured_ci, "x3d_sanitizer_tests")
 
+    assert {"x3d_c_api_test", "x3d_c_api_doctest"} <= expected
     assert SDK_EXAMPLE_TARGETS <= expected
     assert behavior == expected
     assert sanitizer == expected
@@ -149,10 +150,11 @@ def test_compile_contract_aggregate_and_ctest_labels_are_complete(
     configured_ci: Path,
 ) -> None:
     compile_targets = query_target_inputs(configured_ci, "x3d_compile_contracts")
-    assert compile_targets == {"x3d_cpp_all_headers", "x3d_header_isolation"}
+    assert compile_targets == {"x3d_cpp_all_headers", "x3d_header_isolation", "x3d_c_header_test"}
 
     tests = {test["name"]: test for test in ctest_model(configured_ci)["tests"]}
     assert labels_for(tests["x3d_cpp_all_headers"]) == {"compile-contract"}
+    assert labels_for(tests["x3d_c_header_test"]) == {"compile-contract"}
     assert labels_for(tests["x3d_header_isolation"]) == {"compile-contract"}
     assert labels_for(tests["x3d_install_embed_smoke"]) == {"behavior"}
 
