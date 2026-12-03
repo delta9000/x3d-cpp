@@ -15,6 +15,7 @@
 #include "TransformSystem.hpp"
 #include "LODSelection.hpp"
 #include "MaterialSystem.hpp"
+#include "EnvironmentLight.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
 
@@ -148,7 +149,72 @@ public:
     return out;
   }
 
+  // X3D 4.1 EnvironmentLight: the same walk, world resolution and scoping as
+  // lights; on==false skipped. Texture refs are extracted but not resolved
+  // (SceneExtractor::environmentLights()).
+  std::vector<EnvironmentLightDesc> collectEnvironmentLights(
+      const Scene &scene, const geo::GeoProjection &projection, WalkBudget &budget,
+      const SFVec3f &eyeWorld, const SFVec3f &upWorld = {0, 1, 0}) {
+    std::vector<EnvironmentLightDesc> out;
+    auto leaf = [&](const X3DNode *n, const Mat4 &worldM, const X3DNode *scopeRoot,
+                    const PathKey &path) {
+      if (n->nodeTypeName() != "EnvironmentLight") return false;
+      if (geombounds::getField<bool>(*n, "on", true)) {
+        out.push_back(makeEnvironmentLight(*n, worldM, scopeRoot));
+        out.back().node = n;
+        out.back().path = path;
+        out.back().renderedScene = rendered::sceneOfPath(path);
+        if (scopeRoot)
+          out.back().scopePath.assign(path.begin(),
+              std::find(path.rbegin(), path.rend(), scopeRoot).base());
+      }
+      return true;
+    };
+    for (const auto &root : scene.rootNodes)
+      if (root) {
+        PathKey path;
+        walk(root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
+             0, nullptr, &path, upWorld);
+      }
+    walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr);
+    return out;
+  }
+
 private:
+  static EnvironmentLightDesc makeEnvironmentLight(const X3DNode &n, const Mat4 &worldM,
+                                                   const X3DNode *scopeRoot) {
+    EnvironmentLightDesc L;
+    L.color = geombounds::getField<SFColor>(n, "color", SFColor{1, 1, 1});
+    L.intensity = geombounds::getField<float>(n, "intensity", 1.0f);
+    L.ambientIntensity = geombounds::getField<float>(n, "ambientIntensity", 0.0f);
+    L.shadows = geombounds::getField<bool>(n, "shadows", false);
+    L.shadowIntensity = geombounds::getField<float>(n, "shadowIntensity", 1.0f);
+    L.global = geombounds::getField<bool>(n, "global", true);
+    L.scopeRoot = scopeRoot;
+    L.diffuseCoefficients = geombounds::getField<std::vector<float>>(n, "diffuseCoefficients", {});
+    for (auto [field, ref] : {std::pair{"diffuseTexture", &L.diffuseTexture},
+                              std::pair{"specularTexture", &L.specularTexture}})
+      if (auto tex = geombounds::getNode(n, field))
+        *ref = matsys::refOf(tex, TextureRef::Slot::Emissive);
+    L.worldOrigin =
+        worldM.transformPoint(geombounds::getField<SFVec3f>(n, "origin", SFVec3f{0, 0, 0}));
+    // The world frame's rotation (Gram-Schmidt drops scale and shear), then
+    // the rotation field.
+    SFVec3f x = vec3::normalizeOrZero(worldM.transformDirection({1, 0, 0}));
+    SFVec3f y = worldM.transformDirection({0, 1, 0});
+    y = vec3::normalizeOrZero(vec3::sub(y, vec3::scale(x, vec3::dot(x, y))));
+    SFVec3f z = vec3::cross(x, y);
+    Mat4 world = Mat4::identity();
+    if (vec3::length(z) > 0.5f) {
+      world.m[0] = x.x; world.m[1] = x.y; world.m[2] = x.z;
+      world.m[4] = y.x; world.m[5] = y.y; world.m[6] = y.z;
+      world.m[8] = z.x; world.m[9] = z.y; world.m[10] = z.z;
+    }
+    L.environmentToWorld =
+        world * Mat4::rotation(geombounds::getField<SFRotation>(n, "rotation", {0, 0, 1, 0}));
+    return L;
+  }
+
   // §18.4.7: each RenderedTexture's scene, on paths starting at the
   // RenderedTexture (the origin of its children, and their light scope).
   template <typename Leaf>

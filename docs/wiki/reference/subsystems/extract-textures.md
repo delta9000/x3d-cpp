@@ -22,7 +22,7 @@ This subsystem converts the scene graph's Appearance, material, and light nodes 
   (`texCoordGenOf()`), bakes §18.4.10 UV transforms across coordinate sets
   (`applyTextureTransformsToMesh()`), and resolves decoded pixels through the
   consumer's `TextureResolver` callback.
-- Lights: `LightSystem::collect(scene)` walks the scene graph, accumulates the world transform fresh along every path (never reads the shared `world_` table, which is first-path-only), and returns a `std::vector<LightDesc>` with all active lights world-resolved. `LightSystem::collectProjectors` runs the same walk for TextureProjector/TextureProjectorParallel and returns `ProjectorDesc` values (`SceneExtractor::projectors()` resolves their textures).
+- Lights: `LightSystem::collect(scene)` walks the scene graph, accumulates the world transform fresh along every path (never reads the shared `world_` table, which is first-path-only), and returns a `std::vector<LightDesc>` with all active lights world-resolved. `LightSystem::collectProjectors` runs the same walk for TextureProjector/TextureProjectorParallel and returns `ProjectorDesc` values (`SceneExtractor::projectors()` resolves their textures); `collectEnvironmentLights` does the same for X3D 4.1 EnvironmentLight (`SceneExtractor::environmentLights()`).
 
 The subsystem is intentionally IO-free: it never loads image bytes, opens files, or calls network APIs. (The SDK as a whole does open local files on the parse path — `parseFile` — but nothing in texture extraction does.) `AssetResolver.hpp` defines the seam type (`std::function`) that a consumer plugs in to supply bytes; `TextureResolver.hpp` defines the narrower, decoded-pixel variant used by `TextureExtract`.
 
@@ -35,6 +35,7 @@ The subsystem is intentionally IO-free: it never loads image bytes, opens files,
 | `runtime/extract/TextureTransform2D.hpp` | Pure-math §18.4.10 UV transform: `TextureTransform2DParams`, `applyTextureTransform()`, `isIdentityTextureTransform()`, `makeTextureTransform3x3()`. Also hosts `BoundaryMode`, `MagFilter`, `MinFilter`, `ExtendedSamplerParams`, `TexCoordGenMode`, `TexCoordGenDesc`. No node or scene-graph includes. |
 | `runtime/extract/TextureResolver.hpp` | Seam type: `TextureResolver` (`std::function<TexturePixelResult(const std::string&)>`), `TexturePixelResult` / `TexturePixels` / `TextureResolveStatus`, `makeNullTextureResolver()`. |
 | `runtime/extract/LightSystem.hpp` | `LightSystem::collect(scene)` — scene walk → `std::vector<LightDesc>`, world-resolved; per-path transform re-accumulation to handle USE'd lights under multiple transforms. |
+| `runtime/extract/EnvironmentLight.hpp` | X3D 4.1 EnvironmentLight: `EnvironmentLightDesc`, `environmentDirection()`, `cubeFacesOf()`, `projectIrradiance()`, `irradianceCoefficients()`, `evalIrradiance()`. |
 | `runtime/extract/AssetResolver.hpp` | Generic IO seam: `AssetResolver` (`std::function<AssetResult(url, AssetKind)>`), `AssetResult`, `AssetStatus`, `AssetKind`. Two invocation contracts: render-time (Pending allowed) vs parse-time/SYNC (Pending is incoherent). |
 | `runtime/events/GeneratedCubeMapSystem.hpp` | §34.4.2 runtime half of GeneratedCubeMapTexture: resets `update` NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)). Attached by `attachStandardRuntime`. |
 | `runtime/events/RenderedTextureSystem.hpp` | §18.4.7 RenderedTexture (X3D 4.1) draw schedule and file-output series per tick, and `isActive` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)). Attached by `attachStandardRuntime`. |
@@ -289,6 +290,32 @@ A RenderedTexture is drawn by the consumer from a separate scene, its
 - Without generated levels, mip filters fall back to their corresponding
   base-level filter.
 - Anisotropy is clamped to the supported maximum of 16.
+
+#### EnvironmentLight (X3D 4.1)
+
+`SceneExtractor::environmentLights()` returns one world-resolved
+`EnvironmentLightDesc` per active EnvironmentLight placement (`on` TRUE), with
+both textures resolved through the TextureResolver like material cube maps.
+`examples/LayerRender.hpp` splits them per layer (`LayerPass::environmentLights`)
+and gives a RenderedTexture's lights to its own pass.
+
+| Field / function | Meaning |
+|---|---|
+| `color`, `intensity`, `ambientIntensity`, `shadows`, `shadowIntensity` | As authored. |
+| `diffuseCoefficients` | 27 floats: nine RGB spherical-harmonic coefficients, coefficient-major, real SH basis order (l = 0; l = 1, m = -1..1; l = 2, m = -2..2), the glTF `EXT_lights_image_based` layout; they evaluate to irradiance / pi. Another count is ignored. |
+| `diffuseTexture`, `specularTexture` | `TextureRef` (`Source::Cube`); a GeneratedCubeMapTexture carries `generatedCube` and is drawn by the renderer from `worldOrigin` along the environment frame. |
+| `worldOrigin` | The `origin` field, world-resolved. |
+| `environmentToWorld` | The light's world rotation times its `rotation` field (orthonormal). |
+| `global`, `scopeRoot`, `scopePath`, `renderedScene` | Scope: `environmentLightApplies(desc, item)` is TRUE for a global light in the item's scene, or for items under the light's enclosing grouping placement. |
+| `environmentDirection(desc, worldDir)` | A world direction in the environment frame. |
+| `irradianceCoefficients(desc)` | `diffuseCoefficients`, or the coefficients projected from `diffuseTexture`'s six faces (`projectIrradiance`, solid-angle weighted, sRGB-decoded, cosine-lobe convolved); nullopt while a face is pending. |
+| `evalIrradiance(c, dir)` | Irradiance / pi in an environment-frame direction, clamped at zero. |
+
+Both example hosts shade with them (formulas in
+[Shaders](shaders.md#ibl-environmentlight)): diffuse from the coefficients,
+specular from the specular cube's base level along the reflection vector.
+A generated diffuse cube is projected after it is drawn (the GL PoC reads it
+back). Neither host casts EnvironmentLight shadows.
 
 #### MultiTexture stage combining (§18.4.3)
 

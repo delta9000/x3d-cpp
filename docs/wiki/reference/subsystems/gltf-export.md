@@ -61,6 +61,7 @@ out-of-range authored value still gives a valid file.
 - A skinned item is written as a plain mesh with its stored coordinates
   (`staticSkins`) only when its corners do not map back to the humanoid's skin
   coordinates.
+- EnvironmentLights are not exported.
 
 ## Environment extras
 

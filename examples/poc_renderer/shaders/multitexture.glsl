@@ -48,12 +48,11 @@ vec4 sampleVolumeStage(vec2 uv) {
 #endif
 }
 
-// The face a direction pierces and the in-face UV, as cpu_raster cubeFaceUv
-// (Texture.hpp): front -Z, back +Z, left -X, right +X, top +Y, bottom -Y, each
+// The face a direction pierces and the in-face UV (cubeFaceCoord returns uv,
+// layer), as cpu_raster cubeFaceUv (Texture.hpp): front -Z, back +Z, left -X, right +X, top +Y, bottom -Y, each
 // image upright as seen from the cube's centre (Figure 34.1).
-vec4 sampleCubeFaces(vec3 d) {
+vec3 cubeFaceCoord(vec3 d) {
     vec3 a = abs(d);
-    if (a.x + a.y + a.z == 0.0) return vec4(1.0);
     vec2 uv;
     float layer;
     if (a.z >= a.x && a.z >= a.y) {
@@ -66,7 +65,13 @@ vec4 sampleCubeFaces(vec3 d) {
         uv = d.y > 0.0 ? vec2(d.x, d.z) / a.y : vec2(d.x, -d.z) / a.y;
         layer = d.y > 0.0 ? 4.0 : 5.0;
     }
-    return texture(uStageCube, vec3(uv * 0.5 + 0.5, layer));
+    return vec3(uv * 0.5 + 0.5, layer);
+}
+
+vec4 sampleCubeFaces(vec3 d) {
+    vec3 a = abs(d);
+    if (a.x + a.y + a.z == 0.0) return vec4(1.0);
+    return texture(uStageCube, cubeFaceCoord(d));
 }
 
 // Mode codes (main.cpp multiTextureModeCode):

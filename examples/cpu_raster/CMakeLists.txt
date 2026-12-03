@@ -42,6 +42,7 @@ set(CPURASTER_TESTS
     multi_texture_test
     cube_map_test
     texture_3d_test
+    environment_light_test
     generated_cube_map_test
     rendered_texture_test
     splat_render_test
