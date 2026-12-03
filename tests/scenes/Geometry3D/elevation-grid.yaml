@@ -1,0 +1,88 @@
+{
+  "title": "ElevationGrid geometry and defaults",
+  "component": "Geometry3D",
+  "spec": [
+    "\u00a713.3.4 ElevationGrid"
+  ],
+  "covers": [
+    "ElevationGrid"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.5,
+      "send": "Grid.set_height",
+      "value": "2 3 4 5 6 7"
+    }
+  ],
+  "expect": [
+    {
+      "feed": "items.Terrain.boundsMin",
+      "at": 0,
+      "equals": [
+        0,
+        -1,
+        0
+      ],
+      "why": "\u00a713.3.4: P[i,j]=(2i,height[i+3j],3j)."
+    },
+    {
+      "feed": "items.Terrain.boundsMax",
+      "at": 0,
+      "equals": [
+        4,
+        4,
+        3
+      ],
+      "why": "\u00a713.3.4: P[i,j]=(2i,height[i+3j],3j)."
+    },
+    {
+      "feed": "items.Terrain.ccw",
+      "at": 0,
+      "equals": false,
+      "why": "\u00a713.3.4: ccw FALSE reverses normals."
+    },
+    {
+      "feed": "items.Terrain.solid",
+      "at": 0,
+      "equals": false,
+      "why": "\u00a713.3.4: solid FALSE disables culling."
+    },
+    {
+      "feed": "items.Terrain.hasNormals",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a713.3.4: absent explicit normals, the browser generates normals."
+    },
+    {
+      "feed": "items.Terrain.boundsMin",
+      "at": 0.5,
+      "equals": [
+        0,
+        2,
+        0
+      ],
+      "why": "\u00a713.3.4: set_height replaces heights with values from 2 through 7."
+    },
+    {
+      "feed": "items.Terrain.boundsMax",
+      "at": 0.5,
+      "equals": [
+        4,
+        7,
+        3
+      ],
+      "why": "\u00a713.3.4: set_height replaces heights with values from 2 through 7."
+    },
+    {
+      "event": "Grid.set_height",
+      "at": 0.5,
+      "equals": "2 3 4 5 6 7",
+      "why": "\u00a713.3.4: set_height accepts the replacement array.",
+      "count": 1
+    }
+  ]
+}

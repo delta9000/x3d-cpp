@@ -1,0 +1,97 @@
+{
+  "title": "CoordinateDouble values and dynamic updates",
+  "component": "Rendering",
+  "spec": [
+    "\u00a711.4.5 CoordinateDouble"
+  ],
+  "covers": [
+    "CoordinateDouble"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.5,
+      "send": "Coordinates.point",
+      "value": "0 0 1, 4 0 1, 0 6 1, 4 6 1"
+    },
+    {
+      "at": 0.6,
+      "send": "Coordinates.point",
+      "value": "0 0 1, 4 0 1, 0 6 1, 4 6 1"
+    }
+  ],
+  "expect": [
+    {
+      "field": "Empty.point",
+      "at": 0,
+      "equals": [],
+      "why": "\u00a711.4.5: point defaults to an empty array."
+    },
+    {
+      "field": "Coordinates.point",
+      "at": 0,
+      "equals": "0 0 0, 2 0 0, 0 3 0, 2 3 0",
+      "why": "\u00a711.4.5: the coordinate node supplies the geometry positions."
+    },
+    {
+      "field": "Coordinates.point",
+      "at": 0.5,
+      "equals": "0 0 1, 4 0 1, 0 6 1, 4 6 1",
+      "why": "\u00a711.4.5: the coordinate node supplies the geometry positions."
+    },
+    {
+      "feed": "items.Mesh.boundsMin",
+      "at": 0,
+      "equals": [
+        0,
+        0,
+        0
+      ],
+      "why": "\u00a711.4.5: the coordinate node supplies the geometry positions."
+    },
+    {
+      "feed": "items.Mesh.boundsMax",
+      "at": 0,
+      "equals": [
+        2,
+        3,
+        0
+      ],
+      "why": "\u00a711.4.5: the coordinate node supplies the geometry positions."
+    },
+    {
+      "feed": "items.Mesh.boundsMin",
+      "at": 0.5,
+      "equals": [
+        0,
+        0,
+        1
+      ],
+      "why": "\u00a711.4.5: the coordinate node supplies the geometry positions."
+    },
+    {
+      "feed": "items.Mesh.boundsMax",
+      "at": 0.5,
+      "equals": [
+        4,
+        6,
+        1
+      ],
+      "why": "\u00a711.4.5: the coordinate node supplies the geometry positions."
+    },
+    {
+      "event": "Coordinates.point",
+      "count": 2,
+      "equals": "0 0 1, 4 0 1, 0 6 1, 4 6 1",
+      "why": "\u00a74.4.2.2: the inputOutput field receives both posted values, including the identical repeat."
+    },
+    {
+      "field": "Coordinates.point",
+      "changes": 1,
+      "why": "\u00a74.4.2.2: both inputs store the same replacement value, so the persistent value changes only once."
+    }
+  ]
+}

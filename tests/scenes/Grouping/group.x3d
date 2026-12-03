@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Group preserves its parent's coordinates and passes events while hidden."/>
+  </head>
+  <Scene>
+    <Transform translation="4 2 -3">
+      <Group DEF="Container">
+        <Transform DEF="Mover" translation="1 0 0">
+          <Shape DEF="GroupedBox"><Box size="2 4 6"/></Shape>
+        </Transform>
+      </Group>
+    </Transform>
+    <Group DEF="Empty"/>
+  </Scene>
+</X3D>

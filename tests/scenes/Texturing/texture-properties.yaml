@@ -1,0 +1,55 @@
+title: "TextureProperties defaults and timed updates"
+component: "Texturing"
+spec: ["§18.4.9 TextureProperties", "§4.4.2.2 Field semantics"]
+covers: ["TextureProperties"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "Subject.magnificationFilter"
+    value: "NEAREST_PIXEL"
+  - at: 0.4
+    send: "Subject.minificationFilter"
+    value: "AVG_PIXEL"
+  - at: 0.6
+    send: "Subject.texturePriority"
+    value: 0.75
+expect:
+  - field: "Subject.anisotropicDegree"
+    at: 0
+    equals: 1
+    why: "§18.4.9: anisotropicDegree has this declared default."
+  - field: "Subject.boundaryModeS"
+    at: 0
+    equals: "REPEAT"
+    why: "§18.4.9: boundaryModeS has this declared default."
+  - field: "Subject.boundaryModeT"
+    at: 0
+    equals: "REPEAT"
+    why: "§18.4.9: boundaryModeT has this declared default."
+  - field: "Subject.boundaryModeR"
+    at: 0
+    equals: "REPEAT"
+    why: "§18.4.9: boundaryModeR has this declared default."
+  - field: "Subject.generateMipMaps"
+    at: 0
+    equals: false
+    why: "§18.4.9: generateMipMaps has this declared default."
+  - field: "Subject.texturePriority"
+    at: 0
+    equals: 0
+    why: "§18.4.9: texturePriority has this declared default."
+  - field: "Subject.magnificationFilter"
+    at: 0.2
+    equals: "NEAREST_PIXEL"
+    why: "§18.4.9: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.minificationFilter"
+    at: 0.4
+    equals: "AVG_PIXEL"
+    why: "§18.4.9: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.texturePriority"
+    at: 0.6
+    equals: 0.75
+    why: "§18.4.9: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - event: "Subject.magnificationFilter"
+    count: 1
+    why: "§4.4.2.2: exactly these scheduled events are delivered; initialization is not an input event."

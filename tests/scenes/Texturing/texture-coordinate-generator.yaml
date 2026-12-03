@@ -1,0 +1,43 @@
+title: "TextureCoordinateGenerator defaults and timed updates"
+component: "Texturing"
+spec: ["§18.4.8 TextureCoordinateGenerator", "§4.4.2.2 Field semantics"]
+covers: ["TextureCoordinateGenerator"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "Subject.mode"
+    value: "COORD"
+  - at: 0.4
+    send: "Subject.mode"
+    value: "SPHERE"
+  - at: 0.6
+    send: "Subject.mapping"
+    value: "generatedUV"
+expect:
+  - field: "Subject.mode"
+    at: 0
+    equals: "SPHERE"
+    why: "§18.4.8: mode has this declared default."
+  - field: "Subject.parameter"
+    at: 0
+    equals: ""
+    why: "§18.4.8: parameter has this declared default."
+  - field: "Subject.mapping"
+    at: 0
+    equals: ""
+    why: "§18.4.8: mapping has this declared default."
+  - field: "Subject.mode"
+    at: 0.2
+    equals: "COORD"
+    why: "§18.4.8: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.mode"
+    at: 0.4
+    equals: "SPHERE"
+    why: "§18.4.8: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.mapping"
+    at: 0.6
+    equals: "generatedUV"
+    why: "§18.4.8: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - event: "Subject.mode"
+    count: 2
+    why: "§4.4.2.2: exactly these scheduled events are delivered; initialization is not an input event."

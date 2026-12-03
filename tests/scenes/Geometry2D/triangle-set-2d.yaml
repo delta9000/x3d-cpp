@@ -1,0 +1,46 @@
+title: "TriangleSet2D geometry and declared fields"
+component: "Geometry2D"
+spec: ["§14.2.1 Overview of geometry", "§14.3.8 TriangleSet2D"]
+covers: ["TriangleSet2D"]
+run: {"fps": 10, "duration": 0.5}
+inputs: [{"at": 0.1, "send": "Triangles.vertices", "value": "0 0 4 0 0 2"}, {"at": 0.2, "send": "Triangles.vertices", "value": "0 0 4 0 0 2 100 100"}, {"at": 0.3, "send": "Triangles.vertices", "value": "-3 -2 1 -2 -3 4"}]
+expect:
+  - field: "Triangles.vertices"
+    at: 0
+    equals: ""
+    why: "§14.3.8: vertices has the declared default or authored value."
+  - feed: "items"
+    at: 0
+    keys: []
+    why: "§14.3.8: the empty default vertex list specifies no triangles."
+  - feed: "items.Mesh.boundsMin"
+    at: 0.1
+    equals: [0, 0, 0]
+    why: "§14.3.8 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - feed: "items.Mesh.boundsMax"
+    at: 0.1
+    equals: [4, 2, 0]
+    why: "§14.3.8 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - feed: "items.Mesh.boundsMax"
+    at: 0.2
+    equals: [4, 2, 0]
+    why: "§14.3.8: the excess fourth vertex (100,100) is ignored."
+  - feed: "items.Mesh.solid"
+    at: 0.1
+    equals: false
+    why: "§14.3.8: solid defaults to FALSE."
+  - feed: "items.Mesh.boundsMin"
+    at: 0.3
+    equals: [-3, -2, 0]
+    why: "§14.3.8 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - feed: "items.Mesh.boundsMax"
+    at: 0.3
+    equals: [1, 4, 0]
+    why: "§14.3.8 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - field: "Triangles.vertices"
+    at: 0.2
+    equals: "0 0 4 0 0 2 100 100"
+    why: "§14.3.8: vertices has the declared default or authored value."
+  - event: Triangles.vertices
+    count: 3
+    why: "§4.4.2.2: the inputOutput field receives each of the 3 supplied input events."

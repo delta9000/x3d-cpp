@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geometry2D" level="2"/></head>
+  <Scene>
+    <Shape DEF="Quarter"><Arc2D DEF="QuarterGeometry" /></Shape>
+    <Shape DEF="Full"><Arc2D DEF="FullGeometry" startAngle="0.4" endAngle="0.4" radius="2"/></Shape>
+  </Scene>
+</X3D>

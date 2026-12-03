@@ -1,0 +1,44 @@
+title: Appearance defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.2 Appearance"
+  - "§4.4.2.2 Field semantics"
+covers: [Appearance]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.alphaMode, value: "OPAQUE"}
+  - {at: 0.4, send: Subject.alphaCutoff, value: 0.8}
+  - {at: 0.6, send: Subject.alphaMode, value: "MASK"}
+  - {at: 0.8, send: Subject.alphaMode, value: "BLEND"}
+expect:
+  - field: Subject.alphaMode
+    at: 0
+    equals: "AUTO"
+    why: "\u00a712.4.2: alphaMode has the declared default AUTO."
+  - field: Subject.alphaCutoff
+    at: 0
+    equals: 0.5
+    why: "\u00a712.4.2: alphaCutoff has the declared default 0.5."
+  - field: Subject.alphaMode
+    at: 0.2
+    equals: "OPAQUE"
+    why: "\u00a712.4.2: alphaMode is inputOutput; the event sets its stored value to OPAQUE (\u00a74.4.2.2)."
+  - field: Subject.alphaCutoff
+    at: 0.4
+    equals: 0.8
+    why: "\u00a712.4.2: alphaCutoff is inputOutput; the event sets its stored value to 0.8 (\u00a74.4.2.2)."
+  - field: Subject.alphaMode
+    at: 0.6
+    equals: "MASK"
+    why: "\u00a712.4.2: alphaMode is inputOutput; the event sets its stored value to MASK (\u00a74.4.2.2)."
+  - field: Subject.alphaMode
+    at: 0.8
+    equals: "BLEND"
+    why: "\u00a712.4.2: alphaMode is inputOutput; the event sets its stored value to BLEND (\u00a74.4.2.2)."
+  - feed: items.Object.material.emissive
+    at: 0.8
+    equals: [0.3, 0.5, 0.7]
+    why: "\u00a712.4.2: the associated geometry uses this material color; alpha controls or back-face fields do not replace the front color."
+  - event: Subject.alphaMode
+    count: 3
+    why: "§4.4.2.2: this inputOutput field receives the 3 explicitly scheduled input event(s); the loading default is not an input event."

@@ -1,0 +1,61 @@
+title: SpotLight defaults and timed field changes
+component: Lighting
+spec:
+  - "§17.4.3 SpotLight"
+  - "§4.4.2.2 Field semantics"
+covers: [SpotLight]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Lamp.beamWidth, value: 0.25}
+  - {at: 0.2, send: Lamp.cutOffAngle, value: 0.5}
+  - {at: 0.3, send: Lamp.on, value: false}
+expect:
+  - field: Lamp.beamWidth
+    at: 0
+    equals: 0.5890486225480862
+    why: "§17.4.3: the omitted beamWidth field takes the declared default of 3*pi/16 radians"
+  - field: Lamp.cutOffAngle
+    at: 0
+    equals: 1.5707963267948966
+    why: "§17.4.3: the omitted cutOffAngle field takes the declared default of pi/2 radians"
+  - field: Lamp.direction
+    at: 0
+    equals: "0 0 -1"
+    why: "§17.4.3: the omitted direction field takes the declared default"
+  - field: Lamp.location
+    at: 0
+    equals: "0 0 0"
+    why: "§17.4.3: the omitted location field takes the declared default"
+  - field: Lamp.attenuation
+    at: 0
+    equals: "1 0 0"
+    why: "§17.4.3: the omitted attenuation field takes the declared default"
+  - field: Lamp.radius
+    at: 0
+    equals: 100
+    why: "§17.4.3: the omitted radius field takes the declared default"
+  - field: Lamp.global
+    at: 0
+    equals: true
+    why: "§17.4.3: the omitted global field takes the declared default"
+  - field: Lamp.on
+    at: 0
+    equals: true
+    why: "§17.4.3: the omitted on field takes the declared default"
+  - field: Lamp.beamWidth
+    at: 0.1
+    equals: 0.25
+    why: "§17.4.3 declares beamWidth inputOutput; §4.4.2.2 requires the sent value to update the stored field"
+  - field: Lamp.cutOffAngle
+    at: 0.2
+    equals: 0.5
+    why: "§17.4.3 declares cutOffAngle inputOutput; §4.4.2.2 requires the sent value to update the stored field"
+  - field: Lamp.on
+    at: 0.3
+    equals: false
+    why: "§17.4.3 declares on inputOutput; §4.4.2.2 requires the sent value to update the stored field"
+  - event: Lamp.beamWidth
+    at: 0.1
+    count: 1
+    equals: 0.25
+    why: "§4.4.2.2: the inputOutput field receives the single input event at this timestamp with the sent value"

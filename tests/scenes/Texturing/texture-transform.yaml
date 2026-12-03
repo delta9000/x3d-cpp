@@ -1,0 +1,54 @@
+title: "TextureTransform defaults and timed updates"
+component: "Texturing"
+spec: ["§18.4.10 TextureTransform", "§4.4.2.2 Field semantics"]
+covers: ["TextureTransform"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "Subject.scale"
+    value: "2 3"
+  - at: 0.4
+    send: "Subject.rotation"
+    value: 1.5707963267948966
+  - at: 0.6
+    send: "Subject.translation"
+    value: "0.5 -0.25"
+  - at: 0.8
+    send: "Subject.center"
+    value: "0.5 0.5"
+expect:
+  - field: "Subject.center"
+    at: 0
+    equals: "0 0"
+    why: "§18.4.10: center has this declared default."
+  - field: "Subject.rotation"
+    at: 0
+    equals: 0
+    why: "§18.4.10: rotation has this declared default."
+  - field: "Subject.scale"
+    at: 0
+    equals: "1 1"
+    why: "§18.4.10: scale has this declared default."
+  - field: "Subject.translation"
+    at: 0
+    equals: "0 0"
+    why: "§18.4.10: translation has this declared default."
+  - field: "Subject.scale"
+    at: 0.2
+    equals: "2 3"
+    why: "§18.4.10: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.rotation"
+    at: 0.4
+    equals: 1.5707963267948966
+    why: "§18.4.10: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.translation"
+    at: 0.6
+    equals: "0.5 -0.25"
+    why: "§18.4.10: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.center"
+    at: 0.8
+    equals: "0.5 0.5"
+    why: "§18.4.10: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - event: "Subject.scale"
+    count: 1
+    why: "§4.4.2.2: exactly these scheduled events are delivered; initialization is not an input event."

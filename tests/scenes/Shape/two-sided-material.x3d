@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shape" level="3"/></head>
+  <Scene><Shape DEF="Object"><Appearance><TwoSidedMaterial DEF="Subject"/></Appearance><IndexedFaceSet solid="false" coordIndex="0 1 2 -1"><Coordinate point="0 0 0 2 0 0 0 2 0"/></IndexedFaceSet></Shape></Scene>
+</X3D>

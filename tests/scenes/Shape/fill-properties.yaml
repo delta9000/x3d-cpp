@@ -1,0 +1,48 @@
+title: FillProperties defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.3 FillProperties"
+  - "§4.4.2.2 Field semantics"
+covers: [FillProperties]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.filled, value: false}
+  - {at: 0.4, send: Subject.hatched, value: false}
+  - {at: 0.6, send: Subject.hatchStyle, value: 6}
+  - {at: 0.8, send: Subject.hatchColor, value: "0.2 0.4 0.6"}
+expect:
+  - field: Subject.filled
+    at: 0
+    equals: true
+    why: "\u00a712.4.3: filled has the declared default True."
+  - field: Subject.hatched
+    at: 0
+    equals: true
+    why: "\u00a712.4.3: hatched has the declared default True."
+  - field: Subject.hatchStyle
+    at: 0
+    equals: 1
+    why: "\u00a712.4.3: hatchStyle has the declared default 1."
+  - field: Subject.hatchColor
+    at: 0
+    equals: "1 1 1"
+    why: "\u00a712.4.3: hatchColor has the declared default 1 1 1."
+  - field: Subject.filled
+    at: 0.2
+    equals: false
+    why: "\u00a712.4.3: filled is inputOutput; the event sets its stored value to False (\u00a74.4.2.2)."
+  - field: Subject.hatched
+    at: 0.4
+    equals: false
+    why: "\u00a712.4.3: hatched is inputOutput; the event sets its stored value to False (\u00a74.4.2.2)."
+  - field: Subject.hatchStyle
+    at: 0.6
+    equals: 6
+    why: "\u00a712.4.3: hatchStyle is inputOutput; the event sets its stored value to 6 (\u00a74.4.2.2)."
+  - field: Subject.hatchColor
+    at: 0.8
+    equals: "0.2 0.4 0.6"
+    why: "\u00a712.4.3: hatchColor is inputOutput; the event sets its stored value to 0.2 0.4 0.6 (\u00a74.4.2.2)."
+  - event: Subject.filled
+    count: 1
+    why: "§4.4.2.2: this inputOutput field receives the 1 explicitly scheduled input event(s); the loading default is not an input event."

@@ -1,0 +1,55 @@
+title: "MovieTexture defaults and timed updates"
+component: "Texturing"
+spec: ["§18.4.2 MovieTexture", "§4.4.2.2 Field semantics"]
+covers: ["MovieTexture"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "Subject.speed"
+    value: -2
+  - at: 0.4
+    send: "Subject.speed"
+    value: 0
+  - at: 0.6
+    send: "Subject.pitch"
+    value: 2
+expect:
+  - field: "Subject.loop"
+    at: 0
+    equals: false
+    why: "§18.4.2: loop has this declared default."
+  - field: "Subject.speed"
+    at: 0
+    equals: 1
+    why: "§18.4.2: speed has this declared default."
+  - field: "Subject.pitch"
+    at: 0
+    equals: 1
+    why: "§18.4.2: pitch has this declared default."
+  - field: "Subject.repeatS"
+    at: 0
+    equals: true
+    why: "§18.4.2: repeatS has this declared default."
+  - field: "Subject.repeatT"
+    at: 0
+    equals: true
+    why: "§18.4.2: repeatT has this declared default."
+  - field: "Subject.speed"
+    at: 0.2
+    equals: -2
+    why: "§18.4.2: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.speed"
+    at: 0.4
+    equals: 0
+    why: "§18.4.2: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.pitch"
+    at: 0.6
+    equals: 2
+    why: "§18.4.2: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - event: "Subject.speed"
+    count: 2
+    why: "§4.4.2.2: exactly these scheduled events are delivered; initialization is not an input event."
+  - field: "Subject.startTime"
+    at: 1
+    equals: 10
+    why: "§18.4.2: the authored start time remains in the future; these speed and pitch changes precede activation."

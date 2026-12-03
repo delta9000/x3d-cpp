@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+<head><meta name="description" content="Geometry3D specification assertions."/></head>
+<Scene>
+<Shape DEF="Body"><Cylinder DEF="Geometry" radius="2" height="6"/></Shape>
+</Scene>
+</X3D>
