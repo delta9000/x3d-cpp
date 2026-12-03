@@ -139,6 +139,7 @@ nav:
               - Text extraction: reference/subsystems/extract-text.md
               - Gaussian splats: reference/subsystems/extract-splats.md
               - Volume rendering: reference/subsystems/extract-volume.md
+              - Particle systems: reference/subsystems/particles.md
               - glTF export: reference/subsystems/gltf-export.md
           - Seams and consumers:
               - Ext firewall: reference/subsystems/ext-firewall.md
@@ -253,6 +254,7 @@ nav:
           - "ADR-0088: Constrained triangulation for NURBS trims": explanation/decisions/0088-nurbs-trim-triangulation.md
           - "ADR-0089: Version the C ABI independently of the C++ SDK": explanation/decisions/0089-c-api-abi.md
           - "ADR-0090: Live audio through host hooks": explanation/decisions/0090-live-audio-host-hooks.md
+          - "ADR-0091: Particles simulated in the runtime, drawn by the renderer": explanation/decisions/0091-particle-simulation-feed.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

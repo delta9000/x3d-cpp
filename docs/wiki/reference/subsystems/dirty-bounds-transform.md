@@ -72,6 +72,7 @@ public:
   const Aabb &localBounds(const X3DNode *n) const;
   Aabb worldBounds(const X3DNode *n, const TransformSystem &ts) const; // lazy: localBounds + worldTransform
   void propagate(DirtyTracker &dirty, const TransformSystem &ts);       // per-tick incremental pass
+  void setParticleSource(ParticleSource source);  // §40 live particle extent (installParticleSystems)
 };
 
 // --- CycleBreaker ---

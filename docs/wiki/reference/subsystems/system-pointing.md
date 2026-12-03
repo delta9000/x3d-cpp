@@ -198,6 +198,13 @@ at the nearest entry into a splat's one-sigma ellipsoid, with no texture
 coordinate, and skipped while its `pointerEvents` is FALSE (read on every pick;
 see [Gaussian splats](extract-splats.md)).
 
+A ParticleSystem is hit on its live particle triangles (QUAD, TRIANGLE and
+GEOMETRY particles; POINT, LINE and SPRITE are not pickable). Its placement is
+kept with the view-dependent ones and its mesh is read from the particle
+simulation on every pick ([Particle systems](particles.md)).
+
+OutputOnly node fields, such as a pick sensor's `pickedGeometry`, are not walked: the nodes they report are placed elsewhere.
+
 ### Lazy pick index
 
 `pickClosest` no longer walks the whole scene graph per pick. `PickSystem` owns an index of geometry-bearing placements — one per PATH, so a DEF/USE node keeps a distinct entry and world AABB for each placement — and tests them with the same `rayAabb` broad phase and existing `narrowPhase`. The index is built lazily on the first pick and thereafter:

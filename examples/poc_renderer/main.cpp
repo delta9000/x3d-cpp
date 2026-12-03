@@ -1898,8 +1898,21 @@ int main(int argc, char **argv) {
       gpuMeshes.emplace(it.geometry, uploadMesh(*it.mesh));
     ++meshRefs[it.geometry];
   };
+  // §40 particles: a per-item CPU mesh like a skin's reference fallback,
+  // re-expanded every frame (refreshParticles), sprites facing `view`'s camera.
+  auto particleSkin = [&](ex::RenderItemId id, const Mat4 &view) {
+    const Mat4 cameraToWorld = view.inverse();
+    return uploadSkin(extractor.item(id),
+                      extractor.particleMesh(id, cameraToWorld.transformDirection({1, 0, 0}),
+                                             cameraToWorld.transformDirection({0, 1, 0})),
+                      true);
+  };
   auto acquireSkin = [&](ex::RenderItemId id) {
     const auto &it = extractor.item(id);
+    if (it.particles) {
+      gpuSkins.emplace(id, particleSkin(id, Mat4::identity()));
+      return;
+    }
     if (!it.skin) return;
     // Joint displacers add offsets after skinning; those skins use the
     // reference CPU mesh. Everything else skins on the GPU.
@@ -3661,6 +3674,15 @@ int main(int argc, char **argv) {
         render::fitClipPlanes(camera, sceneBounds);
       }
     }
+
+    // §40: the particles moved this tick; sprites face the first pass's camera.
+    if (!passes.empty())
+      for (auto &[id, skin] : gpuSkins)
+        if (extractor.item(id).particles) {
+          GpuSkin next = particleSkin(id, passes.front().layer.camera.viewMatrix);
+          destroySkin(skin);
+          skin = std::move(next);
+        }
 
     // §18.4.7 RenderedTexture: draw each texture due this frame (nested ones
     // first), then §34.4.2 GeneratedCubeMapTexture: refresh every cube whose

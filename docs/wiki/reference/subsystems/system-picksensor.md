@@ -38,6 +38,8 @@ sensor or a target (by ROUTE, script or host write) is enough.
 | Traversal | A Switch's chosen child, an LOD's `level_changed` level; not a RenderedTexture's scene |
 | Nested sensors | A pick sensor inside a target is skipped with its own targets (§38.3.2) |
 | Inline | A hit inside an Inline reports the Inline (§38.2.3) |
+| ParticleSystem | Tested as its live QUAD, TRIANGLE or GEOMETRY particles from the previous tick and reported as the ParticleSystem; POINT, LINE and SPRITE particles cannot be picked (§40.2.5; see [Particle systems](particles.md)) |
+| Rendering | `pickTarget` and `pickingGeometry` are not drawn under the sensor; a target is drawn where the scene places it |
 | `pickable` | A PickableGroup with `pickable` FALSE, above or inside the target, removes its subtree |
 | `objectType` | Every PickableGroup on the path must match the sensor. A shape outside any PickableGroup is `"ALL"`. `"NONE"` on either side matches nothing; `"ALL"` on either side matches everything |
 | `matchCriterion` | Against each group's labels: `MATCH_ANY` one shared label, `MATCH_EVERY` all the sensor's labels, `MATCH_ONLY_ONE` exactly one shared label |

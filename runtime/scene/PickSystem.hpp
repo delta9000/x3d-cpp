@@ -22,6 +22,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
+#include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 #include "x3d/nodes/Layer.hpp"
 #include "X3DScene.hpp"
@@ -32,6 +33,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -177,7 +179,15 @@ public:
       if (auto e = entryOf(p.aabb)) candidates.push_back({*e, p.order, &p, p.worldM, p.aabb});
     for (const Placement &p : billboards_) {
       const Mat4 wm = liveWorldM(p.path, cameraPos, cameraUp, frames);
-      const Aabb wb = bounds.localBounds(p.node).transformed(wm);
+      Aabb local;
+      if (isParticles(p.node)) {
+        const auto mesh = particleSource_ ? particleSource_(p.node) : nullptr;
+        if (!mesh) continue;
+        for (const SFVec3f &v : mesh->positions) local.expand(v);
+      } else {
+        local = bounds.localBounds(p.node);
+      }
+      const Aabb wb = local.transformed(wm);
       if (auto e = entryOf(wb)) candidates.push_back({*e, p.order, &p, wm, wb});
     }
     std::sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
@@ -218,6 +228,18 @@ public:
   /// Forget tessellated pick meshes (a geometry or its Coordinate/Normal/...
   /// was written). The context calls this from its field-write path.
   void invalidateMeshes() const { meshCache_.clear(); }
+
+  /**
+   * @brief Source of the current particle surface of a §40 ParticleSystem in
+   *        its local frame (null when none is pickable). Without a source,
+   *        particle systems do not pick.
+   */
+  using ParticleSource = std::function<std::shared_ptr<const extract::MeshData>(const X3DNode *)>;
+  void setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
+  /// The current pickable particle surface of `system` (null when none).
+  std::shared_ptr<const extract::MeshData> particleMesh(const X3DNode *system) const {
+    return particleSource_ ? particleSource_(system) : nullptr;
+  }
 
   // Accumulated world transform at `target` (product of ancestor Transform local
   // matrices). Identity if not found. Used for camera pose in viewMatrix.
@@ -286,6 +308,9 @@ private:
   }
   // GaussianSplats and §41 volume data nodes are their own placements (no
   // Shape); a volume picks against the box of its dimensions.
+  static bool isParticles(const X3DNode *n) {
+    return dynamic_cast<const x3d::nodes::ParticleSystem *>(n) != nullptr;
+  }
   static bool isSelfPlaced(const X3DNode *n) {
     return isSplats(n) || dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(n) != nullptr;
   }
@@ -336,6 +361,38 @@ private:
   using MeshCache = std::unordered_map<const X3DNode *, std::shared_ptr<const extract::MeshData>>;
   // `cache`, when given, keeps tessellated meshes between picks: a pointer
   // resting on a large IndexedFaceSet otherwise rebuilds it every frame.
+  // The nearest triangle of a mesh: face normal and interpolated texcoord.
+  static std::optional<NarrowHit> rayMesh(const extract::MeshData &mesh, const Ray &local) {
+    if (mesh.topology != extract::Topology::Triangles) return std::nullopt;
+    NarrowHit hit;
+    bool found = false;
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+      const std::uint32_t ia = mesh.indices[i], ib = mesh.indices[i+1], ic = mesh.indices[i+2];
+      const auto &a = mesh.positions[ia];
+      const auto &b = mesh.positions[ib];
+      const auto &c = mesh.positions[ic];
+      float u, v;
+      auto h = rayTriangleBary(local, a, b, c, u, v);
+      if (h && (!found || *h < hit.t)) {
+        found = true;
+        hit.t = *h;
+        const float w = 1.0f - u - v; // weight of a
+        hit.normal = extract::mesh_detail::faceNormal(a, b, c);
+        // Barycentric-interpolate vertex texcoords; (0,0) if none authored.
+        if (mesh.texcoords.size() > ia && mesh.texcoords.size() > ib && mesh.texcoords.size() > ic) {
+          const auto &ta = mesh.texcoords[ia];
+          const auto &tb = mesh.texcoords[ib];
+          const auto &tc = mesh.texcoords[ic];
+          hit.texCoord = SFVec2f{w*ta.x + u*tb.x + v*tc.x, w*ta.y + u*tb.y + v*tc.y};
+        } else {
+          hit.texCoord = SFVec2f{0,0};
+        }
+      }
+    }
+    if (found) return hit;
+    return std::nullopt;
+  }
+
   static std::optional<NarrowHit> narrowPhase(const X3DNode *geom,
                                              const geo::GeoProjection &projection,
                                              const Ray &local, NurbsWeightMode mode,
@@ -458,34 +515,7 @@ private:
       }
       const extract::MeshData &mesh = *held;
       // Use triangles when available; otherwise fall back to the geometry AABB.
-      if (!mesh.indices.empty()) {
-        bool found = false;
-        for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-          const std::uint32_t ia = mesh.indices[i], ib = mesh.indices[i+1], ic = mesh.indices[i+2];
-          const auto &a = mesh.positions[ia];
-          const auto &b = mesh.positions[ib];
-          const auto &c = mesh.positions[ic];
-          float u, v;
-          auto h = rayTriangleBary(local, a, b, c, u, v);
-          if (h && (!found || *h < hit.t)) {
-            found = true;
-            hit.t = *h;
-            const float w = 1.0f - u - v; // weight of a
-            hit.normal = extract::mesh_detail::faceNormal(a, b, c);
-            // Barycentric-interpolate vertex texcoords; (0,0) if none authored.
-            if (mesh.texcoords.size() > ia && mesh.texcoords.size() > ib && mesh.texcoords.size() > ic) {
-              const auto &ta = mesh.texcoords[ia];
-              const auto &tb = mesh.texcoords[ib];
-              const auto &tc = mesh.texcoords[ic];
-              hit.texCoord = SFVec2f{w*ta.x + u*tb.x + v*tc.x, w*ta.y + u*tb.y + v*tc.y};
-            } else {
-              hit.texCoord = SFVec2f{0,0};
-            }
-          }
-        }
-        if (found) return hit;
-        return std::nullopt;
-      }
+      if (!mesh.indices.empty()) return rayMesh(mesh, local);
       if (t == "NurbsTrimmedSurface") return std::nullopt;
     }
     // Long-tail / AABB-proxy fallback (exact for Box). Best-effort normal from
@@ -548,7 +578,15 @@ private:
         dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr || layout::isLayoutFrame(n);
     // X3D 4.1 GaussianSplats (pointerEvents is read per pick, in evaluate())
     // and §41 volume data nodes are their own placements.
-    if (isSelfPlaced(n) || geombounds::hasField(*n, "geometry")) {
+    if (isParticles(n)) {
+      // §40: particles move every tick, so a particle system is re-resolved
+      // on every pick against its current surface.
+      Placement p;
+      p.path = path;
+      p.node = const_cast<X3DNode *>(n);
+      p.order = orderCounter_++;
+      billboards_.push_back(std::move(p));
+    } else if (isSelfPlaced(n) || geombounds::hasField(*n, "geometry")) {
       if (isSelfPlaced(n) || geombounds::getNode(*n, "geometry")) {
         Placement p;
         p.path = path;
@@ -653,16 +691,24 @@ private:
           !geombounds::getField<bool>(*n, "pickable", true))
         return;
     std::shared_ptr<X3DNode> geom;
-    if (isSelfPlaced(shape)) {
+    std::optional<NarrowHit> particleHit;
+    if (isParticles(shape)) {
+      const auto mesh = particleSource_ ? particleSource_(shape) : nullptr;
+      if (!mesh) return;
+      const Mat4 toLocal = worldM.inverse();
+      particleHit = rayMesh(*mesh, Ray{toLocal.transformPoint(worldRay.origin),
+                                      toLocal.transformDirection(worldRay.direction)});
+      if (!particleHit) return;
+    } else if (isSelfPlaced(shape)) {
       if (isSplats(shape) && !geombounds::getField<bool>(*shape, "pointerEvents", true)) return;
       geom = std::shared_ptr<X3DNode>(std::shared_ptr<X3DNode>{}, shape); // non-owning
     } else {
       geom = geombounds::getNode(*shape, "geometry");
     }
-    if (!geom) return;
+    if (!geom && !particleHit) return;
     Mat4 inv = worldM.inverse();
     Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
-    auto h = narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, &meshCache_);
+    auto h = particleHit ? particleHit : narrowPhase(geom.get(), geoProjection(), local, nurbsWeightMode_, &meshCache_);
     if (!h) return;
     SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
     float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
@@ -792,7 +838,27 @@ private:
     const Mat4 childM =
         TransformSystem::isTransform(n) ? worldM * TransformSystem::localMatrix(n, geoProjection()) : worldM;
 
-    if (geombounds::hasField(*n, "geometry")) {
+    // §40.2.5: particles collide as their geometry type: QUAD, TRIANGLE and
+    // GEOMETRY particles by their current surface; POINT, SPRITE and LINE not.
+    if (isParticles(n)) {
+      if (const auto mesh = particleSource_ ? particleSource_(n) : nullptr) {
+        const Mat4 inv = worldM.inverse();
+        const Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};
+        if (auto h = rayMesh(*mesh, local); h && h->t >= 0.0f) {
+          const SFVec3f wp = worldM.transformPoint(local.pointAt(h->t));
+          const float dx = wp.x - worldRay.origin.x, dy = wp.y - worldRay.origin.y,
+                      dz = wp.z - worldRay.origin.z;
+          const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+          if (d <= maxDist && (!best.hit || d < best.distance)) {
+            best.hit = true;
+            best.node = const_cast<X3DNode *>(n);
+            best.point = wp;
+            best.distance = d;
+            bestGroups = enclosing;
+          }
+        }
+      }
+    } else if (geombounds::hasField(*n, "geometry")) {
       auto geom = geombounds::getNode(*n, "geometry");
       // §23.4.2: all geometry collides "except IndexedLineSet and PointSet";
       // the other line/point geometries have no surface to enter either.
@@ -846,9 +912,15 @@ private:
 
   template <class F>
   static void forEachChild(const X3DNode *n, F &&f) {
+    // §40: a ParticleSystem's emitter, physics and template geometry are
+    // parameters, not placements.
+    if (isParticles(n)) return;
     // §18.4.7: a RenderedTexture's scene is drawn into the texture, not placed.
     forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
       if (rendered::isSceneField(*n, field)) return;
+      // An outputOnly node field (a pick sensor's pickedGeometry) reports
+      // nodes placed elsewhere; it places nothing.
+      if (field.access == x3d::core::AccessType::OutputOnly) return;
       f(c.get());
     });
   }
@@ -867,6 +939,7 @@ private:
   mutable std::uint64_t cachedTransformRev_ = 0;
   mutable std::uint64_t cachedStructureRev_ = 0;
   mutable MeshCache meshCache_;   // see narrowPhase; cleared by invalidateMeshes()
+  ParticleSource particleSource_;
   mutable std::uint64_t cachedBoundsRev_ = 0;
   mutable std::size_t cachedMaxVisits_ = 0;
   mutable bool budgetTripped_ = false;

@@ -38,6 +38,7 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
+#include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DPickSensorNode.hpp"
 
@@ -172,6 +173,11 @@ private:
 
   const extract::MeshData &meshOf(const X3DNode *geom, X3DExecutionContext &ctx) {
     auto &slot = meshes_[geom];
+    if (!slot && dynamic_cast<const x3d::nodes::ParticleSystem *>(geom)) {
+      // §40.2.5: a particle system is its current particle surface.
+      slot = ctx.particlePickMesh(geom);
+      if (!slot) slot = std::make_shared<const extract::MeshData>();
+    }
     if (!slot) {
       extract::MeshBuildOptions options;
       options.nurbsWeightMode = ctx.nurbsWeightMode();
@@ -179,6 +185,16 @@ private:
           extract::buildLocalMesh(geom, ctx.geoProjection(), options));
     }
     return *slot;
+  }
+
+  // The local bounds of a target geometry (a particle system's are those of
+  // its current particle surface).
+  Aabb boundsOf(const X3DNode *geom, X3DExecutionContext &ctx) {
+    if (!dynamic_cast<const x3d::nodes::ParticleSystem *>(geom))
+      return localGeometryBounds(geom, ctx.geoProjection());
+    Aabb b;
+    for (const SFVec3f &p : meshOf(geom, ctx).positions) b.expand(p);
+    return b;
   }
 
   // ── Scene walk ───────────────────────────────────────────────────────────
@@ -289,6 +305,15 @@ private:
     const Mat4 here = TransformSystem::isTransform(n)
                           ? world * TransformSystem::localMatrix(n, ctx.geoProjection())
                           : world;
+    // §40.2.5: a ParticleSystem is picked as its current particles (QUAD,
+    // TRIANGLE and GEOMETRY; POINT, SPRITE and LINE particles cannot be
+    // picked). Its template geometry, emitter and physics are not targets.
+    if (dynamic_cast<const x3d::nodes::ParticleSystem *>(n)) {
+      if (ctx.particlePickMesh(n))
+        out.push_back(Candidate{node.get(), inlineWrapper ? inlineWrapper : node, here, groups});
+      if (group) groups.pop_back();
+      return;
+    }
     if (geombounds::hasField(*n, "geometry")) {
       if (auto g = geombounds::getNode(*n, "geometry"))
         out.push_back(Candidate{g.get(), inlineWrapper ? inlineWrapper : g, here, groups});
@@ -441,7 +466,7 @@ private:
     if (isPrimitive(t)) return convex::intersects(v, primitiveVolume(*c.geometry, c.world));
     const extract::MeshData &mesh = meshOf(c.geometry, ctx);
     if (mesh.positions.empty()) {
-      const Aabb b = localGeometryBounds(c.geometry, ctx.geoProjection());
+      const Aabb b = boundsOf(c.geometry, ctx);
       return !b.empty && convex::intersects(v, convex::Volume::aabb(b, c.world));
     }
     const std::size_t stride = mesh.topology == extract::Topology::Triangles ? 3
@@ -481,7 +506,7 @@ private:
       for (const SFVec3f &p : mesh.positions) out.push_back(c.world.transformPoint(p));
       return out;
     }
-    const Aabb b = localGeometryBounds(c.geometry, ctx.geoProjection());
+    const Aabb b = boundsOf(c.geometry, ctx);
     if (b.empty) return out;
     for (int i = 0; i < 8; ++i)
       out.push_back(c.world.transformPoint({(i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y,
@@ -623,7 +648,7 @@ private:
       const auto invOpt = c.world.tryInverse();
       if (!invOpt) continue;
       const Mat4 &inv = *invOpt;
-      const Aabb box = bounds ? localGeometryBounds(c.geometry, ctx.geoProjection()) : Aabb{};
+      const Aabb box = bounds ? boundsOf(c.geometry, ctx) : Aabb{};
       for (std::size_t i = 0; i + 1 < lines.indices.size(); i += 2) {
         const SFVec3f wa = sensorWorld.transformPoint(lines.positions[lines.indices[i]]);
         const SFVec3f wb = sensorWorld.transformPoint(lines.positions[lines.indices[i + 1]]);
@@ -672,7 +697,7 @@ private:
     for (const Candidate &c : candidates) {
       const auto invOpt = c.world.tryInverse();
       if (!invOpt) continue;
-      const Aabb box = bounds ? localGeometryBounds(c.geometry, ctx.geoProjection()) : Aabb{};
+      const Aabb box = bounds ? boundsOf(c.geometry, ctx) : Aabb{};
       for (std::size_t i = 0; i < pts.positions.size(); ++i) {
         const SFVec3f local = invOpt->transformPoint(sensorWorld.transformPoint(pts.positions[i]));
         const bool in = bounds ? insideBox(box, local) : pointInside(c.geometry, local, ctx);
@@ -694,7 +719,7 @@ private:
             ? sensorWorld.transformPoint({0, prim.height * 0.5f, 0})
             : sensorWorld.transformPoint({0, 0, 0});
     for (const Candidate &c : candidates) {
-      const Aabb box = localGeometryBounds(c.geometry, ctx.geoProjection());
+      const Aabb box = boundsOf(c.geometry, ctx);
       if (box.empty && !isPrimitive(c.geometry->nodeTypeName())) continue;
       const convex::Volume boxVolume = convex::Volume::aabb(box, c.world);
       if (!box.empty && !convex::intersects(prim, boxVolume)) continue;
@@ -713,7 +738,7 @@ private:
     if (hull.empty()) return;
     const SFVec3f origin = center(hull.bounds());
     for (const Candidate &c : candidates) {
-      const Aabb box = localGeometryBounds(c.geometry, ctx.geoProjection());
+      const Aabb box = boundsOf(c.geometry, ctx);
       if (box.empty) continue;
       if (!convex::intersects(hull, convex::Volume::aabb(box, c.world))) continue;
       if (!bounds) {

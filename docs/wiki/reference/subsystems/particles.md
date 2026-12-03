@@ -1,0 +1,159 @@
+---
+title: Particle systems
+summary: How X3D §40 ParticleSystem nodes are simulated each tick and how renderers read the live particles.
+tags: [subsystem, events, extract, particle-systems]
+updated: 2026-12-03
+related:
+  - extract.md
+  - event-cascade.md
+  - system-pointing.md
+  - gltf-export.md
+  - ../examples/cpu-raster.md
+  - ../examples/poc-renderer.md
+---
+
+# Particle systems
+
+## Purpose
+
+X3D §40 describes particles that are born from an emitter, pushed by physics
+models, coloured and textured by age, and drawn as points, lines, quads,
+sprites or copies of a geometry. `ParticleSystemSim` runs that simulation for
+every ParticleSystem in the scene after each tick's event cascade. The SDK does
+not draw particles: each ParticleSystem is a RenderItem, and the renderer reads
+its live particles either as raw per-particle arrays (`ParticleFrame`) or
+expanded into an ordinary mesh (`particleMesh`).
+
+## Key files
+
+| File | Role |
+|---|---|
+| `runtime/events/ParticleSystemSim.hpp` | The simulation (`ParticleSystemSim`) and `installParticleSystems` |
+| `runtime/extract/Particles.hpp` | `ParticleGeometry`, `ParticleDesc`, `ParticleFrame`, `ParticleView`, `particleMesh` |
+| `runtime/events/X3DSceneBridge.cpp` | `attachParticleSystems`, called by `attachStandardRuntime` |
+| `runtime/extract/SceneExtractor.hpp` | One RenderItem per ParticleSystem placement; `particleFrame`, `particleMesh` |
+| `runtime/scene/PickSystem.hpp` | Pointer picking and viewer collision against the live particle mesh (`setParticleSource`) |
+| `runtime/events/PickSensorSystem.hpp` | Pick sensor targets that hold a ParticleSystem |
+| `runtime/scene/BoundsSystem.hpp` | Bounds of the live particles (`setParticleSource`) |
+| `examples/cpu_raster/cpuraster/SceneRender.hpp`, `examples/poc_renderer/main.cpp` | Drawing the expanded mesh each frame |
+
+## Simulation
+
+`attachStandardRuntime` attaches every ParticleSystem and installs a
+post-cascade hook. The hook advances each system to `ctx.now()` and then
+processes the cascade again, so `isActive` changes reach routes in the same
+tick (§40.2.5: field changes apply first, then particles are generated, moved
+and drawn). Steps longer than 1/60 s are split into sub-steps of at most 1/60 s
+(600 at most per tick). Each system has its own random generator seeded from
+`ParticleSystemSim`'s seed, so a run is reproducible.
+
+| ParticleSystem field | Behaviour |
+|---|---|
+| `enabled` | FALSE removes every particle; TRUE again restarts the system (ExplosionEmitter fires again) |
+| `isActive` | TRUE while `enabled` and an emitter is present |
+| `createParticles` | FALSE stops births; live particles keep ageing and moving |
+| `maxParticles` | Never more alive; when the cap shrinks, the oldest go first |
+| `particleLifetime`, `lifetimeVariation` | A particle's lifetime is `particleLifetime · (1 + lifetimeVariation · U(−1, 1))`; it dies when its age reaches it |
+| `particleSize` | Read at birth into `ParticleFrame::sizes` |
+| `colorRamp`, `colorKey` | Color or ColorRGBA keyed by age in seconds, interpolated in HSV (alpha linearly), held after the last key |
+| `texCoordRamp`, `texCoordKey` | TextureCoordinate keyed by age in seconds, stepping at each key: four coordinates per key for QUAD and TRIANGLE, two for LINE |
+| `emitter` | Births (below); NULL emits nothing |
+| `physics` | Every enabled model, each sub-step; several models of one type add up |
+| `geometryType`, `geometry` | How the renderer expands particles (`particleMesh`); `geometry` is the template for GEOMETRY |
+
+Emitters other than ExplosionEmitter emit `maxParticles / particleLifetime`
+particles per second, with the fraction carried to the next step and each new
+particle pre-aged by its position within the step. An emitter whose `on` is
+FALSE emits nothing.
+
+| Emitter | Birth position and direction |
+|---|---|
+| PointEmitter | `position`; `direction`, or a uniformly random direction when it is zero |
+| ConeEmitter | `position`; uniform over the solid angle within `angle` of `direction` |
+| ExplosionEmitter | `position`, uniformly random directions; `maxParticles` at once, once until the system restarts |
+| PolylineEmitter | A uniformly random point on the polyline of `coord` and `coordIndex` (the points in order without an index; the origin without coordinates); `direction`, random when zero |
+| SurfaceEmitter | An area-weighted random point on `surface`, moving along the interpolated normal; a surface that is not `solid` emits from a random side |
+| VolumeEmitter | A random point inside the closed mesh of `coord` and `coordIndex`; `direction` (random when zero), reflected to point inward when `internal` is TRUE and outward when FALSE |
+
+Every emitter's `speed`, `mass` and `surfaceArea` are scaled per particle by
+`1 + variation · U(−1, 1)`.
+
+| Physics model | Effect each sub-step |
+|---|---|
+| ForcePhysicsModel | Acceleration `force / mass` |
+| WindPhysicsModel | Gust speed `speed · (1 + gustiness · U(−1, 1))` once per step; pressure `0.64615 · speed²` times the particle's `surfaceArea`, divided by `mass`; direction per particle is `direction` plus a random unit vector scaled by `turbulence`; the velocity component along the wind is capped at the gust speed |
+| BoundedPhysicsModel | Particles reflect off the triangles of `geometry` |
+
+Massless particles (`mass` 0) feel neither force nor wind. VolumeEmitter keeps
+`internal` particles inside its volume by the same reflection.
+
+| Choice §40 leaves open | Behaviour |
+|---|---|
+| Frame | Particles live in the ParticleSystem's local frame and move with it |
+| Emission rate | `maxParticles / particleLifetime` per second |
+| What `variation` scales | `speed`, `mass` and `surfaceArea` |
+| Wind pressure | `10^(2 log10 speed) · 0.64615` |
+| Ramp keys | Particle age in seconds |
+
+## The render feed
+
+A ParticleSystem is its own placement. `SceneExtractor` emits one RenderItem
+per path to it and does not walk its emitter, physics or geometry template.
+
+| `RenderItem` member | Value |
+|---|---|
+| `geometry.node` | The `geometry` template for GEOMETRY; the ParticleSystem otherwise |
+| `mesh` | The template mesh for GEOMETRY; empty otherwise |
+| `material`, textures | From the ParticleSystem's `appearance` |
+| `particles` | `ParticleDesc{node, type}`; empty on every other item |
+
+The particles change every tick, so the item does not carry them. Read them by
+render id:
+
+| Call | Returns |
+|---|---|
+| `particleFrame(id)` | `ParticleFrame`: `positions`, `velocities`, `sizes`, `ages`, `lifetimes`, `colors` (empty without a colour ramp) and `texCoords` (empty without a texCoord ramp), in the system's local frame |
+| `particleMesh(id, cameraRight, cameraUp)` | The frame expanded into a `MeshData` in the local frame; the camera axes are world-space and orient SPRITE quads. Ramp colours become per-vertex colours unless the appearance has a Material (§40.4.5) |
+
+`extract::particleMesh(frame, view, geometry, rampColors)` does the same
+expansion from a frame a renderer already holds.
+
+| `geometryType` | Mesh |
+|---|---|
+| POINT | One point per particle |
+| LINE | A segment of length `particleSize.y` along the velocity, centred on the particle (+Y at rest) |
+| QUAD, TRIANGLE | A `particleSize` quad in the local XY plane facing +Z, as two triangles, not `solid` |
+| SPRITE | The same quad spanned by the camera's right and up axes, textured with the whole texture |
+| GEOMETRY | The template copied to each particle position; ramp colours colour copies without colours of their own |
+
+An unknown `geometryType` reads as QUAD. Quads without a texCoord ramp map the
+whole texture.
+
+## Picking, bounds and export
+
+| Topic | Behaviour |
+|---|---|
+| Pointer picking | Hits the live triangles of QUAD, TRIANGLE and GEOMETRY particles; POINT, LINE and SPRITE particles cannot be picked (§40.2.5) |
+| Pick sensors | A ParticleSystem under a `pickTarget` is tested as the same live triangles and reported in `pickedGeometry` as the ParticleSystem. Sensors evaluate during the cascade, so they see the particles of the previous tick |
+| Viewer collision | QUAD, TRIANGLE and GEOMETRY particles collide (`collide`, navigation and terrain following) by the same triangles; POINT, LINE and SPRITE particles do not |
+| Bounds | The live particles as drawn (each point, line, quad or sprite, or the template at each position), recomputed every tick they change; the emitter, physics and template geometry do not count. Empty before the first particle. An authored `bboxSize` wins |
+| glTF | Skipped (`GltfWriteReport::skippedParticles`) |
+
+## Example renderers
+
+| Renderer | Drawing |
+|---|---|
+| CPU reference | `particleMesh` each frame with the camera's axes; blended particles sort by the system's origin |
+| OpenGL PoC | `particleMesh` re-uploaded each frame for the main view's camera |
+
+## How it is tested
+
+- `ctest -R x3d_extract_tests` (`particles_test.cpp`): emission rate and `isActive`, `enabled` and `createParticles`, the cap, ExplosionEmitter, every emitter's placement and direction, force, massless particles and wind, BoundedPhysicsModel and VolumeEmitter containment, both ramps, every `geometryType` expansion, extraction, pointer picking, pick sensors, viewer collision and bounds.
+- `examples/cpu_raster/tests/particle_render_test.cpp` and `examples/poc_renderer/tests/particle_gl_test.py` (the example renderers' ctest suites): QUAD particles in the material colour, SPRITE particles facing a side camera where QUAD particles are edge-on, the colour ramp without a Material, and in CPU a Material overriding the ramp and a disabled system.
+
+## Related specs and ADRs
+
+- ISO/IEC 19775-1 v4.0 §40 Particle systems component
+- [ADR-0091](../../explanation/decisions/0091-particle-simulation-feed.md)
+- [Extraction pipeline](extract.md)
+- [Event cascade](event-cascade.md)

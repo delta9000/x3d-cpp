@@ -4767,13 +4767,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4790,13 +4791,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4813,13 +4815,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4836,13 +4839,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4885,13 +4889,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4908,13 +4913,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4931,13 +4937,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4954,13 +4961,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -4977,13 +4985,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "40.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "PRT-1",
             "ROUTE-IO-ALIAS"
           ],
           "geometry": false,
@@ -10975,12 +10984,21 @@
         "X3DParticlePhysicsModelNode"
       ],
       "nodes": [
-        "ParticleSystem"
+        "ParticleSystem",
+        "PointEmitter",
+        "ConeEmitter",
+        "ExplosionEmitter",
+        "PolylineEmitter",
+        "SurfaceEmitter",
+        "VolumeEmitter",
+        "ForcePhysicsModel",
+        "WindPhysicsModel",
+        "BoundedPhysicsModel"
       ],
-      "note": "grep of runtime/ for 'particle' returns zero hits; sim_runtime.hpp attaches no particle system. All 10 nodes are data-only bindings \u2014 no lifecycle, integration, emitter sampling, physics force, colour ramp, or isActive emission. Blocked on a particle-simulation subsystem. (sweep 2026-06-25)",
+      "note": "WIRED (2026-12-03): ParticleSystemSim (attached by attachStandardRuntime) steps every ParticleSystem in a post-cascade hook with sub-steps of at most 1/60 s. Fields read: enabled (FALSE clears, TRUE restarts), createParticles, maxParticles (oldest trimmed), particleLifetime, lifetimeVariation, particleSize, colorRamp/colorKey (HSV, by age), texCoordRamp/texCoordKey (stepped; 4 per key for QUAD/TRIANGLE, 2 for LINE), emitter, physics, geometryType, geometry; isActive posted. Emitters: on, speed, variation (speed, mass, surfaceArea), mass, surfaceArea; Point and Cone position/direction/angle; Explosion fires maxParticles once per restart; Polyline coord/coordIndex/direction; Surface area-weighted with the normal (non-solid emits from either side); Volume coord/coordIndex/direction/internal with containment. Physics: Force (force/mass), Wind (speed, gustiness, turbulence, direction; pressure 0.64615 speed^2 x surfaceArea), Bounded (reflection off geometry); every model has enabled. SceneExtractor emits one RenderItem per ParticleSystem (RenderItem::particles); particleFrame and particleMesh (POINT, LINE, QUAD, TRIANGLE, SPRITE, GEOMETRY; Material overrides the colour ramp). \u00a740.2.5: QUAD/TRIANGLE/GEOMETRY particles are hit by pointer picking, pick sensors (pickTarget, reported as the system) and viewer collision; POINT/SPRITE/LINE are not. Interpretations (local frame, emission rate maxParticles/particleLifetime, variation targets, ramp keys in seconds of age) are on the Particle systems page. Bounds are the live particles' extent, refreshed each tick.",
       "severity": "major",
-      "status": "deferred",
-      "summary": "ParticleSystems entirely unimplemented \u2014 no particle runtime exists."
+      "status": "fixed",
+      "summary": "ParticleSystems simulated after each tick's cascade (every emitter and physics model, ramps, isActive); each system is a RenderItem whose live particles renderers read as a ParticleFrame or an expanded mesh."
     },
     {
       "clause": "41.4.1-41.4.13",
@@ -13753,6 +13771,7 @@
       "BooleanSequencer",
       "BooleanToggle",
       "BooleanTrigger",
+      "BoundedPhysicsModel",
       "Box",
       "BufferAudioSource",
       "CADFace",
@@ -13766,11 +13785,13 @@
       "CollisionCollection",
       "CollisionSensor",
       "CollisionSpace",
+      "Color",
       "ColorChaser",
       "ColorDamper",
       "ColorInterpolator",
       "ColorRGBA",
       "Cone",
+      "ConeEmitter",
       "Contour2D",
       "Convolver",
       "Coordinate",
@@ -13785,7 +13806,9 @@
       "DoubleAxisHingeJoint",
       "DynamicsCompressor",
       "EaseInEaseOut",
+      "ExplosionEmitter",
       "Fog",
+      "ForcePhysicsModel",
       "Gain",
       "GaussianSplats",
       "GeneratedCubeMapTexture",
@@ -13841,12 +13864,15 @@
       "OrientationInterpolator",
       "OrthoViewpoint",
       "OscillatorSource",
+      "ParticleSystem",
       "PeriodicWave",
       "PickableGroup",
       "PlaneSensor",
+      "PointEmitter",
       "PointPickSensor",
       "PointSet",
       "Polyline2D",
+      "PolylineEmitter",
       "Polypoint2D",
       "PositionChaser",
       "PositionChaser2D",
@@ -13881,10 +13907,12 @@
       "StreamAudioDestination",
       "StreamAudioSource",
       "StringSensor",
+      "SurfaceEmitter",
       "Switch",
       "TexCoordChaser2D",
       "TexCoordDamper2D",
       "TextureBackground",
+      "TextureCoordinate",
       "TextureProjector",
       "TextureProjectorParallel",
       "TimeSensor",
@@ -13898,13 +13926,16 @@
       "UniversalJoint",
       "Viewpoint",
       "VisibilitySensor",
+      "VolumeEmitter",
       "VolumePickSensor",
       "WaveShaper",
+      "WindPhysicsModel",
       "X3DBackgroundNode",
       "X3DBindableNode",
       "X3DGeometricPropertyNode",
       "X3DGeometryNode",
       "X3DNurbsControlCurveNode",
+      "X3DParticleEmitterNode",
       "X3DPickSensorNode",
       "X3DProgrammableShaderObject",
       "X3DRigidJointNode",
@@ -13921,14 +13952,14 @@
     ]
   },
   "summary": {
-    "closed_count": 362,
+    "closed_count": 363,
     "component_count": 37,
-    "deferred_count": 12,
+    "deferred_count": 11,
     "finding_count": 386,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 7,
+      "major": 6,
       "minor": 15
     }
   },

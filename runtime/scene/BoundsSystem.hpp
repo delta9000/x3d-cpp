@@ -9,10 +9,12 @@
 #include "DirtyTracker.hpp"
 #include "GeometryBounds.hpp"
 #include "TransformSystem.hpp"
+#include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
 
 #include <any>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -30,6 +32,12 @@ public:
   void setFontMetrics(extract::FontMetrics fm) {
     fontMetrics_ = std::move(fm);
   }
+
+  /// §40: the local extent of a ParticleSystem's live particles. Its emitter,
+  /// physics and template geometry are not part of it; without a source (no
+  /// simulation, so no particles) the extent is empty.
+  using ParticleSource = std::function<Aabb(const X3DNode *)>;
+  void setParticleSource(ParticleSource source) { particleSource_ = std::move(source); }
 
   void buildBounds(const Scene &scene, const TransformSystem &ts) {
     roots_.clear();
@@ -204,8 +212,12 @@ private:
       }
     Aabb a;
     if (!authorBounds(n, a)) {       // author bbox is authoritative; else compute
-      a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_); // empty unless n is itself a geometry node
-      a.unionWith(childUnion);
+      if (dynamic_cast<const x3d::nodes::ParticleSystem *>(n)) {
+        if (particleSource_) a = particleSource_(n); // the live particles only
+      } else {
+        a = localGeometryBounds(n, ts.geoProjection(), fontMetrics_); // empty unless n is itself a geometry node
+        a.unionWith(childUnion);
+      }
     }
     local_[n] = a;
     computing_.erase(n);   // finished: subsequent visits hit the local_ memo above
@@ -228,7 +240,8 @@ private:
   std::unordered_set<const X3DNode *> indexed_;   // subtrees already recursed (cycle/sharing guard)
   std::unordered_set<const X3DNode *> computing_; // nodes in-progress in compute() (cycle break)
   static inline const Aabb kCycleEmpty{};         // back-edge contribution on a cycle
-  extract::FontMetrics fontMetrics_{};            // empty => heuristic Text bounds
+  extract::FontMetrics fontMetrics_{};
+  ParticleSource particleSource_;            // empty => heuristic Text bounds
   std::uint64_t revision_ = 0;                    // monotonic local-bound revision
 };
 

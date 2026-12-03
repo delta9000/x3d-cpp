@@ -38,6 +38,9 @@
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
 #include "Volume.hpp"
+#include "Particles.hpp"
+#include "ParticleSystemSim.hpp"
+#include "x3d/nodes/ParticleSystem.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -95,6 +98,10 @@ struct RenderItem {
   // VolumeData, IsoSurfaceVolumeData or SegmentedVolumeData node, whose mesh
   // is the box of the node's dimensions. Its textures are resolved.
   std::shared_ptr<const VolumeDesc> volume;
+  // §40 particles (Particles.hpp): present only on a ParticleSystem placement.
+  // Its mesh is the GEOMETRY template (empty for the other types); the live
+  // particles come from SceneExtractor::particleFrame / particleMesh.
+  std::optional<ParticleDesc> particles;
 
   // is_packed() selects the owned packed slabs; otherwise use mesh above.
   Geometry geometry_ext;
@@ -646,6 +653,33 @@ public:
     std::vector<TextureLoad> out;
     out.swap(textureLoads_);
     return out;
+  }
+
+  // §40: the live particles of a particle item (null for any other item, or
+  // when no ParticleSystemSim is installed on the context).
+  const ParticleFrame *particleFrame(RenderItemId id) const {
+    const RenderItem &rec = item(id);
+    const auto *sim = ctx_.findSystem<ParticleSystemSim>();
+    return rec.particles && sim ? sim->frame(rec.particles->node) : nullptr;
+  }
+
+  // §40: a particle item's particles as a mesh in its local frame
+  // (particleMesh). Sprites face the camera whose world right and up axes are
+  // given; GEOMETRY particles copy the item's mesh. Ramp colours are dropped
+  // when the appearance has a Material.
+  MeshData particleMesh(RenderItemId id, const SFVec3f &cameraRight = {1, 0, 0},
+                        const SFVec3f &cameraUp = {0, 1, 0}) const {
+    const ParticleFrame *frame = particleFrame(id);
+    if (!frame) return {};
+    const RenderItem &rec = item(id);
+    const Mat4 toLocal = rec.worldTransform.inverse();
+    ParticleView view{toLocal.transformDirection(cameraRight), toLocal.transformDirection(cameraUp)};
+    // §40.4.5: a Material in the appearance overrides the colour ramp.
+    const auto appearance = geombounds::getNode(*rec.particles->node, "appearance");
+    const bool rampColors = !(appearance && geombounds::getNode(*appearance, "material"));
+    return extract::particleMesh(*frame, view,
+                                 frame->type == ParticleGeometry::Geometry ? rec.mesh.get() : nullptr,
+                                 rampColors);
   }
 
   // CPU fallback for a skin item. The returned mesh owns its expanded corners.
@@ -2123,7 +2157,20 @@ private:
       if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
       else rememberUnplacedGeometry(n, path);
     }
-    if (geombounds::hasField(*n, "geometry")) {
+    const bool particleSystem = dynamic_cast<const x3d::nodes::ParticleSystem *>(n) != nullptr;
+    if (particleSystem) {
+      // §40: one placement per ParticleSystem. Its `geometry` is the template
+      // each GEOMETRY particle copies, not a shape at the system's origin.
+      itemStateDeps_.insert(n);
+      const auto type = particleGeometryOf(geombounds::getField<std::string>(*n, "geometryType", "QUAD"));
+      auto geometry = type == ParticleGeometry::Geometry ? geombounds::getNode(*n, "geometry") : nullptr;
+      if (geometry) emit(*n, path, here, geometry.get(), cachedRawMesh(geometry.get(), nullptr), delta);
+      else emit(*n, path, here, n, emptyMeshRef(), delta);
+      // Emitters, physics models and ramps are parameters, not placements.
+      path.pop_back();
+      return;
+    }
+    if (!particleSystem && geombounds::hasField(*n, "geometry")) {
       // Includes recognized-empty geometry: later revival must read current state.
       itemStateDeps_.insert(n);
       // A shape's geometry is an SFNode. RigidBody.geometry is an MFNode of
@@ -2219,6 +2266,12 @@ private:
           (t == "MetadataSet" && f.x3dName == "value")) return;
       // §23.4.2: Collision.proxy is collision-only geometry — never rendered.
       if (t == "Collision" && f.x3dName == "proxy") return;
+      // An outputOnly node field (a pick sensor's pickedGeometry) reports
+      // nodes placed elsewhere.
+      if (f.access == x3d::core::AccessType::OutputOnly) return;
+      // §38.3.2: a pick sensor's pickTarget names what it tests, which is drawn
+      // where the scene places it, not under the sensor.
+      if (f.x3dName == "pickTarget" && t.ends_with("PickSensor")) return;
       // §35.4.3/§36.4.2: an X3DLayerNode or LayoutGroup `viewport` is the region
       // its content is drawn into, not content. emit() reads it from the path.
       if (f.x3dName == "viewport" && f.type == X3DFieldType::SFNode) return;
@@ -2281,6 +2334,10 @@ private:
     rec.shaderProgram = shaderFor(appearance.get());
     rec.mesh = std::move(mesh);
     rec.volume = volumeFor(shape);
+    rec.particles.reset();
+    if (dynamic_cast<const x3d::nodes::ParticleSystem *>(&shape))
+      rec.particles = ParticleDesc{&shape, particleGeometryOf(geombounds::getField<std::string>(
+                                               shape, "geometryType", "QUAD"))};
     rec.beyondVisibilityLimit = beyond;
     rec.castShadow = castShadow;
     assignLayerScope(rec, path);

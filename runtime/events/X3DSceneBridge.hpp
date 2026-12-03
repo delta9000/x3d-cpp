@@ -30,6 +30,7 @@ class ShaderSystem;
 class TextureProjectorSystem;
 class GeneratedCubeMapSystem;
 class RenderedTextureSystem;
+class ParticleSystemSim;
 class NavigationSystem;
 
 /**
@@ -149,6 +150,14 @@ attachGeneratedCubeMaps(Scene &scene, X3DExecutionContext &ctx);
  */
 std::shared_ptr<RenderedTextureSystem>
 attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx);
+
+/**
+ * @brief §40 ParticleSystems: the particle simulation, stepped after each
+ *        tick's cascade, with particle surfaces offered to picking. Read the
+ *        live particles with ParticleSystemSim::frame().
+ */
+std::shared_ptr<ParticleSystemSim>
+attachParticleSystems(Scene &scene, X3DExecutionContext &ctx);
 
 /**
  * Attach standard behavior systems after buildSceneGraph and buildFrom (for ROUTEs).

@@ -64,6 +64,8 @@ out-of-range authored value still gives a valid file.
 - EnvironmentLights are not exported.
 - §41 volumes (`RenderItem.volume` set) have no glTF form and are skipped,
   counted in `GltfWriteReport::skippedVolumes`.
+- §40 particle systems (`RenderItem.particles` set) change every tick and are
+  skipped, counted in `GltfWriteReport::skippedParticles`.
 
 ## Environment extras
 
