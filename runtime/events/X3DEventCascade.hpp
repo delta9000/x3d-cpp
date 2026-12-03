@@ -13,6 +13,9 @@
 
 #include <algorithm>
 #include <any>
+#include <cstdint>
+#include <stdexcept>
+#include <string>
 #include <deque>
 #include <functional>
 #include <unordered_set>
@@ -69,28 +72,71 @@ public:
     std::any value;
   };
 
-  // Install a prevalidated retained batch before any observer or handler runs.
-  // Delivery below announces these occurrences without setting storage twice.
-  // Failure may leave partial state; callers must retire/fault that execution.
-  void stageRetained(const std::vector<RetainedInput> &batch) {
+  /// What happened to one retained input when its batch was staged.
+  enum class IngressOutcome : std::uint8_t {
+    Applied,  ///< Stored before the tick's cascade ran.
+    Filtered, ///< An input filter dropped it; storage is unchanged.
+  };
+
+  /// Check a retained input without touching storage. Returns an empty string
+  /// when it can be staged, otherwise the reason it cannot. The target must be
+  /// a static inputOutput field named canonically (no set_/_changed alias) with
+  /// a setter, and the value must hold the field's C++ type. An enum field also
+  /// takes its X3D token string(s), which must all be known tokens.
+  static std::string checkRetained(const RetainedInput &input) {
+    const auto &a = input.target;
+    if (!a.node) return "null retained ingress node";
+    const FieldInfo *f = findField(*a.node, a.field);
+    if (!f) return "unknown field " + a.field;
+    if (f->access != AccessType::InputOutput)
+      return "retained ingress requires an inputOutput field: " + a.field;
+    if (f->isEnum()) {
+      const auto *tokens = std::any_cast<std::string>(&input.value);
+      if (tokens) {
+        if (!acceptsEnumString(*a.node, *f, *tokens))
+          return "unknown enum token for " + a.field;
+        return {};
+      }
+      if (!f->set || !f->get || f->get(*a.node).type() != input.value.type())
+        return "value type does not match " + a.field;
+      return {};
+    }
+    if (!f->set) return "retained ingress requires a field setter: " + a.field;
+    if (!anyMatchesFieldType(input.value, f->type))
+      return "value type does not match " + a.field;
+    return {};
+  }
+
+  // Install a retained batch before any observer or handler runs. Every input
+  // is checked first (checkRetained); if any fails, invalid_argument names the
+  // first failing index and nothing is stored. Then each input passes the
+  // input filters and is stored, in batch order. Delivery below announces
+  // these occurrences without setting storage twice. A setter that throws after
+  // the check can still leave earlier inputs stored; callers must retire or
+  // fault that execution. Returns one outcome per input, in batch order.
+  std::vector<IngressOutcome> stageRetained(const std::vector<RetainedInput> &batch) {
+    for (std::size_t i = 0; i < batch.size(); ++i)
+      if (auto why = checkRetained(batch[i]); !why.empty())
+        throw std::invalid_argument("retained ingress input " + std::to_string(i) + ": " + why);
+    std::vector<IngressOutcome> outcomes;
+    outcomes.reserve(batch.size());
     std::deque<Delivery> staged;
     for (const auto &input : batch) {
       const auto &a = input.target;
-      if (!a.node)
-        throw std::invalid_argument("null retained ingress node");
-      const auto &fields = a.node->fields();
-      const auto f =
-          std::find_if(fields.begin(), fields.end(),
-                       [&](const auto &f) { return f.x3dName == a.field; });
-      if (f == fields.end() || f->access != AccessType::InputOutput || !f->set)
-        throw std::invalid_argument(
-            "retained ingress requires inputOutput storage");
-      if (!acceptsInput(a, input.value))
+      if (!acceptsInput(a, input.value)) {
+        outcomes.push_back(IngressOutcome::Filtered);
         continue;
-      f->set(*a.node, input.value);
+      }
+      const FieldInfo *f = findField(*a.node, a.field);
+      if (const auto *tokens = std::any_cast<std::string>(&input.value); tokens && f->isEnum())
+        f->setEnumString(*a.node, *tokens);
+      else
+        f->set(*a.node, input.value);
       staged.push_back({a, input.value, Origin::Staged});
+      outcomes.push_back(IngressOutcome::Applied);
     }
     pending_.insert(pending_.begin(), staged.begin(), staged.end());
+    return outcomes;
   }
 
   /// Queue a generated outputOnly value without first mutating node storage.
@@ -208,11 +254,13 @@ public:
       const std::vector<FieldAddress> sinks = graph_.sinks(norm);
 
       if (d.origin == Origin::Staged) {
+        // Staged storage is already set; the value doubles as the retained
+        // copy so node values stay alive through the callbacks.
         if (observer_)
-          observer_(norm, d.value);
+          observer_(norm, d.value, d.value);
       } else if (enumField) {
         enumField->setEnumString(*norm.node, *tokens);
-        if (observer_) observer_(norm, {});
+        if (observer_) observer_(norm, {}, d.value);
       } else {
         deliver(norm, d.value);
       }
@@ -233,9 +281,9 @@ public:
   /// Register a callback invoked after each field is successfully delivered.
   /// Used by the runtime to feed the dirty-tracking layer; null by default.
   void setFieldObserver(std::function<void(const FieldAddress &)> obs) {
-    observer_ = obs ? [obs = std::move(obs)](const FieldAddress &addr, std::any) {
+    observer_ = obs ? [obs = std::move(obs)](const FieldAddress &addr, std::any, const std::any &) {
       obs(addr);
-    } : std::function<void(const FieldAddress &, std::any)>{};
+    } : FieldObserver{};
   }
 
   void addInputFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {
@@ -332,7 +380,7 @@ private:
               info.type == X3DFieldType::MFNode)
             retained = editNodeList(addr, value, true);
           info.set(*addr.node, value);
-          if (observer_) observer_(addr, std::move(retained));
+          if (observer_) observer_(addr, std::move(retained), value);
         }
         return;
       }
@@ -348,7 +396,7 @@ private:
               (info.type == X3DFieldType::SFNode || info.type == X3DFieldType::MFNode)
               ? info.get(*addr.node) : std::any{};
           info.set(*addr.node, value);
-          if (observer_) observer_(addr, std::move(retained));
+          if (observer_) observer_(addr, std::move(retained), value);
           if (info.access == AccessType::InputOnly ||
               info.access == AccessType::InputOutput)
             for (const auto &listener : authorInputListeners_)
@@ -417,7 +465,9 @@ private:
   std::deque<Delivery> pending_;
   std::unordered_set<const X3DNode *> removed_;
   std::size_t processDepth_ = 0;  // nested drains share the active timestamp
-  std::function<void(const FieldAddress &, std::any)> observer_;
+  // (address, retained old node value or empty, delivered value)
+  using FieldObserver = std::function<void(const FieldAddress &, std::any, const std::any &)>;
+  FieldObserver observer_;
   std::vector<std::function<bool(const FieldAddress &, const std::any &)>> inputFilters_;
   std::vector<AuthorInputListener> authorInputListeners_;
   // Per-timestamp guards (reset by beginTimestamp). They persist across the

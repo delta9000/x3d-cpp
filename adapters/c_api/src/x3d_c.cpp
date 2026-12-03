@@ -12,7 +12,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -46,7 +45,7 @@ struct x3d_diagnostics {
 struct x3d_node {
   const x3d_session *session;
   std::string def;
-  std::weak_ptr<sdk::X3DNode> node;
+  sdk::NodeId id; // the node the DEF named when the handle was issued
 };
 
 struct x3d_session {
@@ -55,12 +54,6 @@ struct x3d_session {
     std::string field;
     std::any value;
   };
-  struct Listener {
-    const x3d_node *node;
-    std::string field;
-    x3d_field_listener callback;
-    void *user;
-  };
 
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
@@ -68,8 +61,8 @@ struct x3d_session {
   std::optional<double> lastTick;
   std::unordered_map<std::string, std::vector<std::unique_ptr<x3d_node>>> nodes;
   std::vector<PendingEvent> pending;
-  std::map<x3d_listener_id, Listener> listeners;
-  x3d_listener_id nextListener = 1;
+  // Runtime listener ids this API issued; only these may be removed through it.
+  std::unordered_set<x3d_listener_id> listeners;
   std::unordered_set<uint32_t> liveItems;
   // Destroy the native observer before its captured session state.
   std::unique_ptr<sdk::RuntimeSession> runtime;
@@ -224,9 +217,10 @@ std::string serialize(const sdk::X3DDocument &doc, x3d_encoding encoding) {
   }
 }
 
+// Live while the node is in the scene and its DEF still names it.
 std::shared_ptr<sdk::X3DNode> resolve(const x3d_session &session, const x3d_node &handle) {
-  auto node = handle.node.lock();
-  if (node && session.runtime->scene().resolve(handle.def) == node) return node;
+  auto node = session.runtime->scene().resolve(handle.def);
+  if (node && session.runtime->nodeById(handle.id) == node.get()) return node;
   return {};
 }
 
@@ -244,28 +238,6 @@ FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const 
   for (auto &field : session.runtime->context().authorFields().authorFields(node))
     if (field.x3dName == name) return std::move(field);
   throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
-}
-
-void notifyListeners(x3d_session &session, const runtime::FieldAddress &address) {
-  if (!session.busy || session.listeners.empty()) return;
-  const auto last = session.listeners.rbegin()->first;
-  std::optional<x3d_field_value> payload;
-  for (auto it = session.listeners.begin();
-       it != session.listeners.end() && it->first <= last;) {
-    const auto id = it->first;
-    const auto &listener = it->second;
-    if (listener.field == address.field &&
-        resolve(session, *listener.node).get() == address.node) {
-      if (!payload) {
-        payload.emplace(x3d::c_api::readValue(
-            findField(session, *address.node, address.field.c_str()), *address.node));
-      }
-      const auto view = payload->view();
-      listener.callback(listener.user, listener.node, address.field.c_str(), &view);
-    }
-    // Callbacks can remove their own registration or another registration.
-    it = session.listeners.upper_bound(id);
-  }
 }
 
 x3d_status queueInput(x3d_session *pointer, const x3d_node *handle, const char *name,
@@ -614,10 +586,6 @@ x3d_status x3d_session_create(x3d_doc **doc, x3d_session **out) {
     options.baseUrl = std::move(consumed->baseDir);
     options.inlineResolver = x3d::codec::makeLocalFileInlineResolver(options.baseUrl);
     session->runtime = sdk::RuntimeSession::create(std::move(consumed->document), std::move(options));
-    session->runtime->context().addFieldWriteListener(
-        [state = session.get()](const runtime::FieldAddress &address) {
-          notifyListeners(*state, address);
-        });
     result = session.release();
   });
 }
@@ -662,9 +630,10 @@ x3d_status x3d_session_find_def(x3d_session *pointer, const char *def_name, cons
     require(def_name && *def_name, X3D_ERR_ARGUMENT, "DEF name is empty");
     auto node = session.runtime->scene().resolve(def_name);
     require(bool(node), X3D_ERR_NOT_FOUND, "unknown DEF name");
+    const auto id = session.runtime->idOf(node);
     auto &handles = session.nodes[def_name];
-    if (handles.empty() || handles.back()->node.lock() != node)
-      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def_name, node}));
+    if (handles.empty() || handles.back()->id != id)
+      handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def_name, id}));
     result = handles.back().get();
   });
 }
@@ -710,10 +679,19 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
     require(info.access == AccessType::InputOutput || info.access == AccessType::OutputOnly,
             X3D_ERR_NOT_READABLE, "listeners require inputOutput or outputOnly fields");
     x3d::c_api::checkReadable(info);
-    require(session.nextListener != 0, X3D_ERR_LIMIT, "listener ID space is exhausted");
-    session.listeners.emplace(session.nextListener,
-        x3d_session::Listener{handle, std::move(info.x3dName), callback, user});
-    result = session.nextListener++;
+    // The listener follows the DEF binding: it stays quiet once the DEF names
+    // another node, and the runtime removes it when the node is detached.
+    result = session.runtime->context().observe(
+        node.get(), info.x3dName,
+        [state = &session, handle, callback, user](const sdk::X3DExecutionContext::FieldEvent &e) {
+          if (!state->busy || resolve(*state, *handle).get() != e.node) return;
+          const auto payload = x3d::c_api::readValue(
+              findField(*state, *e.node, std::string(e.field).c_str()), *e.node);
+          const auto view = payload.view();
+          const std::string field(e.field);
+          callback(user, handle, field.c_str(), &view);
+        });
+    session.listeners.insert(result);
   });
 }
 
@@ -721,6 +699,7 @@ x3d_status x3d_session_remove_field_listener(x3d_session *pointer, x3d_listener_
   return boundary([&] {
     auto &session = checkedSession(pointer);
     require(session.listeners.erase(id) != 0, X3D_ERR_NOT_FOUND, "unknown listener ID");
+    session.runtime->context().removeListener(id); // already gone if its node was detached
   });
 }
 

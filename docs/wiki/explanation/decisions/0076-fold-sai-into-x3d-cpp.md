@@ -7,6 +7,7 @@ related:
   - 0047-sai-sister-repo-split.md
   - ../../sai/index.md
   - ../../sai/reference/native-provider.md
+  - 0093-x3drc-control-protocol.md
 ---
 
 # ADR-0076: Fold the SAI SDK back into x3d-cpp
@@ -14,6 +15,7 @@ related:
 - Status: Accepted
 - Date: 2026-11-11
 - Supersedes: [ADR-0047](0047-sai-sister-repo-split.md) (repository split and re-entry trigger)
+- Amended by: [ADR-0093](0093-x3drc-control-protocol.md) (out-of-process control uses X3DRC, not `sai/`)
 
 ## Context
 
