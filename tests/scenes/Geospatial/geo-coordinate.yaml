@@ -1,0 +1,53 @@
+title: GeoCoordinate turns geodetic points into geocentric metres offset by the GeoOrigin
+component: Geospatial
+spec:
+  - "§25.3.1 GeoCoordinate"
+  - "§25.2.2 Spatial reference frames"
+  - "§25.2.3 Specifying a spatial reference frame"
+  - "§25.2.4 Specifying geospatial coordinates"
+  - "§25.2.5 Dealing with high-precision coordinates"
+  - "§25.3.6 GeoOrigin"
+covers: [GeoCoordinate, GeoOrigin]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Along.point, value: "0 45 0 0 45 -100 0 135 -100"}
+expect:
+  - feed: items.Seam.boundsMin
+    at: 0
+    equals: [-70.710678, 0, 0]
+    tol: 1e-4
+    why: "§25.2.4: with no geoSystem given the default is GD with latitude first, so 0 45 100 is latitude 0, longitude 45 east, elevation 100 m; §25.2.2 the coordinates become earth fixed geocentric metres and the point at longitude 135 lies at geocentric (-cos45, sin45, 0) times 100, whose x is -70.710678"
+  - feed: items.Seam.boundsMax
+    at: 0
+    equals: [70.710678, 70.710678, 0]
+    tol: 1e-4
+    why: "§25.2.4: the geocentric x axis cuts through latitude and longitude 0 0 and the z axis passes through the poles, so a point on the equator at longitude 45 with elevation 100 is (cos45, sin45, 0) times 100 and both points at longitude 45 and 135 are 70.710678 from the prime meridian plane; §25.2.5 subtracting the GeoOrigin 0 45 0 leaves the elevations as the whole displacement"
+  - field: Along.point
+    at: 0
+    equals: "0 45 0 0 45 100 0 135 100"
+    why: "§25.3.1: point is an MFVec3d holding the geospatial coordinates, three components per point"
+  - field: Equator.geoCoords
+    at: 0
+    equals: "0 45 0"
+    why: "§25.3.6: the GeoOrigin holds the absolute geospatial location that becomes the local frame origin, declared here as latitude 0, longitude 45, elevation 0"
+  - field: Equator.rotateYUp
+    at: 0
+    equals: false
+    why: "§25.3.6: the default of rotateYUp is FALSE, so no rotation into a Y up frame is applied to these coordinates"
+  - field: Along.point
+    at: 0.5
+    equals: "0 45 0 0 45 -100 0 135 -100"
+    why: "§4.4.2.2: point is an inputOutput field, so an event replaces its value"
+  - event: Along.point
+    count: 1
+    why: "§4.4.2.2: an inputOutput field that receives an event generates an event with the same value; one event is sent"
+  - feed: items.Seam.boundsMin
+    at: 0.5
+    equals: [-70.710678, -70.710678, 0]
+    tol: 1e-4
+    why: "§25.3.1: the coordinates are transparently transformed into the geocentric representation, so an elevation of -100 m at longitude 45 is 100 m back along the radial direction -(cos45, sin45, 0)"
+  - feed: items.Seam.boundsMax
+    at: 0.5
+    equals: [70.710678, 0, 0]
+    tol: 1e-4
+    why: "§25.2.4: at longitude 135 the radial direction is (-cos45, sin45, 0), so an elevation of -100 m puts that point at 70.710678 on x and -70.710678 on y, and with every elevation negative the y and z maxima are the GeoOrigin point itself at 0"

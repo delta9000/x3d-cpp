@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Inline defers loading with load FALSE, adds the named scene to the current scene, hides it with visible FALSE and unloads it with load FALSE again."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Cam" position="0 0 12"/>
+    <Shape DEF="Outside">
+      <Appearance><Material diffuseColor="0.8 0.8 0.2"/></Appearance>
+      <Box size="1 1 1"/>
+    </Shape>
+    <Inline DEF="Content" url='"inline-content.x3d"' load="false"
+            bboxCenter="0 3 0" bboxSize="4 4 4"/>
+  </Scene>
+</X3D>

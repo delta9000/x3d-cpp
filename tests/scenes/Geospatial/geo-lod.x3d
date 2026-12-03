@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoLOD shows rootNode while the viewer is outside range, hides it while visible is FALSE, and replaces it when the viewer enters range."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Base" geoCoords="6378137 0 0" geoSystem='"GC"'/>
+    <GeoViewpoint DEF="Far" position="6378137 0 5000" geoSystem='"GC"'>
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+    </GeoViewpoint>
+    <GeoViewpoint DEF="Near" position="6378137 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+    </GeoViewpoint>
+    <GeoLOD DEF="Tiles" center="6378137 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+      <Shape DEF="Root" containerField="rootNode">
+        <Appearance><Material diffuseColor="0.2 0.7 0.3"/></Appearance>
+        <Box size="2 2 2"/>
+      </Shape>
+    </GeoLOD>
+  </Scene>
+</X3D>

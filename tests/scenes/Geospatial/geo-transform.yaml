@@ -1,0 +1,57 @@
+title: GeoTransform centres a tangent frame on geoCenter and applies translation, rotation and scale inside it
+component: Geospatial
+spec:
+  - "§25.3.10 GeoTransform"
+  - "§10.4.4 Transform"
+  - "§25.2.4 Specifying geospatial coordinates"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoTransform, GeoOrigin]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: BallFrame.scale, value: "3 3 3"}
+expect:
+  - feed: items.Placed.origin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§25.3.10: the frame is centred at geoCenter; §25.2.5 the coordinate 6378137 0 0 offset by the GeoOrigin of the same value is the local origin"
+  - feed: items.Raised.origin
+    at: 0
+    equals: [2, 0, 0]
+    tol: 1e-4
+    why: "§25.3.10: the X-Z plane of the frame is tangent to the ellipsoid at geoCenter, so +Y is the ellipsoid normal, which at latitude 0 on the prime meridian is the geocentric x axis; a child translated 0 2 0 in the frame is two metres along it"
+  - feed: items.Ball.worldMin
+    at: 0
+    min: [7.5, -2, -2]
+    max: [8, -1.5, -1.5]
+    why: "§10.4.4: the frame translation 0 10 0 moves the child 10 along the up axis, so the sphere sits at x = 10, and scale 2 turns radius 1 into radius 2; §25.3.10 the remaining fields are those of Transform"
+  - feed: items.Ball.worldMax
+    at: 0
+    min: [11.5, 1.5, 1.5]
+    max: [12, 2, 2]
+    why: "§10.4.4: the sphere of radius 2 centred ten metres along the up axis reaches x = 12 and two metres either side of it; the in-plane orientation of the frame does not change a sphere's extent"
+  - feed: items.NestedChild.origin
+    at: 0
+    equals: [2, 0, 0]
+    tol: 1e-4
+    why: "§10.4.4: the transformation is P' = T x R x S x P, so the frame scale 2 2 2 scales the child's own translation 0 1 0 into two metres along the up axis"
+  - field: Plain.rotation
+    at: 0
+    equals: "0 0 1 0"
+    why: "§25.3.10: rotation is a field of this node with default 0 0 1 0, no rotation"
+  - field: BallFrame.scale
+    at: 0
+    equals: "2 2 2"
+    why: "§25.3.10: scale is declared as 2 2 2 against a default of 1 1 1"
+  - field: Plain.geoCenter
+    at: 0
+    equals: "6378137 0 0"
+    why: "§25.3.10: geoCenter is an SFVec3d holding the coordinate at which the local coordinate system is centred"
+  - feed: items.Ball.worldMin
+    at: 0.5
+    min: [6.5, -3, -3]
+    max: [7, -2.5, -2.5]
+    why: "§10.4.4: scale is an inputOutput field, so the event 3 3 3 enlarges the sphere's radius to 3, moving the near corner from x = 8 to x = 7"
+  - event: BallFrame.scale
+    count: 1
+    why: "§4.4.2.2: an inputOutput field that receives an event generates an event with the same value; one scale event is sent"

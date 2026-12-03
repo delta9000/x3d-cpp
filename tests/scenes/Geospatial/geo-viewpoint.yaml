@@ -1,0 +1,67 @@
+title: GeoViewpoint binds like a Viewpoint with a geospatial position
+component: Geospatial
+spec:
+  - "§25.3.11 GeoViewpoint"
+  - "§23.3.1 X3DViewpointNode"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoViewpoint, GeoOrigin]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Geo.set_bind, value: true}
+  - {at: 1.0, send: Geo.set_bind, value: false}
+  - {at: 1.5, send: Geo.set_bind, value: false}
+expect:
+  - feed: camera.position
+    at: 0
+    equals: [0, 0, 10]
+    why: "§23.3.1: during read the first encountered X3DViewpointNode is bound, and here that is the plain Viewpoint at 0 0 10"
+  - field: Geo.position
+    at: 0
+    equals: "6378237 0 0"
+    why: "§25.3.11: position is an SFVec3d giving the coordinate at which the viewpoint is located, in the frame given by geoSystem"
+  - field: Geo.fieldOfView
+    at: 0
+    equals: 0.7853982
+    why: "§25.3.11: fieldOfView has the same behavior as the standard Viewpoint node and its default is pi/4"
+  - field: Geo.speedFactor
+    at: 0
+    equals: 2
+    why: "§25.3.11: speedFactor multiplies the elevation based velocity the node sets internally; it is declared as 2 against a default of 1.0"
+  - field: Geo.nearDistance
+    at: 0
+    equals: -1
+    why: "§25.3.11: nearDistance has default -1, which means the field has no effect on the view frustum boundaries"
+  - field: Geo.orientation
+    at: 0
+    equals: "0 0 1 0"
+    why: "§25.3.11: orientation is relative to the local orientation frame fixed by position, and its default is the identity rotation 0 0 1 0"
+  - feed: camera.position
+    at: 0.5
+    equals: [100, 0, 0]
+    tol: 1e-4
+    why: "§23.3.1: set_bind TRUE moves the GeoViewpoint to the top of the stack and the user's view is re-parented to it; §25.2.5 its geocentric coordinate 6378237 0 0 offset by the GeoOrigin 6378137 0 0 puts the viewer at 100 0 0"
+  - field: Geo.isBound
+    at: 0.5
+    equals: true
+    why: "§23.3.1: when a viewpoint is moved to the top of the stack it sends an isBound TRUE event"
+  - event: Plain.isBound
+    during: [0.5, 0.5]
+    count: 1
+    equals: false
+    why: "§23.3.1: when a node is moved to the top of the stack, the existing top of stack node sends an isBound FALSE event with the same timestamp"
+  - feed: camera.position
+    at: 1.0
+    equals: [0, 0, 10]
+    why: "§23.3.1: a set_bind FALSE event removes the GeoViewpoint from the stack, so the plain Viewpoint at 0 0 10 is bound again and its position is the viewer location"
+  - field: Geo.isBound
+    at: 1.0
+    equals: false
+    why: "§23.3.1: a popped viewpoint sends isBound FALSE"
+  - event: Geo.isBound
+    during: [1.5, 1.5]
+    count: 0
+    why: "§23.3.1: if a set_bind FALSE event is received by a node not in the stack the event is ignored and isBound events are not sent"
+  - field: Geo.geoSystem
+    at: 0
+    length: 1
+    why: "§25.2.3: geoSystem lists the spatial reference frame arguments, and this node declares the single argument GC"

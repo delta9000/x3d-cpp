@@ -1,0 +1,60 @@
+title: NurbsPatchSurface covers the control grid indexed as controlPoint[i + j*uDimension]
+component: NURBS
+spec:
+  - "§27.4.6 NurbsPatchSurface"
+  - "§27.3.2 X3DNurbsSurfaceGeometryNode"
+covers: [NurbsPatchSurface]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Patch.set_weight, value: "0.5 0.5 0.5 0.5 0.5 0.5"}
+expect:
+  - feed: items
+    at: 0
+    keys: [Patch, Open]
+    why: "§27.4.6: each Shape holds one NurbsPatchSurface, so the feed has one item per DEF and nothing else"
+  - feed: items.Patch.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§27.3.2: the control vertex P[i,j] is controlPoint[i + j*uDimension]; with uDimension 3 and vDimension 2 and order 2 the surface is the bilinear patch over the grid whose lowest corner is 0 0 0"
+  - feed: items.Patch.boundsMax
+    at: 0
+    equals: [2, 1, 0]
+    tol: 1e-4
+    why: "§27.3.2: uDimension controls the u direction, so the three u control points span x from 0 to 2 while the v direction has the two rows y=0 and y=1; a transposed indexing would give 1 2 0 instead"
+  - feed: items.Patch.worldMin
+    at: 0
+    equals: [0.5, 0, 2]
+    tol: 1e-4
+    why: "§10.4.4: the local minimum 0 0 0 is scaled by 2 and then translated by 0.5 0 2"
+  - feed: items.Patch.worldMax
+    at: 0
+    equals: [4.5, 2, 2]
+    tol: 1e-4
+    why: "§10.4.4: the local maximum 2 1 0 is scaled by 2 to 4 2 0 and then translated by 0.5 0 2"
+  - feed: items.Patch.solid
+    at: 0
+    equals: true
+    why: "§27.3.2: the solid field of X3DNurbsSurfaceGeometryNode defaults to TRUE, so the patch is visible only from its ccw side"
+  - feed: items.Open.solid
+    at: 0
+    equals: false
+    why: "§27.3.2: the second patch sets solid FALSE, so its surface is visible from both sides"
+  - feed: items.Open.boundsMax
+    at: 0
+    equals: [-2, 1, 0]
+    tol: 1e-4
+    why: "§27.3.2: the second grid spans x from -4 to -2 and y from 0 to 1 under no transform"
+  - feed: items.Patch.material.diffuse
+    at: 0
+    equals: [0.2, 0.4, 0.8]
+    why: "§12.4.4 Material: diffuseColor reaches the renderer unchanged"
+  - field: Patch.weight
+    at: 0.2
+    equals: "0.5 0.5 0.5 0.5 0.5 0.5"
+    why: "§4.4.2.2: weight is an inputOutput field, so the event sent to set_weight replaces the stored value"
+  - feed: items.Patch.boundsMax
+    at: 0.4
+    equals: [2, 1, 0]
+    tol: 1e-4
+    why: "§27.3.2: the weights enter the surface only as the homogeneous coefficients P[i,j].w; multiplying every weight by the same factor 0.5 cancels in the rational evaluation, so the patch does not move"

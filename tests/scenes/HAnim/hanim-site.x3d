@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="HAnim" level="1"/>
+    <meta name="description" content="HAnimSite: a site inside a segment, its default transform fields, the placement of its child accessory, the identity rotation as a no-op, and visible FALSE."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Cam" position="0 0 10"/>
+    <HAnimSegment DEF="Skull" name="skull">
+      <Shape DEF="SkullBox">
+        <Appearance><Material diffuseColor="0.8 0.8 0.8"/></Appearance>
+        <Box size="1 1 1"/>
+      </Shape>
+      <HAnimSite DEF="Eye" name="r_eye" translation="0 0.2 0.5">
+        <Shape DEF="EyeBall">
+          <Appearance><Material diffuseColor="0.2 0.3 0.9"/></Appearance>
+          <Sphere radius="0.1"/>
+        </Shape>
+      </HAnimSite>
+    </HAnimSegment>
+  </Scene>
+</X3D>

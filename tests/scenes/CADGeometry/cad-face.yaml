@@ -1,0 +1,60 @@
+title: CADFace holds one Shape per face, may relocate it with a Transform, and hides it when not visible
+component: CADGeometry
+spec:
+  - "§32.4.2 CADFace"
+  - "§32.2.2 Product structure nodes"
+  - "§10.3.1 X3DBoundedObject"
+covers: [CADFace]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Front.set_visible, value: false}
+  - {at: 1.0, send: Front.set_visible, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [Panel, Plate]
+    why: "§32.4.2: each CADFace holds the Shape providing the geometry of that face, so both faces of the part are traversed and displayed"
+  - field: Front.name
+    at: 0
+    equals: "front"
+    why: "§32.4.2: the name field specifies the name of the CADFace and is stored as given"
+  - field: Back.visible
+    at: 0
+    equals: true
+    why: "§32.4.2: the field table gives visible the default TRUE"
+  - field: Back.bboxSize
+    at: 0
+    equals: [-1, -1, -1]
+    why: "§32.4.2: the field table gives bboxSize the default -1 -1 -1, which per §10.3.1 means the bounding box is not specified"
+  - feed: items.Plate.worldMin
+    at: 0
+    equals: [-1, -1, -0.1]
+    tol: 1e-4
+    why: "§32.4.2: the face is the Shape itself, so the 2 x 2 x 0.2 box sits at the origin of the part's coordinate system"
+  - feed: items.Plate.worldMax
+    at: 0
+    equals: [1, 1, 0.1]
+    tol: 1e-4
+    why: "§32.4.2: the same box spans half its size 0.2 in z either side of the origin"
+  - feed: items.Panel.origin
+    at: 0
+    equals: [0, 0, 1]
+    tol: 1e-4
+    why: "§32.4.2: the shape field may be a Transform node relocating its children, so this face's Shape is placed at the Transform's translation 0 0 1"
+  - feed: items.Panel.worldMin
+    at: 0
+    equals: [-1, -1, 0.9]
+    tol: 1e-4
+    why: "§32.4.2: the Shape under the Transform in the shape field is relocated by that Transform, so its bounds are the box bounds offset by 0 0 1"
+  - feed: items.Panel.material.diffuse
+    at: 0
+    equals: [0.2, 0.3, 0.9]
+    why: "§32.4.2: the shape field carries the geometry and appearance for the face, so the Material of that Shape reaches the renderer"
+  - feed: items
+    at: 0.5
+    keys: [Panel]
+    why: "§10.3.1: visible FALSE means the content within that node is not visually displayed, so the front face is dropped while the back face stays"
+  - feed: items
+    at: 1.0
+    keys: [Panel, Plate]
+    why: "§10.3.1: visible TRUE displays the content again, so both faces are traversed"

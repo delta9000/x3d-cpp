@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="CADGeometry" level="2"/>
+    <meta name="description" content="CADLayer groups a CADAssembly with content beyond physical shape, documents itself with name, introduces no transformation, and hides all of it when visible is FALSE."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 2 14"/>
+    <Shape DEF="Marker"><Box size="0.2 0.2 0.2"/></Shape>
+    <CADLayer DEF="Layer" name="annotations">
+      <CADAssembly DEF="Assy" name="bracket">
+        <CADPart DEF="Arm" translation="0 0 0">
+          <CADFace>
+            <Shape DEF="ArmShape">
+              <Appearance><Material diffuseColor="0.4 0.4 0.5"/></Appearance>
+              <Box size="2 0.4 0.4"/>
+            </Shape>
+          </CADFace>
+        </CADPart>
+      </CADAssembly>
+      <Transform translation="0 1.5 0">
+        <Shape DEF="Tolerance">
+          <Appearance><Material diffuseColor="1 1 0"/></Appearance>
+          <Box size="0.5 0.5 0.5"/>
+        </Shape>
+      </Transform>
+    </CADLayer>
+  </Scene>
+</X3D>

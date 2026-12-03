@@ -1,0 +1,49 @@
+title: NurbsSet is informational only, so a surface that appears nowhere else is not rendered
+component: NURBS
+spec:
+  - "§27.4 Node reference"
+  - "§27.2.4 Tessellation strategies"
+covers: [NurbsSet]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Set.set_tessellationScale, value: 2.0}
+  - {at: 0.3, send: Set.set_visible, value: false}
+expect:
+  - feed: items
+    at: 0
+    keys: [Loose]
+    why: "§27.4: the NurbsSet clause states that the geometry represented in the children of this node shall not be directly rendered and that surfaces not represented elsewhere in the transformation hierarchy shall not be rendered; only the surface inside the Shape is drawn"
+  - feed: items.Loose.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§27.3.2: the Shape's own patch covers its 2 by 2 control grid with order 2 in both directions, from 0 0 0"
+  - feed: items.Loose.boundsMax
+    at: 0
+    equals: [1, 1, 0]
+    tol: 1e-4
+    why: "§27.3.2: the same patch reaches the far control point 1 1 0"
+  - field: Set.bboxDisplay
+    at: 0
+    equals: true
+    why: "§27.4: the NurbsSet interface declares bboxDisplay with default TRUE, and nothing in the file changes it"
+  - field: Set.visible
+    at: 0
+    equals: true
+    why: "§27.4: the NurbsSet interface declares visible with default TRUE"
+  - field: Set.tessellationScale
+    at: 0
+    equals: 1.0
+    why: "§27.4: the NurbsSet interface declares tessellationScale with default 1.0"
+  - field: Set.tessellationScale
+    at: 0.2
+    equals: 2.0
+    why: "§4.4.2.2: tessellationScale is an inputOutput field, so the event sent to set_tessellationScale replaces the stored value"
+  - field: Set.visible
+    at: 0.3
+    equals: false
+    why: "§4.4.2.2: visible is an inputOutput field, so the event sent to set_visible replaces the stored value"
+  - feed: items
+    at: 0.3
+    keys: [Loose]
+    why: "§27.4: the NurbsSet still renders none of its own children, so hiding it leaves the one surface that is drawn elsewhere unchanged"

@@ -1,0 +1,36 @@
+title: NurbsOrientationInterpolator sends the tangent orientation of the same NURBS curve, once per set_fraction
+component: NURBS
+spec:
+  - "§27.4.5 NurbsOrientationInterpolator"
+  - "§27.2.3 Common geometry fields and correctness"
+covers: [NurbsOrientationInterpolator]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Orient.set_fraction, value: 0.25}
+  - {at: 0.2, send: Orient.set_fraction, value: 0.5}
+  - {at: 0.3, send: Orient.set_fraction, value: 0.75}
+  - {at: 0.3, send: Same.set_fraction, value: 0.75}
+  - {at: 0.4, send: Orient.set_fraction, value: 0.75}
+expect:
+  - event: Orient.value_changed
+    at: 0.1
+    length: 4
+    why: "§27.4.5: value_changed is an SFRotation, and §5.3.13 gives an SFRotation the four components axis x y z and angle"
+  - event: Orient.value_changed
+    count: 4
+    why: "§27.4.5: sending a set_fraction computes a position, takes the curve tangent there and sends it by value_changed, so each of the four inputs sends one event"
+  - event: Orient.value_changed
+    at: 0.4
+    length: 4
+    why: "§27.4.5: the fourth set_fraction repeats the value 0.75 but is still a new input, so it sends value_changed again"
+  - field: Mover.rotation
+    at: 0.2
+    length: 4
+    why: "§4.4.8.3: the ROUTE delivers value_changed to set_rotation in the same timestamp, so the Transform holds the four component rotation"
+  - order: [Orient.set_fraction, Orient.value_changed, Mover.rotation]
+    at: 0.2
+    why: "§4.4.8.3: the cascade delivers the input, then the output the node produces, then the routed destination"
+  - field: Same.value_changed
+    at: 0.3
+    equals: "1.5 0 0"
+    why: "§27.4.5: the orientation is taken from the curve defined by the same control points, knots and order, so both nodes work on the curve whose parameter 0.75 is halfway between the control points 1 0 0 and 2 0 0 (§27.2.3, order 2)"

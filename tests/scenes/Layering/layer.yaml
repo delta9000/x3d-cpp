@@ -1,0 +1,85 @@
+title: Layer holds its children; visible FALSE only stops display, pickable FALSE stops picking
+component: Layering
+spec:
+  - "§35.2.3 Layers"
+  - "§35.3.1 X3DLayerNode"
+  - "§35.4.1 Layer"
+  - "§35.4.2 LayerSet"
+covers: [Layer]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.3, send: Path.set_fraction, value: 1}
+  - {at: 0.6, send: Base.visible, value: false}
+  - {at: 0.8, send: Path.set_fraction, value: 0}
+  - {at: 0.9, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.0, button: down}
+  - {at: 1.2, button: up}
+  - {at: 1.4, send: Base.pickable, value: false}
+  - {at: 1.5, pointer: {origin: [0.5, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.6, button: down}
+  - {at: 1.8, button: up}
+  - {at: 1.9, send: Base.visible, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [Panel, Driven, Marker]
+    why: "§35.4.1: children is the list of nodes that define the contents of the layer, so Panel and Driven are drawn from layer 0 and Marker from layer 1; §35.2.3: a layer may contain any child node allowed in a grouping node"
+  - feed: items.Panel.worldMin
+    at: 0
+    equals: [-1, -1, -1]
+    tol: 1e-4
+    why: "§35.4.1: the Shape Panel is drawn as the layer content, in the layer's coordinate system which is the world origin here; §13.3.1: a Box of size 2 2 2 spans 1 unit either side of its centre"
+  - feed: items.Panel.worldMax
+    at: 0
+    equals: [1, 1, 1]
+    tol: 1e-4
+    why: "§35.4.1: Panel is drawn at the identity, and §13.3.1 gives a half extent of 1 for size 2 2 2"
+  - feed: items.Marker.origin
+    at: 0
+    equals: [3, 0, 0]
+    tol: 1e-4
+    why: "§35.2.3: each layer contains its own subscene, so the Transform inside the second Layer places Marker at 3 0 0 without inheriting anything from layer 0"
+  - field: Base.visible
+    at: 0
+    equals: true
+    why: "§35.3.1: X3DLayerNode declares visible with default TRUE and the scene does not set it"
+  - field: Base.objectType
+    at: 0
+    equals: "ALL"
+    why: "§35.3.1: X3DLayerNode declares objectType with default ALL and the scene does not set it"
+  - field: Mover.translation
+    at: 0.3
+    equals: "9 0 0"
+    why: "§19.2.2: fraction 1 is the last key, so value_changed is the last keyValue 9 0 0, which the ROUTE stores in Mover.translation"
+  - field: Mover.translation
+    at: 0.8
+    equals: "5 0 0"
+    why: "§35.3.1: visible FALSE has no effect on event passing or animation behaviours, so the early events of the layer are still processed and the interpolator still drives Mover"
+  - feed: items
+    at: 1.0
+    keys: [Marker]
+    why: "§35.3.1: visible FALSE means the content of the Layer is not visually displayed, so Layer Base contributes no render item; Marker is in the other layer, which is still visible"
+  - field: Touch.isOver
+    at: 1.2
+    equals: true
+    why: "§35.4.2: object picking according to the pickable field of a layer occurs even if that layer is not visible, so the pointer is still over the geometry of the hidden layer 0"
+  - field: Touch.isActive
+    during: [1.0, 1.1]
+    equals: true
+    why: "§35.4.2: picking happens in a layer that is not visible, so the press over Panel activates the sensor in that layer"
+  - event: Touch.touchTime
+    count: 1
+    equals: 1.2
+    why: "§35.3.1: invisible content still generates events, so the release at 1.2 over the geometry of the hidden layer sends touchTime; the press at 1.6 is in a layer that is not pickable and sends none"
+  - field: Touch.isOver
+    at: 1.7
+    equals: false
+    why: "§35.3.1: a layer with pickable FALSE does not participate in picking operations, so the pointer moved over the box at 1.5 cannot be over its geometry"
+  - field: Touch.isActive
+    at: 1.7
+    equals: false
+    why: "§35.3.1: with pickable FALSE no pick traversal reaches the layer, so the button pressed at 1.6 does not activate the sensor"
+  - feed: items
+    at: 2.0
+    keys: [Panel, Driven, Marker]
+    why: "§35.3.1: setting visible back to TRUE displays the content of the layer again, so all three shapes are render items once more"

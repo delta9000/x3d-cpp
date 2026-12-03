@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoLocation places children at a geospatial point and orients them so +Y is up, -Z is north and +X is east."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Here" geoCoords="6378137 0 0" geoSystem='"GC"'/>
+    <GeoLocation DEF="Fixed" geoCoords="6378137 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Here" containerField="geoOrigin"/>
+      <Transform translation="1 0 0">
+        <Shape DEF="East"><Box size="1 1 1"/></Shape>
+      </Transform>
+      <Transform translation="0 2 0">
+        <Shape DEF="Upward"><Box size="1 1 1"/></Shape>
+      </Transform>
+      <Transform translation="0 0 3">
+        <Shape DEF="Northward"><Box size="1 1 1"/></Shape>
+      </Transform>
+    </GeoLocation>
+    <GeoLocation DEF="Moving" geoCoords="6378237 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Here" containerField="geoOrigin"/>
+      <Shape DEF="Cargo"><Box size="2 2 2"/></Shape>
+    </GeoLocation>
+  </Scene>
+</X3D>

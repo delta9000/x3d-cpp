@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoProximitySensor: enter, exit and viewer position for a box placed at a geospatial coordinate, plus the geospatial coordinate of the viewer."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Base" geoCoords="6378137 0 0" geoSystem='"GC"'/>
+    <Viewpoint DEF="Eye" position="0 0 0"/>
+    <GeoProximitySensor DEF="Zone" center="6378137 0 0" geoCenter="6378137 0 0"
+                        size="2000 2000 2000" geoSystem='"GC"'>
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+    </GeoProximitySensor>
+    <GeoProximitySensor DEF="NoVolume" geoSystem='"GC"'>
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+    </GeoProximitySensor>
+  </Scene>
+</X3D>

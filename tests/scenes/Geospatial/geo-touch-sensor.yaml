@@ -1,0 +1,72 @@
+title: GeoTouchSensor reports the hit point, its normal, activation and the geospatial coordinate under the pointer
+component: Geospatial
+spec:
+  - "§25.3.9 GeoTouchSensor"
+  - "§20.4.4 TouchSensor"
+  - "§25.2.4 Specifying geospatial coordinates"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoTouchSensor, GeoLocation, GeoOrigin]
+run: {fps: 10, duration: 2.5}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, button: down}
+  - {at: 0.8, button: up}
+  - {at: 1.2, pointer: {origin: [5, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.6, send: Pick.set_enabled, value: false}
+  - {at: 1.8, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 2.2, pointer: away}
+expect:
+  - field: Spot.geoCoords
+    at: 0
+    equals: "45 30 0"
+    why: "§25.3.3: geoCoords is the geospatial location of the model, 45 degrees north and 30 degrees east, and the plate centre is the local origin of that frame"
+  - field: Here.geoCoords
+    at: 0
+    equals: "45 30 0"
+    why: "§25.3.6: the GeoOrigin holds the same coordinate, so the frame origin of the GeoLocation is the local origin of the world and the plate sits at 0 0 0"
+  - field: Pick.isOver
+    during: [0, 0.1]
+    equals: false
+    why: "§20.4.4: isOver is FALSE until the pointing device is over the geometry contained by the sensor's parent group"
+  - field: Pick.isOver
+    at: 0.2
+    equals: true
+    why: "§20.4.4: isOver TRUE is sent when the pointer moves onto the sensor's geometry; §25.3.3 the GeoLocation places the plate centre at the local origin, which the ray along -Z from 0 0 10 passes through"
+  - field: Pick.hitPoint_changed
+    at: 0.2
+    equals: "0 0 0"
+    why: "§25.3.9: hitPoint_changed has the same meaning as in TouchSensor, the point of intersection in the sensor's local coordinates; the ray meets the plate at the frame origin"
+  - field: Pick.hitNormal_changed
+    at: 0.2
+    equals: "0 1 0"
+    why: "§25.3.9: hitNormal_changed is the surface normal in the sensor's coordinates; the plate lies in the X-Z plane of the GeoLocation frame, whose +Y is the up direction, and its vertices are ordered counterclockwise seen from +Y"
+  - field: Pick.hitGeoCoord_changed
+    at: 0.2
+    equals: "45 30 0"
+    tol: 1e-4
+    why: "§25.3.9: hitGeoCoord_changed is the geospatial coordinate of the intersection point in the frame given by geoSystem; §25.2.4 with the default latitude_first the GeoLocation coordinate 45 30 0 is 45 degrees north, 30 degrees east at elevation 0, and the hit point is exactly the origin of that frame"
+  - field: Pick.isActive
+    at: 0.5
+    equals: true
+    why: "§20.4.4: isActive TRUE is sent when the primary button is pressed while the pointer is over the geometry"
+  - field: Pick.isActive
+    during: [0.9, 1.1]
+    equals: false
+    why: "§20.4.4: isActive FALSE is sent when the button is released"
+  - event: Pick.touchTime
+    during: [0.8, 0.8]
+    count: 1
+    equals: 0.8
+    why: "§20.4.4: touchTime is sent when the button is released while still over the geometry, carrying the time of release"
+  - field: Pick.isOver
+    during: [1.2, 1.5]
+    equals: false
+    why: "§20.4.4: a ray five metres to the side misses the two metre plate, so isOver FALSE is sent"
+  - event: Pick.hitPoint_changed
+    during: [1.6, 2.5]
+    count: 0
+    why: "§25.3.9: a disabled GeoTouchSensor does not track user input or send events, so the pointer returning to the plate at 1.8 s reports nothing"
+  - field: Pick.enabled
+    at: 1.6
+    equals: false
+    why: "§25.3.9: enabled is an inputOutput SFBool that a TRUE or FALSE event can switch off"

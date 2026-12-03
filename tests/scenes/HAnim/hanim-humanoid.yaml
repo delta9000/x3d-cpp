@@ -1,0 +1,59 @@
+title: HAnimHumanoid draws its skin and skeleton, and visible FALSE hides the whole humanoid
+component: HAnim
+spec:
+  - "§26.3.2 HAnimHumanoid"
+  - "§10.3.1 X3DBoundedObject"
+covers: [HAnimHumanoid]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Human.set_loa, value: 3}
+  - {at: 0.6, send: Human.set_visible, value: false}
+  - {at: 0.9, send: Human.set_visible, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [PelvisBox, SkinBox]
+    why: "§26.3.2: the HAnimHumanoid is the container for the entire humanoid and holds the HAnimSegment and HAnimSite bodies of the skin; the Shape in its skin field and the Shape under the root HAnimJoint of its skeleton field are both part of the humanoid and both reach the renderer"
+  - feed: items.SkinBox.boundsMin
+    at: 0
+    equals: [-1, -1, -1]
+    tol: 1e-4
+    why: "§13.3.1: a Box of size 2 2 2 is centred on (0, 0, 0) of its local coordinate system, so it spans -1 to 1 on each axis; the humanoid's translation field defaults to 0 0 0, so the local bounds are unchanged in the world"
+  - feed: items.SkinBox.boundsMax
+    at: 0
+    equals: [1, 1, 1]
+    tol: 1e-4
+    why: "§13.3.1: the same 2 unit Box reaches +1 on each axis of the humanoid's coordinate system"
+  - feed: items.PelvisBox.origin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§26.3.2 and §26.3.3: the humanoid's translation and the root joint's translation both default to 0 0 0, so the pelvis mesh keeps the origin of the segment it belongs to"
+  - field: Human.loa
+    at: 0
+    equals: -1
+    why: "§26.3.2: loa is an SFInt32 in [-1,4] with default -1, and the scene does not give one"
+  - field: Human.motionsEnabled
+    at: 0
+    length: 0
+    why: "§26.3.2: motionsEnabled is an MFBool with default [] and the humanoid lists no motions to enable"
+  - field: Human.loa
+    at: 0.3
+    equals: 3
+    why: "§26.3.2: loa takes any value in [-1,4]; the send stores 3 on the inputOutput field"
+  - field: Human.loa
+    changes: 1
+    why: "§26.3.2: the stored loa changes on exactly the tick that receives the one send, and nowhere else"
+  - feed: items.SkinBox.boundsMax
+    at: 0.3
+    equals: [1, 1, 1]
+    tol: 1e-4
+    why: "§26.3.2: loa records the level of articulation of the humanoid and is not a geometric field, so the skin mesh is not moved or resized by the new value"
+  - feed: items
+    at: 0.6
+    keys: []
+    why: "§10.3.1: the visible field of a bounded object specifies whether the content within the node is visually displayed; both meshes are content of the humanoid, so with visible FALSE neither is drawn"
+  - feed: items
+    at: 0.9
+    keys: [PelvisBox, SkinBox]
+    why: "§10.3.1: visible has no effect on non-visual characteristics, so with the value back at TRUE the same two meshes are displayed again"

@@ -1,0 +1,59 @@
+title: FontStyle defaults, the size x spacing line advance, and justify MIDDLE centring
+component: Text
+spec:
+  - "§15.4.1 FontStyle"
+  - "§15.2.2.3 Direction and justification"
+  - "§15.2.2.2 Font family and style"
+covers: [FontStyle]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Driven.set_justify, value: '"MIDDLE"'}
+expect:
+  - field: Default.size
+    at: 0
+    equals: 1
+    why: "§15.4.1: the FontStyle interface declares size 1.0 by default, and no fieldValue overrides it"
+  - field: Default.spacing
+    at: 0
+    equals: 1
+    why: "§15.4.1: the FontStyle interface declares spacing 1.0 by default, and no fieldValue overrides it"
+  - field: Default.family
+    at: 0
+    equals: "SERIF"
+    why: "§15.4.1: family defaults to SERIF; §15.2.2.2 says every browser shall support SERIF and that it is the default"
+  - field: Default.style
+    at: 0
+    equals: "PLAIN"
+    why: "§15.4.1: style defaults to PLAIN, and §15.2.2.2 says PLAIN is plain type"
+  - field: Default.justify
+    at: 0
+    equals: "BEGIN"
+    why: "§15.4.1: justify defaults to BEGIN; §15.2.2.3 says an unspecified minor alignment defaults to FIRST"
+  - field: Default.topToBottom
+    at: 0
+    equals: true
+    why: "§15.4.1: the FontStyle interface declares topToBottom TRUE by default"
+  - feed: items.Small.boundsMin
+    at: 0
+    min: [0, -3, -100]
+    why: "§15.2.2.3, Table 15.2: horizontal TRUE, leftToRight TRUE and justify BEGIN put the left edge of each line at the origin, so no ink lies at negative x; §15.2.2.3: lines advance in negative Y by size x spacing = 1 x 1, so the third baseline is 2 below the first and no glyph of size 1 reaches 3 units below it"
+  - feed: items.Small.boundsMin
+    at: 0
+    max: [100, -1.5, 100]
+    why: "§15.4.1 and §15.2.2.3: with size 1 and spacing 1 the third of three baselines lies 2 units below the first, and the capitals of the last string stand on that baseline, so the lowest ink of the block is 2 units below the origin and the local minimum y is at most -1.5"
+  - feed: items.Spread.boundsMin
+    at: 0
+    min: [0, -13, -100]
+    why: "§15.4.1: the distance between baselines is spacing x size = 3 x 2 = 6, so the third of three baselines is 12 below the first, and no glyph reaches more than half a nominal height below its own baseline; Table 15.2: justify BEGIN keeps the left edge of each line at x = 0"
+  - feed: items.Spread.boundsMin
+    at: 0
+    max: [100, -11, 100]
+    why: "§15.4.1: with spacing 3 and size 2 the baselines are 6 apart, so the last of three baselines is 12 below the origin, where the capitals of the last string stand; the lowest ink is therefore at least 11 units below the origin"
+  - feed: items.Spread.boundsMin
+    at: 1.0
+    max: [-0.5, 100, 100]
+    why: "§15.2.2.3, Table 15.2: with justify MIDDLE and horizontal TRUE each line is centred about the X-axis instead of starting at the origin, so the box of the block begins at negative x, and the widest line at size 2 is more than one unit wide"
+  - feed: items.Spread.boundsMax
+    at: 1.0
+    min: [0.5, -100, -100]
+    why: "§15.2.2.3, Table 15.2: with justify MIDDLE each line is centred about the X-axis, so the block extends equally to the positive x side of the origin; the widest line at size 2 is more than one unit wide"

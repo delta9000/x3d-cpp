@@ -1,0 +1,62 @@
+title: NurbsSurfaceInterpolator gives the position and the ccw-side normal at a u,v fraction
+component: NURBS
+spec:
+  - "§27.4.9 NurbsSurfaceInterpolator"
+  - "§27.3.2 X3DNurbsSurfaceGeometryNode"
+covers: [NurbsSurfaceInterpolator]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Surf.set_fraction, value: "0.25 0.75"}
+  - {at: 0.2, send: Surf.set_fraction, value: "0.5 0.5"}
+  - {at: 0.3, send: Surf.set_fraction, value: "0 0"}
+  - {at: 0.4, send: Surf.set_fraction, value: "1 1"}
+expect:
+  - field: Surf.position_changed
+    at: 0.1
+    equals: "0.5 1.5 0"
+    tol: 1e-4
+    why: "§27.4.9: position_changed is the 3D position on the surface at the given u and v; §27.3.2 indexes the control grid as controlPoint[i + j*uDimension], and with order 2 in both directions the five knots -0.5 0 0.5 1 1.5 place the grid values 0, 1 and 2 at the parameters 0, 0.5 and 1, so u 0.25 gives x 0.5 and v 0.75 gives y 1.5"
+  - field: Surf.normal_changed
+    at: 0.1
+    equals: "0 0 1"
+    tol: 1e-4
+    why: "§27.4.9: the normal points from the ccw side of the surface; §27.3.2 renders a quad as point(u,v), point(u-1,v), point(u-1,v-1), point(u,v-1), which for a grid growing along +X in u and +Y in v is counter-clockwise seen from +Z"
+  - field: Surf.position_changed
+    at: 0.2
+    equals: "1 1 0"
+    tol: 1e-4
+    why: "§27.3.2: u 0.5 and v 0.5 are the knots of the middle control point P[1,1], which is 1 1 0"
+  - field: Surf.position_changed
+    at: 0.3
+    equals: "0 0 0"
+    tol: 1e-4
+    why: "§27.4.9: u 0 and v 0 select the corner control point 0 0 0"
+  - field: Surf.position_changed
+    at: 0.4
+    equals: "2 2 0"
+    tol: 1e-4
+    why: "§27.4.9: u 1 and v 1 select the opposite corner control point 2 2 0"
+  - field: Surf.normal_changed
+    at: 0.2
+    equals: "0 0 1"
+    tol: 1e-4
+    why: "§27.4.9: every point of this flat patch has the same normal, the one of its ccw side"
+  - field: Marker.translation
+    at: 0.1
+    equals: "0.5 1.5 0"
+    tol: 1e-4
+    why: "§4.4.8.3: position_changed is routed to set_translation in the same timestamp"
+  - order: [Surf.set_fraction, Surf.position_changed, Marker.translation]
+    at: 0.2
+    why: "§4.4.8.3: the cascade delivers the input, then the output the node produces, then the routed destination"
+  - event: Surf.position_changed
+    count: 4
+    why: "§27.4.9: each set_fraction sends one position_changed"
+  - event: Surf.normal_changed
+    count: 4
+    why: "§27.4.9: each set_fraction sends one normal_changed as well"
+  - feed: items.Marker.origin
+    at: 0.1
+    equals: [0.5, 1.5, 0]
+    tol: 1e-4
+    why: "§10.4.4: the routed translation places the marker's origin, which the feed reports in world space"

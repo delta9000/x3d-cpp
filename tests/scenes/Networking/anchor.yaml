@@ -1,0 +1,55 @@
+title: Anchor groups its children and binds the named Viewpoint when its geometry is activated
+component: Networking
+spec:
+  - "§9.4.1 Anchor"
+  - "§10.3.2 X3DGroupingNode"
+covers: [Anchor]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.4, button: down}
+  - {at: 0.5, button: up}
+  - {at: 0.8, pointer: {origin: [4, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.0, button: down}
+  - {at: 1.1, button: up}
+  - {at: 1.4, send: Link.load, value: false}
+expect:
+  - feed: items
+    at: 0
+    keys: [Panel, Plate]
+    why: "§10.3.2: Anchor is an X3DGroupingNode, so both Anchors' children are in the scene graph and their boxes are drawn; Panel is Link's child and Plate is NoLink's child"
+  - feed: items.Plate.origin
+    at: 0
+    equals: [4, 0, 0]
+    why: "§10.2.1: an Anchor adds no coordinate space of its own, so Plate is placed by the 4 0 0 translation of the Transform under NoLink"
+  - feed: camera.position
+    at: 0
+    equals: [0, 0, 10]
+    why: "§23.3.1: during read the first encountered viewpoint, Start, is pushed on the stack; jump is TRUE by default so the viewer is at its position"
+  - field: Start.isBound
+    at: 0
+    equals: true
+    why: "§23.3.1: the first encountered X3DViewpointNode node sends an isBound TRUE event"
+  - feed: camera.position
+    at: 0.6
+    equals: [5, 0, 20]
+    why: "§9.4.1: activating geometry inside an Anchor whose url is '#Doorway' binds the Viewpoint named Doorway; §23.4.4 with type EXAMINE and transitionType TELEPORT makes that transition an immediate jump to its position"
+  - field: Doorway.isBound
+    at: 0.6
+    equals: true
+    why: "§9.4.1: a '#ViewpointName' url binds that X3DViewpointNode in the Anchor's run-time name scope, and §23.3.1 moves it to the top of the stack where it sends isBound TRUE"
+  - field: Start.isBound
+    at: 0.6
+    equals: false
+    why: "§23.3.1: when a viewpoint is moved to the top of the stack, the existing top of stack sends an isBound FALSE event"
+  - feed: camera.position
+    at: 1.2
+    equals: [5, 0, 20]
+    why: "§9.4.1: NoLink has the default empty url, and an Anchor node with an empty url does nothing when its children are chosen, so the click on Plate leaves Doorway bound"
+  - feed: items
+    at: 1.6
+    keys: [Panel, Plate]
+    why: "§9.4.1: the autoRefresh and load fields have no effect on an Anchor, so load FALSE does not unload Link's children"
+  - event: Doorway.isBound
+    count: 1
+    why: "§23.3.1 and §9.4.1: only the click on Link sends set_bind TRUE to Doorway; the click on the empty-url Anchor sends no bind, so Doorway receives exactly one isBound event"

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="MetadataInteger holds signed 32-bit integer metadata, including both ends of the MFInt32 range."/>
+  </head>
+  <Scene>
+    <MetadataInteger DEF="Count" name="test.counts" reference="conformance-suite" value="0 -7 2147483647"/>
+    <MetadataInteger DEF="Bare"/>
+    <Shape DEF="Marker">
+      <Appearance><Material/></Appearance>
+      <Box/>
+    </Shape>
+  </Scene>
+</X3D>

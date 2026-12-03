@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Picking" level="1"/>
+    <meta name="description" content="LinePickSensor reports the point and the normal where a picking line enters a box, and clears when the target is moved off the line."/>
+  </head>
+  <Scene>
+    <Viewpoint description="Picking line" position="0 -14 18"/>
+    <Transform DEF="Mover">
+      <Shape DEF="Target">
+        <Appearance><Material diffuseColor="0.2 0.5 0.9"/></Appearance>
+        <Box size="2 2 2"/>
+      </Shape>
+    </Transform>
+    <LinePickSensor DEF="Line" intersectionType="GEOMETRY">
+      <IndexedLineSet containerField="pickingGeometry" coordIndex="0 1">
+        <Coordinate point="-5 0 0 0 0 0"/>
+      </IndexedLineSet>
+      <Transform USE="Mover" containerField="pickTarget"/>
+    </LinePickSensor>
+    <PositionInterpolator DEF="Drive" key="0 1" keyValue="0 0 0 0 8 0"/>
+    <ROUTE fromNode="Drive" fromField="value_changed" toNode="Mover" toField="set_translation"/>
+  </Scene>
+</X3D>

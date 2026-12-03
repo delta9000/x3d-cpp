@@ -1,0 +1,67 @@
+title: GeoElevationGrid heights are elevations above the ellipsoid, scaled by yScale, and set_height rebuilds the surface
+component: Geospatial
+spec:
+  - "§25.3.2 GeoElevationGrid"
+  - "§13.3.4 ElevationGrid"
+  - "§25.2.4 Specifying geospatial coordinates"
+  - "§25.2.5 Dealing with high-precision coordinates"
+  - "§25.3.6 GeoOrigin"
+  - "§4.4.2.2 Field semantics"
+covers: [GeoElevationGrid, GeoOrigin]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: FlatGrid.set_height, value: "0 10 20 100"}
+expect:
+  - feed: items.Flat.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§25.3.2: geoGridOrigin 0 0 0 in the default GD frame is the equator on the prime meridian, height[0] is 0, and it is also the GeoOrigin, so the south-west corner is the origin (§25.2.5)"
+  - feed: items.Flat.boundsMax
+    at: 0
+    equals: [30, 0, 0]
+    tol: 1e-4
+    why: "§25.3.2: height is elevation above the ellipsoid, so with xSpacing and zSpacing 0 every vertex is the same point on the ellipsoid and only the elevation differs; §25.2.4 the ellipsoid normal at latitude 0 is the geocentric x axis, so the largest height 30 is 30 along x"
+  - feed: items.Raised.boundsMax
+    at: 0
+    equals: [0, 30, 0]
+    tol: 1e-4
+    why: "§25.3.6: this grid uses a GeoOrigin with rotateYUp TRUE, so its local up direction is the X3D Y axis and the same 30 m elevation is 30 along y"
+  - feed: items.Scaled.boundsMax
+    at: 0
+    equals: [0, 90, 0]
+    tol: 1e-4
+    why: "§25.3.2: yScale produces a vertical exaggeration, so the 30 m height with yScale 3 appears as 90"
+  - feed: items.Scaled.solid
+    at: 0
+    equals: false
+    why: "§25.3.2: solid is a geometry field of the node and is declared false here, so the surface is not solid"
+  - feed: items.Polar.boundsMax
+    at: 0
+    equals: [0, 0, 30]
+    tol: 1e-4
+    why: "§25.2.4: the geocentric z axis passes through the poles, so at latitude 90 every elevation is a displacement along that axis and the tallest height 30 is 30 along z; §25.2.5 the grid origin is the GeoOrigin, so nothing else is added"
+  - feed: items.Scaled.ccw
+    at: 0
+    equals: false
+    why: "§25.3.2: ccw is a geometry field of the node and is declared false here"
+  - feed: items.Flat.solid
+    at: 0
+    equals: true
+    why: "§25.3.2: the default of solid is TRUE"
+  - field: ScaledGrid.yScale
+    at: 0
+    equals: 3
+    why: "§25.3.2: yScale is declared as 3 in the scene, against a default of 1.0"
+  - feed: items.Flat.boundsMax
+    at: 0.5
+    equals: [100, 0, 0]
+    tol: 1e-4
+    why: "§25.3.2: set_height supplies a new height array for the grid, so the tallest vertex is now the 100 m elevation and reaches 100 along the x axis"
+  - field: FlatGrid.height
+    at: 0.5
+    equals: "0 10 20 30"
+    why: "§4.4.2.2: height is an initializeOnly field so it does not allow subsequent changes to its value; set_height is a separate inputOnly field, so the stored height array stays as authored"
+  - event: FlatGrid.set_height
+    count: 1
+    why: "§25.3.2: set_height is the input that carries a new height array; one is sent"

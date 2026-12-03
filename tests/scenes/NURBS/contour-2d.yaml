@@ -1,0 +1,50 @@
+title: A Contour2D loop of NurbsCurve2D or ContourPolyline2D segments trims the same region of the surface
+component: NURBS
+spec:
+  - "§27.4.1 Contour2D"
+  - "§27.4.2 ContourPolyline2D"
+  - "§27.4.4 NurbsCurve2D"
+  - "§27.2.5 Trimmed NURBS"
+covers: [Contour2D, ContourPolyline2D, NurbsCurve2D]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.3, send: ByCurves.set_uTessellation, value: 24}
+expect:
+  - feed: items
+    at: 0
+    keys: [ByCurves, ByPolyline]
+    why: "§27.4.1: a Contour2D groups curve segments into a trimming contour; it is not geometry, so each trimmed surface Shape still contributes exactly one item"
+  - feed: items.ByCurves.boundsMin
+    at: 0
+    max: [1, 3, 0]
+    tol: 0.3
+    why: "§27.2.5: the loop is counter-clockwise, so the area within it is retained and the rest discarded; §27.4.1 places the loop coordinates in the (u, v) space of the surface, and the parametric square 0.25 to 0.75 of this 0 to 4 patch is 1 to 3 in x and y"
+  - feed: items.ByCurves.boundsMax
+    at: 0
+    min: [3, 3, 0]
+    tol: 0.3
+    why: "§27.2.5: the retained region reaches the loop corner (0.75, 0.75), which is 3 3 0 on this patch"
+  - feed: items.ByCurves.boundsMax
+    at: 0
+    max: [3, 3, 0]
+    tol: 0.3
+    why: "§27.2.5: nothing outside the counter-clockwise loop is retained, so the extent stops at the loop, near 3 3 0"
+  - feed: items.ByPolyline.boundsMin
+    at: 0
+    max: [1, 3, 0]
+    tol: 0.3
+    why: "§27.4.2: the ContourPolyline2D control points are the end points of each segment of a piecewise linear trimming curve, and the same closed loop retains the same region"
+  - feed: items.ByPolyline.boundsMax
+    at: 0
+    min: [3, 3, 0]
+    tol: 0.3
+    why: "§27.4.2: the polyline reaches its corner (0.75, 0.75), which is 3 3 0 on this patch"
+  - field: ByCurves.uTessellation
+    at: 0.3
+    equals: 24
+    why: "§4.4.2.2: uTessellation is an inputOutput field of X3DNurbsSurfaceGeometryNode, so the event sent to set_uTessellation replaces the stored value"
+  - feed: items.ByCurves.boundsMin
+    at: 0.4
+    max: [1, 3, 0]
+    tol: 0.3
+    why: "§27.2.4: the tessellation value only chooses how finely the surface is subdivided; the trimming loop keeps retaining the same region of the u, v domain"

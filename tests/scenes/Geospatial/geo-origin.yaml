@@ -1,0 +1,61 @@
+title: GeoOrigin is the origin of the local frame that geocentric coordinates are offset against
+component: Geospatial
+spec:
+  - "§25.3.6 GeoOrigin"
+  - "§25.2.2 Spatial reference frames"
+  - "§25.2.3 Specifying a spatial reference frame"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoOrigin, GeoLocation]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Plain.geoCoords, value: "6378137 0 -1000"}
+expect:
+  - feed: items.NearBox.origin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§25.2.5: the geocentric coordinates of a node are offset by subtracting the GeoOrigin location, so a GeoLocation at the same GC coordinate as its GeoOrigin sits at the local origin"
+  - feed: items.AheadBox.origin
+    at: 0
+    equals: [0, 1000, 0]
+    tol: 1e-4
+    why: "§25.2.5: the GC coordinate 6378137 1000 0 is a thousand metres along the geocentric y axis, and offsetting by the GeoOrigin 6378137 0 0 leaves 0 1000 0"
+  - feed: items.HighBox.origin
+    at: 0
+    equals: [0, 100, 0]
+    tol: 1e-4
+    why: "§25.3.6: rotateYUp TRUE rotates the coordinates of nodes that use this GeoOrigin so their up direction is the X3D Y axis, so a 100 m radial offset from the GeoOrigin becomes 100 along +Y"
+  - field: Plain.rotateYUp
+    at: 0
+    equals: false
+    why: "§25.3.6: the default of rotateYUp is FALSE, which leaves the local up direction dependent on the location of the GeoOrigin"
+  - field: Turned.rotateYUp
+    at: 0
+    equals: true
+    why: "§25.3.6: rotateYUp is declared TRUE on this GeoOrigin"
+  - field: Defaults.geoSystem
+    at: 0
+    length: 2
+    why: "§25.2.3: if no geoSystem field is specified the default value is two strings, GD and WE"
+  - feed: items.DefaultBox.origin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§25.2.3: both nodes take the default GD frame, and §25.2.5 a GeoLocation at the same geodetic coordinate as its GeoOrigin is the local origin, so the default frame round trips to zero without any ellipsoid constant"
+  - feed: items.NearBox.origin
+    at: 0.5
+    equals: [0, 0, 1000]
+    tol: 1e-4
+    why: "§25.3.6: geoCoords is the absolute location that defines the implicit local coordinate frame, so moving it from 6378137 0 0 to 6378137 0 -1000 moves the frame origin a kilometre against the geocentric z axis"
+  - feed: items.AheadBox.origin
+    at: 0.5
+    equals: [0, 1000, 1000]
+    tol: 1e-4
+    why: "§25.2.2: data specified in one spatial reference frame is fused into a single context, so both nodes that use the moved GeoOrigin shift by the same offset"
+  - field: Plain.geoCoords
+    at: 0.5
+    equals: "6378137 0 -1000"
+    why: "§25.3.6: geoCoords is an inputOutput field, so an event replaces the location of the local frame"
+  - event: Plain.geoCoords
+    count: 1
+    why: "§4.4.2.2: an inputOutput field that receives an event generates an event with the same value; one geoCoords event is sent"

@@ -1,0 +1,54 @@
+title: NurbsPositionInterpolator evaluates the NURBS curve at the set_fraction parameter
+component: NURBS
+spec:
+  - "§27.4.7 NurbsPositionInterpolator"
+  - "§27.2.3 Common geometry fields and correctness"
+covers: [NurbsPositionInterpolator]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, send: Path.set_fraction, value: 0.25}
+  - {at: 0.2, send: Path.set_fraction, value: 0.5}
+  - {at: 0.3, send: Path.set_fraction, value: 0.75}
+  - {at: 0.4, send: Path.set_fraction, value: 1.0}
+  - {at: 0.5, send: Path.set_fraction, value: 0.0}
+  - {at: 0.6, send: Path.set_fraction, value: 0.75}
+expect:
+  - field: Path.value_changed
+    at: 0.1
+    equals: "0.5 0 0"
+    why: "§27.4.7: set_fraction is used as the input value of the curve; §27.2.3 order 2 makes each knot span a straight segment, and the five knots -0.5 0 0.5 1 1.5 put the control points at the parameters 0, 0.5 and 1, so parameter 0.25 is halfway from 0 0 0 to 1 0 0"
+  - field: Path.value_changed
+    at: 0.2
+    equals: "1 0 0"
+    why: "§27.2.3: the parameter 0.5 is the knot at which the second control point sits, so the curve passes through 1 0 0"
+  - field: Path.value_changed
+    at: 0.3
+    equals: "1.5 0 0"
+    why: "§27.2.3: parameter 0.75 is halfway along the second straight segment, from 1 0 0 at 0.5 to 2 0 0 at 1"
+  - field: Path.value_changed
+    at: 0.4
+    equals: "2 0 0"
+    why: "§27.2.3: the parameter 1 is the knot of the third and last control point"
+  - field: Path.value_changed
+    at: 0.5
+    equals: "0 0 0"
+    why: "§27.2.3: the parameter 0 is the knot of the first control point"
+  - field: Mover.translation
+    at: 0.3
+    equals: "1.5 0 0"
+    why: "§4.4.8.3: value_changed is routed to set_translation in the same timestamp, so the Transform holds the interpolated position"
+  - order: [Path.set_fraction, Path.value_changed, Mover.translation]
+    at: 0.3
+    why: "§4.4.8.3: the cascade delivers the input, then the output the node produces, then the routed destination"
+  - feed: items.Mover.origin
+    at: 0.3
+    equals: [1.5, 0, 0]
+    tol: 1e-4
+    why: "§10.4.4: Transform.translation places the child origin, and the feed reports the item origin in world space"
+  - event: Path.value_changed
+    at: 0.6
+    equals: "1.5 0 0"
+    why: "§27.4.7: every set_fraction input computes a position that is sent by value_changed, including a repeat of a value sent earlier"
+  - event: Path.value_changed
+    count: 6
+    why: "§27.4.7: the six set_fraction inputs each send one value_changed"

@@ -1,0 +1,65 @@
+title: HAnimSite places the accessory in its children at the site's translation inside its segment
+component: HAnim
+spec:
+  - "§26.3.6 HAnimSite"
+  - "§13.3.1 Box"
+  - "§13.3.7 Sphere"
+  - "§10.3.1 X3DBoundedObject"
+covers: [HAnimSite]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: Eye.set_translation, value: "0.5 0 0"}
+  - {at: 0.6, send: Eye.set_rotation, value: "0 0 1 0"}
+  - {at: 0.8, send: Eye.set_visible, value: false}
+expect:
+  - feed: items
+    at: 0
+    keys: [EyeBall, SkullBox]
+    why: "§26.3.6: an HAnimSite defines an attachment point for accessories in the reference frame of its segment; the Shape in its children is drawn beside the segment's own shape"
+  - feed: items.SkullBox.boundsMin
+    at: 0
+    equals: [-0.5, -0.5, -0.5]
+    tol: 1e-4
+    why: "§13.3.1: a Box of size 1 1 1 is centred on the segment's origin, so it spans -0.5 to 0.5 on each axis"
+  - feed: items.EyeBall.origin
+    at: 0
+    equals: [0, 0.2, 0.5]
+    tol: 1e-4
+    why: "§26.3.6: the site carries the same center, rotation, scale, scaleOrientation and translation fields as Transform (§10.4.4), so translation 0 0.2 0.5 places its child sphere in the segment's coordinate system"
+  - feed: items.EyeBall.worldMin
+    at: 0
+    equals: [-0.1, 0.1, 0.4]
+    tol: 1e-4
+    why: "§13.3.7 and §26.3.6: the sphere of radius 0.1 is centred on 0 0.2 0.5, so its lower corner is that centre less the radius on each axis"
+  - feed: items.EyeBall.worldMax
+    at: 0
+    equals: [0.1, 0.3, 0.6]
+    tol: 1e-4
+    why: "§13.3.7 and §26.3.6: the same sphere reaches 0 0.2 0.5 plus 0.1 on each axis"
+  - field: Eye.center
+    at: 0
+    equals: "0 0 0"
+    why: "§26.3.6: center is an SFVec3f with default 0 0 0, and the site gives none"
+  - field: Eye.translation
+    at: 0
+    equals: "0 0.2 0.5"
+    why: "§26.3.6: translation is the offset of the site in the segment's coordinate system, declared here as 0 0.2 0.5"
+  - field: Eye.translation
+    at: 0.4
+    equals: "0.5 0 0"
+    why: "§26.3.6: translation is an inputOutput field and stores the sent value"
+  - feed: items.EyeBall.origin
+    at: 0.4
+    equals: [0.5, 0, 0]
+    tol: 1e-4
+    why: "§26.3.6: the site places its child by its current translation, so the accessory moves to 0.5 0 0 in the segment's coordinate system"
+  - field: Eye.translation
+    changes: 1
+    why: "§26.3.6: the stored translation changes on exactly the tick of the one send"
+  - field: Eye.rotation
+    changes: 0
+    why: "§26.3.6 and §4.4.2.2: rotation still holds its default 0 0 1 0, and setting an inputOutput field to the value it already stores leaves the stored value unchanged on every tick"
+  - feed: items
+    at: 0.8
+    keys: [SkullBox]
+    why: "§10.3.1: with the site's visible FALSE the accessory within it is not visually displayed, while the segment's own shape is still drawn"
