@@ -1,5 +1,5 @@
 // external_geom_seam_test.cpp — proves the externalGeometryResolver seam
-// end-to-end without any ext module. A NurbsPatchSurface (recognized==false)
+// end-to-end without any ext module. A NurbsTrimmedSurface (recognized==false)
 // triggers the resolver; a non-empty PackedMesh causes emitPacked(); the
 // RenderItem's geometry_ext.kind == Packed.
 #include "GeoFrame.hpp"
@@ -8,6 +8,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "PackedMesh.hpp"
 #include "RenderItem.hpp"
+#include "RuntimeSession.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -20,6 +21,8 @@
 #include <cstring>
 #include <memory>
 #include <map>
+#include <string>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;
@@ -29,7 +32,7 @@ using namespace x3d::runtime::extract;
 using x3d::test::setF;
 using x3d::test::addChild;
 
-// Build a minimal valid PackedMesh (one triangle, Float positions, UShort indices)
+// Build one non-indexed triangle with Float positions.
 static PackedMesh makeTrianglePacked() {
   PackedMesh m;
   std::vector<uint8_t> pos(3 * 3 * sizeof(float), 0);
@@ -87,17 +90,131 @@ TEST_CASE("external geom seam: a resolved PackedMesh is emitted as a packed item
 
   extract::SceneExtractor ex(ctx, scene, opts);
   auto snap = ex.fullSnapshot();
-  CHECK((snap.added.size() == 1)); // resolver fired, emitPacked called
-  const RenderItem& item = ex.item(snap.added[0]);
-  CHECK((item.geometry_ext.is_packed())); // the new Geometry union field
-  // Packed payloads still satisfy MeshRef's never-null contract. Consumers
-  // that inspect the AoS channel see the shared empty mesh, not a null pointer.
-  CHECK(item.mesh != nullptr);
-  if (item.mesh) {
-    CHECK(item.mesh == emptyMeshRef());
-    CHECK(item.mesh->positions.empty());
-    CHECK(ex.sceneWorldBounds().empty); // packed bounds are a separate channel
+  REQUIRE(snap.added.size() == 1);
+  const RenderItem &item = ex.item(snap.added.front());
+  REQUIRE(item.geometry_ext.is_packed());
+  CHECK(item.geometry_ext.packed.vertex_count == 3);
+  REQUIRE(item.mesh == emptyMeshRef());
+  CHECK(item.mesh->positions.empty());
+  CHECK(ex.sceneWorldBounds().empty);
+}
+
+TEST_CASE("external geom seam: session passes provenance on walk and pending retry") {
+  const auto geom = createX3DNode("NurbsTrimmedSurface");
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", geom);
+  X3DDocument doc;
+  doc.scene.addRootNode(shape);
+
+  std::string expectedBase = "/fallback";
+  SUBCASE("geometry source document") {
+    expectedBase = "/scenes/child";
+    doc.scene.nodeBaseUrls[geom] = expectedBase;
   }
+  SUBCASE("session fallback for a node without provenance") {}
+
+  constexpr auto kind = AssetKind::ExternalGeometry;
+  const MFString urls{"missing.bin", "", "mesh.bin", "unused.bin"};
+  std::vector<std::string> attemptedUrls;
+  bool ready = false;
+  SessionOptions options;
+  options.standardRuntime = false;
+  options.baseUrl = "/fallback";
+  options.assetResolver = [](const std::string &, AssetKind) {
+    FAIL("the contextual asset resolver takes precedence");
+    return AssetResult::makeFailed();
+  };
+  options.assetResolverWithBase = [&](const std::string &url, AssetKind assetKind,
+                                      const std::string &base) {
+    CHECK(assetKind == kind);
+    CHECK(base == expectedBase);
+    attemptedUrls.push_back(url);
+    if (url != "mesh.bin") return AssetResult::makeFailed();
+    return ready ? AssetResult::makeReady({1}) : AssetResult::makePending();
+  };
+  options.meshOptions.externalGeometryResolver = [](const X3DNode *, AssetResolver) {
+    FAIL("the contextual geometry resolver takes precedence");
+    return ExternalGeometryResult::unsupported();
+  };
+  options.meshOptions.externalGeometryResolverWithContext =
+      [&](const ExternalGeometryRequest &request) {
+    CHECK(request.node == geom.get());
+    CHECK(request.baseUrl == expectedBase);
+    REQUIRE(request.resourceResolver);
+    std::size_t chosen = 0;
+    ResourceRequest resource;
+    resource.baseUrl = request.baseUrl;
+    resource.kind = kind;
+    resource.source = request.node;
+    resource.field = "url";
+    const auto asset = resolveCandidates(request.resourceResolver, urls, resource, &chosen);
+    CHECK(chosen == 2);
+    REQUIRE((asset.ready() || asset.pending()));
+    return asset.ready() ? ExternalGeometryResult(makeTrianglePacked())
+                         : ExternalGeometryResult::pending();
+  };
+  auto session = RuntimeSession::create(std::move(doc), std::move(options));
+  CHECK(session->fullSnapshot().added.empty());
+  CHECK(attemptedUrls == MFString{"missing.bin", "mesh.bin"});
+  ready = true;
+  session->tick(1);
+  const auto delta = session->delta();
+  REQUIRE(delta.added.size() == 1);
+  CHECK(session->extractor().item(delta.added.front()).geometry_ext.is_packed());
+  CHECK(attemptedUrls == MFString{"missing.bin", "mesh.bin", "missing.bin", "mesh.bin"});
+  CHECK(session->extractor().geometryDiagnostics().empty());
+}
+
+TEST_CASE("external geom seam: session adapts the legacy callback signatures") {
+  const auto geom = createX3DNode("NurbsTrimmedSurface");
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", geom);
+  X3DDocument doc;
+  doc.scene.addRootNode(shape);
+  doc.scene.nodeBaseUrls[geom] = "/source";
+
+  int assetCalls = 0;
+  SessionOptions options;
+  options.standardRuntime = false;
+  options.assetResolver = [&](const std::string &url, AssetKind kind) {
+    ++assetCalls;
+    CHECK(url == "mesh.bin");
+    CHECK(kind == AssetKind::ExternalGeometry);
+    return AssetResult::makeReady({1});
+  };
+  SUBCASE("contextual geometry receives the configured legacy asset resolver") {
+    options.meshOptions.externalGeometryResolverWithContext =
+        [&](const ExternalGeometryRequest &request) {
+      CHECK(request.node == geom.get());
+      CHECK(request.baseUrl == "/source");
+      REQUIRE(request.resourceResolver);
+      const auto asset = resolveCandidates(request.resourceResolver, {"mesh.bin"},
+          {"", request.baseUrl, AssetKind::ExternalGeometry, request.node, "url"});
+      REQUIRE(asset.ready());
+      return makeTrianglePacked();
+    };
+  }
+  SUBCASE("legacy geometry receives an adapter for the selected contextual asset resolver") {
+    options.assetResolverWithBase = [&](const std::string &url, AssetKind kind,
+                                        const std::string &base) {
+      ++assetCalls;
+      CHECK(url == "mesh.bin");
+      CHECK(kind == AssetKind::ExternalGeometry);
+      CHECK(base == "/source");
+      return AssetResult::makeReady({2});
+    };
+    options.meshOptions.externalGeometryResolver = [&](const X3DNode *node, AssetResolver assets) {
+      CHECK(node == geom.get());
+      REQUIRE(assets);
+      const auto asset = assets("mesh.bin", AssetKind::ExternalGeometry);
+      REQUIRE(asset.ready());
+      CHECK(asset.bytes == std::vector<std::uint8_t>{2});
+      return makeTrianglePacked();
+    };
+  }
+  auto session = RuntimeSession::create(std::move(doc), std::move(options));
+  CHECK(session->fullSnapshot().added.size() == 1);
+  CHECK(assetCalls == 1);
 }
 
 TEST_CASE("external geom seam: an empty PackedMesh is pending and not emitted") {
@@ -195,20 +312,30 @@ TEST_CASE("delta oracle: pending packed completion retries without a field edit"
 
 TEST_CASE("external geom seam: Unsupported and Failed are counted and not retried") {
   using Status = ExternalGeometryResult::Status;
+  using Reason = ResourceDiagnostic::Reason;
   for (Status answer : {Status::Unsupported, Status::Failed}) {
     CAPTURE(int(answer));
     auto geom = createX3DNode("NurbsTrimmedSurface"), shape = createX3DNode("Shape");
+    geom->setDEF("Refused");
     setF(geom, "uTessellation", SFInt32{1}); setF(shape, "geometry", geom);
     Scene scene; scene.rootNodes = {shape};
+    scene.nodeBaseUrls[geom] = "/scene/source";
     X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
     int calls = 0;
+    bool pending = false;
     bool ready = false;
+    const Reason reason = answer == Status::Unsupported ? Reason::Unsupported : Reason::Unresolved;
     MeshBuildOptions options;
     options.externalGeometryResolver = [&](const X3DNode *, AssetResolver) {
       ++calls;
       if (ready) return ExternalGeometryResult(makeTrianglePacked());
-      return answer == Status::Unsupported ? ExternalGeometryResult::unsupported()
-                                           : ExternalGeometryResult::failed();
+      if (pending) return ExternalGeometryResult::pending();
+      ResourceDiagnostic diagnostic;
+      diagnostic.reason = reason;
+      diagnostic.field = "coordUrl";
+      diagnostic.url = std::to_string(calls) + ".bin";
+      return answer == Status::Unsupported ? ExternalGeometryResult::unsupported(diagnostic)
+                                           : ExternalGeometryResult::failed(diagnostic);
     };
     SceneExtractor ex(ctx, scene, options);
     CHECK(ex.fullSnapshot().added.empty());
@@ -219,6 +346,15 @@ TEST_CASE("external geom seam: Unsupported and Failed are counted and not retrie
                                                       : ex.skippedGeometryCounts();
     CHECK(counted.at("NurbsTrimmedSurface") == 1);
     CHECK(other.empty());
+    const auto &diagnostics = ex.geometryDiagnostics();
+    REQUIRE(diagnostics.size() == 1);
+    const auto &diagnostic = diagnostics.at(geom.get());
+    CHECK(diagnostic.reason == reason);
+    CHECK(diagnostic.nodeType == "NurbsTrimmedSurface");
+    CHECK(diagnostic.nodeDEF == "Refused");
+    CHECK(diagnostic.field == "coordUrl");
+    CHECK(diagnostic.url == "1.bin");
+    CHECK(diagnostic.sourceUrl == "/scene/source");
 
     // No retry without an edit, unlike Pending.
     ctx.tick(1);
@@ -231,20 +367,107 @@ TEST_CASE("external geom seam: Unsupported and Failed are counted and not retrie
     CHECK(calls == 2);
     CHECK(counted.at("NurbsTrimmedSurface") == 2);
     CHECK(other.empty());
+    REQUIRE(diagnostics.size() == 1);
+    CHECK(diagnostics.at(geom.get()).url == "2.bin");
 
-    // Another edit, and a Ready answer then emits.
-    ready = true;
+    // A new Pending answer clears the refusal and schedules another attempt.
+    pending = true;
     ctx.postEvent(geom.get(), "uTessellation", SFInt32{2}); ctx.tick(3);
-    auto d = ex.delta();
+    CHECK(ex.delta().added.empty());
     CHECK(calls == 3);
+    CHECK(counted.at("NurbsTrimmedSurface") == 2);
+    CHECK(diagnostics.empty());
+
+    // The retry needs no field edit now.
+    ready = true;
+    ctx.tick(4);
+    auto d = ex.delta();
+    CHECK(calls == 4);
     REQUIRE(d.added.size() == 1);
     CHECK(ex.item(d.added[0]).geometry_ext.is_packed());
+    CHECK(diagnostics.empty());
 
     // A full walk recounts.
     ex.fullSnapshot();
     CHECK(ex.skippedGeometryCounts().empty());
     CHECK(ex.failedGeometryCounts().empty());
   }
+}
+
+TEST_CASE("external geom seam: shared refusing geometry counts each placement once") {
+  const auto geom = createX3DNode("NurbsTrimmedSurface");
+  const auto first = createX3DNode("Shape");
+  const auto second = createX3DNode("Shape");
+  setF(first, "geometry", geom);
+  setF(second, "geometry", geom);
+  Scene scene;
+  scene.rootNodes = {first, second};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  MeshBuildOptions options;
+  int attempts = 0;
+  options.externalGeometryResolverWithContext = [&](const ExternalGeometryRequest &) {
+    ++attempts;
+    return ExternalGeometryResult::unsupported();
+  };
+  SceneExtractor ex(ctx, scene, options);
+  CHECK(ex.fullSnapshot().added.empty());
+  CHECK(attempts == 1);
+  CHECK(ex.skippedGeometryCounts().at("NurbsTrimmedSurface") == 2);
+  CHECK(ex.failedGeometryCounts().empty());
+  REQUIRE(ex.geometryDiagnostics().size() == 1);
+  CHECK(ex.geometryDiagnostics().at(geom.get()).reason == ResourceDiagnostic::Reason::Unsupported);
+}
+
+TEST_CASE("external geom seam: a malformed Ready mesh is rejected on walk and refresh") {
+  const auto geom = createX3DNode("NurbsTrimmedSurface");
+  const auto shape = createX3DNode("Shape");
+  geom->setDEF("Mesh");
+  setF(geom, "uTessellation", SFInt32{1});
+  setF(shape, "geometry", geom);
+  Scene scene;
+  scene.rootNodes = {shape};
+  scene.nodeBaseUrls[geom] = "/scene/source";
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+
+  bool malformed = false;
+  SUBCASE("invalid on the full walk") { malformed = true; }
+  SUBCASE("invalid on a field edit") {}
+  const bool initiallyMalformed = malformed;
+  MeshBuildOptions options;
+  options.externalGeometryResolverWithContext = [&](const ExternalGeometryRequest &) {
+    auto mesh = makeTrianglePacked();
+    if (malformed) mesh.attribute_data.front().pop_back();
+    return mesh;
+  };
+  SceneExtractor ex(ctx, scene, options);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == (initiallyMalformed ? 0 : 1));
+  if (!initiallyMalformed) {
+    malformed = true;
+    ctx.postEvent(geom.get(), "uTessellation", SFInt32{2});
+    ctx.tick(1);
+    const auto delta = ex.delta();
+    CHECK(delta.removed == snapshot.added);
+    CHECK(delta.added.empty());
+    CHECK(delta.updatedGeometry.empty());
+  }
+  CHECK(ex.skippedGeometryCounts().empty());
+  CHECK(ex.failedGeometryCounts().at("NurbsTrimmedSurface") == 1);
+  REQUIRE(ex.geometryDiagnostics().size() == 1);
+  const auto &diagnostic = ex.geometryDiagnostics().at(geom.get());
+  CHECK(diagnostic.reason == ResourceDiagnostic::Reason::Malformed);
+  CHECK(diagnostic.nodeType == "NurbsTrimmedSurface");
+  CHECK(diagnostic.nodeDEF == "Mesh");
+  CHECK(diagnostic.sourceUrl == "/scene/source");
+
+  malformed = false;
+  ctx.postEvent(geom.get(), "uTessellation", SFInt32{3});
+  ctx.tick(2);
+  const auto recovered = ex.delta();
+  REQUIRE(recovered.added.size() == 1);
+  CHECK(ex.geometryDiagnostics().empty());
 }
 
 TEST_CASE("external geom seam: a PackedMesh-returning resolver keeps its meaning") {
@@ -269,4 +492,6 @@ TEST_CASE("external geom seam: a PackedMesh-returning resolver keeps its meaning
   CHECK(ex.delta().added.empty());
   CHECK(calls == 2); // retried as Pending
   CHECK(ex.skippedGeometryCounts().empty());
+  CHECK(ex.failedGeometryCounts().empty());
+  CHECK(ex.geometryDiagnostics().empty());
 }

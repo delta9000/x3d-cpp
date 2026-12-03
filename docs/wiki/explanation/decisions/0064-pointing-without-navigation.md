@@ -14,6 +14,8 @@ related:
 
 Accepted. Implemented; `pointing_without_navigation_test.cpp` covers it.
 
+Extended by [ADR-0084](0084-independent-interaction-systems.md).
+
 ## Problem
 
 A host that owns navigation had to attach a `PointingSensorSystem` to every

@@ -2,7 +2,7 @@
 title: The tick model
 summary: Why the runtime is single-threaded, host-driven and pull-based, and what that means for deltas.
 tags: [explanation, execution, embedding]
-updated: 2026-11-15
+updated: 2026-12-02
 related:
   - architecture.md
   - ../reference/native-host-contract.md
@@ -45,9 +45,10 @@ Two consequences follow:
 
 - A host that ticks without taking the delta has lost those changes and needs
   a fresh full snapshot.
-- A second `delta()` with no tick in between is empty, because nothing can have
-  changed. The guard keys on a tick counter, not on the clock, which is why
-  repeated `now` values are safe.
+- After the first `delta()` for a tick, subsequent calls can consume
+  [explicit glyph atlas invalidations](../reference/subsystems/extract-text.md#glyph-atlas-meshes).
+  The scene-dirty guard keys on a tick counter, so repeated `now` values are
+  safe.
 
 The first `delta()` before any `fullSnapshot()` returns the snapshot, since
 that is the baseline everything later is relative to.

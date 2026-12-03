@@ -36,10 +36,15 @@ struct GlyphAtlasResult {
 /// em (minimum 8). Glyph boxes/UVs enclose each complete bitmap, including
 /// accents and overhangs; advances retain the exact raw-font metric. DEL/C1
 /// controls, out-of-range codepoints, unmapped families, and .notdef glyphs
-/// resolve to Failed (the layout engine skips them). Style is ignored (all
-/// faces treated as PLAIN) — the atlas/raster path is outside the cross-backend
-/// equality surface (FontMetrics.hpp adapter contract item 4).
+/// resolve to Failed (the layout engine skips them). Path faces are PLAIN, and
+/// a family serves every style from its PLAIN face — the atlas/raster path is
+/// outside the cross-backend equality surface (FontMetrics.hpp adapter
+/// contract item 4).
 GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx = 64);
+
+/// The same bake over in-memory faces, choosing a key's face by style as
+/// makeStbttFaceMetrics does.
+GlyphAtlasResult makeStbttFaceAtlas(FontFaces faces, int emPx = 64);
 
 }  // namespace x3d::runtime::io::stbtt
 

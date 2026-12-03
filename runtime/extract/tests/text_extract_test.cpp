@@ -9,6 +9,7 @@
 #include "x3d/nodes/Text.hpp"
 #include "x3d/nodes/FontStyle.hpp"
 
+#include <algorithm>
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
@@ -46,6 +47,7 @@ TEST_CASE("text extract: single line quads") {
   MeshData m = buildTextMesh(*text, makeMonospaceStub(), &layout);
 
   CHECK_MESSAGE((m.isGlyphMesh), "single: isGlyphMesh");
+  CHECK_FALSE(m.atlas.has_value());
   CHECK_MESSAGE((!m.solid), "single: two-sided (solid=false)");
   CHECK_MESSAGE((m.topology == Topology::Triangles), "single: triangles");
   CHECK_MESSAGE((m.positions.size() == 12), "single: 12 positions (3 quads)");
@@ -157,6 +159,7 @@ TEST_CASE("text extract: atlas uv seam") {
   auto text = makeText({"a"}); // 1 glyph
   MeshData m = buildTextMesh(*text, atlas);
 
+  CHECK(m.atlas == GlyphAtlasId{0});
   CHECK_MESSAGE((m.positions.size() == 4), "atlas: 1 quad");
   // texcoords: bottom-left (u0,v0), bottom-right (u1,v0), top-right (u1,v1),
   //            top-left (u0,v1).
@@ -345,4 +348,195 @@ TEST_CASE("delta oracle: pending glyph completion activates or refreshes Text") 
   SceneExtractor oracle(ctx, scene, options);
   REQUIRE(oracle.fullSnapshot().added.size() == 1);
   CHECK(actual->positions == oracle.item(0).mesh->positions);
+}
+
+static GlyphResult atlasGlyph(GlyphAtlasId atlas, float u) {
+  GlyphMetrics glyph;
+  glyph.advanceEm = 0.5f;
+  glyph.hasAtlasUv = true;
+  glyph.atlas = atlas;
+  glyph.u0 = u;
+  glyph.u1 = u + 0.1f;
+  glyph.v1 = 0.2f;
+  return GlyphResult::makeReady(glyph);
+}
+
+static SFNode shapeWithGeometry(const SFNode &geometry) {
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", geometry);
+  return shape;
+}
+
+TEST_CASE("text atlas: invalidation refreshes only placements using that atlas") {
+  auto text = makeText({"aa", ""});
+  Scene scene;
+  scene.rootNodes = {shapeWithGeometry(text), shapeWithGeometry(text),
+                     shapeWithGeometry(makeText({"b"})),
+                     shapeWithGeometry(makeText({"c"})),
+                     shapeWithGeometry(createX3DNode("Box"))};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  std::vector<std::uint32_t> queried;
+  float u = 0.1f;
+  bool probeReady = true;
+  MeshBuildOptions options;
+  options.fontMetrics = [&](const FontKey &key) {
+    queried.push_back(key.codepoint);
+    switch (key.codepoint) {
+    case U'a': return atlasGlyph(42, u);
+    case U'b': return atlasGlyph(77, 0.3f);
+    case U'A': return probeReady ? atlasGlyph(99, 0.3f) : GlyphResult::makePending();
+    default: return makeMonospaceStub()(key);
+    }
+  };
+  SceneExtractor ex(ctx, scene, options);
+  const auto initial = ex.fullSnapshot();
+  REQUIRE(initial.added.size() == 5);
+  const auto a = initial.added[0], instance = initial.added[1];
+  const auto b = initial.added[2], stub = initial.added[3], box = initial.added[4];
+  const auto aMesh = ex.item(a).mesh, bMesh = ex.item(b).mesh;
+  const auto stubMesh = ex.item(stub).mesh, boxMesh = ex.item(box).mesh;
+  const auto aGeometry = ex.item(a).geometry;
+  CHECK(aMesh == ex.item(instance).mesh);
+  CHECK(aMesh->atlas == GlyphAtlasId{42});
+  CHECK(aMesh->atlasRevision == 0);
+  CHECK(bMesh->atlas == GlyphAtlasId{77});
+  CHECK_FALSE(stubMesh->atlas.has_value());
+  CHECK_FALSE(boxMesh->atlas.has_value());
+  CHECK(std::count(queried.begin(), queried.end(), U'a') == 1);
+
+  queried.clear();
+  ex.invalidateGlyphs(99); // A line-extents probe is never an atlas dependency.
+  CHECK(ex.delta().updatedGeometry.empty());
+  CHECK(queried.empty());
+
+  u = 0.6f;
+  probeReady = false;
+  ex.invalidateGlyphs(42);
+  ex.invalidateGlyphs(42);
+  const auto changed = ex.delta(); // A scene tick is unnecessary.
+  CHECK(changed.added.empty());
+  CHECK(changed.removed.empty());
+  const std::vector<RenderItemId> expected{a, instance};
+  CHECK(std::is_permutation(changed.updatedGeometry.begin(), changed.updatedGeometry.end(),
+                            expected.begin(), expected.end()));
+  CHECK(ex.item(a).geometry != aGeometry);
+  CHECK(ex.item(a).geometry == ex.item(instance).geometry);
+  const auto updated = ex.item(a).mesh;
+  REQUIRE(updated->texcoords.size() == 8);
+  CHECK(updated == ex.item(instance).mesh);
+  CHECK(updated->atlas == GlyphAtlasId{42});
+  CHECK(updated->atlasRevision == 2);
+  CHECK(updated->texcoords.front().x == doctest::Approx(0.6f));
+  CHECK(aMesh->texcoords.front().x == doctest::Approx(0.1f));
+  CHECK(ex.item(b).mesh == bMesh);
+  CHECK(ex.item(stub).mesh == stubMesh);
+  CHECK(ex.item(box).mesh == boxMesh);
+  CHECK(std::count(queried.begin(), queried.end(), U'a') == 1);
+  CHECK(std::count(queried.begin(), queried.end(), U'b') == 0);
+  CHECK(std::count(queried.begin(), queried.end(), U'c') == 0);
+
+  queried.clear();
+  CHECK(ex.delta().updatedGeometry.empty());
+  ctx.tick(1);
+  CHECK(ex.delta().updatedGeometry.empty()); // A pending probe alone does not retry.
+  CHECK(queried.empty());
+}
+
+TEST_CASE("text atlas: conflicting glyphs suppress a mesh until the host reconciles them") {
+  auto text = makeText({"xy"});
+  auto light = createX3DNode("PointLight");
+  setF(light, "on", false);
+  setF(light, "global", true);
+  Scene scene;
+  scene.rootNodes = {light, shapeWithGeometry(text)};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  GlyphAtlasId xAtlas = 42, yAtlas = 42;
+  MeshBuildOptions options;
+  options.fontMetrics = [&](const FontKey &key) {
+    return atlasGlyph(key.codepoint == U'x' ? xAtlas : yAtlas, 0.1f);
+  };
+  SceneExtractor ex(ctx, scene, options);
+  const auto initial = ex.fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto id = initial.added.front();
+  const auto initialLights = ex.lightFrame();
+  REQUIRE(id < initialLights->setOf.size());
+  CHECK(initialLights->setOf[id] != LightFrame::kNoSet);
+
+  yAtlas = 77; // One glyph moves to another atlas.
+  ex.invalidateGlyphs(42);
+  const auto conflict = ex.delta();
+  CHECK(conflict.removed == std::vector<RenderItemId>{id});
+  CHECK(conflict.updatedGeometry.empty());
+  CHECK(conflict.added.empty());
+  CHECK(ex.item(id).mesh->indices.empty());
+  CHECK_FALSE(ex.item(id).mesh->atlas.has_value());
+  const auto suppressedLights = ex.lightFrame();
+  REQUIRE(id < suppressedLights->setOf.size());
+  CHECK(suppressedLights->setOf[id] == LightFrame::kNoSet);
+  CHECK(suppressedLights->revision > initialLights->revision);
+  const auto *typed = dynamic_cast<const Text *>(text.get());
+  REQUIRE(typed);
+  CHECK(typed->getTextBounds().x == doctest::Approx(1.0f));
+  CHECK(typed->getLineBounds().size() == 1);
+
+  ctx.postEvent(light.get(), "on", true);
+  ctx.tick(2);
+  CHECK(ex.delta().lightsChanged);
+
+  SceneExtractor initiallyMixed(ctx, scene, options);
+  CHECK(initiallyMixed.fullSnapshot().added.empty());
+  xAtlas = 77;
+  initiallyMixed.invalidateGlyphs(42);
+  REQUIRE(initiallyMixed.delta().added.size() == 1);
+
+  const auto beforeRecovery = ex.lightFrame();
+  ex.invalidateGlyphs(77);
+  const auto recovered = ex.delta();
+  CHECK(recovered.added == std::vector<RenderItemId>{id});
+  CHECK(recovered.removed.empty());
+  CHECK(recovered.updatedGeometry.empty());
+  CHECK(ex.item(id).mesh->atlas == GlyphAtlasId{77});
+  CHECK(ex.item(id).mesh->atlasRevision == 1);
+  CHECK(ex.item(id).lights == std::vector<std::size_t>{0});
+  const auto restoredLights = ex.lightFrame();
+  REQUIRE(id < restoredLights->setOf.size());
+  CHECK(restoredLights->setOf[id] != LightFrame::kNoSet);
+  CHECK(restoredLights->revision > beforeRecovery->revision);
+}
+
+TEST_CASE("text atlas: a deselected mesh picks up the new revision when selected again") {
+  auto sw = createX3DNode("Switch");
+  setF(sw, "children", MFNode{shapeWithGeometry(makeText({"a"}))});
+  setF(sw, "whichChoice", SFInt32{0});
+  Scene scene;
+  scene.rootNodes = {sw};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  float u = 0.1f;
+  MeshBuildOptions options;
+  options.fontMetrics = [&](const FontKey &) { return atlasGlyph(42, u); };
+  SceneExtractor ex(ctx, scene, options);
+  const auto initial = ex.fullSnapshot();
+  REQUIRE(initial.added.size() == 1);
+  const auto id = initial.added.front();
+  ctx.postEvent(sw.get(), "whichChoice", SFInt32{-1});
+  ctx.tick(1);
+  CHECK(ex.delta().removed == std::vector<RenderItemId>{id});
+
+  u = 0.6f;
+  ex.invalidateGlyphs(42);
+  const auto hidden = ex.delta();
+  CHECK(hidden.updatedGeometry.empty());
+  CHECK(hidden.added.empty());
+  CHECK(hidden.removed.empty());
+
+  ctx.postEvent(sw.get(), "whichChoice", SFInt32{0});
+  ctx.tick(2);
+  const auto revived = ex.delta();
+  CHECK(revived.added == std::vector<RenderItemId>{id});
+  CHECK(ex.item(id).mesh->atlasRevision == 1);
+  CHECK(ex.item(id).mesh->texcoords.front().x == doctest::Approx(0.6f));
 }

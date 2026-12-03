@@ -28,7 +28,7 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 - **HANIM-NAMES** [major/FIXED] — §26.3.2–26.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points: HAnim validation reports nonstandard names, duplicate joint names, LOA gaps, and joint parent mismatches.
   - Hierarchy checks accept the owning humanoid’s name prefix. Motion groups with an ambiguous joint name consume their channels without moving a joint.
 - **HANIM-LIMITS** [major/FIXED] — §26.3.3; ISO/IEC 19774-1:2019 Joint: Live joint transforms apply llimit and ulimit in the limitOrientation frame.
-  - Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact.
+  - Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact. A 0..0 pair (the X3D default) leaves its axis free, so content that bounds one axis keeps the others unrestricted.
 - **HANIM-IMPORT-NAMES** [major/FIXED] — §26.3.2–26.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system: Opt-in skin import maps names to HAnim 2.0 joints and normalizes the humanoid rest frame.
   - Source names remain in description. Required joints must be unique and correctly placed for the importer to declare their LOA. A singular frame retains its source basis.
 - **HAN-AUDIT-1** [major/FIXED] — §26.3.2; ISO/IEC 19774-1 6.2: jointBinding* values were treated as absolute; a child Joint's bind matrix omitted its parents'.
