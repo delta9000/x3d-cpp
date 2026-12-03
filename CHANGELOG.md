@@ -17,6 +17,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   pointer picking (`pointerEvents`), glTF export and the glTF importer read and
   write `KHR_gaussian_splatting`, and the CPU and OpenGL example renderers draw
   them.
+- **Pick sensors (§38).** LinePickSensor, PointPickSensor,
+  PrimitivePickSensor and VolumePickSensor test their pickingGeometry against
+  their pickTarget shapes each tick, with BOUNDS and exact GEOMETRY tests,
+  `sortOrder`, PickableGroup `objectType`/`matchCriterion`/`pickable`
+  filtering, and picked points, normals and texture coordinates in the
+  sensor's frame. `convex::Volume` and GJK `convex::intersects()` test
+  primitives and hulls under any affine transform.
 - **InlineGeometry (X3D 4.1).** Inline expansion and `InlineRuntimeSystem`
   load an InlineGeometry's url and put the document's geometry node (the url
   fragment's node, else the first one) in the Shape's geometry slot, with

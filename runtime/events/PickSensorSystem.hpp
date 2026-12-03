@@ -1,39 +1,53 @@
-// PickSensorSystem.hpp — the line pick-sensor driver for the X3D §38 Picking
-// component. Unlike the pointing-device sensors (TouchSensor / drag sensors,
-// §20) a pick sensor is not driven by the pointer: it tests its own authored
-// `pickingGeometry` against the authored `pickTarget` shapes every tick. This
-// file wires LinePickSensor: it extracts the segments of an IndexedLineSet /
-// LineSet pickingGeometry, transforms them into world space, and tests each
-// segment against every geometry-bearing node in each pickTarget subtree using
-// the PickSystem narrow-phase helper (the segment is a bounded ray — hits
-// beyond the segment length are rejected). The matchCriterion selects which
-// target hits deactivate/activate the sensor; isActive, pickedGeometry and
-// pickedPoint are posted through the cascade.
-// Scope (CONF-PICKSENSOR): LinePickSensor only, intersectionType `GEOMETRY` (the
-// `BOUNDS`/other modes are not implemented — targets are always tested by exact
-// geometry). PointPickSensor / PrimitivePickSensor / VolumePickSensor are not
-// wired. Codegen-free: every emit is a postEvent on an existing outputOnly
-// field. namespace x3d::runtime.
+// PickSensorSystem.hpp — the §38 Picking component's pick sensors.
+// LinePickSensor, PointPickSensor, PrimitivePickSensor and VolumePickSensor
+// test their own `pickingGeometry` against the shapes under `pickTarget` each
+// tick (they are not pointer-driven, unlike §20's TouchSensor). The scene is
+// walked once per tick to place every target instance (a DEF/USE target is
+// tested at every place it appears) and to collect the PickableGroups above
+// it; then each sensor:
+//   - filters candidate shapes by PickableGroup `pickable` and `objectType`
+//     against its own `objectType` under `matchCriterion` (§38.3.1, §38.3.2);
+//     a nested pick sensor's targets are not candidates of an outer one, and
+//     a hit inside an Inline reports the Inline (§38.2.3);
+//   - tests each candidate by `intersectionType`: BOUNDS against the target
+//     geometry's bounding box, GEOMETRY (and any other value) against the
+//     geometry itself;
+//   - orders the picked geometry by `sortOrder` (ANY, CLOSEST, ALL,
+//     ALL_SORTED; another value acts as CLOSEST) with each sensor's §38.4
+//     distance, and posts isActive, pickedGeometry and the sensor's picked
+//     point outputs (in the sensor's local frame) when they change.
+// Exact tests: line segments against analytic primitives and triangles (every
+// crossing along the segment), points inside primitives or closed meshes
+// (ray parity), primitive and convex-hull volumes against primitives,
+// triangles, segments and boxes by GJK (ConvexOverlap.hpp).
+// namespace x3d::runtime.
 #ifndef X3D_RUNTIME_PICK_SENSOR_SYSTEM_HPP
 #define X3D_RUNTIME_PICK_SENSOR_SYSTEM_HPP
 
+#include "ConvexOverlap.hpp"
 #include "FieldRead.hpp"
-#include "GeometryBounds.hpp" // geombounds::getField/getNode/hasField/getPointsLenient
+#include "GeometryBounds.hpp" // geombounds::getField/getNode/hasField, localGeometryBounds
+#include "Intersect.hpp"
 #include "Mat4.hpp"
+#include "MeshBuilder.hpp"
 #include "PickSystem.hpp"
-#include "Vec3.hpp"
 #include "Ray.hpp"
+#include "RenderedTextureScope.hpp"
+#include "TransformSystem.hpp"
+#include "Vec3.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/X3DNode.hpp"
-#include "x3d/nodes/LinePickSensor.hpp"
+#include "x3d/nodes/X3DPickSensorNode.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -42,179 +56,676 @@ namespace x3d::runtime {
 using namespace x3d::core;
 
 /**
- * @brief Drives X3D pick sensors (§38). Enrolls LinePickSensor nodes and runs
- *        the pick engine against their pickingGeometry/pickTarget each tick.
+ * @brief Drives the X3D pick sensors (§38): Line, Point, Primitive and Volume
+ *        pick sensors, with PickableGroup filtering.
  */
 class PickSensorSystem : public System {
 public:
   void attach(X3DNode *node, X3DExecutionContext & /*ctx*/) override {
-    if (node && dynamic_cast<const x3d::nodes::LinePickSensor *>(node) != nullptr &&
+    if (node && dynamic_cast<const x3d::nodes::X3DPickSensorNode *>(node) != nullptr &&
         std::find(sensors_.begin(), sensors_.end(), node) == sensors_.end())
       sensors_.push_back(node);
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
     sensors_.erase(std::remove(sensors_.begin(), sensors_.end(), node), sensors_.end());
-    active_.erase(node);
+    last_.erase(node);
   }
 
   void update(double /*now*/, X3DExecutionContext &ctx) override {
-    for (X3DNode *s : sensors_)
-      evaluateLineSensor(s, ctx);
+    if (sensors_.empty()) return;
+    meshes_.clear();
+    placeTargets(ctx);
+    for (X3DNode *s : sensors_) evaluate(s, ctx);
   }
 
 private:
-  // A pickingGeometry segment, in the pickingGeometry's local frame.
-  struct Segment { SFVec3f a, b; };
+  enum class Kind { Line, Point, Primitive, Volume, Other };
+  enum class Sort { Any, Closest, All, AllSorted };
 
+  // A shape under a pickTarget, placed in the world.
+  struct Candidate {
+    X3DNode *geometry = nullptr;
+    std::shared_ptr<X3DNode> report; // pickedGeometry entry: the geometry, or its Inline
+    Mat4 world;                // geometry local -> world
+    std::vector<const X3DNode *> groups; // enclosing PickableGroups, outermost first
+  };
 
-  // Pull the coord node's points, tolerating MFVec3f/MFVec3d (Coordinate /
-  // CoordinateDouble/GeoCoordinate) via the shared lenient reader.
-  static std::vector<SFVec3f> coordPoints(const X3DNode *geom,
-                                        const geo::GeoProjection &projection) {
-    auto coord = geombounds::getNode(*geom, "coord");
-    if (!coord) return {};
-    return geombounds::getPointsLenient(*coord, "point", projection);
+  // Where a pickTarget sits: the frame of its parent and the PickableGroups
+  // above it. `excluded` when an ancestor PickableGroup is not pickable.
+  struct Placement {
+    Mat4 parentWorld;
+    std::vector<const X3DNode *> groups;
+    bool excluded = false;
+  };
+
+  // One picked geometry and what the sensor reports for it.
+  struct Picked {
+    std::shared_ptr<X3DNode> node;
+    float distance = 0.0f;
+    std::vector<std::pair<float, SFVec3f>> points; // (distance, sensor-local point)
+    std::vector<SFVec3f> normals;                  // parallel to points (Line)
+    std::vector<SFVec3f> texCoords;                // parallel to points (Line)
+    std::vector<std::size_t> pointIndices;         // picking points inside (Point)
+  };
+
+  struct Outputs {
+    bool active = false;
+    MFNode geometry;
+    MFVec3f point, normal, texCoord;
+  };
+
+  // A crossing of a line segment with a surface, in the surface's local frame.
+  struct SegmentHit {
+    float t = 0.0f; // segment parameter in [0, 1]
+    SFVec3f normal{0, 0, 0};
+    SFVec3f texCoord{0, 0, 0};
+  };
+
+  static constexpr std::size_t kMaxVisits = 1u << 20;
+  static constexpr std::size_t kMaxDepth = 256;
+
+  // ── Small math helpers ───────────────────────────────────────────────────
+
+  // Mᵀ·v over the upper 3x3: the normal transform when M is an inverse.
+  static SFVec3f transposeLinear(const Mat4 &m, const SFVec3f &v) {
+    return {m.m[0] * v.x + m.m[1] * v.y + m.m[2] * v.z,
+            m.m[4] * v.x + m.m[5] * v.y + m.m[6] * v.z,
+            m.m[8] * v.x + m.m[9] * v.y + m.m[10] * v.z};
   }
 
-  // Extract the segments of a LineSet / IndexedLineSet pickingGeometry (§11).
-  // IndexedLineSet: coordIndex with -1 runs, consecutive vertices per polyline.
-  // LineSet: vertexCount consuming `coord` sequentially. Other geometry types
-  // contribute no segments (LinePickSensor tests line geometry only).
-  static std::vector<Segment> segmentsOf(const X3DNode *geom,
-                                       const geo::GeoProjection &projection) {
-    std::vector<Segment> out;
-    if (!geom) return out;
-    const std::string &t = geom->nodeTypeName();
-    const std::vector<SFVec3f> pts = coordPoints(geom, projection);
-    if (pts.empty()) return out;
-    auto pushRun = [&](const std::vector<int> &idx) {
-      for (std::size_t i = 0; i + 1 < idx.size(); ++i) {
-        const int a = idx[i], b = idx[i + 1];
-        if (a < 0 || b < 0 || a >= static_cast<int>(pts.size()) ||
-            b >= static_cast<int>(pts.size()))
-          continue;
-        out.push_back(Segment{pts[a], pts[b]});
-      }
-    };
-    if (t == "IndexedLineSet") {
-      const MFInt32 ci = geombounds::getField<MFInt32>(*geom, "coordIndex", {});
-      std::vector<int> run;
-      for (int v : ci) {
-        if (v < 0) { pushRun(run); run.clear(); }
-        else run.push_back(v);
-      }
-      pushRun(run);
-    } else if (t == "LineSet") {
-      const MFInt32 vc = geombounds::getField<MFInt32>(*geom, "vertexCount", {});
-      std::size_t base = 0;
-      for (int count : vc) {
-        std::vector<int> run;
-        for (int k = 0; k < count; ++k) run.push_back(static_cast<int>(base + k));
-        pushRun(run);
-        base += static_cast<std::size_t>(std::max(0, count));
-      }
+  static SFVec3f center(const Aabb &b) {
+    return {(b.min.x + b.max.x) * 0.5f, (b.min.y + b.max.y) * 0.5f, (b.min.z + b.max.z) * 0.5f};
+  }
+
+  static Aabb transformed(const Aabb &b, const Mat4 &m) { return b.transformed(m); }
+
+  static bool isPrimitive(const std::string &t) {
+    return t == "Sphere" || t == "Box" || t == "Cone" || t == "Cylinder";
+  }
+
+  static Kind kindOf(const X3DNode &s) {
+    const std::string &t = s.nodeTypeName();
+    if (t == "LinePickSensor") return Kind::Line;
+    if (t == "PointPickSensor") return Kind::Point;
+    if (t == "PrimitivePickSensor") return Kind::Primitive;
+    if (t == "VolumePickSensor") return Kind::Volume;
+    return Kind::Other;
+  }
+
+  // The §13.3 primitive as a convex volume placed by `world`.
+  static convex::Volume primitiveVolume(const X3DNode &g, const Mat4 &world) {
+    using K = convex::Volume::Kind;
+    const std::string &t = g.nodeTypeName();
+    if (t == "Sphere")
+      return convex::Volume::primitive(K::Sphere, geombounds::getField<float>(g, "radius", 1.0f),
+                                       0, {}, world);
+    if (t == "Cylinder")
+      return convex::Volume::primitive(K::Cylinder, geombounds::getField<float>(g, "radius", 1.0f),
+                                       geombounds::getField<float>(g, "height", 2.0f), {}, world);
+    if (t == "Cone")
+      return convex::Volume::primitive(K::Cone, geombounds::getField<float>(g, "bottomRadius", 1.0f),
+                                       geombounds::getField<float>(g, "height", 2.0f), {}, world);
+    const SFVec3f size = geombounds::getField<SFVec3f>(g, "size", {2, 2, 2});
+    return convex::Volume::box({size.x * 0.5f, size.y * 0.5f, size.z * 0.5f}, world);
+  }
+
+  const extract::MeshData &meshOf(const X3DNode *geom, X3DExecutionContext &ctx) {
+    auto &slot = meshes_[geom];
+    if (!slot) {
+      extract::MeshBuildOptions options;
+      options.nurbsWeightMode = ctx.nurbsWeightMode();
+      slot = std::make_shared<const extract::MeshData>(
+          extract::buildLocalMesh(geom, ctx.geoProjection(), options));
     }
-    return out;
+    return *slot;
   }
 
-  // Every geometry-bearing (Shape) node in `n`'s subtree, including `n`.
-  static void collectShapes(X3DNode *n, std::vector<X3DNode *> &out) {
-    if (!n) return;
-    if (geombounds::hasField(*n, "geometry") && geombounds::getNode(*n, "geometry"))
-      out.push_back(n);
-    forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      collectShapes(c.get(), out);
+  // ── Scene walk ───────────────────────────────────────────────────────────
+
+  // The children a pick traversal enters: a Switch's chosen child, an LOD's
+  // current level, never a RenderedTexture's scene or a pick sensor's fields.
+  template <class F>
+  static void forEachPickChild(const X3DNode *n, F &&f) {
+    const std::string &type = n->nodeTypeName();
+    if (type == "Switch" || type == "LOD") {
+      const auto kids = geombounds::getField<MFNode>(*n, "children", {});
+      const int which = type == "Switch"
+                            ? geombounds::getField<int>(*n, "whichChoice", -1)
+                            : std::max(0, geombounds::getField<int>(*n, "level_changed", 0));
+      if (which >= 0 && which < static_cast<int>(kids.size()) && kids[which]) f(kids[which]);
+      return;
+    }
+    forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
+      if (rendered::isSceneField(*n, field)) return;
+      f(c);
     });
   }
 
-  // objectType (§38): 'ALL' matches everything; '`GEOMETRY`' matches a
-  // geometry-bearing target (always true here); any other token excludes.
-  static bool typeAllowed(const MFString &objectType) {
-    for (const std::string &t : objectType) {
-      if (t == "ALL" || t == "GEOMETRY") return true;
-    }
-    return objectType.empty(); // default entry {"ALL"} applies when absent
+  static bool isPickSensor(const X3DNode *n) {
+    return dynamic_cast<const x3d::nodes::X3DPickSensorNode *>(n) != nullptr;
   }
 
-  void evaluateLineSensor(X3DNode *s, X3DExecutionContext &ctx) {
-    const bool enabled = geombounds::getField<bool>(*s, "enabled", true);
-    if (!enabled) {
-      // §38: a disabled sensor is inactive and produces no picks. Post the
-      // falling edge once so author ROUTEs from isActive still fire.
-      if (active_[s]) { ctx.postEvent(s, "isActive", std::any(SFBool{false})); active_[s] = false; }
+  static bool isPickableGroup(const X3DNode *n) {
+    return n->nodeTypeName() == "PickableGroup";
+  }
+
+  // Record where every pickTarget of every enabled sensor sits in the scene.
+  void placeTargets(X3DExecutionContext &ctx) {
+    placements_.clear();
+    std::unordered_set<const X3DNode *> targets;
+    for (X3DNode *s : sensors_) {
+      if (!geombounds::getField<bool>(*s, "enabled", true)) continue;
+      for (const auto &t : geombounds::getField<MFNode>(*s, "pickTarget", {}))
+        if (t) targets.insert(t.get());
+    }
+    if (targets.empty()) return;
+    std::size_t visits = 0;
+    std::vector<const X3DNode *> path, groups;
+    for (const X3DNode *root : ctx.sceneRoots())
+      if (root) placeWalk(root, Mat4::identity(), false, targets, path, groups, visits, ctx);
+  }
+
+  void placeWalk(const X3DNode *n, const Mat4 &world, bool excluded,
+                 const std::unordered_set<const X3DNode *> &targets,
+                 std::vector<const X3DNode *> &path, std::vector<const X3DNode *> &groups,
+                 std::size_t &visits, X3DExecutionContext &ctx) {
+    if (++visits > kMaxVisits || path.size() >= kMaxDepth) return;
+    if (std::find(path.begin(), path.end(), n) != path.end()) return; // cycle
+    if (targets.count(n)) placements_[n].push_back(Placement{world, groups, excluded});
+    if (isPickSensor(n)) return; // its pickTarget is not part of the scene's placement
+    const bool group = isPickableGroup(n);
+    if (group) {
+      if (!geombounds::getField<bool>(*n, "pickable", true)) excluded = true;
+      groups.push_back(n);
+    }
+    const Mat4 here = TransformSystem::isTransform(n)
+                          ? world * TransformSystem::localMatrix(n, ctx.geoProjection())
+                          : world;
+    path.push_back(n);
+    forEachPickChild(n, [&](const std::shared_ptr<X3DNode> &c) {
+      if (c) placeWalk(c.get(), here, excluded, targets, path, groups, visits, ctx);
+    });
+    path.pop_back();
+    if (group) groups.pop_back();
+  }
+
+  // Every placed shape under target `t`, with its enclosing PickableGroups.
+  void gatherCandidates(const std::shared_ptr<X3DNode> &target, X3DExecutionContext &ctx,
+                        std::vector<Candidate> &out) {
+    const X3DNode *t = target.get();
+    std::vector<Placement> where;
+    if (auto it = placements_.find(t); it != placements_.end()) {
+      where = it->second;
+    } else {
+      // Not reachable from the scene roots: place it by the transform index.
+      Mat4 parent = ctx.worldTransformAny(t);
+      if (TransformSystem::isTransform(t))
+        parent = parent * TransformSystem::localMatrix(t, ctx.geoProjection()).inverse();
+      where.push_back(Placement{parent, {}, false});
+    }
+    for (const Placement &p : where) {
+      if (p.excluded) continue;
+      std::vector<const X3DNode *> groups = p.groups, path;
+      std::size_t visits = 0;
+      gatherWalk(target, p.parentWorld, nullptr, groups, path, visits, ctx, out);
+    }
+  }
+
+  void gatherWalk(const std::shared_ptr<X3DNode> &node, const Mat4 &world,
+                  std::shared_ptr<X3DNode> inlineWrapper,
+                  std::vector<const X3DNode *> &groups, std::vector<const X3DNode *> &path,
+                  std::size_t &visits, X3DExecutionContext &ctx, std::vector<Candidate> &out) {
+    const X3DNode *n = node.get();
+    if (++visits > kMaxVisits || path.size() >= kMaxDepth) return;
+    if (std::find(path.begin(), path.end(), n) != path.end()) return;
+    if (isPickSensor(n)) return; // §38.3.2: a nested sensor's targets are its own
+    const bool group = isPickableGroup(n);
+    if (group) {
+      if (!geombounds::getField<bool>(*n, "pickable", true)) return;
+      groups.push_back(n);
+    }
+    if (!inlineWrapper && n->nodeTypeName() == "Inline") inlineWrapper = node;
+    const Mat4 here = TransformSystem::isTransform(n)
+                          ? world * TransformSystem::localMatrix(n, ctx.geoProjection())
+                          : world;
+    if (geombounds::hasField(*n, "geometry")) {
+      if (auto g = geombounds::getNode(*n, "geometry"))
+        out.push_back(Candidate{g.get(), inlineWrapper ? inlineWrapper : g, here, groups});
+    }
+    path.push_back(n);
+    forEachPickChild(n, [&](const std::shared_ptr<X3DNode> &c) {
+      if (c) gatherWalk(c, here, inlineWrapper, groups, path, visits, ctx, out);
+    });
+    path.pop_back();
+    if (group) groups.pop_back();
+  }
+
+  // ── objectType matching (§38.3.1, §38.3.2) ───────────────────────────────
+
+  static bool has(const MFString &v, const char *s) {
+    return std::find(v.begin(), v.end(), s) != v.end();
+  }
+
+  // Sensor `want` against one PickableGroup's `objectType` under `criterion`.
+  static bool labelsMatch(const MFString &want, const MFString &have, const std::string &criterion) {
+    if (has(have, "NONE") || has(want, "NONE")) return false;
+    if (has(have, "ALL") || has(want, "ALL")) return true;
+    std::size_t common = 0;
+    for (const std::string &w : want)
+      if (has(have, w.c_str())) ++common;
+    if (criterion == "MATCH_EVERY") return common == want.size();
+    if (criterion == "MATCH_ONLY_ONE") return common == 1;
+    return common >= 1; // MATCH_ANY
+  }
+
+  static bool candidateMatches(const Candidate &c, const MFString &want,
+                               const std::string &criterion) {
+    for (const X3DNode *g : c.groups)
+      if (!labelsMatch(want, geombounds::getField<MFString>(*g, "objectType", MFString{"ALL"}),
+                       criterion))
+        return false;
+    return true;
+  }
+
+  // ── Line tests ───────────────────────────────────────────────────────────
+
+  // Every crossing of the local segment a + t·(b − a), t in [0, 1], with `geom`.
+  std::vector<SegmentHit> segmentHits(const X3DNode *geom, const SFVec3f &a, const SFVec3f &b,
+                                      X3DExecutionContext &ctx) {
+    std::vector<SegmentHit> hits;
+    const SFVec3f dir = vec3::sub(b, a);
+    const std::string &t = geom->nodeTypeName();
+    const extract::MeshData *mesh = isPrimitive(t) ? nullptr : &meshOf(geom, ctx);
+    if (mesh && mesh->topology == extract::Topology::Triangles && !mesh->indices.empty()) {
+      const bool smooth = mesh->normals.size() == mesh->positions.size();
+      const bool uv = mesh->texcoords.size() == mesh->positions.size();
+      const Ray ray{a, dir};
+      for (std::size_t i = 0; i + 2 < mesh->indices.size(); i += 3) {
+        const std::uint32_t ia = mesh->indices[i], ib = mesh->indices[i + 1], ic = mesh->indices[i + 2];
+        float u = 0, v = 0;
+        auto h = rayTriangleBary(ray, mesh->positions[ia], mesh->positions[ib],
+                                 mesh->positions[ic], u, v);
+        if (!h || *h > 1.0f) continue;
+        const float w = 1.0f - u - v;
+        SegmentHit hit;
+        hit.t = *h;
+        if (smooth) {
+          const auto &na = mesh->normals[ia], &nb = mesh->normals[ib], &nc = mesh->normals[ic];
+          hit.normal = vec3::normalizeOrZero(
+              {w * na.x + u * nb.x + v * nc.x, w * na.y + u * nb.y + v * nc.y,
+               w * na.z + u * nb.z + v * nc.z});
+        } else {
+          hit.normal = vec3::normalizeOrZero(
+              vec3::cross(vec3::sub(mesh->positions[ib], mesh->positions[ia]),
+                          vec3::sub(mesh->positions[ic], mesh->positions[ia])));
+        }
+        if (uv) {
+          const auto &ta = mesh->texcoords[ia], &tb = mesh->texcoords[ib], &tc = mesh->texcoords[ic];
+          hit.texCoord = {w * ta.x + u * tb.x + v * tc.x, w * ta.y + u * tb.y + v * tc.y, 0};
+        }
+        hits.push_back(hit);
+      }
+      std::sort(hits.begin(), hits.end(),
+                [](const SegmentHit &l, const SegmentHit &r) { return l.t < r.t; });
+      // A crossing on an edge shared by two triangles is one crossing.
+      hits.erase(std::unique(hits.begin(), hits.end(),
+                             [](const SegmentHit &l, const SegmentHit &r) {
+                               return std::fabs(l.t - r.t) < 1e-5f;
+                             }),
+                 hits.end());
+      return hits;
+    }
+    if (mesh && mesh->topology != extract::Topology::Triangles && !mesh->positions.empty())
+      return hits; // lines and points have no surface for a line to cross
+    // Analytic primitives (and unrecognized geometry, by its bounds): march
+    // the narrow phase along the segment to collect every crossing.
+    float start = 0.0f;
+    for (int k = 0; k < 16 && start <= 1.0f; ++k) {
+      const Ray ray{vec3::add(a, vec3::scale(dir, start)), dir};
+      auto h = PickSystem::intersectGeometryHit(geom, ctx.geoProjection(), ray, ctx.nurbsWeightMode());
+      if (!h) break;
+      const float tAbs = start + h->t;
+      if (tAbs > 1.0f + 1e-6f) break;
+      hits.push_back(SegmentHit{std::min(tAbs, 1.0f), h->normal,
+                                {h->texCoord.x, h->texCoord.y, 0}});
+      start = tAbs + 1e-4f;
+    }
+    return hits;
+  }
+
+  // ── Point tests ──────────────────────────────────────────────────────────
+
+  // True when local point `p` lies inside `geom` (a primitive, or a closed
+  // triangle mesh by the parity of a ray's crossings).
+  bool pointInside(const X3DNode *geom, const SFVec3f &p, X3DExecutionContext &ctx) {
+    const std::string &t = geom->nodeTypeName();
+    if (isPrimitive(t)) return convex::contains(primitiveVolume(*geom, Mat4::identity()), p);
+    const extract::MeshData &mesh = meshOf(geom, ctx);
+    if (mesh.topology != extract::Topology::Triangles) return false;
+    if (mesh.indices.empty()) {
+      const Aabb b = localGeometryBounds(geom, ctx.geoProjection());
+      return !b.empty && p.x >= b.min.x && p.x <= b.max.x && p.y >= b.min.y &&
+             p.y <= b.max.y && p.z >= b.min.z && p.z <= b.max.z;
+    }
+    // An off-axis direction keeps the ray clear of shared edges and vertices.
+    const Ray ray{p, vec3::normalize({0.5773503f, 0.5810210f, 0.5737011f})};
+    std::size_t crossings = 0;
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+      float u = 0, v = 0;
+      if (rayTriangleBary(ray, mesh.positions[mesh.indices[i]], mesh.positions[mesh.indices[i + 1]],
+                          mesh.positions[mesh.indices[i + 2]], u, v))
+        ++crossings;
+    }
+    return (crossings % 2) == 1;
+  }
+
+  static bool insideBox(const Aabb &b, const SFVec3f &p) {
+    constexpr float e = 1e-5f;
+    return !b.empty && p.x >= b.min.x - e && p.x <= b.max.x + e && p.y >= b.min.y - e &&
+           p.y <= b.max.y + e && p.z >= b.min.z - e && p.z <= b.max.z + e;
+  }
+
+  // ── Volume tests ─────────────────────────────────────────────────────────
+
+  // True when volume `v` (world) overlaps the geometry of candidate `c`.
+  bool volumeOverlapsGeometry(const convex::Volume &v, const Candidate &c,
+                              X3DExecutionContext &ctx) {
+    const std::string &t = c.geometry->nodeTypeName();
+    if (isPrimitive(t)) return convex::intersects(v, primitiveVolume(*c.geometry, c.world));
+    const extract::MeshData &mesh = meshOf(c.geometry, ctx);
+    if (mesh.positions.empty()) {
+      const Aabb b = localGeometryBounds(c.geometry, ctx.geoProjection());
+      return !b.empty && convex::intersects(v, convex::Volume::aabb(b, c.world));
+    }
+    const std::size_t stride = mesh.topology == extract::Topology::Triangles ? 3
+                               : mesh.topology == extract::Topology::Lines   ? 2
+                                                                             : 1;
+    std::vector<SFVec3f> piece;
+    for (std::size_t i = 0; i + stride <= mesh.indices.size(); i += stride) {
+      piece.clear();
+      for (std::size_t k = 0; k < stride; ++k)
+        piece.push_back(c.world.transformPoint(mesh.positions[mesh.indices[i + k]]));
+      if (convex::intersects(v, convex::Volume::hull(piece, Mat4::identity()))) return true;
+    }
+    // Wholly inside a closed mesh: no element touches, but the volume does.
+    if (mesh.topology == extract::Topology::Triangles) {
+      if (auto inv = c.world.tryInverse())
+        return pointInside(c.geometry, inv->transformPoint(v.center()), ctx);
+    }
+    return false;
+  }
+
+  // The picking geometry of a VolumePickSensor as its convex hull (§38.4.5).
+  convex::Volume hullOf(const X3DNode &geom, const Mat4 &world, X3DExecutionContext &ctx) {
+    if (isPrimitive(geom.nodeTypeName())) return primitiveVolume(geom, world);
+    const extract::MeshData &mesh = meshOf(&geom, ctx);
+    if (!mesh.positions.empty()) return convex::Volume::hull(mesh.positions, world);
+    const Aabb b = localGeometryBounds(&geom, ctx.geoProjection());
+    if (b.empty) return {};
+    return convex::Volume::aabb(b, world);
+  }
+
+  // The vertices a VolumePickSensor tests, in world space.
+  std::vector<SFVec3f> verticesOf(const Candidate &c, X3DExecutionContext &ctx) {
+    std::vector<SFVec3f> out;
+    const extract::MeshData &mesh = meshOf(c.geometry, ctx);
+    if (!mesh.positions.empty()) {
+      out.reserve(mesh.positions.size());
+      for (const SFVec3f &p : mesh.positions) out.push_back(c.world.transformPoint(p));
+      return out;
+    }
+    const Aabb b = localGeometryBounds(c.geometry, ctx.geoProjection());
+    if (b.empty) return out;
+    for (int i = 0; i < 8; ++i)
+      out.push_back(c.world.transformPoint({(i & 1) ? b.max.x : b.min.x, (i & 2) ? b.max.y : b.min.y,
+                                            (i & 4) ? b.max.z : b.min.z}));
+    return out;
+  }
+
+  // ── Evaluation ───────────────────────────────────────────────────────────
+
+  static Sort sortOf(const X3DNode &s, Kind kind) {
+    const std::string v = geombounds::getField<SFString>(s, "sortOrder", "CLOSEST");
+    Sort sort = Sort::Closest;
+    if (v == "ANY") sort = Sort::Any;
+    else if (v == "ALL") sort = Sort::All;
+    else if (v == "ALL_SORTED") sort = Sort::AllSorted;
+    // §38.4.3: points have no extent, so CLOSEST is ANY and ALL_SORTED is ALL.
+    if (kind == Kind::Point) {
+      if (sort == Sort::Closest) sort = Sort::Any;
+      if (sort == Sort::AllSorted) sort = Sort::All;
+    }
+    return sort;
+  }
+
+  static Picked &entryFor(std::vector<Picked> &picked, const std::shared_ptr<X3DNode> &node,
+                          float distance) {
+    for (Picked &p : picked)
+      if (p.node.get() == node.get()) {
+        p.distance = std::min(p.distance, distance);
+        return p;
+      }
+    picked.push_back(Picked{node, distance, {}, {}, {}, {}});
+    return picked.back();
+  }
+
+  void evaluate(X3DNode *s, X3DExecutionContext &ctx) {
+    Outputs &last = last_[s];
+    if (!geombounds::getField<bool>(*s, "enabled", true)) {
+      // A disabled sensor is not evaluated; drop isActive once.
+      if (last.active) {
+        ctx.postEvent(s, "isActive", std::any(SFBool{false}));
+        last.active = false;
+      }
       return;
     }
-
-    auto geom = geombounds::getNode(*s, "pickingGeometry");
-    const std::vector<Segment> segs = geom ? segmentsOf(geom.get(), ctx.geoProjection())
-                                         : std::vector<Segment>{};
-
-    const MFNode targets = geombounds::getField<MFNode>(*s, "pickTarget", {});
-    const MFString objectType = geombounds::getField<MFString>(*s, "objectType", MFString{"ALL"});
+    const Kind kind = kindOf(*s);
+    const MFString want = geombounds::getField<MFString>(*s, "objectType", MFString{"ALL"});
     const std::string criterion = enumToken(*s, "matchCriterion", "MATCH_ANY");
-    const bool allowed = typeAllowed(objectType);
+    const bool bounds =
+        geombounds::getField<SFString>(*s, "intersectionType", "BOUNDS") == "BOUNDS";
+    auto geomPtr = geombounds::getNode(*s, "pickingGeometry");
+    const X3DNode *geom = geomPtr.get();
 
-    // Test each target subtree; a target matches if any segment hits any of its
-    // shapes. Record the hit points (pickingGeometry-local) of matched targets.
-    MFNode picked;
-    MFVec3f pickedPoints;
-    int matchCount = 0;
-    if (allowed && !segs.empty() && geom) {
-      const Mat4 geomWorld = ctx.worldTransformAny(geom.get());
-      const Mat4 geomInv = geomWorld.inverse();
-      for (const auto &target : targets) {
-        if (!target) continue;
-        std::vector<X3DNode *> shapes;
-        collectShapes(target.get(), shapes);
-        bool matched = false;
-        for (X3DNode *shape : shapes) {
-          const Mat4 wm = ctx.worldTransformAny(shape);
-          const Mat4 inv = wm.inverse();
-          auto shapeGeom = geombounds::getNode(*shape, "geometry");
-          if (!shapeGeom) continue;
-          for (const Segment &seg : segs) {
-            const SFVec3f dir = vec3::sub(seg.b, seg.a);
-            Ray localRay{inv.transformPoint(seg.a), inv.transformDirection(dir)};
-            auto t = PickSystem::intersectGeometry(shapeGeom.get(), ctx.geoProjection(), localRay, ctx.nurbsWeightMode());
-            if (!t || *t < -1e-5f || *t > 1.0f + 1e-5f) continue; // beyond segment
-            const SFVec3f worldHit = wm.transformPoint(localRay.pointAt(*t));
-            pickedPoints.push_back(geomInv.transformPoint(worldHit));
-            matched = true;
-            break;
-          }
-          if (matched) break;
-        }
-        if (matched) {
-          picked.push_back(target);
-          ++matchCount;
-        }
+    std::vector<Picked> picked; // in candidate (scene) order
+    const Mat4 sensorWorld = ctx.worldTransformAny(s);
+    const auto sensorInvOpt = sensorWorld.tryInverse();
+    if (geom && sensorInvOpt && !has(want, "NONE")) {
+      const Mat4 sensorInv = *sensorInvOpt;
+      std::vector<Candidate> candidates;
+      for (const auto &t : geombounds::getField<MFNode>(*s, "pickTarget", {}))
+        if (t) gatherCandidates(t, ctx, candidates);
+      candidates.erase(std::remove_if(candidates.begin(), candidates.end(),
+                                      [&](const Candidate &c) {
+                                        return !candidateMatches(c, want, criterion);
+                                      }),
+                       candidates.end());
+      switch (kind) {
+      case Kind::Line: pickLine(*geom, sensorWorld, sensorInv, bounds, candidates, picked, ctx); break;
+      case Kind::Point: pickPoint(*geom, sensorWorld, bounds, candidates, picked, ctx); break;
+      case Kind::Primitive: pickPrimitive(*geom, sensorWorld, bounds, candidates, picked, ctx); break;
+      case Kind::Volume: pickVolume(*geom, sensorWorld, bounds, candidates, picked, ctx); break;
+      case Kind::Other: break;
       }
     }
 
-    const std::size_t total = targets.size();
-    bool nowActive = false;
-    if (criterion == "MATCH_EVERY")
-      nowActive = total > 0 && matchCount == static_cast<int>(total);
-    else if (criterion == "MATCH_ONLY_ONE")
-      nowActive = matchCount == 1;
-    else // MATCH_ANY (default)
-      nowActive = matchCount >= 1;
+    // §38.3.2 sortOrder.
+    const Sort sort = sortOf(*s, kind);
+    if (sort == Sort::Closest || sort == Sort::AllSorted)
+      std::stable_sort(picked.begin(), picked.end(),
+                       [](const Picked &l, const Picked &r) { return l.distance < r.distance; });
+    if ((sort == Sort::Closest || sort == Sort::Any) && picked.size() > 1) picked.resize(1);
 
-    if (nowActive) {
-      // Outputs fire while active; pickedGeometry lists the matched targets and
-      // pickedPoint the geometry-local intersection points (§38).
-      ctx.postEvent(s, "pickedGeometry", std::any(MFNode{picked}));
-      ctx.postEvent(s, "pickedPoint", std::any(MFVec3f{pickedPoints}));
+    Outputs now;
+    now.active = !picked.empty();
+    std::vector<bool> seenPoint;
+    for (Picked &p : picked) {
+      now.geometry.push_back(p.node);
+      if (kind == Kind::Point) {
+        for (std::size_t i : p.pointIndices) {
+          if (i >= seenPoint.size()) seenPoint.resize(i + 1, false);
+          if (seenPoint[i]) continue;
+          seenPoint[i] = true;
+          now.point.push_back(pointsOf_[i]);
+        }
+        continue;
+      }
+      // Line: this target's crossings, nearest the segment start first.
+      std::vector<std::size_t> order(p.points.size());
+      for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+      std::stable_sort(order.begin(), order.end(), [&](std::size_t l, std::size_t r) {
+        return p.points[l].first < p.points[r].first;
+      });
+      for (std::size_t i : order) {
+        now.point.push_back(p.points[i].second);
+        if (i < p.normals.size()) now.normal.push_back(p.normals[i]);
+        if (i < p.texCoords.size()) now.texCoord.push_back(p.texCoords[i]);
+      }
     }
-    if (nowActive != active_[s]) {
-      ctx.postEvent(s, "isActive", std::any(SFBool{nowActive}));
-      active_[s] = nowActive;
+    post(s, kind, last, now, ctx);
+  }
+
+  void post(X3DNode *s, Kind kind, Outputs &last, const Outputs &now, X3DExecutionContext &ctx) {
+    auto sameNodes = [](const MFNode &a, const MFNode &b) {
+      if (a.size() != b.size()) return false;
+      for (std::size_t i = 0; i < a.size(); ++i)
+        if (a[i].get() != b[i].get()) return false;
+      return true;
+    };
+    if (!sameNodes(last.geometry, now.geometry))
+      ctx.postEvent(s, "pickedGeometry", std::any(MFNode{now.geometry}));
+    if (kind == Kind::Line || kind == Kind::Point) {
+      if (last.point != now.point) ctx.postEvent(s, "pickedPoint", std::any(MFVec3f{now.point}));
+    }
+    if (kind == Kind::Line) {
+      if (last.normal != now.normal) ctx.postEvent(s, "pickedNormal", std::any(MFVec3f{now.normal}));
+      if (last.texCoord != now.texCoord)
+        ctx.postEvent(s, "pickedTextureCoordinate", std::any(MFVec3f{now.texCoord}));
+    }
+    if (last.active != now.active) ctx.postEvent(s, "isActive", std::any(SFBool{now.active}));
+    last = now;
+  }
+
+  // LinePickSensor (§38.4.1): the segments of an IndexedLineSet / LineSet.
+  void pickLine(const X3DNode &geom, const Mat4 &sensorWorld, const Mat4 &sensorInv, bool bounds,
+                const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
+                X3DExecutionContext &ctx) {
+    const extract::MeshData &lines = meshOf(&geom, ctx);
+    if (lines.topology != extract::Topology::Lines) return;
+    for (const Candidate &c : candidates) {
+      const auto invOpt = c.world.tryInverse();
+      if (!invOpt) continue;
+      const Mat4 &inv = *invOpt;
+      const Aabb box = bounds ? localGeometryBounds(c.geometry, ctx.geoProjection()) : Aabb{};
+      for (std::size_t i = 0; i + 1 < lines.indices.size(); i += 2) {
+        const SFVec3f wa = sensorWorld.transformPoint(lines.positions[lines.indices[i]]);
+        const SFVec3f wb = sensorWorld.transformPoint(lines.positions[lines.indices[i + 1]]);
+        const SFVec3f la = inv.transformPoint(wa), lb = inv.transformPoint(wb);
+        std::vector<SegmentHit> hits;
+        if (bounds) {
+          if (auto t = rayAabb(Ray{la, vec3::sub(lb, la)}, box); t && *t <= 1.0f) {
+            const SFVec3f p = Ray{la, vec3::sub(lb, la)}.pointAt(*t);
+            hits.push_back(SegmentHit{*t, boxFaceNormal(box, p), {0, 0, 0}});
+          }
+        } else {
+          hits = segmentHits(c.geometry, la, lb, ctx);
+        }
+        for (const SegmentHit &h : hits) {
+          const SFVec3f world = c.world.transformPoint(vec3::add(la, vec3::scale(vec3::sub(lb, la), h.t)));
+          const float d = vec3::length(vec3::sub(world, wa));
+          const SFVec3f worldNormal = vec3::normalizeOrZero(transposeLinear(inv, h.normal));
+          Picked &p = entryFor(picked, c.report, d);
+          p.points.emplace_back(d, sensorInv.transformPoint(world));
+          p.normals.push_back(vec3::normalizeOrZero(transposeLinear(sensorWorld, worldNormal)));
+          p.texCoords.push_back(h.texCoord);
+        }
+      }
+    }
+  }
+
+  static SFVec3f boxFaceNormal(const Aabb &b, const SFVec3f &p) {
+    const SFVec3f c = center(b);
+    const SFVec3f e{std::max(1e-6f, (b.max.x - b.min.x) * 0.5f),
+                    std::max(1e-6f, (b.max.y - b.min.y) * 0.5f),
+                    std::max(1e-6f, (b.max.z - b.min.z) * 0.5f)};
+    const float rx = (p.x - c.x) / e.x, ry = (p.y - c.y) / e.y, rz = (p.z - c.z) / e.z;
+    const float ax = std::fabs(rx), ay = std::fabs(ry), az = std::fabs(rz);
+    if (az >= ax && az >= ay) return {0, 0, rz >= 0 ? 1.0f : -1.0f};
+    if (ax >= ay) return {rx >= 0 ? 1.0f : -1.0f, 0, 0};
+    return {0, ry >= 0 ? 1.0f : -1.0f, 0};
+  }
+
+  // PointPickSensor (§38.4.3): the points of a PointSet.
+  void pickPoint(const X3DNode &geom, const Mat4 &sensorWorld, bool bounds,
+                 const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
+                 X3DExecutionContext &ctx) {
+    const extract::MeshData &pts = meshOf(&geom, ctx);
+    if (pts.topology != extract::Topology::Points) return;
+    pointsOf_ = pts.positions;
+    for (const Candidate &c : candidates) {
+      const auto invOpt = c.world.tryInverse();
+      if (!invOpt) continue;
+      const Aabb box = bounds ? localGeometryBounds(c.geometry, ctx.geoProjection()) : Aabb{};
+      for (std::size_t i = 0; i < pts.positions.size(); ++i) {
+        const SFVec3f local = invOpt->transformPoint(sensorWorld.transformPoint(pts.positions[i]));
+        const bool in = bounds ? insideBox(box, local) : pointInside(c.geometry, local, ctx);
+        if (!in) continue;
+        entryFor(picked, c.report, 0.0f).pointIndices.push_back(i);
+      }
+    }
+  }
+
+  // PrimitivePickSensor (§38.4.4): a Box, Cone, Cylinder or Sphere volume.
+  void pickPrimitive(const X3DNode &geom, const Mat4 &sensorWorld, bool bounds,
+                     const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
+                     X3DExecutionContext &ctx) {
+    if (!isPrimitive(geom.nodeTypeName())) return;
+    const convex::Volume prim = primitiveVolume(geom, sensorWorld);
+    // Sort distance from the cone's apex, else the centre (§38.4.4).
+    const SFVec3f origin =
+        geom.nodeTypeName() == "Cone"
+            ? sensorWorld.transformPoint({0, prim.height * 0.5f, 0})
+            : sensorWorld.transformPoint({0, 0, 0});
+    for (const Candidate &c : candidates) {
+      const Aabb box = localGeometryBounds(c.geometry, ctx.geoProjection());
+      if (box.empty && !isPrimitive(c.geometry->nodeTypeName())) continue;
+      const convex::Volume boxVolume = convex::Volume::aabb(box, c.world);
+      if (!box.empty && !convex::intersects(prim, boxVolume)) continue;
+      if (!bounds && !volumeOverlapsGeometry(prim, c, ctx)) continue;
+      const float d = vec3::length(vec3::sub(center(box.transformed(c.world)), origin));
+      entryFor(picked, c.report, d);
+    }
+  }
+
+  // VolumePickSensor (§38.4.5): the convex hull of any geometry; a target is
+  // picked when one of its vertices lies inside.
+  void pickVolume(const X3DNode &geom, const Mat4 &sensorWorld, bool bounds,
+                  const std::vector<Candidate> &candidates, std::vector<Picked> &picked,
+                  X3DExecutionContext &ctx) {
+    const convex::Volume hull = hullOf(geom, sensorWorld, ctx);
+    if (hull.empty()) return;
+    const SFVec3f origin = center(hull.bounds());
+    for (const Candidate &c : candidates) {
+      const Aabb box = localGeometryBounds(c.geometry, ctx.geoProjection());
+      if (box.empty) continue;
+      if (!convex::intersects(hull, convex::Volume::aabb(box, c.world))) continue;
+      if (!bounds) {
+        bool any = false;
+        for (const SFVec3f &v : verticesOf(c, ctx))
+          if (convex::contains(hull, v)) { any = true; break; }
+        if (!any) continue;
+      }
+      const float d = vec3::length(vec3::sub(center(box.transformed(c.world)), origin));
+      entryFor(picked, c.report, d);
     }
   }
 
   std::vector<X3DNode *> sensors_;
-  std::unordered_map<X3DNode *, bool> active_;
+  std::unordered_map<X3DNode *, Outputs> last_;
+  std::unordered_map<const X3DNode *, std::vector<Placement>> placements_;
+  std::unordered_map<const X3DNode *, std::shared_ptr<const extract::MeshData>> meshes_;
+  std::vector<SFVec3f> pointsOf_; // the PointPickSensor being evaluated: its local points
 };
 
 } // namespace x3d::runtime

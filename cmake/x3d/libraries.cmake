@@ -75,7 +75,7 @@ target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime)
 target_compile_features(x3d_cpp_runtime PUBLIC cxx_std_20)
 
 # Mesh import: the ImportScene IR, emit, texture plan, material GLSL and the
-# vendored cgltf glTF backend. Optional Assimp / USD backends are separate
+# glTF and BVH backends. Optional Assimp / USD backends are separate
 # source-tree libraries (cmake/x3d/import.cmake).
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/shaders/usd_preview_surface.frag"
     X3D_USD_PREVIEW_SURFACE_FRAG_CONTENT)
@@ -88,6 +88,7 @@ add_library(x3d_cpp_import ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/ImportEmit.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/TexturePlan.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/MaterialGlsl.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/bvh/BvhSource.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/CgltfSource.cpp")
 add_library(x3d_cpp::import ALIAS x3d_cpp_import)
 set_target_properties(x3d_cpp_import PROPERTIES EXPORT_NAME import)

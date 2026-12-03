@@ -270,6 +270,15 @@ public:
     return h->t;
   }
 
+  /// The same narrow phase, with the local-frame surface normal and the
+  /// surface texture coordinate at the hit (see NarrowHit).
+  static std::optional<NarrowHit> intersectGeometryHit(const X3DNode *geom,
+                                                       const geo::GeoProjection &projection,
+                                                       const Ray &local,
+                                                       NurbsWeightMode mode = NurbsWeightMode::Premultiplied) {
+    return narrowPhase(geom, projection, local, mode);
+  }
+
 private:
   static bool isSplats(const X3DNode *n) {
     return dynamic_cast<const x3d::nodes::GaussianSplats *>(n) != nullptr;

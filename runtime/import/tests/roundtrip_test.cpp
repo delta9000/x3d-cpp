@@ -79,26 +79,78 @@ TEST_CASE("roundtrip: coordinate animation comes back as morph weights") {
 }
 
 TEST_CASE("roundtrip: a skinned humanoid with an animated joint") {
+  bool nested = false, geographic = false;
+  SUBCASE("skin directly under the humanoid") {}
+  SUBCASE("skin under a group and a translated transform") { nested = true; }
+  SUBCASE("skin in a geographic tangent frame") { geographic = true; }
+  const std::string start = geographic
+      ? "<GeoLocation containerField='skin' geoSystem='&quot;GC&quot;' geoCoords='6378137 0 0'>"
+        "<GeoOrigin geoSystem='&quot;GC&quot;' geoCoords='6378137 0 0'/>"
+      : nested
+      ? "<Group containerField='skin'><Transform DEF='SkinFrame' translation='3 0 0'>"
+      : "";
+  const std::string end = geographic ? "</GeoLocation>" : nested ? "</Transform></Group>" : "";
+  const std::string skinField = nested || geographic ? "" : " containerField='skin'";
   RoundTrip rt = roundTrip(
-      "<HAnimHumanoid DEF='Hum' name='Hum' version='2.0'>"
-      "  <HAnimJoint DEF='hip' name='hip' containerField='skeleton' center='0 0 0'"
-      "      skinCoordIndex='0 1 2 3' skinCoordWeight='1 1 0.5 0.5'>"
-      "    <HAnimJoint DEF='knee' name='knee' center='0 1 0' skinCoordIndex='2 3 4 5'"
+      "<HAnimHumanoid DEF='Hum' name='Capture performer' version='2.1' loa='2'"
+      "    translation='1 2 3' center='1 0 -1' scaleOrientation='0 1 0 0.5' scale='1 1.5 0.8'"
+      "    info='&quot;actor A&quot; &quot;take 2&quot;' skeletalConfiguration='Capture' jointBindingScales='1.3 0.9 1.1  0.8 1.2 1' jointBindingRotations='0 0 1 0.1  0 0 1 0.2'>"
+      "  <HAnimJoint DEF='hip' name='pelvis/main' containerField='skeleton' center='0 0 0'"
+      "      skinCoordIndex='1 2 3' skinCoordWeight='1 0.5 0.5'>"
+      "    <HAnimJoint DEF='knee' center='0 1 0' scaleOrientation='0 1 0 0.5' scale='1.7 1 0.8' skinCoordIndex='2 3 4 5'"
       "        skinCoordWeight='0.5 0.5 1 1'/>"
       "  </HAnimJoint>"
       "  <HAnimJoint USE='hip' containerField='joints'/>"
       "  <HAnimJoint USE='knee' containerField='joints'/>"
       "  <Coordinate DEF='SkinC' containerField='skinCoord'"
-      "      point='0 0 0 0.2 0 0 0 1 0 0.2 1 0 0 2 0 0.2 2 0'/>"
-      "  <Shape containerField='skin'><Appearance><Material diffuseColor='0.5 0.5 1'/></Appearance>"
+      "      point='0 0 0 0.2 0 0 0 1 0 0.2 1 0 0 2 0 0.2 2 0'/>" +
+      start + "<Shape" + skinField + "><Appearance><Material diffuseColor='0.5 0.5 1'/></Appearance>"
       "    <IndexedFaceSet coordIndex='0 1 3 2 -1 2 3 5 4 -1'>"
-      "      <Coordinate USE='SkinC'/></IndexedFaceSet></Shape>"
+      "      <Coordinate USE='SkinC'/></IndexedFaceSet></Shape>" + end +
       "</HAnimHumanoid>"
       "<TimeSensor DEF='Clock' cycleInterval='2' loop='true'/>"
-      "<OrientationInterpolator DEF='Bend' key='0 1' keyValue='0 0 1 0  0 0 1 1.2'/>"
+      "<OrientationInterpolator DEF='Bend' key='0 1' keyValue='0 0 1 0.3  0 0 1 1.2'/>"
       "<ROUTE fromNode='Clock' fromField='fraction_changed' toNode='Bend' toField='set_fraction'/>"
       "<ROUTE fromNode='Bend' fromField='value_changed' toNode='knee' toField='rotation'/>",
-      "skin");
+      geographic ? "hanim_identity_geo" : nested ? "hanim_identity_nested" : "hanim_identity_direct");
   CHECK(rt.imported.report.emit.humanoids == 1);
+  CHECK(rt.imported.report.emit.joints == 2);
+  CHECK(rt.imported.report.emit.warnings.empty());
+  const x3d::nodes::HAnimHumanoid *humanoid = nullptr;
+  for (const auto &[def, node] : rt.imported.document.scene.defs)
+    if (auto *h = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(node.get())) humanoid = h;
+  REQUIRE(humanoid);
+  CHECK(humanoid->getName() == "Capture performer");
+  CHECK(humanoid->getInfo() == x3d::core::MFString{"actor A", "take 2"});
+  CHECK(humanoid->getSkeletalConfiguration() == "Capture");
+  CHECK(humanoid->getLoa() == 2);
+  CHECK(humanoid->getVersion() == x3d::core::HanimVersionChoices::_2_1);
+  const auto &joints = humanoid->getJoints();
+  REQUIRE(joints.size() == 2);
+  const auto *hip = dynamic_cast<const x3d::nodes::HAnimJoint *>(joints[0].get());
+  const auto *knee = dynamic_cast<const x3d::nodes::HAnimJoint *>(joints[1].get());
+  REQUIRE(hip);
+  REQUIRE(knee);
+  CHECK(hip->getName() == "pelvis/main");
+  CHECK(knee->getName() == "knee");
+  REQUIRE(humanoid->getSkeleton().size() == 1);
+  CHECK_FALSE(humanoid->getSites().empty());
   compareOver(rt, {0.0, 0.5, 1.3});
+}
+
+TEST_CASE("roundtrip: a frame-only skin keeps its identity and unweighted geometry") {
+  RoundTrip rt = roundTrip(
+      "<HAnimHumanoid DEF='Figure' name='Rigid' translation='2 3 4'>"
+      "<Coordinate DEF='Points' containerField='skinCoord' point='0 0 0 1 0 0 0 1 0'/>"
+      "<Shape containerField='skin'><IndexedFaceSet coordIndex='0 1 2 -1'>"
+      "<Coordinate USE='Points'/></IndexedFaceSet></Shape></HAnimHumanoid>", "frame_only");
+  REQUIRE(rt.exportReport.skins == 1);
+  REQUIRE(rt.imported.report.emit.humanoids == 1);
+  CHECK(rt.imported.report.emit.joints == 0);
+  const auto *h = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(
+      rt.imported.document.scene.resolve("Figure").get());
+  REQUIRE(h);
+  CHECK(h->getName() == "Rigid");
+  CHECK(h->getJoints().empty());
+  compareOver(rt, {0.0});
 }

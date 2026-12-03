@@ -1,7 +1,7 @@
 ---
 title: Import a model
-summary: Convert a glTF, OBJ, FBX or USD model to X3D with `x3d import` or importFile().
-tags: [how-to, import, gltf, usd, assimp, cli]
+summary: Convert a glTF, BVH, OBJ, FBX or USD file to X3D with `x3d import` or importFile().
+tags: [how-to, import, gltf, bvh, usd, assimp, cli]
 updated: 2026-12-02
 related:
   - ../reference/subsystems/asset-import.md
@@ -15,7 +15,8 @@ What each format carries into X3D, and what is approximated, is in the
 
 ## 1. Build the backends you need
 
-glTF is always built. Turn on the others when you configure:
+The glTF and BVH backends are built in. Configure the optional backends as
+needed:
 
 ```sh
 # Assimp needs a system package, e.g. `apt-get install libassimp-dev`.
@@ -46,6 +47,15 @@ x3d import model.glb -o out/model.x3d --verify --stats
 
 For a USD material whose `ior`, clearcoat or specular workflow matters, add
 `--emit-glsl out/shaders` to write one fragment shader per material.
+
+To import a BVH file whose source lengths are already in metres, run:
+
+```sh
+x3d import capture.bvh -o out/capture.x3d --bvh-unit m --verify
+```
+
+Omit `--bvh-unit` for a centimetre-based capture. Check that the output
+contains an `HAnimHumanoid` with an `HAnimMotion`. [BVH mapping and options](../reference/subsystems/asset-import.md#bvh)
 
 For an imported skin with Mixamo, CMU BVH, or VRM bone names, add `--hanim`.
 

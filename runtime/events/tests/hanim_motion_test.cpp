@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <sstream>
 
@@ -244,6 +245,59 @@ TEST_CASE("HAnimMotion gating, IGNORED, enabled channels and range") {
   f.tick(0.4);
   CHECK(f.motion->getFrameIndex() == 2);
   CHECK(f.arm->getTranslation().y == 5);
+}
+
+TEST_CASE("HAnimMotion unknown channels consume exactly one column") {
+  Fixture f;
+  f.motion->setChannels("2 Xscale Yposition 1 Zposition");
+  f.motion->setValues({99, 2, 3});
+  f.tick(0);
+  CHECK(f.motion->getFrameCount() == 1);
+  CHECK(f.root->getScale() == (SFVec3f{1, 1, 1}));
+  CHECK(f.root->getTranslation() == (SFVec3f{0, 2, 0}));
+  CHECK(f.arm->getTranslation() == (SFVec3f{0, 0, 3}));
+}
+
+TEST_CASE("HAnimMotion holds a sub-nanosecond frame for its full interval") {
+  Fixture f;
+  f.motion->setFrameDuration(1e-10);
+  f.tick(0);
+  f.tick(5e-11);
+  CHECK(f.motion->getFrameIndex() == 0);
+  f.tick(1e-10);
+  CHECK(f.motion->getFrameIndex() == 1);
+}
+
+TEST_CASE("HAnimMotion samples the current pose and latest wrap on a late tick") {
+  Fixture f;
+  const double duration = std::ldexp(1.0, -60);
+  f.motion->setFrameDuration(duration);
+  f.motion->setLoop(true);
+  f.tick(0);
+  // 2^60 steps modulo three frames leaves frame 1.
+  f.tick(1);
+  CHECK(f.motion->getFrameIndex() == 1);
+  CHECK(f.motion->getElapsedTime() == 1);
+  CHECK(f.root->getTranslation().x == 3);
+  CHECK(f.mirror->getTranslation().x == 3);
+
+  Fixture reverse;
+  reverse.motion->setLoop(true);
+  reverse.motion->setFrameDuration(0.25);
+  reverse.motion->setFrameIncrement(-1);
+  reverse.tick(0);
+  reverse.tick(1.375);
+  CHECK(reverse.motion->getFrameIndex() == 1);
+  CHECK(reverse.motion->getCycleTime() == 1.0);
+  CHECK(reverse.motion->getElapsedTime() == 1.25);
+
+  Fixture once;
+  once.motion->setFrameIncrement(std::numeric_limits<SFInt32>::max());
+  once.tick(0);
+  once.tick(1);
+  CHECK(once.motion->getFrameIndex() == 2);
+  CHECK(once.root->getTranslation().x == 7);
+  CHECK(once.mirror->getTranslation().x == 7);
 }
 
 TEST_CASE("HAnimMotion Korean archive smoke when X3D_ARCHIVE_DIR is set") {
