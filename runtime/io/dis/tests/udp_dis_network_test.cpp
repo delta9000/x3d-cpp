@@ -1,0 +1,228 @@
+// §28 DIS UDP backend: IEEE 1278.1 v6 round trips for every PDU type the DIS
+// nodes use, malformed datagrams, RTP headers, and an EspduTransform writer
+// feeding a reader in the same scene through a real UDP socket.
+#include "UdpDisNetwork.hpp"
+
+#include "DisSystem.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
+#include "doctest/doctest.h"
+#include "x3d/nodes/EspduTransform.hpp"
+
+#include <chrono>
+#include <cmath>
+#include <thread>
+
+using namespace x3d::runtime;
+namespace udp = x3d::runtime::io::dis;
+
+namespace {
+
+dis::Pdu pdu(dis::PduBody body) {
+  dis::Pdu p;
+  p.exercise = 7;
+  p.timestamp = 0x12345679;
+  p.body = std::move(body);
+  return p;
+}
+
+dis::Pdu roundTrip(const dis::Pdu &in) {
+  const auto bytes = udp::encodePdu(in);
+  auto out = udp::decodePdu(bytes.data(), bytes.size());
+  REQUIRE(out.has_value());
+  return *out;
+}
+
+std::vector<dis::Received> receiveSoon(dis::Channel &c, std::size_t want = 1) {
+  std::vector<dis::Received> got;
+  for (int i = 0; i < 200 && got.size() < want; ++i) {
+    for (auto &r : c.receive()) got.push_back(std::move(r));
+    if (got.size() < want) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return got;
+}
+
+} // namespace
+
+TEST_CASE("DIS UDP: every PDU type survives an IEEE 1278.1 round trip") {
+  dis::EntityStatePdu es;
+  es.entity = {1, 2, 3};
+  es.forceId = 2;
+  es.type = {1, 2, 225, 1, 3, 4, 5};
+  es.alternativeType = {1, 1, 222, 2, 0, 0, 0};
+  es.linearVelocity = {1.5f, -2, 3};
+  es.location = {1000.25, -2000.5, 3.125};
+  es.orientation = {0.5f, -0.25f, 1.0f};
+  es.deadReckoning = 4;
+  es.linearAcceleration = {0.5f, 0, -1};
+  es.angularVelocity = {0, 0.1f, 0};
+  es.marking = "ELEVENCHARS";
+  es.articulation = {{0, 1, 0, 4096, 0.75}, {1, 2, 3, 4097, -1.5}};
+  CHECK(roundTrip(pdu(es)) == pdu(es));
+
+  dis::FirePdu fire;
+  fire.firing = {1, 2, 3};
+  fire.target = {4, 5, 6};
+  fire.munition = {7, 8, 9};
+  fire.event = {1, 2, 42};
+  fire.fireMissionIndex = 3;
+  fire.location = {1, 2, 3};
+  fire.burst = {{2, 2, 225, 1, 1, 0, 0}, 1000, 100, 1, 0};
+  fire.velocity = {0, 0, 300};
+  fire.range = 1500;
+  CHECK(roundTrip(pdu(fire)) == pdu(fire));
+
+  dis::DetonationPdu det;
+  det.firing = {1, 2, 3};
+  det.target = {4, 5, 6};
+  det.munition = {7, 8, 9};
+  det.event = {1, 2, 43};
+  det.velocity = {1, 2, 3};
+  det.location = {10, 20, 30};
+  det.burst = fire.burst;
+  det.relativeLocation = {0.5f, 0, 0};
+  det.result = 5;
+  det.articulation = {{0, 0, 0, 1, 2.0}};
+  CHECK(roundTrip(pdu(det)) == pdu(det));
+
+  dis::CollisionPdu col;
+  col.issuing = {1, 2, 3};
+  col.colliding = {4, 5, 6};
+  col.event = {1, 2, 44};
+  col.type = 1;
+  col.velocity = {3, 0, 0};
+  col.mass = 1200;
+  col.location = {1, 0, 0};
+  CHECK(roundTrip(pdu(col)) == pdu(col));
+
+  dis::CreateEntityPdu create;
+  create.originating = {1, 2, 3};
+  create.receiving = {65535, 65535, 65535};
+  create.requestId = 77;
+  CHECK(roundTrip(pdu(create)) == pdu(create));
+  dis::RemoveEntityPdu remove;
+  remove.originating = {1, 2, 3};
+  remove.requestId = 78;
+  CHECK(roundTrip(pdu(remove)) == pdu(remove));
+
+  dis::TransmitterPdu tx;
+  tx.entity = {1, 2, 3};
+  tx.radioId = 4;
+  tx.radioType = {7, 1, 225, 2, 1, 300, 0};
+  tx.transmitState = 2;
+  tx.inputSource = 1;
+  tx.antennaLocation = {1, 2, 3};
+  tx.relativeAntennaLocation = {0, 0, 1};
+  tx.antennaPatternType = 1;
+  tx.antennaPatternLength = 2;
+  tx.frequency = 243000000;
+  tx.transmitFrequencyBandwidth = 25000;
+  tx.power = 40;
+  tx.modulationSpreadSpectrum = 0;
+  tx.modulationMajor = 1;
+  tx.modulationDetail = 2;
+  tx.modulationSystem = 1;
+  tx.cryptoSystem = 3;
+  tx.cryptoKeyId = 9;
+  tx.lengthOfModulationParameters = 1;
+  CHECK(roundTrip(pdu(tx)) == pdu(tx));
+
+  dis::ReceiverPdu rx;
+  rx.entity = {1, 2, 3};
+  rx.radioId = 5;
+  rx.receiverState = 2;
+  rx.receivedPower = -60;
+  rx.transmitter = {1, 2, 4};
+  rx.transmitterRadioId = 4;
+  CHECK(roundTrip(pdu(rx)) == pdu(rx));
+
+  dis::SignalPdu sig;
+  sig.entity = {1, 2, 3};
+  sig.radioId = 4;
+  sig.encodingScheme = 4;
+  sig.tdlType = 0;
+  sig.sampleRate = 8000;
+  sig.samples = 4;
+  sig.dataLength = 32;
+  sig.data = {1, 2, 3, 4};
+  CHECK(roundTrip(pdu(sig)) == pdu(sig));
+}
+
+TEST_CASE("DIS UDP: malformed and unread datagrams decode to nothing") {
+  dis::EntityStatePdu es;
+  es.articulation = {{0, 0, 0, 1, 1.0}, {0, 0, 0, 2, 2.0}};
+  auto bytes = udp::encodePdu(pdu(es));
+  CHECK(bytes.size() == 144 + 32);
+  // Shorter than the articulation count declares.
+  CHECK_FALSE(udp::decodePdu(bytes.data(), bytes.size() - 1).has_value());
+  CHECK_FALSE(udp::decodePdu(bytes.data(), 8).has_value());
+  // A PDU type the DIS nodes do not read (Data, 20).
+  bytes[2] = 20;
+  CHECK_FALSE(udp::decodePdu(bytes.data(), bytes.size()).has_value());
+
+  dis::SignalPdu sig;
+  sig.data = {1, 2, 3, 4, 5, 6, 7, 8};
+  auto sb = udp::encodePdu(pdu(sig));
+  CHECK(sb.size() == 32 + 8);
+  CHECK_FALSE(udp::decodePdu(sb.data(), sb.size() - 4).has_value());
+}
+
+TEST_CASE("DIS UDP: a socket carries PDUs, with and without an RTP header") {
+  auto net = udp::makeUdpDisNetwork();
+  dis::Endpoint plain{"127.0.0.1", 62151, "", 0, false};
+  auto a = net->open(plain);
+  REQUIRE(a != nullptr);
+  dis::EntityStatePdu es;
+  es.entity = {1, 2, 3};
+  es.location = {5, 6, 7};
+  a->send(pdu(es));
+  auto got = receiveSoon(*a);
+  REQUIRE(got.size() == 1);
+  CHECK(got[0].pdu == pdu(es));
+  CHECK_FALSE(got[0].rtpHeader);
+
+  dis::Endpoint rtp{"127.0.0.1", 62152, "", 0, true};
+  auto b = net->open(rtp);
+  REQUIRE(b != nullptr);
+  b->send(pdu(es));
+  got = receiveSoon(*b);
+  REQUIRE(got.size() == 1);
+  CHECK(got[0].pdu == pdu(es));
+  CHECK(got[0].rtpHeader);
+
+  // Multicast where the host can join a group; the relay is the fallback.
+  dis::Endpoint group{"239.255.42.99", 62153, "127.0.0.1", 62153, false};
+  if (auto m = net->open(group)) {
+    m->send(pdu(es));
+    got = receiveSoon(*m);
+    REQUIRE(got.size() == 1);
+    CHECK(got[0].pdu == pdu(es));
+  } else {
+    MESSAGE("multicast and its relay are unavailable on this host");
+  }
+}
+
+TEST_CASE("DIS UDP: an EspduTransform writer feeds a reader through the socket") {
+  SessionOptions o;
+  o.disNetwork = udp::makeUdpDisNetwork();
+  const std::string net = "address='127.0.0.1' port='62154' siteID='1' applicationID='2' entityID='3'";
+  auto s = RuntimeSession::create(
+      x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>"
+                                "<EspduTransform DEF='W' networkMode='networkWriter' writeInterval='0.1' "
+                                "translation='4 5 6' marking='UDP' " + net + "/>"
+                                "<EspduTransform DEF='R' networkMode='networkReader' readInterval='0.1' " + net + "/>"
+                                "</Scene></X3D>"),
+      std::move(o));
+  s->fullSnapshot();
+  auto &r = dynamic_cast<x3d::nodes::EspduTransform &>(*s->document().getScene().defs.at("R"));
+  double t = 0;
+  for (int i = 0; i < 100 && !r.getIsActive(); ++i) {
+    s->tick(t += 0.05);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  REQUIRE(r.getIsActive());
+  CHECK(std::fabs(r.getTranslation().x - 4) < 1e-4f);
+  CHECK(std::fabs(r.getTranslation().y - 5) < 1e-4f);
+  CHECK(std::fabs(r.getTranslation().z - 6) < 1e-4f);
+  CHECK(r.getMarking() == "UDP");
+}

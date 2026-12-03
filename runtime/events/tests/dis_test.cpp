@@ -1,0 +1,382 @@
+// §28 DIS: mode flags, writers, readers with dead reckoning, the radio PDU
+// nodes, DISEntityManager, EspduTransform as a transform, and the geometry
+// helpers, over the in-process LoopbackNetwork.
+#include "DisMath.hpp"
+#include "DisSystem.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
+#include "doctest/doctest.h"
+
+#include "x3d/nodes/DISEntityManager.hpp"
+#include "x3d/nodes/EspduTransform.hpp"
+#include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/ReceiverPdu.hpp"
+#include "x3d/nodes/SignalPdu.hpp"
+#include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/TransmitterPdu.hpp"
+
+#include <cmath>
+#include <memory>
+#include <string>
+
+using namespace x3d::runtime;
+using x3d::core::SFRotation;
+using x3d::core::SFVec3f;
+
+namespace {
+
+const dis::Endpoint kEndpoint{"239.1.2.3", 62040, "", 0, false};
+
+struct World {
+  std::shared_ptr<dis::LoopbackNetwork> net = std::make_shared<dis::LoopbackNetwork>();
+  std::unique_ptr<RuntimeSession> s;
+  double t = 0;
+  explicit World(const std::string &body, bool network = true) {
+    SessionOptions o;
+    if (network) o.disNetwork = net;
+    s = RuntimeSession::create(x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>"), std::move(o));
+    s->fullSnapshot();
+    s->tick(t);
+  }
+  void run(double seconds, double step = 0.05) {
+    for (double end = t + seconds - 1e-9; t < end;) {
+      t += step;
+      s->tick(t);
+    }
+  }
+  template <class T> T &def(const std::string &name) {
+    auto *n = dynamic_cast<T *>(s->document().getScene().defs.at(name).get());
+    REQUIRE(n != nullptr);
+    return *n;
+  }
+  template <class T> std::vector<T> sent() const {
+    std::vector<T> out;
+    for (const auto &p : net->sent(kEndpoint))
+      if (const auto *b = std::get_if<T>(&p.body)) out.push_back(*b);
+    return out;
+  }
+};
+
+const std::string kNet = "address='239.1.2.3' port='62040'";
+
+dis::Pdu pdu(dis::PduBody body) {
+  dis::Pdu p;
+  p.body = std::move(body);
+  return p;
+}
+
+bool near(float a, float b, float eps = 1e-3f) { return std::fabs(a - b) < eps; }
+bool near(const SFVec3f &a, const SFVec3f &b, float eps = 1e-3f) {
+  return near(a.x, b.x, eps) && near(a.y, b.y, eps) && near(a.z, b.z, eps);
+}
+
+} // namespace
+
+TEST_CASE("DIS: geometry helpers") {
+  // §28.3.3: X3D (x, y, z) is DIS (x, -z, y).
+  const dis::Vec3d d = dis::toDis(1, 2, 3);
+  CHECK(d == dis::Vec3d{1, -3, 2});
+  CHECK(dis::fromDis(d) == dis::Vec3d{1, 2, 3});
+  // A yaw of 90 degrees about X3D +Y is a rotation about DIS +z.
+  const dis::Orientation o = dis::eulerOfX3dRotation(0, 1, 0, 1.5707963);
+  CHECK(near(o.psi, 1.5707963f));
+  CHECK(near(o.theta, 0));
+  CHECK(near(o.phi, 0));
+  const auto back = dis::x3dRotationOfEuler({0.3f, -0.4f, 0.5f});
+  const dis::Orientation again = dis::eulerOfX3dRotation(back[0], back[1], back[2], back[3]);
+  CHECK(near(again.psi, 0.3f));
+  CHECK(near(again.theta, -0.4f));
+  CHECK(near(again.phi, 0.5f));
+
+  dis::EntityStatePdu s;
+  s.location = {10, 0, 0};
+  s.linearVelocity = {2, 0, 0};
+  s.linearAcceleration = {0, 1, 0};
+  s.deadReckoning = 2; // FPW: constant velocity, acceleration ignored
+  CHECK(dis::deadReckon(s, 3).location == dis::Vec3d{16, 0, 0});
+  s.deadReckoning = 5; // FVW
+  CHECK(dis::deadReckon(s, 2).location == dis::Vec3d{14, 2, 0});
+  s.deadReckoning = 1; // static
+  CHECK(dis::deadReckon(s, 2).location == dis::Vec3d{10, 0, 0});
+  // RVB: a body circling at angular rate w with speed v traces a circle of radius v / w.
+  s = {};
+  s.deadReckoning = 8;
+  s.linearVelocity = {1, 0, 0};
+  s.angularVelocity = {0, 0, 1};
+  const auto half = dis::deadReckon(s, 3.14159265);
+  CHECK(std::fabs(half.location.x) < 1e-6);
+  CHECK(std::fabs(half.location.y - 2.0) < 1e-6);
+  CHECK(near(std::fabs(half.orientation.psi), 3.14159265f));
+}
+
+TEST_CASE("DIS: mode flags follow networkMode") {
+  World w("<EspduTransform DEF='E' networkMode='standAlone'/>", false);
+  auto &e = w.def<x3d::nodes::EspduTransform>("E");
+  CHECK(e.getIsStandAlone());
+  CHECK_FALSE(e.getIsNetworkReader());
+  CHECK_FALSE(e.getIsNetworkWriter());
+  e.setNetworkMode(x3d::core::NetworkModeChoices::NETWORKWRITER);
+  w.run(0.1);
+  CHECK_FALSE(e.getIsStandAlone());
+  CHECK(e.getIsNetworkWriter());
+}
+
+TEST_CASE("DIS: an EspduTransform writer sends its state and events") {
+  World w("<EspduTransform DEF='E' networkMode='networkWriter' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' writeInterval='0.5' translation='1 2 3'"
+          " rotation='0 1 0 1.5707963' linearVelocity='4 0 0' deadReckoning='2' marking='TANK'"
+          " entityKind='1' entityDomain='1' entityCountry='225' forceID='2'/>");
+  auto &e = w.def<x3d::nodes::EspduTransform>("E");
+  REQUIRE(w.sent<dis::CreateEntityPdu>().size() == 1);
+  auto states = w.sent<dis::EntityStatePdu>();
+  REQUIRE(states.size() == 1);
+  const auto &es = states[0];
+  CHECK(es.entity == dis::EntityId{1, 2, 3});
+  CHECK(es.location == dis::Vec3d{1, -3, 2});
+  CHECK(near(es.orientation.psi, 1.5707963f));
+  CHECK(es.linearVelocity == dis::Vec3{4, 0, 0});
+  CHECK(es.deadReckoning == 2);
+  CHECK(es.marking == "TANK");
+  CHECK(es.type.country == 225);
+  CHECK(es.forceId == 2);
+  w.run(1.0);
+  CHECK(w.sent<dis::EntityStatePdu>().size() == 3); // every writeInterval
+
+  // Articulation input: the value lands in the array and its change indicator counts.
+  REQUIRE(w.s->context().writeField(&e, "set_articulationParameterValue1", std::any(x3d::core::SFFloat{0.75f})) ==
+          FieldWriteResult::Ok);
+  w.run(0.5);
+  const auto last = w.sent<dis::EntityStatePdu>().back();
+  REQUIRE(last.articulation.size() == 2);
+  CHECK(last.articulation[1].value == doctest::Approx(0.75));
+  CHECK(last.articulation[1].changeIndicator == 1);
+
+  // Events: fired1, a detonation result and a collision type.
+  e.setMunitionStartPoint({0, 0, 0});
+  e.setMunitionEndPoint({0, 0, -10});
+  e.setFiringRange(10);
+  REQUIRE(w.s->context().writeField(&e, "fired1", std::any(x3d::core::SFBool{true})) == FieldWriteResult::Ok);
+  w.run(0.05);
+  auto fires = w.sent<dis::FirePdu>();
+  REQUIRE(fires.size() == 1);
+  CHECK(fires[0].firing == dis::EntityId{1, 2, 3});
+  CHECK(fires[0].event.entity == 1);
+  CHECK(fires[0].range == doctest::Approx(10));
+  CHECK(e.getFiredTime() > 0);
+  CHECK(e.getEventNumber() == 1);
+  REQUIRE(w.s->context().writeField(&e, "detonationResult", std::any(x3d::core::SFInt32{5})) == FieldWriteResult::Ok);
+  w.run(0.05);
+  REQUIRE(w.sent<dis::DetonationPdu>().size() == 1);
+  CHECK(w.sent<dis::DetonationPdu>()[0].result == 5);
+  CHECK(e.getIsDetonated());
+  REQUIRE(w.s->context().writeField(&e, "collisionType", std::any(x3d::core::SFInt32{1})) == FieldWriteResult::Ok);
+  w.run(0.05);
+  REQUIRE(w.sent<dis::CollisionPdu>().size() == 1);
+  CHECK(e.getIsCollided());
+  CHECK(e.getEventNumber() == 3);
+
+  // Leaving networkWriter removes the entity.
+  e.setNetworkMode(x3d::core::NetworkModeChoices::STANDALONE);
+  w.run(0.05);
+  CHECK(w.sent<dis::RemoveEntityPdu>().size() == 1);
+}
+
+TEST_CASE("DIS: an EspduTransform reader follows PDUs and dead-reckons between them") {
+  World w("<EspduTransform DEF='E' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' readInterval='0.1'>"
+          "<Transform DEF='C' translation='0 1 0'/></EspduTransform>");
+  auto &e = w.def<x3d::nodes::EspduTransform>("E");
+  CHECK(e.getIsNetworkReader());
+  CHECK_FALSE(e.getIsActive());
+  dis::EntityStatePdu es;
+  es.entity = {1, 2, 3};
+  es.location = {5, -6, 7}; // X3D (5, 7, 6)
+  es.orientation = dis::eulerOfX3dRotation(0, 1, 0, 0.5);
+  es.linearVelocity = {1, 0, 0};
+  es.deadReckoning = 2;
+  es.marking = "ALPHA";
+  es.articulation = {{4096, 0, 0, 4096 + 11, 0.25}};
+  dis::EntityStatePdu other = es;
+  other.entity = {1, 2, 4}; // another entity: ignored
+  other.location = {100, 0, 0};
+  w.net->inject(kEndpoint, pdu(other));
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.1);
+  CHECK(e.getIsActive());
+  CHECK(e.getTimestamp() == doctest::Approx(w.t));
+  CHECK(near(e.getTranslation(), {5, 7, 6}));
+  CHECK(near(e.getRotation().angle, 0.5f));
+  CHECK(e.getMarking() == "ALPHA");
+  CHECK(e.getArticulationParameterCount() == 1);
+  CHECK(near(e.getArticulationParameterValue0_changed(), 0.25f));
+  CHECK(e.getLinearVelocity() == SFVec3f{1, 0, 0});
+  // The child sits in the entity's frame.
+  const auto child = w.s->context().worldTransform(&w.def<x3d::nodes::Transform>("C")).transformPoint({0, 0, 0});
+  CHECK(near(child.y, 8.0f));
+
+  // FPW dead reckoning moves the entity along +x between PDUs.
+  w.run(1.0);
+  CHECK(near(e.getTranslation().x, 6.0f, 0.06f));
+
+  // A Fire, a Detonation and a Collision PDU from the entity.
+  dis::FirePdu fire;
+  fire.firing = {1, 2, 3};
+  fire.range = 50;
+  fire.event = {1, 2, 9};
+  w.net->inject(kEndpoint, pdu(fire));
+  dis::DetonationPdu det;
+  det.firing = {1, 2, 3};
+  det.location = {1, 2, 3};
+  det.result = 4;
+  det.event = {1, 2, 10};
+  w.net->inject(kEndpoint, pdu(det));
+  dis::CollisionPdu col;
+  col.issuing = {1, 2, 3};
+  col.type = 1;
+  col.event = {1, 2, 11};
+  w.net->inject(kEndpoint, pdu(col));
+  w.run(0.1);
+  CHECK(e.getFired1());
+  CHECK(e.getFiringRange() == doctest::Approx(50));
+  CHECK(e.getEventNumber() == 11); // the latest event
+  CHECK(e.getIsDetonated());
+  CHECK(e.getDetonationResult() == 4);
+  CHECK(near(e.getDetonationLocation(), {1, 3, -2}));
+  CHECK(e.getIsCollided());
+  CHECK(e.getCollisionType() == 1);
+
+  // Five seconds of silence: inactive.
+  w.run(5.2);
+  CHECK_FALSE(e.getIsActive());
+}
+
+TEST_CASE("DIS: a writer and a reader in one scene, and readInterval 0") {
+  World w("<EspduTransform DEF='W' networkMode='networkWriter' " + kNet +
+          " siteID='7' applicationID='8' entityID='9' writeInterval='0.1' translation='3 4 5'/>"
+          "<EspduTransform DEF='R' networkMode='networkReader' " + kNet +
+          " siteID='7' applicationID='8' entityID='9'/>"
+          "<EspduTransform DEF='Off' networkMode='networkReader' " + kNet +
+          " siteID='7' applicationID='8' entityID='9' readInterval='0'/>");
+  w.run(0.3);
+  CHECK(near(w.def<x3d::nodes::EspduTransform>("R").getTranslation(), {3, 4, 5}));
+  CHECK(w.def<x3d::nodes::EspduTransform>("R").getIsActive());
+  CHECK_FALSE(w.def<x3d::nodes::EspduTransform>("Off").getIsActive());
+  w.def<x3d::nodes::EspduTransform>("W").setTranslation({-1, 0, 0});
+  w.run(0.3);
+  CHECK(near(w.def<x3d::nodes::EspduTransform>("R").getTranslation(), {-1, 0, 0}));
+}
+
+TEST_CASE("DIS: TransmitterPdu, ReceiverPdu and SignalPdu") {
+  World w("<TransmitterPdu DEF='TX' networkMode='networkWriter' " + kNet +
+          " siteID='1' applicationID='1' entityID='5' radioID='2' writeInterval='0.5' frequency='121500000'"
+          " transmitState='2' power='10' antennaLocation='1 2 3' cryptoKeyID='7'/>"
+          "<TransmitterPdu DEF='TXR' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='1' entityID='5' radioID='2'/>"
+          "<ReceiverPdu DEF='RX' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='1' entityID='6' radioID='1'/>"
+          "<SignalPdu DEF='SG' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='1' entityID='6' radioID='1'/>");
+  w.run(0.1);
+  auto tx = w.sent<dis::TransmitterPdu>();
+  REQUIRE(!tx.empty());
+  CHECK(tx[0].frequency == doctest::Approx(121500000.0));
+  CHECK(tx[0].transmitState == 2);
+  CHECK(tx[0].antennaLocation == dis::Vec3d{1, -3, 2});
+  auto &txr = w.def<x3d::nodes::TransmitterPdu>("TXR");
+  CHECK(txr.getIsActive());
+  CHECK(txr.getTransmitState() == 2);
+  CHECK(txr.getCryptoKeyID() == 7);
+  CHECK(near(txr.getAntennaLocation(), {1, 2, 3}));
+
+  dis::ReceiverPdu rx;
+  rx.entity = {1, 1, 6};
+  rx.radioId = 1;
+  rx.receiverState = 2;
+  rx.receivedPower = -40;
+  rx.transmitter = {1, 1, 5};
+  rx.transmitterRadioId = 2;
+  w.net->inject(kEndpoint, pdu(rx));
+  dis::SignalPdu sg;
+  sg.entity = {1, 1, 6};
+  sg.radioId = 1;
+  sg.encodingScheme = 4;
+  sg.sampleRate = 8000;
+  sg.dataLength = 32;
+  sg.samples = 2;
+  sg.data = {1, 2, 3, 4};
+  w.net->inject(kEndpoint, pdu(sg), true);
+  w.run(0.1);
+  auto &r = w.def<x3d::nodes::ReceiverPdu>("RX");
+  CHECK(r.getReceiverState() == 2);
+  CHECK(r.getReceivedPower() == doctest::Approx(-40));
+  CHECK(r.getTransmitterEntityID() == 5);
+  CHECK(r.getTransmitterRadioID() == 2);
+  auto &g = w.def<x3d::nodes::SignalPdu>("SG");
+  CHECK(g.getSampleRate() == 8000);
+  CHECK(g.getData() == x3d::core::MFInt32{1, 2, 3, 4});
+  CHECK(g.getIsRtpHeaderHeard());
+}
+
+TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specific mapping") {
+  World w("<Group DEF='G'/>"
+          "<DISEntityManager DEF='M' " + kNet + ">"
+          "<DISEntityTypeMapping url='\"generic.x3d\"' kind='1'/>"
+          "<DISEntityTypeMapping url='\"tank.x3d\"' kind='1' domain='1' country='225'/>"
+          "<DISEntityTypeMapping url='\"plane.x3d\"' kind='1' domain='2'/>"
+          "</DISEntityManager>"
+          "<ROUTE fromNode='M' fromField='addedEntities' toNode='G' toField='addChildren'/>"
+          "<ROUTE fromNode='M' fromField='removedEntities' toNode='G' toField='removeChildren'/>");
+  auto &m = w.def<x3d::nodes::DISEntityManager>("M");
+  auto &g = w.def<x3d::nodes::Group>("G");
+  dis::EntityStatePdu es;
+  es.entity = {3, 4, 5};
+  es.type = {1, 1, 225, 1, 2, 0, 0};
+  es.location = {10, 0, 0};
+  es.linearVelocity = {1, 0, 0};
+  es.deadReckoning = 2;
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.1);
+  REQUIRE(m.getAddedEntities().size() == 1);
+  REQUIRE(g.getChildren().size() == 1);
+  auto *entity = dynamic_cast<x3d::nodes::EspduTransform *>(g.getChildren()[0].get());
+  REQUIRE(entity != nullptr);
+  CHECK(entity->getEntityID() == 5);
+  CHECK(entity->getNetworkMode() == x3d::core::NetworkModeChoices::NETWORKREADER);
+  REQUIRE(entity->getChildren().size() == 1);
+  auto *model = dynamic_cast<x3d::nodes::Inline *>(entity->getChildren()[0].get());
+  REQUIRE(model != nullptr);
+  CHECK(model->getUrl() == x3d::core::MFString{"tank.x3d"});
+  CHECK(near(entity->getTranslation(), {10, 0, 0}, 0.11f)); // dead-reckoned since arrival
+  // The created entity follows later PDUs and dead-reckons.
+  w.run(0.5);
+  CHECK(entity->getIsActive());
+  CHECK(entity->getTranslation().x > 10.3f);
+  es.location = {20, 0, 0};
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.1);
+  CHECK(entity->getTranslation().x == doctest::Approx(20.0f).epsilon(0.02));
+
+  // A second entity with no specific match uses the generic mapping; a
+  // RemoveEntity PDU removes the first; silence removes the second.
+  dis::EntityStatePdu truck = es;
+  truck.entity = {3, 4, 6};
+  truck.type = {1, 3, 0, 0, 0, 0, 0};
+  w.net->inject(kEndpoint, pdu(truck));
+  w.run(0.1);
+  REQUIRE(g.getChildren().size() == 2);
+  auto *second = dynamic_cast<x3d::nodes::EspduTransform *>(g.getChildren()[1].get());
+  REQUIRE(second != nullptr);
+  CHECK(dynamic_cast<x3d::nodes::Inline *>(second->getChildren()[0].get())->getUrl() ==
+        x3d::core::MFString{"generic.x3d"});
+  dis::RemoveEntityPdu rm;
+  rm.originating = {3, 4, 5};
+  w.net->inject(kEndpoint, pdu(rm));
+  w.run(0.1);
+  REQUIRE(m.getRemovedEntities().size() == 1);
+  CHECK(m.getRemovedEntities()[0].get() == entity);
+  CHECK(g.getChildren().size() == 1);
+  w.run(5.5);
+  CHECK(g.getChildren().empty());
+}

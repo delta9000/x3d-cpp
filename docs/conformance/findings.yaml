@@ -934,12 +934,35 @@
   commit: 9bb71c2
   summary: Already-resolved children at scene-build must emit the immediate isLoaded/loadTime/progress burst.
 - id: NSN-10
-  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu]
+  nodes: [EspduTransform, ReceiverPdu, SignalPdu, TransmitterPdu, DISEntityManager, DISEntityTypeMapping]
   clause: "28.2.3, 28.3"
   severity: major
-  status: deferred
-  summary: DIS PDU nodes react to networkMode (standAlone/networkReader/networkWriter) + emit isActive/dead-reckoning — no DIS transport runtime.
-  note: Blocked on a DIS/networking transport seam (post-v1).
+  status: fixed
+  summary: DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
+  note: >-
+    WIRED (2026-12-03): DisSystem (attached by attachStandardRuntime; network
+    from SessionOptions::disNetwork or DisSystem::setNetwork) opens one
+    dis::Channel per address/port/relay/RTP endpoint. networkMode sets
+    isStandAlone/isNetworkReader/isNetworkWriter. Readers match
+    siteID/applicationID/entityID (plus radioID for radios), post every PDU
+    field, isActive, timestamp and isRtpHeaderHeard, dead-reckon EspduTransform
+    between Entity State PDUs (IEEE 1278.1 algorithms 1-9), honour readInterval
+    (0 disables) and go inactive after 5 s without a PDU. Writers send
+    CreateEntity on start, Entity State every writeInterval (angular velocity
+    from the rotation change), Fire on fired1/fired2, Detonation on
+    detonationResult/detonationLocation writes, Collision on collisionType
+    writes, RemoveEntity on stop; set_articulationParameterValue0-7 update the
+    array and change indicators. TransmitterPdu/ReceiverPdu/SignalPdu read and
+    write their PDUs. DISEntityManager filters by siteID/applicationID, creates
+    a reader EspduTransform holding an Inline of the most specific
+    DISEntityTypeMapping (0 is a wildcard), and posts addedEntities and
+    removedEntities on RemoveEntity or timeout. EspduTransform is a transform
+    (geoCoords apply a geocentric tangent frame). Axes follow 28.3.3
+    (X3D (x, y, z) is DIS (x, -z, y)). The optional X3D_CPP_BUILD_DIS backend
+    (open-dis-cpp v6 PDUs, asio UDP) provides unicast, broadcast, multicast with
+    relay fallback and RTP headers. Interpretations: a received Fire PDU sets
+    fired1 (the PDU names no weapon slot). Tests: dis_test,
+    udp_dis_network_test (ADR-0092).
 - id: NSN-11
   nodes: [LoadSensor, Anchor]
   clause: "9.4.3, 9.4.1"

@@ -101,6 +101,10 @@ if(X3D_CPP_BUILD_TESTS)
     set(X3D_CPP_HANIM_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim")
     file(GLOB X3D_CPP_HANIM_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_HANIM_DIR}/*.hpp")
 
+    # §28 DIS PDU structs and the network seam (no DIS or socket dependency).
+    set(X3D_CPP_DIS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/dis")
+    file(GLOB X3D_CPP_DIS_HEADERS CONFIGURE_DEPENDS "${X3D_CPP_DIS_DIR}/*.hpp")
+
     # Mesh import (x3d_cpp::import): only the public top-level headers; the
     # backend subdirectories include third-party headers.
     set(X3D_CPP_IMPORT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import")
@@ -184,6 +188,10 @@ if(X3D_CPP_BUILD_TESTS)
         foreach(_hdr IN LISTS X3D_CPP_IMPORT_HEADERS)
             _x3d_add_header_isolation_source(
                 import "${X3D_CPP_IMPORT_DIR}" "${_hdr}")
+        endforeach()
+        foreach(_hdr IN LISTS X3D_CPP_DIS_HEADERS)
+            _x3d_add_header_isolation_source(
+                dis "${X3D_CPP_DIS_DIR}" "${_hdr}")
         endforeach()
 
         add_library(x3d_header_isolation OBJECT EXCLUDE_FROM_ALL

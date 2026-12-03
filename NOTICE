@@ -97,6 +97,12 @@ binaries you distribute that link it.
   Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON)
   GLFW              github.com/glfw/glfw                     zlib         (-DX3D_CPP_BUILD_POC=ON)
   quickjs-ng        github.com/quickjs-ng/quickjs           MIT          (-DX3D_CPP_BUILD_QUICKJS=ON)
+  open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)
+                    (IEEE 1278.1 v6 PDU codec for the DIS UDP backend,
+                     runtime/io/dis/; fetched v1.2.0, OpenDIS6 only.)
+  asio (standalone) github.com/chriskohlhoff/asio           BSL-1.0      (-DX3D_CPP_BUILD_DIS=ON)
+                    (header-only UDP sockets for the DIS UDP backend; fetched
+                     asio-1-36-0.)
   libcurl           curl.se (via vcpkg)                      curl/MIT-X   (-DX3D_CPP_BUILD_CURL=ON)
   PROJ              proj.org (system package)                MIT         (-DX3D_CPP_BUILD_PROJ=ON)
                     (see PROJ COPYING; GeoProjection backend and optional geoid grids)

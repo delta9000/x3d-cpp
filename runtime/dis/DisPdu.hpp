@@ -1,0 +1,254 @@
+// §28 DIS: the PDUs the X3D DIS nodes read and write, decoded into plain
+// structs, and the network seam that carries them. The SDK takes no DIS or
+// socket dependency: a host supplies a DisNetwork (the optional
+// runtime/io/dis backend encodes IEEE 1278.1 PDUs with open-dis-cpp and moves
+// them over UDP). Locations, velocities and accelerations are in the DIS
+// coordinate system of the X3D DIS nodes: (x, -z, y) of the X3D axes (§28.3.3).
+#ifndef X3D_RUNTIME_DIS_PDU_HPP
+#define X3D_RUNTIME_DIS_PDU_HPP
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <map>
+#include <memory>
+#include <string>
+#include <tuple>
+#include <variant>
+#include <vector>
+
+namespace x3d::runtime::dis {
+
+struct Vec3d {
+  double x = 0, y = 0, z = 0;
+  bool operator==(const Vec3d &) const = default;
+};
+struct Vec3 {
+  float x = 0, y = 0, z = 0;
+  bool operator==(const Vec3 &) const = default;
+};
+
+/** @brief Site, application and entity numbers (an EntityID; a radio adds radioID). */
+struct EntityId {
+  int site = 0, application = 0, entity = 0;
+  bool operator==(const EntityId &) const = default;
+  auto operator<=>(const EntityId &) const = default;
+};
+
+/** @brief The seven-part DIS entity type. */
+struct EntityType {
+  int kind = 0, domain = 0, country = 0, category = 0, subcategory = 0, specific = 0, extra = 0;
+  bool operator==(const EntityType &) const = default;
+};
+
+struct ArticulationParameter {
+  int designator = 0;      ///< parameterTypeDesignator
+  int changeIndicator = 0;
+  int attachedTo = 0;      ///< partAttachedTo
+  int type = 0;            ///< parameterType
+  double value = 0;        ///< parameterValue (the 64-bit field read as a double)
+  bool operator==(const ArticulationParameter &) const = default;
+};
+
+/** @brief A munition burst (FirePDU and DetonationPDU). */
+struct BurstDescriptor {
+  EntityType munition;
+  int warhead = 0, fuse = 0, quantity = 0, rate = 0;
+  bool operator==(const BurstDescriptor &) const = default;
+};
+
+/** @brief Euler angles psi, theta, phi in radians (DIS orientation). */
+struct Orientation {
+  float psi = 0, theta = 0, phi = 0;
+  bool operator==(const Orientation &) const = default;
+};
+
+struct EntityStatePdu {
+  EntityId entity;
+  int forceId = 0;
+  EntityType type, alternativeType;
+  Vec3 linearVelocity;
+  Vec3d location;
+  Orientation orientation;
+  int deadReckoning = 0;          ///< deadReckoningAlgorithm
+  Vec3 linearAcceleration;        ///< dead reckoning linear acceleration
+  Vec3 angularVelocity;           ///< dead reckoning angular velocity (body axes, rad/s)
+  std::string marking;            ///< at most 11 characters
+  std::vector<ArticulationParameter> articulation;
+  bool operator==(const EntityStatePdu &) const = default;
+};
+
+struct FirePdu {
+  EntityId firing, target, munition, event; ///< event: site, application, event number
+  int fireMissionIndex = 0;
+  Vec3d location;
+  BurstDescriptor burst;
+  Vec3 velocity;
+  float range = 0;
+  bool operator==(const FirePdu &) const = default;
+};
+
+struct DetonationPdu {
+  EntityId firing, target, munition, event;
+  Vec3 velocity;
+  Vec3d location;                 ///< world (DIS) coordinates
+  BurstDescriptor burst;
+  Vec3 relativeLocation;          ///< in the target entity's coordinates
+  int result = 0;
+  std::vector<ArticulationParameter> articulation;
+  bool operator==(const DetonationPdu &) const = default;
+};
+
+struct CollisionPdu {
+  EntityId issuing, colliding, event;
+  int type = 0;
+  Vec3 velocity;
+  float mass = 0;
+  Vec3 location;                  ///< relative to the issuing entity
+  bool operator==(const CollisionPdu &) const = default;
+};
+
+/** @brief CreateEntityPDU and RemoveEntityPDU share this body. */
+struct EntityManagementPdu {
+  EntityId originating, receiving;
+  int requestId = 0;
+  bool operator==(const EntityManagementPdu &) const = default;
+};
+struct CreateEntityPdu : EntityManagementPdu {};
+struct RemoveEntityPdu : EntityManagementPdu {};
+
+struct TransmitterPdu {
+  EntityId entity;
+  int radioId = 0;
+  EntityType radioType;           ///< kind, domain, country, category; subcategory = nomenclature version, specific = nomenclature
+  int transmitState = 0, inputSource = 0;
+  Vec3d antennaLocation;
+  Vec3 relativeAntennaLocation;
+  int antennaPatternType = 0, antennaPatternLength = 0;
+  double frequency = 0;
+  float transmitFrequencyBandwidth = 0, power = 0;
+  int modulationSpreadSpectrum = 0, modulationMajor = 0, modulationDetail = 0, modulationSystem = 0;
+  int cryptoSystem = 0, cryptoKeyId = 0, lengthOfModulationParameters = 0;
+  bool operator==(const TransmitterPdu &) const = default;
+};
+
+struct ReceiverPdu {
+  EntityId entity;
+  int radioId = 0;
+  int receiverState = 0;
+  float receivedPower = 0;
+  EntityId transmitter;
+  int transmitterRadioId = 0;
+  bool operator==(const ReceiverPdu &) const = default;
+};
+
+struct SignalPdu {
+  EntityId entity;
+  int radioId = 0;
+  int encodingScheme = 0, tdlType = 0, sampleRate = 0, samples = 0;
+  int dataLength = 0;             ///< bits
+  std::vector<std::uint8_t> data;
+  bool operator==(const SignalPdu &) const = default;
+};
+
+using PduBody = std::variant<EntityStatePdu, FirePdu, DetonationPdu, CollisionPdu, CreateEntityPdu,
+                             RemoveEntityPdu, TransmitterPdu, ReceiverPdu, SignalPdu>;
+
+/** @brief One PDU with its header fields. */
+struct Pdu {
+  int protocolVersion = 6;
+  int exercise = 1;
+  std::uint32_t timestamp = 0;    ///< the DIS header timestamp
+  PduBody body;
+  bool operator==(const Pdu &) const = default;
+};
+
+/** @brief Where a DIS node talks: its common network fields (§28.2.3). */
+struct Endpoint {
+  std::string address = "localhost";
+  int port = 0;
+  std::string multicastRelayHost;
+  int multicastRelayPort = 0;
+  bool rtpHeaderExpected = false;
+  bool operator==(const Endpoint &) const = default;
+  auto operator<=>(const Endpoint &) const = default;
+};
+
+struct Received {
+  Pdu pdu;
+  bool rtpHeader = false;         ///< an RTP header preceded the PDU
+};
+
+/** @brief An open endpoint. Calls come from the thread that ticks the scene. */
+class Channel {
+public:
+  virtual ~Channel() = default;
+  virtual void send(const Pdu &pdu) = 0;
+  /** @brief Every PDU received since the last call, oldest first. */
+  virtual std::vector<Received> receive() = 0;
+};
+
+/** @brief The host's DIS transport. open() returns null when it cannot open. */
+class Network {
+public:
+  virtual ~Network() = default;
+  virtual std::shared_ptr<Channel> open(const Endpoint &endpoint) = 0;
+};
+
+/**
+ * @brief An in-process network: every channel on the same address and port
+ *        receives what any channel there sends, its own sends included (as a
+ *        multicast socket with loopback does). For tests and for scenes that
+ *        share one process.
+ */
+class LoopbackNetwork : public Network {
+public:
+  std::shared_ptr<Channel> open(const Endpoint &endpoint) override {
+    auto channel = std::make_shared<LoopChannel>(this, key(endpoint), endpoint.rtpHeaderExpected);
+    groups_[channel->group].push_back(channel);
+    return channel;
+  }
+
+  /** @brief Deliver `pdu` to every channel on `endpoint` as if a remote host sent it. */
+  void inject(const Endpoint &endpoint, const Pdu &pdu, bool rtpHeader = false) {
+    deliver(key(endpoint), pdu, rtpHeader);
+  }
+
+  /** @brief Every PDU sent on `endpoint` so far. */
+  const std::vector<Pdu> &sent(const Endpoint &endpoint) { return log_[key(endpoint)]; }
+
+private:
+  using Key = std::tuple<std::string, int>;
+  static Key key(const Endpoint &e) { return {e.address, e.port}; }
+
+  struct LoopChannel : Channel {
+    LoopChannel(LoopbackNetwork *n, Key g, bool rtp) : net(n), group(std::move(g)), rtp(rtp) {}
+    void send(const Pdu &pdu) override {
+      net->log_[group].push_back(pdu);
+      net->deliver(group, pdu, rtp);
+    }
+    std::vector<Received> receive() override {
+      std::vector<Received> out(inbox.begin(), inbox.end());
+      inbox.clear();
+      return out;
+    }
+    LoopbackNetwork *net;
+    Key group;
+    bool rtp;
+    std::deque<Received> inbox;
+  };
+
+  void deliver(const Key &group, const Pdu &pdu, bool rtpHeader) {
+    auto &members = groups_[group];
+    std::erase_if(members, [](const std::weak_ptr<LoopChannel> &w) { return w.expired(); });
+    for (const auto &w : members)
+      if (auto c = w.lock()) c->inbox.push_back(Received{pdu, rtpHeader});
+  }
+
+  std::map<Key, std::vector<std::weak_ptr<LoopChannel>>> groups_;
+  std::map<Key, std::vector<Pdu>> log_;
+};
+
+} // namespace x3d::runtime::dis
+
+#endif // X3D_RUNTIME_DIS_PDU_HPP

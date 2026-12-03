@@ -56,7 +56,8 @@ WIRED_BY_ABSTRACT = {
 # Behavioral nodes that implement NO behavioral abstract interface (they are
 # X3DChildNode) but DO have event-driven semantics — so the "behaves" axis applies.
 # EaseInEaseOut: §19.4.4 fraction modifier. Boolean{Filter,Toggle}: §30 event utilities.
-BEHAVIORAL_NODES = {"EaseInEaseOut", "BooleanFilter", "BooleanToggle"}
+# DISEntityManager: §28.4.2 adds and removes entities from network traffic.
+BEHAVIORAL_NODES = {"EaseInEaseOut", "BooleanFilter", "BooleanToggle", "DISEntityManager"}
 
 SEVERITIES = {"critical", "major", "minor", "low"}
 STATUSES = {"open", "deferred", "fixed", "closed"}

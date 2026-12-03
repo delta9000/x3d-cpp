@@ -8,6 +8,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Distributed Interactive Simulation (§28).** `DisSystem` runs
+  EspduTransform, TransmitterPdu, ReceiverPdu, SignalPdu and DISEntityManager
+  over a host `dis::Network` (`SessionOptions::disNetwork`). Readers match
+  their entity, post every PDU field, dead-reckon with IEEE 1278.1 algorithms
+  1–9 and go inactive after 5 s; writers send CreateEntity, Entity State every
+  `writeInterval`, Fire, Detonation, Collision and RemoveEntity PDUs, with
+  articulation inputs. DISEntityManager creates reader EspduTransforms with
+  the most specific DISEntityTypeMapping model and posts `addedEntities` and
+  `removedEntities`. EspduTransform is a transform. `LoopbackNetwork` serves
+  tests and in-process scenes; `-DX3D_CPP_BUILD_DIS=ON` adds a UDP backend
+  (open-dis-cpp + asio) with multicast, relay fallback and RTP headers
+  (ADR-0092).
 - **Particle systems (§40).** `ParticleSystemSim` simulates every
   ParticleSystem after each tick's event cascade: Point, Cone, Explosion,
   Polyline, Surface and Volume emitters, Force, Wind and Bounded physics
