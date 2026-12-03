@@ -6875,9 +6875,9 @@
       "name": "Sound",
       "nodes": [
         {
-          "behaves": "unverified",
+          "behaves": "partial",
           "behavioral": true,
-          "clause": "16.4.1, 16.4.6, 16.4.7, 16.4.9, 16.4.21; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6963,7 +6963,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "16.4.12, 16.4.15, 16.4.4; 8.2.4.1, 16.4.15; 16.4.12, 16.4.4; 4.4.2.2, 4.4.8.2; 8.2.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.4.12, 16.4.15, 16.4.4; 8.2.4.1, 16.4.15; 16.3; 4.4.2.2, 4.4.8.2; 8.2.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7022,7 +7022,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4.10, 16.4.11, 16.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7048,7 +7048,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4.10, 16.4.11, 16.4.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7074,7 +7074,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4.10, 16.4.11, 16.4.8; 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.3, 16.4; 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7099,9 +7099,9 @@
           ]
         },
         {
-          "behaves": "unverified",
+          "behaves": "partial",
           "behavioral": true,
-          "clause": "16.4.1, 16.4.6, 16.4.7, 16.4.9, 16.4.21; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7155,7 +7155,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "16.4.1, 16.4.6, 16.4.7, 16.4.9, 16.4.21; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.3, 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7182,7 +7182,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "16.4.12, 16.4.15, 16.4.4; 8.2.4.1, 16.4.15; 16.4.12, 16.4.4; 4.4.2.2, 4.4.8.2; 8.2.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.4.12, 16.4.15, 16.4.4; 8.2.4.1, 16.4.15; 16.3; 4.4.2.2, 4.4.8.2; 8.2.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7212,7 +7212,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "16.4.16, 16.4.13; 16.4; 16.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.4 (SpatialSound, ListenerPointSource); 16.4; 16.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7350,7 +7350,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4.16, 16.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.4 (SpatialSound, ListenerPointSource); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -7430,7 +7430,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "16.4.1, 16.4.6, 16.4.7, 16.4.9, 16.4.21; 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "16.3, 16.4; 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -9197,17 +9197,17 @@
       "summary": "Sound sources and processing nodes now run the shared start/stop/pause/resume lifecycle and emit isActive/isPaused/elapsedTime."
     },
     {
-      "clause": "16.4.16, 16.4.13",
+      "clause": "16.4 (SpatialSound, ListenerPointSource)",
       "component": "Sound",
       "id": "SND-3",
       "nodes": [
         "SpatialSound",
         "ListenerPointSource"
       ],
-      "note": "The classic Sound node's ellipsoid (minFront/maxFront/minBack/maxBack, direction, intensity, spatialize) crosses the seam as geometry via DistanceModel::Ellipsoid and BuiltinDspBackend evaluates it (sound_immersive_test), so Sound is off this finding. SoundSystem wires SpatialSound+ListenerPointSource through a Panner node; BuiltinDspBackend supplies equal-power pan and distance attenuation over Linear/Inverse/Exponential. NOT proven: HRTF (no second reference HRTF renderer), Doppler. Those remain deferred to v2. See ADR-0026 scope-honesty section. Replacing the ellipsoid attenuation model with a simpler spherical/OpenAL-aligned model, and adding HRTF, have been recurring, long-standing priorities in X3D audio discussion \u2014 not a novel or low-priority ask \u2014 worth weighting accordingly when scheduling v2.",
+      "note": "The built-in panner supports equal-power panning, directional cones, distance attenuation, and Doppler for oscillator and PCM sources. x3d_sound_breadth measures pitch for source, listener, and ancestor motion.",
       "severity": "major",
-      "status": "deferred",
-      "summary": "Spatialization PARTIAL \u2014 SpatialSound/ListenerPointSource equal-power pan + three DistanceModel modes covered by the sound component tests; the \u00a716.4.17 Sound ellipsoid now ships (ADR-0050); HRTF (SpatialSound.enableHRTF) and Doppler (dopplerEnabled) still deferred."
+      "status": "open",
+      "summary": "SpatialSound.enableHRTF has no HRTF renderer."
     },
     {
       "clause": "16.4.5, 16.4.20, 16.4.14",
@@ -9227,7 +9227,7 @@
       "summary": "Audio source breadth PARTIAL \u2014 OscillatorSource, AudioClip and BufferAudioSource are built; StreamAudioSource and MicrophoneSource subtrees are still skipped (buildChild returns early; they need a streaming/capture contract)."
     },
     {
-      "clause": "16.4.1, 16.4.6, 16.4.7, 16.4.9, 16.4.21",
+      "clause": "16.3, 16.4",
       "component": "Sound",
       "id": "SND-5",
       "interfaces": [
@@ -9239,13 +9239,13 @@
         "DynamicsCompressor",
         "WaveShaper"
       ],
-      "note": "Delay (\u00a716.4.6) ships on the built-in backend: SoundSystem builds a NodeKind::Delay node and pushes delayTime/maxDelayTime/enabled; BuiltinDspBackend applies a ring-buffer delay, delayTime clamped to [0, maxDelayTime], and enabled=false passes input through (sound_delay_test). DynamicsCompressor ships (\u00a716.4.9): SoundSystem builds it as NodeKind::Compressor (threshold/knee/ratio/attack/release/gain/enabled pushed at build and re-read each tick) and BuiltinDspBackend implements a feed-forward compressor \u2014 a dB-domain gain computer with a soft knee and one-pole attack/release smoothing; enabled=false passes the input through (x3d_sound_dynamics). reduction is outputOnly and the AudioBackend seam has no per-node metering path (createNode/connect/setParam/render only), so it is not posted. WaveShaper (\u00a716.4.21) also ships: SoundSystem builds a NodeKind::WaveShaper node reading curve/gain/enabled (the transfer curve crosses the seam once, like a Buffer's samples); BuiltinDspBackend maps input x in [-1,1] through the curve with linear interpolation (Web Audio semantics, index = (N-1)/2*(x+1); out-of-range input clamps to the first/last curve value; an empty curve and enabled=false pass the input through; the processing-node gain multiplies the shaped signal) \u2014 sound_waveshaper_test. oversample is NONE-semantics only: the field is not carried across the seam, so 2x/4x is ignored (deferred). WaveShaper.curve is defined by ISO/IEC 19775-1 \u00a716.4.21 but absent from the vendored X3D 4.0 UOM; it is supplied by the cited FIELD_ADDITIONS overlay (src/x3d_cpp_gen/conformance/errata.py, tracked in UOM-SND-1), not by editing the vendored data. Analyser/Convolver remain deferred; each is a clean AudioBackend extension point (add a NodeKind + DSP in the backend .cpp). No new seam needed.",
+      "note": "x3d_sound_breadth checks FFT bins, time-domain samples, processing gain, timed activation, convolution across render blocks (including a 9,000-tap impulse response through the partitioned FFT path, checked against direct convolution), and the reduction output of DynamicsCompressor. The generated Analyser has no event fields for the four measured arrays.",
       "severity": "minor",
-      "status": "deferred",
-      "summary": "Sound-processing breadth \u2014 Gain, BiquadFilter, Delay, DynamicsCompressor and WaveShaper are built; Analyser/Convolver subtrees are skipped."
+      "status": "open",
+      "summary": "Analyser arrays are host snapshots, Convolver accepts mono impulse responses, and WaveShaper uses the NONE oversampling mode."
     },
     {
-      "clause": "16.4.10, 16.4.11, 16.4.8",
+      "clause": "16.3, 16.4",
       "component": "Sound",
       "id": "SND-6",
       "interfaces": [
@@ -9256,10 +9256,10 @@
         "ChannelSelector",
         "ChannelSplitter"
       ],
-      "note": "AudioBackend has renderStereo(); BuiltinDspBackend renders stereo output for Panner nodes, covered by sound_system_test. The stereo path is the seam prerequisite for multi-channel; the ChannelMerger/Selector/Splitter nodes and channel-aware routing still require dedicated NodeKinds and a channel-count-aware buffer contract. Deferred. Multi-channel routing has moved beyond a speculative extension: it was an actively-proposed X3D4 spec feature with competing routing-node proposals, and at least one working prototype implementation has demonstrated SFInt32 routing on both source and destination sides plus connect/disconnect handling \u2014 concrete precedent for the buffer-contract shape this seam will eventually need.",
+      "note": "x3d_sound_breadth checks ordered merger slots and splitter outputs, zero-based selection, channel counts at the input, and the SPEAKERS and DISCRETE conversions. Wider buses and live changes to the routing lists are unsupported.",
       "severity": "minor",
-      "status": "deferred",
-      "summary": "Channels + multi-channel PARTIALLY UNBLOCKED \u2014 stereo render path (renderStereo) landed (ADR-0026); ChannelMerger/Selector/Splitter still not built; channelCount/channelCountMode/channelInterpretation still ignored."
+      "status": "open",
+      "summary": "Channel routing supports mono and stereo with connections fixed at attachment."
     },
     {
       "clause": "16.4.3, 16.4.19",
@@ -9269,13 +9269,13 @@
         "AudioDestination",
         "StreamAudioDestination"
       ],
-      "note": "SoundSystem pushes AudioDestination.gain to the backend destination. sound_system_test verifies output scaling. maxChannelCount remains read but unused by mono render, and StreamAudioDestination remains unbuilt.",
+      "note": "The host chooses the render width. The built-in graph ignores maxChannelCount and has no StreamAudioDestination.",
       "severity": "minor",
       "status": "closed",
-      "summary": "AudioDestination.gain applied; maxChannelCount remains read but unused (mono); StreamAudioDestination not built."
+      "summary": "AudioDestination applies gain to mono and stereo output."
     },
     {
-      "clause": "16.4.12, 16.4.4",
+      "clause": "16.3",
       "component": "Sound",
       "id": "SND-8",
       "interfaces": [
@@ -9285,10 +9285,10 @@
         "Gain",
         "BiquadFilter"
       ],
-      "note": "Tied to the missing activation lifecycle (SND-2); the backend renders steady-state with no stop edge to tail from. Resolve alongside SND-2.",
+      "note": "A stopped processor emits silence from the stop edge.",
       "severity": "minor",
       "status": "deferred",
-      "summary": "tailTime ignored on processing nodes \u2014 a stopped Gain/BiquadFilter does not continue emitting for tailTime seconds."
+      "summary": "Processing nodes ignore the authored tailTime."
     },
     {
       "clause": "16.4.15, 16.4.18",
@@ -13682,6 +13682,7 @@
     "generator": "scripts/conformance_view.py",
     "node_count": 267,
     "wired_detected": [
+      "Analyser",
       "Anchor",
       "Appearance",
       "Arc2D",
@@ -13699,6 +13700,9 @@
       "BufferAudioSource",
       "CADFace",
       "CADPart",
+      "ChannelMerger",
+      "ChannelSelector",
+      "ChannelSplitter",
       "Circle2D",
       "CollidableShape",
       "Collision",
@@ -13710,6 +13714,7 @@
       "ColorInterpolator",
       "ColorRGBA",
       "Cone",
+      "Convolver",
       "Coordinate",
       "CoordinateChaser",
       "CoordinateDamper",
@@ -13837,6 +13842,8 @@
       "X3DRigidJointNode",
       "X3DSensorNode",
       "X3DShaderNode",
+      "X3DSoundChannelNode",
+      "X3DSoundProcessingNode",
       "X3DTextureProjectorNode",
       "X3DTimeDependentNode",
       "X3DUrlObject",
@@ -13846,7 +13853,7 @@
   "summary": {
     "closed_count": 352,
     "component_count": 37,
-    "deferred_count": 19,
+    "deferred_count": 16,
     "finding_count": 384,
     "inert_behavioral_nodes": [],
     "open_by_severity": {

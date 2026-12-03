@@ -537,6 +537,12 @@ if(X3D_CPP_BUILD_TESTS)
     target_link_libraries(x3d_sound_periodicwave PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_periodicwave COMMAND x3d_sound_periodicwave)
 
+    add_executable(x3d_sound_breadth
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_breadth_test.cpp")
+    target_link_libraries(x3d_sound_breadth PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
+    add_test(NAME x3d_sound_breadth COMMAND x3d_sound_breadth)
+
     if(X3D_CPP_BUILD_POC)
         add_test(NAME x3d_poc_layer_compositing_gl
             COMMAND python3
