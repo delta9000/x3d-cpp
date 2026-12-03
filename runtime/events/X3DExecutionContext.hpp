@@ -14,6 +14,7 @@
 #include "FieldRead.hpp"
 #include "HeadPose.hpp"
 #include "KeyState.hpp"
+#include "NavigationMode.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "PickSystem.hpp"
@@ -684,6 +685,20 @@ public:
   /// the view). This is the camera-independent signal NavigationSystem uses for
   /// `EXAMINE`/`FLY` drag — feed raw cursor pixels divided by the framebuffer size.
   void setPointerScreen(float x, float y) { pointer_.setScreen(x, y); }
+
+  /// Set the held modifier keys (kModifierShift | kModifierCtrl | kModifierAlt,
+  /// NavigationMode.hpp). EXPLORE navigation reads them; while it is the bound
+  /// mode, Shift hands the pointer to navigation instead of pointing-device
+  /// sensors and Anchors (§23.4.4).
+  void setPointerModifiers(unsigned modifiers) { pointer_.setModifiers(modifiers); }
+
+  /// True while EXPLORE is the active layer's navigation mode and Shift is
+  /// held: the pointer belongs to navigation, not to sensors (§23.4.4).
+  bool pointerReservedForNavigation() const {
+    if (!(pointer_.modifiers & kModifierShift)) return false;
+    return resolveNavigationMode(dynamic_cast<const x3d::nodes::NavigationInfo *>(
+               boundNavigationInfo())) == NavigationMode::Explore;
+  }
 
   /// Read-only access to the current pointer snapshot (for PointingSensorSystem).
   const PointerState &pointerState() const { return pointer_; }

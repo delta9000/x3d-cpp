@@ -2521,6 +2521,22 @@
   status: closed
   summary: "TELEPORT (and zero-duration) transitions never emit transitionComplete."
   note: "ViewpointBindSystem now emits transitionComplete for TELEPORT and zero-duration camera transitions. Covered by teleport_transition_signals_complete and zero_duration_transition_signals_complete."
+- id: AUD-NAV-3
+  nodes: [NavigationInfo]
+  component: Navigation
+  clause: "23.4.4"
+  severity: major
+  status: closed
+  summary: "EXPLORE navigation was unrecognized and fell back to EXAMINE: no Ctrl-drag zoom, Alt-drag pan or Shift-click point of rotation, and Shift did not override pointing-device sensors."
+  note: "NavigationSystem implements EXPLORE; PointerState carries Shift/Ctrl/Alt and X3DExecutionContext::pointerReservedForNavigation keeps PointingSensorSystem and AnchorSystem off the pointer while Shift is held in EXPLORE. Tests: navigation_gestures_test EXPLORE Ctrl and Alt drags; EXPLORE Shift click over a TouchSensor."
+- id: AUD-NAV-4
+  nodes: [Viewpoint, OrthoViewpoint]
+  component: Navigation
+  clause: "23.4.6"
+  severity: major
+  status: closed
+  summary: "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
+  note: "NavigationSystem frames the union of the scene roots' world bounds on bind with viewAll TRUE and on a FALSE to TRUE change, setting centerOfRotation; OrthoViewpoint gets fieldOfView. Tests: navigation_gestures_test Viewpoint.viewAll field; OrthoViewpoint viewAll."
 - id: AUD-PROTO-1
   nodes: [ProtoInstance]
   component: Core

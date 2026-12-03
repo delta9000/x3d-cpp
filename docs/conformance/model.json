@@ -4307,6 +4307,8 @@
       "findings": [
         "AUD-NAV-1",
         "AUD-NAV-2",
+        "AUD-NAV-3",
+        "AUD-NAV-4",
         "BIND-01",
         "BIND-02",
         "BIND-03",
@@ -4445,6 +4447,7 @@
             "AUD-ENV-5",
             "AUD-NAV-1",
             "AUD-NAV-2",
+            "AUD-NAV-3",
             "BIND-05",
             "BIND-06",
             "ENC-VRML97-WRITE",
@@ -4473,10 +4476,11 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 23.4.6; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "AUD-NAV-4",
             "BIND-01",
             "BIND-02",
             "BIND-03",
@@ -4510,12 +4514,13 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 23.4.6; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "AUD-NAV-1",
             "AUD-NAV-2",
+            "AUD-NAV-4",
             "AUD-NET-3",
             "BIND-01",
             "BIND-02",
@@ -12297,6 +12302,31 @@
       "summary": "TELEPORT (and zero-duration) transitions never emit transitionComplete."
     },
     {
+      "clause": "23.4.4",
+      "component": "Navigation",
+      "id": "AUD-NAV-3",
+      "nodes": [
+        "NavigationInfo"
+      ],
+      "note": "NavigationSystem implements EXPLORE; PointerState carries Shift/Ctrl/Alt and X3DExecutionContext::pointerReservedForNavigation keeps PointingSensorSystem and AnchorSystem off the pointer while Shift is held in EXPLORE. Tests: navigation_gestures_test EXPLORE Ctrl and Alt drags; EXPLORE Shift click over a TouchSensor.",
+      "severity": "major",
+      "status": "closed",
+      "summary": "EXPLORE navigation was unrecognized and fell back to EXAMINE: no Ctrl-drag zoom, Alt-drag pan or Shift-click point of rotation, and Shift did not override pointing-device sensors."
+    },
+    {
+      "clause": "23.4.6",
+      "component": "Navigation",
+      "id": "AUD-NAV-4",
+      "nodes": [
+        "Viewpoint",
+        "OrthoViewpoint"
+      ],
+      "note": "NavigationSystem frames the union of the scene roots' world bounds on bind with viewAll TRUE and on a FALSE to TRUE change, setting centerOfRotation; OrthoViewpoint gets fieldOfView. Tests: navigation_gestures_test Viewpoint.viewAll field; OrthoViewpoint viewAll.",
+      "severity": "major",
+      "status": "closed",
+      "summary": "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
+    },
+    {
       "clause": "4.4.4.3",
       "component": "Core",
       "id": "AUD-PROTO-1",
@@ -13996,10 +14026,10 @@
     ]
   },
   "summary": {
-    "closed_count": 366,
+    "closed_count": 368,
     "component_count": 37,
     "deferred_count": 10,
-    "finding_count": 388,
+    "finding_count": 390,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
