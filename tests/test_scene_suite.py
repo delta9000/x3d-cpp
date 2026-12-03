@@ -43,6 +43,8 @@ def broken(mutate):
         (lambda d: d["inputs"][0].update(at=5), "outside the run"),
         (lambda d: d["expect"][0].update(why="§19.4.99: no such clause"), "not a clause"),
         (lambda d: d["spec"].append("§23.9.1 Nothing"), "not a clause"),
+        (lambda d: d["spec"].append("§43.4.1 GaussianSplats"), "not a clause of ISO/IEC 19775-1$"),
+        (lambda d: d["spec"].append("ISO/IEC 19775-1 4.1 draft §43.9.9 Nothing"), "4.1 draft"),
     ],
 )
 def test_lint_rejects(registers, mutate, message) -> None:
@@ -102,3 +104,8 @@ def test_default_fields_keeps_names_and_drops_values() -> None:
     assert '<Box containerField="geometry"/>' in out
     assert "<Transform USE='T'/>" in out
     assert '<Shape DEF="S">' in out
+
+
+def test_lint_accepts_a_41_draft_citation() -> None:
+    suite.check_citations("ISO/IEC 19775-1 4.1 draft §43.4.1 GaussianSplats", "spec")
+    suite.check_citations("19777-1 §7.9.9 is another standard and is not checked", "spec")

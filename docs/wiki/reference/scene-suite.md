@@ -23,7 +23,9 @@ cascade, render feed. Every scene has two companions.
 | `<name>.recorded.json` | Every field change, render delta and feed snapshot of the run | `scene_suite.py check --record` |
 
 `tests/scenes/spec-clauses.json` lists the clause numbers and titles of
-ISO/IEC 19775-1 version 4.0. Lint checks every cited number against it.
+ISO/IEC 19775-1 version 4.0, and `spec-clauses-4.1.json` those of the 4.1
+draft. Lint checks every cited number against the 4.0 list, or against the
+4.1 list when the citation is written `4.1 draft §n`.
 
 The assertions state what ISO/IEC 19775-1 requires. The recorded file states
 what the runtime did when it was last recorded; it detects change and makes no

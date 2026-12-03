@@ -138,19 +138,25 @@ def open_findings() -> set[str]:
 
 
 CLAUSES = REPO / "tests" / "scenes" / "spec-clauses.json"
-CITATION = re.compile(r"(19777-\d\s+)?§\s*(\d+(?:\.\d+)+)")
+CLAUSES_41 = REPO / "tests" / "scenes" / "spec-clauses-4.1.json"
+CITATION = re.compile(r"(19777-\d\s+|4\.1\s+draft\s+)?§\s*(\d+(?:\.\d+)+)")
 
 
 @functools.cache
-def known_clauses() -> frozenset[str]:
-    return frozenset(json.loads(CLAUSES.read_text()))
+def known_clauses(draft: bool = False) -> frozenset[str]:
+    return frozenset(json.loads((CLAUSES_41 if draft else CLAUSES).read_text()))
 
 
 def check_citations(text: str, what: str) -> None:
-    """Every ISO/IEC 19775-1 clause number cited in `text` is a real heading."""
+    """Every ISO/IEC 19775-1 clause number cited in `text` is a real heading:
+    of version 4.0, or of the 4.1 draft when written `4.1 draft §n`."""
     for other, number in CITATION.findall(text):
-        if not other and number not in known_clauses():
-            raise SceneError(f"{what}: §{number} is not a clause of ISO/IEC 19775-1")
+        if other.startswith("19777"):
+            continue
+        draft = bool(other)
+        if number not in known_clauses(draft):
+            edition = "the ISO/IEC 19775-1 4.1 draft" if draft else "ISO/IEC 19775-1"
+            raise SceneError(f"{what}: §{number} is not a clause of {edition}")
 
 
 def lint(case: Case, nodes: dict[str, str], findings: set[str]) -> None:
