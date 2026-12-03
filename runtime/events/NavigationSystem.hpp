@@ -552,7 +552,17 @@ private:
   void beginLookat(double now, X3DExecutionContext &ctx, X3DNode *vp,
                    NavigationInfo *nav, const PointerState &ps) {
     // §35: LOOKAT targets an object in the navigation layer, seen through its camera.
-    PickResult pick = ctx.pick(ps.rayFor(ctx.activeLayer()), ctx.activeLayer());
+    const auto *layer = ctx.activeLayer();
+    PickResult pick;
+    if (ps.layerRays.empty()) {
+      pick = ctx.pick(ps.ray, layer);
+    } else {
+      for (const auto &bearing : ps.layerRays)
+        if (bearing.layer == layer) {
+          pick = ctx.pickPointerLayer(bearing);
+          break;
+        }
+    }
     if (!pick.hit || !pick.node) { buttonWasDown_ = ps.buttonDown; return; }
 
     // World bbox of the picked node; center + half-diagonal.

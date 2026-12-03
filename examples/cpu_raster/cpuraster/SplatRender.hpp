@@ -9,6 +9,7 @@
 #define X3D_CPURASTER_SPLAT_RENDER_HPP
 
 #include "Framebuffer.hpp"
+#include "RenderItem.hpp"
 #include "SplatProjection.hpp"
 #include "glsl.hpp"
 
@@ -25,20 +26,28 @@ inline float toSrgb(float c) {
 }
 } // namespace splat_detail
 
+// Draw into `region` of `fb` (a layer's viewport): splats project onto the
+// region's pixels and are clipped to it.
 inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract::RenderItem *> &items,
-                       const runtime::Mat4 &view, const runtime::Mat4 &proj) {
+                       const runtime::Mat4 &view, const runtime::Mat4 &proj,
+                       const runtime::extract::ViewportRegion &region) {
   using splat_detail::toSrgb;
+  if (region.empty()) return;
+  const int left = std::max(0, region.x), bottom = std::max(0, region.y);
+  const int right = std::min(fb.width(), region.x + region.width) - 1;
+  const int top = std::min(fb.height(), region.y + region.height) - 1;
   for (const runtime::extract::ProjectedSplat &s :
-       runtime::extract::projectSplats(items, view, proj, fb.width(), fb.height())) {
+       runtime::extract::projectSplats(items, view, proj, region.width, region.height)) {
     glsl::vec4 color{s.color.r, s.color.g, s.color.b, 0};
     if (s.linearColor) color = {toSrgb(color.x), toSrgb(color.y), toSrgb(color.z), 0};
-    const int x0 = std::max(0, static_cast<int>(std::floor(s.x - s.radius)));
-    const int x1 = std::min(fb.width() - 1, static_cast<int>(std::ceil(s.x + s.radius)));
-    const int y0 = std::max(0, static_cast<int>(std::floor(s.y - s.radius)));
-    const int y1 = std::min(fb.height() - 1, static_cast<int>(std::ceil(s.y + s.radius)));
+    const float sx = s.x + static_cast<float>(region.x), sy = s.y + static_cast<float>(region.y);
+    const int x0 = std::max(left, static_cast<int>(std::floor(sx - s.radius)));
+    const int x1 = std::min(right, static_cast<int>(std::ceil(sx + s.radius)));
+    const int y0 = std::max(bottom, static_cast<int>(std::floor(sy - s.radius)));
+    const int y1 = std::min(top, static_cast<int>(std::ceil(sy + s.radius)));
     for (int py = y0; py <= y1; ++py)
       for (int px = x0; px <= x1; ++px) {
-        const float dx = px + 0.5f - s.x, dy = py + 0.5f - s.y;
+        const float dx = px + 0.5f - sx, dy = py + 0.5f - sy;
         const float power = -0.5f * (s.conicA * dx * dx + 2.0f * s.conicB * dx * dy + s.conicC * dy * dy);
         if (power > 0.0f || power < -4.5f) continue; // beyond 3 sigma
         color.w = std::min(0.99f, s.color.a * std::exp(power));
@@ -46,6 +55,13 @@ inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract
         fb.blendColor(px, py, color);
       }
   }
+}
+
+inline void drawSplats(Framebuffer &fb, const std::vector<const runtime::extract::RenderItem *> &items,
+                       const runtime::Mat4 &view, const runtime::Mat4 &proj) {
+  drawSplats(fb, items, view, proj,
+             {0, 0, fb.width(), fb.height(),
+              static_cast<float>(fb.width()) / static_cast<float>(std::max(1, fb.height()))});
 }
 
 } // namespace x3d::cpuraster
