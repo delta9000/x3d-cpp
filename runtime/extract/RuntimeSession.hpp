@@ -83,6 +83,8 @@ struct SessionOptions {
   /// §28 DIS transport for the standard runtime's DisSystem. Null keeps every
   /// DIS node standAlone in effect (no PDUs are sent or received).
   std::shared_ptr<dis::Network> disNetwork;
+  /// §28 DIS settings: entity timeout, exercise ID written and filtered, limits.
+  DisOptions disOptions;
 };
 
 class RuntimeSession {
@@ -233,8 +235,11 @@ private:
                             // this one drives the matching §31 events.
                             options.meshOptions.shaders,
                             std::move(options.assetResolverWithBase));
-    if (options.standardRuntime && options.disNetwork)
-      if (auto dis = ctx_.findSystem<DisSystem>()) dis->setNetwork(std::move(options.disNetwork));
+    if (options.standardRuntime)
+      if (auto dis = ctx_.findSystem<DisSystem>()) {
+        dis->setOptions(options.disOptions);
+        if (options.disNetwork) dis->setNetwork(std::move(options.disNetwork));
+      }
     InteractionOptions interaction = options.interaction;
     if (options.interactive) interaction = {true, true, true};
     if (options.pointingSensors) interaction.pointingSensors = true;

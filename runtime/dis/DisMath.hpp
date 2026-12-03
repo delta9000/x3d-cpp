@@ -135,7 +135,10 @@ struct DeadReckoned {
  * @brief IEEE 1278.1 dead reckoning. Algorithms: 1 static, 2 FPW, 3 RPW,
  *        4 RVW, 5 FVW (world axes), 6 FPB, 7 RPB, 8 RVB, 9 FVB (body axes).
  *        F/R: fixed or rotating orientation; P/V: constant velocity or
- *        constant acceleration. Unknown values (0, 10+) are static.
+ *        constant acceleration. Unknown values (0, 10+) are static. Fixed
+ *        body-axis algorithms (6, 9) move along the initial body axes; the
+ *        rotating ones (7, 8) integrate the body rates with R1 and R2, using
+ *        their Taylor series when the turn |w| t is small.
  */
 inline DeadReckoned deadReckon(const EntityStatePdu &s, double t) {
   DeadReckoned out{s.location, s.orientation};
@@ -151,11 +154,11 @@ inline DeadReckoned deadReckon(const EntityStatePdu &s, double t) {
   const double wl = std::sqrt(w.x * w.x + w.y * w.y + w.z * w.z);
   if (!body) {
     out.location = add(s.location, add(scale(v, t), scale(a, 0.5 * t * t)));
-  } else if (!rotating || wl < 1e-9) {
+  } else if (!rotating) {
     out.location = add(s.location, r0 * add(scale(v, t), scale(a, 0.5 * t * t)));
   } else {
     // ΔP = R0 (R1 v + R2 a) with the body-rate integration matrices of 1278.1.
-    const double wt = wl * t, sw = std::sin(wt), cw = std::cos(wt);
+    const double wt = wl * t;
     const double ww[3] = {w.x, w.y, w.z};
     Mat3 outer, skew;
     for (int i = 0; i < 3; ++i)
@@ -171,9 +174,19 @@ inline DeadReckoned deadReckon(const EntityStatePdu &s, double t) {
       return r;
     };
     const double w2 = wl * wl, w3 = w2 * wl, w4 = w2 * w2;
-    const Mat3 r1 = combine((wt - sw) / w3, sw / wl, (1 - cw) / w2);
-    const Mat3 r2 = combine((0.5 * wt * wt - cw - wt * sw + 1) / w4, (cw + wt * sw - 1) / w2,
-                            (sw - wt * cw) / w3);
+    Mat3 r1, r2;
+    if (wt < 1e-2) {
+      // The closed forms cancel catastrophically for a small turn: use
+      // R1 = tI + t²/2 Ω + t³/6 Ω², R2 = t²/2 I + t³/3 Ω + t⁴/8 Ω²
+      // (Ω² = ωωᵀ − |ω|² I); the dropped terms are O((|ω| t)³) relative.
+      const double t2 = t * t, t3 = t2 * t, t4 = t2 * t2;
+      r1 = combine(t3 / 6, t - t3 / 6 * w2, t2 / 2);
+      r2 = combine(t4 / 8, t2 / 2 - t4 / 8 * w2, t3 / 3);
+    } else {
+      const double sw = std::sin(wt), cw = std::cos(wt);
+      r1 = combine((wt - sw) / w3, sw / wl, (1 - cw) / w2);
+      r2 = combine((0.5 * wt * wt - cw - wt * sw + 1) / w4, (cw + wt * sw - 1) / w2, (sw - wt * cw) / w3);
+    }
     out.location = add(s.location, r0 * add(r1 * v, r2 * a));
   }
   if (rotating && wl > 1e-9) {

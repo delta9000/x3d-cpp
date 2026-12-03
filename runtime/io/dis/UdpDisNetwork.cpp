@@ -18,6 +18,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <exception>
 #include <random>
 #include <string>
 #include <type_traits>
@@ -32,8 +33,12 @@ namespace {
 constexpr int kEntityState = 1, kFire = 2, kDetonation = 3, kCollision = 4, kCreateEntity = 11,
               kRemoveEntity = 12, kTransmitter = 25, kSignal = 26, kReceiver = 27;
 
-// Field limits on the wire: the record counts are one or two bytes.
-constexpr std::size_t kMaxArticulation = 255, kMaxModulation = 255, kMaxAntennaPattern = 1024;
+// Field limits on the wire: the articulation count and the modulation
+// parameter length are one byte; the antenna pattern length (octets) is capped
+// so a Transmitter PDU fits one datagram.
+constexpr std::size_t kMaxArticulation = 255, kMaxModulation = 255, kMaxAntennaPattern = 8192;
+// Transmitter PDU: fixed part, and where its two variable-part lengths sit.
+constexpr std::size_t kTransmitterFixed = 104, kAntennaLengthAt = 70, kModulationLengthAt = 100;
 
 DIS::EntityID entityId(const d::EntityId &e) {
   DIS::EntityID r;
@@ -156,6 +161,7 @@ struct Encoder {
     dr.setEntityLinearAcceleration(vec(b.linearAcceleration));
     dr.setEntityAngularVelocity(vec(b.angularVelocity));
     o.setDeadReckoningParameters(dr);
+    o.setEntityAppearance(static_cast<int>(b.appearance));
     DIS::Marking marking;
     marking.setCharacterSet(1); // ASCII
     char chars[11] = {};
@@ -239,7 +245,9 @@ struct Encoder {
     o.setAntennaLocation(vec(b.antennaLocation));
     o.setRelativeAntennaLocation(vec(b.relativeAntennaLocation));
     o.setAntennaPatternType(static_cast<unsigned short>(b.antennaPatternType));
-    o.setFrequency(static_cast<unsigned long long>(std::max(0.0, std::round(b.frequency))));
+    // Saturate: a cast of NaN, infinity or 2^64 Hz and above is undefined.
+    const double hz = std::isfinite(b.frequency) ? std::clamp(std::round(b.frequency), 0.0, 1.8e19) : 0.0;
+    o.setFrequency(static_cast<unsigned long long>(hz));
     o.setTransmitFrequencyBandwidth(b.transmitFrequencyBandwidth);
     o.setPower(b.power);
     DIS::ModulationType modulation;
@@ -250,13 +258,27 @@ struct Encoder {
     o.setModulationType(modulation);
     o.setCryptoSystem(static_cast<unsigned short>(b.cryptoSystem));
     o.setCryptoKeyId(static_cast<unsigned short>(b.cryptoKeyId));
-    // The X3D node carries the record counts but not the records: send that
-    // many zero records so the counts survive the round trip.
-    const auto count = [](int n, std::size_t max) { return std::min<std::size_t>(std::max(0, n), max); };
-    o.setModulationParametersList(
-        std::vector<DIS::Vector3Float>(count(b.lengthOfModulationParameters, kMaxModulation)));
-    o.setAntennaPatternList(std::vector<DIS::Vector3Float>(count(b.antennaPatternLength, kMaxAntennaPattern)));
-    return bytes(o);
+    // IEEE 1278.1 gives both variable parts in octets; open-dis models them
+    // as 12-byte records, so marshal the fixed part and append raw octets.
+    // An X3D node carries the lengths but not the octets: pad with zeros.
+    const auto sized = [](const std::vector<std::uint8_t> &raw, int length, std::size_t max) {
+      std::vector<std::uint8_t> out = raw;
+      if (out.empty()) out.resize(static_cast<std::size_t>(std::max(0, length)), 0);
+      if (out.size() > max) out.resize(max);
+      return out;
+    };
+    const auto parameters = sized(b.modulationParameters, b.lengthOfModulationParameters, kMaxModulation);
+    const auto pattern = sized(b.antennaPattern, b.antennaPatternLength, kMaxAntennaPattern);
+    std::vector<std::uint8_t> out = bytes(o);
+    out.resize(kTransmitterFixed);
+    out[kAntennaLengthAt] = static_cast<std::uint8_t>(pattern.size() >> 8);
+    out[kAntennaLengthAt + 1] = static_cast<std::uint8_t>(pattern.size());
+    out[kModulationLengthAt] = static_cast<std::uint8_t>(parameters.size());
+    out.insert(out.end(), parameters.begin(), parameters.end());
+    out.insert(out.end(), pattern.begin(), pattern.end());
+    out[8] = static_cast<std::uint8_t>(out.size() >> 8);
+    out[9] = static_cast<std::uint8_t>(out.size());
+    return out;
   }
   std::vector<std::uint8_t> operator()(const d::ReceiverPdu &b) const {
     DIS::ReceiverPdu o;
@@ -308,8 +330,8 @@ std::size_t declaredSize(const std::uint8_t *data, std::size_t size) {
     return 32 + static_cast<std::size_t>(std::max<int>(0, (bits + 7) / 8));
   }
   case kTransmitter: {
-    if (size < 101) return 104;
-    return 104 + 12 * (static_cast<std::size_t>(u16(data + 70)) + at(100));
+    if (size < kTransmitterFixed) return kTransmitterFixed;
+    return kTransmitterFixed + u16(data + kAntennaLengthAt) + data[kModulationLengthAt];
   }
   default: return 0;
   }
@@ -330,10 +352,26 @@ d::EntityManagementPdu management(const DIS::SimulationManagementFamilyPdu &in, 
 
 std::vector<std::uint8_t> encodePdu(const d::Pdu &pdu) { return std::visit(Encoder{pdu}, pdu.body); }
 
+namespace {
+std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size);
+}
+
 std::optional<d::Pdu> decodePdu(const std::uint8_t *data, std::size_t size) {
   if (size < 12) return std::nullopt;
   const std::size_t need = declaredSize(data, size);
   if (need == 0 || size < need) return std::nullopt;
+  try {
+    auto out = decodeChecked(data, size);
+    if (out) d::sanitize(*out);
+    return out;
+  } catch (const std::exception &) {
+    return std::nullopt; // open-dis DataStream throws on an overrun
+  }
+}
+
+namespace {
+
+std::optional<d::Pdu> decodeChecked(const std::uint8_t *data, std::size_t size) {
   d::Pdu out;
   out.protocolVersion = data[0];
   out.exercise = data[1];
@@ -355,6 +393,7 @@ std::optional<d::Pdu> decodePdu(const std::uint8_t *data, std::size_t size) {
     b.deadReckoning = dr.getDeadReckoningAlgorithm();
     b.linearAcceleration = vec(dr.getEntityLinearAcceleration());
     b.angularVelocity = vec(dr.getEntityAngularVelocity());
+    b.appearance = static_cast<std::uint32_t>(in.getEntityAppearance());
     const char *chars = in.getMarking().getCharacters();
     b.marking.assign(chars, strnlen(chars, 11));
     b.articulation = articulation(in.getArticulationParameters());
@@ -416,7 +455,11 @@ std::optional<d::Pdu> decodePdu(const std::uint8_t *data, std::size_t size) {
     break;
   }
   case kTransmitter: {
-    const auto in = unmarshal<DIS::TransmitterPdu>(data, size);
+    // Unmarshal the fixed part with both lengths zeroed; read the octets here.
+    std::array<std::uint8_t, kTransmitterFixed> fixed{};
+    std::memcpy(fixed.data(), data, kTransmitterFixed);
+    fixed[kAntennaLengthAt] = fixed[kAntennaLengthAt + 1] = fixed[kModulationLengthAt] = 0;
+    const auto in = unmarshal<DIS::TransmitterPdu>(fixed.data(), fixed.size());
     d::TransmitterPdu b;
     b.entity = entityId(in.getEntityId());
     b.radioId = in.getRadioId();
@@ -428,7 +471,11 @@ std::optional<d::Pdu> decodePdu(const std::uint8_t *data, std::size_t size) {
     b.antennaLocation = vec(in.getAntennaLocation());
     b.relativeAntennaLocation = vec(in.getRelativeAntennaLocation());
     b.antennaPatternType = in.getAntennaPatternType();
-    b.antennaPatternLength = static_cast<int>(in.getAntennaPatternList().size());
+    const std::size_t patternLength = u16(data + kAntennaLengthAt), modulationLength = data[kModulationLengthAt];
+    const std::uint8_t *variable = data + kTransmitterFixed;
+    b.modulationParameters.assign(variable, variable + modulationLength);
+    b.antennaPattern.assign(variable + modulationLength, variable + modulationLength + patternLength);
+    b.antennaPatternLength = static_cast<int>(patternLength);
     b.frequency = static_cast<double>(in.getFrequency());
     b.transmitFrequencyBandwidth = in.getTransmitFrequencyBandwidth();
     b.power = in.getPower();
@@ -439,7 +486,7 @@ std::optional<d::Pdu> decodePdu(const std::uint8_t *data, std::size_t size) {
     b.modulationSystem = m.getSystem();
     b.cryptoSystem = in.getCryptoSystem();
     b.cryptoKeyId = in.getCryptoKeyId();
-    b.lengthOfModulationParameters = static_cast<int>(in.getModulationParametersList().size());
+    b.lengthOfModulationParameters = static_cast<int>(modulationLength);
     out.body = b;
     break;
   }
@@ -474,16 +521,29 @@ std::optional<d::Pdu> decodePdu(const std::uint8_t *data, std::size_t size) {
   return out;
 }
 
+} // namespace
+
 namespace {
 
 using asio::ip::udp;
 
 constexpr std::size_t kRtpHeader = 12;
 constexpr std::size_t kMaxDatagram = 65536;
+constexpr std::size_t kMaxPerReceive = 1024; // datagrams taken per receive() call
 
-/** @brief A datagram starts with an RTP version-2 header (a DIS PDU starts with its version, 1-7). */
-bool hasRtpHeader(const std::uint8_t *data, std::size_t size) {
-  return size > kRtpHeader && (data[0] & 0xC0) == 0x80;
+/** @brief A numeric address directly; a host name through one DNS lookup. */
+bool resolve(asio::io_context &io, const std::string &host, int port, udp::endpoint &out) {
+  asio::error_code ec;
+  const auto address = asio::ip::make_address_v4(host == "localhost" ? "127.0.0.1" : host, ec);
+  if (!ec) {
+    out = udp::endpoint(address, static_cast<unsigned short>(port));
+    return true;
+  }
+  udp::resolver resolver(io);
+  const auto found = resolver.resolve(udp::v4(), host, std::to_string(port), ec);
+  if (ec || found.empty()) return false;
+  out = found.begin()->endpoint();
+  return true;
 }
 
 class UdpChannel : public d::Channel {
@@ -495,15 +555,15 @@ public:
 
   bool open(const d::Endpoint &e, asio::io_context &io) {
     asio::error_code ec;
-    udp::resolver resolver(io);
-    const auto found = resolver.resolve(udp::v4(), e.address, std::to_string(e.port), ec);
-    if (ec || found.empty()) return false;
-    const udp::endpoint target = found.begin()->endpoint();
+    udp::endpoint target;
+    if (!resolve(io, e.address, e.port, target)) return false;
     socket_.open(udp::v4(), ec);
     if (ec) return false;
     socket_.set_option(udp::socket::reuse_address(true), ec);
-#if defined(SO_REUSEPORT)
-    // Let several processes (or channels) on one host share the DIS port.
+#if defined(SO_REUSEPORT) && !defined(__linux__)
+    // BSD and macOS need SO_REUSEPORT to share a multicast or broadcast port.
+    // Linux shares those with SO_REUSEADDR alone, and SO_REUSEPORT there
+    // would split unicast datagrams between the sockets.
     const int one = 1;
     ::setsockopt(socket_.native_handle(), SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
 #endif
@@ -517,9 +577,7 @@ public:
       if (ec) {
         // §28.2.3: fall back to the unicast relay when the host cannot join.
         if (e.multicastRelayHost.empty()) return false;
-        const auto relay = resolver.resolve(udp::v4(), e.multicastRelayHost, std::to_string(e.multicastRelayPort), ec);
-        if (ec || relay.empty()) return false;
-        dest_ = relay.begin()->endpoint();
+        if (!resolve(io, e.multicastRelayHost, e.multicastRelayPort, dest_)) return false;
       }
     } else if (addr == asio::ip::address_v4::broadcast() || (addr.to_uint() & 0xFF) == 0xFF) {
       socket_.set_option(asio::socket_base::broadcast(true), ec);
@@ -549,20 +607,13 @@ public:
 
   std::vector<d::Received> receive() override {
     std::vector<d::Received> out;
-    std::vector<std::uint8_t> buffer(kMaxDatagram);
-    for (;;) {
+    for (std::size_t taken = 0; taken < kMaxPerReceive; ++taken) {
       asio::error_code ec;
       udp::endpoint from;
-      const std::size_t n = socket_.receive_from(asio::buffer(buffer), from, 0, ec);
+      const std::size_t n = socket_.receive_from(asio::buffer(buffer_), from, 0, ec);
       if (ec) break; // would_block: drained
-      const std::uint8_t *data = buffer.data();
-      std::size_t size = n;
-      const bool rtp = hasRtpHeader(data, size);
-      if (rtp) {
-        data += kRtpHeader;
-        size -= kRtpHeader;
-      }
-      if (auto pdu = decodePdu(data, size)) out.push_back({std::move(*pdu), rtp});
+      const std::size_t rtp = rtpHeaderLength(buffer_.data(), n);
+      if (auto pdu = decodePdu(buffer_.data() + rtp, n - rtp)) out.push_back({std::move(*pdu), rtp > 0});
     }
     return out;
   }
@@ -570,6 +621,7 @@ public:
 private:
   udp::socket socket_;
   udp::endpoint dest_;
+  std::vector<std::uint8_t> buffer_ = std::vector<std::uint8_t>(kMaxDatagram);
   bool rtp_;
   std::uint16_t sequence_ = 0;
   std::uint32_t ssrc_ = 0;
@@ -591,5 +643,15 @@ private:
 } // namespace
 
 std::shared_ptr<d::Network> makeUdpDisNetwork() { return std::make_shared<UdpNetwork>(); }
+
+std::size_t rtpHeaderLength(const std::uint8_t *data, std::size_t size) {
+  if (size < kRtpHeader || (data[0] & 0xC0) != 0x80) return 0;
+  std::size_t length = kRtpHeader + 4 * static_cast<std::size_t>(data[0] & 0x0F);
+  if (data[0] & 0x10) {
+    if (size < length + 4) return 0;
+    length += 4 + 4 * static_cast<std::size_t>(u16(data + length + 2));
+  }
+  return length < size ? length : 0;
+}
 
 } // namespace x3d::runtime::io::dis

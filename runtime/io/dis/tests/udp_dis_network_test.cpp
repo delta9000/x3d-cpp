@@ -57,6 +57,7 @@ TEST_CASE("DIS UDP: every PDU type survives an IEEE 1278.1 round trip") {
   es.linearAcceleration = {0.5f, 0, -1};
   es.angularVelocity = {0, 0.1f, 0};
   es.marking = "ELEVENCHARS";
+  es.appearance = 0x00800001;
   es.articulation = {{0, 1, 0, 4096, 0.75}, {1, 2, 3, 4097, -1.5}};
   CHECK(roundTrip(pdu(es)) == pdu(es));
 
@@ -124,7 +125,9 @@ TEST_CASE("DIS UDP: every PDU type survives an IEEE 1278.1 round trip") {
   tx.modulationSystem = 1;
   tx.cryptoSystem = 3;
   tx.cryptoKeyId = 9;
-  tx.lengthOfModulationParameters = 1;
+  tx.lengthOfModulationParameters = 3;
+  tx.modulationParameters = {7, 8, 9};
+  tx.antennaPattern = {1, 2};
   CHECK(roundTrip(pdu(tx)) == pdu(tx));
 
   dis::ReceiverPdu rx;
@@ -225,4 +228,84 @@ TEST_CASE("DIS UDP: an EspduTransform writer feeds a reader through the socket")
   CHECK(std::fabs(r.getTranslation().y - 5) < 1e-4f);
   CHECK(std::fabs(r.getTranslation().z - 6) < 1e-4f);
   CHECK(r.getMarking() == "UDP");
+}
+
+TEST_CASE("DIS UDP: Transmitter PDU variable parts are octets on the wire") {
+  // The fixed part from the encoder, then a hand-built variable part as
+  // IEEE 1278.1 lays it out: 3 modulation-parameter octets, then 5 antenna
+  // pattern octets, both lengths in octets.
+  dis::TransmitterPdu tx;
+  tx.entity = {1, 2, 3};
+  tx.radioId = 4;
+  tx.frequency = 3.5e9; // above 2^31 Hz
+  auto bytes = udp::encodePdu(pdu(tx));
+  REQUIRE(bytes.size() == 104);
+  CHECK(bytes[70] == 0);
+  CHECK(bytes[71] == 0);
+  CHECK(bytes[100] == 0);
+  bytes[70] = 0;
+  bytes[71] = 5;
+  bytes[100] = 3;
+  for (std::uint8_t b : {0xA1, 0xA2, 0xA3, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5}) bytes.push_back(b);
+  bytes[8] = 0;
+  bytes[9] = static_cast<std::uint8_t>(bytes.size());
+  const auto out = udp::decodePdu(bytes.data(), bytes.size());
+  REQUIRE(out.has_value());
+  const auto &b = std::get<dis::TransmitterPdu>(out->body);
+  CHECK(b.lengthOfModulationParameters == 3);
+  CHECK(b.antennaPatternLength == 5);
+  CHECK(b.modulationParameters == std::vector<std::uint8_t>{0xA1, 0xA2, 0xA3});
+  CHECK(b.antennaPattern == std::vector<std::uint8_t>{0xB1, 0xB2, 0xB3, 0xB4, 0xB5});
+  CHECK(b.frequency == doctest::Approx(3.5e9));
+  // One octet short of the declared lengths.
+  CHECK_FALSE(udp::decodePdu(bytes.data(), bytes.size() - 1).has_value());
+
+  // A writer with only the lengths sends that many zero octets.
+  tx.lengthOfModulationParameters = 2;
+  tx.antennaPatternLength = 6;
+  bytes = udp::encodePdu(pdu(tx));
+  CHECK(bytes.size() == 104 + 2 + 6);
+  CHECK(bytes[71] == 6);
+  CHECK(bytes[100] == 2);
+  CHECK(((bytes[8] << 8) | bytes[9]) == static_cast<int>(bytes.size()));
+}
+
+TEST_CASE("DIS UDP: out-of-range and non-finite numbers are clamped or zeroed") {
+  dis::TransmitterPdu tx;
+  for (double hz : {1e30, -5.0, static_cast<double>(NAN), static_cast<double>(INFINITY)}) {
+    tx.frequency = hz;
+    const auto bytes = udp::encodePdu(pdu(tx));
+    const auto out = udp::decodePdu(bytes.data(), bytes.size());
+    REQUIRE(out.has_value());
+    const double f = std::get<dis::TransmitterPdu>(out->body).frequency;
+    CHECK(f >= 0);
+    CHECK(f <= 1.8e19);
+  }
+  dis::EntityStatePdu es;
+  es.location = {NAN, 1, INFINITY};
+  es.orientation = {NAN, 0, 0};
+  es.angularVelocity = {0, -INFINITY, 0};
+  const auto bytes = udp::encodePdu(pdu(es));
+  const auto out = udp::decodePdu(bytes.data(), bytes.size());
+  REQUIRE(out.has_value());
+  const auto &b = std::get<dis::EntityStatePdu>(out->body);
+  CHECK(b.location == dis::Vec3d{0, 1, 0});
+  CHECK(b.orientation == dis::Orientation{0, 0, 0});
+  CHECK(b.angularVelocity == dis::Vec3{0, 0, 0});
+}
+
+TEST_CASE("DIS UDP: RTP header length counts CSRCs and the extension") {
+  std::vector<std::uint8_t> d(64, 0);
+  d[0] = 0x80; // V=2
+  CHECK(udp::rtpHeaderLength(d.data(), d.size()) == 12);
+  d[0] = 0x82; // two CSRCs
+  CHECK(udp::rtpHeaderLength(d.data(), d.size()) == 20);
+  d[0] = 0x92; // two CSRCs and an extension of 3 words
+  d[20 + 2] = 0;
+  d[20 + 3] = 3;
+  CHECK(udp::rtpHeaderLength(d.data(), d.size()) == 20 + 4 + 12);
+  d[0] = 6; // a DIS PDU (protocol version 6)
+  CHECK(udp::rtpHeaderLength(d.data(), d.size()) == 0);
+  d[0] = 0x9F; // header longer than the datagram
+  CHECK(udp::rtpHeaderLength(d.data(), 30) == 0);
 }

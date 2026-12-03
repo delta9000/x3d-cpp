@@ -142,14 +142,12 @@ if(X3D_CPP_BUILD_DIS)
     # build the DIS 6 codec as a private static library here.
     FetchContent_Declare(open_dis_cpp
         GIT_REPOSITORY https://github.com/open-dis/open-dis-cpp.git
-        GIT_TAG v1.2.0
-        GIT_SHALLOW TRUE
+        GIT_TAG d1288ace9ea9a5630c10d9d458c01be889833345 # v1.2.0
         SOURCE_SUBDIR no-cmake-project)
     # asio ships no CMake project; fetch its headers only.
     FetchContent_Declare(asio_standalone
         GIT_REPOSITORY https://github.com/chriskohlhoff/asio.git
-        GIT_TAG asio-1-36-0
-        GIT_SHALLOW TRUE
+        GIT_TAG 231cb29bab30f82712fcd54faaea42424cc6e710 # asio-1-36-0
         SOURCE_SUBDIR no-cmake-project)
     FetchContent_MakeAvailable(open_dis_cpp asio_standalone)
 
@@ -186,10 +184,6 @@ if(X3D_CPP_BUILD_DIS)
         "${asio_standalone_SOURCE_DIR}/asio/include")
     target_compile_definitions(x3d_dis_udp PRIVATE ASIO_STANDALONE ASIO_NO_DEPRECATED)
     target_compile_definitions(x3d_dis_udp PUBLIC X3D_HAVE_DIS_UDP=1)
-    # open-dis headers are warning-noisy; silence them on this TU only.
-    if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(x3d_dis_udp PRIVATE -w)
-    endif()
 
     if(X3D_CPP_BUILD_TESTS)
         enable_testing()

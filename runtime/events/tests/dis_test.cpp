@@ -205,8 +205,10 @@ TEST_CASE("DIS: an EspduTransform reader follows PDUs and dead-reckons between t
   w.net->inject(kEndpoint, pdu(es));
   w.run(0.1);
   CHECK(e.getIsActive());
-  CHECK(e.getTimestamp() == doctest::Approx(w.t));
-  CHECK(near(e.getTranslation(), {5, 7, 6}));
+  // Heard at the tick that took it from the network (0.05); read at 0.1 and
+  // dead-reckoned from its arrival.
+  CHECK(e.getTimestamp() == doctest::Approx(0.05));
+  CHECK(near(e.getTranslation(), {5.05f, 7, 6}));
   CHECK(near(e.getRotation().angle, 0.5f));
   CHECK(e.getMarking() == "ALPHA");
   CHECK(e.getArticulationParameterCount() == 1);
@@ -215,6 +217,7 @@ TEST_CASE("DIS: an EspduTransform reader follows PDUs and dead-reckons between t
   // The child sits in the entity's frame.
   const auto child = w.s->context().worldTransform(&w.def<x3d::nodes::Transform>("C")).transformPoint({0, 0, 0});
   CHECK(near(child.y, 8.0f));
+  CHECK(near(child.x, 5.05f));
 
   // FPW dead reckoning moves the entity along +x between PDUs.
   w.run(1.0);
@@ -247,8 +250,10 @@ TEST_CASE("DIS: an EspduTransform reader follows PDUs and dead-reckons between t
   CHECK(e.getIsCollided());
   CHECK(e.getCollisionType() == 1);
 
-  // Five seconds of silence: inactive.
-  w.run(5.2);
+  // Silence longer than the 12 s entity timeout: inactive.
+  w.run(11.0);
+  CHECK(e.getIsActive());
+  w.run(1.2);
   CHECK_FALSE(e.getIsActive());
 }
 
@@ -371,12 +376,190 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   CHECK(dynamic_cast<x3d::nodes::Inline *>(second->getChildren()[0].get())->getUrl() ==
         x3d::core::MFString{"generic.x3d"});
   dis::RemoveEntityPdu rm;
-  rm.originating = {3, 4, 5};
+  rm.originating = {9, 9, 9}; // a simulation manager
+  rm.receiving = {3, 4, 5};   // the entity removed
   w.net->inject(kEndpoint, pdu(rm));
   w.run(0.1);
   REQUIRE(m.getRemovedEntities().size() == 1);
   CHECK(m.getRemovedEntities()[0].get() == entity);
   CHECK(g.getChildren().size() == 1);
-  w.run(5.5);
+  w.run(12.5);
   CHECK(g.getChildren().empty());
+}
+
+TEST_CASE("DIS: readers that do not read keep no PDUs, and the buffer is capped") {
+  World w("<EspduTransform DEF='Off' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' readInterval='0'/>"
+          "<EspduTransform DEF='Slow' networkMode='networkReader' address='239.1.2.4' port='62040'"
+          " siteID='1' applicationID='2' entityID='3' readInterval='1000'/>");
+  auto dis = w.s->context().findSystem<DisSystem>();
+  REQUIRE(dis != nullptr);
+  const dis::Endpoint slow{"239.1.2.4", 62040, "", 0, false};
+  dis::EntityStatePdu es;
+  es.entity = {1, 2, 3};
+  for (int i = 0; i < 50; ++i) {
+    for (int j = 0; j < 200; ++j) {
+      w.net->inject(kEndpoint, pdu(es));
+      w.net->inject(slow, pdu(es));
+    }
+    w.run(0.05);
+  }
+  // readInterval 0 reads nothing and holds nothing; a slow reader holds at most maxLog.
+  CHECK(dis->bufferedPdus() <= dis->options().maxLog);
+  CHECK(dis->bufferedPdus() >= dis->options().maxLog - 200);
+}
+
+TEST_CASE("DIS: options cap entities, filter the exercise, and the appearance retires entities") {
+  SessionOptions o;
+  auto net = std::make_shared<dis::LoopbackNetwork>();
+  o.disNetwork = net;
+  o.disOptions.maxEntities = 2;
+  o.disOptions.filterExercise = true;
+  o.disOptions.exercise = 3;
+  auto s = RuntimeSession::create(
+      x3d::codec::parseDocument("<X3D profile='Full' version='4.0'><Scene>"
+                                "<Group DEF='G'/><DISEntityManager DEF='M' " + kNet + "/>"
+                                "<EspduTransform DEF='E' networkMode='networkReader' " + kNet +
+                                " siteID='1' applicationID='1' entityID='1'/>"
+                                "<ROUTE fromNode='M' fromField='addedEntities' toNode='G' toField='addChildren'/>"
+                                "<ROUTE fromNode='M' fromField='removedEntities' toNode='G' toField='removeChildren'/>"
+                                "</Scene></X3D>"),
+      std::move(o));
+  s->fullSnapshot();
+  double t = 0;
+  const auto run = [&](double seconds) {
+    for (double end = t + seconds - 1e-9; t < end;) s->tick(t += 0.05);
+  };
+  auto &g = dynamic_cast<x3d::nodes::Group &>(*s->document().getScene().defs.at("G"));
+  auto &e = dynamic_cast<x3d::nodes::EspduTransform &>(*s->document().getScene().defs.at("E"));
+  const auto inject = [&](int entity, int exercise, std::uint32_t appearance = 0) {
+    dis::EntityStatePdu es;
+    es.entity = {1, 1, entity};
+    es.appearance = appearance;
+    dis::Pdu p = pdu(es);
+    p.exercise = exercise;
+    net->inject(kEndpoint, p);
+  };
+  inject(1, 1); // another exercise: ignored
+  run(0.2);
+  CHECK(g.getChildren().empty());
+  CHECK_FALSE(e.getIsActive());
+  inject(1, 3);
+  inject(2, 3);
+  inject(3, 3); // over maxEntities: not created
+  run(0.2);
+  CHECK(g.getChildren().size() == 2);
+  CHECK(e.getIsActive());
+  // A deactivated appearance retires the entity: the manager removes it and
+  // the reader goes inactive.
+  inject(1, 3, dis::kAppearanceDeactivated);
+  run(0.2);
+  CHECK(g.getChildren().size() == 1);
+  CHECK_FALSE(e.getIsActive());
+  // Room again: the refused entity is created when next heard.
+  inject(3, 3);
+  run(0.2);
+  CHECK(g.getChildren().size() == 2);
+}
+
+TEST_CASE("DIS: a writer that stops sends a deactivated Entity State, then RemoveEntity") {
+  World w("<EspduTransform DEF='W' networkMode='networkWriter' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' writeInterval='0.5'/>");
+  w.run(0.1);
+  REQUIRE(w.s->context().writeField(&w.def<x3d::nodes::EspduTransform>("W"), "networkMode",
+                                    std::any(x3d::core::NetworkModeChoices::STANDALONE)) == FieldWriteResult::Ok);
+  w.run(0.1);
+  const auto &log = w.net->sent(kEndpoint);
+  REQUIRE(log.size() >= 3);
+  const auto *last = std::get_if<dis::EntityStatePdu>(&log[log.size() - 2].body);
+  REQUIRE(last != nullptr);
+  CHECK((last->appearance & dis::kAppearanceDeactivated) != 0);
+  const auto *rm = std::get_if<dis::RemoveEntityPdu>(&log.back().body);
+  REQUIRE(rm != nullptr);
+  CHECK(rm->receiving == dis::EntityId{1, 2, 3});
+}
+
+TEST_CASE("DIS: geoCoords place a writer and a reader on the globe") {
+  // Latitude 10, longitude 20, 100 m (geoSystem GD WE, the default).
+  World w("<EspduTransform DEF='W' networkMode='networkWriter' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' writeInterval='0.1' geoCoords='10 20 100'"
+          " translation='1 2 3' rotation='0 1 0 0.5' linearVelocity='4 0 0'/>"
+          "<EspduTransform DEF='R' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' geoCoords='10 20 100'/>");
+  w.run(0.2);
+  const auto states = w.sent<dis::EntityStatePdu>();
+  REQUIRE(!states.empty());
+  const dis::Vec3d p = states[0].location;
+  const double r = std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z);
+  CHECK(r > 6.37e6);
+  CHECK(r < 6.38e6);
+  // 1 m east, 2 m up, 3 m south of the anchor: east at longitude 20 is (-sin 20, cos 20, 0).
+  const double lat = 10 * 3.14159265358979 / 180, lon = 20 * 3.14159265358979 / 180;
+  const double a = 6378137.0, e2 = 6.69437999014e-3;
+  const double nr = a / std::sqrt(1 - e2 * std::sin(lat) * std::sin(lat));
+  const dis::Vec3d anchor{(nr + 100) * std::cos(lat) * std::cos(lon), (nr + 100) * std::cos(lat) * std::sin(lon),
+                          (nr * (1 - e2) + 100) * std::sin(lat)};
+  const dis::Vec3d east{-std::sin(lon), std::cos(lon), 0};
+  const dis::Vec3d up{std::cos(lat) * std::cos(lon), std::cos(lat) * std::sin(lon), std::sin(lat)};
+  const dis::Vec3d south{std::sin(lat) * std::cos(lon), std::sin(lat) * std::sin(lon), -std::cos(lat)};
+  const dis::Vec3d want{anchor.x + east.x + 2 * up.x + 3 * south.x, anchor.y + east.y + 2 * up.y + 3 * south.y,
+                        anchor.z + east.z + 2 * up.z + 3 * south.z};
+  CHECK(std::fabs(p.x - want.x) < 1e-3);
+  CHECK(std::fabs(p.y - want.y) < 1e-3);
+  CHECK(std::fabs(p.z - want.z) < 1e-3);
+  CHECK(std::fabs(states[0].linearVelocity.x - 4 * east.x) < 1e-4);
+  // The reader at the same anchor recovers the local fields.
+  auto &rd = w.def<x3d::nodes::EspduTransform>("R");
+  CHECK(near(rd.getTranslation(), {1, 2, 3}, 0.02f));
+  CHECK(near(rd.getRotation().y, 1.0f));
+  CHECK(near(rd.getRotation().angle, 0.5f));
+  CHECK(near(rd.getLinearVelocity(), {4, 0, 0}));
+}
+
+TEST_CASE("DIS: DISEntityManager anchors a geocentric entity with geoCoords") {
+  World w("<Group DEF='G'/><DISEntityManager DEF='M' " + kNet + "/>"
+          "<ROUTE fromNode='M' fromField='addedEntities' toNode='G' toField='addChildren'/>");
+  dis::EntityStatePdu es;
+  es.entity = {1, 1, 1};
+  es.location = {4.0e6, 3.0e6, 3.5e6};
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.1);
+  auto &g = w.def<x3d::nodes::Group>("G");
+  REQUIRE(g.getChildren().size() == 1);
+  auto *entity = dynamic_cast<x3d::nodes::EspduTransform *>(g.getChildren()[0].get());
+  REQUIRE(entity != nullptr);
+  CHECK(entity->getGeoSystem() == x3d::core::MFString{"GC"});
+  CHECK(entity->getGeoCoords().x == doctest::Approx(4.0e6));
+  CHECK(near(entity->getTranslation(), {0, 0, 0}, 0.01f));
+}
+
+TEST_CASE("DIS: non-finite numbers from the network become zero") {
+  World w("<EspduTransform DEF='E' networkMode='networkReader' " + kNet +
+          " siteID='1' applicationID='2' entityID='3'/>");
+  dis::EntityStatePdu es;
+  es.entity = {1, 2, 3};
+  es.location = {std::nan(""), 1, INFINITY};
+  es.linearVelocity = {NAN, 0, 0};
+  es.deadReckoning = 2;
+  w.net->inject(kEndpoint, pdu(es));
+  w.run(0.3);
+  const SFVec3f t = w.def<x3d::nodes::EspduTransform>("E").getTranslation();
+  CHECK(std::isfinite(t.x));
+  CHECK(std::isfinite(t.y));
+  CHECK(std::isfinite(t.z));
+  CHECK(near(t, {0, 0, -1}));
+}
+
+TEST_CASE("DIS: rotating body-axis dead reckoning is accurate for a small turn") {
+  dis::EntityStatePdu es;
+  es.deadReckoning = 8; // RVB
+  es.linearVelocity = {10, 0, 0};
+  es.linearAcceleration = {5, 0, 0};
+  for (float w : {0.0f, 1e-8f, 1e-6f, 1.99e-3f, 2.01e-3f}) {
+    es.angularVelocity = {0, 0, w};
+    const auto out = dis::deadReckon(es, 5.0);
+    INFO("omega " << w);
+    CHECK(out.location.x == doctest::Approx(112.5).epsilon(1e-4)); // 10*5 + 5*25/2
+    CHECK(std::fabs(out.location.y) < 112.5 * 5 * w + 1e-6);       // the turn's sideways drift
+  }
 }

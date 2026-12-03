@@ -35,6 +35,13 @@ std::vector<std::uint8_t> encodePdu(const x3d::runtime::dis::Pdu &pdu);
  */
 std::optional<x3d::runtime::dis::Pdu> decodePdu(const std::uint8_t *data, std::size_t size);
 
+/**
+ * @brief The length of the RTP header (RFC 3550) a datagram starts with: 12
+ *        octets, 4 per CSRC and the extension header when its bit is set.
+ *        0 when the datagram does not start with an RTP version-2 header.
+ */
+std::size_t rtpHeaderLength(const std::uint8_t *data, std::size_t size);
+
 } // namespace x3d::runtime::io::dis
 
 #endif // X3D_RUNTIME_IO_DIS_UDP_DIS_NETWORK_HPP

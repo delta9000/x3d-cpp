@@ -61,25 +61,51 @@ class Network {
 Hosts pass the network as `SessionOptions::disNetwork`, or call
 `DisSystem::setNetwork`, which reopens every endpoint on the next tick.
 
+### Options
+
+`SessionOptions::disOptions` (or `DisSystem::setOptions`) takes a `DisOptions`:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `entityTimeout` | 12 s | Silence before an entity is inactive and a manager removes it. IEEE 1278.1 times out at 12 s (2.4 Entity State heartbeats of 5 s); clause 28 quotes 5 s and allows another value, and 5 s would drop a stationary entity between heartbeats. |
+| `exercise` | 1 | Exercise ID of written PDUs. |
+| `filterExercise` | false | Read only PDUs of `exercise`. |
+| `maxEntities` | 1024 | Entities one DISEntityManager creates; new IDs beyond it are dropped until room frees. |
+| `maxLog` | 4096 | PDUs buffered per endpoint for readers; a slow reader loses the oldest. |
+
+Received PDUs pass `dis::sanitize`, which zeroes NaN and infinite numbers.
+`DisSystem::bufferedPdus` reports what the endpoints hold.
+
 ## Node behaviour
 
 | Node / mode | Behaviour |
 |---|---|
 | All PDU nodes | `networkMode` sets `isStandAlone`, `isNetworkReader`, `isNetworkWriter`. |
-| Reader | Accepts PDUs for its `siteID`/`applicationID`/`entityID` (plus `radioID` for radios). Applies them every `readInterval` (0 disables reading), posts every PDU field, `timestamp`, `isActive` and `isRtpHeaderHeard`. Inactive after 5 s with no PDU. |
-| `EspduTransform` reader | Entity State fields set translation, rotation, velocities, type, marking and articulation (with `articulationParameterValueN_changed`). Between PDUs the transform is dead-reckoned with the PDU's algorithm. Fire PDUs from the entity set `fired1`, `firedTime`, munition fields and `firingRange`; Detonation PDUs set `isDetonated`, `detonateTime`, `detonationResult` and locations; Collision PDUs set `isCollided` and `collideTime`. |
-| `EspduTransform` writer | Sends CreateEntity, then Entity State every `writeInterval` (0 disables), with angular velocity from the rotation change since the last write. Sends Fire when `fired1` or `fired2` becomes TRUE, Detonation when `detonationResult` or `detonationLocation` is written, Collision when `collisionType` is written; each event increments `eventNumber`. Sends RemoveEntity when it stops writing or leaves the scene. `set_articulationParameterValue0`–`7` store the value and increment its change indicator. |
-| Radio nodes | `TransmitterPdu`, `ReceiverPdu` and `SignalPdu` read or write their PDU with every field the node has. |
-| `DISEntityManager` | Hears Entity State PDUs for its `siteID`/`applicationID` (0 matches any), creates a reader `EspduTransform` for each new entity with an `Inline` of the most specific matching `DISEntityTypeMapping` url (0 fields are wildcards), posts it on `addedEntities`, and posts `removedEntities` on RemoveEntity or timeout. |
+| Reader | Accepts PDUs for its `siteID`/`applicationID`/`entityID` (plus `radioID` for radios). Applies them every `readInterval` (0 disables reading and holds nothing), posts every PDU field, `timestamp` (the tick the PDU arrived), `isActive` and `isRtpHeaderHeard`. Of the Entity States buffered between reads only the newest applies; Fire, Detonation and Collision apply in order. Inactive after `entityTimeout` with no PDU, or on an Entity State whose appearance is deactivated (bit 23). |
+| `EspduTransform` reader | Entity State fields set translation, rotation, velocities, type, marking and articulation (with `articulationParameterValueN_changed`). Between PDUs the transform is dead-reckoned with the PDU's algorithm from its arrival time. Fire PDUs from the entity set `fired1`, `firedTime`, munition fields, `firingRange` and `munitionEndPoint` (along the velocity, at the range); Detonation PDUs set `isDetonated`, `detonateTime`, `detonationResult` and locations; Collision PDUs set `isCollided`, `collideTime`, `collisionType` and the colliding entity in `eventSiteID`/`eventApplicationID`/`eventEntityID`, as Fire and Detonation do with their target. |
+| `EspduTransform` writer | Sends CreateEntity, then Entity State every `writeInterval` (0 disables), with angular velocity from the rotation change since the last write. Sends Fire when `fired1` or `fired2` becomes TRUE, Detonation when `detonationResult` or `detonationLocation` is written, Collision when `collisionType` is written; each event increments `eventNumber`. X3D has no munition speed, so the Fire velocity points from `munitionStartPoint` to `munitionEndPoint` with that distance as its magnitude; X3D has no collision mass or contact point, so those go out as zero. When it stops writing or leaves the scene it sends an Entity State with the deactivated appearance bit, then RemoveEntity. `set_articulationParameterValue0`–`7` store the value and increment its change indicator. |
+| Radio nodes | `TransmitterPdu`, `ReceiverPdu` and `SignalPdu` read or write their PDU with every field the node has. `frequency` is SFInt32, so a received frequency above 2³¹−1 Hz saturates. |
+| `DISEntityManager` | Hears Entity State PDUs for its `siteID`/`applicationID` (0 matches any), creates a reader `EspduTransform` for each new entity (up to `maxEntities`) with an `Inline` of the most specific matching `DISEntityTypeMapping` url (0 fields are wildcards), posts it on `addedEntities`, and posts `removedEntities` on a RemoveEntity naming it as the receiving entity, a deactivated appearance, or timeout. |
 | Transform | `EspduTransform` composes like `Transform`. Non-zero `geoCoords` place it in the geocentric tangent frame at that point. |
+
+### Coordinates
+
+| EspduTransform | DIS location and orientation |
+|---|---|
+| `geoCoords` zero | The §28.3.3 axis change: X3D (x, y, z) is DIS (x, −z, y). |
+| `geoCoords` set | Geocentric (WGS84 earth-fixed) metres, as real exercises use: `geoCoords` (in the node's `geoSystem`) plus `translation` along the local east, up and south axes. Orientation, velocities and event locations use the same tangent frame. A reader keeps `translation` relative to its `geoCoords`, so a float field holds centimetre precision near the anchor. |
+| Created by a DISEntityManager | An entity first heard more than 1000 km from the origin gets `geoSystem` "GC" and `geoCoords` at that location, with `translation` relative to it. Nearer entities use the axis change. |
 
 ### Dead reckoning
 
 `deadReckon(EntityStatePdu, t)` implements IEEE 1278.1 algorithms 1 (static),
 2–5 (world axes: FPW, RPW, RVW, FVW) and 6–9 (body axes: FPB, RPB, RVB, FVB).
-Rotating body-axis algorithms integrate the position with the R1/R2
-body-rate matrices; rotating algorithms turn the orientation by the angular
-velocity. Unknown algorithm values are static.
+Fixed body-axis algorithms (FPB, FVB) move along the initial body axes, as
+"linear motion without rotation". Rotating body-axis algorithms (RPB, RVB)
+integrate the position with the R1/R2 body-rate matrices, switching to their
+Taylor series when the turn |ω|t is below 0.01, where the closed forms lose
+precision. Rotating algorithms turn the orientation by the angular velocity.
+Unknown algorithm values are static.
 
 ### Interpretations
 
@@ -87,7 +113,8 @@ velocity. Unknown algorithm values are static.
 |---|---|
 | Which weapon a received Fire PDU means | Sets `fired1`; the PDU names no weapon slot. |
 | When Detonation and Collision PDUs are written | On writes of the fields that describe them. |
-| Entity lifetime on the wire | CreateEntity before the first Entity State, RemoveEntity on stop. |
+| Entity lifetime on the wire | CreateEntity before the first Entity State; on stop a deactivated Entity State, then RemoveEntity. |
+| How long an entity lives without PDUs | `entityTimeout`, 12 s by default. |
 
 ## UDP backend
 
@@ -100,24 +127,33 @@ open-dis-cpp, UDP sockets via standalone asio. Both stay private to
 | Multicast address | Bound to the port, joins the group, loopback on. If the join fails and `multicastRelayHost` is set, exchanges unicast datagrams with the relay. |
 | Broadcast address | Broadcast enabled. |
 | Other address | Unicast to that host and port. |
-| `rtpHeaderExpected` | Sends carry a 12-byte RTP header. Received datagrams with an RTP header are unwrapped and flagged either way. |
+| `rtpHeaderExpected` | Sends carry a 12-byte RTP header. Received datagrams with an RTP header (CSRCs and extension included, `rtpHeaderLength`) are unwrapped and flagged either way. |
+| Port sharing | `SO_REUSEADDR`; on BSD and macOS also `SO_REUSEPORT`, which Linux does not need and would use to split unicast datagrams between sockets. |
+| Addresses | A numeric address is used directly; a host name resolves once when the endpoint opens. |
 
-`decodePdu` rejects datagrams shorter than the counts they declare and PDU
-types the DIS nodes do not read. TransmitterPdu sends as many zero
-modulation-parameter and antenna-pattern records as the node's length fields
-name, because the node carries no record contents.
+`decodePdu` rejects datagrams shorter than the lengths they declare, PDU types
+the DIS nodes do not read, and anything open-dis fails to unmarshal; it zeroes
+non-finite numbers. A receive takes at most 1024 datagrams. Transmitter PDU
+modulation parameters and antenna pattern are octets, as IEEE 1278.1 lays
+them out (open-dis models them as 12-byte records, so the backend handles
+those parts itself); a writer with only the X3D length fields sends that many
+zero octets. A frequency outside 0 to 1.8·10¹⁹ Hz saturates.
 
 ## How it is tested
 
 - `runtime/events/tests/dis_test.cpp` (`x3d_events_tests -tc="DIS*"`): axis
   change, Euler and dead-reckoning helpers, mode flags, the writer's PDUs and
   events, the reader with dead reckoning, events and timeout, a writer feeding
-  a reader, the radio nodes, and DISEntityManager mapping and removal, over
+  a reader, the radio nodes, DISEntityManager mapping and removal, buffer
+  limits, the entity cap, the exercise filter, deactivated appearance, a
+  writer's retirement, geocentric writers, readers and managed entities,
+  non-finite input, and small-turn body-axis dead reckoning, over
   `LoopbackNetwork`.
 - `runtime/io/dis/tests/udp_dis_network_test.cpp` (`x3d_dis_udp`, needs
   `-DX3D_CPP_BUILD_DIS=ON`): round trips for every PDU type, malformed
-  datagrams, unicast, RTP and multicast sockets, and an EspduTransform writer
-  feeding a reader through a real socket.
+  datagrams, a hand-built Transmitter PDU with octet lengths, clamped and
+  zeroed numbers, RTP header lengths, unicast, RTP and multicast sockets, and
+  an EspduTransform writer feeding a reader through a real socket.
 
 ## Related specs and ADRs
 

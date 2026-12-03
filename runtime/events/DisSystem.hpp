@@ -15,17 +15,27 @@
 //   - A writer sends a Detonation PDU when detonationResult or
 //     detonationLocation is written and a Collision PDU when collisionType is
 //     written, and reports isDetonated/detonateTime or isCollided/collideTime.
-//   - A writer sends CreateEntity before its first Entity State PDU and
-//     RemoveEntity when it stops writing or leaves the scene.
-//   - Entities heard nothing from for Options::entityTimeout seconds (5, as
-//     IEEE 1278) become inactive, and a DISEntityManager removes them.
+//   - A writer sends CreateEntity before its first Entity State PDU. When it
+//     stops writing or leaves the scene it sends a last Entity State with the
+//     deactivated appearance bit, then RemoveEntity.
+//   - Entities heard nothing from for DisOptions::entityTimeout seconds
+//     (12, the IEEE 1278.1 timeout of 2.4 heartbeats; clause 28 quotes 5 s
+//     and allows another value) become inactive, as do entities whose
+//     appearance says deactivated. A DISEntityManager removes both, and
+//     entities a RemoveEntity PDU names as its receiving entity.
 //   - A written angular velocity is the rotation change since the last write.
+//   - An EspduTransform with non-zero geoCoords is placed on the globe: its
+//     DIS location is geocentric, geoCoords plus translation in the local
+//     tangent frame, and a reader keeps translation relative to geoCoords.
+//     A DISEntityManager gives an entity heard farther than 1000 km from the
+//     origin geoSystem "GC" and geoCoords at its first location.
 #ifndef X3D_RUNTIME_DIS_SYSTEM_HPP
 #define X3D_RUNTIME_DIS_SYSTEM_HPP
 
 #include "DisMath.hpp"
 #include "DisPdu.hpp"
 #include "FieldRead.hpp"
+#include "GeoNodes.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
 
@@ -52,8 +62,11 @@ namespace x3d::runtime {
 
 /** @brief DisSystem settings. */
 struct DisOptions {
-  double entityTimeout = 5.0; ///< seconds without a PDU before an entity is inactive
-  int exercise = 1;           ///< exerciseID of written PDUs
+  double entityTimeout = 12.0; ///< seconds without a PDU before an entity is inactive
+  int exercise = 1;            ///< exerciseID of written PDUs
+  bool filterExercise = false; ///< read only PDUs of `exercise`
+  std::size_t maxEntities = 1024; ///< entities one DISEntityManager creates at most
+  std::size_t maxLog = 4096;   ///< PDUs buffered per endpoint between reads
 };
 
 class DisSystem : public System {
@@ -71,6 +84,16 @@ public:
     for (auto &[node, s] : nodes_) s.channelOpen = false;
   }
   const std::shared_ptr<dis::Network> &network() const { return network_; }
+
+  void setOptions(const Options &options) { options_ = options; }
+  const Options &options() const { return options_; }
+
+  /** @brief PDUs held for readers that have not yet read them, over all endpoints. */
+  std::size_t bufferedPdus() const {
+    std::size_t n = 0;
+    for (const auto &[e, ep] : endpoints_) n += ep.log.size();
+    return n;
+  }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     const Kind kind = kindOf(node);
@@ -99,7 +122,7 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &ctx) override {
     auto it = nodes_.find(node);
     if (it == nodes_.end()) return;
-    if (it->second.created && it->second.mode == Mode::Writer) sendRemove(*it->second.espdu(node), ctx);
+    if (it->second.created && it->second.mode == Mode::Writer) retire(*it->second.espdu(node), it->second, ctx);
     if (it->second.kind == Kind::Espdu) {
       ctx.removeFieldWriteListeners(node);
       auto *e = dynamic_cast<x3d::nodes::EspduTransform *>(node);
@@ -116,7 +139,8 @@ public:
   }
 
   void update(double now, X3DExecutionContext &ctx) override {
-    pump();
+    lastNow_ = now;
+    pump(now);
     for (auto &[node, s] : nodes_) {
       if (!s.attached) continue; // created by a manager, not yet in the scene
       announceMode(node, s, ctx);
@@ -124,7 +148,7 @@ public:
       else if (s.mode == Mode::Reader) read(node, s, now, ctx);
       else if (s.mode == Mode::Writer) write(node, s, now, ctx);
       else if (s.created && s.kind == Kind::Espdu) {
-        sendRemove(*s.espdu(node), ctx); // left networkWriter
+        retire(*s.espdu(node), s, ctx); // left networkWriter
         s.created = false;
       }
     }
@@ -166,6 +190,7 @@ private:
     dis::Endpoint endpoint;
     bool channelOpen = false;
     std::uint64_t readSeq = 0;
+    bool consumes = false; // reads its endpoint's log (a manager, or readInterval > 0)
     double lastRead = -1e300, lastWrite = -1e300, lastHeard = 0, lastDr = -1e300;
     bool active = false;
     // Reader dead reckoning.
@@ -176,10 +201,12 @@ private:
     bool fired1 = false, fired2 = false;
     std::optional<dis::Mat3> lastRotation;
     double lastRotationTime = 0;
+    dis::Vec3 angularVelocity;
     bool detonationPending = false, collisionPending = false;
     // Manager.
     std::map<dis::EntityId, std::shared_ptr<X3DNode>> entities;
     std::map<dis::EntityId, double> entityHeard;
+    std::size_t refused = 0; // new entities dropped at maxEntities
 
     x3d::nodes::EspduTransform *espdu(X3DNode *n) const {
       return dynamic_cast<x3d::nodes::EspduTransform *>(n);
@@ -262,10 +289,18 @@ private:
     return it == endpoints_.end() || !it->second.channel ? nullptr : &it->second;
   }
 
-  void pump() {
+  void pump(double now) {
     for (auto &[e, ep] : endpoints_) {
       if (!ep.channel) continue;
-      for (auto &r : ep.channel->receive()) ep.log.push_back({ep.nextSeq++, std::move(r)});
+      for (auto &r : ep.channel->receive()) {
+        if (options_.filterExercise && r.pdu.exercise != options_.exercise) continue;
+        dis::sanitize(r.pdu);
+        r.arrival = now;
+        ep.log.push_back({ep.nextSeq++, std::move(r)});
+      }
+      // A slow reader loses the oldest PDUs rather than growing the log.
+      if (ep.log.size() > options_.maxLog)
+        ep.log.erase(ep.log.begin(), ep.log.begin() + static_cast<std::ptrdiff_t>(ep.log.size() - options_.maxLog));
     }
   }
 
@@ -273,7 +308,8 @@ private:
     for (auto &[e, ep] : endpoints_) {
       std::uint64_t keepFrom = ep.nextSeq;
       for (const auto &[n, s] : nodes_)
-        if (s.channelOpen && s.endpoint == e && s.mode == Mode::Reader) keepFrom = std::min(keepFrom, s.readSeq + 1);
+        if (s.channelOpen && s.endpoint == e && s.mode == Mode::Reader && s.consumes)
+          keepFrom = std::min(keepFrom, s.readSeq + 1);
       std::erase_if(ep.log, [&](const LogEntry &l) { return l.seq < keepFrom; });
     }
   }
@@ -311,6 +347,7 @@ private:
       setActive(n, s, true, ctx);
       post(ctx, n, "timestamp", std::any(SFTime{now}));
     }
+    s.consumes = interval > 0;
     if (ep && interval > 0 && now - s.lastRead >= interval - 1e-9) {
       s.lastRead = now;
       const dis::EntityId id = idOf(n);
@@ -318,19 +355,35 @@ private:
       if (auto *r = dynamic_cast<x3d::nodes::ReceiverPdu *>(n)) radio = r->getRadioID();
       if (auto *g = dynamic_cast<x3d::nodes::SignalPdu *>(n)) radio = g->getRadioID();
       if (auto *t = dynamic_cast<x3d::nodes::TransmitterPdu *>(n)) radio = t->getRadioID();
+      // Discrete PDUs apply in order; of the Entity States only the newest.
+      const dis::Received *latest = nullptr;
+      const auto heard = [&](const dis::Received &r) {
+        s.lastHeard = r.arrival;
+        post(ctx, n, "timestamp", std::any(SFTime{r.arrival}));
+        if (r.rtpHeader) post(ctx, n, "isRtpHeaderHeard", std::any(SFBool{true}));
+      };
       consume(s, *ep, [&](const dis::Received &r) {
         if (!applies(r.pdu, id, radio, s.kind)) return;
-        s.lastHeard = now;
+        if (std::holds_alternative<dis::EntityStatePdu>(r.pdu.body)) {
+          latest = &r;
+          return;
+        }
+        heard(r);
         setActive(n, s, true, ctx);
-        post(ctx, n, "timestamp", std::any(SFTime{now}));
-        if (r.rtpHeader) post(ctx, n, "isRtpHeaderHeard", std::any(SFBool{true}));
-        apply(n, s, r.pdu, now, ctx);
+        apply(n, s, r, ctx);
       });
+      if (latest) {
+        heard(*latest);
+        const auto &es = std::get<dis::EntityStatePdu>(latest->pdu.body);
+        setActive(n, s, (es.appearance & dis::kAppearanceDeactivated) == 0, ctx);
+        apply(n, s, *latest, ctx);
+      }
     }
     if (s.active && now - s.lastHeard > options_.entityTimeout) setActive(n, s, false, ctx);
     if (s.kind == Kind::Espdu && s.state && now > s.lastDr) {
       s.lastDr = now;
-      placeEntity(*s.espdu(n), dis::deadReckon(*s.state, now - s.stateTime), ctx, n);
+      auto &e = *s.espdu(n);
+      placeEntity(e, frameOf(e, ctx), dis::deadReckon(*s.state, now - s.stateTime), ctx, n);
     }
   }
 
@@ -362,33 +415,86 @@ private:
   static dis::Vec3d disOf(const SFVec3f &v) { return dis::toDis(v.x, v.y, v.z); }
   static dis::Vec3 disOfF(const SFVec3f &v) { return dis::toF(disOf(v)); }
 
-  static void placeEntity(x3d::nodes::EspduTransform &e, const dis::DeadReckoned &at,
+  /**
+   * @brief How an EspduTransform's X3D fields map to DIS world coordinates:
+   *        DIS = origin + w · (X3D local), body R_dis = w · R · bᵀ (b the
+   *        §28.3.3 axis change). Without geoCoords w is b and origin 0; with
+   *        them origin is geoCoords as geocentric metres and w the local
+   *        tangent frame (east, up, south).
+   */
+  struct Frame {
+    dis::Vec3d origin;
+    dis::Mat3 w = dis::x3dToDisBasis();
+
+    dis::Vec3d point(const SFVec3f &v) const { return dis::add(origin, w * dis::Vec3d{v.x, v.y, v.z}); }
+    dis::Vec3 direction(const SFVec3f &v) const { return dis::toF(w * dis::Vec3d{v.x, v.y, v.z}); }
+    SFVec3f localPoint(const dis::Vec3d &p) const {
+      return f3(w.transposed() * dis::Vec3d{p.x - origin.x, p.y - origin.y, p.z - origin.z});
+    }
+    SFVec3f localDirection(const dis::Vec3 &v) const { return f3(w.transposed() * dis::toD(v)); }
+    dis::Orientation orientation(const SFRotation &r) const {
+      return dis::toEuler(w * dis::axisAngle(r.x, r.y, r.z, r.angle) * dis::x3dToDisBasis().transposed());
+    }
+    SFRotation localRotation(const dis::Orientation &o) const {
+      const auto a = dis::toAxisAngle(w.transposed() * dis::fromEuler(o) * dis::x3dToDisBasis());
+      return {static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2]),
+              static_cast<float>(a[3])};
+    }
+    static SFVec3f f3(const dis::Vec3d &v) {
+      return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
+    }
+  };
+
+  static Frame frameOf(const x3d::nodes::EspduTransform &e, X3DExecutionContext &ctx) {
+    Frame f;
+    const SFVec3d c = e.getGeoCoords();
+    if (c.x == 0 && c.y == 0 && c.z == 0) return f;
+    const geo::GeoSystem sys = geo::systemOf(e);
+    const auto &p = ctx.geoProjection();
+    double lat = 0, lon = 0, h = 0;
+    SFVec3d gc;
+    if (!geo::toGeodetic(sys, c, lat, lon, h, p) || !p.geodeticToGeocentric(sys.ellipsoid, lat, lon, h, gc))
+      return f;
+    const geo::LocalBasis b = geo::localBasis(lat, lon);
+    const SFVec3d cols[3] = {b.east, b.up, b.south};
+    for (int j = 0; j < 3; ++j) {
+      f.w.m[0][j] = cols[j].x;
+      f.w.m[1][j] = cols[j].y;
+      f.w.m[2][j] = cols[j].z;
+    }
+    f.origin = {gc.x, gc.y, gc.z};
+    return f;
+  }
+
+  static void placeEntity(x3d::nodes::EspduTransform &e, const Frame &f, const dis::DeadReckoned &at,
                           X3DExecutionContext &ctx, X3DNode *n) {
-    const SFVec3f t = x3dOf(at.location);
-    const auto r = dis::x3dRotationOfEuler(at.orientation);
-    const SFRotation rot{static_cast<float>(r[0]), static_cast<float>(r[1]), static_cast<float>(r[2]),
-                         static_cast<float>(r[3])};
+    const SFVec3f t = f.localPoint(at.location);
+    const SFRotation rot = f.localRotation(at.orientation);
     if (!(e.getTranslation() == t)) post(ctx, n, "translation", std::any(t));
     if (!(e.getRotation() == rot)) post(ctx, n, "rotation", std::any(rot));
   }
 
-  void apply(X3DNode *n, NodeState &s, const dis::Pdu &pdu, double now, X3DExecutionContext &ctx) {
+  void apply(X3DNode *n, NodeState &s, const dis::Received &r, X3DExecutionContext &ctx) {
     using namespace dis;
+    const double now = r.arrival;
     std::visit([&](const auto &b) {
       using T = std::decay_t<decltype(b)>;
       if constexpr (std::is_same_v<T, EntityStatePdu>) {
+        // Dead reckoning runs from the arrival time, not the poll time.
         s.state = b;
         s.stateTime = now;
-        s.lastDr = now;
-        applyEntityState(*s.espdu(n), b, ctx, n);
+        s.lastDr = -1e300;
+        applyEntityState(*s.espdu(n), frameOf(*s.espdu(n), ctx), b, ctx, n);
       } else if constexpr (std::is_same_v<T, FirePdu>) {
-        applyFire(b, ctx, n, now);
+        applyFire(b, frameOf(*s.espdu(n), ctx), ctx, n, now);
       } else if constexpr (std::is_same_v<T, DetonationPdu>) {
-        applyDetonation(b, ctx, n, now);
+        applyDetonation(b, frameOf(*s.espdu(n), ctx), ctx, n, now);
       } else if constexpr (std::is_same_v<T, CollisionPdu>) {
+        // As Fire and Detonation: the other entity in the event* IDs.
         post(ctx, n, "collisionType", std::any(SFInt32{b.type}));
-        post(ctx, n, "eventApplicationID", std::any(SFInt32{b.event.application}));
-        post(ctx, n, "eventSiteID", std::any(SFInt32{b.event.site}));
+        post(ctx, n, "eventSiteID", std::any(SFInt32{b.colliding.site}));
+        post(ctx, n, "eventApplicationID", std::any(SFInt32{b.colliding.application}));
+        post(ctx, n, "eventEntityID", std::any(SFInt32{b.colliding.entity}));
         post(ctx, n, "eventNumber", std::any(SFInt32{b.event.entity}));
         post(ctx, n, "isCollided", std::any(SFBool{true}));
         post(ctx, n, "collideTime", std::any(SFTime{now}));
@@ -409,14 +515,14 @@ private:
         post(ctx, n, "dataLength", std::any(SFInt32{b.dataLength}));
         post(ctx, n, "data", std::any(MFInt32(b.data.begin(), b.data.end())));
       }
-    }, pdu.body);
+    }, r.pdu.body);
   }
 
-  static void applyEntityState(x3d::nodes::EspduTransform &e, const dis::EntityStatePdu &b,
+  static void applyEntityState(x3d::nodes::EspduTransform &e, const Frame &f, const dis::EntityStatePdu &b,
                                X3DExecutionContext &ctx, X3DNode *n) {
-    placeEntity(e, {b.location, b.orientation}, ctx, n);
-    post(ctx, n, "linearVelocity", std::any(x3dOf(b.linearVelocity)));
-    post(ctx, n, "linearAcceleration", std::any(x3dOf(b.linearAcceleration)));
+    placeEntity(e, f, {b.location, b.orientation}, ctx, n);
+    post(ctx, n, "linearVelocity", std::any(f.localDirection(b.linearVelocity)));
+    post(ctx, n, "linearAcceleration", std::any(f.localDirection(b.linearAcceleration)));
     post(ctx, n, "deadReckoning", std::any(SFInt32{b.deadReckoning}));
     post(ctx, n, "forceID", std::any(SFInt32{b.forceId}));
     post(ctx, n, "entityKind", std::any(SFInt32{b.type.kind}));
@@ -469,23 +575,24 @@ private:
     post(ctx, n, "firingRate", std::any(SFInt32{burst.rate}));
   }
 
-  static void applyFire(const dis::FirePdu &b, X3DExecutionContext &ctx, X3DNode *n, double now) {
+  static void applyFire(const dis::FirePdu &b, const Frame &f, X3DExecutionContext &ctx, X3DNode *n, double now) {
     applyMunition(b.target, b.munition, b.event, b.burst, ctx, n);
     post(ctx, n, "fireMissionIndex", std::any(SFInt32{b.fireMissionIndex}));
     post(ctx, n, "firingRange", std::any(SFFloat{b.range}));
-    post(ctx, n, "munitionStartPoint", std::any(x3dOf(b.location)));
-    // The end point follows the munition's velocity over the firing range.
+    post(ctx, n, "munitionStartPoint", std::any(f.localPoint(b.location)));
+    // The end point lies along the munition's velocity, at the firing range.
     const dis::Vec3d v = dis::toD(b.velocity);
     const double speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
     const dis::Vec3d end = speed > 0 ? dis::add(b.location, dis::scale(v, b.range / speed)) : b.location;
-    post(ctx, n, "munitionEndPoint", std::any(x3dOf(end)));
+    post(ctx, n, "munitionEndPoint", std::any(f.localPoint(end)));
     post(ctx, n, "fired1", std::any(SFBool{true}));
     post(ctx, n, "firedTime", std::any(SFTime{now}));
   }
 
-  static void applyDetonation(const dis::DetonationPdu &b, X3DExecutionContext &ctx, X3DNode *n, double now) {
+  static void applyDetonation(const dis::DetonationPdu &b, const Frame &f, X3DExecutionContext &ctx, X3DNode *n,
+                              double now) {
     applyMunition(b.target, b.munition, b.event, b.burst, ctx, n);
-    post(ctx, n, "detonationLocation", std::any(x3dOf(b.location)));
+    post(ctx, n, "detonationLocation", std::any(f.localPoint(b.location)));
     post(ctx, n, "detonationRelativeLocation", std::any(x3dOf(b.relativeLocation)));
     post(ctx, n, "detonationResult", std::any(SFInt32{b.result}));
     post(ctx, n, "isDetonated", std::any(SFBool{true}));
@@ -505,7 +612,8 @@ private:
     post(ctx, n, "relativeAntennaLocation", std::any(x3dOf(b.relativeAntennaLocation)));
     post(ctx, n, "antennaPatternType", std::any(SFInt32{b.antennaPatternType}));
     post(ctx, n, "antennaPatternLength", std::any(SFInt32{b.antennaPatternLength}));
-    post(ctx, n, "frequency", std::any(SFInt32{static_cast<int>(b.frequency)}));
+    // frequency is SFInt32 in X3D: hertz above 2^31 - 1 saturate.
+    post(ctx, n, "frequency", std::any(SFInt32{static_cast<int>(std::clamp(b.frequency, 0.0, 2147483647.0))}));
     post(ctx, n, "transmitFrequencyBandwidth", std::any(SFFloat{b.transmitFrequencyBandwidth}));
     post(ctx, n, "power", std::any(SFFloat{b.power}));
     post(ctx, n, "modulationTypeSpreadSpectrum", std::any(SFInt32{b.modulationSpreadSpectrum}));
@@ -551,9 +659,13 @@ private:
     return p;
   }
 
-  void sendRemove(x3d::nodes::EspduTransform &e, X3DExecutionContext &) {
+  /// A writer stops: a last Entity State marked deactivated, then RemoveEntity.
+  void retire(x3d::nodes::EspduTransform &e, NodeState &s, X3DExecutionContext &ctx) {
     auto it = endpoints_.find(endpointOf(&e));
     if (it == endpoints_.end() || !it->second.channel) return;
+    dis::EntityStatePdu last = entityState(e, s, lastNow_, ctx);
+    last.appearance |= dis::kAppearanceDeactivated;
+    it->second.channel->send(header(lastNow_, last));
     dis::RemoveEntityPdu r;
     r.originating = idOf(&e);
     r.receiving = r.originating;
@@ -561,7 +673,6 @@ private:
   }
 
   void write(X3DNode *n, NodeState &s, double now, X3DExecutionContext &ctx) {
-    lastNow_ = now;
     EndpointState *ep = channelFor(s, n);
     if (!ep) return;
     double interval = 0;
@@ -579,7 +690,7 @@ private:
     if (interval <= 0 || now - s.lastWrite < interval - 1e-9) return;
     s.lastWrite = now;
     switch (s.kind) {
-    case Kind::Espdu: ep->channel->send(header(now, entityState(*s.espdu(n), s, now))); break;
+    case Kind::Espdu: ep->channel->send(header(now, entityState(*s.espdu(n), s, now, ctx))); break;
     case Kind::Transmitter: ep->channel->send(header(now, transmitter(*dynamic_cast<x3d::nodes::TransmitterPdu *>(n)))); break;
     case Kind::Receiver: {
       auto &r = *dynamic_cast<x3d::nodes::ReceiverPdu *>(n);
@@ -611,22 +722,26 @@ private:
     }
   }
 
-  dis::EntityStatePdu entityState(x3d::nodes::EspduTransform &e, NodeState &s, double now) {
+  dis::EntityStatePdu entityState(x3d::nodes::EspduTransform &e, NodeState &s, double now,
+                                  X3DExecutionContext &ctx) {
+    const Frame f = frameOf(e, ctx);
     dis::EntityStatePdu b;
     b.entity = idOf(&e);
     b.forceId = e.getForceID();
     b.type = {e.getEntityKind(), e.getEntityDomain(), e.getEntityCountry(), e.getEntityCategory(),
               e.getEntitySubcategory(), e.getEntitySpecific(), e.getEntityExtra()};
-    b.location = disOf(e.getTranslation());
-    const SFRotation &r = e.getRotation();
-    b.orientation = dis::eulerOfX3dRotation(r.x, r.y, r.z, r.angle);
-    b.linearVelocity = disOfF(e.getLinearVelocity());
-    b.linearAcceleration = disOfF(e.getLinearAcceleration());
+    b.location = f.point(e.getTranslation());
+    b.orientation = f.orientation(e.getRotation());
+    b.linearVelocity = f.direction(e.getLinearVelocity());
+    b.linearAcceleration = f.direction(e.getLinearAcceleration());
     b.deadReckoning = e.getDeadReckoning();
     const dis::Mat3 now3 = dis::fromEuler(b.orientation);
-    if (s.lastRotation) b.angularVelocity = dis::angularVelocity(*s.lastRotation, now3, now - s.lastRotationTime);
-    s.lastRotation = now3;
-    s.lastRotationTime = now;
+    if (!s.lastRotation || now > s.lastRotationTime) {
+      if (s.lastRotation) s.angularVelocity = dis::angularVelocity(*s.lastRotation, now3, now - s.lastRotationTime);
+      s.lastRotation = now3;
+      s.lastRotationTime = now;
+    }
+    b.angularVelocity = s.angularVelocity;
     b.marking = e.getMarking().substr(0, 11);
     const auto count = static_cast<std::size_t>(std::max(0, e.getArticulationParameterCount()));
     const auto &values = e.getArticulationParameterArray();
@@ -668,6 +783,7 @@ private:
 
   void writeEvents(x3d::nodes::EspduTransform &e, NodeState &s, EndpointState &ep, double now,
                    X3DExecutionContext &ctx, X3DNode *n) {
+    const Frame frame = frameOf(e, ctx);
     const dis::EntityId self = idOf(n);
     const dis::EntityId target{e.getEventSiteID(), e.getEventApplicationID(), e.getEventEntityID()};
     const dis::EntityId munition{e.getMunitionSiteID(), e.getMunitionApplicationID(), e.getMunitionEntityID()};
@@ -687,13 +803,15 @@ private:
       f.munition = munition;
       f.event = nextEvent();
       f.fireMissionIndex = e.getFireMissionIndex();
-      f.location = disOf(e.getMunitionStartPoint());
+      f.location = frame.point(e.getMunitionStartPoint());
       f.burst = burst;
       f.range = e.getFiringRange();
+      // X3D has no munition speed: the velocity points from start to end
+      // with the magnitude of that distance (a one-second flight).
       const SFVec3f d{e.getMunitionEndPoint().x - e.getMunitionStartPoint().x,
                       e.getMunitionEndPoint().y - e.getMunitionStartPoint().y,
                       e.getMunitionEndPoint().z - e.getMunitionStartPoint().z};
-      f.velocity = disOfF(d);
+      f.velocity = frame.direction(d);
       ep.channel->send(header(now, f));
       post(ctx, n, "firedTime", std::any(SFTime{now}));
     }
@@ -704,7 +822,7 @@ private:
       d.target = target;
       d.munition = munition;
       d.event = nextEvent();
-      d.location = disOf(e.getDetonationLocation());
+      d.location = frame.point(e.getDetonationLocation());
       d.relativeLocation = disOfF(e.getDetonationRelativeLocation());
       d.burst = burst;
       d.result = e.getDetonationResult();
@@ -719,7 +837,7 @@ private:
       c.colliding = target;
       c.event = nextEvent();
       c.type = e.getCollisionType();
-      c.velocity = disOfF(e.getLinearVelocity());
+      c.velocity = frame.direction(e.getLinearVelocity()); // X3D carries no mass or contact point
       ep.channel->send(header(now, c));
       post(ctx, n, "isCollided", std::any(SFBool{true}));
       post(ctx, n, "collideTime", std::any(SFTime{now}));
@@ -770,19 +888,30 @@ private:
                (m.getApplicationID() == 0 || m.getApplicationID() == id.application);
       };
       std::vector<dis::EntityId> gone;
-      std::vector<std::pair<dis::EntityId, dis::EntityStatePdu>> born;
+      std::map<dis::EntityId, std::pair<dis::EntityStatePdu, double>> born;
       consume(s, *ep, [&](const dis::Received &r) {
         if (const auto *es = std::get_if<dis::EntityStatePdu>(&r.pdu.body); es && accepts(es->entity)) {
-          s.entityHeard[es->entity] = now;
-          if (!s.entities.contains(es->entity)) born.emplace_back(es->entity, *es);
+          if (es->appearance & dis::kAppearanceDeactivated) {
+            born.erase(es->entity);
+            gone.push_back(es->entity); // retired by its simulation
+            return;
+          }
+          if (s.entities.contains(es->entity)) {
+            s.entityHeard[es->entity] = r.arrival;
+          } else if (born.contains(es->entity) || s.entities.size() + born.size() < options_.maxEntities) {
+            born[es->entity] = {*es, r.arrival};
+          } else {
+            ++s.refused;
+          }
         } else if (const auto *rm = std::get_if<dis::RemoveEntityPdu>(&r.pdu.body)) {
-          gone.push_back(rm->originating);
+          born.erase(rm->receiving);
+          gone.push_back(rm->receiving);
         }
       });
       for (const auto &[id, state] : born) {
-        if (s.entities.contains(id)) continue;
-        auto node = createEntity(m, state, now);
+        auto node = createEntity(m, state.first, state.second, ctx);
         s.entities[id] = node;
+        s.entityHeard[id] = state.second;
         added.push_back(node);
       }
       for (const auto &id : gone) remove(id);
@@ -798,7 +927,7 @@ private:
   /// A networkReader EspduTransform for the entity, its model the mapping's
   /// url in an Inline (§28.3.1), placed at the entity's first state.
   std::shared_ptr<X3DNode> createEntity(const x3d::nodes::DISEntityManager &m,
-                                        const dis::EntityStatePdu &state, double now) {
+                                        const dis::EntityStatePdu &state, double now, X3DExecutionContext &ctx) {
     auto node = x3d::nodes::X3DNodeFactory::create("EspduTransform");
     auto *e = dynamic_cast<x3d::nodes::EspduTransform *>(node.get());
     e->setNetworkMode(NetworkModeChoices::NETWORKREADER);
@@ -807,11 +936,16 @@ private:
     e->setSiteID(state.entity.site);
     e->setApplicationID(state.entity.application);
     e->setEntityID(state.entity.entity);
-    e->setTranslation(x3dOf(state.location));
-    const auto r = dis::x3dRotationOfEuler(state.orientation);
-    e->setRotation({static_cast<float>(r[0]), static_cast<float>(r[1]), static_cast<float>(r[2]),
-                    static_cast<float>(r[3])});
-    e->setLinearVelocity(x3dOf(state.linearVelocity));
+    const dis::Vec3d &p = state.location;
+    if (std::sqrt(p.x * p.x + p.y * p.y + p.z * p.z) > kGeocentricRadius) {
+      // A geocentric location: anchor the entity on the globe there.
+      e->setGeoSystemUnchecked(MFString{"GC"}); // initializeOnly: set before the node is attached
+      e->setGeoCoords({p.x, p.y, p.z});
+    }
+    const Frame f = frameOf(*e, ctx);
+    e->setTranslation(f.localPoint(state.location));
+    e->setRotation(f.localRotation(state.orientation));
+    e->setLinearVelocity(f.localDirection(state.linearVelocity));
     e->setDeadReckoning(state.deadReckoning);
     e->setForceID(state.forceId);
     e->setEntityKind(state.type.kind);
@@ -837,6 +971,9 @@ private:
     born_.emplace_back(node.get(), std::move(s));
     return node;
   }
+
+  /// Locations farther than this from the origin (metres) are geocentric.
+  static constexpr double kGeocentricRadius = 1.0e6;
 
   std::shared_ptr<dis::Network> network_;
   Options options_;

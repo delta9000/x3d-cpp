@@ -7,13 +7,16 @@
 #ifndef X3D_RUNTIME_DIS_PDU_HPP
 #define X3D_RUNTIME_DIS_PDU_HPP
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
 #include <string>
 #include <tuple>
+#include <type_traits>
 #include <variant>
 #include <vector>
 
@@ -73,6 +76,7 @@ struct EntityStatePdu {
   int deadReckoning = 0;          ///< deadReckoningAlgorithm
   Vec3 linearAcceleration;        ///< dead reckoning linear acceleration
   Vec3 angularVelocity;           ///< dead reckoning angular velocity (body axes, rad/s)
+  std::uint32_t appearance = 0;   ///< entity appearance word (bit 23: deactivated)
   std::string marking;            ///< at most 11 characters
   std::vector<ArticulationParameter> articulation;
   bool operator==(const EntityStatePdu &) const = default;
@@ -129,6 +133,8 @@ struct TransmitterPdu {
   float transmitFrequencyBandwidth = 0, power = 0;
   int modulationSpreadSpectrum = 0, modulationMajor = 0, modulationDetail = 0, modulationSystem = 0;
   int cryptoSystem = 0, cryptoKeyId = 0, lengthOfModulationParameters = 0;
+  /// The variable parts, in octets. A writer with only the lengths sends that many zero octets.
+  std::vector<std::uint8_t> modulationParameters, antennaPattern;
   bool operator==(const TransmitterPdu &) const = default;
 };
 
@@ -177,7 +183,62 @@ struct Endpoint {
 struct Received {
   Pdu pdu;
   bool rtpHeader = false;         ///< an RTP header preceded the PDU
+  double arrival = 0;             ///< scene time it was taken from the channel (set by DisSystem)
 };
+
+/// Appearance bit 23: the entity is deactivated (IEEE 1278.1 appearance "state").
+inline constexpr std::uint32_t kAppearanceDeactivated = 1u << 23;
+
+/**
+ * @brief Replace non-finite numbers in a PDU with 0, so network input cannot
+ *        carry NaN or infinity into transforms and dead reckoning.
+ */
+inline void sanitize(Pdu &pdu) {
+  const auto f = [](auto &v) {
+    if (!std::isfinite(v)) v = 0;
+  };
+  const auto v3 = [&](auto &v) {
+    f(v.x);
+    f(v.y);
+    f(v.z);
+  };
+  std::visit(
+      [&](auto &b) {
+        using T = std::decay_t<decltype(b)>;
+        if constexpr (std::is_same_v<T, EntityStatePdu>) {
+          v3(b.linearVelocity);
+          v3(b.location);
+          f(b.orientation.psi);
+          f(b.orientation.theta);
+          f(b.orientation.phi);
+          v3(b.linearAcceleration);
+          v3(b.angularVelocity);
+          for (auto &a : b.articulation) f(a.value);
+        } else if constexpr (std::is_same_v<T, FirePdu>) {
+          v3(b.location);
+          v3(b.velocity);
+          f(b.range);
+        } else if constexpr (std::is_same_v<T, DetonationPdu>) {
+          v3(b.velocity);
+          v3(b.location);
+          v3(b.relativeLocation);
+          for (auto &a : b.articulation) f(a.value);
+        } else if constexpr (std::is_same_v<T, CollisionPdu>) {
+          v3(b.velocity);
+          f(b.mass);
+          v3(b.location);
+        } else if constexpr (std::is_same_v<T, TransmitterPdu>) {
+          v3(b.antennaLocation);
+          v3(b.relativeAntennaLocation);
+          f(b.frequency);
+          f(b.transmitFrequencyBandwidth);
+          f(b.power);
+        } else if constexpr (std::is_same_v<T, ReceiverPdu>) {
+          f(b.receivedPower);
+        }
+      },
+      pdu.body);
+}
 
 /** @brief An open endpoint. Calls come from the thread that ticks the scene. */
 class Channel {

@@ -34,7 +34,14 @@ duplicates maintained libraries.
   with open-dis-cpp (BSD-2-Clause) and moves datagrams with standalone asio
   (BSL-1.0). Both stay private to `UdpDisNetwork.cpp`. It decodes PDUs itself
   by type, after checking the datagram is as long as its counts declare,
-  instead of `PduFactory`, which reads a fixed 1500 bytes.
+  instead of `PduFactory`, which reads a fixed 1500 bytes. It reads and writes
+  the Transmitter PDU's modulation parameters and antenna pattern as octets
+  itself, because open-dis models them as 12-byte records.
+- open-dis-cpp's sources are compiled into a private static library, because
+  its CMake project installs itself unconditionally. Both libraries are pinned
+  by commit.
+- An EspduTransform with `geoCoords` speaks geocentric coordinates, as real
+  exercises do; without them it uses the §28.3.3 axis change literally.
 - Dead reckoning (IEEE 1278.1 algorithms 1–9) lives in the core, because
   readers extrapolate every tick whatever the transport.
 - Where clause 28 leaves a rule open, `DisSystem` takes the interpretations in
@@ -44,7 +51,9 @@ duplicates maintained libraries.
 
 - Scenes run DIS with no extra dependency over `LoopbackNetwork`, and hosts
   with another transport implement two virtual calls.
-- The PDU structs carry the fields the X3D nodes have. PDU fields no node
-  exposes, such as entity appearance and capabilities, are sent as zero and
-  dropped on receive.
+- The PDU structs carry the fields the X3D nodes have, plus the entity
+  appearance word, whose deactivated bit retires entities. Fields neither
+  uses, such as capabilities, are sent as zero and dropped on receive.
+- Network input is bounded: buffered PDUs, datagrams per receive and managed
+  entities are capped, and non-finite numbers are zeroed.
 - PDUs are version 6 on the wire, the version the X3D DIS nodes describe.
