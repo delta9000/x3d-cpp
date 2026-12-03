@@ -1525,15 +1525,37 @@
   summary: "ParticleSystems entirely unimplemented — no particle runtime exists."
   note: "grep of runtime/ for 'particle' returns zero hits; sim_runtime.hpp attaches no particle system. All 10 nodes are data-only bindings — no lifecycle, integration, emitter sampling, physics force, colour ramp, or isActive emission. Blocked on a particle-simulation subsystem. (sweep 2026-06-25)"
 - id: VOL-1
-  interfaces: [X3DVolumeDataNode, X3DVolumeRenderStyleNode]
-  nodes: [VolumeData, IsoSurfaceVolumeData, SegmentedVolumeData]
+  interfaces: [X3DVolumeDataNode, X3DVolumeRenderStyleNode, X3DComposableVolumeRenderStyleNode]
+  nodes: [VolumeData, IsoSurfaceVolumeData, SegmentedVolumeData, BlendedVolumeStyle, BoundaryEnhancementVolumeStyle, CartoonVolumeStyle, ComposedVolumeStyle, EdgeEnhancementVolumeStyle, OpacityMapVolumeStyle, ProjectionVolumeStyle, SilhouetteEnhancementVolumeStyle, ShadedVolumeStyle, ToneMappedVolumeStyle]
   component: VolumeRendering
   clause: "41.4.1-41.4.13"
   severity: major
-  status: deferred
-  summary: "VolumeRendering entirely inert — all 13 nodes are parse-only stubs."
-  note: "grep of runtime/ for VolumeData/VolumeStyle returns 0 hits; X3DVolumeDataNode has no 'geometry' field so SceneExtractor.hpp:519 produces no RenderItem, and recognizedGeometryType() omits all volume types. No VolumeSystem/voxel path. Blocked on a volume-rendering subsystem. (sweep 2026-06-25)"
-
+  status: fixed
+  summary: "Volume rendering: each volume data placement is a box RenderItem carrying a VolumeDesc (data, resolved textures, full style tree); traceVolume evaluates every style; both example renderers ray-march volumes."
+  note: >-
+    WIRED (2026-12-03): SceneExtractor emits VolumeData, IsoSurfaceVolumeData
+    and SegmentedVolumeData as their own placements (mesh = box of dimensions)
+    with RenderItem::volume (Volume.hpp VolumeDesc): kind, dimensions, voxels,
+    gradients, segmentIdentifiers, every texture as a resolved TextureRef,
+    contourStepSize, surfaceTolerance, surfaceValues, segmentEnabled, and the
+    style tree (all ten styles with every field, enabled, surfaceNormals,
+    ShadedVolumeStyle material). Field edits refresh the descriptor; textures
+    still loading are re-read. Bounds and pointer picking use the box; glTF
+    export skips volumes (skippedVolumes). VolumeTrace.hpp traceVolume is the
+    reference evaluator: front-to-back compositing with opacity correction,
+    iso-surfaces (contour steps, style order, surfaceTolerance), segments
+    (enabled, per-segment styles and projection), MAX/MIN/AVERAGE and LMIP
+    projection, OpacityMap transfer functions (2D or 3D; NULL alpha ramp),
+    BoundaryEnhancement, Cartoon (HSV steps, back faces not drawn), Composed,
+    EdgeEnhancement, SilhouetteEnhancement, Shaded (lit with attenuation, spot
+    and radius, shadows, material or voxel colour), ToneMapped and Blended (all
+    weight functions). Open points of the spec are fixed choices documented in
+    extract-volume.md (scalar = first component, normal = -gradient, local
+    lighting frame, isotropic phase function since the node has no asymmetry
+    field). cpu_raster draws volumes with traceVolume per pixel and the GL PoC
+    with volume.frag (limits listed in extract-volume.md), both stopping rays
+    at the scene depth. Tests: volume_render_test (doctest), cpu_raster
+    volume_render_test, poc volume_gl_test.py.
 # ── Per-component gaps, medium and low severity ───────────────────────────────
 
 - id: GEO-2

@@ -1,0 +1,117 @@
+// VolumeRender.hpp — draws X3D §41 volumes (RenderItems carrying
+// RenderItem::volume) by casting one ray per pixel through the SDK's
+// reference evaluator (VolumeTrace.hpp). Each ray stops at the depth already
+// in the framebuffer, so opaque geometry inside or in front of a volume hides
+// what lies behind it; volumes are blended back to front over the frame and
+// do not write depth.
+#ifndef X3D_CPURASTER_VOLUME_RENDER_HPP
+#define X3D_CPURASTER_VOLUME_RENDER_HPP
+
+#include "Framebuffer.hpp"
+#include "RenderItem.hpp"
+#include "VolumeTrace.hpp"
+#include "glsl.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+namespace x3d::cpuraster {
+
+// Draw into `region` of `fb`. `lights` are the pass's world lights; with
+// `headlight` the viewer's headlight (§23.4.4) joins them.
+template <typename Item>
+void drawVolumes(Framebuffer &fb, const std::vector<const Item *> &items,
+                 const std::vector<runtime::extract::LightDesc> &lights, bool headlight,
+                 const runtime::Mat4 &view, const runtime::Mat4 &proj,
+                 const runtime::extract::ViewportRegion &region) {
+  namespace ex = runtime::extract;
+  using x3d::core::SFColorRGBA;
+  using x3d::core::SFVec3f;
+  if (region.empty() || items.empty()) return;
+  const runtime::Mat4 viewProj = proj * view;
+  const auto invVP = viewProj.tryInverse();
+  if (!invVP) return;
+  const runtime::Mat4 invView = view.inverse();
+  std::vector<ex::LightDesc> all = lights;
+  if (headlight) {
+    ex::LightDesc h;
+    h.worldDirection = invView.transformDirection({0, 0, -1});
+    all.push_back(h);
+  }
+  // Clip-space point back to world (perspective divide).
+  auto unproject = [&](float x, float y, float z) {
+    const auto &m = invVP->m;
+    const float w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    const SFVec3f p = invVP->transformPoint({x, y, z});
+    return w != 0 ? SFVec3f{p.x / w, p.y / w, p.z / w} : p;
+  };
+  // Back to front by eye depth of the placement origin.
+  std::vector<std::pair<float, const Item *>> order;
+  for (const Item *it : items) {
+    const SFVec3f e = view.transformPoint(it->worldTransform.transformPoint({0, 0, 0}));
+    order.emplace_back(e.z, it);
+  }
+  std::sort(order.begin(), order.end(),
+            [](const auto &a, const auto &b) { return a.first < b.first; });
+  const int left = std::max(0, region.x), bottom = std::max(0, region.y);
+  const int right = std::min(fb.width(), region.x + region.width);
+  const int top = std::min(fb.height(), region.y + region.height);
+  for (const auto &[z, it] : order) {
+    (void)z;
+    const ex::PreparedVolume prep = ex::prepareVolume(*it->volume);
+    if (!prep.ready()) continue;
+    const auto invWorld = it->worldTransform.tryInverse();
+    if (!invWorld) continue;
+    ex::VolumeTraceOptions opt;
+    opt.world = it->worldTransform;
+    opt.lights = all;
+    // Screen rectangle of the box (the whole region when a corner is behind
+    // the eye).
+    int x0 = left, x1 = right, y0 = bottom, y1 = top;
+    {
+      const SFVec3f d = it->volume->dimensions;
+      float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+      bool behind = false;
+      for (int c = 0; c < 8; ++c) {
+        const SFVec3f p{(c & 1 ? 0.5f : -0.5f) * d.x, (c & 2 ? 0.5f : -0.5f) * d.y,
+                        (c & 4 ? 0.5f : -0.5f) * d.z};
+        const SFVec3f w = it->worldTransform.transformPoint(p);
+        const auto &m = viewProj.m;
+        const float cw = m[3] * w.x + m[7] * w.y + m[11] * w.z + m[15];
+        if (cw <= 1e-6f) { behind = true; break; }
+        const SFVec3f ndc = viewProj.transformPoint(w);
+        for (int a = 0; a < 2; ++a) {
+          const float v = (a == 0 ? ndc.x : ndc.y) / cw;
+          lo[a] = std::min(lo[a], v);
+          hi[a] = std::max(hi[a], v);
+        }
+      }
+      if (!behind) {
+        x0 = std::max(left, region.x + static_cast<int>(std::floor((lo[0] * 0.5f + 0.5f) * region.width)));
+        x1 = std::min(right, region.x + static_cast<int>(std::ceil((hi[0] * 0.5f + 0.5f) * region.width)) + 1);
+        y0 = std::max(bottom, region.y + static_cast<int>(std::floor((lo[1] * 0.5f + 0.5f) * region.height)));
+        y1 = std::min(top, region.y + static_cast<int>(std::ceil((hi[1] * 0.5f + 0.5f) * region.height)) + 1);
+      }
+    }
+    for (int py = y0; py < y1; ++py)
+      for (int px = x0; px < x1; ++px) {
+        const float nx = (static_cast<float>(px - region.x) + 0.5f) / region.width * 2 - 1;
+        const float ny = (static_cast<float>(py - region.y) + 0.5f) / region.height * 2 - 1;
+        const float depth = std::min(1.0f, fb.depth(px, py));
+        const SFVec3f nearW = unproject(nx, ny, -1);
+        const SFVec3f endW = unproject(nx, ny, depth);
+        const SFVec3f o = invWorld->transformPoint(nearW);
+        const SFVec3f e = invWorld->transformPoint(endW);
+        const SFColorRGBA c =
+            ex::traceVolume(prep, o, {e.x - o.x, e.y - o.y, e.z - o.z}, opt, 1.0f);
+        if (c.a < 1.0f / 255.0f) continue;
+        fb.blendColor(px, py, glsl::vec4{c.r, c.g, c.b, c.a});
+      }
+  }
+}
+
+} // namespace x3d::cpuraster
+
+#endif // X3D_CPURASTER_VOLUME_RENDER_HPP

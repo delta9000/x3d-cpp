@@ -37,6 +37,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
+#include "Volume.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -90,6 +91,10 @@ struct RenderItem {
     bool operator==(const SkinDesc &) const = default;
   };
   std::optional<SkinDesc> skin;
+  // §41 volume rendering (Volume.hpp): present only on the placement of a
+  // VolumeData, IsoSurfaceVolumeData or SegmentedVolumeData node, whose mesh
+  // is the box of the node's dimensions. Its textures are resolved.
+  std::shared_ptr<const VolumeDesc> volume;
 
   // is_packed() selects the owned packed slabs; otherwise use mesh above.
   Geometry geometry_ext;
@@ -1947,6 +1952,10 @@ private:
       });
     };
     bool unresolved = pending(pending, rec.material.textures);
+    if (rec.volume)
+      for (const TextureRef &t : rec.volume->textures)
+        unresolved = unresolved || t.resolvedPixels.pending() ||
+                     pending(pending, t.tex3dSlices);
     if (rec.shaderProgram)
       for (const auto &field : rec.shaderProgram->fields)
         unresolved = unresolved || pending(pending, field.textures);
@@ -1980,6 +1989,7 @@ private:
     // Shared appearances resolve once per URL; a changed URL is a cache miss.
     // Same-URL external edits do not dirty nodes. See ADR-0045.
     resolveTextures(rec.material.textures);
+    if (rec.volume) rec.volume = volumeFor(*shape);
     rememberPendingMaterial(id);
   }
 
@@ -2101,6 +2111,13 @@ private:
     } else if (dynamic_cast<const x3d::nodes::GaussianSplats *>(n) != nullptr) {
       // X3D 4.1: a GaussianSplats node is its own placement, with no Shape or
       // Appearance; its splats are a point mesh carrying MeshData::splats.
+      itemStateDeps_.insert(n);
+      MeshRef mesh = cachedRawMesh(n, nullptr);
+      if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
+      else rememberUnplacedGeometry(n, path);
+    } else if (isVolumeData(n)) {
+      // §41: a volume data node is its own placement; its mesh is the box of
+      // its dimensions and RenderItem::volume carries the data and styles.
       itemStateDeps_.insert(n);
       MeshRef mesh = cachedRawMesh(n, nullptr);
       if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
@@ -2263,6 +2280,7 @@ private:
     rec.material = std::move(material);
     rec.shaderProgram = shaderFor(appearance.get());
     rec.mesh = std::move(mesh);
+    rec.volume = volumeFor(shape);
     rec.beyondVisibilityLimit = beyond;
     rec.castShadow = castShadow;
     assignLayerScope(rec, path);
@@ -2284,9 +2302,19 @@ private:
       items_[id].skin.reset();
     }
 
-    buildReverseIndices(id, path, geom, appearance.get());
+    // A volume's styles and textures sit below the volume node: they are its
+    // material subtree.
+    buildReverseIndices(id, path, geom, rec.volume ? &shape : appearance.get());
     rememberPendingMaterial(id);
     delta.added.push_back(id);
+  }
+
+  // The resolved VolumeDesc of a volume data placement, else null.
+  std::shared_ptr<const VolumeDesc> volumeFor(const X3DNode &n) {
+    auto desc = volumeDescOf(n);
+    if (!desc) return nullptr;
+    resolveTextures(desc->textures);
+    return std::make_shared<const VolumeDesc>(std::move(*desc));
   }
 
   // Publish a validated packed payload with the same placement state as emit().

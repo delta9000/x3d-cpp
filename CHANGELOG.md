@@ -8,6 +8,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Volume rendering (§41).** VolumeData, IsoSurfaceVolumeData and
+  SegmentedVolumeData placements are RenderItems whose mesh is the box of
+  `dimensions` and whose `RenderItem::volume` (`VolumeDesc`) carries the data
+  kind, every texture resolved and the render style tree with all ten styles'
+  fields. `traceVolume()` (`VolumeTrace.hpp`) is a reference evaluator of the
+  §41 equations: compositing with opacity correction, iso-surfaces with
+  contour steps and surface tolerance, segments, MAX/MIN/AVERAGE and LMIP
+  projection, lit and shadowed Shaded, Cartoon, edge, silhouette, boundary,
+  tone-mapped and blended styles. Volumes have bounds and picking, glTF export
+  skips them (`skippedVolumes`), and the CPU and OpenGL example renderers
+  ray-march them.
 - **GaussianSplats (X3D 4.1).** Each placement is a point RenderItem (centres,
   degree-0 colour with opacity) whose `MeshData::splats` carries scales,
   orientations, opacities and spherical harmonics up to degree 3.

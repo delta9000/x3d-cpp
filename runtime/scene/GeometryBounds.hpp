@@ -11,6 +11,7 @@
 #include "TextLayout.hpp"    // extract::computeTextLayout + textLayoutExtent
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
+#include "x3d/nodes/X3DVolumeDataNode.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include <algorithm>
@@ -344,6 +345,9 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
   }
   if (t == "Box")
     return Aabb::fromCenterSize({0,0,0}, getField<SFVec3f>(*geom, "size", {2,2,2}));
+  // §41.2.1: a volume data node's box, centred on the local origin.
+  if (dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(geom) != nullptr)
+    return Aabb::fromCenterSize({0,0,0}, getField<SFVec3f>(*geom, "dimensions", {1,1,1}));
   if (t == "Sphere") {
     float r = getField<float>(*geom, "radius", 1.0f);
     return Aabb::fromCenterSize({0,0,0}, {2*r, 2*r, 2*r});

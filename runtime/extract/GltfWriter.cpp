@@ -748,6 +748,11 @@ public:
       ++report_.skippedPacked;
       return;
     }
+    // §41 volumes have no glTF form; their box mesh is not content.
+    if (item.volume) {
+      ++report_.skippedVolumes;
+      return;
+    }
     const MeshData &mesh = *item.mesh;
     if (mesh.positions.empty() || mesh.indices.empty()) {
       ++report_.skippedEmpty;
