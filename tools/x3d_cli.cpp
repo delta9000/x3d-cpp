@@ -4,7 +4,7 @@
 // Shape: x3d <subcommand> [args]
 //   x3d --help / -h                 list subcommands
 //   x3d <cmd> --help                subcommand help
-//   x3d convert <in> [-o <out>] [-f xml|vrml|json]
+//   x3d convert <in> [<out> | -o <out>] [-f xml|vrml|vrml97|json]
 //   x3d validate <in> [--json]
 //   x3d extract <in> [-o <out.stl|out.glb>] [-f stl|glb]
 //   x3d import <model> -o <out.x3d>
@@ -18,10 +18,8 @@
 //
 // Encoding inference:
 //   Input:  parseFile() sniffs encoding; gzip transparent (SDK handles it).
-//   Output: inferred from -o extension: .x3d→XML, .x3dv→ClassicVRML, .json→JSON
-//           (.wrl is not supported by VrmlWriter which emits ClassicVRML only;
-//            see limitation note in convert --help).
-//           Override with -f xml|vrml|json.
+//   Convert output: .x3d→XML, .x3dv→ClassicVRML, .wrl→VRML97, .json→JSON.
+//                   Override with -f xml|vrml|vrml97|json.
 #include "x3d/sdk.hpp"
 
 // STL writer (binary-STL export; core, not ext-gated).
@@ -108,12 +106,16 @@ sdk::X3DDocument parseInput(const std::string &path) {
 // Write bytes to a file, or to stdout if path is empty.
 void writeOutput(const std::string &out, const std::string &content) {
     if (out.empty()) {
-        std::cout << content;
+        if (!(std::cout << content << std::flush))
+            throw std::runtime_error("cannot write to stdout");
     } else {
         std::ofstream ofs(out, std::ios::binary | std::ios::trunc);
         if (!ofs)
             throw std::runtime_error("cannot open output file: " + out);
         ofs << content;
+        ofs.close();
+        if (!ofs)
+            throw std::runtime_error("cannot write output file: " + out);
     }
 }
 
@@ -129,14 +131,13 @@ void surfaceWarnings(const sdk::X3DDocument &doc) {
 
 // output format tag
 
-enum class OutFmt { XML, ClassicVRML, JSON, Unknown };
+enum class OutFmt { XML, ClassicVRML, VRML97, JSON, Unknown };
 
 OutFmt fmtFromExt(const std::string &e) {
     if (e == ".x3d")  return OutFmt::XML;
     if (e == ".x3dv") return OutFmt::ClassicVRML;
     if (e == ".json") return OutFmt::JSON;
-    // .wrl: the SDK VrmlWriter only emits ClassicVRML, not VRML97.
-    // Treat .wrl as ClassicVRML (the closest we support) and note this.
+    // Legacy import alias. Convert selects the VRML97 writer for .wrl.
     if (e == ".wrl")  return OutFmt::ClassicVRML;
     return OutFmt::Unknown;
 }
@@ -164,7 +165,8 @@ struct SubCmd {
 
 int cmdConvert(const std::vector<std::string> &args) {
     static const char *kUsage =
-        "usage: x3d convert <input> [-o <output>] [-f xml|vrml|json] [--precision N] [--allow-lossy]\n"
+        "usage: x3d convert <input> [<output> | -o <output>] [-f xml|vrml|vrml97|json]\n"
+        "                   [--precision N] [--allow-lossy]\n"
         "\n"
         "  Convert an X3D scene between encodings.\n"
         "\n"
@@ -175,15 +177,13 @@ int cmdConvert(const std::vector<std::string> &args) {
         "    .x3d   → X3D-XML\n"
         "    .x3dv  → ClassicVRML (X3D ISO 19776-2)\n"
         "    .json  → X3D-JSON\n"
-        "    .wrl   → ClassicVRML (LIMITATION: VrmlWriter emits ClassicVRML only;\n"
-        "                          true VRML97 dialect not yet supported)\n"
-        "  Override with -f xml|vrml|json.\n"
-        "  If no -o and no -f, output is written to stdout and format must be set"
-        " via -f.\n"
+        "    .wrl   → VRML97 (ISO/IEC 14772-1)\n"
+        "  Override with -f xml|vrml|vrml97|json. Use -f without an output file for stdout.\n"
         "  Use --precision N to round floating-point fields to N significant digits (1-17).\n"
         "\n"
         "  Unknown-node data loss is rejected before writing. Use --allow-lossy\n"
         "  to explicitly permit it; reader warnings still describe the loss.\n"
+        "  VRML97 down-conversion warnings are printed to stderr.\n"
         "  Exit codes: 0 ok, 1 usage error, 2 parse/IO failure or lossy conversion.\n";
 
     if (args.empty()) {
@@ -206,6 +206,10 @@ int cmdConvert(const std::vector<std::string> &args) {
         if (a == "-o") {
             if (i + 1 >= static_cast<int>(args.size())) {
                 std::cerr << "error: -o requires an argument\n" << kUsage;
+                return 1;
+            }
+            if (!outPath.empty()) {
+                std::cerr << "error: multiple output paths\n" << kUsage;
                 return 1;
             }
             outPath = args[static_cast<size_t>(++i)];
@@ -239,6 +243,8 @@ int cmdConvert(const std::vector<std::string> &args) {
             return 1;
         } else if (inPath.empty()) {
             inPath = a;
+        } else if (outPath.empty()) {
+            outPath = a;
         } else {
             std::cerr << "error: unexpected argument: " << a << "\n" << kUsage;
             return 1;
@@ -253,25 +259,23 @@ int cmdConvert(const std::vector<std::string> &args) {
     // Resolve output format.
     OutFmt fmt = OutFmt::Unknown;
     if (!fmtFlag.empty()) {
-        fmt = fmtFromFlag(fmtFlag);
+        fmt = toLower(fmtFlag) == "vrml97" ? OutFmt::VRML97 : fmtFromFlag(fmtFlag);
         if (fmt == OutFmt::Unknown) {
-            std::cerr << "error: unknown format '" << fmtFlag << "'; use xml, vrml, or json\n";
+            std::cerr << "error: unknown format '" << fmtFlag << "'; use xml, vrml, vrml97, or json\n";
             return 1;
         }
     } else if (!outPath.empty()) {
-        fmt = fmtFromExt(ext(outPath));
+        const auto extension = ext(outPath);
+        fmt = extension == ".wrl" ? OutFmt::VRML97 : fmtFromExt(extension);
         if (fmt == OutFmt::Unknown) {
             std::cerr << "error: cannot infer output format from extension '"
-                      << ext(outPath) << "'; use -f xml|vrml|json\n";
+                      << extension << "'; use -f xml|vrml|vrml97|json\n";
             return 1;
         }
-        if (ext(outPath) == ".wrl")
-            std::cerr << "warning: .wrl output uses ClassicVRML encoding "
-                         "(true VRML97 not yet supported)\n";
     } else {
         // stdout without -f: require -f
-        std::cerr << "error: cannot infer output format; use -f xml|vrml|json "
-                     "or provide -o with a known extension\n";
+        std::cerr << "error: cannot infer output format; use -f xml|vrml|vrml97|json "
+                     "or provide an output file with a known extension\n";
         return 1;
     }
 
@@ -309,6 +313,13 @@ int cmdConvert(const std::vector<std::string> &args) {
             case OutFmt::ClassicVRML: {
                 sdk::VrmlWriter w(options);
                 output = w.writeDocument(doc);
+                break;
+            }
+            case OutFmt::VRML97: {
+                sdk::Vrml97Writer w(options);
+                output = w.writeDocument(doc);
+                for (const auto &warning : w.warnings())
+                    std::cerr << "warning: VRML97: " << warning.message << "\n";
                 break;
             }
             case OutFmt::JSON: {

@@ -123,6 +123,8 @@ using x3d::codec::WriterOptions;
 using x3d::codec::XmlWriter;
 using x3d::codec::JsonWriter;
 using x3d::codec::VrmlWriter;
+using x3d::codec::Vrml97Writer;
+using x3d::codec::Vrml97WriteWarning;
 using x3d::codec::CanonicalXmlWriter;
 using x3d::authoring::SceneBuilder; ///< checked scene construction (SceneBuilder.hpp)
 
