@@ -10,7 +10,6 @@ _Generated. Levels 1,2 · 3 nodes · profiles: Immersive, Full._
 
 ## Findings
 
-- **V41-FONT-LIBRARY** [minor/OPEN] — §ISO/IEC 19775-1 v4.1 Text component: FontLibrary parses and round-trips but its url is not used to resolve FontStyle families.
 - **TXT-1** [major/FIXED] — §15.2.2.3: justify MIDDLE (minor axis) now centres the glyph BLOCK about the origin on both axes (was centring the baselines, lifting the block by ~one ascender).
   - TextLayout MIDDLE used firstBaselineMinor = totalBlockExtent/2, which centres baselines not the ascender/descender-bounded block. Fixed for horizontal (Y, both topToBottom) and vertical (X, both leftToRight); text_layout_test Test 11 updated to the spec-correct baselines (0.2 / -0.8).
 - **TXT-2** [major/CLOSED] — §15.2.2.3: justify END (minor axis, horizontal, topToBottom=FALSE) mis-places the block (top edge of last line should be Y=0).
@@ -27,4 +26,6 @@ _Generated. Levels 1,2 · 3 nodes · profiles: Immersive, Full._
 - **SEAM-TEXT-METRICS** [minor/CLOSED] — §15.4.2, 15.4.1: Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
   - Glyph boxes position text quads independently of pen advance. Font ascent and descent now determine line placement, reported layout bounds, and no-box glyph quads. Text extraction and geometry-bounds tests cover both orientations and writing directions with non-stub metrics.
 - **DELTA-TEXT-OUTPUTS** [minor/FIXED] — §ISO/IEC 19775-1 15.4.1, 15.4.2: Incremental Text rebuilds refresh textBounds, lineBounds, and origin outputs.
+- **V41-FONT-LIBRARY** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 Text component: FontLibrary parsed and round-tripped but its url was not used to resolve FontStyle families.
+  - SceneExtractor::fontLibraries() lists each FontLibrary whose load is TRUE (alias, url candidates, base url) and invalidateText() lays Text out again when the host's fonts change; the SDK opens no font file (ADR-0025). StbttFontLibrary loads the urls (AssetKind::Font) and serves each file's families and the alias through FontMetrics, Pending while loading, with an optional rebaked atlas; the PoC renderer uses it. Fonts are scene-wide, the first library providing a family wins, and a missing style uses the family's PLAIN face. autoRefresh and autoRefreshTimeLimit are not acted on.
 

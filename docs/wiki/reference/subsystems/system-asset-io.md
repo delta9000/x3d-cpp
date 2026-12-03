@@ -65,6 +65,9 @@ geometry refusals carry one. Anchor viewpoint misses appear in the session's
 `anchorDiagnostics()` list.
 [Inline expansion](inline-expand.md#fetched-and-runtime-diagnostics) ·
 [External geometry](extract-geometry.md#external-geometry)
+`StbttFontLibrary` sends FontLibrary urls as ResourceRequests with
+`AssetKind::Font` and reports failures as ResourceDiagnostics
+([Font metrics](system-font-metrics.md#fontlibrary-x3d-41)).
 
 ## Invocation contracts
 

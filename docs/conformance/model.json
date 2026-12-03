@@ -13293,9 +13293,10 @@
       "nodes": [
         "FontLibrary"
       ],
+      "note": "SceneExtractor::fontLibraries() lists each FontLibrary whose load is TRUE (alias, url candidates, base url) and invalidateText() lays Text out again when the host's fonts change; the SDK opens no font file (ADR-0025). StbttFontLibrary loads the urls (AssetKind::Font) and serves each file's families and the alias through FontMetrics, Pending while loading, with an optional rebaked atlas; the PoC renderer uses it. Fonts are scene-wide, the first library providing a family wins, and a missing style uses the family's PLAIN face. autoRefresh and autoRefreshTimeLimit are not acted on.",
       "severity": "minor",
-      "status": "open",
-      "summary": "FontLibrary parses and round-trips but its url is not used to resolve FontStyle families."
+      "status": "fixed",
+      "summary": "FontLibrary parsed and round-tripped but its url was not used to resolve FontStyle families."
     },
     {
       "clause": "ISO/IEC 19775-1 v4.1 Networking component",
@@ -13630,7 +13631,7 @@
     ]
   },
   "summary": {
-    "closed_count": 338,
+    "closed_count": 339,
     "component_count": 37,
     "deferred_count": 20,
     "finding_count": 374,
@@ -13638,7 +13639,7 @@
     "open_by_severity": {
       "low": 2,
       "major": 16,
-      "minor": 18
+      "minor": 17
     }
   },
   "unresolved_findings": []

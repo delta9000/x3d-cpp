@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **FontLibrary (X3D 4.1).** `SceneExtractor::fontLibraries()` lists each
+  FontLibrary (alias, url candidates, base url) for the host's font backend,
+  and `invalidateText()` lays Text out again when its fonts change.
+  `StbttFontLibrary` loads the urls (`AssetKind::Font`) and serves each file's
+  family names and the alias through FontMetrics, Pending while loading, with
+  an optional rebaked glyph atlas; the PoC renderer uses it. New
+  `makeStbttFaceMetrics`, `makeStbttFaceAtlas` and `stbttFacesOf` work on
+  in-memory faces with styles.
 - **RenderedTexture (X3D 4.1 §18.4.7).** A `TextureRef::Source::Rendered` ref
   the consumer draws from the texture's `children`, which become a separate
   scene: items tagged `RenderItem::renderedTexture`, lit only by that scene's

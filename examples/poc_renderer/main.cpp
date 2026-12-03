@@ -21,6 +21,7 @@
 #include "ShaderOptions.hpp"        // §31 shader validator/resolver seam
 #include "io/file/FileResolver.hpp" // §31 ShaderPart urls (scene-relative files)
 #include "ShaderBindingPlan.hpp"
+#include "StbttFontLibrary.hpp"
 #include "StbttGlyphAtlas.hpp"
 #include "TextureResolver.hpp"
 #include "DdsDecode.hpp"           // DDS 2D / cube-map images (§34.4.3)
@@ -1222,12 +1223,20 @@ int main(int argc, char **argv) {
       makeLocalTextureResolver(dirOf(scenePath));
 
   // bake a glyph atlas (stb_truetype, via the SDK's x3d_stbtt io module)
-  // and wire it into the FontMetrics seam so Text renders real letterforms. The
-  // CPU bake needs no GL; the atlas texture is uploaded later (GL path only).
-  // If no font is found, fontMetrics is null and the SDK's monospace stub stands.
-  auto glyphAtlas = x3d::runtime::io::stbtt::makeStbttGlyphAtlas(resolveFontFaces());
+  // and wire it into the FontMetrics seam so Text renders real letterforms.
+  // FontLibrary fonts (X3D 4.1) load relative to their document and join the
+  // atlas; the atlas is rebaked and uploaded again when they arrive. The CPU
+  // bake needs no GL; the atlas texture is uploaded later (GL path only).
+  const std::string sceneDir = dirOf(scenePath);
+  x3d::runtime::io::stbtt::StbttFontLibrary fonts(
+      resolveFontFaces(),
+      ex::resourceResolverFrom(ex::AssetResolverWithBase(
+          [sceneDir](const std::string &url, ex::AssetKind kind, const std::string &base) {
+            return makeLocalFileResolver(base.empty() ? sceneDir : base)(url, kind);
+          })),
+      64);
   ex::MeshBuildOptions meshOptions;
-  if (glyphAtlas.fontMetrics) meshOptions.fontMetrics = glyphAtlas.fontMetrics;
+  meshOptions.fontMetrics = fonts.metrics();
   // §31: authored shaders are selected against this GL context's compiler.
   auto glReady = std::make_shared<bool>(false);
   meshOptions.shaders.resolver = x3d::runtime::io::file::makeFileResolver(dirOf(scenePath));
@@ -1235,8 +1244,20 @@ int main(int argc, char **argv) {
   ex::SceneExtractor extractor(ctx, scene, meshOptions, textureResolver);
 
   // Extract diagnostics without creating a GL context or opening a display.
+  // Load the scene's FontLibrary fonts; Text is laid out in them on the next
+  // delta (after a fullSnapshot, the following one).
+  auto loadFonts = [&] {
+    if (!fonts.update(extractor.fontLibraries())) return false;
+    for (const auto &diag : fonts.diagnostics())
+      std::fprintf(stderr, "[poc] FontLibrary '%s': no font loaded from its url\n",
+                   diag.nodeDEF.c_str());
+    extractor.invalidateText();
+    return true;
+  };
+
   if (headless) {
     ex::RenderDelta snap = extractor.fullSnapshot();
+    if (loadFonts()) snap = extractor.fullSnapshot();
     std::size_t items = extractor.itemCount();
     std::size_t firstVerts =
         items ? extractor.item(snap.added.front()).mesh->positions.size() : 0;
@@ -1472,21 +1493,24 @@ int main(int argc, char **argv) {
   // upload the baked glyph coverage atlas as an R8 texture (rows already
   // bottom-up, so no flip). Bound on unit 0 only for glyph-mesh draws.
   GLuint glyphAtlasTex = 0;
-  if (glyphAtlas.atlas.ok) {
-    glGenTextures(1, &glyphAtlasTex);
+  std::uint64_t glyphAtlasRevision = 0;
+  auto uploadGlyphAtlas = [&] {
+    glyphAtlasRevision = fonts.atlasRevision();
+    const auto &atlas = fonts.atlas();
+    if (!atlas.ok) return;
+    if (!glyphAtlasTex) glGenTextures(1, &glyphAtlasTex);
     glBindTexture(GL_TEXTURE_2D, glyphAtlasTex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, glyphAtlas.atlas.width,
-                 glyphAtlas.atlas.height, 0, GL_RED, GL_UNSIGNED_BYTE,
-                 glyphAtlas.atlas.coverage.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, atlas.width, atlas.height, 0, GL_RED,
+                 GL_UNSIGNED_BYTE, atlas.coverage.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glBindTexture(GL_TEXTURE_2D, 0);
-    std::fprintf(stderr, "[poc] glyph atlas %dx%d uploaded\n",
-                 glyphAtlas.atlas.width, glyphAtlas.atlas.height);
-  }
+    std::fprintf(stderr, "[poc] glyph atlas %dx%d uploaded\n", atlas.width, atlas.height);
+  };
+  uploadGlyphAtlas();
   // extended texture slots.
   const GLint uHasNormalTex   = phongProg ? glGetUniformLocation(phongProg, "uHasNormalTex") : -1;
   const GLint uNormalTex      = phongProg ? glGetUniformLocation(phongProg, "uNormalTex") : -1;
@@ -3083,6 +3107,9 @@ int main(int argc, char **argv) {
     //   * added: a new placement — acquire its mesh, shadow its GeomId.
     //   * removed: a placement left — release its mesh, drop the shadow.
     ex::RenderDelta d = extractor.delta();
+    // FontLibrary fonts that arrived (or changed) re-lay Text on the next
+    // delta and rebake the atlas, whose glyph UVs that layout uses.
+    if (loadFonts() && fonts.atlasRevision() != glyphAtlasRevision) uploadGlyphAtlas();
 
     for (ex::RenderItemId id : d.removed) {
       auto skin = gpuSkins.find(id);

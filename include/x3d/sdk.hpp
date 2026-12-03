@@ -182,6 +182,8 @@ using x3d::runtime::extract::LightDesc;
 using x3d::runtime::extract::CameraDesc;
 using x3d::runtime::extract::BackgroundDesc;
 using x3d::runtime::extract::FogDesc; ///< bound Fog (§24.4.2)
+using x3d::runtime::extract::RenderedTextureDesc; ///< X3D 4.1 RenderedTexture scene
+using x3d::runtime::extract::FontLibraryDesc;     ///< X3D 4.1 FontLibrary for the font backend
 
 // Seams (embedder-supplied IO)
 

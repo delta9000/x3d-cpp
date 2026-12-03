@@ -3218,8 +3218,17 @@
   component: Text
   clause: "ISO/IEC 19775-1 v4.1 Text component"
   severity: minor
-  status: open
-  summary: "FontLibrary parses and round-trips but its url is not used to resolve FontStyle families."
+  status: fixed
+  summary: "FontLibrary parsed and round-tripped but its url was not used to resolve FontStyle families."
+  note: >-
+    SceneExtractor::fontLibraries() lists each FontLibrary whose load is TRUE
+    (alias, url candidates, base url) and invalidateText() lays Text out again
+    when the host's fonts change; the SDK opens no font file (ADR-0025).
+    StbttFontLibrary loads the urls (AssetKind::Font) and serves each file's
+    families and the alias through FontMetrics, Pending while loading, with an
+    optional rebaked atlas; the PoC renderer uses it. Fonts are scene-wide,
+    the first library providing a family wins, and a missing style uses the
+    family's PLAIN face. autoRefresh and autoRefreshTimeLimit are not acted on.
 
 - id: V41-INLINE-GEOMETRY
   nodes: [InlineGeometry]

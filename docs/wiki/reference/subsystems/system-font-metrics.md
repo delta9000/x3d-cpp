@@ -1,7 +1,7 @@
 ---
 title: Font metrics
-summary: The FontMetrics callback supplies advances, font extents, glyph boxes, and atlas coordinates, with optional stb_truetype implementations.
-tags: [subsystem, font, metrics, seam, stb-truetype, stbtt, contract]
+summary: The FontMetrics callback supplies advances, font extents, glyph boxes, and atlas coordinates, with optional stb_truetype implementations and X3D 4.1 FontLibrary loading.
+tags: [subsystem, font, metrics, seam, stb-truetype, stbtt, contract, font-library, x3d-4.1]
 updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
@@ -59,8 +59,62 @@ fail. The metrics implementation accepts PLAIN faces.
 [Text extraction](extract-text.md#optional-glyph-atlas). Font buffers outlive
 the stb font structures that refer to them.
 
+The in-memory variants take `FontFaces` (family, style, shared font bytes and
+the face index in a collection) instead of file paths:
+
+| Function | Result |
+|---|---|
+| `makeStbttFaceMetrics(FontFaces)` | Metrics as above. A key's style picks the family's face with that style, else its PLAIN face, else its first face. The first face per (family, style) wins. |
+| `makeStbttFaceAtlas(FontFaces, emPx)` | The atlas bake with the same face choice. |
+| `stbttFacesOf(bytes)` | One face per font in a file (several for a collection), named by its typographic family (name ID 16, else 1), with the style its `head.macStyle` bits give. Empty when the bytes are not a font. |
+
+## FontLibrary (X3D 4.1)
+
+The SDK opens no font file. `SceneExtractor::fontLibraries()`
+(`runtime/extract/FontLibrary.hpp`) lists each FontLibrary reachable from the
+scene roots whose `load` is TRUE, in discovery order, as of the last snapshot
+or delta:
+
+| `FontLibraryDesc` field | Meaning |
+|---|---|
+| `node` | The FontLibrary. |
+| `family` | The alias; empty when only the file's own family names apply. |
+| `urls` | The authored url candidates, in order. |
+| `baseUrl` | The directory of the document that authored the node. |
+
+The host's font backend loads them and serves their families through
+FontMetrics. `SceneExtractor::invalidateText()` lays every Text out again on
+the next delta, even within the same tick, including Text that drew no glyph
+and deselected Text; call it when the set of fonts the backend serves
+changes, because family resolution can change. `invalidateGlyphs(atlas)`
+refreshes only the Text bound to that atlas.
+
+`StbttFontLibrary` (`runtime/io/stbtt/StbttFontLibrary.hpp`) is that backend
+for stb_truetype:
+
+| Member | Behaviour |
+|---|---|
+| constructor `(FontFaceMap builtin, ResourceResolver fetch, int atlasEmPx = 0)` | `builtin` maps families such as SERIF to files. `fetch` reads url candidates with `AssetKind::Font`. `atlasEmPx` > 0 also bakes a glyph atlas. |
+| `update(fontLibraries)` | Loads new or changed libraries, asks again for ones still loading, and keeps the rest. Returns true when the served fonts changed. |
+| `metrics()` | A FontMetrics that follows later updates. Library fonts come before builtin ones, so a library can serve SERIF. A family that a loading library's `family` names answers Pending. |
+| `atlas()`, `atlasRevision()` | The current atlas and a counter that changes when it is rebaked. |
+| `families()` | Each loaded alias and file family name. |
+| `diagnostics()` | `Unresolved` when every candidate failed, `Malformed` when the bytes are not a font. |
+
+A file's faces are served under their own family names. The alias also names
+them when the file holds a single family. A face for each style the file
+holds (for example a separate FontLibrary per bold file) serves that
+FontStyle.style; other styles use the family's PLAIN face.
+
+A host calls `update(extractor.fontLibraries())` after each delta and, when
+it returns true, `invalidateText()` (and uploads `atlas()` again). The PoC
+renderer does this; the CPU renderer draws Text with its built-in glyphs and
+loads no fonts.
+
 `runtime/io/tests/font_metrics_tests.cpp` covers metrics and failure cases;
-`glyph_atlas_tests.cpp` covers raster boxes, advances, and UVs.
+`glyph_atlas_tests.cpp` covers raster boxes, advances, and UVs;
+`font_library_tests.cpp` covers the FontLibrary listing, loading by alias and
+file name, Pending while loading, relayout and diagnostics.
 
 ## Related
 

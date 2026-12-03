@@ -30,6 +30,7 @@ enum class AssetKind {
   Audio,         // AudioClip url — contract (A); decoded app-side via AudioDecoder.
   Shader,        // ShaderPart / ShaderProgram url — contract (A): Pending retries.
   Anchor,        // Anchor activation provenance. The SDK never fetches this kind.
+  Font,          // FontLibrary url (X3D 4.1) — contract (A): Pending retries.
 };
 
 // The lifecycle state of a resolve. Pending is only legal on the render-time
