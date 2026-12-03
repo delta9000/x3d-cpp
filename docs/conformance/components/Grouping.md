@@ -7,7 +7,7 @@ _Generated. Levels 1,2,3 · 4 nodes · profiles: Interchange, Interactive, Immer
 | Group | 1 | ✓ | — | — | GRP-ADDCHILDREN, JSON-STATEMENT-PLACEMENT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 | StaticGroup | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
 | Switch | 2 | ✓ | — | — | AUD-LGT-2, AUD-PDS-3, DELTA-HOST-WRITES, ENC-VRML97-WRITE, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SENSOR-SWITCH, SW-DELTA-1 | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| Transform | 1 | ✓ | — | — | DELTA-HOST-WRITES, ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, READ-NUMERIC-LEXEMES, REQ-UNIT, ROUTE-IO-ALIAS, VALIDATE-ROUTES, VALIDATE-VALUE-SYNTAX | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| Transform | 1 | ✓ | — | — | DELTA-HOST-WRITES, ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, GRP-ZERO-SCALE, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, READ-NUMERIC-LEXEMES, REQ-UNIT, ROUTE-IO-ALIAS, VALIDATE-ROUTES, VALIDATE-VALUE-SYNTAX | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 
 ## Findings
 
@@ -27,6 +27,8 @@ _Generated. Levels 1,2,3 · 4 nodes · profiles: Interchange, Interactive, Immer
   - ROUTE wrappers inside ProtoBody child arrays and nested body nodes belong to the enclosing prototype, while scene routes remain in the scene. Test: reader_audit_test.cpp, JSON statement wrappers in children retain their execution scope.
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
+- **GRP-ZERO-SCALE** [major/FIXED] — §10.4.4: A Transform with a zero scale component still displayed its child geometry, flattened; 10.4.4 says a zero value means child geometry shall not be displayed.
+  - SceneExtractor::walk skips the subtree of a transform whose scale has a zero component, and a scale that becomes or stops being zero replaces the baseline so items leave and return. Tests: tests/scenes/Grouping/zero-scale-recovery.
 - **EXTRACT-VISIBILITY-HINT-DELTA** [minor/FIXED]: Optional RenderItem origin-distance visibility hints stayed stale after view, limit and placement changes.
   - scene_extractor_visibility_delta_test.cpp: Changed per-placement visibility hints use remove-before-add replacement while unchanged hints preserve meshes.
 

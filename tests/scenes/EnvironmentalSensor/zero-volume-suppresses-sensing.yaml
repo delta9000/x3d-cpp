@@ -1,0 +1,38 @@
+title: A zero size component suppresses sensing even on the remaining plane
+component: EnvironmentalSensor
+spec: ["§22.3.1 X3DEnvironmentalSensorNode", "§22.4.1 ProximitySensor", "§22.4.2 TransformSensor"]
+covers: [ProximitySensor, TransformSensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, viewer: {position: [0, 1, 1]}}
+  - {at: 0.4, viewer: {position: [1, 0, 1]}}
+  - {at: 0.6, viewer: {position: [1, 1, 0]}}
+  - {at: 0.4, send: Target.set_translation, value: "1 0 1"}
+  - {at: 0.6, send: Target.set_rotation, value: "0 1 0 0.5"}
+  - {at: 0.8, send: FlatX.set_enabled, value: true}
+expect:
+  - event: FlatX.isActive
+    count: 0
+    why: "§22.4.1: zero width cannot generate sensing events, even when enabled again or the viewer lies on its plane."
+  - event: FlatY.position_changed
+    count: 0
+    why: "§22.4.1: zero height suppresses position events even for movement onto the y=0 plane."
+  - event: FlatZ.enterTime
+    count: 0
+    why: "§22.4.1: zero depth suppresses entry even when the viewer reaches z=0."
+  - event: Empty.isActive
+    count: 0
+    why: "§22.3.1 and §22.4.1: the default size 0 0 0 has no active volume, including at the initial viewer position."
+  - event: FlatTarget.position_changed
+    count: 0
+    why: "§22.4.2: a zero-volume TransformSensor cannot generate position events for a target moving in its plane."
+  - event: FlatTarget.orientation_changed
+    count: 0
+    why: "§22.4.2: zero volume also suppresses output when the target rotates."
+  - event: FlatTarget.isActive
+    count: 0
+    why: "§22.4.2: zero volume prevents even the initial activation with the target at the origin."
+  - field: Target.translation
+    at: 0.4
+    equals: "1 0 1"
+    why: "§10.4.4: the target moves into the flat sensor's plane, so the zero position_changed count above is a test of the zero size and not of an idle target"

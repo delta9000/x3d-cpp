@@ -1,0 +1,25 @@
+title: Imported nodes receive and emit routed events while Inline content is hidden
+component: Networking
+spec: ["§9.2.5 IMPORT statement", "§9.2.6 EXPORT statement", "§9.4.2 Inline"]
+covers: [Inline]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: Driver.translation, value: '2 4 6'}
+  - {at: 0.7, send: Hidden.visible, value: true}
+expect:
+  - field: Echo.translation
+    at: 0.4
+    equals: [2, 4, 6]
+    why: "§9.2.5 and §9.2.6: the exported Transform is accessible through its import alias for routes in both directions; §9.4.2: visible FALSE has no effect on event passing."
+  - event: Echo.translation
+    at: 0.4
+    count: 1
+    equals: [2, 4, 6]
+    why: "§9.2.5: the imported node emits its translation event through the return route in the same cascade as the input."
+  - order: [Driver.translation, Echo.translation]
+    at: 0.4
+    why: "§9.2.5: Echo receives the value only through Remote after the Driver input initiates the route chain."
+  - feed: items.Marker.origin
+    at: 0.8
+    equals: [2, 4, 6]
+    why: "§9.4.2 and §9.2.5: hiding content did not stop the routed translation; displaying it reveals Marker at the imported Transform's updated position."

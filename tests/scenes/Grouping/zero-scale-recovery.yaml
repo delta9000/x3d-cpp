@@ -1,0 +1,35 @@
+title: A zero scale component suppresses geometry until a nonzero scale restores it
+component: Grouping
+spec: ["§10.4.4 Transform", "§10.2.1 Grouping and children node types"]
+covers: [Transform]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Offset.translation, value: '4 2 1'}
+  - {at: 0.2, send: Flatten.scale, value: '-2 1 1'}
+  - {at: 0.3, send: Flatten.scale, value: '1 1 0'}
+  - {at: 0.4, send: Flatten.scale, value: '1 1 1'}
+expect:
+  - feed: items
+    at: 0
+    keys: []
+    why: "§10.4.4: a zero scale component means child geometry shall not be displayed."
+  - feed: items
+    at: 0.1
+    keys: []
+    why: "§10.4.4: moving a child does not remove the parent's zero scale component."
+  - feed: items.Reflected.origin
+    at: 0.2
+    equals: [-8, 2, 1]
+    why: "§10.4.4: negative scale is a permitted reflection; the updated child offset is multiplied by -2 on X."
+  - field: Flatten.scale
+    at: 0.2
+    equals: '-2 1 1'
+    why: "§10.4.4: negative scale values are valid and retain their sign."
+  - feed: items
+    at: 0.3
+    keys: []
+    why: "§10.4.4: zero on Z suppresses geometry just as zero on Y does."
+  - feed: items.Reflected.origin
+    at: 0.4
+    equals: [4, 2, 1]
+    why: "§10.4.4 and §10.2.1: restoring unit scale displays the child with its updated offset."

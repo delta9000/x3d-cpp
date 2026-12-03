@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Pivot" center="1 0 0" scale="2 1 1" scaleOrientation="0 0 1 1.5707963267948966">
+      <Transform translation="3 1 0"><Shape DEF="Probe"><Box/></Shape></Transform>
+    </Transform>
+  </Scene>
+</X3D>

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene><SplineScalarInterpolator DEF="Curve" closed="true" key="0 1" keyValue="0 8" keyVelocity="2 6"/></Scene>
+</X3D>

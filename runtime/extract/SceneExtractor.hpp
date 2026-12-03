@@ -407,6 +407,12 @@ public:
     for (const X3DNode *n : ctx_.dirtyTracker().changedNodes())
       if (ctx_.dirtyTracker().flags(n) & DirtyChildren)
         return replacementSnapshot();
+    // A scale that became or stopped being zero changes which subtree is
+    // displayed (§10.4.4); the transform-only path cannot add or remove items.
+    for (const X3DNode *n : ctx_.dirtyTracker().changedNodes())
+      if ((ctx_.dirtyTracker().flags(n) & DirtyLocalTransform) &&
+          zeroScale(n) != (zeroScaled_.count(n) != 0))
+        return replacementSnapshot();
 
     // Selection is per placement; a node's level_changed announcement
     // cannot describe every USE path. Retain even empty selections and compare
@@ -2089,6 +2095,17 @@ private:
     countGeometryRefusal(geom, answer.status);
   }
 
+  // Transforms whose subtree the last walk skipped for a zero scale.
+  std::unordered_set<const X3DNode *> zeroScaled_;
+
+  // §10.4.4 Transform (and the nodes sharing its scale field): "A value of zero
+  // indicates that any child geometry shall not be displayed."
+  static bool zeroScale(const X3DNode *n) {
+    if (!TransformSystem::isTransform(n) || !geombounds::hasField(*n, "scale")) return false;
+    const SFVec3f s = geombounds::getField<SFVec3f>(*n, "scale", SFVec3f{1.0f, 1.0f, 1.0f});
+    return s.x == 0.0f || s.y == 0.0f || s.z == 0.0f;
+  }
+
   // visibility-aware recursion. worldM is the matrix accumulated above `n`;
   // `here` folds in n's own local matrix when n is a Transform. The entry matrix
   // (= worldM, the matrix in effect above n) is cached per interior path-node so
@@ -2110,6 +2127,12 @@ private:
     if (geombounds::hasField(*n, "visible") &&
         !geombounds::getField<bool>(*n, "visible", true))
       return;
+    // §10.4.4: a zero scale component means child geometry is not displayed.
+    if (zeroScale(n)) {
+      zeroScaled_.insert(n);
+      return;
+    }
+    zeroScaled_.erase(n);
     Mat4 here = TransformSystem::isTransform(n)
         ? worldM * TransformSystem::localMatrix(n, ctx_.geoProjection()) : worldM;
     if (dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr) {

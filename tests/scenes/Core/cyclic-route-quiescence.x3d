@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <MetadataInteger DEF="A" name="cycle.source" value="1"/>
+    <MetadataInteger DEF="B" name="cycle.return" value="2"/>
+    <ROUTE fromNode="A" fromField="value_changed" toNode="B" toField="set_value"/>
+    <ROUTE fromNode="B" fromField="value_changed" toNode="A" toField="set_value"/>
+  </Scene>
+</X3D>

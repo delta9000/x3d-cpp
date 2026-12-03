@@ -1,0 +1,33 @@
+title: Metadata named like a material field is opaque data rather than a rendering instruction
+component: Core
+spec: ["§7.2.4.3 Integration with X3D worlds", "§7.4.3 MetadataFloat", "§12.4.5 Material"]
+covers: [MetadataFloat]
+run: {fps: 10, duration: 0.2}
+inputs:
+  - {at: 0.1, send: Hint.set_value, value: "-2 3"}
+  - {at: 0.2, send: Hint.set_reference, value: rendering.instructions}
+expect:
+  - field: Paint.metadata
+    at: 0
+    equals: Hint
+    why: "§7.2.4.3: metadata may be attached anywhere, including to a Material, using its metadata field."
+  - feed: items.Surface.material.transparency
+    at: 0
+    equals: 0.25
+    why: "§7.2.4.3: metadata content is not interpreted by the browser; Hint's name and value do not override the Material transparency specified under §12.4.5."
+  - field: Hint.value
+    at: 0.1
+    equals: [-2, 3]
+    why: "§7.4.3: value contains floating-point metadata, not Material transparency; it has no normalized material range restriction."
+  - feed: items.Surface.material.transparency
+    at: 0.1
+    equals: 0.25
+    why: "§7.2.4.3: the metadata list is uninterpreted, so values outside the material range neither clamp nor replace the authored transparency."
+  - field: Hint.reference
+    at: 0.2
+    equals: rendering.instructions
+    why: "§7.3.4: reference identifies an optional metadata specification; assigning it stores that identifier."
+  - feed: items.Surface.material.transparency
+    at: 0.2
+    equals: 0.25
+    why: "§7.2.4.3: assigning a metadata reference does not turn the uninterpreted value into rendering instructions."

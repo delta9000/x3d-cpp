@@ -1,0 +1,37 @@
+title: Overlapping regions process movement independently without grabbing
+component: EnvironmentalSensor
+spec: ["§22.2 Concepts", "§22.4.1 ProximitySensor"]
+covers: [ProximitySensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, viewer: {position: [0.5, 0, 0]}}
+  - {at: 0.4, send: Inner.set_enabled, value: false}
+  - {at: 0.6, viewer: {position: [0.75, 0, 0]}}
+expect:
+  - event: Outer.position_changed
+    at: 0.2
+    count: 1
+    equals: "0.5 0 0"
+    why: "§22.2 and §22.4.1: the nested overlapping Inner cannot grab movement events from Outer."
+  - event: Inner.position_changed
+    at: 0.2
+    count: 1
+    equals: "0.5 0 0"
+    why: "§22.2 and §22.4.1: Inner processes the same movement independently of Outer."
+  - field: Outer.isActive
+    during: [0.4, 1]
+    equals: true
+    why: "§22.2: disabling the overlapping Inner does not disable Outer."
+  - event: Outer.exitTime
+    during: [0.4, 1]
+    count: 0
+    why: "§22.2 and §22.4.1: Inner's disable does not cause an exit in Outer."
+  - event: Outer.position_changed
+    at: 0.6
+    count: 1
+    equals: "0.75 0 0"
+    why: "§22.2 and §22.4.1: Outer continues sensing after the overlapping Inner is disabled."
+  - event: Inner.position_changed
+    at: 0.6
+    count: 0
+    why: "§22.4.1: Inner's disabled state suppresses its own movement output while Outer still reports it."

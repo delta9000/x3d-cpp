@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="Peer">
+      <field name="bias" type="SFInt32" accessType="initializeOnly" value="9"/>
+      <field name="accept" type="SFInt32" accessType="inputOnly"/>
+      <field name="result" type="SFInt32" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function accept(value, timestamp) { result = value * 2; }
+]]>
+    </Script>
+    <Script DEF="Reader" directOutput="true">
+      <field name="peer" type="SFNode" accessType="initializeOnly"><Script USE="Peer"/></field>
+      <field name="request" type="SFInt32" accessType="inputOnly"/>
+      <field name="sample" type="SFInt32" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function request(value, timestamp) {
+  sample = peer.bias;
+  peer.accept = value + peer.bias;
+}
+]]>
+    </Script>
+  </Scene>
+</X3D>

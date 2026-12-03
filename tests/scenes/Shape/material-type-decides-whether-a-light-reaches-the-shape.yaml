@@ -1,0 +1,55 @@
+title: The material node type fixes the lighting model, and only lit materials count a light
+component: Shape
+spec:
+  - "§12.2.5 Coexistence of textures specified in material nodes with the Appearance.texture field"
+  - "§12.3.3 X3DMaterialNode"
+  - "§12.4.2 Appearance"
+  - "§12.4.5 Material"
+  - "§12.4.6 PhysicalMaterial"
+  - "§12.4.10 UnlitMaterial"
+covers: [Shape, Appearance, Material, PhysicalMaterial, UnlitMaterial]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Lamp.on, value: false}
+  - {at: 0.7, send: Lamp.on, value: true}
+expect:
+  - feed: items.Phong.material.model
+    at: 0
+    equals: PHONG
+    why: "§12.4.5: a Material states that the surface uses the Phong lighting model, so the item is drawn with that model."
+  - feed: items.Phys.material.model
+    at: 0
+    equals: PHYSICAL
+    why: "§12.4.6: a PhysicalMaterial states that a physical lighting model is used for the associated geometry."
+  - feed: items.Unlit.material.model
+    at: 0
+    equals: UNLIT
+    why: "§12.3.3 and §12.4.10: UnlitMaterial is the trivial, unlit model, so the item carries no lit model."
+  - feed: items.Plain.material.model
+    at: 0
+    equals: UNLIT
+    why: "§12.2.5: with the Appearance.material NULL the result is equivalent to a default UnlitMaterial, so the model is the unlit one."
+  - feed: items.Plain.material.emissive
+    at: 0
+    equals: [1, 1, 1]
+    why: "§12.2.5 makes a NULL material equivalent to a default UnlitMaterial, and §12.4.10 gives that node emissiveColor 1 1 1."
+  - feed: items.Phong.lights
+    at: 0
+    equals: 1
+    why: "§12.4.5: the Phong model reflects the light sources, so the one DirectionalLight in the scene illuminates the item."
+  - feed: items.Phys.lights
+    at: 0
+    equals: 1
+    why: "§12.4.6: the physical lighting model takes the light sources as input, so the DirectionalLight illuminates the item."
+  - feed: items.Phong.lights
+    at: 0.5
+    equals: 0
+    why: "§12.4.5: with the light switched off in the same tick, no light source lights the Phong item (§4.4.8.3 keeps the change in that timestamp)."
+  - feed: items.Phys.lights
+    at: 0.5
+    equals: 0
+    why: "§12.4.6: the physical model also depends on the light sources, so switching the single light off leaves none illuminating the item."
+  - feed: items.Phong.lights
+    at: 0.7
+    equals: 1
+    why: "§12.4.5: switching the light back on restores the one light source, in the same tick as the input (§4.4.8.3)."

@@ -1,0 +1,35 @@
+title: A cyclic metadata route settles within one timestamp and runs again later
+component: Core
+spec: ["§7.4.4 MetadataInteger", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [MetadataInteger]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: A.set_value, value: "7 8"}
+  - {at: 0.3, send: A.set_value, value: "9 10"}
+expect:
+  - field: B.value
+    at: 0.1
+    equals: [7, 8]
+    why: "§4.4.8.2 and §4.4.8.3: the outward route delivers the list before the initial timestamp finishes, despite the return route."
+  - event: B.value
+    at: 0.1
+    count: 1
+    equals: [7, 8]
+    why: "§4.4.8.3: each route transmits at most once per timestamp, so the cycle cannot repeatedly deliver to B."
+  - event: B.value
+    at: 0.2
+    count: 0
+    why: "§4.4.8.3: all events of the cascade have the initial timestamp; the cycle does not defer a delivery to the next tick."
+  - field: A.value
+    at: 0.3
+    equals: [9, 10]
+    why: "§4.4.8.2: the return route carries B's new list back to A without restoring an earlier value."
+  - event: B.value
+    at: 0.3
+    count: 1
+    equals: [9, 10]
+    why: "§4.4.8.3: the once-per-timestamp restriction permits a fresh traversal at a later timestamp."
+  - event: B.value
+    at: 0.4
+    count: 0
+    why: "§4.4.8.3: the second cascade also completes at its own timestamp rather than continuing on later ticks."

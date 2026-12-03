@@ -1,0 +1,106 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.6, "changes": [["Active.farDistance", "64"], ["Active.nearDistance", "0.125"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 4,
+      "t": 0.4,
+      "feed": {
+        "items": {},
+        "lights": [],
+        "camera": {
+          "position": [
+            3,
+            2,
+            1
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    },
+    {
+      "tick": 6,
+      "t": 0.6,
+      "feed": {
+        "items": {},
+        "lights": [],
+        "camera": {
+          "position": [
+            3,
+            2,
+            1
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.125,
+          "farPlane": 64,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    }
+  ]
+}

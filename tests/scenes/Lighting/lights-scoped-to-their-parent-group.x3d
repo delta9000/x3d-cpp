@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A light with global FALSE illuminates only the children of its enclosing parent group; global TRUE lifts that scope. An unlit Shape ignores every light."/>
+  </head>
+  <Scene>
+    <Group DEF="Room">
+      <DirectionalLight DEF="Sun"/>
+      <Shape DEF="Inside">
+        <Appearance><Material/></Appearance>
+        <Box/>
+      </Shape>
+      <Shape DEF="Bare">
+        <Box/>
+      </Shape>
+    </Group>
+    <Group DEF="Hall">
+      <PointLight DEF="Torch" global="false"/>
+      <Shape DEF="HallFloor">
+        <Appearance><Material/></Appearance>
+        <Box/>
+      </Shape>
+    </Group>
+    <Shape DEF="Yard">
+      <Appearance><Material/></Appearance>
+      <Box/>
+    </Shape>
+  </Scene>
+</X3D>

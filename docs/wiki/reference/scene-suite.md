@@ -82,7 +82,7 @@ An input runs before the tick at its `at` time.
 
 | Form | Effect |
 |---|---|
-| `send: Node.field`, `value: V` | Posts an event. `V` uses XML attribute syntax. `set_x` and `x_changed` name an inputOutput field `x`. A send to an initializeOnly field is an error |
+| `send: Node.field`, `value: V` | Posts an event. `V` uses XML attribute syntax. An SFNode or MFNode value is written as DEF names, `NULL` for no node. `set_x` and `x_changed` name an inputOutput field `x`. A send to an initializeOnly field is an error |
 | `viewer: {position: [x, y, z], orientation: [x, y, z, angle]}` | Sets the viewer pose relative to the bound Viewpoint |
 | `pointer: {origin: [x, y, z], direction: [x, y, z]}` | Puts the pointer on a world-space ray |
 | `pointer: away` | Takes the pointer out of the view |
@@ -117,8 +117,9 @@ Each assertion has one subject, an optional time, one or more comparators and a
 
 A `field` or `event` subject may name an inputOutput field `x` as `set_x` or
 `x_changed`. An SFNode or MFNode field reads as the names of its nodes: `NULL`,
-one name, or the names separated by spaces. A quoted string compares by its
-content.
+one name, or the names separated by spaces; a YAML `null` equals `NULL`. A
+quoted string compares by its content, and an MFString equals a YAML list of
+its strings.
 
 An `event` assertion sees an event whose value repeats the previous one; a
 `field` assertion does not. A node re-posting an output during the tick's
@@ -157,7 +158,8 @@ the DEF of its geometry before an ancestor's, and a DEF inside a loaded Inline
 counts like one of the scene. A repeat gets `@2`, `@3`.
 
 Each `items` entry carries `origin`, `world` (column-major), `layer`,
-`topology`, `vertices`, `indices`, `hasNormals`, `hasColors`, `texcoords`,
+`topology`, `vertices`, `indices`, `hasNormals`, `hasColors`, `texcoords`
+(a count of values), `texcoordSets`,
 `solid`, `ccw`, `boundsMin`, `boundsMax`, `worldMin`, `worldMax`, `material`
 (`model`, `emissive`, `transparency`, `diffuse`, `specular`,
 `ambientIntensity`, `shininess`, `baseColor`, `metallic`, `roughness`,

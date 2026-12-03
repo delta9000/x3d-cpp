@@ -256,6 +256,12 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
         if (cs.status != ChildStatus::Ready) {
           st.terminal = false;
           restartTimeout = true;
+        } else if (pre && st.everEvaluated) {
+          // §9.4.3: a reload of a watched element (an Inline whose url changed
+          // is unloaded and expanded again, so a new Group takes its place)
+          // resets the sensor, and the new content's load is reported afresh.
+          st.terminal = false;
+          restartTimeout = true;
         }
       } else if (!pre && uo) {
         // poll-and-diff on the inputOutput url/load fields.

@@ -1,0 +1,12 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Gated.enabled", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Gated.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Gated.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Gated.trackPoint_changed", "0.25 0.5 1"], ["Gated.translation_changed", "0.25 0.5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Gated.enabled", "false"], ["Gated.isActive", "false"], ["Gated.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,19 @@
+title: Duplicate keys select distinct left and right interpolation limits
+component: Interpolation
+spec: ["§19.2.2 Linear interpolation", "§19.4.9 ScalarInterpolator"]
+covers: [ScalarInterpolator]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Jump.set_fraction, value: -1}
+  - {at: 0.2, send: Jump.set_fraction, value: -0.5}
+  - {at: 0.3, send: Jump.set_fraction, value: -0.125}
+  - {at: 0.4, send: Jump.set_fraction, value: 0.125}
+  - {at: 0.5, send: Jump.set_fraction, value: 0.5}
+  - {at: 0.6, send: Jump.set_fraction, value: 1}
+expect:
+  - {field: Jump.value_changed, at: 0.1, equals: 2, why: "§19.2.2: left of the duplicate key, interpolate toward its first value 4; -1 is halfway from -2 to 0."}
+  - {field: Jump.value_changed, at: 0.2, equals: 3, why: "§19.2.2: the first duplicate value is the left limit; -0.5 is three quarters along the left segment."}
+  - {field: Jump.value_changed, at: 0.3, equals: 3.75, why: "§19.2.2: approaching the duplicate from below uses 4, giving 4*1.875/2 = 3.75."}
+  - {field: Jump.value_changed, at: 0.4, equals: 12.5, why: "§19.2.2: immediately above the duplicate, use its last value 12 as the right limit: 12 + 8*0.125/2."}
+  - {field: Jump.value_changed, at: 0.5, equals: 14, why: "§19.2.2: the right segment starts at the last duplicate value 12, so 12 + 8*0.5/2 = 14."}
+  - {field: Jump.value_changed, at: 0.6, equals: 16, why: "§19.2.2: halfway along the right segment gives (12+20)/2, independently of the first duplicate value 4."}

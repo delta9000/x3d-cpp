@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Mover">
+      <Shape DEF="Marker"><Box/></Shape>
+    </Transform>
+    <EXPORT localDEF="Mover" AS="Placement"/>
+    <Inline DEF="Asset" url='"missing-networking-asset.x3d" "inline-content.x3d" "anchor.x3d"'/>
+  </Scene>
+</X3D>

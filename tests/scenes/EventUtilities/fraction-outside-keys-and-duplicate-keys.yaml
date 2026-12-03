@@ -1,0 +1,44 @@
+title: An IntegerSequencer clamps outside its keys and resolves a repeated key to the first keyValue
+component: EventUtilities
+spec:
+  - "§30.2.4 Sequencing Single Field (SF) events"
+  - "§30.4.5 IntegerSequencer"
+covers: [IntegerSequencer]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Seq.set_fraction, value: -1}
+  - {at: 0.2, send: Seq.set_fraction, value: 0.2}
+  - {at: 0.3, send: Seq.set_fraction, value: 0.5}
+  - {at: 0.4, send: Seq.set_fraction, value: 0.7}
+  - {at: 0.5, send: Seq.set_fraction, value: 1}
+  - {at: 0.6, send: Seq.set_fraction, value: 2}
+  - {at: 0.7, send: Seq.set_fraction, value: 0}
+expect:
+  - field: Seq.value_changed
+    at: 0.1
+    equals: 1
+    why: "§30.2.4: a fraction below the first key gives f(t) = v0 for t <= t0, and v0 is the first keyValue, 1"
+  - field: Seq.value_changed
+    at: 0.2
+    equals: 1
+    why: "§30.2.4: 0.2 lies in the interval [t0, t1) = [0, 0.5), whose value is v0 = 1"
+  - field: Seq.value_changed
+    at: 0.3
+    equals: 2
+    why: "§30.2.4: at a fraction equal to a repeated key, t = t1 = t2, the rule f(t) = v_i for t = t_i = t_(i+1) gives v1 = 2"
+  - field: Seq.value_changed
+    at: 0.4
+    equals: 3
+    why: "§30.2.4: two key/keyValue pairs share the key 0.5, and only the first defined value for that key is used, so the interval above 0.5 still yields 2 and not 3"
+  - field: Seq.value_changed
+    at: 0.5
+    equals: 4
+    why: "§30.2.4: a fraction greater than or equal to the last key gives v_(n-1), the last keyValue, 4"
+  - field: Seq.value_changed
+    at: 0.6
+    equals: 4
+    why: "§30.2.4: 2 is above every key, so f(t) = v_(n-1) = 4"
+  - field: Seq.value_changed
+    at: 0.7
+    equals: 1
+    why: "§30.2.4: a fraction equal to the first key gives v0 = 1"

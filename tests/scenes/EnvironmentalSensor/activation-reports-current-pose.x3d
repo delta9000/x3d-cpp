@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <ProximitySensor DEF="Zone" size="10 10 10"/>
+    <Transform DEF="Mirror"/>
+    <ROUTE fromNode="Zone" fromField="orientation_changed" toNode="Mirror" toField="set_rotation"/>
+  </Scene>
+</X3D>

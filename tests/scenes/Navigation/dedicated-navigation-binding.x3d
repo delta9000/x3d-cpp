@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <NavigationInfo DEF="BaseNav" transitionType='"TELEPORT"'/>
+    <Viewpoint DEF="Home"/>
+    <Viewpoint DEF="Destination" position="10 0 10">
+      <NavigationInfo DEF="Dedicated" containerField="navigationInfo" transitionType='"TELEPORT"'/>
+    </Viewpoint>
+  </Scene>
+</X3D>

@@ -300,6 +300,9 @@ std::string feedJson(sdk::RuntimeSession &session,
       out += std::string(", \"hasNormals\": ") + (mesh.hasNormals ? "true" : "false");
       out += std::string(", \"hasColors\": ") + (mesh.hasColors ? "true" : "false");
       out += ", \"texcoords\": " + std::to_string(mesh.texcoords.size());
+      out += ", \"texcoordSets\": " +
+             std::to_string(mesh.texcoordSets.empty() ? (mesh.texcoords.empty() ? 0 : 1)
+                                                      : mesh.texcoordSets.size());
       out += std::string(", \"solid\": ") + (mesh.solid ? "true" : "false");
       out += std::string(", \"ccw\": ") + (mesh.ccw ? "true" : "false");
       if (local.any) {
@@ -515,6 +518,9 @@ int main(int argc, char **argv) {
 
   // Every admitted delivery this tick, in order: "Node.field" and its value.
   std::vector<std::pair<std::string, std::string>> events;
+  // Events whose payload formats as nothing (an enumeration posted as its C++
+  // type). Each takes the value the field changed to in the tick, if it did.
+  std::set<std::string> unformatted;
   // A system that re-posts an output during the tick's quiescence loop is one
   // event; a second arrival at an inputOnly field (fan-in) is a second event.
   ctx.addDeliveryTap([&](const x3d::runtime::FieldAddress &addr, const std::any &value,
@@ -535,9 +541,21 @@ int main(int argc, char **argv) {
           } catch (const std::exception &) {
           }
         }
+        if (text.empty()) unformatted.insert(name + "." + addr.field);
+        else unformatted.erase(name + "." + addr.field);
         break;
       }
-    if (first || inputOnly) events.emplace_back(name + "." + addr.field, std::move(text));
+    const std::string key = name + "." + addr.field;
+    if (first || inputOnly) {
+      events.emplace_back(key, std::move(text));
+    } else {
+      // A re-post in the same timestamp stays one event; its value is the last.
+      for (auto it = events.rbegin(); it != events.rend(); ++it)
+        if (it->first == key) {
+          it->second = std::move(text);
+          break;
+        }
+    }
   });
 
   auto apply = [&](const Action &a) {
@@ -590,6 +608,23 @@ int main(int argc, char **argv) {
       std::any value;
       if (*type == X3DFieldType::SFEnum || *type == X3DFieldType::MFEnum) {
         value = x3d::codec::stripEnumQuotes(a.rest);
+      } else if (*type == X3DFieldType::SFNode || *type == X3DFieldType::MFNode) {
+        // A node value is written as DEF names; NULL is the empty SFNode.
+        std::vector<std::shared_ptr<X3DNode>> nodes;
+        std::istringstream names(a.rest);
+        for (std::string name; names >> name;) {
+          if (name == "NULL") continue;
+          const auto def = scene.defs.find(name);
+          if (def == scene.defs.end() || !def->second)
+            scenarioError(a.line, "send names no DEF: " + name);
+          nodes.push_back(def->second);
+        }
+        if (*type == X3DFieldType::MFNode) {
+          value = std::move(nodes);
+        } else {
+          if (nodes.size() > 1) scenarioError(a.line, "an SFNode takes one DEF name: " + spec);
+          value = nodes.empty() ? std::shared_ptr<X3DNode>() : nodes.front();
+        }
       } else {
         value = x3d::codec::parseValue(*type, a.rest);
       }
@@ -633,12 +668,17 @@ int main(int argc, char **argv) {
         wantFeed = wantFeed || sc.actions[next].words[0] == "feed";
       }
       events.clear();
+      unformatted.clear();
       session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
       const auto delta = session->delta();
       // Removals first: an id can be in both lists of one delta.
       for (auto id : delta.removed) live.erase(id);
       for (auto id : delta.added) live.insert(id);
       const auto trace = tracer.diff(static_cast<int>(k), rel);
+      for (auto &event : events)
+        if (event.second.empty() && unformatted.count(event.first))
+          for (const auto &c : trace.changes)
+            if (c.node + "." + c.field == event.first) event.second = c.value;
 
       char tbuf[32];
       std::snprintf(tbuf, sizeof tbuf, "%.6f", rel);

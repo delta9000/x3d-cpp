@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint DEF="Start" position="0 0 10"/>
+    <Anchor DEF="Link" url='"#Absent"' autoRefresh="0.1" load="false">
+      <Shape DEF="Panel"><Box/></Shape>
+    </Anchor>
+  </Scene>
+</X3D>

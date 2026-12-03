@@ -168,7 +168,8 @@ struct RenderDelta {
   Switch/LOD it selects through, plus the current choice of each LOD the
   geometry walk does not already track.
 - These cover the graph the light walk reads, which includes subtrees the
-  geometry walk skips (`visible=FALSE`, `Collision.proxy`, a GeoLOD `rootNode`
+  geometry walk skips (`visible=FALSE`, a Transform scale with a zero
+  component (§10.4.4), `Collision.proxy`, a GeoLOD `rootNode`
   beside loaded children), so a light change there notifies too.
 - The `lightsChanged` comparison runs only when one of those dependencies has
   a field, transform, child or selection change (a bounds-only change cannot

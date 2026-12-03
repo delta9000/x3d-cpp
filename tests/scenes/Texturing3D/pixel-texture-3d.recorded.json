@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Subject.image", "3 1 1 2 16711680 255"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.2, "changes": [], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.3, "changes": [["Subject.image", "0 0 0 0"]], "delta": [0, 0, 0, 0, 1, 0]}
+  ],
+  "feeds": []
+}

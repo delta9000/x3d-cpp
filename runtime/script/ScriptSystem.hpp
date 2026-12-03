@@ -26,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 namespace x3d::runtime {
@@ -189,22 +190,34 @@ public:
    *          event it processed (§29.2.4). Outputs are drained by the context.
    */
   void runEventsProcessed(X3DExecutionContext &ctx) {
-    for (auto &up : scripts_) {
-      Entry &e = *up;
-      if (e.handle == kInvalidScriptHandle) continue;
-      // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
-      for (auto &ev : e.deferred) {
-        engine_->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
-        e.receivedEventThisTick = true;
-        e.lastEventTimestamp = ev.timestamp;
-      }
-      e.deferred.clear();
-      if (e.receivedEventThisTick) {
-        engine_->eventsProcessed(e.handle, e.lastEventTimestamp);
+    // Outputs of one Script's eventsProcessed() can deliver events to another
+    // Script in the same cascade; that Script's deferred inputs are flushed and
+    // its eventsProcessed() runs in a further pass, at the same timestamp. Each
+    // Script's eventsProcessed() runs at most once per tick, which bounds the
+    // passes by the number of Scripts.
+    std::unordered_set<const Entry *> processed;
+    for (std::size_t pass = 0; pass <= scripts_.size(); ++pass) {
+      bool ran = false;
+      for (auto &up : scripts_) {
+        Entry &e = *up;
+        if (e.handle == kInvalidScriptHandle) continue;
+        // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
+        for (auto &ev : e.deferred) {
+          engine_->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
+          e.receivedEventThisTick = true;
+          e.lastEventTimestamp = ev.timestamp;
+          ran = true;
+        }
+        e.deferred.clear();
+        if (e.receivedEventThisTick && processed.insert(&e).second) {
+          engine_->eventsProcessed(e.handle, e.lastEventTimestamp);
+          ran = true;
+        }
         e.receivedEventThisTick = false;  // at most once per cascade
       }
+      ctx.process();  // drain any events eventsProcessed()/the flush produced
+      if (!ran) break;
     }
-    ctx.process();  // drain any events eventsProcessed()/the flush produced
     for (auto &up : scripts_) up->sai.clearSelfPosts();
   }
 

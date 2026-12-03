@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <NavigationInfo transitionType='"TELEPORT"'/>
+    <Viewpoint DEF="Departure" position="0 0 0"/>
+    <Viewpoint DEF="Arrival" position="20 0 0"/>
+    <ProximitySensor DEF="StartRegion" center="0 0 0" size="2 2 2"/>
+    <ProximitySensor DEF="MiddleRegion" center="10 0 0" size="2 2 2"/>
+    <ProximitySensor DEF="EndRegion" center="20 0 0" size="2 2 2"/>
+  </Scene>
+</X3D>

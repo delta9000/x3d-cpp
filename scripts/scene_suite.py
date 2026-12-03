@@ -362,6 +362,8 @@ def run(case: Case, runner: str, *, watch: list[str] | None, scene: Path | None 
 
 def tokens(value) -> list:
     """An X3D value, YAML scalar or list as a flat list of floats and strings."""
+    if value is None:
+        return ["NULL"]           # YAML null is an empty SFNode
     if isinstance(value, bool):
         return ["true" if value else "false"]
     if isinstance(value, (int, float)):
@@ -401,6 +403,9 @@ def rotation_matrix(r):
 
 def same(actual, expected, tol: float, kind: str = "value") -> bool:
     a, e = tokens(actual), tokens(expected)
+    if (isinstance(expected, list) and expected and all(isinstance(v, str) for v in expected)
+            and isinstance(actual, str) and '"' in actual):
+        return a == expected      # an MFString against a YAML list of whole strings
     if kind == "rotation":
         if len(a) != 4 or len(e) != 4 or not all(isinstance(v, float) for v in a + e):
             return False

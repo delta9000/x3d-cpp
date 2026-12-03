@@ -1,0 +1,59 @@
+title: Event utilities under an inactive Switch keep receiving and sending events
+component: EventUtilities
+spec:
+  - "§30.2.1 Overview of event utility nodes"
+  - "§30.2.4 Sequencing Single Field (SF) events"
+  - "§30.4.3 BooleanToggle"
+  - "§10.4.3 Switch"
+  - "§4.4.8.3 Execution model"
+covers: [BooleanSequencer, BooleanToggle, IntegerSequencer, BooleanFilter]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: HiddenSeq.set_fraction, value: 0.6}
+  - {at: 0.2, send: HiddenSeq.set_fraction, value: 0.1}
+  - {at: 0.3, send: ShownSeq.set_fraction, value: 0.6}
+  - {at: 0.4, send: Gate.set_toggle, value: false}
+expect:
+  - feed: items
+    at: 0
+    keys: [ShownShape]
+    why: "§10.4.3: the first Switch has whichChoice -1 and traverses no child, while the second traverses only child 0, ShownShape"
+  - field: HiddenSeq.value_changed
+    at: 0.1
+    equals: false
+    why: "§30.2.4: 0.6 is at or above the last key 0.5, so f(t) = v_(n-1), the keyValue false; §30.2.1 says the location of a sequencer in the transformation hierarchy has no effect on its operation"
+  - field: Gate.toggle
+    at: 0.1
+    equals: false
+    why: "§30.4.3: the routed FALSE set_boolean is ignored, so Gate keeps its default toggle value FALSE"
+  - field: HiddenSeq.value_changed
+    at: 0.2
+    equals: true
+    why: "§30.2.4: 0.1 lies in the interval [0, 0.5), whose value is v0, TRUE; the sequencer still evaluates although its parent Switch chooses nothing"
+  - field: Gate.toggle
+    at: 0.2
+    equals: true
+    why: "§30.2.1: the sequencer inside the inactive Switch continues to send events, and its TRUE value_changed reaches the BooleanToggle outside the Switch"
+  - order: [HiddenSeq.value_changed, Gate.toggle]
+    at: 0.2
+    why: "§4.4.8.3: the routed event reaches the toggle in the same timestamp, after the value_changed that produced it"
+  - field: ShownSeq.value_changed
+    at: 0.3
+    equals: 8
+    why: "§30.2.4: 0.6 is at or above the last key 0.5, so the value is the last keyValue, 8; an event utility inside a traversed Switch behaves the same"
+  - feed: items
+    at: 0.3
+    keys: [ShownShape]
+    why: "§10.4.3 with §30.2.1: the events exchanged by both sequencers do not make the untraversed children draw, so only ShownShape is in the feed"
+  - event: HiddenSeq.value_changed
+    count: 2
+    why: "§30.2.4: each set_fraction produces one value_changed; the two sent to the sequencer under whichChoice -1 both take effect"
+  - event: Mirror.inputFalse
+    at: 0.4
+    count: 1
+    equals: false
+    why: "§30.4.3 with §30.4.1: setting the inputOutput toggle field directly sends a toggle_changed event with that same value, and the routed FALSE makes the filter send inputFalse"
+  - field: Gate.toggle
+    at: 0.4
+    equals: false
+    why: "§30.4.3: the toggle field is reset to the value set on it, overriding the TRUE it received at 0.2"

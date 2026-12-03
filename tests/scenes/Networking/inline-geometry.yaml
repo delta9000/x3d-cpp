@@ -1,0 +1,58 @@
+title: InlineGeometry provides no default geometry for an empty URL
+component: Networking
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §9.4.3 InlineGeometry"
+  - "ISO/IEC 19775-1 4.1 draft §9.3.2 X3DUrlObject"
+  - "ISO/IEC 19775-1 4.1 draft §11.3.5 X3DGeometryNode"
+  - "ISO/IEC 19775-1 4.1 draft §11.2.3 Common geometry fields"
+covers: [InlineGeometry]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Mesh.set_solid, value: true}
+  - {at: 0.4, send: Mesh.set_load, value: false}
+  - {at: 0.6, send: Mesh.set_load, value: true}
+expect:
+  - field: Mesh.smooth
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §9.4.3: the field signature defaults the smooth rendering hint to TRUE."
+  - field: Mesh.solid
+    at: 0
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §9.4.3: unlike many geometry nodes, InlineGeometry defaults solid to FALSE for two-sided rendering."
+  - field: Mesh.load
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §9.4.3: the inputOutput load field defaults to TRUE."
+  - field: Mesh.autoRefresh
+    at: 0
+    equals: 0
+    why: "ISO/IEC 19775-1 4.1 draft §9.3.2: autoRefresh has default value 0.0 seconds."
+  - field: Mesh.autoRefreshTimeLimit
+    at: 0
+    equals: 3600
+    why: "ISO/IEC 19775-1 4.1 draft §9.3.2: autoRefreshTimeLimit defaults to 3600.0 seconds."
+  - field: Mesh.metadata
+    at: 0
+    equals: NULL
+    why: "ISO/IEC 19775-1 4.1 draft §11.3.5: the geometry base node's metadata field defaults to NULL."
+  - feed: items
+    at: 0
+    keys: []
+    why: "ISO/IEC 19775-1 4.1 draft §9.4.3: the default url is empty, and an empty url provides no default geometry, so EmptyShape has nothing to draw."
+  - field: Mesh.solid
+    at: 0.3
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §9.4.3: solid is inputOutput and authors may change it for single-sided rendering; the TRUE input sets that field."
+  - field: Mesh.load
+    at: 0.4
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §9.3.2: load is inputOutput and controls deferred reading; the FALSE input is its stored value."
+  - field: Mesh.load
+    at: 0.6
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §9.3.2: load is inputOutput, so the later TRUE input replaces FALSE."
+  - feed: items
+    at: 1
+    keys: []
+    why: "ISO/IEC 19775-1 4.1 draft §9.4.3: the url remains empty, so changing rendering hints and toggling load cannot supply default geometry."

@@ -1,0 +1,15 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Descendant.hitNormal_changed", "0 0 1"], ["Descendant.hitPoint_changed", "0 0 1"], ["Descendant.hitTexCoord_changed", "0.5 0.5"], ["Descendant.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Descendant.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Descendant.isActive", "false"], ["Descendant.touchTime", "0.30000000000000004"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Descendant.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Descendant.enabled", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Ancestor.hitNormal_changed", "0 0 1"], ["Ancestor.hitPoint_changed", "0.25 0 1"], ["Ancestor.hitTexCoord_changed", "0.625 0.5"], ["Ancestor.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Ancestor.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Ancestor.isActive", "false"], ["Ancestor.touchTime", "0.8"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

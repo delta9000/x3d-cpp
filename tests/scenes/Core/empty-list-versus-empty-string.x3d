@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <MetadataString DEF="Source" name="text.source" value='"seed"'/>
+    <MetadataString DEF="Destination" name="text.destination" value='"old"'/>
+    <ROUTE fromNode="Source" fromField="value_changed" toNode="Destination" toField="set_value"/>
+    <ROUTE fromNode="Source" fromField="value_changed" toNode="Destination" toField="set_value"/>
+  </Scene>
+</X3D>

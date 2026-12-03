@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform translation="100 -200 300" scale="2 3 4">
+      <StringSensor DEF="Words"/>
+    </Transform>
+  </Scene>
+</X3D>

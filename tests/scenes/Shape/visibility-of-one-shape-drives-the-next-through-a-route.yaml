@@ -1,0 +1,48 @@
+title: A routed visible cascade reaches the second Shape in the tick of the input, repeats included
+component: Shape
+spec:
+  - "§12.3.5 X3DShapeNode"
+  - "§4.4.2.2 Field semantics"
+  - "§4.4.8.3 Execution model"
+covers: [Shape]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Front.visible, value: false}
+  - {at: 0.5, send: Front.visible, value: false}
+  - {at: 0.7, send: Front.visible, value: true}
+expect:
+  - field: Front.visible
+    at: 0.2
+    equals: true
+    why: "§4.4.2.2: the field still holds the initial value; the input event carries the timestamp 0.3 of its own cascade (§4.4.8.3), so the tick at 0.2 does not see it."
+  - field: Back.visible
+    at: 0.2
+    equals: true
+    why: "§4.4.2.2: Back has received no event before 0.3, so its stored visible value is still the initial TRUE."
+  - order: [Front.visible, Back.visible]
+    at: 0.3
+    why: "§4.4.8.3: the input of the timestamp is evaluated first and the ROUTE afterwards, both in the same event cascade."
+  - field: Back.visible
+    at: 0.3
+    equals: false
+    why: "§4.4.8.3: all events of the cascade carry the timestamp of the initial event, so the routed value is stored in the same tick."
+  - feed: items
+    at: 0.3
+    keys: []
+    why: "§12.3.5: visible FALSE means neither Shape's geometry is rendered, and the routed event has already been applied in this tick."
+  - order: [Front.visible, Back.visible]
+    at: 0.5
+    why: "§4.4.2.2: an inputOutput field that receives an event generates an event with the same value, so a repeated FALSE still starts a cascade that reaches Back through the ROUTE (§4.4.8.3)."
+  - event: Back.visible
+    count: 3
+    why: "§4.4.2.2: each of the three input events on Front is re-sent with the same value and reaches Back, so Back receives three events even though two of them repeat FALSE."
+  - field: Back.visible
+    changes: 2
+    why: "§4.4.2.2: the stored value follows the delivered events, so it differs from the previous tick only at 0.3 (TRUE to FALSE) and 0.7 (FALSE to TRUE); the repeat at 0.5 stores the value it already had."
+  - field: Front.visible
+    changes: 2
+    why: "§4.4.2.2: the input field itself stores FALSE at 0.3 and TRUE at 0.7, and the repeated FALSE at 0.5 changes nothing."
+  - feed: items
+    at: 0.7
+    keys: ["Front", "Back"]
+    why: "§12.3.5 and §4.4.8.3: the routed TRUE restores the second item in the same tick as the input, so both Shapes are rendered again."

@@ -364,3 +364,19 @@ TEST_CASE("Interchange capacity: 1000 keys with 15000 coordinates per key") {
   CHECK(feq(output.back().x, 0.5f));
   CHECK(feq(output.back().y, 14999));
 }
+
+TEST_CASE("interpolator conformance: spline closed is ignored per 19.2.3") {
+  using x3d::runtime::hermiteSpline;
+  const MFFloat key{0.0f, 1.0f};
+  const std::vector<float> values{0.0f, 8.0f};
+  // End velocities given: closed changes nothing (open Hermite midpoint 3.5).
+  const std::vector<float> velocity{2.0f, 6.0f};
+  CHECK(hermiteSpline<float>(key, values, velocity, true, false, 0.5f) ==
+        doctest::Approx(hermiteSpline<float>(key, values, velocity, false, false, 0.5f)));
+  CHECK(hermiteSpline<float>(key, values, velocity, true, false, 0.5f) == doctest::Approx(3.5f));
+  // End values differ: closed is ignored without velocities too.
+  const MFFloat key3{0.0f, 0.5f, 1.0f};
+  const std::vector<float> values3{0.0f, 4.0f, 1.0f};
+  CHECK(hermiteSpline<float>(key3, values3, {}, true, false, 0.25f) ==
+        doctest::Approx(hermiteSpline<float>(key3, values3, {}, false, false, 0.25f)));
+}

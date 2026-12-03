@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["Stamp.triggerTime", "0.2"], ["Trigger.triggerTrue", "true"], ["Filter.inputTrue", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Stamp.triggerTime", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

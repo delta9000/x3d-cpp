@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <ProximitySensor DEF="Outer" size="8 8 8"/>
+    <Group>
+      <ProximitySensor DEF="Inner" size="2 2 2"/>
+    </Group>
+  </Scene>
+</X3D>

@@ -30,7 +30,7 @@ expect:
     why: "§34.4.3: description is declared SFString with default empty string."
   - feed: items.Cube.material.textures
     at: 0
-    length: 0
+    equals: 0
     why: "§34.4.3: when url contains no values, texturing is disabled, so the render feed has no texture for the Shape."
   - field: CubeMap.load
     at: 0.1
@@ -50,7 +50,7 @@ expect:
     why: "§34.4.3: the single send to description delivers one event carrying the new string."
   - feed: items.Cube.material.textures
     at: 0.2
-    length: 0
+    equals: 0
     why: "§34.4.3: url still contains no values, so texturing remains disabled after the load and description changes."
   - event: CubeMap.url
     count: 0

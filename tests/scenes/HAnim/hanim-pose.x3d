@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head>
+    <component name="HAnim" level="3"/>
+    <meta name="description" content="HAnimPose declared defaults and inputOutput field updates, without assuming delegated animation semantics."/>
+  </head>
+  <Scene>
+    <HAnimPose DEF="Pose" name="ready"/>
+  </Scene>
+</X3D>

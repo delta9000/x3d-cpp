@@ -478,6 +478,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Zero scale hides child geometry (§10.4.4).** A Transform with a zero scale
+  component no longer draws its children flattened.
+- **Spline `closed` ignored when §19.2.3 says so**, with end velocities given
+  or differing end values.
+- **Viewpoint `nearDistance` / `farDistance` (§23.3.1)** set the camera's
+  clipping planes.
+- **LoadSensor resets on an Inline url change (§9.4.3)** and reports the new
+  content's load.
+- **ImageCubeMapTexture with an empty url (§34.4.3)** adds no texture.
+- **Script events from `eventsProcessed()` (§29.2.4)** reach a lazy Script in
+  the same tick instead of the next.
 - **Geometry `set_` inputs (§4.4.2.2).** An event to an inputOnly field that
   stands beside an initializeOnly field of the same name changed nothing:
   Extrusion `set_spine`, `set_scale`, `set_crossSection`, `set_orientation`,

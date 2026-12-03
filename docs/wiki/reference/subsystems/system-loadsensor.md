@@ -77,6 +77,9 @@ Each watched, non-pre-seeded child runs
 
 - R3 — empty `url` + `load=TRUE` → vacuous `Ready`.
 - R4 — a url-change reset never emits `isLoaded=FALSE` by itself.
+- A loaded Inline is watched through the Group that stands in for it. A url
+  change replaces that Group within one tick; a stand-in Group that joins the
+  watch set after the first evaluation reopens the sensor (§9.4.3 reset).
 - R5 — duplicate `USE` children dedupe by pointer; `progress` denominator
   counts unique children.
 - R6 — empty watch set → vacuous first-evaluation success burst.

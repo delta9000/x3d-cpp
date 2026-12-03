@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head>
+    <component name="Lighting" level="3"/>
+    <meta name="description" content="EnvironmentLight draft defaults and mutable environment parameters."/>
+  </head>
+  <Scene>
+    <EnvironmentLight DEF="Environment" on="true"/>
+  </Scene>
+</X3D>

@@ -928,6 +928,12 @@ public:
       } else {
         cam.fieldOfView = layering::read<float>(*vp, "fieldOfView", 0.7854f);
       }
+      // §23.3.1: positive nearDistance / farDistance of the bound viewpoint set
+      // the clipping planes; -1 leaves the frustum boundaries alone.
+      const float nearD = layering::read<float>(*vp, "nearDistance", -1.0f);
+      const float farD = layering::read<float>(*vp, "farDistance", -1.0f);
+      if (nearD > 0.0f) cam.nearPlane = nearD;
+      if (farD > 0.0f) cam.farPlane = farD;
     }
     return cam;
   }

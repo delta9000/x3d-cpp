@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head>
+    <component name="Networking" level="4"/>
+    <meta name="description" content="InlineGeometry defaults and editable hints with an empty URL: no default geometry is provided."/>
+  </head>
+  <Scene>
+    <Shape DEF="EmptyShape">
+      <InlineGeometry DEF="Mesh"/>
+    </Shape>
+  </Scene>
+</X3D>

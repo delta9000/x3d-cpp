@@ -91,6 +91,7 @@
             "hasNormals": true,
             "hasColors": false,
             "texcoords": 3,
+            "texcoordSets": 1,
             "solid": false,
             "ccw": true,
             "boundsMin": [
@@ -228,6 +229,7 @@
             "hasNormals": true,
             "hasColors": false,
             "texcoords": 3,
+            "texcoordSets": 1,
             "solid": false,
             "ccw": true,
             "boundsMin": [
@@ -365,6 +367,7 @@
             "hasNormals": true,
             "hasColors": false,
             "texcoords": 3,
+            "texcoordSets": 1,
             "solid": false,
             "ccw": true,
             "boundsMin": [

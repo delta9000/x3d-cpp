@@ -125,7 +125,7 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - NormalInterpolator uses spherical SLERP (`slerpNormal`), renormalizing the result.
 
-- Hermite spline (`SplineInterpolation.hpp`): implements the §19.2.4 algorithm — Hermite basis (h00, h01, h10, h11), per-segment F+/F- non-uniform-interval tangent scaling, optional author `keyVelocity` (size 2 = endpoints only, size N = per-key), `normalizeVelocity` chord-length scaling, closed-loop key/value wrap, and open-curve zero-tangent endpoint overrides.
+- Hermite spline (`SplineInterpolation.hpp`): implements the §19.2.4 algorithm — Hermite basis (h00, h01, h10, h11), per-segment F+/F- non-uniform-interval tangent scaling, optional author `keyVelocity` (size 2 = endpoints only, size N = per-key), `normalizeVelocity` chord-length scaling, closed-loop key/value wrap (closed is ignored when both end velocities are given or the end values differ, §19.2.3), and open-curve zero-tangent endpoint overrides.
 
 - SquadOrientationInterpolator: Shoemake Squad in quaternion space (§19.4.13). When `normalizeVelocity` is TRUE, its quaternion-space angular tangents are scaled to the total key-path length as specified by §19.2.3; the FALSE path preserves the existing Squad calculation. N=2 reduces to plain SLERP.
 

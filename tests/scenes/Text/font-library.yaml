@@ -1,0 +1,65 @@
+title: FontLibrary defaults and writable library fields
+component: Text
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §15.4.1 FontLibrary"
+  - "ISO/IEC 19775-1 4.1 draft §9.3.2 X3DUrlObject"
+  - "ISO/IEC 19775-1 4.1 draft §7.3.2 X3DChildNode"
+  - "ISO/IEC 19775-1 4.1 draft §7.3.5 X3DNode"
+  - "ISO/IEC 19775-1 4.1 draft §15.2 Concepts"
+covers: [FontLibrary]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Library.set_description, value: "Scene font collection"}
+  - {at: 0.3, send: Library.set_family, value: "SceneAlias"}
+  - {at: 0.4, send: Library.set_load, value: false}
+  - {at: 0.5, send: Library.set_autoRefresh, value: 2}
+  - {at: 0.6, send: Library.set_autoRefreshTimeLimit, value: 10}
+expect:
+  - field: Library.autoRefresh
+    at: 0
+    equals: 0
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares autoRefresh default 0.0; no authored value overrides it."
+  - field: Library.autoRefreshTimeLimit
+    at: 0
+    equals: 3600
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares autoRefreshTimeLimit default 3600.0 seconds."
+  - field: Library.description
+    at: 0
+    equals: ""
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares the description default to be the empty SFString."
+  - field: Library.family
+    at: 0
+    equals: ""
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares the family alias default to be the empty SFString."
+  - field: Library.load
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares load TRUE by default."
+  - field: Library.metadata
+    at: 0
+    equals: "NULL"
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 and §7.3.5 declare metadata NULL by default; no metadata child is supplied."
+  - field: Library.url
+    at: 0
+    length: 0
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares url as an empty MFString list; this selects browser default fonts without identifying any particular font."
+  - field: Library.description
+    at: 0.2
+    equals: "Scene font collection"
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares description inputOutput and defines it as a summary of the library; set_description replaces that stored summary."
+  - field: Library.family
+    at: 0.3
+    equals: "SceneAlias"
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 declares family an inputOutput SFString; set_family stores the supplied alias, without asserting resolution to any font."
+  - field: Library.load
+    at: 0.4
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 and §9.3.2 declare load inputOutput; set_load FALSE changes the stored loading control to FALSE."
+  - field: Library.autoRefresh
+    at: 0.5
+    equals: 2
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 and §9.3.2 declare autoRefresh inputOutput in seconds; the input stores a two-second interval, without asserting refresh activity while load is FALSE."
+  - field: Library.autoRefreshTimeLimit
+    at: 0.6
+    equals: 10
+    why: "ISO/IEC 19775-1 4.1 draft §15.4.1 and §9.3.2 declare autoRefreshTimeLimit inputOutput in seconds; the input stores a ten-second maximum refresh duration."

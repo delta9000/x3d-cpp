@@ -1,0 +1,39 @@
+title: Navigation offsets leave authored viewpoint fields intact and follow parent motion
+component: Navigation
+spec: ["§23.2.3 Viewing model", "§23.3.1 X3DViewpointNode"]
+covers: [Viewpoint]
+run: {fps: 10, duration: 1}
+inputs:
+  - at: 0.2
+    viewer: {position: [2, 0, 0], orientation: [0, 1, 0, 1.57079632679]}
+  - {at: 0.6, send: Frame.set_translation, value: "20 0 0"}
+expect:
+  - field: LocalView.jump
+    at: 0
+    equals: true
+    why: "§23.3.1: jump defaults to TRUE"
+  - field: LocalView.position
+    during: [0.2, 1]
+    equals: "0 0 0"
+    why: "§23.2.3: navigation is relative to the viewpoint and does not change its authored location"
+  - field: LocalView.orientation
+    during: [0.2, 1]
+    equals: "0 0 1 0"
+    as: rotation
+    why: "§23.2.3: navigation does not change the viewpoint's authored orientation"
+  - feed: camera.position
+    at: 0.2
+    equals: [12, 0, 0]
+    why: "§23.2.3 and §23.3.1: the viewer offset of 2 along X is relative to the viewpoint in its parent frame translated by 10"
+  - feed: camera.direction
+    at: 0.2
+    equals: [-1, 0, 0]
+    why: "§23.2.3 and §23.3.1: local navigation rotates the default viewing direction -Z by a quarter turn about +Y"
+  - feed: camera.position
+    at: 0.6
+    equals: [22, 0, 0]
+    why: "§23.2.3 and §23.3.1: moving the viewpoint's parent frame to X=20 carries the navigated viewer with its relative offset of 2"
+  - feed: camera.direction
+    at: 0.6
+    equals: [-1, 0, 0]
+    why: "§23.2.3 and §23.3.1: translating the viewpoint's frame preserves the viewer's relative orientation"

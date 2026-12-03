@@ -3834,3 +3834,95 @@
     completion events (isLoaded, loadTime, progress 1, isActive FALSE) at the next evaluation. Children
     already loaded at the first evaluation still give the single isLoaded and progress burst.
     Tests: events_misc_test.cpp, tests/scenes/Networking/load-sensor.
+- id: X41-UOM-DRAFT-DIFFS
+  nodes: [GaussianSplats, InlineGeometry, RenderedTexture]
+  component: GaussianSplats
+  clause: "43.3.1"
+  severity: minor
+  status: open
+  summary: "Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7)."
+  note: >-
+    Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and
+    Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the
+    spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the
+    two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no
+    set_smooth until smooth is writable.
+- id: SCRIPT-DIRECT-WRITE-NO-EVENT
+  nodes: [Script]
+  component: Scripting
+  clause: "29.2.6"
+  severity: minor
+  status: open
+  summary: "A directOutput Script's write to another node's field sets the value without sending an input event, so a written inputOnly field of another Script never runs its handler; 29.2.6 says such writes are input events in the current cascade."
+  note: >-
+    Kept deliberately: ADR-0029 follows ISO/IEC 19775-2 4.5.2, under which a direct write generates no
+    event, as x3dom and X_ITE do. Held by tests/scenes/Scripting/peer-field-read-and-dispatch, which
+    writes peer.accept from another Script and expects accept() to run.
+
+- id: GRP-ZERO-SCALE
+  nodes: [Transform]
+  component: Grouping
+  clause: "10.4.4"
+  severity: major
+  status: fixed
+  summary: "A Transform with a zero scale component still displayed its child geometry, flattened; 10.4.4 says a zero value means child geometry shall not be displayed."
+  note: >-
+    SceneExtractor::walk skips the subtree of a transform whose scale has a zero component, and a scale
+    that becomes or stops being zero replaces the baseline so items leave and return. Tests:
+    tests/scenes/Grouping/zero-scale-recovery.
+
+- id: INT-SPLINE-CLOSED-IGNORED
+  nodes: [SplinePositionInterpolator, SplinePositionInterpolator2D, SplineScalarInterpolator]
+  component: Interpolation
+  clause: "19.2.3"
+  severity: minor
+  status: fixed
+  summary: "closed TRUE wrapped the curve even when the first and last velocities were given or the first and last keyValue differed; 19.2.3 says closed is then ignored."
+  note: >-
+    hermiteSpline (SplineInterpolation.hpp) clears closed in both cases before computing tangents. Tests:
+    tests/scenes/Interpolation/ignored-closure-and-speed-magnitude.
+
+- id: NAV-VIEWPOINT-CLIP-DISTANCES
+  nodes: [Viewpoint, OrthoViewpoint, GeoViewpoint]
+  component: Navigation
+  clause: "23.3.1"
+  severity: minor
+  status: fixed
+  summary: "The camera feed ignored the bound viewpoint's nearDistance and farDistance; positive values set the clipping planes."
+  note: >-
+    X3DExecutionContext::cameraOf copies positive nearDistance and farDistance into CameraDesc nearPlane and
+    farPlane. Tests: tests/scenes/Navigation/active-rebind-preserves-offset.
+
+- id: LOADSENSOR-INLINE-URL-RELOAD
+  nodes: [LoadSensor, Inline]
+  component: Networking
+  clause: "9.4.3"
+  severity: major
+  status: fixed
+  summary: "Changing the url of a watched, loaded Inline did not reset the LoadSensor, so the new content's load was never reported."
+  note: >-
+    The reload replaces the Group that stands in for the Inline within one tick. A newly watched stand-in
+    Group after the sensor's first evaluation now reopens the sensor (LoadSensorSystem.hpp). Tests:
+    tests/scenes/Networking/reload-restarts-monitoring.
+
+- id: CMT-IMAGE-EMPTY-URL
+  nodes: [ImageCubeMapTexture]
+  component: CubeMapTexturing
+  clause: "34.4.3"
+  severity: minor
+  status: fixed
+  summary: "An ImageCubeMapTexture with an empty url still appeared as a texture on the material; 34.4.3 says texturing is then disabled."
+  note: >-
+    matsys::appendSlot leaves the texture out while its url is empty. Tests:
+    tests/scenes/CubeMapTexturing/image-cube-map-texture.
+
+- id: SCRIPT-EVENTSPROCESSED-CHAIN
+  nodes: [Script]
+  component: Scripting
+  clause: "29.2.4"
+  severity: major
+  status: fixed
+  summary: "An event a Script's eventsProcessed() sent to another Script with mustEvaluate FALSE waited until the next tick, so that Script's outputs left a tick late."
+  note: >-
+    ScriptSystem::runEventsProcessed repeats its flush pass while passes still deliver events, running each
+    Script's eventsProcessed() at most once per tick. Tests: tests/scenes/Scripting/post-processing-retains-event-time.

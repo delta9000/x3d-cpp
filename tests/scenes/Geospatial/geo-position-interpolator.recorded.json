@@ -44,6 +44,7 @@
             "hasNormals": true,
             "hasColors": false,
             "texcoords": 1440,
+            "texcoordSets": 1,
             "solid": true,
             "ccw": true,
             "boundsMin": [

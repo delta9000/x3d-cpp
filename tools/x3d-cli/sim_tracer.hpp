@@ -122,6 +122,9 @@ private:
   struct NodeRec {
     const X3DNode *node;
     std::string name;
+    // Keeps a traced node alive after the scene drops it (an Inline whose url
+    // changed releases its old content); its fields then simply stop changing.
+    std::shared_ptr<const X3DNode> keep;
   };
   // node ptr -> (fieldName -> formatted value)
   using Snapshot =
@@ -201,11 +204,13 @@ private:
 
     std::unordered_map<std::string, int> typeCounter;
     std::unordered_set<const X3DNode *> seen;
-    std::function<void(const X3DNode *)> rec =
-        [&](const X3DNode *n) {
+    std::function<void(const std::shared_ptr<X3DNode> &)> rec =
+        [&](const std::shared_ptr<X3DNode> &owned) {
+          const X3DNode *n = owned.get();
           if (!n || !seen.insert(n).second) return;
           NodeRec r;
           r.node = n;
+          r.keep = owned;
           auto dIt = defOf.find(n);
           if (dIt != defOf.end()) {
             r.name = dIt->second;
@@ -226,18 +231,27 @@ private:
               std::any v = f.get(*n);
               const auto *p =
                   std::any_cast<std::shared_ptr<X3DNode>>(&v);
-              if (p && *p) rec(p->get());
+              if (p && *p) rec(*p);
             } else if (f.type == X3DFieldType::MFNode) {
               std::any v = f.get(*n);
               const auto *p =
                   std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&v);
               if (p)
                 for (const auto &c : *p)
-                  if (c) rec(c.get());
+                  if (c) rec(c);
             }
           }
         };
-    for (const auto &root : scene.rootNodes) rec(root.get());
+    for (const auto &root : scene.rootNodes) rec(root);
+    // A DEF'd node the roots no longer reach is still addressable: an Inline
+    // that loaded is replaced in the graph by a Group, and its fields go on
+    // steering that content.
+    {
+      std::map<std::string, std::shared_ptr<X3DNode>> byName;
+      for (const auto &kv : scene.defs)
+        if (kv.second) byName.emplace(kv.first, kv.second);
+      for (const auto &kv : byName) rec(kv.second);
+    }
   }
 
   const x3d::runtime::DynamicFieldStore *authorFields_ = nullptr;

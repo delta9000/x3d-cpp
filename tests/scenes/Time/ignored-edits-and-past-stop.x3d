@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <TimeSensor DEF="Clock" startTime="0.5" cycleInterval="8" loop="true"/>
+  </Scene>
+</X3D>

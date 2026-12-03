@@ -6,7 +6,7 @@ _Generated. Levels 1,2,3 · 3 nodes · profiles: Full._
 |------|-----|--------|---------|---------|----------|------------|
 | ComposedCubeMapTexture | 1 | ✓ | — | — | CMT-1, DELTA-PENDING-RESOURCES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode |
 | GeneratedCubeMapTexture | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode |
-| ImageCubeMapTexture | 2 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, REQ-FTP, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode, X3DUrlObject |
+| ImageCubeMapTexture | 2 | ✓ | — | — | CMT-IMAGE-EMPTY-URL, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, REQ-FTP, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode, X3DUrlObject |
 
 ## Findings
 
@@ -17,4 +17,6 @@ _Generated. Levels 1,2,3 · 3 nodes · profiles: Full._
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
 - **DELTA-PENDING-RESOURCES** [major/FIXED] — §ISO/IEC 19775-1 15.4.2, 18.4.6: Pending textures and glyphs retry on later ticks and publish incremental completion.
+- **CMT-IMAGE-EMPTY-URL** [minor/FIXED] — §34.4.3: An ImageCubeMapTexture with an empty url still appeared as a texture on the material; 34.4.3 says texturing is then disabled.
+  - matsys::appendSlot leaves the texture out while its url is empty. Tests: tests/scenes/CubeMapTexturing/image-cube-map-texture.
 

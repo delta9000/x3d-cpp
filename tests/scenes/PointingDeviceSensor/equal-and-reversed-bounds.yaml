@@ -1,0 +1,37 @@
+title: Equal bounds lock one axis while reversed bounds leave the other unlimited
+component: PointingDeviceSensor
+spec: ["§20.4.2 PlaneSensor", "§20.2.2 Drag sensors"]
+covers: [PlaneSensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0.75, 3, 10], direction: [0, 0, -1]}}
+  - {at: 0.4, pointer: {origin: [-0.5, -3, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, button: up}
+expect:
+  - field: Line.translation_changed
+    at: 0.3
+    equals: "0.25 3 0"
+    why: "§20.4.2: equal X bounds force 0.25; Y min 2 exceeds max -2, so positive displacement 3 is not clamped."
+  - field: Line.translation_changed
+    at: 0.4
+    equals: "0.25 -3 0"
+    why: "§20.4.2: the X constraint also holds for negative motion, while reversed Y bounds permit -3."
+  - field: Line.trackPoint_changed
+    at: 0.3
+    equals: "0.75 3 1"
+    why: "§20.4.2: tracking continues beyond the finite box on the infinite tracking plane z=1; the equal X bounds do not constrain trackPoint."
+  - field: Line.trackPoint_changed
+    at: 0.4
+    equals: "-0.5 -3 1"
+    why: "§20.4.2: the negative off-box bearing still intersects the tracking plane at its unclamped coordinates."
+  - event: Line.translation_changed
+    at: 0.3
+    count: 1
+    equals: "0.25 3 0"
+    why: "§20.4.2: moving outside the finite activation geometry still generates a constrained translation event during the captured drag."
+  - field: Line.offset
+    at: 0.5
+    equals: "0.25 -3 0"
+    why: "§20.2.2 and §20.4.2: autoOffset stores the line-constrained X and unlimited Y result, rather than the off-box track point."

@@ -43,6 +43,7 @@
             "hasNormals": false,
             "hasColors": false,
             "texcoords": 0,
+            "texcoordSets": 0,
             "solid": true,
             "ccw": true,
             "material": {

@@ -1,0 +1,23 @@
+title: Empty keys suppress evaluation until a later fraction after rearming
+component: Interpolation
+spec: ["§19.3.1 X3DInterpolatorNode", "§19.4.9 ScalarInterpolator", "§19.2.2 Linear interpolation"]
+covers: [ScalarInterpolator]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Gate.set_fraction, value: 0.5}
+  - {at: 0.2, send: Gate.set_keyValue, value: 7}
+  - {at: 0.3, send: Gate.set_key, value: 2}
+  - {at: 0.4, send: Gate.set_fraction, value: 2}
+  - {at: 0.5, send: Gate.set_fraction, value: -100}
+  - {at: 0.6, send: Gate.set_fraction, value: 100}
+  - {at: 0.7, send: Gate.set_key, value: ""}
+  - {at: 0.8, send: Gate.set_fraction, value: 2}
+  - {at: 0.9, send: Gate.set_key, value: 2}
+  - {at: 1, send: Gate.set_fraction, value: 2}
+expect:
+  - {field: Gate.key, at: 0, length: 0, why: "§19.4.9: key defaults to an empty list."}
+  - {event: Gate.value_changed, during: [0, 0.3], count: 0, why: "§19.3.1: empty keys emit no output; populating keys enables evaluation only on the next fraction."}
+  - {event: Gate.value_changed, at: 0.4, count: 1, equals: 7, why: "§19.3.1 and §19.2.2: the first fraction after activation evaluates the singleton key, whose only value is 7."}
+  - {field: Gate.value_changed, during: [0.5, 0.6], equals: 7, why: "§19.2.2: with a single key both unbounded sides yield the same sole value, including fractions outside 0..1."}
+  - {event: Gate.value_changed, during: [0.7, 0.9], count: 0, why: "§19.3.1: clearing keys suppresses the next fraction; restoring keys waits for another fraction."}
+  - {event: Gate.value_changed, at: 1, count: 1, equals: 7, why: "§19.3.1: restoring a nonempty key field rearms the node, including when its next result repeats the previous result."}

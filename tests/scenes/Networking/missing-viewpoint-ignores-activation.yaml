@@ -1,0 +1,29 @@
+title: An unresolved local Viewpoint fragment has no effect on activation
+component: Networking
+spec: ["§9.4.1 Anchor"]
+covers: [Anchor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: down}
+  - {at: 0.4, button: up}
+  - {at: 0.6, send: Link.url, value: '"#StillAbsent"'}
+  - {at: 0.7, button: down}
+  - {at: 0.8, button: up}
+expect:
+  - event: Start.set_bind
+    during: [0.2, 1.0]
+    count: 0
+    why: "§9.4.1: neither fragment names a Viewpoint in this scope, so activation takes no action rather than rebinding the initial Viewpoint."
+  - event: Start.isBound
+    during: [0.2, 1.0]
+    count: 0
+    why: "§9.4.1: missing local fragment targets produce no binding action on either click."
+  - field: Link.url
+    at: 0.6
+    equals: '"#StillAbsent"'
+    why: "§9.4.1: url is inputOutput; changing the fragment selects a second absent target for the next activation."
+  - feed: camera.position
+    at: 0.9
+    equals: [0, 0, 10]
+    why: "§9.4.1: unresolved local fragments leave the current view unchanged; autoRefresh has no effect on Anchor despite its positive interval."
