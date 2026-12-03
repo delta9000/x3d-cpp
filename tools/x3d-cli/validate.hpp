@@ -4,6 +4,7 @@
 #include "x3d/sdk.hpp"
 #include "proto_use.hpp"
 #include "x3d/nodes/Coordinate.hpp"
+#include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/IndexedLineSet.hpp"
 
@@ -24,6 +25,38 @@ struct Diag {
     std::string severity;
     std::string message;
 };
+
+inline void checkHAnim(const sdk::X3DDocument &doc, std::vector<Diag> &diags) {
+    const auto edition = sdk::parseX3DVersion(doc.version);
+    const bool legacy = edition && edition->major < 4;
+    auto check = [&](const std::shared_ptr<X3DNode> &node) {
+        const auto *humanoid = dynamic_cast<const x3d::nodes::HAnimHumanoid *>(node.get());
+        if (!humanoid) return;
+        // X3D 3.x defaults to HAnim 1.0. The generated enum can only store
+        // 2.x, so check whether the reader accepted an explicit version.
+        if (legacy && !doc.scene.authoredScalarFields.contains(node, "version")) return;
+        const auto &label = humanoid->getDEF().empty() ? humanoid->getName() : humanoid->getDEF();
+        for (const auto &d : sdk::validateHAnim(*humanoid)) {
+            using Kind = sdk::HAnimDiagnostic::Kind;
+            const bool customName = d.kind == Kind::NonStandardJointName ||
+                                    d.kind == Kind::NonStandardSegmentName ||
+                                    d.kind == Kind::NonStandardSiteName;
+            diags.push_back({"hanim", customName ? "warning" : "error",
+                             "HAnimHumanoid" + (label.empty() ? "" : " '" + label + "'") +
+                             ": " + d.detail});
+        }
+    };
+    std::unordered_set<const X3DNode *> seen;
+    auto visit = [&](auto &&self, const std::shared_ptr<X3DNode> &node) -> void {
+        if (!node || !seen.insert(node.get()).second) return;
+        check(node);
+        x3d::runtime::forEachChildNode(*node, [&](const auto &, const auto &child) {
+            self(self, child);
+        });
+    };
+    for (const auto &root : doc.scene.rootNodes) visit(visit, root);
+    for (const auto &peer : doc.scene.protoPeerNodes) visit(visit, peer);
+}
 
 // Check 1: Duplicate <meta> statements
 // X3DJSAIL: WARNING_MESSAGE: duplicate statement found: <meta name='X' content='Y'/>

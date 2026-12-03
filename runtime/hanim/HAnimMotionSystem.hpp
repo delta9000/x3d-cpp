@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <any>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <sstream>
@@ -57,10 +58,11 @@ class HAnimMotionSystem : public System {
   }
 public:
   /// One joint group of a motion's `joints`/`channels` layout (draft 2.1
-  /// §6.3); `joint` is null for IGNORED or an unknown name.
+  /// §6.3); `joint` is null for IGNORED, unknown names or duplicate names.
   struct Group {
     HAnimJoint *joint = nullptr;
     std::vector<std::string> channels;
+    std::string ambiguousJointName; ///< Set when multiple joints have this name.
   };
   /// One joint's values in one frame: what playback posts to the joint.
   struct JointPose {
@@ -80,19 +82,28 @@ public:
     auto words = tokens(motion.getChannels());
     std::unordered_map<std::string, HAnimJoint *> joints;
     std::unordered_set<X3DNode *> seen;
-    collectJoints(&humanoid, joints, seen);
+    for (const auto &root : humanoid.getSkeleton()) collectJoints(root.get(), joints, seen);
+    for (const auto &ref : humanoid.getJoints())
+      if (ref && seen.insert(ref.get()).second) addJoint(ref.get(), joints);
     std::size_t at = 0;
     for (const auto &name : names) {
       if (at >= words.size()) break;
-      int n = 0;
-      try { n = std::stoi(words[at++]); } catch (...) { break; }
-      if (n < 0 || static_cast<std::size_t>(n) > words.size() - at) break;
+      std::size_t n = 0;
+      const auto &word = words[at++];
+      const auto end = word.data() + word.size();
+      const auto begin = word.front() == '+' ? word.data() + 1 : word.data();
+      const auto parsed = std::from_chars(begin, end, n);
+      if (parsed.ec != std::errc{} || parsed.ptr != end) break;
+      if (n > words.size() - at) break;
       Group group;
       if (name != "IGNORED") {
         auto it = joints.find(name);
-        if (it != joints.end()) group.joint = it->second;
+        if (it != joints.end()) {
+          group.joint = it->second;
+          if (!group.joint) group.ambiguousJointName = name;
+        }
       }
-      for (int i = 0; i < n; ++i) group.channels.push_back(words[at++]);
+      for (std::size_t i = 0; i < n; ++i) group.channels.push_back(words[at++]);
       width += group.channels.size();
       groups.push_back(std::move(group));
     }
@@ -110,10 +121,11 @@ public:
     std::vector<JointPose> out;
     const auto &values = motion.getValues();
     const auto &enabled = motion.getChannelsEnabled();
+    if (index < 0 || !width || static_cast<std::size_t>(index) >= values.size() / width) return out;
     std::size_t at = static_cast<std::size_t>(index) * width, channel = 0;
-    if (index < 0 || at + width > values.size()) return out;
     // Draft 2.1 §6.3: values are frame, group, channel; IGNORED still consumes values.
     for (const Group &g : groups) {
+      if (g.channels.size() > width - channel) return {};
       JointPose pose;
       pose.joint = g.joint;
       if (g.joint) pose.translation = g.joint->getTranslation();
@@ -135,6 +147,7 @@ public:
       pose.rotation = rotation(q);
       out.push_back(pose);
     }
+    if (channel != width) out.clear();
     return out;
   }
 
@@ -168,23 +181,35 @@ private:
     int count = 0;
     double last = 0, accumulated = 0, elapsed = 0;
     std::uint64_t tick = 0;
+    std::uint64_t topology = 0, jointNames = 0;
     bool active = false, stopped = false;
   };
   std::vector<Playback> playbacks_;
   std::unordered_map<HAnimHumanoid *, std::vector<std::shared_ptr<X3DNode>>> motionLists_;
+  std::uint64_t jointNameRevision_ = 0;
+  bool watchingJointNames_ = false;
 
   static void collectJoints(X3DNode *node, std::unordered_map<std::string, HAnimJoint *> &out,
                             std::unordered_set<X3DNode *> &seen) {
-    if (!node || !seen.insert(node).second) return;
-    if (auto *joint = dynamic_cast<HAnimJoint *>(node)) out.emplace(joint->getName(), joint);
-    forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
-      collectJoints(child.get(), out, seen);
+    if (!node || dynamic_cast<HAnimHumanoid *>(node) || !seen.insert(node).second) return;
+    addJoint(node, out);
+    forEachChildNode(*node, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
+      if (f.x3dName == "children") collectJoints(child.get(), out, seen);
     });
   }
-  static void parse(Playback &p) {
-    if (p.channelText == p.motion->getChannels() && p.jointText == p.motion->getJoints()) return;
+  static void addJoint(X3DNode *node, std::unordered_map<std::string, HAnimJoint *> &out) {
+    if (auto *joint = dynamic_cast<HAnimJoint *>(node)) {
+      auto [it, inserted] = out.emplace(joint->getName(), joint);
+      if (!inserted) it->second = nullptr;
+    }
+  }
+  void parse(Playback &p, const X3DExecutionContext &ctx) {
+    if (p.channelText == p.motion->getChannels() && p.jointText == p.motion->getJoints() &&
+        p.topology == ctx.sceneTopologyRevision() && p.jointNames == jointNameRevision_) return;
     p.channelText = p.motion->getChannels();
     p.jointText = p.motion->getJoints();
+    p.topology = ctx.sceneTopologyRevision();
+    p.jointNames = jointNameRevision_;
     p.groups = decode(*p.humanoid, *p.motion, p.width);
   }
   static bool allowed(const Playback &p) {
@@ -208,7 +233,7 @@ private:
   void step(HAnimMotion *motion, int direction, X3DExecutionContext &ctx) {
     for (Playback &p : playbacks_) {
       if (p.motion != motion || !allowed(p)) continue;
-      parse(p);
+      parse(p, ctx);
       const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
       if (count != p.count) {
         p.count = count;
@@ -256,9 +281,6 @@ private:
         if (v) step(motion, -1, ctx);
       }));
     }
-    for (const Playback &p : playbacks_) if (p.humanoid == humanoid) {
-      p.motion->setOnNextHandler({}); p.motion->setOnPreviousHandler({});
-    }
     std::erase_if(playbacks_, [humanoid](const Playback &p) { return p.humanoid == humanoid; });
     for (Playback &p : kept) playbacks_.push_back(std::move(p));
     motionLists_[humanoid] = motions;
@@ -270,14 +292,22 @@ public:
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     auto *humanoid = dynamic_cast<HAnimHumanoid *>(node);
     if (!humanoid) return;
+    if (!watchingJointNames_) {
+      ctx.addFieldWriteListener(ctx.guardCallback(*this, [this](const FieldAddress &a) {
+        if (a.field == "name" && dynamic_cast<const HAnimJoint *>(a.node)) ++jointNameRevision_;
+      }));
+      watchingJointNames_ = true;
+    }
     sync(humanoid, ctx);
   }
   void detach(X3DNode *node, X3DExecutionContext &) override {
+    if (auto *motion = dynamic_cast<HAnimMotion *>(node)) {
+      motion->setOnNextHandler({});
+      motion->setOnPreviousHandler({});
+      return;
+    }
     auto *humanoid = dynamic_cast<HAnimHumanoid *>(node);
     if (!humanoid) return;
-    for (const Playback &p : playbacks_) if (p.humanoid == humanoid) {
-      p.motion->setOnNextHandler({}); p.motion->setOnPreviousHandler({});
-    }
     std::erase_if(playbacks_, [humanoid](const Playback &p) { return p.humanoid == humanoid; });
     motionLists_.erase(humanoid);
   }
@@ -287,7 +317,7 @@ public:
     for (Playback &p : playbacks_) {
       if (p.tick == ctx.tickGeneration()) continue; // tick's cascade may re-evaluate systems
       p.tick = ctx.tickGeneration();
-      parse(p);
+      parse(p, ctx);
       const int count = p.width ? static_cast<int>(p.motion->getValues().size() / p.width) : 0;
       if (count != p.count) {
         p.count = count;
@@ -317,22 +347,41 @@ public:
       const double duration = p.motion->getFrameDuration();
       if (increment == 0 || p.stopped || duration <= 0) continue;
       p.accumulated += dt;
-      while (p.accumulated + 1e-9 >= duration) {
-        p.accumulated = std::max(0.0, p.accumulated - duration);
-        p.elapsed += duration;
-        int next = p.index + increment;
-        const bool wrapped = next > hi || next < lo;
-        if (wrapped && !p.motion->getLoop()) {
+      const double tolerance = std::min(1e-9, duration * 1e-9);
+      if (duration - p.accumulated <= tolerance) {
+        const std::int64_t stride = increment;
+        const std::int64_t span = hi - lo + 1;
+        const std::int64_t toWrap = stride > 0 ? (hi - p.index) / stride + 1
+                                              : (p.index - lo) / -stride + 1;
+        const double boundary = static_cast<double>(toWrap) * duration;
+        if (!p.motion->getLoop() && boundary - p.accumulated <= tolerance) {
+          p.elapsed += boundary;
+          p.accumulated = 0;
           p.stopped = true;
-          p.index = increment > 0 ? hi : lo;
-          break;
+          setIndex(p, increment > 0 ? hi : lo, ctx);
+        } else {
+          // A whole span of steps returns to the same frame for any stride.
+          // Reduce before division so the step count fits even for tiny intervals.
+          const double spanTime = static_cast<double>(span) * duration;
+          const bool fullSpan = p.accumulated >= spanTime;
+          const double within = fullSpan ? std::fmod(p.accumulated, spanTime) : p.accumulated;
+          auto steps = static_cast<std::int64_t>(within / duration);
+          double remainder = std::max(0.0, within - static_cast<double>(steps) * duration);
+          if (duration - remainder <= tolerance) {
+            ++steps;
+            remainder = 0;
+          }
+          p.elapsed += p.accumulated - remainder;
+          p.accumulated = remainder;
+          const auto offset = (p.index - lo + steps * stride) % span;
+          const int next = lo + static_cast<int>((offset + span) % span);
+          if (fullSpan || steps >= toWrap) {
+            const auto sinceWrap = stride > 0 ? (next - lo) / stride : (hi - next) / -stride;
+            const double cycle = now - remainder - static_cast<double>(sinceWrap) * duration;
+            ctx.postEvent(p.motion, "cycleTime", std::any(SFTime{cycle}));
+          }
+          setIndex(p, next, ctx);
         }
-        if (wrapped) {
-          const int span = hi - lo + 1;
-          next = lo + ((next - lo) % span + span) % span;
-          ctx.postEvent(p.motion, "cycleTime", std::any(SFTime{now - p.accumulated}));
-        }
-        setIndex(p, next, ctx);
       }
       ctx.postEvent(p.motion, "elapsedTime", std::any(SFTime{p.elapsed}));
     }

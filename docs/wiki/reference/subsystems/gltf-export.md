@@ -114,6 +114,35 @@ The importer restores Fog and LocalFog nodes and converts world ranges to
 the imported scope's local units. Panorama sampler fields, per-vertex
 fog depths, and animation of environment fields have no mapping.
 
+## HAnim identity
+
+The node referenced by `skin.skeleton` is the humanoid's skin frame. Each
+HAnim joint in the skin is named by `HAnimJoint.name`, with its DEF as
+fallback. The frame node carries `extras.x3d.hanim`, beside any `localFogs`
+of a LocalFog scope on the same node.
+
+| Property of `extras.x3d.hanim` | JSON type | Value |
+|---|---|---|
+| `name` | string | `HAnimHumanoid.name` |
+| `loa` | integer | `HAnimHumanoid.loa` |
+| `version` | string | `HAnimHumanoid.version` |
+| `jointNames` | object | glTF node indices as decimal string keys, mapped to the exported joint names |
+| `info` | array of strings | Ordered entries from `HAnimHumanoid.info` |
+| `skeletalConfiguration` | string | `HAnimHumanoid.skeletalConfiguration` |
+
+The frame at `skin.joints[0]` supports unweighted vertices. The joint-name
+map covers every remaining palette entry and can be empty. The importer
+folds the frame into the humanoid when all skins sharing its joints agree on
+that frame. A missing or malformed marker, a nonidentity frame bind, or a vertex
+weighted to both the frame and a joint uses ordinary glTF skin mapping.
+When the optional `info` and `skeletalConfiguration` properties are absent,
+their X3D defaults apply. LOA 5 requires an X3D 4.1 document.
+
+Intervening transforms become skeleton sites. In these chains, the weighted
+joint applies its inverse bind to skin coordinates, and its children resume in
+the joint's pose frame. This keeps animated sites from changing the bind pose.
+Oriented scale preserves a bind with shear. [Mesh import](asset-import.md)
+
 ## Animation
 
 A scene with no exportable animation keeps only the static hierarchy

@@ -1,6 +1,7 @@
 // AssetImport.cpp — backend selection, texture plan and emit in one call.
 #include "AssetImport.hpp"
 
+#include "bvh/BvhSource.hpp"
 #include "gltf/CgltfSource.hpp"
 
 #include <filesystem>
@@ -21,6 +22,10 @@ void addGltfBackend(BackendRegistry &registry) {
 BackendRegistry builtinBackends() {
   BackendRegistry r;
   addGltfBackend(r);
+  r.add({"bvh",
+         {".bvh"},
+         [](const std::string &p) { return hasExtension(p, {".bvh"}) ? 100 : -1; },
+         [] { return std::make_unique<BvhSource>(); }});
   return r;
 }
 
@@ -45,6 +50,7 @@ ImportResult importScene(ImportScene scene, const std::string &modelDir,
   e.textures = opts.textures ? &plan : nullptr;
   e.autoplay = opts.autoplay;
   e.samplesPerInterval = opts.samplesPerInterval;
+  e.hanim = opts.hanim;
   out.document = emitDocument(scene, e, &out.report.emit);
   out.scene = std::move(scene);
   return out;
@@ -73,7 +79,7 @@ ImportResult importFile(const std::string &path, const ImportOptions &opts,
                          : ""));
   }
   std::unique_ptr<ImportSource> source = b->make();
-  ImportScene scene = source->load(path);
+  ImportScene scene = source->loadWithOptions(path, opts);
   ImportResult r = importScene(std::move(scene), std::filesystem::path(path).parent_path().string(), opts);
   r.report.backend = b->name;
   return r;

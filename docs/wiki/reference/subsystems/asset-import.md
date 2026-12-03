@@ -1,7 +1,7 @@
 ---
 title: Mesh import
-summary: x3d_cpp::import reads glTF (and, with optional backends, OBJ, FBX, Collada, USD, ...) into an intermediate scene and emits an X3D 4.0 document; `x3d import` is its CLI.
-tags: [subsystem, import, gltf, usd, assimp, texture-pipeline, cli]
+summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
+tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
 updated: 2026-12-03
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
@@ -16,7 +16,7 @@ related:
 `runtime/import/` is the SDK's mesh importer. A backend reads a model file into
 an `ImportScene`, the intermediate representation in `ImportScene.hpp` that
 holds values and indices and no third-party types. `planTextures()` writes the
-scene's images, and `emitDocument()` builds an X3D 4.0 document from it.
+scene's images, and `emitDocument()` builds an X3D document from it.
 `importFile()` runs all three. The library is `x3d_cpp::import`. It links the
 authoring runtime and no parser, execution context or extractor. `x3d/sdk.hpp`
 re-exports it as `sdk::importer`, `sdk::importFile`, `sdk::ImportOptions` and
@@ -32,10 +32,11 @@ trips in both directions.
 | Backend | Formats | Library | Build option | Priority |
 |---|---|---|---|---|
 | `gltf` (cgltf) | `.gltf`, `.glb` | `x3d_cpp::import` (installed) | always built | 100 |
+| `bvh` | `.bvh` | `x3d_cpp::import` (installed) | always built | 100 |
 | `assimp` | every extension the system Assimp lists (OBJ, FBX, Collada, PLY, STL, 3DS, ...) except X3D, VRML and `.xml`, which belong to the parser (`x3d convert`) | `x3d_import_assimp` (source tree) | `X3D_CPP_BUILD_ASSIMP` (needs a system Assimp) | 50; 10 for glTF |
 | `usd` (tinyusdz) | `.usd`, `.usda`, `.usdc`, `.usdz` | `x3d_import_usd` (source tree) | `X3D_CPP_BUILD_USD` (fetches tinyusdz, applies `runtime/import/usd/tinyusdz.patch`) | 100 |
 
-`builtinBackends()` returns a registry with `gltf`. `addAssimpBackend()` and
+`builtinBackends()` returns a registry with `gltf` and `bvh`. `addAssimpBackend()` and
 `addUsdBackend()` add the others. `BackendRegistry::select` picks the highest
 positive priority (the first registered wins ties), and `ImportOptions::backend`
 or `--backend` picks one by name. The Assimp and USD libraries are not
@@ -49,6 +50,9 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 
 ## What each backend reads
 
+BVH carries a skeleton and a motion clip. The other backends carry meshes and
+the scene content listed below.
+
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances; Z-up and `metersPerUnit` wrapped in a `stage` root |
@@ -58,7 +62,7 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
 | Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
-| Skins | skins with inverse bind matrices | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
+| Skins | skins with inverse bind matrices and [HAnim identity extras](gltf-export.md#hanim-identity) | bones (one skin per node over its bones) | UsdSkel skeletons, joint influences, `geomBindTransform` |
 | Morph targets | position and normal targets, default weights | anim meshes (stored as deltas) | BlendShapes |
 | Animation | TRS, weights, `KHR_animation_pointer` (material, light and camera fields); STEP, LINEAR, CUBICSPLINE | TRS keys (Assimp gives no per-key interpolation), morph channels | Xform time samples, SkelAnimation joints and blend-shape weights |
 
@@ -90,7 +94,7 @@ the source name, made unique.
 | Texture | `ImageTexture` with `TextureProperties` for filters and wrap modes; DEF/USE shared |
 | Camera | `Viewpoint` or `OrthoViewpoint` at its node |
 | Light | `DirectionalLight`, `PointLight` or `SpotLight` at its node, `global TRUE` |
-| Skin | `HAnimHumanoid` (version 2.0): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight` |
+| Skin | `HAnimHumanoid` (version 2.0 by default): `HAnimJoint` tree, `HAnimSegment`, skin `Coordinate` and `Normal`, per-joint `skinCoordIndex`/`skinCoordWeight` |
 | Animation | one `TimeSensor` per animation (loops); `PositionInterpolator`, `OrientationInterpolator`, `ScalarInterpolator`, `ColorInterpolator` and `ROUTE`s to the target fields |
 | Morph weights | `CoordinateInterpolator` and `NormalInterpolator` over the morphed points, keyed at the weight keys |
 
@@ -99,6 +103,25 @@ the first (default), all or none. A host starts another by setting its
 `enabled`. STEP keys become a doubled key, and CUBICSPLINE curves and colours
 (X3D blends colour in HSV) are sampled at `samplesPerInterval` linear steps
 per key interval.
+
+### BVH
+
+The reader accepts one `ROOT` hierarchy and one `MOTION` block.
+
+| BVH content | X3D field or node |
+|---|---|
+| `ROOT` and `JOINT` | `HAnimJoint` nodes in `HAnimHumanoid.skeleton`, also referenced by `HAnimHumanoid.joints`. The source joint name is kept in `name` |
+| `OFFSET` | `HAnimJoint.center`, accumulated along the hierarchy and converted to metres |
+| `End Site` | `HAnimSite` under its parent joint, also referenced by `HAnimHumanoid.sites`. Its `translation` is the cumulative endpoint in metres |
+| `Frame Time` | `HAnimMotion.frameDuration` in seconds |
+| `CHANNELS` and frame columns | One `HAnimMotion` in `HAnimHumanoid.motions`. `joints`, `channels`, and `values` follow source order. Position values are converted to metres and Euler values stay in degrees |
+| Length unit | `ImportOptions::bvhMetresPerUnit` scales offsets and position values. It must be finite and positive and defaults to `0.01` |
+| Playback | `--autoplay none` sets `HAnimMotion.enabled` to false. Each pose lasts one frame interval. Set `HAnimMotion.loop` to repeat the clip |
+
+Joint names must be unique and contain no commas or whitespace. The name
+`IGNORED` is reserved by `HAnimMotion`. The reader rejects unknown or repeated
+channels, nonfinite values, nonpositive frame counts or frame times, and wrong
+frame counts or row widths. Each nonblank motion row contains one complete frame.
 
 ### Approximations
 
@@ -124,6 +147,32 @@ opacityMode) stay in `ImportResult::scene`. `materialGlsl(material)` returns
 the canonical `runtime/import/shaders/usd_preview_surface.frag` with that
 material's values baked in as constants (`--emit-glsl`). See
 [ADR-0043](../../explanation/decisions/0043-usd-material-portable-glsl-seam.md).
+
+## HAnim import
+
+`ImportOptions::hanim` (`--hanim`) opts into standard joint names and a
+Y-up, metre-scale humanoid rest frame. `EmitOptions::hanim` applies the same
+conversion when emitting an `ImportScene` directly. Each option defaults
+to false.
+
+| Input or field | Behaviour |
+|---|---|
+| Source joint name | Matches canonical HAnim names or Mixamo, CMU BVH, and VRM humanoid bone identifiers. Matching ignores case and any namespace before the final colon. |
+| `HAnimJoint.description` | The original, unmodified source node name. |
+| Unmapped name | The original name remains in `HAnimJoint.name`. The import report lists it under `emit.warnings`, along with duplicate names produced by mapping. |
+| `HAnimHumanoid.loa` | The highest level whose required joints each occur once under their expected parents. A missing, duplicated, or misplaced `humanoid_root` gives −1. |
+| Rig frame | The importer transfers ancestor rotations and scales within the selected scene to skeleton sites, skin coordinates, normals, and morph keys. The humanoid keeps its rest position and animation routes continue to target the source transforms. |
+| Singular rig frame | The importer keeps the source basis and reports a warning. |
+| BVH capture | Joint names and LOA map the same way, and the HAnimMotion `joints` list names the mapped joints. A BVH skeleton has no skin, so its rest frame is not rebased. |
+| glTF HAnim identity extras | The mapped names and LOA replace the names and LOA from `extras.x3d.hanim`. |
+
+A BVH collar distinguishes an anatomical shoulder from a Mixamo shoulder.
+For VRM thumbs, the presence of `thumbIntermediate` on that side selects
+the VRM 0.x convention. Other thumbs use VRM 1.0 bone identifiers.
+
+The mapping keeps the source skeleton structure. Use `x3d validate` or
+`sdk::validateHAnim` to check its
+[names, required joints, and anatomical parentage](hanim.md#standard-names-and-levels-of-articulation).
 
 ## Textures
 
@@ -151,10 +200,12 @@ x3d import --list-backends
 | `--no-textures`, `--recompress` | As above |
 | `--profile auto\|interchange\|interactive\|immersive\|full` | `auto` (default) picks the smallest of these that fits and warns when none does |
 | `--backend <name>` | Force a backend |
+| `--bvh-unit m\|cm\|mm\|in\|ft` | Source length unit for BVH offsets and position channels (default `cm`) |
+| `--hanim` | Apply standard joint names and a Y-up, metre-scale humanoid rest frame |
 | `--autoplay first\|all\|none` | Which animations start enabled |
 | `--samples <n>` | Samples per key interval for sampled curves (default 8) |
 | `--emit-glsl <dir>` | Write `<material>.frag` per material |
-| `--verify` | Re-read the written document and run the `validate` checks |
+| `--verify` | Re-read the written document and check its reader, structural, and ROUTE diagnostics |
 | `--stats` | Print counts to stderr |
 
 Exit codes: 0 ok, 1 usage error, 2 import or I/O failure, 3 `--verify` found
@@ -180,18 +231,12 @@ inputs this way.
 
 | Test | Covers |
 |---|---|
-| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, the glTF backend (including `KHR_gaussian_splatting` exported and read back), the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
+| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, BVH motion playback, the glTF backend (including HAnim identity extras and `KHR_gaussian_splatting` exported and read back), the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
 | `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `import` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 
-The round-trip oracle (`RoundTripOracle.hpp`) writes an X3D scene to glb with
-the SDK's exporter, imports it, and compares both documents frame by frame
-through `RuntimeSession`: world-space triangles and colours, lights, and the
-camera, at several times. It covers static geometry, materials, lights and
-viewpoints; Transform, material, light and camera animation; morph targets; and
-a skinned humanoid. Fixtures under `runtime/import/tests/fixtures/` are
-generated in-repo (`gen_gltf_fixture.py`, hand-written USDA) and carry no
-external license. Commit only CC0 or CC-BY models.
+The round-trip oracle compares world-space triangles, colours, lights, and the
+bound camera at the same playback times before export and after import.
 
 ## Key files
 
@@ -204,6 +249,7 @@ external license. Commit only CC0 or CC-BY models.
 | `runtime/import/TexturePlan.cpp` | Image output |
 | `runtime/import/MaterialGlsl.cpp`, `shaders/` | Per-material GLSL |
 | `runtime/import/gltf/CgltfSource.cpp` | glTF backend |
+| `runtime/import/bvh/BvhSource.cpp` | BVH backend |
 | `runtime/import/assimp/AssimpSource.cpp` | Assimp backend |
 | `runtime/import/usd/UsdSource.cpp`, `tinyusdz.patch` | USD backend |
 | `runtime/import/ImportInlineResolver.hpp` | `meshInlineResolver`: Inline loader that imports mesh files |

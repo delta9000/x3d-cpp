@@ -1067,6 +1067,24 @@ else
     echo "FAIL: import --list-backends does not list gltf"
     failures=$(( failures + 1 ))
 fi
+if [[ -n "$REPO_ROOT" ]]; then
+    bvh="$REPO_ROOT/runtime/import/tests/fixtures/mixed-order.bvh"
+    ec=$("$CLI" import "$bvh" -o "$TD/mocap.x3d" --bvh-unit m --verify >/dev/null 2>&1; echo $?)
+    check "import BVH using metres" "$ec" "0"
+    grep -q 'center="10 20 -30"' "$TD/mocap.x3d"
+    check "BVH metre option reaches the joint offsets" "$?" "0"
+    grep -q '<HAnimMotion' "$TD/mocap.x3d"
+    check "import BVH writes an HAnimMotion" "$?" "0"
+    for pair in 'cm:0.1 0.2 -0.3' 'mm:0.01 0.02 -0.03' 'in:0.254 0.508 -0.762' 'ft:3.048 6.096 -9.144'; do
+        unit=${pair%%:*}
+        ec=$("$CLI" import "$bvh" -o "$TD/mocap-$unit.x3d" --bvh-unit "$unit" >/dev/null 2>&1; echo $?)
+        check "import BVH with $unit" "$ec" "0"
+        grep -Fq "center=\"${pair#*:}\"" "$TD/mocap-$unit.x3d"
+        check "BVH $unit scale reaches the root" "$?" "0"
+    done
+    ec=$("$CLI" import "$bvh" -o "$TD/no-unit.x3d" --bvh-unit invalid >/dev/null 2>&1; echo $?)
+    check "import BVH rejects an unknown unit" "$ec" "1"
+fi
 printf 'not a model' > "$TD/model.nope"
 ec=$("$CLI" import "$TD/model.nope" -o "$TD/nope.x3d" >/dev/null 2>&1; echo $?)
 check "import of an unknown extension fails" "$ec" "2"
@@ -1074,6 +1092,28 @@ ec=$("$CLI" import "$TD/missing.glb" -o "$TD/missing.x3d" >/dev/null 2>&1; echo 
 check "import of a missing file fails" "$ec" "2"
 ec=$("$CLI" import "$FIXTURE_XML" --backend nope -o "$TD/x.x3d" >/dev/null 2>&1; echo $?)
 check "import with an unknown backend fails" "$ec" "2"
+
+cat > "$TD/hanim.gltf" <<'EOF'
+{
+  "asset": {"version": "2.0"},
+  "scene": 0,
+  "scenes": [{"nodes": [0]}],
+  "nodes": [{"name": "mixamorig:Hips", "children": [1]}, {"name": "TailHelper"}],
+  "skins": [{"joints": [0, 1]}]
+}
+EOF
+out=$("$CLI" import "$TD/hanim.gltf" -o "$TD/hanim.x3d" --hanim 2>&1); ec=$?
+check "import --hanim exits 0" "$ec" "0"
+grep -q 'name="humanoid_root"' "$TD/hanim.x3d"
+check "import --hanim maps the joint name" "$?" "0"
+grep -q 'description="mixamorig:Hips"' "$TD/hanim.x3d"
+check "import --hanim keeps the source description" "$?" "0"
+printf '%s\n' "$out" | grep -q "unmapped joint 'TailHelper'"
+check "import --hanim reports the unmapped joint" "$?" "0"
+out=$("$CLI" validate "$TD/hanim.x3d" 2>&1); ec=$?
+check "validate exits 3 on an HAnim finding" "$ec" "3"
+printf '%s\n' "$out" | grep -q "non-standard joint name 'TailHelper'"
+check "validate reports the unmapped HAnim joint" "$?" "0"
 
 # Round trip: extract the fixture to glb, import it back, and check it.
 ec=$("$CLI" extract "$FIXTURE_XML" -o "$TD/rt.glb" >/dev/null 2>&1; echo $?)

@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "HAnimMotionSystem.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DParse.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
@@ -12,6 +13,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <sstream>
 
@@ -89,6 +91,100 @@ TEST_CASE("HAnimMotion frames, ordered Euler degrees and context events") {
   CHECK(f.motion->getFrameIndex() == 2);
 }
 
+TEST_CASE("HAnimMotion skips and reports ambiguous joint names") {
+  Fixture f;
+  f.arm->setName("root");
+  std::size_t width = 0;
+  const auto groups = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(groups.size() == 2);
+  CHECK(width == 6);
+  CHECK(groups[0].joint == nullptr);
+  CHECK(groups[0].ambiguousJointName == "root");
+  f.tick(0);
+  CHECK(f.root->getTranslation() == SFVec3f{0, 0, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 0, 0});
+
+  f.ctx.postEvent(f.arm.get(), "name", SFString{"arm"});
+  f.ctx.process();
+  f.tick(0.1);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 6, 0});
+
+  f.ctx.postEvent(f.arm.get(), "name", SFString{"root"});
+  f.ctx.process();
+  f.tick(0.2);
+  CHECK(f.motion->getFrameIndex() == 2);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation() == SFVec3f{0, 6, 0});
+}
+
+TEST_CASE("HAnimMotion consumes ambiguous channels and rebinds on a topology change") {
+  Fixture f;
+  auto duplicate = std::make_shared<HAnimJoint>();
+  duplicate->setName("root");
+  // Only the first group is ambiguous. The arm must read its own channels.
+  REQUIRE(f.ctx.writeField(f.human.get(), "joints", MFNode{f.root, f.arm, duplicate}) == FieldWriteResult::Ok);
+  f.tick(0);
+  CHECK(f.root->getTranslation() == SFVec3f{0, 0, 0});
+  CHECK(f.arm->getTranslation().y == 5);
+  REQUIRE(f.ctx.writeField(f.human.get(), "joints", MFNode{f.arm}) == FieldWriteResult::Ok);
+  duplicate.reset();
+  f.tick(0.1);
+  CHECK(f.root->getTranslation() == SFVec3f{3, 4, 0});
+  CHECK(f.arm->getTranslation().y == 6);
+}
+
+TEST_CASE("HAnimMotion rejects partial counts and inconsistent frame widths") {
+  Fixture f;
+  std::size_t width = 0;
+  const auto groups = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(width == 6);
+  CHECK(hanim::HAnimMotionSystem::poseAt(groups, *f.motion, width - 1, 0).empty());
+  CHECK(hanim::HAnimMotionSystem::poseAt(groups, *f.motion, width + 1, 0).empty());
+  CHECK(hanim::HAnimMotionSystem::poseAt(groups, *f.motion, width, -1).empty());
+  f.motion->setChannels("1oops Xposition 1 Yposition");
+  CHECK(hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width).empty());
+  CHECK(width == 0);
+}
+
+TEST_CASE("a shared motion still steps after one humanoid drops it") {
+  Fixture f;
+  auto other = std::make_shared<HAnimHumanoid>();
+  auto otherArm = std::make_shared<HAnimJoint>();
+  otherArm->setName("arm");
+  other->setSkeleton({otherArm});
+  other->setMotions({f.motion});
+  REQUIRE(f.ctx.writeField(f.mirror.get(), "children", MFNode{other}) == FieldWriteResult::Ok);
+  f.motion->setFrameIncrement(0);
+  f.tick(0);
+  CHECK(otherArm->getTranslation().y == 5);
+  REQUIRE(f.ctx.writeField(other.get(), "motions", MFNode{}) == FieldWriteResult::Ok);
+  f.tick(1);
+  f.ctx.postEvent(f.motion.get(), "next", true);
+  f.ctx.process();
+  CHECK(f.arm->getTranslation().y == 6);
+  CHECK(otherArm->getTranslation().y == 5);
+}
+
+TEST_CASE("HAnimMotion joint names are scoped to their humanoid") {
+  Fixture f;
+  auto nested = std::make_shared<HAnimHumanoid>();
+  auto otherRoot = std::make_shared<HAnimJoint>();
+  otherRoot->setName("root");
+  nested->setSkeleton({otherRoot});
+  auto segment = std::make_shared<HAnimSegment>();
+  segment->setChildren({nested});
+  f.root->setChildren({segment});
+
+  std::size_t width = 0;
+  const auto outer = hanim::HAnimMotionSystem::decode(*f.human, *f.motion, width);
+  REQUIRE(outer.size() == 2);
+  CHECK(outer.front().joint == f.root.get());
+  const auto inner = hanim::HAnimMotionSystem::decode(*nested, *f.motion, width);
+  REQUIRE(inner.size() == 2);
+  CHECK(inner.front().joint == otherRoot.get());
+}
+
 TEST_CASE("HAnimMotion pause, reverse, loops and manual steps") {
   Fixture f;
   f.motion->setFrameIncrement(0);
@@ -149,6 +245,59 @@ TEST_CASE("HAnimMotion gating, IGNORED, enabled channels and range") {
   f.tick(0.4);
   CHECK(f.motion->getFrameIndex() == 2);
   CHECK(f.arm->getTranslation().y == 5);
+}
+
+TEST_CASE("HAnimMotion unknown channels consume exactly one column") {
+  Fixture f;
+  f.motion->setChannels("2 Xscale Yposition 1 Zposition");
+  f.motion->setValues({99, 2, 3});
+  f.tick(0);
+  CHECK(f.motion->getFrameCount() == 1);
+  CHECK(f.root->getScale() == (SFVec3f{1, 1, 1}));
+  CHECK(f.root->getTranslation() == (SFVec3f{0, 2, 0}));
+  CHECK(f.arm->getTranslation() == (SFVec3f{0, 0, 3}));
+}
+
+TEST_CASE("HAnimMotion holds a sub-nanosecond frame for its full interval") {
+  Fixture f;
+  f.motion->setFrameDuration(1e-10);
+  f.tick(0);
+  f.tick(5e-11);
+  CHECK(f.motion->getFrameIndex() == 0);
+  f.tick(1e-10);
+  CHECK(f.motion->getFrameIndex() == 1);
+}
+
+TEST_CASE("HAnimMotion samples the current pose and latest wrap on a late tick") {
+  Fixture f;
+  const double duration = std::ldexp(1.0, -60);
+  f.motion->setFrameDuration(duration);
+  f.motion->setLoop(true);
+  f.tick(0);
+  // 2^60 steps modulo three frames leaves frame 1.
+  f.tick(1);
+  CHECK(f.motion->getFrameIndex() == 1);
+  CHECK(f.motion->getElapsedTime() == 1);
+  CHECK(f.root->getTranslation().x == 3);
+  CHECK(f.mirror->getTranslation().x == 3);
+
+  Fixture reverse;
+  reverse.motion->setLoop(true);
+  reverse.motion->setFrameDuration(0.25);
+  reverse.motion->setFrameIncrement(-1);
+  reverse.tick(0);
+  reverse.tick(1.375);
+  CHECK(reverse.motion->getFrameIndex() == 1);
+  CHECK(reverse.motion->getCycleTime() == 1.0);
+  CHECK(reverse.motion->getElapsedTime() == 1.25);
+
+  Fixture once;
+  once.motion->setFrameIncrement(std::numeric_limits<SFInt32>::max());
+  once.tick(0);
+  once.tick(1);
+  CHECK(once.motion->getFrameIndex() == 2);
+  CHECK(once.root->getTranslation().x == 7);
+  CHECK(once.mirror->getTranslation().x == 7);
 }
 
 TEST_CASE("HAnimMotion Korean archive smoke when X3D_ARCHIVE_DIR is set") {

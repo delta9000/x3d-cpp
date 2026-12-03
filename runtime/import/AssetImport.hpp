@@ -1,5 +1,5 @@
 // AssetImport.hpp
-// Mesh import front door: glTF, OBJ, FBX, USD, ... -> X3D 4.0 document.
+// Mesh import front door: glTF, BVH, OBJ, FBX, USD, ... -> X3D document.
 //
 //   namespace imp = x3d::runtime::importer;
 //   imp::ImportOptions opts;
@@ -7,7 +7,7 @@
 //   imp::ImportResult r = imp::importFile("model.glb", opts);
 //   std::string xml = x3d::codec::XmlWriter{}.writeDocument(r.document);
 //
-// The glTF backend (cgltf) is always built. Assimp (OBJ, FBX, Collada, PLY,
+// The glTF and BVH backends are always built. Assimp (OBJ, FBX, Collada, PLY,
 // STL, 3DS, ...) and USD (USDA, USDC, USDZ) are optional source-tree backends:
 // link x3d_import_assimp / x3d_import_usd and call addAssimpBackend() /
 // addUsdBackend() on the registry.
@@ -28,7 +28,7 @@
 namespace x3d::runtime::importer {
 
 struct ImportOptions {
-  /// Backend name ("gltf", "assimp", "usd"); empty picks by extension.
+  /// Backend name ("gltf", "bvh", "assimp", "usd"); empty picks by extension.
   std::string backend;
   /// Where the document will be written. Texture urls are relative to its
   /// directory; empty means the current directory.
@@ -44,6 +44,11 @@ struct ImportOptions {
   x3d::runtime::extract::TextureResolver decoder;
   Autoplay autoplay = Autoplay::First;
   int samplesPerInterval = 8;
+  /// Metres per BVH length unit, for offsets and position channels.
+  double bvhMetresPerUnit = 0.01;
+  /// Map skin joints to HAnim 2.0 names and bake the scene's Y-up, metre
+  /// basis into the humanoid's rest frame.
+  bool hanim = false;
 };
 
 struct ImportReport {
@@ -62,7 +67,7 @@ struct ImportResult {
 /// The glTF backend under the name "gltf" (.gltf, .glb).
 void addGltfBackend(BackendRegistry &registry);
 
-/// A registry holding the backends built into the import library (glTF).
+/// A registry holding the backends built into the import library (glTF, BVH).
 BackendRegistry builtinBackends();
 
 /// Reads `path` with the selected backend, writes its textures and builds the

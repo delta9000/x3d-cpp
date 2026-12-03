@@ -43,6 +43,7 @@ inline Dimension dimension(std::string_view node, std::string_view field) {
     {"TextureTransform", "rotation", {0,1}},
     {"HAnimHumanoid", "jointBindingPositions", {1}},
     {"HAnimHumanoid", "jointBindingRotations", {0,1}},
+    {"HAnimJoint", "llimit ulimit limitOrientation", {0,1}},
     {"HAnimDisplacer", "displacements", {1}},
     {"Box", "size", {1}},
     {"Sphere", "radius", {1}},

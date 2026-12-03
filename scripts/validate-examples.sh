@@ -21,8 +21,9 @@ SCENE=examples/cpu_raster/assets/raster_smoke.x3d
 SHOT="$(mktemp -d)/poc_smoke.ppm"
 
 echo "== build cpu_raster (X3D_CPP_BUILD_CPURASTER=ON) =="
-cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON >/dev/null
-cmake --build build-cpuraster --target x3d_cpu_raster
+cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON -DX3D_CPP_BUILD_TESTS=ON >/dev/null
+cmake --build build-cpuraster --target x3d_cpu_raster x3d_cpuraster_layer_compositing_test
+ctest --test-dir build-cpuraster -R '^x3d_cpuraster_layer_compositing_test$' --no-tests=error --output-on-failure
 CPU=build-cpuraster/examples/cpu_raster/x3d_cpu_raster
 
 echo "== build x3d2svg (X3D_CPP_BUILD_X3D2SVG=ON; façade-only, no deps) =="
@@ -64,7 +65,14 @@ ctest --test-dir build-x3d2svg -R x3d_x3d2svg --output-on-failure
 echo "== poc --headless (no GL) =="
 "$POC" --headless "$SCENE"
 
-echo "== poc --screenshot under Xvfb + mesa software GL (the real GL pipeline) =="
+gl_launcher=(xvfb-run -a)
+if [[ ${X3D_POC_OSMESA:-} == 1 ]]; then gl_launcher=(); fi
+software_gl() {
+  "${gl_launcher[@]}" env -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE \
+    LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa "$@"
+}
+
+echo "== poc --screenshot with software GL =="
 # We ask for mesa/llvmpipe so this is reproducible on a GPU-less box: NVIDIA's
 # GLX is known to ignore LIBGL_ALWAYS_SOFTWARE on some setups, so we also steer
 # GLVND to the mesa vendor. That is a request, not a guarantee -- so rather than
@@ -72,15 +80,7 @@ echo "== poc --screenshot under Xvfb + mesa software GL (the real GL pipeline) =
 # GL_RENDERER stderr banner (main.cpp logs it right after context creation) and
 # check what actually rendered.
 GL_LOG="$(mktemp -d)/poc_gl.log"
-# Pipe through tee rather than a plain `2>file` redirect: xvfb-run backgrounds Xvfb
-# and execs the wrapped command through an extra process layer (env), and on at
-# least one real CI runner that chain did not reliably propagate a bare stderr
-# redirect all the way through to the file even though the same command's output
-# still reached the terminal -- a pipe is the standard, well-tested mechanism and
-# also gives us the pipefail exit code from $POC itself, not from tee.
-xvfb-run -a env \
-  LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa \
-  "$POC" --screenshot "$SHOT" "$SCENE" 2>&1 | tee "$GL_LOG" >&2
+software_gl "$POC" --screenshot "$SHOT" "$SCENE" 2>&1 | tee "$GL_LOG" >&2
 
 if [ ! -s "$SHOT" ]; then
   echo "FAIL: GL screenshot missing or empty: $SHOT" >&2
@@ -108,12 +108,10 @@ fi
 # the fragment shader's MASK discard -> the frame is ~100% Background. The opaque
 # control (same panel, no alphaMode) renders solid -> Background clearly < 100%.
 # Background dominance detects whole-panel discard despite Mesa shading noise.
-echo "== poc MASK alpha-cutout gate (RND-1) under Xvfb + mesa software GL =="
+echo "== poc MASK alpha-cutout gate (RND-1) =="
 MASK_DIR="$(mktemp -d)"
 poc_shot() { # $1 = out PPM, $2 = scene
-  xvfb-run -a env \
-    LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa \
-    "$POC" --screenshot "$1" "$2" >/dev/null 2>&1
+  software_gl "$POC" --screenshot "$1" "$2" >/dev/null 2>&1
 }
 poc_shot "$MASK_DIR/opaque.ppm" examples/poc_renderer/assets/alpha_mask_opaque.x3d
 poc_shot "$MASK_DIR/mask.ppm"   examples/poc_renderer/assets/alpha_mask_cutout.x3d
@@ -127,12 +125,9 @@ echo "OK: MASK cutout fully discarded; opaque control rendered (RND-1 guard)"
 
 # shape FillProperties GL pixel regression
 # Exercise the actual PoC shaders through --screenshot/glReadPixels under the
-# same isolated Xvfb + Mesa setup as the other GL acceptance fixtures.
-echo "== poc FillProperties pixel gate under Xvfb (software GL requested) =="
-xvfb-run -a env \
-  -u WAYLAND_DISPLAY -u XDG_SESSION_TYPE \
-  LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe __GLX_VENDOR_LIBRARY_NAME=mesa \
-  python3 scripts/check_poc_fill_properties.py "$POC"
+# same Mesa setup as the other GL fixtures.
+echo "== poc FillProperties pixel gate =="
+software_gl python3 scripts/check_poc_fill_properties.py "$POC"
 
 echo "== registered PoC regressions (including software GL) =="
 # Serial: each GL test starts its own `xvfb-run -a`, and concurrent instances

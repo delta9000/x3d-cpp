@@ -23,6 +23,7 @@
 
 #include "CgltfSource.hpp"
 #include "JsonLite.hpp"
+#include "x3d/core/X3Denums.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -753,6 +754,65 @@ private:
     }
   }
 
+  void readHAnimIdentity(const cgltf_skin &gs, ImportSkin &skin) {
+    if (!gs.skeleton || !gs.skeleton->extras.data || gs.joints_count == 0 ||
+        gs.joints[0] != gs.skeleton)
+      return;
+
+    std::unique_ptr<json::Value> extras;
+    try {
+      extras = json::parseComplete(gs.skeleton->extras.data);
+    } catch (const std::runtime_error &) {
+      return; // Optional extras do not affect ordinary glTF skins.
+    }
+    const auto *x3d = extras->member("x3d");
+    const auto *hanim = x3d && x3d->isObject() ? x3d->member("hanim") : nullptr;
+    if (!hanim || !hanim->isObject()) return;
+    const auto *name = hanim->member("name");
+    const auto *version = hanim->member("version");
+    const auto *loa = hanim->member("loa");
+    const auto *jointNames = hanim->member("jointNames");
+    core::HanimVersionChoices parsedVersion;
+    if (!name || !name->isString() || !version || !version->isString() ||
+        !from_string(version->str, parsedVersion) ||
+        !loa || !loa->isNumber() || std::floor(loa->number) != loa->number ||
+        loa->number < -1 || loa->number > 5 ||
+        !jointNames || !jointNames->isObject())
+      return;
+
+    HAnimIdentity identity;
+    identity.name = name->str;
+    identity.version = version->str;
+    identity.loa = static_cast<std::int32_t>(loa->number);
+    if (const auto *info = hanim->member("info")) {
+      if (!info->isArray()) return;
+      for (const auto &entry : info->array) {
+        if (!entry->isString()) return;
+        identity.info.push_back(entry->str);
+      }
+    }
+    if (const auto *configuration = hanim->member("skeletalConfiguration")) {
+      if (!configuration->isString()) return;
+      identity.skeletalConfiguration = configuration->str;
+    }
+    for (const auto &[key, value] : jointNames->object) {
+      int node = -1;
+      const char *end = key.data() + key.size();
+      const auto [at, error] = std::from_chars(key.data(), end, node);
+      if (error != std::errc{} || at != end || std::to_string(node) != key ||
+          node < 0 || static_cast<cgltf_size>(node) >= d_->nodes_count ||
+          node == skin.skeleton || !value->isString() ||
+          !identity.jointNames.emplace(node, value->str).second)
+        return;
+    }
+    for (cgltf_size j = 1; j < gs.joints_count; ++j) {
+      const auto *ancestor = gs.joints[j];
+      while (ancestor && ancestor != gs.skeleton) ancestor = ancestor->parent;
+      if (!ancestor || !identity.jointNames.count(skin.joints[j])) return;
+    }
+    skin.hanim = std::move(identity);
+  }
+
   void readSkins() {
     for (cgltf_size i = 0; i < d_->skins_count; ++i) {
       const cgltf_skin &gs = d_->skins[i];
@@ -767,6 +827,7 @@ private:
                     f.begin() + static_cast<std::ptrdiff_t>(16 * (j + 1)), sk.inverseBind[j].m.begin());
       }
       sk.skeleton = indexOf(d_->nodes, gs.skeleton);
+      readHAnimIdentity(gs, sk);
       s_.skins.push_back(std::move(sk));
     }
   }

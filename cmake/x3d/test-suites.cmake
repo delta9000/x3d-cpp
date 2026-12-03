@@ -60,6 +60,9 @@ if(X3D_CPP_BUILD_TESTS)
             list(APPEND _x3d_behavior_targets ${_t})
         endif()
     endforeach()
+    if(TARGET x3d_cpuraster_layer_compositing_test)
+        list(APPEND _x3d_behavior_targets x3d_cpuraster_layer_compositing_test)
+    endif()
     if(X3D_CPP_BUILD_EXAMPLES)
         list(APPEND _x3d_behavior_targets
             x3d_example_01_load_validate_convert
@@ -149,6 +152,9 @@ if(X3D_CPP_BUILD_TESTS)
             list(APPEND _x3d_behavior_tests ${_t})
         endif()
     endforeach()
+    if(TEST x3d_cpuraster_layer_compositing_test)
+        list(APPEND _x3d_behavior_tests x3d_cpuraster_layer_compositing_test)
+    endif()
     if(X3D_CPP_BUILD_EXAMPLES)
         list(APPEND _x3d_behavior_tests
             x3d_example_01_load_validate_convert

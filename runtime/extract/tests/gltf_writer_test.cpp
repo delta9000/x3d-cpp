@@ -1277,17 +1277,17 @@ namespace {
 // Two joints in a chain with a v2 binding; vertex 4 has five influences and
 // vertex 5 none.
 const char *kHumanoid =
-    "<HAnimHumanoid DEF='Hum' name='Hum' translation='0 0.5 0' "
+    "<HAnimHumanoid DEF='Hum' name='Performer' loa='2' version='2.1' translation='0 0.5 0' "
     "  jointBindingRotations='0 0 1 0.1'>"
     "<Coordinate DEF='Skin' containerField='skinCoord' "
     "  point='0 0 0 1 0 0 0 1 0 1 1 0 0 2 0 1 2 0'/>"
-    "<HAnimJoint DEF='hip' containerField='joints' name='hip' center='0 1 0' "
+    "<HAnimJoint DEF='hip' containerField='joints' name='pelvis/main' center='0 1 0' "
     "  skinCoordIndex='0 1 4' skinCoordWeight='1 0.5 0.2'/>"
     "<HAnimJoint DEF='knee' containerField='joints' name='knee' center='0 0.5 0' "
     "  skinCoordIndex='1 2 3 4' skinCoordWeight='0.5 1 1 0.2'>"
     "  <HAnimDisplacer DEF='bulge' containerField='displacers' name='bulge' "
     "    coordIndex='2' displacements='0 0 0.5' weight='0.3'/></HAnimJoint>"
-    "<HAnimJoint DEF='a' containerField='joints' name='a' skinCoordIndex='4' skinCoordWeight='0.2'/>"
+    "<HAnimJoint DEF='a' containerField='joints' skinCoordIndex='4' skinCoordWeight='0.2'/>"
     "<HAnimJoint DEF='b' containerField='joints' name='b' skinCoordIndex='4' skinCoordWeight='0.2'/>"
     "<HAnimJoint DEF='c' containerField='joints' name='c' skinCoordIndex='4' skinCoordWeight='0.2'/>"
     "<HAnimJoint USE='hip' containerField='skeleton'/>"
@@ -1301,7 +1301,42 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   CHECK(g.report.skins == 1);
   CHECK(g.report.staticSkins == 0);
   // Joint 0 is the humanoid's frame, then the five palette joints.
-  CHECK(has(g.json, "\"skins\":[{\"name\":\"Hum\",\"joints\":["));
+  const auto json = x3d::json::parseComplete(g.json);
+  REQUIRE(json->member("nodes"));
+  REQUIRE(json->member("skins"));
+  const auto &nodes = json->member("nodes")->array;
+  const auto &skin = json->member("skins")->array.at(0);
+  REQUIRE(skin->member("joints"));
+  const auto &joints = skin->member("joints")->array;
+  REQUIRE(skin->member("skeleton"));
+  REQUIRE(joints.size() == 6);
+  const auto root = static_cast<std::size_t>(skin->member("skeleton")->number);
+  CHECK(joints[0]->number == static_cast<double>(root));
+  const auto *extras = nodes.at(root)->member("extras");
+  REQUIRE(extras);
+  const auto *x3d = extras->member("x3d");
+  REQUIRE(x3d);
+  const auto *identity = x3d->member("hanim");
+  REQUIRE(identity);
+  REQUIRE(identity->member("name"));
+  REQUIRE(identity->member("loa"));
+  REQUIRE(identity->member("version"));
+  CHECK(identity->member("name")->str == "Performer");
+  CHECK(identity->member("loa")->number == 2);
+  CHECK(identity->member("version")->str == "2.1");
+  const auto *jointNames = identity->member("jointNames");
+  REQUIRE(jointNames);
+  CHECK(jointNames->object.size() == 5);
+  const std::vector<std::string> expected{"pelvis/main", "knee", "a", "b", "c"};
+  for (std::size_t i = 1; i < joints.size(); ++i) {
+    const auto index = static_cast<std::size_t>(joints[i]->number);
+    const auto *exportedName = nodes.at(index)->member("name");
+    const auto *mappedName = jointNames->member(std::to_string(index));
+    REQUIRE(exportedName);
+    REQUIRE(mappedName);
+    CHECK(exportedName->str == expected[i - 1]);
+    CHECK(mappedName->str == expected[i - 1]);
+  }
   CHECK(has(g.json, "\"count\":6,\"type\":\"MAT4\""));
   // Five influences need two JOINTS/WEIGHTS sets.
   CHECK(has(g.json, "\"JOINTS_0\":"));
@@ -1313,7 +1348,43 @@ TEST_CASE("glb: a skinned humanoid becomes a glTF skin") {
   CHECK(has(g.json, "\"weights\":[0.300000012]"));
   // The skinned mesh node is a root with no transform of its own.
   CHECK(has(g.json, "{\"mesh\":0,\"skin\":0,\"name\":\"Hum\"}"));
-  CHECK(has(g.json, "\"name\":\"hip\",\"translation\":[0,1,0]"));
+}
+
+TEST_CASE("glb: bindings sharing a skin frame write one identity marker") {
+  auto session = sdk::RuntimeSession::create(sdk::parseDocument(
+      std::string("<X3D profile='Full' version='4.0'><Scene>") + kHumanoid +
+      "</HAnimHumanoid></Scene></X3D>", sdk::Encoding::XML));
+  const auto snapshot = session->fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  auto first = session->extractor().item(snapshot.added.front());
+  REQUIRE(first.skin);
+  REQUIRE(first.skin->binding);
+  auto second = first;
+  auto binding = std::make_shared<x3d::runtime::hanim::SkinBinding>(*first.skin->binding);
+  second.skin->binding = binding;
+  sdk::GltfWriteReport report;
+  SUBCASE("two palettes share the same frame node") {
+    const auto glb = sdk::writeGlb({&first, &second}, {}, {}, &report);
+    CHECK(report.skins == 2);
+    const auto json = glb.substr(20, u32(glb, 12));
+    CHECK(count(json, "\"hanim\"") == 1);
+    const auto parsed = x3d::json::parseComplete(json);
+    const auto &skins = parsed->member("skins")->array;
+    REQUIRE(skins.size() == 2);
+    CHECK(skins[0]->member("skeleton")->number == skins[1]->member("skeleton")->number);
+  }
+  SUBCASE("incomplete ancestor path uses the static mesh") {
+    second.path = {first.path.back(), binding->humanoid};
+    sdk::writeGlb({&second}, {}, {}, &report);
+    CHECK(report.skins == 0);
+    CHECK(report.staticSkins == 1);
+  }
+  SUBCASE("non-joint palette entry uses the static mesh") {
+    binding->joints.front() = binding->humanoid;
+    sdk::writeGlb({&second}, {}, {}, &report);
+    CHECK(report.skins == 0);
+    CHECK(report.staticSkins == 1);
+  }
 }
 
 TEST_CASE("glb: joint interpolators, displacer weights and HAnimMotion animate") {
@@ -1343,6 +1414,22 @@ TEST_CASE("glb: joint interpolators, displacer weights and HAnimMotion animate")
   CHECK(has(g.json, "\"name\":\"Clock\""));
   CHECK(count(g.json, "\"path\":\"weights\"") == 1);
   CHECK(count(g.json, "\"path\":\"rotation\"") == 2); // hip, knee
+}
+
+TEST_CASE("glb: a nonlooping motion with a large stride reaches the boundary pose") {
+  const Glb g = exportScene(std::string(kHumanoid) +
+      "<HAnimMotion containerField='motions' joints='knee' channels='1 Xposition' "
+      "values='0 10 20' frameIndex='1' frameIncrement='2147483647' frameDuration='0.5'/>"
+      "</HAnimHumanoid>");
+  const auto doc = x3d::json::parseComplete(g.json);
+  REQUIRE(g.report.animations == 1);
+  const auto &samplers = doc->member("animations")->array.at(0)->member("samplers")->array;
+  REQUIRE(samplers.size() == 1);
+  const auto positions = accessorRows(g, samplers.front()->member("output")->number);
+  REQUIRE(positions.size() == 3);
+  CHECK(positions.at(0).at(0) == 10);
+  CHECK(positions.at(1).at(0) == 20);
+  CHECK(positions.at(2).at(0) == 20);
 }
 
 TEST_CASE("glb: Segment displacers become morph targets on the Segment's mesh") {
