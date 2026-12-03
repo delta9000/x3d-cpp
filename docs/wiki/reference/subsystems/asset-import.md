@@ -147,6 +147,32 @@ the canonical `runtime/import/shaders/usd_preview_surface.frag` with that
 material's values baked in as constants (`--emit-glsl`). See
 [ADR-0043](../../explanation/decisions/0043-usd-material-portable-glsl-seam.md).
 
+## HAnim import
+
+`ImportOptions::hanim` (`--hanim`) opts into standard joint names and a
+Y-up, metre-scale humanoid rest frame. `EmitOptions::hanim` applies the same
+conversion when emitting an `ImportScene` directly. Each option defaults
+to false.
+
+| Input or field | Behaviour |
+|---|---|
+| Source joint name | Matches canonical HAnim names or Mixamo, CMU BVH, and VRM humanoid bone identifiers. Matching ignores case and any namespace before the final colon. |
+| `HAnimJoint.description` | The original, unmodified source node name. |
+| Unmapped name | The original name remains in `HAnimJoint.name`. The import report lists it under `emit.warnings`, along with duplicate names produced by mapping. |
+| `HAnimHumanoid.loa` | The highest level whose required joints each occur once under their expected parents. A missing, duplicated, or misplaced `humanoid_root` gives −1. |
+| Rig frame | The importer transfers ancestor rotations and scales within the selected scene to skeleton sites, skin coordinates, normals, and morph keys. The humanoid keeps its rest position and animation routes continue to target the source transforms. |
+| Singular rig frame | The importer keeps the source basis and reports a warning. |
+| BVH capture | Joint names and LOA map the same way, and the HAnimMotion `joints` list names the mapped joints. A BVH skeleton has no skin, so its rest frame is not rebased. |
+| glTF HAnim identity extras | The mapped names and LOA replace the names and LOA from `extras.x3d.hanim`. |
+
+A BVH collar distinguishes an anatomical shoulder from a Mixamo shoulder.
+For VRM thumbs, the presence of `thumbIntermediate` on that side selects
+the VRM 0.x convention. Other thumbs use VRM 1.0 bone identifiers.
+
+The mapping keeps the source skeleton structure. Use `x3d validate` or
+`sdk::validateHAnim` to check its
+[names, required joints, and anatomical parentage](hanim.md#standard-names-and-levels-of-articulation).
+
 ## Textures
 
 `planTextures()` (`TexturePlan.cpp`) writes each referenced image once, named
@@ -174,10 +200,11 @@ x3d import --list-backends
 | `--profile auto\|interchange\|interactive\|immersive\|full` | `auto` (default) picks the smallest of these that fits and warns when none does |
 | `--backend <name>` | Force a backend |
 | `--bvh-unit m\|cm\|mm\|in\|ft` | Source length unit for BVH offsets and position channels (default `cm`) |
+| `--hanim` | Apply standard joint names and a Y-up, metre-scale humanoid rest frame |
 | `--autoplay first\|all\|none` | Which animations start enabled |
 | `--samples <n>` | Samples per key interval for sampled curves (default 8) |
 | `--emit-glsl <dir>` | Write `<material>.frag` per material |
-| `--verify` | Re-read the written document and run the `validate` checks |
+| `--verify` | Re-read the written document and check its reader, structural, and ROUTE diagnostics |
 | `--stats` | Print counts to stderr |
 
 Exit codes: 0 ok, 1 usage error, 2 import or I/O failure, 3 `--verify` found

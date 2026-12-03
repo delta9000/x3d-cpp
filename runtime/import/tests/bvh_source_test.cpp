@@ -6,6 +6,7 @@
 
 #include "doctest/doctest.h"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -214,4 +215,40 @@ TEST_CASE("BVH: cumulative offsets retain precision through a zero-channel joint
   checkVec(site->getTranslation(), {2, 0, 0});
   session->tick(0);
   checkVec(foot->getTranslation(), {3, 0, 0});
+}
+
+TEST_CASE("BVH: --hanim maps CMU joint names and the motion follows them") {
+  BvhFile file;
+  file.write("HIERARCHY ROOT Hips { OFFSET 0 0 0 CHANNELS 3 Zrotation Xrotation Yrotation "
+             "JOINT LeftUpLeg { OFFSET 10 0 0 CHANNELS 1 Xrotation "
+             "JOINT Tail { OFFSET 0 -10 0 CHANNELS 1 Xrotation End Site { OFFSET 0 -1 0 } } } } "
+             "MOTION Frames: 1 Frame Time: 0.1\n0 0 0 30 0\n");
+  sdk::ImportOptions options;
+  options.hanim = true;
+  options.autoplay = imp::Autoplay::All;
+  auto imported = sdk::importFile(file.path.string(), options);
+  const auto &warnings = imported.report.emit.warnings;
+  CHECK(std::any_of(warnings.begin(), warnings.end(), [](const std::string &w) {
+    return w.find("unmapped joint 'Tail'") != std::string::npos;
+  }));
+  auto session = sdk::RuntimeSession::create(std::move(imported.document));
+  const auto *humanoid =
+      dynamic_cast<HAnimHumanoid *>(session->document().scene.rootNodes.at(0).get());
+  REQUIRE(humanoid);
+  const auto *root = dynamic_cast<HAnimJoint *>(humanoid->getJoints().at(0).get());
+  auto *hip = dynamic_cast<HAnimJoint *>(humanoid->getJoints().at(1).get());
+  const auto *tail = dynamic_cast<HAnimJoint *>(humanoid->getJoints().at(2).get());
+  REQUIRE(root);
+  REQUIRE(hip);
+  REQUIRE(tail);
+  CHECK(root->getName() == "humanoid_root");
+  CHECK(root->getDescription() == "Hips");
+  CHECK(hip->getName() == "l_hip");
+  CHECK(hip->getDescription() == "LeftUpLeg");
+  CHECK(tail->getName() == "Tail");
+  const auto *motion = dynamic_cast<HAnimMotion *>(humanoid->getMotions().at(0).get());
+  REQUIRE(motion);
+  CHECK(motion->getJoints() == "humanoid_root l_hip Tail");
+  session->tick(0);
+  CHECK(hip->getRotation().angle == doctest::Approx(30 * std::numbers::pi / 180).epsilon(1e-4));
 }

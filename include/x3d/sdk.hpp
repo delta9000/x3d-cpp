@@ -48,6 +48,7 @@
 #include "RenderItem.hpp"
 #include "MeshBuilder.hpp"
 #include "GltfWriter.hpp"
+#include "HAnimNames.hpp"
 #include "SplatProjection.hpp"
 #include "AssetImport.hpp"
 #include "ImportInlineResolver.hpp"
@@ -85,6 +86,12 @@ using x3d::core::X3DVersion;          ///< X3DNode::introducedIn(), FieldInfo::s
 using x3d::runtime::parseX3DVersion;  ///< "4.1" -> X3DVersion{4, 1}
 using x3d::runtime::requiredVersion;  ///< lowest version covering a Scene
 using x3d::runtime::versionUsesAbove; ///< authored content newer than a version
+using x3d::runtime::hanim::HAnimDiagnostic;
+using x3d::runtime::hanim::HAnimName;
+using x3d::runtime::hanim::standardJointNames;
+using x3d::runtime::hanim::standardSegmentNames;
+using x3d::runtime::hanim::standardSiteNames;
+using x3d::runtime::hanim::validateHAnim;
 
 // ── Node inspection ─────────────────────────────────────────────── [EXPERIMENTAL]
 /// Visit each reachable node once, before its children, in reflected field

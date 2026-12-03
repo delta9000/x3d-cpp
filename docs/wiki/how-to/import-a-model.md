@@ -39,9 +39,9 @@ x3d import model.glb -o out/model.x3d --verify --stats
   `--assets-dir` to put them elsewhere, or `--no-textures` to skip them.
 - The encoding follows the output extension: `.x3d`, `.x3dv` or `.json`.
 - The profile is the smallest that fits. Pass `--profile full` to keep Full.
-- `--verify` re-reads the output and runs the `validate` checks; exit code 3
-  means it found something.
-- A glTF, Assimp, or USD model gets one looping TimeSensor per animation. Only the
+- `--verify` re-reads the output and checks the document and its ROUTEs.
+  Exit code 3 means it found a diagnostic.
+- A model with animations gets one looping TimeSensor per animation. Only the
   first starts enabled; pass `--autoplay all` or `--autoplay none` to change
   that.
 
@@ -56,6 +56,18 @@ x3d import capture.bvh -o out/capture.x3d --bvh-unit m --verify
 
 Omit `--bvh-unit` for a centimetre-based capture. Check that the output
 contains an `HAnimHumanoid` with an `HAnimMotion`. [BVH mapping and options](../reference/subsystems/asset-import.md#bvh)
+
+For an imported skin with Mixamo, CMU BVH, or VRM bone names, add `--hanim`.
+
+```sh
+x3d import character.glb -o out/character.x3d --hanim
+x3d validate out/character.x3d
+```
+
+Check `HAnimJoint.name` for the standard name and `description` for the
+source name. Unmapped names appear in the import warnings. See
+[HAnim import](../reference/subsystems/asset-import.md#hanim-import) for
+the naming and frame rules.
 
 ## 3. Check the round trip
 
@@ -74,6 +86,7 @@ namespace sdk = x3d::sdk;
 
 sdk::ImportOptions opts;
 opts.outputPath = "out/model.x3d";   // texture urls are relative to this
+opts.hanim = true;                   // optional standard joint names and rest frame
 sdk::ImportResult r = sdk::importFile("model.glb", opts);
 for (const auto &w : r.report.warnings) std::cerr << w << "\n";
 for (const auto &w : r.report.emit.warnings) std::cerr << w << "\n";

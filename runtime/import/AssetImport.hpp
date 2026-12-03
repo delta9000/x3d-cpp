@@ -46,6 +46,9 @@ struct ImportOptions {
   int samplesPerInterval = 8;
   /// Metres per BVH length unit, for offsets and position channels.
   double bvhMetresPerUnit = 0.01;
+  /// Map skin joints to HAnim 2.0 names and bake the scene's Y-up, metre
+  /// basis into the humanoid's rest frame.
+  bool hanim = false;
 };
 
 struct ImportReport {

@@ -31,6 +31,8 @@ struct EmitOptions {
   /// Linear steps per key interval when a curve X3D cannot interpolate the
   /// same way is sampled (cubic splines, colours, which X3D blends in HSV).
   int samplesPerInterval = 8;
+  /// Apply HAnim 2.0 naming and rest-frame conversion to imported skins.
+  bool hanim = false;
 };
 
 struct EmitReport {

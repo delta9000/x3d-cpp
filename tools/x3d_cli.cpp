@@ -491,6 +491,7 @@ int cmdValidate(const std::vector<std::string> &args) {
     std::vector<json_out::Diag> diags;
     x3d::cli_detail::collectDiagnostics(doc, diags);
     x3d::cli_detail::checkRoutes(doc, diags);
+    x3d::cli_detail::checkHAnim(doc, diags);
 
     // Profile-fit
     profile_fit::ComponentUsage usage = profile_fit::sceneComponentUsage(doc.scene);
@@ -1229,6 +1230,7 @@ int cmdImport(const std::vector<std::string> &args) {
         "                      interchange, interactive, immersive or full\n"
         "  --backend <name>    force a backend (see --list-backends)\n"
         "  --bvh-unit <unit>   BVH length unit: m, cm (default), mm, in or ft\n"
+        "  --hanim             map skeleton joint names and normalize humanoid frames\n"
         "  --autoplay <which>  first (default), all or none: which animations start\n"
         "                      enabled\n"
         "  --samples <n>       samples per key interval for CUBICSPLINE curves (8)\n"
@@ -1299,6 +1301,8 @@ int cmdImport(const std::vector<std::string> &args) {
                 std::cerr << "error: --bvh-unit takes m, cm, mm, in or ft\n";
                 return 1;
             }
+        } else if (a == "--hanim") {
+            opts.hanim = true;
         } else if (a == "--autoplay") {
             if (!value(v)) return 1;
             v = toLower(v);
