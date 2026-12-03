@@ -1150,7 +1150,7 @@ public:
     for (int ordinal : geombounds::getField<std::vector<int>>(*set, "order", {0})) {
       const X3DNode *layer = layering::layerAt(set, ordinal);
       if (ordinal != 0 && !layer) continue; // out of range, negative or empty slot
-      if (!layering::rendered(set, layer)) continue; // invisible
+      if (layer && !layering::read<bool>(*layer, "visible", true)) continue;
       out.push_back(describe(layer, ordinal));
     }
     return out;

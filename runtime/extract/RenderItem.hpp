@@ -842,6 +842,7 @@ struct ViewportFractions {
 
   // The region `inner` (fractions of this region) occupies, as surface fractions.
   ViewportFractions nested(const ViewportFractions &inner) const {
+    if (empty()) return *this;
     const float w = right - left, h = top - bottom;
     return {left + w * inner.left, left + w * inner.right,
             bottom + h * inner.bottom, bottom + h * inner.top};
@@ -880,10 +881,11 @@ inline ViewportRegion viewportRegion(const ViewportFractions &f, int surfaceWidt
                                      int surfaceHeight) {
   ViewportRegion r;
   if (surfaceWidth <= 0 || surfaceHeight <= 0 || f.empty()) return r;
-  const int l = static_cast<int>(std::floor(f.left * static_cast<float>(surfaceWidth)));
-  const int rt = static_cast<int>(std::floor(f.right * static_cast<float>(surfaceWidth)));
-  const int b = static_cast<int>(std::floor(f.bottom * static_cast<float>(surfaceHeight)));
-  const int t = static_cast<int>(std::floor(f.top * static_cast<float>(surfaceHeight)));
+  const auto edge = [](float fraction, int size) {
+    return static_cast<int>(std::clamp(static_cast<double>(fraction), 0.0, 1.0) * size);
+  };
+  const int l = edge(f.left, surfaceWidth), rt = edge(f.right, surfaceWidth);
+  const int b = edge(f.bottom, surfaceHeight), t = edge(f.top, surfaceHeight);
   r.x = l;
   r.y = b;
   r.width = rt > l ? rt - l : 0;
@@ -899,20 +901,35 @@ inline ViewportRegion viewportRegion(const ViewportFractions &f, int surfaceWidt
 //     treating it naively as vertical FOV makes wide windows look wrong.
 //   * viewMatrix is first-path-resolved (documented caveat — the bound Viewpoint
 //     is realistically never USE'd under two distinct frames).
-//   * ortho + the OrthoViewpoint projection params are descriptor-only surface:
-//     surfaced so the contract is stable, not exercised by the first PoC.
+//   * ortho selects the OrthoViewpoint projection in both example renderers.
 struct CameraDesc {
   Mat4 viewMatrix = Mat4::identity();
   float fieldOfView = 0.7854f; // X3D min-dimension FOV.
   float nearPlane = 0.1f;
   float farPlane = 10000.0f;
 
-  bool ortho = false;          // descriptor-only, not exercised by PoC.
+  bool ortho = false;
   // OrthoViewpoint fieldOfView is an MFFloat {l,b,r,t}; surfaced here when ortho.
-  std::vector<float> orthoFieldOfView; // descriptor-only, not exercised by PoC.
+  std::vector<float> orthoFieldOfView;
 
   bool cameraChanged = false;  // surfaced for a caching consumer.
 };
+
+// §23.4.5: center the authored rectangle and expand it to the viewport aspect.
+struct OrthoExtents {
+  double centerX, centerY, halfWidth, halfHeight;
+};
+
+inline OrthoExtents orthoExtents(const CameraDesc &camera, double aspect) {
+  const auto &f = camera.orthoFieldOfView;
+  const double left = f.size() > 0 ? f[0] : -1, bottom = f.size() > 1 ? f[1] : -1;
+  const double right = f.size() > 2 ? f[2] : 1, top = f.size() > 3 ? f[3] : 1;
+  if (!(right > left && top > bottom) ||
+      !std::isfinite(right - left) || !std::isfinite(top - bottom))
+    return {0, 0, std::max(1.0, aspect), std::max(1.0, 1.0 / aspect)};
+  const double halfW = 0.5 * std::max(right - left, (top - bottom) * aspect);
+  return {0.5 * (left + right), 0.5 * (bottom + top), halfW, halfW / aspect};
+}
 
 // cameraRay — the world-space ray through pixel (px, py) of `region` (pixel
 // coordinates on the surface, lower-left origin, as viewportRegion() returns)
@@ -930,16 +947,9 @@ inline Ray cameraRay(const CameraDesc &camera, const ViewportRegion &region, flo
   const Mat4 camToWorld = camera.viewMatrix.inverse();
   Ray ray;
   if (camera.ortho) {
-    const auto &f = camera.orthoFieldOfView;
-    const float l = f.size() > 0 ? f[0] : -1.0f, b = f.size() > 1 ? f[1] : -1.0f;
-    const float r = f.size() > 2 ? f[2] : 1.0f, t = f.size() > 3 ? f[3] : 1.0f;
-    float halfW = (r - l) * 0.5f, halfH = (t - b) * 0.5f;
-    const float cx = (l + r) * 0.5f, cy = (b + t) * 0.5f;
-    if (halfH > 0.0f && halfW > 0.0f) {
-      if (aspect > halfW / halfH) halfW = halfH * aspect;
-      else halfH = halfW / aspect;
-    }
-    ray.origin = camToWorld.transformPoint(SFVec3f{cx + nx * halfW, cy + ny * halfH, 0.0f});
+    const auto e = orthoExtents(camera, aspect);
+    ray.origin = camToWorld.transformPoint({static_cast<float>(e.centerX + nx * e.halfWidth),
+                                           static_cast<float>(e.centerY + ny * e.halfHeight), 0});
     ray.direction = camToWorld.transformDirection(SFVec3f{0.0f, 0.0f, -1.0f});
     return ray;
   }

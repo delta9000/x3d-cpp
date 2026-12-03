@@ -28,6 +28,7 @@
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
+#include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
 #include "x3d/nodes/ImageTexture3D.hpp"
 #include "x3d/nodes/LayerSet.hpp"
@@ -842,10 +843,16 @@ public:
   PickResult pickPointer() const {
     if (pointer_.layerRays.empty()) return pick(pointer_.ray);
     for (auto it = pointer_.layerRays.rbegin(); it != pointer_.layerRays.rend(); ++it) {
-      PickResult hit = pick(it->ray, it->layer);
+      PickResult hit = pickPointerLayer(*it);
       if (hit.hit) return hit;
     }
     return {};
+  }
+
+  PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const {
+    if (!(bearing.pickDistance > 0)) return {};
+    PickResult hit = pick(bearing.ray, bearing.layer);
+    return hit.distance <= bearing.pickDistance ? hit : PickResult{};
   }
 
   /// Avatar collision query (ISO 19775-1 §23.4.2): the closest collidable hit of
@@ -1186,6 +1193,9 @@ private:
     if (isTransformNode)
       for (const char *f : kTRS)
         if (a.field == f) flags = DirtyLocalTransform;
+    if ((a.field == "llimit" || a.field == "ulimit" || a.field == "limitOrientation") &&
+        dynamic_cast<const x3d::nodes::HAnimJoint *>(a.node))
+      flags = DirtyLocalTransform;
     if (isTransformNode && (a.field == "geoCoords" || a.field == "geoCenter"))
       flags = DirtyLocalTransform; // §25.3.3 / §25.3.10 dynamic tangent anchors
     // geoSystem selects the frame's spatial reference, so it changes the local

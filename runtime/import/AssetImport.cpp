@@ -45,6 +45,7 @@ ImportResult importScene(ImportScene scene, const std::string &modelDir,
   e.textures = opts.textures ? &plan : nullptr;
   e.autoplay = opts.autoplay;
   e.samplesPerInterval = opts.samplesPerInterval;
+  e.hanim = opts.hanim;
   out.document = emitDocument(scene, e, &out.report.emit);
   out.scene = std::move(scene);
   return out;
