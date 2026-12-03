@@ -31,6 +31,8 @@ public:
 protected:
   // Dialect hooks: the base passes names through and discards warnings.
 
+  bool usesVrml97Dialect() const { return vrml97Dialect_; }
+
   /// Map a field-name token (on a node of `nodeType`) to its X3D field name.
   /// Base: identity.
   virtual std::string mapFieldName(const std::string & /*nodeType*/,
@@ -52,6 +54,7 @@ protected:
 private:
   std::size_t depth_ = 0; // node nesting depth (DoS guard).
   bool capturingProtoFieldValue_ = false;
+  bool vrml97Dialect_ = false;
 
   // Reader-recovery diagnostics accumulated during the current readDocument()
   // call, moved into X3DDocument.readerWarnings on return.
@@ -112,6 +115,7 @@ private:
                              const FieldInfo &f);
   // ROUTE statement: ROUTE Name1.field1 TO Name2.field2
   void parseRoute(VrmlTokenizer &tok, runtime::Scene &scene);
+  void mapRouteFields(runtime::Scene &scene) const;
   // IMPORT / EXPORT. Two corpus shapes are accepted for each:
   //   * Single-line dot form (ISO/IEC 19776-2):
   //       IMPORT inlineDEF.importedDEF [AS localName]

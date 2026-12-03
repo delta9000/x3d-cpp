@@ -7,7 +7,7 @@
 //   3. Re-parse
 //   4. Assert structural equivalence (node counts, DEFs, ROUTEs, Script sourceCode).
 //
-// Cross-format (VRML97 read-only):
+// Cross-format:
 //   VRML97 -> VrmlWriter (ClassicVRML) -> ClassicVrmlReader.
 //
 // Fixtures come from X3D_PARSE_TEST_DATA (runtime/parse/tests/data): proto/

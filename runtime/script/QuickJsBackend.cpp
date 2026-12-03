@@ -849,7 +849,10 @@ struct QuickJsBackend::Impl {
     JSContext *ctx = e.ctx;
     for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
       if (!info.isReadable() || !info.get) continue;
+      if (info.access == AccessType::OutputOnly) continue;  // seeded at install
       std::any v = info.get(*e.node);
+      // A field declared without a value holds its type's default (ISO 19775-1 §5).
+      if (!v.has_value()) v = fieldTypeDefault(info.type);
       if (!v.has_value()) continue;
       setGlobal(ctx, info.x3dName.c_str(), pushValue(ctx, v, info.type));
       // The script's top level may have made this global a throwing setter.
@@ -906,8 +909,9 @@ struct QuickJsBackend::Impl {
       // an echo of the value the field already holds; for an unassigned
       // outputOnly it is the value last emitted.
       std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
-      if (!assigned && info.access == AccessType::OutputOnly && !prev.has_value())
-        continue;
+      // Never emitted / declared without a value: compare with the type
+      // default the global was seeded with.
+      if (!prev.has_value()) prev = fieldTypeDefault(info.type);
       if (!assigned && prev.has_value()) {
         JsValue prevJs(ctx, pushValue(ctx, prev, info.type));
         const bool same = jsonOf(ctx, g.get()) == jsonOf(ctx, prevJs.get());
@@ -1236,6 +1240,10 @@ void installOutputOnlyFields(JSContext *ctx, X3DNode &scriptNode, SaiContext &sa
     if (info.access != AccessType::OutputOnly) continue;
     JSValue slot = JS_NewObject(ctx);
     JS_SetPropertyStr(ctx, slot, "assigned", JS_FALSE);
+    // Until the script assigns it, the field reads as its type's default, so
+    // `out[0] = x` or `out.multiply(...)` work on a fresh outputOnly field.
+    if (std::any v = fieldTypeDefault(info.type); v.has_value())
+      JS_SetPropertyStr(ctx, slot, "v", pushValue(ctx, v, info.type));
     JSValue getter = JS_NewCFunctionData(ctx, outputOnlyGet, 0, 0, 1, &slot);
     JSValue setter = JS_NewCFunctionData(ctx, outputOnlySet, 1, 0, 1, &slot);
     JSAtom name = JS_NewAtom(ctx, info.x3dName.c_str());
