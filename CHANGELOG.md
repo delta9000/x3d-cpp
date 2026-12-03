@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **InlineGeometry (X3D 4.1).** Inline expansion and `InlineRuntimeSystem`
+  load an InlineGeometry's url and put the document's geometry node (the url
+  fragment's node, else the first one) in the Shape's geometry slot, with
+  `solid` and `smooth` applied; writers emit the InlineGeometry, and `load`
+  and url changes take effect at run time. `importer::meshInlineResolver()`
+  imports mesh files (glTF; OBJ, STL, PLY, USD, ... with the optional
+  backends) for Inline and InlineGeometry urls, and the `x3d` CLI uses it. A
+  `parseFile` overload takes the PROTO and Inline loaders.
 - **FontLibrary (X3D 4.1).** `SceneExtractor::fontLibraries()` lists each
   FontLibrary (alias, url candidates, base url) for the host's font backend,
   and `invalidateText()` lays Text out again when its fonts change.

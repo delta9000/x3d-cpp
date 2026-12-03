@@ -11,7 +11,6 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 
 ## Findings
 
-- **V41-INLINE-GEOMETRY** [major/OPEN] — §ISO/IEC 19775-1 v4.1 Networking component: InlineGeometry parses and round-trips but its url is not loaded into geometry; it needs the SDK mesh importer.
 - **NSN-2** [critical/CLOSED `9bb71c2`] — §9.4.3: isActive (TRUE on load start; FALSE on all-done/timeout) not emitted.
 - **NSN-3** [critical/CLOSED `9bb71c2`] — §9.4.3: isLoaded (TRUE when all children load; FALSE on any failure/timeout) not emitted.
 - **NSN-4** [critical/CLOSED `9bb71c2`] — §9.4.3: loadTime (now, on successful completion only) not emitted.
@@ -34,6 +33,8 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **VRML-IMPORT-EXPORT-WRITE** [major/FIXED] — §ISO/IEC 19776-2, A.2: Classic writer emits IMPORT and EXPORT statements with their effective aliases.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
+- **V41-INLINE-GEOMETRY** [major/FIXED] — §ISO/IEC 19775-1 v4.1 Networking component: InlineGeometry parsed and round-tripped but its url was not loaded into geometry.
+  - expandInlines loads an InlineGeometry through the Inline loader and puts the document's geometry node (the url fragment's DEF, else the first X3DGeometryNode) in the Shape's geometry slot, with solid written through and smooth setting creaseAngle and normalPerVertex on a geometry without a Normal; expandedInlines keeps the InlineGeometry for the writers, and InlineRuntimeSystem handles load and url changes. meshInlineResolver (runtime/import/ImportInlineResolver.hpp) imports glTF and the optional backends' formats; the x3d CLI uses it. The rest of the document is not placed (only ROUTEs inside the geometry come along); autoRefresh is not acted on. Tests: inline_geometry_test (x3d_extract_tests), inline_import_test (x3d_import).
 - **NSN-1** [minor/CLOSED `9bb71c2`] — §9.4.3: LoadSensor not wired as an active System observing child URL-object load state per tick.
   - Closed by LoadSensorSystem (runtime/events/LoadSensorSystem.hpp): a time-driven System over the AssetResolver seam (ADR-0023, ADR-0046). Wired by attachStandardRuntime/attachFullRuntime. See docs/wiki/reference/subsystems/system-loadsensor.md. Drives NSN-2..9.
 - **NSN-11** [minor/CLOSED] — §9.4.3, 9.4.1: Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats "#Name" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged.
