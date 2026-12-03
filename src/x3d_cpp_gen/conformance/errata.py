@@ -305,6 +305,33 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
         ),
         "corrected_in": "unresolved (UOM 2026-11-08)",
     },
+    {
+        "version": "4.1",
+        "nodes": ["PickableGroup"],
+        "field": "objectType",
+        "type": "MFString",
+        "accessType": "inputOutput",
+        "default": '"ALL"',
+        "description": "The objectType field specifies a set of labels used in the picking process.",
+        "source": (
+            "ISO/IEC 19775-1 §38.3.1 X3DPickableObject: `MFString [in,out] objectType "
+            "\"ALL\" [\"ALL\",\"NONE\",\"TERRAIN\",...]`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/picking.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM inconsistency: the 2026-11-08 UOM lists objectType on PickableGroup "
+            "as inherited from X3DPickableObject, but its X3DPickableObject declares only "
+            "pickable, so the inherited field has no declaration and the bindings lacked it."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode PickableGroup field "
+            "objectType inheritedFrom=\"X3DPickableObject\"; AbstractObjectType "
+            "X3DPickableObject declares only pickable."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
 ]
 
 

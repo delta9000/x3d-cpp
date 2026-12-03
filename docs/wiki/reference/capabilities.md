@@ -36,6 +36,7 @@ resource, and identity rules.
 | Followers | Chasers and dampers registered through the standard runtime. | [Followers](subsystems/system-followers.md) |
 | Navigation | EXAMINE, FLY, WALK, LOOKAT, NONE, host head pose, an absolute viewer world-pose override, and a default viewer at the world origin when no Viewpoint is bound. | [Navigation](subsystems/system-navigation.md) |
 | Input and sensors | Pointer, drag, key-device, environmental, and load-state systems. | [Input and sensors](subsystems/sensors.md) |
+| Pick sensors | Line, Point, Primitive and Volume pick sensors with BOUNDS and exact GEOMETRY tests, sort order, and PickableGroup `objectType` and `pickable` filtering. | [Pick sensors](subsystems/system-picksensor.md) |
 | Pointer interaction | Independent installation of pointing sensors, Anchors and SDK navigation, a target query for host-owned navigation, and a provenance-aware Anchor callback. | [Session options](runtime-session.md#behavior-and-input) |
 | Extraction | Per-path render items, shared meshes, packed output, and incremental deltas. Switch and LOD selection changes keep unaffected placement IDs and GeomIds. | [Extraction pipeline](subsystems/extract.md) |
 | Layout | Layout rectangles in FRACTION and PIXEL units, LayoutGroup, LayoutLayer, ScreenGroup and ScreenFontStyle frames against a host-set surface, in the render feed and in picking. | [Layout](subsystems/layout.md) |
