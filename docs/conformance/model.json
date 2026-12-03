@@ -2798,6 +2798,9 @@
         "HAN-AUDIT-3",
         "HAN-AUDIT-4",
         "HANIM-DISP",
+        "HANIM-IMPORT-NAMES",
+        "HANIM-LIMITS",
+        "HANIM-NAMES",
         "NATIVE-CALLBACK-RETIREMENT",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -2844,7 +2847,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.2, 26.3.3; 26.3.2; ISO/IEC 19774-1 6.2; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 HAnim component; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid",
+          "clause": "26.3.2, 26.3.3; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2\u201326.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system; 26.3.2; ISO/IEC 19774-1 6.2; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 HAnim component; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -2854,6 +2857,8 @@
             "HAN-1",
             "HAN-AUDIT-1",
             "HAN-AUDIT-4",
+            "HANIM-IMPORT-NAMES",
+            "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2876,7 +2881,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.2, 26.3.3; 26.3.2; ISO/IEC 19774-1 6.2; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6",
+          "clause": "26.3.2, 26.3.3; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.3; ISO/IEC 19774-1:2019 Joint; 26.3.2\u201326.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system; 26.3.2; ISO/IEC 19774-1 6.2; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -2885,6 +2890,9 @@
             "GRP-ADDCHILDREN",
             "HAN-1",
             "HAN-AUDIT-1",
+            "HANIM-IMPORT-NAMES",
+            "HANIM-LIMITS",
+            "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2906,12 +2914,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.4; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "26.3.4; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "HAN-3",
             "HAN-AUDIT-4",
+            "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NATIVE-CALLBACK-RETIREMENT",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -2957,13 +2966,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.1, 26.3.5; ISO/IEC 19774-1 6.6; 26.3.1, 26.3.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.1, 26.3.5; ISO/IEC 19774-1 6.6; 26.3.1, 26.3.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "GRP-ADDCHILDREN",
             "HAN-AUDIT-2",
             "HANIM-DISP",
+            "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2985,13 +2995,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.6; ISO/IEC 19774-1 6.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite",
+          "clause": "26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.6; ISO/IEC 19774-1 6.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DELTA-SITE-POSE",
             "GRP-ADDCHILDREN",
             "HAN-AUDIT-3",
+            "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10689,6 +10700,47 @@
       "summary": "HAnimMotion plays frame-major channels through the event context."
     },
     {
+      "clause": "26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points",
+      "component": "HAnim",
+      "id": "HANIM-NAMES",
+      "nodes": [
+        "HAnimHumanoid",
+        "HAnimJoint",
+        "HAnimSegment",
+        "HAnimSite",
+        "HAnimMotion"
+      ],
+      "note": "Hierarchy checks accept the owning humanoid\u2019s name prefix. Motion groups with an ambiguous joint name consume their channels without moving a joint.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "HAnim validation reports nonstandard names, duplicate joint names, LOA gaps, and joint parent mismatches."
+    },
+    {
+      "clause": "26.3.3; ISO/IEC 19774-1:2019 Joint",
+      "component": "HAnim",
+      "id": "HANIM-LIMITS",
+      "nodes": [
+        "HAnimJoint"
+      ],
+      "note": "Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact. A 0..0 pair (the X3D default) leaves its axis free, so content that bounds one axis keeps the others unrestricted.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Live joint transforms apply llimit and ulimit in the limitOrientation frame."
+    },
+    {
+      "clause": "26.3.2\u201326.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system",
+      "component": "HAnim",
+      "id": "HANIM-IMPORT-NAMES",
+      "nodes": [
+        "HAnimHumanoid",
+        "HAnimJoint"
+      ],
+      "note": "Source names remain in description. Required joints must be unique and correctly placed for the importer to declare their LOA. A singular frame retains its source basis.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Opt-in skin import maps names to HAnim 2.0 joints and normalizes the humanoid rest frame."
+    },
+    {
       "clause": "26.3.2; ISO/IEC 19774-1 6.2",
       "component": "HAnim",
       "id": "HAN-AUDIT-1",
@@ -12362,10 +12414,10 @@
         "Layer",
         "LayerSet"
       ],
-      "note": "Fixed 2026-12-02. BindingSystem keys its stacks on (layer, category) through X3DExecutionContext::layerOf (runtime/scene/Layering.hpp LayerIndex, rebuilt after topology changes), default-binds the first Viewpoint, NavigationInfo, Background and Fog of each layer, and set_bind stays inside the node's layer. The no-argument bound*() queries and viewMatrix() answer for LayerSet.activeLayer (an ordinal naming no layer falls back to layer 0), so NavigationSystem, head tracking and setViewerWorldPose move only the active layer's camera; viewMatrix(layer) gives every other layer its own camera. SceneExtractor::layers() carries each drawn layer's camera, Background, Fog, NavigationInfo and headlight in LayerSet.order (repeats included); lights illuminate only their own layer; Billboard, LOD, GeoLOD, ProximitySensor, VisibilitySensor and the Sound listener use their own layer's viewer. Picking is per layer: pick(ray, layer), pickPointer() over per-layer pointer rays (setPointerLayerRays, cameraRay) with the topmost hit winning, and undrawn or non-pickable layers never hit. Covered by layer_bindings_test.cpp with the x3d-public HUD test scene (tests/fixtures/layering/hud-layers.x3d).",
+      "note": "BindingSystem binds the first Viewpoint, NavigationInfo, Background and Fog in each layer and handles set_bind in that layer. Lights, view-dependent nodes and the sound listener use their layer's frame. Both example renderers composite LayerSet.order with a depth clear per viewport and retain the accumulated color under a layer without a Background. The OpenGL host tests pointer bearings in reverse draw order within the pickable layer viewports and camera clip distances. Evidence includes layer_bindings_test.cpp, layer_compositing_test.cpp and layer_compositing_gl_test.py.",
       "severity": "major",
       "status": "fixed",
-      "summary": "Layers share one binding stack per category and one camera; LayerSet.activeLayer does not select navigation."
+      "summary": "Each layer has independent bindable stacks and a camera. LayerSet.activeLayer selects navigation."
     },
     {
       "clause": "36.2; 36.4.1-36.4.5",
@@ -13679,10 +13731,10 @@
     ]
   },
   "summary": {
-    "closed_count": 342,
+    "closed_count": 345,
     "component_count": 37,
     "deferred_count": 20,
-    "finding_count": 375,
+    "finding_count": 378,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,

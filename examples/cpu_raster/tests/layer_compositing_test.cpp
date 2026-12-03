@@ -1,0 +1,390 @@
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
+#include "cpuraster/SceneRender.hpp"
+
+#include "doctest/doctest.h"
+
+#include <fstream>
+#include <iterator>
+
+namespace cr = x3d::cpuraster;
+namespace rt = x3d::runtime;
+
+namespace {
+
+std::string readFile(const std::string &path) {
+  std::ifstream file(path, std::ios::binary);
+  REQUIRE(file.is_open());
+  return {std::istreambuf_iterator<char>{file},
+          std::istreambuf_iterator<char>{}};
+}
+
+void replace(std::string &text, const std::string &from,
+             const std::string &to) {
+  const auto pos = text.find(from);
+  REQUIRE(pos != std::string::npos);
+  text.replace(pos, from.size(), to);
+}
+
+cr::Framebuffer render(const std::string &xml, int width = 64,
+                       int height = 48) {
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+  session->context().setSurface({width, height});
+  session->extractor().fullSnapshot();
+  cr::RenderOptions options;
+  options.width = width;
+  options.height = height;
+  return cr::renderScene(session->context(), session->extractor(), options);
+}
+
+void checkPixel(const cr::Framebuffer &frame, int x, int y,
+                cr::glsl::vec3 expected) {
+  CAPTURE(x);
+  CAPTURE(y);
+  const auto actual = frame.colorAt(x, y);
+  CHECK(actual.x == doctest::Approx(expected.x).epsilon(0.005));
+  CHECK(actual.y == doctest::Approx(expected.y).epsilon(0.005));
+  CHECK(actual.z == doctest::Approx(expected.z).epsilon(0.005));
+}
+
+} // namespace
+
+TEST_CASE("CPU renderer composites LayerSet backgrounds and geometry in "
+          "viewport order") {
+  const std::string dir = X3D_CPURASTER_TEST_DIR;
+  auto scene = readFile(dir + "/assets/layer_compositing.x3d");
+
+  SUBCASE("golden frame replaces color and depth inside the second layer's "
+          "viewport") {
+    const auto frame = render(scene);
+    std::string ppm = "P6\n64 48\n255\n";
+    for (int y = frame.height() - 1; y >= 0; --y)
+      for (int x = 0; x < frame.width(); ++x) {
+        const auto offset = (y * frame.width() + x) * 4;
+        ppm.append(
+            reinterpret_cast<const char *>(frame.pixels().data() + offset), 3);
+      }
+    const auto golden = readFile(dir + "/golden/layer_compositing.ppm");
+    CHECK(std::equal(ppm.begin(), ppm.end(), golden.begin(), golden.end()));
+    checkPixel(frame, 31, 24, {0, 1, 0});
+    checkPixel(frame, 32, 24, {1, 1, 0});
+    checkPixel(frame, 48, 40, {0, 0, 1});
+  }
+  SUBCASE("the active layer does not affect compositing") {
+    const auto first = render(scene);
+    replace(scene, "activeLayer='1'", "activeLayer='2'");
+    CHECK(render(scene).pixels() == first.pixels());
+  }
+  SUBCASE("reversing order paints the full-size first layer on top") {
+    replace(scene, "order='1 2'", "order='2 1'");
+    const auto frame = render(scene);
+    checkPixel(frame, 48, 24, {0, 1, 0});
+    checkPixel(frame, 48, 40, {1, 0, 0});
+  }
+  SUBCASE("layer zero can cover the frame with a background and no geometry") {
+    replace(scene, "order='1 2'", "order='1 2 0'");
+    const auto frame = render(scene);
+    checkPixel(frame, 16, 24, {1, 0, 1});
+    checkPixel(frame, 48, 40, {1, 0, 1});
+  }
+  SUBCASE(
+      "missing background preserves earlier color and clears earlier depth") {
+    replace(scene, "<Background skyColor='0 0 1'/>", "");
+    const auto frame = render(scene, 63);
+    checkPixel(frame, 30, 24, {0, 1, 0});
+    checkPixel(frame, 31, 24, {1, 1, 0});
+    checkPixel(frame, 48, 30, {0, 1, 0});
+    checkPixel(frame, 48, 40, {1, 0, 0});
+  }
+  SUBCASE("TextureBackground blends its color at the layer's opacity") {
+    replace(scene, "<Background skyColor='0 0 1'/>",
+            "<TextureBackground skyColor='0 0 1' transparency='0.5'/>");
+    checkPixel(render(scene), 48, 40, {0.502f, 0, 0.502f});
+  }
+  SUBCASE("repeating a translucent layer blends it twice") {
+    replace(scene, "order='1 2'", "order='1 2 99 2'");
+    replace(scene, "<Background skyColor='0 0 1'/>",
+            "<TextureBackground skyColor='0 0 1' transparency='0.5'/>");
+    checkPixel(render(scene), 48, 40, {0.25f, 0, 0.75f});
+  }
+  SUBCASE("a USE in another layer slot draws the same geometry and bindings") {
+    replace(scene, "<Layer>", "<Layer DEF='World'>");
+    replace(scene, "</LayerSet>", "<Layer USE='World'/></LayerSet>");
+    replace(scene, "order='1 2'", "order='2 3'");
+    const auto frame = render(scene);
+    checkPixel(frame, 48, 24, {0, 1, 0});
+    checkPixel(frame, 48, 40, {1, 0, 0});
+  }
+  SUBCASE("invisible and empty layers preserve the accumulated frame") {
+    replace(scene, "<Layer>", "<Layer visible='false'>");
+    checkPixel(render(scene), 16, 24, {0.1f, 0.12f, 0.18f});
+    replace(scene, "<Layer visible='false'>", "<Layer>");
+    replace(scene, "<LayoutLayer>", "<LayoutLayer visible='false'>");
+    const auto hidden = render(scene);
+    checkPixel(hidden, 48, 24, {0, 1, 0});
+    replace(scene, "<LayoutLayer visible='false'>", "<LayoutLayer>");
+    replace(scene, "0.5 1 0 1", "0.8 0.2 0 1");
+    CHECK(render(scene).pixels() == hidden.pixels());
+  }
+  SUBCASE("panorama alpha is independent of the sky and ground transparency") {
+    replace(scene, "<Background skyColor='0 0 1'/>",
+            "<TextureBackground skyColor='0 0 1' transparency='1'>"
+            "<PixelTexture containerField='frontTexture' image='1 1 4 0x00ff0080'/>"
+            "</TextureBackground>");
+    checkPixel(render(scene), 48, 40, {0.498f, 0.502f, 0});
+    replace(scene, "transparency='1'", "transparency='0.5'");
+    checkPixel(render(scene), 48, 40, {0.249f, 0.502f, 0.249f});
+  }
+  SUBCASE("nearDistance takes precedence over half the avatar radius") {
+    replace(scene, "<LayoutLayer>", "<LayoutLayer><NavigationInfo avatarSize='24 1.6 0.75'/>");
+    checkPixel(render(scene), 48, 24, {0, 0, 1});
+    replace(scene, "position='6 0 10'", "position='6 0 10' nearDistance='1'");
+    checkPixel(render(scene), 48, 24, {1, 1, 0});
+  }
+  SUBCASE("a layer without a far limit includes geometry beyond the default far plane") {
+    replace(scene, "position='6 0 10'", "position='6 0 30000' nearDistance='12000'");
+    checkPixel(render(scene), 48, 24, {1, 1, 0});
+    replace(scene, "6 0 30000", "6 0 8000");
+    checkPixel(render(scene), 48, 24, {0, 0, 1});
+  }
+  SUBCASE("the upper layer uses its own rotated panorama") {
+    replace(scene, "<Background skyColor='0 0 1'/>",
+            "<Transform rotation='0 1 0 3.14159265'>"
+            "<TextureBackground skyColor='0 0 1'>"
+            "<PixelTexture containerField='backTexture' image='1 1 3 0x00ffff'/>"
+            "</TextureBackground></Transform>");
+    const auto frame = render(scene);
+    checkPixel(frame, 48, 40, {0, 1, 1});
+    checkPixel(frame, 16, 40, {1, 0, 0});
+  }
+  SUBCASE("Fog and NavigationInfo follow the drawing layer") {
+    replace(scene, "<Background skyColor='0 0 1'/>",
+            "<Background skyColor='0 0 1'/><Fog color='0 1 1' "
+            "visibilityRange='1'/>");
+    checkPixel(render(scene), 48, 24, {0, 1, 1});
+    checkPixel(render(scene), 16, 24, {0, 1, 0});
+
+    replace(scene, "<Fog", "<NavigationInfo visibilityLimit='5'/><Fog");
+    checkPixel(render(scene), 48, 24, {0, 0, 1});
+    replace(scene, "position='6 0 10'", "position='6 0 10' farDistance='20'");
+    checkPixel(render(scene), 48, 24, {0, 1, 1});
+  }
+  SUBCASE("both sky and ground ramps are sampled in the bound background frame") {
+    replace(scene, "<Background skyColor='0 0 1'/>",
+            "<Transform rotation='1 0 0 0.78539816'>"
+            "<Background skyColor='1 0 0  0 0 1' skyAngle='3.14159265' "
+            "groundColor='0 1 0  1 1 0' groundAngle='1.57079633'/></Transform>");
+    checkPixel(render(scene), 48, 40, {0.5f, 1, 0});
+    replace(scene, "1 0 0 0.78539816", "1 0 0 -0.78539816");
+    checkPixel(render(scene), 48, 40, {0.75f, 0, 0.25f});
+  }
+  SUBCASE("a bound NavigationInfo can turn off the layer's headlight") {
+    replace(scene, "<UnlitMaterial emissiveColor='1 1 0'/>",
+            "<Material diffuseColor='1 1 0'/>");
+    checkPixel(render(scene), 48, 24, {1, 1, 0});
+    replace(
+        scene, "<Background skyColor='0 0 1'/>",
+        "<Background skyColor='0 0 1'/><NavigationInfo headlight='false'/>");
+    replace(scene, "<Background skyColor='1 0 0'/>",
+            "<Background skyColor='1 0 0'/><DirectionalLight global='true'/>");
+    checkPixel(render(scene), 48, 24, {0, 0, 0});
+  }
+}
+
+TEST_CASE(
+    "CPU renderer draws pixel layout frames into their composed viewport") {
+  const auto frame = render(R"xml(
+    <X3D profile='Full' version='4.0'><Scene>
+      <LayerSet order='1'>
+        <LayoutLayer>
+          <Viewport clipBoundary='0.5 1 0 1'/>
+          <Background skyColor='0 0 0'/>
+          <LayoutGroup>
+            <Viewport clipBoundary='0 1 0.5 1'/>
+            <Layout scaleMode='"PIXEL"'/>
+            <Shape>
+              <Appearance><UnlitMaterial emissiveColor='1 1 1'/></Appearance>
+              <Rectangle2D size='8 8'/>
+            </Shape>
+          </LayoutGroup>
+        </LayoutLayer>
+      </LayerSet>
+    </Scene></X3D>
+  )xml",
+                            100, 80);
+  int whitePixels = 0;
+  for (int y = 0; y < frame.height(); ++y)
+    for (int x = 0; x < frame.width(); ++x)
+      if (frame.colorAt(x, y).x > 0.99f)
+        ++whitePixels;
+  CHECK(whitePixels == 64);
+  checkPixel(frame, 75, 60, {1, 1, 1});
+  checkPixel(frame, 75, 40, {0, 0, 0});
+}
+
+TEST_CASE("layer pointer rays use displayed viewports, clip distances and active camera") {
+  namespace layers = x3d::examples;
+  auto xml = readFile(std::string(X3D_CPURASTER_TEST_DIR) + "/assets/layer_compositing.x3d");
+  replace(xml, "activeLayer='1'", "activeLayer='2'");
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+  auto &ctx = session->context();
+  auto &extractor = session->extractor();
+  extractor.fullSnapshot();
+  auto passes = layers::planLayers(extractor, 128, 96, [](auto) { return true; });
+  REQUIRE(passes.size() == 2);
+  auto &overlay = passes.back();
+  overlay.layer.camera.nearPlane = 1;
+  auto feed = [&](double x, double y) {
+    layers::feedLayerPointer(ctx, passes, x, y, 64, 48, 128, 96);
+  };
+  feed(48, 24);
+  const auto &state = ctx.pointerState();
+  REQUIRE(state.layerRays.size() == 2);
+  CHECK(state.screenX == doctest::Approx(0.5));
+  CHECK(state.screenY == doctest::Approx(0.5));
+  CHECK(state.ray.origin.x == doctest::Approx(6));
+  CHECK(state.ray.origin.z == doctest::Approx(9));
+  REQUIRE(ctx.pickPointer().hit);
+  CHECK(ctx.pickPointer().layer == overlay.layer.node);
+  overlay.layer.camera.farPlane = 5;
+  feed(48, 24);
+  REQUIRE(ctx.pickPointer().hit);
+  CHECK(ctx.pickPointer().layer == passes.front().layer.node);
+  overlay.layer.camera.farPlane = 100;
+  overlay.layer.pickable = false;
+  feed(48, 24);
+  CHECK(ctx.pickPointer().layer == passes.front().layer.node);
+  overlay.layer.pickable = true;
+
+  feed(32, 0); // inclusive top-left edge at 2x framebuffer scale
+  CHECK(state.present);
+  CHECK(state.layerRays.back().pickDistance > 0);
+  CHECK(state.screenX == doctest::Approx(0));
+  CHECK(state.screenY == doctest::Approx(1));
+  feed(31, 24); // keep the overlay bearing for a grabbed drag
+  CHECK(state.layerRays.back().pickDistance == 0);
+  CHECK(state.rayFor(overlay.layer.node).origin.x < 5);
+  overlay.layer.camera.ortho = false;
+  feed(56, 12);
+  CHECK(state.ray.direction.x > 0);
+  CHECK(state.ray.direction.y > 0);
+  CHECK(state.ray.direction.z < 0);
+  CHECK(std::hypot(state.ray.direction.x, state.ray.direction.y, state.ray.direction.z) ==
+        doctest::Approx(1));
+  CHECK(state.ray.origin.z == doctest::Approx(9));
+  feed(64, 24);
+  CHECK_FALSE(state.present);
+  feed(48, 48);
+  CHECK_FALSE(state.present);
+  layers::feedLayerPointer(ctx, passes, 0, 0, 0, 0, 0, 0);
+  CHECK_FALSE(state.present);
+  CHECK(state.layerRays.empty());
+}
+
+TEST_CASE("layer pass membership follows USE, light placements and the live item set") {
+  namespace layers = x3d::examples;
+  auto xml = readFile(std::string(X3D_CPURASTER_TEST_DIR) + "/assets/layer_compositing.x3d");
+  replace(xml, "<Layer>", "<Layer DEF='Shared'><DirectionalLight/><PointLight/><SpotLight/>");
+  replace(xml, "<LayoutLayer>", "<LayoutLayer><SpotLight/>");
+  replace(xml, "</LayerSet>", "<Layer USE='Shared'/></LayerSet>");
+  replace(xml, "order='1 2'", "order='2 3 3'");
+  auto session = rt::RuntimeSession::create(x3d::codec::parseDocument(xml));
+  auto &extractor = session->extractor();
+  extractor.fullSnapshot();
+  const auto passes = layers::planLayers(extractor, 64, 48, [&](auto id) {
+    return extractor.item(id).layer == 1;
+  });
+  REQUIRE(passes.size() == 3);
+  CHECK(passes[0].items.empty());
+  REQUIRE(passes[0].lights.size() == 1);
+  CHECK(passes[0].lights[0].type == rt::extract::LightDesc::Type::Spot);
+  REQUIRE(passes[1].items.size() == 1);
+  CHECK(passes[1].lights.size() == 3);
+  CHECK(passes[1].items == passes[2].items);
+  CHECK(passes[1].layer.ordinal == 3);
+  CHECK(passes[2].layer.ordinal == 3);
+}
+
+TEST_CASE("camera projection preserves small displaced ortho extents and large clip distances") {
+  namespace layers = x3d::examples;
+  rt::extract::CameraDesc camera;
+  camera.ortho = true;
+  camera.orthoFieldOfView = {2e-8f, -1e-8f, 4e-8f, 1e-8f};
+  const auto p = layers::projection(camera, 2);
+  CHECK(p.m[0] == doctest::Approx(5e7));
+  CHECK(p.m[5] == doctest::Approx(1e8));
+  CHECK(p.m[12] == doctest::Approx(-1.5));
+  camera.ortho = false;
+  camera.fieldOfView = 1.57079632679f;
+  camera.nearPlane = 1e20f;
+  camera.farPlane = 2e20f;
+  const auto portrait = layers::projection(camera, 0.5f);
+  CHECK(portrait.m[0] == doctest::Approx(1));
+  CHECK(portrait.m[5] == doctest::Approx(0.5));
+  CHECK(portrait.m[14] == doctest::Approx(-4e20));
+}
+
+TEST_CASE("regional clears intersect each framebuffer row") {
+  cr::Framebuffer frame(3, 2);
+  frame.clear({0, 0, 0});
+  for (int y = 0; y < 2; ++y)
+    for (int x = 0; x < 3; ++x) frame.setDepth(x, y, 1);
+  frame.fillColor(-5, -2, 2, 4, {1, 0, 0});
+  frame.fillColor(2, 0, 5, 1, {0, 1, 0});
+  frame.clearDepth(2, 0, 5, 1);
+  frame.clearDepth(3, 1, std::numeric_limits<int>::max(), 1);
+  checkPixel(frame, 0, 0, {0, 0, 0});
+  checkPixel(frame, 2, 0, {0, 1, 0});
+  CHECK(std::isinf(frame.depth(2, 0)));
+  CHECK(frame.depth(1, 0) == 1);
+  CHECK(frame.depth(0, 1) == 1);
+  CHECK(frame.depth(2, 1) == 1);
+}
+
+TEST_CASE("line and point footprints stay in their composed viewport") {
+  cr::Framebuffer frame(12, 8);
+  frame.clear({0, 0, 0});
+  cr::Rasterizer raster(frame, {3, 1, 6, 6, 1});
+  const auto identity = cr::glsl::mat4::identity();
+  const cr::glsl::mat4 projection(x3d::examples::perspective(1.5f, 1, 1, 10));
+  std::vector<cr::Vertex> vertices(2);
+  vertices[0].pos = {0, 0, 2}; // behind the eye
+  vertices[1].pos = {0, 0, -3};
+  raster.drawLines(vertices, {0, 1}, identity, identity, projection, {1, 0, 0, 1},
+                   false, 1e20f);
+  checkPixel(frame, 2, 4, {0, 0, 0});
+  checkPixel(frame, 3, 1, {1, 0, 0});
+  checkPixel(frame, 8, 6, {1, 0, 0});
+  checkPixel(frame, 9, 4, {0, 0, 0});
+  frame.clear({0, 0, 0});
+  raster.drawPoints(vertices, {1}, identity, identity, projection, {0, 1, 0, 1},
+                    false, 1e20f, {1, 0, 0}, 1, 1e20f);
+  checkPixel(frame, 3, 1, {0, 1, 0});
+  checkPixel(frame, 8, 6, {0, 1, 0});
+  checkPixel(frame, 6, 7, {0, 0, 0});
+}
+
+TEST_CASE("pixel layouts use the integer height of a thin viewport") {
+  const auto frame = render(R"xml(
+    <X3D profile='Full' version='4.0'><Scene><LayerSet order='1'><LayoutLayer>
+      <Viewport clipBoundary='0 1 0.249 0.251'/>
+      <LayoutGroup><Layout scaleMode='"PIXEL"'/>
+        <Shape><Appearance><UnlitMaterial emissiveColor='1 1 1'/></Appearance>
+          <Rectangle2D size='8 2'/></Shape>
+      </LayoutGroup>
+    </LayoutLayer></LayerSet></Scene></X3D>)xml", 100, 80);
+  checkPixel(frame, 45, 19, {0.1f, 0.12f, 0.18f});
+  checkPixel(frame, 46, 19, {1, 1, 1});
+  checkPixel(frame, 53, 19, {1, 1, 1});
+  checkPixel(frame, 54, 19, {0.1f, 0.12f, 0.18f});
+}
+
+TEST_CASE("nested empty viewports stay empty and full extents fit an int") {
+  using namespace rt::extract;
+  ViewportFractions reversed{0.75f, 0.25f, 0, 1};
+  CHECK(viewportRegion(reversed.nested(reversed), 64, 48).empty());
+  const int limit = std::numeric_limits<int>::max();
+  const auto full = viewportRegion({}, limit, limit);
+  CHECK(full.width == limit);
+  CHECK(full.height == limit);
+}

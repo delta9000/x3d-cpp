@@ -18,6 +18,7 @@ in vec2 vNdc;
 out vec4 FragColor;
 
 uniform mat4 uInvView;
+uniform float uOpacity;
 uniform float uInvP0; // 1 / proj[0][0]
 uniform float uInvP5; // 1 / proj[1][1]
 
@@ -68,5 +69,5 @@ void main() {
                                 uGroundAngle, uGroundAngleCount);
         }
     }
-    FragColor = vec4(result, 1.0);
+    FragColor = vec4(result, uOpacity);
 }

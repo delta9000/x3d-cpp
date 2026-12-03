@@ -1333,6 +1333,30 @@
   status: fixed
   summary: "HAnimMotion plays frame-major channels through the event context."
   note: "HAnimMotionSystem drives referenced motions, honours enable gates, frame controls and channel masks, and emits frameCount/cycleTime/elapsedTime. Synthetic regression tests cover two joints, Euler order, stepping, looping, gating and ignored groups. (2026-09-27)"
+- id: HANIM-NAMES
+  nodes: [HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, HAnimMotion]
+  component: HAnim
+  clause: "26.3.2–26.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points"
+  severity: major
+  status: fixed
+  summary: "HAnim validation reports nonstandard names, duplicate joint names, LOA gaps, and joint parent mismatches."
+  note: "Hierarchy checks accept the owning humanoid’s name prefix. Motion groups with an ambiguous joint name consume their channels without moving a joint."
+- id: HANIM-LIMITS
+  nodes: [HAnimJoint]
+  component: HAnim
+  clause: "26.3.3; ISO/IEC 19774-1:2019 Joint"
+  severity: major
+  status: fixed
+  summary: "Live joint transforms apply llimit and ulimit in the limitOrientation frame."
+  note: "Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact. A 0..0 pair (the X3D default) leaves its axis free, so content that bounds one axis keeps the others unrestricted."
+- id: HANIM-IMPORT-NAMES
+  nodes: [HAnimHumanoid, HAnimJoint]
+  component: HAnim
+  clause: "26.3.2–26.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system"
+  severity: major
+  status: fixed
+  summary: "Opt-in skin import maps names to HAnim 2.0 joints and normalizes the humanoid rest frame."
+  note: "Source names remain in description. Required joints must be unique and correctly placed for the importer to declare their LOA. A singular frame retains its source basis."
 - id: HAN-AUDIT-1
   nodes: [HAnimHumanoid, HAnimJoint]
   component: HAnim
@@ -2519,23 +2543,15 @@
   clause: "35.2.3; 35.4.2"
   severity: major
   status: fixed
-  summary: Layers share one binding stack per category and one camera; LayerSet.activeLayer does not select navigation.
+  summary: Each layer has independent bindable stacks and a camera. LayerSet.activeLayer selects navigation.
   note: >-
-    Fixed 2026-12-02. BindingSystem keys its stacks on (layer, category) through
-    X3DExecutionContext::layerOf (runtime/scene/Layering.hpp LayerIndex, rebuilt after
-    topology changes), default-binds the first Viewpoint, NavigationInfo, Background and
-    Fog of each layer, and set_bind stays inside the node's layer. The no-argument
-    bound*() queries and viewMatrix() answer for LayerSet.activeLayer (an ordinal naming
-    no layer falls back to layer 0), so NavigationSystem, head tracking and
-    setViewerWorldPose move only the active layer's camera; viewMatrix(layer) gives every
-    other layer its own camera. SceneExtractor::layers() carries each drawn layer's
-    camera, Background, Fog, NavigationInfo and headlight in LayerSet.order (repeats
-    included); lights illuminate only their own layer; Billboard, LOD, GeoLOD,
-    ProximitySensor, VisibilitySensor and the Sound listener use their own layer's
-    viewer. Picking is per layer: pick(ray, layer), pickPointer() over per-layer pointer
-    rays (setPointerLayerRays, cameraRay) with the topmost hit winning, and undrawn or
-    non-pickable layers never hit. Covered by layer_bindings_test.cpp with the x3d-public
-    HUD test scene (tests/fixtures/layering/hud-layers.x3d).
+    BindingSystem binds the first Viewpoint, NavigationInfo, Background and Fog in each
+    layer and handles set_bind in that layer. Lights, view-dependent nodes and the sound
+    listener use their layer's frame. Both example renderers composite LayerSet.order
+    with a depth clear per viewport and retain the accumulated color under a layer
+    without a Background. The OpenGL host tests pointer bearings in reverse draw order
+    within the pickable layer viewports and camera clip distances. Evidence includes
+    layer_bindings_test.cpp, layer_compositing_test.cpp and layer_compositing_gl_test.py.
 - id: REQ-LAYOUT
   nodes: [Layout, LayoutGroup, LayoutLayer, ScreenGroup, ScreenFontStyle]
   component: Layout
