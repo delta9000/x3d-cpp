@@ -571,6 +571,7 @@
 "27.4.5": "NurbsOrientationInterpolator",
 "27.4.6": "NurbsPatchSurface",
 "27.4.7": "NurbsPositionInterpolator",
+"27.4.8": "NurbsSet",
 "27.4.9": "NurbsSurfaceInterpolator",
 "27.4.10": "NurbsSweptSurface",
 "27.4.11": "NurbsSwungSurface",

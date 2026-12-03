@@ -4681,7 +4681,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 9.4.2, 10.2.2",
+          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 9.4.2, 10.3.1",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -13821,7 +13821,7 @@
       "nodes": [
         "NurbsSet"
       ],
-      "note": "The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.2.2). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.",
+      "note": "The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.3.1). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.",
       "severity": "minor",
       "status": "open",
       "summary": "NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE."
@@ -13943,7 +13943,7 @@
       "summary": "A layer with visible FALSE took no part in picking; 35.4.2 says picking by the pickable field occurs even if the layer is not visible."
     },
     {
-      "clause": "9.4.2, 10.2.2",
+      "clause": "9.4.2, 10.3.1",
       "component": "Networking",
       "id": "INLINE-VISIBLE",
       "nodes": [

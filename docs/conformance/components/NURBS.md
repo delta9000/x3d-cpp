@@ -21,7 +21,7 @@ _Generated. Levels 1,2,3,4 · 13 nodes · profiles: Full._
 ## Findings
 
 - **NURBS-SET-BBOXDISPLAY** [minor/OPEN] — §27.4.8: NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE.
-  - The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.2.2). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.
+  - The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.3.1). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.
 - **NRB-1** [major/FIXED `5ddbe5d`] — §27.4: NurbsCurve extracts as line segments and NurbsPatchSurface as triangles.
   - Both use rational spline evaluation. Patch normals come from the surface derivatives.
 - **NRB-3** [major/FIXED] — §27.2.5, 27.4.10, 27.4.11, 27.4.13: NurbsSweptSurface, NurbsSwungSurface, and NurbsTrimmedSurface extract as triangle meshes.
