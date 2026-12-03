@@ -111,6 +111,23 @@ TEST_CASE("DIS: geometry helpers") {
   CHECK(near(std::fabs(half.orientation.psi), 3.14159265f));
 }
 
+TEST_CASE("DIS: a received timestamp becomes the scene time nearest its arrival") {
+  // 2^31 - 1 units per hour in the upper 31 bits; the low bit marks absolute time.
+  CHECK(dis::secondsPastHour(DisSystem::disTimestamp(900)) == doctest::Approx(900).epsilon(1e-6));
+  CHECK(dis::secondsPastHour(0xFFFFFFFEu) == doctest::Approx(3600).epsilon(1e-6));
+  CHECK(dis::secondsPastHour(DisSystem::disTimestamp(900) | 1u) ==
+        doctest::Approx(900).epsilon(1e-6));
+  const auto at = [](double sent, double arrival) {
+    return dis::pduSceneTime(DisSystem::disTimestamp(sent), arrival);
+  };
+  CHECK(at(900, 12.25) == doctest::Approx(900).epsilon(1e-6));
+  CHECK(at(900, 7200 + 905) == doctest::Approx(8100).epsilon(1e-6));
+  // Across the hour: stamped at 59:59.5, arriving at 00:00.2 of the next hour.
+  CHECK(at(3599.5, 3600.2) == doctest::Approx(3599.5).epsilon(1e-6));
+  // Stamped at 00:00.1, arriving at 59:59.9 (the sender's clock runs ahead).
+  CHECK(at(0.1, 3599.9) == doctest::Approx(3600.1).epsilon(1e-6));
+}
+
 TEST_CASE("DIS: mode flags follow networkMode") {
   World w("<EspduTransform DEF='E' networkMode='standAlone'/>", false);
   auto &e = w.def<x3d::nodes::EspduTransform>("E");
@@ -150,7 +167,8 @@ TEST_CASE("DIS: an EspduTransform writer sends its state and events") {
   w.run(0.5);
   const auto last = w.sent<dis::EntityStatePdu>().back();
   REQUIRE(last.articulation.size() == 2);
-  CHECK(last.articulation[1].value == doctest::Approx(0.75));
+  CHECK(last.articulation[1].value() == 0.75f);
+  CHECK(last.articulation[1].bits == 0x3F40000000000000ull); // the float, then 32 zero bits
   CHECK(last.articulation[1].changeIndicator == 1);
 
   // Events: fired1, a detonation result and a collision type.
@@ -197,17 +215,19 @@ TEST_CASE("DIS: an EspduTransform reader follows PDUs and dead-reckons between t
   es.linearVelocity = {1, 0, 0};
   es.deadReckoning = 2;
   es.marking = "ALPHA";
-  es.articulation = {{4096, 0, 0, 4096 + 11, 0.25}};
+  es.articulation = {dis::ArticulationParameter::articulated(0, 0, 0, 4096 + 11, 0.25f)};
   dis::EntityStatePdu other = es;
   other.entity = {1, 2, 4}; // another entity: ignored
   other.location = {100, 0, 0};
   w.net->inject(kEndpoint, pdu(other));
-  w.net->inject(kEndpoint, pdu(es));
+  dis::Pdu stamped = pdu(es);
+  stamped.timestamp = DisSystem::disTimestamp(900); // the sender's clock: 15 minutes past the hour
+  w.net->inject(kEndpoint, stamped);
   w.run(0.1);
   CHECK(e.getIsActive());
-  // Heard at the tick that took it from the network (0.05); read at 0.1 and
-  // dead-reckoned from its arrival.
-  CHECK(e.getTimestamp() == doctest::Approx(0.05));
+  // timestamp is the PDU's own (900 s past the hour), not its arrival tick
+  // (0.05); read at 0.1 and dead-reckoned from its arrival.
+  CHECK(e.getTimestamp() == doctest::Approx(900).epsilon(1e-6));
   CHECK(near(e.getTranslation(), {5.05f, 7, 6}));
   CHECK(near(e.getRotation().angle, 0.5f));
   CHECK(e.getMarking() == "ALPHA");
@@ -341,7 +361,9 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   es.location = {10, 0, 0};
   es.linearVelocity = {1, 0, 0};
   es.deadReckoning = 2;
-  w.net->inject(kEndpoint, pdu(es));
+  dis::Pdu first = pdu(es);
+  first.timestamp = DisSystem::disTimestamp(30) | 1u; // an absolute timestamp: the low bit does not change the time
+  w.net->inject(kEndpoint, first);
   w.run(0.1);
   REQUIRE(m.getAddedEntities().size() == 1);
   REQUIRE(g.getChildren().size() == 1);
@@ -357,6 +379,7 @@ TEST_CASE("DIS: DISEntityManager adds and removes entities with the most specifi
   // The created entity follows later PDUs and dead-reckons.
   w.run(0.5);
   CHECK(entity->getIsActive());
+  CHECK(entity->getTimestamp() == doctest::Approx(30).epsilon(1e-6)); // its first PDU's timestamp
   CHECK(entity->getTranslation().x > 10.3f);
   es.location = {20, 0, 0};
   w.net->inject(kEndpoint, pdu(es));
