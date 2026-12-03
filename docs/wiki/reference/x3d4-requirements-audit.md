@@ -2,7 +2,7 @@
 title: X3D 4.0 requirements audit
 summary: Baseline requirement inventory, interpretations, and host acceptance scope.
 tags: [reference, conformance, audit]
-updated: 2026-11-05
+updated: 2026-12-02
 related: []
 ---
 
@@ -255,8 +255,9 @@ utilities, and Anchor activation. Run its grouped suite with:
 ctest --preset dev -R x3d_extract_tests --output-on-failure
 ```
 
-Non-fragment Anchor URLs reach `SessionOptions::anchorHandler`; the session
-does not load a replacement world. Inline loading is outside this acceptance.
+The host receives non-fragment Anchor handoffs through the session's
+[Anchor callbacks](runtime-session.md#anchor-activation) and owns replacement
+world loading. Inline loading is outside this acceptance.
 
 PlaneSensor translation and track-point outputs use the sensor frame created
 by `axisRotation`. §20.4.2 defines the plane and sign without explicitly naming

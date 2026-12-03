@@ -44,8 +44,10 @@ the changes settled by that tick.
 
 - A host that ticks without taking the delta has lost those changes and needs
   a fresh full snapshot.
-- A second `delta()` with no tick in between is empty. The guard uses a tick
-  counter, so repeating a `now` value is safe.
+- After the first `delta()` for a tick, subsequent calls can consume only
+  [explicit glyph atlas invalidations](../reference/subsystems/extract-text.md#glyph-atlas-meshes).
+  The scene-dirty guard keys on a tick counter, so repeated `now` values are
+  safe.
 
 The first settled `delta()` returns the snapshot if it needs a baseline.
 The [delta contract](../reference/subsystems/extract.md#one-delta-per-tick-contract)

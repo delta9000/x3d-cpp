@@ -7,8 +7,10 @@
 #include "GeoNodes.hpp"
 #include "FieldRead.hpp"     // enumToken — FontStyle enum fields (justify/family/style)
 #include "FontMetrics.hpp"   // extract::FontMetrics seam
+#include "Splats.hpp"        // extract::splatCovariance (GaussianSplats)
 #include "TextLayout.hpp"    // extract::computeTextLayout + textLayoutExtent
 #include "x3d/nodes/X3DNode.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/ScreenFontStyle.hpp"
 #include <algorithm>
@@ -18,6 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -273,29 +276,40 @@ inline extract::TextParams readTextParams(const X3DNode &textNode) {
   return t;
 }
 
-// Bridge the per-codepoint FontMetrics seam to the per-line callback the layout
-// engine needs: natural advance = sum of each ready codepoint's advanceEm*size
-// (Pending/Failed contribute 0). Vertical proportions are fixed (0.8 / -0.2 of
-// size); FontMetrics exposes no per-line vertical metrics.
+// Sum the Ready glyph advances and use the first Ready glyph's font extents.
+// An empty line or a line with no Ready glyphs reads the resolved family's
+// usual probe once per layout; if unavailable, use the monospace defaults.
 inline extract::FontMetricsCallback makeLayoutMetricsAdapter(
     const extract::FontMetrics &fm, const std::string &family,
     const std::string &style) {
-  return [&fm, family, style](const std::string &s,
-                              float size) -> std::tuple<float, float, float> {
+  return [&fm, family, style, fallback = std::optional<extract::FontLineExtents>{}](
+             const std::string &s, float size) mutable -> std::tuple<float, float, float> {
     float advance = 0.0f;
+    std::optional<extract::FontLineExtents> line;
     for (std::uint32_t cp : utf8ToCodepoints(s)) {
       const extract::GlyphResult g = fm(extract::FontKey{family, style, cp});
-      if (g.ready()) advance += g.metrics.advanceEm * size;
+      if (!g.ready()) continue;
+      advance += g.metrics.advanceEm * size;
+      if (!line) line = extract::FontLineExtents{g.metrics.ascent, g.metrics.descent};
     }
-    return {advance, 0.8f * size, -0.2f * size};
+    if (!line) {
+      if (!fallback) {
+        const auto probe = fm(extract::FontKey{family, style, extract::kFontFamilyProbe});
+        fallback = probe.ready()
+            ? extract::FontLineExtents{probe.metrics.ascent, probe.metrics.descent}
+            : extract::FontLineExtents{extract::kMonospaceAscentEm,
+                                       extract::kMonospaceDescentEm};
+      }
+      line = fallback;
+    }
+    return {advance, line->ascent * size, line->descent * size};
   };
 }
 
 } // namespace geombounds
 
-/// Local-frame AABB of a geometry node. Text uses exact glyph layout when a
-/// FontMetrics `fm` is supplied (never under-bounds the rendered glyphs);
-/// otherwise it falls back to the conservative heuristic.
+/// Local-frame AABB of a geometry node. Text uses its line layout when
+/// FontMetrics `fm` is supplied; otherwise it uses the heuristic.
 inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
                                     const geo::GeoProjection &projection,
                                     const extract::FontMetrics *fm) {
@@ -303,6 +317,30 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
   if (!geom) return {};
   const std::string t = geom->nodeTypeName();
 
+  // X3D 4.1 GaussianSplats: each drawn splat's 3-sigma extent (the splats
+  // the render feed draws: as many as the shortest per-splat list).
+  if (const auto *g = dynamic_cast<const x3d::nodes::GaussianSplats *>(geom)) {
+    const auto &pos = g->getPositions();
+    const auto &scales = g->getScales();
+    const auto &rot = g->getOrientations();
+    const std::size_t n = std::min({pos.size(), scales.size(), rot.size(),
+                                    g->getOpacities().size(),
+                                    g->getSphericalHarmonicsDegree0Coef0().size()});
+    Aabb box;
+    for (std::size_t i = 0; i < n; ++i) {
+      const double ql = std::sqrt(rot[i].x * rot[i].x + rot[i].y * rot[i].y +
+                                  rot[i].z * rot[i].z + rot[i].w * rot[i].w);
+      const SFVec4f q = ql > 0 ? SFVec4f{float(rot[i].x / ql), float(rot[i].y / ql),
+                                         float(rot[i].z / ql), float(rot[i].w / ql)}
+                               : SFVec4f{0, 0, 0, 1};
+      const SFVec3f sc{std::max(scales[i].x, 0.0f), std::max(scales[i].y, 0.0f),
+                       std::max(scales[i].z, 0.0f)};
+      const auto c = extract::splatCovariance(sc, q);
+      box.unionWith(Aabb::fromCenterSize(
+          pos[i], {6 * std::sqrt(c[0]), 6 * std::sqrt(c[3]), 6 * std::sqrt(c[5])}));
+    }
+    return box;
+  }
   if (t == "Box")
     return Aabb::fromCenterSize({0,0,0}, getField<SFVec3f>(*geom, "size", {2,2,2}));
   if (t == "Sphere") {
@@ -472,10 +510,9 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
     return r;
   }
   if (t == "Text") {
-    // Exact glyph layout when a FontMetrics seam was injected: the same
-    // FontStyleParams/TextParams and per-line adapter the renderer uses, so the
-    // bound equals the rendered glyph extents. Falls through to the heuristic
-    // when no metrics are available (the SDK is IO-free; default is null).
+    // Use the same FontStyleParams, TextParams, and per-line metrics as the
+    // renderer's layout. The extent covers advance cells; explicit glyph boxes
+    // may overhang their cells. With no metrics, use the heuristic below.
     if (fm && *fm) {
       std::string family, style;
       std::vector<std::string> families;
@@ -528,9 +565,8 @@ inline Aabb localGeometryBounds(const X3DNode *geom,
   return localGeometryBoundsImpl(geom, projection, nullptr);
 }
 
-/// Local-frame AABB of a geometry node with a FontMetrics seam: Text lays its
-/// glyphs out exactly (matching the renderer) so the bound never under-bounds
-/// them. A null/empty `fm` degrades to the heuristic path above.
+/// Local-frame AABB of a geometry node. The FontMetrics seam gives Text the
+/// same advance-cell extents as its rendered layout. Empty `fm` uses the heuristic.
 inline Aabb localGeometryBounds(const X3DNode *geom,
                                 const geo::GeoProjection &projection,
                                 const extract::FontMetrics &fm) {

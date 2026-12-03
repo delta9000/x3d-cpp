@@ -41,6 +41,53 @@ TEST_CASE("GeoMetadata data references do not create render items") {
   CHECK(ex.fullSnapshot().added.empty());
 }
 
+TEST_CASE("scene extractor: Appearance transforms preserve glyph atlas coordinates") {
+  auto text = createX3DNode("Text");
+  setF(text, "string", std::any(MFString{"A"}));
+  auto textureTransform = createX3DNode("TextureTransform");
+  setF(textureTransform, "translation", std::any(SFVec2f{0.5f, 0.25f}));
+  auto appearance = createX3DNode("Appearance");
+  setF(appearance, "textureTransform", std::any(SFNode{textureTransform}));
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", std::any(SFNode{text}));
+  setF(shape, "appearance", std::any(SFNode{appearance}));
+
+  Scene scene;
+  scene.addRootNode(shape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  extract::MeshBuildOptions options;
+  options.fontMetrics = [](const extract::FontKey &) {
+    extract::GlyphMetrics metrics;
+    metrics.advanceEm = 0.5f;
+    metrics.hasAtlasUv = true;
+    metrics.u0 = 0.125f;
+    metrics.v0 = 0.25f;
+    metrics.u1 = 0.375f;
+    metrics.v1 = 0.75f;
+    return extract::GlyphResult::makeReady(metrics);
+  };
+  extract::SceneExtractor ex(ctx, scene, options);
+  const auto snapshot = ex.fullSnapshot();
+  REQUIRE(snapshot.added.size() == 1);
+  const auto id = snapshot.added.front();
+  const auto mesh = ex.item(id).mesh;
+  REQUIRE(mesh->isGlyphMesh);
+  REQUIRE(mesh->texcoords.size() == 4);
+  CHECK(mesh->texcoords[0].x == 0.125f);
+  CHECK(mesh->texcoords[0].y == 0.25f);
+  CHECK(mesh->texcoords[2].x == 0.375f);
+  CHECK(mesh->texcoords[2].y == 0.75f);
+  CHECK(mesh->texcoordSets.empty());
+
+  ctx.tick(1.0);
+  REQUIRE(ctx.writeField(textureTransform.get(), "translation",
+                         std::any(SFVec2f{0.75f, 0.125f})) ==
+          FieldWriteResult::Ok);
+  CHECK(ex.delta().updatedGeometry.empty());
+  CHECK(ex.item(id).mesh == mesh);
+}
+
 TEST_CASE("FillProperties field edits and replacement update render material") {
   auto shape = makeTriShape();
   auto app = createX3DNode("Appearance");

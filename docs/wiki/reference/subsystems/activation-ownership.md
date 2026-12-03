@@ -5,6 +5,7 @@ tags: [subsystem, execution, lifetime]
 updated: 2026-12-02
 related:
   - execution-context.md
+  - ../runtime-session.md
 ---
 
 # Activation ownership
@@ -67,6 +68,19 @@ node `shared_ptr` beyond the session, but that does not retain its runtime.
 - Projection selection is fixed per context; see [geospatial
   ownership](geospatial.md#world-ownership-and-migration).
 - Author fields now have the explicit scene ownership described below.
+
+### Anchor callbacks
+
+The Anchor system retains the host callback and reads source bases from the
+live scene. When using `attachInteraction` directly, keep the scene and any
+borrowed callback captures alive while the context can tick. A `RuntimeSession`
+owns the scene for this lifetime.
+
+`AnchorActivation` and its fields are passed by reference for the callback.
+Copy the URL, base or parameters needed for host work after `tick()` returns.
+Use the borrowed node pointers in the activation and its `ResourceRequest`
+entries during the callback. Defer world replacement and retirement until
+the tick has returned. See [Anchor activation](../runtime-session.md#anchor-activation).
 
 ### Author-field ownership
 

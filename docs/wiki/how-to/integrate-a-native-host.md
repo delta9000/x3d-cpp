@@ -23,13 +23,17 @@ Method signatures and option defaults are in
 
 ```cpp
 sdk::SessionOptions options;
-options.interactive = true; // pointer navigation; leave false if you own navigation
+options.interaction.pointingSensors = true;
+options.interaction.anchors = true;
+options.interaction.navigation = true;
 auto session = sdk::RuntimeSession::create(sdk::parseFile(path), options);
 ```
 
-If your host owns navigation but still wants TouchSensor and drag sensors, set
-`options.pointingSensors` instead of `interactive`. Wire resource callbacks
-here too; see [Supply resources through the seams](supply-resources.md).
+If your host owns navigation, leave `options.interaction.navigation` false.
+Set `options.anchorActivationHandler` to queue work for external Anchor URLs
+and process that work after the tick returns. See
+[Anchor activation](../reference/runtime-session.md#anchor-activation).
+For resource callbacks, see [Supply resources through the seams](supply-resources.md).
 
 Catch `std::exception` around loading and session creation at your application's
 scene-loading boundary. An unreadable file, corrupt gzip input, an unknown

@@ -17,15 +17,12 @@
 #ifndef X3D_RUNTIME_EXT_RESOLVER_HPP
 #define X3D_RUNTIME_EXT_RESOLVER_HPP
 
-#include "ExternalGeometry.hpp"     // x3d::runtime::ext::ExternalGeometry
 #include "CaveProtos.hpp"
-#include "X3DProto.hpp"             // ProtoDeclaration, ProtoField, IsConnection, ProtoBody
-#include "X3DParse.hpp"             // x3d::codec::localFileProtoResolver, ProtoDeclarationResolver
-#include "X3DProtoClone.hpp"        // explicit CloneContext
+#include "ExtensionRegistry.hpp"
+#include "ExternalGeometry.hpp"
 
 #include <memory>
-#include <string>
-#include <vector>
+#include <utility>
 
 namespace x3d::runtime::ext {
 
@@ -35,33 +32,13 @@ inline constexpr const char* kExternalGeometryUrn =
 
 /// Return a fresh declaration for one resolver. The body wires interface fields
 /// through IS connections; its native node is cloned with resolver-local services.
-inline std::shared_ptr<x3d::runtime::ProtoDeclaration>
-makeExternalGeometryProto() {
-    auto decl = std::make_shared<x3d::runtime::ProtoDeclaration>();
-    decl->name = "ExternalGeometry";
-    decl->createNode = [](const std::string &type) -> std::shared_ptr<X3DNode> {
-        return type == "ExternalGeometry" ? std::make_shared<ExternalGeometry>() : nullptr;
-    };
-
-    auto body_node = std::make_shared<ExternalGeometry>();
-    decl->body.nodes.push_back(body_node);
-    for (const auto& info : body_node->fields()) {
-        if (info.access != AccessType::InitializeOnly) continue;
-        x3d::runtime::ProtoField f;
-        f.name   = info.x3dName;
-        f.type   = info.type;
-        f.access = info.access;
-        f.value  = info.get(*body_node);
-        decl->interface.push_back(std::move(f));
-
-        x3d::runtime::IsConnection is;
-        is.node       = body_node;
-        is.nodeField  = info.x3dName;
-        is.protoField = info.x3dName;
-        decl->body.isConnections.push_back(std::move(is));
-    }
-
-    return decl;
+inline std::shared_ptr<ProtoDeclaration> makeExternalGeometryProto() {
+    return makeExtensionProto({
+        .urn = kExternalGeometryUrn,
+        .name = "ExternalGeometry",
+        .factory = [] { return std::make_shared<ExternalGeometry>(); },
+        .access = AccessType::InitializeOnly,
+    });
 }
 
 /// Intercepts supported ext URNs and returns resolver-local declarations;
@@ -71,25 +48,12 @@ makeExternalGeometryProto() {
 inline x3d::codec::ProtoDeclarationResolver
 install(x3d::codec::ProtoDeclarationResolver base =
             x3d::codec::localFileProtoResolver) {
-    auto decl = makeExternalGeometryProto();
-    auto tracked = makeTrackedDeviceSensorProto();
-    auto room = makeRoomFrameSensorProto();
-    auto group = makeRoomGroupProto();
-
-    return [base, decl, tracked, room, group](const std::vector<std::string>& urls,
-                        const std::string& baseUrl)
-        -> std::shared_ptr<x3d::runtime::ProtoDeclaration> {
-        // Check if any url matches our URN.
-        for (const auto& u : urls) {
-            if (u == kExternalGeometryUrn) return decl;
-            if (u == kTrackedDeviceSensorUrn) return tracked;
-            if (u == kRoomFrameSensorUrn) return room;
-            if (u == kRoomGroupUrn) return group;
-        }
-        // Otherwise delegate to the base resolver (file-local or embedder override).
-        if (base) return base(urls, baseUrl);
-        return nullptr;
-    };
+    ExtensionRegistry registry;
+    registry.add(kExternalGeometryUrn, makeExternalGeometryProto);
+    registry.add(kTrackedDeviceSensorUrn, makeTrackedDeviceSensorProto);
+    registry.add(kRoomFrameSensorUrn, makeRoomFrameSensorProto);
+    registry.add(kRoomGroupUrn, makeRoomGroupProto);
+    return install(registry, std::move(base));
 }
 
 } // namespace x3d::runtime::ext

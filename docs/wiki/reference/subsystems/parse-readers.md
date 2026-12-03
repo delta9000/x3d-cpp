@@ -2,7 +2,7 @@
 title: Parse readers
 summary: Parse frontend — XML, VRML97, Classic VRML, and JSON readers; node builder; encoding sniffing; version-inference ladder.
 tags: [subsystem, parse, readers, xml, vrml, json, version-inference]
-updated: 2026-11-11
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - proto-expand.md
@@ -235,6 +235,12 @@ The primary consumer-facing API (`namespace x3d::codec`):
 runtime::X3DDocument parseFile(const std::string &path,
                                const std::string &confineRoot = "",
                                const ParseLimits &limits = {});
+
+// The same with the EXTERNPROTO and Inline/InlineGeometry loaders to use.
+runtime::X3DDocument parseFile(const std::string &path, const std::string &confineRoot,
+                               const ParseLimits &limits,
+                               const ProtoDeclarationResolver &resolver,
+                               const runtime::InlineResolver &inlineResolver);
 
 // Parse from in-memory text with optional encoding hint and resolver overrides.
 runtime::X3DDocument

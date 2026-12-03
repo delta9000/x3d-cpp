@@ -12,6 +12,7 @@
 #include "CallbackLifetime.hpp"
 #include "FieldRead.hpp"
 #include "BindingStack.hpp"
+#include "RenderedTextureScope.hpp"
 #include "x3d/nodes/X3DBindableNode.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/X3DNode.hpp"
@@ -187,7 +188,10 @@ private:
     // shared placements never change which Viewpoint is the default.
     if (!n || !seen.insert(n).second) return;
     enroll(n);
-    forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+      // §18.4.7: a RenderedTexture's Viewpoint, Background, Fog and
+      // NavigationInfo serve that texture's scene; they never bind.
+      if (rendered::isSceneField(*n, f)) return;
       walk(c.get(), seen);
     });
   }

@@ -35,6 +35,10 @@ related:
   `MaterialDesc`, with per-draw back-face culling honoring
   `MeshData.ccw` and `MeshData.solid`
     - Lights are the extractor's world-resolved `LightDesc` directional, point, and spot lights (with per-fragment radius, attenuation, and spot-cone evaluation) plus, per §23.4.4, the bound `NavigationInfo` headlight (default true) as an additional camera-space light whenever it is on, independent of the scene's own lights.
+- X3D 4.1 GaussianSplats after the transparent pass: the SDK's sorted
+  screen-space splats (`projectSplats`) uploaded each frame and drawn as
+  instanced quads (`shaders/splat.vert`, `splat.frag`) with the ellipse kernel,
+  depth-tested without depth writes ([Gaussian splats](../subsystems/extract-splats.md))
 - an interactive Dear ImGui diagnostics overlay for frame timing, render-item
   counts, texture-cache counts, runtime time, a wireframe toggle, and the ImGui
   demo window; F1 toggles the panel. It is disabled for `--headless`, `--screenshot`, and `--animate`

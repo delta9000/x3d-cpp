@@ -114,6 +114,15 @@ runtime::X3DDocument parseFile(const std::string &path,
                              const std::string &confineRoot = "",
                              const ParseLimits &limits = {});
 
+/// The same with the PROTO and Inline loaders the document's EXTERNPROTO,
+/// Inline and InlineGeometry urls go to (the overload above passes
+/// localFileProtoResolver and localFileInlineResolver). Each loader decides
+/// what its nested documents use.
+runtime::X3DDocument parseFile(const std::string &path, const std::string &confineRoot,
+                               const ParseLimits &limits,
+                               const ProtoDeclarationResolver &resolver,
+                               const runtime::InlineResolver &inlineResolver);
+
 } // namespace x3d::codec
 
 #endif // X3D_PARSE_HPP

@@ -454,3 +454,19 @@ TEST_CASE("text layout: minor justify table") {
       }
 }
 
+TEST_CASE("text layout: MIDDLE centers the union of overlapping line extents") {
+    FontStyleParams fs;
+    fs.justifyMinor = "MIDDLE";
+    fs.spacing = 0.25f;
+    const TextParams text{{"small", "large", "small"}, {}, 0.0f};
+    const auto measure = [](const std::string& line, float) {
+        return line == "large" ? std::tuple{1.0f, 1.5f, -0.5f}
+                               : std::tuple{1.0f, 0.5f, -0.25f};
+    };
+    const auto layout = computeTextLayout(fs, text, measure);
+    CHECK(layout.lineBaselineOrigins[1][1] == -0.5f);
+    CHECK(layout.lineBounds[1].height == 2.0f);
+    CHECK(layout.textBoundsY == 2.0f);
+    CHECK(layout.originY == 1.0f);
+}
+
