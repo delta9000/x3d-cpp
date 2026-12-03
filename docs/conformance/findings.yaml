@@ -53,6 +53,14 @@
   summary: Script directOutput writes to shader author fields notify dirty tracking and update extracted uniforms.
   note: "SaiContext uses the dirty-aware execution-context write for static and author fields, retaining direct value mutation semantics. Type-mismatched author writes leave values and dirtiness unchanged. Tests: shader_selection_test.cpp directOutput author uniform writes reach the render delta."
 
+- id: DELTA-HOST-WRITES
+  nodes: [Transform, Material, Coordinate, HAnimJoint, Switch, Appearance]
+  clause: "ISO/IEC 19775-1 §4.4.8.3"
+  severity: major
+  status: fixed
+  summary: Field writes from the native host between ticks reach the render feed.
+  note: "The tick incorporates pending field dirtiness before updating transforms and bounds. x3d_native_host_contract covers transform, material, geometry, skin pose and selection changes, and checks picking and bounds after translation. write_field_test.cpp covers field aliases, input filter rejections, outputOnly access and enum tokens."
+
 # ── X3DTimeDependentNode (TimeSensor) ─────────────────────────────────────────
 - id: TDN-1
   nodes: [TimeSensor]
@@ -2543,23 +2551,15 @@
   clause: "35.2.3; 35.4.2"
   severity: major
   status: fixed
-  summary: Layers share one binding stack per category and one camera; LayerSet.activeLayer does not select navigation.
+  summary: Each layer has independent bindable stacks and a camera. LayerSet.activeLayer selects navigation.
   note: >-
-    Fixed 2026-12-02. BindingSystem keys its stacks on (layer, category) through
-    X3DExecutionContext::layerOf (runtime/scene/Layering.hpp LayerIndex, rebuilt after
-    topology changes), default-binds the first Viewpoint, NavigationInfo, Background and
-    Fog of each layer, and set_bind stays inside the node's layer. The no-argument
-    bound*() queries and viewMatrix() answer for LayerSet.activeLayer (an ordinal naming
-    no layer falls back to layer 0), so NavigationSystem, head tracking and
-    setViewerWorldPose move only the active layer's camera; viewMatrix(layer) gives every
-    other layer its own camera. SceneExtractor::layers() carries each drawn layer's
-    camera, Background, Fog, NavigationInfo and headlight in LayerSet.order (repeats
-    included); lights illuminate only their own layer; Billboard, LOD, GeoLOD,
-    ProximitySensor, VisibilitySensor and the Sound listener use their own layer's
-    viewer. Picking is per layer: pick(ray, layer), pickPointer() over per-layer pointer
-    rays (setPointerLayerRays, cameraRay) with the topmost hit winning, and undrawn or
-    non-pickable layers never hit. Covered by layer_bindings_test.cpp with the x3d-public
-    HUD test scene (tests/fixtures/layering/hud-layers.x3d).
+    BindingSystem binds the first Viewpoint, NavigationInfo, Background and Fog in each
+    layer and handles set_bind in that layer. Lights, view-dependent nodes and the sound
+    listener use their layer's frame. Both example renderers composite LayerSet.order
+    with a depth clear per viewport and retain the accumulated color under a layer
+    without a Background. The OpenGL host tests pointer bearings in reverse draw order
+    within the pickable layer viewports and camera clip distances. Evidence includes
+    layer_bindings_test.cpp, layer_compositing_test.cpp and layer_compositing_gl_test.py.
 - id: REQ-LAYOUT
   nodes: [Layout, LayoutGroup, LayoutLayer, ScreenGroup, ScreenFontStyle]
   component: Layout

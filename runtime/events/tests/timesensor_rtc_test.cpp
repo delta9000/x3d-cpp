@@ -182,9 +182,9 @@ TEST_CASE("timesensor_ignores_start_and_invalid_stop_while_active") {
   CHECK(deq(r.ts->getStartTime(), 1.0));
   CHECK(deq(r.ts->getStopTime(), -1.0));
   CHECK(r.ctx.writeField(r.ts.get(), "startTime", std::any(SFTime{9.0})) ==
-        FieldWriteResult::Ok);
+        FieldWriteResult::Filtered);
   CHECK(r.ctx.writeField(r.ts.get(), "stopTime", std::any(SFTime{0.0})) ==
-        FieldWriteResult::Ok);
+        FieldWriteResult::Filtered);
   CHECK(deq(r.ts->getStartTime(), 1.0));
   CHECK(deq(r.ts->getStopTime(), -1.0));
 }

@@ -39,19 +39,19 @@ a `now` value is allowed.
 
 ## Deltas describe one tick
 
-The dirty set that feeds extraction covers exactly one tick, and the next tick
-clears it. A delta is therefore a description of the last tick, not a history.
-Two consequences follow:
+Each tick prepares the dirty set that feeds extraction. The delta describes
+the changes settled by that tick.
 
 - A host that ticks without taking the delta has lost those changes and needs
   a fresh full snapshot.
-- After the first `delta()` for a tick, subsequent calls can consume
+- After the first `delta()` for a tick, subsequent calls can consume only
   [explicit glyph atlas invalidations](../reference/subsystems/extract-text.md#glyph-atlas-meshes).
   The scene-dirty guard keys on a tick counter, so repeated `now` values are
   safe.
 
-The first `delta()` before any `fullSnapshot()` returns the snapshot, since
-that is the baseline everything later is relative to.
+The first settled `delta()` returns the snapshot if it needs a baseline.
+The [delta contract](../reference/subsystems/extract.md#one-delta-per-tick-contract)
+describes how pending field writes affect a pull.
 
 ## Callbacks run on your thread
 
