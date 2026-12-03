@@ -154,6 +154,7 @@ int main(int argc, char **argv) {
   meshOpts.shaders.validator = cr::interpreterShaderValidator();
   if (animate)
     x3d::runtime::attachStandardRuntime(scene, ctx, nullptr, {}, {}, meshOpts.shaders);
+  ctx.setSurface({std::max(1, width), std::max(1, height)});
   ctx.tick(0.0); // resolve bindings + initial transforms/bounds.
 
   ex::SceneExtractor extractor(
@@ -194,38 +195,6 @@ int main(int argc, char **argv) {
   // §34.4.2: generated cube faces persist across --animate frames.
   cr::GeneratedCubeCache generatedCubes;
   opt.generatedCubes = &generatedCubes;
-
-  // Skybox: the bound Background's six panorama faces from the extraction
-  // seam (BackgroundDesc: Background *Url lists or TextureBackground face
-  // nodes). The extractor resolves url faces through the resolver it was given
-  // for ImageTexture. transparency 1 means the background does not draw.
-  cr::render_detail::SkyboxTextures skybox;
-  {
-    const ex::BackgroundDesc bg = extractor.background();
-    const std::vector<ex::TextureRef> faces{bg.front, bg.back, bg.right, bg.left, bg.top, bg.bottom};
-    auto faceTex = [](const ex::TextureRef &r) -> cr::Texture {
-      // srgb=false: the skybox is written straight to the display framebuffer
-      // (no lighting, no shader gamma re-encode), so sample the faces as
-      // display-referred — not decoded to linear.
-      if (r.source == ex::TextureRef::Source::Inline) return cr::Texture::fromRef(r, /*srgb=*/false);
-      if (r.resolvedPixels.ready() && !r.resolvedPixels.pixels->rgba.empty()) {
-        const auto &p = *r.resolvedPixels.pixels;
-        return cr::Texture::fromRGBA8(p.rgba.data(), static_cast<int>(p.width),
-                                      static_cast<int>(p.height), true, true,
-                                      /*srgb=*/false);
-      }
-      return {};
-    };
-    if (bg.transparency < 1.0f) {
-      skybox.front = faceTex(faces[0]);
-      skybox.back = faceTex(faces[1]);
-      skybox.right = faceTex(faces[2]);
-      skybox.left = faceTex(faces[3]);
-      skybox.top = faceTex(faces[4]);
-      skybox.bottom = faceTex(faces[5]);
-    }
-  }
-  if (skybox.any()) opt.skybox = &skybox;
 
   // Scene-authored shaders: each item's selected ComposedShader/ProgramShader
   // (RenderItem::shaderProgram) runs its fragment stage in the interpreter.

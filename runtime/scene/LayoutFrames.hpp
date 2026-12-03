@@ -186,23 +186,16 @@ public:
     const float wpx = pixelWidth(), hpx = pixelHeight();
     if (wpx <= 0 || hpx <= 0) return 0;
     if (camera_.ortho) {
-      const auto &f = camera_.orthoFieldOfView;
-      const float l = f.size() > 0 ? f[0] : -1.0f, b = f.size() > 1 ? f[1] : -1.0f;
-      const float r = f.size() > 2 ? f[2] : 1.0f, t = f.size() > 3 ? f[3] : 1.0f;
-      const float w = r - l, h = t - b;
-      if (w <= 0 || h <= 0) return 0;
-      // Widened to the region's aspect, as cameraRay() and the projection.
-      const float aspect = wpx / hpx;
-      return (aspect > w / h ? h : w / aspect) / hpx;
+      return 2.0 * extract::orthoExtents(camera_, wpx / hpx).halfHeight / hpx;
     }
     const float span = 2.0f * std::max(depth, 1e-6f) * std::tan(camera_.fieldOfView * 0.5f);
     return span / std::min(wpx, hpx); // the shorter side spans fieldOfView
   }
   float pixelWidth() const {
-    return (viewport_.right - viewport_.left) * static_cast<float>(surface_.width);
+    return extract::viewportRegion(viewport_, surface_.width, surface_.height).width;
   }
   float pixelHeight() const {
-    return (viewport_.top - viewport_.bottom) * static_cast<float>(surface_.height);
+    return extract::viewportRegion(viewport_, surface_.width, surface_.height).height;
   }
 
 private:
