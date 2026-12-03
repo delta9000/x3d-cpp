@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Transform composition order and Switch choice in the render feed."/>
+  </head>
+  <Scene>
+    <Transform translation="1 2 3" rotation="0 0 1 1.5707963" scale="2 2 2">
+      <Transform translation="1 0 0">
+        <Shape DEF="Cube">
+          <Appearance><Material diffuseColor="0.2 0.4 0.6"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </Transform>
+    </Transform>
+    <Switch DEF="Choice" whichChoice="0">
+      <Shape DEF="First"><Sphere/></Shape>
+      <Shape DEF="Second"><Cone/></Shape>
+    </Switch>
+  </Scene>
+</X3D>

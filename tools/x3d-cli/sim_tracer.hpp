@@ -51,6 +51,34 @@ public:
   /// Take the baseline snapshot (call once, before the first tick).
   void baseline() { capture(prev_); }
 
+  /// The traced fields' values in the latest snapshot, in trace order.
+  std::vector<FieldChange> values() const {
+    std::vector<FieldChange> out;
+    for (const NodeRec &rec : nodes_) {
+      auto it = prev_.find(rec.node);
+      if (it == prev_.end()) continue;
+      for (const auto &fv : it->second)
+        if (watch_.empty() || watch_.count(rec.name + "." + fv.first))
+          out.push_back({rec.name, fv.first, fv.second});
+    }
+    return out;
+  }
+
+  /// The trace name of `node` (DEF name or "<Type>#<index>"), or "" when the
+  /// node was not in the scene when the tracer was built.
+  std::string nameOf(const X3DNode *node) const {
+    for (const NodeRec &rec : nodes_)
+      if (rec.node == node) return rec.name;
+    return {};
+  }
+
+  /// The node traced under `name`, or null.
+  const X3DNode *nodeNamed(const std::string &name) const {
+    for (const NodeRec &rec : nodes_)
+      if (rec.name == name) return rec.node;
+    return nullptr;
+  }
+
   /// Diff the current field values against the previous snapshot; returns the
   /// changes and advances the baseline. Deterministic ordering: nodes in
   /// document order, fields in alphabetical order (std::map key order).

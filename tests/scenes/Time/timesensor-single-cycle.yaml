@@ -1,0 +1,55 @@
+title: A non-looping TimeSensor runs one cycle from startTime and stops
+component: Time
+spec:
+  - "§8.2.4 Time-dependent node activation"
+  - "§8.4.1 TimeSensor"
+covers: [TimeSensor]
+run: {fps: 4, duration: 4}
+expect:
+  - field: Clock.isActive
+    during: [0, 0.75]
+    equals: false
+    why: "§8.2.4: a time-dependent node is inactive until its startTime is reached"
+  - field: Clock.isActive
+    during: [1, 2.75]
+    equals: true
+    why: "§8.2.4: active from startTime (1) until startTime + cycleInterval (3) when loop is FALSE"
+  - field: Clock.isActive
+    during: [3, 4]
+    equals: false
+    why: "§8.2.4: with loop FALSE the node becomes inactive at the end of the first cycle"
+  - event: Clock.isActive
+    count: 2
+    why: "§8.4.1: isActive is sent once on activation (TRUE) and once on deactivation (FALSE)"
+  - field: Clock.fraction_changed
+    at: 1
+    equals: 0
+    why: "§8.4.1: fraction_changed starts at 0 when the sensor becomes active"
+  - field: Clock.fraction_changed
+    at: 2
+    equals: 0.5
+    why: "§8.4.1: fraction = fmod(now - startTime, cycleInterval) / cycleInterval = 1/2"
+  - field: Clock.fraction_changed
+    at: 3
+    equals: 1
+    why: "§8.4.1: at the end of the cycle (now > startTime, fmod = 0) fraction_changed is 1"
+  - field: Clock.fraction_changed
+    at: 4
+    equals: 1
+    why: "§8.4.1: an inactive sensor sends no further events, so the final value 1 stays"
+  - event: Clock.fraction_changed
+    during: [3.25, 4]
+    count: 0
+    why: "§8.4.1: a TimeSensor generates events only while active"
+  - event: Clock.cycleTime
+    count: 1
+    equals: 1
+    why: "§8.4.1: cycleTime is sent at startTime and at the start of each later cycle; one cycle runs"
+  - field: Clock.elapsedTime
+    at: 2
+    equals: 1
+    why: "§8.4.1: elapsedTime is the time since activation, not counting paused time"
+  - field: Clock.time
+    at: 2.5
+    equals: 2.5
+    why: "§8.4.1: time carries the absolute time of the simulation tick"

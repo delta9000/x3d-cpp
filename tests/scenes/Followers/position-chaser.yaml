@@ -1,0 +1,30 @@
+title: PositionChaser reaches the last destination duration seconds after it was received
+component: Followers
+spec:
+  - "§39.4.7 PositionChaser"
+  - "§39.3.3 X3DFollowerNode"
+covers: [PositionChaser]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.1, send: Chaser.set_destination, value: "10 0 0"}
+  - {at: 0.5, send: Chaser.set_destination, value: "0 10 0"}
+expect:
+  - field: Chaser.isActive
+    during: [0.2, 1.4]
+    equals: true
+    why: "§39.3.3: the follower sends isActive TRUE while it animates towards the destination; the transition runs from 0.1 until it ends"
+  - field: Chaser.isActive
+    during: [1.6, 2.0]
+    equals: false
+    why: "§39.3.3: after the follower has reached the destination it sends isActive FALSE; the transition ends at 1.5 (0.5 + duration 1), the second set_destination being the last position received"
+  - event: Chaser.isActive
+    count: 2
+    why: "§39.3.3: isActive is sent TRUE once before animating and FALSE once after reaching the destination; the second set_destination during the transition sends no further isActive"
+  - field: Chaser.value_changed
+    at: 1.6
+    equals: "0 10 0"
+    why: "§39.4.7: the transition ends duration seconds after the last position received, so once it has ended value_changed is the destination 0 10 0"
+  - field: Chaser.value_changed
+    at: 2.0
+    equals: "0 10 0"
+    why: "§39.4.7: after the transition ends the output stays at the destination"

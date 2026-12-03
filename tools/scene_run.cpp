@@ -1,0 +1,631 @@
+// Run one scene under a timed input scenario and print what a host observes:
+// every cascade delivery, the watched fields that changed each tick, the
+// render delta each tick, and render-feed snapshots at requested times.
+// scripts/scene_suite.py writes the scenario and checks the result.
+//
+// usage: x3d_scene_run <scene> <scenario>
+//
+// Scenario lines (blank lines and #-comments are skipped):
+//   fps F                      ticks per second (default 30)
+//   ticks N                    number of ticks (default 61)
+//   t0 T                       time of tick 0 in seconds (default 0)
+//   frozen                     every tick runs at t0 (the clock never advances)
+//   watch Node.field           trace only these fields (default: every field)
+//   at T viewer x y z ax ay az angle
+//   at T pointer ox oy oz dx dy dz      pointer present on this world ray
+//   at T pointer-away                   pointer leaves the view
+//   at T button 0|1
+//   at T key-char C down|up
+//   at T key-action N down|up           §21 Table 21.2 value
+//   at T key-modifier N down|up         1 shift, 2 control, 3 alt
+//   at T key-enter
+//   at T key-delete
+//   at T send Node.field VALUE          post an event (XML attribute syntax)
+//   at T feed                           snapshot the render feed after the tick
+// T counts from tick 0. An action runs before the first tick at or after T.
+//
+// Exit codes: 0 ok, 1 usage or scenario error, 2 parse or runtime failure.
+#include "x3d/sdk.hpp"
+
+#include "FieldValueIO.hpp"
+#include "sim_runtime.hpp"
+#include "sim_tracer.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace sdk = x3d::sdk;
+using namespace x3d::core;
+using x3d::nodes::X3DNode;
+namespace extract = x3d::runtime::extract;
+
+namespace {
+
+struct Action {
+  double t = 0;
+  std::vector<std::string> words; // verb and arguments
+  std::string rest;               // text after "send Node.field "
+  int line = 0;
+};
+
+struct Scenario {
+  double fps = 30;
+  long ticks = 61;
+  double t0 = 0;
+  bool frozen = false;
+  std::vector<std::string> watch;
+  std::vector<Action> actions;
+};
+
+[[noreturn]] void scenarioError(int line, const std::string &what) {
+  std::cerr << "error: scenario line " << line << ": " << what << "\n";
+  std::exit(1);
+}
+
+Scenario readScenario(const std::string &path) {
+  std::ifstream in(path);
+  if (!in) {
+    std::cerr << "error: cannot read scenario: " << path << "\n";
+    std::exit(1);
+  }
+  Scenario sc;
+  std::string text;
+  for (int line = 1; std::getline(in, text); ++line) {
+    std::istringstream ls(text);
+    std::string verb;
+    if (!(ls >> verb) || verb[0] == '#') continue;
+    try {
+      if (verb == "fps") {
+        ls >> sc.fps;
+        if (!ls || sc.fps <= 0) scenarioError(line, "fps must be > 0");
+      } else if (verb == "ticks") {
+        ls >> sc.ticks;
+        if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be >= 0");
+      } else if (verb == "t0") {
+        ls >> sc.t0;
+        if (!ls) scenarioError(line, "t0 must be a number");
+      } else if (verb == "frozen") {
+        sc.frozen = true;
+      } else if (verb == "watch") {
+        std::string spec;
+        ls >> spec;
+        if (spec.find('.') == std::string::npos)
+          scenarioError(line, "watch needs Node.field");
+        sc.watch.push_back(spec);
+      } else if (verb == "at") {
+        Action a;
+        a.line = line;
+        ls >> a.t;
+        if (!ls) scenarioError(line, "at needs a time");
+        std::string word;
+        while (ls >> word) {
+          a.words.push_back(word);
+          if (a.words.size() == 2 && a.words[0] == "send") {
+            std::getline(ls, a.rest);
+            const auto first = a.rest.find_first_not_of(" \t");
+            a.rest = first == std::string::npos ? "" : a.rest.substr(first);
+            break;
+          }
+        }
+        if (a.words.empty()) scenarioError(line, "at needs an action");
+        sc.actions.push_back(std::move(a));
+      } else {
+        scenarioError(line, "unknown directive '" + verb + "'");
+      }
+    } catch (const std::exception &e) {
+      scenarioError(line, e.what());
+    }
+  }
+  std::stable_sort(sc.actions.begin(), sc.actions.end(),
+                   [](const Action &a, const Action &b) { return a.t < b.t; });
+  return sc;
+}
+
+std::string jstr(const std::string &s) {
+  std::string out = "\"";
+  for (unsigned char c : s) {
+    switch (c) {
+    case '"': out += "\\\""; break;
+    case '\\': out += "\\\\"; break;
+    case '\n': out += "\\n"; break;
+    case '\r': out += "\\r"; break;
+    case '\t': out += "\\t"; break;
+    default:
+      if (c < 0x20) {
+        char buf[8];
+        std::snprintf(buf, sizeof buf, "\\u%04x", c);
+        out += buf;
+      } else {
+        out += static_cast<char>(c);
+      }
+    }
+  }
+  return out + "\"";
+}
+
+std::string num(double v) {
+  if (!std::isfinite(v)) return "null";
+  char buf[40];
+  std::snprintf(buf, sizeof buf, "%.6g", v);
+  // Negative zero and positive zero are the same feed value.
+  return std::string(buf) == "-0" ? "0" : buf;
+}
+
+template <class... T> std::string arr(T... v) {
+  std::string out = "[";
+  bool first = true;
+  for (double x : {static_cast<double>(v)...}) {
+    out += (first ? "" : ", ") + num(x);
+    first = false;
+  }
+  return out + "]";
+}
+
+std::string colors(const std::vector<SFColor> &v) {
+  std::string out = "[";
+  for (std::size_t i = 0; i < v.size(); ++i)
+    out += (i ? ", " : "") + arr(v[i].r, v[i].g, v[i].b);
+  return out + "]";
+}
+
+std::string floats(const std::vector<float> &v) {
+  std::string out = "[";
+  for (std::size_t i = 0; i < v.size(); ++i) out += (i ? ", " : "") + num(v[i]);
+  return out + "]";
+}
+
+SFVec3f transformPoint(const x3d::runtime::Mat4 &m, const SFVec3f &p) {
+  return {m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12],
+          m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13],
+          m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14]};
+}
+
+struct Bounds {
+  SFVec3f lo{0, 0, 0}, hi{0, 0, 0};
+  bool any = false;
+  void add(const SFVec3f &p) {
+    if (!any) {
+      lo = hi = p;
+      any = true;
+      return;
+    }
+    lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)};
+    hi = {std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)};
+  }
+};
+
+const char *topologyName(extract::Topology t) {
+  switch (t) {
+  case extract::Topology::Triangles: return "TRIANGLES";
+  case extract::Topology::Lines: return "LINES";
+  case extract::Topology::Points: return "POINTS";
+  }
+  return "";
+}
+
+const char *particleTypeName(extract::ParticleGeometry t) {
+  switch (t) {
+  case extract::ParticleGeometry::Line: return "LINE";
+  case extract::ParticleGeometry::Point: return "POINT";
+  case extract::ParticleGeometry::Quad: return "QUAD";
+  case extract::ParticleGeometry::Sprite: return "SPRITE";
+  case extract::ParticleGeometry::Triangle: return "TRIANGLE";
+  case extract::ParticleGeometry::Geometry: return "GEOMETRY";
+  }
+  return "";
+}
+
+// The name a scene author gives a placement: the DEF nearest the leaf of its
+// path. A repeat (a USE'd subtree) gets "@2", "@3", ... in item order.
+std::string placementName(const extract::PathKey &path,
+                          const x3d::sim::FieldTracer &tracer,
+                          const std::set<std::string> &defs) {
+  for (auto it = path.rbegin(); it != path.rend(); ++it) {
+    const std::string name = tracer.nameOf(*it);
+    if (defs.count(name)) return name;
+  }
+  return path.empty() ? std::string("?") : tracer.nameOf(path.back());
+}
+
+std::string feedJson(sdk::RuntimeSession &session,
+                     const std::set<extract::RenderItemId> &live,
+                     const x3d::sim::FieldTracer &tracer,
+                     const std::set<std::string> &defs) {
+  const auto &ex = session.extractor();
+  std::string out = "{\"items\": {";
+  std::map<std::string, int> used;
+  bool first = true;
+  for (extract::RenderItemId id : live) {
+    const auto &item = ex.item(id);
+    std::string name = placementName(item.path, tracer, defs);
+    if (const int n = ++used[name]; n > 1) name += "@" + std::to_string(n);
+    out += (first ? "" : ", ") + jstr(name) + ": {";
+    first = false;
+
+    const auto &w = item.worldTransform;
+    out += "\"origin\": " + arr(w.m[12], w.m[13], w.m[14]);
+    out += ", \"world\": [";
+    for (int i = 0; i < 16; ++i) out += (i ? ", " : "") + num(w.m[i]);
+    out += "]";
+    out += ", \"layer\": " + std::to_string(item.layer);
+
+    if (item.geometry_ext.is_packed()) {
+      out += ", \"packed\": true";
+    } else {
+      const auto &mesh = *item.mesh;
+      Bounds local, world;
+      for (const auto &p : mesh.positions) {
+        local.add(p);
+        world.add(transformPoint(w, p));
+      }
+      out += ", \"topology\": " + jstr(topologyName(mesh.topology));
+      out += ", \"vertices\": " + std::to_string(mesh.positions.size());
+      out += ", \"indices\": " + std::to_string(mesh.indices.size());
+      out += std::string(", \"hasNormals\": ") + (mesh.hasNormals ? "true" : "false");
+      out += std::string(", \"hasColors\": ") + (mesh.hasColors ? "true" : "false");
+      out += ", \"texcoords\": " + std::to_string(mesh.texcoords.size());
+      out += std::string(", \"solid\": ") + (mesh.solid ? "true" : "false");
+      out += std::string(", \"ccw\": ") + (mesh.ccw ? "true" : "false");
+      if (local.any) {
+        out += ", \"boundsMin\": " + arr(local.lo.x, local.lo.y, local.lo.z);
+        out += ", \"boundsMax\": " + arr(local.hi.x, local.hi.y, local.hi.z);
+        out += ", \"worldMin\": " + arr(world.lo.x, world.lo.y, world.lo.z);
+        out += ", \"worldMax\": " + arr(world.hi.x, world.hi.y, world.hi.z);
+      }
+    }
+
+    const auto &mat = item.material;
+    const char *model = mat.model == extract::MaterialModel::Phong      ? "PHONG"
+                        : mat.model == extract::MaterialModel::Physical ? "PHYSICAL"
+                                                                        : "UNLIT";
+    out += ", \"material\": {\"model\": " + jstr(model);
+    out += ", \"emissive\": " + arr(mat.emissive.r, mat.emissive.g, mat.emissive.b);
+    out += ", \"transparency\": " + num(mat.transparency);
+    out += ", \"diffuse\": " +
+           arr(mat.phong.diffuse.r, mat.phong.diffuse.g, mat.phong.diffuse.b);
+    out += ", \"specular\": " +
+           arr(mat.phong.specular.r, mat.phong.specular.g, mat.phong.specular.b);
+    out += ", \"ambientIntensity\": " + num(mat.phong.ambientIntensity);
+    out += ", \"shininess\": " + num(mat.phong.shininess);
+    out += ", \"baseColor\": " + arr(mat.physical.baseColor.r, mat.physical.baseColor.g,
+                                     mat.physical.baseColor.b);
+    out += ", \"metallic\": " + num(mat.physical.metallic);
+    out += ", \"roughness\": " + num(mat.physical.roughness);
+    out += ", \"textures\": " + std::to_string(mat.textures.size());
+    out += "}";
+
+    out += ", \"lights\": " + std::to_string(item.lights.size());
+    out += std::string(", \"castShadow\": ") + (item.castShadow ? "true" : "false");
+    out += std::string(", \"shader\": ") + (item.shaderProgram ? "true" : "false");
+    out += std::string(", \"volume\": ") + (item.volume ? "true" : "false");
+
+    if (item.particles) {
+      out += ", \"particles\": {\"type\": " + jstr(particleTypeName(item.particles->type));
+      if (const auto *frame = ex.particleFrame(id)) {
+        Bounds b;
+        float maxAge = 0, maxSpeed = 0;
+        for (std::size_t i = 0; i < frame->size(); ++i) {
+          b.add(frame->positions[i]);
+          maxAge = std::max(maxAge, frame->ages[i]);
+          const auto &v = frame->velocities[i];
+          maxSpeed = std::max(maxSpeed, std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z));
+        }
+        out += ", \"count\": " + std::to_string(frame->size());
+        out += ", \"maxAge\": " + num(maxAge);
+        out += ", \"maxSpeed\": " + num(maxSpeed);
+        if (b.any) {
+          out += ", \"boundsMin\": " + arr(b.lo.x, b.lo.y, b.lo.z);
+          out += ", \"boundsMax\": " + arr(b.hi.x, b.hi.y, b.hi.z);
+        }
+      }
+      out += "}";
+    }
+    out += "}";
+  }
+  out += "}";
+
+  out += ", \"lights\": [";
+  const auto lights = ex.lights();
+  for (std::size_t i = 0; i < lights.size(); ++i) {
+    const auto &l = lights[i];
+    const char *type = l.type == extract::LightDesc::Type::Directional ? "DIRECTIONAL"
+                       : l.type == extract::LightDesc::Type::Point     ? "POINT"
+                                                                       : "SPOT";
+    out += std::string(i ? ", " : "") + "{\"node\": " + jstr(tracer.nameOf(l.node));
+    out += ", \"type\": " + jstr(type);
+    out += ", \"color\": " + arr(l.color.r, l.color.g, l.color.b);
+    out += ", \"intensity\": " + num(l.intensity);
+    out += ", \"ambientIntensity\": " + num(l.ambientIntensity);
+    out += ", \"direction\": " +
+           arr(l.worldDirection.x, l.worldDirection.y, l.worldDirection.z);
+    out += ", \"location\": " +
+           arr(l.worldLocation.x, l.worldLocation.y, l.worldLocation.z);
+    out += ", \"attenuation\": " + arr(l.attenuation.x, l.attenuation.y, l.attenuation.z);
+    out += ", \"radius\": " + num(l.radius);
+    out += ", \"beamWidth\": " + num(l.beamWidth);
+    out += ", \"cutOffAngle\": " + num(l.cutOffAngle);
+    out += std::string(", \"global\": ") + (l.global ? "true" : "false");
+    out += std::string(", \"shadows\": ") + (l.shadows ? "true" : "false");
+    out += "}";
+  }
+  out += "]";
+
+  const auto cam = ex.camera();
+  const auto camWorld = cam.viewMatrix.inverse();
+  out += ", \"camera\": {\"position\": " +
+         arr(camWorld.m[12], camWorld.m[13], camWorld.m[14]);
+  // The view direction is the camera's local -Z axis in world space.
+  out += ", \"direction\": " + arr(-camWorld.m[8], -camWorld.m[9], -camWorld.m[10]);
+  out += ", \"up\": " + arr(camWorld.m[4], camWorld.m[5], camWorld.m[6]);
+  out += ", \"fieldOfView\": " + num(cam.fieldOfView);
+  out += ", \"nearPlane\": " + num(cam.nearPlane);
+  out += ", \"farPlane\": " + num(cam.farPlane);
+  out += std::string(", \"ortho\": ") + (cam.ortho ? "true" : "false");
+  out += ", \"orthoFieldOfView\": " + floats(cam.orthoFieldOfView);
+  out += "}";
+
+  const auto bg = ex.background();
+  out += ", \"background\": {\"node\": " + jstr(tracer.nameOf(bg.node));
+  out += ", \"skyColor\": " + colors(bg.skyColor);
+  out += ", \"skyAngle\": " + floats(bg.skyAngle);
+  out += ", \"groundColor\": " + colors(bg.groundColor);
+  out += ", \"groundAngle\": " + floats(bg.groundAngle);
+  out += ", \"transparency\": " + num(bg.transparency);
+  out += std::string(", \"panorama\": ") + (bg.hasPanorama() ? "true" : "false");
+  out += "}";
+
+  const auto fog = ex.fog();
+  out += ", \"fog\": {\"color\": " + arr(fog.color.r, fog.color.g, fog.color.b);
+  out += ", \"type\": " +
+         jstr(fog.fogType == extract::FogDesc::Type::Linear ? "LINEAR" : "EXPONENTIAL");
+  out += ", \"visibilityRange\": " + num(fog.visibilityRange);
+  out += "}";
+
+  out += ", \"layers\": " + std::to_string(ex.layers().size());
+  return out + "}";
+}
+
+bool onOff(const Action &a, std::size_t index) {
+  if (a.words.size() <= index) scenarioError(a.line, "missing down|up");
+  if (a.words[index] == "down" || a.words[index] == "1") return true;
+  if (a.words[index] == "up" || a.words[index] == "0") return false;
+  scenarioError(a.line, "expected down|up, got '" + a.words[index] + "'");
+}
+
+std::vector<float> numbers(const Action &a, std::size_t count) {
+  if (a.words.size() != count + 1)
+    scenarioError(a.line, a.words[0] + " needs " + std::to_string(count) + " numbers");
+  std::vector<float> out;
+  for (std::size_t i = 1; i <= count; ++i) {
+    try {
+      out.push_back(std::stof(a.words[i]));
+    } catch (const std::exception &) {
+      scenarioError(a.line, "not a number: '" + a.words[i] + "'");
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  if (argc != 3) {
+    std::cerr << "usage: x3d_scene_run <scene> <scenario>\n";
+    return 1;
+  }
+  const Scenario sc = readScenario(argv[2]);
+
+  std::unique_ptr<sdk::RuntimeSession> session;
+  std::size_t scripts = 0;
+  bool scriptEngine = false, physics = false;
+  try {
+    sdk::SessionOptions options;
+    options.interaction.pointingSensors = true;
+    options.interaction.anchors = true;
+    session = sdk::RuntimeSession::create(x3d::codec::parseFile(argv[1]),
+                                          std::move(options));
+#ifdef X3D_SIM_HAVE_SCRIPT
+    {
+      using namespace x3d::runtime;
+      auto &ctx = session->context();
+      auto &scene = const_cast<Scene &>(session->document().scene);
+      auto system = std::make_shared<ScriptSystem>(
+          std::make_shared<EcmaScriptBackend>(), "x3d-scene-run", "4.0",
+          io::file::makeFileResolver());
+      system->setSceneFactory(x3d::codec::makeStringSceneFactory());
+      detail::forEachNode(scene, [&](X3DNode *n) {
+        if (n && dynamic_cast<const x3d::nodes::Script *>(n)) {
+          system->attach(n, ctx);
+          ++scripts;
+        }
+      });
+      ctx.addScriptSystem(system);
+      scriptEngine = true;
+    }
+#endif
+#ifdef X3D_HAVE_PHYSICS
+    physics = true;
+#endif
+    x3d::sim::attachPhysics(const_cast<x3d::runtime::Scene &>(session->document().scene),
+                            session->context());
+  } catch (const std::exception &e) {
+    std::cerr << "error: cannot load '" << argv[1] << "': " << e.what() << "\n";
+    return 2;
+  }
+
+  auto &ctx = session->context();
+  const auto &scene = session->document().scene;
+  std::set<std::string> defs;
+  for (const auto &[name, node] : scene.defs)
+    if (node) defs.insert(name);
+
+  x3d::sim::FieldTracer tracer(scene, sc.watch);
+  for (const auto &spec : sc.watch) {
+    const std::string node = spec.substr(0, spec.find('.'));
+    if (!tracer.nodeNamed(node)) {
+      std::cerr << "error: watch names no node: " << spec << "\n";
+      return 1;
+    }
+  }
+
+  // Every admitted delivery this tick, in order: "Node.field" and its value.
+  std::vector<std::pair<std::string, std::string>> events;
+  // A system that re-posts an output during the tick's quiescence loop is one
+  // event; a second arrival at an inputOnly field (fan-in) is a second event.
+  ctx.addDeliveryTap([&](const x3d::runtime::FieldAddress &addr, const std::any &value,
+                         bool first) {
+    if (!addr.node) return;
+    std::string name = tracer.nameOf(addr.node);
+    if (name.empty()) name = addr.node->nodeTypeName() + "#?";
+    std::string text;
+    bool inputOnly = false;
+    for (const auto &info : x3d::runtime::effectiveFields(*addr.node, ctx.authorFields()))
+      if (info.x3dName == addr.field) {
+        inputOnly = info.access == AccessType::InputOnly;
+        if (const auto *token = std::any_cast<std::string>(&value)) {
+          text = *token;
+        } else {
+          try {
+            text = x3d::codec::formatValue(info.type, value);
+          } catch (const std::exception &) {
+          }
+        }
+        break;
+      }
+    if (first || inputOnly) events.emplace_back(name + "." + addr.field, std::move(text));
+  });
+
+  auto apply = [&](const Action &a) {
+    const std::string &verb = a.words[0];
+    if (verb == "viewer") {
+      const auto v = numbers(a, 7);
+      ctx.setHeadPose({v[0], v[1], v[2]}, SFRotation{v[3], v[4], v[5], v[6]});
+    } else if (verb == "pointer") {
+      const auto v = numbers(a, 6);
+      ctx.setPointerPresent(true);
+      ctx.setPointer(x3d::runtime::Ray{{v[0], v[1], v[2]}, {v[3], v[4], v[5]}});
+    } else if (verb == "pointer-away") {
+      ctx.setPointerPresent(false);
+    } else if (verb == "button") {
+      ctx.setPointerButton(onOff(a, 1));
+    } else if (verb == "key-char") {
+      if (a.words.size() != 3) scenarioError(a.line, "key-char needs C down|up");
+      ctx.pushKeyCharacter(a.words[1] == "SPACE" ? " " : a.words[1], onOff(a, 2));
+    } else if (verb == "key-action") {
+      if (a.words.size() != 3) scenarioError(a.line, "key-action needs N down|up");
+      ctx.pushActionKey(std::stoi(a.words[1]), onOff(a, 2));
+    } else if (verb == "key-modifier") {
+      if (a.words.size() != 3) scenarioError(a.line, "key-modifier needs N down|up");
+      ctx.pushModifierKey(std::stoi(a.words[1]), onOff(a, 2));
+    } else if (verb == "key-enter") {
+      ctx.pushStringTerminator();
+    } else if (verb == "key-delete") {
+      ctx.pushStringDeletion();
+    } else if (verb == "send") {
+      const std::string &spec = a.words.size() > 1 ? a.words[1] : std::string();
+      const auto dot = spec.find('.');
+      if (dot == std::string::npos) scenarioError(a.line, "send needs Node.field VALUE");
+      auto *node = const_cast<X3DNode *>(tracer.nodeNamed(spec.substr(0, dot)));
+      if (!node) scenarioError(a.line, "send names no node: " + spec);
+      std::string field = spec.substr(dot + 1);
+      const X3DFieldType *type = nullptr;
+      const auto fields = x3d::runtime::effectiveFields(*node, ctx.authorFields());
+      for (const auto &info : fields) {
+        const std::string &n = info.x3dName;
+        if (n == field || "set_" + n == field || n + "_changed" == field) {
+          type = &info.type;
+          field = n;
+          break;
+        }
+      }
+      if (!type) scenarioError(a.line, "send names no field: " + spec);
+      if (ctx.postEvent(node, field, x3d::codec::parseValue(*type, a.rest)) !=
+          sdk::FieldWriteResult::Ok)
+        scenarioError(a.line, "send was refused: " + spec);
+    } else if (verb != "feed") {
+      scenarioError(a.line, "unknown action '" + verb + "'");
+    }
+  };
+
+  std::string out = "{\n";
+  out += std::string("  \"scriptEngine\": ") + (scriptEngine ? "true" : "false");
+  out += ", \"scripts\": " + std::to_string(scripts);
+  out += std::string(", \"physics\": ") + (physics ? "true" : "false") + ",\n";
+  out += "  \"routes\": {\"bound\": " + std::to_string(session->routes().routesAdded);
+  out += ", \"rejected\": " + std::to_string(session->routes().rejected.size()) + "},\n";
+
+  std::string feeds;
+  std::set<extract::RenderItemId> live;
+  try {
+    tracer.baseline();
+    out += "  \"initial\": {";
+    {
+      bool first = true;
+      // An unwatched trace would list every field of every node here.
+      if (!sc.watch.empty())
+        for (const auto &v : tracer.values()) {
+          out += (first ? "" : ", ") + jstr(v.node + "." + v.field) + ": " + jstr(v.value);
+          first = false;
+        }
+    }
+    out += "},\n  \"ticks\": [\n";
+
+    std::size_t next = 0;
+    const double dt = 1.0 / sc.fps;
+    for (long k = 0; k < sc.ticks; ++k) {
+      const double rel = static_cast<double>(k) * dt;
+      bool wantFeed = false;
+      for (; next < sc.actions.size() && sc.actions[next].t <= rel + 1e-9; ++next) {
+        apply(sc.actions[next]);
+        wantFeed = wantFeed || sc.actions[next].words[0] == "feed";
+      }
+      events.clear();
+      session->tick(sc.frozen ? sc.t0 : sc.t0 + rel);
+      const auto delta = session->delta();
+      for (auto id : delta.added) live.insert(id);
+      for (auto id : delta.removed) live.erase(id);
+      const auto trace = tracer.diff(static_cast<int>(k), rel);
+
+      char tbuf[32];
+      std::snprintf(tbuf, sizeof tbuf, "%.6f", rel);
+      out += "    {\"tick\": " + std::to_string(k) + ", \"t\": " + tbuf + ", \"events\": [";
+      for (std::size_t i = 0; i < events.size(); ++i)
+        out += std::string(i ? ", " : "") + "[" + jstr(events[i].first) + ", " +
+               jstr(events[i].second) + "]";
+      out += "], \"changes\": [";
+      for (std::size_t i = 0; i < trace.changes.size(); ++i) {
+        const auto &c = trace.changes[i];
+        out += std::string(i ? ", " : "") + "[" + jstr(c.node + "." + c.field) + ", " +
+               jstr(c.value) + "]";
+      }
+      out += "], \"delta\": [" + std::to_string(delta.added.size()) + ", " +
+             std::to_string(delta.removed.size()) + ", " +
+             std::to_string(delta.updatedTransform.size()) + ", " +
+             std::to_string(delta.updatedGeometry.size()) + ", " +
+             std::to_string(delta.updatedMaterial.size()) + ", " +
+             std::to_string(delta.updatedSkinPose.size()) + "]}";
+      out += k + 1 < sc.ticks ? ",\n" : "\n";
+
+      if (wantFeed) {
+        feeds += std::string(feeds.empty() ? "" : ",\n") + "    {\"tick\": " +
+                 std::to_string(k) + ", \"t\": " + tbuf + ", \"feed\": " +
+                 feedJson(*session, live, tracer, defs) + "}";
+      }
+    }
+    if (next < sc.actions.size())
+      scenarioError(sc.actions[next].line, "action is after the last tick");
+  } catch (const std::exception &e) {
+    std::cerr << "error: run failed: " << e.what() << "\n";
+    return 2;
+  }
+  out += "  ],\n  \"feeds\": [\n" + feeds + (feeds.empty() ? "" : "\n") + "  ]\n}\n";
+  std::cout << out;
+  return 0;
+}

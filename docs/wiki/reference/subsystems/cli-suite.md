@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, and sim commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -93,6 +93,10 @@ field tracing, and `--json` selects structured output.
 Script and physics implementations when linked. `sim_tracer.hpp` compares
 readable reflected field values between ticks. This reports value changes,
 not every occurrence of an event with an unchanged value.
+
+`tools/scene_run.cpp` (`x3d_scene_run`) reuses the tracer under a
+`RuntimeSession` and adds an event log, timed input and render-feed snapshots
+for the [scene suite](../scene-suite.md).
 
 ## Differential checks
 

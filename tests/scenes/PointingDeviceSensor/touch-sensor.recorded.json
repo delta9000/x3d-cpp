@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Touch.hitNormal_changed", "0 0 1"], ["Touch.hitPoint_changed", "0.5 0.25 1"], ["Touch.hitTexCoord_changed", "0.75 0.625"], ["Touch.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Touch.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Touch.isActive", "false"], ["Touch.touchTime", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Touch.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

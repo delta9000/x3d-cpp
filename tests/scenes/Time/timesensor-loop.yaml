@@ -1,0 +1,33 @@
+title: A looping TimeSensor repeats its cycle and reports each cycle start
+component: Time
+spec:
+  - "§8.4.1 TimeSensor"
+covers: [TimeSensor]
+run: {fps: 4, duration: 3}
+expect:
+  - field: Clock.fraction_changed
+    at: 0.75
+    equals: 0.25
+    why: "§8.4.1: fraction = fmod(now - startTime, cycleInterval) / cycleInterval"
+  - field: Clock.fraction_changed
+    at: 1.5
+    equals: 1
+    why: "§8.4.1: when fmod is 0 and now > startTime the fraction is 1, not 0"
+  - field: Clock.fraction_changed
+    at: 1.75
+    equals: 0.25
+    why: "§8.4.1: the fraction restarts in the second cycle"
+  - field: Clock.isActive
+    during: [0.5, 3]
+    equals: true
+    why: "§8.2.4: a looping node with no stopTime stays active"
+  - event: Clock.cycleTime
+    count: 3
+    why: "§8.4.1: cycleTime is sent at startTime and at each cycle start: 0.5, 1.5, 2.5"
+  - event: Clock.cycleTime
+    at: 2.5
+    equals: 2.5
+    why: "§8.4.1: cycleTime carries the time the cycle began"
+  - event: Clock.isActive
+    count: 1
+    why: "§8.4.1: isActive is sent only when the active state changes"

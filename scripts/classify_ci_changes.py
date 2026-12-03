@@ -28,6 +28,8 @@ CPP_PATTERNS = (
     r"^tools/",
     r"^tests/cmake/",
     r"^tests/.*\.(?:c|cc|cpp|cxx|h|hh|hpp)$",
+    r"^tests/scenes/",
+    r"^scripts/scene_suite\.py$",
     r"^scripts/(?:authoring-footprint|validate-examples|verify_install_embed)\.sh$",
 )
 

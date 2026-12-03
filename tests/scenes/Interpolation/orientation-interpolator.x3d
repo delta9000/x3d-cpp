@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="OrientationInterpolator takes the shortest path between key rotations."/>
+  </head>
+  <Scene>
+    <OrientationInterpolator DEF="Short" key="0 1" keyValue="0 1 0 0 0 1 0 3"/>
+    <OrientationInterpolator DEF="Long" key="0 1" keyValue="0 1 0 0 0 1 0 4"/>
+  </Scene>
+</X3D>

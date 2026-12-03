@@ -8,6 +8,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Scene suite.** `tests/scenes/` holds end-to-end behaviour scenes with
+  assertions derived from ISO/IEC 19775-1 clause text and a recorded baseline
+  per scene. `x3d_scene_run` runs a scene under timed input (events, viewer,
+  pointer, keys) and prints the event log, field changes, render deltas and
+  render-feed snapshots; `scripts/scene_suite.py` lints, checks, mutates and
+  reports node coverage (`mise run scenes`). `EventCascade::addDeliveryTap`
+  and `X3DExecutionContext::addDeliveryTap` observe every admitted delivery.
 - **Particle systems (§40).** `ParticleSystemSim` simulates every
   ParticleSystem after each tick's event cascade: Point, Cone, Explosion,
   Polyline, Surface and Volume emitters, Force, Wind and Bounded physics

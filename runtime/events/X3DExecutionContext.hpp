@@ -377,6 +377,11 @@ public:
     cascade_.addInputFilter(std::move(filter));
   }
 
+  /// Observe every admitted cascade delivery in order (EventCascade::addDeliveryTap).
+  void addDeliveryTap(EventCascade::DeliveryTap tap) {
+    cascade_.addDeliveryTap(std::move(tap));
+  }
+
   /**
    * Write through reflection and classify dirty state as cascade delivery does.
    * Apply storage and listener notifications immediately. Render extraction

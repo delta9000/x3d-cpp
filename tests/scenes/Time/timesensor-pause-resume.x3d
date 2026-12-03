@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="TimeSensor paused by pauseTime and resumed by resumeTime; elapsedTime excludes the pause."/>
+  </head>
+  <Scene>
+    <TimeSensor DEF="Clock" cycleInterval="4" loop="false" startTime="0.5" pauseTime="1.5" resumeTime="0"/>
+  </Scene>
+</X3D>

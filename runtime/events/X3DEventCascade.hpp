@@ -207,6 +207,8 @@ public:
       // Routes added during delivery take effect in the next cascade.
       const std::vector<FieldAddress> sinks = graph_.sinks(norm);
 
+      for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
+
       if (d.origin == Origin::Staged) {
         if (observer_)
           observer_(norm, d.value);
@@ -241,6 +243,15 @@ public:
   void addInputFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {
     inputFilters_.push_back(std::move(filter));
   }
+
+  /// Called for every admitted delivery, in delivery order, before the value
+  /// reaches the field. `first` is false when the field already received a
+  /// value in this timestamp (a system re-posting during the quiescence loop,
+  /// or fan-in to an inputOnly field). Taps read; they must not post events or
+  /// edit ROUTEs.
+  using DeliveryTap =
+      std::function<void(const FieldAddress &, const std::any &, bool first)>;
+  void addDeliveryTap(DeliveryTap tap) { deliveryTaps_.push_back(std::move(tap)); }
 
   bool acceptsInput(const FieldAddress &addr, const std::any &value) const {
     for (const auto &filter : inputFilters_)
@@ -420,6 +431,7 @@ private:
   std::function<void(const FieldAddress &, std::any)> observer_;
   std::vector<std::function<bool(const FieldAddress &, const std::any &)>> inputFilters_;
   std::vector<AuthorInputListener> authorInputListeners_;
+  std::vector<DeliveryTap> deliveryTaps_;
   // Per-timestamp guards (reset by beginTimestamp). They persist across the
   // several process() calls one tick may make (the §4.4.8.3 step-4 re-eval
   // loop), so the per-field cap bounds the whole tick — not just one drain.

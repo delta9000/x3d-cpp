@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="ProximitySensor: enter, exit and the viewer position in the sensor's coordinate system."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <Transform translation="5 0 0">
+      <ProximitySensor DEF="Zone" size="4 4 4"/>
+    </Transform>
+  </Scene>
+</X3D>

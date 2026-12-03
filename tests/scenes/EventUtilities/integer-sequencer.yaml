@@ -1,0 +1,54 @@
+title: IntegerSequencer selects discrete values and steps with wrap-around
+component: EventUtilities
+spec:
+  - "§30.3.1 X3DSequencerNode"
+  - "§30.4.5 IntegerSequencer"
+  - "§30.4.6 IntegerTrigger"
+covers: [IntegerSequencer, IntegerTrigger]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Seq.set_fraction, value: 0.25}
+  - {at: 0.2, send: Seq.set_fraction, value: 0.5}
+  - {at: 0.3, send: Seq.set_fraction, value: 0.75}
+  - {at: 0.4, send: Seq.set_fraction, value: 1}
+  - {at: 0.5, send: Seq.next, value: true}
+  - {at: 0.6, send: Seq.previous, value: true}
+  - {at: 0.7, send: Seq.next, value: false}
+  - {at: 0.8, send: Pick.set_boolean, value: true}
+  - {at: 0.9, send: Pick.set_boolean, value: false}
+expect:
+  - field: Seq.value_changed
+    at: 0.1
+    equals: 10
+    why: "§30.3.1: a sequencer holds the keyValue of the last key at or below the fraction; it does not interpolate"
+  - field: Seq.value_changed
+    at: 0.2
+    equals: 20
+    why: "§30.3.1: at key 0.5 the value is that key's keyValue"
+  - field: Seq.value_changed
+    at: 0.3
+    equals: 20
+    why: "§30.3.1: 0.75 lies between key 0.5 and key 1, so the value stays at key 0.5's keyValue"
+  - field: Seq.value_changed
+    at: 0.4
+    equals: 30
+    why: "§30.3.1: at the last key the value is the last keyValue"
+  - field: Seq.value_changed
+    at: 0.5
+    equals: 10
+    why: "§30.3.1: next advances to the following keyValue and wraps from the last to the first"
+  - field: Seq.value_changed
+    at: 0.6
+    equals: 30
+    why: "§30.3.1: previous steps back and wraps from the first to the last"
+  - event: Seq.value_changed
+    during: [0.7, 0.7]
+    count: 0
+    why: "§30.3.1: next acts only on a TRUE value"
+  - event: Pick.triggerValue
+    at: 0.8
+    equals: 7
+    why: "§30.4.6: a TRUE set_boolean sends integerKey as triggerValue"
+  - event: Pick.triggerValue
+    count: 1
+    why: "§30.4.6: set_boolean shall only be honored if a TRUE value is received"

@@ -79,6 +79,7 @@ The old dated specs and plans are at
 | [sdk-facade](subsystems/sdk-facade.md) | `include/x3d/sdk.hpp` |
 | [cli-suite](subsystems/cli-suite.md) | `tools/x3d-cli/`, `tools/x3d_cli.cpp` |
 | [conformance-infra](subsystems/conformance-infra.md) | `scripts/conformance_view.py`, `src/x3d_cpp_gen/conformance/`, `docs/conformance/`, `tools/corpus_sweep.cpp` |
+| [Scene suite](scene-suite.md) | `tests/scenes/`, `tools/scene_run.cpp`, `scripts/scene_suite.py` |
 | [physics](subsystems/physics.md) | `runtime/physics/` |
 | [sound](subsystems/sound.md) | `runtime/sound/` |
 | [materials](subsystems/materials.md) | `runtime/extract/MaterialSystem.hpp`, `runtime/extract/RenderItem.hpp` |

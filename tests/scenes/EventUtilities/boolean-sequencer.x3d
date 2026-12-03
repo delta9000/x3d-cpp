@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="BooleanSequencer: set_fraction selection, next, previous, wrap-around, FALSE ignored."/>
+  </head>
+  <Scene>
+    <BooleanSequencer DEF="Seq" key="0 0.25 0.5 0.75" keyValue="true false true false"/>
+  </Scene>
+</X3D>

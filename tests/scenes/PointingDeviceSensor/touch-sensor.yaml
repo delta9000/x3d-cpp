@@ -1,0 +1,54 @@
+title: TouchSensor reports isOver, the hit point, isActive and touchTime
+component: PointingDeviceSensor
+spec:
+  - "§20.2.1 Overview of pointing device sensors"
+  - "§20.4.5 TouchSensor"
+covers: [TouchSensor]
+run: {fps: 10, duration: 2.5}
+inputs:
+  - {at: 0.2, pointer: {origin: [0.5, 0.25, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, button: down}
+  - {at: 1.0, button: up}
+  - {at: 1.5, pointer: {origin: [5, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.8, button: down}
+  - {at: 2.0, button: up}
+expect:
+  - field: Touch.isOver
+    during: [0, 0.1]
+    equals: false
+    why: "§20.4.5: isOver is FALSE until the pointing device is over the sensor's geometry"
+  - field: Touch.isOver
+    during: [0.2, 1.4]
+    equals: true
+    why: "§20.4.5: isOver TRUE is sent when the pointer moves onto sibling geometry"
+  - field: Touch.hitPoint_changed
+    at: 0.2
+    equals: "0.5 0.25 1"
+    why: "§20.4.5: hitPoint_changed is the point on the surface under the pointer, in the sensor's local coordinates; the ray meets the +Z face of the 2 m box at z = 1"
+  - field: Touch.hitNormal_changed
+    at: 0.2
+    equals: "0 0 1"
+    why: "§20.4.5: hitNormal_changed is the surface normal at the hit point; the +Z face"
+  - field: Touch.hitTexCoord_changed
+    at: 0.2
+    equals: "0.75 0.625"
+    why: "§20.4.5 and §13.3.1 Box: the front face maps texture (0,0)-(1,1) across x and y from -1 to 1, so (0.5, 0.25) is (0.75, 0.625)"
+  - field: Touch.isActive
+    during: [0.5, 0.9]
+    equals: true
+    why: "§20.4.5: isActive TRUE when the primary button is pressed while isOver is TRUE"
+  - field: Touch.isActive
+    during: [1.0, 2.5]
+    equals: false
+    why: "§20.4.5: isActive FALSE when the button is released"
+  - event: Touch.touchTime
+    count: 1
+    equals: 1.0
+    why: "§20.4.5: touchTime is sent on release while still over the geometry, carrying the release time; the later press at 1.8 is off the geometry and produces none"
+  - field: Touch.isOver
+    during: [1.5, 2.5]
+    equals: false
+    why: "§20.4.5: isOver FALSE is sent when the pointer moves off the geometry"
+  - event: Touch.isActive
+    count: 2
+    why: "§20.4.5: a press away from the geometry does not activate the sensor"

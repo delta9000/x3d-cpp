@@ -68,6 +68,7 @@ nav:
       - Work on x3d-cpp:
           - Verify a change: how-to/verify-a-change.md
           - Regenerate the golden bindings: how-to/regenerate-goldens.md
+          - Add a scene to the suite: how-to/add-a-scene-to-the-suite.md
           - Add a CLI command: how-to/add-a-cli-command.md
           - Audit a requirement: how-to/audit-a-requirement.md
           - Report a bug with a scene: how-to/report-a-bug.md
@@ -154,6 +155,7 @@ nav:
       - Working on x3d-cpp:
           - Build and mise tasks: reference/build-and-tasks.md
           - Gate system: reference/gates.md
+          - Scene suite: reference/scene-suite.md
           - Source map: reference/source-map.md
           - X3D 4.0 requirements audit: reference/x3d4-requirements-audit.md
           - Documentation conventions: reference/doc-conventions.md
@@ -255,6 +257,7 @@ nav:
           - "ADR-0089: Version the C ABI independently of the C++ SDK": explanation/decisions/0089-c-api-abi.md
           - "ADR-0090: Live audio through host hooks": explanation/decisions/0090-live-audio-host-hooks.md
           - "ADR-0091: Particles simulated in the runtime, drawn by the renderer": explanation/decisions/0091-particle-simulation-feed.md
+          - "ADR-0093: Scene suite assertions come from the specification, recordings only detect change": explanation/decisions/0093-scene-suite-spec-assertions.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

@@ -1,0 +1,61 @@
+title: BooleanToggle, BooleanFilter, BooleanTrigger and TimeTrigger
+component: EventUtilities
+spec:
+  - "§30.4.1 BooleanFilter"
+  - "§30.4.3 BooleanToggle"
+  - "§30.4.4 BooleanTrigger"
+  - "§30.4.7 TimeTrigger"
+covers: [BooleanToggle, BooleanFilter, BooleanTrigger, TimeTrigger]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Toggle.set_boolean, value: true}
+  - {at: 0.2, send: Toggle.set_boolean, value: false}
+  - {at: 0.3, send: Toggle.set_boolean, value: true}
+  - {at: 0.1, send: Filter.set_boolean, value: true}
+  - {at: 0.2, send: Filter.set_boolean, value: false}
+  - {at: 0.5, send: Stamp.set_boolean, value: true}
+  - {at: 0.6, send: Stamp.set_boolean, value: false}
+  - {at: 0.7, send: Stamp.set_boolean, value: true}
+expect:
+  - field: Toggle.toggle
+    at: 0.1
+    equals: true
+    why: "§30.4.3: a TRUE set_boolean negates toggle; the initial value is FALSE"
+  - field: Toggle.toggle
+    at: 0.2
+    equals: true
+    why: "§30.4.3: a FALSE set_boolean is ignored"
+  - field: Toggle.toggle
+    at: 0.3
+    equals: false
+    why: "§30.4.3: the second TRUE set_boolean negates toggle again"
+  - event: Toggle.toggle
+    count: 2
+    why: "§30.4.3: toggle is sent only for TRUE inputs"
+  - event: Filter.inputTrue
+    count: 1
+    equals: true
+    why: "§30.4.1: inputTrue passes a TRUE set_boolean and nothing else"
+  - event: Filter.inputFalse
+    count: 1
+    equals: false
+    why: "§30.4.1: inputFalse passes a FALSE set_boolean and nothing else"
+  - event: Filter.inputNegate
+    at: 0.1
+    equals: false
+    why: "§30.4.1: inputNegate is the negation of every set_boolean"
+  - event: Filter.inputNegate
+    at: 0.2
+    equals: true
+    why: "§30.4.1: inputNegate is the negation of every set_boolean"
+  - event: Stamp.triggerTime
+    count: 3
+    why: "§30.4.7: triggerTime is generated on every set_boolean; the value of set_boolean shall be ignored"
+  - event: Stamp.triggerTime
+    at: 0.5
+    equals: 0.5
+    why: "§30.4.7: triggerTime carries the timestamp of the set_boolean event"
+  - event: Trigger.triggerTrue
+    count: 3
+    equals: true
+    why: "§30.4.4: triggerTrue is generated on every set_triggerTime and its value shall always be TRUE"
