@@ -22,6 +22,7 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
+#include "x3d/nodes/X3DVolumeDataNode.hpp"
 #include "x3d/nodes/Layer.hpp"
 #include "X3DScene.hpp"
 
@@ -283,6 +284,11 @@ private:
   static bool isSplats(const X3DNode *n) {
     return dynamic_cast<const x3d::nodes::GaussianSplats *>(n) != nullptr;
   }
+  // GaussianSplats and §41 volume data nodes are their own placements (no
+  // Shape); a volume picks against the box of its dimensions.
+  static bool isSelfPlaced(const X3DNode *n) {
+    return isSplats(n) || dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(n) != nullptr;
+  }
 
   // Triangle-bearing types supported by extract::buildLocalMesh.
   static bool isMeshType(const std::string &t) {
@@ -540,10 +546,10 @@ private:
     // re-resolved on every pick.
     const bool childBillboard = billboardSeen ||
         dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr || layout::isLayoutFrame(n);
-    // X3D 4.1 GaussianSplats is its own placement (pointerEvents is read per
-    // pick, in evaluate()).
-    if (isSplats(n) || geombounds::hasField(*n, "geometry")) {
-      if (isSplats(n) || geombounds::getNode(*n, "geometry")) {
+    // X3D 4.1 GaussianSplats (pointerEvents is read per pick, in evaluate())
+    // and §41 volume data nodes are their own placements.
+    if (isSelfPlaced(n) || geombounds::hasField(*n, "geometry")) {
+      if (isSelfPlaced(n) || geombounds::getNode(*n, "geometry")) {
         Placement p;
         p.path = path;
         p.node = const_cast<X3DNode *>(n);
@@ -647,8 +653,8 @@ private:
           !geombounds::getField<bool>(*n, "pickable", true))
         return;
     std::shared_ptr<X3DNode> geom;
-    if (isSplats(shape)) {
-      if (!geombounds::getField<bool>(*shape, "pointerEvents", true)) return;
+    if (isSelfPlaced(shape)) {
+      if (isSplats(shape) && !geombounds::getField<bool>(*shape, "pointerEvents", true)) return;
       geom = std::shared_ptr<X3DNode>(std::shared_ptr<X3DNode>{}, shape); // non-owning
     } else {
       geom = geombounds::getNode(*shape, "geometry");

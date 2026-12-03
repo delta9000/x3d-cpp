@@ -13,6 +13,7 @@
 #include "Rasterizer.hpp"
 #include "SceneExtractor.hpp"
 #include "SplatRender.hpp"
+#include "VolumeRender.hpp"
 #include "X3DExecutionContext.hpp"
 #include "glsl.hpp"
 
@@ -491,9 +492,14 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   std::vector<ex::RenderItemId> opaque;
   std::vector<std::pair<float, ex::RenderItemId>> blended; // (eyeZ, id)
   std::vector<const ex::RenderItem *> splats;              // X3D 4.1 GaussianSplats
+  std::vector<const ex::RenderItem *> volumes;             // §41 volume data
   for (ex::RenderItemId id : pass.items) {
     const ex::RenderItem &it = extractor.item(id);
     if (it.mesh->positions.empty()) continue;
+    if (it.volume) {
+      volumes.push_back(&it);
+      continue;
+    }
     if (it.mesh->splats) {
       splats.push_back(&it);
       continue;
@@ -652,6 +658,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
+  drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, viewRT,
+              examples::projection(camera, region.aspect), region);
   drawSplats(fb, splats, viewRT, examples::projection(camera, region.aspect), region);
 }
 

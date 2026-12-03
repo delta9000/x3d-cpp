@@ -184,6 +184,12 @@ add_test(NAME x3d_poc_texture_3d_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/texture_3d_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
 
+# Real GL regression: §41 volume rendering (ray-marched VolumeData, iso-surfaces,
+# segments and render styles).
+add_test(NAME x3d_poc_volume_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/volume_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>)
+
 # Real GL regression: X3D 4.1 EnvironmentLight image-based lighting.
 add_test(NAME x3d_poc_environment_light_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/environment_light_gl_test.py"

@@ -9,6 +9,7 @@
 #include "x3d/nodes/ContourPolyline2D.hpp"
 #include "x3d/nodes/ElevationGrid.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
+#include "x3d/nodes/X3DVolumeDataNode.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -1641,7 +1642,10 @@ bool recognizedGeometryType(const std::string &t) {
       t == "TriangleSet2D" ||
       // X3D 4.1 GaussianSplats: a child node, not a geometry; its splats are
       // a point mesh carrying MeshData::splats (Splats.hpp)
-      t == "GaussianSplats";
+      t == "GaussianSplats" ||
+      // §41 volume data nodes: child nodes whose mesh is the box of their
+      // dimensions (RenderItem::volume carries the volume itself)
+      t == "VolumeData" || t == "IsoSurfaceVolumeData" || t == "SegmentedVolumeData";
 }
 
 namespace {
@@ -1767,6 +1771,12 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
 
   if (const auto *splats = dynamic_cast<const x3d::nodes::GaussianSplats *>(geom)) {
     buildGaussianSplats(*splats, mesh);
+    return mesh;
+  }
+  if (dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(geom) != nullptr) {
+    // §41.2.1: the volume's bounding box, centred on the local origin.
+    tessellateBox(mesh, geombounds::getField<SFVec3f>(*geom, "dimensions", SFVec3f{1, 1, 1}));
+    mesh.hasNormals = !mesh.normals.empty();
     return mesh;
   }
   if (t == "NurbsCurve") {

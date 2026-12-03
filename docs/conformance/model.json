@@ -8356,14 +8356,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8380,14 +8381,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8404,14 +8406,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8428,14 +8431,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8452,14 +8456,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8502,14 +8507,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8526,14 +8532,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8575,14 +8582,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8599,14 +8607,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -8623,14 +8632,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "41.4.1-41.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "VOL-1"
           ],
           "geometry": false,
           "interfaces": [
@@ -10978,17 +10988,28 @@
       "id": "VOL-1",
       "interfaces": [
         "X3DVolumeDataNode",
-        "X3DVolumeRenderStyleNode"
+        "X3DVolumeRenderStyleNode",
+        "X3DComposableVolumeRenderStyleNode"
       ],
       "nodes": [
         "VolumeData",
         "IsoSurfaceVolumeData",
-        "SegmentedVolumeData"
+        "SegmentedVolumeData",
+        "BlendedVolumeStyle",
+        "BoundaryEnhancementVolumeStyle",
+        "CartoonVolumeStyle",
+        "ComposedVolumeStyle",
+        "EdgeEnhancementVolumeStyle",
+        "OpacityMapVolumeStyle",
+        "ProjectionVolumeStyle",
+        "SilhouetteEnhancementVolumeStyle",
+        "ShadedVolumeStyle",
+        "ToneMappedVolumeStyle"
       ],
-      "note": "grep of runtime/ for VolumeData/VolumeStyle returns 0 hits; X3DVolumeDataNode has no 'geometry' field so SceneExtractor.hpp:519 produces no RenderItem, and recognizedGeometryType() omits all volume types. No VolumeSystem/voxel path. Blocked on a volume-rendering subsystem. (sweep 2026-06-25)",
+      "note": "WIRED (2026-12-03): SceneExtractor emits VolumeData, IsoSurfaceVolumeData and SegmentedVolumeData as their own placements (mesh = box of dimensions) with RenderItem::volume (Volume.hpp VolumeDesc): kind, dimensions, voxels, gradients, segmentIdentifiers, every texture as a resolved TextureRef, contourStepSize, surfaceTolerance, surfaceValues, segmentEnabled, and the style tree (all ten styles with every field, enabled, surfaceNormals, ShadedVolumeStyle material). Field edits refresh the descriptor; textures still loading are re-read. Bounds and pointer picking use the box; glTF export skips volumes (skippedVolumes). VolumeTrace.hpp traceVolume is the reference evaluator: front-to-back compositing with opacity correction, iso-surfaces (contour steps, style order, surfaceTolerance), segments (enabled, per-segment styles and projection), MAX/MIN/AVERAGE and LMIP projection, OpacityMap transfer functions (2D or 3D; NULL alpha ramp), BoundaryEnhancement, Cartoon (HSV steps, back faces not drawn), Composed, EdgeEnhancement, SilhouetteEnhancement, Shaded (lit with attenuation, spot and radius, shadows, material or voxel colour), ToneMapped and Blended (all weight functions). Open points of the spec are fixed choices documented in extract-volume.md (scalar = first component, normal = -gradient, local lighting frame, isotropic phase function since the node has no asymmetry field). cpu_raster draws volumes with traceVolume per pixel and the GL PoC with volume.frag (limits listed in extract-volume.md), both stopping rays at the scene depth. Tests: volume_render_test (doctest), cpu_raster volume_render_test, poc volume_gl_test.py.",
       "severity": "major",
-      "status": "deferred",
-      "summary": "VolumeRendering entirely inert \u2014 all 13 nodes are parse-only stubs."
+      "status": "fixed",
+      "summary": "Volume rendering: each volume data placement is a box RenderItem carrying a VolumeDesc (data, resolved textures, full style tree); traceVolume evaluates every style; both example renderers ray-march volumes."
     },
     {
       "clause": "25.3.1",
@@ -13693,6 +13714,7 @@
       "IndexedTriangleFanSet",
       "IndexedTriangleSet",
       "IndexedTriangleStripSet",
+      "IsoSurfaceVolumeData",
       "LineSet",
       "NurbsCurve",
       "NurbsPatchSurface",
@@ -13704,12 +13726,14 @@
       "Polypoint2D",
       "QuadSet",
       "Rectangle2D",
+      "SegmentedVolumeData",
       "Sphere",
       "Text",
       "TriangleFanSet",
       "TriangleSet",
       "TriangleSet2D",
-      "TriangleStripSet"
+      "TriangleStripSet",
+      "VolumeData"
     ],
     "finding_schema_errors": {},
     "generator": "scripts/conformance_view.py",
@@ -13888,18 +13912,19 @@
       "X3DTextureProjectorNode",
       "X3DTimeDependentNode",
       "X3DUrlObject",
-      "X3DViewpointNode"
+      "X3DViewpointNode",
+      "X3DVolumeDataNode"
     ]
   },
   "summary": {
-    "closed_count": 360,
+    "closed_count": 361,
     "component_count": 37,
-    "deferred_count": 14,
+    "deferred_count": 13,
     "finding_count": 386,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 9,
+      "major": 8,
       "minor": 15
     }
   },

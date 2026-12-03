@@ -62,6 +62,8 @@ out-of-range authored value still gives a valid file.
   (`staticSkins`) only when its corners do not map back to the humanoid's skin
   coordinates.
 - EnvironmentLights are not exported.
+- §41 volumes (`RenderItem.volume` set) have no glTF form and are skipped,
+  counted in `GltfWriteReport::skippedVolumes`.
 
 ## Environment extras
 

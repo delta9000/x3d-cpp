@@ -66,7 +66,8 @@
 // Not written (each is counted in GltfWriteReport): packed/binary geometry
 // items, MovieTexture, MultiTexture, cube and 3D textures, textures on
 // generated texture coordinates, undecoded textures with no PNG/JPEG url,
-// specular/shininess/ambient maps, back materials and author shaders.
+// specular/shininess/ambient maps, back materials, author shaders and §41
+// volume data placements (skippedVolumes).
 //
 // H-Anim: a humanoid's skin is a glTF skin (bind-pose mesh, JOINTS_n /
 // WEIGHTS_n with every influence, the binding's inverse bind matrices),
@@ -122,6 +123,7 @@ struct GltfWriteReport {
 
   std::size_t skippedEmpty = 0;    ///< items with no positions or indices
   std::size_t skippedPacked = 0;   ///< packed/binary geometry items
+  std::size_t skippedVolumes = 0;  ///< §41 volume data placements (no glTF form)
   /// Textures with no image glTF can carry: movie, multi, cube and 3D
   /// textures, generated texture coordinates, a mesh without texture
   /// coordinates, or an undecoded image that is not a PNG/JPEG url.

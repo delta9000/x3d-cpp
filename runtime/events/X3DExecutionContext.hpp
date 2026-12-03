@@ -27,6 +27,7 @@
 #include "X3DFieldAddress.hpp"
 #include "X3DSystem.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
+#include "x3d/nodes/X3DVolumeDataNode.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
@@ -1154,7 +1155,8 @@ private:
                    dynamic_cast<const x3d::nodes::X3DNurbsControlCurveNode *>(a.node) != nullptr ||
                    dynamic_cast<const x3d::nodes::NurbsTextureCoordinate *>(a.node) != nullptr ||
                    dynamic_cast<const x3d::nodes::Contour2D *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr))
+                   dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr ||
+                   dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(a.node) != nullptr))
       pick_.invalidateMeshes();
     // Snapshots: a listener may add or remove listeners while it runs, and
     // the write is still offered to exactly the set registered before it.
