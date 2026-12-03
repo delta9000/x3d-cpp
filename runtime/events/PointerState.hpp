@@ -9,6 +9,7 @@
 
 #include "Ray.hpp"
 
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -52,6 +53,9 @@ struct PointerState {
     struct LayerRay {
         const x3d::nodes::X3DNode *layer = nullptr; // null = layer 0
         Ray ray{};
+        // World distance from the ray origin to the far plane. Zero keeps the
+        // bearing for an ongoing drag outside the viewport, without a hit.
+        float pickDistance = std::numeric_limits<float>::infinity();
     };
     std::vector<LayerRay> layerRays;
 

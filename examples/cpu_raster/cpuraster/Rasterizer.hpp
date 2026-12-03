@@ -72,7 +72,10 @@ enum class BlendMode { Opaque, Blend };
 
 class Rasterizer {
 public:
-  explicit Rasterizer(Framebuffer &fb) : fb_(fb) {}
+  explicit Rasterizer(Framebuffer &fb)
+      : Rasterizer(fb, {0, 0, fb.width(), fb.height()}) {}
+  Rasterizer(Framebuffer &fb, runtime::extract::ViewportRegion region)
+      : fb_(fb), region_(region) {}
 
   // Draw an indexed triangle list. `verts` are local-frame; matrices place them.
   // ccw/solid come from MeshData; blend selects the opaque (depth-write) or the
@@ -132,24 +135,37 @@ public:
     const glsl::mat4 mv = view * model;
     const glsl::mat3 normalMat = fs ? glsl::normalMatrix(runtime::Mat4{mv.m})
                                     : glsl::mat3::identity();
-    const int side = std::max(1, (int)std::lround(lineWidth));
     for (std::size_t i = 0; i + 1 < indices.size(); i += 2) {
       const Vertex &a = verts[indices[i]];
       const Vertex &b = verts[indices[i + 1]];
       glsl::vec4 ca = mvp * glsl::vec4(a.pos, 1.0f);
       glsl::vec4 cb = mvp * glsl::vec4(b.pos, 1.0f);
-      if (ca.w <= 1e-6f || cb.w <= 1e-6f) continue; // skip behind-near segments.
-      FragmentInput fa, fb;
-      fa.posEye = (mv * glsl::vec4(a.pos, 1.0f)).xyz();
-      fb.posEye = (mv * glsl::vec4(b.pos, 1.0f)).xyz();
-      fa.normalEye = normalMat * a.normal;
-      fb.normalEye = normalMat * b.normal;
-      fa.color = a.color;
-      fb.color = b.color;
-      fa.fogDepth = a.fogDepth;
-      fb.fogDepth = b.fogDepth;
-      drawLineNDC(ca, cb, hasColors ? a.color : baseColor,
-                  hasColors ? b.color : baseColor, side, fs, fa, fb);
+      // Clip the segment before dividing by w. An endpoint behind the
+      // camera can still connect to a visible portion inside this viewport.
+      float enter = 0, leave = 1;
+      for (int axis = 0; axis < 3; ++axis) {
+        for (int sign : {-1, 1}) {
+          const double da = static_cast<double>(ca.w) + sign * ca[axis];
+          const double db = static_cast<double>(cb.w) + sign * cb[axis];
+          if (da < 0 && db < 0) leave = -1;
+          else if (da < 0) enter = std::max(enter, static_cast<float>(da / (da - db)));
+          else if (db < 0) leave = std::min(leave, static_cast<float>(da / (da - db)));
+        }
+      }
+      if (enter > leave) continue;
+      const auto start = ca + (cb - ca) * enter, end = ca + (cb - ca) * leave;
+      if (!(start.w > 0 && end.w > 0)) continue;
+      auto fragment = [&](float t) {
+        FragmentInput f;
+        f.posEye = (mv * glsl::vec4(a.pos + (b.pos - a.pos) * t, 1)).xyz();
+        f.normalEye = normalMat * (a.normal + (b.normal - a.normal) * t);
+        f.color = a.color + (b.color - a.color) * t;
+        f.fogDepth = a.fogDepth + (b.fogDepth - a.fogDepth) * t;
+        return f;
+      };
+      const auto fa = fragment(enter), fb = fragment(leave);
+      drawLineNDC(start, end, hasColors ? fa.color : baseColor,
+                  hasColors ? fb.color : baseColor, lineWidth, fs, fa, fb);
     }
   }
 
@@ -171,15 +187,14 @@ public:
     for (std::uint32_t idx : indices) {
       const Vertex &v = verts[idx];
       glsl::vec4 c = mvp * glsl::vec4(v.pos, 1.0f);
-      if (c.w <= 1e-6f) continue;
+      if (!(c.w > 0) || std::abs(c.x) > c.w || std::abs(c.y) > c.w) continue;
       float sx, sy, sz;
       toScreen(c, sx, sy, sz);
+      if (sz < -1.0f || sz > 1.0f) continue;
       const float d = glsl::length((mv * glsl::vec4(v.pos, 1.0f)).xyz());
       float size = (attenuation.x + attenuation.y * d + attenuation.z * d * d) *
                    pointSizeScale;
       size = glsl::clampf(size, pointSizeMin, pointSizeMax);
-      const int side = std::max(1, (int)std::lround(size));
-      const int half = side / 2;
       const int px0 = (int)std::lround(sx), py0 = (int)std::lround(sy);
       glsl::vec4 shaded = hasColors ? v.color : baseColor;
       if (fs) {
@@ -190,20 +205,34 @@ public:
         f.fogDepth = v.fogDepth;
         if (!fs(f, shaded)) continue;
       }
-      for (int dy = -half; dy <= side - 1 - half; ++dy)
-        for (int dx = -half; dx <= side - 1 - half; ++dx) {
-          const int px = px0 + dx, py = py0 + dy;
-          if (px < 0 || px >= fb_.width() || py < 0 || py >= fb_.height())
-            continue;
-          if (sz < fb_.depth(px, py)) {
-            fb_.setDepth(px, py, sz);
-            fb_.setColor(px, py, shaded);
-          }
-        }
+      stamp(px0, py0, size, sz, shaded);
     }
   }
 
 private:
+  bool inViewport(int x, int y) const {
+    return x >= region_.x && x < region_.x + region_.width &&
+           y >= region_.y && y < region_.y + region_.height;
+  }
+
+  void stamp(int x, int y, float size, float depth, const glsl::vec4 &color) {
+    // A viewport-sized footprint may extend on either side of its center.
+    // Bound the work before converting an authored size to an integer.
+    const double limit = 2.0 * std::max(region_.width, region_.height) + 1;
+    const auto side = std::llround(std::min(limit, std::max(1.0, static_cast<double>(size))));
+    const auto left = x - side / 2, bottom = y - side / 2;
+    const int x0 = std::max<long long>(left, region_.x);
+    const int x1 = std::min<long long>(left + side, region_.x + region_.width);
+    const int y0 = std::max<long long>(bottom, region_.y);
+    const int y1 = std::min<long long>(bottom + side, region_.y + region_.height);
+    for (int py = y0; py < y1; ++py)
+      for (int px = x0; px < x1; ++px)
+        if (depth < fb_.depth(px, py)) {
+          fb_.setDepth(px, py, depth);
+          fb_.setColor(px, py, color);
+        }
+  }
+
   struct ClipVertex {
     glsl::vec4 clip{0, 0, 0, 1};
     glsl::vec3 posLocal{0, 0, 0}, normalLocal{0, 0, 1};
@@ -257,8 +286,8 @@ private:
   void toScreen(const glsl::vec4 &clip, float &sx, float &sy, float &sz) const {
     const float invw = 1.0f / clip.w;
     const float nx = clip.x * invw, ny = clip.y * invw, nz = clip.z * invw;
-    sx = (nx * 0.5f + 0.5f) * fb_.width();
-    sy = (ny * 0.5f + 0.5f) * fb_.height();
+    sx = region_.x + (nx * 0.5f + 0.5f) * region_.width;
+    sy = region_.y + (ny * 0.5f + 0.5f) * region_.height;
     sz = nz;
   }
 
@@ -289,11 +318,14 @@ private:
 
     // Bounding box clamped to the viewport, snapped to even coords so 2x2 quads
     // align (helper invocations cover the same quad grid a GPU would use).
-    int minX = std::max(0, (int)std::floor(std::min({x[0], x[1], x[2]})));
-    int maxX = std::min(fb_.width() - 1, (int)std::ceil(std::max({x[0], x[1], x[2]})));
-    int minY = std::max(0, (int)std::floor(std::min({y[0], y[1], y[2]})));
-    int maxY = std::min(fb_.height() - 1, (int)std::ceil(std::max({y[0], y[1], y[2]})));
-    if (minX > maxX || minY > maxY) return;
+    const int right = region_.x + region_.width - 1, top = region_.y + region_.height - 1;
+    const double leftX = std::max<double>(region_.x, std::floor(std::min({x[0], x[1], x[2]})));
+    const double rightX = std::min<double>(right, std::ceil(std::max({x[0], x[1], x[2]})));
+    const double bottomY = std::max<double>(region_.y, std::floor(std::min({y[0], y[1], y[2]})));
+    const double topY = std::min<double>(top, std::ceil(std::max({y[0], y[1], y[2]})));
+    if (!(leftX <= rightX && bottomY <= topY)) return;
+    int minX = static_cast<int>(leftX), minY = static_cast<int>(bottomY);
+    const int maxX = static_cast<int>(rightX), maxY = static_cast<int>(topY);
     minX &= ~1; minY &= ~1; // snap quad origin to even pixel.
 
     // Per-quad scratch for the 4 fragments.
@@ -310,7 +342,7 @@ private:
           const int px = qx + (sub & 1);
           const int py = qy + (sub >> 1);
           QuadPix &p = q[sub];
-          p.inView = (px < fb_.width() && py < fb_.height());
+          p.inView = inViewport(px, py);
           const float fx = px + 0.5f, fy = py + 0.5f;
           // Barycentric via edge functions, normalized by the signed area.
           float b0 = edge(x[1], y[1], x[2], y[2], fx, fy) * invArea;
@@ -363,7 +395,7 @@ private:
 
         for (int sub = 0; sub < 4; ++sub) {
           QuadPix &p = q[sub];
-          if (!p.inView || !p.inTri) continue;
+          if (!p.inView || !p.inTri || p.depth > 1.0f) continue;
           p.frag.dPosLocalDx = q[1].frag.posLocal - q[0].frag.posLocal;
           p.frag.dPosLocalDy = q[2].frag.posLocal - q[0].frag.posLocal;
           p.frag.dNormalLocalDx = q[1].frag.normalLocal - q[0].frag.normalLocal;
@@ -423,16 +455,15 @@ private:
     }
   }
 
-  // Depth-tested constant-color line in NDC->screen (Bresenham-ish DDA). `side`
+  // Depth-tested constant-color line in NDC->screen (Bresenham-ish DDA). `width`
   // is the square stamp width in pixels (1 = a thin line).
   void drawLineNDC(const glsl::vec4 &ca, const glsl::vec4 &cb, glsl::vec4 cola,
-                   glsl::vec4 colb, int side = 1,
+                   glsl::vec4 colb, float width = 1,
                    const FragmentShader &fs = {},
                    const FragmentInput &fa = {}, const FragmentInput &fb = {}) {
     float ax, ay, az, bx, by, bz;
     toScreen(ca, ax, ay, az);
     toScreen(cb, bx, by, bz);
-    const int half = side / 2;
     const int steps =
         std::max(1, (int)std::ceil(std::max(std::fabs(bx - ax), std::fabs(by - ay))));
     for (int s = 0; s <= steps; ++s) {
@@ -440,6 +471,7 @@ private:
       const int cx = (int)std::lround(ax + (bx - ax) * t);
       const int cy = (int)std::lround(ay + (by - ay) * t);
       const float pz = az + (bz - az) * t;
+      if (pz < -1.0f || pz > 1.0f) continue;
       glsl::vec4 col = cola + (colb - cola) * t;
       if (fs) {
         FragmentInput f;
@@ -449,20 +481,12 @@ private:
         f.fogDepth = fa.fogDepth + (fb.fogDepth - fa.fogDepth) * t;
         if (!fs(f, col)) continue;
       }
-      for (int dy = -half; dy <= side - 1 - half; ++dy)
-        for (int dx = -half; dx <= side - 1 - half; ++dx) {
-          const int px = cx + dx, py = cy + dy;
-          if (px < 0 || px >= fb_.width() || py < 0 || py >= fb_.height())
-            continue;
-          if (pz < fb_.depth(px, py)) {
-            fb_.setDepth(px, py, pz);
-            fb_.setColor(px, py, col);
-          }
-        }
+      stamp(cx, cy, width, pz, col);
     }
   }
 
   Framebuffer &fb_;
+  runtime::extract::ViewportRegion region_;
   glsl::mat3 eyeToLocal_ = glsl::mat3::identity(); // of the current drawTriangles.
 };
 

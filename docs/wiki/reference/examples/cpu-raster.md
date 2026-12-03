@@ -5,6 +5,7 @@ tags: [reference, examples, rendering]
 updated: 2026-12-02
 related:
   - index.md
+  - ../subsystems/layering.md
 ---
 
 # Headless CPU rasterizer
@@ -37,15 +38,14 @@ example. Both options default to OFF.
 | Textures | Through a `TextureResolver`. `ImageTexture url="proc:<name>"` synthesizes a test texture (`checker`, `uvgrid`, `gradient`, `brick`, `bars`). PPM, PNG, JPEG and DDS files decode through the SDK stb seam (`-DX3D_CPP_BUILD_STB=ON`) with bottom-left-origin pixels. `PixelTexture` works directly. `--gentex <dir>` dumps the procedural set as PPMs. `uvgrid` is an orientation probe: red is U, green is V |
 | `TextureCoordinateGenerator` | The reference shaders evaluate the eleven modes and apply each stage's texture transform; see [texture extraction](../subsystems/extract-textures.md) |
 | Text | Readable letters from a built-in public-domain 8×8 glyph atlas (`BuiltinFont.hpp`, `font8x8.hpp`): the rasterizer supplies a `FontMetrics` with atlas UVs and alpha-tests the atlas in the glyph draw. Without an atlas the SDK's metrics-only stub fills each glyph cell solid |
-| `Background` gradient | The bound `Background`'s `skyColor`/`skyAngle` and `groundColor`/`groundAngle` ramps fill the frame as a per-pixel spherical gradient; a lone `skyColor` stays a flat clear |
-| `Background` skybox | The six panorama faces are resolved through the texture resolver and drawn as an infinite cube around the viewer, composited over the gradient by texel alpha. A CC0 cubemap is in `assets/skybox/` (`assets/skybox_smoke.x3d`) |
+| Layers | Composites the extracted passes at the output image size. See the [layer renderer contract](../subsystems/layering.md#renderer-contract). |
+| `Background` gradient | The bound `Background`'s `skyColor`/`skyAngle` and `groundColor`/`groundAngle` ramps fill the layer viewport. A lone `skyColor` gives a flat fill. `TextureBackground.transparency` controls the opacity of these colors. |
+| `Background` skybox | Each panorama face blends over the accumulated color with its own texel alpha. A CC0 cubemap is in `assets/skybox/` (`assets/skybox_smoke.x3d`) |
 | Two-sided materials | `Appearance.backMaterial`: back-facing fragments use the back material when present and model-compatible |
-| Rasterization | Per-path world transforms, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, the view-all fit camera and a back-to-front transparency pass |
-| GaussianSplats | X3D 4.1 splats drawn after transparent items from the SDK's sorted screen-space splats (`projectSplats`): ellipse kernel cut at 3 sigma, depth-tested without depth writes, `LIN_REC709_DISPLAY` colours encoded to sRGB per splat (`SplatRender.hpp`; see [Gaussian splats](../subsystems/extract-splats.md)) |
+| Rasterization | Per-path world transforms, perspective and orthographic projections, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, and a back-to-front transparency pass. The view-all camera fits unlayered scenes that lack a bound Viewpoint. |
+| GaussianSplats | X3D 4.1 splats drawn after transparent items in each layer's viewport from the SDK's sorted screen-space splats (`projectSplats`): ellipse kernel cut at 3 sigma, depth-tested without depth writes, `LIN_REC709_DISPLAY` colours encoded to sRGB per splat (`SplatRender.hpp`; see [Gaussian splats](../subsystems/extract-splats.md)) |
+| `RenderedTexture` | Each texture due this frame draws its scene (`renderedTexturePass` in `examples/LayerRender.hpp`: its items, lights, Background, Fog and headlight) into a `width` × `height` image before any pass samples it. A scene without a Background clears to transparent black. |
 | Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
-
-The conventions match the PoC renderer's, so a CPU frame lines up with the GL
-one.
 
 ## Build & run
 

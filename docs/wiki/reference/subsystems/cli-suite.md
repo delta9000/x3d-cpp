@@ -21,7 +21,7 @@ The top-level CMake build produces `build/x3d`.
 | Command | Behavior |
 |---|---|
 | `x3d convert input -o output` | Parse a document and serialize it in the selected encoding |
-| `x3d validate input --json` | Report value, ROUTE, range, expansion, reader, version-fit and profile-fit diagnostics |
+| `x3d validate input --json` | Report value, ROUTE, range, expansion, reader, HAnim, version-fit and profile-fit diagnostics |
 | `x3d extract input -o output.stl` | Export extracted triangle geometry as binary STL |
 | `x3d extract input -o output.glb` (or `-f glb`) | Export the extracted scene as binary glTF 2.0: nodes with world matrices, shared meshes, materials, textures (local PNG/JPEG files and PixelTextures embedded), lights, viewpoints as cameras, and animation of Transforms, viewpoints, lights, material properties, coordinates and texture transforms, and H-Anim skins. See [glTF export](gltf-export.md) for what is left out |
 | `x3d import model.glb -o output.x3d` | Import a glTF model (and, when their backends are built, OBJ, FBX, USD and other formats) as X3D 4.0, writing its textures to `assets/`. Options, exit codes and the mapping are in [Mesh import](asset-import.md#cli) |
@@ -65,6 +65,7 @@ categories:
 | `value` | warning | A malformed authored value the lenient reader coerced: an unparsable number, the wrong SF tuple arity, or a trailing partial MF tuple (`checkValueSyntax`). |
 | `route` | error | A ROUTE whose endpoint DEF does not exist (IMPORTed names exempt), or that the runtime bridge rejects for an unknown field, access type or field-type mismatch (`checkRoutes`). |
 | `range` | warning | An out-of-range value (`collectRangeWarnings`). |
+| `hanim` | warning or error | Nonstandard names are warnings. Duplicate joint names, invalid LOAs, missing required joints, and unexpected parents are errors. In X3D 3.x, these checks apply to humanoids that explicitly select HAnim 2.x. See [H-Anim](hanim.md#standard-names-and-levels-of-articulation). |
 | `proto`, `inline`, `node` | warning | Expansion and reader-recovery diagnostics. |
 | `profile` | warning or error | A warning for an unknown `profile=` token the reader coerced to Interchange; an error for a component that exceeds the declared profile. |
 | `use` | warning | A USE inside the body of the node it names, which the reader dropped because the node would contain itself. |

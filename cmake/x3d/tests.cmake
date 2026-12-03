@@ -12,6 +12,7 @@ if(X3D_CPP_BUILD_TESTS)
             "--test-case=structural*,Runtime retirement: context shuts down*,Runtime retirement: script shutdown*")
 
     add_executable(x3d_hanim_skin_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/tests/hanim_names_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/tests/hanim_skin_test.cpp")
     target_link_libraries(x3d_hanim_skin_tests PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_hanim_skin_tests COMMAND x3d_hanim_skin_tests)
@@ -508,5 +509,13 @@ if(X3D_CPP_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_breadth_test.cpp")
     target_link_libraries(x3d_sound_breadth PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_breadth COMMAND x3d_sound_breadth)
+
+    if(X3D_CPP_BUILD_POC)
+        add_test(NAME x3d_poc_layer_compositing_gl
+            COMMAND python3
+                    "${CMAKE_CURRENT_SOURCE_DIR}/examples/poc_renderer/tests/layer_compositing_gl_test.py"
+                    $<TARGET_FILE:x3d_poc_renderer>
+                    "${CMAKE_CURRENT_SOURCE_DIR}/examples/cpu_raster/tests/assets/layer_compositing.x3d")
+    endif()
 
 endif()
