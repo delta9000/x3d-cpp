@@ -101,30 +101,29 @@ TEST_CASE("FillProperties field edits and replacement update render material") {
   REQUIRE(snap.added.size() == 1);
   const auto id = snap.added[0];
   CHECK(ex.item(id).material.fill.hatched);
-  ctx.tick(1.0);
   REQUIRE(ctx.writeField(first.get(), "hatchStyle", std::any(SFInt32{5})) ==
           FieldWriteResult::Ok);
+  ctx.tick(1.0);
   auto delta = ex.delta();
   CHECK(delta.updatedMaterial == std::vector<extract::RenderItemId>{id});
   CHECK(ex.item(id).material.fill.hatchStyle == 5);
 
   auto second = createX3DNode("FillProperties");
-  ctx.tick(2.0);
   REQUIRE(ctx.writeField(app.get(), "fillProperties",
                          std::any(std::shared_ptr<X3DNode>(second))) ==
           FieldWriteResult::Ok);
+  ctx.tick(2.0);
   delta = ex.delta();
   CHECK(delta.removed == std::vector<extract::RenderItemId>{id});
   REQUIRE(delta.added.size() == 1);
   CHECK(ex.item(delta.added[0]).path.back() == shape.get());
   CHECK(ex.item(delta.added[0]).material.fill.hatchStyle == 1);
-  ctx.tick(3.0);
   REQUIRE(ctx.writeField(second.get(), "hatched", std::any(SFBool{false})) ==
           FieldWriteResult::Ok);
+  ctx.tick(3.0);
   delta = ex.delta();
   CHECK(delta.updatedMaterial == std::vector<extract::RenderItemId>{id});
   CHECK_FALSE(ex.item(id).material.fill.hatched);
-  ctx.tick(4.0);
   REQUIRE(ctx.writeField(second.get(), "filled", std::any(SFBool{false})) ==
           FieldWriteResult::Ok);
   REQUIRE(ctx.writeField(second.get(), "hatchColor",
@@ -132,6 +131,7 @@ TEST_CASE("FillProperties field edits and replacement update render material") {
           FieldWriteResult::Ok);
   REQUIRE(ctx.writeField(second.get(), "hatchStyle", std::any(SFInt32{6})) ==
           FieldWriteResult::Ok);
+  ctx.tick(4.0);
   delta = ex.delta();
   CHECK(delta.updatedMaterial == std::vector<extract::RenderItemId>{id});
   CHECK_FALSE(ex.item(id).material.fill.filled);

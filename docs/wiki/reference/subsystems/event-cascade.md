@@ -2,7 +2,7 @@
 title: Event cascade
 summary: Per-tick event propagation engine — route-loop deduplication and timestamp quantum enforcement.
 tags: [subsystem, event-cascade, routes, tick, dedup]
-updated: 2026-10-07
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - routes.md
@@ -79,6 +79,7 @@ class EventGraph {
 };
 
 // Also in X3DEventGraph.hpp — field-alias resolution
+std::string resolveFieldAlias(const FieldTable &fields, const std::string &name);
 std::string resolveFieldAlias(const X3DNode *node, const std::string &name);
 // Resolves set_xxx / xxx_changed aliases to the base inputOutput field name.
 
@@ -87,7 +88,8 @@ class EventCascade {
   explicit EventCascade(const EventGraph &graph);
 
   // External input or legacy seed: preserve all accepted occurrences.
-  void postEvent(X3DNode *node, const std::string &field, std::any value);
+  // Returns false if a generated enum field rejects a token string.
+  bool postEvent(X3DNode *node, const std::string &field, std::any value);
 
   // Generated outputOnly: enqueue without mutation; admit once before delivery.
   // Throws invalid_argument for unknown/unwritable/non-outputOnly endpoints.
@@ -104,7 +106,6 @@ class EventCascade {
   std::size_t process(bool freshTimestamp = true);
 
   // Register a callback invoked after each successful field delivery.
-  // X3DExecutionContext wires this to classifyDirty() for dirty-tracking.
   void setFieldObserver(std::function<void(const FieldAddress &)>);
 };
 ```
@@ -112,16 +113,18 @@ class EventCascade {
 ### Seam points
 
 - Field delivery via reflection — `EventCascade::deliver` (private) walks `node->fields()` and calls `info.set(*node, value)` for the matching entry.
+    - Generated enum token strings travel through ROUTEs as strings. Each
+      generated enum field checks its own choice table and applies accepted
+      tokens through `setEnumString`.
     - Any node with a reflection table (`X3DNode::fields()`) is automatically deliverable; no cascade-specific registration is needed.
     - When the static table has no match, `deliver` falls back to the node's author fields in its explicitly supplied `DynamicFieldStore` (`authorFields()`) and writes through their synthesized `set` thunk.
     - This is what lets a ROUTE whose sink is a `<field>` on a Script / ComposedShader actually deliver: `buildRoutes` resolves such sinks via `effectiveFields()` (static ∪ author), so without this fallback the edge validated but evaporated at delivery (see finding `SCRIPT-EVENTIN`).
 
-- Field observer / dirty-tracking feed — `setFieldObserver` installs a
-  single callback invoked after each successful delivery. `X3DExecutionContext`
-  wires this to `classifyDirty(addr)` so the dirty-tracker is updated in
-  lock-step with the cascade. Only one observer slot exists; it is reserved for
-  dirty-tracking. The `x3d sim` field tracer uses snapshot-diff instead of this
-  slot (see [ADR-0009: sim snapshot-diff](../../explanation/decisions/0009-sim-snapshot-diff.md)).
+- Field observer — The cascade calls one observer after each successful
+  delivery. `X3DExecutionContext` installs its field-write observer on
+  construction to classify dirtiness and notify field-write listeners.
+  The `x3d sim` field tracer reads values through
+  [snapshot-diff](../../explanation/decisions/0009-sim-snapshot-diff.md).
 
 - Input filter — `X3DTimeDependentSystem` registers a shared filter for its
   attached nodes. The cascade checks it before recording a field production,

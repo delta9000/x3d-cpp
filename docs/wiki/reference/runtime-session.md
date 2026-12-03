@@ -46,7 +46,7 @@ RenderDelta delta();
 | `tick` with `ingress` | Supplies a retained batch before systems run; admission and value rules are in [retained batch ingress](subsystems/execution-context.md#retained-batch-ingress) |
 | `tick` with `timings` | Fills phase timings when the pointer is non-null. A null pointer disables those clock reads; see [Measure tick phases](../how-to/measure-tick-phases.md) |
 | `fullSnapshot` | Returns every current placement in `added` and replaces the extraction baseline |
-| `delta` | Returns changes for the latest tick. Before a baseline exists it returns a full snapshot. Subsequent calls between ticks can consume [glyph atlas invalidations](subsystems/extract-text.md#glyph-atlas-meshes). |
+| `delta` | Returns changes for the latest settled tick. Subsequent calls between ticks can consume [glyph atlas invalidations](subsystems/extract-text.md#glyph-atlas-meshes). See the [delta contract](subsystems/extract.md#one-delta-per-tick-contract) for baseline and pull timing rules |
 
 Every `tick` overload appends pending runtime Inline warnings to
 `document().inlineWarnings` and drains the scene's pending warning vector.

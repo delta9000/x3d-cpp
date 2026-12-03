@@ -5,10 +5,10 @@ _Generated. Levels 1,2,3,4,5 · 10 nodes · profiles: Interchange, Interactive, 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
 | AcousticProperties | 5 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DAppearanceChildNode |
-| Appearance | 1 | ✓ | — | — | MAT-001, MAT-006, MAT-009, MAT-010, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DAppearanceNode |
+| Appearance | 1 | ✓ | — | — | DELTA-HOST-WRITES, MAT-001, MAT-006, MAT-009, MAT-010, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DAppearanceNode |
 | FillProperties | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FILL, ROUTE-IO-ALIAS | X3DAppearanceChildNode |
 | LineProperties | 2 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-LINEPOINT | X3DAppearanceChildNode |
-| Material | 1 | ✓ | — | — | AUD-RND-2, MAT-002, MAT-003, MAT-004, MAT-005, MAT-006, MAT-007, MAT-009, MAT-010, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DMaterialNode, X3DOneSidedMaterialNode |
+| Material | 1 | ✓ | — | — | AUD-RND-2, DELTA-HOST-WRITES, MAT-002, MAT-003, MAT-004, MAT-005, MAT-006, MAT-007, MAT-009, MAT-010, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DMaterialNode, X3DOneSidedMaterialNode |
 | PhysicalMaterial | 2 | ✓ | — | — | MAT-005, MAT-006, MAT-007, MAT-008, MAT-009, MAT-010, MAT-011, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DMaterialNode, X3DOneSidedMaterialNode |
 | PointProperties | 5 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-LINEPOINT | X3DAppearanceChildNode |
 | Shape | 1 | ✓ | — | — | EXTRACT-VISIBILITY-HINT-DELTA, MAT-001, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DShapeNode |
@@ -19,6 +19,8 @@ _Generated. Levels 1,2,3,4,5 · 10 nodes · profiles: Interchange, Interactive, 
 
 - **MAT-001** [critical/CLOSED] — §12.4.2, 17.2.2.4: Appearance with material=NULL extracts a grey Phong material; spec mandates an UnlitMaterial white(1,1,1), lighting off, and the texture as emissive — a visibly wrong lit-grey surface.
   - materialOf() default branch must return Unlit emissive=(1,1,1) + texture in the Emissive slot, not Phong baseColor 0.8 grey.
+- **DELTA-HOST-WRITES** [major/FIXED] — §ISO/IEC 19775-1 §4.4.8.3: Field writes from the native host between ticks reach the render feed.
+  - The tick incorporates pending field dirtiness before updating transforms and bounds. x3d_native_host_contract covers transform, material, geometry, skin pose and selection changes, and checks picking and bounds after translation. write_field_test.cpp covers field aliases, input filter rejections, outputOnly access and enum tokens.
 - **MAT-002** [major/CLOSED] — §12.4.5, 17.2.2.5: Material.shininessTexture (alpha) has no descriptor slot — consumers can't modulate per-pixel shininess.
   - Add a Shininess TextureRef::Slot + appendSlot in the Phong texturesOf path.
 - **MAT-004** [major/CLOSED] — §12.4.5: Material.occlusionStrength not read — authored non-default values dropped (occlusionTexture always applied at full strength).

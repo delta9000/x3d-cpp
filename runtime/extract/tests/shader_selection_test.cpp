@@ -205,11 +205,11 @@ TEST_CASE("directOutput author uniform writes reach the render delta") {
   x3d::nodes::Script actor;
   actor.setDirectOutputUnchecked(true);
   SaiContext sai(h.session->context(), actor, "test", "1");
-  h.session->tick(h.now += 0.1);
   sai.setField(&h.node("S"), "uColor", SFColor{0, 1, 0});
   sai.setField(&h.node("S"), "uWeights", MFFloat{4, 5, 6});
   CHECK(std::any_cast<SFColor>(h.session->context().authorFields().getValue(
             h.node("S"), "uColor")) == SFColor{0, 1, 0});
+  h.session->tick(h.now += 0.1);
   const auto d = h.session->delta();
   CHECK(updatedMaterial(d));
   CHECK(std::get<SFColor>(field(*h.item().shaderProgram, "uColor")->value.value) ==
