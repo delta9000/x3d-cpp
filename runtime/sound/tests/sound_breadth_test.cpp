@@ -6,9 +6,11 @@
 #include "dsp/BuiltinDspBackend.hpp"
 #include "dsp_metrics.hpp"
 #include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/Viewpoint.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -731,4 +733,78 @@ TEST_CASE("Doppler bounds the radial speed and ignores transverse motion") {
   dsp.renderStereo(panner, 2, kRate, out);
   REQUIRE(out.size() == 4);
   CHECK(out[3] == doctest::Approx(step / 64));
+}
+
+TEST_CASE("Convolver with a long impulse response matches direct convolution across odd blocks") {
+  // 9,000 taps run through the partitioned FFT path (B = 256), with render
+  // blocks that start and end inside partitions.
+  std::uint32_t seed = 12345;
+  const auto noise = [&seed] {
+    seed = seed * 1664525u + 1013904223u;
+    return static_cast<float>(seed >> 8) / static_cast<float>(1u << 24) * 2.0f - 1.0f;
+  };
+  MFFloat input(997), ir(9000);
+  for (auto &v : input) v = noise();
+  for (std::size_t i = 0; i < ir.size(); ++i)
+    ir[i] = 0.02f * noise() * static_cast<float>(std::exp(-double(i) / 3000.0));
+  auto convolver = std::make_shared<Convolver>();
+  convolver->setChildren({buffer(input)});
+  convolver->setBuffer(ir);
+  SoundScene rig({destination({convolver})});
+
+  std::vector<float> output;
+  for (int frames : {1, 127, 1000, 4097, 256, 3, 9000, 5519}) {
+    const auto block = rig.mono(frames);
+    output.insert(output.end(), block.begin(), block.end());
+  }
+  double worst = 0.0;
+  for (std::size_t n = 0; n < output.size(); ++n) {
+    double expected = 0.0;
+    for (std::size_t k = 0; k <= n && k < ir.size(); ++k)
+      expected += double(ir[k]) * input[(n - k) % input.size()];
+    worst = std::max(worst, std::abs(expected - output[n]));
+  }
+  CHECK(worst < 1e-4);
+}
+
+TEST_CASE("SpatialSound Doppler ignores jumps") {
+  MFFloat samples(160);
+  for (std::size_t i = 0; i < samples.size(); ++i)
+    samples[i] = static_cast<float>(std::sin(2 * std::acos(-1.0) * 3 * i / samples.size()));
+  auto source = std::make_shared<SpatialSound>();
+  source->setChildren({buffer(samples)}); // 900 Hz
+  source->setRolloffFactor(0);
+  source->setDopplerEnabled(true);
+
+  SUBCASE("a source step faster than sound is a teleport") {
+    auto transform = std::make_shared<Transform>();
+    transform->setChildren({source});
+    transform->setTranslation({100, 0, 0});
+    SoundScene rig({transform});
+    rig.sound->attach(source.get(), rig.ctx);
+    rig.ctx.tick(0);
+    const auto strength = [&](double hz) { return goertzel(rig.mono(4800), hz, kRate); };
+    CHECK(strength(900) > 0.45);
+    rig.ctx.postEvent(transform.get(), "translation", SFVec3f{1100, 0, 0});
+    rig.ctx.tick(1);
+    CHECK(strength(900) > 0.45);
+  }
+  SUBCASE("binding another viewpoint moves a tracking listener without velocity") {
+    source->setLocation({0, 0, -100});
+    auto near = std::make_shared<Viewpoint>();
+    near->setPosition({0, 0, 0});
+    auto far = std::make_shared<Viewpoint>();
+    far->setPosition({0, 0, 50});
+    auto listener = std::make_shared<ListenerPointSource>();
+    listener->setTrackCurrentView(true);
+    SoundScene rig({near, far, source, listener}, listener.get());
+    rig.ctx.tick(1);
+    const auto strength = [&](double hz) { return goertzel(ear(rig.stereo(4800), 0), hz, kRate); };
+    CHECK(strength(900) > 0.2);
+    rig.ctx.postEvent(far.get(), "set_bind", SFBool{true});
+    rig.ctx.tick(2);
+    CHECK(rig.ctx.boundViewpoint() == far.get());
+    CHECK(strength(900) > 0.2);
+    CHECK(strength(785) < 0.05);
+  }
 }

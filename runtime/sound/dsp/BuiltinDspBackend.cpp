@@ -90,6 +90,25 @@ struct AnalyserHistory {
   std::size_t write = 0;
 };
 
+// Uniformly partitioned convolution (overlap-save) for one channel. The first
+// partition runs in direct form so the output has no added latency; partitions
+// 1..P-1 run in the frequency domain, one block behind, from a delay line of
+// input spectra.
+struct ConvolverChannel {
+  std::vector<float> head;                            // last B inputs, ring
+  std::vector<double> input;                          // previous + current block
+  std::vector<std::vector<std::complex<double>>> fdl; // input spectra, ring
+  std::vector<double> tail;                           // tail output for this block
+  std::size_t fdlWrite = 0;
+};
+
+struct ConvolverState {
+  std::size_t partition = 0;
+  std::size_t fill = 0; // samples of the current block received
+  std::size_t headWrite = 0;
+  std::vector<ConvolverChannel> channels;
+};
+
 // A panner pulls its sources at its own pitch. State is per pull path so
 // another panner or a dry connection to the same source can play independently.
 struct Voice {
@@ -99,7 +118,8 @@ struct Voice {
   double phase = 0.0;
   double cursor = 0.0;
   BiquadHistory biquad[2];
-  SampleHistory history; // Delay or Convolver
+  SampleHistory history; // Delay
+  ConvolverState convolver;
   double gainDb = 0.0;
   AnalyserHistory analyser;
 };
@@ -111,6 +131,8 @@ struct Node {
   std::unordered_map<std::uint64_t, Voice> voices;
   double customGain = 0.0;
   double impulseScale = 1.0;
+  std::size_t partition = 0; // convolution block size B
+  std::vector<std::vector<std::complex<double>>> irSpectra; // tail partitions
   int playState = 0;
   int timeState = 1;
   double rate = 1.0;
@@ -322,6 +344,13 @@ void fft(std::vector<std::complex<double>> &values) {
   }
 }
 
+void inverseFft(std::vector<std::complex<double>> &values) {
+  for (auto &v : values) v = std::conj(v);
+  fft(values);
+  const double scale = 1.0 / static_cast<double>(values.size());
+  for (auto &v : values) v = std::conj(v) * scale;
+}
+
 std::uint8_t toByte(double value) {
   if (std::isnan(value)) return 0;
   return static_cast<std::uint8_t>(std::clamp(value, 0.0, 255.0));
@@ -379,8 +408,12 @@ void analyse(Node &node, Voice &voice) {
 
 // Web Audio's equal-power scaling for a mono IR. The IR's rate is the
 // render rate because the X3D buffer field carries samples without a rate.
+// Also splits the IR into partitions of B taps and transforms partitions
+// 1..P-1 once, so rendering costs O(B + L/B) per sample instead of O(L).
 void prepareImpulse(Node &node) {
   auto &ir = node.params.impulseResponse;
+  node.irSpectra.clear();
+  node.partition = 0;
   if (ir.empty()) return;
   double energy = 0.0;
   for (float &tap : ir) {
@@ -389,29 +422,80 @@ void prepareImpulse(Node &node) {
   }
   const double rms = std::sqrt(energy / static_cast<double>(ir.size()));
   node.impulseScale = (0.00125 * 44100.0) / std::max(rms, 0.000125);
+
+  // B ~ sqrt(8L) balances the direct head (B MACs per sample) against the
+  // spectral tail (about 8L/B real operations per sample).
+  const auto ideal = static_cast<std::size_t>(std::sqrt(8.0 * static_cast<double>(ir.size())));
+  const std::size_t b = std::clamp<std::size_t>(std::bit_ceil(std::max<std::size_t>(ideal, 1)),
+                                                64, 4096);
+  node.partition = b;
+  for (std::size_t start = b; start < ir.size(); start += b) {
+    std::vector<std::complex<double>> spectrum(2 * b);
+    const std::size_t end = std::min(ir.size(), start + b);
+    for (std::size_t i = start; i < end; ++i) spectrum[i - start] = ir[i];
+    fft(spectrum);
+    node.irSpectra.push_back(std::move(spectrum));
+  }
 }
 
 void convolve(Voice &voice, const Node &node, double sampleRate) {
   const auto &p = node.params;
   const auto &ir = p.impulseResponse;
-  const std::size_t length = ir.size();
+  const std::size_t b = node.partition;
   auto &block = voice.block;
-  auto &history = voice.history;
+  auto &state = voice.convolver;
   const std::size_t channels = block.channels;
-  history.resize(length, block.channels);
+  const std::size_t partitions = node.irSpectra.size();
+  if (state.partition != b || state.channels.size() != channels) {
+    state = {};
+    state.partition = b;
+    state.channels.resize(channels);
+    for (auto &c : state.channels) {
+      c.head.assign(b, 0.0f);
+      c.input.assign(2 * b, 0.0);
+      c.fdl.assign(partitions, std::vector<std::complex<double>>(2 * b));
+      c.tail.assign(b, 0.0);
+    }
+  }
+  const std::size_t headTaps = std::min(b, ir.size());
   const double gain = p.normalize ? p.gain * node.impulseScale / sampleRate : p.gain;
+  std::vector<std::complex<double>> work(partitions ? 2 * b : 0);
   for (std::size_t frame = 0; frame < block.samples.size(); frame += channels) {
     for (std::size_t channel = 0; channel < channels; ++channel) {
-      history.ring.samples[history.write * channels + channel] = block.samples[frame + channel];
-      double sum = 0.0;
-      std::size_t pos = history.write;
-      for (float tap : ir) {
-        sum += double(tap) * history.ring.samples[pos * channels + channel];
-        pos = pos == 0 ? length - 1 : pos - 1;
+      auto &c = state.channels[channel];
+      const float x = block.samples[frame + channel];
+      c.head[state.headWrite] = x;
+      c.input[b + state.fill] = x;
+      double sum = c.tail[state.fill];
+      std::size_t pos = state.headWrite;
+      for (std::size_t tap = 0; tap < headTaps; ++tap) {
+        sum += double(ir[tap]) * c.head[pos];
+        pos = pos == 0 ? b - 1 : pos - 1;
       }
       block.samples[frame + channel] = static_cast<float>(sum * gain);
     }
-    history.write = (history.write + 1) % length;
+    state.headWrite = (state.headWrite + 1) % b;
+    if (++state.fill < b) continue;
+    state.fill = 0;
+    // A block completed: add its spectrum to the delay line, then form the
+    // next block's tail from partitions k = 1..P-1 and the k-1 older spectra.
+    for (auto &c : state.channels) {
+      if (partitions) {
+        auto &slot = c.fdl[c.fdlWrite];
+        for (std::size_t i = 0; i < 2 * b; ++i) slot[i] = c.input[i];
+        fft(slot);
+        std::fill(work.begin(), work.end(), std::complex<double>{});
+        for (std::size_t k = 0; k < partitions; ++k) {
+          const auto &x = c.fdl[(c.fdlWrite + partitions - k) % partitions];
+          const auto &h = node.irSpectra[k];
+          for (std::size_t i = 0; i < 2 * b; ++i) work[i] += x[i] * h[i];
+        }
+        inverseFft(work);
+        for (std::size_t i = 0; i < b; ++i) c.tail[i] = work[b + i].real();
+        c.fdlWrite = (c.fdlWrite + 1) % partitions;
+      }
+      std::copy(c.input.begin() + b, c.input.end(), c.input.begin());
+    }
   }
 }
 } // namespace
@@ -868,7 +952,7 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::Gain:       it->second.params.gain               = value; break;
   case Param::Enabled:
     if (it->second.kind == NodeKind::Convolver && it->second.params.enabled && value == 0)
-      for (auto &[path, voice] : it->second.voices) voice.history = {};
+      for (auto &[path, voice] : it->second.voices) voice.convolver = {};
     it->second.params.enabled = value != 0.0f;
     break;
   case Param::PositionX:  it->second.params.sourcePosition[0]  = value; break;
@@ -890,7 +974,7 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::PlaybackState: {
     const int st = value == 1.0f ? 1 : value == 2.0f ? 2 : 0;
     if (st == 0 && it->second.timeState != 0 && it->second.kind == NodeKind::Convolver)
-      for (auto &[path, voice] : it->second.voices) voice.history = {};
+      for (auto &[path, voice] : it->second.voices) voice.convolver = {};
     if (st == 0 && it->second.kind == NodeKind::Buffer)
       for (auto &[path, voice] : it->second.voices) voice.cursor = 0.0;
     it->second.playState = st;
@@ -974,7 +1058,7 @@ void BuiltinDspBackend::setImpulseResponse(NodeHandle node,
   Node &n = it->second;
   n.params.impulseResponse = samples;
   prepareImpulse(n);
-  for (auto &[path, voice] : n.voices) voice.history = {};
+  for (auto &[path, voice] : n.voices) voice.convolver = {};
 }
 
 std::optional<AnalyserData> BuiltinDspBackend::analyserData(NodeHandle node) const {

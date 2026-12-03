@@ -689,11 +689,15 @@ private:
     return p;
   }
 
+  /// Speed of sound in m/s; a per-tick step at or above it is a jump.
+  static constexpr double kDopplerJumpSpeed = 343.0;
+
   struct PoseSample {
     double time;
     std::uint64_t tick;
     SFVec3f source;
     SFVec3f listener;
+    const x3d::nodes::X3DNode *view = nullptr; // bound viewpoint a tracking listener follows
   };
   struct Motion {
     std::optional<PoseSample> previous;
@@ -703,22 +707,34 @@ private:
   void pushSpatialSound(x3d::nodes::SpatialSound &node, NodeHandle handle,
                         double now, X3DExecutionContext &ctx) {
     const NodeParams p = buildPannerParams(&node, listener_, ctx);
+    const x3d::nodes::X3DNode *view =
+        listener_ && listener_->getTrackCurrentView() ? ctx.boundViewpoint(ctx.layerOf(listener_))
+                                                      : nullptr;
     const PoseSample sample{now, ctx.tickGeneration(),
                             {p.sourcePosition[0], p.sourcePosition[1], p.sourcePosition[2]},
-                            {p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]}};
+                            {p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]},
+                            view};
     auto &motion = spatialMotion_[handle];
     if (motion.current &&
         (motion.current->tick != sample.tick || motion.current->time != sample.time))
       motion.previous = motion.current;
+    // Binding another viewpoint moves a tracking listener without travel, so
+    // that tick has no listener or source velocity.
+    if (motion.previous && motion.previous->view != sample.view) motion.previous.reset();
     motion.current = sample;
 
     SFVec3f sourceVelocity{}, listenerVelocity{};
     if (motion.previous && now > motion.previous->time) {
       const double dt = now - motion.previous->time;
+      // Motion at or above the speed of sound has no finite Doppler ratio. A
+      // step that fast is a jump (a teleporting Transform, a viewpoint jump or
+      // a write to its position), so it contributes no velocity.
       const auto velocity = [dt](const SFVec3f &current, const SFVec3f &previous) {
-        return SFVec3f{static_cast<float>((double(current.x) - previous.x) / dt),
-                       static_cast<float>((double(current.y) - previous.y) / dt),
-                       static_cast<float>((double(current.z) - previous.z) / dt)};
+        const SFVec3f v{static_cast<float>((double(current.x) - previous.x) / dt),
+                        static_cast<float>((double(current.y) - previous.y) / dt),
+                        static_cast<float>((double(current.z) - previous.z) / dt)};
+        const double speed = std::hypot(double(v.x), double(v.y), double(v.z));
+        return std::isfinite(speed) && speed < kDopplerJumpSpeed ? v : SFVec3f{};
       };
       sourceVelocity = velocity(sample.source, motion.previous->source);
       listenerVelocity = velocity(sample.listener, motion.previous->listener);
