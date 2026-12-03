@@ -17,6 +17,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   pointer picking (`pointerEvents`), glTF export and the glTF importer read and
   write `KHR_gaussian_splatting`, and the CPU and OpenGL example renderers draw
   them.
+- **Compound joints and joint outputs (§37).** UniversalJoint and
+  DoubleAxisHingeJoint (axis1 limits, desiredAngularVelocity/maxTorque motors,
+  suspension spring) run on the Jolt backend; MotorJoint torques and
+  SliderJoint.sliderForce are applied each substep. All six joints post their
+  `forceOutput`-selected outputs (angles, rates, separation, anchor points and
+  axes), hinge and slider stopBounce gives a soft stop, and run-time joint
+  field changes update or rebuild the constraint (`JointDriver`,
+  `PhysicsBackend::updateConstraint`/`replaceConstraint`).
 - **Pick sensors (§38).** LinePickSensor, PointPickSensor,
   PrimitivePickSensor and VolumePickSensor test their pickingGeometry against
   their pickTarget shapes each tick, with BOUNDS and exact GEOMETRY tests,

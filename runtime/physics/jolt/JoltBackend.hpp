@@ -42,6 +42,10 @@ public:
                      const SFVec3f &angVel) override;
   ConstraintHandle addConstraint(WorldHandle world,
                                  const ConstraintDesc &desc) override;
+  bool updateConstraint(WorldHandle world, ConstraintHandle constraint,
+                        const ConstraintDesc &desc) override;
+  bool replaceConstraint(WorldHandle world, ConstraintHandle constraint,
+                         const ConstraintDesc &desc) override;
   void applyForce(WorldHandle world, BodyHandle body, const SFVec3f &force,
                   const SFVec3f &torque) override;
   void setGravityFactor(WorldHandle world, BodyHandle body,

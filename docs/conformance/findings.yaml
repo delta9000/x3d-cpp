@@ -476,17 +476,25 @@
   nodes: [DoubleAxisHingeJoint, MotorJoint, UniversalJoint]
   clause: "37"
   severity: major
-  status: deferred
+  status: fixed
   summary: "Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note."
-  note: The seam (ConstraintDesc + addConstraint) is extensible — add a Kind per joint. No motor drive on the hinge either.
+  note: "JointDriver maps UniversalJoint and DoubleAxisHingeJoint (axis1 limits, desiredAngularVelocity/maxTorque motors, suspension spring) to six-DOF Jolt constraints and applies MotorJoint torques and SliderJoint.sliderForce itself; run-time field changes update or rebuild the constraint (joint_driver_test, joint_engine_test). UniversalJoint and MotorJoint have no limit fields, so their stop*Bounce/stop*ErrorCorrection have nothing to act on. DoubleAxisHingeJoint stop1 fields: CONF-RBP-DAH-STOP."
 - id: CONF-RBP-JOINT-OUT
   component: RigidBodyPhysics
   nodes: [BallJoint, SingleAxisHingeJoint, SliderJoint]
   clause: "37"
   severity: minor
-  status: deferred
+  status: fixed
   summary: "Joint output events are never produced (angle/separation/*Rate/body*AnchorPoint *_changed), and joint sub-fields stopBounce/stopErrorCorrection are ignored."
-  note: Constraints drive motion but report nothing back to the scene. Needs a per-tick joint-state readback mirroring the body pose readback.
+  note: "JointDriver posts the forceOutput-selected outputs of all six joints from the body poses after each step (angle/hinge/motor angles and rates, separation, body anchor points and axes). Hinge and slider stopBounce/stopErrorCorrection become a Jolt soft limit when stopBounce > 0."
+- id: CONF-RBP-DAH-STOP
+  component: RigidBodyPhysics
+  nodes: [DoubleAxisHingeJoint]
+  clause: "37"
+  severity: minor
+  status: deferred
+  summary: "DoubleAxisHingeJoint stop1Bounce, stop1ErrorCorrection and stop1ConstantForceMix are not applied: the minAngle1/maxAngle1 stop is always hard."
+  note: "Jolt's six-DOF constraint takes limit springs on translation axes only, so a bouncy rotation stop needs a different constraint or a system-applied stop impulse."
 - id: CONF-RBP-DAMP
   component: RigidBodyPhysics
   nodes: [RigidBody, RigidBodyCollection]

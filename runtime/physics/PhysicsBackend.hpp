@@ -77,22 +77,50 @@ struct ShapeDesc {
 
 /**
  * @brief Joint parameters in world space.
+ * @details One descriptor per §37 joint that maps to an engine constraint.
+ *          MotorJoint and SliderJoint.sliderForce are torques/forces the
+ *          PhysicsSystem applies itself (applyForce), so they need no kind.
  */
 struct ConstraintDesc {
-  enum class Kind { Ball, Hinge, Slider };
-
+  /// Ball: BallJoint. Hinge: SingleAxisHingeJoint. Slider: SliderJoint.
+  /// Universal: UniversalJoint (rotation about axis and axis2, none about
+  /// their cross product). DoubleAxisHinge: DoubleAxisHingeJoint (rotation
+  /// about axis, limited, and axis2; translation along axis only through the
+  /// suspension spring).
+  enum class Kind { Ball, Hinge, Slider, Universal, DoubleAxisHinge };
   Kind kind = Kind::Ball;
   BodyHandle bodyA = kInvalidBodyHandle;
   /** @brief The second body, or kInvalidBodyHandle to bind bodyA to the world. */
   BodyHandle bodyB = kInvalidBodyHandle;
   /** @brief anchorPoint (world space, as authored). Ignored for pure-axis use. */
   SFVec3f anchor{0, 0, 0};
-  /** @brief Hinge/slider axis (world space). Ignored for Ball. */
+  /** @brief Hinge/slider axis, or the first axis (world space). Ignored for Ball. */
   SFVec3f axis{0, 1, 0};
-  /** @brief Lower limit: angle (Hinge, radians) or separation (Slider). */
+  /** @brief Second axis (Universal, DoubleAxisHinge; world space). */
+  SFVec3f axis2{0, 1, 0};
+  /** @brief Lower limit: angle (Hinge, DoubleAxisHinge axis, radians) or
+   *         separation (Slider). Both limits at their ±pi / unbounded
+   *         defaults leave the axis free. */
   float minLimit = 0.0f;
-  /** @brief Upper limit: angle (Hinge, radians) or separation (Slider). */
+  /** @brief Upper limit, as minLimit. */
   float maxLimit = 0.0f;
+  /** @brief §37 stopBounce at the limits, in [0,1] (0 = hard stop). */
+  float stopBounce = 0.0f;
+  /** @brief §37 stopErrorCorrection at the limits, in [0,1]. */
+  float stopErrorCorrection = 0.8f;
+  /** @brief Motor target angular velocity about axis / axis2 (rad/s): the
+   *         rate of bodyA relative to bodyB. Limits are measured the same way. */
+  float motor1Velocity = 0.0f;
+  float motor2Velocity = 0.0f;
+  /** @brief Motor torque limit about axis / axis2 (N·m); 0 = no motor. */
+  float motor1MaxTorque = 0.0f;
+  float motor2MaxTorque = 0.0f;
+  /** @brief DoubleAxisHinge suspension stiffness along axis (N/m); 0 = rigid. */
+  float suspensionForce = 0.0f;
+  /** @brief DoubleAxisHinge suspensionErrorCorrection, in [0,1]. */
+  float suspensionErrorCorrection = 0.8f;
+
+  bool operator==(const ConstraintDesc &) const = default;
 };
 
 /**
@@ -311,6 +339,36 @@ public:
                                  const SolverSettings &settings) {
     (void)world;
     (void)settings;
+  }
+
+  /**
+   * @brief Change a constraint's limits, stops, motors or suspension in place.
+   * @details `desc` has the same kind, bodies, anchor and axes the constraint
+   *          was created with; only the scalar parameters differ (an anchor or
+   *          axis change re-creates the constraint through replaceConstraint).
+   *          Returns false when the backend cannot update it. Default: false.
+   */
+  virtual bool updateConstraint(WorldHandle world, ConstraintHandle constraint,
+                                const ConstraintDesc &desc) {
+    (void)world;
+    (void)constraint;
+    (void)desc;
+    return false;
+  }
+
+  /**
+   * @brief Re-create a constraint from `desc`, keeping its handle.
+   * @details Used when an anchor, axis or body changes at run time. Angles and
+   *          separations are then measured from the bodies' current pose.
+   *          Returns false when the backend cannot replace it (the old
+   *          constraint stays). Default: false.
+   */
+  virtual bool replaceConstraint(WorldHandle world, ConstraintHandle constraint,
+                                 const ConstraintDesc &desc) {
+    (void)world;
+    (void)constraint;
+    (void)desc;
+    return false;
   }
 };
 
