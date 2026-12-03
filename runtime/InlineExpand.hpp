@@ -13,6 +13,8 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "x3d/nodes/Inline.hpp"
+#include "x3d/nodes/InlineGeometry.hpp"
+#include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/core/X3DReflection.hpp"
 
 #include <any>
@@ -46,6 +48,66 @@ inline bool readLoad(const X3DNode &inl) {
   std::any v = l->get(inl);
   const bool *load = fieldValueAs<bool>(v);
   return load ? *load : true;
+}
+
+inline bool isInlineGeometry(const X3DNode *n) {
+  return dynamic_cast<const x3d::nodes::InlineGeometry *>(n) != nullptr;
+}
+
+// An Inline or an X3D 4.1 InlineGeometry: a node whose `url` content stands in
+// its place while loaded.
+inline bool isInlineLike(const X3DNode *n) {
+  return dynamic_cast<const x3d::nodes::Inline *>(n) != nullptr || isInlineGeometry(n);
+}
+
+inline bool isGeometryNode(const X3DNode *n) {
+  return n && x3d::nodes::X3DInterfaceRegistry::nodeImplements(
+                  n, x3d::nodes::InterfaceId::X3DGeometryNode);
+}
+
+// The geometry an InlineGeometry takes from its loaded scene: the node named
+// by the url's fragment, else the first X3DGeometryNode met depth-first from
+// the scene roots.
+inline std::shared_ptr<X3DNode> selectGeometry(Scene &child, const std::string &fragment) {
+  if (!fragment.empty()) {
+    auto named = child.resolve(fragment);
+    return isGeometryNode(named.get()) ? named : nullptr;
+  }
+  std::unordered_set<const X3DNode *> seen;
+  std::shared_ptr<X3DNode> found;
+  std::function<void(const std::shared_ptr<X3DNode> &, std::size_t)> walk =
+      [&](const std::shared_ptr<X3DNode> &n, std::size_t depth) {
+        if (found || !n || depth >= kMaxNestingDepth || !seen.insert(n.get()).second) return;
+        if (isGeometryNode(n.get())) { found = n; return; }
+        forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+          walk(c, depth + 1);
+        });
+      };
+  for (const auto &root : child.rootNodes) walk(root, 0);
+  return found;
+}
+
+// Write `value` into field `name` of `n` when the node has it.
+template <class T> void setIfPresent(X3DNode &n, const char *name, T value) {
+  const FieldInfo *f = findField(n, name);
+  if (f && f->set) f->set(n, std::any(value));
+}
+
+// InlineGeometry.solid and .smooth on the loaded geometry. smooth applies to a
+// geometry without its own Normal node: creaseAngle pi (smooth) or 0 (faceted)
+// and normalPerVertex to match, where the geometry has those fields.
+inline void applyInlineGeometryFields(const X3DNode &inlineGeometry, X3DNode &geometry) {
+  const auto *ig = dynamic_cast<const x3d::nodes::InlineGeometry *>(&inlineGeometry);
+  if (!ig) return;
+  setIfPresent(geometry, "solid", static_cast<bool>(ig->getSolid()));
+  const FieldInfo *normal = findField(geometry, "normal");
+  if (normal && normal->get) {
+    std::any v = normal->get(geometry);
+    if (const auto *node = fieldValueAs<std::shared_ptr<X3DNode>>(v); node && *node) return;
+  }
+  const bool smooth = ig->getSmooth();
+  setIfPresent(geometry, "creaseAngle", smooth ? 3.14159265358979323846f : 0.0f);
+  setIfPresent(geometry, "normalPerVertex", smooth);
 }
 
 // Build a synthetic Group whose "children" are `content`.
@@ -207,7 +269,8 @@ inline void wireProtoImports(Scene &scene) {
 
 } // namespace inline_detail
 
-/// Expand every load=TRUE Inline in `scene`. Lenient: failures become warnings.
+/// Expand every load=TRUE Inline and X3D 4.1 InlineGeometry in `scene`.
+/// Lenient: failures become warnings.
 inline void expandInlines(Scene &scene, const InlineResolver &resolver,
                           const std::string &baseUrl,
                           std::vector<InlineWarning> &warnings,
@@ -220,6 +283,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
   struct Site { X3DNode *parent; std::shared_ptr<X3DNode> inl; };
   std::vector<Site> sites;
   std::vector<std::shared_ptr<X3DNode>> rootInlines; // Inlines that ARE scene roots
+  std::vector<Site> geometrySites; // InlineGeometry nodes and their Shapes
 
   std::unordered_set<const X3DNode *> walked;
   std::function<void(const std::shared_ptr<X3DNode> &, std::size_t)> walk =
@@ -234,6 +298,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
         // recursive walk and silently drop the subtree (FieldRead.hpp).
         forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
           if (dynamic_cast<const x3d::nodes::Inline *>(c.get()) != nullptr) sites.push_back({n.get(), c});
+          else if (isInlineGeometry(c.get())) geometrySites.push_back({n.get(), c});
           else walk(c, depth + 1);
         });
       };
@@ -322,8 +387,91 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
     if (onExpanded) onExpanded(parent, group);
   };
 
+  // X3D 4.1 InlineGeometry: the selected geometry node of the loaded scene
+  // takes the InlineGeometry's slot; the original is kept for the writers.
+  auto expandGeometry = [&](const std::shared_ptr<X3DNode> &ig, X3DNode *parent) {
+    if (!readLoad(*ig)) return;
+    const std::vector<std::string> urls = readUrl(*ig);
+    const auto origin = scene.nodeBaseUrls.find(ig);
+    const auto retained = scene.deferredInlineResolvers.find(ig);
+    const auto &load = retained == scene.deferredInlineResolvers.end()
+        ? resolver : retained->second;
+    const std::string &sourceBase =
+        origin == scene.nodeBaseUrls.end() ? baseUrl : origin->second;
+    const auto warn = [&](InlineWarning::Kind kind, extract::ResourceDiagnostic::Reason reason,
+                          std::string url, std::string detail) {
+      extract::ResourceDiagnostic d;
+      d.reason = reason;
+      d.sourceUrl = sourceBase;
+      d.url = std::move(url);
+      d.nodeType = "InlineGeometry";
+      d.nodeDEF = ig->getDEF();
+      d.field = "url";
+      warnings.push_back({kind, ig->getDEF(), std::move(detail), std::move(d)});
+    };
+    std::shared_ptr<Scene> child;
+    std::shared_ptr<X3DNode> geometry;
+    for (const std::string &raw : urls) {
+      const std::size_t hash = raw.find('#');
+      const std::string candidate = raw.substr(0, hash);
+      const std::string fragment = hash == std::string::npos ? "" : raw.substr(hash + 1);
+      if (candidate.empty()) continue;
+      std::shared_ptr<Scene> loaded;
+      try {
+        loaded = load({candidate}, sourceBase);
+      } catch (const InlineCycleError &error) {
+        warn(InlineWarning::Kind::Cycle, extract::ResourceDiagnostic::Reason::Cycle,
+             error.url(), error.what());
+        continue;
+      }
+      if (!loaded) continue;
+      auto selected = selectGeometry(*loaded, fragment);
+      if (!selected || scene.expandedInlines.count(selected.get())) {
+        warn(InlineWarning::Kind::LoadError, extract::ResourceDiagnostic::Reason::Malformed,
+             raw, raw + ": no " + (fragment.empty() ? "geometry node" : "geometry node '" +
+                                   fragment + "'") + " in the document");
+        continue;
+      }
+      child = std::move(loaded);
+      geometry = std::move(selected);
+      break;
+    }
+    if (!child) {
+      warn(InlineWarning::Kind::UnresolvedUrl, extract::ResourceDiagnostic::Reason::Unresolved,
+           "", urls.empty() ? "no url" : urls.front());
+      return;
+    }
+    warnings.insert(warnings.end(), child->pendingInlineWarnings.begin(),
+                    child->pendingInlineWarnings.end());
+    child->pendingInlineWarnings.clear();
+    applyInlineGeometryFields(*ig, *geometry);
+    scene.authorFields->importFrom(*child->authorFields);
+    // Only routes within the geometry's own subtree come along; the rest of
+    // the document is not placed in the scene.
+    std::unordered_set<const X3DNode *> subtree;
+    std::function<void(const std::shared_ptr<X3DNode> &, std::size_t)> collect =
+        [&](const std::shared_ptr<X3DNode> &n, std::size_t depth) {
+          if (!n || depth >= kMaxNestingDepth || !subtree.insert(n.get()).second) return;
+          forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+            collect(c, depth + 1);
+          });
+        };
+    collect(geometry, 0);
+    std::vector<ResolvedProtoRoute> routes;
+    hoistChildRoutes(*child, routes);
+    for (const auto &r : routes)
+      if (subtree.count(r.from.get()) && subtree.count(r.to.get()))
+        scene.resolvedInlineRoutes.push_back(r);
+    scene.nodeBaseUrls.insert(child->nodeBaseUrls.begin(), child->nodeBaseUrls.end());
+    scene.expandedInlines[geometry.get()] = ig;
+    scene.expandedInlineScenes[ig.get()] = child;
+    replaceInParent(*parent, ig.get(), geometry);
+    if (onExpanded) onExpanded(parent, geometry);
+  };
+
   for (auto &site : sites) expandOne(site.inl, site.parent);
   for (auto &r : rootInlines) expandOne(r, nullptr);
+  for (auto &site : geometrySites) expandGeometry(site.inl, site.parent);
 }
 
 /// Wire <IMPORT inlineDEF=... importedDEF=... AS=...> statements to the named

@@ -150,6 +150,15 @@ TEST_CASE("texture extract: apply transform to mesh") {
   CHECK((feq(m.texcoords[1].x, 1.5f) && feq(m.texcoords[1].y, 0.25f)));
   CHECK((feq(m.texcoords[2].x, 0.5f) && feq(m.texcoords[2].y, 1.25f)));
 
+  // The same authored transform leaves glyph-atlas UVs in atlas space.
+  MeshData glyph;
+  glyph.isGlyphMesh = true;
+  glyph.texcoords = {{0.25f, 0.5f}};
+  applyTextureTransformsToMesh(glyph, {p});
+  CHECK(glyph.texcoords[0].x == 0.25f);
+  CHECK(glyph.texcoords[0].y == 0.5f);
+  CHECK(glyph.texcoordSets.empty());
+
   // Identity transforms preserve UV values.
   MeshData m2;
   m2.texcoords = {{0.3f, 0.7f}};

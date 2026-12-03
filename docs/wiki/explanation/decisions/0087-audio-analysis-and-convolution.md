@@ -1,5 +1,5 @@
 ---
-title: "ADR-0082: Analyser snapshots and Convolver impulse responses"
+title: "ADR-0087: Analyser snapshots and Convolver impulse responses"
 summary: AudioBackend exposes rendered measurements by node and accepts replacement impulse responses.
 tags: [adr, sound, audio, seam]
 updated: 2026-12-02
@@ -10,7 +10,7 @@ related:
   - ../../reference/subsystems/sound.md
 ---
 
-# ADR-0082: Analyser snapshots and Convolver impulse responses
+# ADR-0087: Analyser snapshots and Convolver impulse responses
 
 ## Status
 
@@ -33,7 +33,7 @@ lets the scene publish scalar field changes without copying four arrays on
 each cascade pass.
 
 `setImpulseResponse(handle, samples)` replaces the authored PCM. The backend
-owns the FFT, convolution history, panner playback state, and channel routing.
+owns the FFT, the partitioned convolution state and impulse spectra, panner playback state, and channel routing.
 `removeNode(handle)` retires a node and its edges. The built-in backend also
 releases its per-path playback history when a panner leaves the graph.
 

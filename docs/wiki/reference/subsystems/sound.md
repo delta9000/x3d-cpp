@@ -7,7 +7,7 @@ related:
   - ../../explanation/decisions/0020-sound-seam.md
   - ../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md
   - ../../explanation/decisions/0050-audio-pcm-and-ellipsoid-seam.md
-  - ../../explanation/decisions/0082-audio-analysis-and-convolution.md
+  - ../../explanation/decisions/0087-audio-analysis-and-convolution.md
   - ../seam-matrix.md
   - event-cascade.md
 ---
@@ -60,6 +60,13 @@ An active convolver with an empty `buffer` emits silence. Replacing `buffer`
 or stopping the convolver clears its history. Pausing holds it until playback
 resumes. With `normalize` true, the backend applies Web Audio's equal-power
 impulse response scaling. A nonfinite impulse tap contributes zero.
+
+The built-in backend uses uniformly partitioned overlap-save convolution with
+no added latency. The first partition of B taps runs in direct form, and the
+remaining partitions multiply input spectra from a frequency-domain delay line.
+B is the power of two nearest `sqrt(8 × length)`, clamped to 64–4096, so a
+2-second impulse response at 48 kHz costs about 2,000 operations per sample and
+channel instead of 96,000.
 
 ### Analyser data
 
@@ -124,6 +131,7 @@ outer angle. Setting `spatialize` to false centres the output.
 |---|---|
 | `SpatialSound.dopplerEnabled`, `ListenerPointSource.dopplerEnabled` | Either flag enables pitch shift from source and listener motion. |
 | Successive scene ticks | The runtime divides each world-space position change by the time between ticks. The first sample and non-increasing timestamps yield zero velocity. |
+| Jumps | A step implying 343 m/s or more (a teleporting `Transform`, a viewpoint jump, a write to a position) yields zero velocity for that endpoint and tick. Binding another viewpoint while the listener has `trackCurrentView` yields zero velocity for that tick. |
 | Speed of sound | 343 m/s. The backend projects both velocities along the listener-to-source line, clamps each projection to ±95% of the speed of sound, and applies `(343 + listenerRadialSpeed) / (343 + sourceRadialSpeed)` to oscillator frequency or PCM playback rate. |
 
 `SpatialSound.enableHRTF` is unsupported. The classic `Sound` node uses its
@@ -170,5 +178,5 @@ program streams.
 - [ADR-0020 · AudioBackend](../../explanation/decisions/0020-sound-seam.md)
 - [ADR-0026 · Backend swap test and amendment](../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md)
 - [ADR-0050 · Decoded PCM and Sound ellipsoids](../../explanation/decisions/0050-audio-pcm-and-ellipsoid-seam.md)
-- [ADR-0082 · Analyser snapshots and Convolver impulse responses](../../explanation/decisions/0082-audio-analysis-and-convolution.md)
+- [ADR-0087 · Analyser snapshots and Convolver impulse responses](../../explanation/decisions/0087-audio-analysis-and-convolution.md)
 - [Seam matrix](../seam-matrix.md)
