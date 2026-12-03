@@ -128,7 +128,8 @@ public:
   }
 
   /// This tick's incremental changes and any queued glyph atlas invalidations.
-  /// Before the first snapshot, this returns a full snapshot. See
+  /// Before the first snapshot, this returns a full snapshot. Pending
+  /// between-tick writes defer both until the next tick. See
   /// SceneExtractor::delta().
   extract::RenderDelta delta() {
     auto out = extractor_.delta();

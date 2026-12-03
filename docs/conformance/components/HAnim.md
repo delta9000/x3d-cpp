@@ -6,7 +6,7 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 |------|-----|--------|---------|---------|----------|------------|
 | HAnimDisplacer | 1 | ✓ | — | — | DELTA-SKIN-BINDING, HAN-2, HAN-AUDIT-2, HANIM-DISP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-HUMANOID-DISPLACERS, V41-HANIM-SITE-COORD | X3DGeometricPropertyNode |
 | HAnimHumanoid | 1 | ✓ | — | — | DELTA-SHARED-HUMANOID, DELTA-SITE-POSE, DELTA-SKIN-BINDING, HAN-1, HAN-AUDIT-1, HAN-AUDIT-4, HANIM-IMPORT-NAMES, HANIM-NAMES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-HANIM-CHILDREN, V41-HANIM-HUMANOID-DISPLACERS | X3DBoundedObject, X3DChildNode |
-| HAnimJoint | 1 | ✓ | — | — | DELTA-SITE-POSE, DELTA-SKIN-BINDING, GRP-ADDCHILDREN, HAN-1, HAN-AUDIT-1, HANIM-IMPORT-NAMES, HANIM-LIMITS, HANIM-NAMES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| HAnimJoint | 1 | ✓ | — | — | DELTA-HOST-WRITES, DELTA-SITE-POSE, DELTA-SKIN-BINDING, GRP-ADDCHILDREN, HAN-1, HAN-AUDIT-1, HANIM-IMPORT-NAMES, HANIM-LIMITS, HANIM-NAMES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 | HAnimMotion | 2 | ✓ | — | — | HAN-3, HAN-AUDIT-4, HANIM-NAMES, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-CALLBACK-RETIREMENT, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
 | HAnimPose | 2 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-BINDINGS, V41-HANIM-POSE | X3DChildNode |
 | HAnimSegment | 1 | ✓ | — | — | GRP-ADDCHILDREN, HAN-AUDIT-2, HANIM-DISP, HANIM-NAMES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
@@ -19,6 +19,8 @@ _Generated. Levels 1,2 · 7 nodes · profiles: Full._
 - **V41-HANIM-SITE-COORD** [minor/OPEN] — §ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite: HAnimSite.coord and HAnimSite.displacers (new in 4.1) parse and round-trip, but nothing reads the site's coord points or applies its displacers.
 - **NATIVE-CALLBACK-RETIREMENT** [critical/FIXED] — §4.4.3 (execution-context integration lifetime): Native runtime callbacks retained by nodes are revoked before their activation or behavior state is destroyed.
   - runtime_callback_retirement_test.cpp: Native callback leases retire before owner state and reject retained callbacks after retirement.
+- **DELTA-HOST-WRITES** [major/FIXED] — §ISO/IEC 19775-1 §4.4.8.3: Field writes from the native host between ticks reach the render feed.
+  - The tick incorporates pending field dirtiness before updating transforms and bounds. x3d_native_host_contract covers transform, material, geometry, skin pose and selection changes, and checks picking and bounds after translation. write_field_test.cpp covers field aliases, input filter rejections, outputOnly access and enum tokens.
 - **HAN-1** [major/FIXED] — §26.3.2, 26.3.3: HAnim skins deform with the skeleton (ADR-0055).
   - hanim_skin_test.cpp, scene_extractor_hanim_test.cpp: Skin bindings retain uncapped normalized influences and extraction separates binding from pose changes.
 - **HAN-2** [major/FIXED] — §26.3.1: HAnimDisplacer morphs Joint skins and Segment meshes with live weights.

@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-10-07
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -36,6 +36,10 @@ The Execution Context is the object a browser or SDK consumer drives each frame.
 - After entry, `writeField`, event payloads and routed updates use initial
   units directly.
 - The implementation and field map live in `runtime/UnitConversion.hpp`.
+
+Each tick drops the previous tick's dirty set and incorporates pending
+between-tick writes before evaluating Systems. Transform and bounds
+propagation use the resulting dirty set.
 
 `visible` writes are active-traversal changes (`DirtyChildren | DirtyBounds`),
 like active-child selection. This lets extraction remove hidden placements and
@@ -154,23 +158,41 @@ void addPostCascadeHook(std::function<void(X3DExecutionContext &)> hook);
 
 ```
 
-Event injection and direct writes:
+#### Event injection and direct writes
 
 ```cpp
-void postEvent(X3DNode *node, const std::string &field, std::any value);
+FieldWriteResult
+postEvent(X3DNode *node, const std::string &field, std::any value);
+void postOutputEvent(X3DNode *node, const std::string &field, std::any value);
 [[nodiscard]] FieldWriteResult
 writeField(X3DNode *node, const std::string &field, std::any value);
 
 enum class FieldWriteResult {
-    Ok, NullNode, DetachedNode, UnknownField, NotWritable, TypeMismatch
+    Ok, NullNode, DetachedNode, UnknownField, NotWritable, TypeMismatch, Filtered
 };
 ```
 
 `writeField` resolves generated and author fields through the context's owner.
-Successful writes notify dirty tracking; unknown, detached, unwritable, or
-wrongly typed writes return a distinct result without mutation. Timing input
-filters can accept an ignored write as `Ok` without changing the value.
+It accepts the `set_` and `_changed` aliases of inputOutput fields. A
+successful write applies immediately, classifies dirtiness and notifies
+field-write listeners.
 
+| Result | Meaning |
+|---|---|
+| `Ok` | The field was written |
+| `NullNode` | The node pointer is null |
+| `DetachedNode` | The node was detached from the context |
+| `UnknownField` | The node has no matching field |
+| `NotWritable` | The field is outputOnly or has no write path |
+| `TypeMismatch` | The value has the wrong type or an invalid enum token |
+| `Filtered` | An input filter rejected the value |
+
+Both `writeField` and `postEvent` accept generated enum values as
+`std::string`. Use one token for SFEnum or a whitespace- or comma-delimited
+list for MFEnum. An invalid token returns `TypeMismatch`. `postEvent` checks
+enum tokens before queueing. For `postEvent`, `Ok` means the event entered the
+queue. The cascade applies input filters and notifies field-write listeners
+when it delivers an accepted event.
 
 Input seams (consumer-to-runtime, between ticks):
 
@@ -208,6 +230,7 @@ Pull surfaces (read after tick):
 
 ```cpp
 const DirtyTracker &dirtyTracker() const;
+bool hasPendingFieldChanges() const;      // field dirtiness awaiting a tick
 Mat4  worldTransform(const X3DNode *n) const;       // first-path world (cached); non-Transform nodes inherit their nearest Transform ancestor
 Mat4  worldTransformAny(const X3DNode *n) const;    // any node (Transform = own world; non-Transform = nearest ancestor Transform's world; computed live)
 Mat4  worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n through one parent edge; DEF/USE node => a world per parent
@@ -247,13 +270,13 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 
 - `System` abstraction — behavior families implement `System::attach(X3DNode*, X3DExecutionContext&)` and `System::update(double, X3DExecutionContext&)`, then register via `addSystem`. The context calls every System's `update` each tick before draining the cascade. Event-driven systems (interpolators, event utilities) do all work in `attach`-wired inputOnly handlers and leave `update` a no-op.
 
-- `postEvent` / inputOnly handlers — behaviors emit output events by calling `ctx.postEvent(node, field, value)`. The cascade delivers these to registered ROUTEs and wired inputOnly handlers within the same tick drain.
+- Event queue — `postEvent` queues input or legacy events. `postOutputEvent` queues generated outputOnly values. The cascade delivers them to registered ROUTEs and wired inputOnly handlers. See [Event Cascade](event-cascade.md).
 
 - `addPostCascadeHook` — `ScriptSystem` installs `runEventsProcessed` here so `Script::eventsProcessed()` fires after the batch cascade drains (ISO 19775-1 §29.2.4). Hooks may post further events, which are drained before `tick()` returns.
 
 - `addChildren` / `removeChildren` — handled in the cascade (`EventCascade::editChildren`) for any node with an MFNode `children` field (§10.2.1): add appends nodes not already present, remove drops the listed ones, edits apply in delivery order, and a `children` event with the final value follows in the same cascade, so dirty tracking and `children_changed` ROUTEs see it.
 - `classifyDirty` (private) — the cascade's field-delivery observer; maps any delivered `FieldAddress` to dirty flags (`DirtyField`, `DirtyLocalTransform`, `DirtyChildren`, `DirtyBounds`, `DirtyActiveChild`) on the owning node.
-    - `writeField` mirrors this classification for direct System writes.
+    - `writeField` mirrors this classification for direct writes.
     - `DirtyChildren` (a `children`/`addChildren`/`removeChildren` write) is what drives `TransformSystem`'s structural re-walk each tick.
     - `Switch.whichChoice` uses `DirtyActiveChild`, as does computed LOD selection through `markActiveChildChanged`, so the transform and bounds indexes stay in place; a field named `whichChoice` on any other node (a PROTO interface or Script field) stays `DirtyField`.
     - A `geoSystem` write on GeoLocation/GeoTransform adds `DirtyLocalTransform`, since it changes the node's local frame.

@@ -62,9 +62,10 @@ enum class FieldWriteResult {
   DetachedNode, ///< Node was removed with an Inline subtree.
   /// No field of that x3dName in the static table or author-field store.
   UnknownField,
-  /// Field exists but has no write thunk.
+  /// Field is outputOnly or has no generated write thunk.
   NotWritable,
-  TypeMismatch, ///< `value`'s type is not the field's type; nothing was written.
+  TypeMismatch, ///< Wrong value type or unknown enum token.
+  Filtered,     ///< An input filter rejected the value.
 };
 
 /// Human-readable form of a FieldWriteResult, for diagnostics and test failures.
@@ -79,6 +80,7 @@ inline const char *fieldWriteResultName(FieldWriteResult r) {
   case FieldWriteResult::UnknownField: return "UnknownField";
   case FieldWriteResult::NotWritable:  return "NotWritable";
   case FieldWriteResult::TypeMismatch: return "TypeMismatch";
+  case FieldWriteResult::Filtered:     return "Filtered";
   }
   return "?";
 }
@@ -100,13 +102,15 @@ class NavigationSystem;
  */
 class X3DExecutionContext {
 public:
-  X3DExecutionContext() = default;
+  X3DExecutionContext() { installFieldWriteObserver(); }
   /// Bind the scene field owner and resolve null to the built-in backend once.
   explicit X3DExecutionContext(std::shared_ptr<DynamicFieldStore> fields,
                                std::shared_ptr<const geo::GeoProjection> projection = {})
       : geoProjection_(projection ? std::move(projection) : geo::builtinProjectionOwner()),
         authorFields_(std::move(fields)), authorOwnerFixed_(true),
-        cascade_(graph_, authorFields_) {}
+        cascade_(graph_, authorFields_) {
+    installFieldWriteObserver();
+  }
 
   /// Immutable backend selection shared by all runtime paths in this context.
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
@@ -218,9 +222,6 @@ public:
     bindings_.bindDefaults();
     pick_.build(scene);
     vpWorldValid_ = false;
-    cascade_.observer_ = [this](const FieldAddress &a, std::any retained) {
-      onFieldWritten(a, std::move(retained));
-    };
   }
 
   // Called after an Inline subtree is spliced into the live Scene.
@@ -268,6 +269,7 @@ public:
     graph_.removeNodes(nodes);
     cascade_.removeNodes(nodes);
     dirty_.removeNodes(nodes);
+    pendingDirty_.removeNodes(nodes);
     for (const X3DNode *n : nodes) {
       auto *node = const_cast<X3DNode *>(n);
       for (const auto &s : systems_) s->detach(node, *this);
@@ -346,10 +348,14 @@ public:
         });
   }
 
-  /** @brief External input or legacy seed; preserves every accepted occurrence. */
-  void postEvent(X3DNode *node, const std::string &field, std::any value) {
-    if (cascade_.removed_.count(node)) return;
-    cascade_.postEvent(node, field, std::move(value));
+  /// Queue an external input or legacy seed. `Ok` reports queue admission.
+  /// Generated enum token strings are checked here. Input filters run later,
+  /// when the cascade delivers the occurrence.
+  FieldWriteResult postEvent(X3DNode *node, const std::string &field, std::any value) {
+    if (!node) return FieldWriteResult::NullNode;
+    if (cascade_.removed_.count(node)) return FieldWriteResult::DetachedNode;
+    return cascade_.postEvent(node, field, std::move(value))
+        ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
   }
 
   /// Queue an outputOnly production for first-admitted, per-timestamp delivery.
@@ -367,8 +373,9 @@ public:
 
   /**
    * Write through reflection and classify dirty state as cascade delivery does.
-   * Returns a distinct FieldWriteResult for null, detached, unknown, unwritable,
-   * or wrongly typed inputs. A failed write changes neither storage nor dirty state.
+   * Apply storage and listener notifications immediately. Render extraction
+   * publishes a between-tick write after the next tick settles derived state.
+   * A failed write changes neither storage nor dirty state.
    */
   [[nodiscard]] FieldWriteResult writeField(X3DNode *node,
                                             const std::string &field,
@@ -376,35 +383,46 @@ public:
     auto invocation = callbacks_.enter();
     if (!node) return FieldWriteResult::NullNode;
     if (cascade_.removed_.count(node)) return FieldWriteResult::DetachedNode;
-    if (!cascade_.acceptsInput(FieldAddress{node, resolveFieldAlias(node, field)}, value))
-      return FieldWriteResult::Ok;
-    for (const auto &info : node->fields()) {
-      if (info.x3dName != field) continue;
-      // Generated outputOnly setters invoke the emitter; their presence permits writes.
-      if (!info.set) return FieldWriteResult::NotWritable;
-      std::any retained = info.get &&
-          (info.type == X3DFieldType::SFNode || info.type == X3DFieldType::MFNode)
-          ? info.get(*node) : std::any{};
-      try {
-        info.set(*node, std::move(value));
-      } catch (const std::bad_any_cast &) {
-        // Every generated setter does an unchecked any_cast<T>. Contain it here:
-        // a caller mistake must not propagate as an exception out of a write the
-        // SDK invited them to make. The field is unchanged (the cast throws
-        // before assignment), so classifyDirty is skipped.
-        return FieldWriteResult::TypeMismatch;
+    FieldAddress address{node, field};
+    const auto *info = findField(*node, field);
+    FieldTable authorFields;
+    if (!info) {
+      authorFields = authorFields_->authorFields(*node);
+      const auto named = [&](const FieldInfo &candidate) { return candidate.x3dName == field; };
+      if (std::none_of(authorFields.begin(), authorFields.end(), named)) {
+        address.field = resolveFieldAlias(node, field);
+        info = findField(*node, address.field);
       }
-      onFieldWritten(FieldAddress{node, field}, std::move(retained));
+    }
+    if (info) {
+      if (info->access == AccessType::OutputOnly || !info->set)
+        return FieldWriteResult::NotWritable;
+      if (!cascade_.acceptsInput(address, value)) return FieldWriteResult::Filtered;
+      std::any retained = info->get && info->isNode() ? info->get(*node) : std::any{};
+      if (const auto *tokens = std::any_cast<std::string>(&value); info->isEnum() && tokens) {
+        if (!EventCascade::acceptsEnumString(*node, *info, *tokens))
+          return FieldWriteResult::TypeMismatch;
+        info->setEnumString(*node, *tokens);
+      } else {
+        try {
+          info->set(*node, value);
+        } catch (const std::bad_any_cast &) {
+          // The generated setter casts before changing storage.
+          return FieldWriteResult::TypeMismatch;
+        }
+      }
+      onFieldWritten(address, std::move(retained));
       return FieldWriteResult::Ok;
     }
-    for (const auto &info : authorFields_->authorFields(*node)) {
-      if (info.x3dName != field) continue;
-      if (!anyMatchesFieldType(value, info.type)) return FieldWriteResult::TypeMismatch;
-      std::any retained = info.get &&
-          (info.type == X3DFieldType::SFNode || info.type == X3DFieldType::MFNode)
-          ? info.get(*node) : std::any{};
-      authorFields_->setValue(*node, field, std::move(value));
-      onFieldWritten(FieldAddress{node, field}, std::move(retained));
+    address.field = resolveFieldAlias(authorFields, field);
+    for (const auto &authored : authorFields) {
+      if (authored.x3dName != address.field) continue;
+      if (authored.access == AccessType::OutputOnly) return FieldWriteResult::NotWritable;
+      if (!cascade_.acceptsInput(address, value)) return FieldWriteResult::Filtered;
+      if (!anyMatchesFieldType(value, authored.type)) return FieldWriteResult::TypeMismatch;
+      std::any retained = authored.get && authored.isNode() ? authored.get(*node) : std::any{};
+      authorFields_->setValue(*node, address.field, std::move(value));
+      onFieldWritten(address, std::move(retained));
       return FieldWriteResult::Ok;
     }
     return FieldWriteResult::UnknownField;
@@ -476,6 +494,7 @@ public:
     now_ = now;
     pointerConsumedBySensor_ = false;     // reset per-tick arbitration flag
     dirty_.clear();                       // drop last tick's changed-set
+    std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
     cascade_.beginTimestamp();            // open the tick's single timestamp
     if (!ingress.empty()) {
       cascade_.stageRetained(ingress);
@@ -537,6 +556,8 @@ public:
 
   /// Pull surface (read after tick): the per-node dirty set for this tick.
   const DirtyTracker &dirtyTracker() const { return dirty_; }
+  /// The live scene has writes whose derived state awaits a tick.
+  bool hasPendingFieldChanges() const { return !pendingDirty_.changedNodes().empty(); }
   /// View-dependent selection (an LOD level computed from the camera) is not a
   /// settable field, so it bypasses classifyDirty; this marks the subtree for
   /// the next delta() re-walk.
@@ -703,7 +724,6 @@ public:
    */
   void addFieldWriteListener(const X3DNode *owner, FieldWriteListener l) {
     writable(fieldWriteListeners_).push_back({owner, std::move(l)});
-    installFieldWriteObserver();
   }
   /// Like the owner-tagged variant, but called only for writes to `node`
   /// itself, and removed with removeFieldWriteListeners(node). Dispatch looks
@@ -712,7 +732,6 @@ public:
   /// nothing on unrelated writes.
   void addNodeFieldWriteListener(const X3DNode *node, FieldWriteListener l) {
     writable(nodeFieldWriteListeners_)[node].push_back(std::move(l));
-    installFieldWriteObserver();
   }
 
 private:
@@ -725,8 +744,6 @@ private:
   }
 
   void installFieldWriteObserver() {
-    // Listeners must hear cascade deliveries even before (or without)
-    // buildSceneGraph, which otherwise installs this same observer.
     cascade_.observer_ = [this](const FieldAddress &a, std::any retained) {
       onFieldWritten(a, std::move(retained));
     };
@@ -1066,6 +1083,7 @@ private:
   }
 
   void captureSceneNodes(const Scene &scene) {
+    sceneGraphBuilt_ = true;
     sceneRoots_.clear();
     for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);
     for (const auto &peer : scene.protoPeerNodes) sceneRoots_.push_back(peer);
@@ -1073,6 +1091,10 @@ private:
     for (const auto &root : sceneRoots_)
       if (const auto node = root.lock()) collectSubtreeNodes(node.get(), sceneNodes_);
     for (const auto &node : retainedNodes_) collectSubtreeNodes(node.get(), sceneNodes_);
+    std::unordered_set<const X3DNode *> unattached;
+    for (const auto *node : pendingDirty_.changedNodes())
+      if (!sceneNodes_.count(node)) unattached.insert(node);
+    pendingDirty_.removeNodes(unattached);
   }
 
   void synchronizeSceneNodes() {
@@ -1150,6 +1172,9 @@ private:
 
   void classifyDirty(const FieldAddress &a) {
     if (!a.node || isTextureLoadOutput(a)) return;
+    // An unattached node can be edited immediately without its lifetime
+    // extending to the next scene tick.
+    if (!ticking_ && sceneGraphBuilt_ && !sceneNodes_.count(a.node)) return;
     static const char *kTRS[] = {"translation", "rotation", "scale", "center",
                                  "scaleOrientation"};
     static const char *kChildren[] = {"children", "addChildren", "removeChildren"};
@@ -1198,8 +1223,9 @@ private:
     for (const char *f : kBounds)
       if (a.field == f) { flags |= DirtyBounds; break; }
     if (flags & DirtyChildren) flags |= DirtyBounds;
-    if (nodeReferencesChanged) synchronizeSceneNodes();
     dirty_.markDirty(a.node, flags);
+    if (!ticking_) pendingDirty_.markDirty(a.node, flags);
+    if (nodeReferencesChanged) synchronizeSceneNodes();
   }
 
   // Declare before every dependent system so the owner also survives their teardown.
@@ -1223,6 +1249,8 @@ private:
   std::uint64_t sceneTopologyRevision_ = 0;
   std::vector<std::function<void(X3DExecutionContext &)>> postCascade_;
   DirtyTracker dirty_;
+  DirtyTracker pendingDirty_;
+  bool sceneGraphBuilt_ = false;
   TransformSystem transforms_{geoProjection_};
   BoundsSystem bounds_;
   BindingSystem bindings_;

@@ -251,11 +251,11 @@ TEST_CASE("instancing: geometry content change rebuilds once and RE-shares") {
       coord = std::any_cast<std::shared_ptr<X3DNode>>(f.get(*ifs));
   REQUIRE((coord != nullptr));
 
-  ctx.tick(1.0);
   REQUIRE(ctx.writeField(coord.get(), "point",
                          std::any(std::vector<SFVec3f>{
                              {0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}})) ==
           FieldWriteResult::Ok);
+  ctx.tick(1.0);
 
   const std::uint64_t beforeCalls = buildLocalMeshCallCount();
   RenderDelta d = ex.delta();
