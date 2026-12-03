@@ -593,7 +593,8 @@ int cmdExtract(const std::vector<std::string> &args) {
         "  KHR_materials_unlit). Local PNG/JPEG ImageTexture files and\n"
         "  PixelTextures are embedded; an image that cannot be read is left as a\n"
         "  url reference. Lights are written as\n"
-        "  KHR_lights_punctual and Viewpoints/OrthoViewpoints as cameras.\n"
+        "  KHR_lights_punctual. Viewpoint, OrthoViewpoint and GeoViewpoint become cameras.\n"
+        "  Scene and node extras carry background and fog.\n"
         "  Interpolators driving a Transform, viewpoint or light pose become glTF\n"
         "  animations, one per TimeSensor; ones driving material, light and\n"
         "  camera properties use KHR_animation_pointer, and ones driving\n"
@@ -616,7 +617,7 @@ int cmdExtract(const std::vector<std::string> &args) {
         "                 STL unless -f glb)\n"
         "\n"
         "  Exit codes:\n"
-        "    0  ok (including zero-geometry scenes — valid empty STL/GLB)\n"
+        "    0  ok (including scenes without geometry)\n"
         "    1  usage error\n"
         "    2  parse / IO failure\n";
 
@@ -769,8 +770,7 @@ int cmdExtract(const std::vector<std::string> &args) {
 
     const std::size_t triCount = glb ? glbReport.triangles : positions.size() / 3;
     if (glb ? glbReport.nodes == 0 : triCount == 0)
-        std::cerr << "note: no geometry found in '" << inPath << "' — writing empty "
-                  << (glb ? "GLB" : "STL") << "\n";
+        std::cerr << "note: no geometry found in '" << inPath << "'\n";
     if (glb) {
         auto note = [](std::size_t n, const char *what) {
             if (n) std::cerr << "note: " << n << " " << what << "\n";
@@ -778,7 +778,6 @@ int cmdExtract(const std::vector<std::string> &args) {
         note(glbReport.externalImages, "texture(s) left as url references (file not found, or not local)");
         note(glbReport.droppedTextures, "texture(s) not exported (movie, multi, cube, 3D, generated-coordinate, or undecoded non-PNG/JPEG image)");
         note(glbReport.unmappedTextureSlots, "texture(s) in a slot glTF has no property for (specular, shininess, ambient, or lighting maps of an unlit surface)");
-        note(glbReport.skippedViewpoints, "GeoViewpoint(s) not exported");
         note(glbReport.skippedAnimationRoutes, "interpolator route(s) not exported (no glTF equivalent, a second TimeSensor on one geometry, or a vertex count that changes between keys)");
         note(glbReport.skippedAnimationChannels, "animation channel(s) not exported (target not exported, key/keyValue counts differ, or a colour replaced by vertex colours)");
         note(glbReport.skippedPacked, "packed-geometry item(s) not exported");

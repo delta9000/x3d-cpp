@@ -59,7 +59,7 @@ struct TexturePlanReport {
   std::vector<std::string> failed;     ///< decode or write failures
 };
 
-/// Writes every texture the scene's materials reference, one file per distinct
+/// Writes images referenced by materials and background faces, one file per distinct
 /// content (FNV-1a hash), and returns the urls. Never throws for a single bad
 /// image; it is listed in the report and left out of the plan.
 TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opts,
