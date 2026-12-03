@@ -1,6 +1,7 @@
 // Render a SceneExtractor snapshot to a framebuffer.
 // Use a fitted camera when no Viewpoint is authored. Draw opaque items first,
-// then blended items back-to-front. An author program can override the material.
+// then blended items back-to-front, then GaussianSplats (SplatRender.hpp). An
+// author program can override the material.
 #ifndef X3D_CPURASTER_SCENE_RENDER_HPP
 #define X3D_CPURASTER_SCENE_RENDER_HPP
 
@@ -11,11 +12,14 @@
 #include "MaterialShader.hpp"
 #include "Rasterizer.hpp"
 #include "SceneExtractor.hpp"
+#include "SplatRender.hpp"
 #include "X3DExecutionContext.hpp"
 #include "glsl.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -37,6 +41,13 @@ struct GeneratedCubeCache {
   std::unordered_map<const void *, rt::extract::TexturePixelsRef> faces;
 };
 
+// §18.4.7 RenderedTexture images, keyed by TextureRef::rendered.node. Kept
+// across frames by the caller: a texture not drawn this frame (singleFrame,
+// updateInterval) shows the image last drawn.
+struct RenderedTextureCache {
+  std::unordered_map<const void *, rt::extract::TexturePixelsRef> images;
+};
+
 struct RenderOptions {
   int width = 800;
   int height = 600;
@@ -55,6 +66,9 @@ struct RenderOptions {
   // Optional persistent GeneratedCubeMapTexture cache. Null => a per-call cache,
   // so only cubes whose update is not NONE are drawn (NONE leaves them white).
   GeneratedCubeCache *generatedCubes = nullptr;
+  // Optional persistent RenderedTexture cache. Null => a per-call cache, so a
+  // RenderedTexture not drawn this frame samples white.
+  RenderedTextureCache *renderedTextures = nullptr;
 };
 
 namespace render_detail {
@@ -332,13 +346,23 @@ inline void drawBackground(Framebuffer &fb, const rt::extract::BackgroundDesc &b
   }
 }
 
+// The textures a renderView() pass samples that the renderer draws itself.
+struct DrawnTextures {
+  const GeneratedCubeCache &cubes;
+  const RenderedTextureCache &rendered;
+};
+
 // Draw one layer into the target. A generated cube face uses the same draw
-// path with a face camera and excludes the geometry sampling that cube.
+// path with a face camera and excludes the geometry sampling that cube. A
+// RenderedTexture pass (examples::renderedTexturePass) draws its scene into
+// the whole target (`fixedRegion`). Generated cube and rendered texture refs
+// sample the images in `drawn`.
 inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                        const RenderOptions &opt, const examples::LayerPass &pass,
                        const rt::extract::CameraDesc &camera,
                        const rt::extract::ViewportRegion &region,
-                       const void *exclude, const GeneratedCubeCache &cubes) {
+                       const void *exclude, const DrawnTextures &drawn,
+                       bool fixedRegion = false) {
   namespace ex = rt::extract;
 
   const rt::Mat4 &viewRT = camera.viewMatrix;
@@ -418,9 +442,14 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   // Partition opaque and transparent items.
   std::vector<ex::RenderItemId> opaque;
   std::vector<std::pair<float, ex::RenderItemId>> blended; // (eyeZ, id)
+  std::vector<const ex::RenderItem *> splats;              // X3D 4.1 GaussianSplats
   for (ex::RenderItemId id : pass.items) {
     const ex::RenderItem &it = extractor.item(id);
     if (it.mesh->positions.empty()) continue;
+    if (it.mesh->splats) {
+      splats.push_back(&it);
+      continue;
+    }
     const ex::MaterialDesc &mat = it.material;
     const bool isBlended =
         (mat.alphaMode == ex::AlphaMode::Blend) || (mat.transparency > 0.0f);
@@ -438,11 +467,12 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   auto drawOne = [&](ex::RenderItemId id, BlendMode blend) {
     const ex::RenderItem *source = &extractor.item(id);
     // §34.4.2: give generated cube refs their rendered faces, as if decoded
-    // from a six-layer image (Texture::fromCubeRef).
+    // from a six-layer image (Texture::fromCubeRef); §18.4.7: give rendered
+    // texture refs their last drawn image.
     ex::RenderItem withFaces;
     bool generated = false;
     auto scan = [&](const ex::TextureRef &r) {
-      generated = generated || r.generatedCube.node;
+      generated = generated || r.generatedCube.node || r.rendered.node;
     };
     forEachTextureRef(source->material.textures, scan);
     if (source->material.backMaterial)
@@ -451,9 +481,16 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       if (usesGeneratedCube(*source, exclude)) return;
       withFaces = *source;
       auto patch = [&](ex::TextureRef &r) {
+        if (r.rendered.node) {
+          auto found = drawn.rendered.images.find(r.rendered.node);
+          r.resolvedPixels = found == drawn.rendered.images.end()
+                                 ? ex::TexturePixelResult::makeFailed()
+                                 : ex::TexturePixelResult::makeReady(found->second);
+          return;
+        }
         if (!r.generatedCube.node) return;
-        auto found = cubes.faces.find(r.generatedCube.node);
-        r.resolvedPixels = found == cubes.faces.end()
+        auto found = drawn.cubes.faces.find(r.generatedCube.node);
+        r.resolvedPixels = found == drawn.cubes.faces.end()
                                ? ex::TexturePixelResult::makeFailed()
                                : ex::TexturePixelResult::makeReady(found->second);
       };
@@ -463,7 +500,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
       source = &withFaces;
     }
     const ex::RenderItem &it = *source;
-    const auto itemRegion = exclude ? region : ex::viewportRegion(it.viewport, fb.width(), fb.height());
+    const auto itemRegion = exclude || fixedRegion ? region : ex::viewportRegion(it.viewport, fb.width(), fb.height());
     if (itemRegion.empty()) return;
     Rasterizer raster(fb, itemRegion);
     const glsl::mat4 projG(examples::projection(camera, itemRegion.aspect));
@@ -562,6 +599,41 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
+  drawSplats(fb, splats, viewRT, examples::projection(camera, region.aspect), region);
+}
+
+// A drawn RenderedTexture as texture pixels: colorDepth channels (1: R as
+// grey, 2: R as grey + alpha, 3: RGB, 4: RGBA, as a GPU target of that many
+// channels stores them), or with depthMap the linear eye depth
+// between the near and far planes as grey (0 near, 1 far; empty pixels far).
+inline rt::extract::TexturePixels
+renderedTexturePixels(const Framebuffer &image, const rt::extract::RenderedTextureDesc &d,
+                      float zNear, float zFar) {
+  rt::extract::TexturePixels px;
+  px.width = static_cast<std::uint32_t>(image.width());
+  px.height = static_cast<std::uint32_t>(image.height());
+  px.components = static_cast<std::uint32_t>(d.depthMap ? 1 : d.colorDepth);
+  px.rgba = image.pixels();
+  for (int y = 0; y < image.height(); ++y)
+    for (int x = 0; x < image.width(); ++x) {
+      std::uint8_t *p = px.rgba.data() + (static_cast<std::size_t>(y) * image.width() + x) * 4;
+      if (d.depthMap) {
+        const float z = image.depth(x, y); // NDC [-1, 1]; +inf where nothing drew
+        float depth = 1.0f;
+        if (std::isfinite(z)) {
+          const float eye = d.camera.ortho
+              ? zNear + (z + 1.0f) * 0.5f * (zFar - zNear)
+              : 2.0f * zNear * zFar / (zFar + zNear - z * (zFar - zNear));
+          depth = std::clamp((eye - zNear) / (zFar - zNear), 0.0f, 1.0f);
+        }
+        p[0] = p[1] = p[2] = static_cast<std::uint8_t>(std::lround(depth * 255.0f));
+        p[3] = 255;
+        continue;
+      }
+      if (d.colorDepth <= 2) p[1] = p[2] = p[0]; // a one-channel target keeps R
+      if (d.colorDepth == 1 || d.colorDepth == 3) p[3] = 255;
+    }
+  return px;
 }
 
 } // namespace render_detail
@@ -596,6 +668,28 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
       examples::fitClipPlanes(camera, bounds);
     }
     if (layered) examples::applyClipDistances(pass, ctx, extractor);
+  }
+
+  // §18.4.7 RenderedTexture images, drawn before anything samples them
+  // (renderedTextures() lists nested textures first). A texture not drawn this
+  // frame keeps its last image. A scene without a Background clears to
+  // transparent black.
+  RenderedTextureCache frameImages;
+  RenderedTextureCache &images = opt.renderedTextures ? *opt.renderedTextures : frameImages;
+  {
+    GeneratedCubeCache noCubes;
+    const GeneratedCubeCache &cubesSoFar = opt.generatedCubes ? *opt.generatedCubes : noCubes;
+    for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
+      if (!d.render) continue;
+      const auto pass = examples::renderedTexturePass(extractor, d);
+      Framebuffer image(pass.region.width, pass.region.height);
+      for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) image.setColor(x, y, glsl::vec4{0, 0, 0, 0});
+      renderView(image, extractor, opt, pass, pass.layer.camera, pass.region, nullptr,
+                 DrawnTextures{cubesSoFar, images}, /*fixedRegion=*/true);
+      images.images[d.node] = std::make_shared<const ex::TexturePixels>(renderedTexturePixels(
+          image, d, pass.layer.camera.nearPlane, pass.layer.camera.farPlane));
+    }
   }
 
   // §34.4.2 GeneratedCubeMapTexture faces
@@ -652,7 +746,8 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
         Framebuffer face(p.size, p.size);
         face.fillColor(0, 0, p.size, p.size, opt.clearColor);
         faceCamera.viewMatrix = lookAt(origin, origin + look, up);
-        renderView(face, extractor, opt, *p.pass, faceCamera, faceRegion, p.node, previous);
+        renderView(face, extractor, opt, *p.pass, faceCamera, faceRegion, p.node,
+                   DrawnTextures{previous, images});
         pixels.rgba.insert(pixels.rgba.end(), face.pixels().begin(),
                            face.pixels().end());
       }
@@ -664,7 +759,8 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   }
 
   for (const auto &pass : passes)
-    renderView(fb, extractor, opt, pass, pass.layer.camera, pass.region, nullptr, cache);
+    renderView(fb, extractor, opt, pass, pass.layer.camera, pass.region, nullptr,
+               DrawnTextures{cache, images});
   return fb;
 }
 

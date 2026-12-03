@@ -192,3 +192,110 @@ TEST_CASE("ExternalGeometry through SceneExtractor") {
         }
     }
 }
+
+TEST_CASE("The contextual STL resolver walks authored candidates in order") {
+    const auto stlBytes = makeTwoTriangleStl();
+    ExternalGeometry node;
+    node.setDEF("Panel");
+    node.setUrl({"", "panel.ply", "missing.stl", "broken.stl", "panel.STL", "unused.stl"});
+    const auto resolve = makeExternalGeometryResolver();
+    std::vector<ResourceRequest> calls;
+    const ResourceResolver fetch = [&](const ResourceRequest& candidate) -> AssetResult {
+        calls.push_back(candidate);
+        if (candidate.url == "missing.stl") return AssetResult::makeFailed();
+        if (candidate.url == "broken.stl") return AssetResult::makeReady({0});
+        return AssetResult::makeReady(stlBytes);
+    };
+    const ExternalGeometryRequest request{&node, "scenes/room", fetch};
+
+    REQUIRE(resolve(request).ready());
+    REQUIRE(calls.size() == 3);
+    CHECK(calls[0].url == "missing.stl");
+    CHECK(calls[1].url == "broken.stl");
+    CHECK(calls[2].url == "panel.STL");
+    for (std::size_t i = 0; i < calls.size(); ++i) {
+        CHECK(calls[i].baseUrl == request.baseUrl);
+        CHECK(calls[i].kind == AssetKind::ExternalGeometry);
+        CHECK(calls[i].source == &node);
+        CHECK(calls[i].field == "url");
+        CHECK(calls[i].candidate == i + 2);
+        CHECK(calls[i].candidates == 6);
+    }
+
+    node.setUrl({"panel.STL"});
+    bool checkedPolicy = false;
+    const auto refused = resolve({&node, request.baseUrl, [&](const ResourceRequest& candidate) {
+        CHECK(candidate.url == "panel.STL");
+        checkedPolicy = true;
+        return AssetResult::makeFailed();
+    }});
+    CHECK(checkedPolicy);
+    CHECK(refused.status == ExternalGeometryResult::Status::Failed);
+    CHECK(refused.diagnostic.reason == ResourceDiagnostic::Reason::Unresolved);
+}
+
+TEST_CASE("A Pending STL candidate takes priority over later candidates") {
+    ExternalGeometry node;
+    node.setUrl({"first.stl", "second.stl"});
+    const auto resolve = makeExternalGeometryResolver();
+    std::vector<std::string> calls;
+    bool ready = false;
+    const ExternalGeometryRequest request{&node, "scenes/room",
+        [&](const ResourceRequest& candidate) {
+            calls.push_back(candidate.url);
+            return ready ? AssetResult::makeReady(makeTwoTriangleStl())
+                         : AssetResult::makePending();
+        }};
+
+    CHECK(resolve(request).status == ExternalGeometryResult::Status::Pending);
+    REQUIRE(calls.size() == 1);
+    CHECK(calls[0] == "first.stl");
+    ready = true;
+    CHECK(resolve(request).status == ExternalGeometryResult::Status::Ready);
+    REQUIRE(calls.size() == 2);
+    CHECK(calls[1] == "first.stl");
+}
+
+TEST_CASE("The contextual STL resolver identifies why its candidates refused") {
+    using Reason = ResourceDiagnostic::Reason;
+    using Status = ExternalGeometryResult::Status;
+    ExternalGeometry node;
+    node.setDEF("Panel");
+    const auto resolve = makeExternalGeometryResolver();
+    const ExternalGeometryRequest request{&node, "scenes/room",
+        [](const ResourceRequest& candidate) {
+            return candidate.url == "broken.stl" ? AssetResult::makeReady({})
+                                                 : AssetResult::makeFailed();
+        }};
+    auto status = Status::Failed;
+    auto reason = Reason::Unresolved;
+    std::string url;
+
+    SUBCASE("no authored candidate") {
+        node.setUrl({"", ""});
+    }
+    SUBCASE("unsupported format") {
+        node.setUrl({"", "panel.ply"});
+        status = Status::Unsupported;
+        reason = Reason::Unsupported;
+        url = "panel.ply";
+    }
+    SUBCASE("STL bytes unavailable") {
+        node.setUrl({"panel.ply", "missing.stl"});
+        url = "missing.stl";
+    }
+    SUBCASE("malformed STL bytes") {
+        node.setUrl({"missing.stl", "broken.stl", "panel.ply"});
+        reason = Reason::Malformed;
+        url = "broken.stl";
+    }
+
+    const auto result = resolve(request);
+    CHECK(result.status == status);
+    CHECK(result.diagnostic.reason == reason);
+    CHECK(result.diagnostic.nodeType == "ExternalGeometry");
+    CHECK(result.diagnostic.nodeDEF == "Panel");
+    CHECK(result.diagnostic.field == "url");
+    CHECK(result.diagnostic.url == url);
+    CHECK(result.diagnostic.sourceUrl == request.baseUrl);
+}

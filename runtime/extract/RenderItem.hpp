@@ -4,9 +4,11 @@
 #define X3D_RUNTIME_EXTRACT_RENDERITEM_HPP
 
 #include "Aabb.hpp"
+#include "FontMetrics.hpp"
 #include "Mat4.hpp"
 #include "PackedMesh.hpp"
 #include "Ray.hpp"
+#include "Splats.hpp"
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
 #include "Topology.hpp"
@@ -19,6 +21,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -146,11 +149,15 @@ struct MeshData {
   // set to true for meshes produced by the Text extraction
   // path (TextExtract.hpp). Each glyph is a quad: 4 positions in the XY plane
   // (Z=0, in the Text node's local frame), 4 atlas texcoords from
-  // GlyphMetrics::{u0,v0,u1,v1}, 6 indices (two CCW triangles). The associated
-  // glyph atlas is referenced via MaterialDesc::textures[0]. False for all
-  // non-text geometry; existing consumers must check this flag before binding
-  // the text-render shader branch.
+  // GlyphMetrics::{u0,v0,u1,v1}, 6 indices (two CCW triangles). Text consumers
+  // bind the host atlas named by atlas; texcoords here are glyph-atlas UVs.
   bool isGlyphMesh = false;
+  std::optional<GlyphAtlasId> atlas; // Present only for textured glyph meshes.
+  std::uint64_t atlasRevision = 0;  // Revision within the SceneExtractor.
+
+  // X3D 4.1 GaussianSplats (Splats.hpp): present only on the point mesh of a
+  // GaussianSplats placement, parallel to `positions` (the splat centres).
+  std::optional<SplatData> splats;
 };
 
 // MeshRef — shared, immutable handle to one MeshData (ADR-0045).
@@ -180,8 +187,8 @@ inline const MeshRef &emptyMeshRef() {
   return kEmpty;
 }
 
-// Geometry selects the shared RenderItem::mesh AoS payload or an
-// embedder-supplied binary PackedMesh.
+// Use RenderItem::geometry_ext.is_packed() to select the packed payload here
+// or the shared RenderItem::mesh AoS payload.
 struct Geometry {
   enum class Kind { AoS, Packed };
   Kind kind = Kind::AoS;
@@ -259,9 +266,11 @@ struct TextureRef {
             // GeneratedCubeMapTexture (§34.4.2): generatedCube, rendered by
             // the consumer.
     Buffer, // Reserved source value retained for existing consumers.
-    Tex3D   // §33 X3DTexture3DNode family: PixelTexture3D -> tex3d (inline
+    Tex3D,  // §33 X3DTexture3DNode family: PixelTexture3D -> tex3d (inline
             //  voxel bytes); ComposedTexture3D -> tex3dSlices (2D refs per slice).
-            //  Appended last so no existing enumerator value shifts.
+            //  Appended so no existing enumerator value shifts.
+    Rendered // RenderedTexture (§18.4.7, X3D 4.1): `rendered`, drawn by the
+             // consumer from SceneExtractor::renderedTextures(). Appended last.
   };
 
   Slot slot = Slot::BaseColor;
@@ -298,6 +307,19 @@ struct TextureRef {
     int size = 128;
     bool operator==(const GeneratedCube &) const = default;
   } generatedCube;
+
+  // Source::Rendered: the RenderedTexture whose image this ref samples. The
+  // consumer draws the matching SceneExtractor::renderedTextures() entry into
+  // a width x height target (a depth image when depthMap) and samples it here;
+  // until the first draw it samples the white fallback. `node` is the
+  // render-target cache key; null when this is not a RenderedTexture.
+  struct Rendered {
+    const X3DNode *node = nullptr;
+    int width = 128;
+    int height = 128;
+    bool depthMap = false;
+    bool operator==(const Rendered &) const = default;
+  } rendered;
 
   // §33 3D textures. repeatR is the third wrap axis (repeatS/T already
   // above; absent on 2D nodes, default true). Source::Tex3D carries either the
@@ -540,7 +562,7 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
          multiFunction == o.multiFunction && multiColor == o.multiColor &&
          multiAlpha == o.multiAlpha && multiStages == o.multiStages &&
          texCoordMapping == o.texCoordMapping && cubeFaces == o.cubeFaces &&
-         generatedCube == o.generatedCube && repeatR == o.repeatR &&
+         generatedCube == o.generatedCube && rendered == o.rendered && repeatR == o.repeatR &&
          tex3d == o.tex3d && tex3dSlices == o.tex3dSlices &&
          resolvedPixels.status == o.resolvedPixels.status &&
          resolvedPixels.pixels == o.resolvedPixels.pixels &&
@@ -784,6 +806,9 @@ struct ProjectorDesc {
   bool global = true;                 // authored (default TRUE for projectors).
   const X3DNode *scopeRoot = nullptr; // enclosing grouping node (scoping).
   PathKey scopePath; // full placement of scopeRoot; empty means scene-wide.
+  // §18.4.7: the RenderedTexture whose scene holds the projector (null: the
+  // main scene). It lights only placements of that scene.
+  const X3DNode *renderedScene = nullptr;
 
   // (s, t) of a world point, false outside the projection volume.
   bool project(const SFVec3f &world, float &s, float &t) const {
@@ -1041,6 +1066,48 @@ struct LayerDesc {
   // layer's near/far planes as for the single-camera feed.
   const X3DNode *navigationInfo = nullptr;
   bool headlight = true;
+};
+
+// RenderedTextureDesc — one RenderedTexture (§18.4.7, X3D 4.1) for the
+// consumer to draw, from SceneExtractor::renderedTextures(). Its scene is the
+// node's `children`: the RenderItems whose `renderedTexture` is `node`, drawn
+// with their own lights and LocalFogs into a width x height target that every
+// TextureRef with `rendered.node == node` samples. The main pass never draws
+// those items.
+//
+//   * camera: the first X3DViewpointNode among the children (in the frame of
+//     the children, where the RenderedTexture is the origin); without one, the
+//     bound Viewpoint of the navigation layer.
+//   * background, fog, headlight: the first X3DBackgroundNode, Fog and
+//     NavigationInfo among the children. Without them: no background (clear to
+//     transparent black), no fog, headlight on.
+//   * colorDepth 1..4 channels; depthMap stores depth instead of colour.
+//   * render: draw the texture for this frame. FALSE keeps the last image.
+//     enabled FALSE never draws; singleFrame TRUE draws once (again after any
+//     field of the node is written); otherwise one draw per updateInterval
+//     seconds (0: every frame).
+//   * output: when `write`, the consumer may save this frame's image to the
+//     first of `urls` it can write (relative to baseUrl), subject to the
+//     host's file permission policy. With replaceImage FALSE each url has the
+//     frame number inserted before its extension. A series ends after
+//     maxNumberFrames files (0: unlimited); isActive follows the series.
+struct RenderedTextureDesc {
+  const X3DNode *node = nullptr;
+  int width = 128;
+  int height = 128;
+  int colorDepth = 4;
+  bool depthMap = false;
+  CameraDesc camera;
+  BackgroundDesc background;
+  FogDesc fog;
+  bool headlight = true;
+  bool render = false;
+  struct Output {
+    bool write = false;
+    std::vector<std::string> urls;
+    std::string baseUrl;
+    int frame = 0; // 1-based file number within the series
+  } output;
 };
 
 // LocalFogDesc — the LocalFog's colour/type/range (§24.4.3), read

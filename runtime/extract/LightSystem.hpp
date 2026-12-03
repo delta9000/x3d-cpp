@@ -11,6 +11,7 @@
 #include "RecursionLimits.hpp"
 #include "Vec3.hpp"
 #include "RenderItem.hpp"
+#include "RenderedTextureScope.hpp"
 #include "TransformSystem.hpp"
 #include "LODSelection.hpp"
 #include "MaterialSystem.hpp"
@@ -20,9 +21,11 @@
 #include <algorithm>
 #include <any>
 #include <cmath>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d::runtime::extract {
@@ -104,8 +107,13 @@ public:
       walk(root.get(), Mat4::identity(), /*scopeRoot=*/nullptr, leaf, budget,
            eyeWorld, projection, 0, deps, &path, upWorld);
     }
+    walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, deps);
     return out;
   }
+
+  // The viewer of a RenderedTexture's scene (its camera), for Billboard and
+  // LOD choices there. Unset: the navigation layer's viewer.
+  std::function<std::pair<SFVec3f, SFVec3f>(const X3DNode *)> renderedView;
 
   // §42 texture projectors (TextureProjector, TextureProjectorParallel): the
   // same walk, world resolution and scoping as lights; on==false skipped. The
@@ -123,6 +131,7 @@ public:
       if (geombounds::getField<bool>(*n, "on", true)) {
         out.push_back(makeProjector(*n, t == "TextureProjectorParallel", worldM,
                                     scopeRoot));
+        out.back().renderedScene = rendered::sceneOfPath(path);
         if (scopeRoot)
           out.back().scopePath.assign(path.begin(),
               std::find(path.rbegin(), path.rend(), scopeRoot).base());
@@ -135,10 +144,29 @@ public:
         walk(root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
              0, nullptr, &path, upWorld);
       }
+    walkRenderedScenes(scene, leaf, budget, eyeWorld, upWorld, projection, nullptr);
     return out;
   }
 
 private:
+  // §18.4.7: each RenderedTexture's scene, on paths starting at the
+  // RenderedTexture (the origin of its children, and their light scope).
+  template <typename Leaf>
+  void walkRenderedScenes(const Scene &scene, Leaf &leaf, WalkBudget &budget,
+                          const SFVec3f &eyeWorld, const SFVec3f &upWorld,
+                          const geo::GeoProjection &projection, LightDependencies *deps) {
+    for (const X3DNode *texture : rendered::collect(scene)) {
+      auto view = renderedView ? renderedView(texture) : std::make_pair(eyeWorld, upWorld);
+      const auto children = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
+          *texture, "children", {});
+      std::vector<const X3DNode *> path{texture};
+      for (const auto &child : children)
+        if (child)
+          walk(child.get(), Mat4::identity(), texture, leaf, budget, view.first, projection,
+               1, deps, &path, view.second);
+    }
+  }
+
   // A grouping node is any node carrying a `children` MFNode slot (Group,
   // Transform, Switch, Anchor, ...). The enclosing one becomes a child light's
   // scopeRoot — the subtree a non-global light is scoped to.
@@ -233,7 +261,10 @@ private:
       for (const auto &layer : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*n, "layers", {}))
         if (visited.insert(layer.get()).second) descend(layer);
     } else {
-      forEachChildNode(*n, [&](const FieldInfo &, const auto &child) { descend(child); });
+      forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+        if (rendered::isSceneField(*n, f)) return; // walked as its own scene
+        descend(c);
+      });
     }
     if (billboard) --billboardDepth_;
     path->pop_back();

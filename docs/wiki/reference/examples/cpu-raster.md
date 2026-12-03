@@ -42,7 +42,9 @@ example. Both options default to OFF.
 | `Background` gradient | The bound `Background`'s `skyColor`/`skyAngle` and `groundColor`/`groundAngle` ramps fill the layer viewport. A lone `skyColor` gives a flat fill. `TextureBackground.transparency` controls the opacity of these colors. |
 | `Background` skybox | Each panorama face blends over the accumulated color with its own texel alpha. A CC0 cubemap is in `assets/skybox/` (`assets/skybox_smoke.x3d`) |
 | Two-sided materials | `Appearance.backMaterial`: back-facing fragments use the back material when present and model-compatible |
-| Rasterization | Per-path world transforms, perspective and orthographic projections, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, and a back-to-front transparency pass. The view-all camera fits unlayered scenes that lack a bound Viewpoint. |
+| Rasterization | Per-path world transforms, perspective and orthographic projections, perspective-correct interpolation, a z-buffer, back-face culling honoring `MeshData.ccw`/`solid`, near-plane clipping, and a back-to-front transparency pass. The view-all camera fits unlayered scenes that lack a bound Viewpoint. |
+| GaussianSplats | X3D 4.1 splats drawn after transparent items in each layer's viewport from the SDK's sorted screen-space splats (`projectSplats`): ellipse kernel cut at 3 sigma, depth-tested without depth writes, `LIN_REC709_DISPLAY` colours encoded to sRGB per splat (`SplatRender.hpp`; see [Gaussian splats](../subsystems/extract-splats.md)) |
+| `RenderedTexture` | Each texture due this frame draws its scene (`renderedTexturePass` in `examples/LayerRender.hpp`: its items, lights, Background, Fog and headlight) into a `width` × `height` image before any pass samples it. A scene without a Background clears to transparent black. |
 | Lights | Eye-space directional and positional (point, spot) lights with distance attenuation and spot-cone falloff, plus the `NavigationInfo` headlight (§23.4.4: on whenever `headlight` is TRUE, independent of scene lights) |
 
 ## Build & run
@@ -173,6 +175,7 @@ cpuraster/BuiltinFont.hpp     glyph atlas + FontMetrics so Text renders as lette
 cpuraster/font8x8.hpp         vendored public-domain 8x8 font (CC0/Public Domain)
 cpuraster/ProceduralTexture.hpp generated test textures + PPM IO + TextureResolver
 cpuraster/SceneRender.hpp     extractor items -> framebuffer (framing/lights/text)
+cpuraster/SplatRender.hpp     GaussianSplats from projectSplats -> framebuffer
 main.cpp                      CLI driver
 assets/raster_smoke.x3d       all-three-models smoke scene
 assets/text_smoke.x3d         Text node for the glyph regression test

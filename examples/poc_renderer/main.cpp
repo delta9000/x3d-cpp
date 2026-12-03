@@ -21,6 +21,8 @@
 #include "ShaderOptions.hpp"        // §31 shader validator/resolver seam
 #include "io/file/FileResolver.hpp" // §31 ShaderPart urls (scene-relative files)
 #include "ShaderBindingPlan.hpp"
+#include "SplatProjection.hpp"       // X3D 4.1 GaussianSplats in screen space
+#include "StbttFontLibrary.hpp"
 #include "StbttGlyphAtlas.hpp"
 #include "TextureResolver.hpp"
 #include "DdsDecode.hpp"           // DDS 2D / cube-map images (§34.4.3)
@@ -859,10 +861,18 @@ GLuint uploadMovieFrame(GLuint tex, const ex::VideoFrame &f, bool repeatS,
 // Emissive); srgb=false → GL_RGBA (data textures: Normal/MetallicRoughness/
 // Occlusion/Specular — linear space, no driver decode).
 // `movie` (when non-null) routes Source::Movie refs through the MovieDecoder seam.
+// §18.4.7 RenderedTexture targets, keyed by TextureRef::rendered.node: the
+// image last drawn (kept across frames), or none before the first draw.
+std::unordered_map<const void *, GLuint> gRenderedTextures;
+
 GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
                      const ex::AssetResolver &resolver, bool srgb = false,
                      MovieState *movie = nullptr) {
   if (!pick) return 0;
+  if (pick->source == ex::TextureRef::Source::Rendered) {
+    auto found = gRenderedTextures.find(pick->rendered.node);
+    return found == gRenderedTextures.end() ? 0 : found->second;
+  }
   TextureCacheFormat &cache = caches.format(srgb);
 
   // §33 3D texture (T3D-1): the descriptor carries voxel bytes / slice refs, but
@@ -1183,12 +1193,20 @@ int main(int argc, char **argv) {
       makeLocalTextureResolver(dirOf(scenePath));
 
   // bake a glyph atlas (stb_truetype, via the SDK's x3d_stbtt io module)
-  // and wire it into the FontMetrics seam so Text renders real letterforms. The
-  // CPU bake needs no GL; the atlas texture is uploaded later (GL path only).
-  // If no font is found, fontMetrics is null and the SDK's monospace stub stands.
-  auto glyphAtlas = x3d::runtime::io::stbtt::makeStbttGlyphAtlas(resolveFontFaces());
+  // and wire it into the FontMetrics seam so Text renders real letterforms.
+  // FontLibrary fonts (X3D 4.1) load relative to their document and join the
+  // atlas; the atlas is rebaked and uploaded again when they arrive. The CPU
+  // bake needs no GL; the atlas texture is uploaded later (GL path only).
+  const std::string sceneDir = dirOf(scenePath);
+  x3d::runtime::io::stbtt::StbttFontLibrary fonts(
+      resolveFontFaces(),
+      ex::resourceResolverFrom(ex::AssetResolverWithBase(
+          [sceneDir](const std::string &url, ex::AssetKind kind, const std::string &base) {
+            return makeLocalFileResolver(base.empty() ? sceneDir : base)(url, kind);
+          })),
+      64);
   ex::MeshBuildOptions meshOptions;
-  if (glyphAtlas.fontMetrics) meshOptions.fontMetrics = glyphAtlas.fontMetrics;
+  meshOptions.fontMetrics = fonts.metrics();
   // §31: authored shaders are selected against this GL context's compiler.
   auto glReady = std::make_shared<bool>(false);
   meshOptions.shaders.resolver = x3d::runtime::io::file::makeFileResolver(dirOf(scenePath));
@@ -1196,8 +1214,20 @@ int main(int argc, char **argv) {
   ex::SceneExtractor extractor(ctx, scene, meshOptions, textureResolver);
 
   // Extract diagnostics without creating a GL context or opening a display.
+  // Load the scene's FontLibrary fonts; Text is laid out in them on the next
+  // delta (after a fullSnapshot, the following one).
+  auto loadFonts = [&] {
+    if (!fonts.update(extractor.fontLibraries())) return false;
+    for (const auto &diag : fonts.diagnostics())
+      std::fprintf(stderr, "[poc] FontLibrary '%s': no font loaded from its url\n",
+                   diag.nodeDEF.c_str());
+    extractor.invalidateText();
+    return true;
+  };
+
   if (headless) {
     ex::RenderDelta snap = extractor.fullSnapshot();
+    if (loadFonts()) snap = extractor.fullSnapshot();
     std::size_t items = extractor.itemCount();
     std::size_t firstVerts =
         items ? extractor.item(snap.added.front()).mesh->positions.size() : 0;
@@ -1440,21 +1470,24 @@ int main(int argc, char **argv) {
   // upload the baked glyph coverage atlas as an R8 texture (rows already
   // bottom-up, so no flip). Bound on unit 0 only for glyph-mesh draws.
   GLuint glyphAtlasTex = 0;
-  if (glyphAtlas.atlas.ok) {
-    glGenTextures(1, &glyphAtlasTex);
+  std::uint64_t glyphAtlasRevision = 0;
+  auto uploadGlyphAtlas = [&] {
+    glyphAtlasRevision = fonts.atlasRevision();
+    const auto &atlas = fonts.atlas();
+    if (!atlas.ok) return;
+    if (!glyphAtlasTex) glGenTextures(1, &glyphAtlasTex);
     glBindTexture(GL_TEXTURE_2D, glyphAtlasTex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, glyphAtlas.atlas.width,
-                 glyphAtlas.atlas.height, 0, GL_RED, GL_UNSIGNED_BYTE,
-                 glyphAtlas.atlas.coverage.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, atlas.width, atlas.height, 0, GL_RED,
+                 GL_UNSIGNED_BYTE, atlas.coverage.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glBindTexture(GL_TEXTURE_2D, 0);
-    std::fprintf(stderr, "[poc] glyph atlas %dx%d uploaded\n",
-                 glyphAtlas.atlas.width, glyphAtlas.atlas.height);
-  }
+    std::fprintf(stderr, "[poc] glyph atlas %dx%d uploaded\n", atlas.width, atlas.height);
+  };
+  uploadGlyphAtlas();
   // extended texture slots.
   const GLint uHasNormalTex   = phongProg ? glGetUniformLocation(phongProg, "uHasNormalTex") : -1;
   const GLint uNormalTex      = phongProg ? glGetUniformLocation(phongProg, "uNormalTex") : -1;
@@ -1469,6 +1502,37 @@ int main(int argc, char **argv) {
   const GLint uFogColor       = phongProg ? glGetUniformLocation(phongProg, "uFogColor") : -1;
   const GLint uFogType        = phongProg ? glGetUniformLocation(phongProg, "uFogType") : -1;
   const GLint uFogRange       = phongProg ? glGetUniformLocation(phongProg, "uFogVisibilityRange") : -1;
+
+  // X3D 4.1 GaussianSplats: instanced screen quads (splat.vert / splat.frag)
+  // fed with the SDK's sorted screen-space splats each frame.
+  GLuint splatProg = 0, splatVao = 0, splatQuad = 0, splatInstances = 0;
+  {
+    GLuint svs = compileShader(GL_VERTEX_SHADER, readTextFile(shaderDir + "/splat.vert"),
+                               "splat.vert");
+    GLuint sfs = compileShader(GL_FRAGMENT_SHADER, readTextFile(shaderDir + "/splat.frag"),
+                               "splat.frag");
+    splatProg = (svs && sfs) ? linkProgram(svs, sfs) : 0;
+    if (svs) glDeleteShader(svs);
+    if (sfs) glDeleteShader(sfs);
+    const float corners[8] = {-1, -1, 1, -1, -1, 1, 1, 1};
+    glGenVertexArrays(1, &splatVao);
+    glBindVertexArray(splatVao);
+    glGenBuffers(1, &splatQuad);
+    glBindBuffer(GL_ARRAY_BUFFER, splatQuad);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners, GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glGenBuffers(1, &splatInstances);
+    glBindBuffer(GL_ARRAY_BUFFER, splatInstances);
+    for (GLuint a = 1; a <= 3; ++a) {
+      glEnableVertexAttribArray(a);
+      glVertexAttribPointer(a, 4, GL_FLOAT, GL_FALSE, 12 * sizeof(float),
+                            reinterpret_cast<const void *>((a - 1) * 4 * sizeof(float)));
+      glVertexAttribDivisor(a, 1);
+    }
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+  }
 
   // unlit program — lines/points/normal-less meshes
   GLuint uvs = compileShader(GL_VERTEX_SHADER,
@@ -1867,11 +1931,84 @@ int main(int argc, char **argv) {
         renderItemCubes(pass, id);
   };
 
+  // §18.4.7 RenderedTexture: a width x height colour target per texture node
+  // (gRenderedTextures, sampled by resolveTexRef) with its own depth texture,
+  // drawn from the texture's camera when renderedTextures() says so. colorDepth
+  // selects the channels sampled (1: R as grey, 2: R as grey + A, 3: RGB,
+  // 4: RGBA); depthMap samples the depth texture as grey instead.
+  struct RenderedTarget {
+    GLuint color = 0, depth = 0;
+    int width = 0, height = 0;
+  };
+  std::unordered_map<const void *, RenderedTarget> renderedTargets;
+  GLuint renderedFbo = 0;
+  auto renderRenderedTextures = [&](auto &renderView) {
+    for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
+      if (!d.render) continue;
+      RenderedTarget &target = renderedTargets[d.node];
+      if (!target.color || target.width != d.width || target.height != d.height) {
+        if (target.color) glDeleteTextures(1, &target.color);
+        if (target.depth) glDeleteTextures(1, &target.depth);
+        glGenTextures(1, &target.color);
+        glBindTexture(GL_TEXTURE_2D, target.color);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, d.width, d.height, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, nullptr);
+        glGenTextures(1, &target.depth);
+        glBindTexture(GL_TEXTURE_2D, target.depth);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, d.width, d.height, 0,
+                     GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
+        for (GLuint tex : {target.color, target.depth}) {
+          glBindTexture(GL_TEXTURE_2D, tex);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+        target.width = d.width;
+        target.height = d.height;
+      }
+      const GLint grey = GL_RED, one = GL_ONE, alpha = GL_ALPHA;
+      const GLint swizzle[4] = {
+          d.depthMap || d.colorDepth <= 2 ? grey : GL_RED,
+          d.depthMap || d.colorDepth <= 2 ? grey : GL_GREEN,
+          d.depthMap || d.colorDepth <= 2 ? grey : GL_BLUE,
+          d.depthMap || d.colorDepth == 1 || d.colorDepth == 3 ? one : alpha};
+      const GLuint sampled = d.depthMap ? target.depth : target.color;
+      glBindTexture(GL_TEXTURE_2D, sampled);
+      glTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, swizzle);
+      glBindTexture(GL_TEXTURE_2D, 0);
+      // Never leave the target bound where this pass could sample it.
+      gRenderedTextures.erase(d.node);
+      if (!renderedFbo) glGenFramebuffers(1, &renderedFbo);
+      glBindFramebuffer(GL_FRAMEBUFFER, renderedFbo);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                             target.color, 0);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
+                             target.depth, 0);
+      const auto pass = render::renderedTexturePass(extractor, d);
+      setRegion(pass.region);
+      // A scene without a Background clears to transparent black.
+      const auto &bg = pass.layer.background;
+      const SFColor clear = bg.node && !bg.skyColor.empty() ? bg.skyColor.front() : SFColor{0, 0, 0};
+      glClearColor(clear.r, clear.g, clear.b, bg.node ? 1.0f : 0.0f);
+      glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+      renderView(pass, pass.layer.camera, pass.region, d.width, d.height, nullptr,
+                 /*fixedRegion=*/true);
+      gRenderedTextures[d.node] = sampled;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  };
+
   while (!glfwWindowShouldClose(win)) {
-    // Draw one layer or generated cube face into the bound framebuffer.
+    // Draw one layer, generated cube face or RenderedTexture scene into the
+    // bound framebuffer. Items whose material uses the GeneratedCubeMapTexture
+    // `exclude` are skipped (§34.4.2: a generated cube does not see the
+    // geometry it is applied to). A cube face or RenderedTexture pass
+    // (`fixedRegion`) draws every item into `region`.
     auto renderView = [&](const render::LayerPass &pass, const ex::CameraDesc &camera,
                           const ex::ViewportRegion &region, int w, int h,
-                          const void *exclude) {
+                          const void *exclude, bool fixedRegion = false) {
       const Mat4 &view = camera.viewMatrix;
       setRegion(region);
       glClear(GL_DEPTH_BUFFER_BIT);
@@ -2343,7 +2480,8 @@ int main(int argc, char **argv) {
         auto drawItem = [&](ex::RenderItemId id) {
           const ex::RenderItem &it = extractor.item(id);
           if (usesGeneratedCube(it, exclude)) return;
-          const auto itemRegion = exclude ? region : ex::viewportRegion(it.viewport, w, h);
+          const auto itemRegion = exclude || fixedRegion ? region
+                                                         : ex::viewportRegion(it.viewport, w, h);
           if (itemRegion.empty()) return;
           if (currentRegion != itemRegion) {
             currentRegion = itemRegion;
@@ -2856,8 +2994,13 @@ int main(int argc, char **argv) {
         // Centroid sorting can produce artifacts for intersecting or concave meshes.
         std::vector<ex::RenderItemId> opaqueItems;
         std::vector<std::pair<float, ex::RenderItemId>> blendedItems; // (depthEye, id)
+        std::vector<const ex::RenderItem *> splatItems; // X3D 4.1 GaussianSplats
         for (ex::RenderItemId id : pass.items) {
           const ex::RenderItem &it = extractor.item(id);
+          if (it.mesh->splats) {
+            splatItems.push_back(&it);
+            continue;
+          }
           auto mit = gpuMeshes.find(it.geometry);
           if (mit == gpuMeshes.end()) continue;
           const ex::MaterialDesc &mat = it.material;
@@ -2892,6 +3035,41 @@ int main(int argc, char **argv) {
           for (const auto &kv : blendedItems) drawItem(kv.second);
           glDepthMask(GL_TRUE);   // restore for the next frame's depth clear+opaque.
           glDisable(GL_BLEND);
+        }
+
+        // GaussianSplats last, back to front across all items: depth-tested,
+        // no depth writes, alpha-blended (SplatProjection.hpp).
+        if (!splatItems.empty() && splatProg) {
+          // Splats project onto the pass's region (the layer viewport).
+          setRegion(region);
+          const Mat4 splatProj = render::projection(camera, region.aspect);
+          const auto splats =
+              ex::projectSplats(splatItems, view, splatProj, region.width, region.height);
+          std::vector<float> data;
+          data.reserve(splats.size() * 12);
+          for (const ex::ProjectedSplat &sp : splats)
+            data.insert(data.end(), {sp.x, sp.y, sp.depth, sp.radius, sp.conicA, sp.conicB,
+                                     sp.conicC, sp.linearColor ? 1.0f : 0.0f, sp.color.r,
+                                     sp.color.g, sp.color.b, sp.color.a});
+          glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+          glDisable(GL_CULL_FACE);
+          for (int ci = 0; ci < static_cast<int>(ex::ClipPlaneList::kMaxClipPlanes); ++ci)
+            glDisable(GL_CLIP_DISTANCE0 + ci);
+          glEnable(GL_BLEND);
+          glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+          glDepthMask(GL_FALSE);
+          glUseProgram(splatProg);
+          glUniform2f(glGetUniformLocation(splatProg, "uViewport"),
+                      static_cast<float>(region.width), static_cast<float>(region.height));
+          glBindBuffer(GL_ARRAY_BUFFER, splatInstances);
+          glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(data.size() * sizeof(float)),
+                       data.data(), GL_STREAM_DRAW);
+          glBindBuffer(GL_ARRAY_BUFFER, 0);
+          glBindVertexArray(splatVao);
+          glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, static_cast<GLsizei>(splats.size()));
+          glDepthMask(GL_TRUE);
+          glDisable(GL_BLEND);
+          glUseProgram(0);
         }
 
         glBindVertexArray(0);
@@ -2936,6 +3114,9 @@ int main(int argc, char **argv) {
     //   * added: a new placement — acquire its mesh, shadow its GeomId.
     //   * removed: a placement left — release its mesh, drop the shadow.
     ex::RenderDelta d = extractor.delta();
+    // FontLibrary fonts that arrived (or changed) re-lay Text on the next
+    // delta and rebake the atlas, whose glyph UVs that layout uses.
+    if (loadFonts() && fonts.atlasRevision() != glyphAtlasRevision) uploadGlyphAtlas();
 
     for (ex::RenderItemId id : d.removed) {
       auto skin = gpuSkins.find(id);
@@ -2998,7 +3179,11 @@ int main(int argc, char **argv) {
       }
     }
 
+    // §18.4.7 RenderedTexture: draw each texture due this frame (nested ones
+    // first), then §34.4.2 GeneratedCubeMapTexture: refresh every cube whose
+    // update is not NONE (renderGeneratedCubes), then draw the frame.
     glEnable(GL_SCISSOR_TEST);
+    renderRenderedTextures(renderView);
     renderGeneratedCubes(renderView);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDisable(GL_SCISSOR_TEST);
@@ -3108,6 +3293,10 @@ int main(int argc, char **argv) {
   if (phongProg) glDeleteProgram(phongProg);
   if (unlitProg) glDeleteProgram(unlitProg);
   if (pbrProg)   glDeleteProgram(pbrProg);
+  if (splatProg) glDeleteProgram(splatProg);
+  glDeleteVertexArrays(1, &splatVao);
+  glDeleteBuffers(1, &splatQuad);
+  glDeleteBuffers(1, &splatInstances);
   for (auto &kv : authorProgCache) if (kv.second) glDeleteProgram(kv.second);
   glfwDestroyWindow(win);
   glfwTerminate();

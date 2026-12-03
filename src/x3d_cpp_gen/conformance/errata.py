@@ -214,6 +214,97 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
         ),
         "corrected_in": "unresolved (UOM 2026-11-08)",
     },
+    {
+        "version": "4.1",
+        "nodes": ["RenderedTexture"],
+        "field": "children",
+        "type": "MFNode",
+        "accessType": "inputOutput",
+        "default": None,  # the empty list
+        "acceptableNodeTypes": ["X3DBackgroundNode", "X3DFogObject", "X3DViewpointNode",
+                                "X3DChildNode"],
+        "description": (
+            "The children field can include a single specific viewpoint from which to "
+            "render to texture. If no X3DViewpointNode is defined, then the currently "
+            "bound viewpoint in the scene is used."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §18.4.7 RenderedTexture: "
+            "`MFNode [in,out] children NULL [X3DBackgroundNode,X3DFogObject,X3DViewpointNode,"
+            " X3DChildNode]`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM omission: the draft standard gives RenderedTexture a children "
+            "field (its viewpoint, background, fog and scene subgraph) but the "
+            "2026-11-08 UOM does not declare it, so a RenderedTexture could not name "
+            "what it renders."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode RenderedTexture has "
+            "no `children` field; the 4.1 CD field table for the node lists it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["RenderedTexture"],
+        "field": "enabled",
+        "type": "SFBool",
+        "accessType": "inputOutput",
+        "default": "true",
+        "description": (
+            "The enabled field enables and disables node operation."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §18.4.7 RenderedTexture and §9.3.3 "
+            "X3DUrlOutputObject: `SFBool [in,out] enabled TRUE`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM omission: the draft standard's RenderedTexture and "
+            "X3DUrlOutputObject declare enabled, but the 2026-11-08 UOM does not."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode RenderedTexture has "
+            "no `enabled` field; the 4.1 CD field tables list it."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["RenderedTexture"],
+        "field": "isActive",
+        "type": "SFBool",
+        "accessType": "outputOnly",
+        "default": None,
+        "description": (
+            "The isActive field provides a TRUE event when the data output process "
+            "becomes active, and a FALSE event when the data output process is stopped."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §18.4.7 RenderedTexture and §9.3.3 "
+            "X3DUrlOutputObject: `SFBool [out] isActive`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM inconsistency: the 2026-11-08 UOM lists isActive on RenderedTexture "
+            "as inherited from X3DUrlOutputObject, but its X3DUrlOutputObject declares only "
+            "url, so the inherited field has no declaration and the bindings lacked it."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode RenderedTexture field "
+            "isActive inheritedFrom=\"X3DUrlOutputObject\"; AbstractObjectType "
+            "X3DUrlOutputObject declares only url."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
 ]
 
 
@@ -234,7 +325,7 @@ def apply_field_additions_manifest(version: str, nodes: Dict[str, Any]) -> List[
             if fields is None or a["field"] in fields:
                 continue
             fields[a["field"]] = {
-                "acceptableNodeTypes": None,
+                "acceptableNodeTypes": a.get("acceptableNodeTypes"),
                 "accessType": a["accessType"],
                 "default": a["default"],
                 "maxInclusive": None,
@@ -251,7 +342,9 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
 
     The field is inserted in name order among the node's own fields, matching the
     UOM's alphabetical layout, so regenerating after upstream fixes the UOM is a no-op.
-    Returns the additions applied; a node that already has the field is skipped."""
+    Returns the additions applied; a node that already has the field as its own is
+    skipped. A field the UOM lists as inherited from a type that does not declare it
+    (RenderedTexture.isActive from X3DUrlOutputObject) becomes the node's own field."""
     from x3d_cpp_gen.emit.naming import sanitize_field_name
     from x3d_cpp_gen.parser import X3DField
 
@@ -259,8 +352,14 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
     for a in additions_for(version):
         for node_name in a["nodes"]:
             node = nodes.get(node_name)
-            if node is None or any(f.x3d_name == a["field"] or f.name == a["field"]
-                                   for f in node.fields):
+            if node is None:
+                continue
+            existing = next((f for f in node.fields
+                             if f.x3d_name == a["field"] or f.name == a["field"]), None)
+            if existing is not None:
+                if existing.inherited_from is not None:
+                    existing.inherited_from = None
+                    applied.append({**a, "node": node_name})
                 continue
             new = X3DField(
                 name=sanitize_field_name(a["field"]),
@@ -269,6 +368,7 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
                 accessType=a["accessType"],
                 default=a["default"],
                 description=a["description"],
+                acceptable_node_types=a.get("acceptableNodeTypes"),
             )
             at = next((i for i, f in enumerate(node.fields)
                        if f.inherited_from is None and (f.x3d_name or f.name).lower() > a["field"].lower()),

@@ -4960,7 +4960,8 @@
       "findings": [
         "CONF-PICKSENSOR",
         "PROTO-EMPTY-OVERRIDE-WRITE",
-        "PROTO-INSTANCE-IS-WRITE"
+        "PROTO-INSTANCE-IS-WRITE",
+        "UOM-PICKABLEGROUP-OBJECTTYPE"
       ],
       "levels": [
         1,
@@ -4998,7 +4999,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "38.3.2 X3DPickableObject, 38.4.3 PickableGroup; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -5006,7 +5007,8 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
-            "ROUTE-IO-ALIAS"
+            "ROUTE-IO-ALIAS",
+            "UOM-PICKABLEGROUP-OBJECTTYPE"
           ],
           "geometry": false,
           "interfaces": [
@@ -9247,6 +9249,18 @@
       "summary": "The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far."
     },
     {
+      "clause": "38.3.2 X3DPickableObject, 38.4.3 PickableGroup",
+      "component": "Picking",
+      "id": "UOM-PICKABLEGROUP-OBJECTTYPE",
+      "nodes": [
+        "PickableGroup"
+      ],
+      "note": "The same UOM inconsistency gave RenderedTexture no isActive; that one is a cited FIELD_ADDITIONS record (an inherited field whose declaring type omits it becomes the node's own). PickableGroup.objectType needs the same record, but it exists since X3D 3.2 and the committed 3.x manifests come from UOMs with the same gap, so its `since` version has to be corrected with it.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "The UOM lists PickableGroup.objectType as inherited from X3DPickableObject, whose UOM declaration lacks it, so the bindings have no objectType field and the writers drop an authored value."
+    },
+    {
       "clause": "38",
       "component": "Picking",
       "id": "CONF-PICKSENSOR",
@@ -10011,7 +10025,7 @@
         "LoadSensor",
         "Anchor"
       ],
-      "note": "AnchorSystem now activates Anchors on click: '#Name' binds that viewpoint, any other url goes to the embedder's AnchorHandler with url + parameter, which implements the replacement-world / separate-window cases (events_misc_test).",
+      "note": "AnchorSystem activates Anchors on click. A matching '#Name' binds the viewpoint. A missing viewpoint produces an Unresolved diagnostic and falls through. External URLs reach the embedder's activation handler with authored candidate provenance for host-owned replacement-world and separate-window policy (ADR-0084, events_misc_test).",
       "severity": "minor",
       "status": "closed",
       "summary": "Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats \"#Name\" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged."
@@ -11718,10 +11732,10 @@
         "Text",
         "FontStyle"
       ],
-      "note": "text_extract_test.cpp: Glyph boxes position text quads independently of pen advance.",
+      "note": "Glyph boxes position text quads independently of pen advance. Font ascent and descent now determine line placement, reported layout bounds, and no-box glyph quads. Text extraction and geometry-bounds tests cover both orientations and writing directions with non-stub metrics.",
       "severity": "minor",
       "status": "closed",
-      "summary": "Text glyphs are stretched to the advance cell and ascender/descender are hard-coded \u2014 GlyphMetrics exposes only advanceEm + atlas UV, so the seam cannot place a proportional-font glyph at its true box even with a real atlas."
+      "summary": "Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells."
     },
     {
       "clause": "13.3.5",
@@ -12769,7 +12783,7 @@
       "nodes": [
         "Anchor"
       ],
-      "note": "AnchorSystem already bound \"#Name\" viewpoints and called an optional handler for other urls, but attachInteractive created the system without exposing it. SessionOptions::anchorHandler (and an attachInteractive parameter) now install the handler, which receives the url and parameter lists. The headless runtime still loads nothing itself. Test: interactive_profile_test Anchor case.",
+      "note": "SessionOptions::anchorActivationHandler receives authored URL candidates, source base, description and parameters whenever Anchor activation hands off an external URL. Anchors can be enabled independently of SDK navigation. SessionOptions::anchorHandler and the attachInteractive handler retain the original signature. Covered by the Anchor cases in interactive_profile_test, pointing_without_navigation_test and resolver_base_test.",
       "severity": "minor",
       "status": "fixed",
       "summary": "A RuntimeSession host could not receive Anchor activations whose url is not an in-scene viewpoint."
@@ -13245,9 +13259,10 @@
       "nodes": [
         "RenderedTexture"
       ],
+      "note": "Fixed by ADR-0086. The 2026-11-08 UOM omits children and enabled; both are cited FIELD_ADDITIONS (errata.py). The texture is a TextureRef::Source::Rendered ref; its children are a separate scene (RenderItem::renderedTexture, paths from the texture node) that the main render, light, LocalFog, pick and binding walks skip. SceneExtractor::renderedTextures() gives each texture's camera (first X3DViewpointNode among the children, else the bound Viewpoint), Background, Fog, headlight, size, colorDepth, depthMap and this tick's draw and output decision. RenderedTextureSystem schedules draws (enabled, singleFrame, updateInterval) and output series (url, replaceImage, maxNumberFrames) and sends isActive. Both reference renderers draw the textures; neither writes the output files, which is the host's file policy. Tests: x3d_extract_tests rendered_texture_test, cpu_raster rendered_texture_test.",
       "severity": "major",
-      "status": "open",
-      "summary": "RenderedTexture parses and round-trips but the render feed has no render-to-texture descriptor for it."
+      "status": "fixed",
+      "summary": "RenderedTexture parsed and round-tripped but the render feed had no render-to-texture descriptor for it, and its children were walked as part of the Shape that used it."
     },
     {
       "clause": "ISO/IEC 19775-1 v4.1 HAnim component",
@@ -13278,9 +13293,10 @@
       "nodes": [
         "FontLibrary"
       ],
+      "note": "SceneExtractor::fontLibraries() lists each FontLibrary whose load is TRUE (alias, url candidates, base url) and invalidateText() lays Text out again when the host's fonts change; the SDK opens no font file (ADR-0025). StbttFontLibrary loads the urls (AssetKind::Font) and serves each file's families and the alias through FontMetrics, Pending while loading, with an optional rebaked atlas; the PoC renderer uses it. Fonts are scene-wide, the first library providing a family wins, and a missing style uses the family's PLAIN face. autoRefresh and autoRefreshTimeLimit are not acted on.",
       "severity": "minor",
-      "status": "open",
-      "summary": "FontLibrary parses and round-trips but its url is not used to resolve FontStyle families."
+      "status": "fixed",
+      "summary": "FontLibrary parsed and round-tripped but its url was not used to resolve FontStyle families."
     },
     {
       "clause": "ISO/IEC 19775-1 v4.1 Networking component",
@@ -13289,9 +13305,10 @@
       "nodes": [
         "InlineGeometry"
       ],
+      "note": "expandInlines loads an InlineGeometry through the Inline loader and puts the document's geometry node (the url fragment's DEF, else the first X3DGeometryNode) in the Shape's geometry slot, with solid written through and smooth setting creaseAngle and normalPerVertex on a geometry without a Normal; expandedInlines keeps the InlineGeometry for the writers, and InlineRuntimeSystem handles load and url changes. meshInlineResolver (runtime/import/ImportInlineResolver.hpp) imports glTF and the optional backends' formats; the x3d CLI uses it. The rest of the document is not placed (only ROUTEs inside the geometry come along); autoRefresh is not acted on. Tests: inline_geometry_test (x3d_extract_tests), inline_import_test (x3d_import).",
       "severity": "major",
-      "status": "open",
-      "summary": "InlineGeometry parses and round-trips but its url is not loaded into geometry; it needs the SDK mesh importer."
+      "status": "fixed",
+      "summary": "InlineGeometry parsed and round-tripped but its url was not loaded into geometry."
     },
     {
       "clause": "ISO/IEC 19775-1 v4.1 5.3.14 SFQuaternion and MFQuaternion",
@@ -13375,9 +13392,10 @@
       "nodes": [
         "GaussianSplats"
       ],
+      "note": "Each placement is a point RenderItem whose MeshData::splats carries scales, orientations, opacities and the spherical harmonics of every complete degree; projectSplats() gives renderers sorted screen-space splats. Bounds, pointer picking (pointerEvents) and glTF KHR_gaussian_splatting export and import are wired, and the CPU and OpenGL example renderers draw the ellipse kernel. LIN_REC709_DISPLAY colours are encoded to sRGB per splat in those renderers rather than after blending.",
       "severity": "major",
-      "status": "open",
-      "summary": "GaussianSplats (new in the 2026-11-08 UOM) parses and round-trips with its MFQuaternion orientations, but the render feed does not extract splats and glTF export skips them."
+      "status": "fixed",
+      "summary": "GaussianSplats (new in the 2026-11-08 UOM) parsed and round-tripped with its MFQuaternion orientations, but the render feed did not extract splats and glTF export skipped them."
     },
     {
       "clause": "29.2.4; ISO/IEC 19777-1 clause 7 (field objects)",
@@ -13433,6 +13451,7 @@
       "Disk2D",
       "ElevationGrid",
       "Extrusion",
+      "GaussianSplats",
       "GeoElevationGrid",
       "IndexedFaceSet",
       "IndexedLineSet",
@@ -13501,6 +13520,7 @@
       "EaseInEaseOut",
       "Fog",
       "Gain",
+      "GaussianSplats",
       "GeneratedCubeMapTexture",
       "GeoCoordinate",
       "GeoLOD",
@@ -13524,6 +13544,7 @@
       "IndexedTriangleSet",
       "IndexedTriangleStripSet",
       "Inline",
+      "InlineGeometry",
       "IntegerSequencer",
       "IntegerTrigger",
       "KeySensor",
@@ -13560,6 +13581,7 @@
       "PositionInterpolator",
       "PositionInterpolator2D",
       "ProximitySensor",
+      "RenderedTexture",
       "RigidBody",
       "RigidBodyCollection",
       "ScalarChaser",
@@ -13614,14 +13636,14 @@
     ]
   },
   "summary": {
-    "closed_count": 337,
+    "closed_count": 341,
     "component_count": 37,
     "deferred_count": 20,
-    "finding_count": 373,
+    "finding_count": 374,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 17,
+      "major": 14,
       "minor": 17
     }
   },

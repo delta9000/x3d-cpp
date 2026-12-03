@@ -1,5 +1,6 @@
 #pragma once
 
+#include "RenderedTextureScope.hpp"
 #include "SceneExtractor.hpp"
 
 #include <algorithm>
@@ -24,7 +25,9 @@ struct LayerPass {
 
 // Use the extractor's live order verbatim, including repeated ordinals and
 // layers that only have a background. An incremental consumer supplies its
-// live-item set since allocated slots can outlive their placements.
+// live-item set since allocated slots can outlive their placements. Items,
+// lights and projectors of a RenderedTexture scene (§18.4.7) are left out: the
+// host draws those scenes into their textures (renderedTexturePass).
 template <typename IsLive>
 std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
                                   int width, int height, IsLive isLive) {
@@ -32,6 +35,7 @@ std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
   for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id)
     if (isLive(id)) {
       const auto &item = extractor.item(id);
+      if (item.renderedTexture) continue;
       // A Layer reused in another LayerSet slot shares its placements.
       itemsByLayer[item.layer ? item.path[1] : nullptr].push_back(id);
     }
@@ -40,9 +44,11 @@ std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
   std::unordered_map<const nodes::X3DNode *, std::vector<ex::ProjectorDesc>> projectors;
   if (!itemsByLayer.empty()) {
     for (const auto &light : extractor.snapshotLights())
-      lights[runtime::layering::layerOfPath(light.path)].push_back(light);
+      if (!runtime::rendered::sceneOfPath(light.path))
+        lights[runtime::layering::layerOfPath(light.path)].push_back(light);
     for (auto &projector : extractor.projectors())
-      projectors[runtime::layering::layerOfPath(projector.scopePath)].push_back(std::move(projector));
+      if (!runtime::rendered::sceneOfPath(projector.scopePath))
+        projectors[runtime::layering::layerOfPath(projector.scopePath)].push_back(std::move(projector));
   }
   std::vector<LayerPass> passes;
   for (auto &layer : extractor.layers()) {
@@ -188,6 +194,29 @@ inline runtime::Aabb layerBounds(const ex::SceneExtractor &extractor,
     bounds.unionWith(local.transformed(item.worldTransform));
   }
   return bounds;
+}
+
+// One pass that draws the scene of a RenderedTexture into its own target:
+// that scene's items, lights and projectors, Background, Fog and headlight,
+// seen by its camera with clip planes fitted to the scene.
+inline LayerPass renderedTexturePass(ex::SceneExtractor &extractor,
+                                     const ex::RenderedTextureDesc &texture) {
+  LayerPass pass;
+  pass.layer.camera = texture.camera;
+  pass.layer.background = texture.background;
+  pass.layer.fog = texture.fog;
+  pass.layer.headlight = texture.headlight;
+  const int width = std::max(1, texture.width), height = std::max(1, texture.height);
+  pass.region = {0, 0, width, height, static_cast<float>(width) / static_cast<float>(height)};
+  for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id)
+    if (extractor.item(id).renderedTexture == texture.node) pass.items.push_back(id);
+  pass.lights = extractor.lights(texture.node);
+  for (auto &projector : extractor.projectors())
+    if (runtime::rendered::sceneOfPath(projector.scopePath) == texture.node)
+      pass.projectors.push_back(std::move(projector));
+  if (const auto bounds = layerBounds(extractor, pass); !bounds.empty)
+    fitClipPlanes(pass.layer.camera, bounds);
+  return pass;
 }
 
 } // namespace x3d::examples

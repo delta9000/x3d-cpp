@@ -23,8 +23,10 @@ stb_image.
 | Layers | Composites and picks at the framebuffer size. See the [renderer contract](../subsystems/layering.md#renderer-contract). |
 | Background | Draws sky and ground gradients at the authored opacity. Panorama faces are unsupported. |
 | Materials | Selects Phong, Physical, or Unlit from `MaterialDesc`. Back-face culling follows `MeshData.ccw` and `MeshData.solid`. |
-| Lights | Evaluates directional, point, and spot lights per fragment, including radius, attenuation, and spot-cone falloff. |
+| Lights | Evaluates directional, point, and spot lights per fragment, including radius, attenuation, and spot-cone falloff, plus the layer's `NavigationInfo` headlight (§23.4.4) whenever it is on. |
 | `FillProperties` | Supports independent fill and hatch, hatch color, and styles 1–6. Other styles select style 1. Polygon holes discard depth and color. Hatching uses an eight-pixel grid with material alpha and fog. Lines and points keep their own styles. |
+| GaussianSplats | Draws X3D 4.1 splats after the transparent pass in each layer's viewport: the SDK's sorted screen-space splats (`projectSplats`) as instanced quads (`shaders/splat.vert`, `splat.frag`) with the ellipse kernel, depth-tested without depth writes. See [Gaussian splats](../subsystems/extract-splats.md). |
+| `RenderedTexture` | Draws each texture due this frame into its own colour and depth target from `renderedTexturePass` (`examples/LayerRender.hpp`), before cube maps and the frame. A scene without a Background clears to transparent black. |
 | Diagnostics | F1 toggles the interactive ImGui panel with frame timing, item and texture counts, simulation time, wireframe mode, and the demo window. Capture and headless modes omit the panel. |
 
 ## Build

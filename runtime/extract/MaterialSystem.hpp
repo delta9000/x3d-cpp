@@ -92,6 +92,14 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
     ref.generatedCube.update = ::x3d::runtime::enumToken(*texNode, "update", "NONE");
     ref.generatedCube.size =
         std::max<int>(1, geombounds::getField<SFInt32>(*texNode, "size", 128));
+  } else if (t == "RenderedTexture") {
+    // §18.4.7 (X3D 4.1): drawn at run time by the consumer from
+    // SceneExtractor::renderedTextures() (TextureRef::rendered).
+    ref.source = TextureRef::Source::Rendered;
+    ref.rendered.node = texNode.get();
+    ref.rendered.width = std::max<int>(1, geombounds::getField<SFInt32>(*texNode, "width", 128));
+    ref.rendered.height = std::max<int>(1, geombounds::getField<SFInt32>(*texNode, "height", 128));
+    ref.rendered.depthMap = geombounds::getField<bool>(*texNode, "depthMap", false);
   } else if (t == "ImageCubeMapTexture") {
     // §34.4.3: one image file holds all six faces (e.g. a DDS cube map). A
     // Source::Cube ref with a url and no cubeFaces; the TextureResolver decodes
