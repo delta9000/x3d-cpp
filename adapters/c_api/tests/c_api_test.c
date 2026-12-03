@@ -498,13 +498,169 @@ int x3d_c_test_retirement(void)
     return 0;
 }
 
+int x3d_c_test_render_feed(void)
+{
+    static const char source[] =
+        "<X3D profile='Full' version='4.0'><Scene>"
+        "<Viewpoint position='0 0 7' fieldOfView='0.6'/>"
+        "<Background skyColor='0 0 1 0 1 0' skyAngle='1.2' groundColor='0.5 0.5 0.5'/>"
+        "<Fog color='0.2 0.3 0.4' fogType='EXPONENTIAL' visibilityRange='50'/>"
+        "<NavigationInfo headlight='false'/>"
+        "<DirectionalLight direction='0 -1 0' intensity='0.5'/>"
+        "<Group><PointLight location='1 2 3' radius='9' global='false'/>"
+        "<Shape><Appearance>"
+        "<PhysicalMaterial baseColor='1 0 0' metallic='0.25' roughness='0.75'>"
+        "<PixelTexture containerField='baseTexture' image='2 1 3 0xFF0000 0x00FF00'/>"
+        "</PhysicalMaterial>"
+        "<Material containerField='backMaterial' diffuseColor='0 0 1'/>"
+        "</Appearance>"
+        "<IndexedFaceSet coordIndex='0 1 2 -1' solid='false'>"
+        "<Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+        "<ColorRGBA color='1 0 0 1 0 1 0 0.5 0 0 1 1'/>"
+        "<TextureCoordinate point='0 0 1 0 0 1'/>"
+        "</IndexedFaceSet></Shape></Group>"
+        "<Shape><Appearance><Material diffuseColor='0.1 0.2 0.3' transparency='0.5'/>"
+        "<ImageTexture url='\"brick.png\" \"brick.jpg\"'/></Appearance>"
+        "<Box/></Shape>"
+        "</Scene></X3D>";
+    x3d_doc *doc = NULL;
+    x3d_session *session = NULL;
+    x3d_delta *snapshot = NULL;
+    x3d_render_changes changes;
+    x3d_mesh *mesh = NULL, *deformed = NULL;
+    x3d_mesh_data data;
+    x3d_material *material = NULL;
+    const x3d_material *back = NULL;
+    x3d_material_data m;
+    x3d_texture_data t;
+    x3d_camera_data camera;
+    x3d_lights *lights = NULL;
+    x3d_light_data light;
+    x3d_environment *env = NULL;
+    x3d_environment_data e;
+    const float *uv = NULL;
+    uint32_t face_item = UINT32_MAX, box_item = UINT32_MAX, lit[4];
+    uint64_t target = 1;
+    size_t i, count, n;
+
+    OK(load_xml(source, &doc));
+    OK(x3d_session_create(&doc, &session));
+    OK(x3d_session_snapshot(session, &snapshot));
+    OK(x3d_delta_view(snapshot, &changes));
+    CHECK_C(changes.added.count == 2);
+    for (i = 0; i < changes.added.count; ++i) {
+        OK(x3d_session_item_mesh(session, changes.added.data[i], &mesh));
+        OK(x3d_mesh_view(mesh, &data));
+        if (data.vertex_count == 3) face_item = changes.added.data[i];
+        else box_item = changes.added.data[i];
+        x3d_mesh_free(mesh);
+        mesh = NULL;
+    }
+    CHECK_C(face_item != UINT32_MAX && box_item != UINT32_MAX);
+
+    /* Mesh attributes. */
+    OK(x3d_session_item_mesh(session, face_item, &mesh));
+    OK(x3d_mesh_view(mesh, &data));
+    CHECK_C(data.colors && data.texcoords && data.texcoord_set_count == 1 && !data.glyph_mesh);
+    CHECK_C(data.colors[0] == 1 && data.colors[3] == 1 && data.colors[5] == 1 && data.colors[7] == 0.5f);
+    CHECK_C(data.texcoords[2] == 1 && data.texcoords[3] == 0 && data.texcoords[5] == 1);
+    CHECK_C(!data.solid && data.tangents == NULL);
+    OK(x3d_mesh_texcoord_set(mesh, 0, &uv));
+    CHECK_C(uv == data.texcoords);
+    CHECK_C(x3d_mesh_texcoord_set(mesh, 1, &uv) == X3D_ERR_NOT_FOUND && uv == NULL);
+    OK(x3d_session_item_deformed_mesh(session, face_item, &deformed));
+    OK(x3d_mesh_view(deformed, &data));
+    CHECK_C(data.vertex_count == 3 && data.positions[3] == 1);
+    OK(x3d_session_item_render_target(session, face_item, &target));
+    CHECK_C(target == 0);
+
+    /* Physical material, PixelTexture pixels and the back material. */
+    OK(x3d_session_item_material(session, face_item, &material));
+    OK(x3d_material_view(material, &m));
+    CHECK_C(m.model == X3D_MATERIAL_PHYSICAL && m.base_color[0] == 1 && m.base_color[1] == 0);
+    CHECK_C(m.metallic == 0.25f && m.roughness == 0.75f && m.has_back_material);
+    CHECK_C(m.texture_count == 1);
+    OK(x3d_material_texture(material, 0, &t));
+    CHECK_C(t.slot == X3D_TEXTURE_BASE_COLOR && t.source == X3D_TEXTURE_PIXELS);
+    CHECK_C(t.width == 2 && t.height == 1 && t.depth == 1 && t.rgba);
+    CHECK_C(t.rgba[0] == 255 && t.rgba[1] == 0 && t.rgba[3] == 255 && t.rgba[5] == 255);
+    CHECK_C(t.texcoord_set == 0 && t.stage_count == 0 && t.target == 0);
+    CHECK_C(x3d_material_texture(material, 1, &t) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_material_texture_stage(material, 0, 0, &t) == X3D_ERR_NOT_FOUND);
+    OK(x3d_material_back(material, &back));
+    OK(x3d_material_view(back, &m));
+    CHECK_C(m.model == X3D_MATERIAL_PHONG && m.diffuse[2] == 1);
+    CHECK_C(x3d_material_back(back, &back) == X3D_ERR_NOT_FOUND);
+    x3d_material_free(material);
+
+    /* Phong material with a url texture. */
+    OK(x3d_session_item_material(session, box_item, &material));
+    OK(x3d_material_view(material, &m));
+    CHECK_C(m.model == X3D_MATERIAL_PHONG && m.diffuse[1] == 0.2f && m.transparency == 0.5f);
+    CHECK_C(!m.has_back_material && m.texture_count == 1);
+    OK(x3d_material_texture(material, 0, &t));
+    CHECK_C(t.source == X3D_TEXTURE_URL && t.url_count == 2 && t.rgba == NULL);
+    CHECK_C(t.urls[1].size == 9 && memcmp(t.urls[1].data, "brick.jpg", 9) == 0);
+    CHECK_C(t.base_url != NULL && t.repeat_s && t.repeat_t);
+    x3d_material_free(material);
+
+    /* Camera. */
+    OK(x3d_session_camera(session, &camera));
+    CHECK_C(camera.view[14] == -7 && camera.field_of_view == 0.6f && !camera.ortho);
+    CHECK_C(camera.near_plane > 0 && camera.far_plane > camera.near_plane);
+
+    /* Lights and per-placement scope. */
+    OK(x3d_session_lights(session, &lights));
+    OK(x3d_lights_count(lights, &count));
+    CHECK_C(count == 2);
+    for (i = 0; i < count; ++i) {
+        OK(x3d_lights_get(lights, i, &light));
+        if (light.type == X3D_LIGHT_POINT)
+            CHECK_C(light.location[2] == 3 && light.radius == 9 && !light.global);
+        else
+            CHECK_C(light.type == X3D_LIGHT_DIRECTIONAL && light.direction[1] == -1 &&
+                    light.intensity == 0.5f);
+    }
+    CHECK_C(x3d_lights_get(lights, count, &light) == X3D_ERR_NOT_FOUND);
+    OK(x3d_session_item_lights(session, face_item, NULL, 0, &n));
+    CHECK_C(n == 2);
+    OK(x3d_session_item_lights(session, face_item, lit, 4, &n));
+    CHECK_C(n == 2 && lit[0] < count && lit[1] < count);
+    OK(x3d_session_item_lights(session, box_item, lit, 4, &n));
+    CHECK_C(n == 1);
+    OK(x3d_lights_get(lights, lit[0], &light));
+    CHECK_C(light.type == X3D_LIGHT_DIRECTIONAL);
+    x3d_lights_free(lights);
+
+    /* Background, fog and headlight. */
+    OK(x3d_session_environment(session, &env));
+    OK(x3d_environment_view(env, &e));
+    CHECK_C(e.has_background && e.sky_color_count == 2 && e.sky_angle_count == 1);
+    CHECK_C(e.sky_color[2] == 1 && e.sky_color[4] == 1 && e.ground_color_count == 1);
+    CHECK_C(e.fog_type == X3D_FOG_EXPONENTIAL && e.fog_visibility_range == 50 && e.fog_color[1] == 0.3f);
+    CHECK_C(!e.headlight && e.background_orientation[0] == 1);
+    CHECK_C(x3d_environment_face(env, 0, &t) == X3D_ERR_NOT_FOUND);
+    CHECK_C(x3d_environment_face(env, 6, &t) == X3D_ERR_ARGUMENT);
+    x3d_environment_free(env);
+
+    OK(x3d_session_destroy(session));
+    /* Owned results outlive the session. */
+    OK(x3d_mesh_view(mesh, &data));
+    CHECK_C(data.colors[7] == 0.5f);
+    x3d_mesh_free(mesh);
+    x3d_mesh_free(deformed);
+    x3d_delta_free(snapshot);
+    return 0;
+}
+
 #ifdef X3D_C_TEST_MAIN
 int main(void)
 {
     if (x3d_c_test_document() || x3d_c_test_values() ||
-        x3d_c_test_runtime() || x3d_c_test_retirement())
+        x3d_c_test_runtime() || x3d_c_test_retirement() ||
+        x3d_c_test_render_feed())
         return 1;
-    puts("C API document, field, runtime, reentrancy, and retirement checks passed");
+    puts("C API document, field, runtime, reentrancy, retirement, and render feed checks passed");
     return 0;
 }
 #endif

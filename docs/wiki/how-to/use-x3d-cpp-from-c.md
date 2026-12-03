@@ -99,4 +99,8 @@ cmake --build build
 
 The program prints `Box has 36 vertices and 36 indices.` To animate a scene,
 keep the session, call `x3d_session_tick` with elapsed seconds, and read
-`x3d_session_delta` after each tick. See the [C API reference](../reference/c-api.md).
+`x3d_session_delta` after each tick. To draw the item, read its material and
+textures with `x3d_session_item_material`, its lights with
+`x3d_session_item_lights`, and the camera and background with
+`x3d_session_camera` and `x3d_session_environment`. See the
+[C API reference](../reference/c-api.md).

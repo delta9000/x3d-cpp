@@ -21,6 +21,9 @@ TEST_CASE("C API reentrant listeners, routed input and render deltas") {
 TEST_CASE("C API rejects foreign and detached node bindings") {
   CHECK(x3d_c_test_retirement() == 0);
 }
+TEST_CASE("C API render feed carries attributes, materials, textures, lights and environment") {
+  CHECK(x3d_c_test_render_feed() == 0);
+}
 
 TEST_CASE("C API enforces session thread affinity and isolates last-error strings") {
   const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";

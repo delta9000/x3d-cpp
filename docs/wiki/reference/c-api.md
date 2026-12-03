@@ -87,17 +87,49 @@ by ID.
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
 | `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh. |
+| `x3d_session_item_deformed_mesh` | Acquires the placement's mesh after HAnim skin deformation; the base mesh for an unskinned placement. |
+| `x3d_session_item_render_target` | Returns 0 for a main-scene placement, or the target key of the RenderedTexture whose scene holds it. |
 | `x3d_mesh_view`, `x3d_mesh_free` | Borrow mesh arrays and topology, or release the mesh. |
+| `x3d_mesh_texcoord_set` | Borrows texture coordinate set *n* (2 floats per vertex). |
+| `x3d_session_item_material` | Copies the placement's material, its textures and its back material. |
+| `x3d_material_view`, `x3d_material_texture`, `x3d_material_texture_stage`, `x3d_material_back`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, or the back material, or release the copy. |
+| `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
+| `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_get`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. |
+| `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
+| `x3d_session_environment`, `x3d_environment_view`, `x3d_environment_face`, `x3d_environment_free` | Copy the bound Background (colours, angles, transparency, orientation and panorama faces), Fog, and NavigationInfo headlight, or release the copy. |
 
 Read a delta after each tick. Apply removals first because an ID can occur in
 both `removed` and `added`. IDs may have gaps and can be reused on rebuild.
-Use the live IDs from the snapshot and deltas for item lookup. Meshes expose
-positions, optional normals, indices, topology, winding, and solidity.
+Use the live IDs from the snapshot and deltas for item lookup.
+
+| Mesh array | Contents |
+|---|---|
+| `positions`, `normals` | 3 floats per vertex. `normals` is NULL when the geometry has none. |
+| `indices`, `topology`, `ccw`, `solid` | Triangle, line or point indices and the face rules. |
+| `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples. |
+| `colors` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. |
+| `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |
+| `glyph_mesh` | 1 for Text glyph quads, whose texture coordinates locate glyphs in the host's atlas. |
+
+| Texture source | What the descriptor carries |
+|---|---|
+| `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba` is set only when a texture resolver decoded the image; the adapter installs none. |
+| `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
+| `X3D_TEXTURE_MULTI` | One stage per MultiTexture stage, each with its `multi_mode`. |
+| `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5; ImageCubeMapTexture as `urls`. |
+| `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
+| `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages, or ImageTexture3D `urls`. |
+
+The C feed does not expose layers and viewports, the camera, Background and
+Fog of a RenderedTexture's own scene, LocalFog scopes, texture transforms
+applied outside the mesh, projectors, or particle and splat data. A host that
+needs them uses the C++ SDK.
+
 The change flags have the following meanings.
 
 | Signal | When it is set |
 |---|---|
-| `updated_material`, `updated_skin_pose` | The listed placements have material or skin changes. The C feed exposes the base mesh and world matrix. |
+| `updated_material`, `updated_skin_pose` | The listed placements have material or skin changes. Read them again with `x3d_session_item_material` or `x3d_session_item_deformed_mesh`. |
 | `background_changed`, `lights_changed` | A snapshot initializes the state, or the extractor reports a changed background or light list. |
 | `camera_changed`, `fog_changed` | A snapshot or advancing delta requests a refresh, including when the values stay the same. |
 
@@ -137,7 +169,7 @@ document includes.
 | Session | Call every session function on the creating thread. Finish callbacks before destroying the session. |
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
-| Diagnostics, buffers, field values, meshes, deltas | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
+| Diagnostics, buffers, field values, meshes, deltas, materials, lights, environments | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
 | Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
 
 Release functions accept NULL. Outputs that receive an owned result must
