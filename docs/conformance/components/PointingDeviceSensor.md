@@ -4,7 +4,7 @@ _Generated. Levels 1 · 4 nodes · profiles: Interactive, Immersive, Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| CylinderSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-1, DS-2, IACC-1, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
+| CylinderSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-1, DS-2, ENC-VRML97-WRITE, IACC-1, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
 | PlaneSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-2, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
 | SphereSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-2, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
 | TouchSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, CONF-CRITIC-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DPointingDeviceSensorNode, X3DSensorNode, X3DTouchSensorNode |
@@ -12,6 +12,8 @@ _Generated. Levels 1 · 4 nodes · profiles: Interactive, Immersive, Full._
 ## Findings
 
 - **DS-1** [major/FIXED] — §20.4.1: CylinderSensor disk mode tracks the Y=0 plane, not the activation-hit Y.
+- **ENC-VRML97-WRITE** [major/FIXED] — §ISO/IEC 14772-1 §6 and Annex A: VRML97 export preserves representable scene data and reports omissions.
+  - vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric narrowing, typed ROUTE and IS endpoints, prototype interfaces, child positions, resource URLs, and omission diagnostics. x3d_cli_test covers .wrl inference, explicit format selection, and output errors.
 - **AUD-PDS-1** [major/CLOSED] — §20.2.1: Pointing sensors tied for lowest do not activate together; only the first sibling sensor gets the event.
   - PointingSensorSystem resolves all tied lowest siblings and retains independent active drag state for each. Covered by 'tied lowest pointing sensors all receive the event' and 'tied PlaneSensors retain independent drag offsets'.
 - **AUD-PDS-2** [major/CLOSED] — §20.4.2: Disabling an active sensor deactivates it only on the next pointer update.
