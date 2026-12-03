@@ -5,7 +5,7 @@ _Generated. Levels 1,2,3,4 · 5 nodes · profiles: Interchange, Interactive, Imm
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
 | Background | 1 | ✓ | — | ? | AUD-BG-1, BIND-06, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-BACKGROUND | X3DBackgroundNode, X3DBindableNode, X3DChildNode |
-| Fog | 2 | ✓ | — | ? | BIND-06, ENV-10, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DFogObject |
+| Fog | 2 | ✓ | — | ? | BIND-06, ENC-VRML97-WRITE, ENV-10, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DFogObject |
 | FogCoordinate | 4 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-LOCALFOG, ROUTE-IO-ALIAS | X3DGeometricPropertyNode |
 | LocalFog | 4 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-LOCALFOG, ROUTE-IO-ALIAS | X3DChildNode, X3DFogObject |
 | TextureBackground | 3 | ✓ | — | ? | AUD-BG-1, AUD-BG-2, BIND-06, ENV-11, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-BACKGROUND | X3DBackgroundNode, X3DBindableNode, X3DChildNode |
@@ -18,6 +18,8 @@ _Generated. Levels 1,2,3,4 · 5 nodes · profiles: Interchange, Interactive, Imm
   - scene_extractor_fog_test.cpp, fog_shader_test.cpp: Extracted global fog scales through its world frame and blends in the reference shader.
 - **ENV-11** [major/CLOSED] — §24.4.5: TextureBackground texture faces never read — renders identically to a plain Background.
   - Closed 2026-09-26: the six TextureBackground face textures reach BackgroundDesc via refOf (ImageTexture -> Url, PixelTexture -> Inline, MovieTexture -> Movie); cpu_raster renders them as the skybox (see SEAM-BACKGROUND).
+- **ENC-VRML97-WRITE** [major/FIXED] — §ISO/IEC 14772-1 §6 and Annex A: VRML97 export preserves representable scene data and reports omissions.
+  - vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric narrowing, typed ROUTE and IS endpoints, prototype interfaces, child positions, resource URLs, and omission diagnostics. x3d_cli_test covers .wrl inference, explicit format selection, and output errors.
 - **SEAM-BACKGROUND** [major/CLOSED] — §24.4.2, 24.4.4: BackgroundDesc surfaces only sky/ground gradient — the six panorama *Url faces, TextureBackground textures, and Background.transparency never reach the seam; the gallery skybox only works because the example reads the *Url fields straight off the node.
   - Closed 2026-09-26: BackgroundDesc carries front/back/left/right/top/bottom TextureRefs (Background *Url lists as Source::Url, TextureBackground face nodes through refOf) plus transparency and hasPanorama(). cpu_raster builds its skybox from the descriptor and no longer reads the node (background_desc_test). poc_renderer still draws only the gradient.
 - **REQ-LOCALFOG** [major/FIXED] — §24.2.2; 24.4.3; 24.4.4: Global Fog, LocalFog scope and authored FogCoordinate depths work end to end in both reference hosts.

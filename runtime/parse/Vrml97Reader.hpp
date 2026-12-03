@@ -54,7 +54,6 @@ protected:
 
 private:
   bool strict_ = false;
-  bool dialectOn_ = true;
   std::vector<std::string> warnings_;
 };
 
