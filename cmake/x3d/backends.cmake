@@ -137,16 +137,14 @@ option(X3D_CPP_BUILD_DIS "Build the open-dis-cpp + asio UDP DIS network backend 
 
 if(X3D_CPP_BUILD_DIS)
     include(FetchContent)
-    set(BUILD_SHARED_LIBS OFF)
-    set(BUILD_OPENDIS6 ON)
-    set(BUILD_OPENDIS7 OFF)
-    set(BUILD_EXAMPLES OFF)
-    set(BUILD_TESTS OFF)
-    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+    # open-dis-cpp's own CMake project installs OpenDIS6 unconditionally, which
+    # would leak into `cmake --install` of the SDK. Fetch its sources only and
+    # build the DIS 6 codec as a private static library here.
     FetchContent_Declare(open_dis_cpp
         GIT_REPOSITORY https://github.com/open-dis/open-dis-cpp.git
         GIT_TAG v1.2.0
-        GIT_SHALLOW TRUE)
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR no-cmake-project)
     # asio ships no CMake project; fetch its headers only.
     FetchContent_Declare(asio_standalone
         GIT_REPOSITORY https://github.com/chriskohlhoff/asio.git
@@ -154,15 +152,31 @@ if(X3D_CPP_BUILD_DIS)
         GIT_SHALLOW TRUE
         SOURCE_SUBDIR no-cmake-project)
     FetchContent_MakeAvailable(open_dis_cpp asio_standalone)
+
+    file(GLOB _x3d_opendis6_sources CONFIGURE_DEPENDS
+        "${open_dis_cpp_SOURCE_DIR}/src/dis6/*.cpp"
+        "${open_dis_cpp_SOURCE_DIR}/src/dis6/utils/*.cpp")
+    add_library(x3d_opendis6 STATIC ${_x3d_opendis6_sources})
+    set_target_properties(x3d_opendis6 PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    include(GenerateExportHeader)
+    generate_export_header(x3d_opendis6 BASE_NAME OPENDIS6
+        EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/opendis6/dis6/opendis6_export.h")
+    target_compile_definitions(x3d_opendis6 PUBLIC OPENDIS6_STATIC_DEFINE)
+    target_include_directories(x3d_opendis6 SYSTEM PUBLIC
+        "${open_dis_cpp_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_BINARY_DIR}/opendis6")
+    if(WIN32)
+        target_link_libraries(x3d_opendis6 PRIVATE ws2_32)
+    endif()
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-        target_compile_options(OpenDIS6 PRIVATE -w)
+        target_compile_options(x3d_opendis6 PRIVATE -w)
     endif()
 
     find_package(Threads REQUIRED)
     add_library(x3d_dis_udp STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dis/UdpDisNetwork.cpp")
     target_link_libraries(x3d_dis_udp PUBLIC x3d_cpp::x3d_cpp)
-    target_link_libraries(x3d_dis_udp PRIVATE OpenDIS6 Threads::Threads)
+    target_link_libraries(x3d_dis_udp PRIVATE x3d_opendis6 Threads::Threads)
     if(WIN32)
         target_link_libraries(x3d_dis_udp PRIVATE ws2_32 mswsock)
     endif()
