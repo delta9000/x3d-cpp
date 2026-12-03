@@ -1,0 +1,28 @@
+<X3D profile='Full' version='4.0'>
+  <Scene>
+    <Background skyColor='1 0 1'/>
+    <LayerSet order='1 2' activeLayer='1'>
+      <Layer>
+        <OrthoViewpoint position='0 0 10' fieldOfView='-2 -1.5 2 1.5'/>
+        <Background skyColor='1 0 0'/>
+        <Transform translation='0 0 8'>
+          <Shape>
+            <Appearance><UnlitMaterial emissiveColor='0 1 0'/></Appearance>
+            <Rectangle2D size='6 1'/>
+          </Shape>
+        </Transform>
+      </Layer>
+      <LayoutLayer>
+        <Viewport clipBoundary='0.5 1 0 1'/>
+        <OrthoViewpoint position='6 0 10' fieldOfView='-1 -1.5 1 1.5'/>
+        <Background skyColor='0 0 1'/>
+        <Transform translation='6 0 0'>
+          <Shape>
+            <Appearance><UnlitMaterial emissiveColor='1 1 0'/></Appearance>
+            <Rectangle2D size='4 0.5'/>
+          </Shape>
+        </Transform>
+      </LayoutLayer>
+    </LayerSet>
+  </Scene>
+</X3D>

@@ -73,11 +73,14 @@ inline const X3DNode *layerOfPath(const std::vector<const X3DNode *> &path) {
 // render; an invisible layer does not. Without a LayerSet, layer 0 is drawn.
 inline bool rendered(const X3DNode *set, const X3DNode *layer) {
   if (!set) return layer == nullptr;
-  const int ordinal = ordinalOf(set, layer);
-  if (layer && ordinal == 0) return false;
   const auto order = read<std::vector<int>>(*set, "order", {0});
-  if (std::find(order.begin(), order.end(), ordinal) == order.end()) return false;
-  return !layer || read<bool>(*layer, "visible", true);
+  if (!layer) return std::find(order.begin(), order.end(), 0) != order.end();
+  if (!read<bool>(*layer, "visible", true)) return false;
+  const auto layers = read<NodeList>(*set, "layers", {});
+  return std::any_of(order.begin(), order.end(), [&](int ordinal) {
+    return ordinal > 0 && static_cast<std::size_t>(ordinal) <= layers.size() &&
+           layers[ordinal - 1].get() == layer;
+  });
 }
 
 // Is `layer` pickable? Layer 0 always is; an X3DLayerNode reads `pickable`.
