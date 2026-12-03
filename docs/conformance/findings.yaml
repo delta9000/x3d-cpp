@@ -1333,6 +1333,30 @@
   status: fixed
   summary: "HAnimMotion plays frame-major channels through the event context."
   note: "HAnimMotionSystem drives referenced motions, honours enable gates, frame controls and channel masks, and emits frameCount/cycleTime/elapsedTime. Synthetic regression tests cover two joints, Euler order, stepping, looping, gating and ignored groups. (2026-09-27)"
+- id: HANIM-NAMES
+  nodes: [HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, HAnimMotion]
+  component: HAnim
+  clause: "26.3.2–26.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points"
+  severity: major
+  status: fixed
+  summary: "HAnim validation reports nonstandard names, duplicate joint names, LOA gaps, and joint parent mismatches."
+  note: "Hierarchy checks accept the owning humanoid’s name prefix. Motion groups with an ambiguous joint name consume their channels without moving a joint."
+- id: HANIM-LIMITS
+  nodes: [HAnimJoint]
+  component: HAnim
+  clause: "26.3.3; ISO/IEC 19774-1:2019 Joint"
+  severity: major
+  status: fixed
+  summary: "Live joint transforms apply llimit and ulimit in the limitOrientation frame."
+  note: "Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact. A 0..0 pair (the X3D default) leaves its axis free, so content that bounds one axis keeps the others unrestricted."
+- id: HANIM-IMPORT-NAMES
+  nodes: [HAnimHumanoid, HAnimJoint]
+  component: HAnim
+  clause: "26.3.2–26.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system"
+  severity: major
+  status: fixed
+  summary: "Opt-in skin import maps names to HAnim 2.0 joints and normalizes the humanoid rest frame."
+  note: "Source names remain in description. Required joints must be unique and correctly placed for the importer to declare their LOA. A singular frame retains its source basis."
 - id: HAN-AUDIT-1
   nodes: [HAnimHumanoid, HAnimJoint]
   component: HAnim

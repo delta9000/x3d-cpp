@@ -48,7 +48,7 @@ resource, and identity rules.
 | Gaussian splats | X3D 4.1 GaussianSplats as point RenderItems carrying scales, orientations, opacities and spherical harmonics, sorted screen-space splats for renderers (`projectSplats`), bounds, pointer picking with `pointerEvents`, and glTF `KHR_gaussian_splatting` export and import. The CPU and OpenGL example renderers draw them. | [Gaussian splats](subsystems/extract-splats.md) |
 | Author shaders | GLSL selection, resolved stage sources, and scalar, array, and texture field bindings. | [Author shaders](subsystems/shaders.md) |
 | Geospatial | Context-owned projection (built-in backend, optional PROJ backend), geospatial nodes, and resolver-driven GeoLOD tiles. | [Geospatial](subsystems/geospatial.md) |
-| H-Anim | Skin bindings, pose updates, displacers, and motion playback. | [H-Anim](subsystems/hanim.md) |
+| H-Anim | Skinning, displacers, motion playback, joint limits, skeleton validation, and import name mapping. | [H-Anim](subsystems/hanim.md), [HAnim import](subsystems/asset-import.md#hanim-import) |
 | Audio | AudioBackend interface, dependency-free BuiltinDsp implementation, and an AudioDecoder callback for `AudioClip` and `BufferAudioSource` PCM (reference WAV decoder in the source tree). | [Audio](subsystems/sound.md) |
 | Physics | PhysicsBackend interface and optional Jolt implementation. | [Physics](subsystems/physics.md) |
 | Asset loading | Host byte resolution with file and optional libcurl adapters, and resolver callbacks that receive the requesting node's source base URL. | [Asset loading](subsystems/system-asset-io.md) |
