@@ -295,6 +295,18 @@ TEST_CASE("HAnim joint limits handle hinge angles through a half turn") {
     }
     expected = {std::cos(1.0f), std::sin(1.0f), 0};
   }
+  SUBCASE("a 0..0 pair leaves its axis free") {
+    joint.setRotation({0, 1, 0, 1.0f});
+    joint.setLlimit({0, 0, 0});
+    joint.setUlimit({1.57f, 0, 0});
+    expected = {std::cos(1.0f), 0, -std::sin(1.0f)};
+  }
+  SUBCASE("an equal nonzero pair locks its axis at that angle") {
+    joint.setRotation({0, 1, 0, 1.0f});
+    joint.setLlimit({0, 0.3f, 0});
+    joint.setUlimit({0, 0.3f, 0});
+    expected = {std::cos(0.3f), 0, -std::sin(0.3f)};
+  }
   SUBCASE("factory defaults allow motion") {
     joint.setRotation({0, 0, 1, 1.0f});
     expected = {std::cos(1.0f), std::sin(1.0f), 0};

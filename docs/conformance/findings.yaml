@@ -1335,7 +1335,7 @@
   severity: major
   status: fixed
   summary: "Live joint transforms apply llimit and ulimit in the limitOrientation frame."
-  note: "Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact."
+  note: "Skeleton placements determine world transforms and skin poses. Bounds leave the stored rotation, ROUTE payloads, and joint binding rotations intact. A 0..0 pair (the X3D default) leaves its axis free, so content that bounds one axis keeps the others unrestricted."
 - id: HANIM-IMPORT-NAMES
   nodes: [HAnimHumanoid, HAnimJoint]
   component: HAnim

@@ -62,7 +62,7 @@ and the skin's authored bind pose retain their original rotations.
 
 | Field | Behaviour |
 |---|---|
-| `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. An empty bound list or two zero triplets leave rotation unrestricted. The runtime uses each available finite pair with lower ≤ upper and clamps to the nearest endpoint on the circle. |
+| `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. An empty bound list or two zero triplets (the X3D default) leave rotation unrestricted. Per axis, a `0`..`0` pair also leaves that axis free, so bounding only X does not lock Y and Z; an equal nonzero pair locks the axis at that angle. The runtime uses each other finite pair with lower ≤ upper and clamps to the nearest endpoint on the circle. |
 | `limitOrientation` | Maps the limit frame into the joint frame. The runtime decomposes the local rotation as `Rz · Ry · Rx`, applies the bounds, and converts back. A nonfinite frame leaves the authored rotation in effect. A pure Y rotation keeps its full signed angle. Other rotations use the principal Euler angles, with X set to zero at gimbal lock. |
 | `stiffness` | Stores the authored values for serialization. Stiffness has no effect on the applied transform. |
 

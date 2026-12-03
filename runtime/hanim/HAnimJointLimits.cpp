@@ -19,7 +19,9 @@ SFRotation limitedJointRotation(const x3d::nodes::X3DNode &node, const SFRotatio
   auto defaultLimit = [](const MFFloat &values) {
     return values.size() == 3 && std::ranges::all_of(values, [](float v) { return v == 0; });
   };
-  // The generated bindings store two zero triplets even on an unrestricted joint.
+  // X3D 4.x defaults both bounds to 0 0 0, which means unrestricted. The same
+  // reading applies per axis below: a 0..0 pair leaves that axis free, so a
+  // file that bounds only X does not lock Y and Z.
   if (defaultLimit(lower) && defaultLimit(upper)) return authored;
 
   auto inverse = [](const SFRotation &r) { return SFRotation{r.x, r.y, r.z, -r.angle}; };
@@ -46,6 +48,7 @@ SFRotation limitedJointRotation(const x3d::nodes::X3DNode &node, const SFRotatio
   for (std::size_t axis = 0; axis < std::min({angles.size(), lower.size(), upper.size()}); ++axis) {
     if (!std::isfinite(lower[axis]) || !std::isfinite(upper[axis]) || lower[axis] > upper[axis])
       continue;
+    if (lower[axis] == 0 && upper[axis] == 0) continue; // unrestricted axis
     if (angles[axis] >= lower[axis] && angles[axis] <= upper[axis]) continue;
     // Endpoint distance on the circle also handles the +/-pi branch cut.
     constexpr double turn = 2.0 * std::numbers::pi;
