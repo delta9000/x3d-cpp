@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="Edit">
+      <field name="patch" type="SFFloat" accessType="inputOnly"/>
+      <field name="vector" type="SFVec3f" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function initialize() { vector = new SFVec3f(2, 3, 4); }
+function patch(v, t) { vector.x = 99; vector.x = v; vector.z = -v; }
+]]>
+    </Script>
+    <Transform DEF="Destination"/>
+    <ROUTE fromNode="Edit" fromField="vector" toNode="Destination" toField="set_translation"/>
+  </Scene>
+</X3D>

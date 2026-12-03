@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="Reload" url='"ecmascript:var n=0; function initialize(){generation=1;} function shutdown(){retired=10;} function ping(v,t){n+=1; result=n;}"'>
+      <field name="ping" type="SFInt32" accessType="inputOnly"/>
+      <field name="generation" type="SFInt32" accessType="outputOnly"/>
+      <field name="retired" type="SFInt32" accessType="outputOnly"/>
+      <field name="result" type="SFInt32" accessType="outputOnly"/>
+    </Script>
+  </Scene>
+</X3D>

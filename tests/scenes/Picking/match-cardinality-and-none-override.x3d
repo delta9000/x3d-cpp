@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Picking" level="1"/></head>
+  <Scene>
+    <PickableGroup DEF="Labels" objectType='"RED" "BLUE"'>
+      <Shape DEF="Target"><Box/></Shape>
+    </PickableGroup>
+    <PointPickSensor DEF="Probe" objectType='"RED" "BLUE"' matchCriterion="MATCH_ONLY_ONE" sortOrder="ALL">
+      <PointSet containerField="pickingGeometry"><Coordinate point="0 0 0"/></PointSet>
+      <PickableGroup USE="Labels" containerField="pickTarget"/>
+    </PointPickSensor>
+  </Scene>
+</X3D>

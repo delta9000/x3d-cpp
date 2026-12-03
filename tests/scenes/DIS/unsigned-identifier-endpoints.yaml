@@ -1,0 +1,41 @@
+title: Local routes preserve both unsigned 16-bit identifier endpoints
+component: DIS
+spec: ["§28.2.3 Common DIS fields", "§28.3.3 EspduTransform", "§28.3.4 ReceiverPdu", "§4.4.2 Object model"]
+covers: [EspduTransform, ReceiverPdu]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Source.siteID, value: 65535}
+  - {at: 0.1, send: Source.applicationID, value: 65535}
+  - {at: 0.1, send: Source.entityID, value: 65535}
+  - {at: 0.3, send: Source.siteID, value: 0}
+  - {at: 0.3, send: Source.applicationID, value: 0}
+  - {at: 0.3, send: Source.entityID, value: 0}
+expect:
+  - field: Source.siteID
+    at: 0.1
+    equals: 65535
+    why: "§28.2.3 and §28.3.3: the unsigned 16-bit site identifier includes 65535."
+  - field: Target.siteID
+    at: 0.1
+    equals: 65535
+    why: "§28.2.3 and §4.4.2.2: a local ROUTE carries the upper endpoint without signed conversion."
+  - field: Target.applicationID
+    at: 0.1
+    equals: 65535
+    why: "§28.2.3 and §4.4.2.2: applicationID is unsigned 16-bit and receives the routed upper endpoint."
+  - field: Target.entityID
+    at: 0.1
+    equals: 65535
+    why: "§28.2.3 and §4.4.2.2: entityID is unsigned 16-bit and receives the routed upper endpoint."
+  - field: Target.siteID
+    at: 0.3
+    equals: 0
+    why: "§28.3.4 and §4.4.2.2: zero is in the declared range and replaces the routed site identifier."
+  - field: Target.applicationID
+    at: 0.3
+    equals: 0
+    why: "§28.3.4 and §4.4.2.2: zero is in the declared range and replaces the routed application identifier."
+  - field: Target.entityID
+    at: 0.3
+    equals: 0
+    why: "§28.3.4 and §4.4.2.2: zero is in the declared range and replaces the routed entity identifier."

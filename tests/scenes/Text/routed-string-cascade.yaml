@@ -1,0 +1,33 @@
+title: String updates traverse a chain of Text nodes in one timestamp
+component: Text
+spec: ["§15.4.2 Text", "§4.4.2.2 Field semantics", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [Text]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Source.set_string, value: '"café" "漢字"'}
+  - {at: 0.6, send: Source.set_string, value: '"second cascade"'}
+expect:
+  - field: Mirror.string
+    at: 0.1
+    equals: [mirror]
+    why: "§4.4.8.2: a ROUTE transfers events, not the source's initial value; before the first input Mirror retains its authored string (§15.4.2)."
+  - field: Tail.string
+    at: 0.2
+    equals: [café, 漢字]
+    why: "§15.4.2 permits UTF-8 strings; §4.4.2.2 and §4.4.8.3 propagate the unchanged MFString through both routes at the input timestamp."
+  - event: Mirror.string_changed
+    at: 0.2
+    count: 1
+    equals: [café, 漢字]
+    why: "§4.4.2.2 requires the inputOutput field to emit the received value; §4.4.8.3 allows at most one event per field per timestamp."
+  - order: [Source.string_changed, Mirror.string_changed, Tail.string_changed]
+    at: 0.2
+    why: "§4.4.8.2 and §4.4.8.3: each downstream event is caused by the preceding event along this serial route chain."
+  - event: Tail.string_changed
+    during: [0.3, 0.5]
+    count: 0
+    why: "§4.4.8.3 completes the cascade at 0.2, rather than delaying a downstream string event to a later timestamp."
+  - field: Tail.string
+    at: 0.6
+    equals: [second cascade]
+    why: "§4.4.2.2 and §4.4.8.3: the second MFString replaces, rather than appends to, the Text string through the same chain (§15.4.2)."

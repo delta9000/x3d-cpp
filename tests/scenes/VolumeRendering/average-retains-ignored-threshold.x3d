@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="VolumeRendering" level="3"/><component name="Texturing3D" level="2"/></head>
+  <Scene>
+
+    <VolumeData DEF="Volume"><PixelTexture3D containerField="voxels" image="1 1 1 1 255"/>
+      <ProjectionVolumeStyle DEF="Average" containerField="renderStyle" type="AVERAGE" intensityThreshold="0.5"/>
+    </VolumeData>
+  </Scene>
+</X3D>

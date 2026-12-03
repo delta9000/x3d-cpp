@@ -1,0 +1,34 @@
+title: Ancestor scale and translation move a global lighting volume
+component: Lighting
+spec: ["§17.4.2 PointLight", "§17.2.1.2 Scoping of lights", "§10.4.4 Transform"]
+covers: [PointLight]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Rig.scale, value: "1 1 1"}
+  - {at: 0.2, send: Rig.translation, value: "13 0 0"}
+  - {at: 0.3, send: Rig.translation, value: "20 0 0"}
+expect:
+  - feed: items.Probe.lights
+    at: 0
+    equals: 1
+    why: "§17.4.2: scale 2 places the light at x=12 with world radius 4; Probe is wholly inside despite being outside the parent subtree (§17.2.1.2)."
+  - feed: items.Probe.lights
+    at: 0.1
+    equals: 0
+    why: "§17.4.2: unit scale places the light at x=11 with radius 2, wholly short of Probe at x=15."
+  - feed: items.Probe.lights
+    at: 0.2
+    equals: 1
+    why: "§17.4.2 and §10.4.4: translating the parent places the light at x=14; Probe is wholly inside radius 2."
+  - feed: items.Probe.lights
+    at: 0.3
+    equals: 0
+    why: "§17.4.2: the translated light at x=21 is more than radius 2 from every point of Probe."
+  - field: MovingLight.location
+    during: [0, 0.3]
+    equals: "1 0 0"
+    why: "§17.4.2: location is local; ancestor transforms affect its world position without editing this local field."
+  - field: MovingLight.radius
+    during: [0, 0.3]
+    equals: 2
+    why: "§17.4.2: ancestor scale affects the volume, while the authored local radius remains 2."

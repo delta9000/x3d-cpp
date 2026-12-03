@@ -1,0 +1,42 @@
+title: Identical strings and consecutive empty terminations each emit finalText
+component: KeyDeviceSensor
+spec: ["§21.4.2 StringSensor"]
+covers: [StringSensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, key: {char: z, state: down}}
+  - {at: 0.2, key: {char: z, state: up}}
+  - {at: 0.3, key: enter}
+  - {at: 0.4, key: {char: z, state: down}}
+  - {at: 0.5, key: {char: z, state: up}}
+  - {at: 0.6, key: enter}
+  - {at: 0.7, key: enter}
+  - {at: 0.8, key: enter}
+expect:
+  - event: Words.finalText
+    during: [0.3, 0.6]
+    count: 2
+    equals: z
+    why: "§21.4.2: each termination emits finalText even when successive completed strings have identical values"
+  - event: Words.enteredText
+    at: 0.4
+    count: 1
+    equals: z
+    why: "§21.4.2: a new string starts after the silent reset, so the second z does not concatenate with the first string"
+  - event: Words.finalText
+    at: 0.7
+    count: 1
+    equals: ""
+    why: "§21.4.2: termination is recognized whenever entered; after the previous reset its value is the empty string"
+  - event: Words.finalText
+    at: 0.8
+    count: 1
+    equals: ""
+    why: "§21.4.2: another termination emits another empty finalText even though the stored value is unchanged"
+  - event: Words.enteredText
+    during: [0.7, 0.8]
+    count: 0
+    why: "§21.4.2: consecutive empty terminations do not emit enteredText for their silent resets"
+  - event: Words.finalText
+    count: 4
+    why: "§21.4.2: all four termination inputs generate events, including the repeated nonempty and empty values"

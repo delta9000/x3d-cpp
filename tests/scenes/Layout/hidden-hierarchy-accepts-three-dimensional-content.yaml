@@ -1,0 +1,39 @@
+title: A hidden layout hierarchy receives events and retains inserted 3D content
+component: Layout
+spec: ["§36.2.1 Overview", "§36.4.2 LayoutGroup", "§35.3.1 X3DLayerNode", "§10.2.1 Grouping and children node types", "§4.4.2.2 Field semantics"]
+covers: [Layout, LayoutGroup, LayoutLayer]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Inner.addChildren, value: Solid}
+  - {at: 0.2, send: OuterRegion.set_offset, value: "0.2 -0.1"}
+  - {at: 0.4, send: Hud.set_visible, value: true}
+expect:
+  - field: Outer.children
+    at: 0.1
+    equals: Inner
+    why: "§36.2.1 and §36.4.2: rectangular regions form a hierarchy, represented here by Inner within Outer."
+  - field: Inner.children
+    at: 0.1
+    equals: Solid
+    why: "§36.2.1 permits 3D content in the 2D regions; §10.2.1 appends the Transform on addChildren even while the layer is hidden."
+  - event: InnerRegion.offset
+    at: 0.2
+    count: 1
+    equals: "0.2 -0.1"
+    why: "§35.3.1: layer visibility has no effect on event passing; §4.4.2.2 routes the offset to the nested region at the same timestamp."
+  - field: InnerRegion.offset
+    at: 0.3
+    equals: "0.2 -0.1"
+    why: "§35.3.1 and §4.4.2.2: the nested region stores the routed update while its layer remains hidden."
+  - feed: items.Volume.boundsMin
+    at: 0.4
+    equals: [-0.1, -0.2, -0.3]
+    why: "§36.2.1: layout regions can contain 3D content; §13.3.1: the Box has half-extents 0.1, 0.2, 0.3 in its local coordinates, including nonzero depth."
+  - feed: items.Volume.boundsMax
+    at: 0.4
+    equals: [0.1, 0.2, 0.3]
+    why: "§36.2.1 and §13.3.1: the retained 3D Box has positive local half-extents when the layer becomes visible."
+  - field: Inner.children
+    at: 0.6
+    equals: Solid
+    why: "§35.3.1: changing visual display does not discard the content added while hidden."

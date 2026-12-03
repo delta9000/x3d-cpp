@@ -1,0 +1,41 @@
+title: Child-list operations ignore existing additions and absent removals
+component: Layout
+spec: ["§36.4.2 LayoutGroup", "§10.2.1 Grouping and children node types"]
+covers: [LayoutGroup]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.1, send: Panel.addChildren, value: "Existing New"}
+  - {at: 0.2, send: Panel.addChildren, value: Existing}
+  - {at: 0.3, send: Panel.removeChildren, value: "Absent Existing"}
+  - {at: 0.4, send: Panel.removeChildren, value: New}
+  - {at: 0.5, send: Panel.removeChildren, value: New}
+  - {at: 0.6, send: Panel.addChildren, value: New}
+expect:
+  - field: Panel.children
+    at: 0.1
+    equals: "Existing New"
+    why: "§36.4.2 delegates to §10.2.1: Existing is ignored and New is appended."
+  - field: Panel.children
+    at: 0.2
+    equals: "Existing New"
+    why: "§10.2.1: adding an existing child again leaves its position and multiplicity unchanged."
+  - field: Panel.children
+    at: 0.3
+    equals: New
+    why: "§10.2.1: Absent is ignored while Existing is removed in the same input."
+  - field: Panel.children
+    at: 0.4
+    equals: []
+    why: "§10.2.1: removing the last child produces an empty children list."
+  - field: Panel.children
+    at: 0.5
+    equals: []
+    why: "§10.2.1: removing New from the empty list is ignored."
+  - field: Panel.children
+    at: 0.6
+    equals: New
+    why: "§10.2.1: a removed node can be added back to the empty list."
+  - field: Store.children
+    during: [0.1, 0.7]
+    equals: "New Absent"
+    why: "§10.2.1: adding or removing a reference in Panel's children does not remove it from Store's separate list."

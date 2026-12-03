@@ -1,0 +1,34 @@
+title: Null and explicit unlit materials keep their model across light boundaries
+component: Lighting
+spec: ["§17.2.2.4 Unlit lighting model", "§17.2.1.1 Overview", "§17.3.1 X3DLightNode", "§17.4.3 SpotLight", "§4.4.2.2 Field semantics"]
+covers: [SpotLight]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Emitter.shadowIntensity, value: 0}
+  - {at: 0.2, send: Emitter.shadowIntensity, value: 1}
+  - {at: 0.3, send: Emitter.intensity, value: 0}
+expect:
+  - feed: items.NoMaterial.material.model
+    at: 0.2
+    equals: UNLIT
+    why: "§17.2.2.4: a non-NULL Appearance with NULL material selects the unlit model regardless of light or shadow intensity."
+  - feed: items.ExplicitUnlit.material.model
+    at: 0.3
+    equals: UNLIT
+    why: "§17.2.2.4: an explicit UnlitMaterial selects the unlit model, which ignores all lights (§17.2.1.1)."
+  - field: Emitter.shadowIntensity
+    at: 0.1
+    equals: 0
+    why: "§17.3.1 permits the zero endpoint; §4.4.2.2 stores it even though shadows FALSE makes its lighting effect unused."
+  - field: Emitter.shadowIntensity
+    at: 0.2
+    equals: 1
+    why: "§17.3.1 permits the one endpoint; §4.4.2.2 stores it without enabling shadows."
+  - field: Emitter.shadows
+    during: [0, 0.3]
+    equals: false
+    why: "§17.3.1: shadowIntensity has no effect with shadows FALSE; edits to that independent field do not enable shadows."
+  - field: Emitter.intensity
+    at: 0.3
+    equals: 0
+    why: "§17.2.1.1 permits zero direct emission; §17.4.3 and §4.4.2.2 require the inputOutput field to store the event."

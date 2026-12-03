@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Networking" level="3"/></head>
+  <Scene>
+    <Inline DEF="First" url='"url-fallback-and-replacement.x3d"'/>
+    <Inline DEF="Second" url='"url-fallback-and-replacement.x3d"'/>
+    <IMPORT inlineDEF="First" importedDEF="Placement" AS="FirstPlacement"/>
+    <IMPORT inlineDEF="Second" importedDEF="Placement" AS="SecondPlacement"/>
+    <Transform DEF="FirstDriver"/>
+    <Transform DEF="SecondDriver"/>
+    <Transform DEF="FirstEcho"/>
+    <Transform DEF="SecondEcho"/>
+    <ROUTE fromNode="FirstDriver" fromField="translation_changed" toNode="FirstPlacement" toField="set_translation"/>
+    <ROUTE fromNode="SecondDriver" fromField="translation_changed" toNode="SecondPlacement" toField="set_translation"/>
+    <ROUTE fromNode="FirstPlacement" fromField="translation_changed" toNode="FirstEcho" toField="set_translation"/>
+    <ROUTE fromNode="SecondPlacement" fromField="translation_changed" toNode="SecondEcho" toField="set_translation"/>
+  </Scene>
+</X3D>

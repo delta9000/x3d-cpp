@@ -1,0 +1,20 @@
+title: Unused endpoint components leave the sum-one easing boundary unchanged
+component: Interpolation
+spec: ["§19.4.4 EaseInEaseOut"]
+covers: [EaseInEaseOut]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.1, send: Ease.set_fraction, value: 0.25}
+  - {at: 0.2, send: Ease.set_easeInEaseOut, value: "0.25 0.5 0.5 1"}
+  - {at: 0.3, send: Ease.set_fraction, value: 0.25}
+  - {at: 0.4, send: Ease.set_fraction, value: 0.5}
+  - {at: 0.5, send: Ease.set_fraction, value: 0.75}
+  - {at: 0.6, send: Ease.set_easeInEaseOut, value: "0.5 0.5 0.5 0.5"}
+  - {at: 0.7, send: Ease.set_fraction, value: 0.75}
+expect:
+  - {field: Ease.modifiedFraction_changed, at: 0.1, equals: 0.125, why: "§19.4.4 steps 2-8: active eout=ein=0.5, S=1, t=1, so u=0.25 gives 0.125 without scaling."}
+  - {event: Ease.modifiedFraction_changed, at: 0.3, count: 1, equals: 0.125, why: "§19.4.4 steps 2-3: changing the first pair's x and last pair's y leaves the active first y and last x unchanged; the repeated evaluation remains 0.125."}
+  - {event: Ease.modifiedFraction_changed, at: 0.4, count: 1, equals: 0.5, why: "§19.4.4 steps 6-10: S exactly 1 is not scaled; at u=0.5 the acceleration and deceleration regions meet, giving 0.5."}
+  - {field: Ease.modifiedFraction_changed, at: 0.5, equals: 0.875, why: "§19.4.4 step 10: unchanged active parameters give 1-(1-0.75)^2/0.5=0.875."}
+  - {event: Ease.modifiedFraction_changed, at: 0.7, count: 1, equals: 0.875, why: "§19.4.4 steps 2-3: even making all four components equal leaves the active components at 0.5; unused endpoint values cannot change the result."}
+  - {field: Ease.easeInEaseOut, at: 0.7, equals: "0.5 0.5 0.5 0.5", why: "§19.4.4: easeInEaseOut is inputOutput; the replacement is stored even though only two of its components affect this segment."}

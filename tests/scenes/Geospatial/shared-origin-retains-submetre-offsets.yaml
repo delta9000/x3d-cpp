@@ -1,0 +1,36 @@
+title: Shared origin updates preserve sub-metre offsets in both coordinate nodes
+component: Geospatial
+spec: ["§25.2.2 Spatial reference frames", "§25.2.5 Dealing with high-precision coordinates", "§25.3.1 GeoCoordinate", "§25.3.6 GeoOrigin"]
+covers: [GeoCoordinate, GeoOrigin]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Base.geoCoords, value: "6378137.25 0 0"}
+expect:
+  - feed: items.First.boundsMin
+    at: 0
+    equals: [0.125, 0, 0]
+    tol: 0.000001
+    why: "§25.2.5: subtract the double-precision origin before casting to single precision; the first point is one eighth metre beyond the origin."
+  - feed: items.Second.boundsMax
+    at: 0
+    equals: [0.375, 0, 0]
+    tol: 0.000001
+    why: "§25.2.2: GCC is synonymous with GC; §25.2.5 subtraction leaves three eighths metre."
+  - feed: items.First.boundsMin
+    at: 0.5
+    equals: [-0.125, 0, 0]
+    tol: 0.000001
+    why: "§25.3.6: the updated shared origin defines the reference frame; §25.2.5 subtracting 6378137.25 from 6378137.125 leaves -0.125."
+  - feed: items.Second.boundsMax
+    at: 0.5
+    equals: [0.125, 0, 0]
+    tol: 0.000001
+    why: "§25.3.6 and §25.2.5: the second coordinate uses the same origin, so it also moves by -0.25 metre."
+  - field: A.point
+    at: 0.5
+    equals: "6378137.125 0 0"
+    why: "§25.3.1: point holds absolute geospatial coordinates; changing the reference origin does not replace these coordinates."
+  - field: B.point
+    at: 0.5
+    equals: "6378137.375 0 0"
+    why: "§25.3.1: the second absolute point also remains unchanged when its local reference frame moves."

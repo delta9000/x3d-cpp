@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="VolumeRendering" level="3"/><component name="Texturing3D" level="2"/></head>
+  <Scene>
+
+    <Transform translation="10 0 0" scale="2 1 1">
+      <VolumeData DEF="Shared" dimensions="2 2 2"><PixelTexture3D containerField="voxels" image="1 1 1 1 255"/></VolumeData>
+    </Transform>
+    <Transform translation="-10 0 0"><VolumeData USE="Shared"/></Transform>
+  </Scene>
+</X3D>

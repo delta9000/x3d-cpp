@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <TimeSensor DEF="First" startTime="-2" stopTime="-3" cycleInterval="2" loop="true"/>
+    <TimeSensor DEF="Second" startTime="-2" stopTime="-3" cycleInterval="2" loop="true"/>
+    <ROUTE fromNode="First" fromField="cycleTime" toNode="Second" toField="set_stopTime"/>
+  </Scene>
+</X3D>

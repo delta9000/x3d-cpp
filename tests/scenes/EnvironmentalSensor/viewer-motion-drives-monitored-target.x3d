@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="EnvironmentalSensor" level="3"/></head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <ProximitySensor DEF="Driver" size="10 10 10"/>
+    <Transform DEF="Target"/>
+    <TransformSensor DEF="Monitor" size="10 10 10">
+      <Transform USE="Target" containerField="targetObject"/>
+    </TransformSensor>
+    <ROUTE fromNode="Driver" fromField="position_changed" toNode="Target" toField="set_translation"/>
+  </Scene>
+</X3D>

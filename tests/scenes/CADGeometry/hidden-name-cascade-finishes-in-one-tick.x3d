@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="CADGeometry" level="2"/></head>
+  <Scene>
+    <CADAssembly DEF="Assembly" visible="false">
+      <CADPart DEF="Part" name="part"><CADFace DEF="Face" name="face"/></CADPart>
+    </CADAssembly>
+    <ROUTE fromNode="Assembly" fromField="name_changed" toNode="Part" toField="set_name"/>
+    <ROUTE fromNode="Part" fromField="name_changed" toNode="Face" toField="set_name"/>
+    <ROUTE fromNode="Part" fromField="name_changed" toNode="Face" toField="set_name"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,35 @@
+title: Shared geometry is eligible only through enabled picking paths
+component: Picking
+spec: ["§38.3.1 X3DPickableObject", "§38.2.3 Transformation Hierarchy", "§38.4.3 PointPickSensor"]
+covers: [PickableGroup, PointPickSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.3, send: Left.pickable, value: true}
+  - {at: 0.3, send: Right.pickable, value: false}
+  - {at: 0.6, send: Left.pickable, value: false}
+  - {at: 0.9, send: Right.pickable, value: true}
+expect:
+  - field: Probe.pickedPoint
+    at: 0.1
+    equals: [4, 0, 0]
+    why: "§38.3.1: disabling Left excludes only its path; the USE of Shared through Right remains pickable at world x=4 under §38.2.3."
+  - field: Probe.pickedPoint
+    at: 0.5
+    equals: [-4, 0, 0]
+    why: "§38.3.1: enabling Left while disabling Right reverses the eligible path to the same node; §38.4.3 returns only the point at x=-4."
+  - field: Left.pickable
+    at: 0.8
+    equals: false
+    why: "§38.3.1: the inputOutput flag stores the second disabling input, leaving both paths disabled."
+  - field: Right.pickable
+    at: 0.8
+    equals: false
+    why: "§38.3.1: Right retains its explicit disabling input while Left is also disabled."
+  - field: Probe.pickedPoint
+    at: 0.8
+    length: 0
+    why: "§38.3.1: neither hierarchy path is eligible, so §38.4.3 has no eligible interior point to return."
+  - field: Probe.pickedPoint
+    at: 1.1
+    equals: [4, 0, 0]
+    why: "§38.3.1: reenabling only the USE path restores that instance even while the defining path stays disabled."

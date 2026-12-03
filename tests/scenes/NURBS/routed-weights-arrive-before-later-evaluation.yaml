@@ -1,0 +1,45 @@
+title: Weight updates cascade between curves before later fraction inputs
+component: NURBS
+spec:
+  - "§27.2.3 Common geometry fields and correctness"
+  - "§27.4.7 NurbsPositionInterpolator"
+  - "§4.4.2.2 Field semantics"
+  - "§4.4.8.3 Execution model"
+covers: [NurbsPositionInterpolator]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Source.set_weight, value: "1 3"}
+  - {at: 0.3, send: Receiver.set_fraction, value: 0.5}
+  - {at: 0.4, send: Source.set_fraction, value: 0.5}
+  - {at: 0.5, send: Source.set_weight, value: "3 1"}
+  - {at: 0.6, send: Receiver.set_fraction, value: 0.5}
+expect:
+  - event: Receiver.weight
+    during: [0, 0.1]
+    count: 0
+    why: "§4.4.8.3: a ROUTE propagates events, not initial field values; no weight input has yet occurred."
+  - event: Receiver.weight
+    at: 0.2
+    count: 1
+    equals: "1 3"
+    why: "§4.4.2.2 emits the received inputOutput value; §4.4.8.3 delivers it along the ROUTE with the same timestamp."
+  - order: [Source.weight, Receiver.weight]
+    at: 0.2
+    why: "§4.4.8.3: the receiver's weight delivery is caused by the source's weight event, so it follows that event within the cascade."
+  - field: Receiver.value_changed
+    at: 0.3
+    equals: "9 0 0"
+    why: "§27.4.7 evaluates on the later fraction input using the delivered weights; §27.2.3 gives x=12*1.5/(0.5+1.5)=9."
+  - field: Source.value_changed
+    at: 0.4
+    equals: "9 0 0"
+    why: "§27.2.3: the source and receiver now use identical points and weights, so the source also evaluates to x=9 when independently sampled."
+  - event: Receiver.weight
+    at: 0.5
+    count: 1
+    equals: "3 1"
+    why: "§4.4.2.2 and §4.4.8.3: the second weight update propagates during its own timestamp, without waiting for another fraction."
+  - field: Receiver.value_changed
+    at: 0.6
+    equals: "3 0 0"
+    why: "§27.2.3: the later sample uses the second routed weights, giving x=12*0.5/(1.5+0.5)=3 rather than the previous x=9."

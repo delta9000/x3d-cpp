@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Texturing" level="3"/></head>
+  <Scene>
+    <Shape DEF="First"><Appearance><PixelTexture DEF="Source" image="1 1 1 16"/></Appearance><Box/></Shape>
+    <Shape DEF="Second"><Appearance><PixelTexture DEF="Middle" image="1 1 1 32"/></Appearance><Box/></Shape>
+    <Shape DEF="Third"><Appearance><PixelTexture DEF="Sink" image="1 1 1 48"/></Appearance><Box/></Shape>
+    <ROUTE fromNode="Source" fromField="image_changed" toNode="Middle" toField="set_image"/>
+    <ROUTE fromNode="Middle" fromField="image_changed" toNode="Sink" toField="set_image"/>
+  </Scene>
+</X3D>

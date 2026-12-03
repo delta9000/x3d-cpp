@@ -1,0 +1,17 @@
+title: Inactive backdrop edits appear on binding with legal angle endpoints
+component: EnvironmentalEffects
+spec: ["§24.2.1 Backgrounds", "§24.3.1 X3DBackgroundNode", "§24.4.5 TextureBackground", "§4.4.2.2 Field semantics"]
+covers: [Background, TextureBackground]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Waiting.transparency, value: 1}
+  - {at: 0.2, send: Waiting.skyColor, value: "1 1 0 0 1 1"}
+  - {at: 0.3, send: Waiting.set_bind, value: true}
+expect:
+  - {feed: background.node, at: 0.2, equals: Visible, why: "§24.2.1: editing an inactive background does not replace the bound background."}
+  - {feed: background.skyColor, at: 0.2, equals: [0, 1, 0], why: "§24.2.1: the bound background continues to supply its green sky despite edits to Waiting."}
+  - {feed: background.skyColor, at: 0.3, equals: [1, 1, 0, 0, 1, 1], why: "§24.2.1 and §4.4.2.2: binding Waiting selects the sky colours updated while it was inactive."}
+  - {feed: background.skyAngle, at: 0.3, equals: [3.141592653589793], why: "§24.2.1: pi is the legal skyAngle upper endpoint; two sky colours accompany this one angle."}
+  - {feed: background.groundAngle, at: 0.3, equals: [1.5707963267948966], why: "§24.2.1: pi/2 is the legal groundAngle upper endpoint with two ground colours."}
+  - {feed: background.groundColor, at: 0.3, equals: [0, 0, 0, 1, 1, 1], why: "§24.2.1: the newly active backdrop supplies its two authored ground colours."}
+  - {feed: background.transparency, at: 0.3, equals: 1, why: "§24.4.5: one is the legal fully transparent endpoint; the edit made before binding supplies that value."}

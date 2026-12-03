@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="TextureProjection" level="1"/></head>
+  <Scene>
+    <TextureProjector DEF="Perspective" nearDistance="0.25" farDistance="8" intensity="0" ambientIntensity="1"/>
+    <TextureProjectorParallel DEF="Parallel" nearDistance="0.5" farDistance="16" intensity="4" ambientIntensity="0"/>
+  </Scene>
+</X3D>

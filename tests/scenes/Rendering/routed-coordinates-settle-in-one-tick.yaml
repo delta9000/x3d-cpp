@@ -1,0 +1,16 @@
+title: Coordinate events traverse two routes before rendering the same tick
+component: Rendering
+spec: ["§11.4.4 Coordinate", "§4.4.2.2 Field semantics", "§4.4.8.3 Execution model"]
+covers: [Coordinate]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Source.point, value: "3 4 5"}
+  - {at: 0.5, send: Source.point, value: "-6 -7 -8"}
+expect:
+  - {event: End.point, during: [0, 0.1], count: 0, why: "§4.4.8.3: no initial event has yet started the cascade."}
+  - {order: [Source.point, Middle.point, End.point], at: 0.2, why: "§4.4.8.3: each downstream delivery is caused by the preceding node's output."}
+  - {event: End.point, at: 0.2, count: 1, equals: "3 4 5", why: "§4.4.2.2: both inputOutput relays preserve the value and timestamp."}
+  - {feed: items.EndShape.boundsMin, at: 0.2, equals: [3, 4, 5], why: "§4.4.8.3: the complete cascade precedes rendering, without a tick of delay."}
+  - {event: End.point, during: [0.3, 0.4], count: 0, why: "§4.4.8.3: the completed cascade does not leak deliveries into later timestamps."}
+  - {order: [Source.point, Middle.point, End.point], at: 0.5, why: "§4.4.8.3: the second cascade follows the same causal chain."}
+  - {feed: items.EndShape.boundsMax, at: 0.5, equals: [-6, -7, -8], why: "§11.4.4 and §4.4.8.3: the second routed value reaches the rendered geometry in its input tick."}

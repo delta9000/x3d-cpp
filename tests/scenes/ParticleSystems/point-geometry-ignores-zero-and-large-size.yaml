@@ -1,0 +1,34 @@
+title: Point geometry ignores zero and large particle sizes across restart
+component: ParticleSystems
+spec: ["§40.4.5 ParticleSystem", "§40.4.3 ExplosionEmitter", "§40.3.1 X3DParticleEmitterNode", "§4.4.2.2 Field semantics"]
+covers: [ParticleSystem]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: P.particleSize, value: "1000 2000"}
+  - {at: 0.4, send: P.enabled, value: false}
+  - {at: 0.5, send: P.enabled, value: true}
+expect:
+  - feed: items.P.boundsMin
+    at: 0.1
+    equals: [7, 8, 9]
+    why: "§40.4.5: zero is an allowed size boundary and does not suppress POINT geometry, which renders at the particle position."
+  - feed: items.P.boundsMax
+    at: 0.1
+    equals: [7, 8, 9]
+    why: "§40.4.5: POINT geometry has no width or height even with a zero particleSize."
+  - field: P.particleSize
+    at: 0.2
+    equals: "1000 2000"
+    why: "§4.4.2.2 and §40.4.5: the valid input is stored even though particleSize does not affect POINT geometry."
+  - feed: items.P.boundsMin
+    at: 0.6
+    equals: [7, 8, 9]
+    why: "§40.4.5: newly generated POINT particles after restart ignore the large size, rather than merely retaining an old size."
+  - feed: items.P.boundsMax
+    at: 0.6
+    equals: [7, 8, 9]
+    why: "§40.4.5: the large size cannot expand the new point geometry in either dimension."
+  - feed: items.P.particles.maxAge
+    at: 0.6
+    equals: 0.1
+    why: "§40.4.5: the 0.5 restart creates a new generation, proving the ignored size is tested on new particles."

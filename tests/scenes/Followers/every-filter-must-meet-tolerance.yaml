@@ -1,0 +1,35 @@
+title: A small last-filter difference cannot terminate the whole cascade
+component: Followers
+spec: ["§39.3.2 X3DDamperNode", "§39.4.12 ScalarDamper"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.3, send: Cascade.tolerance, value: 0}
+expect:
+  - field: Cascade.value_changed
+    at: 0.1
+    equals: 0.000000999001
+    tol: 0.00000001
+    why: "§39.3.2: both filters step in sequence; with a=exp(-0.001), the last output is (1-a)^2, not a snap despite its initially zero input/output difference"
+  - field: Cascade.isActive
+    at: 0.1
+    equals: true
+    why: "§39.3.2: the first filter differs from its input by about 0.999, so all filters have not met tolerance 0.01"
+  - field: Cascade.value_changed
+    at: 0.2
+    min: 0.0000029
+    max: 0.0000031
+    why: "§39.3.2: the second step is (1-a)^2*(1+2*a), about 0.000002995; a small last-filter difference alone cannot stop output"
+  - field: Cascade.isActive
+    at: 0.2
+    equals: true
+    why: "§39.3.2: although the last filter's difference remains below 0.01, the first filter's difference exceeds it"
+  - field: Cascade.value_changed
+    at: 0.5
+    min: 0.000014
+    max: 0.000016
+    why: "§39.3.2: after five steps the two-filter response is (1-a)^2*sum((j+1)*a^j,j=0..4), about 0.000014945; changing tolerance to zero does not reset filter state"
+  - field: Cascade.isActive
+    at: 0.5
+    equals: true
+    why: "§39.3.2: zero tolerance requires exact agreement at every filter, which these unequal internal values do not satisfy"

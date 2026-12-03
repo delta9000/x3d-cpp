@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="Ignore">
+      <field name="unusedFlag" type="SFBool" accessType="inputOnly"/>
+      <field name="unusedList" type="MFString" accessType="inputOnly"/>
+      <field name="probe" type="SFBool" accessType="inputOnly"/>
+      <field name="calls" type="SFInt32" accessType="outputOnly"/>
+      <field name="answer" type="SFBool" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+var n = 0;
+function probe(v, t) { n += 1; calls = n; answer = !v; }
+]]>
+    </Script>
+  </Scene>
+</X3D>

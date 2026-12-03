@@ -1,0 +1,35 @@
+title: Routed image changes finish at their original timestamp
+component: Texturing
+spec: ["§18.4.6 PixelTexture", "§4.4.2.2 Field semantics", "§4.4.8.3 Execution model"]
+covers: [PixelTexture]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Source.set_image, value: "1 1 2 32896"}
+  - {at: 0.4, send: Source.set_image, value: "1 1 1 192"}
+expect:
+  - field: Sink.image
+    at: 0.1
+    equals: "1 1 1 48"
+    why: "§4.4.2.2: authored initial values do not themselves send events along the routes."
+  - event: Middle.set_image
+    at: 0.2
+    count: 1
+    equals: "1 1 2 32896"
+    why: "§18.4.6 and §4.4.2.2: the source image event forwards the complete SFImage to the intermediate texture."
+  - event: Sink.set_image
+    at: 0.2
+    count: 1
+    equals: "1 1 2 32896"
+    why: "§4.4.8.3: both route hops belong to the same instantaneous cascade, preserving timestamp 0.2."
+  - order: [Source.set_image, Middle.set_image, Sink.set_image]
+    at: 0.2
+    why: "§4.4.8.3: each downstream delivery depends on the preceding image event in this linear cascade."
+  - field: Sink.image
+    at: 0.4
+    equals: "1 1 1 192"
+    why: "§18.4.6 and §4.4.8.3: the second image, now one-channel intensity, reaches the sink before the same tick finishes."
+  - event: Sink.set_image
+    during: [0.3, 0.5]
+    count: 1
+    equals: "1 1 1 192"
+    why: "§4.4.8.3: the earlier cascade is complete; only the new 0.4 event reaches the sink in this window."

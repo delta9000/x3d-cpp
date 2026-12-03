@@ -1,0 +1,46 @@
+title: A two-light intensity cycle terminates and runs again at the next timestamp
+component: Lighting
+spec: ["§4.4.8.3 Execution model", "§4.4.2.2 Field semantics", "§17.4.1 DirectionalLight", "§17.4.3 SpotLight", "§17.2.1.1 Overview"]
+covers: [DirectionalLight, SpotLight]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Source.intensity, value: 0}
+  - {at: 0.3, send: Source.intensity, value: 8}
+expect:
+  - field: Source.intensity
+    at: 0
+    equals: 3
+    why: "§4.4.2.2: the authored value initializes the field; establishing a ROUTE does not copy Relay's authored value back."
+  - field: Relay.intensity
+    at: 0
+    equals: 4
+    why: "§4.4.2.2: Relay retains its authored value until an event arrives."
+  - order: [Source.intensity, Relay.set_intensity, Source.set_intensity]
+    at: 0.1
+    why: "§4.4.8.3: the return delivery depends on Relay receiving the source event first; both ROUTEs belong to the same instantaneous cascade."
+  - event: Relay.set_intensity
+    at: 0.1
+    count: 1
+    equals: 0
+    why: "§4.4.8.3 permits only one delivery per ROUTE per timestamp, terminating the cycle; §17.2.1.1 permits zero intensity."
+  - field: Relay.intensity
+    during: [0.1, 0.2]
+    equals: 0
+    why: "§4.4.2.2: the routed zero is stored and persists through the idle tick."
+  - event: Relay.set_intensity
+    at: 0.2
+    count: 0
+    why: "§4.4.8.3: the instantaneous cascade ends at its initial timestamp and does not continue on the next tick."
+  - event: Relay.set_intensity
+    at: 0.3
+    count: 1
+    equals: 8
+    why: "§4.4.8.3: the per-timestamp restriction resets for this new cascade; §17.2.1.1 allows intensity above one."
+  - field: Source.intensity
+    at: 0.3
+    equals: 8
+    why: "§4.4.2.2: the returned event carries the same value, leaving Source at 8 after the cycle."
+  - field: Relay.intensity
+    at: 0.3
+    equals: 8
+    why: "§4.4.2.2: Relay stores the new routed intensity within the source timestamp."

@@ -1,0 +1,37 @@
+title: Automatic frame reset propagates through a texture event chain
+component: CubeMapTexturing
+spec: ["§34.4.2 GeneratedCubeMapTexture", "§34.4.3 ImageCubeMapTexture", "§34.4.1 ComposedCubeMapTexture", "§4.4.8.3 Execution model"]
+covers: [GeneratedCubeMapTexture, ImageCubeMapTexture, ComposedCubeMapTexture]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.2, send: Gen.update, value: NEXT_FRAME_ONLY}
+  - {at: 0.5, send: Gen.update, value: NEXT_FRAME_ONLY}
+expect:
+  - field: Gen.size
+    at: 0
+    equals: 1
+    why: "§34.4.2: size is a positive integer resolution, so one pixel per side is the smallest permitted value."
+  - field: Last.description
+    at: 0.2
+    equals: NEXT_FRAME_ONLY
+    why: "§34.4.2 and §4.4.8.3: the request propagates through both routes within its timestamp."
+  - field: ImageMap.description
+    at: 0.3
+    equals: NONE
+    why: "§34.4.2 and §4.4.8.3: the next-frame automatic reset emits NONE to the first destination."
+  - field: Last.description
+    at: 0.3
+    equals: NONE
+    why: "§34.4.1 and §4.4.8.3: the reset continues through the intermediate texture in the same cascade."
+  - order: [Gen.update, ImageMap.description, Last.description]
+    at: 0.3
+    why: "§34.4.2 and §4.4.8.3: the automatic reset causes the first delivery, which causes the second."
+  - field: Last.description
+    at: 0.5
+    equals: NEXT_FRAME_ONLY
+    why: "§34.4.2 and §4.4.8.3: a later request starts another cascade after the earlier reset."
+  - event: Last.description
+    at: 0.6
+    count: 1
+    equals: NONE
+    why: "§34.4.2 and §4.4.8.3: rearming produces a second next-frame reset that reaches the end of the chain exactly once."

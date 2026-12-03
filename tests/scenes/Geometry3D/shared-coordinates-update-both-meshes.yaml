@@ -1,0 +1,14 @@
+title: Shared coordinate edits update both face sets
+component: Geometry3D
+spec: ["§13.2.3 Geometric property nodes", "§13.3.6 IndexedFaceSet", "§11.4.4 Coordinate"]
+covers: [IndexedFaceSet]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.2, send: Shared.set_point, value: "-4 1 2 5 1 2 0 6 2"}
+expect:
+  - {field: FirstMesh.coord, at: 0, equals: Shared, why: "§13.2.3: the first geometry uses the shared geometric property node."}
+  - {field: SecondMesh.coord, at: 0, equals: Shared, why: "§13.2.3: USE supplies the same geometric property node to the second mesh."}
+  - {feed: items.First.boundsMin, at: 0.2, equals: [-4, 1, 2], why: "§13.3.6 and §11.4.4: editing the shared coordinates changes the first mesh's selected vertices."}
+  - {feed: items.First.boundsMax, at: 0.2, equals: [5, 6, 2], why: "§13.3.6 and §11.4.4: the first mesh now spans the replacement coordinates."}
+  - {feed: items.Second.boundsMin, at: 0.2, equals: [-4, 1, 2], why: "§13.3.6: reversed vertex order still selects the same edited shared points."}
+  - {feed: items.Second.boundsMax, at: 0.2, equals: [5, 6, 2], why: "§13.3.6: the second mesh must also use the edited shared points."}

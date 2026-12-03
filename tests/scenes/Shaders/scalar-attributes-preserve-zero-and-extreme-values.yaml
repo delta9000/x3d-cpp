@@ -1,0 +1,33 @@
+title: Scalar attributes accept the minimum component count and unclamped signed values
+component: Shaders
+spec: ['§31.4.2', '§31.2.2.4', '§4.4.2.2']
+covers: [FloatVertexAttribute]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Scalars.set_value, value: '0 0 0'}
+  - {at: 0.3, send: Scalars.set_value, value: '1e30 -1e30 0'}
+expect:
+  - field: Scalars.numComponents
+    at: 0
+    equals: 1
+    why: '§31.4.2: one is the inclusive lower boundary of numComponents, grouping one scalar per vertex.'
+  - field: Scalars.value
+    at: 0
+    equals: '-1e30 0 1e30'
+    why: '§31.4.2 permits signed floating-point values without a colour-like clamp; §31.2.2.4 pairs the three scalars with three coordinates.'
+  - field: Scalars.value
+    during: [0.1, 0.2]
+    equals: '0 0 0'
+    why: '§31.4.2 and §4.4.2.2: zero is a valid scalar attribute, not an omitted value; the replacement persists.'
+  - event: Scalars.value
+    at: 0.1
+    count: 1
+    equals: '0 0 0'
+    why: '§4.4.2.2: the all-zero list is delivered as an inputOutput event rather than ignored as empty.'
+  - field: Scalars.value
+    at: 0.3
+    equals: '1e30 -1e30 0'
+    why: '§31.4.2 and §4.4.2.2: scalar order and signed magnitudes survive a replacement; three values still match three coordinates under §31.2.2.4.'
+  - field: Scalars.value
+    changes: 2
+    why: '§4.4.2.2: the two distinct replacement lists each change the persistent value once.'

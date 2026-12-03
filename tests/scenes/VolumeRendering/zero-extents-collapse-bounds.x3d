@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="VolumeRendering" level="3"/><component name="Texturing3D" level="2"/></head>
+  <Scene>
+
+    <VolumeData DEF="Flat" dimensions="2 4 6"><PixelTexture3D containerField="voxels" image="1 1 1 1 255"/></VolumeData>
+  </Scene>
+</X3D>

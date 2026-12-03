@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Layering" level="1"/></head>
+  <Scene>
+    <LayerSet><Layer DEF="Content">
+      <Shape DEF="Shared"><Box/></Shape>
+    </Layer></LayerSet>
+    <Viewport DEF="Window">
+      <Shape USE="Shared"/>
+      <Shape DEF="Extra"><Sphere/></Shape>
+    </Viewport>
+  </Scene>
+</X3D>

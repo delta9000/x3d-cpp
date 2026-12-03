@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Layout" level="2"/><component name="Layering" level="1"/></head>
+  <Scene>
+    <LayerSet>
+      <LayoutLayer containerField="layers">
+        <Layout containerField="layout"/>
+        <LayoutGroup DEF="First">
+          <Layout DEF="Shared" containerField="layout" offset="0.1 0.2"/>
+          <Shape DEF="FirstTile"><Box/></Shape>
+        </LayoutGroup>
+        <LayoutGroup DEF="Second">
+          <Layout USE="Shared" containerField="layout"/>
+          <Shape DEF="SecondTile"><Box/></Shape>
+        </LayoutGroup>
+        <LayoutGroup DEF="Reserve">
+          <Layout DEF="Replacement" containerField="layout" offset="-0.2 -0.1"/>
+        </LayoutGroup>
+      </LayoutLayer>
+    </LayerSet>
+  </Scene>
+</X3D>

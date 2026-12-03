@@ -1,0 +1,33 @@
+title: Pausing freezes source time until the first eligible resume tick
+component: Sound
+spec: ["§16.4.15 OscillatorSource", "§16.3.5 X3DSoundSourceNode", "§8.2.4.2 Time cycles", "§8.2.4.4 Pausing and resuming time"]
+covers: [OscillatorSource]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.6, send: Tone.set_resumeTime, value: 0.8}
+expect:
+  - field: Tone.isPaused
+    during: [0.4, 0.7]
+    equals: true
+    why: "§8.2.4.4: now reaches pauseTime 0.4 greater than resumeTime 0; the later resumeTime 0.8 is not yet reached."
+  - field: Tone.isActive
+    during: [0.4, 0.7]
+    equals: true
+    why: "§8.2.4.4: pausing preserves an active node rather than deactivating it."
+  - field: Tone.elapsedTime
+    during: [0.4, 0.7]
+    equals: 0.2
+    why: "§8.2.4.2 and §8.2.4.4: 0.2 seconds elapse between start 0.2 and pause 0.4, then the clock freezes."
+  - event: Tone.elapsedTime
+    during: [0.5, 0.7]
+    count: 0
+    why: "§8.2.4.4: the paused node ceases generating other output events."
+  - event: Tone.resumeTime_changed
+    at: 0.8
+    equals: 0.8
+    count: 1
+    why: "§8.2.4.4: at the first tick now >= resumeTime > pauseTime, resumption reports the simulation time."
+  - field: Tone.elapsedTime
+    at: 1
+    equals: 0.4
+    why: "§8.2.4.2: elapsedTime excludes the 0.4 seconds paused; 1 - 0.2 - 0.4 = 0.4."

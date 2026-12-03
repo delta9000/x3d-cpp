@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="DIS" level="2"/></head>
+  <Scene>
+    <EspduTransform DEF="Source" readInterval="0" writeInterval="0"
+      articulationParameterCount="8" articulationParameterArray="0 0 0 0 0 0 0 0"
+      articulationParameterChangeIndicatorArray="0 0 0 0 0 0 0 0"/>
+    <EspduTransform DEF="Target" readInterval="0" writeInterval="0"
+      articulationParameterCount="8" articulationParameterArray="0 0 0 0 0 0 0 0"
+      articulationParameterChangeIndicatorArray="0 0 0 0 0 0 0 0"/>
+    <ROUTE fromNode="Source" fromField="articulationParameterValue7_changed"
+      toNode="Target" toField="set_articulationParameterValue6"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,14 @@
+title: Shared volume updates both transformed instances
+component: VolumeRendering
+spec: ["§41.2.2.1 Coordinate system", "§41.2.3.3 Geometry", "§41.3.2 X3DVolumeDataNode", "§41.4.13 VolumeData"]
+covers: [VolumeData]
+run: {fps: 10, duration: 0.2}
+inputs:
+  - {at: 0.1, send: Shared.dimensions, value: "4 6 2"}
+expect:
+  - {feed: items, at: 0, keys: [Shared, Shared@2], why: "§41.2.3.3: DEF/USE permits both volume instances."}
+  - {feed: items.Shared.worldMin, at: 0, equals: [8, -1, -1], why: "§41.2.2.1 and §41.3.2: centered half-extents are scaled by the first parent and translated."}
+  - {feed: items.Shared@2.worldMax, at: 0, equals: [-9, 1, 1], why: "§41.2.2.1: the USE instance follows its own parent translation."}
+  - {feed: items.Shared.worldMin, at: 0.1, equals: [6, -3, -1], why: "§41.2.2.1 and §41.3.2: changed shared extents are scaled and translated by the first parent."}
+  - {feed: items.Shared@2.worldMax, at: 0.1, equals: [-8, 3, 1], why: "§41.2.3.3 and §41.3.2: the same dimensions update reaches the second instance."}
+  - {feed: items.Shared@2.worldMin, at: 0.2, equals: [-12, -3, -1], why: "§41.2.2.1 and §41.3.2: the second parent retains the changed centered extents."}

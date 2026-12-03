@@ -1,0 +1,41 @@
+title: Rotation-center events require LOOKAT and containment in a small positive region
+component: EnvironmentalSensor
+spec: ["§22.4.1 ProximitySensor", "§23.3.1 X3DViewpointNode", "§23.4.4 NavigationInfo"]
+covers: [ProximitySensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, viewer: {position: [0.0009, 0, 0]}}
+  - {at: 0.2, send: View.set_centerOfRotation, value: "1 2 3"}
+  - {at: 0.3, send: Navigation.set_type, value: '"EXAMINE"'}
+  - {at: 0.4, send: View.set_centerOfRotation, value: "4 5 6"}
+  - {at: 0.5, send: Navigation.set_type, value: '"EXAMINE" "LOOKAT"'}
+  - {at: 0.6, send: View.set_centerOfRotation, value: "-1 -2 -3"}
+  - {at: 0.8, viewer: {position: [0.0011, 0, 0]}}
+  - {at: 0.9, send: View.set_centerOfRotation, value: "7 8 9"}
+expect:
+  - event: Region.centerOfRotation_changed
+    at: 0.2
+    count: 1
+    equals: "1 2 3"
+    why: "§22.4.1: LOOKAT is allowed and x=0.0009 is strictly inside the positive-size box whose face is x=0.001; the changed rotation center is reported in the identity sensor frame."
+  - event: Region.centerOfRotation_changed
+    at: 0.4
+    count: 0
+    why: "§22.4.1: with LOOKAT absent from the bound NavigationInfo list, a rotation-center edit cannot produce this output even while contained."
+  - event: Region.centerOfRotation_changed
+    at: 0.6
+    count: 1
+    equals: "-1 -2 -3"
+    why: "§22.4.1 and §23.3.1: restoring LOOKAT permits the next rotation-center change, including negative coordinates unrelated to the viewer containment test."
+  - event: Region.centerOfRotation_changed
+    at: 0.7
+    count: 0
+    why: "§22.4.1: without a center-of-rotation change there is no repeated notification."
+  - event: Region.centerOfRotation_changed
+    at: 0.9
+    count: 0
+    why: "§22.4.1: x=0.0011 lies strictly beyond the x=0.001 face; LOOKAT alone cannot enable rotation-center output outside the region."
+  - field: View.centerOfRotation
+    at: 0.9
+    equals: "7 8 9"
+    why: "§23.3.1: the bound viewpoint receives the rotation-center edit, so the absent sensor notification tests containment rather than missing input."

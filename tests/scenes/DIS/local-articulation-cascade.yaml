@@ -1,0 +1,33 @@
+title: Standalone articulation crosses a local ROUTE in the same cascade
+component: DIS
+spec: ["§28.2.3 Common DIS fields", "§28.3.3 EspduTransform", "§4.4.2 Object model"]
+covers: [EspduTransform]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Source.set_articulationParameterValue7, value: -2}
+  - {at: 0.4, send: Source.set_articulationParameterValue7, value: 3}
+expect:
+  - field: Target.articulationParameterArray
+    at: 0.1
+    equals: "0 0 0 0 0 0 -2 0"
+    why: "§28.2.3 and §28.3.3: standAlone supports local ROUTEs; source slot 7 drives target slot 6."
+  - event: Target.set_articulationParameterValue6
+    at: 0.1
+    count: 1
+    equals: -2
+    why: "§28.3.3 and §4.4.2.4.1: the routed articulation output delivers its value to the target input."
+  - order: [Source.set_articulationParameterValue7, Target.set_articulationParameterValue6]
+    at: 0.1
+    why: "§4.4.2.4.1: delivery to the source causes the routed target delivery."
+  - field: Target.articulationParameterArray
+    during: [0.2, 0.3]
+    equals: "0 0 0 0 0 0 -2 0"
+    why: "§4.4.2.2: the target retains its field state between input events."
+  - field: Target.articulationParameterArray
+    at: 0.4
+    equals: "0 0 0 0 0 0 3 0"
+    why: "§28.3.3: the later routed value replaces slot 6 without replacing the other slots."
+  - field: Target.articulationParameterChangeIndicatorArray
+    at: 0.4
+    equals: "0 0 0 0 0 0 2 0"
+    why: "§28.3.3: two distinct routed changes increment the target slot 6 indicator twice."

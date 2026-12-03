@@ -1,0 +1,32 @@
+title: A failed local asset reports failure without a successful completion timestamp
+component: Networking
+spec: ["§9.4.3 LoadSensor", "§9.4.2 Inline"]
+covers: [Inline, LoadSensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Missing.load, value: true}
+expect:
+  - event: Failure.isLoaded
+    during: [0.2, 1]
+    count: 1
+    equals: false
+    why: "§9.4.3: the only local asset does not exist, so its failed load generates isLoaded FALSE even with the indefinite timeOut value 0."
+  - event: Failure.loadTime
+    count: 0
+    why: "§9.4.3: a failed load does not generate loadTime."
+  - event: Failure.isActive
+    during: [0.2, 1]
+    count: 2
+    why: "§9.4.3: starting the failed attempt generates TRUE and terminating that attempt with failure generates FALSE."
+  - field: Failure.isActive
+    at: 1
+    equals: false
+    why: "§9.4.3: failure ends monitoring, leaving isActive FALSE."
+  - event: Failure.progress
+    min: 0
+    max: 1
+    why: "§9.4.3: any progress events must remain in the inclusive range 0 to 1; intermediate values and frequency are browser-dependent."
+  - field: Missing.load
+    at: 1
+    equals: true
+    why: "§9.4.2: load is the request to read the asset, not its success status; the failed request does not supply a FALSE input."

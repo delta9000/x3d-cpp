@@ -1,0 +1,33 @@
+title: Gravity opt-out affects only the selected body
+component: RigidBodyPhysics
+spec: ["§37.4.10 RigidBody", "§37.4.11 RigidBodyCollection", "§37.2.3 Bodies"]
+covers: [RigidBody, RigidBodyCollection]
+requires: [physics]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: World.gravity, value: "0 -8 0"}
+expect:
+  - field: World.bodies
+    at: 0
+    equals: Falling Floating
+    why: "§37.4.11: both bodies belong to the same evaluated interaction set."
+  - field: Falling.linearVelocity
+    at: 0.4
+    max: [0, -0.01, 0]
+    why: "§37.4.10 and §37.4.11: the gravity-enabled body accelerates downward; no exact integration result is assumed."
+  - field: Floating.linearVelocity
+    during: [0.1, 1]
+    equals: 0 0 0
+    why: "§37.4.10: useGlobalGravity FALSE excludes this body from the only applied acceleration."
+  - field: Floating.position
+    during: [0.1, 1]
+    equals: 3 0 0
+    why: "§37.2.3 and §37.4.10: an unconnected body with no velocity or applied force remains at rest independently of its falling peer."
+  - field: Falling.position
+    at: 1
+    max: [-3, -0.01, 0]
+    why: "§37.4.10: the other body's gravity opt-out does not prevent this body from falling."
+  - field: Falling.linearVelocity
+    at: 1
+    max: [0, -0.01, 0]
+    why: "§37.4.11: the replacement downward gravity continues to act on the participating body."

@@ -1,0 +1,34 @@
+title: Nested entity coordinates rotate about the parent pivot in X3D axes
+component: DIS
+spec: ["§28.2.2 Network communications", "§28.3.3 EspduTransform", "§10.4.4 Transform"]
+covers: [EspduTransform]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Child.translation, value: "3 0 0"}
+  - {at: 0.3, send: Parent.center, value: "0 0 0"}
+  - {at: 0.4, send: Parent.rotation, value: "0 0 1 0"}
+expect:
+  - feed: items.Body.origin
+    at: 0
+    equals: [1, 1, 0]
+    why: "§28.2.2, §28.3.3 and §10.4.4: entity geometry follows the Transform hierarchy; rotating (2,0,0) about (1,0,0) gives (1,1,0) in X3D axes."
+  - feed: items.Body.origin
+    at: 0.1
+    equals: [1, 2, 0]
+    why: "§28.3.3 and §10.4.4: the child offset (3,0,0) rotates about the parent pivot to (1,2,0)."
+  - field: Child.translation
+    at: 0.1
+    equals: "3 0 0"
+    why: "§28.3.3: the scene uses X3D coordinates; applying an ancestor transform does not convert the stored child offset to DIS axes."
+  - feed: items.Body.origin
+    at: 0.2
+    equals: [1, 2, 0]
+    why: "§28.3.3 and §10.4.4: the composed transform persists between edits."
+  - feed: items.Body.origin
+    at: 0.3
+    equals: [0, 3, 0]
+    why: "§28.3.3 and §10.4.4: moving the pivot to the origin rotates (3,0,0) to (0,3,0)."
+  - feed: items.Body.origin
+    at: 0.4
+    equals: [3, 0, 0]
+    why: "§28.3.3 and §10.4.4: identity parent rotation leaves the child's local offset unchanged."

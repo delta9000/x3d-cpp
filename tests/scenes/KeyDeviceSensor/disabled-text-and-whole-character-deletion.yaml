@@ -1,0 +1,43 @@
+title: Disabled text inputs are ignored and deletion removes a whole UTF-8 character
+component: KeyDeviceSensor
+spec: ["§21.4.2 StringSensor", "§21.2 Concepts"]
+covers: [StringSensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, key: {char: x, state: down}}
+  - {at: 0.2, key: delete}
+  - {at: 0.3, key: enter}
+  - {at: 0.4, send: Words.set_enabled, value: true}
+  - {at: 0.5, key: {char: a, state: down}}
+  - {at: 0.6, key: {char: 界, state: down}}
+  - {at: 0.7, key: delete}
+  - {at: 0.8, key: delete}
+  - {at: 0.9, key: enter}
+expect:
+  - event: Words.enteredText
+    during: [0.1, 0.3]
+    count: 0
+    why: "§21.4.2: a disabled StringSensor sends no interim events for character or deletion inputs"
+  - event: Words.finalText
+    during: [0.1, 0.3]
+    count: 0
+    why: "§21.4.2: termination is ignored while the StringSensor is disabled"
+  - event: Words.isActive
+    during: [0.1, 0.3]
+    count: 0
+    why: "§21.4.2: ignored disabled keyboard inputs cannot emit activity events"
+  - event: Words.enteredText
+    at: 0.7
+    count: 1
+    equals: a
+    why: "§21.2 and §21.4.2: deletion removes the preceding character 界 in full, rather than leaving part of its UTF-8 encoding"
+  - event: Words.enteredText
+    at: 0.8
+    count: 1
+    equals: ""
+    why: "§21.2 and §21.4.2: deleting the sole remaining character reaches the empty-string boundary and reports the changed interim string"
+  - event: Words.finalText
+    at: 0.9
+    count: 1
+    equals: ""
+    why: "§21.4.2: after deleting every character, termination returns the empty string; the disabled x was never tracked"

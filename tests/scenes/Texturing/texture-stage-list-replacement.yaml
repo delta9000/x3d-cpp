@@ -1,0 +1,34 @@
+title: Replacing the texture list changes the number of stages
+component: Texturing
+spec: ["§18.2.4 Multitexturing", "§18.4.3 MultiTexture", "§4.4.2.2 Field semantics"]
+covers: [MultiTexture]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Stages.set_texture, value: Blue}
+  - {at: 0.4, send: Stages.set_texture, value: NULL}
+  - {at: 0.6, send: Stages.set_texture, value: "Blue Red"}
+expect:
+  - feed: items.Surface.material.textures
+    at: 0
+    equals: 2
+    why: "§18.2.4 and §18.4.3: both single textures apply to one geometry; the texture list length determines the two used stages."
+  - field: Stages.texture
+    at: 0.2
+    equals: Blue
+    why: "§18.4.3 and §4.4.2.2: replacing the list retains only the named blue texture, rather than appending it."
+  - feed: items.Surface.material.textures
+    at: 0.2
+    equals: 1
+    why: "§18.4.3: one listed texture means one stage, even though two mode strings remain."
+  - feed: items.Surface.material.textures
+    at: 0.4
+    equals: 0
+    why: "§18.4.3: clearing the texture list leaves no texture stages; mode strings cannot create stages."
+  - field: Stages.texture
+    at: 0.6
+    equals: "Blue Red"
+    why: "§18.4.3 and §4.4.2.2: restoring the nodes preserves the newly supplied stage order."
+  - feed: items.Surface.material.textures
+    at: 0.6
+    equals: 2
+    why: "§18.4.3: restoring two entries restores two used stages."

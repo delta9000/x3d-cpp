@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Background DEF="First" skyColor="1 0 0"/>
+    <Background DEF="Second" skyColor="0 0 1"/>
+  </Scene>
+</X3D>

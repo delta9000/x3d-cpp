@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shaders" level="1"/></head>
+  <Scene>
+    <Shape DEF="PrimaryShape"><Appearance><ComposedShader DEF="Primary">
+      <ShaderPart DEF="Vertex" containerField="parts"/>
+      <ShaderPart DEF="Fragment" containerField="parts" type="FRAGMENT"/>
+    </ComposedShader></Appearance><Box/></Shape>
+    <Shape DEF="MirrorShape"><Appearance><ComposedShader DEF="Mirror">
+      <ShaderPart USE="Vertex" containerField="parts"/>
+    </ComposedShader></Appearance><Box/></Shape>
+    <ROUTE fromNode="Primary" fromField="parts_changed" toNode="Mirror" toField="set_parts"/>
+  </Scene>
+</X3D>

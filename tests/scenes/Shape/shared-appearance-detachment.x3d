@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shape" level="3"/></head>
+  <Scene>
+    <Shape DEF="Left"><Appearance DEF="Shared"><UnlitMaterial DEF="Paint" emissiveColor="0.6 0.2 0.4"/></Appearance><Box/></Shape>
+    <Shape DEF="Right"><Appearance USE="Shared"/><Box/></Shape>
+  </Scene>
+</X3D>

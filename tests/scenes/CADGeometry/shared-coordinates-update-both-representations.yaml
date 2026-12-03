@@ -1,0 +1,32 @@
+title: Shared coordinates update direct and indexed quad representations together
+component: CADGeometry
+spec: ["§32.2.4 Quad nodes", "§32.4.5 IndexedQuadSet", "§32.4.6 QuadSet", "§4.4.3 DEF/USE semantics", "§11.4.4 Coordinate"]
+covers: [QuadSet, IndexedQuadSet]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.3, send: Points.set_point, value: "6 7 1 9 7 1 9 11 1 6 11 1"}
+expect:
+  - field: DirectQuads.coord
+    at: 0
+    equals: Points
+    why: "§32.4.6: the direct quad references Points as its coordinate node."
+  - field: IndexedQuads.coord
+    at: 0
+    equals: Points
+    why: "§4.4.3: USE references the same coordinate node, rather than a copy."
+  - feed: items.Direct.boundsMin
+    at: 0.3
+    equals: [6, 7, 1]
+    why: "§32.2.4 and §32.4.6: the direct representation uses the four updated coordinates, whose minimum is 6 7 1."
+  - feed: items.Indexed.boundsMin
+    at: 0.3
+    equals: [6, 7, 1]
+    why: "§32.4.5 and §4.4.3: indices 0 through 3 select the same updated shared coordinates at this tick."
+  - feed: items.Direct.boundsMax
+    at: 0.6
+    equals: [9, 11, 1]
+    why: "§32.4.6: the updated quad retains its maximum 9 11 1 with no further coordinate input."
+  - feed: items.Indexed.boundsMax
+    at: 0.6
+    equals: [9, 11, 1]
+    why: "§32.2.4 and §32.4.5: indexing all four points describes the same quad as the direct representation."

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="CADGeometry" level="2"/></head>
+  <Scene>
+    <CADPart DEF="Part">
+      <CADFace DEF="Empty"/>
+      <CADFace DEF="Source"><Shape DEF="Surface"><Box size="4 2 2"/></Shape></CADFace>
+    </CADPart>
+  </Scene>
+</X3D>

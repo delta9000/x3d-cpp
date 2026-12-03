@@ -1,0 +1,32 @@
+title: Replacing the font node emits all three redraw outputs at the input tick
+component: Text
+spec: ["§15.4.2 Text", "§15.4.1 FontStyle", "§4.4.8.3 Execution model"]
+covers: [Text]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.3, send: Target.set_fontStyle, value: Replacement}
+expect:
+  - field: Target.fontStyle
+    at: 0.2
+    equals: Initial
+    why: "§15.4.2: fontStyle references the authored node until the replacement input."
+  - field: Target.fontStyle
+    at: 0.3
+    equals: Replacement
+    why: "§15.4.2 declares fontStyle inputOutput; the SFNode input replaces its node reference."
+  - event: Target.origin
+    at: 0.3
+    count: 1
+    why: "§15.4.2 explicitly requires origin when a FontStyle is replaced with default length and maxExtent; §4.4.8.3 limits it to one event at the timestamp."
+  - event: Target.lineBounds
+    at: 0.3
+    count: 1
+    why: "§15.4.2 also requires lineBounds on replacement redraw; §4.4.8.3 limits each output to one event per timestamp."
+  - event: Target.textBounds
+    at: 0.3
+    count: 1
+    why: "§15.4.2 also requires textBounds on FontStyle replacement, independently of string changes; §4.4.8.3 completes processing at that timestamp."
+  - field: Target.string
+    during: [0.3, 0.6]
+    equals: [AB]
+    why: "§15.4.2: fontStyle specifies rendering of the separate string field; replacing the style does not replace the text content."

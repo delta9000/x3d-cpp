@@ -1,0 +1,30 @@
+title: Positive refresh intervals cannot start a deferred asset while load is FALSE
+component: Networking
+spec: ["§9.3.2 X3DUrlObject", "§9.4.2 Inline", "§9.4.3 LoadSensor"]
+covers: [Inline, LoadSensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Deferred.autoRefresh, value: 0.2}
+  - {at: 0.5, send: Deferred.description, value: 'Still deferred'}
+expect:
+  - event: Watch.isActive
+    count: 0
+    why: "§9.3.2: load FALSE prevents automatic refresh despite elapsed positive intervals; §9.4.3: without any loading there is no activation event."
+  - event: Watch.isLoaded
+    count: 0
+    why: "§9.3.2 and §9.4.3: the deferred asset never starts loading and cannot complete through the refresh clock."
+  - event: Watch.loadTime
+    count: 0
+    why: "§9.4.3: no successful load occurs while refresh is suppressed by load FALSE."
+  - field: Deferred.autoRefresh
+    at: 0.3
+    equals: 0.2
+    why: "§9.3.2: autoRefresh is inputOutput; the interval can change while load FALSE continues to suppress refresh."
+  - field: Deferred.description
+    at: 0.5
+    equals: Still deferred
+    why: "§9.3.2: description is editable textual information; editing it does not override the load gate."
+  - field: Deferred.load
+    at: 1
+    equals: false
+    why: "§9.3.2: neither elapsed refresh intervals nor description changes are load TRUE inputs."

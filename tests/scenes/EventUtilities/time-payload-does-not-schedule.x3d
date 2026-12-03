@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <BooleanTrigger DEF="Immediate"/>
+    <TimeTrigger DEF="Receipt"/>
+    <ROUTE fromNode="Immediate" fromField="triggerTrue" toNode="Receipt" toField="set_boolean"/>
+  </Scene>
+</X3D>

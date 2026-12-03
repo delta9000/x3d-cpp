@@ -1,0 +1,18 @@
+title: A background binding event drives fog binding in the same cascade
+component: EnvironmentalEffects
+spec: ["§24.2.1 Backgrounds", "§24.4.2 Fog", "§7.2.2 Bindable children nodes", "§4.4.8.3 Execution model"]
+covers: [Background, Fog]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Night.set_bind, value: true}
+  - {at: 0.3, send: Haze.set_bind, value: false}
+  - {at: 0.4, send: Night.set_bind, value: false}
+expect:
+  - {event: Haze.set_bind, at: 0.1, count: 1, equals: true, why: "§4.4.8.3: the ROUTE propagates Night's binding output in the same timestamp cascade."}
+  - {order: [Night.isBound, Haze.set_bind], at: 0.1, why: "§4.4.8.3: the source output precedes its routed delivery."}
+  - {feed: fog.visibilityRange, at: 0.1, equals: 6, why: "§7.2.2 and §24.4.2: the routed TRUE binds Haze before the tick's final world state."}
+  - {field: Night.isBound, at: 0.3, equals: true, why: "§7.2.2: popping the independent Fog stack cannot unbind a Background."}
+  - {feed: background.skyColor, at: 0.3, equals: [0.1, 0.1, 0.2], why: "§24.2.1 and §7.2.2: Night remains the active background when fog changes independently."}
+  - {feed: fog.visibilityRange, at: 0.3, equals: 30, why: "§7.2.2: popping Haze restores Clear independently of the background stack."}
+  - {event: Haze.set_bind, at: 0.4, count: 1, equals: false, why: "§4.4.8.3: unbinding Night routes FALSE to Haze at the same timestamp."}
+  - {event: Clear.isBound, at: 0.4, count: 0, why: "§7.2.2 rule 7: Haze is already absent, so its routed FALSE leaves Clear undisturbed."}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <CollidableShape DEF="Control"/>
+    <RigidBodyCollection gravity="0 0 0">
+      <RigidBody DEF="Body" containerField="bodies" finiteRotationAxis="0 1 0">
+        <CollidableShape DEF="Proxy" containerField="geometry">
+          <Shape DEF="Visual"><Box/></Shape>
+        </CollidableShape>
+      </RigidBody>
+    </RigidBodyCollection>
+    <CollidableShape USE="Proxy"/>
+    <ROUTE fromNode="Control" fromField="translation_changed" toNode="Body" toField="set_position"/>
+  </Scene>
+</X3D>

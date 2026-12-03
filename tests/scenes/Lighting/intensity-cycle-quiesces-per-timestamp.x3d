@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0"><Scene>
+  <DirectionalLight DEF="Source" intensity="3"/>
+  <SpotLight DEF="Relay" intensity="4"/>
+  <ROUTE fromNode="Source" fromField="intensity_changed" toNode="Relay" toField="set_intensity"/>
+  <ROUTE fromNode="Relay" fromField="intensity_changed" toNode="Source" toField="set_intensity"/>
+</Scene></X3D>

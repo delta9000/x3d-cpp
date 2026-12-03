@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint DEF="Eye" position="0 0 10"/>
+    <Billboard DEF="Facing" axisOfRotation="0 0 0">
+      <Shape DEF="Panel"><Box size="2 1 0.1"/></Shape>
+    </Billboard>
+  </Scene>
+</X3D>

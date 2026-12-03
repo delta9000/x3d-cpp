@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape DEF="SourceShape"><Text DEF="Source" string='"source"'/></Shape>
+    <Shape DEF="MirrorShape"><Text DEF="Mirror" string='"mirror"'/></Shape>
+    <Shape DEF="TailShape"><Text DEF="Tail" string='"tail"'/></Shape>
+    <ROUTE fromNode="Source" fromField="string_changed" toNode="Mirror" toField="set_string"/>
+    <ROUTE fromNode="Mirror" fromField="string_changed" toNode="Tail" toField="set_string"/>
+  </Scene>
+</X3D>

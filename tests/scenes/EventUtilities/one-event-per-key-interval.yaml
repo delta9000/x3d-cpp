@@ -1,0 +1,39 @@
+title: Changing fractions within an interval does not repeat discrete events
+component: EventUtilities
+spec: ["§30.2.4 Sequencing Single Field events", "§30.4.5 IntegerSequencer"]
+covers: [IntegerSequencer]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, send: Discrete.set_fraction, value: 2}
+  - {at: 0.2, send: Discrete.set_fraction, value: 2.5}
+  - {at: 0.3, send: Discrete.set_fraction, value: 3.5}
+  - {at: 0.4, send: Discrete.set_fraction, value: -1}
+  - {at: 0.5, send: Discrete.set_fraction, value: 0}
+  - {at: 0.6, send: Discrete.set_fraction, value: 1}
+expect:
+  - event: Discrete.value_changed
+    at: 0.1
+    count: 1
+    equals: 22
+    why: "§30.2.4: entering interval [2,4) selects its discrete keyValue 22 with the input timestamp."
+  - event: Discrete.value_changed
+    during: [0.2, 0.3]
+    count: 0
+    why: "§30.2.4: only one output event is sent per key interval; both later fractions remain in [2,4)."
+  - field: Discrete.value_changed
+    at: 0.3
+    equals: 22
+    why: "§30.2.4: changing fractions within [2,4) cannot interpolate the selected value 22."
+  - event: Discrete.value_changed
+    at: 0.4
+    count: 1
+    equals: 11
+    why: "§30.2.4: moving backward into [-2,2) selects 11; keys and fractions are not restricted to [0,1]."
+  - event: Discrete.value_changed
+    during: [0.5, 0.6]
+    count: 0
+    why: "§30.2.4: fractions 0 and 1 stay in [-2,2), so neither produces another event in that interval."
+  - field: Discrete.value_changed
+    during: [0.4, 0.8]
+    equals: 11
+    why: "§30.2.4: the discrete output remains 11 throughout the first interval and while no further input arrives."

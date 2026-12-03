@@ -1,0 +1,38 @@
+title: Import aliases distinguish independent instances of the same exported file
+component: Networking
+spec: ["§9.2.5 IMPORT statement", "§9.2.6 EXPORT statement", "§9.4.2 Inline"]
+covers: [Inline]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: FirstDriver.translation, value: '1 2 3'}
+  - {at: 0.7, send: SecondDriver.translation, value: '4 5 6'}
+expect:
+  - field: First.global
+    at: 0
+    equals: false
+    why: "§9.4.2: global defaults to FALSE; exporting a node for routing does not enable external lighting effects."
+  - field: SecondEcho.translation
+    at: 0.4
+    equals: [0, 0, 0]
+    why: "§9.2.5: FirstPlacement identifies the export of First, not the same-named export of Second; the first input cannot update SecondEcho."
+  - event: SecondEcho.translation
+    during: [0, 0.6]
+    count: 0
+    why: "§9.2.5 and §9.2.6: the two aliases resolve exports from their respective Inline instances, so the first route chain cannot emit through the second."
+  - field: FirstEcho.translation
+    at: 0.7
+    equals: [1, 2, 3]
+    why: "§9.2.5: updating the second instance leaves the first instance's previously routed value intact."
+  - field: SecondEcho.translation
+    at: 0.7
+    equals: [4, 5, 6]
+    why: "§9.2.5 and §9.2.6: the second alias independently addresses the second Inline's exported Transform."
+  - event: FirstEcho.translation
+    during: [0.7, 1]
+    count: 0
+    why: "§9.2.5: a route addressed through SecondPlacement cannot send an event through FirstPlacement."
+  - event: SecondEcho.translation
+    at: 0.7
+    count: 1
+    equals: [4, 5, 6]
+    why: "§9.2.5: the second instance returns its own routed value once in the initiating cascade, without a delivery from the first instance."

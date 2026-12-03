@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape DEF="Columns">
+      <Text DEF="Vertical" string='"AB" "CD"'>
+        <FontStyle DEF="Direction" horizontal="false" justify='"BEGIN" "FIRST"'/>
+      </Text>
+    </Shape>
+  </Scene>
+</X3D>

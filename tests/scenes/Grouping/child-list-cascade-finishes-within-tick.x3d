@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="Source"/>
+    <Switch DEF="Relay" whichChoice="0"/>
+    <Group DEF="Sink"/>
+    <Switch whichChoice="-1">
+      <Shape DEF="Payload"><Box/></Shape>
+    </Switch>
+    <ROUTE fromNode="Source" fromField="children_changed" toNode="Relay" toField="set_children"/>
+    <ROUTE fromNode="Relay" fromField="children_changed" toNode="Sink" toField="set_children"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,35 @@
+title: Empty orders draw no layers and repetitions count as separate render passes
+component: Layering
+spec: ["§35.2.2 Layer sets", "§35.4.2 LayerSet"]
+covers: [LayerSet]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Passes.order, value: "2147483647"}
+  - {at: 0.4, send: Passes.order, value: "0 2147483647 0 0"}
+  - {at: 0.6, send: Passes.order, value: "0"}
+  - {at: 0.8, send: Passes.order, value: ""}
+expect:
+  - feed: layers
+    at: 0
+    equals: 0
+    why: "§35.4.2: an empty order lists no layer, so none is rendered."
+  - feed: items
+    at: 0
+    keys: []
+    why: "§35.4.2: the sole layer is omitted from the empty order, so its Tile is not drawn."
+  - feed: layers
+    at: 0.2
+    equals: 0
+    why: "§35.4.2: the largest positive SFInt32 value is not assigned to a layer here and is ignored, leaving no render pass."
+  - feed: layers
+    at: 0.4
+    equals: 3
+    why: "§35.4.2: ordinal 0 is rendered for each of its three occurrences; the intervening unassigned ordinal contributes no pass."
+  - feed: layers
+    at: 0.6
+    equals: 1
+    why: "§35.4.2: replacing the order with one occurrence of 0 draws the layer once rather than retaining earlier repetitions."
+  - feed: layers
+    at: 0.8
+    equals: 0
+    why: "§35.4.2: replacing the order with an empty list omits every layer again."

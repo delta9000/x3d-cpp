@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="World" gravity="0 -4 0">
+      <RigidBody DEF="Falling" containerField="bodies" position="-3 0 0" finiteRotationAxis="0 1 0"/>
+      <RigidBody DEF="Floating" containerField="bodies" position="3 0 0" useGlobalGravity="false" finiteRotationAxis="0 1 0"/>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

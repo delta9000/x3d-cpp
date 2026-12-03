@@ -1,0 +1,34 @@
+title: Extent only compresses beyond the threshold and zero removes the cap
+component: Text
+spec: ["§15.4.2 Text", "§15.2.2.3 Direction and justification"]
+covers: [Text]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Limited.set_maxExtent, value: 4}
+  - {at: 0.4, send: Limited.set_maxExtent, value: 2}
+  - {at: 0.6, send: Limited.set_maxExtent, value: 0}
+expect:
+  - feed: items.Measured.boundsMax.0
+    at: 0
+    equals: 4
+    why: "§15.4.2: length fixes the horizontal string extent at 4; a larger maxExtent of 8 does not stretch it. §15.2.2.3 BEGIN anchors its left edge at zero."
+  - feed: items.Measured.boundsMax.0
+    at: 0.2
+    equals: 4
+    why: "§15.4.2 compresses only if the string is longer than maxExtent; equality at 4 preserves the specified length, with BEGIN at zero (§15.2.2.3)."
+  - feed: items.Measured.boundsMax.0
+    at: 0.4
+    equals: 2
+    why: "§15.4.2: the specified length 4 exceeds the new cap 2 and is compressed to 2; BEGIN anchors the left edge (§15.2.2.3)."
+  - feed: items.Measured.boundsMax.0
+    at: 0.6
+    equals: 4
+    why: "§15.4.2: zero maxExtent removes the maximum-extent constraint; the nonzero length still requests 4, anchored at zero by §15.2.2.3."
+  - field: Limited.length
+    during: [0, 0.8]
+    equals: [4]
+    why: "§15.4.2: maxExtent compresses rendered strings; it does not overwrite the separately specified length field."
+  - field: Limited.maxExtent
+    at: 0.6
+    equals: 0
+    why: "§15.4.2 permits zero as the no-cap boundary value, so the input is accepted rather than rejected or clamped to a positive extent."

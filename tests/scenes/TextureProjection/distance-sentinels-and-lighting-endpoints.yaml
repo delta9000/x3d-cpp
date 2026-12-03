@@ -1,0 +1,45 @@
+title: Distance sentinels and legal lighting endpoints remain distinct field values
+component: TextureProjection
+spec: ["§42.3.1 X3DTextureProjectorNode", "§42.4.1 TextureProjector", "§42.4.2 TextureProjectorParallel", "§4.4.2.2 Field semantics"]
+covers: [TextureProjector, TextureProjectorParallel]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Perspective.nearDistance, value: -1}
+  - {at: 0.1, send: Parallel.farDistance, value: -1}
+  - {at: 0.2, send: Perspective.intensity, value: 4}
+  - {at: 0.2, send: Parallel.intensity, value: 0}
+  - {at: 0.3, send: Perspective.nearDistance, value: 0.125}
+  - {at: 0.3, send: Parallel.farDistance, value: 32}
+expect:
+  - field: Perspective.intensity
+    at: 0
+    equals: 0
+    why: "§42.4.1: zero is the inclusive lower endpoint of intensity and §4.4.2.2 preserves the authored value."
+  - field: Perspective.ambientIntensity
+    at: 0
+    equals: 1
+    why: "§42.4.1: one is the inclusive upper endpoint of ambientIntensity."
+  - field: Perspective.nearDistance
+    at: 0.1
+    equals: -1
+    why: "§42.3.1 and §4.4.2.2: -1 is a valid no-boundary-effect sentinel and is stored when sent; this asserts storage only."
+  - field: Parallel.farDistance
+    at: 0.1
+    equals: -1
+    why: "§42.3.1 and §4.4.2.2: farDistance independently accepts the -1 sentinel; this asserts storage only."
+  - field: Perspective.intensity
+    at: 0.2
+    equals: 4
+    why: "§42.4.1: intensity has no upper bound at one; the legal input four must be stored (§4.4.2.2)."
+  - field: Parallel.intensity
+    at: 0.2
+    equals: 0
+    why: "§42.4.2: intensity includes zero, which is stored after the input (§4.4.2.2)."
+  - field: Perspective.nearDistance
+    at: 0.3
+    equals: 0.125
+    why: "§42.3.1 and §4.4.2.2: a positive distance can replace the sentinel without being clamped to one."
+  - field: Parallel.farDistance
+    at: 0.3
+    equals: 32
+    why: "§42.3.1 and §4.4.2.2: a positive far distance replaces the sentinel and has no finite upper bound."

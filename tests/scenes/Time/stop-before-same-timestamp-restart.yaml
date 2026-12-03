@@ -1,0 +1,34 @@
+title: Stop then future start at one timestamp restarts an active clock
+component: Time
+spec: ["§8.2.4.3 Time activation", "§8.4.1 TimeSensor"]
+covers: [TimeSensor]
+run: {fps: 4, duration: 3}
+inputs:
+  - {at: 1.5, send: Clock.set_stopTime, value: 1.5}
+  - {at: 1.5, send: Clock.set_startTime, value: 2.5}
+expect:
+  - order: [Clock.isActive, Clock.startTime_changed]
+    at: 1.5
+    why: "§8.2.4.3: processing stop before start deactivates the clock before accepting the new start at the same timestamp."
+  - event: Clock.startTime_changed
+    at: 1.5
+    count: 1
+    equals: 2.5
+    why: "§8.2.4.3: after the same-timestamp stop, the future start is accepted rather than ignored as an active edit."
+  - field: Clock.isActive
+    during: [1.75, 2.25]
+    equals: false
+    why: "§8.2.4.3: the stopped node waits for its replacement future startTime."
+  - event: Clock.isActive
+    at: 2.5
+    count: 1
+    equals: true
+    why: "§8.2.4.3: the replacement start activates the node; the old stop is now less than startTime."
+  - field: Clock.stopTime
+    at: 2.75
+    equals: 1.5
+    why: "§8.2.4.3: the previous stop remains stored but no longer terminates execution because it precedes the new start."
+  - field: Clock.elapsedTime
+    at: 3
+    equals: 0.5
+    why: "§8.2.4.2: the new activation resets elapsed time to 3 minus 2.5."

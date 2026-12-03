@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geometry2D" level="2"/></head>
+  <Scene>
+    <Shape DEF="Dots"><Polypoint2D DEF="Source" point="1 1"/></Shape>
+    <Shape DEF="Faces"><TriangleSet2D DEF="Target" vertices="-1 -1 0 -1 -1 0"/></Shape>
+    <ROUTE fromNode="Source" fromField="point_changed" toNode="Target" toField="set_vertices"/>
+  </Scene>
+</X3D>

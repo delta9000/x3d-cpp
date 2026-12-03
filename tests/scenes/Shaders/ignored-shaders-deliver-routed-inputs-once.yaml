@@ -1,0 +1,33 @@
+title: Ignored shaders deliver a duplicate routed path only once per timestamp
+component: Shaders
+spec: ['§31.2.2.3', '§31.2.4.2', '§31.3.1', '§31.4.1', '§31.4.5', '§4.4.2.2', '§4.4.8.2', '§4.4.8.3']
+covers: [ComposedShader, PackagedShader]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Sender.set_pulse, value: 7}
+  - {at: 0.4, send: Sender.set_pulse, value: 7}
+expect:
+  - event: Receiver.receivePulse
+    during: [0, 0.1]
+    count: 0
+    why: '§4.4.2.2 and §4.4.8.2: an authored initial value is not an input event to propagate along the ROUTE.'
+  - event: Receiver.receivePulse
+    at: 0.2
+    count: 1
+    equals: 7
+    why: '§4.4.8.2: redundant routing is ignored; §31.2.4.2 preserves the ignored shader event interface, including the §31.3.1 declared inputOnly field.'
+  - order: [Sender.pulse, Receiver.receivePulse]
+    at: 0.2
+    why: '§4.4.8.2–§4.4.8.3: the destination receives the event caused by the source in the same cascade.'
+  - event: Receiver.receivePulse
+    at: 0.3
+    count: 0
+    why: '§4.4.8.3: the cascade is instantaneous, not deferred to the next timestamp.'
+  - event: Receiver.receivePulse
+    at: 0.4
+    count: 1
+    equals: 7
+    why: '§4.4.2.2: receiving the same value still generates an event; §4.4.8.2 ignores only the duplicate route, not a later input.'
+  - field: Sender.pulse
+    changes: 0
+    why: '§4.4.2.2: both inputs equal the authored value; §31.2.2.3 preserves event processing despite no stored-value change.'

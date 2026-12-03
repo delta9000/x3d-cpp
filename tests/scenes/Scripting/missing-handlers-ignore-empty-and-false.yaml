@@ -1,0 +1,36 @@
+title: Missing handlers silently ignore false and empty lists without disabling valid handlers
+component: Scripting
+spec: ["§29.2.9 Event handling", "§29.4.1 Script"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Ignore.unusedFlag, value: false}
+  - {at: 0.2, send: Ignore.unusedList, value: ''}
+  - {at: 0.3, send: Ignore.probe, value: false}
+  - {at: 0.4, send: Ignore.probe, value: true}
+expect:
+  - event: Ignore.calls
+    during: [0, 0.2]
+    count: 0
+    why: "§29.2.9; ISO/IEC 19777-1 §4.3.5.4: absent handlers silently ignore their events and cannot run probe."
+  - event: Ignore.answer
+    during: [0, 0.2]
+    count: 0
+    why: "§29.2.9; ISO/IEC 19777-1 §4.3.5.4: false and the empty MFString do not invoke an unrelated handler."
+  - field: Ignore.calls
+    at: 0.3
+    equals: 1
+    why: "§29.2.9: the first handled event runs probe once even though its value is false."
+  - field: Ignore.answer
+    at: 0.3
+    equals: true
+    why: "§29.2.9: false is delivered as the handler argument and its negation is true."
+  - field: Ignore.calls
+    at: 0.4
+    equals: 2
+    why: "§29.2.9: ignored earlier inputs leave the valid handler operational for its second invocation."
+  - field: Ignore.answer
+    at: 0.4
+    equals: false
+    why: "§29.2.9: the true input reaches probe and produces false, confirming both boolean values are processed."

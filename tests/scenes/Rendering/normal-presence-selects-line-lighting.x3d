@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Rendering" level="3"/></head>
+  <Scene>
+    <Shape DEF="LitLine">
+      <Appearance><Material diffuseColor="0.8 0.2 0.1" emissiveColor="0.1 0.3 0.5"/></Appearance>
+      <LineSet DEF="LitGeometry" vertexCount="2"><Coordinate point="0 0 0, 1 0 0"/><Normal DEF="Directions" vector="0 0 1, 0 0 1"/></LineSet>
+    </Shape>
+    <Shape DEF="UnlitLine">
+      <Appearance><Material diffuseColor="0.8 0.2 0.1" emissiveColor="0.1 0.3 0.5"/></Appearance>
+      <LineSet DEF="UnlitGeometry" vertexCount="2"><Coordinate point="0 1 0, 1 1 0"/></LineSet>
+    </Shape>
+  </Scene>
+</X3D>

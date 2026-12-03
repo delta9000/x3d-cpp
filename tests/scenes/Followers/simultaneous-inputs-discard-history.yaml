@@ -1,0 +1,37 @@
+title: Simultaneous current and destination inputs discard opposite histories
+component: Followers
+spec: ["§39.3.3 X3DFollowerNode", "§39.3.2 X3DDamperNode", "§39.4.12 ScalarDamper"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 1, send: Rising.set_destination, value: 4}
+  - {at: 1, send: Rising.set_value, value: 2}
+  - {at: 1, send: Falling.set_value, value: 2}
+  - {at: 1, send: Falling.set_destination, value: 4}
+expect:
+  - field: Rising.value_changed
+    at: 1.5
+    equals: 2.786938681
+    why: "§39.3.3 and §39.3.2: simultaneous different inputs replace the rising history with a response from 2 to 4; 4-2*exp(-0.5)"
+  - field: Falling.value_changed
+    at: 1.5
+    equals: 2.786938681
+    why: "§39.3.3: the same simultaneous values produce the same response despite opposite history and reversed input listing"
+  - field: Rising.value_changed
+    at: 2
+    equals: 3.264241118
+    why: "§39.3.3 and §39.3.2: no old filter state survives the reset; after one tau output is 4-2/e"
+  - field: Falling.value_changed
+    at: 2
+    equals: 3.264241118
+    why: "§39.3.3: the former negative destination has no remaining contribution to the new response"
+  - field: Rising.value_changed
+    during: [1.1, 2]
+    min: 2
+    max: 4
+    why: "§39.3.3: simultaneous inputs make the replacement transition independent of the previous target 100"
+  - field: Falling.value_changed
+    during: [1.1, 2]
+    min: 2
+    max: 4
+    why: "§39.3.3: simultaneous inputs discard the previous target -100 rather than blending it into this transition"

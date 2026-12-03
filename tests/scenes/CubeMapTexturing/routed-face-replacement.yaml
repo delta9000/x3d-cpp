@@ -1,0 +1,33 @@
+title: Face replacement routes node identity without replacing other faces
+component: CubeMapTexturing
+spec: ["§34.4.1 ComposedCubeMapTexture", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [ComposedCubeMapTexture]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Source.frontTexture, value: Blue}
+  - {at: 0.3, send: Source.frontTexture, value: Red}
+expect:
+  - field: Target.backTexture
+    at: 0.1
+    equals: Blue
+    why: "§34.4.1 and §4.4.8.2: replacing the source front face routes the same SFNode to the target back face."
+  - field: Source.backTexture
+    during: [0, 0.4]
+    equals: Red
+    why: "§34.4.1: backTexture is independent of the edited frontTexture."
+  - field: Target.frontTexture
+    during: [0, 0.4]
+    equals: Blue
+    why: "§34.4.1: the route edits only the target backTexture, leaving its front face bound to Blue."
+  - field: Target.backTexture
+    at: 0.3
+    equals: Red
+    why: "§34.4.1 and §4.4.8.2: the second face replacement propagates Red to the target."
+  - event: Target.backTexture
+    at: 0.3
+    count: 1
+    equals: Red
+    why: "§4.4.8.2 and §4.4.8.3: the changed source emits once along the route in the same timestamp."
+  - order: [Source.frontTexture, Target.backTexture]
+    at: 0.3
+    why: "§4.4.8.3: the source input causes the routed destination delivery."

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shaders" level="1"/></head>
+  <Scene>
+    <Shape DEF="LeftShape"><Appearance><PackagedShader DEF="Left">
+      <field name="level" type="SFFloat" accessType="inputOutput" value="1"/>
+    </PackagedShader></Appearance><Box/></Shape>
+    <Shape DEF="RightShape"><Appearance><ComposedShader DEF="Right">
+      <field name="level" type="SFFloat" accessType="inputOutput" value="3"/>
+    </ComposedShader></Appearance><Box/></Shape>
+    <ROUTE fromNode="Left" fromField="level_changed" toNode="Right" toField="set_level"/>
+    <ROUTE fromNode="Right" fromField="level_changed" toNode="Left" toField="set_level"/>
+  </Scene>
+</X3D>

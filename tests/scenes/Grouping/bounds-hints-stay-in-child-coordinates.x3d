@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Hinted" translation="10 0 0" scale="2 3 4" bboxCenter="2 0 0" bboxSize="2 2 2">
+      <Transform translation="2 0 0"><Shape DEF="Bounded"><Box/></Shape></Transform>
+    </Transform>
+    <Group DEF="Unspecified" bboxCenter="100 200 300">
+      <Shape DEF="UnboundedHint"><Box/></Shape>
+    </Group>
+    <Group DEF="PointHint" bboxCenter="4 5 6" bboxSize="0 0 0"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,32 @@
+title: Bounding hints use child coordinates and do not transform geometry
+component: Grouping
+spec: ["§10.2.2 Bounding boxes", "§10.4.4 Transform", "§10.4.1 Group", "§13.3.1 Box"]
+covers: [Transform, Group]
+run: {fps: 10, duration: 0.1}
+inputs:
+  - {at: 0.1, send: Hinted.translation, value: '-10 0 0'}
+expect:
+  - feed: items.Bounded.worldMin
+    at: 0
+    equals: [12, -3, -4]
+    why: "§10.2.2: the local hint encloses [1,-1,-1] to [3,1,1]; §10.4.4 transforms the Box bounds to [12,-3,-4] to [16,3,4]."
+  - feed: items.Bounded.worldMax
+    at: 0.1
+    equals: [-4, 3, 4]
+    why: "§10.2.2 and §10.4.4: changing the group's translation leaves the child-space hint valid; the upper X bound is -10 + 2*3."
+  - field: Hinted.bboxCenter
+    at: 0.1
+    equals: '2 0 0'
+    why: "§10.2.2: bboxCenter remains in child coordinates and excludes the group's own transformation."
+  - feed: items.UnboundedHint.worldMin
+    at: 0
+    equals: [-1, -1, -1]
+    why: "§10.2.2 and §13.3.1: unspecified size acts infinitely large; its offset does not move the centered two-unit Box."
+  - feed: items.UnboundedHint.worldMax
+    at: 0.1
+    equals: [1, 1, 1]
+    why: "§10.2.2: bboxCenter is a hint offset, not a geometry transform; §13.3.1 fixes the upper Box bounds."
+  - field: PointHint.bboxSize
+    at: 0
+    equals: '0 0 0'
+    why: "§10.2.2: zero size is valid and denotes a point; this empty group has no geometry requiring larger bounds."

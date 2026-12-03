@@ -1,0 +1,41 @@
+title: Active sources ignore start edits and stops at or before start
+component: Sound
+spec: ["§16.4.15 OscillatorSource", "§16.3.5 X3DSoundSourceNode", "§8.2.4.1 Overview", "§8.2.4.3 Time activation"]
+covers: [OscillatorSource]
+run: {fps: 10, duration: 0.9}
+inputs:
+  - {at: 0.3, send: Tone.set_startTime, value: 0.8}
+  - {at: 0.4, send: Tone.set_stopTime, value: 0.2}
+  - {at: 0.5, send: Tone.set_stopTime, value: 0.1}
+  - {at: 0.7, send: Tone.set_stopTime, value: 0.6}
+expect:
+  - field: Tone.startTime
+    at: 0.3
+    equals: 0.2
+    why: "§8.2.4.3: an active node ignores set_startTime, retaining the original start."
+  - event: Tone.startTime_changed
+    during: [0.3, 0.3]
+    count: 0
+    why: "§8.2.4.1: ignoring an event means not generating its changed event."
+  - field: Tone.stopTime
+    during: [0.4, 0.5]
+    equals: 1
+    why: "§8.2.4.3: stopTime <= startTime is ignored while active, including equality."
+  - event: Tone.stopTime_changed
+    during: [0.4, 0.5]
+    count: 0
+    why: "§8.2.4.1: neither ignored stop produces a changed event."
+  - field: Tone.isActive
+    at: 0.6
+    equals: true
+    why: "§8.2.4.3: ignored start and stop edits do not interrupt the original active interval."
+  - event: Tone.stopTime_changed
+    at: 0.7
+    equals: 0.6
+    count: 1
+    why: "§8.2.4.3: startTime < stopTime <= now is accepted and reports the supplied stop value."
+  - event: Tone.isActive
+    at: 0.7
+    equals: false
+    count: 1
+    why: "§8.2.4.3: an accepted stop in the past immediately deactivates the active node."

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Texturing" level="3"/></head>
+  <Scene>
+    <Shape DEF="DriverSurface"><Appearance><TextureTransform DEF="Driver" scale="3 4"/></Appearance><Box/></Shape>
+    <Shape DEF="FollowerSurface"><Appearance><TextureTransform DEF="Follower" scale="5 6"/></Appearance><Box/></Shape>
+    <ROUTE fromNode="Driver" fromField="scale_changed" toNode="Follower" toField="set_scale"/>
+    <ROUTE fromNode="Driver" fromField="scale_changed" toNode="Follower" toField="set_scale"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,39 @@
+title: Moving the sensor frame changes the reported pose of a stationary target
+component: EnvironmentalSensor
+spec: ["§22.4.2 TransformSensor", "§10.4.4 Transform"]
+covers: [TransformSensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Frame.set_translation, value: "2 0 0"}
+  - {at: 0.4, send: Frame.set_rotation, value: "0 0 1 1.5707963267948966"}
+  - {at: 0.6, send: Frame.set_translation, value: "0 0 0"}
+expect:
+  - event: Monitor.position_changed
+    at: 0.2
+    count: 1
+    equals: "-2 0 0"
+    why: "§22.4.2 and §10.4.4: translating only the sensor frame by +2 makes the stationary world origin have local x=-2."
+  - event: Monitor.position_changed
+    at: 0.4
+    count: 1
+    equals: "0 2 0"
+    why: "§22.4.2 and §10.4.4: inverse rotation of the displacement (-2,0,0) by a quarter turn gives (0,2,0)."
+  - event: Monitor.orientation_changed
+    at: 0.4
+    count: 1
+    equals: "0 0 1 -1.5707963267948966"
+    as: rotation
+    why: "§22.4.2: the stationary target orientation relative to the rotated sensor frame is the inverse frame rotation."
+  - event: Monitor.position_changed
+    at: 0.6
+    count: 1
+    equals: "0 0 0"
+    why: "§22.4.2: returning the frame origin to the stationary target changes the relative position back to zero."
+  - event: Monitor.orientation_changed
+    at: 0.6
+    count: 0
+    why: "§22.4.2: translating the sensor frame does not change the relative orientation."
+  - field: Target.translation
+    during: [0, 1]
+    equals: "0 0 0"
+    why: "§10.4.4: changing a separate Frame transform does not modify Target's translation; the sensor outputs above arise solely from frame motion."

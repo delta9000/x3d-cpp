@@ -1,0 +1,17 @@
+title: Detaching one consumer preserves the other shared-coordinate consumer
+component: Rendering
+spec: ["§11.2.2.1 Overview", "§11.4.4 Coordinate", "§11.4.12 PointSet"]
+covers: [Coordinate, PointSet]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Shared.point, value: "-2 -3 -4, 5 6 7"}
+  - {at: 0.2, send: FirstPoints.coord, value: NULL}
+  - {at: 0.3, send: Shared.point, value: "-8 -9 -10, 11 12 13"}
+  - {at: 0.4, send: FirstPoints.coord, value: Shared}
+expect:
+  - {feed: items.First.boundsMax, at: 0.1, equals: [5, 6, 7], why: "§11.2.2.1: the first consumer sees the shared property's edit."}
+  - {feed: items.Second.boundsMax, at: 0.1, equals: [5, 6, 7], why: "§11.2.2.1: USE shares the same property rather than copying it."}
+  - {feed: items, at: 0.2, keys: [Second], why: "§11.4.12: clearing only FirstPoints.coord empties that consumer."}
+  - {feed: items.Second.boundsMin, at: 0.3, equals: [-8, -9, -10], why: "§11.2.2.1: detaching the first consumer does not detach the second."}
+  - {feed: items.First.boundsMax, at: 0.4, equals: [11, 12, 13], why: "§11.4.4: reattaching Shared uses its current coordinates, including the edit made while detached."}
+  - {field: SecondPoints.coord, at: 0.6, equals: Shared, why: "§11.2.2.1: the second consumer retains the shared node reference throughout."}

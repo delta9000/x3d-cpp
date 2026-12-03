@@ -1,0 +1,35 @@
+title: Direct writes coalesce and commit after the handler returns
+component: Scripting
+spec: ["§29.2.6 Scripts with direct outputs", "§29.4.1 Script", "§4.4.8.3 Execution model"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Writer.write, value: 6}
+  - {at: 0.3, send: Writer.write, value: -2}
+expect:
+  - field: Writer.beforeCommit
+    at: 0.1
+    equals: "1 2 3"
+    why: "§29.2.6; ISO/IEC 19777-1 §4.3.5.2.2: direct events are sent at function completion, so the read still sees the previous translation."
+  - event: Target.translation
+    at: 0.1
+    count: 1
+    equals: "6 4 5"
+    why: "§29.2.6; ISO/IEC 19777-1 §4.3.5.2.2: multiple assignments to the same input send only the last value."
+  - field: Writer.beforeCommit
+    at: 0.3
+    equals: "6 4 5"
+    why: "§29.2.6: the next execution reads the last committed value, not either pending assignment."
+  - event: Target.translation
+    at: 0.3
+    count: 1
+    equals: "-2 4 5"
+    why: "§29.2.6; ISO/IEC 19777-1 §4.3.5.2.2: the later call also coalesces its two writes into the final value."
+  - field: Target.translation
+    at: 0.4
+    equals: "-2 4 5"
+    why: "§29.2.6: the final direct event commits in its current cascade and persists afterwards."
+  - event: Target.translation
+    count: 2
+    why: "§4.4.8.3; ISO/IEC 19777-1 §4.3.5.2.2: two calls at distinct timestamps produce two committed events, not four intermediate writes."

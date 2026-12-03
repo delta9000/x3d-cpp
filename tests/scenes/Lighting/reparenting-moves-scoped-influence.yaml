@@ -1,0 +1,35 @@
+title: Reparenting moves scoped influence and duplicate additions are ignored
+component: Lighting
+spec: ["§17.2.1.2 Scoping of lights", "§17.4.1 DirectionalLight", "§10.2.1 Grouping and children node types"]
+covers: [DirectionalLight]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: LeftRoom.removeChildren, value: Portable}
+  - {at: 0.2, send: RightRoom.addChildren, value: Portable}
+  - {at: 0.3, send: RightRoom.addChildren, value: Portable}
+  - {at: 0.4, send: LeftRoom.removeChildren, value: Portable}
+expect:
+  - feed: items.LeftPanel.lights
+    at: 0
+    equals: 1
+    why: "§17.2.1.2: scoped influence reaches descendants, including LeftPanel nested below another Group."
+  - feed: items.LeftPanel.lights
+    at: 0.1
+    equals: 0
+    why: "§10.2.1 removes Portable from LeftRoom; §17.2.1.2 no longer gives it influence over LeftPanel."
+  - feed: items.RightPanel.lights
+    at: 0.2
+    equals: 1
+    why: "§10.2.1 appends Portable to RightRoom; §17.2.1.2 scopes it to RightPanel under its new parent."
+  - feed: items.LeftPanel.lights
+    at: 0.2
+    equals: 0
+    why: "§17.2.1.2: reparenting the scoped light to RightRoom cannot illuminate the former parent's descendants."
+  - field: RightRoom.children
+    during: [0.2, 0.4]
+    equals: "RightPanel Portable"
+    why: "§10.2.1: addChildren appends Portable once; adding it again is ignored and removing it from another group cannot alter this list."
+  - feed: items.RightPanel.lights
+    at: 0.4
+    equals: 1
+    why: "§10.2.1: duplicate addition and removal from a list lacking Portable are ignored; §17.2.1.2 therefore retains exactly one scoped light."

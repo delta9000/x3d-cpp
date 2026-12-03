@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geospatial" level="1"/></head>
+  <Scene>
+    <GeoViewpoint DEF="Eye" geoSystem='"GC"' position="6378147 0 0">
+      <GeoOrigin DEF="Base" geoSystem='"GC"' geoCoords="6378137 0 0" containerField="geoOrigin"/>
+    </GeoViewpoint>
+    <GeoPositionInterpolator DEF="Flight" geoSystem='"GC"' key="0 1" keyValue="6378147 0 0 6378187 0 0">
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+    </GeoPositionInterpolator>
+    <ROUTE fromNode="Flight" fromField="geovalue_changed" toNode="Eye" toField="set_position"/>
+  </Scene>
+</X3D>

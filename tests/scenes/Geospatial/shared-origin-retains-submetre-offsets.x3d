@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geospatial" level="1"/></head>
+  <Scene>
+    <Shape DEF="First"><PointSet>
+      <GeoCoordinate DEF="A" geoSystem='"GC"' point="6378137.125 0 0">
+        <GeoOrigin DEF="Base" geoSystem='"GC"' geoCoords="6378137 0 0" containerField="geoOrigin"/>
+      </GeoCoordinate>
+    </PointSet></Shape>
+    <Shape DEF="Second"><PointSet>
+      <GeoCoordinate DEF="B" geoSystem='"GCC"' point="6378137.375 0 0">
+        <GeoOrigin USE="Base" containerField="geoOrigin"/>
+      </GeoCoordinate>
+    </PointSet></Shape>
+  </Scene>
+</X3D>

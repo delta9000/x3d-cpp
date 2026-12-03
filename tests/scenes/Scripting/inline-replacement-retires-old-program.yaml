@@ -1,0 +1,38 @@
+title: Inline URL replacement shuts down old code and initializes a fresh program
+component: Scripting
+spec: ["§29.2.2 Script execution", "§29.2.3 initialize() and shutdown()", "§29.2.9 Event handling"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Reload.ping, value: 8}
+  - at: 0.2
+    send: Reload.set_url
+    value: '"ecmascript:var n=100; function initialize(){generation=2;} function ping(v,t){n+=v; result=n;}"'
+  - {at: 0.3, send: Reload.ping, value: 8}
+  - {at: 0.4, send: Reload.ping, value: -8}
+expect:
+  - field: Reload.result
+    at: 0.1
+    equals: 1
+    why: "§29.2.2: the original program increments its own counter before replacement."
+  - field: Reload.retired
+    at: 0.2
+    equals: 10
+    why: "§29.2.2: changing to a different URL calls the previously initialized program's shutdown service."
+  - field: Reload.generation
+    at: 0.2
+    equals: 2
+    why: "§29.2.2: inline replacement is immediately executable and invokes the new initialize service."
+  - field: Reload.result
+    at: 0.3
+    equals: 108
+    why: "§29.2.2, §29.2.3: the retired code cannot run again; the fresh program starts n at 100 and adds 8."
+  - field: Reload.result
+    at: 0.4
+    equals: 100
+    why: "§29.2.2: the replacement program remains active and retains its own counter for the next event."
+  - event: Reload.retired
+    during: [0.3, 0.5]
+    count: 0
+    why: "§29.2.3: no method of the old program may run after shutdown has completed."

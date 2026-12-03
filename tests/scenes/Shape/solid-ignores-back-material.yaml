@@ -1,0 +1,33 @@
+title: Solid geometry ignores back material changes
+component: Shape
+spec: ["§12.2.3 Two-sided materials", "§12.4.2 Appearance", "§12.4.10 UnlitMaterial", "§4.4.2.2 Field semantics"]
+covers: [Appearance, UnlitMaterial]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: BackPaint.emissiveColor, value: "0 0 1"}
+  - {at: 0.4, send: BackPaint.transparency, value: 1}
+expect:
+  - field: Finish.backMaterial
+    at: 0.2
+    equals: BackPaint
+    why: "§12.4.2: backMaterial retains the supplied same-class material even though solid geometry ignores it."
+  - field: BackPaint.emissiveColor
+    at: 0.2
+    equals: "0 0 1"
+    why: "§4.4.2.2: ignoring a material for rendering does not prevent updates to its inputOutput fields."
+  - feed: items.Surface.material.emissive
+    at: 0.2
+    equals: [0.2, 0.8, 0.3]
+    why: "§12.2.3: solid TRUE makes backMaterial have no rendering effect, so its blue color cannot replace the front color."
+  - field: BackPaint.transparency
+    at: 0.4
+    equals: 1
+    why: "§12.4.10 and §4.4.2.2: the back material accepts the legal transparency endpoint even while ignored."
+  - feed: items.Surface.material.transparency
+    at: 0.4
+    equals: 0
+    why: "§12.2.3: the fully transparent backMaterial has no effect on the solid object's front material transparency."
+  - feed: items.Surface.material.emissive
+    at: 0.4
+    equals: [0.2, 0.8, 0.3]
+    why: "§12.2.3: both back color and back transparency remain ignored for solid geometry."

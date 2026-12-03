@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geometry2D" level="2"/></head>
+  <Scene>
+    <Shape DEF="Boundary"><Disk2D DEF="Equal" innerRadius="4" outerRadius="4" solid="true"/></Shape>
+    <Shape DEF="Inside"><Disk2D DEF="Annulus" innerRadius="3.999" outerRadius="4"/></Shape>
+    <Shape DEF="Zero"><Disk2D DEF="Filled" innerRadius="0" outerRadius="4"/></Shape>
+  </Scene>
+</X3D>

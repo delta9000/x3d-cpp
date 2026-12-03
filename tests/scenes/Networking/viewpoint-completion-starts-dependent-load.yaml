@@ -1,0 +1,41 @@
+title: Binding an Anchor destination completes its monitored asset and starts a dependent load
+component: Networking
+spec: ["§9.4.1 Anchor", "§9.4.3 LoadSensor", "§9.4.2 Inline"]
+covers: [Anchor, LoadSensor, Inline]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: down}
+  - {at: 0.4, button: up}
+expect:
+  - field: Link.url
+    at: 1
+    equals: ['#Destination']
+    why: "§9.4.1: local activation binds the named Viewpoint; it does not replace the Anchor's URL with a new world URL."
+  - event: Completion.isLoaded
+    during: [0, 0.2]
+    count: 0
+    why: "§9.4.3: an Anchor targeting a local Viewpoint completes when that Viewpoint is bound, not merely when the Anchor is parsed."
+  - event: Dependent.load
+    during: [0, 0.2]
+    count: 0
+    why: "§9.4.3 and §9.4.2: before Anchor completion there is no success event to start the dependent Inline."
+  - event: Completion.isLoaded
+    during: [0.3, 1]
+    count: 1
+    equals: true
+    why: "§9.4.3: binding the local Anchor destination completes its one monitored asset and reports success."
+  - event: Completion.loadTime
+    during: [0.3, 1]
+    count: 1
+    min: 0.3
+    why: "§9.4.3: successful completion generates loadTime; completion cannot precede the activation input."
+  - event: Dependent.load
+    during: [0.3, 1]
+    count: 1
+    equals: true
+    why: "§9.4.3 and §9.4.2: the Anchor completion TRUE is routed to the dependent Inline's load input."
+  - field: Dependent.load
+    at: 1
+    equals: true
+    why: "§9.4.2: the load input retains the TRUE delivered by the Anchor completion route."

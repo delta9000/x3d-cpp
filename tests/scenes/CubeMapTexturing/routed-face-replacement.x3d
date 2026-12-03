@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="CubeMapTexturing" level="1"/></head>
+  <Scene>
+<Shape DEF="First"><Appearance><ComposedCubeMapTexture DEF="Source">
+<PixelTexture DEF="Red" containerField="frontTexture" image="1 1 3 0xff0000"/>
+<PixelTexture USE="Red" containerField="backTexture"/>
+<PixelTexture USE="Red" containerField="leftTexture"/>
+<PixelTexture USE="Red" containerField="rightTexture"/>
+<PixelTexture USE="Red" containerField="topTexture"/>
+<PixelTexture USE="Red" containerField="bottomTexture"/>
+</ComposedCubeMapTexture></Appearance><Box/></Shape>
+<Shape DEF="Second"><Appearance><ComposedCubeMapTexture DEF="Target">
+<PixelTexture DEF="Blue" containerField="frontTexture" image="1 1 3 0xff0000"/>
+<PixelTexture USE="Blue" containerField="backTexture"/>
+<PixelTexture USE="Blue" containerField="leftTexture"/>
+<PixelTexture USE="Blue" containerField="rightTexture"/>
+<PixelTexture USE="Blue" containerField="topTexture"/>
+<PixelTexture USE="Blue" containerField="bottomTexture"/>
+</ComposedCubeMapTexture></Appearance><Box/></Shape>
+<ROUTE fromNode="Source" fromField="frontTexture_changed" toNode="Target" toField="set_backTexture"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,31 @@
+title: Negative absolute time synchronizes clocks and a routed pulse stops its peer
+component: Time
+spec: ["§8.2.2 Time origin", "§8.2.4.3 Time activation", "§8.4.1 TimeSensor"]
+covers: [TimeSensor]
+run: {fps: 4, t0: -2, duration: 2.5}
+expect:
+  - field: First.time
+    at: 0.25
+    equals: -1.75
+    why: "§8.2.2 and §8.4.1: negative absolute SFTime is valid and represents seconds before the epoch, so the first later tick is -1.75."
+  - field: Second.time
+    at: 0.25
+    equals: -1.75
+    why: "§8.4.1: sensors loaded together share the same clock origin, independent of document order."
+  - field: First.fraction_changed
+    at: 0.75
+    equals: 0.375
+    why: "§8.2.2 and §8.4.1: negative absolute start time still gives a nonnegative cycle duration, 0.75 divided by 2."
+  - field: Second.fraction_changed
+    at: 0.75
+    equals: 0.375
+    why: "§8.4.1: the second initially loaded clock shares the first clock's phase before the routed stop."
+  - field: Second.stopTime
+    at: 2
+    equals: 0
+    why: "§8.4.1 and §8.2.4.3: the cycle pulse at absolute time 0 is greater than startTime -2, so the routed stop is accepted."
+  - event: Second.isActive
+    at: 2
+    count: 1
+    equals: false
+    why: "§8.2.4.3: the routed stop equals now and exceeds startTime, ending the peer at the shared cycle boundary."

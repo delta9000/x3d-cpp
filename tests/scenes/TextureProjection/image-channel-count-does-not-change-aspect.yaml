@@ -1,0 +1,46 @@
+title: All four permitted image formats use spatial dimensions for aspect ratio
+component: TextureProjection
+spec: ["§42.2.2 Texture projector concepts", "§42.2.3 Image formats for texture projection", "§42.3.1 X3DTextureProjectorNode", "§18.2.1 Texture map formats", "§18.4.6 PixelTexture", "§4.4.2.2 Field semantics"]
+covers: [TextureProjector, TextureProjectorParallel]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.2, send: Image.image, value: "3 2 2 0xffff 0x80ff 0x4080 0x2040 0x1020 0x0000"}
+  - {at: 0.4, send: Image.image, value: "3 2 3 0xff0000 0x00ff00 0x0000ff 0xffffff 0x808080 0x000000"}
+  - {at: 0.6, send: Image.image, value: "3 2 4 0xff0000ff 0x00ff0080 0x0000ff40 0xffffffff 0x80808020 0x00000000"}
+expect:
+  - field: Image.image
+    at: 0.7
+    equals: "3 2 4 0xff0000ff 0x00ff0080 0x0000ff40 0xffffffff 0x80808020 0x00000000"
+    why: "§18.4.6 and §4.4.2.2: the mutable source stores the final RGBA image, establishing that a format change occurred."
+  - field: Perspective.aspectRatio
+    at: 0.1
+    equals: 1.5
+    why: "§42.2.3 permits one-component images; §42.3.1 gives width/height = 3/2 for the intensity image."
+  - field: Parallel.aspectRatio
+    at: 0.1
+    equals: 1.5
+    why: "§42.2.2 permits multiple projections in a common scene; §42.3.1 uses this same image's spatial dimensions."
+  - field: Perspective.aspectRatio
+    at: 0.3
+    equals: 1.5
+    why: "§42.2.3 and §18.2.1 permit intensity plus alpha; §42.3.1 divides width by height, not by channel count."
+  - field: Parallel.aspectRatio
+    at: 0.3
+    equals: 1.5
+    why: "§42.3.1: adding an alpha channel leaves the parallel image width and height at 3 and 2."
+  - field: Perspective.aspectRatio
+    at: 0.5
+    equals: 1.5
+    why: "§42.2.3 permits RGB; §42.3.1 still gives 3/2 with three components."
+  - field: Parallel.aspectRatio
+    at: 0.5
+    equals: 1.5
+    why: "§42.3.1: the RGB source still has spatial dimensions 3 by 2."
+  - field: Perspective.aspectRatio
+    at: 0.7
+    equals: 1.5
+    why: "§42.2.3 and §18.2.1 permit RGBA; §42.3.1 gives 3/2 regardless of alpha values."
+  - field: Parallel.aspectRatio
+    at: 0.7
+    equals: 1.5
+    why: "§42.3.1: the four-component image keeps width 3 and height 2 for the parallel projection too."

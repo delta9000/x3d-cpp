@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="EnvironmentalEffects" level="3"/></head>
+  <Scene>
+    <Fog DEF="Lower" color="1 0 0" visibilityRange="8"/>
+    <Fog DEF="Upper" color="0 0 1" visibilityRange="16"/>
+  </Scene>
+</X3D>

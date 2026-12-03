@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Layering" level="1"/></head>
+  <Scene>
+    <LayerSet order="0 1">
+      <Layer DEF="First">
+        <Viewpoint DEF="FirstHome"/>
+        <Viewpoint DEF="FirstDetail" position="0 0 5"/>
+      </Layer>
+      <Layer DEF="Second">
+        <Viewpoint DEF="SecondHome" position="0 0 20"/>
+        <Viewpoint DEF="SecondDetail" position="0 0 15"/>
+      </Layer>
+    </LayerSet>
+  </Scene>
+</X3D>

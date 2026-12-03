@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection gravity="0 0 0">
+      <RigidBody DEF="Body" containerField="bodies" autoDamp="false"
+        linearDampingFactor="1" angularDampingFactor="0"
+        linearVelocity="2 0 0" angularVelocity="0 0 1"
+        useFiniteRotation="true" finiteRotationAxis="0 0 1"/>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

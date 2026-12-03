@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="ParticleSystems" level="2"/></head>
+  <Scene>
+    <ParticleSystem DEF="P" geometryType="POINT" maxParticles="3" particleLifetime="4" lifetimeVariation="0">
+      <ExplosionEmitter DEF="E" position="4 5 6" mass="1" variation="0"/>
+      <ForcePhysicsModel DEF="Positive" containerField="physics" force="2 0 0"/>
+      <ForcePhysicsModel DEF="Negative" containerField="physics" force="-2 0 0"/>
+    </ParticleSystem>
+  </Scene>
+</X3D>
