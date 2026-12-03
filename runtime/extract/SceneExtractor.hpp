@@ -5,6 +5,7 @@
 #define X3D_RUNTIME_EXTRACT_SCENE_EXTRACTOR_HPP
 
 #include "FieldRead.hpp"
+#include "FontLibrary.hpp"
 #include "Aabb.hpp"
 #include "x3d/nodes/Billboard.hpp"
 #include "GeometryBounds.hpp"
@@ -232,7 +233,19 @@ private:
       dormantGeometry_.clear();
       dormantOwners_.clear();
       textureMemo_.clear();
+    } else if (textInvalidated_) {
+      std::vector<const X3DNode *> texts;
+      for (const auto &cached : rawMeshCache_)
+        if (dynamic_cast<const x3d::nodes::Text *>(cached.first)) texts.push_back(cached.first);
+      for (const auto &cached : segmentMeshCache_)
+        if (dynamic_cast<const x3d::nodes::Text *>(cached.first.first))
+          texts.push_back(cached.first.first);
+      for (const X3DNode *text : texts) {
+        evictMeshCache(text);
+        advanceGeometryVersion(text);
+      }
     }
+    textInvalidated_ = false; // every Text is laid out on this walk
     pendingMaterials_.clear();
     pendingGeometry_.clear();
     shaderMemo_.clear();
@@ -283,6 +296,7 @@ private:
     // §18.4.7: each RenderedTexture's scene, on paths starting at the texture
     // node (the origin of its children); ClipPlanes there scope as at a root.
     renderedTextureNodes_ = rendered::collect(scene_);
+    fontLibraryNodes_ = collectFontLibraries(scene_);
     for (const X3DNode *texture : renderedTextureNodes_) {
       activeClips_.clear();
       PathKey path{texture};
@@ -345,9 +359,10 @@ public:
     const std::uint64_t gen = ctx_.tickGeneration();
     if (gen == lastDeltaGen_) {
       RenderDelta delta;
-      if (invalidatedGlyphAtlases_.empty()) return delta;
+      if (invalidatedGlyphAtlases_.empty() && !textInvalidated_) return delta;
       std::unordered_map<const X3DNode *, GeometryChange> changes;
       appendAtlasInvalidations(changes);
+      appendTextInvalidation(changes);
       LocalXfCache localXf;
       for (const auto &[geom, change] : changes)
         refreshGeometry(geom, change, delta, localXf);
@@ -452,6 +467,7 @@ public:
       change.items.insert(ids.begin(), ids.end());
     }
     appendAtlasInvalidations(dirtyGeometry);
+    appendTextInvalidation(dirtyGeometry);
     for (const auto &[geom, change] : dirtyGeometry)
       refreshGeometry(geom, change, delta, localXf);
 
@@ -941,6 +957,31 @@ public:
     return out;
   }
 
+  // fontLibraries — every FontLibrary in the scene whose `load` is TRUE, as of
+  // the last fullSnapshot()/delta(), in discovery order (FontLibrary.hpp). The
+  // consumer's font backend loads them; call invalidateText() when the fonts it
+  // serves change.
+  std::vector<FontLibraryDesc> fontLibraries() const {
+    std::vector<FontLibraryDesc> out;
+    for (const X3DNode *n : fontLibraryNodes_) {
+      if (!geombounds::getField<bool>(*n, "load", true)) continue;
+      FontLibraryDesc d;
+      d.node = n;
+      d.family = geombounds::getField<std::string>(*n, "family", {});
+      d.urls = geombounds::getField<MFString>(*n, "url", {});
+      d.baseUrl = baseUrlOf(n);
+      out.push_back(std::move(d));
+    }
+    return out;
+  }
+
+  // invalidateText — lay out every Text again on the next delta(), even
+  // within the same scene tick, for a consumer whose set of fonts changed
+  // (FontLibrary fonts arrived or were replaced): family resolution can change,
+  // and Text that drew no glyph may now draw. invalidateGlyphs() covers only
+  // Text bound to one atlas. Placed Text is reported in updatedGeometry.
+  void invalidateText() { textInvalidated_ = true; }
+
   // §18.4.7 replaceImage FALSE: `url` with `frame` inserted before the file
   // extension ("shot.png", 3 -> "shot3.png"; no extension: appended).
   static std::string numberedUrl(const std::string &url, int frame) {
@@ -1350,6 +1391,33 @@ private:
       change.items.insert(ids.begin(), ids.end());
     }
     invalidatedGlyphAtlases_.clear();
+  }
+
+  // invalidateText(): every placed Text, and every Text that drew no glyph.
+  void appendTextInvalidation(std::unordered_map<const X3DNode *, GeometryChange> &changes) {
+    if (!textInvalidated_) return;
+    textInvalidated_ = false;
+    std::unordered_set<const X3DNode *> texts;
+    for (RenderItemId id : liveIds_)
+      if (dynamic_cast<const x3d::nodes::Text *>(items_[id].geometry.node))
+        texts.insert(items_[id].geometry.node);
+    for (const auto &unplaced : unplacedGeometry_)
+      if (dynamic_cast<const x3d::nodes::Text *>(unplaced.first)) texts.insert(unplaced.first);
+    // A deselected Text keeps no stale layout for its reselection.
+    for (auto it = dormantGeometry_.begin(); it != dormantGeometry_.end();)
+      if (dynamic_cast<const x3d::nodes::Text *>(*it) && !texts.count(*it)) {
+        evictMeshCache(*it);
+        advanceGeometryVersion(*it);
+        it = dormantGeometry_.erase(it);
+      } else {
+        ++it;
+      }
+    for (const X3DNode *geom : texts) {
+      auto &change = changes[geom];
+      change.sources.insert(geom);
+      const auto &ids = depsOf(geomDeps_, geom);
+      change.items.insert(ids.begin(), ids.end());
+    }
   }
 
   std::shared_ptr<const hanim::SkinBinding> skinBinding(const X3DNode *humanoid) {
@@ -2432,6 +2500,8 @@ private:
   mutable std::vector<TextureLoad> textureLoads_;
   // §18.4.7: the RenderedTextures found by the last walk (rendered::collect).
   std::vector<const X3DNode *> renderedTextureNodes_;
+  std::vector<const X3DNode *> fontLibraryNodes_;
+  bool textInvalidated_ = false;
   struct ReportedLoad {
     std::weak_ptr<X3DNode> node;
     const TexturePixels *pixels = nullptr;

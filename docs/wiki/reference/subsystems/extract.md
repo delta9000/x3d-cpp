@@ -103,6 +103,11 @@ std::shared_ptr<const LightFrame> frame = ex.lightFrame(); // lights + deduplica
 std::vector<RenderedTextureDesc> rendered = ex.renderedTextures();
 std::vector<LightDesc> textureLights = ex.lights(rendered.front().node);
 
+// X3D 4.1 FontLibrary nodes for the host's font backend; after its fonts
+// change, lay every Text out again on the next delta().
+std::vector<FontLibraryDesc> fontLibs = ex.fontLibraries();
+ex.invalidateText();
+
 // World-bounds of the main scene (per-path-correct, not first-path-only).
 Aabb bounds = ex.sceneWorldBounds();
 

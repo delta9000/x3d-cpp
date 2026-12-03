@@ -47,6 +47,10 @@ the callback, the SDK selects the first family in the list or SERIF for an empty
 list. Preparation calls the backend only for family resolution. The host can
 then warm its atlas using the resulting family, style, and codepoints.
 
+A family that a FontLibrary adds resolves once the host's backend serves it
+([Font metrics](system-font-metrics.md#fontlibrary-x3d-41)); the host then
+calls `SceneExtractor::invalidateText()` so Text is laid out in it.
+
 ## Key files
 
 | File | Role |
@@ -60,10 +64,13 @@ then warm its atlas using the resulting family, style, and codepoints.
 | `runtime/extract/tests/scene_extractor_snapshot_test.cpp` | Checks that Appearance transforms preserve glyph atlas UVs. |
 | `runtime/scene/tests/geometry_bounds_test.cpp` | Checks line layout, output fields, glyph cells, and geometry bounds with non-stub font extents. |
 | `runtime/io/stbtt/StbttFontMetrics.hpp` | Decoder-free header for the stb_truetype `FontMetrics` backend (ADR-0025 / metrics backend). Declares `makeStbttFontMetrics(FontFaceMap)` only; does not include `stb_truetype.h`. Part of the `x3d_stbtt` target (flag-gated, default OFF). |
-| `runtime/io/stbtt/StbttFontMetrics.cpp` | Single TU where `stb_truetype.h` is included PRIVATE (`STB_TRUETYPE_IMPLEMENTATION` defined here). Reads unscaled advances via `stbtt_GetGlyphHMetrics`, derives `unitsPerEm` from the raw `head` table uint16 at offset 18 (big-endian). Returns `makeFailed()` for `.notdef` (glyph 0), unmapped family, or non-PLAIN style. |
+| `runtime/io/stbtt/StbttFontMetrics.cpp` | Single TU where `stb_truetype.h` is included PRIVATE (`STB_TRUETYPE_IMPLEMENTATION` defined here). Reads unscaled advances via `stbtt_GetGlyphHMetrics`, derives `unitsPerEm` from the raw `head` table uint16 at offset 18 (big-endian). Returns `makeFailed()` for `.notdef` (glyph 0), unmapped family, or (file-path variant) non-PLAIN style. Also holds `makeStbttFaceMetrics` and `stbttFacesOf` for in-memory faces. |
 | `runtime/io/stbtt/StbttGlyphAtlas.cpp` | Optional raster helper: bakes printable Basic Latin and Latin-1 Supplement into a bottom-up coverage atlas, with exact advances and bitmap-aligned glyph boxes/UVs. |
 | `runtime/io/tests/glyph_atlas_tests.cpp` | Atlas bitmap/metrics oracle over all three bundled Liberation faces, boundaries, blank glyphs, and failure cases (`x3d_text_atlas_tests`). |
 | `runtime/io/tests/font_metrics_tests.cpp` | `x3d_text_tests`: stb metrics and failure contract cases. |
+| `runtime/extract/FontLibrary.hpp` | `FontLibraryDesc` and `collectFontLibraries`: the X3D 4.1 FontLibrary nodes `SceneExtractor::fontLibraries()` lists for the host's font backend ([Font metrics](system-font-metrics.md#fontlibrary-x3d-41)). |
+| `runtime/io/stbtt/StbttFontLibrary.cpp` | `StbttFontLibrary`: loads FontLibrary fonts through a ResourceResolver and serves them, with the builtin faces, as metrics and an optional atlas. |
+| `runtime/io/tests/font_library_tests.cpp` | `x3d_text_tests`: FontLibrary listing, loading, Pending, relayout and diagnostics. |
 
 ## Interfaces and seams
 
@@ -167,8 +174,9 @@ and metrics backend configuration.
   E](https://www.web3d.org/documents/specifications/19775-1/V4.0/Part01/immersive.html).
 - DEL/C1 controls, codepoints outside those ranges, missing glyphs, and
   unmapped families resolve to Failed.
-- This is bounded repertoire support, not general Unicode, shaping, or style
-  conformance; style continues to use the supplied PLAIN face.
+- This is bounded repertoire support, not general Unicode or shaping. Path
+  faces are PLAIN and serve every style; in-memory faces (`makeStbttFaceAtlas`)
+  carry their own style.
 - The CPU rasterizer's separate built-in 8x8 font remains ASCII-only.
 - The atlas packs each complete bitmap with transparent padding, including
   tall accents and overhangs.
