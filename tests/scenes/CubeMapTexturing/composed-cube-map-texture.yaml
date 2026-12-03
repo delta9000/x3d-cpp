@@ -1,0 +1,58 @@
+title: ComposedCubeMapTexture defaults and description input
+component: CubeMapTexturing
+spec:
+  - "§34.4.1 ComposedCubeMapTexture"
+covers: [ComposedCubeMapTexture]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Tex.description, value: env}
+  - {at: 0.2, send: Tex.description, value: env}
+expect:
+  - field: Tex.description
+    at: 0
+    equals: ""
+    why: '§34.4.1: description is declared SFString with default "".'
+  - field: Tex.metadata
+    at: 0
+    equals: NULL
+    why: '§34.4.1: metadata is declared SFNode with default NULL.'
+  - field: Tex.textureProperties
+    at: 0
+    equals: NULL
+    why: '§34.4.1: textureProperties is declared SFNode with default NULL.'
+  - field: Tex.frontTexture
+    at: 0
+    equals: NULL
+    why: '§34.4.1: frontTexture is declared SFNode with default NULL.'
+  - field: Tex.backTexture
+    at: 0
+    equals: NULL
+    why: '§34.4.1: backTexture is declared SFNode with default NULL.'
+  - field: Tex.leftTexture
+    at: 0
+    equals: NULL
+    why: '§34.4.1: leftTexture is declared SFNode with default NULL.'
+  - field: Tex.rightTexture
+    at: 0
+    equals: NULL
+    why: '§34.4.1: rightTexture is declared SFNode with default NULL.'
+  - field: Tex.topTexture
+    at: 0
+    equals: NULL
+    why: '§34.4.1: topTexture is declared SFNode with default NULL.'
+  - field: Tex.bottomTexture
+    at: 0
+    equals: NULL
+    why: '§34.4.1: bottomTexture is declared SFNode with default NULL.'
+  - field: Tex.description
+    at: 0.1
+    equals: "env"
+    why: '§34.4.1: description is an inputOutput field; the event sent at 0.1 is stored.'
+  - field: Tex.description
+    at: 0.2
+    equals: "env"
+    why: '§34.4.1: the second send repeats the same value, so the stored value remains env.'
+  - field: Tex.description
+    during: [0, 1]
+    changes: 1
+    why: '§34.4.1: only the first send changes the stored description from the default empty string; the repeated send does not change it.'

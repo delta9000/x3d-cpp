@@ -1,0 +1,57 @@
+title: ImageCubeMapTexture defaults and empty url disable texturing
+component: CubeMapTexturing
+spec:
+  - "§34.4.3 ImageCubeMapTexture"
+covers: [ImageCubeMapTexture]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: CubeMap.load, value: false}
+  - {at: 0.2, send: CubeMap.description, value: "cube map"}
+expect:
+  - field: CubeMap.url
+    at: 0
+    length: 0
+    why: "§34.4.3: url is declared MFString with default [], so it contains no values at load."
+  - field: CubeMap.load
+    at: 0
+    equals: true
+    why: "§34.4.3: load is declared SFBool with default TRUE."
+  - field: CubeMap.autoRefresh
+    at: 0
+    equals: 0
+    why: "§34.4.3: autoRefresh is declared SFTime with default 0.0."
+  - field: CubeMap.autoRefreshTimeLimit
+    at: 0
+    equals: 3600
+    why: "§34.4.3: autoRefreshTimeLimit is declared SFTime with default 3600.0."
+  - field: CubeMap.description
+    at: 0
+    equals: ""
+    why: "§34.4.3: description is declared SFString with default empty string."
+  - feed: items.Cube.material.textures
+    at: 0
+    length: 0
+    why: "§34.4.3: when url contains no values, texturing is disabled, so the render feed has no texture for the Shape."
+  - field: CubeMap.load
+    at: 0.1
+    equals: false
+    why: "§34.4.3: load is an inputOutput field, so the send at 0.1 stores FALSE."
+  - event: CubeMap.load
+    count: 1
+    equals: false
+    why: "§34.4.3: the single send to the inputOutput load field delivers one event carrying FALSE."
+  - field: CubeMap.description
+    at: 0.2
+    equals: "cube map"
+    why: "§34.4.3: description is an inputOutput field, so the send at 0.2 stores the new string."
+  - event: CubeMap.description
+    count: 1
+    equals: "cube map"
+    why: "§34.4.3: the single send to description delivers one event carrying the new string."
+  - feed: items.Cube.material.textures
+    at: 0.2
+    length: 0
+    why: "§34.4.3: url still contains no values, so texturing remains disabled after the load and description changes."
+  - event: CubeMap.url
+    count: 0
+    why: "§34.4.3: no input is sent to url, and its default empty value is not an event, so no url events are delivered."
