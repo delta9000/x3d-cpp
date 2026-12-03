@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Live audio (§16.4.14, §16.4.19, §16.4.20).** StreamAudioSource and
+  MicrophoneSource pull PCM from a host `AudioInputOpener`
+  (`AudioStreams.hpp`), reopened when `streamIdentifier` or `mediaDeviceID`
+  changes, and run the shared sound lifecycle. StreamAudioDestination graphs
+  render through `SoundSystem::renderStreams` to a host `AudioOutputSink`.
+  Destinations honour `enabled`, report `isActive` while rendered, and expose
+  `mediaDeviceID`. BufferAudioSource adds the `loopStart`/`loopEnd` loop
+  region, reverse playback for a negative rate, the `length` and
+  `bufferlength` outputs, and `url` loading when `buffer` is empty.
 - **Volume rendering (§41).** VolumeData, IsoSurfaceVolumeData and
   SegmentedVolumeData placements are RenderItems whose mesh is the box of
   `dimensions` and whose `RenderItem::volume` (`VolumeDesc`) carries the data

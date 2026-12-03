@@ -2,12 +2,13 @@
 title: Sound
 summary: X3D Sound graphs, supported fields, and the AudioBackend interface.
 tags: [reference, subsystem, sound, audio, seam]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/decisions/0020-sound-seam.md
   - ../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md
   - ../../explanation/decisions/0050-audio-pcm-and-ellipsoid-seam.md
   - ../../explanation/decisions/0087-audio-analysis-and-convolution.md
+  - ../../explanation/decisions/0090-live-audio-host-hooks.md
   - ../seam-matrix.md
   - event-cascade.md
 ---
@@ -22,12 +23,17 @@ related:
 | Call | Behavior |
 |---|---|
 | `SoundSystem(backend)` | Uses the supplied `AudioBackend`. A null backend leaves the system inert. |
-| `attach(node, ctx)` | Enrolls `AudioDestination`, `Sound`, and `SpatialSound` as render destinations. It follows `children` upstream and shares handles for nodes referenced more than once. It also enrolls a standalone `ChannelSplitter` for its `outputs` connections. |
+| `attach(node, ctx)` | Enrolls `AudioDestination`, `Sound`, and `SpatialSound` as render destinations, and `StreamAudioDestination` as a stream destination. It follows `children` upstream and shares handles for nodes referenced more than once. It also enrolls a standalone `ChannelSplitter` for its `outputs` connections. |
 | `setListener(listener)` | Supplies the `ListenerPointSource` for all `SpatialSound` nodes. With no registered listener, the listener sits at the origin facing −Z with +Y up. |
 | `update(now, ctx)` | Reads scalar fields and changed impulse responses after [event cascade](event-cascade.md) delivery, samples spatial motion, and publishes changed scalar measurements from the last render. |
 | `detach(node, ctx)` | Removes the node and its connections from the built-in graph, including any splitter taps. |
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |
 | `renderStereo(frames, sampleRate, outLR, destIndex)` | Pulls stereo PCM in interleaved left/right order from the indexed destination. |
+| `setAudioInputOpener(opener)` | Opens live input for `StreamAudioSource` and `MicrophoneSource` (see [Live audio](#live-audio)). Setting it reopens every attached source. |
+| `setAudioOutputSink(sink)` | Receives each `StreamAudioDestination` block. |
+| `renderStreams(frames, sampleRate, channels)` | Renders every stream destination, mono or interleaved stereo, and passes each block to the sink. |
+| `streamDestinationCount()` | Number of attached stream destinations. They are not in the `render` index. |
+| `mediaDeviceID(destIndex)` | The indexed `AudioDestination`'s `mediaDeviceID`, empty for `Sound` and `SpatialSound`. |
 | `analyserData(analyser)` | Copies the latest analysis snapshot. Returns an empty optional before the first active render or for an unattached node. |
 
 `attachStandardRuntime` registers `SoundTimeSystem` and `MediaTimeSystem`.
@@ -145,7 +151,9 @@ centers the signal when `spatialize` is false.
 |---|---|
 | `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Custom waves ignore the DC bin and normalize the peak to 1. Waveform changes preserve phase. |
 | `AudioClip` | Tries `url` entries through `setAssetResolver` and decodes bytes through `setAudioDecoder`. Pending loads retry each tick. A successful load emits `duration_changed`. Playback uses `gain` and the `pitch` captured at activation. |
-| `BufferAudioSource` | Reads `buffer` as interleaved PCM and averages channels to mono. `bufferDuration` limits the sample count when `sampleRate` is provided. A zero rate uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. Playback uses `gain` and `playbackRate` × detune captured at activation. |
+| `BufferAudioSource` | Reads `buffer` as interleaved PCM and averages channels to mono. An empty `buffer` loads `url` like `AudioClip`, honouring `load`, and posts the decoded rate as `sampleRate` when none is authored. `bufferDuration` limits the frames used. A zero rate with an authored buffer uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length` and `bufferlength` report the frames used. Playback uses `gain` and `playbackRate` × detune captured at activation; a negative rate plays in reverse. With `loop`, playback wraps from `loopEnd` to `loopStart` (seconds); `loopEnd` 0 means the end, and an empty region loops the whole buffer. |
+| `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. |
+| `MicrophoneSource` | Plays the host input opened for `mediaDeviceID`, scaled by `gain`, while enabled and active. |
 | `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses activation `speed`. The host supplies the movie duration separately through `reportMovieDuration`. |
 
 A missing audio decoder leaves the associated file sources silent.
@@ -158,9 +166,22 @@ program streams.
 | `Sound.priority`, `AudioClip.description` | Unused. |
 | `SpatialSound.priority`, `ListenerPointSource.interauralDistance` | The built-in panner has no voice prioritization or ear-spacing control. |
 | Processing `tailTime` | A stopped processor emits silence. |
-| `BufferAudioSource.loopStart`, `loopEnd`, `length`, `url`, `description` | The buffer source wraps the whole PCM buffer. Negative playback and URL loading are unsupported. |
+| `BufferAudioSource.autoRefresh`, `autoRefreshTimeLimit`, `description` | Unused. The url asset loads once. |
 | `AudioDestination.maxChannelCount` | The render call determines the output width. |
-| `StreamAudioDestination`, `StreamAudioSource`, `MicrophoneSource` | Unbuilt. |
+| `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
+
+## Live audio
+
+| Hook | Contract |
+|---|---|
+| `AudioInputOpener` | Called with an `AudioStreamRequest` (kind `Stream` or `Microphone`, the node, `streamIdentifier`, `mediaDeviceID`) when the source is built and when either field changes. It returns an `AudioInputCallback`, or null when the stream is unavailable. |
+| `AudioInputCallback` | Called once per render call while the source is enabled and active. It writes the requested frames at the render rate, interleaved when stereo, and returns 1 or 2 channels. Missing frames are silent. A panner's Doppler pitch does not apply to live input. |
+| `AudioOutputSink` | Receives an `AudioStreamOutput` per stream destination per `renderStreams` call: the node, `streamIdentifier`, `mediaDeviceID`, frame count, channel count, rate and samples. |
+
+`SoundTimeSystem` runs the start, stop, pause and resume lifecycle for stream
+and microphone sources. A disabled destination renders silence. Each update
+sets a destination's `isActive` to whether it is enabled and was rendered
+since the previous update.
 
 ## Source and tests
 
@@ -170,8 +191,9 @@ program streams.
 | `runtime/sound/SoundSystem.hpp` | Scene attachment, scalar updates, and host render and analysis calls. |
 | `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph pull, channel mixing, and DSP. |
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to mono PCM. |
+| `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
-| `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, and Doppler pitch. |
+| `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, Doppler pitch, live input and output, destination state, and buffer loop regions, reverse playback and url loading. |
 
 ## Related
 
@@ -179,4 +201,5 @@ program streams.
 - [ADR-0026 · Backend swap test and amendment](../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md)
 - [ADR-0050 · Decoded PCM and Sound ellipsoids](../../explanation/decisions/0050-audio-pcm-and-ellipsoid-seam.md)
 - [ADR-0087 · Analyser snapshots and Convolver impulse responses](../../explanation/decisions/0087-audio-analysis-and-convolution.md)
+- [ADR-0090 · Live audio through host hooks](../../explanation/decisions/0090-live-audio-host-hooks.md)
 - [Seam matrix](../seam-matrix.md)

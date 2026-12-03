@@ -252,6 +252,7 @@ nav:
           - "ADR-0087: Analyser snapshots and Convolver impulse responses": explanation/decisions/0087-audio-analysis-and-convolution.md
           - "ADR-0088: Constrained triangulation for NURBS trims": explanation/decisions/0088-nurbs-trim-triangulation.md
           - "ADR-0089: Version the C ABI independently of the C++ SDK": explanation/decisions/0089-c-api-abi.md
+          - "ADR-0090: Live audio through host hooks": explanation/decisions/0090-live-audio-host-hooks.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

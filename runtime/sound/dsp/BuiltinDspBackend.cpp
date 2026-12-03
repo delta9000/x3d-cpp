@@ -137,6 +137,11 @@ struct Node {
   int timeState = 1;
   double rate = 1.0;
   bool pulling = false;
+  // Stream: the live input is pulled once per render call and shared by
+  // every voice that reaches the source in that call.
+  std::vector<float> live;
+  int liveChannels = 1;
+  std::uint64_t liveAt = 0;
   AudioMeasurements measurements;
   std::optional<AnalyserData> analyserData;
 };
@@ -762,15 +767,48 @@ struct BuiltinDspBackend::Impl {
       const double step = n.rate * p.sampleRate * pull.pitch / pull.sampleRate;
       if (!std::isfinite(step)) return;
       const double length = static_cast<double>(src.size());
+      // The loop region in frames; anything degenerate loops the whole buffer.
+      double lo = 0.0, hi = length;
+      if (p.loop) {
+        const double start = std::max(0.0, double(p.loopStart)) * p.sampleRate;
+        const double end = p.loopEnd > 0.0f ? double(p.loopEnd) * p.sampleRate : length;
+        if (start < end && start < length) {
+          lo = start;
+          hi = std::min(end, length);
+        }
+      }
       for (float &sample : out.samples) {
-        const auto i = static_cast<std::size_t>(voice.cursor);
+        const auto i = std::min(static_cast<std::size_t>(voice.cursor), src.size() - 1);
         const auto next = (i + 1) % src.size();
         const double frac = voice.cursor - static_cast<double>(i);
         sample = static_cast<float>(p.gain * (src[i] + (src[next] - src[i]) * frac));
         voice.cursor += step;
-        if (voice.cursor >= length) voice.cursor = std::fmod(voice.cursor, length);
-        if (voice.cursor < 0.0) voice.cursor = 0.0;
+        // Crossing an edge carries at most one step past it, so a playhead
+        // that starts outside the region enters it at the far edge.
+        const double span = hi - lo;
+        if (step > 0.0 && voice.cursor >= hi)
+          voice.cursor = lo + std::fmod(std::min(voice.cursor - hi, step), span);
+        else if (step < 0.0 && voice.cursor < lo)
+          voice.cursor = hi - std::fmod(std::min(lo - voice.cursor, -step), span);
+        if (!(voice.cursor >= 0.0 && voice.cursor < length)) voice.cursor = lo;
       }
+      return;
+    }
+    case NodeKind::Stream: {
+      out.clear(pull.frames, 1);
+      if (!p.enabled || n.timeState != 1 || !p.input) return;
+      // A live input cannot be read ahead, so a panner's Doppler pitch does
+      // not apply to it.
+      if (n.liveAt != renderPass) {
+        n.liveAt = renderPass;
+        n.live.clear();
+        const int channels = p.input(pull.frames, pull.sampleRate, n.live);
+        n.liveChannels = channels == 2 ? 2 : 1;
+        n.live.resize(static_cast<std::size_t>(pull.frames) * n.liveChannels, 0.0f);
+      }
+      out.clear(pull.frames, n.liveChannels);
+      for (std::size_t i = 0; i < out.samples.size(); ++i)
+        out.samples[i] = std::isfinite(n.live[i]) ? n.live[i] * p.gain : 0.0f;
       return;
     }
     case NodeKind::Panner:
@@ -788,7 +826,12 @@ struct BuiltinDspBackend::Impl {
       n.measurements.reduction = 0.0f;
       voice.gainDb = 0.0;
     }
-    if (!p.enabled) return;
+    if (!p.enabled) {
+      // A disabled destination renders silence; a disabled processor passes
+      // its input through.
+      if (n.kind == NodeKind::Destination) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
+      return;
+    }
     if (n.timeState != 1) {
       std::fill(out.samples.begin(), out.samples.end(), 0.0f);
       return;
@@ -982,6 +1025,9 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
     break;
   }
   case Param::PlaybackRate: it->second.rate = value; break;
+  case Param::Loop:         it->second.params.loop = value != 0.0f; break;
+  case Param::LoopStart:    it->second.params.loopStart = value; break;
+  case Param::LoopEnd:      it->second.params.loopEnd = value; break;
   case Param::DelayTime:    it->second.params.delayTime = value; break;
   case Param::MaxDelayTime: it->second.params.maxDelayTime = value; break;
   case Param::Threshold:    it->second.params.threshold = value; break;
@@ -1059,6 +1105,14 @@ void BuiltinDspBackend::setImpulseResponse(NodeHandle node,
   n.params.impulseResponse = samples;
   prepareImpulse(n);
   for (auto &[path, voice] : n.voices) voice.convolver = {};
+}
+
+void BuiltinDspBackend::setAudioInput(NodeHandle node, AudioInputCallback input) {
+  const auto it = impl_->nodes.find(node);
+  if (it == impl_->nodes.end() || it->second.kind != NodeKind::Stream) return;
+  it->second.params.input = std::move(input);
+  it->second.live.clear();
+  it->second.liveAt = 0;
 }
 
 std::optional<AnalyserData> BuiltinDspBackend::analyserData(NodeHandle node) const {
