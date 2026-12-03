@@ -26,6 +26,7 @@
 #include "X3DEventGraph.hpp"
 #include "X3DFieldAddress.hpp"
 #include "X3DSystem.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
 #include "x3d/nodes/ImageTexture3D.hpp"
@@ -86,6 +87,9 @@ inline const char *fieldWriteResultName(FieldWriteResult r) {
 
 class Scene;
 struct BridgeResult;
+struct AnchorActivation;
+struct InteractionOptions;
+class NavigationSystem;
 
 /**
  * @brief Runtime execution context: routes + cascade + active nodes + clock.
@@ -1119,7 +1123,8 @@ private:
                    dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr ||
                    dynamic_cast<const x3d::nodes::X3DNurbsControlCurveNode *>(a.node) != nullptr ||
                    dynamic_cast<const x3d::nodes::NurbsTextureCoordinate *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::Contour2D *>(a.node) != nullptr))
+                   dynamic_cast<const x3d::nodes::Contour2D *>(a.node) != nullptr ||
+                   dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr))
       pick_.invalidateMeshes();
     // Snapshots: a listener may add or remove listeners while it runs, and
     // the write is still offered to exactly the set registered before it.
@@ -1204,6 +1209,10 @@ private:
   CallbackLifetime callbacks_; // revoked in destructor body before any members
   EventGraph graph_;
   EventCascade cascade_{graph_, authorFields_};
+  // The bridge may insert an interaction system ahead of one it installed earlier.
+  friend std::shared_ptr<NavigationSystem>
+  attachInteraction(Scene &, X3DExecutionContext &, InteractionOptions,
+                    std::function<void(const AnchorActivation &)>, std::string);
   std::vector<std::shared_ptr<System>> systems_;
   std::vector<std::function<void()>> scriptShutdown_;
   std::vector<std::weak_ptr<X3DNode>> sceneRoots_;

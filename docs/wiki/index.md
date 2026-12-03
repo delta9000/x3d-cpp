@@ -38,6 +38,7 @@ Embed the runtime:
 - [Build and install the SDK](how-to/build-and-install.md)
 - [Integrate a native host](how-to/integrate-a-native-host.md)
 - [Supply resources through the seams](how-to/supply-resources.md)
+- [Register a native extension node](how-to/register-an-extension-node.md)
 - [Add a behavior System](how-to/add-a-behavior-system.md)
 - [Drive the context and extractor directly](how-to/use-the-low-level-api.md)
 - [Build a scene in code](how-to/build-a-scene-in-code.md)
@@ -92,4 +93,4 @@ groups the findings by component.
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the
   [ADR template](explanation/decisions/0000-template.md).
-- [ADR-0084: Constrained triangulation for NURBS trims](explanation/decisions/0084-nurbs-trim-triangulation.md)
+- [ADR-0088: Constrained triangulation for NURBS trims](explanation/decisions/0088-nurbs-trim-triangulation.md)

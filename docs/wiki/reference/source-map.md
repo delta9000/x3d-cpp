@@ -52,7 +52,7 @@ The old dated specs and plans are at
 | [system-viewdependent](subsystems/system-viewdependent.md) | `runtime/scene/ViewDependentSystem.hpp`, `runtime/scene/Billboard.hpp` |
 | [system-viewpointbind](subsystems/system-viewpointbind.md) | `runtime/events/ViewpointBindSystem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/BindingStack.hpp`, `runtime/events/ViewpointOffset.hpp` |
 | [system-navigation](subsystems/system-navigation.md) | `runtime/events/NavigationSystem.hpp`, `runtime/events/HeadPose.hpp` |
-| [system-pointing](subsystems/system-pointing.md) | `runtime/events/PointingSensorSystem.hpp`, `runtime/events/PointerState.hpp`, `runtime/events/drag/`, `runtime/scene/PickSystem.hpp` |
+| [system-pointing](subsystems/system-pointing.md) | `runtime/events/PointingSensorSystem.hpp`, `runtime/events/AnchorSystem.hpp`, `runtime/events/X3DSceneBridge.hpp`, `runtime/events/PointerState.hpp`, `runtime/events/drag/`, `runtime/scene/PickSystem.hpp` |
 | [system-keydevice](subsystems/system-keydevice.md) | `runtime/events/KeyDeviceSensorSystem.hpp`, `runtime/events/KeyState.hpp` |
 | [system-loadsensor](subsystems/system-loadsensor.md) | `runtime/events/LoadSensorSystem.hpp`, `runtime/io/file/FileResolver.hpp` |
 | [system-script-sai](subsystems/system-script-sai.md) | `runtime/script/` |
@@ -66,12 +66,12 @@ The old dated specs and plans are at
 | [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp` |
 | [layout](subsystems/layout.md) | `runtime/scene/LayoutFrames.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/scene/PickSystem.hpp`, `runtime/events/X3DExecutionContext.hpp` |
 | [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.hpp` |
-| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/ConstrainedTriangulation.hpp` |
+| [extract-geometry](subsystems/extract-geometry.md) | `runtime/extract/MeshBuilder.hpp`, `runtime/extract/NurbsEval.hpp`, `runtime/extract/ConstrainedTriangulation.hpp`, `runtime/extract/PackedMeshView.hpp` |
 | [gltf-export](subsystems/gltf-export.md) | `runtime/extract/GltfWriter.hpp`, `runtime/extract/GltfWriter.cpp` |
 | [extract-textures](subsystems/extract-textures.md) | `runtime/extract/TextureExtract.hpp`, `runtime/extract/TextureResolver.hpp`, `runtime/extract/MaterialSystem.hpp`, `runtime/extract/LightSystem.hpp` |
 | [extract-text](subsystems/extract-text.md) | `runtime/extract/TextExtract.hpp`, `runtime/extract/TextLayout.hpp`, `runtime/extract/FontMetrics.hpp` |
 | [extract-topology](subsystems/extract-topology.md) | `runtime/extract/Topology.hpp` |
-| [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `include/x3d/ext.hpp` |
+| [ext-firewall](subsystems/ext-firewall.md) | `runtime/ext/`, `runtime/ext/ExtensionRegistry.hpp`, `include/x3d/ext.hpp` |
 | [room-and-device-input](subsystems/room-and-device-input.md) | `runtime/ext/`, `include/x3d/ext.hpp` |
 | [math](subsystems/math.md) | `runtime/math/` |
 | [sdk-facade](subsystems/sdk-facade.md) | `include/x3d/sdk.hpp` |

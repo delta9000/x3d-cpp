@@ -1,6 +1,7 @@
 // Render a SceneExtractor snapshot to a framebuffer.
 // Use a fitted camera when no Viewpoint is authored. Draw opaque items first,
-// then blended items back-to-front. An author program can override the material.
+// then blended items back-to-front, then GaussianSplats (SplatRender.hpp). An
+// author program can override the material.
 #ifndef X3D_CPURASTER_SCENE_RENDER_HPP
 #define X3D_CPURASTER_SCENE_RENDER_HPP
 
@@ -10,14 +11,18 @@
 #include "MaterialShader.hpp"
 #include "Rasterizer.hpp"
 #include "SceneExtractor.hpp"
+#include "SplatRender.hpp"
 #include "X3DExecutionContext.hpp"
 #include "glsl.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -36,6 +41,13 @@ namespace render_detail { struct SkyboxTextures; } // defined below.
 // by the caller: a cube whose update is NONE shows the faces last rendered.
 struct GeneratedCubeCache {
   std::unordered_map<const void *, rt::extract::TexturePixelsRef> faces;
+};
+
+// §18.4.7 RenderedTexture images, keyed by TextureRef::rendered.node. Kept
+// across frames by the caller: a texture not drawn this frame (singleFrame,
+// updateInterval) shows the image last drawn.
+struct RenderedTextureCache {
+  std::unordered_map<const void *, rt::extract::TexturePixelsRef> images;
 };
 
 struct RenderOptions {
@@ -59,6 +71,9 @@ struct RenderOptions {
   // Optional persistent GeneratedCubeMapTexture cache. Null => a per-call cache,
   // so only cubes whose update is not NONE are drawn (NONE leaves them white).
   GeneratedCubeCache *generatedCubes = nullptr;
+  // Optional persistent RenderedTexture cache. Null => a per-call cache, so a
+  // RenderedTexture not drawn this frame samples white.
+  RenderedTextureCache *renderedTextures = nullptr;
 };
 
 namespace render_detail {
@@ -77,6 +92,45 @@ inline rt::Mat4 perspective(float minFov, float aspect, float zNear, float zFar)
   r.m[11] = -1.0f;
   r.m[14] = (2.0f * zFar * zNear) / (zNear - zFar);
   return r;
+}
+
+// OrthoViewpoint projection: fieldOfView {l, b, r, t} (default -1 -1 1 1),
+// widened along the longer side to keep the target's aspect.
+inline rt::Mat4 orthographic(const std::vector<float> &f, float aspect, float zNear,
+                             float zFar) {
+  const float l = f.size() > 0 ? f[0] : -1.0f, b = f.size() > 1 ? f[1] : -1.0f;
+  const float r = f.size() > 2 ? f[2] : 1.0f, t = f.size() > 3 ? f[3] : 1.0f;
+  float halfW = (r - l) * 0.5f, halfH = (t - b) * 0.5f;
+  const float cx = (l + r) * 0.5f, cy = (b + t) * 0.5f;
+  if (halfW > 0.0f && halfH > 0.0f) {
+    if (aspect > halfW / halfH) halfW = halfH * aspect;
+    else halfH = halfW / aspect;
+  }
+  rt::Mat4 m = rt::Mat4::identity();
+  m.m[0] = 1.0f / halfW;
+  m.m[5] = 1.0f / halfH;
+  m.m[10] = -2.0f / (zFar - zNear);
+  m.m[12] = -cx / halfW;
+  m.m[13] = -cy / halfH;
+  m.m[14] = -(zFar + zNear) / (zFar - zNear);
+  return m;
+}
+
+// Near/far planes that hold `bounds` (world) seen through `view`.
+inline std::pair<float, float> depthRange(const rt::Aabb &bounds, const rt::Mat4 &view) {
+  float zNear = 0.1f, zFar = 10000.0f;
+  if (!bounds.empty) {
+    SFVec3f sz = bounds.size();
+    float diag = std::hypot(sz.x, sz.y, sz.z);
+    if (diag > 0.0f) {
+      const auto center = view.transformPoint({(bounds.min.x + bounds.max.x) * 0.5f,
+                                               (bounds.min.y + bounds.max.y) * 0.5f,
+                                               (bounds.min.z + bounds.max.z) * 0.5f});
+      zFar = std::max(diag * 100.0f, std::hypot(center.x, center.y, center.z) + diag);
+      zNear = std::max(std::numeric_limits<float>::min(), diag * 0.001f);
+    }
+  }
+  return {zNear, zFar};
 }
 
 inline glsl::vec3 v3norm(glsl::vec3 a) { return glsl::normalize(a); }
@@ -307,45 +361,72 @@ inline bool usesGeneratedCube(const rt::extract::RenderItem &it,
   return uses;
 }
 
-// Draw the scene from one camera into a width x height framebuffer. Items
-// whose material uses the GeneratedCubeMapTexture `exclude` are skipped (a
-// generated cube does not see the geometry it is applied to); generated cube
-// refs sample their faces from `cubes`.
+// The textures a renderView() pass samples that the renderer draws itself.
+struct DrawnTextures {
+  const GeneratedCubeCache &cubes;
+  const RenderedTextureCache &rendered;
+};
+
+// Draw one scene from one camera into a width x height framebuffer: the main
+// scene (`scene` null: bound Background, Fog and NavigationInfo) or the scene
+// of the RenderedTexture `scene` describes. Items whose material uses the
+// GeneratedCubeMapTexture `exclude` are skipped (a generated cube does not see
+// the geometry it is applied to); generated cube and rendered texture refs
+// sample the images in `drawn`.
 inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
                               rt::extract::SceneExtractor &extractor,
                               const RenderOptions &opt, const rt::Mat4 &viewRT,
                               const rt::Mat4 &projRT, int width, int height,
-                              const void *exclude,
-                              const GeneratedCubeCache &cubes) {
+                              const void *exclude, const DrawnTextures &drawn,
+                              const rt::extract::RenderedTextureDesc *scene = nullptr) {
   namespace ex = rt::extract;
+  const X3DNode *sceneNode = scene ? scene->node : nullptr;
 
   Framebuffer fb(width, height);
 
-  // Background flat clear (bound Background's first skyColor)
+  // The pass's Background: the bound one, or the RenderedTexture scene's.
+  struct Sky {
+    std::vector<SFColor> skyColor, groundColor;
+    std::vector<float> skyAngle, groundAngle;
+  };
+  std::optional<Sky> sky;
+  if (scene) {
+    if (scene->background.node)
+      sky = Sky{scene->background.skyColor, scene->background.groundColor,
+                scene->background.skyAngle, scene->background.groundAngle};
+  } else if (const X3DNode *bg = ctx.boundBackground()) {
+    sky = Sky{rt::geombounds::getField<std::vector<SFColor>>(*bg, "skyColor", {}),
+              rt::geombounds::getField<std::vector<SFColor>>(*bg, "groundColor", {}),
+              rt::geombounds::getField<std::vector<float>>(*bg, "skyAngle", {}),
+              rt::geombounds::getField<std::vector<float>>(*bg, "groundAngle", {})};
+  }
+
+  // Background flat clear (the Background's first skyColor)
   // The full sky/ground gradient is painted per-pixel below once the camera is
   // known; this flat fill is the fallback (no Background, or a single skyColor)
-  // and the initial clear under the gradient.
-  glsl::vec3 clear = opt.clearColor;
-  if (const X3DNode *bg = ctx.boundBackground()) {
-    auto sky = rt::geombounds::getField<std::vector<SFColor>>(*bg, "skyColor", {});
-    if (!sky.empty()) clear = glsl::vec3(sky[0]);
-  }
+  // and the initial clear under the gradient. A RenderedTexture scene without
+  // a Background clears to transparent black.
+  glsl::vec3 clear = scene ? glsl::vec3{0, 0, 0} : opt.clearColor;
+  if (sky && !sky->skyColor.empty()) clear = glsl::vec3(sky->skyColor[0]);
   fb.clear(clear);
+  if (scene && !sky)
+    for (int y = 0; y < height; ++y)
+      for (int x = 0; x < width; ++x) fb.setColor(x, y, glsl::vec4{0, 0, 0, 0});
   if (extractor.itemCount() == 0) return fb;
 
   const rt::Aabb bounds = extractor.sceneWorldBounds();
   const glsl::mat4 viewG(viewRT), projG(projRT);
 
   // Background sky/ground gradient (overwrites the flat clear)
-  // When the bound Background carries a real ramp (>1 sky colour or any ground),
+  // When the Background carries a real ramp (>1 sky colour or any ground),
   // each pixel's view ray is unprojected to a world direction whose angle from
   // +Y selects the §Background sky/ground colour. A single skyColor stays flat.
-  if (const X3DNode *bg = ctx.boundBackground()) {
-    const auto skyC = rt::geombounds::getField<std::vector<SFColor>>(*bg, "skyColor", {});
-    const auto skyA = rt::geombounds::getField<std::vector<float>>(*bg, "skyAngle", {});
-    const auto grC = rt::geombounds::getField<std::vector<SFColor>>(*bg, "groundColor", {});
-    const auto grA = rt::geombounds::getField<std::vector<float>>(*bg, "groundAngle", {});
-    const bool hasSkybox = opt.skybox && opt.skybox->any();
+  if (sky) {
+    const auto &skyC = sky->skyColor;
+    const auto &skyA = sky->skyAngle;
+    const auto &grC = sky->groundColor;
+    const auto &grA = sky->groundAngle;
+    const bool hasSkybox = !scene && opt.skybox && opt.skybox->any();
     if (skyC.size() > 1 || !grC.empty() || hasSkybox) {
       const rt::Mat4 invView = viewRT.inverse();
       const float p0 = projRT.m[0], p5 = projRT.m[5];
@@ -367,9 +448,10 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
 
   // Lights
   bool headlightOn = true;
-  if (const X3DNode *nav = ctx.boundNavigationInfo())
+  if (scene) headlightOn = scene->headlight;
+  else if (const X3DNode *nav = ctx.boundNavigationInfo())
     headlightOn = rt::geombounds::getField<bool>(*nav, "headlight", true);
-  const std::vector<ex::LightDesc> lights = extractor.lights();
+  const std::vector<ex::LightDesc> lights = extractor.lights(sceneNode);
   std::vector<EyeLight> eyeLights = buildEyeLights(lights, viewRT, headlightOn);
   const std::vector<ex::ProjectorDesc> projectors = extractor.projectors();
   const std::vector<EyeLight> projectorLights =
@@ -385,7 +467,7 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
     for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
       const auto &it = extractor.item(id);
       if (!it.castShadow || it.mesh->topology != ex::Topology::Triangles ||
-          usesGeneratedCube(it, exclude))
+          it.renderedTexture != sceneNode || usesGeneratedCube(it, exclude))
         continue;
       const ex::MeshData deformed =
           it.skin ? extractor.deformedMesh(id) : ex::MeshData{};
@@ -430,7 +512,7 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
   // world-scaled by the extractor; 0 disables fog (applyFog no-ops).
   FogParams globalFog;
   {
-    const ex::FogDesc fd = extractor.fog();
+    const ex::FogDesc fd = scene ? scene->fog : extractor.fog();
     globalFog.color = glsl::vec3(fd.color);
     globalFog.type = (fd.fogType == ex::FogDesc::Type::Exponential) ? 1 : 0;
     globalFog.visibilityRange = fd.visibilityRange;
@@ -441,9 +523,14 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
   // Partition opaque and transparent items.
   std::vector<ex::RenderItemId> opaque;
   std::vector<std::pair<float, ex::RenderItemId>> blended; // (eyeZ, id)
+  std::vector<const ex::RenderItem *> splats;              // X3D 4.1 GaussianSplats
   for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
     const ex::RenderItem &it = extractor.item(id);
-    if (it.mesh->positions.empty()) continue;
+    if (it.mesh->positions.empty() || it.renderedTexture != sceneNode) continue;
+    if (it.mesh->splats) {
+      splats.push_back(&it);
+      continue;
+    }
     const ex::MaterialDesc &mat = it.material;
     const bool isBlended =
         (mat.alphaMode == ex::AlphaMode::Blend) || (mat.transparency > 0.0f);
@@ -461,11 +548,12 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
   auto drawOne = [&](ex::RenderItemId id, BlendMode blend) {
     const ex::RenderItem *source = &extractor.item(id);
     // §34.4.2: give generated cube refs their rendered faces, as if decoded
-    // from a six-layer image (Texture::fromCubeRef).
+    // from a six-layer image (Texture::fromCubeRef); §18.4.7: give rendered
+    // texture refs their last drawn image.
     ex::RenderItem withFaces;
     bool generated = false;
     auto scan = [&](const ex::TextureRef &r) {
-      generated = generated || r.generatedCube.node;
+      generated = generated || r.generatedCube.node || r.rendered.node;
     };
     forEachTextureRef(source->material.textures, scan);
     if (source->material.backMaterial)
@@ -474,9 +562,16 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
       if (usesGeneratedCube(*source, exclude)) return;
       withFaces = *source;
       auto patch = [&](ex::TextureRef &r) {
+        if (r.rendered.node) {
+          auto found = drawn.rendered.images.find(r.rendered.node);
+          r.resolvedPixels = found == drawn.rendered.images.end()
+                                 ? ex::TexturePixelResult::makeFailed()
+                                 : ex::TexturePixelResult::makeReady(found->second);
+          return;
+        }
         if (!r.generatedCube.node) return;
-        auto found = cubes.faces.find(r.generatedCube.node);
-        r.resolvedPixels = found == cubes.faces.end()
+        auto found = drawn.cubes.faces.find(r.generatedCube.node);
+        r.resolvedPixels = found == drawn.cubes.faces.end()
                                ? ex::TexturePixelResult::makeFailed()
                                : ex::TexturePixelResult::makeReady(found->second);
       };
@@ -581,8 +676,43 @@ inline Framebuffer renderView(const rt::X3DExecutionContext &ctx,
 
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
+  drawSplats(fb, splats, viewRT, projRT);
 
   return fb;
+}
+
+// A drawn RenderedTexture as texture pixels: colorDepth channels (1: R as
+// grey, 2: R as grey + alpha, 3: RGB, 4: RGBA, as a GPU target of that many
+// channels stores them), or with depthMap the linear eye depth
+// between the near and far planes as grey (0 near, 1 far; empty pixels far).
+inline rt::extract::TexturePixels
+renderedTexturePixels(const Framebuffer &image, const rt::extract::RenderedTextureDesc &d,
+                      float zNear, float zFar) {
+  rt::extract::TexturePixels px;
+  px.width = static_cast<std::uint32_t>(image.width());
+  px.height = static_cast<std::uint32_t>(image.height());
+  px.components = static_cast<std::uint32_t>(d.depthMap ? 1 : d.colorDepth);
+  px.rgba = image.pixels();
+  for (int y = 0; y < image.height(); ++y)
+    for (int x = 0; x < image.width(); ++x) {
+      std::uint8_t *p = px.rgba.data() + (static_cast<std::size_t>(y) * image.width() + x) * 4;
+      if (d.depthMap) {
+        const float z = image.depth(x, y); // NDC [-1, 1]; +inf where nothing drew
+        float depth = 1.0f;
+        if (std::isfinite(z)) {
+          const float eye = d.camera.ortho
+              ? zNear + (z + 1.0f) * 0.5f * (zFar - zNear)
+              : 2.0f * zNear * zFar / (zFar + zNear - z * (zFar - zNear));
+          depth = std::clamp((eye - zNear) / (zFar - zNear), 0.0f, 1.0f);
+        }
+        p[0] = p[1] = p[2] = static_cast<std::uint8_t>(std::lround(depth * 255.0f));
+        p[3] = 255;
+        continue;
+      }
+      if (d.colorDepth <= 2) p[1] = p[2] = p[0]; // a one-channel target keeps R
+      if (d.colorDepth == 1 || d.colorDepth == 3) p[3] = 255;
+    }
+  return px;
 }
 
 } // namespace render_detail
@@ -595,8 +725,40 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
 
   if (extractor.itemCount() == 0) {
     GeneratedCubeCache none;
+    RenderedTextureCache noImages;
     return renderView(ctx, extractor, opt, rt::Mat4{}, rt::Mat4{}, opt.width,
-                      opt.height, nullptr, none);
+                      opt.height, nullptr, DrawnTextures{none, noImages});
+  }
+
+  // §18.4.7 RenderedTexture images, drawn before anything samples them
+  // (renderedTextures() lists nested textures first). A texture not drawn this
+  // frame keeps its last image.
+  RenderedTextureCache frameImages;
+  RenderedTextureCache &images = opt.renderedTextures ? *opt.renderedTextures : frameImages;
+  {
+    GeneratedCubeCache noCubes;
+    const GeneratedCubeCache &cubesSoFar = opt.generatedCubes ? *opt.generatedCubes : noCubes;
+    for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
+      if (!d.render) continue;
+      rt::Aabb sceneBounds;
+      for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id) {
+        const ex::RenderItem &it = extractor.item(id);
+        if (it.renderedTexture != d.node) continue;
+        rt::Aabb local;
+        for (const SFVec3f &p : it.mesh->positions) local.expand(p);
+        if (!local.empty) sceneBounds.unionWith(local.transformed(it.worldTransform));
+      }
+      const auto [zNear, zFar] = depthRange(sceneBounds, d.camera.viewMatrix);
+      const float aspect = static_cast<float>(d.width) / static_cast<float>(d.height);
+      const rt::Mat4 proj = d.camera.ortho
+          ? orthographic(d.camera.orthoFieldOfView, aspect, zNear, zFar)
+          : perspective(d.camera.fieldOfView, aspect, zNear, zFar);
+      const Framebuffer image =
+          renderView(ctx, extractor, opt, d.camera.viewMatrix, proj, d.width, d.height,
+                     nullptr, DrawnTextures{cubesSoFar, images}, &d);
+      images.images[d.node] = std::make_shared<const ex::TexturePixels>(
+          renderedTexturePixels(image, d, zNear, zFar));
+    }
   }
 
   // Camera: bound Viewpoint, else a view-all fit of the scene bounds
@@ -618,20 +780,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   }
 
   const float aspect = static_cast<float>(opt.width) / static_cast<float>(opt.height);
-  float zNear = 0.1f, zFar = 10000.0f;
-  if (!bounds.empty) {
-    SFVec3f sz = bounds.size();
-    float diag = std::hypot(sz.x, sz.y, sz.z);
-    if (diag > 0.0f) {
-      const auto center =
-          viewRT.transformPoint({(bounds.min.x + bounds.max.x) * 0.5f,
-                                 (bounds.min.y + bounds.max.y) * 0.5f,
-                                 (bounds.min.z + bounds.max.z) * 0.5f});
-      zFar = std::max(diag * 100.0f,
-                      std::hypot(center.x, center.y, center.z) + diag);
-      zNear = std::max(std::numeric_limits<float>::min(), diag * 0.001f);
-    }
-  }
+  const auto [zNear, zFar] = depthRange(bounds, viewRT);
   const rt::Mat4 projRT = perspective(cam.fieldOfView, aspect, zNear, zFar);
 
   // §34.4.2 GeneratedCubeMapTexture faces
@@ -682,7 +831,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
       for (const auto &[look, up] : faces) {
         const Framebuffer face =
             renderView(ctx, extractor, opt, lookAt(origin, origin + look, up),
-                       faceProj, p.size, p.size, p.node, previous);
+                       faceProj, p.size, p.size, p.node, DrawnTextures{previous, images});
         pixels.rgba.insert(pixels.rgba.end(), face.pixels().begin(),
                            face.pixels().end());
       }
@@ -694,7 +843,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   }
 
   return renderView(ctx, extractor, opt, viewRT, projRT, opt.width, opt.height,
-                    nullptr, cache);
+                    nullptr, DrawnTextures{cache, images});
 }
 
 } // namespace x3d::cpuraster

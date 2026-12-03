@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace x3d::nodes { class X3DNode; }
@@ -28,6 +29,8 @@ enum class AssetKind {
   ExternalGeometry, // external mesh blob for an ExternalGeometry node — contract (A), lazy materialize.
   Audio,         // AudioClip url — contract (A); decoded app-side via AudioDecoder.
   Shader,        // ShaderPart / ShaderProgram url — contract (A): Pending retries.
+  Anchor,        // Anchor activation provenance. The SDK never fetches this kind.
+  Font,          // FontLibrary url (X3D 4.1) — contract (A): Pending retries.
 };
 
 // The lifecycle state of a resolve. Pending is only legal on the render-time
@@ -71,8 +74,8 @@ using AssetResolverWithBase = std::function<AssetResult(
     const std::string &url, AssetKind kind, const std::string &baseUrl)>;
 
 // ResourceRequest — one authored URL candidate with its provenance (ADR-0079).
-// The SDK walks an authored MFString in order and asks once per non-empty
-// entry, stopping at the first Ready (or Pending, which ends this attempt).
+// For byte resolution the SDK walks an authored MFString in order and asks once
+// per non-empty entry, stopping at the first Ready (or Pending for this attempt).
 // `url` is the entry verbatim; the SDK never joins it with `baseUrl`, never
 // widens a root and never fetches on its own: the host resolves, confines and
 // reads. `source` is borrowed from the scene and only valid during the call.
@@ -135,7 +138,7 @@ inline AssetResult resolveCandidates(const ResourceResolver &resolver,
 struct ResourceDiagnostic {
   enum class Reason : std::uint8_t {
     None,        // not a resource diagnostic (the default on older channels)
-    Unresolved,  // every candidate answered Failed, or the list was empty
+    Unresolved,  // no candidate resolved, or an Anchor Viewpoint was missing
     Pending,     // a candidate answered Pending where only Ready/Failed is legal
     Malformed,   // bytes arrived but could not be decoded/parsed
     Unsupported, // the format or node type is not handled by the resolver

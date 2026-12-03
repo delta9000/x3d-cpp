@@ -1,5 +1,5 @@
 ---
-title: "ADR-0084: Constrained triangulation for NURBS trims"
+title: "ADR-0088: Constrained triangulation for NURBS trims"
 summary: "Triangulate oriented trimming loops and grid constraints with vertical decomposition in parameter space."
 tags: [adr, nurbs, tessellation, extract]
 updated: 2026-12-02
@@ -8,7 +8,7 @@ related:
   - ../../reference/subsystems/extract-geometry.md
 ---
 
-# ADR-0084: Constrained triangulation for NURBS trims
+# ADR-0088: Constrained triangulation for NURBS trims
 
 ## Status
 

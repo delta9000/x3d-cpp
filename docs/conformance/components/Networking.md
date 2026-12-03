@@ -11,7 +11,6 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 
 ## Findings
 
-- **V41-INLINE-GEOMETRY** [major/OPEN] — §ISO/IEC 19775-1 v4.1 Networking component: InlineGeometry parses and round-trips but its url is not loaded into geometry; it needs the SDK mesh importer.
 - **NSN-2** [critical/CLOSED `9bb71c2`] — §9.4.3: isActive (TRUE on load start; FALSE on all-done/timeout) not emitted.
 - **NSN-3** [critical/CLOSED `9bb71c2`] — §9.4.3: isLoaded (TRUE when all children load; FALSE on any failure/timeout) not emitted.
 - **NSN-4** [critical/CLOSED `9bb71c2`] — §9.4.3: loadTime (now, on successful completion only) not emitted.
@@ -35,10 +34,12 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 - **VRML-IMPORT-EXPORT-WRITE** [major/FIXED] — §ISO/IEC 19776-2, A.2: Classic writer emits IMPORT and EXPORT statements with their effective aliases.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
 - **DELTA-PACKED-PAYLOAD** [major/FIXED] — §ISO/IEC 19775-1 4.4.8: Packed geometry deltas refresh resolver payloads and retry Pending placements.
+- **V41-INLINE-GEOMETRY** [major/FIXED] — §ISO/IEC 19775-1 v4.1 Networking component: InlineGeometry parsed and round-tripped but its url was not loaded into geometry.
+  - expandInlines loads an InlineGeometry through the Inline loader and puts the document's geometry node (the url fragment's DEF, else the first X3DGeometryNode) in the Shape's geometry slot, with solid written through and smooth setting creaseAngle and normalPerVertex on a geometry without a Normal; expandedInlines keeps the InlineGeometry for the writers, and InlineRuntimeSystem handles load and url changes. meshInlineResolver (runtime/import/ImportInlineResolver.hpp) imports glTF and the optional backends' formats; the x3d CLI uses it. The rest of the document is not placed (only ROUTEs inside the geometry come along); autoRefresh is not acted on. Tests: inline_geometry_test (x3d_extract_tests), inline_import_test (x3d_import).
 - **NSN-1** [minor/CLOSED `9bb71c2`] — §9.4.3: LoadSensor not wired as an active System observing child URL-object load state per tick.
   - Closed by LoadSensorSystem (runtime/events/LoadSensorSystem.hpp): a time-driven System over the AssetResolver seam (ADR-0023, ADR-0046). Wired by attachStandardRuntime/attachFullRuntime. See docs/wiki/reference/subsystems/system-loadsensor.md. Drives NSN-2..9.
 - **NSN-11** [minor/CLOSED] — §9.4.3, 9.4.1: Spec-literal Anchor children cases (b) replacement-world / (c) separate-window are not the SDK default; the headless default policy treats "#Name" as loaded iff a Viewpoint DEF exists and other Anchor urls as resolver load-request-acknowledged.
-  - AnchorSystem now activates Anchors on click: '#Name' binds that viewpoint, any other url goes to the embedder's AnchorHandler with url + parameter, which implements the replacement-world / separate-window cases (events_misc_test).
+  - AnchorSystem activates Anchors on click. A matching '#Name' binds the viewpoint. A missing viewpoint produces an Unresolved diagnostic and falls through. External URLs reach the embedder's activation handler with authored candidate provenance for host-owned replacement-world and separate-window policy (ADR-0084, events_misc_test).
 - **NSN-12** [minor/CLOSED] — §9.4.3: LoadSensor's per-child readiness check does not recurse into a watched Inline's own nested sub-Inlines.
   - An Inline counts as loaded only when every nested sub-Inline it asks to load has loaded; an un-expanded Inline left in an expanded child's content makes that child Failed (LoadSensor ruling R8, events_misc_test).
 - **IMPORT-EXPORT-WIRE** [minor/CLOSED] — §9.4.2; 4.4.6: IMPORT/EXPORT statements parse and round-trip but are never wired to routing — a ROUTE to an imported name hits the unresolved-endpoint drop.
@@ -46,7 +47,7 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 - **AUD-NET-3** [minor/CLOSED] — §9.4.3: LoadSensor counts an Anchor's target Viewpoint as loaded before it is bound.
   - LoadSensor now waits until the Anchor's #Viewpoint target is actually bound, and ignores Anchor.load as required by §9.4.1. Regression: events_misc_test checks unbound then bound target with load FALSE.
 - **IACC-4** [minor/FIXED] — §9.4.1: A RuntimeSession host could not receive Anchor activations whose url is not an in-scene viewpoint.
-  - AnchorSystem already bound "#Name" viewpoints and called an optional handler for other urls, but attachInteractive created the system without exposing it. SessionOptions::anchorHandler (and an attachInteractive parameter) now install the handler, which receives the url and parameter lists. The headless runtime still loads nothing itself. Test: interactive_profile_test Anchor case.
+  - SessionOptions::anchorActivationHandler receives authored URL candidates, source base, description and parameters whenever Anchor activation hands off an external URL. Anchors can be enabled independently of SDK navigation. SessionOptions::anchorHandler and the attachInteractive handler retain the original signature. Covered by the Anchor cases in interactive_profile_test, pointing_without_navigation_test and resolver_base_test.
 - **PROTO-BODY-IMPORT-MODEL** [minor/FIXED] — §ISO/IEC 19775-1 9.2.5: Prototype-local IMPORT records round-trip and body ROUTEs bind within each instance's Inline scope.
   - Deferred endpoint identities bind after Inline loading without publishing aliases in enclosing DEF tables. Explicit exports and exported PROTO interfaces are resolved with access/type checks; unload removes concrete edges, and reload rebinds them. Auxiliary ProtoBody Inline roots are included. Tests: proto_roundtrip_test.cpp and proto_import_runtime_test.cpp (two-instance isolation, bidirectional events, deferred loading, nested unload, and peer-root reload).
 

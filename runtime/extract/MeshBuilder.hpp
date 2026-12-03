@@ -40,14 +40,9 @@ struct MeshBuildOptions {
   // are exact without any real font wired. Copyable value type (std::function).
   FontMetrics fontMetrics{makeMonospaceStub()};
 
-  // Embedder external-geometry seam. When set, this is called for any
-  // geometry node that buildLocalMesh returns recognized==false. The result
-  // is Ready (emitPacked()), Pending (retry next delta), Unsupported (counted
-  // in skippedGeometryCounts()) or Failed (counted in failedGeometryCounts());
-  // see ExternalGeometryResult. A resolver returning PackedMesh still binds:
-  // empty = Pending, non-empty = Ready. Null by default (no ext, firewall
-  // intact). Core-typed only: PackedMesh + X3DNode* + AssetResolver, no ext
-  // type.
+  // Legacy external-geometry callback. Used when no contextual callback is
+  // set. The AssetResolver adapts the configured byte callback with the node's
+  // source base when available.
   std::function<ExternalGeometryResult(const X3DNode *, AssetResolver)>
       externalGeometryResolver{};
 
@@ -73,6 +68,12 @@ struct MeshBuildOptions {
   // Appearance's shader (ShaderExtract.hpp); RuntimeSession hands the same
   // options to ShaderSystem so its isSelected/isValid events agree.
   ShaderOptions shaders{};
+
+  // Preferred callback for unrecognized geometry nodes. Receives source
+  // provenance and the host's byte callback, which can be used with
+  // resolveCandidates. See ExternalGeometryResult for the lifecycle.
+  std::function<ExternalGeometryResult(const ExternalGeometryRequest &)>
+      externalGeometryResolverWithContext{};
 };
 
 namespace mesh_detail {

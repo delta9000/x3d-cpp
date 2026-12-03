@@ -97,6 +97,7 @@ inline std::vector<Facet> collect(sdk::SceneExtractor &ex, const Camera &cam,
   std::vector<Facet> facets;
   for (sdk::RenderItemId id : ex.fullSnapshot().added) {
     const auto &it = ex.item(id);
+    if (it.renderedTexture) continue;          // drawn into a texture, not here
     const auto &mesh = *it.mesh;               // never null by contract
     if (mesh.topology != sdk::Topology::Triangles || mesh.indices.size() < 3)
       continue;
