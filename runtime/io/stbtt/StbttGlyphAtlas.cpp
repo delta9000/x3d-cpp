@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
+#include <utility>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,6 +40,7 @@ std::uint16_t unitsPerEm(const stbtt_fontinfo& info) {
 // One glyph slated for packing.
 struct Cell {
   std::string family;
+  std::string style;
   std::uint32_t cp = 0;
   int fontIdx = 0;
   float advanceEm = 0.0f;
@@ -50,24 +53,39 @@ struct Cell {
 }  // namespace
 
 GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx) {
+  FontFaces loaded;
+  for (auto& [family, path] : faces) {
+    auto bytes = std::make_shared<std::vector<unsigned char>>();
+    if (!::x3d::runtime::io::detail::readFile(path, *bytes) || bytes->empty()) continue;
+    FontFace face;
+    face.family = family;
+    face.bytes = std::move(bytes);
+    loaded.push_back(std::move(face));
+  }
+  return makeStbttFaceAtlas(std::move(loaded), emPx);
+}
+
+GlyphAtlasResult makeStbttFaceAtlas(FontFaces faces, int emPx) {
   GlyphAtlasResult result;
   if (emPx < 8) emPx = 8;
 
-  // Load every distinct face; keep byte buffers alive for the whole bake (each
-  // stbtt_fontinfo points into its buffer).
-  std::vector<std::vector<unsigned char>> fontBytes;
+  // Parse every face; the shared byte buffers outlive the bake (each
+  // stbtt_fontinfo points into its buffer). The first face per (family, style)
+  // wins.
   std::vector<stbtt_fontinfo> fonts;
-  std::vector<std::string> families;
-  for (auto& [family, path] : faces) {
-    std::vector<unsigned char> bytes;
-    if (!::x3d::runtime::io::detail::readFile(path, bytes) || bytes.empty()) continue;
+  std::vector<std::string> families, styles;
+  std::set<std::pair<std::string, std::string>> seenFaces;
+  for (const FontFace& face : faces) {
+    if (!face.bytes || face.bytes->empty()) continue;
+    const std::string style = face.style.empty() ? "PLAIN" : face.style;
+    if (!seenFaces.emplace(face.family, style).second) continue;
     stbtt_fontinfo fi{};
-    const int off = stbtt_GetFontOffsetForIndex(bytes.data(), 0);
-    if (off < 0 || !stbtt_InitFont(&fi, bytes.data(), off)) continue;
+    const int off = stbtt_GetFontOffsetForIndex(face.bytes->data(), face.index);
+    if (off < 0 || !stbtt_InitFont(&fi, face.bytes->data(), off)) continue;
     if (unitsPerEm(fi) == 0) continue;
-    fontBytes.push_back(std::move(bytes));
     fonts.push_back(fi);
-    families.push_back(family);
+    families.push_back(face.family);
+    styles.push_back(style);
   }
   if (fonts.empty()) return result;  // atlas.ok false, fontMetrics null
 
@@ -87,6 +105,7 @@ GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx) {
       stbtt_GetGlyphHMetrics(&fi, glyph, &adv, &lsb);  // unscaled
       Cell c;
       c.family = families[f];
+      c.style = styles[f];
       c.cp = cp;
       c.fontIdx = static_cast<int>(f);
       c.advanceEm = static_cast<float>(adv) / upm;     // raw int / raw uint16
@@ -145,9 +164,16 @@ GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx) {
   }
   atlas.ok = true;
 
-  // Per-(family, codepoint) GlyphMetrics with bottom-up UVs.
-  auto table =
-      std::make_shared<std::map<std::string, std::map<std::uint32_t, GlyphMetrics>>>();
+  // Per-(family, style, codepoint) GlyphMetrics with bottom-up UVs.
+  using Glyphs = std::map<std::uint32_t, GlyphMetrics>;
+  auto table = std::make_shared<std::map<std::string, std::vector<std::pair<std::string, Glyphs>>>>();
+  for (std::size_t f = 0; f < fonts.size(); ++f)
+    (*table)[families[f]].emplace_back(styles[f], Glyphs{});
+  auto glyphsOf = [&](const std::string& family, const std::string& style) -> Glyphs& {
+    for (auto& [s, glyphs] : (*table)[family])
+      if (s == style) return glyphs;
+    return (*table)[family].front().second;  // unreachable: every face has a slot
+  };
   const float W = static_cast<float>(atlasW), H = static_cast<float>(atlasH);
   for (const Cell& c : cells) {
     GlyphMetrics gm;
@@ -168,15 +194,25 @@ GlyphAtlasResult makeStbttGlyphAtlas(FontFaceMap faces, int emPx) {
     gm.ascent = c.ascent;
     gm.descent = c.descent;
     gm.hasGlyphBox = true;
-    (*table)[c.family][c.cp] = gm;
+    glyphsOf(c.family, c.style)[c.cp] = gm;
   }
 
+  // Style choice as in makeStbttFaceMetrics: the key's style, else
+  // the family's PLAIN face, else its first face.
   result.fontMetrics = [table](const FontKey& k) -> GlyphResult {
     const auto fit = table->find(k.family);
-    if (fit == table->end()) return GlyphResult::makeFailed();
-    const auto git = fit->second.find(k.codepoint);
-    if (git == fit->second.end()) return GlyphResult::makeFailed();
-    return GlyphResult::makeReady(git->second);  // style ignored (PoC: all PLAIN)
+    if (fit == table->end() || fit->second.empty()) return GlyphResult::makeFailed();
+    const std::string want = k.style.empty() ? "PLAIN" : k.style;
+    const Glyphs* glyphs = nullptr;
+    for (const auto& [style, g] : fit->second)
+      if (style == want) { glyphs = &g; break; }
+    if (!glyphs)
+      for (const auto& [style, g] : fit->second)
+        if (style == "PLAIN") { glyphs = &g; break; }
+    if (!glyphs) glyphs = &fit->second.front().second;
+    const auto git = glyphs->find(k.codepoint);
+    if (git == glyphs->end()) return GlyphResult::makeFailed();
+    return GlyphResult::makeReady(git->second);
   };
   return result;
 }

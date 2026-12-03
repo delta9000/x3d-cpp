@@ -467,6 +467,13 @@ runtime::InlineResolver makeLocalFileInlineResolver(std::string confineRoot) {
 
 runtime::X3DDocument parseFile(const std::string &path,
                                const std::string &confineRoot, const ParseLimits &limits) {
+  return parseFile(path, confineRoot, limits, localFileProtoResolver, localFileInlineResolver);
+}
+
+runtime::X3DDocument parseFile(const std::string &path, const std::string &confineRoot,
+                               const ParseLimits &limits,
+                               const ProtoDeclarationResolver &resolver,
+                               const runtime::InlineResolver &inlineResolver) {
   ParseScope scope(limits);
   // Establish the confinement root on the outermost call; inner resolver-driven
   // re-parses (activeConfineRoot already set) inherit it and restore nothing.
@@ -516,8 +523,7 @@ runtime::X3DDocument parseFile(const std::string &path,
     detail::activeConfineRoot() =
         !confineRoot.empty() ? confineRoot
                              : (base.empty() ? std::string(".") : base);
-  return parseDocumentImpl(bytes, enc, base, localFileProtoResolver,
-                           localFileInlineResolver, "");
+  return parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, "");
 }
 
 std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &)>

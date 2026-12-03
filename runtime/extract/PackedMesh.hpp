@@ -3,8 +3,8 @@
 // ready mesh that an embedder's external-geometry resolver (externalGeometryResolver
 // seam) can return for geometry types the AoS MeshBuilder cannot tessellate.
 //
-// Layout follows glTF 2.0 accessor/bufferView conventions so a consumer can
-// feed the slabs directly into GL buffer objects without further conversion.
+// Layout follows glTF 2.0 accessor/bufferView conventions, with little-endian
+// scalars, so a consumer can feed the slabs directly into GL buffer objects.
 // Each attribute occupies its own buffer (attribute_data[i]) so attributes can
 // be uploaded independently; index_data is a separate owned slab.
 //
@@ -15,11 +15,13 @@
 #define X3D_RUNTIME_EXTRACT_PACKED_MESH_HPP
 
 #include "Aabb.hpp"
+#include "AssetResolver.hpp"
 #include "Topology.hpp"
 
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -126,39 +128,53 @@ struct PackedMesh {
   }
 };
 
-// ExternalGeometryResult — what MeshBuildOptions::externalGeometryResolver
-// says about one unrecognized geometry node.
-//   Ready       — `mesh` is emitted.
+struct ExternalGeometryRequest {
+  const nodes::X3DNode *node = nullptr; // Borrowed for the resolver call.
+  std::string baseUrl; // Directory of the source document.
+  ResourceResolver resourceResolver; // Host policy for authored URL candidates.
+};
+
+// ExternalGeometryResult — the resolver's answer for one unrecognized node.
+//   Ready       — a validated non-empty `mesh` is emitted. Zero vertices
+//                 mean Pending, including when status is explicitly Ready.
 //   Pending     — not available yet; the extractor asks again on every delta().
 //   Unsupported — the resolver does not handle this node; counted in
 //                 SceneExtractor::skippedGeometryCounts(), not retried.
 //   Failed      — the resolver handles it but could not produce a mesh (bad
 //                 asset, malformed bytes); counted in failedGeometryCounts(),
 //                 not retried.
-// Unsupported and Failed nodes are asked again when one of their fields
-// changes. A PackedMesh converts implicitly (non-empty = Ready, empty =
-// Pending), so resolvers written against the PackedMesh return type compile
-// unchanged.
+// Failed and Unsupported may carry a typed resource diagnostic. A field edit
+// asks again. PackedMesh still converts implicitly to Ready or Pending.
 struct ExternalGeometryResult {
   enum class Status : uint8_t { Ready, Pending, Unsupported, Failed };
 
   Status status = Status::Pending;
   PackedMesh mesh;
+  ResourceDiagnostic diagnostic;
 
   ExternalGeometryResult() = default;
   ExternalGeometryResult(PackedMesh m) // NOLINT(google-explicit-constructor)
       : status(m.empty() ? Status::Pending : Status::Ready), mesh(std::move(m)) {}
 
   static ExternalGeometryResult pending() { return {}; }
-  static ExternalGeometryResult unsupported() { return withStatus(Status::Unsupported); }
-  static ExternalGeometryResult failed() { return withStatus(Status::Failed); }
+  static ExternalGeometryResult unsupported(ResourceDiagnostic reason = {}) {
+    return refusal(Status::Unsupported, ResourceDiagnostic::Reason::Unsupported,
+                   std::move(reason));
+  }
+  static ExternalGeometryResult failed(ResourceDiagnostic reason = {}) {
+    return refusal(Status::Failed, ResourceDiagnostic::Reason::Unresolved,
+                   std::move(reason));
+  }
 
   bool ready() const { return status == Status::Ready; }
 
 private:
-  static ExternalGeometryResult withStatus(Status s) {
+  static ExternalGeometryResult refusal(Status status, ResourceDiagnostic::Reason fallback,
+                                        ResourceDiagnostic diagnostic) {
     ExternalGeometryResult r;
-    r.status = s;
+    r.status = status;
+    if (!diagnostic.present()) diagnostic.reason = fallback;
+    r.diagnostic = std::move(diagnostic);
     return r;
   }
 };

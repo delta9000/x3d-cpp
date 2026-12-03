@@ -5,7 +5,7 @@ tags: [reference, c-api, sdk]
 updated: 2026-12-02
 related:
   - ../how-to/use-x3d-cpp-from-c.md
-  - ../explanation/decisions/0083-c-api-abi.md
+  - ../explanation/decisions/0089-c-api-abi.md
 ---
 
 # C API
@@ -166,5 +166,5 @@ the adapter.
 | `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
-the linked library's ABI major. See the [C ABI decision](../explanation/decisions/0083-c-api-abi.md)
+the linked library's ABI major. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

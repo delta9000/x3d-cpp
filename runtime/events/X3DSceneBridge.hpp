@@ -7,7 +7,7 @@
 #ifndef X3D_RUNTIME_SCENE_BRIDGE_HPP
 #define X3D_RUNTIME_SCENE_BRIDGE_HPP
 
-#include "AnchorSystem.hpp"       // AnchorSystem::AnchorHandler
+#include "AnchorSystem.hpp"       // AnchorActivationHandler, AnchorSystem::AnchorHandler
 #include "AssetResolver.hpp"      // extract::AssetResolver, AssetResolverWithBase
 #include "InlineResolver.hpp"
 #include "ShaderOptions.hpp"      // extract::ShaderOptions
@@ -29,6 +29,7 @@ class LoadSensorSystem;
 class ShaderSystem;
 class TextureProjectorSystem;
 class GeneratedCubeMapSystem;
+class RenderedTextureSystem;
 class NavigationSystem;
 
 /**
@@ -143,9 +144,16 @@ std::shared_ptr<GeneratedCubeMapSystem>
 attachGeneratedCubeMaps(Scene &scene, X3DExecutionContext &ctx);
 
 /**
+ * @brief §18.4.7 RenderedTexture (X3D 4.1): per-tick capture schedule and
+ *        isActive, read by SceneExtractor::renderedTextures().
+ */
+std::shared_ptr<RenderedTextureSystem>
+attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx);
+
+/**
  * Attach standard behavior systems after buildSceneGraph and buildFrom (for ROUTEs).
  * TimeSensor precedes interpolators so fraction events propagate in the same tick.
- * Add Script/Physics separately, and attachInteractive for pointer navigation.
+ * Add Script/Physics and pointer interaction separately.
  * A null assetResolver uses the IO-free failed-loading stub.
  *
  * One mutable node graph belongs to one live activation. Installed input handlers
@@ -160,22 +168,26 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
                            extract::ShaderOptions shaderOptions = {},
                            extract::AssetResolverWithBase assetResolverWithBase = {});
 
-/// Install pointing-device sensors without anchors or navigation. Call after
-/// buildSceneGraph(scene), before the first tick (and before navigation, if any).
+struct InteractionOptions {
+  bool pointingSensors = false;
+  bool anchors = false;
+  bool navigation = false;
+};
+
+/// Install selected SDK systems in arbitration order: pointing sensors,
+/// Anchors, navigation. Call after buildSceneGraph(scene), before the first tick.
+/// Repeated calls add only missing systems and keep the installed Anchor policy.
+/// `baseUrl` is the fallback directory for Anchors without a recorded source.
+/// Keep `scene` alive while its installed Anchor system can be ticked.
+/// Returns the NavigationSystem when requested, or a null handle otherwise.
+std::shared_ptr<NavigationSystem>
+attachInteraction(Scene &scene, X3DExecutionContext &ctx, InteractionOptions options,
+                  AnchorActivationHandler anchorHandler = {}, std::string baseUrl = {});
+
+/// Compatibility helper for installing pointing-device sensors alone.
 void attachPointingSensors(Scene &scene, X3DExecutionContext &ctx);
 
-/**
- * @brief Interactive consumer wiring (reference browser / CAVE-preview).
- * @details Adds the two pointer-driven systems in arbitration order:
- *          PointingSensorSystem first so a sensor grab claims the pointer before
- *          NavigationSystem reads it the same tick. Returns the NavigationSystem
- *          so the embedder can call setForcedMode (the dev mode-cycle key).
- *          `anchorHandler` receives activated Anchors whose url is not an
- *          in-scene "#Viewpoint" (load a world, open a window, or ignore).
- *          NavigationSystem/PointingSensorSystem both resolve their targets live
- *          from the input seam each tick, so neither needs per-node attach.
- *          Call after `buildSceneGraph(scene)`.
- */
+/// Compatibility helper for installing all three interaction systems.
 std::shared_ptr<NavigationSystem>
 attachInteractive(Scene &scene, X3DExecutionContext &ctx,
                   AnchorSystem::AnchorHandler anchorHandler = {});
@@ -183,6 +195,18 @@ attachInteractive(Scene &scene, X3DExecutionContext &ctx,
 /// Enabled pointing sensors tied at the lowest scope of `pick`
 /// (PointingSensorSystem::resolve); empty on a miss.
 std::vector<X3DNode *> resolvePointingSensors(const PickResult &pick);
+
+/// Candidate targets on a pick path for the installed SDK interaction systems.
+/// Nodes are borrowed from the scene. On a fresh press the sensors win if both
+/// entries are populated; the Anchor also requires release over the same Anchor.
+struct InteractionTargets {
+  std::vector<X3DNode *> sensors;
+  X3DNode *anchor = nullptr;
+};
+
+/// Geometric query using the same resolvers as activation. No input state changes.
+InteractionTargets resolveInteractionTargets(const X3DExecutionContext &ctx,
+                                             const PickResult &pick);
 
 } // namespace x3d::runtime
 

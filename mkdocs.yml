@@ -58,6 +58,7 @@ nav:
           - Integrate a native host: how-to/integrate-a-native-host.md
           - Use x3d-cpp from C: how-to/use-x3d-cpp-from-c.md
           - Supply resources through the seams: how-to/supply-resources.md
+          - Register a native extension node: how-to/register-an-extension-node.md
           - Add a behavior System: how-to/add-a-behavior-system.md
           - Drive the context and extractor directly: how-to/use-the-low-level-api.md
           - Build a scene in code: how-to/build-a-scene-in-code.md
@@ -134,6 +135,7 @@ nav:
               - Materials: reference/subsystems/materials.md
               - Shaders: reference/subsystems/shaders.md
               - Text extraction: reference/subsystems/extract-text.md
+              - Gaussian splats: reference/subsystems/extract-splats.md
               - glTF export: reference/subsystems/gltf-export.md
           - Seams and consumers:
               - Ext firewall: reference/subsystems/ext-firewall.md
@@ -239,7 +241,12 @@ nav:
           - "ADR-0079: Resource requests and typed resource diagnostics": explanation/decisions/0079-resource-requests-and-typed-diagnostics.md
           - "ADR-0080: Revisioned background value and light frames": explanation/decisions/0080-revisioned-background-and-light-frames.md
           - "ADR-0081: Layout frames are formed in eye space against a host-set surface": explanation/decisions/0081-layout-frames.md
-          - "ADR-0083: Version the C ABI independently of the C++ SDK": explanation/decisions/0083-c-api-abi.md
+          - "ADR-0082: Text presentation contract": explanation/decisions/0082-text-presentation-contract.md
+          - "ADR-0083: Native extension registration through EXTERNPROTO resolvers": explanation/decisions/0083-native-extension-registration.md
+          - "ADR-0084: Independent interaction systems": explanation/decisions/0084-independent-interaction-systems.md
+          - "ADR-0085: Checked external geometry": explanation/decisions/0085-checked-external-geometry.md
+          - "ADR-0086: A RenderedTexture's children are a separate scene in the render feed": explanation/decisions/0086-rendered-texture-scenes.md
+          - "ADR-0089: Version the C ABI independently of the C++ SDK": explanation/decisions/0089-c-api-abi.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

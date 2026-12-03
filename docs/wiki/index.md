@@ -40,6 +40,7 @@ Embed the runtime:
 - [Integrate a native host](how-to/integrate-a-native-host.md)
 - [Use x3d-cpp from C](how-to/use-x3d-cpp-from-c.md)
 - [Supply resources through the seams](how-to/supply-resources.md)
+- [Register a native extension node](how-to/register-an-extension-node.md)
 - [Add a behavior System](how-to/add-a-behavior-system.md)
 - [Drive the context and extractor directly](how-to/use-the-low-level-api.md)
 - [Build a scene in code](how-to/build-a-scene-in-code.md)
@@ -91,7 +92,7 @@ groups the findings by component.
 
 - [Architecture](explanation/architecture.md)
 - [The tick model](explanation/tick-model.md)
-- [C ABI design](explanation/decisions/0083-c-api-abi.md)
+- [C ABI design](explanation/decisions/0089-c-api-abi.md)
 - [Seams, ports and backends](explanation/seams.md)
 - Decision records (ADRs) under `explanation/decisions/`, listed in the
   navigation. New ones start from the

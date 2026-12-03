@@ -1,5 +1,5 @@
 ---
-title: "ADR-0083: Version the C ABI independently of the C++ SDK"
+title: "ADR-0089: Version the C ABI independently of the C++ SDK"
 summary: Define opaque C handles, explicit ownership, status errors, and an independent ABI version.
 tags: [adr, c-api, sdk]
 updated: 2026-12-02
@@ -8,7 +8,7 @@ related:
   - ../architecture.md
 ---
 
-# ADR-0083: Version the C ABI independently of the C++ SDK
+# ADR-0089: Version the C ABI independently of the C++ SDK
 
 ## Status
 

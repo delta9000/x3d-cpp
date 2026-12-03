@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-11-15
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -29,6 +29,30 @@ The subsystem owns four responsibilities:
 - Writer round-trip — expanded Inlines are recorded in `Scene::expandedInlines` so all four writers re-emit the original `<Inline url='…'/>` rather than the synthetic `Group` subtree.
 
 This mirrors the EXTERNPROTO expansion machinery in `runtime/X3DProtoExpand.hpp` and uses the `expandedSources` writer redirect.
+
+## InlineGeometry (X3D 4.1)
+
+`expandInlines` also loads each InlineGeometry whose `load` is TRUE, through the
+same Inline loader (an InlineGeometry in a fetched document keeps that
+document's loader). The node is replaced in its Shape's geometry slot by one
+geometry node of the loaded document, and `expandedInlines` maps that node back
+to the InlineGeometry, so writers emit the InlineGeometry.
+
+| Step | Rule |
+|---|---|
+| Candidates | Each url is tried in order; the loader gets it without its fragment. |
+| Selection | `url#Name` selects the X3DGeometryNode the document DEFs as `Name`; without a fragment, the first X3DGeometryNode met depth-first from the document's roots. A candidate with no such node is skipped with a warning. |
+| `solid` | Written to the geometry's `solid`. |
+| `smooth` | For a geometry without a Normal node: `creaseAngle` π (TRUE) or 0 (FALSE) and `normalPerVertex` to match, where the geometry has those fields. |
+| Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
+| Run time | `InlineRuntimeSystem` treats an InlineGeometry like an Inline: `load` FALSE puts the InlineGeometry back in the slot, a changed url loads again. |
+
+Failures are `InlineWarning`s whose `resource.nodeType` is `InlineGeometry`:
+`LoadError` with reason `Malformed` for a candidate without the geometry, and
+`UnresolvedUrl` when no candidate loaded. The local-file loader reads X3D
+encodings only; `importer::meshInlineResolver()` ([Mesh
+import](asset-import.md#inline-and-inlinegeometry-urls)) also imports glTF and
+the other mesh formats.
 
 Child Scenes returned by the parsing front door retain their source UNIT
 declarations in `Scene::sourceUnits`, including when reached through

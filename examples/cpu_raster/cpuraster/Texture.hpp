@@ -190,8 +190,9 @@ public:
     // material color (T3D-1; no 3D samplers in this renderer).
     if (ref.source == Src::Tex3D) return {};
     if (ref.source == Src::Cube) return fromCubeRef(ref, srgb);
-    if (ref.source == Src::Url && ref.resolvedPixels.ready() &&
-        !ref.resolvedPixels.pixels->rgba.empty()) {
+    // Url: the host's decode; Rendered (§18.4.7): the image the renderer drew.
+    if ((ref.source == Src::Url || ref.source == Src::Rendered) &&
+        ref.resolvedPixels.ready() && !ref.resolvedPixels.pixels->rgba.empty()) {
       const auto &p = *ref.resolvedPixels.pixels;
       return fromRGBA8(p.rgba.data(), static_cast<int>(p.width),
                        static_cast<int>(p.height), s, srgb);

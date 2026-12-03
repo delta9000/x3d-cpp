@@ -2,7 +2,7 @@
 title: PROTO and EXTERNPROTO expansion
 summary: Clones and splices PROTO/EXTERNPROTO instances into the live scene graph after parsing, forwarding field values and wiring IS-connections.
 tags: [subsystem, proto, externproto, expansion, is-connection]
-updated: 2026-09-29
+updated: 2026-12-02
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -133,7 +133,7 @@ Both `expandScene` and `expandInstance` are inline, header-only functions in `ru
 
 ### Seam points
 
-- `ProtoDeclarationResolver` callback — the single pluggable seam for EXTERNPROTO resolution. The default (`localFileProtoResolver` in `runtime/parse/X3DParse.hpp`) resolves file-relative urls, parses the target file, and returns its matching `ProtoDeclaration`. It skips http/https/urn urls (embedder-override territory) and uses a `thread_local` active-file stack to terminate cross-file EXTERN cycles. Embedders replace this with a network fetch, virtual FS, or content-addressable cache. The ext firewall wires its own resolver via `x3d::runtime::ext::install()` (see `runtime/ext/ExtResolver.hpp`), which intercepts ExternalGeometry URNs before falling through to the base resolver.
+- `ProtoDeclarationResolver` callback — the single pluggable seam for EXTERNPROTO resolution. The default (`localFileProtoResolver` in `runtime/parse/X3DParse.hpp`) resolves file-relative urls, parses the target file, and returns its matching `ProtoDeclaration`. It skips http/https/urn urls (embedder-override territory) and uses a `thread_local` active-file stack to terminate cross-file EXTERN cycles. Embedders replace this with a network fetch, virtual FS, or content-addressable cache. The opt-in extension resolver uses this seam to bind registered URNs to native nodes. [Ext firewall](ext-firewall.md#native-extension-registration)
 
 - `protoResolverFrom` adapter — `runtime/parse/AssetProtoResolver.hpp` adapts the renderer-agnostic [`AssetResolver`](system-asset-io.md) seam into a `ProtoDeclarationResolver`, so an embedder can plug a routed http/s3 backend into parse-time expansion.
     - `protoResolverFrom(AssetResolver, Encoding hint = Unknown)` walks each url in order, strips a `#ProtoName` fragment, fetches the document bytes (`AssetKind::ExternProto`), sniffs the encoding, parses with `parseDocument`, and returns the named declaration (fragment) or the document's first.
