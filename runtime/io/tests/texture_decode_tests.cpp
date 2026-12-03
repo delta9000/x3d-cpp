@@ -254,3 +254,84 @@ TEST_CASE("texture_dds_cube_and_2d") {
     CHECK((r(truncatedPath).failed()));
   }
 }
+
+TEST_CASE("texture_volume_dds_and_nrrd") {
+  // A 2x1x3 BGRA volume DDS: slice z is solid grey 50*(z+1).
+  auto vol = ddsHeader(2, 1, nullptr, 0x200000);
+  put32(vol, 24, 3);
+  for (int z = 0; z < 3; ++z)
+    for (int i = 0; i < 2; ++i) {
+      const std::uint8_t g = static_cast<std::uint8_t>(50 * (z + 1));
+      vol.insert(vol.end(), {g, g, g, 255});
+    }
+  const std::string volPath = writeTemp("volume.dds", vol);
+
+  auto text = [](const std::string& s) { return std::vector<std::uint8_t>(s.begin(), s.end()); };
+  // 2x2x2 uchar raw: values 0..7 in x-fastest order.
+  auto raw = text("NRRD0004\n# a comment\ntype: uchar\ndimension: 3\nsizes: 2 2 2\n"
+                  "encoding: raw\nspace directions: (1,0,0) (0,1,0) (0,0,1)\n\n");
+  for (int i = 0; i < 8; ++i) raw.push_back(static_cast<std::uint8_t>(i * 30));
+  const std::string rawPath = writeTemp("u8.nrrd", raw);
+
+  // 16-bit big-endian, 2x1x1, values 100 and 300: mapped to 0 and 255.
+  auto u16 = text("NRRD0004\ntype: ushort\ndimension: 3\nsizes: 2 1 1\nendian: big\n"
+                  "encoding: raw\n\n");
+  u16.insert(u16.end(), {0x00, 0x64, 0x01, 0x2C});
+  const std::string u16Path = writeTemp("u16.nrrd", u16);
+
+  // RGB colour axis first, ascii, 1x1x2.
+  auto rgb = text("NRRD0005\ntype: float\ndimension: 4\nsizes: 3 1 1 2\n"
+                  "kinds: RGB-color domain domain domain\nencoding: ascii\n\n"
+                  "0 0.5 1\n1 0.5 0\n");
+  const std::string rgbPath = writeTemp("rgb.nrrd", rgb);
+
+  // gzip of the same 8 bytes as `raw` (gzip -n, fixed bytes).
+  auto gz = text("NRRD0004\ntype: uchar\ndimension: 3\nsizes: 2 2 2\nencoding: gzip\n\n");
+  const std::uint8_t gzBytes[] = {0x1f, 0x8b, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03,
+                                  0x63, 0x90, 0xb3, 0x89, 0xaa, 0x98, 0xb6, 0xe5, 0x12, 0x00,
+                                  0x33, 0xbc, 0xb9, 0xec, 0x08, 0x00, 0x00, 0x00};
+  gz.insert(gz.end(), std::begin(gzBytes), std::end(gzBytes));
+  const std::string gzPath = writeTemp("u8gz.nrrd", gz);
+
+  const std::string detachedPath =
+      writeTemp("detached.nhdr", text("NRRD0004\ntype: uchar\ndimension: 3\nsizes: 2 2 2\n"
+                                      "data file: u8.raw\nencoding: raw\n\n"));
+
+  auto voxel = [](const TexturePixels& p, std::uint32_t x, std::uint32_t y, std::uint32_t z) {
+    const std::size_t i = ((z * p.height + y) * p.width + x) * 4;
+    return std::vector<int>{p.rgba[i], p.rgba[i + 1], p.rgba[i + 2], p.rgba[i + 3]};
+  };
+  for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+    const TexturePixelResult v = r(volPath);
+    REQUIRE((v.ready()));
+    CHECK((v.pixels->width == 2 && v.pixels->height == 1 && v.pixels->depth == 3));
+    CHECK((v.pixels->rgba.size() == 2u * 1u * 3u * 4u));
+    for (std::uint32_t z = 0; z < 3; ++z) {
+      const int g = 50 * static_cast<int>(z + 1);
+      CHECK((voxel(*v.pixels, 1, 0, z) == std::vector<int>{g, g, g, 255}));
+    }
+
+    for (const std::string& path : {rawPath, gzPath}) {
+      const TexturePixelResult n = r(path);
+      REQUIRE((n.ready()));
+      CHECK((n.pixels->width == 2 && n.pixels->height == 2 && n.pixels->depth == 2));
+      CHECK((n.pixels->components == 1));
+      CHECK((voxel(*n.pixels, 1, 0, 0) == std::vector<int>{30, 30, 30, 255}));
+      CHECK((voxel(*n.pixels, 0, 1, 1) == std::vector<int>{180, 180, 180, 255}));
+      CHECK((voxel(*n.pixels, 1, 1, 1) == std::vector<int>{210, 210, 210, 255}));
+    }
+
+    const TexturePixelResult w = r(u16Path);
+    REQUIRE((w.ready()));
+    CHECK((voxel(*w.pixels, 0, 0, 0) == std::vector<int>{0, 0, 0, 255}));
+    CHECK((voxel(*w.pixels, 1, 0, 0) == std::vector<int>{255, 255, 255, 255}));
+
+    const TexturePixelResult c = r(rgbPath);
+    REQUIRE((c.ready()));
+    CHECK((c.pixels->components == 3 && c.pixels->depth == 2));
+    CHECK((voxel(*c.pixels, 0, 0, 0) == std::vector<int>{0, 128, 255, 255}));
+    CHECK((voxel(*c.pixels, 0, 0, 1) == std::vector<int>{255, 128, 0, 255}));
+
+    CHECK((r(detachedPath).failed()));
+  }
+}

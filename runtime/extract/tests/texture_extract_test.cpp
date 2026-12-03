@@ -23,6 +23,7 @@
 #include "MeshBuilder.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "TextureExtract.hpp"
+#include "Texture3D.hpp"
 
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
@@ -501,3 +502,269 @@ TEST_CASE("texture extract: 3D textures") {
   }
 }
 
+
+// §33.4.2 ImageTexture3D: a Tex3D ref whose url the TextureResolver decodes
+// into a volume (TexturePixels::depth slices).
+TEST_CASE("texture extract: ImageTexture3D resolves a volume") {
+  auto tex = createX3DNode("ImageTexture3D");
+  setF(tex, "url", std::any(MFString{"v.nrrd"}));
+  setF(tex, "repeatR", std::any(true));
+  auto app = createX3DNode("Appearance");
+  setF(app, "texture", std::any(std::shared_ptr<X3DNode>(tex)));
+  auto refs = texturesOf(app.get());
+  REQUIRE(refs.size() == 1);
+  CHECK((refs[0].source == TextureRef::Source::Tex3D));
+  CHECK((refs[0].url == MFString{"v.nrrd"}));
+  CHECK(refs[0].repeatR);
+
+  TextureResolver resolver = [](const std::string &url) {
+    if (url != "v.nrrd") return TexturePixelResult::makeFailed();
+    TexturePixels p;
+    p.width = 2;
+    p.height = 1;
+    p.depth = 2;
+    p.components = 1;
+    p.rgba = {0, 0, 0, 255, 100, 100, 100, 255, 200, 200, 200, 255, 50, 50, 50, 255};
+    return TexturePixelResult::makeReady(std::move(p));
+  };
+  resolveTextureRefs(refs, resolver);
+  REQUIRE(refs[0].resolvedPixels.ready());
+  auto v = volumeOf(refs[0]);
+  REQUIRE(v);
+  CHECK((v->width == 2 && v->height == 1 && v->depth == 2 && v->components == 1));
+  CHECK(v->rgba[3 * 4] == 50); // texel (1, 0, 1)
+
+  // load FALSE: nothing to resolve, no volume.
+  setF(tex, "load", std::any(false));
+  auto deferred = texturesOf(app.get());
+  CHECK(deferred[0].url.empty());
+  resolveTextureRefs(deferred, resolver);
+  CHECK_FALSE(volumeOf(deferred[0]));
+}
+
+TEST_CASE("texture extract: volumeOf PixelTexture3D and ComposedTexture3D") {
+  {
+    auto tex = createX3DNode("PixelTexture3D");
+    // 2 components (intensity + alpha), 1x1x2.
+    setF(tex, "image", std::any(std::vector<int>{2, 1, 1, 2, 0x10FF, 0x2080}));
+    auto app = createX3DNode("Appearance");
+    setF(app, "texture", std::any(std::shared_ptr<X3DNode>(tex)));
+    auto v = volumeOf(texturesOf(app.get())[0]);
+    REQUIRE(v);
+    CHECK((v->width == 1 && v->height == 1 && v->depth == 2 && v->components == 2));
+    CHECK((v->rgba[0] == 0x10 && v->rgba[1] == 0x10 && v->rgba[3] == 0xFF));
+    CHECK((v->rgba[4] == 0x20 && v->rgba[7] == 0x80));
+  }
+  {
+    // Slice 0 inline 2x1; slice 1 a url decoded at 1x1, sampled up to 2x1.
+    auto px = createX3DNode("PixelTexture");
+    setF(px, "image", std::any(SFImage{2, 1, 3, {10, 20, 30, 40, 50, 60}}));
+    auto img = createX3DNode("ImageTexture");
+    setF(img, "url", std::any(MFString{"s1.png"}));
+    auto composed = createX3DNode("ComposedTexture3D");
+    setF(composed, "texture",
+         std::any(MFNode{std::shared_ptr<X3DNode>(px), std::shared_ptr<X3DNode>(img)}));
+    auto app = createX3DNode("Appearance");
+    setF(app, "texture", std::any(std::shared_ptr<X3DNode>(composed)));
+    auto refs = texturesOf(app.get());
+    CHECK_FALSE(volumeOf(refs[0])); // slice 1 not decoded yet
+    resolveTextureRefs(refs, [](const std::string &url) {
+      if (url != "s1.png") return TexturePixelResult::makeFailed();
+      TexturePixels p;
+      p.width = p.height = 1;
+      p.rgba = {7, 8, 9, 255};
+      return TexturePixelResult::makeReady(std::move(p));
+    });
+    REQUIRE(refs[0].tex3dSlices[1].resolvedPixels.ready());
+    auto v = volumeOf(refs[0]);
+    REQUIRE(v);
+    CHECK((v->width == 2 && v->height == 1 && v->depth == 2));
+    CHECK((v->rgba[4] == 40 && v->rgba[5] == 50 && v->rgba[6] == 60)); // (1, 0, 0)
+    CHECK((v->rgba[8] == 7 && v->rgba[12] == 7));                       // slice 1
+  }
+}
+
+TEST_CASE("texture extract: sampleVolume trilinear, nearest, repeat and clamp") {
+  Volume3D v;
+  v.width = 2;
+  v.height = 1;
+  v.depth = 2;
+  // x fastest: (0,0,0)=0 (1,0,0)=255 (0,0,1)=0 (1,0,1)=255 in red.
+  v.rgba = {0, 0, 0, 255, 255, 0, 0, 255, 0, 0, 0, 255, 255, 0, 0, 255};
+  // Texel centres sit at s = 0.25 and 0.75; halfway between is 0.5 red.
+  CHECK(feq(sampleVolume(v, 0.25f, 0.5f, 0.5f, false, false, false)[0], 0.0f));
+  CHECK(feq(sampleVolume(v, 0.75f, 0.5f, 0.5f, false, false, false)[0], 1.0f));
+  CHECK(feq(sampleVolume(v, 0.5f, 0.5f, 0.5f, false, false, false)[0], 0.5f));
+  // Clamped, s = 0 is the first texel; repeated, it blends the last one in.
+  CHECK(feq(sampleVolume(v, 0.0f, 0.5f, 0.5f, false, false, false)[0], 0.0f));
+  CHECK(feq(sampleVolume(v, 0.0f, 0.5f, 0.5f, true, false, false)[0], 0.5f));
+  // Nearest picks the texel containing s.
+  CHECK(feq(sampleVolume(v, 0.6f, 0.5f, 0.1f, false, false, false, false)[0], 1.0f));
+  CHECK(feq(sampleVolume(v, 1.4f, 0.5f, 0.1f, true, false, false, false)[0], 0.0f));
+  CHECK(feq(sampleVolume(Volume3D{}, 0, 0, 0, true, true, true)[3], 1.0f));
+}
+
+TEST_CASE("texture extract: 3D texture coordinates, authored and default") {
+  auto coord = createX3DNode("Coordinate");
+  setF(coord, "point", std::any(std::vector<SFVec3f>{{0, 0, 0}, {2, 0, 0}, {2, 1, 0}, {0, 1, -4}}));
+  {
+    // IndexedFaceSet + TextureCoordinate3D through texCoordIndex.
+    auto tc = createX3DNode("TextureCoordinate3D");
+    setF(tc, "point", std::any(std::vector<SFVec3f>{{0.1f, 0.2f, 0.3f}, {0.9f, 0.8f, 0.7f}}));
+    auto ifs = createX3DNode("IndexedFaceSet");
+    setF(ifs, "coord", std::any(std::shared_ptr<X3DNode>(coord)));
+    setF(ifs, "texCoord", std::any(std::shared_ptr<X3DNode>(tc)));
+    setF(ifs, "coordIndex", std::any(std::vector<int>{0, 1, 2, -1}));
+    setF(ifs, "texCoordIndex", std::any(std::vector<int>{1, 0, 1, -1}));
+    MeshData m = buildLocalMesh(ifs.get(), geo::builtinProjection());
+    REQUIRE(m.texcoords3.size() == m.positions.size());
+    REQUIRE(m.positions.size() == 3);
+    // texCoordIndex 1 0 1: coordinate 1 (2, 0, 0) takes point 0, the others point 1.
+    for (std::size_t i = 0; i < 3; ++i) {
+      const bool second = feq(m.positions[i].x, 2.0f) && feq(m.positions[i].y, 0.0f);
+      CHECK(feq(m.texcoords3[i].x, second ? 0.1f : 0.9f));
+      CHECK(feq(m.texcoords3[i].z, second ? 0.3f : 0.7f));
+    }
+    CHECK(texCoords3Of(m).size() == 3);
+    CHECK(feq(texCoords3Of(m)[0].x, m.texcoords3[0].x));
+  }
+  {
+    // TextureCoordinate4D is divided by w.
+    auto tc = createX3DNode("TextureCoordinate4D");
+    setF(tc, "point", std::any(std::vector<SFVec4f>{
+                          {1, 2, 3, 2}, {1, 1, 1, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}}));
+    auto ts = createX3DNode("TriangleSet");
+    setF(ts, "coord", std::any(std::shared_ptr<X3DNode>(coord)));
+    setF(ts, "texCoord", std::any(std::shared_ptr<X3DNode>(tc)));
+    MeshData m = buildLocalMesh(ts.get(), geo::builtinProjection());
+    REQUIRE(m.texcoords3.size() == 3);
+    CHECK((feq(m.texcoords3[0].x, 0.5f) && feq(m.texcoords3[0].y, 1.0f) &&
+           feq(m.texcoords3[0].z, 1.5f)));
+  }
+  {
+    // No authored 3D coordinates: the §33.2.4 bounding-box default.
+    auto ifs = createX3DNode("IndexedFaceSet");
+    setF(ifs, "coord", std::any(std::shared_ptr<X3DNode>(coord)));
+    setF(ifs, "coordIndex", std::any(std::vector<int>{0, 1, 2, 3, -1}));
+    MeshData m = buildLocalMesh(ifs.get(), geo::builtinProjection());
+    CHECK(m.texcoords3.empty());
+    const auto t3 = texCoords3Of(m);
+    REQUIRE(t3.size() == m.positions.size());
+    for (std::size_t i = 0; i < t3.size(); ++i) {
+      const SFVec3f &p = m.positions[i];
+      CHECK(feq(t3[i].x, p.x / 2.0f));
+      CHECK(feq(t3[i].y, p.y));
+      CHECK(feq(t3[i].z, -p.z / 4.0f)); // R runs front (+z) to back (-z)
+    }
+  }
+  {
+    // ElevationGrid with a TextureCoordinate3D per grid point.
+    auto tc = createX3DNode("TextureCoordinate3D");
+    setF(tc, "point", std::any(std::vector<SFVec3f>{
+                          {0, 0, 0.1f}, {1, 0, 0.2f}, {0, 1, 0.3f}, {1, 1, 0.4f}}));
+    auto eg = createX3DNode("ElevationGrid");
+    setF(eg, "xDimension", std::any(2));
+    setF(eg, "zDimension", std::any(2));
+    setF(eg, "height", std::any(std::vector<float>{0, 0, 0, 0}));
+    setF(eg, "texCoord", std::any(std::shared_ptr<X3DNode>(tc)));
+    MeshData m = buildLocalMesh(eg.get(), geo::builtinProjection());
+    REQUIRE(m.texcoords3.size() == m.positions.size());
+    for (std::size_t i = 0; i < m.positions.size(); ++i) {
+      const int gx = feq(m.positions[i].x, 0.0f) ? 0 : 1;
+      const int gz = feq(m.positions[i].z, 0.0f) ? 0 : 1;
+      CHECK(feq(m.texcoords3[i].z, 0.1f + 0.1f * static_cast<float>(gz * 2 + gx)));
+    }
+  }
+}
+
+TEST_CASE("texture extract: TextureTransform3D and TextureTransformMatrix3D") {
+  auto apply = [](const SFMatrix4f &m, SFVec3f c) {
+    TextureRef r;
+    r.texture3DMatrix = m;
+    return applyTexture3DMatrix(r, c);
+  };
+  {
+    auto tt = createX3DNode("TextureTransform3D");
+    setF(tt, "translation", std::any(SFVec3f{0.5f, 0, 0}));
+    setF(tt, "scale", std::any(SFVec3f{2, 2, 2}));
+    setF(tt, "center", std::any(SFVec3f{0.5f, 0.5f, 0.5f}));
+    // Tc' = -C S R C T Tc: (0,0,0) -> T (0.5,0,0) -> +C (1,0.5,0.5) -> S (2,1,1) -> -C (1.5,0.5,0.5)
+    const SFVec3f out = apply(texture3DMatrixOf(*tt), {0, 0, 0});
+    CHECK((feq(out.x, 1.5f) && feq(out.y, 0.5f) && feq(out.z, 0.5f)));
+  }
+  {
+    auto tt = createX3DNode("TextureTransform3D");
+    setF(tt, "rotation", std::any(SFRotation{0, 0, 1, 1.5707963f}));
+    const SFVec3f out = apply(texture3DMatrixOf(*tt), {1, 0, 0});
+    CHECK((feq(out.x, 0.0f) && feq(out.y, 1.0f)));
+  }
+  {
+    auto tm = createX3DNode("TextureTransformMatrix3D");
+    SFMatrix4f m{{{1, 0, 0, 0.25f}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 2}}};
+    setF(tm, "matrix", std::any(m));
+    const SFVec3f out = apply(texture3DMatrixOf(*tm), {1, 1, 1});
+    CHECK((feq(out.x, 0.625f) && feq(out.y, 0.5f) && feq(out.z, 0.5f))); // w = 2 divides
+  }
+  {
+    // enrichTextureRefs puts the appearance's 3D transform on the Tex3D ref,
+    // through MultiTextureTransform by channel.
+    auto tex = createX3DNode("PixelTexture3D");
+    setF(tex, "image", std::any(std::vector<int>{1, 1, 1, 1, 255}));
+    auto t2 = createX3DNode("TextureTransform");
+    auto t3 = createX3DNode("TextureTransform3D");
+    setF(t3, "translation", std::any(SFVec3f{0, 0, 0.25f}));
+    auto multi = createX3DNode("MultiTextureTransform");
+    setF(multi, "textureTransform",
+         std::any(MFNode{std::shared_ptr<X3DNode>(t2), std::shared_ptr<X3DNode>(t3)}));
+    auto app = createX3DNode("Appearance");
+    setF(app, "texture", std::any(std::shared_ptr<X3DNode>(tex)));
+    setF(app, "textureTransform", std::any(std::shared_ptr<X3DNode>(multi)));
+    auto refs = texturesOf(app.get());
+    enrichTextureRefs(refs, nullptr, app.get());
+    // Channel 0 holds a 2D transform, so the first 3D child applies.
+    CHECK(feq(applyTexture3DMatrix(refs[0], {0, 0, 0}).z, 0.25f));
+    CHECK(feq(texture3DMatrixForAppearance(app.get(), 1).matrix[2][3], 0.25f));
+    CHECK(feq(texture3DMatrixForAppearance(nullptr, 0).matrix[2][3], 0.0f));
+  }
+}
+
+// §33.2.4: the bounding-box 3D default applies only to an Appearance.texture
+// 3D texture or the first stage of a MultiTexture there.
+TEST_CASE("texture extract: texture3DBoxDefault and the 2D fallback") {
+  auto px3 = [] {
+    auto t = createX3DNode("PixelTexture3D");
+    setF(t, "image", std::any(std::vector<int>{1, 1, 1, 1, 255}));
+    return t;
+  };
+  auto appearanceWith = [](std::shared_ptr<X3DNode> tex) {
+    auto app = createX3DNode("Appearance");
+    setF(app, "texture", std::any(tex));
+    return app;
+  };
+  CHECK(texture3DBoxDefault(texturesOf(appearanceWith(px3()).get())));
+  {
+    auto multi = createX3DNode("MultiTexture");
+    setF(multi, "texture", std::any(MFNode{px3(), createX3DNode("PixelTexture")}));
+    CHECK(texture3DBoxDefault(texturesOf(appearanceWith(multi).get())));
+    auto later = createX3DNode("MultiTexture");
+    setF(later, "texture", std::any(MFNode{createX3DNode("PixelTexture"), px3()}));
+    CHECK_FALSE(texture3DBoxDefault(texturesOf(appearanceWith(later).get())));
+  }
+  {
+    auto mat = createX3DNode("Material");
+    setF(mat, "diffuseTexture", std::any(std::shared_ptr<X3DNode>(px3())));
+    auto app = createX3DNode("Appearance");
+    setF(app, "material", std::any(std::shared_ptr<X3DNode>(mat)));
+    CHECK_FALSE(texture3DBoxDefault(texturesOf(app.get())));
+  }
+  CHECK_FALSE(texture3DBoxDefault(texturesOf(appearanceWith(createX3DNode("PixelTexture")).get())));
+
+  MeshData m;
+  m.positions = {{0, 0, 1}, {1, 0, 0}, {0, 1, -1}};
+  m.texcoords = {{0.1f, 0.2f}, {0.3f, 0.4f}, {0.5f, 0.6f}};
+  const auto st0 = texCoords3Of(m, false);
+  REQUIRE(st0.size() == 3);
+  CHECK((feq(st0[1].x, 0.3f) && feq(st0[1].y, 0.4f) && feq(st0[1].z, 0.0f)));
+  CHECK(feq(texCoords3Of(m, true)[0].z, 0.0f)); // front (+z) is R = 0
+  CHECK(feq(texCoords3Of(m, true)[2].z, 1.0f));
+}

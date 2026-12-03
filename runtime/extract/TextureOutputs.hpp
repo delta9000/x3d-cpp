@@ -8,11 +8,12 @@
 // file is successfully loaded" the events are sent; nothing is sent before a
 // load or after a failure, and an unchanged value is not re-sent.
 //
-// The SDK decodes no media itself. ImageTexture loads it can see (the
-// TextureResolver results the SceneExtractor threads onto TextureRefs) are
-// reported by RuntimeSession after each fullSnapshot()/delta(); a host that
-// drives SceneExtractor directly calls reportTextureLoads() itself. Movie
-// frames and 3D images are decoded by the host, which calls
+// The SDK decodes no media itself. ImageTexture and ImageTexture3D loads it
+// can see (the TextureResolver results the SceneExtractor threads onto
+// TextureRefs; depth is TexturePixels::depth) are reported by RuntimeSession
+// after each fullSnapshot()/delta(); a host that drives SceneExtractor
+// directly calls reportTextureLoads() itself. Movie frames are decoded by the
+// host, which calls
 // reportTextureLoaded() / reportMovieHasSound() — the same pattern as
 // reportMovieDuration (MediaTimeSystem.hpp). SoundSystem reports hasSound TRUE
 // when it decodes a movie's audio track.
@@ -94,7 +95,7 @@ inline void reportMovieHasSound(X3DExecutionContext &ctx, x3d::nodes::MovieTextu
     ctx.postOutputEvent(&movie, "hasSound", std::any(SFBool{hasSound}));
 }
 
-/// One ImageTexture surface the SceneExtractor resolved (see
+/// One ImageTexture or ImageTexture3D surface the SceneExtractor resolved (see
 /// SceneExtractor::takeTextureLoads).
 struct TextureLoad {
   std::weak_ptr<x3d::nodes::X3DNode> node;
@@ -110,7 +111,8 @@ inline void reportTextureLoads(X3DExecutionContext &ctx,
     reportTextureLoaded(ctx, *node,
                         {static_cast<int>(load.pixels->width),
                          static_cast<int>(load.pixels->height),
-                         colorDepthOf(*load.pixels), 0});
+                         colorDepthOf(*load.pixels),
+                         static_cast<int>(load.pixels->depth)});
   }
 }
 

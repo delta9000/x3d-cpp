@@ -2718,8 +2718,9 @@ private:
     recordTextureLoads(refs);
   }
 
-  // Queue each Ready ImageTexture surface not yet handed out for this node
-  // (X3D 4.1 width/height/colorDepth outputs; see takeTextureLoads()).
+  // Queue each Ready ImageTexture or ImageTexture3D surface not yet handed out
+  // for this node (X3D 4.1 width/height/depth/colorDepth outputs; see
+  // takeTextureLoads()).
   void recordTextureLoads(const std::vector<TextureRef> &refs) const {
     for (const TextureRef &ref : refs) {
       recordTextureLoads(ref.multiStages);
@@ -2727,7 +2728,9 @@ private:
       recordTextureLoads(ref.tex3dSlices);
       if (!ref.resolvedPixels.ready()) continue;
       auto node = ref.sourceNode.lock();
-      if (!node || !dynamic_cast<const x3d::nodes::ImageTexture *>(node.get())) continue;
+      if (!node || (!dynamic_cast<const x3d::nodes::ImageTexture *>(node.get()) &&
+                    !dynamic_cast<const x3d::nodes::ImageTexture3D *>(node.get())))
+        continue;
       ReportedLoad &last = reportedLoads_[node.get()];
       // An expired owner means the address now names a different node.
       if (!last.node.expired() && last.node.lock() == node &&

@@ -113,6 +113,11 @@ struct MeshData {
   std::vector<SFVec4f> tangents;
   std::vector<SFVec2f> texcoords;
   std::vector<std::vector<SFVec2f>> texcoordSets;
+  // §33 TextureCoordinate3D / TextureCoordinate4D (divided by w): the authored
+  // 3D texture coordinate of each emitted position, parallel to `positions`;
+  // empty when the geometry has none. texCoords3Of() (Texture3D.hpp) supplies
+  // the §33.2.4 default otherwise. `texcoords` keeps their (s, t).
+  std::vector<SFVec3f> texcoords3;
   std::vector<SFColorRGBA> colors;
   // §24.4.3 FogCoordinate: the authored fog depth of each emitted position, in
   // [0,1] (0 = unfogged, 1 = the fog colour), replacing the depth derived from
@@ -211,8 +216,10 @@ struct SamplerParams {
 // (same ownership/immutability rules as SFImage for the 2D PixelTexture):
 // texels is width*height*depth*numComponents row-major component bytes.
 // ComposedTexture3D leaves texels empty and carries one 2D ref per depth slice
-// in TextureRef::tex3dSlices instead. ImageTexture3D (file-backed NRRD/DDS) is
-// not materialised here — the SDK has no 3D image decoder.
+// in TextureRef::tex3dSlices instead. ImageTexture3D (file-backed NRRD/DDS)
+// carries its url and, once decoded, a volume in TextureRef::resolvedPixels
+// (TexturePixels::depth slices). volumeOf() (Texture3D.hpp) gives any of the
+// three as one RGBA8 volume.
 struct Texture3DDesc {
   uint32_t width = 0;
   uint32_t height = 0;
@@ -267,7 +274,8 @@ struct TextureRef {
             // the consumer.
     Buffer, // Reserved source value retained for existing consumers.
     Tex3D,  // §33 X3DTexture3DNode family: PixelTexture3D -> tex3d (inline
-            //  voxel bytes); ComposedTexture3D -> tex3dSlices (2D refs per slice).
+            //  voxel bytes); ComposedTexture3D -> tex3dSlices (2D refs per slice);
+            //  ImageTexture3D -> url and resolvedPixels with depth slices.
             //  Appended so no existing enumerator value shifts.
     Rendered // RenderedTexture (§18.4.7, X3D 4.1): `rendered`, drawn by the
              // consumer from SceneExtractor::renderedTextures(). Appended last.
@@ -282,6 +290,11 @@ struct TextureRef {
   SFImage inlinePixels{};  // PixelTexture content when source == Inline (zeroed:
                            // SFImage leaves width/height uninitialized).
   int channel = 0; // UV channel; initially the MultiTexture stage index.
+  // True when the ref comes from Appearance.texture (itself or a MultiTexture
+  // stage there), false for a material texture field. §33.2.4 generates the
+  // bounding-box 3D default only for an Appearance.texture 3D texture (or the
+  // first stage of a MultiTexture there): see texture3DBoxDefault().
+  bool appearanceTexture = false;
   SFString multiMode = "MODULATE";
   SFString multiSource;
   SFString multiFunction;
@@ -328,6 +341,10 @@ struct TextureRef {
   bool repeatR = true;
   Texture3DDesc tex3d;
   std::vector<TextureRef> tex3dSlices;
+  // §33.4.4 TextureTransform3D / §33.4.5 TextureTransformMatrix3D of the
+  // appearance, as the matrix applied to the column vector (s, t, r, 1);
+  // identity when there is none (applyTexture3DMatrix in Texture3D.hpp).
+  SFMatrix4f texture3DMatrix{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
 
   // resolved decoded pixels, threaded by TextureExtract.hpp
   // after the embedder's TextureResolver callback returns. Starts as makeFailed()
@@ -558,12 +575,14 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
   return sameSource && slot == o.slot && source == o.source && url == o.url &&
          repeatS == o.repeatS && repeatT == o.repeatT && sampler == o.sampler &&
          inlinePixels == o.inlinePixels && channel == o.channel &&
+         appearanceTexture == o.appearanceTexture &&
          multiMode == o.multiMode && multiSource == o.multiSource &&
          multiFunction == o.multiFunction && multiColor == o.multiColor &&
          multiAlpha == o.multiAlpha && multiStages == o.multiStages &&
          texCoordMapping == o.texCoordMapping && cubeFaces == o.cubeFaces &&
          generatedCube == o.generatedCube && rendered == o.rendered && repeatR == o.repeatR &&
          tex3d == o.tex3d && tex3dSlices == o.tex3dSlices &&
+         texture3DMatrix == o.texture3DMatrix &&
          resolvedPixels.status == o.resolvedPixels.status &&
          resolvedPixels.pixels == o.resolvedPixels.pixels &&
          extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&

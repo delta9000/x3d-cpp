@@ -11,7 +11,7 @@ _Generated. Levels 1,2 · 14 nodes · profiles: Full._
 | CollisionSensor | 1 | ✓ | — | ? | CONF-NAV-COLLISION, CONF-RBP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DSensorNode |
 | CollisionSpace | 1 | ✓ | — | — | CONF-RBP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DNBodyCollisionSpaceNode |
 | Contact | 2 | ✓ | — | — | CONF-RBP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-ENUM-RESPELLING |  |
-| DoubleAxisHingeJoint | 2 | ✓ | — | — | CONF-RBP-JOINTS, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
+| DoubleAxisHingeJoint | 2 | ✓ | — | — | CONF-RBP-DAH-STOP, CONF-RBP-JOINTS, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
 | MotorJoint | 2 | ✓ | — | — | CONF-RBP-JOINTS, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DRigidJointNode |
 | RigidBody | 2 | ✓ | — | — | CONF-RBP-DAMP, CONF-RBP-ENABLED, CONF-RBP-FORCES, CONF-RBP-INERTIA, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
 | RigidBodyCollection | 2 | ✓ | — | — | CONF-RBP-CAP, CONF-RBP-DAMP, CONF-RBP-DETERMINISM, CONF-RBP-SOLVER, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
@@ -21,12 +21,10 @@ _Generated. Levels 1,2 · 14 nodes · profiles: Full._
 
 ## Findings
 
-- **CONF-RBP-JOINTS** [major/DEFERRED] — §37: Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
-  - The seam (ConstraintDesc + addConstraint) is extensible — add a Kind per joint. No motor drive on the hinge either.
 - **CONF-RBP-GEOM** [minor/DEFERRED] — §37: Box/Sphere/Cylinder (exact) + Cone (analytic AABB) collidables are supported; non-analytic meshes (IndexedFaceSet etc.) still exclude the body. CollidableOffset is unhandled; only the first CollidableShape per body is used (no compound).
   - As of 68eb39b Cylinder/Cone enroll; the mesh exclusion is OBSERVABLE via droppedBodyCount() (was silent). Remaining closure = a mesh/convex-hull shape path + CollidableOffset transform + compound shapes.
-- **CONF-RBP-JOINT-OUT** [minor/DEFERRED] — §37: Joint output events are never produced (angle/separation/*Rate/body*AnchorPoint *_changed), and joint sub-fields stopBounce/stopErrorCorrection are ignored.
-  - Constraints drive motion but report nothing back to the scene. Needs a per-tick joint-state readback mirroring the body pose readback.
+- **CONF-RBP-DAH-STOP** [minor/DEFERRED] — §37: DoubleAxisHingeJoint stop1Bounce, stop1ErrorCorrection and stop1ConstantForceMix are not applied: the minAngle1/maxAngle1 stop is always hard.
+  - Jolt's six-DOF constraint takes limit springs on translation axes only, so a bouncy rotation stop needs a different constraint or a system-applied stop impulse.
 - **CONF-RBP-INERTIA** [minor/DEFERRED] — §37: inertia (explicit tensor) + centerOfMass are now HONORED (Jolt MassAndInertiaProvided + OffsetCenterOfMassShape; non-default detection). Remaining: massDensityModel, finiteRotationAxis/useFiniteRotation.
   - inertia/centerOfMass shipped 3a9595c: non-identity inertia → authored 3x3 tensor; non-zero centerOfMass → COM-offset shape wrap; pose readback uses the body origin (GetPosition) so RigidBody.position tracks the authored reference point. Verified by the quadcopter sim (authored inertia governs roll, differs from shape-derived) + a COM-orbit test. Still derived/ignored: massDensityModel (alt mass shape), finiteRotation (integrator option).
 - **CONF-RBP-SOLVER** [minor/DEFERRED] — §37: RigidBodyCollection solver tuning is now WIRED for iterations -> Jolt velocity-solver steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance (each applied only when authored off the §37 default, so spec-default behavior is unchanged). constantForceMix and preferAccuracy remain IGNORED (no honest Jolt equivalent); autoDisable and the sleep thresholds are wired separately (CONF-RBP-DAMP).
@@ -39,10 +37,14 @@ _Generated. Levels 1,2 · 14 nodes · profiles: Full._
   - contact_reporter_test.cpp: CollisionSensor reporting emits read-only contacts with per-pair deduplication and deterministic ordering.
 - **CONF-RBP-FORCES** [major/FIXED] — §37: RigidBody.forces/.torques are applied every frame (§37.4.10 continuous-force model) via the new seam method applyForce.
   - PhysicsSystem sums forces+torques and applies the resultant before each substep. TDD — zero-g body under 10 N reaches y=4.997 after 1 s (analytic 5).
+- **CONF-RBP-JOINTS** [major/FIXED] — §37: Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
+  - JointDriver maps UniversalJoint and DoubleAxisHingeJoint (axis1 limits, desiredAngularVelocity/maxTorque motors, suspension spring) to six-DOF Jolt constraints and applies MotorJoint torques and SliderJoint.sliderForce itself; run-time field changes update or rebuild the constraint (joint_driver_test, joint_engine_test). UniversalJoint and MotorJoint have no limit fields, so their stop*Bounce/stop*ErrorCorrection have nothing to act on. DoubleAxisHingeJoint stop1 fields: CONF-RBP-DAH-STOP.
 - **CONF-RBP-ENABLED** [major/FIXED] — §37: RigidBody.enabled was ignored — a body with enabled=FALSE was still simulated. Now excluded from the calculations per §37.
   - Fixed under TDD in x3d_physics_system (disabled body not enrolled, does not fall).
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
+- **CONF-RBP-JOINT-OUT** [minor/FIXED] — §37: Joint output events are never produced (angle/separation/*Rate/body*AnchorPoint *_changed), and joint sub-fields stopBounce/stopErrorCorrection are ignored.
+  - JointDriver posts the forceOutput-selected outputs of all six joints from the body poses after each step (angle/hinge/motor angles and rates, separation, body anchor points and axes). Hinge and slider stopBounce/stopErrorCorrection become a Jolt soft limit when stopBounce > 0.
 - **CONF-RBP-HINGE-LIMITS** [minor/FIXED] — §37: SingleAxisHingeJoint minAngle/maxAngle are honored with the correct sign. §37 limits are measured from the initial pose (valid range minAngle<=0<=maxAngle, <=pi each way) — exactly Jolt's hinge convention. Spec-valid ranges, including asymmetric ones, are honored; out-of-domain/malformed limits are clamped to the valid domain + warned.
   - jolt_backend_test.cpp: Authored hinge limits are negated for Jolt's angle convention and locked ranges receive a small nonzero width.
 - **CONF-RBP-FRICTION-BOUNCE** [minor/CLOSED] — §37: CollisionCollection.frictionCoefficients (scalar, .x) and bounce are applied as per-contact combined friction/restitution via the Jolt ContactListener, now HONORING appliedParameters: FRICTION_COEFFICIENT-2 gates frictionCoefficients, BOUNCE gates bounce (default ["BOUNCE"]). Demonstrated by a rear-wheel-drive vehicle that drives under tyre friction + a rebounding ball.

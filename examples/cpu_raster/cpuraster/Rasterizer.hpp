@@ -44,6 +44,7 @@ struct FragmentInput {
   glsl::vec3 dPosLocalDx{}, dPosLocalDy{}, dNormalEyeDx{}, dNormalEyeDy{},
       dNormalLocalDx{}, dNormalLocalDy{};
   glsl::vec2 texcoord{0, 0};     // vTexCoord
+  glsl::vec3 texcoord3{0, 0, 0}; // §33 3D texture coordinate
   glsl::vec3 dPosEyeDx{0, 0, 0}, dPosEyeDy{0, 0, 0}; // dFdx/dFdy(vPosEye)
   glsl::vec2 dTexDx{0, 0}, dTexDy{0, 0};             // dFdx/dFdy(vTexCoord)
   bool frontFacing = true;       // gl_FrontFacing
@@ -64,6 +65,7 @@ struct Vertex {
   glsl::vec3 normal{0, 1, 0};
   glsl::vec4 color{1, 1, 1, 1};
   glsl::vec2 texcoord{0, 0};
+  glsl::vec3 texcoord3{0, 0, 0}; // §33 3D texture coordinate.
   std::vector<glsl::vec2> texcoordSets{};
   float fogDepth = -1.0f; // §24.4.3 FogCoordinate depth; < 0 = none.
 };
@@ -112,6 +114,7 @@ public:
         cv.color = v.color;
         cv.fogDepth = v.fogDepth;
         cv.texcoord = v.texcoord;
+        cv.texcoord3 = v.texcoord3;
         cv.texcoordSets = v.texcoordSets;
         tri[k] = cv;
       }
@@ -241,6 +244,7 @@ private:
     glsl::vec4 color{1, 1, 1, 1};
     std::vector<glsl::vec2> texcoordSets;
     glsl::vec2 texcoord{0, 0};
+    glsl::vec3 texcoord3{0, 0, 0};
     float fogDepth = -1.0f;
   };
 
@@ -257,6 +261,7 @@ private:
     r.color = L4(a.color, b.color);
     r.fogDepth = a.fogDepth + (b.fogDepth - a.fogDepth) * t;
     r.texcoord = L2(a.texcoord, b.texcoord);
+    r.texcoord3 = L3(a.texcoord3, b.texcoord3);
     for (std::size_t i = 0;
          i < std::min(a.texcoordSets.size(), b.texcoordSets.size()); ++i)
       r.texcoordSets.push_back(L2(a.texcoordSets[i], b.texcoordSets[i]));
@@ -376,6 +381,7 @@ private:
           f.fogDepth = (a.fogDepth * (b0 * invw[0]) + b.fogDepth * (b1 * invw[1]) +
                         c.fogDepth * (b2 * invw[2])) * rw;
           f.texcoord = pc2(a.texcoord, b.texcoord, c.texcoord);
+          f.texcoord3 = pc3(a.texcoord3, b.texcoord3, c.texcoord3);
           for (std::size_t i = 0;
                i < std::min({a.texcoordSets.size(), b.texcoordSets.size(),
                              c.texcoordSets.size()});

@@ -356,10 +356,16 @@ inline void resolveTextureRefs(
       resolveTextureRefs(ref.cubeFaces, resolver, memo, resolverWithBase); // Each cube face.
       continue;
     }
-    // Url, or an ImageCubeMapTexture's single six-face image.
+    if (ref.source == TextureRef::Source::Tex3D && !ref.tex3dSlices.empty()) {
+      resolveTextureRefs(ref.tex3dSlices, resolver, memo, resolverWithBase); // Each slice.
+      continue;
+    }
+    // Url, an ImageCubeMapTexture's single six-face image, or an
+    // ImageTexture3D volume.
     if (ref.source != TextureRef::Source::Url &&
-        ref.source != TextureRef::Source::Cube)
-      continue; // Inline/Movie: skip.
+        ref.source != TextureRef::Source::Cube &&
+        !(ref.source == TextureRef::Source::Tex3D && !ref.url.empty()))
+      continue; // Inline/Movie/PixelTexture3D: skip.
     TexturePixelResult result = TexturePixelResult::makeFailed();
     for (const std::string &url : ref.url) {
       if (url.empty()) continue;
@@ -387,6 +393,88 @@ inline void resolveTextureRefs(
   }
 }
 
+// §33.4.4 TextureTransform3D / §33.4.5 TextureTransformMatrix3D as the matrix
+// applied to the column vector (s, t, r, 1). TextureTransform3D follows the 2D
+// order (§18.4.10): Tc' = -C x S x R x C x T x Tc, so the translation applies
+// first, then the rotation and scale about the centre. Identity for other
+// node types.
+inline SFMatrix4f texture3DMatrixOf(const x3d::nodes::X3DNode &tt) {
+  SFMatrix4f m{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+  const std::string t = tt.nodeTypeName();
+  if (t == "TextureTransformMatrix3D")
+    return geombounds::getField<SFMatrix4f>(tt, "matrix", m);
+  if (t != "TextureTransform3D") return m;
+  using M = std::array<std::array<double, 4>, 4>;
+  auto ident = [] {
+    M a{};
+    for (int i = 0; i < 4; ++i) a[i][i] = 1.0;
+    return a;
+  };
+  auto mul = [](const M &a, const M &b) {
+    M c{};
+    for (int i = 0; i < 4; ++i)
+      for (int j = 0; j < 4; ++j)
+        for (int k = 0; k < 4; ++k) c[i][j] += a[i][k] * b[k][j];
+    return c;
+  };
+  auto translate = [&](SFVec3f v, double sign) {
+    M a = ident();
+    a[0][3] = sign * v.x;
+    a[1][3] = sign * v.y;
+    a[2][3] = sign * v.z;
+    return a;
+  };
+  const SFVec3f c = geombounds::getField<SFVec3f>(tt, "center", {0, 0, 0});
+  const SFVec3f s = geombounds::getField<SFVec3f>(tt, "scale", {1, 1, 1});
+  const SFVec3f tr = geombounds::getField<SFVec3f>(tt, "translation", {0, 0, 0});
+  const SFRotation r = geombounds::getField<SFRotation>(tt, "rotation", {0, 0, 1, 0});
+  M S = ident();
+  S[0][0] = s.x;
+  S[1][1] = s.y;
+  S[2][2] = s.z;
+  M R = ident();
+  double ax = r.x, ay = r.y, az = r.z;
+  const double len = std::sqrt(ax * ax + ay * ay + az * az);
+  if (len > 1e-12) {
+    ax /= len;
+    ay /= len;
+    az /= len;
+    const double cs = std::cos(r.angle), sn = std::sin(r.angle), k = 1.0 - cs;
+    R[0] = {cs + ax * ax * k, ax * ay * k - az * sn, ax * az * k + ay * sn, 0};
+    R[1] = {ay * ax * k + az * sn, cs + ay * ay * k, ay * az * k - ax * sn, 0};
+    R[2] = {az * ax * k - ay * sn, az * ay * k + ax * sn, cs + az * az * k, 0};
+  }
+  const M out = mul(mul(mul(mul(translate(c, -1), S), R), translate(c, 1)), translate(tr, 1));
+  for (int i = 0; i < 4; ++i)
+    for (int j = 0; j < 4; ++j) m.matrix[i][j] = static_cast<float>(out[i][j]);
+  return m;
+}
+
+/// The 3D texture transform of `appearance` for texture channel `channel`: its
+/// textureTransform when that is a TextureTransform3D or
+/// TextureTransformMatrix3D, or the MultiTextureTransform child at `channel`
+/// (else its first 3D child).
+inline SFMatrix4f texture3DMatrixForAppearance(const x3d::nodes::X3DNode *appearance,
+                                               int channel) {
+  SFMatrix4f identity{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+  if (!appearance) return identity;
+  auto tt = geombounds::getNode(*appearance, "textureTransform");
+  if (!tt) return identity;
+  auto is3D = [](const x3d::nodes::X3DNode &n) {
+    const std::string t = n.nodeTypeName();
+    return t == "TextureTransform3D" || t == "TextureTransformMatrix3D";
+  };
+  if (tt->nodeTypeName() != "MultiTextureTransform")
+    return is3D(*tt) ? texture3DMatrixOf(*tt) : identity;
+  const auto kids = geombounds::getField<MFNode>(*tt, "textureTransform", {});
+  if (channel >= 0 && static_cast<std::size_t>(channel) < kids.size() && kids[channel] &&
+      is3D(*kids[channel]))
+    return texture3DMatrixOf(*kids[channel]);
+  for (const auto &k : kids)
+    if (k && is3D(*k)) return texture3DMatrixOf(*k);
+  return identity;
+}
+
 // Attach coordinate mapping, generators, and their transforms to material refs.
 inline void enrichTextureRefs(
     std::vector<TextureRef> &refs,
@@ -409,6 +497,12 @@ inline void enrichTextureRefs(
           }
       }
     }
+    if (refs[i].source == TextureRef::Source::Tex3D)
+      refs[i].texture3DMatrix =
+          texture3DMatrixForAppearance(appearance, std::max(0, refs[i].channel));
+    for (TextureRef &stage : refs[i].multiStages)
+      if (stage.source == TextureRef::Source::Tex3D)
+        stage.texture3DMatrix = texture3DMatrixForAppearance(appearance, std::max(0, stage.channel));
     auto gen = texCoordGenOf(geom, &hasGen, refs[i].channel);
     if (hasGen) {
       refs[i].hasTexCoordGen = true;

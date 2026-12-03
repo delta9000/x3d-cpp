@@ -250,6 +250,15 @@ if(X3D_CPP_BUILD_TESTS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics")
     add_test(NAME x3d_physics_contact_wiring COMMAND x3d_physics_contact_wiring)
 
+    # §37 joints: constraint descriptors, run-time changes, sliderForce and
+    # MotorJoint torques, and joint outputs. Ungated (a scripted backend).
+    add_executable(x3d_physics_joint_driver
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/joint_driver_test.cpp")
+    target_link_libraries(x3d_physics_joint_driver PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
+    target_include_directories(x3d_physics_joint_driver PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics")
+    add_test(NAME x3d_physics_joint_driver COMMAND x3d_physics_joint_driver)
+
     # §37 inertia/centerOfMass: MassProperties seam + PhysicsSystem detection.
     # Ungated — the detection is engine-free; only the Jolt mapping needs the flag.
     add_executable(x3d_inertia_massprops

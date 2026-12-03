@@ -2,7 +2,7 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-06-21
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
@@ -24,6 +24,7 @@ The implementation is split at the engine boundary.
 |---|---|
 | `runtime/physics/PhysicsBackend.hpp` | World, body, shape, constraint, and solver contracts |
 | `runtime/physics/PhysicsSystem.hpp` | Node enrollment, parameter mapping, stepping, and pose events |
+| `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/jolt/JoltBackend.cpp` | Jolt implementation |
 | `cmake/x3d/backends.cmake` | Optional backend build |
@@ -47,14 +48,49 @@ unsupported geometry are excluded and counted by `droppedBodyCount()`.
 Collection and body fields configure mass, pose, velocities, gravity, forces,
 damping, and sleeping through backend parameters.
 
-Ball, single-axis hinge, and slider joints map to constraint descriptors.
-A missing body endpoint binds the other endpoint to the world. Jolt hinge
-limits reverse sign to match the authored rotation convention.
+Joints are described under [Joints](#joints).
 
 Solver fields cross the seam only when different from their X3D defaults,
 leaving backend defaults intact otherwise. See `PhysicsSystem::attach` for
 the field-to-parameter mapping and the
 [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml) for remaining §37 gaps.
+
+## Joints
+
+`JointDriver` builds one record per joint in a collection. A joint with only
+one resolvable body binds that body to the world. Angles, rates and limits are
+body1's rotation relative to body2, and separations are body2's displacement
+relative to body1 along the axis.
+
+| Joint | Backend constraint | Applied by the system | Outputs |
+|---|---|---|---|
+| BallJoint | `Ball` at anchorPoint | none | body1/body2AnchorPoint |
+| SingleAxisHingeJoint | `Hinge`: axis, min/maxAngle, stopBounce, stopErrorCorrection | none | angle, angleRate, body1/body2AnchorPoint |
+| SliderJoint | `Slider` through body1's centre: axis, min/maxSeparation (min > max frees it), stopBounce, stopErrorCorrection | sliderForce: +F on body2 and -F on body1 along the axis | separation, separationRate |
+| UniversalJoint | `Universal`: free about axis1 and axis2, locked about their cross product | none | body1/body2AnchorPoint, body1/body2Axis |
+| DoubleAxisHingeJoint | `DoubleAxisHinge`: axis1 limited by min/maxAngle1, axis2 free, velocity motors from desiredAngularVelocity1/2 and maxTorque1/2, suspensionForce and suspensionErrorCorrection as a spring along axis1 | none | hinge1/hinge2Angle and rates, body1/body2AnchorPoint, body1/body2Axis |
+| MotorJoint | none | axis1/2/3Torque about motor1/2/3Axis for the first enabledAxes axes: +torque on body1, -torque on body2 | motor1/2/3Angle (computed when autoCalc is TRUE, else axis1/2/3Angle) and motor1/2/3AngleRate |
+
+Each axis rides a body after creation. anchorPoint and axis/axis1 ride body1
+for body1's outputs and body2 for body2's. axis2 and motor3Axis ride body2;
+motor1Axis and motor2Axis ride body1. Angles are measured from the bodies'
+poses when the joint was built.
+
+`forceOutput` selects the outputs: `NONE` (the default) posts none, `ALL`
+posts all, and field names post those fields. An output is posted after a step
+in which its value changed.
+
+Before each frame's first substep the driver compares every joint's fields
+with its constraint. Limit, stop, motor and suspension changes go to
+`PhysicsBackend::updateConstraint`. Anchor, axis and body changes rebuild the
+constraint through `replaceConstraint`, and angles are then measured from the
+bodies' current pose.
+
+On Jolt, a nonzero stopBounce turns a hinge or slider stop into a soft limit
+(damping 1 - stopBounce, frequency 30 Hz x stopErrorCorrection); a zero
+stopBounce keeps a hard stop. Universal and DoubleAxisHinge use a six-DOF
+constraint with pyramid swing limits. Hinge limits reverse sign to match
+Jolt's angle convention.
 
 ## Events and contacts
 

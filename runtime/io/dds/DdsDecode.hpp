@@ -3,12 +3,13 @@
 // dependency. §34.4.3 ImageCubeMapTexture recommends DDS for cube maps; a 2D
 // DDS also decodes, so an ImageTexture may name one.
 //
-// Supported: the first mip level of 2D textures and cube maps in
+// Supported: the first mip level of 2D textures, cube maps and volume
+// textures (§33.4.2 ImageTexture3D) in
 //   * uncompressed RGB(A) / luminance(+alpha) with any 8-bit channel masks,
 //     8, 16, 24 or 32 bits per pixel;
 //   * BC1 (DXT1), BC2 (DXT3) and BC3 (DXT5), by FourCC or a DX10 header
 //     (DXGI 71/72, 74/75, 77/78, and RGBA8/BGRA8/BGRX8 28/29, 87/91, 88/93).
-// Volume textures, texture arrays and other formats return nullopt.
+// Texture arrays and other formats return nullopt.
 //
 // Output follows the seam contract (TextureResolver.hpp): RGBA8, bottom-left
 // origin, so rows are flipped from DDS's top-first order. A cube map yields
@@ -17,7 +18,8 @@
 // X3D is right-handed, so mirroring z maps them as front = +Z, back = -Z,
 // left = -X, right = +X, top = +Y, bottom = -Y, each face then upright as seen
 // from the cube's centre (Figure 34.1). An absent face in a partial cube map is
-// opaque white. Pinned by texture_decode_tests (DDS cases).
+// opaque white. A volume yields `depth` slices, slice 0 first, each flipped
+// like a 2D image. Pinned by texture_decode_tests (DDS cases).
 #ifndef X3D_RUNTIME_IO_DDS_DDS_DECODE_HPP
 #define X3D_RUNTIME_IO_DDS_DDS_DECODE_HPP
 
@@ -119,7 +121,11 @@ decodeDds(const std::uint8_t *b, std::size_t n) {
   const std::uint32_t masks[4] = {u32(b + 92), u32(b + 96), u32(b + 100), u32(b + 104)};
   const std::uint32_t caps2 = u32(b + 112);
   if (width == 0 || height == 0 || width > 16384 || height > 16384) return std::nullopt;
-  if (caps2 & 0x200000u) return std::nullopt; // volume texture
+  if (u32(b + 24) > 4096) return std::nullopt;
+  // A volume texture (§33.4.2 ImageTexture3D) stores its depth slices one
+  // after another in the top mip level.
+  bool volume = (caps2 & 0x200000u) != 0;
+  std::uint32_t depth = volume ? std::max<std::uint32_t>(1, u32(b + 24)) : 1;
 
   constexpr std::uint32_t kAlphaPixels = 0x1, kFourCC = 0x4, kRgb = 0x40,
                           kLuminance = 0x20000;
@@ -140,7 +146,11 @@ decodeDds(const std::uint8_t *b, std::size_t n) {
       const std::uint32_t dxgi = u32(b + 128), dimension = u32(b + 132);
       const std::uint32_t misc = u32(b + 136), arraySize = u32(b + 140);
       offset = 148;
-      if (dimension != 3 || arraySize != 1) return std::nullopt; // 2D, not an array
+      if ((dimension != 3 && dimension != 4) || arraySize != 1) return std::nullopt; // no arrays
+      if (dimension == 4) {
+        volume = true;
+        depth = std::max<std::uint32_t>(1, u32(b + 24));
+      }
       if (misc & 0x4u) { cube = true; faceMask = 0xFC00u; }
       switch (dxgi) {
         case 71: case 72: block = 1; break;
@@ -214,6 +224,17 @@ decodeDds(const std::uint8_t *b, std::size_t n) {
   result.width = width;
   result.height = height;
   const std::size_t layerBytes = static_cast<std::size_t>(width) * height * 4;
+  if (volume) {
+    if (depth > 4096 || static_cast<std::uint64_t>(layerBytes) * depth > (std::uint64_t(1) << 30))
+      return std::nullopt;
+    const std::size_t slice = levelBytes(width, height);
+    if (offset + slice * depth > n) return std::nullopt;
+    result.depth = depth;
+    result.rgba.resize(layerBytes * depth);
+    for (std::uint32_t z = 0; z < depth; ++z)
+      decodeLevel(b + offset + slice * z, result.rgba.data() + layerBytes * z);
+    return result;
+  }
   if (!cube) {
     if (offset + levelBytes(width, height) > n) return std::nullopt;
     result.rgba.resize(layerBytes);
