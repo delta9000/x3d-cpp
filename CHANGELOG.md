@@ -383,6 +383,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Script fields declared without a value.** A Script field with no `value`
+  (and an outputOnly field before its first assignment) was `undefined` in
+  both engines, so `s.length`, `m[0] = 'a'` or `r.multiply(...)` threw. It
+  now reads as its type's default; the default is not emitted as an event.
 - **Script outputOnly values are not re-sent.** A value a Script assigned to
   an outputOnly field on one call was emitted again after every later call,
   re-driving its ROUTEs. Now an assignment emits (even the same value), and

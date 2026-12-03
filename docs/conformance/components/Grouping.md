@@ -6,8 +6,8 @@ _Generated. Levels 1,2,3 · 4 nodes · profiles: Interchange, Interactive, Immer
 |------|-----|--------|---------|---------|----------|------------|
 | Group | 1 | ✓ | — | — | GRP-ADDCHILDREN, JSON-STATEMENT-PLACEMENT, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 | StaticGroup | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode |
-| Switch | 2 | ✓ | — | — | AUD-LGT-2, AUD-PDS-3, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SENSOR-SWITCH, SW-DELTA-1 | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| Transform | 1 | ✓ | — | — | EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, READ-NUMERIC-LEXEMES, REQ-UNIT, ROUTE-IO-ALIAS, VALIDATE-ROUTES, VALIDATE-VALUE-SYNTAX | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| Switch | 2 | ✓ | — | — | AUD-LGT-2, AUD-PDS-3, ENC-VRML97-WRITE, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SENSOR-SWITCH, SW-DELTA-1 | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| Transform | 1 | ✓ | — | — | ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-CYCLIC-USE, READ-NUMERIC-LEXEMES, REQ-UNIT, ROUTE-IO-ALIAS, VALIDATE-ROUTES, VALIDATE-VALUE-SYNTAX | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
 
 ## Findings
 
@@ -17,6 +17,8 @@ _Generated. Levels 1,2,3 · 4 nodes · profiles: Interchange, Interactive, Immer
   - view_dependent_test.cpp: Sensors under unselected Switch and LOD branches remain inactive.
 - **READ-NUMERIC-LEXEMES** [major/FIXED] — §ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4: Numeric field readers accept leading plus signs and signed hexadecimal integers.
   - FieldValueIO accepts optional leading plus signs for floats, doubles, and integers, and 0x/0X integer prefixes with either sign. XML and Classic reader tests in codec_conformance_test.cpp cover scalar and vector fields, MFInt32, and signed integer boundaries. Malformed and out-of-range values retain the zero fallback. ISO/IEC 19776-5 5.8 specifies decimal JSON integers; JSON numeric tokenization is unchanged.
+- **ENC-VRML97-WRITE** [major/FIXED] — §ISO/IEC 14772-1 §6 and Annex A: VRML97 export preserves representable scene data and reports omissions.
+  - vrml97_writer_test.cpp covers built-in defaults, string syntax, numeric narrowing, typed ROUTE and IS endpoints, prototype interfaces, child positions, resource URLs, and omission diagnostics. x3d_cli_test covers .wrl inference, explicit format selection, and output errors.
 - **GRP-ADDCHILDREN** [major/FIXED] — §10.2.1: addChildren / removeChildren events were accepted but never changed children.
   - cascade_alias_audit_test.cpp: Runtime grouping handlers apply addChildren and removeChildren events.
 - **JSON-STATEMENT-PLACEMENT** [major/FIXED] — §ISO/IEC 19776-5 Annex A: JSON statement wrappers in child arrays retain ROUTE, IMPORT, and EXPORT records.

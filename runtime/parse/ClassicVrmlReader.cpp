@@ -1,4 +1,5 @@
 #include "ClassicVrmlReader.hpp"
+#include "Vrml97Dialect.hpp"
 
 #include "DynamicField.hpp"
 #include "FieldAliases.hpp"
@@ -51,12 +52,14 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
 
   // Dialect hook: validate / react to the header line (VRML97 rejects V1.0,
   // sets a default profile, etc.). Base accepts everything best-effort.
+  vrml97Dialect_ = encoding() == Encoding::VRML97 && (parts.empty() || parts[0] != "#X3D");
   onHeaderLine(parts, doc);
 
   VrmlTokenizer tok(src, /*firstLineIsHeader=*/true);
   parseHeaderStatements(tok, doc);
   parseSceneBody(tok, doc.scene, /*inProto=*/false);
 
+  mapRouteFields(doc.scene);
   doc.scene.resolveRoutes();
   doc.readerWarnings.insert(doc.readerWarnings.end(), readerWarnings_.begin(),
                             readerWarnings_.end());
@@ -316,6 +319,8 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
     return nullptr;
   }
 
+  if (vrml97Dialect_)
+    vrml97::applyDefaults(*node);
   if (!def.empty()) {
     node->setDEF(def);
     // Register DEF before recursing the body so a nested USE resolves to it.
@@ -596,6 +601,15 @@ void ClassicVrmlReader::parseRoute(VrmlTokenizer &tok, runtime::Scene &scene) {
   scene.routes.emplace_back(fromNode, fromField, toNode, toField);
 }
 
+void ClassicVrmlReader::mapRouteFields(runtime::Scene &scene) const {
+  for (auto &route : scene.routes) {
+    if (const auto node = scene.resolve(route.fromNode))
+      route.fromField = mapFieldName(node->nodeTypeName(), route.fromField);
+    if (const auto node = scene.resolve(route.toNode))
+      route.toField = mapFieldName(node->nodeTypeName(), route.toField);
+  }
+}
+
 void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
   tok.next(); // IMPORT
   runtime::Import imp;
@@ -691,6 +705,7 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   // deep in the body record IsConnections directly on it.
   parseSceneBody(tok, local, /*inProto=*/true, &decl->body);
   expectPunct(tok, '}', "PROTO body close");
+  mapRouteFields(local);
   decl->body.nodes = std::move(local.rootNodes);
   decl->body.routes = std::move(local.routes);
   decl->body.imports = std::move(local.imports);
