@@ -209,6 +209,30 @@ const FieldTable &PickableGroup::fields() const {
         X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
+        "objectType", X3DFieldType::MFString, AccessType::InputOutput, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              dynamic_cast<const PickableGroup &>(n).getObjectType());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<PickableGroup &>(n).setObjectType(
+              std::any_cast<MFString>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const PickableGroup &>(n).getObjectType(),
+                  &typeid(MFString)};
+        },
+
+        X3DVersion{3, 2}});
+
+    t.push_back(FieldInfo{
         "pickable", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
