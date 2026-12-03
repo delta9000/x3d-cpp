@@ -295,11 +295,18 @@ Single-threaded producer+consumer. The mutable interning caches (`items_`, `inde
 
 ### One-delta-per-tick contract
 
-`delta()` without a baseline returns `fullSnapshot()`. Between ticks, calls
-can consume [glyph atlas invalidations](extract-text.md#glyph-atlas-meshes).
-The scene-dirty guard uses `tickGeneration()`, so repeated timestamps remain
-valid. `tick()` clears the dirty set at its start. Consume each tick before
-advancing again.
+`delta()` returns an empty delta while between-tick field changes await
+propagation. With changes settled, `delta()` returns a full snapshot if it
+needs a baseline. An explicit `fullSnapshot()` reads the live scene, including
+stored values pending propagation. Tick first for a snapshot that agrees with
+the context's derived state.
+
+A second `delta()` without an intervening tick returns only
+[glyph atlas invalidations](extract-text.md#glyph-atlas-meshes).
+The guard uses `tickGeneration()`, so repeated timestamps remain valid.
+Consume each tick before advancing again.
+See [host mutation rules](../native-host-contract.md#mutation) for the order of
+between-tick writes, ticks and extraction.
 
 ## Split-out pages
 

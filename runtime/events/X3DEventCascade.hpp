@@ -7,7 +7,9 @@
 #include "X3DEventGraph.hpp"
 #include "X3DFieldAddress.hpp"
 #include "DynamicField.hpp"   // author-field (Script) delivery fallback
+#include "FieldRead.hpp"
 #include "x3d/nodes/X3DNode.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
 #include <any>
@@ -50,9 +52,16 @@ public:
 
   /// Queue external input or a legacy direct seed. Every accepted occurrence
   /// delivers; generated outputOnly producers should use postOutputEvent.
-  void postEvent(x3d::nodes::X3DNode *node, const std::string &field, std::any value) {
+  /// Returns false when a generated enum field rejects a token string.
+  bool postEvent(X3DNode *node, const std::string &field, std::any value) {
+    if (const auto *tokens = std::any_cast<std::string>(&value); node && tokens) {
+      const auto *info = findField(*node, resolveFieldAlias(node, field));
+      if (info && info->isEnum() && !acceptsEnumString(*node, *info, *tokens))
+        return false;
+    }
     pending_.push_back(
         Delivery{FieldAddress{node, field}, std::move(value), Origin::Seed});
+    return true;
   }
 
   struct RetainedInput {
@@ -173,6 +182,15 @@ public:
           !acceptsInput(norm, d.value))
         continue;
 
+      // Token strings travel through ROUTEs intact so each enum endpoint
+      // uses its own choice table. Seeds were checked when they were queued.
+      const auto *tokens = std::any_cast<std::string>(&d.value);
+      const auto *enumField = tokens && norm.node ? findField(*norm.node, norm.field) : nullptr;
+      if (enumField && !enumField->isEnum()) enumField = nullptr;
+      if (enumField && d.origin != Origin::Seed &&
+          !acceptsEnumString(*norm.node, *enumField, *tokens))
+        continue;
+
       const bool firstProduction = produced_.insert(norm).second;
 
       // Admit the selected output before reflection mutates its backing field.
@@ -192,8 +210,12 @@ public:
       if (d.origin == Origin::Staged) {
         if (observer_)
           observer_(norm, d.value);
-      } else
+      } else if (enumField) {
+        enumField->setEnumString(*norm.node, *tokens);
+        if (observer_) observer_(norm, {});
+      } else {
         deliver(norm, d.value);
+      }
       if (firstProduction) {
         ++newProductions; // only first-time productions count toward quiescence
       }
@@ -264,6 +286,26 @@ private:
       return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
     }
   };
+
+  static bool acceptsEnumString(const X3DNode &node, const FieldInfo &field,
+                                const std::string &tokens) {
+    if (!field.setEnumString || !field.getEnumString) return false;
+
+    // The codec setter skips unknown choices. Round-trip through a fresh
+    // generated node to detect them without touching live storage or firing
+    // callbacks. MF tokens may use any separator accepted by the codec.
+    auto scratch = x3d::nodes::createX3DNode(node.nodeTypeName());
+    if (!scratch) return false;
+    const auto *scratchField = findField(*scratch, field.x3dName);
+    if (!scratchField || scratchField->type != field.type ||
+        !scratchField->setEnumString || !scratchField->getEnumString)
+      return false;
+    scratchField->setEnumString(*scratch, tokens);
+    const auto parsed = scratchField->getEnumString(*scratch);
+    return field.type == X3DFieldType::SFEnum
+        ? !tokens.empty() && parsed == tokens
+        : parseEnumTokens(parsed) == parseEnumTokens(tokens);
+  }
 
   bool isInputOnly(const FieldAddress &addr) const {
     if (!addr.node) return false;

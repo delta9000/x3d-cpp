@@ -7,7 +7,7 @@ _Generated. Levels 1,2,3,5 · 16 nodes · profiles: Interchange, Interactive, Im
 | ClipPlane | 5 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CLIP, ROUTE-IO-ALIAS | X3DChildNode |
 | Color | 1 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DColorNode, X3DGeometricPropertyNode |
 | ColorRGBA | 1 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DColorNode, X3DGeometricPropertyNode |
-| Coordinate | 1 | ✓ | — | — | CONTAINERFIELD-FALSEPOS, DELTA-SWEPT-TRAJECTORY, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, VALIDATE-VALUE-SYNTAX | X3DCoordinateNode, X3DGeometricPropertyNode |
+| Coordinate | 1 | ✓ | — | — | CONTAINERFIELD-FALSEPOS, DELTA-HOST-WRITES, DELTA-SWEPT-TRAJECTORY, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, VALIDATE-VALUE-SYNTAX | X3DCoordinateNode, X3DGeometricPropertyNode |
 | CoordinateDouble | 1 | ✓ | — | — | GEO-2, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DCoordinateNode, X3DGeometricPropertyNode |
 | IndexedLineSet | 1 | ✓ | ✓ | — | AUD-RND-1, AUD-RND-2, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SEAM-LINEPOINT | X3DGeometryNode |
 | IndexedTriangleFanSet | 3 | ✓ | ✓ | — | EXT-002, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-TANGENT | X3DComposedGeometryNode, X3DGeometryNode |
@@ -23,6 +23,8 @@ _Generated. Levels 1,2,3,5 · 16 nodes · profiles: Interchange, Interactive, Im
 
 ## Findings
 
+- **DELTA-HOST-WRITES** [major/FIXED] — §ISO/IEC 19775-1 §4.4.8.3: Field writes from the native host between ticks reach the render feed.
+  - The tick incorporates pending field dirtiness before updating transforms and bounds. x3d_native_host_contract covers transform, material, geometry, skin pose and selection changes, and checks picking and bounds after translation. write_field_test.cpp covers field aliases, input filter rejections, outputOnly access and enum tokens.
 - **EXT-002** [major/CLOSED] — §11.3.2, 11.4.13, 11.4.15: With colorPerVertex/normalPerVertex=FALSE, fan/strip sets index color/normal per TRIANGLE (faceNo++ per triangle) instead of per fan/strip — wrong colors/normals when a fan/strip has >1 triangle.
   - Increment faceNo per fan/strip primitive (per fanCount/stripCount entry, per -1 run for indexed), not per emitted triangle.
 - **REQ-CLIP** [major/FIXED] — §11.4.1; F.5: ClipPlane equations and enabled state reached extraction and the CPU reference rasterizer, but the GL poc_renderer ignored planes.

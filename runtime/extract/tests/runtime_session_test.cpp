@@ -65,6 +65,39 @@ TEST_CASE("RuntimeSession: wires both builds, so ROUTEs actually fire") {
   CHECK_FALSE(d.updatedTransform.empty());
 }
 
+TEST_CASE("RuntimeSession: the implicit snapshot waits for pending host writes") {
+  SessionOptions options;
+  options.standardRuntime = false;
+  auto s = RuntimeSession::create(parse(), std::move(options));
+  auto mover = s->scene().resolve("Mover");
+  s->tick(0.0);
+  REQUIRE(s->context().writeField(mover.get(), "translation", SFVec3f{4, 0, 0}) ==
+          FieldWriteResult::Ok);
+  CHECK(s->delta().added.empty());
+
+  s->tick(1.0);
+  const auto delta = s->delta();
+  REQUIRE(delta.added.size() == 1);
+  CHECK(s->extractor().item(delta.added.front()).worldTransform.m[12] == 4.0f);
+  s->tick(2.0);
+  CHECK(s->delta().updatedTransform.empty());
+}
+
+TEST_CASE("RuntimeSession: unattached writes never enter the render delta") {
+  SessionOptions options;
+  options.standardRuntime = false;
+  auto s = RuntimeSession::create(parse(), std::move(options));
+  s->fullSnapshot();
+  {
+    auto material = x3d::nodes::createX3DNode("Material");
+    REQUIRE(s->context().writeField(material.get(), "diffuseColor", SFColor{1, 0, 0}) ==
+            FieldWriteResult::Ok);
+    CHECK_FALSE(s->context().hasPendingFieldChanges());
+  }
+  s->tick(0.0);
+  CHECK(s->delta().updatedMaterial.empty());
+}
+
 TEST_CASE("RuntimeSession: equivalent to the low-level path, not a policy layer") {
   // Same document, both ways -- the session must add no behaviour of its own.
   auto s = RuntimeSession::create(parse());
@@ -532,21 +565,21 @@ TEST_CASE("Interchange: live texture transforms update baked UVs") {
 <MultiTextureCoordinate><TextureCoordinate DEF='TC' point='0 0 1 0 0 1'/></MultiTextureCoordinate>
 </IndexedFaceSet></Shape></Scene></X3D>)"));
   session->fullSnapshot();
-  session->tick(0);
   auto uv = session->scene().resolve("UV");
   REQUIRE(session->context().writeField(uv.get(), "translation",
                                         std::any(SFVec2f{0.5f, 0})) ==
           FieldWriteResult::Ok);
+  session->tick(0);
   auto delta = session->delta();
   CHECK(delta.updatedGeometry.size() == 1);
   CHECK(session->extractor().item(0).mesh->texcoords.front().x ==
         doctest::Approx(0.5f));
-  session->tick(1);
   auto tc = session->scene().resolve("TC");
   REQUIRE(
       session->context().writeField(
           tc.get(), "point", std::any(MFVec2f{{0.25f, 0}, {1, 0}, {0, 1}})) ==
       FieldWriteResult::Ok);
+  session->tick(1);
   delta = session->delta();
   CHECK(delta.updatedGeometry.size() == 1);
   CHECK(session->extractor().item(0).mesh->texcoords.front().x ==
@@ -562,22 +595,22 @@ TEST_CASE("Interchange: nested coordinate generator edits refresh material "
 <MultiTextureCoordinate><TextureCoordinateGenerator DEF='GEN' mode='NOISE' parameter='1 1 1 0 0 0'/></MultiTextureCoordinate>
 </IndexedFaceSet></Shape></Scene></X3D>)"));
   session->fullSnapshot();
-  session->tick(0);
   auto gen = session->scene().resolve("GEN");
   REQUIRE(session->context().writeField(gen.get(), "parameter",
                                         std::any(MFFloat{2, 3, 4, 5, 6, 7})) ==
           FieldWriteResult::Ok);
+  session->tick(0);
   auto delta = session->delta();
   CHECK(delta.updatedMaterial.size() == 1);
   CHECK(session->extractor()
             .item(0)
             .material.textures.front()
             .texCoordGen.parameter == MFFloat{2, 3, 4, 5, 6, 7});
-  session->tick(1);
   auto uv = session->scene().resolve("UV");
   REQUIRE(session->context().writeField(uv.get(), "translation",
                                         std::any(SFVec2f{0.5f, 0})) ==
           FieldWriteResult::Ok);
+  session->tick(1);
   delta = session->delta();
   CHECK(delta.updatedMaterial.size() == 1);
   CHECK(session->extractor()

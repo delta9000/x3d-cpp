@@ -331,8 +331,10 @@ public:
   // also owns scoped descriptors (ClipPlane/LocalFog); those need replacement.
   //
   // Before the first snapshot, delta() returns a full snapshot. Repeated calls
-  // within one tick return glyph atlas invalidations only. The guard uses
-  // tickGeneration(), because a paused or replaying clock may repeat ctx_.now().
+  // within one tick return glyph atlas invalidations only. Between-tick field
+  // writes are published after the next tick propagates transforms and bounds.
+  // The guard uses tickGeneration(), because a paused or replaying clock may
+  // repeat ctx_.now().
   //
   // Per changed node n: texture-coordinate and transform nodes may affect both
   // geometry UVs and material coordinate-generation descriptors.
@@ -351,6 +353,9 @@ public:
   //       replacement snapshot (bounded scene walk),
   //       before reading stale paths. All old live ids removed, current ids added.
   RenderDelta delta() {
+    // The live fields and paths can already differ from the last completed
+    // tick. Wait for derived state before reading them through the baseline.
+    if (ctx_.hasPendingFieldChanges()) return {};
     const ViewScope view(*this);
     // No baseline yet — a full snapshot is the baseline (see contract above).
     if (!snapped_) return fullSnapshot();

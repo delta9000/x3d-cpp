@@ -20,19 +20,17 @@ using namespace x3d::core;
 /// An inputOutput field named `xxx` can be referred to as `set_xxx` (input side)
 /// or `xxx_changed` (output side).  Returns the base name when the alias maps
 /// to an inputOutput field, otherwise returns `name` unchanged.
-inline std::string resolveFieldAlias(const X3DNode *node,
+inline std::string resolveFieldAlias(const FieldTable &fields,
                                      const std::string &name) {
-  if (!node) return name;
-
   // Fast path: exact match already exists.
-  for (const auto &f : node->fields()) {
+  for (const auto &f : fields) {
     if (f.x3dName == name) return name;
   }
 
   // set_xxx -> xxx (input side alias)
   if (name.rfind("set_", 0) == 0) {
     std::string base = name.substr(4);
-    for (const auto &f : node->fields()) {
+    for (const auto &f : fields) {
       if (f.x3dName == base && f.access == AccessType::InputOutput) return base;
     }
   }
@@ -41,12 +39,17 @@ inline std::string resolveFieldAlias(const X3DNode *node,
   if (name.size() > 8 &&
       name.compare(name.size() - 8, 8, "_changed") == 0) {
     std::string base = name.substr(0, name.size() - 8);
-    for (const auto &f : node->fields()) {
+    for (const auto &f : fields) {
       if (f.x3dName == base && f.access == AccessType::InputOutput) return base;
     }
   }
 
   return name;
+}
+
+inline std::string resolveFieldAlias(const X3DNode *node,
+                                     const std::string &name) {
+  return node ? resolveFieldAlias(node->fields(), name) : name;
 }
 
 /**
