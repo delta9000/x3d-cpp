@@ -971,7 +971,7 @@ struct BackgroundDesc {
   std::vector<SFColor> groundColor;
   std::vector<float> groundAngle;
 
-  // Panorama cube (§24.4.1/§24.4.4): one TextureRef per face, populated for both
+  // Panorama cube (§24.4.1/§24.4.5): one TextureRef per face, populated for both
   // Background (from the six *Url MFString fields, Source::Url) and
   // TextureBackground (from the six *Texture SFNodes). Order is
   // front, back, left, right, top, bottom. A face is an empty (default) ref
@@ -993,8 +993,8 @@ struct BackgroundDesc {
            any(bottom);
   }
 
-  // §24.4.1 transparency: 0 = opaque background, 1 = fully transparent (the
-  // background does not draw). Default 0 (plain Background has no such field).
+  // X3DBackgroundNode gradient transparency: 0 = opaque, 1 = transparent.
+  // Panorama faces carry their own image alpha.
   float transparency = 0.0f;
 
   // The bound Background/TextureBackground (null when none is bound) and its
@@ -1110,7 +1110,7 @@ struct RenderedTextureDesc {
   } output;
 };
 
-// LocalFogDesc — the LocalFog's colour/type/range (§24.4.3), read
+// LocalFogDesc — the LocalFog's colour/type/range (§24.4.4), read
 // reflection-generic, scoped to its parent grouping node. Unlike global Fog,
 // which binds scene-wide, a LocalFog is bound-independent and applies only to
 // geometry within its enclosing grouping node's subtree. Same color/fogType/

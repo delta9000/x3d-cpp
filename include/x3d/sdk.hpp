@@ -178,7 +178,7 @@ using x3d::runtime::extract::MeshData;
 using x3d::runtime::extract::writeGlb; ///< render items -> binary glTF 2.0
 using x3d::runtime::extract::GltfWriteOptions;
 using x3d::runtime::extract::GltfWriteReport;
-using x3d::runtime::extract::GltfSceneExtras; ///< lights, cameras, animations
+using x3d::runtime::extract::GltfSceneExtras; ///< lights, cameras, environment, animations
 using x3d::runtime::extract::gltfExtrasFrom;
 /// Model import with built-in glTF and BVH and optional Assimp and USD backends.
 namespace importer = x3d::runtime::importer;
