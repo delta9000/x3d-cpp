@@ -1051,6 +1051,24 @@ else
     echo "FAIL: import --list-backends does not list gltf"
     failures=$(( failures + 1 ))
 fi
+if [[ -n "$REPO_ROOT" ]]; then
+    bvh="$REPO_ROOT/runtime/import/tests/fixtures/mixed-order.bvh"
+    ec=$("$CLI" import "$bvh" -o "$TD/mocap.x3d" --bvh-unit m --verify >/dev/null 2>&1; echo $?)
+    check "import BVH using metres" "$ec" "0"
+    grep -q 'center="10 20 -30"' "$TD/mocap.x3d"
+    check "BVH metre option reaches the joint offsets" "$?" "0"
+    grep -q '<HAnimMotion' "$TD/mocap.x3d"
+    check "import BVH writes an HAnimMotion" "$?" "0"
+    for pair in 'cm:0.1 0.2 -0.3' 'mm:0.01 0.02 -0.03' 'in:0.254 0.508 -0.762' 'ft:3.048 6.096 -9.144'; do
+        unit=${pair%%:*}
+        ec=$("$CLI" import "$bvh" -o "$TD/mocap-$unit.x3d" --bvh-unit "$unit" >/dev/null 2>&1; echo $?)
+        check "import BVH with $unit" "$ec" "0"
+        grep -Fq "center=\"${pair#*:}\"" "$TD/mocap-$unit.x3d"
+        check "BVH $unit scale reaches the root" "$?" "0"
+    done
+    ec=$("$CLI" import "$bvh" -o "$TD/no-unit.x3d" --bvh-unit invalid >/dev/null 2>&1; echo $?)
+    check "import BVH rejects an unknown unit" "$ec" "1"
+fi
 printf 'not a model' > "$TD/model.nope"
 ec=$("$CLI" import "$TD/model.nope" -o "$TD/nope.x3d" >/dev/null 2>&1; echo $?)
 check "import of an unknown extension fails" "$ec" "2"

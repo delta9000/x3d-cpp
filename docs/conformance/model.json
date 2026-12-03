@@ -2801,7 +2801,9 @@
         "HAN-AUDIT-2",
         "HAN-AUDIT-3",
         "HAN-AUDIT-4",
+        "HANIM-BVH",
         "HANIM-DISP",
+        "HANIM-GLTF-IDENTITY",
         "HANIM-IMPORT-NAMES",
         "HANIM-LIMITS",
         "HANIM-NAMES",
@@ -2851,7 +2853,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.2, 26.3.3; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2\u201326.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system; 26.3.2; ISO/IEC 19774-1 6.2; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 HAnim component; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid",
+          "clause": "26.3.2, 26.3.3; 26.3.2, 26.3.3, 26.3.4, 26.3.6; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2\u201326.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system; 26.3.2; ISO/IEC 19774-1 6.2; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 HAnim component; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -2861,6 +2863,8 @@
             "HAN-1",
             "HAN-AUDIT-1",
             "HAN-AUDIT-4",
+            "HANIM-BVH",
+            "HANIM-GLTF-IDENTITY",
             "HANIM-IMPORT-NAMES",
             "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -2885,7 +2889,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 26.3.2, 26.3.3; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.3; ISO/IEC 19774-1:2019 Joint; 26.3.2\u201326.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system; 26.3.2; ISO/IEC 19774-1 6.2; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 26.3.2, 26.3.3; 26.3.2, 26.3.3, 26.3.4, 26.3.6; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.3; ISO/IEC 19774-1:2019 Joint; 26.3.2\u201326.3.3; ISO/IEC 19774-1:2019 Architecture hierarchy and coordinate system; 26.3.2; ISO/IEC 19774-1 6.2; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.1, 26.3.2, 26.3.3; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -2895,6 +2899,8 @@
             "GRP-ADDCHILDREN",
             "HAN-1",
             "HAN-AUDIT-1",
+            "HANIM-BVH",
+            "HANIM-GLTF-IDENTITY",
             "HANIM-IMPORT-NAMES",
             "HANIM-LIMITS",
             "HANIM-NAMES",
@@ -2919,12 +2925,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.4; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "26.3.4; 26.3.2, 26.3.3, 26.3.4, 26.3.6; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.2; ISO/IEC 19774-2 6.4; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "HAN-3",
             "HAN-AUDIT-4",
+            "HANIM-BVH",
             "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NATIVE-CALLBACK-RETIREMENT",
@@ -3000,13 +3007,14 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.6; ISO/IEC 19774-1 6.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite",
+          "clause": "26.3.2, 26.3.3, 26.3.4, 26.3.6; 26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points; 26.3.6; ISO/IEC 19774-1 6.5; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6; ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DELTA-SITE-POSE",
             "GRP-ADDCHILDREN",
             "HAN-AUDIT-3",
+            "HANIM-BVH",
             "HANIM-NAMES",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10726,6 +10734,34 @@
       "summary": "HAnimMotion plays frame-major channels through the event context."
     },
     {
+      "clause": "26.3.2, 26.3.3, 26.3.4, 26.3.6",
+      "component": "HAnim",
+      "id": "HANIM-BVH",
+      "nodes": [
+        "HAnimHumanoid",
+        "HAnimJoint",
+        "HAnimMotion",
+        "HAnimSite"
+      ],
+      "note": "Offsets and position channels use metres. Each motion row supplies one frame in the declared channel order. bvh_source_test.cpp covers XML playback, endpoint placement, unit conversion and malformed captures.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "BVH import emits a humanoid skeleton and one HAnimMotion."
+    },
+    {
+      "clause": "26.3.2, 26.3.3",
+      "component": "HAnim",
+      "id": "HANIM-GLTF-IDENTITY",
+      "nodes": [
+        "HAnimHumanoid",
+        "HAnimJoint"
+      ],
+      "note": "The marked skin frame carries humanoid identity and the joint-name map, including an empty palette of real joints. Import preserves oriented joint binds and unweighted vertices. gltf_writer_test.cpp checks the wire format, cgltf_source_test.cpp covers marker validation and roundtrip_test.cpp compares animated geometry.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "glTF skin export and re-import preserve HAnim identity and joint count."
+    },
+    {
       "clause": "26.3.2\u201326.3.6; ISO/IEC 19774-1:2019 Architecture hierarchy and feature points",
       "component": "HAnim",
       "id": "HANIM-NAMES",
@@ -13769,10 +13805,10 @@
     ]
   },
   "summary": {
-    "closed_count": 347,
+    "closed_count": 349,
     "component_count": 37,
     "deferred_count": 16,
-    "finding_count": 379,
+    "finding_count": 381,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
