@@ -192,6 +192,11 @@ The private narrow phase returns an optional hit with distance, normal, and
 texture coordinates. A miss returns an empty optional. The AABB fallback reuses
 the geometry bound for both intersection and the proxy normal.
 
+An X3D 4.1 GaussianSplats node is a placement of its own (no Shape). It is hit
+at the nearest entry into a splat's one-sigma ellipsoid, with no texture
+coordinate, and skipped while its `pointerEvents` is FALSE (read on every pick;
+see [Gaussian splats](extract-splats.md)).
+
 ### Lazy pick index
 
 `pickClosest` no longer walks the whole scene graph per pick. `PickSystem` owns an index of geometry-bearing placements — one per PATH, so a DEF/USE node keeps a distinct entry and world AABB for each placement — and tests them with the same `rayAabb` broad phase and existing `narrowPhase`. The index is built lazily on the first pick and thereafter:
@@ -199,7 +204,7 @@ the geometry bound for both intersection and the proxy normal.
 - re-enumerated only when `TransformSystem::structureRevision()` changes (a hierarchy re-index) or the caller passes a different `maxVisits` budget;
 - refit along the cached paths when only `TransformSystem::revision()` changes (an animated transform): each placement's world matrix is rebuilt from `TransformSystem::cachedLocal()`, and its world AABB only if the matrix moved or bounds changed;
 - refit only when `BoundsSystem::revision()` changes (a geometry/bounds edit with no transform change);
-- tessellated meshes for the narrow phase are cached per geometry node and dropped on a write to any geometry or geometric-property node (`PickSystem::invalidateMeshes()`, called by the context), a bounds change, or a re-enumeration;
+- tessellated meshes for the narrow phase are cached per geometry node and dropped on a write to any geometry, geometric-property or GaussianSplats node (`PickSystem::invalidateMeshes()`, called by the context), a bounds change, or a re-enumeration;
 - Billboard-affected placements are view-dependent and therefore never cached: they live in a separate list whose world frame is re-resolved from the stored path on every pick, so a new camera pose produces a new result.
 - Switch and LOD selection is live: each retained path is checked against `whichChoice` and the LOD level selected from the camera in that LOD's local frame. Selection changes take effect without rebuilding the placement index (ADR-0034).
 

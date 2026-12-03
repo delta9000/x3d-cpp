@@ -35,6 +35,7 @@
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoOrigin.hpp"
 #include "x3d/nodes/HAnimHumanoid.hpp"
 #include "x3d/nodes/HAnimJoint.hpp"
@@ -2054,6 +2055,13 @@ private:
         [](const X3DNode *ancestor) { return dynamic_cast<const x3d::nodes::Shape *>(ancestor) != nullptr; });
     if (activeSkinHumanoid_ && !underShape && recognizedGeometryType(n->nodeTypeName())) {
       // X3D §26.3.2 also permits geometry nodes directly in Humanoid.skin.
+      MeshRef mesh = cachedRawMesh(n, nullptr);
+      if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
+      else rememberUnplacedGeometry(n, path);
+    } else if (dynamic_cast<const x3d::nodes::GaussianSplats *>(n) != nullptr) {
+      // X3D 4.1: a GaussianSplats node is its own placement, with no Shape or
+      // Appearance; its splats are a point mesh carrying MeshData::splats.
+      itemStateDeps_.insert(n);
       MeshRef mesh = cachedRawMesh(n, nullptr);
       if (!mesh->indices.empty()) emit(*n, path, here, n, std::move(mesh), delta);
       else rememberUnplacedGeometry(n, path);

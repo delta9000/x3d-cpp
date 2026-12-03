@@ -26,6 +26,7 @@
 #include "X3DEventGraph.hpp"
 #include "X3DFieldAddress.hpp"
 #include "X3DSystem.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/GeoViewpoint.hpp"
 #include "x3d/nodes/ImageTexture.hpp"
 #include "x3d/nodes/ImageTexture3D.hpp"
@@ -1112,7 +1113,8 @@ private:
         std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
       vpWorldValid_ = false;
     if (a.node && (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr))
+                   dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr ||
+                   dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr))
       pick_.invalidateMeshes();
     // Snapshots: a listener may add or remove listeners while it runs, and
     // the write is still offered to exactly the set registered before it.

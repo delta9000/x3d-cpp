@@ -8,6 +8,7 @@
 #include "Mat4.hpp"
 #include "PackedMesh.hpp"
 #include "Ray.hpp"
+#include "Splats.hpp"
 #include "TextureResolver.hpp"
 #include "TextureTransform2D.hpp"
 #include "Topology.hpp"
@@ -153,6 +154,10 @@ struct MeshData {
   bool isGlyphMesh = false;
   std::optional<GlyphAtlasId> atlas; // Present only for textured glyph meshes.
   std::uint64_t atlasRevision = 0;  // Revision within the SceneExtractor.
+
+  // X3D 4.1 GaussianSplats (Splats.hpp): present only on the point mesh of a
+  // GaussianSplats placement, parallel to `positions` (the splat centres).
+  std::optional<SplatData> splats;
 };
 
 // MeshRef — shared, immutable handle to one MeshData (ADR-0045).

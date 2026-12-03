@@ -754,6 +754,17 @@ public:
       const int mode = mesh.topology == Topology::Triangles ? 4
                        : mesh.topology == Topology::Lines ? 1 : 0;
       std::string targets, weights;
+      if (mesh.splats) {
+        const std::vector<std::string> &splat = splatAttributes(item.mesh);
+        attrs.insert(attrs.end(), splat.begin(), splat.end());
+        targets = ",\"extensions\":{\"KHR_gaussian_splatting\":{\"kernel\":\"ellipse\","
+                  "\"colorSpace\":\"" +
+                  std::string(mesh.splats->linearColor ? "lin_rec709_display"
+                                                       : "srgb_rec709_display") +
+                  "\"}}";
+        usesSplats_ = true;
+        ++report_.splats;
+      }
       if (morph) {
         const std::vector<std::string> &t = targetsFor(item, *morph, acc);
         targets = ",\"targets\":[" + join(t) + "]";
@@ -953,6 +964,39 @@ public:
     ++itemNodes_;
     report_.triangles += acc.triangles;
     return true;
+  }
+
+  // KHR_gaussian_splatting attributes ("NAME":accessor) of a splat mesh:
+  // SCALE, ROTATION, OPACITY and the coefficients of every complete degree.
+  const std::vector<std::string> &splatAttributes(const MeshRef &mesh) {
+    auto found = splatAttributes_.find(mesh.get());
+    if (found != splatAttributes_.end()) return found->second;
+    const SplatData &s = *mesh->splats;
+    const std::string prefix = "\"KHR_gaussian_splatting:";
+    std::vector<std::string> attrs;
+    std::vector<float> data;
+    for (const SFVec3f &v : s.scales) data.insert(data.end(), {v.x, v.y, v.z});
+    attrs.push_back(prefix + "SCALE\":" + std::to_string(floatAccessor(data, 3, "VEC3", false)));
+    data.clear();
+    for (const SFVec4f &q : s.rotations) data.insert(data.end(), {q.x, q.y, q.z, q.w});
+    attrs.push_back(prefix + "ROTATION\":" +
+                    std::to_string(floatAccessor(data, 4, "VEC4", false)));
+    attrs.push_back(prefix + "OPACITY\":" +
+                    std::to_string(floatAccessor(s.opacities, 1, "SCALAR", false)));
+    const std::size_t per = s.coefficientsPerSplat();
+    for (int l = 0; l <= s.shDegree; ++l)
+      for (int n = 0; n <= 2 * l; ++n) {
+        const std::size_t k = static_cast<std::size_t>(l * l + n);
+        data.clear();
+        for (std::size_t i = 0; i < s.count(); ++i) {
+          const SFVec3f &c = s.sh[i * per + k];
+          data.insert(data.end(), {c.x, c.y, c.z});
+        }
+        attrs.push_back(prefix + "SH_DEGREE_" + std::to_string(l) + "_COEF_" +
+                        std::to_string(n) + "\":" +
+                        std::to_string(floatAccessor(data, 3, "VEC3", false)));
+      }
+    return splatAttributes_.emplace(mesh.get(), std::move(attrs)).first->second;
   }
 
   // JOINTS_n / WEIGHTS_n attributes ("NAME":accessor) for corners mapped to
@@ -1199,6 +1243,7 @@ public:
     std::vector<std::string> used;
     if (usesUnlit_) used.push_back("\"KHR_materials_unlit\"");
     if (usesPointer_) used.push_back("\"KHR_animation_pointer\"");
+    if (usesSplats_) used.push_back("\"KHR_gaussian_splatting\"");
     if (!lights_.empty()) used.push_back("\"KHR_lights_punctual\"");
     if (!used.empty())
       top.push_back("\"extensionsUsed\":[" + join(used) + "]");
@@ -2458,8 +2503,10 @@ private:
   std::unordered_map<const X3DNode *, std::vector<int>> morphNodes_;
   std::map<std::pair<const MeshData *, const X3DNode *>, std::vector<std::string>>
       morphTargets_;
+  std::unordered_map<const MeshData *, std::vector<std::string>> splatAttributes_;
   bool usesPointer_ = false;
   bool usesUnlit_ = false;
+  bool usesSplats_ = false;
 };
 
 } // namespace

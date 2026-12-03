@@ -29,6 +29,7 @@ entry is `x3d extract -o out.glb` ([CLI suite](cli-suite.md)).
 | positions, normals, `texcoords` and further `texcoordSets`, per-vertex colours | `POSITION` (with min/max), `NORMAL` (normalized), `TEXCOORD_n` with `t` flipped to glTF's top-left origin, `COLOR_0` (RGBA float) |
 | An authored X3D 4.1 `Tangent` (`MeshData::tangents`) | `TANGENT` (VEC4: unit xyz, `w` ±1; a zero vector becomes +X). Written only beside `NORMAL`, on plain and skinned meshes. Without one, glTF viewers generate tangents (MikkTSpace); morph targets carry no tangent deltas |
 | Triangles, Lines, Points | modes 4, 1, 0; `ccw=FALSE` triangles are turned round |
+| X3D 4.1 GaussianSplats (`MeshData::splats`) | A point primitive with `KHR_gaussian_splatting` (ellipse kernel, the node's colour space) and its `SCALE`, `ROTATION`, `OPACITY` and spherical-harmonic attributes; `GltfWriteReport::splats` counts them ([Gaussian splats](extract-splats.md)) |
 | `PhysicalMaterial` | `pbrMetallicRoughness` directly |
 | `Material` | Approximation: diffuse → base colour, metallic 0, roughness `(2 / (128·shininess + 2))^¼`. Specular colour and ambient intensity are lost |
 | `UnlitMaterial`, no material, lines/points without normals | `KHR_materials_unlit` with the emissive colour |

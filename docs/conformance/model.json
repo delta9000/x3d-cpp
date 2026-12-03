@@ -13392,9 +13392,10 @@
       "nodes": [
         "GaussianSplats"
       ],
+      "note": "Each placement is a point RenderItem whose MeshData::splats carries scales, orientations, opacities and the spherical harmonics of every complete degree; projectSplats() gives renderers sorted screen-space splats. Bounds, pointer picking (pointerEvents) and glTF KHR_gaussian_splatting export and import are wired, and the CPU and OpenGL example renderers draw the ellipse kernel. LIN_REC709_DISPLAY colours are encoded to sRGB per splat in those renderers rather than after blending.",
       "severity": "major",
-      "status": "open",
-      "summary": "GaussianSplats (new in the 2026-11-08 UOM) parses and round-trips with its MFQuaternion orientations, but the render feed does not extract splats and glTF export skips them."
+      "status": "fixed",
+      "summary": "GaussianSplats (new in the 2026-11-08 UOM) parsed and round-tripped with its MFQuaternion orientations, but the render feed did not extract splats and glTF export skipped them."
     },
     {
       "clause": "29.2.4; ISO/IEC 19777-1 clause 7 (field objects)",
@@ -13450,6 +13451,7 @@
       "Disk2D",
       "ElevationGrid",
       "Extrusion",
+      "GaussianSplats",
       "GeoElevationGrid",
       "IndexedFaceSet",
       "IndexedLineSet",
@@ -13518,6 +13520,7 @@
       "EaseInEaseOut",
       "Fog",
       "Gain",
+      "GaussianSplats",
       "GeneratedCubeMapTexture",
       "GeoCoordinate",
       "GeoLOD",
@@ -13633,14 +13636,14 @@
     ]
   },
   "summary": {
-    "closed_count": 340,
+    "closed_count": 341,
     "component_count": 37,
     "deferred_count": 20,
     "finding_count": 374,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 15,
+      "major": 14,
       "minor": 17
     }
   },

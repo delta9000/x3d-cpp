@@ -52,7 +52,7 @@ variants), reads the full UsdLuxLightAPI inputs (colour, intensity, exposure,
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
 | Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances; Z-up and `metersPerUnit` wrapped in a `stage` root |
-| Geometry | triangles, strips, fans, lines, points; positions, normals, every `TEXCOORD_n`, `COLOR_0` | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Geometry | triangles, strips, fans, lines, points; positions, normals, every `TEXCOORD_n`, `COLOR_0`; `KHR_gaussian_splatting` points | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
 | Textures | external, GLB buffer view, data URI; samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
@@ -79,6 +79,7 @@ the source name, made unique.
 |---|---|
 | Node | `Transform` (translation, rotation, scale; a sheared matrix is approximated) |
 | Mesh | `Shape` with `IndexedTriangleSet`, `IndexedLineSet` or `PointSet`; `Coordinate`, `Normal`, `ColorRGBA` |
+| `KHR_gaussian_splatting` points | X3D 4.1 `GaussianSplats` (DEF/USE shared; the document version becomes 4.1), counted in `EmitReport::splats` ([Gaussian splats](extract-splats.md)) |
 | UV sets | `TextureCoordinate`, or `MultiTextureCoordinate` with `mapping` `uv<n>` when a material uses more than one set |
 | Metallic-roughness material | `PhysicalMaterial` with base, metallic-roughness, normal, emissive and occlusion textures |
 | Phong material | `Material` with diffuse, specular, shininess, ambient, normal, emissive and occlusion textures |
@@ -178,7 +179,7 @@ inputs this way.
 
 | Test | Covers |
 |---|---|
-| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, the glTF backend, the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
+| `x3d_import` (`runtime/import/tests/`, behavior suite) | registry, emit mapping and warnings, texture plan, material GLSL, the glTF backend (including `KHR_gaussian_splatting` exported and read back), the round-trip oracle, and `meshInlineResolver` (an InlineGeometry naming a glb, directly and from a nested document) |
 | `x3d_import_assimp`, `x3d_import_usd` (`import` preset, GitHub `import` job) | each backend on fixtures, Assimp against glTF on `twobox.glb`, and round trips through Assimp |
 | `x3d_cli_test` | `x3d import` options, exit codes, and `extract` → `import` |
 

@@ -21,6 +21,7 @@
 #include "TransformSystem.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/Billboard.hpp"
+#include "x3d/nodes/GaussianSplats.hpp"
 #include "x3d/nodes/Layer.hpp"
 #include "X3DScene.hpp"
 
@@ -264,6 +265,10 @@ public:
   }
 
 private:
+  static bool isSplats(const X3DNode *n) {
+    return dynamic_cast<const x3d::nodes::GaussianSplats *>(n) != nullptr;
+  }
+
   // Triangle-bearing types supported by extract::buildLocalMesh.
   static bool isMeshType(const std::string &t) {
     return t == "IndexedFaceSet" || t == "IndexedTriangleSet" || t == "TriangleSet"
@@ -391,6 +396,29 @@ private:
       }
       return std::nullopt;
     }
+    if (t == "GaussianSplats") {
+      // The nearest one-sigma splat ellipsoid (extract::raySplat).
+      std::shared_ptr<const extract::MeshData> held;
+      if (cache) {
+        auto &slot = (*cache)[geom];
+        if (!slot) slot = std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection));
+        held = slot;
+      } else {
+        held = std::make_shared<const extract::MeshData>(extract::buildLocalMesh(geom, projection));
+      }
+      if (!held->splats) return std::nullopt;
+      bool found = false;
+      for (std::size_t i = 0; i < held->splats->count(); ++i)
+        if (auto h = extract::raySplat(*held->splats, i, held->positions[i], local.origin,
+                                       local.direction);
+            h && (!found || h->first < hit.t)) {
+          found = true;
+          hit.t = h->first;
+          hit.normal = h->second;
+        }
+      if (!found) return std::nullopt;
+      return hit;
+    }
     if (isMeshType(t)) {
       std::shared_ptr<const extract::MeshData> held;
       if (cache) {
@@ -495,8 +523,10 @@ private:
     // re-resolved on every pick.
     const bool childBillboard = billboardSeen ||
         dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr || layout::isLayoutFrame(n);
-    if (geombounds::hasField(*n, "geometry")) {
-      if (geombounds::getNode(*n, "geometry")) {
+    // X3D 4.1 GaussianSplats is its own placement (pointerEvents is read per
+    // pick, in evaluate()).
+    if (isSplats(n) || geombounds::hasField(*n, "geometry")) {
+      if (isSplats(n) || geombounds::getNode(*n, "geometry")) {
         Placement p;
         p.path = path;
         p.node = const_cast<X3DNode *>(n);
@@ -599,7 +629,13 @@ private:
       if (dynamic_cast<const x3d::nodes::Layer *>(n) != nullptr &&
           !geombounds::getField<bool>(*n, "pickable", true))
         return;
-    auto geom = geombounds::getNode(*shape, "geometry");
+    std::shared_ptr<X3DNode> geom;
+    if (isSplats(shape)) {
+      if (!geombounds::getField<bool>(*shape, "pointerEvents", true)) return;
+      geom = std::shared_ptr<X3DNode>(std::shared_ptr<X3DNode>{}, shape); // non-owning
+    } else {
+      geom = geombounds::getNode(*shape, "geometry");
+    }
     if (!geom) return;
     Mat4 inv = worldM.inverse();
     Ray local{inv.transformPoint(worldRay.origin), inv.transformDirection(worldRay.direction)};

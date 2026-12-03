@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **GaussianSplats (X3D 4.1).** Each placement is a point RenderItem (centres,
+  degree-0 colour with opacity) whose `MeshData::splats` carries scales,
+  orientations, opacities and spherical harmonics up to degree 3.
+  `projectSplats()` gives renderers splats sorted back to front in screen
+  space (2D conic, 3-sigma radius, view-dependent colour); `splatColor`,
+  `splatCovariance` and `raySplat` are public helpers. Splats have bounds and
+  pointer picking (`pointerEvents`), glTF export and the glTF importer read and
+  write `KHR_gaussian_splatting`, and the CPU and OpenGL example renderers draw
+  them.
 - **InlineGeometry (X3D 4.1).** Inline expansion and `InlineRuntimeSystem`
   load an InlineGeometry's url and put the document's geometry node (the url
   fragment's node, else the first one) in the Shape's geometry slot, with
