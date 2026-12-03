@@ -24,8 +24,8 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 - **NSN-7** [major/CLOSED `632d8a2`] — §9.4.3: watched child url/load change must reset LoadSensor state and re-evaluate.
 - **AUD-NET-1** [major/CLOSED] — §9.2.5: IMPORT resolves an Inline DEF that the Inline never EXPORTed.
   - wireInlineImports now requires an explicit child EXPORT whose public name matches importedDEF; a private DEF no longer becomes a parent alias. Regression: import_requires_explicit_export.
-- **AUD-NET-2** [major/CLOSED] — §9.4.2: An Inline cannot load (or unload/replace) at runtime: load/url events after parse do nothing.
-  - events_misc_test.cpp: Runtime Inline unload and URL replacement detach old content before loading new content.
+- **AUD-NET-2** [major/CLOSED] — §9.4.2: Runtime load and url events unload or replace Inline content.
+  - The runtime detaches old content before loading its replacement (events_misc_test.cpp). The C adapter resolves deferred loads from the declaring file within the original document tree and invalidates handles to replaced imports (x3d_c_api_doctest).
 - **REQ-FTP** [major/FIXED] — §B.6 Table B.4; F.6 Table F.4; 9.2.1: The optional curl backend supplies separate HTTP/HTTPS and FTP adapters; the CPU reference host routes these alongside confined local files.
   - interchange_test.cpp, interchange_test.cpp: The CPU reference host fetches FTP resources through its configured resolver.
 - **JSON-STATEMENT-PLACEMENT** [major/FIXED] — §ISO/IEC 19776-5 Annex A: JSON statement wrappers in child arrays retain ROUTE, IMPORT, and EXPORT records.

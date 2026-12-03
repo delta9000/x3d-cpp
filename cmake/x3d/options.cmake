@@ -28,3 +28,5 @@ option(X3D_CPP_BUILD_X3D2SVG "Build the headless X3D->SVG projector example" OFF
 option(X3D_CPP_BUILD_EXT "Build the opt-in x3d::runtime::ext extensions (foreign-format codecs, binary geometry)" OFF)
 
 option(X3D_CPP_BUILD_EXAMPLES "Build + run the x3d::sdk façade examples" ${PROJECT_IS_TOP_LEVEL})
+
+option(X3D_CPP_BUILD_C_API "Build and install the shared and static C API adapter" OFF)

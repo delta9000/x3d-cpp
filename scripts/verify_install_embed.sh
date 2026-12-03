@@ -101,11 +101,12 @@ fi
 # Contract: assert every documented imported target exists against the REAL
 # install prefix. embed_minimal links only two of the seven directly, so a broken
 # EXPORT_NAME elsewhere would otherwise pass -- the in-tree ALIAS resolves while
-# the installed name silently differs. Configure-only.
+# the installed name silently differs.
 targets_src="$(cd "$(dirname "$0")/.." && pwd)/tests/cmake/installed_targets"
-echo "Checking installed target contract ..."
-cmake -S "$targets_src" -B "$work_dir/installed-targets" -G "$generator" \
-  -DCMAKE_PREFIX_PATH="$prefix" >/dev/null
+c_api_enabled=OFF
+if grep -q '^X3D_CPP_BUILD_C_API:BOOL=ON$' "$build_dir/CMakeCache.txt"; then
+  c_api_enabled=ON
+fi
 
 cmake -S "$product_src" -B "$product_build" -G "$generator" \
   -DCMAKE_PREFIX_PATH="$prefix" -DX3D_EMBED_EXT="$ext_enabled" -DX3D_EMBED_SCRIPT="$script_enabled"
@@ -142,6 +143,15 @@ rm -rf "$moved" "$moved_build"
 cp -R "$prefix" "$moved"
 mv "$prefix" "$prefix.hidden"
 trap 'mv -f "$prefix.hidden" "$prefix" 2>/dev/null || true' EXIT
+echo "Checking relocated installed targets ..."
+cmake -S "$targets_src" -B "$work_dir/installed-targets" -G "$generator" \
+  -Ux3d_cpp_DIR -DCMAKE_PREFIX_PATH="$moved" \
+  -DEXPECT_C_API="$c_api_enabled" >/dev/null
+if [ "$c_api_enabled" = ON ]; then
+  cmake --build "$work_dir/installed-targets"
+  "$work_dir/installed-targets/c_api_host"
+  "$work_dir/installed-targets/c_api_static_host"
+fi
 cmake -S "$product_src" -B "$moved_build" -G "$generator" \
   -DCMAKE_PREFIX_PATH="$moved" -DX3D_EMBED_EXT="$ext_enabled" -DX3D_EMBED_SCRIPT="$script_enabled" >/dev/null
 cmake --build "$moved_build" >/dev/null

@@ -1,0 +1,4 @@
+X3D_C_1 {
+  global: x3d_*;
+  local: *;
+};
