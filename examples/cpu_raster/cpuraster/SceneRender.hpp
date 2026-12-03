@@ -251,10 +251,18 @@ buildProjectorLights(const std::vector<rt::extract::ProjectorDesc> &projectors,
 }
 
 // MeshData -> rasterizer Vertex array (defaults fill missing normal/color/uv).
-inline std::vector<Vertex> toVertices(const rt::extract::MeshData &m) {
+// `volumeBoxDefault`: texture3DBoxDefault() of the item's material.
+inline std::vector<Vertex> toVertices(const rt::extract::MeshData &m,
+                                      bool volumeBoxDefault = true) {
   std::vector<Vertex> v(m.positions.size());
+  // §33 3D texture coordinates: authored, or the §33.2.4 default.
+  const std::vector<SFVec3f> str =
+      m.topology == rt::extract::Topology::Triangles
+          ? rt::extract::texCoords3Of(m, volumeBoxDefault)
+          : std::vector<SFVec3f>{};
   for (std::size_t i = 0; i < m.positions.size(); ++i) {
     v[i].pos = m.positions[i];
+    if (i < str.size()) v[i].texcoord3 = glsl::vec3(str[i]);
     if (m.texcoordSets.size() > 1)
       for (const auto &set : m.texcoordSets)
         v[i].texcoordSets.push_back(i < set.size() ? glsl::vec2(set[i])
@@ -522,7 +530,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     const ex::MeshData deformed = it.skin ? extractor.deformedMesh(id) : ex::MeshData{};
     const ex::MeshData &mesh = it.skin ? deformed : *it.mesh;
     if (mesh.positions.empty() || mesh.indices.empty()) return;
-    const std::vector<Vertex> verts = toVertices(mesh);
+    const std::vector<Vertex> verts =
+        toVertices(mesh, ex::texture3DBoxDefault(it.material.textures));
     const glsl::mat4 modelG(it.worldTransform);
     const glsl::mat3 normalMat = glsl::normalMatrix(viewRT * it.worldTransform);
     const glsl::vec4 baseColor = glsl::vec4(it.material.toRGBA());

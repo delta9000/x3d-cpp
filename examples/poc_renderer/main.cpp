@@ -25,7 +25,9 @@
 #include "StbttFontLibrary.hpp"
 #include "StbttGlyphAtlas.hpp"
 #include "TextureResolver.hpp"
-#include "DdsDecode.hpp"           // DDS 2D / cube-map images (§34.4.3)
+#include "DdsDecode.hpp"           // DDS 2D / cube-map / volume images (§34.4.3, §33.4.2)
+#include "NrrdDecode.hpp"          // NRRD volumes (§33.4.2 ImageTexture3D)
+#include "Texture3D.hpp"           // §33 volumes, 3D texture coordinates
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DParse.hpp"
@@ -144,9 +146,11 @@ std::vector<Mat4> shadowLayers(const ex::LightDesc &L, const SFVec3f &center,
 }
 
 // §18.4.3 MultiTexture stages the programs combine (texgen.glsl
-// POC_MAX_STAGES): eight on units 8-11 and 16-19, or four when the context
-// has fewer than 20 fragment texture image units. Set once the context exists.
+// POC_MAX_STAGES): eight on units 8-11 and 16-19 with a §33 3D texture on unit
+// 20, or four and no 3D texture when the context has fewer than 21 fragment
+// texture image units. Set once the context exists.
 int gMaxStages = 8;
+constexpr int kVolumeUnit = 20; // multitexture.glsl uStageVolume.
 
 // Texture unit of MultiTexture stage i (units 12-15 hold the cube and the
 // projectors).
@@ -288,6 +292,9 @@ struct GpuVertex {
   // cpu_raster clamps it.
   SFVec2f texcoordSet[7];
   float fogDepth; // §24.4.3 FogCoordinate depth (aFogDepth); -1 = none.
+  // §33 3D texture coordinate (aVolumeCoord): authored TextureCoordinate3D/4D
+  // or the §33.2.4 bounding-box default (Texture3D.hpp texCoords3Of).
+  SFVec3f volumeCoord;
 };
 
 // GPU buffers are shared by all instances with the same GeomId.
@@ -302,6 +309,7 @@ struct GpuMesh {
   bool hasNormals = false; // false => route to the unlit program.
   bool hasColors = false; // per-vertex Color present => overrides Material diffuse.
   bool hasTexcoords = false; // Authored TextureCoordinate present => sampleable.
+  bool hasTexcoords3 = false; // Authored TextureCoordinate3D/4D (aVolumeCoord).
   bool isGlyphMesh = false;  // Texcoords index the font atlas, not a material slot.
   // the mesh's local-frame centroid (mean of positions). Transformed by the
   // per-path worldTransform at draw time to get a world-space sort key for the
@@ -402,6 +410,7 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
   g.hasNormals = m.hasNormals;
   g.hasColors = m.hasColors;
   g.hasTexcoords = !m.texcoords.empty();
+  g.hasTexcoords3 = !m.texcoords3.empty();
   g.isGlyphMesh = m.isGlyphMesh;
 
   // local-frame centroid for the transparency back-to-front sort.
@@ -416,6 +425,7 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
   // with defaults so the attribute layout is uniform across every mesh.
   const std::size_t n = m.positions.size();
   std::vector<GpuVertex> verts(n);
+  const std::vector<SFVec3f> volumeCoords = ex::texCoords3Of(m);
   for (std::size_t i = 0; i < n; ++i) {
     verts[i].pos = m.positions[i];
     verts[i].normal = (i < m.normals.size()) ? m.normals[i]
@@ -435,6 +445,7 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
           set && i < set->size() ? (*set)[i] : verts[i].texcoord;
     }
     verts[i].fogDepth = i < m.fogDepths.size() ? m.fogDepths[i] : -1.0f;
+    verts[i].volumeCoord = i < volumeCoords.size() ? volumeCoords[i] : SFVec3f{0, 0, 0};
   }
 
   glGenVertexArrays(1, &g.vao);
@@ -469,6 +480,9 @@ GpuMesh uploadMesh(const ex::MeshData &m) {
   glEnableVertexAttribArray(12); // aFogDepth (§24.4.3)
   glVertexAttribPointer(12, 1, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
                         reinterpret_cast<void *>(offsetof(GpuVertex, fogDepth)));
+  glEnableVertexAttribArray(13); // aVolumeCoord (§33)
+  glVertexAttribPointer(13, 3, GL_FLOAT, GL_FALSE, sizeof(GpuVertex),
+                        reinterpret_cast<void *>(offsetof(GpuVertex, volumeCoord)));
 
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ebo);
   glBufferData(GL_ELEMENT_ARRAY_BUFFER,
@@ -624,6 +638,11 @@ ex::TextureResolver makeLocalTextureResolver(const std::string &sceneDir) {
       return px ? ex::TexturePixelResult::makeReady(std::move(*px))
                 : ex::TexturePixelResult::makeFailed();
     }
+    if (x3d::runtime::io::nrrd::isNrrd(bytes.data(), bytes.size())) {
+      auto px = x3d::runtime::io::nrrd::decodeNrrd(bytes.data(), bytes.size());
+      return px ? ex::TexturePixelResult::makeReady(std::move(*px))
+                : ex::TexturePixelResult::makeFailed();
+    }
 
     int w = 0, h = 0, comp = 0;
     stbi_set_flip_vertically_on_load(1); // top-first decode -> GL bottom-up rows.
@@ -742,6 +761,7 @@ struct TextureCacheFormat {
   std::unordered_map<std::string, GLuint> byUrl;          // 0 = failed (no retry).
   std::unordered_map<const void *, GLuint> byInlineNode;  // keyed by SFImage addr.
   std::unordered_map<std::string, GLuint> byCube;         // keyed by face keys.
+  std::unordered_map<std::string, GLuint> byVolume;       // keyed by volumeKey().
 };
 struct TextureCache {
   TextureCacheFormat linear, srgb;
@@ -795,7 +815,8 @@ bool needsStageCombiner(const std::vector<const ex::TextureRef *> &stages) {
   const ex::TextureRef &t = *stages.front();
   return t.multiMode != "MODULATE" || !t.multiSource.empty() ||
          !t.multiFunction.empty() || t.channel != 0 ||
-         t.source == ex::TextureRef::Source::Cube; // §34: cube stages sample there.
+         t.source == ex::TextureRef::Source::Cube || // §34: cube stages sample there,
+         t.source == ex::TextureRef::Source::Tex3D;  // as do §33 3D textures.
 }
 
 // multitexture.glsl mode code for one §18.4.3 mode token (Table 18.3).
@@ -875,9 +896,8 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
   }
   TextureCacheFormat &cache = caches.format(srgb);
 
-  // §33 3D texture (T3D-1): the descriptor carries voxel bytes / slice refs, but
-  // this renderer has no sampler3D path — return 0 so the caller uses the flat
-  // material color (same as the white fallback). 3D sampling is not wired here.
+  // §33 3D textures sample through the stage combiner's sampler3D
+  // (resolveVolumeTex), not a 2D texture.
   if (pick->source == ex::TextureRef::Source::Tex3D) return 0;
 
   // MovieTexture (ADR-0041): decode this frame's image via the MovieDecoder seam
@@ -1094,6 +1114,71 @@ GLuint resolveCubeTex(const ex::TextureRef &cube, TextureCache &caches,
   GLuint tex = uploadCubeLayers(layers.data(), size, size, srgb);
   cache.byCube[key] = tex;
   return tex;
+}
+
+// A §33 3D texture (PixelTexture3D, ImageTexture3D, ComposedTexture3D) as a
+// GL_TEXTURE_3D built from ex::volumeOf. Cached by url, slice keys or the
+// ref's voxel buffer; 0 while an ImageTexture3D or a slice is still pending
+// (retried, uncached) or when the ref holds no volume. The wrap modes follow
+// repeatS/T/R and are set at each bind (bindVolumeTex).
+GLuint resolveVolumeTex(const ex::TextureRef &ref, TextureCache &caches, bool srgb) {
+  if (ref.source != ex::TextureRef::Source::Tex3D) return 0;
+  TextureCacheFormat &cache = caches.format(srgb);
+  std::string key;
+  if (!ref.tex3dSlices.empty()) {
+    key = "slices:";
+    for (const ex::TextureRef &s : ref.tex3dSlices) {
+      if (s.source == ex::TextureRef::Source::Inline)
+        key += std::to_string(reinterpret_cast<std::uintptr_t>(&s.inlinePixels));
+      else if (!s.url.empty())
+        key += s.url.front();
+      key += '|';
+    }
+  } else if (!ref.url.empty()) {
+    key = "url:" + ref.url.front();
+  } else {
+    key = "voxels:" + std::to_string(reinterpret_cast<std::uintptr_t>(&ref.tex3d));
+  }
+  if (auto it = cache.byVolume.find(key); it != cache.byVolume.end()) return it->second;
+  const auto volume = ex::volumeOf(ref);
+  if (!volume) {
+    const bool pending = !ref.url.empty() ? ref.resolvedPixels.pending()
+                                          : std::any_of(ref.tex3dSlices.begin(),
+                                                        ref.tex3dSlices.end(),
+                                                        [](const ex::TextureRef &s) {
+                                                          return s.resolvedPixels.pending();
+                                                        });
+    if (!pending) cache.byVolume[key] = 0;
+    return 0;
+  }
+  GLuint tex = 0;
+  glGenTextures(1, &tex);
+  glBindTexture(GL_TEXTURE_3D, tex);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  glTexImage3D(GL_TEXTURE_3D, 0, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8,
+               static_cast<GLsizei>(volume->width), static_cast<GLsizei>(volume->height),
+               static_cast<GLsizei>(volume->depth), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+               volume->rgba.data());
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glBindTexture(GL_TEXTURE_3D, 0);
+  cache.byVolume[key] = tex;
+  return tex;
+}
+
+// Bind `tex` on the 3D-texture unit with `ref`'s per-axis wrap modes.
+void bindVolumeTex(GLuint tex, const ex::TextureRef &ref) {
+  glActiveTexture(GL_TEXTURE0 + kVolumeUnit);
+  glBindTexture(GL_TEXTURE_3D, tex);
+  if (!tex) return;
+  auto wrap = [](bool repeat) { return repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE; };
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, wrap(ref.repeatS));
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, wrap(ref.repeatT));
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, wrap(ref.repeatR));
+  const ex::MagFilter f = ref.extSampler.magnificationFilter;
+  const GLint mag =
+      f == ex::MagFilter::NearestPixel || f == ex::MagFilter::Fastest ? GL_NEAREST : GL_LINEAR;
+  glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, mag);
 }
 
 // Read the current framebuffer back and write a binary PPM (P6). Used by the
@@ -1380,7 +1465,7 @@ int main(int argc, char **argv) {
   {
     GLint units = 0;
     glGetIntegerv(GL_MAX_TEXTURE_IMAGE_UNITS, &units);
-    if (units < 20) gMaxStages = 4;
+    if (units <= kVolumeUnit) gMaxStages = 4;
   }
   // aFogDepth's value wherever the attribute array is off: no authored depth.
   glVertexAttrib1f(12, -1.0f);
@@ -1613,6 +1698,13 @@ int main(int argc, char **argv) {
     glUseProgram(p);
     glUniform1i(loc, 12); // multitexture.glsl's cube-map stage.
   }
+  if (gMaxStages == 8)
+    for (GLuint p : {unlitProg, phongProg, pbrProg}) {
+      const GLint loc = p ? glGetUniformLocation(p, "uStageVolume") : -1;
+      if (loc < 0) continue;
+      glUseProgram(p);
+      glUniform1i(loc, kVolumeUnit); // multitexture.glsl's 3D-texture stage.
+    }
   glUseProgram(0);
   constexpr int kShadowSize = 1024;
   constexpr int kMaxShadowLayers = 24; // shadow.glsl
@@ -2309,8 +2401,10 @@ int main(int argc, char **argv) {
           if (locNum < 0) return;
           const ex::MaterialDesc &m = item.material;
           std::vector<const ex::TextureRef *> stages = baseStageRefs(m);
+          // Cube and 3D stages need no 2D texture coordinates.
           const bool anyCube = std::any_of(stages.begin(), stages.end(), [](auto *t) {
-            return t->source == ex::TextureRef::Source::Cube;
+            return t->source == ex::TextureRef::Source::Cube ||
+                   t->source == ex::TextureRef::Source::Tex3D;
           });
           if ((!mesh.hasTexcoords && !anyCube) || mesh.isGlyphMesh ||
               !needsStageCombiner(stages))
@@ -2319,6 +2413,7 @@ int main(int argc, char **argv) {
           const int n = std::min(static_cast<int>(stages.size()), gMaxStages);
           glUniform1i(locNum, n);
           GLuint cubeTex = 0;
+          bool volumeBound = false;
           for (int i = 0; i < n; ++i) {
             const ex::TextureRef &t = *stages[i];
             auto loc = [&](const char *name) {
@@ -2336,6 +2431,28 @@ int main(int argc, char **argv) {
             }
             // A pending cube samples white, like any unresolved stage.
             glUniform1i(loc("uStageIsCube"), isCube && cubeTex ? 1 : 0);
+            // §33: one 3D texture per material (kVolumeUnit), with its
+            // TextureTransform3D; none in a four-stage context.
+            GLuint volumeTex = 0;
+            if (t.source == ex::TextureRef::Source::Tex3D && gMaxStages == 8 && !volumeBound) {
+              volumeTex = resolveVolumeTex(t, texCache, srgb);
+              bindVolumeTex(volumeTex, t);
+              float vm[16];
+              for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c) vm[c * 4 + r] = t.texture3DMatrix.matrix[r][c];
+              glUniformMatrix4fv(glGetUniformLocation(program, "uStageVolumeMatrix"), 1,
+                                 GL_FALSE, vm);
+              volumeBound = true;
+            }
+            glUniform1i(loc("uStageIsVolume"), volumeTex ? 1 : 0);
+            // §33.2.4: without authored 3D coordinates, the bounding-box
+            // default (aVolumeCoord) applies only to an Appearance.texture 3D
+            // texture or a first MultiTexture stage there; otherwise the
+            // stage's 2D coordinates with r = 0.
+            if (volumeTex)
+              glUniform1i(glGetUniformLocation(program, "uVolumeFromUv"),
+                          !mesh.hasTexcoords3 && !ex::texture3DBoxDefault(m.textures) ? 1
+                                                                                      : 0);
             const auto comma = t.multiMode.find(',');
             const int rgbMode = multiTextureModeCode(t.multiMode.substr(0, comma));
             const int alphaMode = comma == std::string::npos

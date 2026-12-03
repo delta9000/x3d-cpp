@@ -1,8 +1,8 @@
 ---
 title: Texture decoding
-summary: TextureResolver pixels, optional stb and Wuffs decoders, DDS layers, and format routing.
+summary: TextureResolver pixels, optional stb and Wuffs decoders, DDS layers and volumes, NRRD volumes, and format routing.
 tags: [subsystem, texture, decode, seam, stb-image, wuffs]
-updated: 2026-10-02
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -34,13 +34,34 @@ Enable the corresponding CMake option and link its library:
 The no-argument factories load local files. The stb overload taking an `AssetResolver` fetches bytes, propagates
 Pending/Failed, and decodes Ready bytes in memory. Decoder-library types remain private to the implementations.
 
-## DDS and cube-map images
+## DDS, cube-map and volume images
 
 Both implementations dispatch `DDS ` bytes to `runtime/io/dds/DdsDecode.hpp`.
-It supports first-level 2D images and six-face cube maps with uncompressed
-channel masks or BC1/BC2/BC3 compression. Cube layers use X3D order: front,
-back, left, right, top, bottom; a face absent from a partial cube decodes as
-opaque white. Unsupported arrays, volumes, and truncated data fail.
+It supports first-level 2D images, six-face cube maps and volumes with
+uncompressed channel masks or BC1/BC2/BC3 compression. Cube layers use X3D
+order: front, back, left, right, top, bottom; a face absent from a partial
+cube decodes as opaque white. A volume (the `DDSCAPS2_VOLUME` flag or a DX10
+3D dimension, depth at most 4096) decodes to `TexturePixels::depth` slices,
+slice 0 first. Unsupported arrays and truncated data fail.
+
+## NRRD volumes
+
+Both implementations dispatch `NRRD` bytes to
+`runtime/io/nrrd/NrrdDecode.hpp`, the §33.4.2 ImageTexture3D volume format,
+decoding to `TexturePixels` with `depth` slices.
+
+| Header field | Supported |
+|---|---|
+| `encoding` | raw, gzip (`gz`), ascii (`text`, `txt`), hex |
+| `type` | every signed and unsigned integer size, float, double |
+| `endian` | little and big |
+| `dimension` / `sizes` | 2 to 4; a fourth axis, or a first axis whose `kinds` is a colour or vector kind, holds 1 to 4 channels |
+| `byte skip`, `line skip` | yes |
+| `data file` (detached header), bzip2 | rejected (Failed) |
+
+Unsigned 8-bit samples are used as is; other types are scaled from their
+minimum-maximum range to 0-255. One channel is grey, two grey and alpha,
+three RGB, four RGBA, and `TexturePixels::components` records the count.
 
 ## Format routing
 

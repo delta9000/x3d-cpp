@@ -1448,8 +1448,8 @@
   component: Texturing3D
   clause: "33.4.1, 33.4.2, 33.4.3"
   severity: major
-  status: deferred
-  summary: "3D textures: PixelTexture3D + ComposedTexture3D now extract a Source::Tex3D descriptor; ImageTexture3D and 3D sampling still ignored (white fallback)."
+  status: fixed
+  summary: "3D textures: all three nodes extract a Source::Tex3D ref with a decodable volume, 3D texture coordinates and the 3D texture transform; both bundled renderers sample them."
   note: >-
     WIRED: MaterialSystem::refOf now dispatches the X3DTexture3DNode family into
     TextureRef::Source::Tex3D (appended last in the Source enum, no value shift).
@@ -1460,13 +1460,25 @@
     ComposedTexture3D reuses the 2D refOf path per slice, carrying
     tex3dSlices (one ref per texture node, tex3d.depth = slice count). repeatR is
     surfaced on TextureRef::repeatR and ExtendedSamplerParams::repeatR/boundaryModeR.
-    IGNORED: ImageTexture3D stays unhandled — the SDK ships no 3D image decoder
-    (NRRD/DDS/PNG-stack), so it neither yields a descriptor nor a Url; and neither
-    bundled renderer samples 3D textures — cpu_raster Texture::fromRef and
-    poc_renderer resolveTexRef return the flat material color for Source::Tex3D
-    (a sampler3D path remains future work). Width/height of a ComposedTexture3D
-    resolve only once its consumer decodes the 2D slices. Tests:
-    texture_extract_test "test3DTextures". (T3D-1 slice 2026-09-28)
+    FIXED (2026-12-03): ImageTexture3D is a url Tex3D ref (load honoured) that
+    the TextureResolver decodes to TexturePixels with depth slices; the stb and
+    Wuffs backends and the GL PoC read DDS volumes (uncompressed and BC1-BC3,
+    first mip) and NRRD (attached header; raw, gzip, ascii and hex encodings; all
+    scalar types and endianness; a colour axis when the file has four dimensions
+    or a vector/colour kind; non-uchar samples scaled from their range to 0-255).
+    Detached NRRD headers and bzip2 are rejected. §33.4.2 requires no format and
+    recommends one of DDS, DICOM, NRRD or .vol; DICOM and .vol are T3D-4. resolveTextureRefs resolves
+    ComposedTexture3D slices. RuntimeSession reports ImageTexture3D width, height,
+    depth and colorDepth. MeshData::texcoords3 carries TextureCoordinate3D/4D
+    (s, t, r); Texture3D.hpp gives volumeOf, sampleVolume, texCoords3Of (the
+    §33.2.4 bounding-box default where texture3DBoxDefault says it applies, else
+    the 2D coordinates with r = 0) and applyTexture3DMatrix for TextureRef::texture3DMatrix
+    (TextureTransform3D, TextureTransformMatrix3D, MultiTextureTransform by
+    channel). cpu_raster and the GL PoC (sampler3D on unit 20, one per material)
+    sample 3D textures as base colour and as MultiTexture stages; LinePickSensor
+    pickedTextureCoordinate reports r. Tests: texture_extract_test (3D cases),
+    texture_outputs_test, texture_decode_tests (texture_volume_dds_and_nrrd),
+    cpu_raster texture_3d_test, pick_sensor_component_test.
 - id: NRB-1
   nodes: [NurbsCurve, NurbsPatchSurface]
   component: NURBS
@@ -1612,7 +1624,15 @@
   severity: minor
   status: fixed
   summary: "TextureCoordinate3D/4D point arrays are never extracted."
-  note: "Fixed: MeshBuilder reads TextureCoordinate3D MFVec3f and TextureCoordinate4D MFVec4f point arrays. On the current 2D MeshData seam it uses the spec-permitted implementation-dependent 2D-texture fallback: (s,t) for 3D and homogeneous (s/w,t/w) for 4D. Covered by texture_extract_test."
+  note: "Fixed: MeshBuilder reads TextureCoordinate3D MFVec3f and TextureCoordinate4D MFVec4f point arrays into MeshData::texcoords3 ((s, t, r), 4D divided by w) for 3D textures, and keeps (s, t) (4D: s/w, t/w) on MeshData::texcoords for 2D textures, the spec-permitted implementation-dependent fallback. Covered by texture_extract_test."
+- id: T3D-4
+  nodes: [ImageTexture3D]
+  component: Texturing3D
+  clause: "33.4.2"
+  severity: minor
+  status: deferred
+  summary: "ImageTexture3D decodes DDS and NRRD only; the other recommended formats, DICOM and .vol, fail to load."
+  note: "§33.4.2 requires no file format and recommends one of DDS, DICOM, NRRD or .vol. DDS volumes and NRRD decode through runtime/io/dds and runtime/io/nrrd (T3D-1). Acceptance: a TextureResolver backend that decodes DICOM (and .vol) volumes to TexturePixels with depth slices, tested like texture_volume_dds_and_nrrd."
 - id: INTERP-03
   nodes: [SquadOrientationInterpolator]
   clause: "19.4.13"

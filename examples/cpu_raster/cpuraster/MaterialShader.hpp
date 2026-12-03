@@ -484,6 +484,8 @@ inline glsl::vec4 combineBaseStages(const MaterialTextures &tx,
     glsl::vec4 texel;
     if (st.tex.isCube()) {
       texel = st.tex.sampleCube(environmentDirection(st.coordinates, f));
+    } else if (st.tex.isVolume()) {
+      texel = st.tex.sample3D(f.texcoord3); // §33 3D texture
     } else {
       const auto coordinates = textureCoordinates(st.coordinates, f);
       texel = st.tex.sample(coordinates.uv, coordinates.dx, coordinates.dy);

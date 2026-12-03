@@ -176,6 +176,9 @@ struct AttrResolvers {
   std::vector<SFVec4f> tangents;
   std::vector<SFColorRGBA> colors; // promoted (Color->RGBA) or ColorRGBA
   std::vector<SFVec2f> texcoords;  // authored TextureCoordinate.point
+  // authored TextureCoordinate3D/4D points (4D divided by w), parallel to
+  // texcoords; empty for 2D texture coordinates.
+  std::vector<SFVec3f> texcoords3;
   std::vector<std::vector<SFVec2f>> texcoordSets;
   std::vector<MeshData::VertexAttribute> vertexAttributes;
   std::vector<std::vector<float>> vertexAttributeValues;

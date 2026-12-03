@@ -95,10 +95,12 @@ endif()
 
 target_compile_features(x3d_poc_renderer PRIVATE cxx_std_20)
 
-# The std-only DDS decoder (runtime/io/dds) the TextureResolver backends share;
-# the PoC's own texture resolver decodes DDS 2D and cube-map images with it.
+# The std-only DDS and NRRD decoders (runtime/io/dds, runtime/io/nrrd) the
+# TextureResolver backends share; the PoC's own texture resolver decodes DDS 2D,
+# cube-map and volume images and NRRD volumes with them.
 target_include_directories(x3d_poc_renderer PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/dds")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/dds"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/nrrd")
 
 # Surface the asset/shaders dir to the binary so it can find the bundled
 # hand-written triangle scene + GLSL without a working-directory dance.
@@ -175,6 +177,11 @@ add_test(NAME x3d_poc_shadow_gl
 # Real GL regression: ComposedCubeMapTexture environment mapping.
 add_test(NAME x3d_poc_cube_map_gl
     COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/cube_map_gl_test.py"
+            $<TARGET_FILE:x3d_poc_renderer>)
+
+# Real GL regression: §33 3D textures sampled through the stage combiner.
+add_test(NAME x3d_poc_texture_3d_gl
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/tests/texture_3d_gl_test.py"
             $<TARGET_FILE:x3d_poc_renderer>)
 
 # Real GL regression: GeneratedCubeMapTexture faces rendered from the scene.

@@ -101,6 +101,31 @@ TEST_CASE("a failed load sends nothing") {
   CHECK(tex->getColorDepth() == 0);
 }
 
+TEST_CASE("RuntimeSession sends ImageTexture3D width/height/depth/colorDepth after the load") {
+  const char *xml = R"X3D(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><Appearance><ImageTexture3D DEF='V' url='"v.nrrd"'/></Appearance><Box/></Shape>
+  </Scene></X3D>)X3D";
+  SessionOptions opts;
+  opts.textureResolver = [](const std::string &url) {
+    if (url != "v.nrrd") return TexturePixelResult::makeFailed();
+    TexturePixels p = surface(4, 2, {5, 5, 5, 200});
+    p.rgba.insert(p.rgba.end(), p.rgba.begin(), p.rgba.end()); // a second slice
+    p.rgba.insert(p.rgba.end(), p.rgba.begin(), p.rgba.begin() + 32); // a third
+    p.depth = 3;
+    return TexturePixelResult::makeReady(std::move(p));
+  };
+  auto s = RuntimeSession::create(
+      x3d::codec::parseDocument(xml, x3d::codec::Encoding::XML), std::move(opts));
+  auto *tex = find<x3d::nodes::ImageTexture3D>(s->scene(), "V");
+  REQUIRE(tex);
+  s->fullSnapshot();
+  s->tick(0.1);
+  CHECK(tex->getWidth() == 4);
+  CHECK(tex->getHeight() == 2);
+  CHECK(tex->getDepth() == 3);
+  CHECK(tex->getColorDepth() == 2);
+}
+
 TEST_CASE("hosts report movie and 3D texture loads") {
   X3DExecutionContext ctx;
   auto movie = std::make_shared<x3d::nodes::MovieTexture>();

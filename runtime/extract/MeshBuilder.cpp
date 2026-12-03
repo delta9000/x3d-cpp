@@ -242,6 +242,15 @@ void generateGridTexCoords(MeshData &m, int xDim, int zDim) {
   }
 }
 
+// Authored TextureCoordinate3D/4D points per lattice vertex (lid = j*xDim+i).
+void resolveGridTexCoords3(MeshData &m, const std::vector<SFVec3f> &point) {
+  if (point.empty() || m.latticeIndex.size() != m.positions.size()) return;
+  m.texcoords3.clear();
+  m.texcoords3.reserve(m.positions.size());
+  for (std::uint32_t lid : m.latticeIndex)
+    m.texcoords3.push_back(lid < point.size() ? point[lid] : SFVec3f{0.0f, 0.0f, 0.0f});
+}
+
 bool resolveGridTexCoords(MeshData &m, const std::vector<SFVec2f> &point) {
   if (point.empty() || m.positions.empty() ||
       m.latticeIndex.size() != m.positions.size())
@@ -287,6 +296,32 @@ std::vector<SFVec2f> texturePoints2D(const X3DNode &tc) {
     return out;
   }
   return getField<std::vector<SFVec2f>>(tc, "point", {});
+}
+
+// The 3D points of a TextureCoordinate3D / TextureCoordinate4D (divided by w),
+// or of the MultiTextureCoordinate child texturePoints2D would pick; empty for
+// 2D texture coordinates.
+std::vector<SFVec3f> texturePoints3D(const X3DNode &tc) {
+  using namespace ::x3d::runtime::geombounds;
+  const std::string type = tc.nodeTypeName();
+  if (type == "MultiTextureCoordinate") {
+    for (const auto &child : getField<MFNode>(tc, "texCoord", {})) {
+      if (!child || texturePoints2D(*child).empty()) continue;
+      return texturePoints3D(*child);
+    }
+    return {};
+  }
+  if (type == "TextureCoordinate3D")
+    return getField<std::vector<SFVec3f>>(tc, "point", {});
+  if (type == "TextureCoordinate4D") {
+    std::vector<SFVec3f> out;
+    for (const auto &p : getField<std::vector<SFVec4f>>(tc, "point", {})) {
+      const float invW = (p.w != 0.0f) ? (1.0f / p.w) : 1.0f;
+      out.push_back(SFVec3f{p.x * invW, p.y * invW, p.z * invW});
+    }
+    return out;
+  }
+  return {};
 }
 
 std::vector<std::vector<SFVec2f>> texturePointSets2D(const X3DNode &tc) {
@@ -338,6 +373,7 @@ AttrResolvers buildAttrs(const X3DNode &geom) {
       }
     }
     a.hasTexCoord = !a.texcoords.empty();
+    a.texcoords3 = texturePoints3D(*tc);
   }
 
   // §31.4.2 attrib values are per coordinate vertex; coordIndex therefore
@@ -1636,10 +1672,14 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       // t=j/(zDim-1) grid parameterization. Either path leaves texcoords
       // parallel to positions.
       std::vector<SFVec2f> authored;
-      if (auto tc = geombounds::getNode(*geom, "texCoord"))
-        authored = geombounds::getField<std::vector<SFVec2f>>(*tc, "point", {});
+      std::vector<SFVec3f> authored3;
+      if (auto tc = geombounds::getNode(*geom, "texCoord")) {
+        authored = texturePoints2D(*tc);
+        authored3 = texturePoints3D(*tc);
+      }
       if (!resolveGridTexCoords(mesh, authored))
         generateGridTexCoords(mesh, xd, zd);
+      resolveGridTexCoords3(mesh, authored3);
     }
     return mesh;
   }
@@ -1696,10 +1736,14 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       // TextureCoordinate always wins, resolved per lattice vertex via
       // latticeIndex.
       std::vector<SFVec2f> authored;
-      if (auto tc = geombounds::getNode(*geom, "texCoord"))
-        authored = geombounds::getField<std::vector<SFVec2f>>(*tc, "point", {});
+      std::vector<SFVec3f> authored3;
+      if (auto tc = geombounds::getNode(*geom, "texCoord")) {
+        authored = texturePoints2D(*tc);
+        authored3 = texturePoints3D(*tc);
+      }
       if (!resolveGridTexCoords(mesh, authored))
         generateGridTexCoords(mesh, xd, zd);
+      resolveGridTexCoords3(mesh, authored3);
     }
     return mesh;
   }
@@ -1927,6 +1971,16 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       mesh.texcoords.push_back(pickT(ca));
       mesh.texcoords.push_back(pickT(cb));
       mesh.texcoords.push_back(pickT(cc));
+      if (!attrs.texcoords3.empty()) {
+        const auto pickT3 = [&](const Corner &cr) -> SFVec3f {
+          int s = AttrResolvers::pickIndex(attrs.texcoords3, attrs.texCoordIndex,
+                                           /*perVertex=*/true, cr);
+          return s < 0 ? SFVec3f{0.0f, 0.0f, 0.0f} : attrs.texcoords3[s];
+        };
+        mesh.texcoords3.push_back(pickT3(ca));
+        mesh.texcoords3.push_back(pickT3(cb));
+        mesh.texcoords3.push_back(pickT3(cc));
+      }
       for (std::size_t setIndex = 0; setIndex < attrs.texcoordSets.size();
            ++setIndex) {
         const auto &set = attrs.texcoordSets[setIndex];

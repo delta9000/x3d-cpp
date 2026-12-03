@@ -113,6 +113,23 @@ TEST_CASE("LinePickSensor crosses a triangle mesh and interpolates its texture c
   CHECK(near(std::fabs(s->getPickedNormal()[0].z), 1.0f));
 }
 
+TEST_CASE("LinePickSensor reports the (s, t, r) of a TextureCoordinate3D") {
+  World w("<LinePickSensor DEF='S' intersectionType='GEOMETRY'>"
+          "<IndexedLineSet containerField='pickingGeometry' coordIndex='0 1 -1'>"
+          "<Coordinate point='0.25 0.4 5, 0.25 0.4 -5'/></IndexedLineSet>"
+          "<Shape containerField='pickTarget'>"
+          "<IndexedFaceSet coordIndex='0 1 2 3 -1' solid='false'>"
+          "<Coordinate point='0 0 0, 1 0 0, 1 1 0, 0 1 0'/>"
+          "<TextureCoordinate3D point='0 0 0.5, 1 0 0.5, 1 1 1, 0 1 1'/>"
+          "</IndexedFaceSet></Shape></LinePickSensor>");
+  w.ctx.tick(1.0);
+  auto *s = w.as<LinePickSensor>("S");
+  REQUIRE(s->getPickedTextureCoordinate().size() == 1);
+  CHECK(near(s->getPickedTextureCoordinate()[0].x, 0.25f));
+  CHECK(near(s->getPickedTextureCoordinate()[0].y, 0.4f));
+  CHECK(near(s->getPickedTextureCoordinate()[0].z, 0.7f)); // r runs 0.5 -> 1 over y
+}
+
 TEST_CASE("sortOrder selects and orders the picked geometry") {
   // The segment starts at x = -5, so the box at x = -3 is nearer.
   const std::string targets =
