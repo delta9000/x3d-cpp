@@ -4,6 +4,7 @@ summary: Field descriptors, reflection thunks, and the node factory/registry tha
 tags: [subsystem, reflection, descriptors, factory, registry, codegen]
 updated: 2026-09-26
 related:
+  - ../../explanation/decisions/0093-field-accessor-function-pointers.md
   - ../../explanation/architecture.md
   - generated-bindings.md
   - generator.md
@@ -68,10 +69,10 @@ struct FieldInfo {
     X3DFieldType type;
     AccessType access;
     std::string containerField;          // non-empty for SFNode/MFNode fields
-    std::function<std::any(const X3DNode&)>          get;
-    std::function<void(X3DNode&, const std::any&)>   set;
-    std::function<std::string(const X3DNode&)>       getEnumString;   // SFEnum/MFEnum only
-    std::function<void(X3DNode&, const std::string&)> setEnumString;  // SFEnum/MFEnum only
+    FieldAccessor<std::any(const X3DNode&)>          get;
+    FieldAccessor<void(X3DNode&, const std::any&)>   set;
+    FieldAccessor<std::string(const X3DNode&)>       getEnumString;   // SFEnum/MFEnum only
+    FieldAccessor<void(X3DNode&, const std::string&)> setEnumString;  // SFEnum/MFEnum only
     FieldView (*view)(const X3DNode&) = nullptr;  // zero-copy read (ADR-0049)
     X3DVersion since{};  // earliest X3D version defining this field on this node type (ADR-0077)
     bool isNode() const;   bool isEnum() const;
@@ -141,8 +142,9 @@ public:
 
 - `FieldInfo::get` / `FieldInfo::set` thunks — bound by each node's generated `fields()` implementation. The thunks call the strongly-typed getter and unchecked setter (`getSize()`, `setSizeUnchecked()`) via `dynamic_cast` to the concrete node type, boxing/unboxing the value as `std::any`. Constrained `inputOutput` fields route their set thunk through the `set<Name>Unchecked()` path (the lenient read path); range enforcement stays in the public `set<Name>()`. `initializeOnly` fields also use the unchecked path (no public setter).
 
+- `FieldAccessor<R(A...)>` — the type of the four accessors. It holds a plain function pointer for a captureless callable (every generated accessor) and a `std::function` otherwise (author-declared Script and PROTO fields). It is callable, tests as `bool` and compares with `nullptr` ([ADR-0093](../../explanation/decisions/0093-field-accessor-function-pointers.md)).
 - `FieldInfo::view` thunk — a plain function pointer emitted for every readable generated field.
-    - It returns the address of the member (through the field's `const T&` getter) and `&typeid(T)`, so `fieldPtr<T>` can hand out a type-checked `const T*` with no `std::any`, no copy and no `std::function` call.
+    - It returns the address of the member (through the field's `const T&` getter) and `&typeid(T)`, so `fieldPtr<T>` can hand out a type-checked `const T*` with no `std::any`, no copy and no accessor call.
     - It is null for `inputOnly` fields and for fields with no stored member: synthesized author fields (`DynamicFieldStore`) and the hand-written `ExternalGeometry` table.
     - `FieldRef<T>` falls back to `get` there.
     - A borrowed pointer is valid while the node lives, and it reads the new value after a write (ADR-0049).

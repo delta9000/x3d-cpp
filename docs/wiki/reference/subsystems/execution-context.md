@@ -81,9 +81,11 @@ standard runtime (`same_pump_time_sensor_ingress`).
 - A graph edit that makes a subtree unreachable from the scene roots detaches
   its nodes: first every system's `beforeDetach` runs and the events it posts
   drain in that timestamp, through the nodes' ROUTEs (§22.4.3: an active
-  sensor reports isActive FALSE); then their pending deliveries and ROUTE edges
-  are dropped and their systems detach. The ROUTEs are not restored if the node
-  is reinserted (finding ROUTE-LOST-ON-REMOVAL).
+  sensor reports isActive FALSE); then their pending deliveries are dropped and
+  their systems detach. Removal is not deletion (§4.4.3): a removed node keeps
+  its ROUTEs while something still owns it, and reinserting it reconnects them.
+  Its ROUTEs go when it is destroyed, or when `detachNodes` is called for
+  deletion (Inline retirement).
 - `retainNodes(nodes)` declares host-owned nodes as extra liveness roots, so
   they keep their fields, ROUTEs and attached systems while unreachable.
 - They are not render roots.

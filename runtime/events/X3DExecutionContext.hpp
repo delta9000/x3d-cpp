@@ -14,6 +14,7 @@
 #include "FieldRead.hpp"
 #include "HeadPose.hpp"
 #include "KeyState.hpp"
+#include "NavigationMode.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "PickSystem.hpp"
@@ -270,9 +271,20 @@ public:
     }
   }
 
+  /// Detach nodes from every index. `eraseAuthorFields` (the default) is for
+  /// nodes that are going away and drops their ROUTEs. Without it the nodes
+  /// only left the scene graph: a node whose owner is known keeps its ROUTEs
+  /// until it is destroyed, so reinserting it reconnects them (§4.4.3: removal
+  /// is not deletion).
   void detachNodes(const std::unordered_set<const X3DNode *> &nodes,
                    bool eraseAuthorFields = true) {
-    graph_.removeNodes(nodes);
+    std::unordered_set<const X3DNode *> unrouted;
+    for (const X3DNode *n : nodes)
+      if (eraseAuthorFields || !parkedRoutes_.count(n)) {
+        unrouted.insert(n);
+        parkedRoutes_.erase(n);
+      }
+    graph_.removeNodes(unrouted);
     cascade_.removeNodes(nodes);
     dirty_.removeNodes(nodes);
     pendingDirty_.removeNodes(nodes);
@@ -506,6 +518,7 @@ public:
       phaseStart = end;
     };
     now_ = now;
+    purgeParkedRoutes();                  // destroyed removed nodes lose ROUTEs
     pointerConsumedBySensor_ = false;     // reset per-tick arbitration flag
     dirty_.clear();                       // drop last tick's changed-set
     std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
@@ -690,6 +703,20 @@ public:
   /// the view). This is the camera-independent signal NavigationSystem uses for
   /// `EXAMINE`/`FLY` drag — feed raw cursor pixels divided by the framebuffer size.
   void setPointerScreen(float x, float y) { pointer_.setScreen(x, y); }
+
+  /// Set the held modifier keys (kModifierShift | kModifierCtrl | kModifierAlt,
+  /// NavigationMode.hpp). EXPLORE navigation reads them; while it is the bound
+  /// mode, Shift hands the pointer to navigation instead of pointing-device
+  /// sensors and Anchors (§23.4.4).
+  void setPointerModifiers(unsigned modifiers) { pointer_.setModifiers(modifiers); }
+
+  /// True while EXPLORE is the active layer's navigation mode and Shift is
+  /// held: the pointer belongs to navigation, not to sensors (§23.4.4).
+  bool pointerReservedForNavigation() const {
+    if (!(pointer_.modifiers & kModifierShift)) return false;
+    return resolveNavigationMode(dynamic_cast<const x3d::nodes::NavigationInfo *>(
+               boundNavigationInfo())) == NavigationMode::Explore;
+  }
 
   /// Read-only access to the current pointer snapshot (for PointingSensorSystem).
   const PointerState &pointerState() const { return pointer_; }
@@ -1108,12 +1135,53 @@ public:
     for (const auto &node : nodes) {
       if (!node) continue;
       retainedNodes_.push_back(node);
-      collectSubtreeNodes(node.get(), sceneNodes_);
+      collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
     }
   }
 
 private:
+  using NodeRefs = std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>>;
+
+  // collectSubtreeNodes that also records an owning reference per node, so a
+  // node that leaves the scene can be told apart from one that was destroyed.
+  void collectSubtreeRefs(const std::shared_ptr<X3DNode> &root,
+                          std::unordered_set<const X3DNode *> &nodes, NodeRefs &refs,
+                          std::size_t depth = 0) const {
+    if (!root || depth >= kMaxNestingDepth || !nodes.insert(root.get()).second) return;
+    refs[root.get()] = root;
+    forEachChildNode(*root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
+      collectSubtreeRefs(child, nodes, refs, depth + 1);
+    });
+    for (const auto &field : authorFields_->authorFields(*root)) {
+      if (!field.get) continue;
+      if (field.type == X3DFieldType::SFNode) {
+        const auto value = field.get(*root);
+        if (const auto *child = std::any_cast<SFNode>(&value))
+          collectSubtreeRefs(*child, nodes, refs, depth + 1);
+      } else if (field.type == X3DFieldType::MFNode) {
+        const auto value = field.get(*root);
+        if (const auto *children = std::any_cast<MFNode>(&value))
+          for (const auto &child : *children) collectSubtreeRefs(child, nodes, refs, depth + 1);
+      }
+    }
+  }
+
+  // Drop the kept ROUTEs of removed nodes that have since been destroyed.
+  void purgeParkedRoutes() {
+    std::unordered_set<const X3DNode *> dead;
+    for (const auto &[node, ref] : parkedRoutes_)
+      if (ref.expired()) dead.insert(node);
+    if (dead.empty()) return;
+    graph_.removeNodes(dead);
+    for (const X3DNode *n : dead) parkedRoutes_.erase(n);
+  }
+
   void attachNode(X3DNode *node) {
+    if (auto parked = parkedRoutes_.find(node); parked != parkedRoutes_.end()) {
+      // A new node at a destroyed node's address must not inherit its ROUTEs.
+      if (parked->second.expired()) graph_.removeNodes({node});
+      parkedRoutes_.erase(parked);
+    }
     cascade_.removed_.erase(node);
     if (pendingDetach_.erase(node)) return;
     for (const auto &system : systems_) system->attach(node, *this);
@@ -1126,9 +1194,10 @@ private:
     for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);
     for (const auto &peer : scene.protoPeerNodes) sceneRoots_.push_back(peer);
     sceneNodes_.clear();
+    nodeRefs_.clear();
     for (const auto &root : sceneRoots_)
-      if (const auto node = root.lock()) collectSubtreeNodes(node.get(), sceneNodes_);
-    for (const auto &node : retainedNodes_) collectSubtreeNodes(node.get(), sceneNodes_);
+      if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
+    for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
     std::unordered_set<const X3DNode *> unattached;
     for (const auto *node : pendingDirty_.changedNodes())
       if (!sceneNodes_.count(node)) unattached.insert(node);
@@ -1136,13 +1205,22 @@ private:
   }
 
   void synchronizeSceneNodes() {
+    // A destroyed node's ROUTEs go before any new node can reuse its address.
+    purgeParkedRoutes();
     std::unordered_set<const X3DNode *> reachable;
+    NodeRefs refs;
     for (const auto &root : sceneRoots_)
-      if (const auto node = root.lock()) collectSubtreeNodes(node.get(), reachable);
-    for (const auto &node : retainedNodes_) collectSubtreeNodes(node.get(), reachable);
+      if (const auto node = root.lock()) collectSubtreeRefs(node, reachable, refs);
+    for (const auto &node : retainedNodes_) collectSubtreeRefs(node, reachable, refs);
     std::unordered_set<const X3DNode *> removed;
     for (const auto *node : sceneNodes_)
-      if (!reachable.count(node)) removed.insert(node);
+      if (!reachable.count(node)) {
+        removed.insert(node);
+        // Keep its ROUTEs while something still owns it.
+        if (auto known = nodeRefs_.find(node); known != nodeRefs_.end())
+          parkedRoutes_[node] = known->second;
+      }
+    nodeRefs_ = std::move(refs);
     // Systems report what the removal ends (§22.4.3) while the nodes and
     // their ROUTEs are still live; the events drain in this timestamp.
     if (!removed.empty()) {
@@ -1293,6 +1371,8 @@ private:
   std::vector<std::weak_ptr<X3DNode>> sceneRoots_;
   std::vector<std::shared_ptr<X3DNode>> retainedNodes_;
   std::unordered_set<const X3DNode *> sceneNodes_;
+  NodeRefs nodeRefs_;      // owning references of sceneNodes_, from the last walk
+  NodeRefs parkedRoutes_;  // removed nodes whose ROUTEs stay until they die
   std::unordered_set<const X3DNode *> pendingDetach_;
   std::vector<std::any> retainedNodeValues_;
   std::uint64_t sceneTopologyRevision_ = 0;

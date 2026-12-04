@@ -511,6 +511,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   and the new program does not re-send its output defaults.
 - **Removing an active environmental sensor reports isActive FALSE
   (§22.4.3)**, and a TransformSensor in a moved frame reports in that tick.
+- **A removed node keeps its ROUTEs (§4.4.3)** while it is still referenced,
+  so reinserting it reconnects them; they go when the node is destroyed.
 - **Zero scale hides child geometry (§10.4.4).** A Transform with a zero scale
   component no longer draws its children flattened.
 - **Spline `closed` ignored when §19.2.3 says so**, with end velocities given

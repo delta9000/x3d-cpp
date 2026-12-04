@@ -7,7 +7,7 @@ related:
   - ../reference/scene-suite.md
   - ../reference/gates.md
   - audit-a-requirement.md
-  - ../explanation/decisions/0093-scene-suite-spec-assertions.md
+  - ../explanation/decisions/0094-scene-suite-spec-assertions.md
 ---
 
 # Add a scene to the suite

@@ -109,8 +109,9 @@ public:
     if (anchors_ == 0) return;
 
     if (pressEdge) {
-      pressed_ = ctx.pointerConsumedBySensor() ? nullptr
-                                               : resolveAnchor(ctx.pickPointer());
+      pressed_ = ctx.pointerConsumedBySensor() || ctx.pointerReservedForNavigation()
+                     ? nullptr
+                     : resolveAnchor(ctx.pickPointer());
     }
     if (pressed_ && down) ctx.setPointerConsumedBySensor(true); // hold the pointer
     if (releaseEdge && pressed_) {

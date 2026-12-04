@@ -96,11 +96,11 @@ struct FieldInfo {
     X3DFieldType type;       // SFBool .. MFEnum (44 values)
     AccessType access;       // InitializeOnly | InputOnly | OutputOnly | InputOutput
     std::string containerField;  // non-empty for SFNode/MFNode fields
-    std::function<std::any(const X3DNode&)> get;
-    std::function<void(X3DNode&, const std::any&)> set;
+    FieldAccessor<std::any(const X3DNode&)> get;
+    FieldAccessor<void(X3DNode&, const std::any&)> set;
     // enum-only string-round-trip thunks:
-    std::function<std::string(const X3DNode&)> getEnumString;
-    std::function<void(X3DNode&, const std::string&)> setEnumString;
+    FieldAccessor<std::string(const X3DNode&)> getEnumString;
+    FieldAccessor<void(X3DNode&, const std::string&)> setEnumString;
     FieldView (*view)(const X3DNode&);  // zero-copy read
     X3DVersion since;                   // earliest version defining this field here
     bool isNode() const; bool isEnum() const;

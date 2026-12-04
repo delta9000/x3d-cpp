@@ -2521,6 +2521,22 @@
   status: closed
   summary: "TELEPORT (and zero-duration) transitions never emit transitionComplete."
   note: "ViewpointBindSystem now emits transitionComplete for TELEPORT and zero-duration camera transitions. Covered by teleport_transition_signals_complete and zero_duration_transition_signals_complete."
+- id: AUD-NAV-3
+  nodes: [NavigationInfo]
+  component: Navigation
+  clause: "23.4.4"
+  severity: major
+  status: closed
+  summary: "EXPLORE navigation was unrecognized and fell back to EXAMINE: no Ctrl-drag zoom, Alt-drag pan or Shift-click point of rotation, and Shift did not override pointing-device sensors."
+  note: "NavigationSystem implements EXPLORE; PointerState carries Shift/Ctrl/Alt and X3DExecutionContext::pointerReservedForNavigation keeps PointingSensorSystem and AnchorSystem off the pointer while Shift is held in EXPLORE. Tests: navigation_gestures_test EXPLORE Ctrl and Alt drags; EXPLORE Shift click over a TouchSensor."
+- id: AUD-NAV-4
+  nodes: [Viewpoint, OrthoViewpoint]
+  component: Navigation
+  clause: "23.4.6"
+  severity: major
+  status: closed
+  summary: "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
+  note: "NavigationSystem frames the union of the scene roots' world bounds on bind with viewAll TRUE and on a FALSE to TRUE change, setting centerOfRotation; OrthoViewpoint gets fieldOfView. Tests: navigation_gestures_test Viewpoint.viewAll field; OrthoViewpoint viewAll."
 - id: AUD-PROTO-1
   nodes: [ProtoInstance]
   component: Core
@@ -3759,13 +3775,15 @@
   component: Core
   clause: "4.4.3, 4.4.8.2"
   severity: major
-  status: open
-  summary: "A node removed from the scene graph loses its ROUTEs, so reinserting it later does not reconnect them."
+  status: fixed
+  summary: "A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them."
   note: >-
-    Removal is not deletion: a removed node that is still referenced (by DEF name or a held field value)
-    keeps its ROUTEs. X3DExecutionContext detaches every unreachable node and EventGraph::removeNodes
-    drops its routes, because the graph holds raw node pointers. Held by
-    tests/scenes/EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.
+    Removal is not deletion. X3DExecutionContext records an owning weak reference for every scene node;
+    a node that becomes unreachable keeps its ROUTEs while that reference lives, and reinsertion uses
+    them again. They are dropped when the node is destroyed (checked at each tick, each structural edit
+    and before a node is attached at a reused address) or when the node is detached for deletion
+    (detachNodes, as Inline retirement does). Tests: events_misc_test.cpp "a removed node keeps its
+    ROUTEs until it is destroyed", tests/scenes/EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.
 
 - id: RBP-STEP-ORDER-AND-WRITES
   nodes: [RigidBody, RigidBodyCollection, BallJoint, SingleAxisHingeJoint, UniversalJoint, DoubleAxisHingeJoint]

@@ -45,6 +45,10 @@ struct PointerState {
     /// True while the pointer is inside the view / active input region.
     bool present = false;
 
+    /// Held modifier keys (kModifierShift / kModifierCtrl / kModifierAlt in
+    /// NavigationMode.hpp). EXPLORE navigation reads them (§23.4.4).
+    unsigned modifiers = 0;
+
     /// §35 layered scenes: one world-space ray per layer under the cursor, in
     /// render order (bottom layer first). Each layer has its own camera, so the
     /// same screen point is a different world ray in each; the host builds them
@@ -92,6 +96,11 @@ struct PointerState {
     void setScreen(float x, float y) {
         screenX = x;
         screenY = y;
+        ++revision;
+    }
+
+    void setModifiers(unsigned m) {
+        modifiers = m;
         ++revision;
     }
 };

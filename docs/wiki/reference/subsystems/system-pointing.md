@@ -27,6 +27,8 @@ It owns three concerns:
 2. Grab lifecycle. A button-down edge activates all tied lowest sensors, each with its own drag state; together they own pointer motion until button-up (§20.2.1). Other sensors receive no events during the grab.
 3. Per-sensor behavior dispatch. Within the grab the system dispatches to the appropriate pure drag-math function (`planeDrag`, `sphereDrag`, `cylinderDrag`) or emits `TouchSensor` hit outputs. On deactivation it applies `autoOffset` for drag sensors (§20.2.2).
 
+While Shift is held and the bound NavigationInfo selects EXPLORE, the pointer belongs to navigation (§23.4.4): no sensor or Anchor activates on a press (`X3DExecutionContext::pointerReservedForNavigation`). A grab already in progress continues.
+
 The pure drag geometry lives in three header-only functions under `runtime/events/drag/`; `PointingSensorSystem` itself holds no per-motion geometry — only the cross-tick activation state and the dispatch.
 
 ## Key files
@@ -36,7 +38,7 @@ The pure drag geometry lives in three header-only functions under `runtime/event
 | `runtime/events/PointingSensorSystem.hpp` | The stateful `System` subclass that runs each tick; owns grab bookkeeping and dispatch |
 | `runtime/events/AnchorSystem.hpp` | Resolves the innermost Anchor on a pick path and tracks presses through release |
 | `runtime/events/X3DSceneBridge.hpp` / `.cpp` | Installs the selected interaction systems and exposes the shared sensor resolver |
-| `runtime/events/PointerState.hpp` | Plain-data snapshot of the pointer for one frame (`Ray`, `buttonDown`, `present`, monotonic `revision()`) |
+| `runtime/events/PointerState.hpp` | Plain-data snapshot of the pointer for one frame (`Ray`, `buttonDown`, `present`, Shift/Ctrl/Alt `modifiers`, monotonic `revision()`) |
 | `runtime/events/drag/PlaneDrag.hpp` | Pure PlaneSensor drag math: tracking-plane intersection + per-component clamp (§20.4.2) |
 | `runtime/events/drag/SphereDrag.hpp` | Pure SphereSensor drag math: virtual-sphere intersection + relative rotation composed with offset (§20.4.3) |
 | `runtime/events/drag/CylinderDrag.hpp` | Pure CylinderSensor drag math: disk/cylinder mode decision + Y-axis angle + clamp (§20.4.1) |

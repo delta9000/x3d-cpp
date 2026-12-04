@@ -602,7 +602,7 @@
       "name": "DIS",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -655,7 +655,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.3.3; 28.2.3; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -688,7 +688,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -717,7 +717,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -746,7 +746,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -803,7 +803,7 @@
       "name": "EnvironmentalEffects",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "7.2.2; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -836,7 +836,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "7.2.2; 24.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 24.2.2; 24.4.2; 24.4.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -918,7 +918,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "7.2.2; 24.4.5; 4.4.2.2, 4.4.8.2; 24.4.2, 24.4.4; 24.2.1; 24.2.1; 24.4.1; 24.4.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -987,7 +987,7 @@
       "name": "EnvironmentalSensor",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "22.4.1; 22.4.1, 22.4.3; 22.4, 22.4.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1026,7 +1026,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "22.4.2; 22.4, 22.4.3; 22.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1058,7 +1058,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "22.4.3; 22.4.1, 22.4.3; 22.4.1; 22.4, 22.4.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1134,7 +1134,7 @@
       "name": "EventUtilities",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "30.4.1; 30.4.1, 30.4.3; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1164,7 +1164,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "30.2.4, 30.3.1; 30.2.4; 30.3.1; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1201,7 +1201,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "30.4.3; 30.4.1, 30.4.3; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1231,7 +1231,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "30.4.4; 30.2.3; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 CD 30.4.4 BooleanTrigger (Mantis 1550); 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1262,7 +1262,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "30.2.4, 30.3.1; 30.2.4; 30.3.1; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1299,7 +1299,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 30.4.6; 30.2.3; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1332,7 +1332,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "30.4.7; 30.2.3; 4.4.2.2, 4.4.8.2; 4.4.3 (execution-context integration lifetime); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1388,7 +1388,7 @@
       "name": "Followers",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1420,7 +1420,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1452,7 +1452,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.1; 39.4.3, 39.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1485,7 +1485,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.2; 39.4.3, 39.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1518,7 +1518,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1550,7 +1550,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1582,7 +1582,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1614,7 +1614,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1646,7 +1646,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1678,7 +1678,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1710,7 +1710,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1742,7 +1742,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1774,7 +1774,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.1; 39.4.3, 39.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -1807,7 +1807,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "39.3.1, 39.3.2, 39.3.3; 39.3.3; ISO/IEC 19775-1 39.3.3; 39.3.2; 39.4.3, 39.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -2569,7 +2569,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 25; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -2599,7 +2599,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "25.3.8; 22.4.1; 25; 25.2.3; 25.2.3, 25.2.4; 22.4.1, 25.3.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -2633,7 +2633,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "25.3.9; 25.2.3, 25.2.4; 25.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -2694,7 +2694,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 25.3.11; 25.2.3; 25.2.3, 25.2.4; 23.4.4, 25.3.11; 22.4.1, 25.3.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3185,7 +3185,7 @@
       "name": "Interpolation",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3216,7 +3216,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3247,7 +3247,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3274,7 +3274,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.2.4, 19.4.10-13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3299,7 +3299,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3330,7 +3330,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3361,7 +3361,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3392,7 +3392,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3419,7 +3419,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3452,7 +3452,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.2.4, 19.4.10-13; 19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 19.2.3",
           "exists": true,
@@ -3481,7 +3481,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.2.4, 19.4.10-13; 19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 19.2.3",
           "exists": true,
@@ -3510,7 +3510,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.2.4, 19.4.10-13; 19.3.1; \u2014; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 19.2.3",
           "exists": true,
@@ -3539,7 +3539,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "19.2.4, 19.4.10-13; 19.3.1; \u2014; 19.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3600,7 +3600,7 @@
       "name": "KeyDeviceSensor",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "21.4.1, 21.4.2; 21.4.1; 21.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -3636,7 +3636,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "21.4.1, 21.4.2; 21.2; 21.4.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -4460,6 +4460,8 @@
       "findings": [
         "AUD-NAV-1",
         "AUD-NAV-2",
+        "AUD-NAV-3",
+        "AUD-NAV-4",
         "BIND-01",
         "BIND-02",
         "BIND-03",
@@ -4526,7 +4528,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "23.2.4, 23.3.2; 23.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -4593,7 +4595,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "23.4.4; 7.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 22.4.1; 23.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1, 5.1; ISO/IEC 19776-1, 5.1.2; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -4602,6 +4604,7 @@
             "AUD-ENV-5",
             "AUD-NAV-1",
             "AUD-NAV-2",
+            "AUD-NAV-3",
             "BIND-05",
             "BIND-06",
             "ENC-VRML97-WRITE",
@@ -4629,12 +4632,13 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; ISO/IEC 19775-1 \u00a723.2.3; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 23.4.6; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
+            "AUD-NAV-4",
             "BIND-01",
             "BIND-02",
             "BIND-03",
@@ -4670,12 +4674,13 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 23.4.6; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "AUD-NAV-1",
             "AUD-NAV-2",
+            "AUD-NAV-4",
             "AUD-NET-3",
             "BIND-01",
             "BIND-02",
@@ -4892,7 +4897,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "9.4.3; 9.4.3, 9.4.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -5222,7 +5227,7 @@
       "name": "Picking",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "38; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 38.2.2; 38.4.1",
           "exists": true,
@@ -5280,7 +5285,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "38; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 38.2.2",
           "exists": true,
@@ -5308,7 +5313,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "38; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 38.2.2",
           "exists": true,
@@ -5336,7 +5341,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "38; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 38.2.2",
           "exists": true,
@@ -5388,7 +5393,7 @@
       "name": "PointingDeviceSensor",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "20.4.1; 20.4.x; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -5425,7 +5430,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -5459,7 +5464,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "20.4.x; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -5493,7 +5498,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "20.4.4; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -6156,7 +6161,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "23.2.4, 23.3.2; 37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -7174,7 +7179,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "8.2.4.1, 16.4.2, 18.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 8.2.4.3; 16.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -7266,7 +7271,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "16.4.5, 16.4.20, 16.4.14; 4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -7523,7 +7528,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "16.4.5, 16.4.20, 16.4.14; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -7551,7 +7556,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "16.4.12, 16.4.15, 16.4.4; 8.2.4.1, 16.4.15; 16.4.15, 16.4.18; 4.4.2.2, 4.4.8.2; 8.2.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -8025,7 +8030,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "8.2.4.1, 16.4.2, 18.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 23.4.1; 8.2.4.3; 9.3.2, 18.4.1; 18.4.2; 16.4.17; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -8582,7 +8587,7 @@
       "name": "Time",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "unverified",
           "behavioral": true,
           "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2",
           "exists": true,
@@ -12580,6 +12585,31 @@
       "summary": "TELEPORT (and zero-duration) transitions never emit transitionComplete."
     },
     {
+      "clause": "23.4.4",
+      "component": "Navigation",
+      "id": "AUD-NAV-3",
+      "nodes": [
+        "NavigationInfo"
+      ],
+      "note": "NavigationSystem implements EXPLORE; PointerState carries Shift/Ctrl/Alt and X3DExecutionContext::pointerReservedForNavigation keeps PointingSensorSystem and AnchorSystem off the pointer while Shift is held in EXPLORE. Tests: navigation_gestures_test EXPLORE Ctrl and Alt drags; EXPLORE Shift click over a TouchSensor.",
+      "severity": "major",
+      "status": "closed",
+      "summary": "EXPLORE navigation was unrecognized and fell back to EXAMINE: no Ctrl-drag zoom, Alt-drag pan or Shift-click point of rotation, and Shift did not override pointing-device sensors."
+    },
+    {
+      "clause": "23.4.6",
+      "component": "Navigation",
+      "id": "AUD-NAV-4",
+      "nodes": [
+        "Viewpoint",
+        "OrthoViewpoint"
+      ],
+      "note": "NavigationSystem frames the union of the scene roots' world bounds on bind with viewAll TRUE and on a FALSE to TRUE change, setting centerOfRotation; OrthoViewpoint gets fieldOfView. Tests: navigation_gestures_test Viewpoint.viewAll field; OrthoViewpoint viewAll.",
+      "severity": "major",
+      "status": "closed",
+      "summary": "Viewpoint.viewAll was ignored: binding a viewpoint with viewAll TRUE did not frame the scene or set centerOfRotation."
+    },
+    {
       "clause": "4.4.4.3",
       "component": "Core",
       "id": "AUD-PROTO-1",
@@ -14138,10 +14168,10 @@
       "interfaces": [
         "X3DChildNode"
       ],
-      "note": "Removal is not deletion: a removed node that is still referenced (by DEF name or a held field value) keeps its ROUTEs. X3DExecutionContext detaches every unreachable node and EventGraph::removeNodes drops its routes, because the graph holds raw node pointers. Held by tests/scenes/EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.",
+      "note": "Removal is not deletion. X3DExecutionContext records an owning weak reference for every scene node; a node that becomes unreachable keeps its ROUTEs while that reference lives, and reinsertion uses them again. They are dropped when the node is destroyed (checked at each tick, each structural edit and before a node is attached at a reused address) or when the node is detached for deletion (detachNodes, as Inline retirement does). Tests: events_misc_test.cpp \"a removed node keeps its ROUTEs until it is destroyed\", tests/scenes/EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.",
       "severity": "major",
-      "status": "open",
-      "summary": "A node removed from the scene graph loses its ROUTEs, so reinserting it later does not reconnect them."
+      "status": "fixed",
+      "summary": "A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them."
     },
     {
       "clause": "37.2.2.1, 37.4.10, 37.3.3",
@@ -14798,14 +14828,14 @@
     ]
   },
   "summary": {
-    "closed_count": 398,
+    "closed_count": 401,
     "component_count": 37,
     "deferred_count": 10,
-    "finding_count": 426,
+    "finding_count": 428,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
-      "major": 7,
+      "major": 6,
       "minor": 19
     }
   },

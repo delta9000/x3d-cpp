@@ -335,6 +335,53 @@ TEST_CASE("structural removal retires listeners before node address reuse") {
   }
 }
 
+TEST_CASE("a removed node keeps its ROUTEs until it is destroyed") {
+  alignas(IntegerTrigger) unsigned char storage[sizeof(IntegerTrigger)];
+  auto construct = [&] {
+    return std::shared_ptr<IntegerTrigger>(new (storage) IntegerTrigger,
+        [](IntegerTrigger *p) { p->~IntegerTrigger(); });
+  };
+  auto source = std::make_shared<IntegerTrigger>();
+  source->setIntegerKey(7);
+  auto sink = construct();
+  auto holder = createX3DNode("Group");
+  addChild(holder, sink);
+  Scene scene;
+  scene.rootNodes = {source, holder};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  auto system = std::make_shared<IntegerTriggerSystem>();
+  ctx.addSystem(system);
+  system->attach(source.get(), ctx);
+  system->attach(sink.get(), ctx);
+  ctx.addRoute({source.get(), "triggerValue"}, {sink.get(), "integerKey"});
+
+  // §4.4.3: removal is not deletion; reinsertion reconnects the ROUTE.
+  ctx.postEvent(holder.get(), "removeChildren", MFNode{sink});
+  ctx.tick(1);
+  ctx.postEvent(holder.get(), "addChildren", MFNode{sink});
+  ctx.tick(2);
+  ctx.postEvent(source.get(), "set_boolean", SFBool{true});
+  ctx.tick(3);
+  CHECK(sink->getIntegerKey() == 7);
+
+  // A destroyed node's ROUTEs do not pass to a new node at its address.
+  ctx.postEvent(holder.get(), "removeChildren", MFNode{sink});
+  ctx.tick(4);
+  std::weak_ptr<IntegerTrigger> weak = sink;
+  sink.reset();
+  REQUIRE(weak.expired());
+  ctx.tick(4.5);
+  CHECK(ctx.graph().routeCount() == 0); // purged at the next tick
+  auto replacement = construct();
+  ctx.postEvent(holder.get(), "addChildren", MFNode{replacement});
+  ctx.tick(5);
+  source->setIntegerKey(9);
+  ctx.postEvent(source.get(), "set_boolean", SFBool{true});
+  ctx.tick(6);
+  CHECK(replacement->getIntegerKey() == -1); // its default, untouched
+}
+
 TEST_CASE("structural edits preserve shared nodes and attach newly reachable systems") {
   auto root = createX3DNode("Group");
   auto left = createX3DNode("Group");
