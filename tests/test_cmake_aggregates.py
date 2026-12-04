@@ -107,6 +107,9 @@ def normal_ctest_executable_targets(build_dir: Path) -> set[str]:
         target = command.name
         if target in {"x3d_cpp_all_headers", "x3d_c_header_test"}:
             continue
+        # Needs a JDK; label `java`, built and run by its own CI step.
+        if target == "x3drc_script_host_test":
+            continue
         targets.add(target)
     # Shell-driven tests still need their owning binaries in both aggregates.
     targets.update({"x3d_cli", "x3d_canon_gate_fixture", "x3d_scene_run"})

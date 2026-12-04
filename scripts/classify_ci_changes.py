@@ -23,6 +23,7 @@ CPP_PATTERNS = (
     r"^generated_cpp_bindings/",
     r"^include/",
     r"^runtime/",
+    r"^adapters/x3drc/",
     r"^examples/",
     r"^third_party/",
     r"^tools/",

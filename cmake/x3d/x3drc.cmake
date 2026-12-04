@@ -3,6 +3,7 @@
 # loopback and real-transport acceptance tests. POSIX sockets only.
 
 option(X3D_CPP_BUILD_X3DRC "Build the X3DRC control-protocol server and x3drc-serve (POSIX)" OFF)
+option(X3D_CPP_X3DRC_REQUIRE_JAVA "Fail configure when Java 17+ is missing, instead of skipping the external Script host test" OFF)
 
 if(X3D_CPP_BUILD_X3DRC)
     if(WIN32)
@@ -40,8 +41,12 @@ if(X3D_CPP_BUILD_X3DRC)
         target_link_libraries(x3drc_server_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
         add_test(NAME x3drc_server_test COMMAND x3drc_server_test)
 
-        # External Script hosts (prototype): a real JVM runs the Script programs.
-        find_package(Java 17 COMPONENTS Development Runtime)
+        # External Script hosts: a real JVM runs the Script programs.
+        if(X3D_CPP_X3DRC_REQUIRE_JAVA)
+            find_package(Java 17 REQUIRED COMPONENTS Development Runtime)
+        else()
+            find_package(Java 17 COMPONENTS Development Runtime)
+        endif()
         if(Java_FOUND)
             set(_x3drc_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/host")
             set(_x3drc_scene_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/scene")
@@ -65,7 +70,8 @@ if(X3D_CPP_BUILD_X3DRC)
                 X3DRC_SCRIPT_CLASSPATH="${_x3drc_classes}"
                 X3DRC_SCENE_CLASSES="${_x3drc_scene_classes}")
             add_test(NAME x3drc_script_host_test COMMAND x3drc_script_host_test)
-            set_tests_properties(x3drc_script_host_test PROPERTIES TIMEOUT 300)
+            # Its own label: it needs a JDK, which the behavior and sanitizer suites do not.
+            set_tests_properties(x3drc_script_host_test PROPERTIES TIMEOUT 300 LABELS java)
         endif()
 
         find_package(Python3 COMPONENTS Interpreter)

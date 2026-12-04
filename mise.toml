@@ -96,6 +96,16 @@ cmake --build --preset ci --target x3d_compile_contracts
 ctest --preset ci -L compile-contract --output-on-failure -j "$(nproc)"
 """
 
+# The external Java Script host test needs a JDK 17+ (PATH or JAVA_HOME), so it
+# is outside build-ci. The GitHub `cpp` job runs it.
+[tasks.build-java]
+description = "Build and run the external Java Script host test (label `java`) with the `ci` preset; needs JDK 17+."
+run = """
+cmake --preset ci -DX3D_CPP_X3DRC_REQUIRE_JAVA=ON
+cmake --build --preset ci --target x3drc_script_host_test
+ctest --preset ci -L java --output-on-failure
+"""
+
 # The opt-in runtime/ext extensions build in their own build-ext/ tree so the
 # core build stays ext-free (see cmake/x3d/ext.cmake). Mirrors the GitHub `ext` job.
 [tasks.build-ext]
@@ -242,8 +252,8 @@ description = "Run Python tests (including golden drift), conformance and doc-co
 depends = ["test", "conformance-gate", "doc-ctest-gate", "build", "build-ci", "build-ext", "cli-gate-regression", "authoring-footprint", "sai-ci"]
 
 [tasks.ci-all]
-description = "Run ci plus the sanitizer suite, CPU/OpenGL example gates, and the native SAI provider proof."
-depends = ["ci", "build-san", "build-import", "validate-examples", "sai-provider"]
+description = "Run ci plus the sanitizer suite, CPU/OpenGL example gates, the native SAI provider proof and the Java Script host test (needs JDK 17+)."
+depends = ["ci", "build-san", "build-import", "validate-examples", "sai-provider", "build-java"]
 
 [tasks.doc-ctest-gate]
 description = "Doc ctest-command gate: every `ctest -R x3d_*` in docs/wiki must match a real add_test(NAME …) target (doctest case names are not ctest targets)."

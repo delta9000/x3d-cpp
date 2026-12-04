@@ -141,7 +141,10 @@ JVM each.
 
 ## What the smoke tests show
 
-`x3drc_script_host_test` (13 cases) runs a real JVM per world.
+`x3drc_script_host_test` (13 cases, ctest label `java`) runs a real JVM per world. It is built only
+when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure
+error. The GitHub `cpp` job runs it with the runner's JDK 17, and `mise run build-java` runs it
+locally.
 
 | Test | Shows |
 |---|---|
