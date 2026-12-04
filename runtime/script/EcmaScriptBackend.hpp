@@ -68,6 +68,13 @@ public:
 
   // ScriptEngine interface.
 
+  /// Java url entries (`java:`, `.class`, `.jar`) belong to another engine.
+  UrlUse urlUse(std::string_view entry) const override {
+    return isJavaScriptUrl(entry) ? UrlUse::Skip : ScriptEngine::urlUse(entry);
+  }
+  /// A fetched Java class file is not ECMAScript.
+  bool acceptsSource(std::string_view source) const override { return !isJavaClassFile(source); }
+
   /**
    * @brief Compile and eval the source in a fresh duk_context.
    * @details The source is the decoded inline script body (the prefix has been

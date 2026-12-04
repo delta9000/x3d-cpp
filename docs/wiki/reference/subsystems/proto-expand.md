@@ -147,7 +147,6 @@ Both `expandScene` and `expandInstance` are inline, header-only functions in `ru
     - Declaration owners survive temporary source-document destruction.
     - Author declarations and current boxed values are copied to fresh destination entries; SFNode/MFNode values use the same clone map as generated fields to preserve intra-instance sharing without pointing back into the source graph.
     - Calls without a CloneContext copy generated fields only.
-    - This does not imply full native SAI prototype support.
     - See [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md).
 
 - `Scene` expansion tables — `expandScene` writes to three `Scene` fields that other subsystems consume:

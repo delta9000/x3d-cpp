@@ -57,6 +57,7 @@ build/x3drc-serve scene.x3d --policy policy.json --listen 127.0.0.1:8765 \
 | `--console FILE` | Serve the browser console at `http://HOST:PORT/` |
 | `--audit FILE` or `-` | Hellos, submissions and outcomes, one line each |
 | `--limit NAME=VALUE` | Override a [limit](../reference/x3drc.md#limits) |
+| `--java`, `--java-classpath CP` | Run Java Scripts in a JVM ([Run Java Scripts](run-java-scripts.md)) |
 
 ## Use the browser console
 

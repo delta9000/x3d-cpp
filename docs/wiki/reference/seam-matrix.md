@@ -25,14 +25,13 @@ cover their fixtures, not every X3D obligation. Conformance status belongs in
 | MovieDecoder | Stable callback | Optional pl_mpeg MPEG-1 | `x3d_movie_tests` |
 | ImportSource | Experimental abstract backend; registry by priority | Built-in cgltf glTF and BVH; optional Assimp and tinyusdz USD | `x3d_import` (glTF round-trip oracle and BVH playback), `x3d_import_assimp` (agreement with glTF on `twobox.glb`, round trips), `x3d_import_usd` |
 | RenderDelta | Experimental in-process feed | CPU, OpenGL, SVG, and native-host examples | `x3d_native_host_contract` and example suites |
-| Portable SAI provider | Experimental source-level contract | Native provider; SAI SDK reference backend (`sai/`) | `sai_provider_reference`, `sai_provider_native_runtime`, `sai_provider_presentation`, `sai_provider_adopt_session` |
 
 ## ScriptEngine
 
 The differential suite runs authored scripts through Duktape and QuickJS and
-compares observable traces. It does not establish every scripting or SAI
+compares observable traces. It does not establish every scripting
 requirement. See [ADR-0022](../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)
-and [Script runtime](subsystems/system-script-sai.md).
+and [Script runtime](subsystems/system-script.md).
 
 ## AssetResolver
 
@@ -104,21 +103,3 @@ renderer. See [ADR-0015](../explanation/decisions/0015-extraction-pull-per-path.
 Switch and LOD selection changes keep unaffected placement IDs and mesh
 references, and `lightsChanged` is set only when the published light list
 differs. See [ADR-0069](../explanation/decisions/0069-selection-deltas-and-cheap-ticks.md).
-
-## Portable SAI provider
-
-- The native provider is checked against the [SAI SDK](../sai/index.md)'s
-  reference provider (`sai_provider_reference`) and runs the SDK's shared
-  named-node discovery checks (`sai_provider_native_runtime`).
-- CI runs these on every C++ or SAI change (the `sai-adapter` job).
-- It also supplies presentation materials and placement-keyed frame deltas
-  (`sai_provider_presentation`), adoption of a prepared, unticked
-  `RuntimeSession` (`sai_provider_adopt_session`), and queued live ROUTE
-  addition.
-- The provider defines no stable binary ABI.
-- See
-  [ADR-0066](../explanation/decisions/0066-sai-presentation-materials-and-deltas.md),
-  [ADR-0067](../explanation/decisions/0067-provider-named-node-discovery.md),
-  [ADR-0074](../explanation/decisions/0074-sai-adopt-session.md),
-  [ADR-0075](../explanation/decisions/0075-sai-live-route-addition.md), and
-  the [native provider reference](../sai/reference/native-provider.md).

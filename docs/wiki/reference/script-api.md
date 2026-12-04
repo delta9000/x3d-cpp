@@ -4,7 +4,7 @@ summary: What ECMAScript code in a Script node can use — the Browser object, f
 tags: [reference, script, ecmascript]
 updated: 2026-11-15
 related:
-  - subsystems/system-script-sai.md
+  - subsystems/system-script.md
   - ../explanation/decisions/0029-directoutput-non-routable.md
   - ../explanation/decisions/0048-script-node-handles.md
 ---
@@ -13,7 +13,7 @@ related:
 
 Both engines (Duktape and QuickJS) give script code the same surface. The host
 side of these calls, and their limits, are in
-[Script and SAI runtime](subsystems/system-script-sai.md). Open gaps are the
+[Script execution](subsystems/system-script.md). Open gaps are the
 `SCRIPT-*` entries in `docs/conformance/findings.yaml`.
 
 ## Browser object
@@ -111,6 +111,6 @@ reproducible under `x3d sim`'s deterministic clock. `Date` with arguments,
 
 ## Related
 
-- [Script and SAI runtime](subsystems/system-script-sai.md)
+- [Script execution](subsystems/system-script.md)
 - [ADR-0029: directOutput writes are not routable](../explanation/decisions/0029-directoutput-non-routable.md)
 - [ADR-0048: Script node handles](../explanation/decisions/0048-script-node-handles.md)

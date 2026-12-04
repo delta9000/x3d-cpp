@@ -236,7 +236,7 @@ For external script URLs, pass an `AssetResolver` as the fourth
 `ScriptSystem` constructor argument. Call `setSceneFactory` (for
 `Browser.createX3DFromString`) and `setResourceLimits` before enrolling any
 script. Call budget, heap and quota defaults are in
-[Script and SAI runtime](../reference/subsystems/system-script-sai.md#limits);
+[Script execution](../reference/subsystems/system-script.md#limits);
 what script code can call is in the [Script ECMAScript API](../reference/script-api.md).
 
 ## Control file access at parse time

@@ -5,14 +5,12 @@ tags: [adr, sai, repository, build]
 updated: 2026-11-11
 related:
   - 0047-sai-sister-repo-split.md
-  - ../../sai/index.md
-  - ../../sai/reference/native-provider.md
   - 0094-x3drc-control-protocol.md
 ---
 
 # ADR-0076: Fold the SAI SDK back into x3d-cpp
 
-- Status: Accepted
+- Status: Superseded by [ADR-0098](0098-retire-sai-sdk.md) (2026-12-04)
 - Date: 2026-11-11
 - Supersedes: [ADR-0047](0047-sai-sister-repo-split.md) (repository split and re-entry trigger)
 - Amended by: [ADR-0094](0094-x3drc-control-protocol.md) (out-of-process control uses X3DRC, not `sai/`)
@@ -89,5 +87,5 @@ tree first keeps this step mechanical and reviewable.
 
 ## Related
 
-- [SAI SDK](../../sai/index.md)
-- [Native SAI provider](../../sai/reference/native-provider.md)
+- [SAI SDK](https://github.com/delta9000/x3d-cpp/blob/5da1870/docs/wiki/sai/index.md)
+- [Native SAI provider](https://github.com/delta9000/x3d-cpp/blob/5da1870/docs/wiki/sai/reference/native-provider.md)

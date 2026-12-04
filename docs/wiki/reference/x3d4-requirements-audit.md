@@ -42,10 +42,11 @@ or a certification of the SDK or a complete browser.
 | Complete host | Required resources, languages, graphics, audio, and interaction working together. |
 
 SAI (19775-2), language bindings (19777), and encodings (19776) need separate,
-versioned requirements lists. The SAI SDK is described by
-[its documentation](../sai/index.md) and
-[ADR-0076](../explanation/decisions/0076-fold-sai-into-x3d-cpp.md), and native SAI
-integration by the [native provider reference](../sai/reference/native-provider.md).
+versioned requirements lists. The runtime implements the SAI services a Script calls
+([Script execution](subsystems/system-script.md), register
+`docs/conformance/sai-services.yaml`); hosts use the [C++ SDK](subsystems/sdk-facade.md) or
+the [C API](c-api.md), and other processes use [X3DRC](x3drc.md)
+([ADR-0098](../explanation/decisions/0098-retire-sai-sdk.md)).
 
 ## Baseline coverage and source reconciliation
 

@@ -54,9 +54,6 @@ class FieldDescriptor:
     # accessor call (Base::getX()) when the same field name is reachable through
     # more than one base subobject (diamond), which would otherwise be ambiguous.
     inherited_from: Optional[str] = dataclass_field(default=None)
-    # Set by the SAI SDK's semantic projection (sai/); the runtime emitters
-    # ignore it.
-    unique_non_null_nodes: bool = False
     # Earliest X3D version (major, minor) that defines this field on the node
     # whose reflection table holds it (emit/versions.py, ADR-0077).
     since: tuple = (3, 0)

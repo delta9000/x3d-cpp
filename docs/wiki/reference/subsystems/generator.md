@@ -46,7 +46,7 @@ The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `ge
 | `src/x3d_cpp_gen/model/version.py` | `SpecVersion`: auto-detect spec version from the UOM root attribute or fallback comment; threaded through parse → emit |
 | `src/x3d_cpp_gen/templates/` | Jinja2 templates — `class_template.hpp.jinja`, `class_template.cpp.jinja`, `test_template.cpp.jinja` — see [Templates](templates.md) |
 | `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.1.xml` | Packaged default UOM spec (ADR-0077); resolved via `importlib.resources`, never relative to CWD |
-| `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml` | The 4.0 UOM. Pinned by the SAI SDK's generator (`sai/`) and used by 4.0 conformance tests |
+| `src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml` | The 4.0 UOM. Used by 4.0 conformance tests |
 | `src/x3d_cpp_gen/cli.py` | `x3d-cpp-gen` CLI entry point: wires parser → generator → `write_*` calls; `--out`, `--spec`, `--no-test` flags |
 
 ## Interfaces and seams

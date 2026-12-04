@@ -5,7 +5,7 @@ tags: [adr, ecmascript, duktape, script, sai]
 updated: 2026-06-20
 related:
   - ../architecture.md
-  - ../../reference/subsystems/system-script-sai.md
+  - ../../reference/subsystems/system-script.md
 ---
 
 # ADR-0013: ECMAScript Engine Choice for Script/SAI
@@ -110,7 +110,7 @@ engine-independent and do not need modification to add another backend.
 ## Related
 
 - [Architecture](../architecture.md)
-- [Script/SAI subsystem](../../reference/subsystems/system-script-sai.md)
+- [Script/SAI subsystem](../../reference/subsystems/system-script.md)
 - Design spec: [`docs/superpowers/specs/2026-06-16-script-sai-runtime-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-16-script-sai-runtime-design.md) (§8, §4.2)
 - Implementation: `runtime/script/ScriptEngine.hpp`, `runtime/script/EcmaScriptBackend.hpp`, `runtime/script/ScriptSystem.hpp`
 - Vendor license: `runtime/script/vendor/duktape/DUKTAPE_LICENSE.txt` (MIT)

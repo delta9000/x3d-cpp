@@ -4,13 +4,12 @@ summary: Admit live routes through the existing portable FIFO and install them b
 tags: [adr, sai, routes, runtime]
 updated: 2026-12-02
 related:
-  - ../../sai/reference/live-routes.md
   - 0074-sai-adopt-session.md
 ---
 
 # ADR-0075: Queued live SAI ROUTE addition
 
-Accepted; implemented. An adopted session is already active, so setup-only `add_route` cannot
+Superseded by [ADR-0098](0098-retire-sai-sdk.md) (2026-12-04): the `sai/` SDK and its native provider were removed. An adopted session is already active, so setup-only `add_route` cannot
 connect new application-selected behavior. Add optional portable
 `service_id::live_routes` and `enqueue_route(client, from, to)` in x3d-sai.
 Retain setup authoring and existing backend subclasses: the live backend virtual
@@ -71,5 +70,5 @@ redirection are deferred.
 
 ## Related
 
-- [SAI live ROUTEs](../../sai/reference/live-routes.md)
+- [SAI live ROUTEs](https://github.com/delta9000/x3d-cpp/blob/5da1870/docs/wiki/sai/reference/live-routes.md)
 - [ADR-0074: Adopt a native session into the SAI provider](0074-sai-adopt-session.md)

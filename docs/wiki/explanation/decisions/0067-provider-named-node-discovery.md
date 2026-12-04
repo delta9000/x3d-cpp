@@ -4,12 +4,11 @@ summary: Read native DEF bindings through the portable provider contract.
 tags: [adr, sai, provider]
 updated: 2026-12-02
 related:
-  - ../../sai/reference/named-nodes.md
 ---
 
 # ADR-0067: Provider named-node discovery
 
-Accepted; implemented.
+Superseded by [ADR-0098](0098-retire-sai-sdk.md) (2026-12-04): the `sai/` SDK and its native provider were removed.
 
 CAVEOS kept an application name table to list SAI nodes and format
 node references. Name lookup already belongs to the provider backend, so add
@@ -37,4 +36,4 @@ both.
 
 ## Related
 
-- [SAI named-node discovery](../../sai/reference/named-nodes.md)
+- [SAI named-node discovery](https://github.com/delta9000/x3d-cpp/blob/5da1870/docs/wiki/sai/reference/named-nodes.md)

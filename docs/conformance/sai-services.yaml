@@ -1,11 +1,6 @@
-# The runtime's side of the SAI service register: services implemented by
-# x3d::runtime::SaiContext and x3d::codec, whose `tests:` entries name runtime
-# CTests / doctest cases.
-#
-# Split out 2026-07-19 when the SAI SDK moved to a separate repository
-# (ADR-0047). That SDK is now back in-tree under sai/ (ADR-0076) with its own
-# register at sai/docs/conformance/sai-services.yaml. The two registers stay
-# separate because each one's evidence names resolve against its own build.
+# The Script SAI service register: Scene Access Interface services a Script
+# calls, implemented by x3d::runtime::SaiContext and x3d::codec, whose `tests:`
+# entries name runtime CTests / doctest cases.
 #
 # schema_version 1. Top level: `schema_version`, a `defaults:` block holding the
 # YAML merge anchors rows refer to via `<<: *anchor`, and `services:` (the rows).

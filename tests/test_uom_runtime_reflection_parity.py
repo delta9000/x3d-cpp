@@ -1,14 +1,6 @@
 """Runtime reflection parity: shipped C++ FieldInfo tables vs. a fresh UOM parse.
 
-Historically this equivalence was checked at RUNTIME in the SAI kernel's
-test suite: it called `X3DNodeFactory::create(name)->fields()` and compared
-the live-reflected FieldTable against a generated
-`X3DSemanticMetadataRegistry` catalog, field-by-field (x3dName / type /
-access, in declaration order). That registry belongs to the SAI SDK (sai/,
-ADR-0076), whose generator and test build are deliberately separate from the
-runtime's, so the runtime-side check lives here.
-
-This test re-establishes the check from what x3d-cpp still owns:
+This test checks that the generated reflection tables match the UOM:
 
   - It parses the UOM XML directly with `x3d_cpp_gen.parser.parse_x3d_model`
     (the raw XML -> dataclass step the generator pipeline starts from) and
@@ -23,7 +15,7 @@ This test re-establishes the check from what x3d-cpp still owns:
     committed source, not re-invoking the generator to produce a fresh copy
     to diff against itself).
 
-Caveat vs. the removed block: this compares the UOM against the generated
+Caveat: this compares the UOM against the generated
 C++ *source text*, not against a live `X3DNodeFactory::create(name)->fields()`
 call, so it cannot catch a divergence introduced between that source and
 what actually gets compiled/linked (e.g. a hand-edit to a .hpp that the

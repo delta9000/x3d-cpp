@@ -7,13 +7,13 @@ related:
   - 0076-fold-sai-into-x3d-cpp.md
   - 0074-sai-adopt-session.md
   - ../../reference/subsystems/execution-context.md
-  - ../../sai/reference/submissions.md
 ---
 
 # ADR-0094: External control through the X3DRC wire protocol
 
 - Status: Accepted
 - Date: 2026-12-03
+- Amended by: [ADR-0098](0098-retire-sai-sdk.md) (`sai/` retired)
 - Amends: [ADR-0076](0076-fold-sai-into-x3d-cpp.md) (the `sai/` SDK is no longer the path for
   out-of-process control)
 

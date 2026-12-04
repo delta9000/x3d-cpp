@@ -29,7 +29,7 @@ _Generated. Levels 1 · 1 nodes · profiles: Immersive, Full._
 - **SCR-004** [major/FIXED] — §29.2.5: prepareEvents() JS-global outputs read back into the cascade.
 - **SCR-006** [major/FIXED] — §29.2.2, 19777-1: SFMatrix3f/4f(+d) author fields marshal to/from ECMAScript.
 - **CONF-CRITIC-2** [major/CLOSED] — §29.3.1: Script external-URL (@url in source) loading + auto-refresh interaction unimplemented.
-  - Closed 2026-09-26: ScriptSystem::resolveSource() fetches external (non-ecmascript:/javascript:) url entries through the injectable extract::AssetResolver (Ready=source, Pending=retry next tick, Failed=advance to the next url), and update() retries Pending fetches once per tick. Default resolver is the IO-free null stub; the CLI injects io::file::makeFileResolver (sim_runtime.hpp). Tested in x3d_script_system (testExternalUrlFetch).
+  - Closed 2026-09-26: ScriptSystem::resolveAndLoad() fetches external (non-ecmascript:/javascript:) url entries through the injectable extract::AssetResolver (Ready=source, Pending=retry next tick, Failed=advance to the next url), and update() retries Pending fetches once per tick. Default resolver is the IO-free null stub; the CLI injects io::file::makeFileResolver (sim_runtime.hpp). Tested in x3d_script_system (testExternalUrlFetch).
 - **DO-CASCADE** [major/CLOSED] — §29.2.6, 4.4.8.3: directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2).
   - sai_context_test.cpp: Direct output writes mutate native state without generating a routed field event under the recorded SAI interpretation.
 - **ENC-VRML97-WRITE** [major/FIXED] — §ISO/IEC 14772-1 §6 and Annex A: VRML97 export preserves representable scene data and reports omissions.

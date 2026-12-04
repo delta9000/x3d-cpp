@@ -6,7 +6,7 @@ updated: 2026-12-02
 related:
   - ../architecture.md
   - ../../reference/seam-matrix.md
-  - ../../reference/subsystems/system-script-sai.md
+  - ../../reference/subsystems/system-script.md
   - 0013-js-engine-choice.md
   - 0019-physics-seam.md
 ---
@@ -105,7 +105,7 @@ for a second implementation too).
 ## Related
 
 - [Seam-Status Matrix](../../reference/seam-matrix.md) — the live tracker this ADR establishes the rule for.
-- [Script / SAI Runtime subsystem](../../reference/subsystems/system-script-sai.md) — the seam and both backends.
+- [Script / SAI Runtime subsystem](../../reference/subsystems/system-script.md) — the seam and both backends.
 - [ADR-0013: ECMAScript Engine Choice for Script/SAI](0013-js-engine-choice.md) — the original
   Duktape-shipped / quickjs-ng-target decision this ADR follows through on.
 - [ADR-0019: Physics via a Flag-Gated Engine Backend](0019-physics-seam.md) — the flag-gated

@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-03
+updated: 2026-12-04
 related:
   - scene-suite.md
 ---
@@ -15,8 +15,8 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 
 | Aggregate | Runs |
 |---|---|
-| `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions, the authoring footprint and `sai-ci` |
-| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `validate-examples` and `sai-provider` |
+| `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions and the authoring footprint |
+| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
 
 ## Generated bindings
 

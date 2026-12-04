@@ -88,10 +88,13 @@ X3DJSAIL baseline is refreshed against them.
 
 `--fps` selects the step rate. `--ticks` or `--duration` selects the run length.
 `--move 'a -> b over Ds'` drives head position. `--watch DEF.field` restricts
-field tracing, and `--json` selects structured output.
+field tracing, and `--json` selects structured output. `--java` and
+`--java-classpath CP` add the external Java Script engine in builds with X3DRC
+and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)).
 
 `tools/x3d-cli/sim_runtime.hpp` attaches the standard runtime and optional
-Script and physics implementations when linked. `sim_tracer.hpp` compares
+Script and physics implementations when linked. Script and LoadSensor urls
+resolve against the input file's directory (`RuntimeOptions::resourceDir`). `sim_tracer.hpp` compares
 readable reflected field values between ticks, and a Script's author fields
 when given the author-field store. This reports value changes,
 not every occurrence of an event with an unchanged value.

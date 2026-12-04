@@ -6,7 +6,6 @@ updated: 2026-12-02
 related:
   - ../reference/gates.md
   - ../reference/build-and-tasks.md
-  - ../sai/how-to/verify-a-change.md
 ---
 
 # Verify a change
@@ -19,7 +18,7 @@ What each gate checks is in [Gate system](../reference/gates.md).
 
 ```sh
 mise run build   # configure, build and ctest with the dev preset
-mise run ci      # Python tests, conformance and doc checks, C++ contracts, corpus regressions, SAI gates
+mise run ci      # Python tests, conformance and doc checks, C++ contracts, corpus regressions
 ```
 
 `mise run ci` mirrors the required CI gates. Get it green before opening the
@@ -33,12 +32,10 @@ cmake -S . -B build -G Ninja && cmake --build build
 
 | You changed | Also run |
 |---|---|
-| Risky C++ | `mise run ci-all` (adds sanitizers, the import backends, the example renderers and the native SAI provider) |
+| Risky C++ | `mise run ci-all` (adds sanitizers, the import backends, the example renderers and the Java Script host) |
 | Mesh import (`runtime/import/`, `x3d import`) | `mise run build-import` (needs `libassimp-dev`) |
 | The public surface used by the example renderers | `mise run validate-examples` |
 | Generator emitters or templates | [Regenerate the golden bindings](regenerate-goldens.md) |
-| Generated header ownership, exported include paths or the SAI boundary | `bash scripts/verify_sai_coexistence.sh`, then again with `X3D_CPP_SHARED_NODES=OFF` in the environment |
-| Anything under `sai/` or `adapters/sai_provider/` | [Verify a change (SAI)](../sai/how-to/verify-a-change.md) |
 | Any wiki page | `mise run docs-build` |
 
 ## 3. Update the docs in the same diff
