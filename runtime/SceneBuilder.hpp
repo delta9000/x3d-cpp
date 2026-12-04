@@ -28,6 +28,7 @@
 #ifndef X3D_RUNTIME_SCENE_BUILDER_HPP
 #define X3D_RUNTIME_SCENE_BUILDER_HPP
 
+#include "DefName.hpp"
 #include "FieldRead.hpp"
 #include "FieldTypeMatch.hpp"
 #include "X3DDocument.hpp"
@@ -40,6 +41,8 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -77,6 +80,25 @@ inline const FieldInfo *findRouteField(const X3DNode &node,
            name.compare(name.size() - 8, 8, "_changed") == 0)
     f = findField(node, name.substr(0, name.size() - 8));
   return f && f->access == AccessType::InputOutput ? f : nullptr;
+}
+
+// Every node reachable from `node` through its node fields, each once.
+template <class Visit>
+void walkNodes(const std::shared_ptr<X3DNode> &node, std::unordered_set<const X3DNode *> &seen,
+               Visit &visit) {
+  if (!seen.insert(node.get()).second) return;
+  visit(node);
+  for (const FieldInfo &f : node->fields()) {
+    if (!f.isNode() || !f.isReadable() || !f.get) continue;
+    const std::any v = f.get(*node);
+    if (f.type == X3DFieldType::SFNode) {
+      if (const auto &child = std::any_cast<const x3d::core::SFNode &>(v))
+        walkNodes(child, seen, visit);
+    } else {
+      for (const auto &child : std::any_cast<const x3d::core::MFNode &>(v))
+        if (child) walkNodes(child, seen, visit);
+    }
+  }
 }
 
 } // namespace detail
@@ -145,7 +167,14 @@ public:
 
   SceneBuilder() = default;
   /// Continue authoring an existing document (one just parsed, say).
-  explicit SceneBuilder(x3d::runtime::X3DDocument doc) : doc_(std::move(doc)) {}
+  explicit SceneBuilder(x3d::runtime::X3DDocument doc) : doc_(std::move(doc)) {
+    // Nodes already in the scene count as attached, so attaching one again
+    // shares it (DEF/USE) instead of writing a copy.
+    std::unordered_set<const X3DNode *> seen;
+    auto mark = [this](const std::shared_ptr<X3DNode> &n) { attached_[n.get()] = n; };
+    for (const auto &root : doc_.scene.rootNodes)
+      if (root) detail::walkNodes(root, seen, mark);
+  }
 
   /// Create a detached node: attach it with Node::add or addRoot.
   template <class T> Node<T> create() {
@@ -160,18 +189,20 @@ public:
   /// Create a node and make it a root of the scene.
   template <class T> Node<T> add() {
     auto n = create<T>();
+    attached_[n.shared().get()] = n.shared();
     doc_.scene.rootNodes.push_back(n.shared());
     return n;
   }
   Node<X3DNode> add(const std::string &typeName) {
     auto n = create(typeName);
+    attached_[n.shared().get()] = n.shared();
     doc_.scene.rootNodes.push_back(n.shared());
     return n;
   }
   /// Make an existing node a root of the scene.
   SceneBuilder &addRoot(std::shared_ptr<X3DNode> node) {
     if (!node) detail::fail("addRoot: null node");
-    adoptDef(node);
+    share(node);
     doc_.scene.rootNodes.push_back(std::move(node));
     return *this;
   }
@@ -240,6 +271,8 @@ public:
   /// Bind `name` to `node` (Node::def calls this).
   void define(const std::shared_ptr<X3DNode> &node, const std::string &name) {
     if (name.empty()) detail::fail("def: empty DEF name");
+    if (!x3d::runtime::isValidDefName(name))
+      detail::fail("def: '" + name + "' is not a valid DEF name (an XML Name: a letter, '_' or ':' first, then letters, digits, '_', ':', '.' or '-')");
     auto &defs = doc_.scene.defs;
     auto it = defs.find(name);
     if (it != defs.end() && it->second != node)
@@ -286,7 +319,7 @@ public:
     if (!f->isNode() || !f->isWritable() || !f->isReadable())
       detail::fail("add: " + detail::describe(parent) + "." + field +
                    " does not hold nodes");
-    adoptDef(child);
+    share(child);
     if (f->type == x3d::core::X3DFieldType::SFNode) {
       f->set(parent, std::any(x3d::core::SFNode(std::move(child))));
     } else {
@@ -305,10 +338,23 @@ public:
     x3d::runtime::X3DDocument out = std::move(doc_);
     doc_ = x3d::runtime::X3DDocument{};
     nextDef_ = 1;
+    attached_.clear();
     return out;
   }
 
 private:
+  // A node attached a second time is shared: give it a DEF so the writers
+  // emit DEF/USE and a reparse keeps one node.
+  void share(const std::shared_ptr<X3DNode> &node) {
+    auto [it, fresh] = attached_.try_emplace(node.get(), node);
+    if (!fresh && it->second.expired()) {
+      it->second = node;
+      fresh = true;
+    }
+    if (fresh) adoptDef(node);
+    else ensureDef(node);
+  }
+
   std::string ensureDef(const std::shared_ptr<X3DNode> &node) {
     if (node->getDEF().empty()) {
       std::string name;
@@ -324,6 +370,9 @@ private:
 
   x3d::runtime::X3DDocument doc_;
   unsigned nextDef_ = 1;
+  /// Nodes attached once already. Weak, so a freed node's address reused by
+  /// a new node does not count as attached.
+  std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>> attached_;
 };
 
 // ---- Node<T> members that need the complete SceneBuilder ----

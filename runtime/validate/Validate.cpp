@@ -46,17 +46,6 @@ std::string_view severityName(DiagnosticSeverity severity) {
   return severity == Severity::Error ? "error" : "warning";
 }
 
-bool isValidDefName(std::string_view name) {
-  if (name.empty()) return false;
-  auto start = [](unsigned char c) {
-    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == ':' || c >= 0x80;
-  };
-  if (!start(static_cast<unsigned char>(name.front()))) return false;
-  for (unsigned char c : name.substr(1))
-    if (!start(c) && !(c >= '0' && c <= '9') && c != '.' && c != '-') return false;
-  return true;
-}
-
 namespace {
 
 using Diagnostics = std::vector<Diagnostic>;

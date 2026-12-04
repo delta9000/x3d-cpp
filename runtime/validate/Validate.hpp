@@ -6,6 +6,7 @@
 #define X3D_RUNTIME_VALIDATE_HPP
 
 #include "AssetResolver.hpp"
+#include "DefName.hpp"
 #include "ProfileFit.hpp"
 #include "X3DDocument.hpp"
 
@@ -73,10 +74,6 @@ struct ValidationReport {
 /// Every diagnostic for `doc`, in a stable order: reader diagnostics, document
 /// checks, routes, HAnim, profile exceedances, DEF names.
 ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options = {});
-
-/// Whether `name` is usable as a DEF name: an XML Name (a letter, '_', ':' or
-/// a non-ASCII byte, then those or digits, '.' and '-').
-bool isValidDefName(std::string_view name);
 
 } // namespace x3d::runtime
 

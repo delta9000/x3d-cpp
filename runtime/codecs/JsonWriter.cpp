@@ -580,7 +580,8 @@ void JsonWriter::writeNode(std::ostringstream &os,
     // Value attributes (defaults elided against a fresh factory instance).
     X3DNode *defaults = defaultFor(node->nodeTypeName());
     for (const FieldInfo &f : node->fields()) {
-      if (!f.isReadable() || f.isNode())
+      // outputOnly fields are runtime state (isBound, isActive): never authored.
+      if (!f.isReadable() || f.isNode() || f.access == AccessType::OutputOnly)
         continue;
       if (f.x3dName == "DEF" || f.x3dName == "USE" || f.x3dName == "IS")
         continue;

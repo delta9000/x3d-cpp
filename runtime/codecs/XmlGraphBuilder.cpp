@@ -189,7 +189,8 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
   // Emit value attributes; recurse node fields into children.
   const FieldTable &table = node->fields();
   for (const FieldInfo &f : table) {
-    if (!f.isReadable())
+    // outputOnly fields are runtime state (isBound, isActive): never authored.
+    if (!f.isReadable() || f.access == AccessType::OutputOnly)
       continue;
     if (f.x3dName == "DEF" || f.x3dName == "USE")
       continue; // handled above

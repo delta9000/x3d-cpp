@@ -298,29 +298,6 @@ std::string hanimJointName(std::string_view key, const std::unordered_set<std::s
   return {};
 }
 
-/// X3D DEF ids: no whitespace or the characters " ' # , . [ ] \ { }, and not
-/// starting with a digit, + or -.
-class NameTable {
-public:
-  std::string make(const std::string &wanted, const std::string &fallback) {
-    std::string s;
-    for (char c : wanted) {
-      const auto u = static_cast<unsigned char>(c);
-      s += (std::isalnum(u) || c == '_' || c == '-' || u >= 0x80) ? c : '_';
-    }
-    if (s.empty()) s = fallback;
-    if (std::isdigit(static_cast<unsigned char>(s[0])) || s[0] == '-' || s[0] == '+')
-      s = "_" + s;
-    std::string out = s;
-    for (int n = 2; used_.count(out); ++n) out = s + "_" + std::to_string(n);
-    used_.insert(out);
-    return out;
-  }
-
-private:
-  std::unordered_set<std::string> used_;
-};
-
 // ---------------------------------------------------------------- tracks
 
 /// An X3D interpolator track: fraction keys and one value tuple per key.
@@ -506,7 +483,7 @@ private:
   const EmitOptions &o_;
   EmitReport &rep_;
   x3d::runtime::X3DDocument doc_;
-  NameTable names_;
+  x3d::runtime::NameAllocator names_;
   std::vector<int> parent_, roots_;
   std::vector<NodePtr> nodeOut_;
   std::map<std::pair<int, bool>, MaterialOut> materials_;

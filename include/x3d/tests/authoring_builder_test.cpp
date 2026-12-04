@@ -163,6 +163,49 @@ int main() {
   check(has(xml, "<Box size='1 2 3'") || has(xml, "<Box size=\"1 2 3\""),
         "node by type name written");
 
+  // ---- DEF names follow the X3D grammar ----
+  {
+    SceneBuilder names;
+    auto node = names.add<Transform>();
+    for (const char *bad : {"my cube", "1abc", "a#b", "-x", "a{b}"})
+      check(rejects([&] { node.def(bad); }, "not a valid DEF name"), bad);
+    node.def("Cube.001");
+    check(node->getDEF() == "Cube.001", "an XML Name is accepted");
+
+    x3d::authoring::NameAllocator alloc;
+    const std::string a = alloc.make("my cube", "Node");
+    const std::string b2 = alloc.make("my cube", "Node");
+    const std::string c = alloc.make("1abc", "Node");
+    const std::string d = alloc.make("", "Node");
+    const std::string e = alloc.make("a#b{c}", "Node");
+    check(a == "my_cube" && b2 == "my_cube_2", "repeats get a suffix");
+    check(c == "_1abc", "a leading digit gains '_'");
+    check(d == "Node", "an empty name falls back");
+    for (const auto &n : {a, b2, c, d, e})
+      check(x3d::authoring::isValidDefName(n), "allocated names are valid");
+  }
+
+  // ---- a node attached twice is shared even without a DEF ----
+  {
+    SceneBuilder share;
+    auto coord = share.create("Coordinate").set("point", "0 0 0 1 0 0");
+    share.add<Shape>().add("PointSet", "geometry").add(coord);
+    check(coord->getDEF().empty(), "a first attach adds no DEF");
+    share.add<Shape>().add("PointSet", "geometry").add(coord);
+    check(!coord->getDEF().empty(), "a second attach names the node");
+    const std::string text = x3d::authoring::XmlWriter{}.writeDocument(share.document());
+    check(has(text, "USE='" + coord->getDEF() + "'") ||
+              has(text, "USE=\"" + coord->getDEF() + "\""),
+          "the second attach writes a USE");
+
+    // A node already in a document counts as attached.
+    auto again = SceneBuilder(share.take());
+    auto root = again.document().scene.rootNodes.front();
+    check(root->getDEF().empty(), "an unshared root has no DEF");
+    again.addRoot(root);
+    check(!root->getDEF().empty(), "re-adding a parsed node shares it");
+  }
+
   if (failures == 0) std::cout << "authoring_builder_test: OK\n";
   else std::cout << xml;
   return failures == 0 ? 0 : 1;
