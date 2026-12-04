@@ -1,0 +1,132 @@
+---
+title: X3DRC Python client and MCP adapter
+summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
+tags: [reference, x3drc, python, mcp, client]
+updated: 2026-12-04
+related:
+  - x3drc.md
+  - ../how-to/x3drc-python-client.md
+  - ../how-to/x3drc-mcp-agent.md
+---
+
+# X3DRC Python client and MCP adapter
+
+Package `x3drc` in `adapters/x3drc/python` (version 0.1.0, Python 3.10+, no dependencies).
+Modules: `x3drc.client` and `x3drc.mcp`. Install with `pip install adapters/x3drc/python`,
+which also installs the `x3drc-mcp` command. Task guides:
+[Drive a scene from Python](../how-to/x3drc-python-client.md) and
+[Connect an MCP agent](../how-to/x3drc-mcp-agent.md).
+
+## `Client`
+
+```python
+Client(transport, *, token=None, name="x3drc-python", version="0.1", want=None, hello=True)
+Client.websocket(url, *, token=None, bearer=None, origin=None, fragment_size=None, **kw)
+Client.stdio(argv, *, stderr=None, **kw)
+```
+
+The constructor starts a reader thread and, unless `hello=False`, sends `session.hello`; the
+result is `client.session`. `bearer` sends an `Authorization: Bearer` header instead of a
+hello token; `origin` sends an `Origin` header. A `Client` is a context manager that closes
+on exit.
+
+| Method | Wire call | Returns |
+|---|---|---|
+| `hello(*, token, name, version, want)` | `session.hello` | The hello result |
+| `ping()` | `session.ping` | `{world, tick, time, ticking, lastTickAgeMs}` |
+| `query(**params)` | `scene.query` | One page: `{nodes, next}` |
+| `query_all(**params)` | `scene.query`, every page | A list of nodes |
+| `describe(at)` | `scene.describe` | `{h, path, type, fields}` |
+| `read(fields)` | `scene.read` | `{world, tick, time, fields}` |
+| `submit(ops)` | `update.submit` | A `Submission` |
+| `subscribe(select, *, policy="latest", initial=False)` | `events.subscribe` | A `Subscription` |
+| `unsubscribe(sub)` | `events.unsubscribe` | `None` |
+| `close()` | `session.close`, then closes the transport | `None` |
+| `writer()` | | A `Writer` |
+| `call(method, params=None, timeout=10.0)` | any | The result; raises `RpcError` |
+| `request(method, params=None, timeout=10.0)` | any | The whole response message |
+| `send_raw(text)` | | Sends text as is |
+
+| Attribute | Content |
+|---|---|
+| `session` | The hello result (`role`, `granted`, `x3d`, `clock`, `limits`, …) |
+| `notifications` | `queue.Queue` of every notification, and of error responses with `"id": null` |
+| `closed`, `close_code` | Whether the transport closed, and its WebSocket close code |
+
+## `Submission`
+
+| Member | Content |
+|---|---|
+| `id` | The submission id (`u-…`) |
+| `state` | `accepted`, `submitted`, `processed`, `failed` or `cancelled` |
+| `statuses` | Every `update.status` received, in order |
+| `done`, `final` | Whether a terminal status arrived, and that status |
+| `wait(timeout=10.0)` | The terminal status; raises `TimeoutError`, or `ConnectionClosed` when the connection dropped first (the outcome is unknown) |
+| `on_done(fn)` | Calls `fn(submission)` at the terminal status, at once if already done |
+
+## `Subscription`
+
+| Member | Content |
+|---|---|
+| `id`, `tick` | The subscription id (`o-…`) and the tick it started at |
+| `initial` | `[{at, h, value or error}]` when subscribed with `initial=True` |
+| `next(timeout=5.0)` | The next change `{sub, h, field, value, tick, time}`; raises `queue.Empty` on timeout |
+| `drain()` | Every queued change |
+| `overflows`, `lost` | `events.overflow` and `events.lost` params for this subscription |
+| `close()` | Unsubscribes |
+
+## `Writer`
+
+`client.writer()` keeps at most one submission in flight. `write(at, value)` queues a `set`;
+writes to the same address before the next submission merge, the last value winning.
+
+| Member | Content |
+|---|---|
+| `write(at, value)` | Queue a set, submitting at once if nothing is in flight |
+| `wait_idle(timeout=10.0)` | Block until nothing is pending or in flight; raises `TimeoutError` |
+| `results` | Terminal status of each submission |
+| `errors` | `RpcError`s from submissions refused at admission |
+
+## Transports and errors
+
+| Name | Content |
+|---|---|
+| `WebSocketTransport(url, *, bearer, origin, fragment_size)` | RFC 6455 client, subprotocol `x3drc.0`, text messages, masking and fragmentation |
+| `StdioTransport(argv, *, stderr)` | Starts `argv` and exchanges one message per line |
+| `RpcError` | `code`, `message`, `data`, and `kind` (from `data.kind`) |
+| `ConnectionClosed` | `code` (WebSocket close code when known) and `reason` |
+| `PROTOCOL`, `SUBPROTOCOL` | `"0.1"`, `"x3drc.0"` |
+
+The client never retries a request or a submission.
+
+## MCP adapter
+
+```text
+python -m x3drc.mcp (--connect URL [--token TOKEN] | --serve SCENE [--policy FILE] [--role ROLE])
+                    [--server-binary PATH]
+```
+
+An MCP server (protocol `2025-06-18`) on stdin and stdout, one message per line. It answers
+`initialize`, `ping`, `tools/list` and `tools/call`.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--connect URL` | | Connect to a running server over WebSocket |
+| `--token TOKEN` | | Hello token for `--connect` |
+| `--serve SCENE` | | Start `x3drc-serve SCENE --stdio --stdio-role ROLE` as a child |
+| `--policy FILE` | | Passed to the child under `--serve` |
+| `--role ROLE` | `operator` | Stdio role under `--serve` |
+| `--server-binary PATH` | `$X3DRC_SERVE`, else `x3drc-serve` on `PATH` | The server binary for `--serve` |
+
+| Tool | Arguments | Wire calls | Result |
+|---|---|---|---|
+| `x3d_query` | `name`, `type`, `exported`, `exposed`, `cursor`, `limit` | `scene.query` | One page |
+| `x3d_describe` | `at` | `scene.describe` | The description |
+| `x3d_read` | `fields` | `scene.read` | The read result |
+| `x3d_write` | `ops` | `update.submit`, then waits up to 30 s | The terminal status |
+| `x3d_watch` | `fields`, `seconds` (0 to 30, default 1), `policy` | `events.subscribe` with `initial`, then `events.unsubscribe` | `{initial, changes, lost, overflow}` |
+| `x3d_status` | | `session.ping` | The clock |
+
+A tool result is JSON text. An X3DRC error gives `isError: true` with
+`{"error": {code, kind, message, data}}`; a dropped connection or timeout gives kind
+`unavailable`. An unknown tool is a JSON-RPC error `-32602`.

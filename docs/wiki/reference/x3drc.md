@@ -5,7 +5,10 @@ tags: [reference, x3drc, protocol, json-rpc, control]
 updated: 2026-12-04
 related:
   - subsystems/x3drc-server.md
-  - ../how-to/control-a-scene-with-x3drc.md
+  - x3drc-serve.md
+  - x3drc-python.md
+  - ../tutorials/x3drc-first-session.md
+  - ../explanation/x3drc.md
   - ../explanation/decisions/0094-x3drc-control-protocol.md
   - subsystems/execution-context.md
 ---
@@ -15,8 +18,10 @@ related:
 X3DRC lets a second program read, write and watch fields of a scene another program runs.
 This page is the contract. The machine-readable registry of every method and notification,
 with JSON Schema for params and results, is [x3drc-registry.yaml](x3drc-registry.yaml). The
-server is described in [X3DRC server](subsystems/x3drc-server.md); the decision is
-[ADR-0094](../explanation/decisions/0094-x3drc-control-protocol.md).
+server is described in [X3DRC server](subsystems/x3drc-server.md), the standalone executable in
+[x3drc-serve](x3drc-serve.md), the reference clients in
+[Python client and MCP adapter](x3drc-python.md), and the design in
+[Why X3DRC](../explanation/x3drc.md).
 
 ## Messages and transports
 
