@@ -1,4 +1,5 @@
 #include "UnitSerialization.hpp"
+#include "BodyStatementOrder.hpp"
 #include "VrmlWriter.hpp"
 #include "Vrml97WriteScope.hpp"
 #include "JsonString.hpp"
@@ -84,6 +85,7 @@ void VrmlWriter::writeInterfaceValue(std::ostringstream &os,
 
 std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   seen_.clear();
+  aliases_->clear();
   defaults_.clear();
   scene_ = &doc.scene;
   opaque_ = &doc.scene.opaqueChildren;
@@ -251,9 +253,10 @@ X3DNode *VrmlWriter::defaultFor(const std::string &typeName) {
 bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
                                         const runtime::ProtoInstance &src,
                                         int depth) {
-  const auto *interface = vrml97_ ? vrml97_->findPrototype(src.name) : nullptr;
+  const std::string name = instanceName(aliases_.get(), src);
+  const auto *interface = vrml97_ ? vrml97_->findPrototype(name) : nullptr;
   if (vrml97_ && !interface) {
-    vrml97_->diagnostics.node(src.name, src.DEF);
+    vrml97_->diagnostics.node(name, src.DEF);
     for (const auto &fv : src.fieldValues)
       for (const auto &child : fv.nodeValue)
         if (child)
@@ -275,12 +278,12 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
   pad(os, depth);
   if (!src.DEF.empty())
     os << "DEF " << src.DEF << " ";
-  os << src.name << " {\n";
+  os << name << " {\n";
   for (const runtime::ProtoFieldValue &fv : src.fieldValues) {
     const auto *pf = fieldFor(fv.name);
     if (interface && (!pf || pf->access == AccessType::InputOnly ||
                       pf->access == AccessType::OutputOnly)) {
-      vrml97_->diagnostics.field(src.name, src.DEF, fv.name);
+      vrml97_->diagnostics.field(name, src.DEF, fv.name);
       for (const auto &child : fv.nodeValue)
         if (child)
           vrml97_->diagnostics.droppedTree(*child);
@@ -350,9 +353,11 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
   std::ostringstream converted;
   auto &os = vrml97_ ? converted : out;
   writePrototypeMetadata(os, d.appinfo, d.documentation, vrml97_);
-  os << "PROTO " << d.name << " [\n";
+  const std::string name = declarationName(aliases_.get(), &d, d.name);
+  os << "PROTO " << name << " [\n";
   // One local DEF scope spans interface defaults and body nodes.
   VrmlWriter bodyWriter(options_);
+  bodyWriter.aliases_ = aliases_;
   std::optional<vrml97::WriteScope> bodyScope;
   if (vrml97_) {
     bodyScope.emplace(vrml97_->diagnostics, vrml97_);
@@ -451,24 +456,25 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
   os << "}\n\n";
   if (vrml97_) {
     if (primaryWritten.value_or(false)) {
-      vrml97::requireIdentifier(d.name);
-      vrml97_->prototypes[d.name] = &d.interface;
+      vrml97::requireIdentifier(name);
+      vrml97_->prototypes[name] = &d.interface;
       out << converted.view();
     } else {
-      vrml97_->prototypes[d.name] = nullptr;
-      vrml97_->diagnostics.statement("PROTO " + d.name + " (no VRML97 primary node)");
+      vrml97_->prototypes[name] = nullptr;
+      vrml97_->diagnostics.statement("PROTO " + name + " (no VRML97 primary node)");
     }
   }
 }
 
 void VrmlWriter::writeVrmlExternProtoDeclare(
     std::ostringstream &os, const runtime::ExternProtoDeclaration &d) {
+  const std::string name = declarationName(aliases_.get(), &d, d.name);
   if (vrml97_) {
-    vrml97::requireIdentifier(d.name);
-    vrml97_->prototypes[d.name] = &d.interface;
+    vrml97::requireIdentifier(name);
+    vrml97_->prototypes[name] = &d.interface;
   }
   writePrototypeMetadata(os, d.appinfo, d.documentation, vrml97_);
-  os << "EXTERNPROTO " << d.name << " [\n";
+  os << "EXTERNPROTO " << name << " [\n";
   for (const auto &f : d.interface) {
     writePrototypeMetadata(os, f.appinfo, f.documentation, vrml97_);
     if (vrml97_ && !vrml97::supportsDeclaration(f.type)) {
@@ -653,46 +659,10 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
   // Classic's MFNode grammar does not admit declarations inside its brackets.
   if (bodyOrder_) {
     const bool positional = vrml97_ && (type == "Switch" || type == "LOD");
-    auto entries = runtime::orderedNodeStatements(*bodyOrder_, node, positional);
-    // A declaration splitting one field can precede its literal prefix. Only
-    // cross ordinary node graphs: moving it across a prototype use/declaration
-    // could change lexical lookup (including in descendants or defaults).
-    using Kind = runtime::ProtoBodyStatement::Kind;
-    const auto isDeclaration = [](const auto &entry) {
-      return entry.kind == Kind::Proto || entry.kind == Kind::ExternProto;
-    };
-    std::unordered_set<const X3DNode *> visited;
-    const auto literal = [&](const auto &self, const auto &entry) -> bool {
-      if (entry.kind != Kind::Node ||
-          std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(entry.node) ||
-          (entry.node && authorFields_ && authorFields_->hasAuthorFields(*entry.node)))
-        return false;
-      if (!visited.insert(entry.node.get()).second) return true;
-      for (const auto &child : runtime::orderedNodeStatements(*bodyOrder_, entry.node))
-        if (!self(self, child)) return false;
-      return true;
-    };
-    for (std::size_t i = 1; i < entries.size(); ++i) {
-      if (!isDeclaration(entries[i]) || isDeclaration(entries[i - 1])) continue;
-      std::size_t end = i + 1;
-      while (end < entries.size() && isDeclaration(entries[end])) ++end;
-      const auto &slot = entries[i - 1].field;
-      if (end == entries.size() || entries[end].field != slot) continue;
-      const auto fields = node->fields();
-      if (std::none_of(fields.begin(), fields.end(), [&](const FieldInfo &field) {
-            return field.x3dName == slot && field.type == X3DFieldType::MFNode;
-          })) continue;
-      std::size_t begin = i - 1;
-      while (begin > 0 && entries[begin - 1].field == slot) --begin;
-      visited.clear();
-      bool safe = true;
-      for (std::size_t j = begin; j < i && safe; ++j)
-        safe = literal(literal, entries[j]);
-      if (safe)
-        std::rotate(entries.begin() + begin, entries.begin() + i, entries.begin() + end);
-      i = end - 1;
-    }
-    std::unordered_set<std::string> emittedFields;
+    // Classic assigns a field once and admits no declaration inside a list.
+    const auto entries = groupStatementsByField(
+        *bodyOrder_, runtime::orderedNodeStatements(*bodyOrder_, node, positional),
+        DeclarationPlacement::BeforeField, *aliases_);
     for (std::size_t i = 0; i < entries.size();) {
       const auto &entry = entries[i];
       if (entry.kind == runtime::ProtoBodyStatement::Kind::Proto) {
@@ -718,10 +688,6 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
             vrml97_->diagnostics.droppedTree(*entries[i].node);
         continue;
       }
-      if (!emittedFields.insert(slot).second)
-        throw std::runtime_error(
-            "cannot currently preserve PROTO body child order in Classic "
-            "within one node field: " + slot);
       const FieldInfo *field = nullptr;
       for (const auto &f : node->fields())
         if (f.isNode() && f.x3dName == slot) { field = &f; break; }

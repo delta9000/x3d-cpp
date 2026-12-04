@@ -194,20 +194,24 @@ Interface event redirects are registered after the primary is known.
 - Expansion rebuilds affected MFNode slots in this order, preserving USE
   aliases.
 - XML and canonical XML replay the merged order.
-- Classic declarations must fall between complete field assignments.
-- When declarations split a node field after an ordinary node prefix, the
-  Classic writer moves them before that prefix and writes one field
-  assignment.
-- It checks the whole prefix graph and refuses to cross prototype instances or
-  declarations, which could change lexical lookup.
-- Child order and DEF/USE identity remain intact; the in-memory ledger is
-  unchanged.
-- Other repeated field groups still fail explicitly (PROTO-NESTED-WRITE).
-- `literalPrefixDeclarationRoundTripTest` exercises Classic, XML/canonical
-  XML, and JSON hops with local and unused external declarations.
-- JSON likewise rejects repeated slot groups rather than emitting duplicate
-  keys.
-- These are current implementation limits.
+- ClassicVRML assigns each node field once and admits no declaration inside
+  an MFNode list; X3D-JSON holds each `-field` key once per object.
+  `groupStatementsByField` (`runtime/codecs/BodyStatementOrder.hpp`) writes
+  each field's statements together for both: Classic moves splitting
+  declarations before the field assignment, JSON keeps them in the field's
+  array.
+- A moved declaration stays before every statement that followed it. When a
+  statement it moves past names another prototype the same way (directly, in
+  a descendant, a field value, an interface default or a nested declaration
+  body), the declaration is written as `<name>_2` (the first unused suffix)
+  and the instances that resolve to it use that name.
+- Child order within each field and DEF/USE identity remain intact; the
+  in-memory ledger is unchanged. Statements of different fields can change
+  relative order, which no reader observes.
+- Tests: `literalPrefixDeclarationRoundTripTest`, `node contained interleaved
+  field test`, `descendant prototype hoist rename test`, `interleaved field
+  groups with declarations round trip test`, `repeated node field json round
+  trip test` (`proto_front_door_test.cpp`).
 - JSON round trips demonstrate repository compatibility, not ISO encoding
   conformance.
 - Ordinary interface-default graphs use the same capture and writer context,
@@ -240,7 +244,6 @@ Interface event redirects are registered after the primary is known.
 - All four writers emit DEF/USE for shared expanded primaries.
 - See
   [ADR-0056](../../explanation/decisions/0056-prototype-instance-default-templates.md).
-- Cross-encoding ordering limits remain open under PROTO-NESTED-WRITE.
 - Source UNIT snapshots include retained unused nested declarations.
 
 ### Nested interface routes

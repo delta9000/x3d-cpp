@@ -8,6 +8,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Every PROTO body statement order writes in ClassicVRML and JSON
+  (PROTO-NESTED-WRITE).** Statements are grouped by field, and a declaration
+  that moves is renamed when needed so names still bind to the same nodes.
+  The writers no longer reject these bodies.
+
 - **UNIT statements cover every dimensional field (REQ-UNIT).** The length,
   angle, mass and force map covers every authorable field of the built-in
   nodes, including mixed fields and `-1` sentinels. The XML, canonical XML,
