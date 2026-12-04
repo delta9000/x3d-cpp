@@ -14,9 +14,10 @@
 #include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/Script.hpp"
 
+#include "ScriptEngine.hpp"
+#include "ScriptSystem.hpp"
 #ifdef X3D_SIM_HAVE_SCRIPT
 #  include "EcmaScriptBackend.hpp"
-#  include "ScriptSystem.hpp"
 #endif
 
 #ifdef X3D_HAVE_PHYSICS
@@ -65,34 +66,51 @@ inline void attachPhysics(x3d::runtime::Scene &scene,
 #endif
 }
 
+/// Optional inputs to attachFullRuntime.
+struct RuntimeOptions {
+  /// Directory that Script and LoadSensor urls resolve against (and are
+  /// confined to, ADR-0038); empty means the current directory.
+  std::string resourceDir;
+  /// Engines that join the built-in ECMAScript engine (e.g. the external Java
+  /// host for `x3d sim --java`). Each Script runs on the engine that loads the
+  /// first usable entry of its url.
+  std::vector<std::shared_ptr<x3d::runtime::ScriptEngine>> extraScriptEngines;
+};
+
 /// Requires ctx.buildSceneGraph(scene) and ctx.buildFrom(scene) to establish
 /// the route graph and scene index. Reports optional subsystem attachment.
 inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
-                                       x3d::runtime::X3DExecutionContext &ctx) {
+                                       x3d::runtime::X3DExecutionContext &ctx,
+                                       const RuntimeOptions &options = {}) {
   using namespace x3d::runtime;
   RuntimeWiring wiring;
 
   // §29.2.5: prepareEvents precedes sensors and cascade delivery.
   // addScriptSystem also wires the post-cascade eventsProcessed hook.
-#ifdef X3D_SIM_HAVE_SCRIPT
   {
-    auto backend = std::make_shared<EcmaScriptBackend>();
-    // Resolve Script URLs and autoRefresh requests within activeConfineRoot.
-    // See ADR-0038 for path confinement.
-    auto scriptSys = std::make_shared<ScriptSystem>(
-        backend, "x3d-sim", "4.0", io::file::makeFileResolver());
-    // Browser.createX3DFromString / createVrmlFromString parse through the SDK.
-    scriptSys->setSceneFactory(x3d::codec::makeStringSceneFactory());
-    detail::forEachNode(scene, [&](X3DNode *n) {
-      if (n && dynamic_cast<const x3d::nodes::Script *>(n) != nullptr) {
-        scriptSys->attach(n, ctx);
-        ++wiring.scriptsEnrolled;
-      }
-    });
-    ctx.addScriptSystem(scriptSys);
-    wiring.scriptEngineLinked = true;
-  }
+    std::vector<std::shared_ptr<ScriptEngine>> engines;
+#ifdef X3D_SIM_HAVE_SCRIPT
+    engines.push_back(std::make_shared<EcmaScriptBackend>());
 #endif
+    engines.insert(engines.end(), options.extraScriptEngines.begin(), options.extraScriptEngines.end());
+    if (!engines.empty()) {
+      // Resolve Script URLs and autoRefresh requests within activeConfineRoot.
+      // See ADR-0038 for path confinement.
+      auto scriptSys = std::make_shared<ScriptSystem>(
+          engines.front(), "x3d-sim", "4.0", io::file::makeFileResolver(options.resourceDir));
+      for (std::size_t i = 1; i < engines.size(); ++i) scriptSys->addEngine(engines[i]);
+      // Browser.createX3DFromString / createVrmlFromString parse through the SDK.
+      scriptSys->setSceneFactory(x3d::codec::makeStringSceneFactory());
+      detail::forEachNode(scene, [&](X3DNode *n) {
+        if (n && dynamic_cast<const x3d::nodes::Script *>(n) != nullptr) {
+          scriptSys->attach(n, ctx);
+          ++wiring.scriptsEnrolled;
+        }
+      });
+      ctx.addScriptSystem(scriptSys);
+      wiring.scriptEngineLinked = true;
+    }
+  }
 
   // §8: one system services every TimeSensor.
   {
@@ -111,7 +129,7 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
 
   // §9: LoadSensor watches local files confined to activeConfineRoot.
   // See ADR-0038 for path confinement.
-  attachLoadSensors(scene, ctx, io::file::makeFileResolver());
+  attachLoadSensors(scene, ctx, io::file::makeFileResolver(options.resourceDir));
 
   // §31: validate shader structure without compilation.
   attachShaders(scene, ctx);

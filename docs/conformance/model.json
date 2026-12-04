@@ -10913,7 +10913,7 @@
       "nodes": [
         "Script"
       ],
-      "note": "Closed 2026-09-26: ScriptSystem::resolveSource() fetches external (non-ecmascript:/javascript:) url entries through the injectable extract::AssetResolver (Ready=source, Pending=retry next tick, Failed=advance to the next url), and update() retries Pending fetches once per tick. Default resolver is the IO-free null stub; the CLI injects io::file::makeFileResolver (sim_runtime.hpp). Tested in x3d_script_system (testExternalUrlFetch).",
+      "note": "Closed 2026-09-26: ScriptSystem::resolveAndLoad() fetches external (non-ecmascript:/javascript:) url entries through the injectable extract::AssetResolver (Ready=source, Pending=retry next tick, Failed=advance to the next url), and update() retries Pending fetches once per tick. Default resolver is the IO-free null stub; the CLI injects io::file::makeFileResolver (sim_runtime.hpp). Tested in x3d_script_system (testExternalUrlFetch).",
       "severity": "major",
       "status": "closed",
       "summary": "Script external-URL (@url in source) loading + auto-refresh interaction unimplemented."

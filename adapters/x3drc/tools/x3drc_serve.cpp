@@ -6,10 +6,16 @@
 
 #include <x3d/sdk.hpp>
 
-#ifdef X3DRC_HAVE_SCRIPT
-#include <EcmaScriptBackend.hpp>
+#if defined(X3DRC_HAVE_SCRIPT) || defined(X3DRC_HAVE_JAVA)
 #include <ScriptSystem.hpp>
 #include <x3d/nodes/Script.hpp>
+#endif
+#ifdef X3DRC_HAVE_SCRIPT
+#include <EcmaScriptBackend.hpp>
+#endif
+#ifdef X3DRC_HAVE_JAVA
+#include "x3drc/script_host.hpp"
+#include <io/file/FileResolver.hpp>
 #endif
 
 #include <csignal>
@@ -43,6 +49,9 @@ int usage() {
                "  --paused             start with the clock stopped (SIGUSR1 toggles)\n"
                "  --audit FILE         append the audit log to FILE ('-' for stderr)\n"
                "  --console FILE       serve FILE (the browser console) at http://HOST:PORT/\n"
+               "  --java               run Java Scripts (url \"X.class\" or \"java:pkg.X\") in a JVM;\n"
+               "                       Script url files are then read from the scene's directory\n"
+               "  --java-classpath CP  classes and jars for java: url entries (implies --java)\n"
                "  --limit NAME=VALUE   override a limit (maxMessageBytes, maxQueuedSubmits,\n"
                "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
                "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
@@ -56,7 +65,8 @@ int main(int argc, char **argv) {
   namespace rc = x3d::x3drc;
   std::string scenePath, policyPath, listen, auditPath, consolePath;
   std::vector<std::pair<std::string, std::string>> limits;
-  bool stdio = false, allowRemote = false, paused = false;
+  bool stdio = false, allowRemote = false, paused = false, java = false;
+  std::string javaClasspath;
   std::optional<rc::Role> stdioRole;
   double rate = 60;
   for (int i = 1; i < argc; ++i) {
@@ -78,6 +88,11 @@ int main(int argc, char **argv) {
       else if (a == "--paused") paused = true;
       else if (a == "--audit") auditPath = next();
       else if (a == "--console") consolePath = next();
+      else if (a == "--java") java = true;
+      else if (a == "--java-classpath") {
+        javaClasspath = next();
+        java = true;
+      }
       else if (a == "--limit") {
         const auto kv = next();
         const auto eq = kv.find('=');
@@ -94,6 +109,12 @@ int main(int argc, char **argv) {
     }
   }
   if (scenePath.empty() || (!stdio && listen.empty()) || !(rate > 0 && rate <= 1000)) return usage();
+#ifndef X3DRC_HAVE_JAVA
+  if (java) {
+    std::cerr << "x3drc-serve: built without the Java Script host (needs a JDK 17+ at configure time)\n";
+    return 2;
+  }
+#endif
 
   rc::ServerOptions options;
   options.serverVersion = X3DRC_SERVER_VERSION;
@@ -157,14 +178,34 @@ int main(int argc, char **argv) {
   x3d::sdk::SessionOptions sessionOptions;
   sessionOptions.baseUrl = std::filesystem::absolute(scenePath).parent_path().string() + "/";
   auto session = x3d::sdk::RuntimeSession::create(std::move(loaded.document), sessionOptions);
-#ifdef X3DRC_HAVE_SCRIPT
+#if defined(X3DRC_HAVE_SCRIPT) || defined(X3DRC_HAVE_JAVA)
   {
-    auto scripts = std::make_shared<x3d::runtime::ScriptSystem>(
-        std::make_shared<x3d::runtime::EcmaScriptBackend>(), "x3drc-serve", "4.0");
-    x3d::sdk::forEachNode(session->scene(), [&](x3d::nodes::X3DNode *n) {
-      if (dynamic_cast<const x3d::nodes::Script *>(n)) scripts->attach(n, session->context());
-    });
-    session->context().addScriptSystem(scripts);
+    // Each Script runs on the engine that loads the first usable entry of its url.
+    std::vector<std::shared_ptr<x3d::runtime::ScriptEngine>> engines;
+    x3d::runtime::extract::AssetResolver resolver;
+#ifdef X3DRC_HAVE_SCRIPT
+    engines.push_back(std::make_shared<x3d::runtime::EcmaScriptBackend>());
+#endif
+#ifdef X3DRC_HAVE_JAVA
+    if (java) {
+      resolver = x3d::runtime::io::file::makeFileResolver(sessionOptions.baseUrl);
+      rc::ScriptHostOptions host;
+      host.command = rc::javaHostCommand(std::string(X3DRC_JAVA_HOST_JAR) +
+                                         (javaClasspath.empty() ? "" : ":" + javaClasspath));
+      host.scene = &session->scene();
+      host.resolver = resolver;
+      host.log = [](const std::string &line) { std::cerr << "x3drc-serve: " << line << "\n"; };
+      engines.push_back(std::make_shared<rc::ProxyScriptEngine>(std::move(host)));
+    }
+#endif
+    if (!engines.empty()) {
+      auto scripts = std::make_shared<x3d::runtime::ScriptSystem>(engines.front(), "x3drc-serve", "4.0", resolver);
+      for (std::size_t i = 1; i < engines.size(); ++i) scripts->addEngine(engines[i]);
+      x3d::sdk::forEachNode(session->scene(), [&](x3d::nodes::X3DNode *n) {
+        if (dynamic_cast<const x3d::nodes::Script *>(n)) scripts->attach(n, session->context());
+      });
+      session->context().addScriptSystem(scripts);
+    }
   }
 #endif
 

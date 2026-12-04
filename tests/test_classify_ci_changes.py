@@ -37,6 +37,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
         (["sai/src/provider.cpp"], {"sai"}),
         (["sai/README.md"], {"sai", "docs"}),
         (["adapters/sai_provider/src/sai_provider.cpp"], {"sai"}),
+        (["adapters/x3drc/java/x3drc/script/ScriptHost.java"], {"cpp"}),
         (["examples/sai_host/main.cpp"], {"cpp", "sai"}),
         (["scripts/verify_sai_provider.sh"], {"sai"}),
         (["src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.0.xml"], {"generator", "sai"}),

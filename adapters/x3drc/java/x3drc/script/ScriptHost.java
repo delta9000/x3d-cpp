@@ -1,0 +1,543 @@
+package x3drc.script;
+
+import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.web3d.x3d.sai.*;
+
+/**
+ * External Script host for x3d-cpp over the X3DRC wire (stdio framing: one JSON-RPC 2.0
+ * message per line). The runtime sends script.* requests and blocks its event cascade until
+ * the reply; the reply's outputs are posted at the request's timestamp. While serving a
+ * request a Script may use the Browser and other nodes' fields, which send nested sai.*
+ * requests on the same wire. Scripts are written against org.web3d.x3d.sai.
+ *
+ * <p>Usage: java -cp host-classes x3drc.script.ScriptHost
+ */
+public final class ScriptHost {
+  private final BufferedReader in;
+  private final PrintStream wire;
+  private final Thread mainThread = Thread.currentThread();
+  private long nextId = 1;
+  private final Map<String, Instance> scripts = new HashMap<>();
+
+  /** A runtime request being served, innermost first. */
+  private static final class Frame {
+    final Instance script;
+    final Object callId;
+    final LinkedHashMap<String, Object> outputs = new LinkedHashMap<>();
+
+    Frame(Instance script, Object callId) {
+      this.script = script;
+      this.callId = callId;
+    }
+  }
+
+  private final ArrayDeque<Frame> frames = new ArrayDeque<>();
+
+  private ScriptHost(BufferedReader in, PrintStream wire) {
+    this.in = in;
+    this.wire = wire;
+  }
+
+  public static void main(String[] args) {
+    // The protocol owns stdout; a Script's System.out goes to stderr.
+    PrintStream wire = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
+    System.setOut(System.err);
+    BufferedReader in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8), 1 << 16);
+    ScriptHost host = new ScriptHost(in, wire);
+    Map<String, Object> hello = new LinkedHashMap<>();
+    hello.put("protocol", Map.of("min", "0.1", "max", "0.1"));
+    hello.put("client", Map.of("name", "x3drc-java-script-host", "version", "0.0"));
+    hello.put("want", List.of("script.host"));
+    hello.put("scriptHost", Map.of("languages", List.of("java")));
+    host.request("session.hello", hello);
+    host.serve(-1);
+  }
+
+  // ---- wire ------------------------------------------------------------------
+
+  private void send(Map<String, Object> msg) {
+    msg.put("jsonrpc", "2.0");
+    wire.print(Json.write(msg));
+    wire.print('\n');
+    wire.flush();
+  }
+
+  /** A runtime error answer to a nested request. */
+  static final class SaiError extends RuntimeException {
+    final int code;
+    final String kind;
+
+    SaiError(int code, String kind, String message) {
+      super(message);
+      this.code = code;
+      this.kind = kind;
+    }
+
+    /** The SAI exception a Script sees. */
+    X3DException toSai() {
+      switch (kind == null ? "" : kind) {
+        case "denied": case "access": return new InvalidWritableFieldException(getMessage());
+        case "not_found": return new InvalidFieldException(getMessage());
+        case "stale_handle": return new InvalidNodeException(getMessage());
+        case "invalid_value": return new InvalidFieldValueException(getMessage());
+        case "type_mismatch": return new InvalidRouteException(getMessage());
+        case "not_in_callback": return new InvalidOperationTimingException(getMessage());
+        default: return new X3DException(getMessage());
+      }
+    }
+  }
+
+  /** Send a request and serve whatever arrives until its response. */
+  @SuppressWarnings("unchecked")
+  Object request(String method, Map<String, Object> params) {
+    long id = nextId++;
+    Map<String, Object> msg = new LinkedHashMap<>();
+    msg.put("id", (double) id);
+    msg.put("method", method);
+    msg.put("params", params);
+    send(msg);
+    Map<String, Object> response = serve(id);
+    Object err = response.get("error");
+    if (err != null) {
+      Map<String, Object> e = (Map<String, Object>) err;
+      Object data = e.get("data");
+      String kind = data instanceof Map ? (String) ((Map<String, Object>) data).get("kind") : "";
+      throw new SaiError(((Number) e.get("code")).intValue(), kind, (String) e.get("message"));
+    }
+    return response.get("result");
+  }
+
+  /**
+   * Read messages, dispatching requests and notifications, until the response with id
+   * `waitFor` arrives (returned), or forever when waitFor is negative. Requests that arrive
+   * while waiting are served re-entrantly: the runtime may call back while it serves us.
+   */
+  @SuppressWarnings("unchecked")
+  private Map<String, Object> serve(long waitFor) {
+    try {
+      String line;
+      while ((line = in.readLine()) != null) {
+        Map<String, Object> msg;
+        try {
+          msg = (Map<String, Object>) Json.parse(line);
+        } catch (RuntimeException e) {
+          Map<String, Object> reply = new LinkedHashMap<>();
+          reply.put("id", null);
+          reply.put("error", Map.of("code", -32700.0, "message", "parse error: " + e));
+          send(reply);
+          continue;
+        }
+        Object method = msg.get("method");
+        if (method instanceof String) {
+          Object params = msg.get("params");
+          dispatch((String) method, params instanceof Map ? (Map<String, Object>) params : Map.of(), msg.get("id"));
+          continue;
+        }
+        Object id = msg.get("id");
+        if (waitFor >= 0 && id instanceof Number && ((Number) id).longValue() == waitFor) return msg;
+      }
+    } catch (java.io.IOException e) {
+      // fall through: the runtime went away
+    }
+    System.exit(0);
+    return null;
+  }
+
+  private void dispatch(String method, Map<String, Object> params, Object id) {
+    Map<String, Object> reply = new LinkedHashMap<>();
+    reply.put("id", id);
+    try {
+      Object result = handle(method, params, id);
+      if (id == null) return; // notification
+      reply.put("result", result);
+    } catch (Throwable t) {
+      if (id == null) return;
+      Map<String, Object> err = new LinkedHashMap<>();
+      err.put("code", -32030.0);
+      err.put("message", t.toString());
+      err.put("data", Map.of("kind", "script_error"));
+      reply.put("error", err);
+    }
+    send(reply);
+  }
+
+  private Object handle(String method, Map<String, Object> p, Object id) throws Exception {
+    String sid = (String) p.get("script");
+    double time = p.get("time") instanceof Number ? ((Number) p.get("time")).doubleValue() : 0;
+    if (method.equals("script.load")) {
+      if (scripts.containsKey(sid)) throw new IllegalStateException("script " + sid + " is loaded");
+      Instance s = new Instance(sid, p);
+      frames.push(new Frame(s, id));
+      try {
+        s.load(p);
+      } finally {
+        frames.pop();
+      }
+      scripts.put(sid, s);
+      List<Object> hooks = new ArrayList<>(List.of("initialize", "eventsProcessed"));
+      if (s.impl instanceof X3DPerFrameObserverScript) hooks.add("prepareEvents");
+      return Map.of("hooks", hooks);
+    }
+    Instance s = scripts.get(sid);
+    if (s == null) throw new IllegalStateException("unknown script " + sid);
+    if (method.equals("script.fieldChanged")) {
+      s.fieldChanged((String) p.get("field"), p.get("value"));
+      return null;
+    }
+    Frame f = new Frame(s, id);
+    frames.push(f);
+    try {
+      switch (method) {
+        case "script.initialize": s.impl.initialize(); break;
+        case "script.prepareEvents": ((X3DPerFrameObserverScript) s.impl).prepareEvents(); break;
+        case "script.eventsProcessed": s.impl.eventsProcessed(); break;
+        case "script.shutdown":
+          scripts.remove(sid);
+          s.impl.shutdown();
+          break;
+        case "script.invoke": s.invoke((String) p.get("field"), p.get("value"), time); break;
+        default: throw new IllegalArgumentException("unknown method " + method);
+      }
+    } finally {
+      frames.pop();
+    }
+    // One output per field: the last value, at the position of its first write.
+    List<Object> outputs = new ArrayList<>();
+    for (Map.Entry<String, Object> e : f.outputs.entrySet()) {
+      Map<String, Object> o = new LinkedHashMap<>();
+      o.put("field", e.getKey());
+      o.put("value", e.getValue());
+      outputs.add(o);
+    }
+    return Map.of("outputs", outputs);
+  }
+
+  /** The innermost request served for `s`, checked for thread and timing. */
+  private Frame frameOf(Instance s) {
+    if (Thread.currentThread() != mainThread)
+      throw new InvalidOperationTimingException("SAI calls must come from the thread that delivers events");
+    for (Iterator<Frame> it = frames.iterator(); it.hasNext(); ) {
+      Frame f = it.next();
+      if (f.script == s) return f;
+    }
+    throw new InvalidOperationTimingException("SAI calls are valid only while the Script handles an event");
+  }
+
+  // ---- one loaded Script ---------------------------------------------------------
+
+  final class Instance implements Fields.Backing {
+    final String id;
+    X3DScriptImplementation impl;
+    final Map<String, Fields.Base> fields = new LinkedHashMap<>();
+    private final Map<String, Object> values = new HashMap<>();
+    final NodeRef self = new NodeRef("$self", "Script");
+    private final Map<String, NodeRef> nodes = new HashMap<>();
+    private final String browserName, browserVersion;
+    private String description = "";
+
+    @SuppressWarnings("unchecked")
+    Instance(String id, Map<String, Object> p) {
+      this.id = id;
+      Map<String, Object> b = p.get("browser") instanceof Map ? (Map<String, Object>) p.get("browser") : Map.of();
+      browserName = String.valueOf(b.getOrDefault("name", ""));
+      browserVersion = String.valueOf(b.getOrDefault("version", ""));
+      for (Object o : (List<Object>) p.get("fields")) {
+        Map<String, Object> f = (Map<String, Object>) o;
+        String name = (String) f.get("name");
+        fields.put(name, Fields.make(name, (String) f.get("type"), Fields.access((String) f.get("access")), this));
+        values.put(name, f.get("value"));
+      }
+    }
+
+    void load(Map<String, Object> p) throws Exception {
+      Class<?> cls;
+      if (p.get("classBytes") instanceof String) {
+        byte[] bytes = Base64.getDecoder().decode((String) p.get("classBytes"));
+        cls = new ScriptClassLoader(this, bytes).main();
+      } else if (p.get("className") instanceof String) {
+        // A class on the host's own classpath, which the operator chose.
+        cls = Class.forName((String) p.get("className"), false, ScriptHost.class.getClassLoader());
+      } else {
+        throw new IllegalArgumentException("a Java Script needs a .class url or java:ClassName");
+      }
+      // Check before anything of the class runs: static initializers and constructors too.
+      if (!X3DScriptImplementation.class.isAssignableFrom(cls))
+        throw new IllegalArgumentException(cls.getName() + " does not implement X3DScriptImplementation");
+      impl = (X3DScriptImplementation) cls.getDeclaredConstructor().newInstance();
+      impl.setBrowser(new BrowserImpl());
+      impl.setFields(self, Collections.unmodifiableMap(new LinkedHashMap<String, X3DField>(fields)));
+    }
+
+    void invoke(String field, Object value, double time) {
+      Fields.Base f = fields.get(field);
+      if (f == null && field.startsWith("set_")) f = fields.get(field.substring(4));
+      if (f == null) return;
+      values.put(f.name, value);
+      X3DFieldEvent ev = new X3DFieldEvent(f, time, f.getUserData());
+      for (X3DFieldEventListener l : new ArrayList<>(f.listeners)) l.readableFieldChanged(ev);
+    }
+
+    void fieldChanged(String field, Object value) {
+      if (fields.containsKey(field)) values.put(field, value);
+    }
+
+    /** A nested request for this Script, within its current call. */
+    Object sai(String method, Map<String, Object> params) {
+      Frame f = frameOf(this);
+      params.put("script", id);
+      params.put("call", f.callId);
+      try {
+        return request(method, params);
+      } catch (SaiError e) {
+        throw e.toSai();
+      }
+    }
+
+    // Fields.Backing for the Script's own fields: local values, writes become outputs.
+
+    @Override public Object get(Fields.Base f) {
+      frameOf(this);
+      return values.get(f.name);
+    }
+
+    @Override public void set(Fields.Base f, Object wire) {
+      Frame frame = frameOf(this);
+      if (!f.isWritable())
+        throw new InvalidWritableFieldException(f.name + " is not an outputOnly or inputOutput field");
+      values.put(f.name, wire);
+      frame.outputs.put(f.name, wire);
+    }
+
+    @Override public boolean local() { return true; }
+
+    @Override public X3DNode node(Object wire) {
+      String h = Fields.refHandle(wire);
+      return h == null ? null : nodeRef(h, null);
+    }
+
+    @Override public Object ref(X3DNode node) {
+      if (node == null) return null;
+      if (!(node instanceof NodeRef)) throw new InvalidNodeException("not a node of this browser");
+      return Map.of("$ref", ((NodeRef) node).handle());
+    }
+
+    NodeRef nodeRef(String handle, String type) {
+      return nodes.computeIfAbsent(handle, h -> new NodeRef("$" + h, type));
+    }
+
+    /** A node of the runtime, by address: "$self" or "$n-…". */
+    final class NodeRef implements X3DScriptNode, Fields.Backing {
+      final String at;
+      private String type;
+      private final Map<String, Fields.Base> remote = new HashMap<>();
+
+      NodeRef(String at, String type) {
+        this.at = at;
+        this.type = type;
+      }
+
+      @SuppressWarnings("unchecked")
+      String handle() {
+        if (!at.equals("$self")) return at.substring(1);
+        return (String) ((Map<String, Object>) sai("sai.getNode", new LinkedHashMap<>(Map.of("at", at)))).get("node");
+      }
+
+      @Override @SuppressWarnings("unchecked")
+      public String getNodeName() {
+        if (type == null)
+          type = (String) ((Map<String, Object>) sai("sai.getNode", new LinkedHashMap<>(Map.of("at", at)))).get("type");
+        return type;
+      }
+
+      @Override @SuppressWarnings("unchecked")
+      public X3DField getField(String name) {
+        if (this == self) {
+          Fields.Base f = fields.get(name);
+          if (f != null) return f;
+        }
+        Fields.Base f = remote.get(name);
+        if (f != null) return f;
+        Map<String, Object> info =
+            (Map<String, Object>) sai("sai.fieldInfo", new LinkedHashMap<>(Map.of("at", at, "field", name)));
+        f = Fields.make((String) info.get("name"), (String) info.get("type"), Fields.access((String) info.get("access")), this);
+        remote.put(name, f);
+        return f;
+      }
+
+      // Fields.Backing for another node's fields: each access is a nested request.
+
+      @Override @SuppressWarnings("unchecked")
+      public Object get(Fields.Base f) {
+        return ((Map<String, Object>) sai("sai.getField", new LinkedHashMap<>(Map.of("at", at, "field", f.name)))).get("value");
+      }
+
+      @Override public void set(Fields.Base f, Object wire) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("at", at);
+        p.put("field", f.name);
+        p.put("value", wire);
+        sai("sai.setField", p);
+      }
+
+      @Override public boolean local() { return false; }
+
+      @Override public X3DNode node(Object wire) { return Instance.this.node(wire); }
+
+      @Override public Object ref(X3DNode node) { return Instance.this.ref(node); }
+
+      @Override public String toString() { return "X3DNode(" + at + ")"; }
+    }
+
+    final class RouteImpl implements X3DRoute {
+      final NodeRef from, to;
+      final String fromField, toField;
+
+      RouteImpl(NodeRef from, String fromField, NodeRef to, String toField) {
+        this.from = from;
+        this.fromField = fromField;
+        this.to = to;
+        this.toField = toField;
+      }
+
+      public X3DNode getSourceNode() { return from; }
+      public String getSourceField() { return fromField; }
+      public X3DNode getDestinationNode() { return to; }
+      public String getDestinationField() { return toField; }
+    }
+
+    final class BrowserImpl implements Browser, X3DExecutionContext {
+      public String getName() { return browserName; }
+      public String getVersion() { return browserVersion; }
+      public float getCurrentSpeed() { return 0f; }
+      public float getCurrentFrameRate() { return 0f; }
+      public String getDescription() { return description; }
+      public void setDescription(String desc) { description = desc; }
+      public X3DExecutionContext getExecutionContext() { return this; }
+
+      public void print(Object msg) { sai("sai.print", new LinkedHashMap<>(Map.of("message", String.valueOf(msg)))); }
+
+      public void println(Object msg) { print(msg + "\n"); }
+
+      @SuppressWarnings("unchecked")
+      public X3DNode getNamedNode(String name) {
+        Map<String, Object> r = (Map<String, Object>) sai("sai.getNode", new LinkedHashMap<>(Map.of("at", name)));
+        return nodeRef((String) r.get("node"), (String) r.get("type"));
+      }
+
+      private Map<String, Object> end(X3DNode n, String field) {
+        if (!(n instanceof NodeRef)) throw new InvalidNodeException("not a node of this browser");
+        return Map.of("at", ((NodeRef) n).at, "field", field);
+      }
+
+      public X3DRoute addRoute(X3DNode from, String fromField, X3DNode to, String toField) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("from", end(from, fromField));
+        p.put("to", end(to, toField));
+        sai("sai.addRoute", p);
+        return new RouteImpl((NodeRef) from, fromField, (NodeRef) to, toField);
+      }
+
+      public void removeRoute(X3DRoute route) {
+        RouteImpl r = (RouteImpl) route;
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("from", end(r.from, r.fromField));
+        p.put("to", end(r.to, r.toField));
+        sai("sai.deleteRoute", p);
+      }
+    }
+  }
+
+  // ---- class loading ------------------------------------------------------------
+
+  /**
+   * One per Script loaded from class bytes. The SAI interfaces and the JDK come from the
+   * host; every other class the program needs is fetched by the runtime, through its own
+   * asset resolver, from next to the Script's url (sai.loadClass).
+   */
+  static final class ScriptClassLoader extends ClassLoader {
+    private final Instance script;
+    private final String mainPackage;
+    private final Class<?> main;
+
+    ScriptClassLoader(Instance script, byte[] bytes) {
+      super(ScriptHost.class.getClassLoader());
+      this.script = script;
+      String name = ClassFile.thisClass(bytes);
+      int dot = name.lastIndexOf('.');
+      mainPackage = dot < 0 ? "" : name.substring(0, dot);
+      main = defineClass(name, bytes, 0, bytes.length);
+    }
+
+    Class<?> main() { return main; }
+
+    @Override protected Class<?> findClass(String name) throws ClassNotFoundException {
+      try {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> r = (Map<String, Object>) script.sai("sai.loadClass",
+            new LinkedHashMap<>(Map.of("path", relativePath(mainPackage, name))));
+        byte[] bytes = Base64.getDecoder().decode((String) r.get("bytes"));
+        return defineClass(name, bytes, 0, bytes.length);
+      } catch (X3DException e) {
+        throw new ClassNotFoundException(name, e);
+      }
+    }
+
+    /** The path of class `name` relative to the directory of a class in `fromPackage`. */
+    static String relativePath(String fromPackage, String name) {
+      String[] from = fromPackage.isEmpty() ? new String[0] : fromPackage.split("\\.");
+      String[] to = name.split("\\.");
+      int common = 0;
+      while (common < from.length && common < to.length - 1 && from[common].equals(to[common])) common++;
+      StringBuilder b = new StringBuilder();
+      for (int i = common; i < from.length; i++) b.append("../");
+      for (int i = common; i < to.length - 1; i++) b.append(to[i]).append('/');
+      return b.append(to[to.length - 1]).append(".class").toString();
+    }
+  }
+
+  /** Reads this_class from a class file, so the loader knows the package before defining. */
+  static final class ClassFile {
+    static String thisClass(byte[] b) {
+      java.nio.ByteBuffer in = java.nio.ByteBuffer.wrap(b);
+      if (in.getInt() != 0xCAFEBABE) throw new ClassFormatError("not a class file");
+      in.getInt(); // minor, major
+      int count = in.getShort() & 0xFFFF;
+      String[] utf8 = new String[count];
+      int[] classNameIndex = new int[count];
+      for (int i = 1; i < count; i++) {
+        int tag = in.get() & 0xFF;
+        switch (tag) {
+          case 1: {
+            byte[] s = new byte[in.getShort() & 0xFFFF];
+            in.get(s);
+            utf8[i] = new String(s, StandardCharsets.UTF_8);
+            break;
+          }
+          case 7: classNameIndex[i] = in.getShort() & 0xFFFF; break;
+          case 8: case 16: case 19: case 20: in.getShort(); break;
+          case 15: in.get(); in.getShort(); break;
+          case 3: case 4: case 9: case 10: case 11: case 12: case 17: case 18: in.getInt(); break;
+          case 5: case 6: in.getLong(); i++; break;
+          default: throw new ClassFormatError("constant pool tag " + tag);
+        }
+      }
+      in.getShort(); // access flags
+      int thisClass = in.getShort() & 0xFFFF;
+      return utf8[classNameIndex[thisClass]].replace('/', '.');
+    }
+  }
+}

@@ -27,6 +27,9 @@
 
 // sim subcommand: full-runtime wiring helper + field-change tracer.
 #include "sim_runtime.hpp"
+#ifdef X3D_SIM_HAVE_JAVA
+#include "x3drc/script_host.hpp"
+#endif
 #include "sim_tracer.hpp"
 
 // Profile-fit machinery (used by `validate --profile-fit`); promoted to a
@@ -937,6 +940,7 @@ int cmdSim(const std::vector<std::string> &args) {
     static const char *kUsage =
         "usage: x3d sim <input> [--fps F] [--ticks N | --duration D]\n"
         "               [--move 'x y z -> x y z over Ds'] [--watch DEF.field ...] [--json]\n"
+        "               [--java] [--java-classpath CP]\n"
         "\n"
         "  Headless behavior simulation: drive the full event/behavior runtime\n"
         "  (TimeSensors, interpolators, event utilities, scripts, view-dependent\n"
@@ -953,6 +957,9 @@ int cmdSim(const std::vector<std::string> &args) {
         "    --duration D   seconds to simulate => N = round(D * F) (overrides --ticks)\n"
         "    --watch S      restrict the trace to field spec 'Node.field' (repeatable)\n"
         "    --json         emit a machine trace: [{tick,t,changes:[{node,field,value}]}]\n"
+        "    --java         run Java Scripts (url \"X.class\" or \"java:pkg.X\") in a JVM\n"
+        "                   (needs a build with X3DRC and a JDK; java from JAVA_HOME or PATH)\n"
+        "    --java-classpath CP  classes and jars for java: url entries (implies --java)\n"
         "\n"
         "  Node names: DEF name if present, else a stable '<Type>#<index>' id.\n"
         "\n"
@@ -975,6 +982,8 @@ int cmdSim(const std::vector<std::string> &args) {
     bool jsonMode = false;
     std::string moveSpec;
     std::vector<std::string> watch;
+    bool java = false;
+    std::string javaClasspath;
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
         const std::string &a = args[static_cast<size_t>(i)];
@@ -1009,6 +1018,12 @@ int cmdSim(const std::vector<std::string> &args) {
             watch.push_back(args[static_cast<size_t>(++i)]);
         } else if (a == "--json") {
             jsonMode = true;
+        } else if (a == "--java") {
+            java = true;
+        } else if (a == "--java-classpath") {
+            if (!needArg("--java-classpath")) return 1;
+            javaClasspath = args[static_cast<size_t>(++i)];
+            java = true;
         } else if (!a.empty() && a[0] == '-') {
             std::cerr << "error: unknown option: " << a << "\n" << kUsage;
             return 1;
@@ -1055,10 +1070,31 @@ int cmdSim(const std::vector<std::string> &args) {
     // Wire the full behavior runtime
     sdk::X3DExecutionContext ctx;
     x3d::sim::RuntimeWiring wiring;
+    x3d::sim::RuntimeOptions runtimeOptions;
+    // Script and LoadSensor urls resolve against the input file's directory.
+    runtimeOptions.resourceDir = std::filesystem::absolute(inPath).parent_path().string();
+#ifdef X3D_SIM_HAVE_JAVA
+    if (java) {
+        x3d::x3drc::ScriptHostOptions host;
+        host.command = x3d::x3drc::javaHostCommand(
+            std::string(X3DRC_JAVA_HOST_JAR) + (javaClasspath.empty() ? "" : ":" + javaClasspath));
+        host.scene = &doc.scene;
+        host.resolver = x3d::runtime::io::file::makeFileResolver(runtimeOptions.resourceDir);
+        host.log = [](const std::string &line) { std::cerr << "note: java: " << line << "\n"; };
+        runtimeOptions.extraScriptEngines.push_back(
+            std::make_shared<x3d::x3drc::ProxyScriptEngine>(std::move(host)));
+    }
+#else
+    if (java) {
+        std::cerr << "error: this x3d was built without the Java Script host "
+                     "(configure with X3D_CPP_BUILD_X3DRC=ON and a JDK 17+)\n";
+        return 1;
+    }
+#endif
     try {
         ctx.buildSceneGraph(doc.scene);
         ctx.buildFrom(doc.scene);
-        wiring = x3d::sim::attachFullRuntime(doc.scene, ctx);
+        wiring = x3d::sim::attachFullRuntime(doc.scene, ctx, runtimeOptions);
     } catch (const std::exception &e) {
         std::cerr << "error: failed to build runtime: " << e.what() << "\n";
         return 2;

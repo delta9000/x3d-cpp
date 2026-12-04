@@ -35,8 +35,8 @@ using namespace x3d::core;
 
 /**
  * @brief Drives x3d::nodes::Script-node lifecycle + event delivery through the cascade.
- * @details One ScriptSystem backs one *language* engine (the ScriptEngine seam);
- *          it enrolls x3d::nodes::Script nodes via attach() and owns their per-script SAI
+ * @details One ScriptSystem holds one or more language engines (the
+ *          ScriptEngine seam) and picks one per Script from its url list; it enrolls x3d::nodes::Script nodes via attach() and owns their per-script SAI
  *          surface + load handle. It is a System so the context drives its
  *          prepareEvents phase each tick; the eventsProcessed phase is driven by
  *          the post-cascade hook installed by addScriptSystem().
@@ -59,10 +59,34 @@ public:
   ScriptSystem(std::shared_ptr<ScriptEngine> engine, std::string browserName,
                std::string browserVersion,
                extract::AssetResolver resolver = nullptr)
-      : engine_(std::move(engine)), name_(std::move(browserName)),
-        version_(std::move(browserVersion)),
+      : name_(std::move(browserName)), version_(std::move(browserVersion)),
         resolver_(resolver ? std::move(resolver)
-                           : extract::makeNullAssetResolver()) {}
+                           : extract::makeNullAssetResolver()) {
+    addEngine(std::move(engine));
+  }
+
+  /**
+   * @brief Register a further language engine.
+   * @details Each entry of a Script's url list is offered to the engines in
+   *          registration order (ScriptEngine::urlUse, acceptsSource); the
+   *          first that loads it runs the Script. When none does (no engine
+   *          takes the entry, the fetch fails, the program fails to load, or
+   *          the engine is unavailable) the next entry is tried (§29.2.8).
+   *          `Script.sourceCode` goes to the first engine that accepts and
+   *          loads it. Register engines before enrolling Scripts.
+   */
+  void addEngine(std::shared_ptr<ScriptEngine> engine) {
+    if (!engine) return;
+    if (!scripts_.empty())
+      throw std::logic_error("ScriptSystem: add engines before enrollment");
+    engines_.push_back(std::move(engine));
+  }
+
+  /// The engine running `script`, or null while it is not loaded.
+  ScriptEngine *engineFor(x3d::nodes::Script *script) {
+    Entry *e = entryFor(script);
+    return e && e->handle != kInvalidScriptHandle ? e->engine : nullptr;
+  }
 
   /**
    * @brief Supply the parser behind Browser.createX3DFromString /
@@ -95,11 +119,10 @@ public:
 
   /// ISO/IEC 19775-1 §29.2.3: unload scripts while their context is alive.
   void shutdown() {
-    if (!engine_) return;
     for (auto &up : scripts_) {
       if (up && up->handle != kInvalidScriptHandle) {
         const auto handle = std::exchange(up->handle, kInvalidScriptHandle);
-        engine_->shutdown(handle);
+        up->engine->shutdown(handle);
       }
     }
     scripts_.clear();
@@ -146,8 +169,8 @@ public:
     scripts_.erase(std::remove_if(scripts_.begin(), scripts_.end(),
         [&](const auto &entry) {
           if (entry->script != script) return false;
-          if (engine_ && entry->handle != kInvalidScriptHandle)
-            engine_->shutdown(entry->handle);
+          if (entry->handle != kInvalidScriptHandle)
+            entry->engine->shutdown(entry->handle);
           return true;
         }), scripts_.end());
   }
@@ -187,7 +210,7 @@ public:
       Entry &e = *up;
       if (e.handle == kInvalidScriptHandle) continue;
       e.receivedEventThisTick = false;  // clear the per-tick receiver flag
-      engine_->prepareEvents(e.handle, now);
+      e.engine->prepareEvents(e.handle, now);
     }
   }
 
@@ -213,14 +236,14 @@ public:
         if (e.handle == kInvalidScriptHandle) continue;
         // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
         for (auto &ev : e.deferred) {
-          engine_->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
+          e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
           e.receivedEventThisTick = true;
           e.lastEventTimestamp = ev.timestamp;
           ran = true;
         }
         e.deferred.clear();
         if (e.receivedEventThisTick && processed.insert(&e).second) {
-          engine_->eventsProcessed(e.handle, e.lastEventTimestamp);
+          e.engine->eventsProcessed(e.handle, e.lastEventTimestamp);
           ran = true;
         }
         e.receivedEventThisTick = false;  // at most once per cascade
@@ -251,7 +274,7 @@ public:
     Entry *e = entryFor(script);
     if (!e || e->handle == kInvalidScriptHandle) return;
     if (script->getMustEvaluate()) {
-      engine_->invoke(e->handle, eventName, value, type, timestamp);
+      e->engine->invoke(e->handle, eventName, value, type, timestamp);
       e->receivedEventThisTick = true;
       e->lastEventTimestamp = timestamp;
     } else {
@@ -284,7 +307,7 @@ public:
       // The script's own write to the field arrives here as an event too; it
       // is not an event sent to the script, so no function runs for it.
       if (e->sai.takeSelfPost(info.x3dName)) return;
-      engine_->updateField(e->handle, info.x3dName, value, info.type);
+      e->engine->updateField(e->handle, info.x3dName, value, info.type);
       // ISO/IEC 19777-1 4.3.5.2.1: the function for an inputOutput field is
       // the field name with set_ prepended. A script without one ignores the
       // event (4.3.5.4).
@@ -308,7 +331,7 @@ public:
       e = entryFor(script);
     }
     if (e && e->handle != kInvalidScriptHandle) {
-      engine_->retire(std::exchange(e->handle, kInvalidScriptHandle));
+      e->engine->retire(std::exchange(e->handle, kInvalidScriptHandle));
     }
     script->setUrl(newUrl);
     if (e) {
@@ -354,14 +377,7 @@ public:
   }
 
   /** @brief True if `entry` carries its script body inline (no fetch needed). */
-  static bool isInlineScheme(const std::string &entry) {
-    static const char *kSchemes[] = {"ecmascript:", "javascript:",
-                                     "vrmlscript:"};
-    for (const char *scheme : kSchemes) {
-      if (entry.rfind(scheme, 0) == 0) return true;
-    }
-    return false;
-  }
+  static bool isInlineScheme(const std::string &entry) { return isInlineScriptUrl(entry); }
 
   /**
    * @brief Decode an inline ecmascript:/javascript: url to its source body.
@@ -369,7 +385,7 @@ public:
    *          or empty if no entry in the preference list is an inline script.
    *          The url is a preference-ordered list (§29.2.8): the first inline
    *          entry wins. External (non-inline) entries are not fetched here —
-   *          that needs the AssetResolver seam and is done by resolveSource().
+   *          that needs the AssetResolver seam and is done by resolveAndLoad().
    */
   static std::string decodeInlineSource(const MFString &url) {
     for (const std::string &entry : url) {
@@ -385,7 +401,7 @@ public:
    *          into x3d::nodes::Script.sourceCode, so prefer it. When sourceCode is empty (the
    *          programmatic / inline-url path) fall back to the url inline scheme
    *          decode (ecmascript:/javascript:/vrmlscript:). An external url yields
-   *          empty here — resolveSource() is the path that fetches those through
+   *          empty here — resolveAndLoad() is the path that fetches those through
    *          the AssetResolver seam.
    */
   static std::string scriptSource(const x3d::nodes::Script &script) {
@@ -412,6 +428,7 @@ private:
     x3d::nodes::Script *script;
     SaiContext sai;
     ScriptHandle handle = kInvalidScriptHandle;
+    ScriptEngine *engine = nullptr; ///< the engine that minted `handle`
     bool receivedEventThisTick = false;
     double lastEventTimestamp = 0.0;
     std::vector<DeferredEvent> deferred;
@@ -435,67 +452,91 @@ private:
     return nullptr;
   }
 
-  /**
-   * @brief Resolve the script's body: sourceCode, else url preference order.
-   * @details The url is a preference-ordered list (§29.2.8). Inline-scheme
-   *          entries (ecmascript:/javascript:/vrmlscript:) decode directly.
-   *          External entries go through the AssetResolver seam, tried in order:
-   *            - Ready   -> the fetched bytes are the source; stop;
-   *            - Pending -> remember the position and retry the same entry on a
-   *                         later tick (return nullopt);
-   *            - Failed  -> advance to the next entry.
-   *          Returns nullopt when there is no content yet (a pending fetch, or
-   *          every entry exhausted) — the script stays inert. This is a
-   *          permitted delay; the spec's load is asynchronous (§29.2.3).
-   */
-  std::optional<std::string> resolveSource(Entry &e) {
-    const SFString &src = e.script->getSourceCode();
-    if (!src.empty()) return src;
-    const MFString &url = e.script->getUrl();
-    while (e.urlCandidate < url.size()) {
-      const std::string &u = url[e.urlCandidate];
-      if (isInlineScheme(u)) return decodeInlineUrl(u);
-      if (u.empty()) {
-        ++e.urlCandidate;
-        continue;
-      }
-      const extract::AssetResult r = resolver_(u, extract::AssetKind::Inline);
-      if (r.ready()) {
-        e.pendingFetch = false;
-        return std::string(r.bytes.begin(), r.bytes.end());
-      }
-      if (r.pending()) {
-        e.pendingFetch = true;
-        return std::nullopt; // retry this same candidate on a later tick
-      }
-      ++e.urlCandidate; // Failed -> try the next url in preference order.
-    }
-    e.pendingFetch = false;
-    return std::nullopt;
+  /// Load `source` with `engine` if it takes it; on success the Entry runs on it.
+  bool tryLoad(Entry &e, ScriptEngine &engine, const std::string &source,
+               const std::string &urlEntry) {
+    if (!engine.acceptsSource(source)) return false;
+    const ScriptHandle h = engine.loadFromUrl(*e.script, source, e.sai, urlEntry);
+    if (h == kInvalidScriptHandle) return false;
+    e.handle = h;
+    e.engine = &engine;
+    return true;
   }
 
   /**
-   * @brief Load (resolve source + engine.load) then initialize a Script.
-   * @details No-op if already loaded. Resolves from sourceCode (the reader-CDATA
-   *          path, §3.3) or the url preference list (inline decode, else an
-   *          AssetResolver fetch). A Pending/absent source yields no handle (the
-   *          script stays inert until content arrives). initialize() runs
-   *          immediately after a successful load so it precedes the script's
-   *          first event (§29.2.3).
+   * @brief Load the Script from sourceCode, else from its url preference list.
+   * @details `Script.sourceCode` (reader CDATA, JSON source, VRML body) goes to
+   *          the first engine that accepts and loads it. Otherwise the url is
+   *          walked in preference order (§29.2.8), each entry offered to the
+   *          engines in registration order (ScriptEngine::urlUse):
+   *            - Direct -> inline schemes are decoded, other entries passed as
+   *                        written (`java:` class names);
+   *            - Fetch  -> fetched once per entry through the AssetResolver:
+   *                        Ready bytes go to each fetching engine that accepts
+   *                        them; Pending remembers the position and retries on
+   *                        a later tick; Failed moves on;
+   *            - Skip   -> the next engine.
+   *          An entry no engine loads (unclaimed, failed fetch, a program that
+   *          fails to load, an engine that is unavailable) gives way to the
+   *          next. Returns false while nothing is loaded; the Script stays
+   *          inert, a permitted delay (§29.2.3).
+   */
+  bool resolveAndLoad(Entry &e) {
+    const SFString &src = e.script->getSourceCode();
+    if (!src.empty()) {
+      for (auto &engine : engines_)
+        if (tryLoad(e, *engine, src, {})) return true;
+      return false;
+    }
+    const MFString &url = e.script->getUrl();
+    for (; e.urlCandidate < url.size(); ++e.urlCandidate) {
+      const std::string &u = url[e.urlCandidate];
+      if (u.empty()) continue;
+      std::optional<std::string> fetched;
+      bool fetchTried = false;
+      for (auto &engine : engines_) {
+        const ScriptEngine::UrlUse use = engine->urlUse(u);
+        if (use == ScriptEngine::UrlUse::Skip) continue;
+        if (use == ScriptEngine::UrlUse::Direct) {
+          if (tryLoad(e, *engine, isInlineScheme(u) ? decodeInlineUrl(u) : u, u)) break;
+          continue;
+        }
+        if (!fetchTried) {
+          fetchTried = true;
+          const extract::AssetResult r = resolver_(u, extract::AssetKind::Inline);
+          if (r.pending()) {
+            e.pendingFetch = true;
+            return false; // retry this same candidate on a later tick
+          }
+          if (r.ready()) fetched.emplace(r.bytes.begin(), r.bytes.end());
+        }
+        if (fetched && tryLoad(e, *engine, *fetched, u)) break;
+      }
+      if (e.handle != kInvalidScriptHandle) {
+        e.pendingFetch = false;
+        return true;
+      }
+    }
+    e.pendingFetch = false;
+    return false;
+  }
+
+  /**
+   * @brief Load (resolveAndLoad) then initialize a Script.
+   * @details No-op if already loaded. A Pending or absent source yields no
+   *          handle (the script stays inert until content arrives).
+   *          initialize() runs immediately after a successful load so it
+   *          precedes the script's first event (§29.2.3).
    */
   void loadAndInitialize(Entry &e, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) return; // already loaded
-    std::optional<std::string> source = resolveSource(e);
-    if (!source) return; // pending fetch / no content -> inert
-    e.handle = engine_->load(*e.script, *source, e.sai);
-    if (e.handle != kInvalidScriptHandle) {
-      engine_->initialize(e.handle);
-      if (!e.windowStarted) {
-        e.refreshWindowStart = ctx.now();
-        e.windowStarted = true;
-      }
-      scheduleRefresh(e, ctx.now());
+    if (!resolveAndLoad(e)) return; // pending fetch / no content -> inert
+    e.engine->initialize(e.handle);
+    if (!e.windowStarted) {
+      e.refreshWindowStart = ctx.now();
+      e.windowStarted = true;
     }
+    scheduleRefresh(e, ctx.now());
   }
 
   /**
@@ -572,7 +613,7 @@ private:
    */
   void refresh(Entry &e, double now, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) {
-      engine_->shutdown(e.handle);
+      e.engine->shutdown(e.handle);
       e.handle = kInvalidScriptHandle;
     }
     e.urlCandidate = 0; // re-run the url preference list from the top
@@ -582,7 +623,8 @@ private:
     loadAndInitialize(e, ctx);
   }
 
-  std::shared_ptr<ScriptEngine> engine_;
+  /// Registration order is the order url entries are offered in.
+  std::vector<std::shared_ptr<ScriptEngine>> engines_;
   std::string name_;
   std::string version_;
   extract::AssetResolver resolver_;

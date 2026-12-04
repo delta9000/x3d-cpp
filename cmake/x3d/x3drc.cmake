@@ -1,8 +1,10 @@
 # cmake/x3d/x3drc.cmake — the X3DRC 0.1 control-protocol server (adapters/x3drc):
-# the server library, its WebSocket and stdio transports, x3drc-serve, and the
-# loopback and real-transport acceptance tests. POSIX sockets only.
+# the server library, its WebSocket and stdio transports, x3drc-serve, the Java
+# Script host jar, and the loopback and real-transport acceptance tests. POSIX
+# sockets only.
 
 option(X3D_CPP_BUILD_X3DRC "Build the X3DRC control-protocol server and x3drc-serve (POSIX)" OFF)
+option(X3D_CPP_X3DRC_REQUIRE_JAVA "Fail configure when Java 17+ is missing, instead of building without the Java Script host" OFF)
 
 if(X3D_CPP_BUILD_X3DRC)
     if(WIN32)
@@ -14,6 +16,7 @@ if(X3D_CPP_BUILD_X3DRC)
         "${_x3drc}/src/address.cpp"
         "${_x3drc}/src/codec.cpp"
         "${_x3drc}/src/policy.cpp"
+        "${_x3drc}/src/script_host.cpp"
         "${_x3drc}/src/server.cpp"
         "${_x3drc}/src/stdio.cpp"
         "${_x3drc}/src/websocket.cpp")
@@ -31,6 +34,30 @@ if(X3D_CPP_BUILD_X3DRC)
         target_compile_definitions(x3drc_serve PRIVATE X3DRC_HAVE_SCRIPT=1)
     endif()
 
+    # The Java Script host (adapters/x3drc/java), as a jar, when a JDK 17+ is
+    # found. x3drc-serve and `x3d sim` run Java Scripts with it under --java.
+    if(X3D_CPP_X3DRC_REQUIRE_JAVA)
+        find_package(Java 17 REQUIRED COMPONENTS Development Runtime)
+    else()
+        find_package(Java 17 COMPONENTS Development Runtime)
+    endif()
+    if(Java_FOUND)
+        set(X3DRC_JAVA_HOST_JAR "${CMAKE_CURRENT_BINARY_DIR}/x3drc-script-host.jar")
+        set(_x3drc_host_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/host")
+        file(GLOB_RECURSE _x3drc_host_java CONFIGURE_DEPENDS "${_x3drc}/java/*.java")
+        add_custom_command(
+            OUTPUT "${X3DRC_JAVA_HOST_JAR}"
+            COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_x3drc_host_classes}"
+            COMMAND "${Java_JAVAC_EXECUTABLE}" --release 17 -d "${_x3drc_host_classes}" ${_x3drc_host_java}
+            COMMAND "${Java_JAR_EXECUTABLE}" cf "${X3DRC_JAVA_HOST_JAR}" -C "${_x3drc_host_classes}" .
+            DEPENDS ${_x3drc_host_java}
+            COMMENT "Building the Java Script host jar")
+        add_custom_target(x3drc_java_host ALL DEPENDS "${X3DRC_JAVA_HOST_JAR}")
+        add_dependencies(x3drc_serve x3drc_java_host)
+        target_compile_definitions(x3drc_serve PRIVATE
+            X3DRC_HAVE_JAVA=1 X3DRC_JAVA_HOST_JAR="${X3DRC_JAVA_HOST_JAR}")
+    endif()
+
     if(X3D_CPP_BUILD_TESTS)
         add_executable(x3drc_server_test
             "${_x3drc}/tests/codec_test.cpp"
@@ -38,6 +65,36 @@ if(X3D_CPP_BUILD_X3DRC)
         target_include_directories(x3drc_server_test PRIVATE "${_x3drc}/src")
         target_link_libraries(x3drc_server_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
         add_test(NAME x3drc_server_test COMMAND x3drc_server_test)
+
+        # External Script hosts: a real JVM runs the test Script programs.
+        if(TARGET x3drc_java_host AND TARGET x3d_ecmascript_backend)
+            set(_x3drc_test_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/test-host")
+            set(_x3drc_scene_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/scene")
+            file(GLOB_RECURSE _x3drc_test_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/host/*.java")
+            file(GLOB_RECURSE _x3drc_scene_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/scene/*.java")
+            add_custom_command(
+                OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/test-stamp"
+                COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_x3drc_test_classes}" "${_x3drc_scene_classes}"
+                COMMAND "${Java_JAVAC_EXECUTABLE}" --release 17 -cp "${X3DRC_JAVA_HOST_JAR}"
+                        -d "${_x3drc_test_classes}" ${_x3drc_test_java}
+                COMMAND "${Java_JAVAC_EXECUTABLE}" --release 17 -cp "${X3DRC_JAVA_HOST_JAR}"
+                        -d "${_x3drc_scene_classes}" ${_x3drc_scene_java}
+                COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/test-stamp"
+                DEPENDS ${_x3drc_test_java} ${_x3drc_scene_java} "${X3DRC_JAVA_HOST_JAR}"
+                COMMENT "Compiling the Java test Scripts")
+            add_custom_target(x3drc_java_test_classes DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/test-stamp")
+            add_dependencies(x3drc_java_test_classes x3drc_java_host)
+            add_executable(x3drc_script_host_test "${_x3drc}/tests/script_host_test.cpp")
+            add_dependencies(x3drc_script_host_test x3drc_java_test_classes)
+            target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_ecmascript_backend x3d_doctest_main)
+            target_compile_definitions(x3drc_script_host_test PRIVATE
+                X3DRC_JAVA="${Java_JAVA_EXECUTABLE}"
+                X3DRC_SCRIPT_CLASSPATH="${X3DRC_JAVA_HOST_JAR}:${_x3drc_test_classes}"
+                X3DRC_SCENE_CLASSES="${_x3drc_scene_classes}")
+            add_test(NAME x3drc_script_host_test COMMAND x3drc_script_host_test)
+            # Its own label: it needs a JDK, which the behavior and sanitizer suites do not.
+            set_tests_properties(x3drc_script_host_test PROPERTIES TIMEOUT 300 LABELS java)
+        endif()
 
         find_package(Python3 COMPONENTS Interpreter)
         if(Python3_FOUND)

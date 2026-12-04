@@ -34,11 +34,13 @@ through `Channel` queues. The adapter is outside the runtime library: it builds 
 | `adapters/x3drc/src/policy.cpp` | Policy file parsing |
 | `adapters/x3drc/src/websocket.cpp` | RFC 6455 listener: handshake checks, framing, console page |
 | `adapters/x3drc/src/stdio.cpp` | Line-framed transport over two file descriptors |
+| `adapters/x3drc/include/x3drc/script_host.hpp`, `src/script_host.cpp` | `ProxyScriptEngine` and `javaHostCommand`: Script programs in another process ([External Script hosts](../../explanation/external-script-hosts.md)) |
+| `adapters/x3drc/java/` | Java Script host, built into `x3drc-script-host.jar` ([Run Java Scripts](../../how-to/run-java-scripts.md)) |
 | `adapters/x3drc/tools/x3drc_serve.cpp` | `x3drc-serve`: load, tick at a fixed rate, serve |
 | `adapters/x3drc/python/x3drc/` | Python client (`client.py`) and MCP adapter (`mcp.py`), stdlib only |
 | `adapters/x3drc/console/index.html` | Browser console that `x3drc-serve --console` serves |
 | `docs/wiki/reference/x3drc-registry.yaml` | Methods and notifications with JSON Schema |
-| `cmake/x3d/x3drc.cmake` | Targets `x3drc`, `x3drc_serve`, tests |
+| `cmake/x3d/x3drc.cmake` | Targets `x3drc`, `x3drc_serve`, `x3drc_java_host` (the jar, with a JDK 17+), tests |
 
 ## Interfaces and seams
 

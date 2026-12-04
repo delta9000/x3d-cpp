@@ -458,7 +458,9 @@ class Writer:
         self.inflight: Submission | None = None
         self.results: list[dict] = []
         self.errors: list[Exception] = []
-        self._lock = threading.Lock()
+        # Re-entrant: a submission that is already finished when submit()
+        # returns runs _done inside _flush_locked.
+        self._lock = threading.RLock()
 
     def write(self, at: str, value: Any) -> None:
         with self._lock:
