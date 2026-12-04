@@ -131,7 +131,10 @@ std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile pr
   std::vector<ComponentShortfall> out;
   const ProfileDef *def = definition(profile);
   if (!def) return out;
-  for (const auto &[component, usage] : componentUsage(scene)) {
+  for (const auto &entry : componentUsage(scene)) {
+    // Named references, not structured bindings: clang 14 cannot capture bindings.
+    const std::string &component = entry.first;
+    const Usage &usage = entry.second;
     if (allowed(*def, component, usage)) continue;
     // A <component> statement adds its level to the profile.
     const bool requested = std::any_of(declared.begin(), declared.end(), [&](const Component &c) {

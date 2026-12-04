@@ -69,8 +69,9 @@ const std::map<X3DFieldType, std::string> kSamples = {
 
 TEST_CASE("FieldValue: every field type round-trips read -> write -> read through reflection") {
   std::set<X3DFieldType> covered;
-  for (const auto &[name, make] : x3d::nodes::X3DNodeFactory::registry()) {
-    auto node = make();
+  for (const auto &entry : x3d::nodes::X3DNodeFactory::registry()) {
+    const auto &name = entry.first; // not a binding: clang 14 cannot capture bindings
+    auto node = entry.second();
     for (const auto &f : node->fields()) {
       if (!f.get || !f.set || covered.count(f.type)) continue;
       auto before = readFieldValue(*node, f);
