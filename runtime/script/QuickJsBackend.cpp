@@ -1328,7 +1328,7 @@ ScriptHandle QuickJsBackend::load(X3DNode &scriptNode,
     JS_FreeRuntime(rt);
     return kInvalidScriptHandle;
   }
-  Impl::Entry entry{rt, ctx, &scriptNode, &sai, std::move(budget)};
+  Impl::Entry entry{rt, ctx, &scriptNode, &sai, std::move(budget), {}};
   // The script's top level runs here too, so it gets a budget of its own.
   // Scoped so the deadline is disarmed before a failed load frees the entry.
   bool ok = false;

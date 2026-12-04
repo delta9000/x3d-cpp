@@ -1144,7 +1144,7 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
 
   ScriptHandle handle = nextHandle_++;
   Entry &entry = entries_[handle];
-  entry = Entry{ctx, &scriptNode, &sai, std::move(heap)};
+  entry = Entry{ctx, &scriptNode, &sai, std::move(heap), {}};
 
   bool ok = false;
   {

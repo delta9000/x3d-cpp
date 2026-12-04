@@ -107,7 +107,7 @@ public:
         node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) { onWrite(node, a); }));
     auto *e = dynamic_cast<x3d::nodes::EspduTransform *>(node);
     const auto handler = [&, e](std::size_t i) {
-      return ctx.guardCallback(*this, [this, &ctx, e, i](const SFFloat &v) { setArticulation(ctx, *e, i, v); });
+      return ctx.guardCallback(*this, [&ctx, e, i](const SFFloat &v) { setArticulation(ctx, *e, i, v); });
     };
     e->setOnSet_articulationParameterValue0Handler(handler(0));
     e->setOnSet_articulationParameterValue1Handler(handler(1));
