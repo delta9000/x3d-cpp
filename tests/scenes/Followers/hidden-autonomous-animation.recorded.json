@@ -1,0 +1,26 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Hidden.value_changed", "0.09516257 0.19032514 0.28548765"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Hidden.value_changed", "0.18126923 0.36253846 0.5438075"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Hidden.value_changed", "0.25918174 0.5183635 0.7775452"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Hidden.value_changed", "0.3296799 0.6593598 0.98903966"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Visibility.whichChoice", "0"], ["Hidden.value_changed", "0.39346927 0.78693855 1.1804078"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Hidden.value_changed", "0.45118833 0.90237665 1.3535649"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Hidden.value_changed", "0.50341463 1.0068293 1.5102439"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Hidden.value_changed", "0.550671 1.101342 1.652013"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Hidden.value_changed", "0.5934303 1.1868606 1.7802908"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Frame.scale", "0 0 0"], ["Frame.translation", "-100 -200 -300"], ["Hidden.value_changed", "0.6321205 1.264241 1.8963615"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.1, "changes": [["Hidden.value_changed", "0.66712886 1.3342577 2.0013866"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.2, "changes": [["Hidden.value_changed", "0.6988057 1.3976114 2.0964172"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.3, "changes": [["Hidden.value_changed", "0.72746813 1.4549363 2.1824045"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.4, "changes": [["Hidden.value_changed", "0.75340295 1.5068059 2.260209"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Visibility.whichChoice", "-1"], ["Hidden.value_changed", "0.7768698 1.5537395 2.3306096"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.6, "changes": [["Hidden.value_changed", "0.79810345 1.5962069 2.3943105"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.7, "changes": [["Hidden.value_changed", "0.8173164 1.6346328 2.4519494"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.8, "changes": [["Hidden.value_changed", "0.83470106 1.6694021 2.5041032"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.9, "changes": [["Hidden.value_changed", "0.8504313 1.7008626 2.551294"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.0, "changes": [["Hidden.value_changed", "0.8646647 1.7293293 2.5939941"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

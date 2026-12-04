@@ -1,0 +1,38 @@
+title: A two-route offset cascade completes at each input timestamp
+component: Layout
+spec: ["§36.4.1 Layout", "§4.4.2.2 Field semantics"]
+covers: [Layout]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Source.set_offset, value: "0.125 -0.25"}
+  - {at: 0.5, send: Source.set_offset, value: "-0.5 0.75"}
+expect:
+  - event: Sink.offset
+    during: [0, 0.1]
+    count: 0
+    why: "§4.4.2.2: loading an initial offset is not an input event to start this cascade."
+  - order: [Source.offset, Middle.offset, Sink.offset]
+    at: 0.2
+    why: "§4.4.2.2: each inputOutput field forwards its received value and timestamp; each downstream delivery depends on its upstream delivery."
+  - event: Sink.offset
+    at: 0.2
+    count: 1
+    equals: "0.125 -0.25"
+    why: "§4.4.2.2: both ROUTEs preserve the value and timestamp, so Sink receives the first offset at 0.2."
+  - field: Sink.offset
+    during: [0.3, 0.4]
+    equals: "0.125 -0.25"
+    why: "§36.4.1 and §4.4.2.2: offset is persistent state and stays at the first routed value between inputs."
+  - order: [Source.offset, Middle.offset, Sink.offset]
+    at: 0.5
+    why: "§4.4.2.2: the second input traverses the same dependency chain at its own timestamp."
+  - event: Middle.offset
+    at: 0.5
+    count: 1
+    equals: "-0.5 0.75"
+    why: "§4.4.2.2: Middle receives the second value without a tick of delay."
+  - event: Sink.offset
+    at: 0.5
+    count: 1
+    equals: "-0.5 0.75"
+    why: "§4.4.2.2: Sink receives the second value within the same timestamp, not the following tick."

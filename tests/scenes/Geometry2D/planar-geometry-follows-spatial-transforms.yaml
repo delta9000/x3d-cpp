@@ -1,0 +1,32 @@
+title: A planar rectangle scales and rotates into the world XZ plane
+component: Geometry2D
+spec: ["§14.2.1 Overview of geometry", "§14.3.7 Rectangle2D", "§10.4.4 Transform"]
+covers: [Rectangle2D]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.2, send: Frame.translation, value: "-5 -6 -7"}
+expect:
+  - feed: items.Panel.origin
+    at: 0
+    equals: [10, 20, 30]
+    why: "§14.2.1 and §10.4.4: the 2D origin is the local 3D origin and receives the translation."
+  - feed: items.Panel.worldMin
+    at: 0
+    equals: [6, 20, 21]
+    why: "§14.2.1, §14.3.7 and §10.4.4: half extents (2,3,0) scale to (4,9,0), then +90 degrees about X maps y to z."
+  - feed: items.Panel.worldMax
+    at: 0
+    equals: [14, 20, 39]
+    why: "§14.2.1 and §10.4.4: rotation places the depthless rectangle at world y=20, spanning x=10±4 and z=30±9."
+  - feed: items.Panel.origin
+    at: 0.2
+    equals: [-5, -6, -7]
+    why: "§14.2.1 and §10.4.4: changing the parent's 3D translation moves the planar origin."
+  - feed: items.Panel.worldMin
+    at: 0.2
+    equals: [-9, -6, -16]
+    why: "§14.2.1 and §10.4.4: the same rotated half extents now surround (-5,-6,-7)."
+  - feed: items.Panel.worldMax
+    at: 0.2
+    equals: [-1, -6, 2]
+    why: "§14.2.1 and §10.4.4: every 2D vertex follows the parent transformation, retaining zero thickness."

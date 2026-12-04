@@ -1,0 +1,44 @@
+title: A held click may reenter before release and routes its release time immediately
+component: PointingDeviceSensor
+spec: ["§20.4.4 TouchSensor", "§4.4.8.2 Routes", "§4.4.8.3 Execution model", "§8.4.1 TimeSensor"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 1.2, t0: 10}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: away}
+  - {at: 0.4, button: up}
+  - {at: 0.5, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.6, button: down}
+  - {at: 0.7, pointer: away}
+  - {at: 0.8, pointer: {origin: [0.25, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.0, button: up}
+expect:
+  - field: Click.isActive
+    at: 0.3
+    equals: true
+    why: "§20.4.4: leaving geometry does not release the captured button; activation persists until release."
+  - event: Click.touchTime
+    at: 0.4
+    count: 0
+    why: "§20.4.4: release outside fails the current-isOver condition despite starting the press over geometry."
+  - field: Receipt.startTime
+    at: 0.4
+    equals: -1
+    why: "§20.4.4 and §4.4.8.2: the cancelled click emits no touchTime to update the routed receiver."
+  - event: Click.touchTime
+    during: [0.6, 0.9]
+    count: 0
+    why: "§20.4.4: leaving and reentering during a held press does not satisfy deactivation, so cannot emit touchTime early."
+  - event: Click.touchTime
+    at: 1.0
+    count: 1
+    equals: 11
+    why: "§20.4.4: the second press starts over geometry and releases over it after reentry; touchTime is absolute release time 10+1."
+  - order: [Click.touchTime, Receipt.set_startTime]
+    at: 1.0
+    why: "§4.4.8.2 and §4.4.8.3: the source event causes delivery to the ROUTE destination within the same timestamp."
+  - field: Receipt.startTime
+    at: 1.0
+    equals: 11
+    why: "§4.4.8.3 and §8.4.1: routing completes in the release cascade; a disabled TimeSensor still processes startTime input."

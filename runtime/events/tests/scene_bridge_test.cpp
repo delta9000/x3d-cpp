@@ -11,7 +11,9 @@
 #include "X3DRuntime.hpp"
 
 #include "x3d/nodes/PositionInterpolator.hpp"
+#include "x3d/nodes/GeneratedCubeMapTexture.hpp"
 #include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/ImageCubeMapTexture.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -122,6 +124,39 @@ TEST_CASE("all valid ok") {
   BridgeResult r = buildRoutes(scene, ctx);
   CHECK_MESSAGE((r.routesAdded == 2), "both valid routes added");
   CHECK_MESSAGE((r.ok()), "BridgeResult::ok() true when nothing rejected");
+}
+
+// An enum-backed SFString (GeneratedCubeMapTexture.update) routes to and
+// from a plain SFString; an enum sink still ignores tokens outside its list.
+TEST_CASE("enum-backed SFString routes as SFString") {
+  auto gen = std::make_shared<GeneratedCubeMapTexture>();
+  auto image = std::make_shared<ImageCubeMapTexture>();
+  auto other = std::make_shared<GeneratedCubeMapTexture>();
+
+  Scene scene;
+  scene.define("Gen", gen);
+  scene.define("Image", image);
+  scene.define("Other", other);
+  scene.routes.emplace_back("Gen", "update_changed", "Image", "set_description");
+  scene.routes.emplace_back("Image", "description_changed", "Other", "set_update");
+
+  X3DExecutionContext ctx;
+  BridgeResult r = buildRoutes(scene, ctx);
+  CHECK((r.routesAdded == 2));
+  CHECK((r.ok()));
+
+  ctx.postEvent(gen.get(), "set_update", std::any(std::string("ALWAYS")));
+  ctx.tick(0.0);
+  const auto *description = findField(*image, "description");
+  REQUIRE(description);
+  CHECK((std::any_cast<std::string>(description->get(*image)) == "ALWAYS"));
+  const auto *update = findField(*other, "update");
+  REQUIRE(update);
+  CHECK((update->getEnumString(*other) == "ALWAYS"));
+
+  ctx.postEvent(image.get(), "set_description", std::any(std::string("not a choice")));
+  ctx.tick(0.1);
+  CHECK((update->getEnumString(*other) == "ALWAYS"));
 }
 
 // (2) Load a document with ROUTEs and tick it

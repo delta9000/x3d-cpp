@@ -58,6 +58,12 @@ public:
     }
   }
 
+  // §22.4.1, §22.4.3: removing an active sensor ends its activity.
+  void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
+    if (auto it = sensorActive_.find(node); it != sensorActive_.end())
+      deactivateIfActive(node, it->second, ctx.now(), ctx);
+  }
+
   void detach(X3DNode *node, X3DExecutionContext &) override {
     lodLevel_.erase(node);
     sensorActive_.erase(node);
@@ -545,13 +551,18 @@ private:
       deactivateIfActive(node, last, now, ctx); // zero-volume box -> inert
       return;
     }
-    const Mat4 sw = ctx.worldTransform(node);
+    // Both frames are read live, so a transform written earlier in this
+    // timestamp moves the sensor or the target in this tick's report.
+    const Mat4 sw = ctx.worldTransformAny(node);
     const Mat4 swInv = sw.inverse();
     // worldTransformAny walks up via TransformSystem's parent index, so a target
     // shared between targetObject (non-Transform path) and a Transform ancestor
     // (Transform-children path) still resolves through the Transform ancestor.
     const Mat4 tw = ctx.worldTransformAny(target.get());
-    const Aabb tb = ctx.localBounds(target.get()).transformed(tw);
+    // A target with no geometry yet (an empty Transform) is the point at its
+    // own origin: it still has a position in the sensor's frame.
+    Aabb tb = ctx.localBounds(target.get()).transformed(tw);
+    if (tb.empty) tb.expand(tw.transformPoint({0, 0, 0}));
     const SFVec3f tc{(tb.min.x + tb.max.x) * 0.5f,
                      (tb.min.y + tb.max.y) * 0.5f,
                      (tb.min.z + tb.max.z) * 0.5f};

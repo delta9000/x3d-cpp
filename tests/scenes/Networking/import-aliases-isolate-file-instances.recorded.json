@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 4, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [4, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["FirstPlacement.translation", "1 2 3"], ["FirstDriver.translation", "1 2 3"], ["FirstEcho.translation", "1 2 3"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.7, "changes": [["SecondPlacement.translation", "4 5 6"], ["SecondDriver.translation", "4 5 6"], ["SecondEcho.translation", "4 5 6"]], "delta": [0, 0, 1, 0, 0, 0]}
+  ],
+  "feeds": []
+}

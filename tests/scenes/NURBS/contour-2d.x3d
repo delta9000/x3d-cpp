@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="NURBS" level="4"/>
+    <meta name="description" content="Contour2D as a trimming loop: the same counter-clockwise loop written as four NurbsCurve2D segments and as one ContourPolyline2D keeps the same area of the u,v domain."/>
+  </head>
+  <Scene>
+    <Shape>
+      <Appearance><Material diffuseColor="0.9 0.2 0.2"/></Appearance>
+      <NurbsTrimmedSurface DEF="ByCurves" uDimension="3" vDimension="3"
+                           uOrder="2" vOrder="2"
+                           uKnot="-0.5 0 0.5 1 1.5" vKnot="-0.5 0 0.5 1 1.5"
+                           uTessellation="20" vTessellation="20">
+        <Coordinate point="0 0 0 2 0 0 4 0 0 0 2 0 2 2 0 4 2 0 0 4 0 2 4 0 4 4 0"/>
+        <Contour2D>
+          <NurbsCurve2D order="2" knot="0 0.5 1 1.5" controlPoint="0.25 0.25 0.75 0.25"/>
+          <NurbsCurve2D order="2" knot="0 0.5 1 1.5" controlPoint="0.75 0.25 0.75 0.75"/>
+          <NurbsCurve2D order="2" knot="0 0.5 1 1.5" controlPoint="0.75 0.75 0.25 0.75"/>
+          <NurbsCurve2D order="2" knot="0 0.5 1 1.5" controlPoint="0.25 0.75 0.25 0.25"/>
+        </Contour2D>
+      </NurbsTrimmedSurface>
+    </Shape>
+    <Shape>
+      <Appearance><Material diffuseColor="0.2 0.2 0.9"/></Appearance>
+      <NurbsTrimmedSurface DEF="ByPolyline" uDimension="3" vDimension="3"
+                           uOrder="2" vOrder="2"
+                           uKnot="-0.5 0 0.5 1 1.5" vKnot="-0.5 0 0.5 1 1.5"
+                           uTessellation="20" vTessellation="20">
+        <Coordinate point="0 0 0 2 0 0 4 0 0 0 2 0 2 2 0 4 2 0 0 4 0 2 4 0 4 4 0"/>
+        <Contour2D>
+          <ContourPolyline2D controlPoint="0.25 0.25 0.75 0.25 0.75 0.75 0.25 0.75 0.25 0.25"/>
+        </Contour2D>
+      </NurbsTrimmedSurface>
+    </Shape>
+  </Scene>
+</X3D>

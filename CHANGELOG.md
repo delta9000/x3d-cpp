@@ -64,6 +64,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   tests and in-process scenes; `-DX3D_CPP_BUILD_DIS=ON` adds a UDP backend
   (open-dis-cpp + asio) with multicast, relay fallback and RTP headers
   (ADR-0092).
+- **Scene suite.** `tests/scenes/` holds end-to-end behaviour scenes with
+  assertions derived from ISO/IEC 19775-1 clause text and a recorded baseline
+  per scene. `x3d_scene_run` runs a scene under timed input (events, viewer,
+  pointer, keys) and prints the event log, field changes, render deltas and
+  render-feed snapshots; `scripts/scene_suite.py` lints, checks, mutates and
+  reports node coverage (`mise run scenes`). `EventCascade::addDeliveryTap`
+  and `X3DExecutionContext::addDeliveryTap` observe every admitted delivery.
 - **Particle systems (§40).** `ParticleSystemSim` simulates every
   ParticleSystem after each tick's event cascade: Point, Cone, Explosion,
   Polyline, Surface and Volume emitters, Force, Wind and Bounded physics
@@ -511,6 +518,87 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **XML child slots.** A metadata child without `containerField` fills
+  `metadata` (its `value` default applies only under MetadataSet), and a child
+  with no matching slot never lands in `IS` or `metadata`, so a Shape under
+  CADFace is its `shape`.
+- **ROUTEs between enum-backed and plain SFString fields (§4.4.8.2)**, such as
+  GeneratedCubeMapTexture `update_changed` to a `description`, are accepted;
+  an enum event travels as its token string.
+- **TransformSensor with an empty target (§22.4.2)** tracks the target's
+  origin.
+- **Enabling a KeySensor or StringSensor sets `isActive` TRUE (§21.2)**.
+- **NURBS interpolators take `set_fraction` as the knot parameter (§27.4.7)**,
+  not a fraction of the domain.
+- **LoadSensor sends `isActive` TRUE then FALSE for a load that fails between
+  evaluations (§9.4.3).**
+- **Pick sensors report at the start of the next frame (§38.2.2)** through the
+  new `System::beginTick`, and a LinePickSensor segment lying in a polygon picks
+  its edges or its start (§38.4.1).
+- **A USE'd pointing sensor reports hits in the picked occurrence's frame
+  (§20.2.1).**
+- **A Script `url` event replaces the program (§29.2.2)**: the old one shuts
+  down and the new one initializes at that timestamp.
+- **A RigidBody with no geometry moves (§37.4.10)** as a non-colliding body.
+- **Rigid body physics follows the scene (§37.2.2.1, §37.4.10).** The step
+  runs after the timestamp's ROUTEs settle; author writes to a body's pose or
+  velocities move it; changed velocities are reported; Jolt's own damping is
+  off unless autoDamp asks for it; joint anchor outputs are in each body's
+  initial frame; `forceOutput` NONE wins over listed names.
+- **Collidables draw where their body is (§37.3.1, §37.4.11)**, at their
+  authored offset, and a RigidBodyCollection's children are not drawn.
+- **A Script's shutdown() outputs reach the scene on a url change (§29.2.3)**,
+  and the new program does not re-send its output defaults.
+- **Removing an active environmental sensor reports isActive FALSE
+  (§22.4.3)**, and a TransformSensor in a moved frame reports in that tick.
+- **A removed node keeps its ROUTEs (§4.4.3)** while it is still referenced,
+  so reinserting it reconnects them; they go when the node is destroyed.
+- **Zero scale hides child geometry (§10.4.4).** A Transform with a zero scale
+  component no longer draws its children flattened.
+- **Spline `closed` ignored when §19.2.3 says so**, with end velocities given
+  or differing end values.
+- **Viewpoint `nearDistance` / `farDistance` (§23.3.1)** set the camera's
+  clipping planes.
+- **LoadSensor resets on an Inline url change (§9.4.3)** and reports the new
+  content's load.
+- **ImageCubeMapTexture with an empty url (§34.4.3)** adds no texture.
+- **Script events from `eventsProcessed()` (§29.2.4)** reach a lazy Script in
+  the same tick instead of the next.
+- **Geometry `set_` inputs (§4.4.2.2).** An event to an inputOnly field that
+  stands beside an initializeOnly field of the same name changed nothing:
+  Extrusion `set_spine`, `set_scale`, `set_crossSection`, `set_orientation`,
+  ElevationGrid and GeoElevationGrid `set_height`, the `set_*Index` inputs of
+  the indexed sets and of PolylineEmitter and VolumeEmitter. The event now
+  replaces the stored value and the mesh is rebuilt.
+- **Inline `visible` and `bboxDisplay` (§9.4.2).** Both were ignored, so the
+  content of a hidden Inline was drawn. They now apply to the loaded content,
+  authored or sent.
+- **Picking in a hidden layer (§35.4.2).** A Layer with `visible` FALSE took
+  no part in picking. Every layer listed in `order` and pickable is picked.
+- **LoadSensor (§9.4.3).** A watched Inline whose content holds an Inline with
+  an empty `url` no longer counts as failed. A child that loads between two
+  evaluations of the sensor now gives `isActive` TRUE, then the completion
+  events at the next evaluation.
+- **Arc2D and ArcClose2D with equal angles (§14.3.1, §14.3.2)** are a full
+  circle. They built no geometry.
+- **EspduTransform articulation outputs (§28.3.3).** A
+  `set_articulationParameterValueN` input sends
+  `articulationParameterValueN_changed`.
+- **ParticleSystem render item.** Writing a field of the emitter or of a
+  physics model removed the system's item while no particle was alive.
+- **Follower `set_value` keeps the destination (§39.3.3).** A chaser or damper
+  that received `set_value` took the value as its destination and stayed
+  there. It now outputs the value and runs a new transition towards the
+  destination that is set. A `set_value` that stops a running transition
+  sends `isActive` FALSE in that timestamp and TRUE on the next tick.
+- **Script outputs that are inexact in single precision.** An outputOnly
+  Script field holding a value such as 0.2 was re-sent on every later tick,
+  and the stale event displaced the next real assignment in its timestamp, so
+  ROUTEs kept the old value. Both ECMAScript backends compare the script's
+  value in the field's own type.
+- **Script inputOutput fields call `set_<field>`.** An event to a Script
+  inputOutput field refreshed the script's variable and ran no function. It
+  now runs `set_<field>(value, timestamp)` (ISO/IEC 19777-1 4.3.5.2.1).
 - **Pick sensor fields are not placements.** The render feed, pointer picking
   and viewer collision walked a pick sensor's `pickTarget` and
   `pickedGeometry` as scene content, so a USE'd target was drawn twice and a

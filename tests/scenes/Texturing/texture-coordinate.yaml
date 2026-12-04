@@ -1,0 +1,43 @@
+title: "TextureCoordinate defaults and timed updates"
+component: "Texturing"
+spec: ["§18.4.7 TextureCoordinate", "§4.4.2.2 Field semantics"]
+covers: ["TextureCoordinate"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "Subject.point"
+    value: "0 0 1 0 0 1"
+  - at: 0.4
+    send: "Subject.point"
+    value: "-1 0 2 0 0 2"
+  - at: 0.6
+    send: "Subject.mapping"
+    value: "uv0"
+expect:
+  - field: "Subject.point"
+    at: 0
+    equals: ""
+    why: "§18.4.7: point has this declared default."
+  - field: "Subject.mapping"
+    at: 0
+    equals: ""
+    why: "§18.4.7: mapping has this declared default."
+  - field: "Subject.point"
+    at: 0.2
+    equals: "0 0 1 0 0 1"
+    why: "§18.4.7: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.point"
+    at: 0.4
+    equals: "-1 0 2 0 0 2"
+    why: "§18.4.7: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.mapping"
+    at: 0.6
+    equals: "uv0"
+    why: "§18.4.7: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - event: "Subject.point"
+    count: 2
+    why: "§4.4.2.2: exactly these scheduled events are delivered; initialization is not an input event."
+  - field: "Subject.point"
+    at: 1
+    equals: "-1 0 2 0 0 2"
+    why: "§18.2.3 and §18.4.7: stored coordinates may extend outside [0,1] and are not clamped."

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="ParticleSystems" level="2"/></head>
+  <Scene>
+    <ParticleSystem DEF="P" geometryType="POINT" maxParticles="2" particleSize="0 0" particleLifetime="4" lifetimeVariation="0">
+      <ExplosionEmitter position="7 8 9" variation="0"/>
+    </ParticleSystem>
+  </Scene>
+</X3D>

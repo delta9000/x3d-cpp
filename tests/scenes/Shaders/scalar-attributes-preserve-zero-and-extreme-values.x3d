@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shaders" level="1"/></head>
+  <Scene>
+    <Shape DEF="ScalarMesh"><IndexedTriangleSet index="0 1 2">
+      <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+      <FloatVertexAttribute DEF="Scalars" name="temperature" numComponents="1" value="-1e30 0 1e30"/>
+    </IndexedTriangleSet></Shape>
+  </Scene>
+</X3D>

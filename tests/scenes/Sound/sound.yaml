@@ -1,0 +1,42 @@
+title: Sound defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.17 Sound"
+  - "§4.4.2.2 Field semantics"
+covers: [Sound]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_location, value: "2 0 0"}
+  - {at: 0.2, send: Subject.set_intensity, value: 0}
+expect:
+  - field: Subject.direction
+    at: 0
+    equals: "0 0 1"
+    why: "§16.4.17: the declaration specifies this default for direction; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.intensity
+    at: 0
+    equals: 1
+    why: "§16.4.17: the declaration specifies this default for intensity; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.minFront
+    at: 0
+    equals: 1
+    why: "§16.4.17: the declaration specifies this default for minFront; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.maxFront
+    at: 0
+    equals: 10
+    why: "§16.4.17: the declaration specifies this default for maxFront; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.location
+    at: 0.1
+    equals: "2 0 0"
+    why: "§16.4.17: location is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.intensity
+    at: 0.2
+    equals: 0
+    why: "§16.4.17: intensity is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.location_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 location_changed events."
+  - field: Subject.intensity
+    at: 0.5
+    equals: 0
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

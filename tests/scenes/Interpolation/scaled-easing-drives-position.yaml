@@ -1,0 +1,17 @@
+title: Overlapping easing regions scale before driving a position
+component: Interpolation
+spec: ["§19.2.3 Non-linear interpolation", "§19.4.4 EaseInEaseOut", "§19.4.7 PositionInterpolator", "§19.2.2 Linear interpolation", "§19.3.1 X3DInterpolatorNode", "§4.4.8.3 Execution model"]
+covers: [EaseInEaseOut, PositionInterpolator]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Ease.set_fraction, value: 0.25}
+  - {at: 0.2, send: Ease.set_fraction, value: 0.5}
+  - {at: 0.3, send: Ease.set_fraction, value: 0.75}
+expect:
+  - {event: Path.set_fraction, at: 0.1, count: 1, equals: 0.125, why: "§19.4.4 steps 6-8 and §19.2.3: sum 1.5 scales both active easing values to 0.5; t=1 gives 2*(0.25)^2=0.125, routed to the interpolator."}
+  - {field: Path.value_changed, at: 0.1, equals: "2 4 6", why: "§19.2.2 and §19.4.7: the eased fraction 0.125 gives (1,2,3)+0.125*(8,16,24)."}
+  - {event: Ease.modifiedFraction_changed, at: 0.2, count: 1, equals: 0.5, why: "§19.4.4: at the meeting boundary u=0.5, step 10 gives 1-(0.5)^2/0.5=0.5 after normalization."}
+  - {field: Path.value_changed, at: 0.2, equals: "5 10 15", why: "§19.2.3 and §19.2.2: the normalized easing boundary drives the position midpoint in the same cascade."}
+  - {event: Path.set_fraction, at: 0.3, count: 1, equals: 0.875, why: "§19.4.4 step 10: the scaled easeIn is 0.5, so 1-(1-0.75)^2/0.5=0.875 is routed onward."}
+  - {field: Path.value_changed, at: 0.3, equals: "8 16 24", why: "§19.2.2: composition with the eased fraction gives (1,2,3)+0.875*(8,16,24)."}
+  - {order: [Ease.set_fraction, Ease.modifiedFraction_changed, Path.set_fraction, Path.value_changed], at: 0.3, why: "§19.2.3, §19.3.1, and §4.4.8.3: easing precedes the routed evaluation and its output, all at the initiating timestamp."}

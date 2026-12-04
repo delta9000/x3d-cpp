@@ -1,0 +1,30 @@
+title: Autonomous follower output updates a routed material on each tick
+component: Followers
+spec: ["§39.2 Concepts", "§39.3.2 X3DDamperNode", "§39.4.12 ScalarDamper", "§12.4.5 Material"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 2}
+expect:
+  - field: Paint.transparency
+    at: 0.5
+    equals: 0.393469340
+    why: "§39.2 and §39.3.2: without external inputs the order-one output 1-exp(-0.5) reaches the routed material"
+  - feed: items.Surface.material.transparency
+    at: 0.5
+    equals: 0.393469340
+    why: "§39.4.12 and §12.4.5: routing the asymptotic output to transparency changes the surface opacity"
+  - field: Paint.transparency
+    at: 1
+    equals: 0.632120559
+    why: "§39.2 and §39.3.2: autonomous output advances the routed material to 1-1/e after one tau"
+  - feed: items.Surface.material.transparency
+    at: 1
+    equals: 0.632120559
+    why: "§39.4.12 and §12.4.5: the material exposes the follower's new transparency in the same tick"
+  - field: Fade.value_changed
+    at: 2
+    equals: 0.864664717
+    why: "§39.3.2: the source continues its order-one response to 1-exp(-2) while driving another node"
+  - feed: items.Surface.material.transparency
+    at: 2
+    equals: 0.864664717
+    why: "§39.2 and §12.4.5: later clock-generated output continues updating the surface through the ROUTE"

@@ -1,0 +1,35 @@
+title: Duplicate routes are ignored while zero and negative scales remain valid
+component: Texturing
+spec: ["§18.4.10 TextureTransform", "§4.4.8.2 Routes", "§4.4.2.2 Field semantics"]
+covers: [TextureTransform]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Driver.set_scale, value: "0 0"}
+  - {at: 0.4, send: Driver.set_scale, value: "-2 -3"}
+expect:
+  - field: Follower.scale
+    at: 0.1
+    equals: "5 6"
+    why: "§4.4.2.2: the follower retains its authored scale until an input arrives; routes do not copy initial values."
+  - field: Driver.scale
+    at: 0.2
+    equals: "0 0"
+    why: "§18.4.10: the full real-number scale range includes zero, so this is a valid collapsed texture transform."
+  - event: Follower.set_scale
+    at: 0.2
+    count: 1
+    equals: "0 0"
+    why: "§4.4.8.2: the second identical route is ignored, so only one zero-scale delivery occurs."
+  - field: Follower.scale
+    at: 0.2
+    equals: "0 0"
+    why: "§18.4.10 and §4.4.2.2: the routed valid zero scale replaces the follower's nonzero scale."
+  - event: Follower.set_scale
+    at: 0.4
+    count: 1
+    equals: "-2 -3"
+    why: "§18.4.10 permits negative scales; §4.4.8.2 suppresses duplicate routing on this later event too."
+  - field: Follower.scale
+    during: [0.4, 0.5]
+    equals: "-2 -3"
+    why: "§18.4.10 and §4.4.2.2: a negative scale is retained, allowing recovery from the previous zero scale."

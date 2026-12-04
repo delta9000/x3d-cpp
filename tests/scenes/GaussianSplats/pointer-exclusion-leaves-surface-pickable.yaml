@@ -1,0 +1,41 @@
+title: A pointer ignores excluded splats and activates the surface behind them
+component: GaussianSplats
+spec:
+  - 'ISO/IEC 19775-1 4.1 draft §43.3.1 X3DGaussianSplatsNode'
+  - 'ISO/IEC 19775-1 4.1 draft §20.4.4 TouchSensor'
+covers: [GaussianSplats]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0, pointer: away}
+  - {at: 0.1, pointer: {origin: [0, 0, 8], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, button: up}
+  - {at: 0.4, pointer: away}
+expect:
+  - field: Ignored.pointerEvents
+    during: [0.1, 0.4]
+    equals: false
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1: explicit FALSE excludes these splats throughout the pointer gesture.'
+  - event: SplatTouch.isOver
+    count: 0
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1: excluded splats are ignored during pointer picking and cannot produce an over transition.'
+  - event: SplatTouch.touchTime
+    count: 0
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1 and ISO/IEC 19775-1 4.1 draft §20.4.4: excluded splats cannot supply the over and activation conditions for touchTime.'
+  - field: SurfaceTouch.isOver
+    at: 0.1
+    equals: true
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1 and ISO/IEC 19775-1 4.1 draft §20.4.4: the excluded splats do not obstruct picking of the box behind them.'
+  - field: SurfaceTouch.isActive
+    at: 0.2
+    equals: true
+    why: 'ISO/IEC 19775-1 4.1 draft §20.4.4: pressing the primary button while over the box activates its sensor.'
+  - event: SurfaceTouch.touchTime
+    at: 0.3
+    count: 1
+    equals: 0.3
+    why: 'ISO/IEC 19775-1 4.1 draft §20.4.4: releasing while still over the initially activated box emits the release time.'
+  - field: SurfaceTouch.isOver
+    at: 0.4
+    equals: false
+    why: 'ISO/IEC 19775-1 4.1 draft §20.4.4: moving the pointer away ends the over state.'

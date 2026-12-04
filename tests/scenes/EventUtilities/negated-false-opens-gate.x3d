@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <BooleanFilter DEF="Invert"/>
+    <BooleanToggle DEF="Gate" toggle="true"/>
+    <ROUTE fromNode="Invert" fromField="inputNegate" toNode="Gate" toField="set_boolean"/>
+  </Scene>
+</X3D>

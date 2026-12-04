@@ -1,0 +1,42 @@
+title: BiquadFilter defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.4 BiquadFilter"
+  - "§4.4.2.2 Field semantics"
+covers: [BiquadFilter]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_frequency, value: 700}
+  - {at: 0.2, send: Subject.set_type, value: "HIGHPASS"}
+expect:
+  - field: Subject.type
+    at: 0
+    equals: "LOWPASS"
+    why: "§16.4.4: the declaration specifies this default for type; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.frequency
+    at: 0
+    equals: 350
+    why: "§16.4.4: the declaration specifies this default for frequency; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.detune
+    at: 0
+    equals: 0
+    why: "§16.4.4: the declaration specifies this default for detune; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.qualityFactor
+    at: 0
+    equals: 1
+    why: "§16.4.4: the declaration specifies this default for qualityFactor; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.frequency
+    at: 0.1
+    equals: 700
+    why: "§16.4.4: frequency is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.type
+    at: 0.2
+    equals: "HIGHPASS"
+    why: "§16.4.4: type is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.frequency_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 frequency_changed events."
+  - field: Subject.type
+    at: 0.5
+    equals: "HIGHPASS"
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

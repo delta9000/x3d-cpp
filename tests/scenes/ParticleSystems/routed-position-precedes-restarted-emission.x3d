@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="ParticleSystems" level="2"/></head>
+  <Scene>
+    <ParticleSystem DEF="Source" enabled="false">
+      <ExplosionEmitter DEF="From"/>
+    </ParticleSystem>
+    <ParticleSystem DEF="P" enabled="false" geometryType="POINT" maxParticles="2" particleLifetime="4" lifetimeVariation="0">
+      <ExplosionEmitter DEF="To" position="-1 -2 -3" variation="0"/>
+    </ParticleSystem>
+    <ROUTE fromNode="From" fromField="position_changed" toNode="To" toField="set_position"/>
+  </Scene>
+</X3D>

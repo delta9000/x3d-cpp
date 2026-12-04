@@ -1,0 +1,57 @@
+title: MetadataString stores a list of strings and its value_changed carries the list to another node
+component: Core
+spec:
+  - "§7.4.6 MetadataString"
+  - "§5.3.14 SFString and MFString"
+  - "§4.4.2.2 Field semantics"
+  - "§4.4.8.2 Routes"
+  - "§7.2.4.3 Integration with X3D worlds"
+covers: [MetadataString]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Text.set_value, value: '"gamma" "delta" "epsilon"'}
+  - {at: 0.2, send: Text.set_value, value: '"gamma" "delta" "epsilon"'}
+expect:
+  - field: Text.value
+    at: 0
+    length: 2
+    why: "§7.4.6 with §5.3.14: value is an MFString, zero or more strings, and the file gives the two quoted strings alpha and beta"
+  - field: Sink.value
+    at: 0
+    length: 0
+    why: "§7.4.6 with §5.3.14: Sink's value is not specified, so it is the empty MFString list before anything is routed to it"
+  - field: Bare.value
+    at: 0
+    length: 0
+    why: "§7.4.6 with §5.3.14: an unspecified MFString field is the empty list"
+  - field: Bare.name
+    at: 0
+    length: 0
+    why: "§7.4.6 with §7.3.4: name defaults to the empty string"
+  - field: Text.value
+    at: 0.1
+    length: 3
+    why: "§4.4.2.2: the event sent to the inputOutput field set_value becomes the field's value, and the three quoted strings are three MFString values (§5.3.14)"
+  - event: Text.value
+    at: 0.1
+    count: 1
+    length: 3
+    why: "§4.4.2.2: an inputOutput field generates an event with the value it received; §4.4.8.3 allows at most one event per field per timestamp"
+  - field: Sink.value
+    at: 0.1
+    length: 3
+    why: "§4.4.8.2: the ROUTE connects Text's output event to Sink's input event, so Sink holds the same three strings in the same timestamp"
+  - field: Sink.value
+    changes: 1
+    why: "§4.4.8.2: the routed event sets Sink.value, which differed from its empty value after loading; the repeat at 0.2 carries the same list, so it changes only once"
+  - field: Text.value
+    at: 0.2
+    length: 3
+    why: "§4.4.2.2: the second set_value repeats the list the field already holds, so the stored value stays as it is"
+  - field: Text.value
+    changes: 1
+    why: "§4.4.2.2: the stored list differs from its value after loading only at 0.1; the 0.2 send writes the same list"
+  - feed: items
+    at: 0.1
+    keys: [Marker]
+    why: "§7.2.4.3: metadata is not included as part of the depiction of the world, so the three MetadataString roots make no render item and only the Shape does"

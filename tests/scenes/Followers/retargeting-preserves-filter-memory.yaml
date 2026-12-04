@@ -1,0 +1,32 @@
+title: Retargeting merges with the old movement instead of resetting the filter
+component: Followers
+spec: ["§39.2 Concepts", "§39.3.2 X3DDamperNode", "§39.4.12 ScalarDamper"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 1, send: Turn.set_destination, value: -1}
+expect:
+  - field: Turn.value_changed
+    at: 1
+    equals: 0.632120559
+    why: "§39.2: behaviour is determined by events received at earlier times, so the t=1 output is still 1-exp(-1); the new destination takes effect from the next step."
+  - field: Turn.value_changed
+    at: 1.1
+    equals: 0.476803
+    why: "§39.3.2: the retained state gives -1+2*exp(-0.1)-exp(-1.1), not a response restarted at zero."
+  - field: Turn.value_changed
+    at: 1.5
+    equals: -0.0100688
+    why: "§39.2 and §39.3.2: the merged movement crosses zero; -1+2*exp(-0.5)-exp(-1.5)."
+  - field: Turn.value_changed
+    at: 2
+    equals: -0.399576
+    why: "§39.3.2: repeated filter steps preserve the old contribution, giving -1+2*exp(-1)-exp(-2)."
+  - event: Turn.isActive
+    during: [1, 2]
+    count: 0
+    why: "§39.2: merging a new destination into the unfinished transition does not end or begin a separate transition"
+  - field: Turn.isActive
+    at: 2
+    equals: true
+    why: "§39.3.2: after reversal the retained state still differs from -1 and zero tolerance prevents termination"

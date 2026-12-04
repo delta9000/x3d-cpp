@@ -1,0 +1,53 @@
+title: MetadataSet holds a list of metadata nodes that keep their own field values
+component: Core
+spec:
+  - "§7.4.5 MetadataSet"
+  - "§5.3.12 SFNode and MFNode"
+  - "§4.4.2.2 Field semantics"
+  - "§7.2.4.3 Integration with X3D worlds"
+covers: [MetadataSet]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Set.set_name, value: test.renamed}
+expect:
+  - field: Set.value
+    at: 0
+    length: 2
+    why: "§7.4.5 with §5.3.12: value is an MFNode of X3DMetadataObject nodes, and the scene gives the set two of them"
+  - field: Empty.value
+    at: 0
+    length: 0
+    why: "§7.4.5 with §5.3.12: an unspecified MFNode field is the empty list, so the set with no children holds no metadata"
+  - field: Empty.reference
+    at: 0
+    length: 0
+    why: "§7.3.4: reference defaults to the empty string"
+  - field: Set.name
+    at: 0
+    length: 1
+    why: "§7.4.5 with §7.3.4: name is one SFString and the file supplies test.set"
+  - field: Author.value
+    at: 0
+    length: 1
+    why: "§7.2.4.3: the values of the fields of a metadata node may be accessed, so the MetadataString inside the set carries the one string given to it"
+  - field: Revision.value
+    at: 0
+    equals: [3]
+    why: "§7.4.4: the MetadataInteger inside the set holds the one integer the file gives it, 3"
+  - event: Set.name
+    at: 0.1
+    count: 1
+    why: "§4.4.2.2: an event sent to the set's inputOutput name field generates one event with that value and timestamp; §4.4.8.3 allows at most one per field per timestamp"
+  - field: Set.name
+    changes: 1
+    why: "§4.4.2.2: test.renamed differs from the value the field had after loading, so the stored name changes exactly once"
+  - field: Set.value
+    changes: 0
+    why: "§7.4.5: value is the list of metadata nodes held by the set and name is a separate field, so an event sent to name leaves the list unchanged"
+  - field: Author.value
+    changes: 0
+    why: "§7.4.5 with §7.2.4.3: the nodes in value keep their own field values, so setting the set's name does not change the child's value"
+  - feed: items
+    at: 0.1
+    keys: [Marker]
+    why: "§7.2.4.3: metadata is not included as part of the depiction of the world, so the set and its children make no render item and only the Shape does"

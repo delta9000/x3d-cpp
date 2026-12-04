@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="CADGeometry" level="2"/>
+    <meta name="description" content="CADAssembly groups parts and subassemblies, documents itself with name, and visible FALSE on an assembly hides exactly the content below it."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 2 16"/>
+    <Shape DEF="Marker"><Box size="0.2 0.2 0.2"/></Shape>
+    <CADAssembly DEF="Car" name="car">
+      <CADPart DEF="Wheel" translation="-3 0 0">
+        <CADFace>
+          <Shape DEF="WheelShape">
+            <Appearance><Material diffuseColor="0.1 0.1 0.1"/></Appearance>
+            <Cylinder radius="0.5" height="0.2"/>
+          </Shape>
+        </CADFace>
+      </CADPart>
+      <CADAssembly DEF="Bay" name="engine bay">
+        <CADPart DEF="Engine" translation="3 0 0">
+          <CADFace>
+            <Shape DEF="EngineShape">
+              <Appearance><Material diffuseColor="0.6 0.6 0.7"/></Appearance>
+              <Box size="1 1 1"/>
+            </Shape>
+          </CADFace>
+        </CADPart>
+      </CADAssembly>
+    </CADAssembly>
+  </Scene>
+</X3D>

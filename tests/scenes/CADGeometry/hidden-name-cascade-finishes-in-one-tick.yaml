@@ -1,0 +1,33 @@
+title: Hidden product structure passes a causal name cascade within one tick
+component: CADGeometry
+spec: ["§32.4.1 CADAssembly", "§32.4.4 CADPart", "§32.4.2 CADFace", "§10.3.1 X3DBoundedObject", "§4.4.2.2 Field semantics", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [CADAssembly, CADPart, CADFace]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.3, send: Assembly.set_name, value: revision-a}
+  - {at: 0.7, send: Assembly.set_name, value: revision-b}
+expect:
+  - field: Assembly.name
+    at: 0
+    equals: ""
+    why: "§32.4.1: the assembly name defaults to an empty string; ROUTEs do not supply an initial value."
+  - event: Face.set_name
+    during: [0, 0.2]
+    count: 0
+    why: "§4.4.2.2: the authored names initialize state rather than generating the input event that starts this cascade."
+  - order: [Assembly.set_name, Part.set_name, Face.set_name]
+    at: 0.3
+    why: "§4.4.8.3: each delivery causes the next along this serial route chain, all at the initial timestamp; §10.3.1 says hidden content still passes events."
+  - field: Face.name
+    at: 0.3
+    equals: revision-a
+    why: "§32.4.2 and §4.4.2.2: the routed name is stored in the face in the same cascade despite the hidden ancestor."
+  - field: Part.name
+    during: [0.4, 0.6]
+    equals: revision-a
+    why: "§32.4.4 and §4.4.2.2: the part retains the received name until the next input."
+  - event: Face.set_name
+    at: 0.7
+    count: 1
+    equals: revision-b
+    why: "§4.4.2.2 and §4.4.8.3: the later assembly input produces a second cascade with the new value at 0.7; §4.4.8.2 requires the duplicate Part-to-Face ROUTE to be ignored, so Face receives one delivery."

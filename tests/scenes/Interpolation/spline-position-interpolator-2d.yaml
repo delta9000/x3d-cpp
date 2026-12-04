@@ -1,0 +1,33 @@
+title: SplinePositionInterpolator2D with no key velocities eases in and out between its two keys
+component: Interpolation
+spec:
+  - "§19.2.4 Hermite spline interpolation"
+  - "§19.4.11 SplinePositionInterpolator2D"
+covers: [SplinePositionInterpolator2D]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Path.set_fraction, value: 0.5}
+  - {at: 0.2, send: Path.set_fraction, value: 0.25}
+  - {at: 0.3, send: Path.set_fraction, value: 0.75}
+  - {at: 0.4, send: Path.set_fraction, value: 0}
+expect:
+  - field: Path.value_changed
+    at: 0.1
+    equals: "5 10"
+    length: 2
+    why: "§19.2.4: with no keyVelocity and open ends, T00 = T10 = T0 = T1 = 0 (the end-condition rule for unspecified velocities). Then p(s) = h01(s) p1 with h01 = 3s^2 - 2s^3. At s = 0.5, h01 = 0.5, so the value is (5, 10)"
+  - field: Path.value_changed
+    at: 0.2
+    equals: "1.5625 3.125"
+    why: "§19.2.4: at s = 0.25, h01 = 3(0.0625) - 2(0.015625) = 0.15625. Value = 0.15625 * (10, 20) = (1.5625, 3.125)"
+  - field: Path.value_changed
+    at: 0.3
+    equals: "8.4375 16.875"
+    why: "§19.2.4: at s = 0.75, h01 = 3(0.5625) - 2(0.421875) = 0.84375. Value = 0.84375 * (10, 20) = (8.4375, 16.875)"
+  - field: Path.value_changed
+    at: 0.4
+    equals: "0 0"
+    why: "§19.2.4: at s = 0 the value is the first keyValue, (0,0)"
+  - event: Path.value_changed
+    count: 4
+    why: "§19.3.1: each set_fraction event produces one value_changed event"

@@ -1,0 +1,35 @@
+title: Removing a shared child from one parent preserves the other parent's membership
+component: Layering
+spec: ["§35.4.1 Layer", "§35.4.3 Viewport", "§35.3.2 X3DViewportNode", "§10.2.1 Grouping and children node types"]
+covers: [Layer, Viewport]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Content.addChildren, value: "Shared Extra"}
+  - {at: 0.4, send: Window.removeChildren, value: Shared}
+  - {at: 0.6, send: Content.removeChildren, value: Shared}
+  - {at: 0.8, send: Window.removeChildren, value: Shared}
+expect:
+  - field: Content.children
+    at: 0.2
+    equals: "Shared Extra"
+    why: "§35.4.1 refers to §10.2.1: adding an existing Shared is ignored, and Extra is appended once."
+  - field: Window.children
+    at: 0.2
+    equals: "Shared Extra"
+    why: "§35.3.2 and §10.2.1: editing another parent's list does not change this Viewport's children."
+  - field: Window.children
+    at: 0.4
+    equals: Extra
+    why: "§35.3.2 and §10.2.1: removeChildren removes Shared from Window's list."
+  - field: Content.children
+    at: 0.4
+    equals: "Shared Extra"
+    why: "§35.4.1 and §10.2.1: Shared remains a child of Content when removed from Window."
+  - field: Content.children
+    at: 0.6
+    equals: Extra
+    why: "§35.4.1 and §10.2.1: removing Shared from Content leaves Extra."
+  - field: Window.children
+    during: [0.6, 0.8]
+    equals: Extra
+    why: "§10.2.1: another parent's removal has no effect here, and removing an absent Shared at 0.8 is ignored."

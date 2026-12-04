@@ -1,0 +1,48 @@
+title: VolumePickSensor picks a target whose vertex lies in the volume and ignores one that encloses it
+component: Picking
+spec:
+  - "§38.2.3 Transformation Hierarchy"
+  - "§38.3.2 X3DPickSensorNode"
+  - "§38.4.5 VolumePickSensor"
+  - "§13.3.1 Box"
+covers: [VolumePickSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.3, send: Drive.set_fraction, value: 1}
+  - {at: 0.6, send: Drive.set_fraction, value: 0}
+expect:
+  - feed: items.Split.boundsMin
+    at: 0.1
+    equals: [-0.5, -0.5, -0.5]
+    why: "§13.3.1: a box of size 1 1 1 spans -0.5 to 0.5 about its own origin, and the feed reports these bounds in the local frame of the shape"
+  - feed: items.Split.worldMin
+    at: 0.1
+    equals: [0.4, -0.5, -0.5]
+    why: "§10.4.4: Mover translates the box by 0.9 0 0, so its -X extent moves from -0.5 to 0.4"
+  - field: Splitter.isActive
+    at: 0.1
+    equals: true
+    why: "§38.4.5: the picking volume is the convex hull of the enclosing planes of the 2 m box, that is -1 to 1 in every axis; four vertices of Split lie at x = 0.4 inside that volume, and a pick is successful if any vertex of the pickTarget geometry intersects the volume"
+  - feed: items.Wraps.boundsMax
+    at: 0.1
+    equals: [2, 2, 2]
+    why: "§13.3.1: a box of size 4 4 4 spans -2 to 2 about its own origin"
+  - field: Enclosing.isActive
+    at: 0.1
+    equals: false
+    why: "§38.4.5: Wraps is 4 units wide and centred on 0.9 0 0, so all of its vertices are at y = ±2 or z = ±2, outside the ±1 picking volume. The boxes overlap and Wraps even contains the volume, but no vertex of the pickTarget geometry intersects it, which is the condition the clause sets"
+  - field: Enclosing.isActive
+    changes: 0
+    why: "§38.4.5: no frame finds a vertex of Wraps inside the volume, so isActive never changes from its initial FALSE"
+  - feed: items.Split.worldMin
+    at: 0.5
+    equals: [0.4, 7.5, -0.5]
+    why: "§19.2.2: set_fraction 1 selects the last keyValue 0.9 8 0, which §4.4.8.3 delivers to Mover.translation, moving the box up by 8"
+  - field: Splitter.isActive
+    at: 0.5
+    equals: false
+    why: "§38.4.5: every vertex of the moved box is now above y = 7, so no vertex intersects the volume and the pick fails"
+  - field: Splitter.isActive
+    at: 0.9
+    equals: true
+    why: "§38.2.2: picking is performed between rendered frames, so the box brought back to 0.9 0 0 is picked again after the fraction returns to 0 at 0.6"

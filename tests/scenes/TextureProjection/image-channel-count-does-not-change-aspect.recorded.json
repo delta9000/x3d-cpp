@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Perspective.aspectRatio", "1.5"], ["Parallel.aspectRatio", "1.5"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Image.image", "3 2 2 65535 33023 16512 8256 4128 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Image.image", "3 2 3 16711680 65280 255 16777215 8421504 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Image.image", "3 2 4 4278190335 16711808 65344 4294967295 2155905056 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

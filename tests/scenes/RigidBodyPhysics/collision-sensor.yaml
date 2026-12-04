@@ -1,0 +1,54 @@
+title: CollisionSensor remains silent for a disabled collider
+component: RigidBodyPhysics
+spec:
+- §37.4.5 CollisionSensor
+- §37.4.4 CollisionCollection
+covers:
+- CollisionSensor
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: Sensor.enabled
+  value: false
+- at: 0.6
+  send: Sensor.enabled
+  value: true
+expect:
+- field: Sensor.enabled
+  at: 0
+  equals: true
+  why: '§37.4.5: the sensor defaults to enabled.'
+- field: Sensor.description
+  at: 0
+  equals: ''
+  why: '§37.4.5: description defaults to the empty string.'
+- field: Sensor.enabled
+  at: 0.3
+  equals: false
+  why: '§37.4.5: enabled is writable.'
+- field: Sensor.enabled
+  at: 0.6
+  equals: true
+  why: '§37.4.5: enabled can be restored.'
+- event: Sensor.contacts
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.4.4: the disabled watched collection produces no sensor outputs, even when the sensor is enabled.'
+- event: Sensor.intersections
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.4.4: the disabled watched collection produces no sensor outputs, even when the sensor is enabled.'
+- event: Sensor.isActive
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.4.4: the disabled watched collection produces no sensor outputs, even when the sensor is enabled.'

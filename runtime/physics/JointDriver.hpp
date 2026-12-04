@@ -214,9 +214,15 @@ public:
       // Body1's rotation relative to body2 since the joint's frame was taken,
       // in body2's frame at that moment.
       const Q d = mul(mul(mul(conj(b2.q), b1.q), conj(rec.pose1.q)), rec.pose2.q);
+      // §37.4.1 / §37.2.5.1: where the anchor riding each body now lies, in
+      // that body's local frame of reference, which its initial pose defines.
+      // At rest this is the anchor's body-local coordinates; a separation
+      // shows as the two values diverging from them.
       auto anchors = [&] {
-        emitVec(ctx, rec, "body1AnchorPoint", add(b1.p, rotate(b1.q, rec.anchorL1)));
-        emitVec(ctx, rec, "body2AnchorPoint", add(b2.p, rotate(b2.q, rec.anchorL2)));
+        const V world1 = add(b1.p, rotate(b1.q, rec.anchorL1));
+        const V world2 = add(b2.p, rotate(b2.q, rec.anchorL2));
+        emitVec(ctx, rec, "body1AnchorPoint", rotate(conj(rec.pose1.q), sub(world1, rec.pose1.p)));
+        emitVec(ctx, rec, "body2AnchorPoint", rotate(conj(rec.pose2.q), sub(world2, rec.pose2.p)));
       };
       if (rec.kind == "BallJoint") {
         anchors();
@@ -469,14 +475,20 @@ private:
     p.torque = joint_math::add(p.torque, t);
   }
 
+  // §37.3.3: "ALL" anywhere updates every output; otherwise "NONE" (or an
+  // empty list) updates none and the other values are ignored.
+  static bool has(const std::vector<std::string> &fo, const char *value) {
+    return std::find(fo.begin(), fo.end(), value) != fo.end();
+  }
   static bool wantsAny(const Rec &rec) {
     const auto &fo = rec.node->getForceOutput();
-    return std::any_of(fo.begin(), fo.end(), [](const std::string &s) { return s != "NONE"; });
+    if (has(fo, "ALL")) return true;
+    return !fo.empty() && !has(fo, "NONE");
   }
   static bool wants(const Rec &rec, const char *field) {
-    for (const std::string &s : rec.node->getForceOutput())
-      if (s == "ALL" || s == field) return true;
-    return false;
+    const auto &fo = rec.node->getForceOutput();
+    if (has(fo, "ALL")) return true;
+    return !has(fo, "NONE") && has(fo, field);
   }
 
   void emitFloat(X3DExecutionContext &ctx, Rec &rec, const char *field, double value) {

@@ -1,0 +1,16 @@
+title: URL search stops at the first interpretable relative asset and changes replace content
+component: Networking
+spec: ["§9.2.2 Relative URLs", "§9.3.2 X3DUrlObject", "§9.4.2 Inline"]
+covers: [Inline]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Asset.url, value: '"anchor.x3d" "inline-content.x3d"'}
+expect:
+  - feed: items
+    at: 0.2
+    keys: [Marker, Inner]
+    why: "§9.2.2 and §9.3.2: resolve relative to this file, skip the absent first asset, and stop at inline-content.x3d; the later anchor.x3d must not add Panel or Plate."
+  - feed: items
+    at: 0.8
+    keys: [Marker, Panel, Plate]
+    why: "§9.4.2 and §9.3.2: changing url unloads the previous content and loads the first interpretable new entry, anchor.x3d; Inner must be removed and the second entry must not also load."

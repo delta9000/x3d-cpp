@@ -1,0 +1,56 @@
+title: GeneratedCubeMapTexture defaults and NEXT_FRAME_ONLY auto reset
+component: CubeMapTexturing
+spec:
+  - "§34.4.2 GeneratedCubeMapTexture"
+covers: [GeneratedCubeMapTexture]
+run: {fps: 10, duration: 1.5}
+inputs:
+  - {at: 0.1, send: Gen.update, value: NEXT_FRAME_ONLY}
+  - {at: 0.5, send: Gen.update, value: ALWAYS}
+expect:
+  - field: Gen.update
+    at: 0
+    equals: NONE
+    why: "§34.4.2 GeneratedCubeMapTexture: the update field default is NONE"
+  - field: Gen.size
+    at: 0
+    equals: 128
+    why: "§34.4.2 GeneratedCubeMapTexture: the size field default is 128"
+  - field: Gen.description
+    at: 0
+    equals: ""
+    why: "§34.4.2 GeneratedCubeMapTexture: the description field default is the empty string"
+  - event: Gen.update
+    at: 0.1
+    count: 1
+    equals: NEXT_FRAME_ONLY
+    why: "§34.4.2 GeneratedCubeMapTexture: update is an inputOutput field, so the send delivers NEXT_FRAME_ONLY"
+  - field: Gen.update
+    at: 0.1
+    equals: NEXT_FRAME_ONLY
+    why: "§34.4.2 GeneratedCubeMapTexture: NEXT_FRAME_ONLY is an instruction for this frame; the automatic reset to NONE occurs at the start of the next frame, so the stored value after the 0.1 tick is still NEXT_FRAME_ONLY"
+  - field: Gen.update
+    at: 0.2
+    equals: NONE
+    why: "§34.4.2 GeneratedCubeMapTexture: at the start of the next frame the update value is automatically set back to NONE"
+  - event: Gen.update
+    at: 0.2
+    count: 1
+    equals: NONE
+    why: "§34.4.2 GeneratedCubeMapTexture: the automatic change of update back to NONE generates an output event"
+  - event: Gen.update
+    during: [0.1, 0.2]
+    count: 2
+    why: "§34.4.2 GeneratedCubeMapTexture: one event arrives from the send at 0.1 and one automatic output event is generated when update is reset to NONE at the start of the next frame"
+  - event: Gen.update
+    at: 0.5
+    count: 1
+    equals: ALWAYS
+    why: "§34.4.2 GeneratedCubeMapTexture: update is an inputOutput field, so the send delivers ALWAYS"
+  - field: Gen.update
+    during: [0.5, 1.5]
+    equals: ALWAYS
+    why: "§34.4.2 GeneratedCubeMapTexture: ALWAYS requests rendering every frame and does not automatically change the stored update value"
+  - field: Gen.update
+    changes: 3
+    why: "§34.4.2 GeneratedCubeMapTexture: starting from NONE, the value changes to NEXT_FRAME_ONLY at 0.1, automatically back to NONE at 0.2, and to ALWAYS at 0.5"

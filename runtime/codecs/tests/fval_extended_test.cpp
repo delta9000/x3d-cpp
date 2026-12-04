@@ -561,7 +561,8 @@ TEST_CASE("fval precision: numeric tuples and lists use component-wise rounding"
   };
   const WriterOptions options{.significantDigits = 4};
   for (const auto &[single, multiple, components] : types) {
-    CAPTURE(static_cast<int>(single));
+    const int singleType = static_cast<int>(single); // clang 14: no binding capture
+    CAPTURE(singleType);
     std::string tuple = "0.123456789";
     std::string rounded = "0.1235";
     for (int i = 1; i < components; ++i) {

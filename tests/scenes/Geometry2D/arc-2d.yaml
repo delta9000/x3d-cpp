@@ -1,0 +1,50 @@
+title: "Arc2D geometry and declared fields"
+component: "Geometry2D"
+spec: ["§14.2.1 Overview of geometry", "§14.3.1 Arc2D"]
+covers: ["Arc2D"]
+run: {"fps": 10, "duration": 0.5}
+expect:
+  - field: "QuarterGeometry.startAngle"
+    at: 0
+    equals: 0
+    why: "§14.3.1: startAngle has the declared default or authored value."
+  - field: "QuarterGeometry.endAngle"
+    at: 0
+    equals: 1.57079632679
+    why: "§14.3.1: endAngle has the declared default or authored value."
+  - field: "QuarterGeometry.radius"
+    at: 0
+    equals: 1
+    why: "§14.3.1: radius has the declared default or authored value."
+  - feed: "items.Quarter.boundsMin"
+    at: 0
+    min: [-1, -1, 0]
+    why: "§14.3.1 and §14.2.1: all points lie within the radius-1 circle in z=0; no tessellation is prescribed."
+    max: [1, 1, 0]
+  - feed: "items.Quarter.boundsMax"
+    at: 0
+    min: [-1, -1, 0]
+    why: "§14.3.1 and §14.2.1: all points lie within the radius-1 circle in z=0; no tessellation is prescribed."
+    max: [1, 1, 0]
+  - feed: "items.Full.boundsMin"
+    at: 0
+    min: [-2, -2, 0]
+    why: "§14.3.1 and §14.2.1: all points lie within the radius-2 circle in z=0; no tessellation is prescribed."
+    max: [2, 2, 0]
+  - feed: "items.Full.boundsMax"
+    at: 0
+    min: [-2, -2, 0]
+    why: "§14.3.1 and §14.2.1: all points lie within the radius-2 circle in z=0; no tessellation is prescribed."
+    max: [2, 2, 0]
+  - field: "FullGeometry.radius"
+    at: 0
+    equals: 2
+    why: "§14.3.1: radius has the declared default or authored value."
+  - feed: items.Quarter.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    why: "§14.3.1: the default arc runs counterclockwise from (1,0) to (0,1); its minima are zero (the PIE also includes the origin)."
+  - feed: items.Quarter.boundsMax
+    at: 0
+    equals: [1, 1, 0]
+    why: "§14.3.1 and §14.2.1: the default unit quarter-circle has endpoint maxima x=1 and y=1, with z=0."

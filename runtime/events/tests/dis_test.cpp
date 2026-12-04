@@ -170,6 +170,7 @@ TEST_CASE("DIS: an EspduTransform writer sends its state and events") {
   CHECK(last.articulation[1].value() == 0.75f);
   CHECK(last.articulation[1].bits == 0x3F40000000000000ull); // the float, then 32 zero bits
   CHECK(last.articulation[1].changeIndicator == 1);
+  CHECK(e.getArticulationParameterValue1_changed() == doctest::Approx(0.75)); // §28.3.3 output
 
   // Events: fired1, a detonation result and a collision type.
   e.setMunitionStartPoint({0, 0, 0});

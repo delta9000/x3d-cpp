@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Content.children", "Shared Extra"]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Window.children", "Extra"]], "delta": [1, 2, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Content.children", "Extra"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [], "delta": [1, 1, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

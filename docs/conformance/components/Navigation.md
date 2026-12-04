@@ -4,13 +4,13 @@ _Generated. Levels 1,2,3 · 7 nodes · profiles: Interchange, Interactive, Immer
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| Billboard | 2 | ✓ | — | — | EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| Collision | 2 | ✓ | — | ? | COL-1, COL-2, COL-3, CONF-NAV-COLLISION, ENC-VRML97-WRITE, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode, X3DSensorNode |
-| LOD | 2 | ✓ | — | — | ENC-VRML97-WRITE, GRP-ADDCHILDREN, LOD-1, LOD-DELTA-1, META-EXTENDED-ATTRIBUTES-WRITE, NESTED-SENSOR-LOD-WORLD, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, SENSOR-SWITCH | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
-| NavigationInfo | 1 | ✓ | — | ? | AUD-ENV-5, AUD-NAV-1, AUD-NAV-2, AUD-NAV-3, BIND-05, BIND-06, ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, JSON-EMPTY-NUMERIC-MF, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode |
-| OrthoViewpoint | 3 | ✓ | — | ? | AUD-NAV-4, BIND-01, BIND-02, BIND-03, BIND-04, BIND-05, BIND-06, BIND-07, BIND-08, BIND-09, FOV-TYPE, META-EXTENDED-ATTRIBUTES-WRITE, NAV-FLY-ROLL, NAV-SMALL-ROTATION, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DViewpointNode |
-| Viewpoint | 1 | ✓ | — | ◑ | AUD-NAV-1, AUD-NAV-2, AUD-NAV-4, AUD-NET-3, BIND-01, BIND-02, BIND-04, BIND-05, BIND-06, BIND-07, BIND-08, BIND-09, BIND-UNBOUND-ORIGIN, ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, META-EXTENDED-ATTRIBUTES-WRITE, NAV-FLY-ROLL, NAV-LOOKAT-SCALE, NAV-SMALL-ROTATION, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-UNIT, ROUTE-IO-ALIAS | X3DBindableNode, X3DChildNode, X3DViewpointNode |
-| ViewpointGroup | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
+| Billboard | 2 | ✓ | — | — | EXTRACT-VISIBILITY-HINT-DELTA, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| Collision | 2 | ✓ | — | ? | COL-1, COL-2, COL-3, CONF-NAV-COLLISION, ENC-VRML97-WRITE, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBoundedObject, X3DChildNode, X3DGroupingNode, X3DSensorNode |
+| LOD | 2 | ✓ | — | — | ENC-VRML97-WRITE, GRP-ADDCHILDREN, LOD-1, LOD-DELTA-1, META-EXTENDED-ATTRIBUTES-WRITE, NESTED-SENSOR-LOD-WORLD, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, SENSOR-SWITCH | X3DBoundedObject, X3DChildNode, X3DGroupingNode |
+| NavigationInfo | 1 | ✓ | — | ? | AUD-ENV-5, AUD-NAV-1, AUD-NAV-2, AUD-NAV-3, BIND-05, BIND-06, ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, JSON-EMPTY-NUMERIC-MF, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBindableNode, X3DChildNode |
+| OrthoViewpoint | 3 | ✓ | — | ? | AUD-NAV-4, BIND-01, BIND-02, BIND-03, BIND-04, BIND-05, BIND-06, BIND-07, BIND-08, BIND-09, FOV-TYPE, META-EXTENDED-ATTRIBUTES-WRITE, NAV-FLY-ROLL, NAV-SMALL-ROTATION, NAV-VIEWPOINT-CLIP-DISTANCES, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBindableNode, X3DChildNode, X3DViewpointNode |
+| Viewpoint | 1 | ✓ | — | ◑ | AUD-NAV-1, AUD-NAV-2, AUD-NAV-4, AUD-NET-3, BIND-01, BIND-02, BIND-04, BIND-05, BIND-06, BIND-07, BIND-08, BIND-09, BIND-UNBOUND-ORIGIN, ENC-VRML97-WRITE, EXTRACT-VISIBILITY-HINT-DELTA, META-EXTENDED-ATTRIBUTES-WRITE, NAV-FLY-ROLL, NAV-LOOKAT-SCALE, NAV-SMALL-ROTATION, NAV-VIEWPOINT-CLIP-DISTANCES, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-UNIT, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBindableNode, X3DChildNode, X3DViewpointNode |
+| ViewpointGroup | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode |
 
 ## Findings
 
@@ -68,6 +68,8 @@ _Generated. Levels 1,2,3 · 7 nodes · profiles: Interchange, Interactive, Immer
   - ViewpointBindSystem now emits transitionComplete for TELEPORT and zero-duration camera transitions. Covered by teleport_transition_signals_complete and zero_duration_transition_signals_complete.
 - **EXTRACT-VISIBILITY-HINT-DELTA** [minor/FIXED]: Optional RenderItem origin-distance visibility hints stayed stale after view, limit and placement changes.
   - scene_extractor_visibility_delta_test.cpp: Changed per-placement visibility hints use remove-before-add replacement while unchanged hints preserve meshes.
+- **NAV-VIEWPOINT-CLIP-DISTANCES** [minor/FIXED] — §23.3.1: The camera feed ignored the bound viewpoint's nearDistance and farDistance; positive values set the clipping planes.
+  - X3DExecutionContext::cameraOf copies positive nearDistance and farDistance into CameraDesc nearPlane and farPlane. Tests: tests/scenes/Navigation/active-rebind-preserves-offset.
 - **NAV-LOOKAT-SCALE** [low/CLOSED] — §23.4.4: LOOKAT framing distance mixes a world-space radius with a local-frame eye placement, so a non-uniformly-scaled ancestor Transform mis-sizes the framed object.
   - Pre-existing; compute the framing distance in the same (local) frame as the placement, or scale by the ancestor factor.
 - **NAV-FLY-ROLL** [low/CLOSED] — §23.4.4: FLY accumulates orientation incrementally (yaw-about-world-up + pitch-about-local-right), so a long mixed drag can introduce gradual horizon roll.

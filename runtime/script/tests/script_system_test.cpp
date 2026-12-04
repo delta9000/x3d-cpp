@@ -1,4 +1,5 @@
 // Script lifecycle and event ordering under ISO/IEC 19775-1 §29.2.
+#include <algorithm>
 #include "doctest/doctest.h"
 #include "ScriptSystem.hpp"
 
@@ -484,11 +485,15 @@ TEST_CASE("routed event invokes handler") {
   CHECK_MESSAGE((engine->count("invoke") == 2),
                 "SCRIPT-EVENTIN: a direct post to an inputOnly field invokes too");
 
-  // An inputOutput author field stores the value but is not a handler call.
+  // An event to an inputOutput author field runs set_<field>
+  // (ISO/IEC 19777-1 4.3.5.2.1).
   ctx.postEvent(&script, "level", std::any(SFFloat(0.5f)));
   ctx.tick(7.0);
-  CHECK_MESSAGE((engine->count("invoke") == 2),
-                "SCRIPT-EVENTIN: an inputOutput author field write invokes nothing");
+  CHECK_MESSAGE((engine->count("invoke") == 3),
+                "SCRIPT-INPUTOUTPUT-HANDLER: an event to an inputOutput field invokes once");
+  CHECK_MESSAGE((std::any_of(engine->calls.begin(), engine->calls.end(),
+                             [](const auto &c) { return c.eventName == "set_level"; })),
+                "SCRIPT-INPUTOUTPUT-HANDLER: the function is set_<field>");
   ctx.authorFields().erase(script);
 }
 

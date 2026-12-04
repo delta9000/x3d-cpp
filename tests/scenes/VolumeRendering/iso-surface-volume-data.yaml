@@ -1,0 +1,68 @@
+title: IsoSurfaceVolumeData local dimensions and declared fields
+component: VolumeRendering
+spec:
+- §41.4.6 IsoSurfaceVolumeData
+- §4.4.2.2 Field semantics
+covers:
+- IsoSurfaceVolumeData
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Volume.dimensions
+  value: 2 4 6
+- at: 0.2
+  send: Volume.dimensions
+  value: 4 2 2
+- at: 0.3
+  send: Volume.contourStepSize
+  value: 0.1
+expect:
+- field: Volume.dimensions
+  at: 0
+  equals: 1 1 1
+  why: '§41.4.6: dimensions defaults to 1 1 1.'
+- field: Volume.visible
+  at: 0
+  equals: true
+  why: '§41.4.6: visible defaults to TRUE.'
+- field: Volume.bboxDisplay
+  at: 0
+  equals: false
+  why: '§41.4.6: bboxDisplay defaults to FALSE.'
+- field: Volume.bboxCenter
+  at: 0
+  equals: 0 0 0
+  why: '§41.4.6: bboxCenter defaults to the local origin.'
+- field: Volume.bboxSize
+  at: 0
+  equals: -1 -1 -1
+  why: '§41.4.6: bboxSize defaults to the unspecified-bounds sentinel.'
+- field: Volume.dimensions
+  at: 0.1
+  equals: 2 4 6
+  why: '§41.4.6 and §4.4.2.2: dimensions accepts new local extents.'
+- field: Volume.dimensions
+  at: 0.2
+  equals: 4 2 2
+  why: '§41.4.6 and §4.4.2.2: a second dimensions event replaces the extents.'
+- event: Volume.dimensions
+  count: 2
+  why: '§4.4.2.2: both dimensions input events are delivered.'
+- field: Volume.contourStepSize
+  at: 0
+  equals: 0
+  why: '§41.4.6: contourStepSize defaults to zero.'
+- field: Volume.surfaceTolerance
+  at: 0
+  equals: 0
+  why: '§41.4.6: surfaceTolerance defaults to zero.'
+- field: Volume.surfaceValues
+  at: 0.3
+  equals: 0.25 0.75
+  why: '§41.4.6: with multiple surfaceValues, changing contourStepSize does not replace the explicit list.'
+- field: Volume.contourStepSize
+  at: 0.3
+  equals: 0.1
+  why: '§41.4.6: the ignored contour step is still an inputOutput field and stores 0.1.'

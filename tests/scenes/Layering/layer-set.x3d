@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Layering" level="1"/>
+    <meta name="description" content="LayerSet: the order field selects which layers are rendered and in which position; an unassigned ordinal is ignored; activeLayer stores the navigation layer."/>
+  </head>
+  <Scene>
+    <LayerSet DEF="Stack">
+      <Layer DEF="Base">
+        <Shape DEF="BaseShape">
+          <Appearance><Material diffuseColor="0.9 0.9 0.2"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </Layer>
+      <Layer DEF="Hud">
+        <Transform translation="3 0 0">
+          <Shape DEF="HudShape">
+            <Appearance><Material diffuseColor="0.2 0.9 0.9"/></Appearance>
+            <Sphere radius="1"/>
+          </Shape>
+        </Transform>
+      </Layer>
+    </LayerSet>
+    <Shape DEF="Loose">
+      <Appearance><Material diffuseColor="0.5 0.5 0.5"/></Appearance>
+      <Box size="1 1 1"/>
+    </Shape>
+  </Scene>
+</X3D>

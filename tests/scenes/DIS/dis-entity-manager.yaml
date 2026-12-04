@@ -1,0 +1,82 @@
+{
+  "title": "DISEntityManager defaults and local configuration updates",
+  "component": "DIS",
+  "spec": [
+    "§28.3.1 DISEntityManager"
+  ],
+  "covers": [
+    "DISEntityManager"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 0.5
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Manager.siteID",
+      "value": 7
+    },
+    {
+      "at": 0.2,
+      "send": "Manager.applicationID",
+      "value": 9
+    },
+    {
+      "at": 0.3,
+      "send": "Manager.port",
+      "value": 62040
+    }
+  ],
+  "expect": [
+    {
+      "field": "Manager.siteID",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.1: the field declaration specifies zero by default."
+    },
+    {
+      "field": "Manager.applicationID",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.1: the field declaration specifies zero by default."
+    },
+    {
+      "field": "Manager.port",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.1: the field declaration specifies zero by default."
+    },
+    {
+      "field": "Manager.address",
+      "at": 0,
+      "equals": "localhost",
+      "why": "§28.3.1: the default address is localhost."
+    },
+    {
+      "field": "Manager.siteID",
+      "at": 0.1,
+      "equals": 7,
+      "why": "§28.3.1: siteID is inputOutput and accepts the supplied site identifier."
+    },
+    {
+      "field": "Manager.applicationID",
+      "at": 0.2,
+      "equals": 9,
+      "why": "§28.3.1: applicationID is inputOutput and accepts the supplied application identifier."
+    },
+    {
+      "field": "Manager.port",
+      "at": 0.3,
+      "equals": 62040,
+      "why": "§28.3.1: port is inputOutput and accepts the supplied port."
+    },
+    {
+      "event": "Manager.siteID",
+      "at": 0.1,
+      "count": 1,
+      "equals": 7,
+      "why": "§28.3.1: the inputOutput siteID accepts the single supplied event."
+    }
+  ]
+}

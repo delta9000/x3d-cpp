@@ -1,0 +1,34 @@
+title: Outputs from eventsProcessed retain the last processed event timestamp
+component: Scripting
+spec: ["§29.2.4 eventsProcessed()", "§29.2.2 Script execution", "§29.2.9 Event handling"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Batch.take, value: 17}
+  - {at: 0.7, send: Batch.take, value: -4}
+expect:
+  - event: Stamp.observe
+    at: 0.2
+    equals: 17
+    count: 1
+    why: "§29.2.4: eventsProcessed emits pending after receiving the event, using that event's timestamp."
+  - field: Stamp.pair
+    at: 0.2
+    equals: "17 0.2"
+    why: "§29.2.4, §29.2.9: the downstream handler receives 0.2 as the timestamp of the post-processing output."
+  - order: [Batch.take, Batch.done, Stamp.observe]
+    at: 0.2
+    why: "§29.2.4: post-processing follows receipt of the input; its output then reaches the observer."
+  - event: Stamp.observe
+    at: 0.7
+    equals: -4
+    count: 1
+    why: "§29.2.4: the later cascade's post-processing output uses the later input's timestamp."
+  - field: Stamp.pair
+    at: 0.7
+    equals: "-4 0.7"
+    why: "§29.2.2, §29.2.4: post-processing and the downstream Script do not advance the event time."
+  - order: [Batch.take, Batch.done, Stamp.observe]
+    at: 0.7
+    why: "§29.2.4: the second post-processing output also follows its own input, then routes to the observer."

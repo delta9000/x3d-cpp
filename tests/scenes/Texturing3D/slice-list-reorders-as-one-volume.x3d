@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Texturing3D" level="2"/></head>
+  <Scene>
+    <Shape DEF="RedSource"><Appearance><PixelTexture DEF="Red" image="1 1 3 0xff0000" repeatS="true" repeatT="false"/></Appearance><Box/></Shape>
+    <Shape DEF="BlueSource"><Appearance><PixelTexture DEF="Blue" image="1 1 3 0x0000ff" repeatS="false" repeatT="true"/></Appearance><Box/></Shape>
+    <Shape DEF="Volume"><Appearance><ComposedTexture3D DEF="Stack"/></Appearance><Box/></Shape>
+  </Scene>
+</X3D>

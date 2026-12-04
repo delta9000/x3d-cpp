@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Subject.applied", "false"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.4, "changes": [["Subject.linetype", "3"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.6, "changes": [["Subject.linewidthScaleFactor", "-2"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.8, "changes": [["Subject.applied", "true"]], "delta": [0, 0, 0, 0, 1, 0]}
+  ],
+  "feeds": []
+}

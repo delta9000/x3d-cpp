@@ -361,6 +361,15 @@ cmake --build build-poc --target x3d_poc_renderer
 python3 scripts/poc_conformance_sweep.py {{arg(name='args', default='', var=true)}}
 """
 
+[tasks.scenes]
+description = "Scene suite: build x3d_scene_run, then check every scene under tests/scenes (spec assertions, recorded baselines, mutation). Pass --record after `--` to rewrite the recorded baselines."
+run = """
+cmake --preset dev
+cmake --build --preset dev --target x3d_scene_run
+uv run python scripts/scene_suite.py check --runner build/x3d_scene_run "$@"
+uv run python scripts/scene_suite.py mutate --runner build/x3d_scene_run
+"""
+
 [tasks.corpus]
 description = "Sweep a corpus directory through parse, extract, and tick. Defaults to .x3d-corpus; override with X3D_CORPUS_DIR or a path argument."
 run = """

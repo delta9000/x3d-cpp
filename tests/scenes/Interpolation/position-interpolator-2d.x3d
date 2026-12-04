@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="PositionInterpolator2D: linear interpolation of 2D positions between keys, clamped outside the key range."/>
+  </head>
+  <Scene>
+    <PositionInterpolator2D DEF="Path" key="0 0.5 1" keyValue="0 0 10 0 10 20"/>
+  </Scene>
+</X3D>

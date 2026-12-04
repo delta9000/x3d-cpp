@@ -1,0 +1,45 @@
+title: GeoLOD shows rootNode outside range, hides it when not visible, and replaces it inside range
+component: Geospatial
+spec:
+  - "§25.3.4 GeoLOD"
+  - "§10.3.1 X3DBoundedObject"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoLOD, GeoViewpoint, GeoOrigin]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Tiles.visible, value: false}
+  - {at: 0.7, send: Tiles.visible, value: true}
+  - {at: 1.0, send: Near.set_bind, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [Root]
+    why: "§25.3.4: when the user is outside the specified range only the geometry for rootUrl or rootNode is displayed; §25.2.5 the bound GeoViewpoint is 5000 m from the center, far outside range 10, so only the root tile is drawn"
+  - field: Tiles.range
+    at: 0
+    equals: 10
+    why: "§25.3.4: range is an SFFloat with default 10 and the scene does not declare it"
+  - field: Tiles.center
+    at: 0
+    equals: "6378137 0 0"
+    why: "§25.3.4: center is an SFVec3d holding the geospatial coordinate the range is measured from"
+  - field: Tiles.visible
+    at: 0
+    equals: true
+    why: "§25.3.4: visible is an inputOutput SFBool with default TRUE"
+  - event: Tiles.level_changed
+    during: [0.1, 0.9]
+    count: 0
+    why: "§25.3.4: level_changed is generated when the scene graph of the node changes, and while the viewer stays outside the range only the root tile stays selected"
+  - feed: items
+    at: 0.5
+    keys: []
+    why: "§25.3.4: visible FALSE means the content within the node is not visually displayed; §10.3.1 visible has no effect on event passing but removes the geometry from the render feed"
+  - feed: items
+    at: 0.7
+    keys: [Root]
+    why: "§25.3.4: visible is TRUE again, so the root tile is displayed again"
+  - field: Near.isBound
+    at: 1.0
+    equals: true
+    why: "§23.3.1: set_bind TRUE moves the GeoViewpoint to the top of the stack, which is what places the viewer at the GeoLOD center"

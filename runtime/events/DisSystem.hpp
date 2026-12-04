@@ -107,7 +107,7 @@ public:
         node, ctx.guardCallback(*this, [this, node](const FieldAddress &a) { onWrite(node, a); }));
     auto *e = dynamic_cast<x3d::nodes::EspduTransform *>(node);
     const auto handler = [&, e](std::size_t i) {
-      return ctx.guardCallback(*this, [this, e, i](const SFFloat &v) { setArticulation(*e, i, v); });
+      return ctx.guardCallback(*this, [&ctx, e, i](const SFFloat &v) { setArticulation(ctx, *e, i, v); });
     };
     e->setOnSet_articulationParameterValue0Handler(handler(0));
     e->setOnSet_articulationParameterValue1Handler(handler(1));
@@ -639,8 +639,10 @@ private:
     else if (a.field == "collisionType") s.collisionPending = true;
   }
 
-  /** @brief set_articulationParameterValueN (§28.3.3): store the value and bump its change indicator. */
-  static void setArticulation(x3d::nodes::EspduTransform &e, std::size_t i, SFFloat value) {
+  /** @brief set_articulationParameterValueN (§28.3.3): store the value, bump its change indicator and
+   *         send articulationParameterValueN_changed. */
+  static void setArticulation(X3DExecutionContext &ctx, x3d::nodes::EspduTransform &e, std::size_t i,
+                              SFFloat value) {
     MFFloat values = e.getArticulationParameterArray();
     MFInt32 change = e.getArticulationParameterChangeIndicatorArray();
     if (values.size() <= i) values.resize(i + 1, 0.0f);
@@ -651,6 +653,8 @@ private:
     e.setArticulationParameterChangeIndicatorArray(change);
     if (e.getArticulationParameterCount() < static_cast<int>(i + 1))
       e.setArticulationParameterCount(static_cast<int>(i + 1));
+    const std::string changed = "articulationParameterValue" + std::to_string(i) + "_changed";
+    post(ctx, &e, changed.c_str(), std::any(value));
   }
 
   dis::Pdu header(double now, dis::PduBody body) const {

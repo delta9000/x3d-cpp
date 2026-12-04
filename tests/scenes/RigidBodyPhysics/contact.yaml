@@ -1,0 +1,60 @@
+title: Contact defaults and editable contact description
+component: RigidBodyPhysics
+spec:
+- §37.4.7 Contact
+covers:
+- Contact
+run:
+  fps: 10
+  duration: 1
+inputs:
+- at: 0.3
+  send: ContactData.position
+  value: 1 2 3
+- at: 0.3
+  send: ContactData.contactNormal
+  value: 1 0 0
+- at: 0.3
+  send: ContactData.depth
+  value: 0.25
+expect:
+- field: ContactData.bounce
+  at: 0
+  equals: 0
+  why: '§37.4.7: the Contact declaration specifies this default for bounce.'
+- field: ContactData.minBounceSpeed
+  at: 0
+  equals: 0
+  why: '§37.4.7: the Contact declaration specifies this default for minBounceSpeed.'
+- field: ContactData.contactNormal
+  at: 0
+  equals: 0 1 0
+  why: '§37.4.7: the Contact declaration specifies this default for contactNormal.'
+- field: ContactData.depth
+  at: 0
+  equals: 0
+  why: '§37.4.7: the Contact declaration specifies this default for depth.'
+- field: ContactData.frictionCoefficients
+  at: 0
+  equals: 0 0
+  why: '§37.4.7: the Contact declaration specifies this default for frictionCoefficients.'
+- field: ContactData.softnessConstantForceMix
+  at: 0
+  equals: 0.0001
+  why: '§37.4.7: the Contact declaration specifies this default for softnessConstantForceMix.'
+- field: ContactData.softnessErrorCorrection
+  at: 0
+  equals: 0.8
+  why: '§37.4.7: the Contact declaration specifies this default for softnessErrorCorrection.'
+- field: ContactData.position
+  at: 0.3
+  equals: 1 2 3
+  why: '§37.4.7: this inputOutput field retains the supplied contact description.'
+- field: ContactData.contactNormal
+  at: 0.3
+  equals: 1 0 0
+  why: '§37.4.7: this inputOutput field retains the supplied contact description.'
+- field: ContactData.depth
+  at: 0.3
+  equals: 0.25
+  why: '§37.4.7: this inputOutput field retains the supplied contact description.'

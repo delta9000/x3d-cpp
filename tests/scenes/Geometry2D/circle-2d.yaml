@@ -1,0 +1,34 @@
+title: "Circle2D geometry and declared fields"
+component: "Geometry2D"
+spec: ["§14.2.1 Overview of geometry", "§14.3.3 Circle2D"]
+covers: ["Circle2D"]
+run: {"fps": 10, "duration": 0.5}
+expect:
+  - field: "UnitGeometry.radius"
+    at: 0
+    equals: 1
+    why: "§14.3.3: radius has the declared default or authored value."
+  - field: "LargeGeometry.radius"
+    at: 0
+    equals: 3
+    why: "§14.3.3: radius has the declared default or authored value."
+  - feed: "items.Unit.boundsMin"
+    at: 0
+    min: [-1, -1, 0]
+    why: "§14.3.3 and §14.2.1: all points lie within the radius-1 circle in z=0; no tessellation is prescribed."
+    max: [1, 1, 0]
+  - feed: "items.Unit.boundsMax"
+    at: 0
+    min: [-1, -1, 0]
+    why: "§14.3.3 and §14.2.1: all points lie within the radius-1 circle in z=0; no tessellation is prescribed."
+    max: [1, 1, 0]
+  - feed: "items.Large.boundsMin"
+    at: 0
+    min: [-3, -3, 0]
+    why: "§14.3.3 and §14.2.1: all points lie within the radius-3 circle in z=0; no tessellation is prescribed."
+    max: [3, 3, 0]
+  - feed: "items.Large.boundsMax"
+    at: 0
+    min: [-3, -3, 0]
+    why: "§14.3.3 and §14.2.1: all points lie within the radius-3 circle in z=0; no tessellation is prescribed."
+    max: [3, 3, 0]

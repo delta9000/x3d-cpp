@@ -1,0 +1,42 @@
+title: Joint child edits ignore existing additions and absent removals
+component: HAnim
+spec: ["§26.3.3 HAnimJoint", "§10.3.2 X3DGroupingNode", "§10.2.1 Grouping and children node types"]
+covers: [HAnimJoint]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.1, send: Root.addChildren, value: 'First Second'}
+  - {at: 0.2, send: Root.addChildren, value: First}
+  - {at: 0.3, send: Root.removeChildren, value: First}
+  - {at: 0.4, send: Root.removeChildren, value: First}
+  - {at: 0.5, send: Root.removeChildren, value: Second}
+  - {at: 0.6, send: Root.removeChildren, value: 'First Second'}
+  - {at: 0.7, send: Root.addChildren, value: First}
+expect:
+  - field: Root.children
+    at: 0.1
+    equals: 'First Second'
+    why: "§26.3.3 permits segment children; §10.2.1 ignores existing First and appends new Second in order."
+  - field: Root.children
+    at: 0.2
+    equals: 'First Second'
+    why: "§10.2.1: adding First again must neither duplicate nor reorder it."
+  - field: Root.children
+    at: 0.3
+    equals: Second
+    why: "§10.2.1: removing First leaves Second as the sole child."
+  - field: Root.children
+    at: 0.4
+    equals: Second
+    why: "§10.2.1: an absent First is ignored by removeChildren."
+  - field: Root.children
+    at: 0.5
+    equals: 'NULL'
+    why: "§10.2.1: removing the last child reaches the empty-list boundary."
+  - field: Root.children
+    at: 0.6
+    equals: 'NULL'
+    why: "§10.2.1: both absent nodes are ignored even when the current list is empty."
+  - field: Root.children
+    at: 0.7
+    equals: First
+    why: "§10.2.1: an empty children list can subsequently accept an added segment."

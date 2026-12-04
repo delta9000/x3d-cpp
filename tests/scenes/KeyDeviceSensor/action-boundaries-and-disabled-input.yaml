@@ -1,0 +1,60 @@
+title: Disabled input is ignored and action table endpoints retain their values
+component: KeyDeviceSensor
+spec: ["§21.4.1 KeySensor, Table 21.2"]
+covers: [KeySensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.1, key: {action: 1, state: down}}
+  - {at: 0.2, key: {action: 1, state: up}}
+  - {at: 0.3, key: {modifier: 2, state: down}}
+  - {at: 0.4, key: {modifier: 2, state: up}}
+  - {at: 0.5, send: Keys.set_enabled, value: true}
+  - {at: 0.6, key: {action: 1, state: down}}
+  - {at: 0.7, key: {action: 1, state: up}}
+  - {at: 0.8, key: {action: 12, state: down}}
+  - {at: 0.9, key: {action: 12, state: up}}
+  - {at: 1.0, key: {action: 20, state: down}}
+  - {at: 1.1, key: {action: 20, state: up}}
+expect:
+  - event: Keys.actionKeyPress
+    during: [0.1, 0.4]
+    count: 0
+    why: "§21.4.1: disabled sensors send no events for action key presses"
+  - event: Keys.actionKeyRelease
+    during: [0.1, 0.4]
+    count: 0
+    why: "§21.4.1: disabled sensors send no events for action key releases"
+  - event: Keys.controlKey
+    during: [0.1, 0.4]
+    count: 0
+    why: "§21.4.1: disabled sensors do not track or report modifier transitions"
+  - event: Keys.actionKeyPress
+    at: 0.6
+    count: 1
+    equals: 1
+    why: "§21.4.1 Table 21.2: F1 is the lower endpoint of the function key range, value 1"
+  - event: Keys.actionKeyRelease
+    at: 0.7
+    count: 1
+    equals: 1
+    why: "§21.4.1 Table 21.2: releasing F1 reports value 1"
+  - event: Keys.actionKeyPress
+    at: 0.8
+    count: 1
+    equals: 12
+    why: "§21.4.1 Table 21.2: F12 is the upper endpoint of the function key range, value 12"
+  - event: Keys.actionKeyRelease
+    at: 0.9
+    count: 1
+    equals: 12
+    why: "§21.4.1 Table 21.2: releasing F12 reports value 12"
+  - event: Keys.actionKeyPress
+    at: 1.0
+    count: 1
+    equals: 20
+    why: "§21.4.1 Table 21.2: RIGHT has the largest listed action value, 20"
+  - event: Keys.actionKeyRelease
+    at: 1.1
+    count: 1
+    equals: 20
+    why: "§21.4.1 Table 21.2: releasing RIGHT reports value 20"

@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Perspective.aspectRatio", "3"], ["Parallel.aspectRatio", "3"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Perspective.aspectRatio", "0.25"], ["Shared.image", "1 4 1 255 128 64 0"], ["Parallel.aspectRatio", "0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Perspective.aspectRatio", "1.5"], ["Shared.image", "3 2 1 255 128 64 32 16 0"], ["Parallel.aspectRatio", "1.5"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

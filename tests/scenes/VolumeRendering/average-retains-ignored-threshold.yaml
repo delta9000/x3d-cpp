@@ -1,0 +1,16 @@
+title: Average projection retains ignored threshold endpoints
+component: VolumeRendering
+spec: ["§41.4.8 ProjectionVolumeStyle", "§4.4.2.2 Field semantics"]
+covers: [ProjectionVolumeStyle]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Average.intensityThreshold, value: 1}
+  - {at: 0.2, send: Average.intensityThreshold, value: 0}
+  - {at: 0.3, send: Average.type, value: MIN}
+expect:
+  - {field: Average.intensityThreshold, at: 0.1, equals: 1, why: "§41.4.8 and §4.4.2.2: the inclusive upper endpoint is stored even though AVERAGE ignores it for rendering."}
+  - {field: Average.type, during: [0.1, 0.2], equals: AVERAGE, why: "§41.4.8: changing the ignored threshold does not select another projection mode."}
+  - {event: Average.intensityThreshold, at: 0.1, count: 1, equals: 1, why: "§4.4.2.2: rendering ignores the threshold, but its inputOutput event still arrives."}
+  - {field: Average.intensityThreshold, at: 0.2, equals: 0, why: "§41.4.8 and §4.4.2.2: the inclusive lower endpoint replaces the upper endpoint."}
+  - {field: Average.type, at: 0.3, equals: MIN, why: "§41.4.8: MIN is a supported mode distinct from the previously selected AVERAGE."}
+  - {field: Average.intensityThreshold, at: 0.3, equals: 0, why: "§41.4.8 and §4.4.2.2: changing modes does not reset the stored threshold."}

@@ -139,6 +139,14 @@ public:
   virtual void shutdown(ScriptHandle handle) = 0;
 
   /**
+   * @brief Run shutdown() for a url change while the scene stays live.
+   * @details §29.2.3: outputs shutdown() writes are events of the current
+   *          timestamp. Backends that read author outputs back override this;
+   *          the default only shuts down.
+   */
+  virtual void retire(ScriptHandle handle) { shutdown(handle); }
+
+  /**
    * @brief Collect spontaneous/async data once per timestamp, before ROUTEs.
    * @details Maps to the script's prepareEvents() (§29.2.5). Called once per
    *          timestamp by ScriptSystem before any route processing, so a script

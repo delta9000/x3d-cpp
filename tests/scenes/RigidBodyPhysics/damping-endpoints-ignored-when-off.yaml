@@ -1,0 +1,43 @@
+title: Both damping endpoints have no effect while automatic damping is off
+component: RigidBodyPhysics
+spec: ["§37.4.10 RigidBody"]
+covers: [RigidBody]
+requires: [physics]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: Body.linearDampingFactor, value: 0}
+  - {at: 0.4, send: Body.angularDampingFactor, value: 1}
+  - {at: 0.7, send: Body.linearVelocity, value: "3 0 0"}
+expect:
+  - field: Body.linearDampingFactor
+    at: 0
+    equals: 1
+    why: "§37.4.10: the inclusive upper endpoint is a valid authored damping factor."
+  - field: Body.angularDampingFactor
+    at: 0
+    equals: 0
+    why: "§37.4.10: the inclusive lower endpoint is a valid authored damping factor."
+  - field: Body.linearDampingFactor
+    at: 0.4
+    equals: 0
+    why: "§37.4.10: the inputOutput factor accepts the lower endpoint at run time."
+  - field: Body.angularDampingFactor
+    at: 0.4
+    equals: 1
+    why: "§37.4.10: the inputOutput factor accepts the upper endpoint at run time."
+  - field: Body.linearVelocity
+    during: [0.1, 0.6]
+    equals: 2 0 0
+    why: "§37.4.10: autoDamp FALSE applies no damping, even with factor 1; there are no external forces or gravity."
+  - field: Body.angularVelocity
+    during: [0.1, 1]
+    equals: 0 0 1
+    why: "§37.4.10: changing the angular damping factor to 1 has no effect while autoDamp is FALSE."
+  - field: Body.linearVelocity
+    during: [0.7, 1]
+    equals: 3 0 0
+    why: "§37.4.10: setting velocity resets it for the next evaluation; disabled damping leaves the new value intact."
+  - field: Body.position
+    at: 1
+    min: [0.01, 0, 0]
+    why: "§37.4.10: positive undamped velocity produces motion, demonstrating that the model is running."

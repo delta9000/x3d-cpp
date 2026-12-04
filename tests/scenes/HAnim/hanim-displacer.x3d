@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="HAnim" level="1"/>
+    <meta name="description" content="HAnimDisplacer: the default weight, the vertex indices and displacement vectors it holds, that it adds no geometry to its segment, and that its weight accepts negative values."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Cam" position="0 0 10"/>
+    <HAnimSegment DEF="Skull" name="skull">
+      <Shape DEF="SkullBox">
+        <Appearance><Material diffuseColor="0.85 0.8 0.75"/></Appearance>
+        <Box size="1 1 1"/>
+      </Shape>
+      <HAnimDisplacer DEF="Brow" containerField="displacers" name="left_eyebrow"
+                      coordIndex="0 1 2 3"
+                      displacements="0 0.02 0 0 0.02 0 0 0.02 0 0 0.02 0"/>
+    </HAnimSegment>
+  </Scene>
+</X3D>

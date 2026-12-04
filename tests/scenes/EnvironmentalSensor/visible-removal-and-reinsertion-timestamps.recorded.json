@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Visible.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Holder.children", ""], ["Visible.exitTime", "0.2"], ["Visible.isActive", "false"], ["Stamp.triggerTime", "0.2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Holder.children", "Visible"], ["Visible.enterTime", "0.4"], ["Visible.isActive", "true"], ["Stamp.triggerTime", "0.4"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

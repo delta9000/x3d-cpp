@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <Transform translation="-3 0 0">
+      <ProximitySensor DEF="Union" size="2 2 2"/>
+    </Transform>
+    <Transform translation="3 0 0">
+      <ProximitySensor USE="Union"/>
+    </Transform>
+  </Scene>
+</X3D>

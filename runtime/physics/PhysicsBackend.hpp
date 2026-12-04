@@ -51,6 +51,9 @@ struct ShapeDesc {
   float cylinderRadius = 1.0f;
   /** @brief Half-height when kind==Cylinder. */
   float cylinderHalfHeight = 1.0f;
+  /** @brief False for a body that moves but takes part in no collision
+   *         (§37.4.10: a RigidBody whose geometry field is empty). */
+  bool collides = true;
 
   static ShapeDesc box(const SFVec3f &halfExtents) {
     ShapeDesc d;
@@ -304,6 +307,24 @@ public:
    */
   virtual void getBodyVelocity(WorldHandle world, BodyHandle body, SFVec3f &lin,
                                SFVec3f &ang) const = 0;
+
+  /**
+   * @brief Move a body to a new world pose for the next step (§37.4.10: an
+   *        author write to position or orientation). Default: ignored.
+   */
+  virtual void setBodyTransform(WorldHandle world, BodyHandle body,
+                                const SFVec3f &pos, const SFRotation &ori) {
+    (void)world; (void)body; (void)pos; (void)ori;
+  }
+
+  /**
+   * @brief Reset a body's velocities for the next step (§37.4.10: an author
+   *        write to linearVelocity or angularVelocity). Default: ignored.
+   */
+  virtual void setBodyVelocity(WorldHandle world, BodyHandle body,
+                               const SFVec3f &lin, const SFVec3f &ang) {
+    (void)world; (void)body; (void)lin; (void)ang;
+  }
 
   /**
    * @brief Advance `world` by `dt` seconds (one integration step).

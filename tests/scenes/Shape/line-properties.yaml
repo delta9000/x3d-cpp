@@ -1,0 +1,44 @@
+title: LineProperties defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.4 LineProperties"
+  - "§4.4.2.2 Field semantics"
+covers: [LineProperties]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.applied, value: false}
+  - {at: 0.4, send: Subject.linetype, value: 3}
+  - {at: 0.6, send: Subject.linewidthScaleFactor, value: -2}
+  - {at: 0.8, send: Subject.applied, value: true}
+expect:
+  - field: Subject.applied
+    at: 0
+    equals: true
+    why: "\u00a712.4.4: applied has the declared default True."
+  - field: Subject.linetype
+    at: 0
+    equals: 1
+    why: "\u00a712.4.4: linetype has the declared default 1."
+  - field: Subject.linewidthScaleFactor
+    at: 0
+    equals: 0
+    why: "\u00a712.4.4: linewidthScaleFactor has the declared default 0."
+  - field: Subject.applied
+    at: 0.2
+    equals: false
+    why: "\u00a712.4.4: applied is inputOutput; the event sets its stored value to False (\u00a74.4.2.2)."
+  - field: Subject.linetype
+    at: 0.4
+    equals: 3
+    why: "\u00a712.4.4: linetype is inputOutput; the event sets its stored value to 3 (\u00a74.4.2.2)."
+  - field: Subject.linewidthScaleFactor
+    at: 0.6
+    equals: -2
+    why: "\u00a712.4.4: linewidthScaleFactor is inputOutput; the event sets its stored value to -2 (\u00a74.4.2.2)."
+  - field: Subject.applied
+    at: 0.8
+    equals: true
+    why: "\u00a712.4.4: applied is inputOutput; the event sets its stored value to True (\u00a74.4.2.2)."
+  - event: Subject.applied
+    count: 2
+    why: "§4.4.2.2: this inputOutput field receives the 2 explicitly scheduled input event(s); the loading default is not an input event."

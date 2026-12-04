@@ -1,0 +1,48 @@
+title: StaticGroup renders fixed transformed children and controls visibility
+component: Grouping
+spec:
+  - "§10.4.2 StaticGroup"
+  - "§10.4.4 Transform"
+  - "§13.3.1 Box"
+covers: [StaticGroup]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Static.visible, value: false}
+  - {at: 0.2, send: Static.visible, value: true}
+expect:
+  - field: Static.visible
+    at: 0
+    equals: true
+    why: "§10.4.2: StaticGroup's visible field defaults to TRUE."
+  - field: Static.bboxDisplay
+    at: 0
+    equals: false
+    why: "§10.4.2: bboxDisplay defaults to FALSE."
+  - field: Static.bboxCenter
+    at: 0
+    equals: '0 0 0'
+    why: "§10.4.2: bboxCenter defaults to the local origin."
+  - feed: items.StaticBox.origin
+    at: 0
+    equals: [2, -1, 3]
+    why: "§10.4.2: optimization must preserve rendering; §10.4.4 places the fixed child's origin at its translation 2 -1 3."
+  - feed: items.StaticBox.worldMin
+    at: 0
+    equals: [0, -3, 0]
+    why: "§10.4.2: rendering must be preserved; §13.3.1 gives Box half extents 1 2 1, scaled by §10.4.4 to 2 2 3 and subtracted from center 2 -1 3."
+  - feed: items.StaticBox.worldMax
+    at: 0
+    equals: [4, 1, 6]
+    why: "§10.4.2: rendering must be preserved; §10.4.4 and §13.3.1 give scaled half extents 2 2 3 added to center 2 -1 3."
+  - feed: items
+    at: 0.1
+    keys: []
+    why: "§10.4.2: visible FALSE prevents StaticGroup's content from being visually displayed."
+  - field: Static.visible
+    at: 0.2
+    equals: true
+    why: "§10.4.2: visible is inputOutput on StaticGroup itself; the TRUE input restores visibility without modifying its children."
+  - feed: items.StaticBox.worldMax
+    at: 0.2
+    equals: [4, 1, 6]
+    why: "§10.4.2: restoring visibility displays the same immutable content, whose transformed upper bound remains 4 1 6 (§10.4.4 and §13.3.1)."

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><component name="Texturing" level="4"/></head>
+  <Scene>
+    <Shape DEF="Screen">
+      <Appearance>
+        <Material>
+          <RenderedTexture DEF="Capture" containerField="emissiveTexture"/>
+        </Material>
+      </Appearance>
+      <Box/>
+    </Shape>
+  </Scene>
+</X3D>

@@ -1,0 +1,14 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Sphere.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Sphere.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Sphere.rotation_changed", "0 1 0 0.6435016"], ["Sphere.trackPoint_changed", "0.6 0 0.79999924"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Sphere.isActive", "false"], ["Sphere.offset", "0 1 0 0.6435016"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Sphere.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.8, "changes": [["Sphere.rotation_changed", "0 1 0 0"], ["Sphere.trackPoint_changed", "0 0 1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.2, "changes": [["Sphere.isActive", "false"], ["Sphere.offset", "0 1 0 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

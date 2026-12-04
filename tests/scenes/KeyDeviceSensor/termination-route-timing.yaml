@@ -1,0 +1,34 @@
+title: Termination propagates final text along a ROUTE in the same tick
+component: KeyDeviceSensor
+spec: ["§21.4.2 StringSensor", "§7.3.7 X3DSensorNode", "§4.4.8.3 Execution model"]
+covers: [StringSensor, KeySensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, key: {char: r, state: down}}
+  - {at: 0.2, key: {char: r, state: up}}
+  - {at: 0.5, key: enter}
+expect:
+  - event: Source.finalText
+    during: [0, 0.4]
+    count: 0
+    why: "§21.4.2: releasing a character and waiting do not terminate the string"
+  - field: Prompt.description
+    during: [0, 0.4]
+    equals: waiting
+    why: "§21.4.2 and §4.4.8.3: no termination event has yet supplied the routed description"
+  - event: Prompt.description
+    at: 0.5
+    count: 1
+    equals: r
+    why: "§21.4.2 and §4.4.8.3: termination's finalText reaches the description input with the same timestamp"
+  - order: [Source.finalText, Prompt.set_description]
+    at: 0.5
+    why: "§4.4.8.3: the source event propagates along its ROUTE to the destination"
+  - field: Prompt.description
+    during: [0.5, 0.8]
+    equals: r
+    why: "§4.4.8.3 and §7.3.7: the routed description is visible after the termination cascade and remains stored"
+  - event: Prompt.description
+    during: [0.6, 0.8]
+    count: 0
+    why: "§4.4.8.3: propagation completes in the initial timestamp rather than being deferred to a later tick"

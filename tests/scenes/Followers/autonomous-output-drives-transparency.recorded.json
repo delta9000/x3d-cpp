@@ -1,0 +1,442 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Fade.value_changed", "0.09516257"], ["Paint.transparency", "0.09516257"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.2, "changes": [["Fade.value_changed", "0.18126923"], ["Paint.transparency", "0.18126923"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.3, "changes": [["Fade.value_changed", "0.25918174"], ["Paint.transparency", "0.25918174"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.4, "changes": [["Fade.value_changed", "0.3296799"], ["Paint.transparency", "0.3296799"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.5, "changes": [["Fade.value_changed", "0.39346927"], ["Paint.transparency", "0.39346927"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.6, "changes": [["Fade.value_changed", "0.45118833"], ["Paint.transparency", "0.45118833"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.7, "changes": [["Fade.value_changed", "0.50341463"], ["Paint.transparency", "0.50341463"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.8, "changes": [["Fade.value_changed", "0.550671"], ["Paint.transparency", "0.550671"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.9, "changes": [["Fade.value_changed", "0.5934303"], ["Paint.transparency", "0.5934303"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.0, "changes": [["Fade.value_changed", "0.6321205"], ["Paint.transparency", "0.6321205"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.1, "changes": [["Fade.value_changed", "0.66712886"], ["Paint.transparency", "0.66712886"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.2, "changes": [["Fade.value_changed", "0.6988057"], ["Paint.transparency", "0.6988057"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.3, "changes": [["Fade.value_changed", "0.72746813"], ["Paint.transparency", "0.72746813"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.4, "changes": [["Fade.value_changed", "0.75340295"], ["Paint.transparency", "0.75340295"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.5, "changes": [["Fade.value_changed", "0.7768698"], ["Paint.transparency", "0.7768698"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.6, "changes": [["Fade.value_changed", "0.79810345"], ["Paint.transparency", "0.79810345"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.7, "changes": [["Fade.value_changed", "0.8173164"], ["Paint.transparency", "0.8173164"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.8, "changes": [["Fade.value_changed", "0.83470106"], ["Paint.transparency", "0.83470106"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 1.9, "changes": [["Fade.value_changed", "0.8504313"], ["Paint.transparency", "0.8504313"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 2.0, "changes": [["Fade.value_changed", "0.8646647"], ["Paint.transparency", "0.8646647"]], "delta": [0, 0, 0, 0, 1, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 5,
+      "t": 0.5,
+      "feed": {
+        "items": {
+          "Surface": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0.393469,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    },
+    {
+      "tick": 10,
+      "t": 1.0,
+      "feed": {
+        "items": {
+          "Surface": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0.63212,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    },
+    {
+      "tick": 20,
+      "t": 2.0,
+      "feed": {
+        "items": {
+          "Surface": {
+            "origin": [
+              0,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              1,
+              1,
+              1
+            ],
+            "material": {
+              "model": "PHONG",
+              "emissive": [
+                0,
+                0,
+                0
+              ],
+              "transparency": 0.864665,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    }
+  ]
+}

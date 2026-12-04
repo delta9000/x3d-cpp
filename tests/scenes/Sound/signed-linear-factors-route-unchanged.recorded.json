@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Stage.gain", "-2"], ["Tone.gain", "-2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Stage.gain", "3"], ["Tone.gain", "3"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

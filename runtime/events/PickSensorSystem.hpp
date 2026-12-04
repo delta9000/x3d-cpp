@@ -43,6 +43,7 @@
 #include "x3d/nodes/X3DPickSensorNode.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 #include <cstddef>
 #include <memory>
@@ -73,7 +74,9 @@ public:
     last_.erase(node);
   }
 
-  void update(double /*now*/, X3DExecutionContext &ctx) override {
+  // §38.2.2: "At the start of the next frame any intersections are reported":
+  // evaluate the scene the previous frame left, before this tick's inputs.
+  void beginTick(double /*now*/, X3DExecutionContext &ctx) override {
     if (sensors_.empty()) return;
     meshes_.clear();
     placeTargets(ctx);
@@ -355,6 +358,51 @@ private:
 
   // ── Line tests ───────────────────────────────────────────────────────────
 
+  // When segment ab lies in the plane of triangle (p0, p1, p2): the parameter
+  // interval of ab inside the triangle (first > second when it misses).
+  static std::optional<std::pair<float, float>> coplanarInterval(
+      const SFVec3f &a, const SFVec3f &b, const SFVec3f &p0, const SFVec3f &p1,
+      const SFVec3f &p2) {
+    const SFVec3f n = vec3::normalizeOrZero(vec3::cross(vec3::sub(p1, p0), vec3::sub(p2, p0)));
+    if (vec3::dot(n, n) == 0.0f) return std::nullopt;
+    const float scale = std::max({1.0f, vec3::length(vec3::sub(b, a)),
+                                  vec3::length(vec3::sub(p1, p0)), vec3::length(vec3::sub(p2, p0))});
+    const float eps = 1e-5f * scale;
+    if (std::fabs(vec3::dot(n, vec3::sub(a, p0))) > eps ||
+        std::fabs(vec3::dot(n, vec3::sub(b, p0))) > eps)
+      return std::nullopt;
+    float lo = 0.0f, hi = 1.0f;
+    const SFVec3f *v[3] = {&p0, &p1, &p2};
+    for (int e = 0; e < 3; ++e) {
+      const SFVec3f &from = *v[e], &to = *v[(e + 1) % 3];
+      const SFVec3f inward = vec3::cross(n, vec3::sub(to, from));
+      const float sa = vec3::dot(inward, vec3::sub(a, from));
+      const float sb = vec3::dot(inward, vec3::sub(b, from));
+      const float tol = eps * vec3::length(inward);
+      if (sa < -tol && sb < -tol) return std::pair{1.0f, 0.0f};
+      if (sa < -tol || sb < -tol) {
+        const float t = sa / (sa - sb);
+        if (sa < sb) lo = std::max(lo, t); else hi = std::min(hi, t);
+      }
+    }
+    return std::pair{lo, hi};
+  }
+
+  // Barycentric (u, v) of in-plane point p in triangle (p0, p1, p2); false
+  // when p lies outside it.
+  static bool barycentric(const SFVec3f &p, const SFVec3f &p0, const SFVec3f &p1,
+                          const SFVec3f &p2, float &u, float &v) {
+    const SFVec3f e1 = vec3::sub(p1, p0), e2 = vec3::sub(p2, p0), d = vec3::sub(p, p0);
+    const float d11 = vec3::dot(e1, e1), d12 = vec3::dot(e1, e2), d22 = vec3::dot(e2, e2);
+    const float d1 = vec3::dot(d, e1), d2 = vec3::dot(d, e2);
+    const float den = d11 * d22 - d12 * d12;
+    if (den == 0.0f) return false;
+    u = (d22 * d1 - d12 * d2) / den;
+    v = (d11 * d2 - d12 * d1) / den;
+    const float tol = 1e-4f;
+    return u >= -tol && v >= -tol && u + v <= 1.0f + tol;
+  }
+
   // Every crossing of the local segment a + t·(b − a), t in [0, 1], with `geom`.
   std::vector<SegmentHit> segmentHits(const X3DNode *geom, const SFVec3f &a, const SFVec3f &b,
                                       X3DExecutionContext &ctx) {
@@ -367,15 +415,10 @@ private:
       const bool uv = mesh->texcoords.size() == mesh->positions.size();
       const bool uvw = mesh->texcoords3.size() == mesh->positions.size();
       const Ray ray{a, dir};
-      for (std::size_t i = 0; i + 2 < mesh->indices.size(); i += 3) {
+      // Hit attributes at barycentric (u, v) of triangle i.
+      auto attributes = [&](std::size_t i, float u, float v, SegmentHit &hit) {
         const std::uint32_t ia = mesh->indices[i], ib = mesh->indices[i + 1], ic = mesh->indices[i + 2];
-        float u = 0, v = 0;
-        auto h = rayTriangleBary(ray, mesh->positions[ia], mesh->positions[ib],
-                                 mesh->positions[ic], u, v);
-        if (!h || *h > 1.0f) continue;
         const float w = 1.0f - u - v;
-        SegmentHit hit;
-        hit.t = *h;
         if (smooth) {
           const auto &na = mesh->normals[ia], &nb = mesh->normals[ib], &nc = mesh->normals[ic];
           hit.normal = vec3::normalizeOrZero(
@@ -395,7 +438,59 @@ private:
           const auto &ta = mesh->texcoords[ia], &tb = mesh->texcoords[ib], &tc = mesh->texcoords[ic];
           hit.texCoord = {w * ta.x + u * tb.x + v * tc.x, w * ta.y + u * tb.y + v * tc.y, 0};
         }
+      };
+      std::vector<std::pair<float, float>> coplanar; // segment intervals inside coplanar faces
+      std::vector<std::size_t> coplanarFaces;
+      for (std::size_t i = 0; i + 2 < mesh->indices.size(); i += 3) {
+        const SFVec3f &pa = mesh->positions[mesh->indices[i]],
+                      &pb = mesh->positions[mesh->indices[i + 1]],
+                      &pc = mesh->positions[mesh->indices[i + 2]];
+        if (auto in = coplanarInterval(a, b, pa, pb, pc)) {
+          if (in->second >= in->first) coplanar.push_back(*in);
+          coplanarFaces.push_back(i);
+          continue;
+        }
+        float u = 0, v = 0;
+        auto h = rayTriangleBary(ray, pa, pb, pc, u, v);
+        if (!h || *h > 1.0f) continue;
+        SegmentHit hit;
+        hit.t = *h;
+        attributes(i, u, v, hit);
         hits.push_back(hit);
+      }
+      // §38.4.1: a segment lying in a polygon intersects it at the polygon's
+      // edges, or at the segment's start when it lies wholly inside.
+      if (!coplanar.empty()) {
+        std::sort(coplanar.begin(), coplanar.end());
+        std::vector<std::pair<float, float>> merged{coplanar.front()};
+        for (const auto &in : coplanar)
+          if (in.first <= merged.back().second + 1e-5f)
+            merged.back().second = std::max(merged.back().second, in.second);
+          else
+            merged.push_back(in);
+        std::vector<float> at;
+        if (merged.size() == 1 && merged[0].first <= 1e-5f && merged[0].second >= 1.0f - 1e-5f) {
+          at.push_back(0.0f);
+        } else {
+          for (const auto &in : merged)
+            for (float t : {in.first, in.second})
+              if (t > 1e-5f && t < 1.0f - 1e-5f) at.push_back(t);
+        }
+        for (float t : at) {
+          const SFVec3f p = vec3::add(a, vec3::scale(dir, t));
+          for (std::size_t i : coplanarFaces) {
+            float u = 0, v = 0;
+            if (!barycentric(p, mesh->positions[mesh->indices[i]],
+                             mesh->positions[mesh->indices[i + 1]],
+                             mesh->positions[mesh->indices[i + 2]], u, v))
+              continue;
+            SegmentHit hit;
+            hit.t = t;
+            attributes(i, u, v, hit);
+            hits.push_back(hit);
+            break;
+          }
+        }
       }
       std::sort(hits.begin(), hits.end(),
                 [](const SegmentHit &l, const SegmentHit &r) { return l.t < r.t; });

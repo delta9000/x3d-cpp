@@ -1,0 +1,36 @@
+title: SplinePositionInterpolator follows the Hermite curve with the specified key velocities
+component: Interpolation
+spec:
+  - "§19.2.4 Hermite spline interpolation"
+  - "§19.4.10 SplinePositionInterpolator"
+covers: [SplinePositionInterpolator]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Path.set_fraction, value: 0.5}
+  - {at: 0.2, send: Path.set_fraction, value: 0.25}
+  - {at: 0.3, send: Path.set_fraction, value: 0}
+  - {at: 0.4, send: Path.set_fraction, value: 0.75}
+expect:
+  - field: Path.value_changed
+    at: 0.1
+    equals: "6.25 0 0"
+    why: "§19.2.4: local fraction s = 0.5 on segment 0 (key 0 to key 1, spacing 1). p(s) = h00 p0 + h10 T0 + h01 p1 + h11 T1 with p0 = 0, p1 = (10,0,0), T0 = (10,0,0) (normalizeVelocity FALSE, so Ti = keyVelocity[i]), T1 = 0. h10(0.5) = 0.125, h01(0.5) = 0.5. x = 10*0.125 + 10*0.5 = 6.25"
+  - field: Path.value_changed
+    at: 0.2
+    equals: "2.96875 0 0"
+    why: "§19.2.4: s = 0.25 gives h10 = 0.140625 and h01 = 0.15625, so x = 10*0.140625 + 10*0.15625 = 2.96875; equivalently x = 10(-s^3 + s^2 + s) = 2.96875"
+  - field: Path.value_changed
+    at: 0.3
+    equals: "0 0 0"
+    why: "§19.2.4: at s = 0 the basis is h00 = 1 and the other three are 0, so the value is p0 = (0,0,0)"
+  - field: Path.value_changed
+    at: 0.4
+    equals: "8.90625 0 0"
+    why: "§19.2.4: s = 0.75 gives h10 = 0.046875 and h01 = 0.84375, so x = 10*0.046875 + 10*0.84375 = 8.90625"
+  - field: Mover.translation
+    at: 0.1
+    equals: "6.25 0 0"
+    why: "§4.4.8.3: the ROUTE delivers value_changed in the same timestamp"
+  - event: Path.value_changed
+    count: 4
+    why: "§19.3.1: each set_fraction event produces one value_changed event"

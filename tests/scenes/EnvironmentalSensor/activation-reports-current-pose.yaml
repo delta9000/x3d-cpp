@@ -1,0 +1,57 @@
+title: Loading and re-enabling inside a region report the current pose
+component: EnvironmentalSensor
+spec: ["§22.2 Concepts", "§22.4.1 ProximitySensor", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [ProximitySensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Zone.set_enabled, value: false}
+  - {at: 0.4, viewer: {position: [1, 0, 0], orientation: [0, 1, 0, 0.3]}}
+  - {at: 0.6, send: Zone.set_enabled, value: true}
+expect:
+  - field: Zone.isActive
+    at: 0
+    equals: true
+    why: "§22.2 and §22.4.1: loading an enabled sensor containing the viewer reports activity before presentation."
+  - field: Zone.position_changed
+    at: 0
+    equals: "0 0 0"
+    why: "§22.4.1: loading inside the box generates the initial position without requiring viewer movement."
+  - field: Zone.orientation_changed
+    at: 0
+    equals: "0 1 0 0"
+    as: rotation
+    why: "§22.4.1: loading inside the box generates the initial orientation without requiring viewer rotation."
+  - event: Zone.orientation_changed
+    at: 0.4
+    count: 0
+    why: "§22.4.1: rotation while disabled generates no sensing event."
+  - event: Zone.isActive
+    at: 0.6
+    count: 1
+    equals: true
+    why: "§22.4.1: re-enabling while the viewer remains inside generates isActive TRUE without a crossing."
+  - event: Zone.enterTime
+    at: 0.6
+    count: 1
+    equals: 0.6
+    why: "§22.4.1: enabling inside starts the behaviour immediately at the enable time."
+  - event: Zone.position_changed
+    at: 0.6
+    count: 1
+    equals: "1 0 0"
+    why: "§22.4.1: enabling inside generates the position reached while sensing was disabled."
+  - event: Zone.orientation_changed
+    at: 0.6
+    count: 1
+    equals: "0 1 0 0.3"
+    as: rotation
+    why: "§22.4.1: enabling inside generates the orientation reached while sensing was disabled."
+  - event: Mirror.set_rotation
+    at: 0.6
+    count: 1
+    equals: "0 1 0 0.3"
+    as: rotation
+    why: "§4.4.8.2 and §4.4.8.3: the ROUTE delivers the activation orientation once in the same timestamp's cascade."
+  - order: [Zone.orientation_changed, Mirror.set_rotation]
+    at: 0.6
+    why: "§4.4.8.2 and §4.4.8.3: the source output causes the routed destination notification, so it precedes that notification."

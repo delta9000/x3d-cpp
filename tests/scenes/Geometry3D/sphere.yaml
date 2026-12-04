@@ -1,0 +1,69 @@
+{
+  "title": "Sphere geometry and defaults",
+  "component": "Geometry3D",
+  "spec": [
+    "\u00a713.3.7 Sphere"
+  ],
+  "covers": [
+    "Sphere"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [],
+  "expect": [
+    {
+      "feed": "items.Sized.boundsMin",
+      "at": 0,
+      "equals": [
+        -2,
+        -2,
+        -2
+      ],
+      "why": "\u00a713.3.7: centred geometry extends by half the specified size or by the radius along each axis."
+    },
+    {
+      "feed": "items.Sized.boundsMax",
+      "at": 0,
+      "equals": [
+        2,
+        2,
+        2
+      ],
+      "why": "\u00a713.3.7: centred geometry extends by half the specified size or by the radius along each axis."
+    },
+    {
+      "feed": "items.Default.boundsMin",
+      "at": 0,
+      "equals": [
+        -1,
+        -1,
+        -1
+      ],
+      "why": "\u00a713.3.7: default geometry extends from -1 to +1 on each axis."
+    },
+    {
+      "feed": "items.Default.boundsMax",
+      "at": 0,
+      "equals": [
+        1,
+        1,
+        1
+      ],
+      "why": "\u00a713.3.7: default geometry extends from -1 to +1 on each axis."
+    },
+    {
+      "feed": "items.Sized.solid",
+      "at": 0,
+      "equals": false,
+      "why": "\u00a713.3.7: explicit solid FALSE enables inside visibility."
+    },
+    {
+      "feed": "items.Default.solid",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a713.3.7: solid defaults to TRUE."
+    }
+  ]
+}

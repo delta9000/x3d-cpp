@@ -1,0 +1,16 @@
+title: Hidden interpolators compose fractions in one event cascade
+component: Interpolation
+spec: ["§19.3.1 X3DInterpolatorNode", "§19.4.9 ScalarInterpolator", "§19.2.2 Linear interpolation", "§4.4.8.3 Execution model"]
+covers: [ScalarInterpolator]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Remap.set_fraction, value: 0.2}
+  - {at: 0.3, send: Remap.set_fraction, value: 0.8}
+expect:
+  - {field: Remap.value_changed, at: 0, equals: 0.25, why: "§19.3.1: before any input the output reads keyValue[0]."}
+  - {field: Target.value_changed, at: 0, equals: 10, why: "§19.3.1: the target's initial output is its own first keyValue, before any routed fraction."}
+  - {event: Target.set_fraction, at: 0.1, count: 1, equals: 0.35, why: "§19.2.2 and §19.3.1: the hidden source evaluates 0.25 + 0.2*0.5 and routes 0.35 despite its inactive Switch ancestor."}
+  - {event: Target.value_changed, at: 0.1, count: 1, equals: 17, why: "§19.3.1 and §19.2.2: the hidden target evaluates the routed fraction in the same timestamp: 10 + 20*0.35 = 17."}
+  - {order: [Remap.set_fraction, Remap.value_changed, Target.set_fraction, Target.value_changed], at: 0.3, why: "§4.4.8.3: each downstream event is caused by its predecessor in this single chain, all at the initiating timestamp."}
+  - {event: Target.value_changed, at: 0.3, count: 1, equals: 23, why: "§19.3.1 and §19.2.2: the second cascade composes 0.25 + 0.8*0.5 = 0.65 with 10 + 20*0.65 = 23 while hidden."}
+  - {event: Target.value_changed, during: [0.4, 0.5], count: 0, why: "§19.3.1: no new fraction arrives after the completed cascades; interpolation is driven by input events, not elapsed time."}

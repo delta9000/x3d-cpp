@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="TextureProjection" level="1"/></head>
+  <Scene>
+    <TextureProjector DEF="Perspective">
+      <PixelTexture DEF="Shared" containerField="texture" image="3 1 1 0xff 0x80 0x00"/>
+    </TextureProjector>
+    <TextureProjectorParallel DEF="Parallel">
+      <PixelTexture USE="Shared" containerField="texture"/>
+    </TextureProjectorParallel>
+    <Transform translation="0 0 4"><Shape DEF="Target"><Box/></Shape></Transform>
+  </Scene>
+</X3D>

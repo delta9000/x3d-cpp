@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Source.frontTexture", "Blue"]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Source.frontTexture", "Red"], ["Target.backTexture", "Red"]], "delta": [2, 2, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

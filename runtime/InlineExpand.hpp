@@ -6,6 +6,7 @@
 #define X3D_RUNTIME_INLINE_EXPAND_HPP
 
 #include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
 #include "InlineResolver.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DScene.hpp"
@@ -120,6 +121,15 @@ makeGroup(const std::vector<std::shared_ptr<X3DNode>> &content) {
   return g;
 }
 
+// §9.4.2: an Inline is an X3DBoundedObject; the Group that stands in for it
+// takes its visible and bboxDisplay so the content shows as the Inline says.
+inline void copyBoundedFields(const X3DNode &inl, X3DNode &group) {
+  for (const char *name : {"visible", "bboxDisplay"}) {
+    const FieldInfo *from = findField(inl, name), *to = findField(group, name);
+    if (from && from->get && to && to->set) to->set(group, from->get(inl));
+  }
+}
+
 // Pre-resolve the child scene's own ROUTEs (against the child's defs) and append
 // to dst, plus hoist any routes the child already pre-resolved (nested inlines /
 // protos). All become endpoint-concrete, parent-DEF-independent.
@@ -223,7 +233,7 @@ inline void wireProtoImports(Scene &scene) {
     if (!target.targetNode) return {};
     auto field = proto_detail::findIsBodyField(*target.targetNode, target.targetField,
         source ? AccessType::OutputOnly : AccessType::InputOnly, *scene.authorFields);
-    if (!field || (nominal && field->type != *nominal)) return {};
+    if (!field || (nominal && !sameWireType(field->type, *nominal))) return {};
     if (source ? field->access != AccessType::OutputOnly && field->access != AccessType::InputOutput
                : field->access != AccessType::InputOnly && field->access != AccessType::InputOutput)
       return {};
@@ -251,13 +261,13 @@ inline void wireProtoImports(Scene &scene) {
     if (route.owner.expired()) continue;
     const auto sources = resolve(route.source, true);
     const auto sinks = resolve(route.sink, false);
-    if (sources.type && sinks.type && sources.type != sinks.type) continue;
+    if (sources.type && sinks.type && !sameWireType(*sources.type, *sinks.type)) continue;
     for (const auto &source : sources.targets) {
       const auto from = physical(source, true, sources.type);
       if (!from) continue;
       for (const auto &sink : sinks.targets) {
         const auto to = physical(sink, false, sinks.type);
-        if (!to || from->type != to->type) continue;
+        if (!to || !sameWireType(from->type, to->type)) continue;
         if (published.insert({source.targetNode.get(), sink.targetNode.get(),
                               from->x3dName, to->x3dName}).second)
           scene.resolvedInlineRoutes.push_back(
@@ -361,6 +371,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
     // copy child.defs into scene.defs).
     scene.authorFields->importFrom(*child->authorFields);
     auto group = makeGroup(child->rootNodes);
+    copyBoundedFields(*inl, *group);
     hoistChildRoutes(*child, scene.resolvedInlineRoutes);
     scene.deferredProtoRoutes.insert(scene.deferredProtoRoutes.end(),
         child->deferredProtoRoutes.begin(), child->deferredProtoRoutes.end());

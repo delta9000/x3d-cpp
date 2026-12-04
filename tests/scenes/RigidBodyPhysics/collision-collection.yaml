@@ -1,0 +1,53 @@
+title: CollisionCollection parameters and disabled collision processing
+component: RigidBodyPhysics
+spec:
+- §37.4.4 CollisionCollection
+covers:
+- CollisionCollection
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: Collection.bounce
+  value: 0.75
+- at: 0.3
+  send: Collection.surfaceSpeed
+  value: 2 3
+expect:
+- field: Collection.bounce
+  at: 0
+  equals: 0
+  why: '§37.4.4: the declaration specifies the default bounce.'
+- field: Collection.minBounceSpeed
+  at: 0
+  equals: 0.1
+  why: '§37.4.4: the declaration specifies the default minBounceSpeed.'
+- field: Collection.frictionCoefficients
+  at: 0
+  equals: 0 0
+  why: '§37.4.4: the declaration specifies the default frictionCoefficients.'
+- field: Collection.softnessConstantForceMix
+  at: 0
+  equals: 0.0001
+  why: '§37.4.4: the declaration specifies the default softnessConstantForceMix.'
+- field: Collection.softnessErrorCorrection
+  at: 0
+  equals: 0.8
+  why: '§37.4.4: the declaration specifies the default softnessErrorCorrection.'
+- field: Collection.bounce
+  at: 0.3
+  equals: 0.75
+  why: '§37.4.4: bounce is inputOutput and accepts the supplied value.'
+- field: Collection.surfaceSpeed
+  at: 0.3
+  equals: 2 3
+  why: '§37.4.4: surfaceSpeed is inputOutput and accepts the supplied value.'
+- event: Sensor.contacts
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.4.4: a sensor watching a disabled collection reports no outputs.'

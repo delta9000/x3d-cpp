@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Subject.filled", "false"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.4, "changes": [["Subject.hatched", "false"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.6, "changes": [["Subject.hatchStyle", "6"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.8, "changes": [["Subject.hatchColor", "0.2 0.4 0.6"]], "delta": [0, 0, 0, 0, 1, 0]}
+  ],
+  "feeds": []
+}

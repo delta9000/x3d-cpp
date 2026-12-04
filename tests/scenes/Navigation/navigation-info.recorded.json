@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Nav.bindTime", "1"], ["Nav.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Nav.bindTime", "1.5"], ["Nav.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,7 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.3, "changes": [["ContactData.contactNormal", "1 0 0"], ["ContactData.depth", "0.25"], ["ContactData.position", "1 2 3"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

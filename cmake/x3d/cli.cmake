@@ -36,6 +36,40 @@ if(TARGET x3d_physics_jolt)
     target_link_libraries(x3d_cli PRIVATE x3d_physics_jolt)
 endif()
 
+# Scene-suite runner (tools/scene_run.cpp): one scene under a timed input
+# scenario, printed as events, field changes and render-feed snapshots.
+# scripts/scene_suite.py drives it over tests/scenes/.
+add_executable(x3d_scene_run
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/scene_run.cpp")
+target_include_directories(x3d_scene_run PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli")
+target_link_libraries(x3d_scene_run PRIVATE x3d_cpp::sdk)
+if(TARGET x3d_ecmascript_backend)
+    target_link_libraries(x3d_scene_run PRIVATE x3d_ecmascript_backend)
+    target_compile_definitions(x3d_scene_run PRIVATE X3D_SIM_HAVE_SCRIPT=1)
+endif()
+if(TARGET x3d_physics_jolt)
+    target_link_libraries(x3d_scene_run PRIVATE x3d_physics_jolt)
+endif()
+if(X3D_CPP_BUILD_TESTS)
+    # Assertions and recorded baselines of every scene under tests/scenes/.
+    # The script needs PyYAML: the project environment through uv, else python3.
+    find_program(X3D_UV_EXECUTABLE uv)
+    if(X3D_UV_EXECUTABLE)
+        set(_x3d_scene_python "${X3D_UV_EXECUTABLE}" run --project "${CMAKE_CURRENT_SOURCE_DIR}" python)
+    else()
+        set(_x3d_scene_python python3)
+    endif()
+    add_test(NAME x3d_scene_suite
+        COMMAND ${_x3d_scene_python}
+                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" check
+                --runner "$<TARGET_FILE:x3d_scene_run>")
+    add_test(NAME x3d_scene_suite_mutation
+        COMMAND ${_x3d_scene_python}
+                "${CMAKE_CURRENT_SOURCE_DIR}/scripts/scene_suite.py" mutate
+                --runner "$<TARGET_FILE:x3d_scene_run>")
+endif()
+
 # CLI test: arg parsing, convert round-trips, help, error paths, + `sim`
 # (golden traces, --watch, --json, determinism, malformed-input robustness),
 # plus a gallery/smoke scene profile gate (validate exits 0 on every

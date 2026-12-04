@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Ease.modifiedFraction_changed", "0.125"], ["Path.value_changed", "2 4 6"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Ease.modifiedFraction_changed", "0.5"], ["Path.value_changed", "5 10 15"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Ease.modifiedFraction_changed", "0.875"], ["Path.value_changed", "8 16 24"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

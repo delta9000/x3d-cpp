@@ -1,0 +1,52 @@
+title: Two PointLights sum on one Shape, and each light's on field adds or removes only its own contribution
+component: Lighting
+spec:
+  - "§17.2.1.1 Light source semantics"
+  - "§17.2.2.5 Phong lighting model"
+  - "§17.4.2 PointLight"
+  - "§4.4.2.2 Field semantics"
+covers: [PointLight]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: LampB.on, value: false}
+  - {at: 0.2, send: LampB.on, value: true}
+  - {at: 0.3, send: LampA.on, value: false}
+  - {at: 0.4, send: LampB.on, value: false}
+expect:
+  - feed: items.Panel.lights
+    at: 0
+    equals: 2
+    why: "§17.2.1.1: a Shape is illuminated by the sum of all lights that affect it, and both PointLights are unaffected by on (default TRUE) and global (default TRUE) while Panel lies within each default radius of 100"
+  - feed: items.Panel.material.model
+    at: 0
+    equals: PHONG
+    why: "§17.2.2.5: Panel has an Appearance and its material field holds a Material node, so the shape is lit with the Phong lighting model rather than the unlit one"
+  - feed: items.Panel.lights
+    at: 0.1
+    equals: 1
+    why: "§17.2.1.1: LampB.on is FALSE so that light is disabled and no longer affects Panel, leaving only LampA's contribution to the sum"
+  - feed: items.Panel.lights
+    at: 0.2
+    equals: 2
+    why: "§17.2.1.1: with on TRUE again LampB affects Panel, so the sum of lights that affect the shape is both lights again"
+  - feed: items.Panel.lights
+    at: 0.3
+    equals: 1
+    why: "§17.2.1.1: disabling LampA leaves exactly the one light LampB that still affects Panel; the count does not depend on which of the two lights remains"
+  - feed: items.Panel.lights
+    at: 0.4
+    equals: 0
+    why: "§17.2.1.1: both lights are now off, and a light with on FALSE does not affect any node in the scene, so no light illuminates Panel"
+  - field: LampB.on
+    at: 0.4
+    equals: false
+    why: "§17.4.2 declares on inputOutput, so §4.4.2.2 requires the sent value to become the stored value"
+  - field: LampB.on
+    changes: 3
+    during: [0, 0.4]
+    why: "§4.4.2.2: on stores TRUE after loading and the scene sends it FALSE, TRUE and FALSE on three separate timestamps, so the stored value differs from the previous tick on exactly those three ticks"
+  - event: LampA.on
+    at: 0.3
+    count: 1
+    equals: false
+    why: "§4.4.2.2: the single input event at that timestamp carries the sent value and is the only delivery to LampA.on in the tick"

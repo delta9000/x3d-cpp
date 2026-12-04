@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Switch DEF="Hidden" whichChoice="-1">
+      <Script DEF="Counter">
+        <field name="step" type="SFInt32" accessType="inputOnly"/>
+        <field name="total" type="SFInt32" accessType="outputOnly"/>
+        <![CDATA[ecmascript:
+var accumulated = 0;
+function step(value, timestamp) {
+  accumulated += value;
+  total = accumulated;
+}
+]]>
+      </Script>
+    </Switch>
+  </Scene>
+</X3D>

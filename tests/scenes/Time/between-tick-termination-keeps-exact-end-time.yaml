@@ -1,0 +1,36 @@
+title: Between-tick stop and cycle completion retain their exact final times
+component: Time
+spec: ["§8.4.1 TimeSensor", "§8.2.4.3 Time activation"]
+covers: [TimeSensor]
+run: {fps: 4, duration: 1.5}
+expect:
+  - event: Stopped.time
+    at: 1.25
+    count: 1
+    equals: 1.1
+    why: "§8.4.1: the first tick reaching stopTime terminates the loop, but its guaranteed final time is evaluated at stopTime 1.1."
+  - event: Stopped.fraction_changed
+    at: 1.25
+    count: 1
+    equals: 0.15
+    why: "§8.4.1: the final fraction uses the scheduled stop, (1.1 minus 0.5) divided by 4, rather than the detecting tick."
+  - event: Stopped.isActive
+    at: 1.25
+    count: 1
+    equals: false
+    why: "§8.4.1: the active sensor stops at the first simulation tick with now at least 1.1."
+  - event: Completed.time
+    at: 1.25
+    count: 1
+    equals: 1.1
+    why: "§8.4.1: a non-looping cycle ending between ticks has final time startTime plus cycleInterval, 0.5 plus 0.6."
+  - event: Completed.fraction_changed
+    at: 1.25
+    count: 1
+    equals: 1
+    why: "§8.4.1: the guaranteed final fraction is evaluated at the exact cycle end, not at the later tick's fractional part."
+  - event: Completed.isActive
+    at: 1.25
+    count: 1
+    equals: false
+    why: "§8.2.4.3 and §8.4.1: the non-looping cycle has ended by this first tick after 1.1."

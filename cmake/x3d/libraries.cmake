@@ -75,6 +75,10 @@ add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
 target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime)
 target_compile_features(x3d_cpp_runtime PUBLIC cxx_std_20)
+if(MSVC)
+  # X3DSceneBridge.cpp instantiates enough templates to pass the COFF section limit.
+  target_compile_options(x3d_cpp_runtime PRIVATE /bigobj)
+endif()
 
 # Mesh import: the ImportScene IR, emit, texture plan, material GLSL and the
 # glTF and BVH backends. Optional Assimp / USD backends are separate

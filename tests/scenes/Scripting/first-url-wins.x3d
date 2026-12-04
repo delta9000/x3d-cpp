@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="Choice" url='"ecmascript:function pick(v,t) { selected = 1; echoed = v; }" "ecmascript:function pick(v,t) { selected = 99; echoed = 99; }"'>
+      <field name="pick" type="SFInt32" accessType="inputOnly"/>
+      <field name="selected" type="SFInt32" accessType="outputOnly"/>
+      <field name="echoed" type="SFInt32" accessType="outputOnly"/>
+    </Script>
+  </Scene>
+</X3D>

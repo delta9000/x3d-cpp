@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Group>
+      <TouchSensor DEF="Ancestor"/>
+      <Group>
+        <TouchSensor DEF="Descendant"/>
+        <Transform><Shape DEF="NestedTarget"><Box/></Shape></Transform>
+      </Group>
+    </Group>
+  </Scene>
+</X3D>

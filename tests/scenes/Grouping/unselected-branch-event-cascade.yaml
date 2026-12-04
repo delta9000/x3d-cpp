@@ -1,0 +1,37 @@
+title: Unselected branches send routed events before the tick snapshot
+component: Grouping
+spec: ["§10.4.3 Switch", "§10.4.4 Transform", "§4.4.8.3 Execution model"]
+covers: [Switch, Transform]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Source.translation, value: '2 3 4'}
+  - {at: 0.3, send: Source.translation, value: '-2 1 0'}
+expect:
+  - order: [Source.translation, Follower.translation]
+    at: 0.1
+    why: "§4.4.8.3: processing Source's input causes the routed delivery to Follower; §10.4.3 preserves this cascade in an unselected branch."
+  - feed: items
+    at: 0
+    keys: [Witness]
+    why: "§10.4.3: choice 3 exceeds the one-child list, so that branch is not traversed."
+  - field: Follower.translation
+    at: 0.1
+    equals: '2 3 4'
+    why: "§10.4.3: unselected Source receives and sends events; its ROUTE updates Follower in the same cascade."
+  - event: Follower.translation
+    at: 0.1
+    count: 1
+    equals: '2 3 4'
+    why: "§10.4.3: an unselected branch still sends its translation event through the ROUTE."
+  - feed: items.Witness.origin
+    at: 0.2
+    equals: [2, 3, 4]
+    why: "§10.4.4: the routed translation persists into the following tick without another input."
+  - field: Follower.translation
+    at: 0.3
+    equals: '-2 1 0'
+    why: "§10.4.3: the still-unselected branch sends a later event as well."
+  - feed: items.Witness.origin
+    at: 0.3
+    equals: [-2, 1, 0]
+    why: "§10.4.3 and §10.4.4: the later routed event affects rendering by that tick's snapshot."

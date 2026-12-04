@@ -1,0 +1,47 @@
+title: Visible sensor removal and reinsertion notify before presentation at the edit time
+component: EnvironmentalSensor
+spec: ["§22.2 Concepts", "§22.4.3 VisibilitySensor", "§10.2.1 Grouping and children node types", "§30.4.7 TimeTrigger", "§4.4.8.3 Execution model"]
+covers: [VisibilitySensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Holder.removeChildren, value: Visible}
+  - {at: 0.4, send: Holder.addChildren, value: Visible}
+  - {at: 0.6, send: Holder.addChildren, value: Visible}
+expect:
+  - event: Visible.isActive
+    at: 0.2
+    count: 1
+    equals: false
+    why: "§22.4.3: removal of an enabled sensor whose box is visible requires FALSE even without viewer movement."
+  - event: Visible.exitTime
+    at: 0.2
+    count: 1
+    equals: 0.2
+    why: "§22.4.3 and §4.4.8.3: the removal exit belongs to the edit's timestamp."
+  - event: Stamp.triggerTime
+    at: 0.2
+    count: 1
+    equals: 0.2
+    why: "§30.4.7 and §4.4.8.3: the FALSE removal notification reaches the trigger in the removal cascade, preserving time."
+  - event: Visible.isActive
+    at: 0.4
+    count: 1
+    equals: true
+    why: "§22.2 and §22.4.3: reinsertion into the hierarchy must detect the visible box before presentation, without navigation."
+  - event: Visible.enterTime
+    at: 0.4
+    count: 1
+    equals: 0.4
+    why: "§22.2 and §22.4.3: reinsertion generates a fresh entry at insertion time."
+  - order: [Visible.isActive, Stamp.set_boolean, Stamp.triggerTime]
+    at: 0.4
+    why: "§4.4.8.3 and §30.4.7: insertion activity causes the routed Boolean delivery, which then causes the timestamp output."
+  - event: Stamp.triggerTime
+    at: 0.4
+    count: 1
+    equals: 0.4
+    why: "§22.2 and §4.4.8.3: insertion detection and its routed consequence complete before presentation at the same timestamp."
+  - event: Visible.enterTime
+    at: 0.6
+    count: 0
+    why: "§10.2.1 and §22.4.3: adding an existing child is ignored, so it cannot constitute another insertion or entry."

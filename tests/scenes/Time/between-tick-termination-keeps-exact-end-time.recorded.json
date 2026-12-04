@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.5, "changes": [["Stopped.cycleTime", "0.5"], ["Stopped.isActive", "true"], ["Stopped.time", "0.5"], ["Completed.cycleTime", "0.5"], ["Completed.isActive", "true"], ["Completed.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.75, "changes": [["Stopped.elapsedTime", "0.25"], ["Stopped.fraction_changed", "0.0625"], ["Stopped.time", "0.75"], ["Completed.elapsedTime", "0.25"], ["Completed.fraction_changed", "0.41666666"], ["Completed.time", "0.75"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Stopped.elapsedTime", "0.5"], ["Stopped.fraction_changed", "0.125"], ["Stopped.time", "1"], ["Completed.elapsedTime", "0.5"], ["Completed.fraction_changed", "0.8333333"], ["Completed.time", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.25, "changes": [["Stopped.elapsedTime", "0.6000000000000001"], ["Stopped.fraction_changed", "0.15"], ["Stopped.isActive", "false"], ["Stopped.time", "1.1"], ["Completed.cycleComplete", "true"], ["Completed.cycleCompleteTime", "1.1"], ["Completed.cycleCount", "1"], ["Completed.elapsedTime", "0.6000000000000001"], ["Completed.fraction_changed", "1"], ["Completed.isActive", "false"], ["Completed.time", "1.1"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

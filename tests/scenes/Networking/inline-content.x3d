@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Inline content scene: a boxed Transform plus an Inline with no url, used as the target of the other Networking scenes."/>
+  </head>
+  <Scene>
+    <Transform DEF="Inner" translation="0 3 0">
+      <Shape>
+        <Appearance><Material diffuseColor="0.3 0.5 0.7"/></Appearance>
+        <Box size="1 1 1"/>
+      </Shape>
+    </Transform>
+    <Inline DEF="Blank"/>
+  </Scene>
+</X3D>

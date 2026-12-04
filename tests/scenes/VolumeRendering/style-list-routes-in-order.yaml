@@ -1,0 +1,16 @@
+title: Style list replacement routes in the same tick without reordering
+component: VolumeRendering
+spec: ["§41.4.4 ComposedVolumeStyle", "§4.4.2.2 Field semantics"]
+covers: [ComposedVolumeStyle]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Source.renderStyle, value: "Silhouette Boundary"}
+  - {at: 0.2, send: Source.renderStyle, value: ""}
+  - {at: 0.3, send: Source.renderStyle, value: "Boundary Silhouette"}
+expect:
+  - {field: Source.renderStyle, at: 0, equals: "Boundary Silhouette", why: "§41.4.4: the authored style list preserves its declared order."}
+  - {field: Receiver.renderStyle, at: 0.1, equals: "Silhouette Boundary", why: "§4.4.2.2 and §41.4.4: routing retains the replacement list and its order at the same timestamp."}
+  - {order: [Source.renderStyle, Receiver.renderStyle], at: 0.1, why: "§4.4.2.2: the source input generates the output routed to the receiver."}
+  - {event: Receiver.renderStyle, at: 0.1, count: 1, equals: "Silhouette Boundary", why: "§4.4.2.2: one source update delivers one unchanged list through the ROUTE."}
+  - {field: Receiver.renderStyle, at: 0.2, length: 0, why: "§41.4.4 and §4.4.2.2: an empty MFNode replaces rather than appends to the contributing list."}
+  - {field: Receiver.renderStyle, at: 0.3, equals: "Boundary Silhouette", why: "§41.4.4 and §4.4.2.2: restoring a list restores its declared order through the ROUTE."}

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="HAnim" level="1"/></head>
+  <Scene>
+    <HAnimHumanoid DEF="Human" name="human">
+      <HAnimJoint DEF="Root" containerField="skeleton" name="humanoid_root">
+        <HAnimSegment DEF="Segment" name="pelvis"/>
+      </HAnimJoint>
+    </HAnimHumanoid>
+    <ROUTE fromNode="Human" fromField="description_changed" toNode="Root" toField="set_description"/>
+    <ROUTE fromNode="Root" fromField="description_changed" toNode="Segment" toField="set_description"/>
+  </Scene>
+</X3D>

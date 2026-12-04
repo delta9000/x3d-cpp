@@ -1,0 +1,66 @@
+title: StringSensor builds enteredText, deletes characters, and reports finalText on termination
+component: KeyDeviceSensor
+spec:
+  - "§21.4.2 StringSensor"
+covers: [StringSensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, key: {char: h, state: down}}
+  - {at: 0.2, key: {char: i, state: down}}
+  - {at: 0.3, key: delete}
+  - {at: 0.4, key: {char: o, state: down}}
+  - {at: 0.5, key: enter}
+  - {at: 0.6, send: Words.set_deletionAllowed, value: false}
+  - {at: 0.7, key: {char: x, state: down}}
+  - {at: 0.8, key: delete}
+  - {at: 0.9, key: enter}
+expect:
+  - field: Words.enteredText
+    at: 0.1
+    equals: "h"
+    why: "§21.4.2: enteredText is the UTF-8 string entered including the latest character struck"
+  - field: Words.enteredText
+    at: 0.2
+    equals: "hi"
+    why: "§21.4.2: the next character is appended to enteredText"
+  - field: Words.enteredText
+    at: 0.3
+    equals: "h"
+    why: "§21.4.2: with deletionAllowed TRUE (its default), the delete key removes the previously entered character"
+  - field: Words.enteredText
+    at: 0.4
+    equals: "ho"
+    why: "§21.4.2: after deletion, the next character is appended"
+  - event: Words.finalText
+    at: 0.5
+    equals: "ho"
+    why: "§21.4.2: finalText is generated when the terminating value is entered; its value equals enteredText"
+  - field: Words.enteredText
+    at: 0.5
+    equals: ""
+    why: "§21.4.2: after termination enteredText is set to the empty string, but no event is generated for that change"
+  - event: Words.enteredText
+    count: 5
+    why: "§21.4.2: one enteredText event per character struck (h, i, o, x) and per admitted deletion (0.3); the termination at 0.5 and the ignored delete at 0.8 send none"
+  - field: Words.enteredText
+    at: 0.8
+    equals: "x"
+    why: "§21.4.2: with deletionAllowed FALSE the delete key is ignored, so enteredText keeps x"
+  - event: Words.finalText
+    count: 2
+    why: "§21.4.2: finalText is sent once per termination, at 0.5 and at 0.9"
+  - event: Words.finalText
+    at: 0.9
+    equals: "x"
+    why: "§21.4.2: finalText equals enteredText at termination, which is x"
+  - field: Words.isActive
+    at: 0.2
+    equals: true
+    why: "§21.4.2: when the user begins typing the StringSensor sends isActive TRUE"
+  - field: Words.isActive
+    at: 0.6
+    equals: false
+    why: "§21.4.2: when the string terminates the StringSensor sends isActive FALSE"
+  - event: Words.isActive
+    count: 4
+    why: "§21.4.2: isActive changes at the start (0.1) and end (0.5) of the first string and again at 0.7 and 0.9 for the second"

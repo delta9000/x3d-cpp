@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Tangents.vector", "0 1 0 -1 -1 0 0 -1 1 0 0 -1"]], "delta": [0, 0, 0, 1, 0, 0]},
+    {"t": 0.6, "changes": [], "delta": [0, 0, 0, 1, 0, 0]}
+  ],
+  "feeds": []
+}

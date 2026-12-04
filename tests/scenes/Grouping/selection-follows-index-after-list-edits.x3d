@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Switch DEF="Choice" whichChoice="1">
+      <Shape DEF="First"><Box/></Shape>
+      <Shape DEF="Middle"><Sphere/></Shape>
+      <Shape DEF="Last"><Cone/></Shape>
+    </Switch>
+  </Scene>
+</X3D>

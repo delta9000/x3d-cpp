@@ -1,0 +1,41 @@
+title: Script inputOnly handler receives value and timestamp and its outputOnly field is routed
+component: Scripting
+spec:
+  - "§29.4.1 Script"
+  - "§4.4.8.3 Execution model"
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Mapper.factor, value: 2}
+  - {at: 0.5, send: Mapper.factor, value: -1}
+expect:
+  - event: Mapper.factor
+    count: 2
+    why: "§29.4.1: each event that can be received is declared as inputOnly; each of the two sends is one delivery to the field"
+  - event: Mapper.factor
+    at: 0.2
+    equals: 2
+    why: "§29.4.1: the handler's first argument is the value of the event"
+  - field: Mapper.offset
+    at: 0.2
+    equals: "2 0.2 0"
+    why: "§29.4.1: the handler is passed the event timestamp as its second argument; 0.2 is the tick time of the input"
+  - field: Mapper.offset
+    at: 0.5
+    equals: "-1 0.5 0"
+    why: "§29.4.1: each handler call assigns outputOnly offset by name, giving the value for that event"
+  - event: Mapper.offset
+    count: 2
+    why: "§29.4.1: each handler execution that assigns an outputOnly field produces one output event"
+  - order: [Mapper.factor, Mapper.offset, Mover.translation]
+    at: 0.2
+    why: "§4.4.8.3: the input runs, then the script's output event, then the routed destination in the same timestamp"
+  - field: Mover.translation
+    at: 0.2
+    equals: "2 0.2 0"
+    why: "§4.4.8.3: ROUTE delivers the output event to set_translation in the same timestamp"
+  - feed: items.Mover.origin
+    at: 0.5
+    equals: [-1, 0.5, 0]
+    why: "§10.4.4: Transform.translation places the child's origin; the feed reports it after the tick"

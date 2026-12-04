@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Script field access: an initializeOnly field is read by the script, and an inputOutput field is read and written by the script."/>
+  </head>
+  <Scene>
+    <Script DEF="Access">
+      <field name="k" type="SFFloat" accessType="initializeOnly" value="5"/>
+      <field name="level" type="SFFloat" accessType="inputOutput" value="1"/>
+      <![CDATA[ecmascript:
+function initialize() {
+  level = k * 2;
+}
+function set_level(value, timestamp) {
+  level = value + k;
+}
+]]>
+    </Script>
+  </Scene>
+</X3D>

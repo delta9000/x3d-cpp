@@ -1,0 +1,36 @@
+title: Radiance color space changes leave ordinary surface colors unaffected
+component: GaussianSplats
+spec:
+  - 'ISO/IEC 19775-1 4.1 draft §43.2.1 Summary'
+  - 'ISO/IEC 19775-1 4.1 draft §43.3.1 X3DGaussianSplatsNode'
+  - 'ISO/IEC 19775-1 4.1 draft §12.4.5 Material'
+covers: [GaussianSplats]
+run: {fps: 10, duration: 0.2}
+inputs:
+  - {at: 0.1, send: Radiance.set_colorSpace, value: SRGB_REC709_DISPLAY}
+  - {at: 0.2, send: Paint.set_diffuseColor, value: '0.7 0.5 0.3'}
+expect:
+  - field: Radiance.colorSpace
+    at: 0.1
+    equals: SRGB_REC709_DISPLAY
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1: the change selects the nonlinear color space for reconstructed splat colors.'
+  - field: Paint.diffuseColor
+    at: 0.1
+    equals: '0.2 0.4 0.6'
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1: splat colorSpace does not affect any other color data, including surface diffuse color.'
+  - feed: items.Panel.material.diffuse
+    at: 0.1
+    equals: [0.2, 0.4, 0.6]
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1: the splat color-space switch does not reinterpret the surface material color in the feed.'
+  - feed: items.Panel.material.emissive
+    at: 0.1
+    equals: [0.1, 0.2, 0.3]
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1: emissive surface color is also other color data, unaffected by splat colorSpace.'
+  - feed: items.Panel.material.diffuse
+    at: 0.2
+    equals: [0.7, 0.5, 0.3]
+    why: 'ISO/IEC 19775-1 4.1 draft §12.4.5: the surface still uses its independently updated diffuse material parameter.'
+  - field: Radiance.sphericalHarmonicsDegree0Coef0
+    at: 0.2
+    equals: '0.2 0.3 0.4'
+    why: 'ISO/IEC 19775-1 4.1 draft §43.3.1: colorSpace selects interpretation of reconstructed colors; changing a separate surface material does not change the splat data.'

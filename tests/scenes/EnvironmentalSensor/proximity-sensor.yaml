@@ -1,0 +1,52 @@
+title: ProximitySensor reports enter, exit and the viewer position in its own coordinates
+component: EnvironmentalSensor
+spec:
+  - "§22.4.1 ProximitySensor"
+covers: [ProximitySensor]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0, viewer: {position: [0, 0, 0]}}
+  - {at: 0.5, viewer: {position: [6, 0.5, 0]}}
+  - {at: 1.0, viewer: {position: [4, 0, -1]}}
+  - {at: 1.5, viewer: {position: [8, 0, 0]}}
+expect:
+  - field: Zone.isActive
+    during: [0, 0.4]
+    equals: false
+    why: "§22.4.1: the viewer at the origin is outside the 4 m box centred at x = 5"
+  - field: Zone.isActive
+    during: [0.5, 1.4]
+    equals: true
+    why: "§22.4.1: isActive TRUE while the viewer is inside the box (x from 3 to 7)"
+  - event: Zone.enterTime
+    count: 1
+    equals: 0.45
+    why: "§22.4.1: browsers shall interpolate viewer positions and timestamp isActive with the exact time the viewer first intersected the region; moving from x = 0 at 0.4 s to x = 6 at 0.5 s crosses the face at x = 3 halfway"
+  - field: Zone.position_changed
+    at: 0.5
+    equals: "1 0.5 0"
+    why: "§22.4.1: position_changed is the viewer position in the sensor's coordinate system, here offset by the parent translation 5 0 0"
+  - field: Zone.position_changed
+    at: 1.0
+    equals: "-1 0 -1"
+    why: "§22.4.1: position_changed is sent when the viewer moves inside the box"
+  - field: Zone.isActive
+    during: [1.5, 2]
+    equals: false
+    why: "§22.4.1: x = 8 is outside the box, so the sensor deactivates"
+  - event: Zone.exitTime
+    count: 1
+    equals: 1.475
+    why: "§22.4.1: exitTime accompanies isActive FALSE, timestamped by interpolation; moving from x = 4 at 1.4 s to x = 8 at 1.5 s crosses the face at x = 7 three quarters of the way"
+  - event: Zone.position_changed
+    during: [1.5, 1.5]
+    count: 1
+    why: "§22.4.1: position_changed is sent whenever the viewer is inside and moves, including enter and exit times"
+  - event: Zone.position_changed
+    during: [1.6, 2]
+    count: 0
+    why: "§22.4.1: position_changed is sent only while the viewer is contained within the region"
+  - event: Zone.position_changed
+    during: [0, 0.4]
+    count: 0
+    why: "§22.4.1: position_changed is sent only while the viewer is contained within the region"

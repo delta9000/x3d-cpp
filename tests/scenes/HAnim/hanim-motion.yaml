@@ -1,0 +1,62 @@
+title: HAnimMotion holds its motion description fields with their declared defaults and carries no geometry
+component: HAnim
+spec:
+  - "§26.3.4 HAnimMotion"
+covers: [HAnimMotion]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Walk.set_frameDuration, value: 0.25}
+  - {at: 0.5, send: Walk.set_frameIndex, value: 5}
+  - {at: 0.7, send: Walk.set_enabled, value: false}
+expect:
+  - feed: items
+    at: 0
+    keys: [Marker]
+    why: "§26.3.4: HAnimMotion is an X3DChildNode that holds raw motion data for a humanoid and defines no geometry of its own, so the only drawn item is the scene's Marker"
+  - field: Walk.enabled
+    at: 0
+    equals: true
+    why: "§26.3.4: enabled is an SFBool with default TRUE"
+  - field: Walk.frameDuration
+    at: 0
+    equals: 0.1
+    why: "§26.3.4: frameDuration is an SFTime in (0,∞) with default 0.1, the display time of one frame"
+  - field: Walk.endFrame
+    at: 0
+    equals: 2
+    why: "§26.3.4: endFrame is the SFInt32 index of the last frame in [0,∞), declared here as 2"
+  - field: Walk.frameIncrement
+    at: 0
+    equals: 1
+    why: "§26.3.4: frameIncrement is an SFInt32 with default 1, the step taken between frames"
+  - field: Walk.frameIndex
+    at: 0
+    equals: 0
+    why: "§26.3.4: frameIndex is the SFInt32 index of the current frame in [0,∞) with default 0"
+  - field: Walk.loop
+    at: 0
+    equals: false
+    why: "§26.3.4: loop is an SFBool with default FALSE"
+  - field: Walk.loa
+    at: 0
+    equals: -1
+    why: "§26.3.4: loa is an SFInt32 in [-1,4] with default -1, and the motion gives none"
+  - field: Walk.frameDuration
+    at: 0.3
+    equals: 0.25
+    why: "§26.3.4: frameDuration is an inputOutput SFTime in (0,∞) and stores the sent 0.25"
+  - field: Walk.frameIndex
+    at: 0.5
+    equals: 5
+    why: "§26.3.4: frameIndex is an inputOutput field in [0,∞) and stores the sent 5"
+  - field: Walk.frameIndex
+    changes: 1
+    why: "§26.3.4: the stored frameIndex changes on exactly the tick of the one send"
+  - field: Walk.enabled
+    at: 0.7
+    equals: false
+    why: "§26.3.4: enabled is an inputOutput SFBool and stores the sent FALSE"
+  - feed: items
+    at: 0.7
+    keys: [Marker]
+    why: "§26.3.4: disabling the motion stops it animating the humanoid; it still defines no geometry, so the drawn items do not change"

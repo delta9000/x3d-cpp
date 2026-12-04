@@ -2,7 +2,7 @@
 title: Script and SAI runtime
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, sai, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-11-20
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -75,7 +75,7 @@ Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 | `setResourceLimits(SaiContext::ResourceLimits)` | Must be called before the first `attach` |
 | `attach(node, ctx)` | Enrolls a Script node; loads and initializes it if `load` is TRUE (§29.2.3) |
 | `deliverInputEvent(script, eventName, value, type, timestamp)` | Delivers one `inputOnly` event: invokes now when `mustEvaluate` is TRUE, otherwise queues it for the eventsProcessed flush |
-| `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3) |
+| `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3). A `url` or `set_url` event on an enrolled Script runs it through a field-write listener, so the old program's shutdown() and the new one's initialize() run at that event's timestamp (§29.2.2). It retires the old program through `ScriptEngine::retire`, which the Duktape and QuickJS backends implement by sending the outputs shutdown() wrote as events (§29.2.3) |
 | `saiFor(script)`, `handleFor(script)` | The script's `SaiContext` and engine handle |
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
@@ -87,8 +87,8 @@ three hooks:
 | Hook | Runs | Does |
 |---|---|---|
 | `update(now, ctx)` | Each tick, ahead of every other system | prepareEvents for every loaded script, once per timestamp (§29.2.5) |
-| `runEventsProcessed(ctx)` | After the cascade drains | Flushes deferred inputs, then eventsProcessed at most once per script that received an event (§29.2.4) |
-| `onAuthorInput(...)` | On each event that reaches a Script author field | `inputOnly`: runs the handler through `deliverInputEvent`. `inputOutput`: refreshes the script global through `ScriptEngine::updateField` |
+| `runEventsProcessed(ctx)` | After the cascade drains | Flushes deferred inputs, then eventsProcessed at most once per script that received an event (§29.2.4). Repeats while a pass delivers events, so an event one script's eventsProcessed sends reaches a lazy script in the same tick |
+| `onAuthorInput(...)` | On each event that reaches a Script author field | `inputOnly`: runs the handler through `deliverInputEvent`. `inputOutput`: refreshes the script global through `ScriptEngine::updateField`, then runs `set_<field>` through `deliverInputEvent`. The script's own write to the field runs nothing |
 
 Hosts must not forward author inputs to `deliverInputEvent` themselves; the
 handler would run twice.
@@ -119,6 +119,7 @@ virtual ScriptHandle load(X3DNode &scriptNode, const std::string &source,
                           SaiContext &sai) = 0;
 virtual void initialize(ScriptHandle handle) = 0;
 virtual void shutdown(ScriptHandle handle) = 0;
+virtual void retire(ScriptHandle handle);  // default: shutdown(handle)
 virtual void prepareEvents(ScriptHandle handle, double now) = 0;
 virtual void invoke(ScriptHandle handle, const std::string &eventName,
                     const std::any &value, X3DFieldType type,
@@ -143,7 +144,7 @@ functions for unit tests.
 
 | Seam | Contract |
 |---|---|
-| Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed author values into globals before `initialize()` and read them back after every handler, posting changes as cascade events at the active timestamp. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event |
+| Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed author values into globals before `initialize()` and read them back after every handler, posting changes as cascade events at the active timestamp. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
 | `Script.sourceCode` | Readers store CDATA, JSON source members and VRML body text here; `scriptSource()` prefers it over the url |
 | External url fetch | Non-inline url entries go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes become the source, `Pending` retries on a later tick, `Failed` tries the next entry. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()` |

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Layout" level="2"/><component name="Layering" level="1"/></head>
+  <Scene>
+    <LayerSet>
+      <LayoutLayer containerField="layers">
+        <Layout DEF="Source" containerField="layout"/>
+        <LayoutGroup>
+          <Layout DEF="Middle" containerField="layout"/>
+          <LayoutGroup>
+            <Layout DEF="Sink" containerField="layout"/>
+            <Shape DEF="Tile"><Box/></Shape>
+          </LayoutGroup>
+        </LayoutGroup>
+      </LayoutLayer>
+    </LayerSet>
+    <ROUTE fromNode="Source" fromField="offset_changed" toNode="Middle" toField="set_offset"/>
+    <ROUTE fromNode="Middle" fromField="offset_changed" toNode="Sink" toField="set_offset"/>
+  </Scene>
+</X3D>

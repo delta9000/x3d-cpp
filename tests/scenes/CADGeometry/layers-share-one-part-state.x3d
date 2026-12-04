@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="CADGeometry" level="2"/></head>
+  <Scene>
+    <CADLayer DEF="Manufacturing" name="manufacturing">
+      <CADPart DEF="SharedPart" translation="2 0 0">
+        <CADFace><Shape DEF="Skin"><Box/></Shape></CADFace>
+      </CADPart>
+    </CADLayer>
+    <CADLayer DEF="Inspection" name="inspection"><CADPart USE="SharedPart"/></CADLayer>
+  </Scene>
+</X3D>

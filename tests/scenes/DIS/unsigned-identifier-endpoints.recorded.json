@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 3, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Source.isStandAlone", "true"], ["Target.isStandAlone", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Source.applicationID", "65535"], ["Source.entityID", "65535"], ["Source.siteID", "65535"], ["Target.applicationID", "65535"], ["Target.entityID", "65535"], ["Target.siteID", "65535"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Source.applicationID", "0"], ["Source.entityID", "0"], ["Source.siteID", "0"], ["Target.applicationID", "0"], ["Target.entityID", "0"], ["Target.siteID", "0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

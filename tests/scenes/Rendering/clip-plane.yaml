@@ -1,0 +1,69 @@
+{
+  "title": "ClipPlane values and dynamic updates",
+  "component": "Rendering",
+  "spec": [
+    "\u00a711.4.1 ClipPlane"
+  ],
+  "covers": [
+    "ClipPlane"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.3,
+      "send": "Plane.enabled",
+      "value": false
+    },
+    {
+      "at": 0.5,
+      "send": "Plane.plane",
+      "value": "1 0 0 0.5"
+    },
+    {
+      "at": 0.8,
+      "send": "Plane.enabled",
+      "value": true
+    }
+  ],
+  "expect": [
+    {
+      "field": "Plane.enabled",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a711.4.1: enabled defaults to TRUE."
+    },
+    {
+      "field": "Plane.plane",
+      "at": 0,
+      "equals": "0 1 0 0",
+      "why": "\u00a711.4.1: the default plane has normal +Y and zero distance."
+    },
+    {
+      "field": "Plane.enabled",
+      "at": 0.3,
+      "equals": false,
+      "why": "\u00a711.4.1: enabled accepts FALSE."
+    },
+    {
+      "field": "Plane.plane",
+      "at": 0.5,
+      "equals": "1 0 0 0.5",
+      "why": "\u00a711.4.1: plane accepts a normalized +X normal and distance 0.5."
+    },
+    {
+      "field": "Plane.enabled",
+      "at": 0.8,
+      "equals": true,
+      "why": "\u00a711.4.1: enabled accepts TRUE."
+    },
+    {
+      "field": "Plane.plane",
+      "at": 1,
+      "equals": "1 0 0 0.5",
+      "why": "\u00a711.4.1: changing enabled preserves the independent plane field."
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+title: Position propagates in one cascade and duplicate routing is ignored
+component: TextureProjection
+spec: ["§42.3.1 X3DTextureProjectorNode", "§4.4.2.2 Field semantics", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [TextureProjector, TextureProjectorParallel]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Source.location, value: "-2 3 5"}
+  - {at: 0.3, send: Follower.location, value: "9 -1 2"}
+expect:
+  - field: Tail.location
+    at: 0
+    equals: "7 8 9"
+    why: "§4.4.2.2 and §4.4.8.2: authored initial values persist; declaring a ROUTE does not send an event."
+  - order: [Source.location, Follower.set_location, Tail.set_location]
+    at: 0.1
+    why: "§4.4.8.3: each downstream delivery follows its causal source within the same timestamp."
+  - event: Follower.set_location
+    at: 0.1
+    count: 1
+    equals: "-2 3 5"
+    why: "§4.4.8.2: the second identical route is ignored, leaving one delivery."
+  - field: Tail.location
+    during: [0.1, 0.2]
+    equals: "-2 3 5"
+    why: "§4.4.8.3 and §4.4.2.2: the cascade reaches Tail at 0.1 and its location persists until another input."
+  - order: [Follower.location, Tail.set_location]
+    at: 0.3
+    why: "§4.4.8.3: the new cascade starts at Follower and reaches Tail in the same tick."
+  - field: Source.location
+    at: 0.3
+    equals: "-2 3 5"
+    why: "§4.4.8.2: routes are directed, so changing Follower does not send a location back to Source."
+  - field: Tail.location
+    at: 0.3
+    equals: "9 -1 2"
+    why: "§42.3.1 and §4.4.2.2: Tail stores the projection point delivered by the second cascade."
+  - event: Tail.set_location
+    during: [0, 0.4]
+    count: 2
+    why: "§4.4.8.2 and §4.4.8.3: the two inputs each reach Tail once; duplicate routing adds no delivery."

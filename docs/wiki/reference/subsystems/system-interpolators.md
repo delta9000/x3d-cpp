@@ -2,7 +2,7 @@
 title: Interpolators
 summary: Linear and spline interpolator systems for animating field values driven by TimeSensor fractions.
 tags: [subsystem, interpolators, animation, spline, linear]
-updated: 2026-06-20
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - system-time.md
@@ -125,11 +125,11 @@ float easeInEaseOut(const MFFloat &key, const std::vector<SFVec2f> &eieo,
 
 - NormalInterpolator uses spherical SLERP (`slerpNormal`), renormalizing the result.
 
-- Hermite spline (`SplineInterpolation.hpp`): implements the §19.2.4 algorithm — Hermite basis (h00, h01, h10, h11), per-segment F+/F- non-uniform-interval tangent scaling, optional author `keyVelocity` (size 2 = endpoints only, size N = per-key), `normalizeVelocity` chord-length scaling, closed-loop key/value wrap, and open-curve zero-tangent endpoint overrides.
+- Hermite spline (`SplineInterpolation.hpp`): implements the §19.2.4 algorithm — Hermite basis (h00, h01, h10, h11), per-segment F+/F- non-uniform-interval tangent scaling, optional author `keyVelocity` (size 2 = endpoints only, size N = per-key), `normalizeVelocity` chord-length scaling, closed-loop key/value wrap (closed is ignored when both end velocities are given or the end values differ, §19.2.3), and open-curve zero-tangent endpoint overrides.
 
 - SquadOrientationInterpolator: Shoemake Squad in quaternion space (§19.4.13). When `normalizeVelocity` is TRUE, its quaternion-space angular tangents are scaled to the total key-path length as specified by §19.2.3; the FALSE path preserves the existing Squad calculation. N=2 reduces to plain SLERP.
 
-- NURBS interpolators (§27.4.6, §27.4.8, §27.4.10): `NurbsInterpolatorSystem.hpp` reads their coordinate-node control points and reuses the evaluator in `runtime/extract/NurbsEval.hpp`. Curve fractions map to the normalized knot domain; surface `SFVec2f` fractions select normalized u/v parameters. Invalid or degenerate definitions emit no output. Orientation maps local +Z to the increasing-parameter curve tangent.
+- NURBS interpolators (§27.4.6, §27.4.8, §27.4.10): `NurbsInterpolatorSystem.hpp` reads their coordinate-node control points and reuses the evaluator in `runtime/extract/NurbsEval.hpp`. A curve fraction is the knot parameter itself (§27.4.7: the knot vector plays the role of `key`), clamped to the valid domain `[knot[order-1], knot[n]]`; with knots `-2 0 2 4 6`, fraction 1 is halfway along the first span and 3 is valid. Surface `SFVec2f` fractions are the u and v parameters, clamped the same way. Invalid or degenerate definitions emit no output. Orientation maps local +Z to the increasing-parameter curve tangent.
 
 - EaseInEaseOut (§19.4.4): the ten-step algorithm; the eased local fraction is remapped to the global key domain so the output is directly usable as a downstream interpolator's `set_fraction`.
 

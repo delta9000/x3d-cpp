@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="HAnim" level="2"/>
+    <meta name="description" content="HAnimMotion: field defaults and storage of frameDescription values, enabled FALSE, and the fact that a motion carries no geometry."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Cam" position="0 0 10"/>
+    <Shape DEF="Marker">
+      <Appearance><Material diffuseColor="0.5 0.5 0.5"/></Appearance>
+      <Box size="0.2 0.2 0.2"/>
+    </Shape>
+    <HAnimMotion DEF="Walk" name="walk" joints="humanoid_root"
+                 channels="HumanoidRoot_translation.X HumanoidRoot_translation.Y"
+                 startFrame="0" endFrame="2" frameDuration="0.1"
+                 values="0 0 0.1 0 0.2 0"/>
+  </Scene>
+</X3D>

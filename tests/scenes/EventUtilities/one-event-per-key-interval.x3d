@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <IntegerSequencer DEF="Discrete" key="-2 2 4" keyValue="11 22 33"/>
+  </Scene>
+</X3D>

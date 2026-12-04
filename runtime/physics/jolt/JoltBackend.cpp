@@ -46,11 +46,13 @@ using namespace JPH::literals;
 namespace x3d::runtime {
 namespace {
 
-// Collision layers: a body is either NON_MOVING (static) or MOVING (dynamic).
+// Collision layers: a body is either NON_MOVING (static) or MOVING (dynamic);
+// a GHOST body moves but collides with nothing (a RigidBody with no geometry).
 namespace Layers {
 static constexpr ObjectLayer NON_MOVING = 0;
 static constexpr ObjectLayer MOVING = 1;
-static constexpr ObjectLayer NUM_LAYERS = 2;
+static constexpr ObjectLayer GHOST = 2;
+static constexpr ObjectLayer NUM_LAYERS = 3;
 } // namespace Layers
 
 // Broadphase layers.
@@ -66,6 +68,7 @@ public:
   BPLayerInterfaceImpl() {
     mObjectToBroadPhase[Layers::NON_MOVING] = BroadPhaseLayers::NON_MOVING;
     mObjectToBroadPhase[Layers::MOVING] = BroadPhaseLayers::MOVING;
+    mObjectToBroadPhase[Layers::GHOST] = BroadPhaseLayers::MOVING;
   }
   uint GetNumBroadPhaseLayers() const override {
     return BroadPhaseLayers::NUM_LAYERS;
@@ -93,7 +96,7 @@ public:
       return inLayer2 == BroadPhaseLayers::MOVING;
     case Layers::MOVING:
       return true;
-    default:
+    default: // GHOST collides with nothing
       return false;
     }
   }
@@ -108,7 +111,7 @@ public:
     case Layers::NON_MOVING:
       return inObject2 == Layers::MOVING; // static collides only with dynamic
     case Layers::MOVING:
-      return true; // dynamic collides with everything
+      return inObject2 != Layers::GHOST; // dynamic collides with all but ghosts
     default:
       return false;
     }
@@ -383,9 +386,14 @@ BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
 
   EMotionType motion = fixed ? EMotionType::Static : EMotionType::Dynamic;
   ObjectLayer layer = fixed ? Layers::NON_MOVING : Layers::MOVING;
+  if (!shape.collides) layer = Layers::GHOST;
 
   BodyCreationSettings settings(shapeRef, RVec3(pos.x, pos.y, pos.z),
                                 toQuat(ori), motion, layer);
+  // §37.4.10: damping is only the autoDamp force PhysicsSystem applies;
+  // Jolt's own default per-body damping would slow every free body.
+  settings.mLinearDamping = 0.0f;
+  settings.mAngularDamping = 0.0f;
   if (!fixed) {
     settings.mLinearVelocity = Vec3(linVel.x, linVel.y, linVel.z);
     settings.mAngularVelocity = Vec3(angVel.x, angVel.y, angVel.z);
@@ -851,6 +859,31 @@ void JoltBackend::setSolverSettings(WorldHandle world,
     changed = true;
   }
   if (changed) ps->SetPhysicsSettings(js);
+}
+
+void JoltBackend::setBodyTransform(WorldHandle world, BodyHandle body,
+                                   const SFVec3f &pos, const SFRotation &ori) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  w.physics->GetBodyInterface().SetPositionAndRotation(
+      id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), EActivation::Activate);
+}
+
+void JoltBackend::setBodyVelocity(WorldHandle world, BodyHandle body,
+                                  const SFVec3f &lin, const SFVec3f &ang) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (bi.GetMotionType(id) != EMotionType::Dynamic) return;
+  bi.SetLinearAndAngularVelocity(id, Vec3(lin.x, lin.y, lin.z), Vec3(ang.x, ang.y, ang.z));
 }
 
 void JoltBackend::getBodyVelocity(WorldHandle world, BodyHandle body,

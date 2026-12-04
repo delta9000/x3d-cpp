@@ -1,0 +1,65 @@
+title: HAnimSegment draws its Shape children at its own origin and hides them all when visible is FALSE
+component: HAnim
+spec:
+  - "§26.3.5 HAnimSegment"
+  - "§13.3.1 Box"
+  - "§13.3.7 Sphere"
+  - "§10.3.1 X3DBoundedObject"
+covers: [HAnimSegment]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Thigh.set_mass, value: 70}
+  - {at: 0.6, send: Thigh.set_visible, value: false}
+  - {at: 0.9, send: Thigh.set_visible, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [KneeBall, ThighBox]
+    why: "§26.3.5: an HAnimSegment is a grouping node that typically contains a number of Shape nodes positioning the body part within its coordinate system; both children are drawn"
+  - feed: items.ThighBox.boundsMin
+    at: 0
+    equals: [-0.5, -1.5, -0.5]
+    tol: 1e-4
+    why: "§13.3.1: a Box of size 1 3 1 is centred on the origin of the segment's coordinate system, so it spans -0.5 to 0.5 in x and z and -1.5 to 1.5 in y"
+  - feed: items.ThighBox.boundsMax
+    at: 0
+    equals: [0.5, 1.5, 0.5]
+    tol: 1e-4
+    why: "§13.3.1: the same Box reaches +0.5 in x and z and +1.5 in y around the segment's origin"
+  - feed: items.KneeBall.boundsMin
+    at: 0
+    equals: [-0.6, -0.6, -0.6]
+    tol: 1e-4
+    why: "§13.3.7: a Sphere of radius 0.6 is centred on (0, 0, 0) of the segment's coordinate system, so it reaches -0.6 on each axis"
+  - feed: items.KneeBall.boundsMax
+    at: 0
+    equals: [0.6, 0.6, 0.6]
+    tol: 1e-4
+    why: "§13.3.7: the same sphere reaches +0.6 on each axis"
+  - field: Thigh.centerOfMass
+    at: 0
+    equals: "0 -0.2 0"
+    why: "§26.3.5: centerOfMass is the SFVec3f centre of mass of the segment in its local coordinate system, declared here as 0 -0.2 0"
+  - field: Thigh.mass
+    at: 0
+    equals: 4.5
+    why: "§26.3.5: mass is an SFFloat in [0,∞) holding the segment's mass, declared here as 4.5"
+  - field: Thigh.momentsOfInertia
+    at: 0
+    equals: "0.1 0.1 0.1 0 0 0 0 0 0"
+    why: "§26.3.5: momentsOfInertia holds the nine values of the inertia tensor, each in [0,∞); the scene declares them"
+  - field: Thigh.mass
+    at: 0.3
+    equals: 70
+    why: "§26.3.5: mass is an inputOutput field in [0,∞) and stores the sent 70"
+  - field: Thigh.mass
+    changes: 1
+    why: "§26.3.5: the stored mass changes on exactly the tick of the one send"
+  - feed: items
+    at: 0.6
+    keys: []
+    why: "§10.3.1: HAnimSegment inherits visible through X3DGroupingNode; with visible FALSE the content within the segment, both meshes, is not visually displayed"
+  - feed: items
+    at: 0.9
+    keys: [KneeBall, ThighBox]
+    why: "§10.3.1: visible TRUE again displays the segment's content, and the mass property changed meanwhile has no visual effect"

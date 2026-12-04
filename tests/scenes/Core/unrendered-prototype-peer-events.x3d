@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <ProtoDeclare name="PeerClock">
+      <ProtoInterface><field name="pulse" type="SFTime" accessType="outputOnly"/></ProtoInterface>
+      <ProtoBody>
+        <WorldInfo title="Visible body root"/>
+        <TimeSensor startTime="0.1" cycleInterval="0.2" loop="true">
+          <IS><connect nodeField="cycleTime" protoField="pulse"/></IS>
+        </TimeSensor>
+        <Shape DEF="HiddenPeer"><Box/></Shape>
+      </ProtoBody>
+    </ProtoDeclare>
+    <ProtoInstance DEF="Clock" name="PeerClock"/>
+    <TimeSensor DEF="Receiver" enabled="false"/>
+    <ROUTE fromNode="Clock" fromField="pulse" toNode="Receiver" toField="set_startTime"/>
+  </Scene>
+</X3D>

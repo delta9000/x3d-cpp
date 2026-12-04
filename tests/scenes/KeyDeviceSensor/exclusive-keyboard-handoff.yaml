@@ -1,0 +1,40 @@
+title: Enabling another key sensor transfers keyboard ownership
+component: KeyDeviceSensor
+spec: ["§21.2 Concepts", "§21.4.1 KeySensor", "§21.4.2 StringSensor"]
+covers: [KeySensor, StringSensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, send: Keys.set_enabled, value: true}
+  - {at: 0.2, send: Words.set_enabled, value: true}
+  - {at: 0.3, key: {char: b, state: down}}
+  - {at: 0.4, key: {char: b, state: up}}
+  - {at: 0.5, send: Keys.set_enabled, value: true}
+  - {at: 0.6, key: {char: c, state: down}}
+  - {at: 0.7, key: {char: c, state: up}}
+expect:
+  - field: Keys.enabled
+    at: 0.2
+    equals: false
+    why: "§21.2: enabling Words sends enabled FALSE to the previously active Keys sensor"
+  - event: Keys.enabled
+    at: 0.2
+    count: 1
+    equals: false
+    why: "§21.2: the displaced sensor is sent an enabled event with value FALSE"
+  - event: Keys.keyPress
+    during: [0.3, 0.4]
+    count: 0
+    why: "§21.2 and §21.4.1: the displaced, disabled sensor does not track the new owner's keyboard input"
+  - field: Words.enabled
+    at: 0.5
+    equals: false
+    why: "§21.2: enabling Keys transfers ownership back and disables Words"
+  - event: Words.enabled
+    at: 0.5
+    count: 1
+    equals: false
+    why: "§21.2: Words receives enabled FALSE when Keys takes ownership"
+  - event: Words.enteredText
+    during: [0.6, 0.8]
+    count: 0
+    why: "§21.4.2: Words cannot send text events for input after it loses keyboard ownership"

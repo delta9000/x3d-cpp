@@ -1,0 +1,51 @@
+title: PrimitivePickSensor uses a primitive volume, ignores a primitive's visibility flags, and follows the sensor's transform
+component: Picking
+spec:
+  - "§38.2.3 Transformation Hierarchy"
+  - "§38.3.2 X3DPickSensorNode"
+  - "§38.4.4 PrimitivePickSensor"
+  - "§13.3.1 Box"
+  - "§13.3.3 Cylinder"
+  - "§13.3.7 Sphere"
+covers: [PrimitivePickSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.3, send: Drive.set_fraction, value: 1}
+  - {at: 0.6, send: Drive.set_fraction, value: 0}
+expect:
+  - feed: items.Block.origin
+    at: 0.1
+    equals: [1.5, 0, 0]
+    why: "§10.4.4: Mover translates its child to 1.5 0 0 and §19.2.2 leaves the drive at its first keyValue"
+  - field: BallPick.isActive
+    at: 0.1
+    equals: true
+    why: "§38.3.2: the default intersectionType BOUNDS intersects the picking geometry with the bounding box of the pickable object; §13.3.1 gives Block the extents 0.5 to 2.5 in x and -1 to 1 in y and z, whose nearest corner to the origin is 1.5 away, inside the sphere of radius 2 that §13.3.7 places at the sensor's location"
+  - feed: items.Block.origin
+    at: 0.5
+    equals: [1.5, 8, 0]
+    why: "§19.2.2: set_fraction 1 selects the last keyValue 1.5 8 0, which §4.4.8.3 delivers to Mover.translation in the same timestamp"
+  - field: BallPick.isActive
+    at: 0.5
+    equals: false
+    why: "§38.3.2: the picking geometry is intersected with the bounding box of the pickable object, and §38.4.4 makes the sphere of radius 2 the picking object; every corner of Block is now more than 7 units from the sensor, beyond the radius, so no part of the box is intersected"
+  - field: BallPick.isActive
+    at: 0.9
+    equals: true
+    why: "§38.2.2: picking is performed between rendered frames, so the box brought back to 1.5 0 0 is picked again after the fraction returns to 0 at 0.6"
+  - feed: items.Inner.boundsMax
+    at: 0.1
+    equals: [0.25, 0.25, 0.25]
+    why: "§13.3.1: a box of size 0.5 0.5 0.5 centred on the origin reaches 0.25 on each axis"
+  - field: TubePick.isActive
+    at: 0.1
+    equals: true
+    why: "§38.4.4: the Boolean fields that control the visibility of parts of a primitive are ignored when evaluating the picking routines, so the cylinder with side FALSE is still the enclosed cylinder of §13.3.3, radius 1 and height 2 about the origin, which surrounds Inner"
+  - feed: items.Lifted.origin
+    at: 0.1
+    equals: [0, 10, 0]
+    why: "§10.4.4: Lifted sits in a Transform with translation 0 10 0"
+  - field: Raised.isActive
+    at: 0.1
+    equals: true
+    why: "§38.2.3: the pick sensor is affected by translation, orientation and scale operations, so the 2 m box picking geometry is placed at 0 10 0 by the Transform that holds the sensor, and the 1 m box Lifted sits inside it there; an implementation that ignored the sensor's transform would test a box at the origin and find nothing"

@@ -1,0 +1,61 @@
+title: PointLight defaults and timed field changes
+component: Lighting
+spec:
+  - "§17.4.2 PointLight"
+  - "§4.4.2.2 Field semantics"
+covers: [PointLight]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Lamp.location, value: "2 3 4"}
+  - {at: 0.2, send: Lamp.radius, value: 0}
+  - {at: 0.3, send: Lamp.attenuation, value: "0 0 0"}
+expect:
+  - field: Lamp.location
+    at: 0
+    equals: "0 0 0"
+    why: "§17.4.2: the omitted location field takes the declared default"
+  - field: Lamp.radius
+    at: 0
+    equals: 100
+    why: "§17.4.2: the omitted radius field takes the declared default"
+  - field: Lamp.attenuation
+    at: 0
+    equals: "1 0 0"
+    why: "§17.4.2: the omitted attenuation field takes the declared default"
+  - field: Lamp.global
+    at: 0
+    equals: true
+    why: "§17.4.2: the omitted global field takes the declared default"
+  - field: Lamp.color
+    at: 0
+    equals: "1 1 1"
+    why: "§17.4.2: the omitted color field takes the declared default"
+  - field: Lamp.ambientIntensity
+    at: 0
+    equals: 0
+    why: "§17.4.2: the omitted ambientIntensity field takes the declared default"
+  - field: Lamp.intensity
+    at: 0
+    equals: 1
+    why: "§17.4.2: the omitted intensity field takes the declared default"
+  - field: Lamp.on
+    at: 0
+    equals: true
+    why: "§17.4.2: the omitted on field takes the declared default"
+  - field: Lamp.location
+    at: 0.1
+    equals: "2 3 4"
+    why: "§17.4.2 declares location inputOutput; §4.4.2.2 requires the sent value to update the stored field"
+  - field: Lamp.radius
+    at: 0.2
+    equals: 0
+    why: "§17.4.2 declares radius inputOutput; §4.4.2.2 requires the sent value to update the stored field; zero is a permitted radius"
+  - field: Lamp.attenuation
+    at: 0.3
+    equals: "0 0 0"
+    why: "§17.4.2 declares attenuation inputOutput; §4.4.2.2 requires the sent value to update the stored field; all-zero attenuation is explicitly permitted, with the same illumination effect as 1 0 0"
+  - event: Lamp.location
+    at: 0.1
+    count: 1
+    equals: "2 3 4"
+    why: "§4.4.2.2: the inputOutput field receives the single input event at this timestamp with the sent value"

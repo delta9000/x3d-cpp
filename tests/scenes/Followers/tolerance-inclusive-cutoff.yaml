@@ -1,0 +1,33 @@
+title: Tolerance includes equality and snaps before calculating another filter step
+component: Followers
+spec: ["§39.3.2 X3DDamperNode", "§39.3.3 X3DFollowerNode", "§39.4.12 ScalarDamper"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.3, send: Outside.tolerance, value: 2}
+expect:
+  - field: AtLimit.value_changed
+    at: 0.1
+    equals: 1
+    why: "§39.3.2: initial difference 1 equals tolerance 1, so the end test assigns the destination instead of taking an exponential step"
+  - field: AtLimit.isActive
+    at: 0.1
+    equals: false
+    why: "§39.3.2: equality with positive tolerance terminates the initial transition"
+  - field: Outside.value_changed
+    at: 0.2
+    min: 0
+    max: 0.01
+    why: "§39.3.2: difference 2 exceeds tolerance 1; one filter with tau 100 reaches only 2*(1-exp(-0.2/100)), less than 0.01"
+  - field: Outside.isActive
+    at: 0.2
+    equals: true
+    why: "§39.3.2: the remaining difference exceeds 1, so the end test must not terminate this transition"
+  - field: Outside.value_changed
+    at: 0.3
+    equals: 2
+    why: "§39.3.2: increasing tolerance to 2 makes the next pre-update end test succeed and assign the exact destination"
+  - field: Outside.isActive
+    at: 0.3
+    equals: false
+    why: "§39.3.2: the successful end test stops emission and deactivates the damper"

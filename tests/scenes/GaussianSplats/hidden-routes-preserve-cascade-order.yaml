@@ -1,0 +1,44 @@
+title: Hidden splats propagate updates in one cascade and ignore duplicate routes
+component: GaussianSplats
+spec:
+  - 'ISO/IEC 19775-1 4.1 draft §43.4.1 GaussianSplats'
+  - 'ISO/IEC 19775-1 4.1 draft §10.3.1 X3DBoundedObject'
+  - 'ISO/IEC 19775-1 4.1 draft §4.4.2.2 Field semantics'
+  - 'ISO/IEC 19775-1 4.1 draft §4.4.8.2 Routes'
+  - 'ISO/IEC 19775-1 4.1 draft §4.4.8.3 Execution model'
+covers: [GaussianSplats]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Source.set_scales, value: '2 3 4'}
+  - {at: 0.2, send: Target.set_scales, value: '5 6 7'}
+  - {at: 0.3, send: Source.set_scales, value: '2 3 4'}
+expect:
+  - order: [Source.set_scales, Target.set_scales]
+    at: 0.1
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.8.3: the routed delivery follows its source in the same timestamp.'
+  - field: Target.scales
+    at: 0.1
+    equals: '2 3 4'
+    why: 'ISO/IEC 19775-1 4.1 draft §10.3.1: visible FALSE does not stop event passing; the routed inputOutput scales update is stored under ISO/IEC 19775-1 4.1 draft §4.4.2.2.'
+  - event: Target.set_scales
+    at: 0.1
+    count: 1
+    equals: '2 3 4'
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.8.2: the duplicate route is ignored, leaving one delivery.'
+  - field: Source.scales
+    at: 0.2
+    equals: '2 3 4'
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.8.2: the route is directed, so the direct Target update does not travel back to Source.'
+  - field: Target.scales
+    at: 0.2
+    equals: '5 6 7'
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.2.2: the independent Target input replaces its scales.'
+  - event: Target.set_scales
+    at: 0.3
+    count: 1
+    equals: '2 3 4'
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.2.2: receiving even the unchanged Source value generates an output with the same timestamp, routed once to Target.'
+  - field: Target.scales
+    at: 0.3
+    equals: '2 3 4'
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.8.3: the repeated source input restores Target before this tick ends.'

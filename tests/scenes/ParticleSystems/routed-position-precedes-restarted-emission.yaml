@@ -1,0 +1,33 @@
+title: Routed position settles before same-timestamp emission
+component: ParticleSystems
+spec: ["§40.2.5 Event model interaction", "§4.4.8.3 Execution model", "§4.4.2.2 Field semantics", "§40.4.3 ExplosionEmitter", "§40.4.5 ParticleSystem"]
+covers: [ParticleSystem, ExplosionEmitter]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: P.enabled, value: true}
+  - {at: 0.2, send: From.position, value: "7 8 9"}
+expect:
+  - order: [From.position_changed, To.set_position]
+    at: 0.2
+    why: "§4.4.8.3: the source output causes the routed destination input; no order between independent simultaneous inputs is assumed."
+  - event: To.set_position
+    at: 0.2
+    count: 1
+    equals: "7 8 9"
+    why: "§4.4.2.2 and §4.4.8.3: the route delivers the position with the source value and timestamp."
+  - field: To.position
+    at: 0.2
+    equals: "7 8 9"
+    why: "§4.4.2.2: the routed input updates the destination emitter position."
+  - feed: items.P.particles.boundsMin
+    at: 0.2
+    equals: [7, 8, 9]
+    why: "§40.2.5 and §40.4.3: the cascade finishes before generation, so the restarted explosion uses the routed position immediately."
+  - feed: items.P.particles.boundsMax
+    at: 0.2
+    equals: [7, 8, 9]
+    why: "§40.2.5 and §40.4.3: every new particle uses the updated point rather than the old position."
+  - feed: items.P.particles.maxAge
+    at: 0.5
+    equals: 0.3
+    why: "§40.4.5: enabling at 0.2 defines local time zero, so the burst is 0.3 seconds old at 0.5."

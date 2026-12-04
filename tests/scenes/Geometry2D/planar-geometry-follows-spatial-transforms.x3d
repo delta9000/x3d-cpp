@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geometry2D" level="2"/></head>
+  <Scene>
+    <Transform DEF="Frame" translation="10 20 30" rotation="1 0 0 1.5707963267948966" scale="2 3 4">
+      <Shape DEF="Panel"><Rectangle2D DEF="Rectangle" size="4 6"/></Shape>
+    </Transform>
+  </Scene>
+</X3D>

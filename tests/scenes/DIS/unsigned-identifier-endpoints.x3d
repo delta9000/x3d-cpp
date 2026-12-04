@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="DIS" level="2"/></head>
+  <Scene>
+    <EspduTransform DEF="Source" siteID="1" applicationID="1" entityID="1"
+      readInterval="0" writeInterval="0"/>
+    <ReceiverPdu DEF="Target" siteID="1" applicationID="1" entityID="1"
+      whichGeometry="-1" readInterval="0" writeInterval="0"/>
+    <ROUTE fromNode="Source" fromField="siteID_changed" toNode="Target" toField="set_siteID"/>
+    <ROUTE fromNode="Source" fromField="applicationID_changed" toNode="Target" toField="set_applicationID"/>
+    <ROUTE fromNode="Source" fromField="entityID_changed" toNode="Target" toField="set_entityID"/>
+  </Scene>
+</X3D>

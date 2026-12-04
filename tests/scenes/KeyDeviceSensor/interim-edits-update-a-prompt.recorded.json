@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Editor.enteredText", "p"], ["Editor.isActive", "true"], ["Prompt.description", "p"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Editor.enteredText", "pq"], ["Prompt.description", "pq"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Editor.enteredText", "p"], ["Prompt.description", "p"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Editor.enteredText", ""], ["Editor.finalText", "p"], ["Editor.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

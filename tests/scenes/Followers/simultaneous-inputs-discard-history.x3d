@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Followers" level="1"/></head>
+  <Scene>
+    <ScalarDamper DEF="Rising" order="1" tau="1" tolerance="0" initialValue="0" initialDestination="100"/>
+    <ScalarDamper DEF="Falling" order="1" tau="1" tolerance="0" initialValue="50" initialDestination="-100"/>
+  </Scene>
+</X3D>

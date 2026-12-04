@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="CoordinateInterpolator2D: linear interpolation of an MFVec2f list between keys, clamped outside the key range."/>
+  </head>
+  <Scene>
+    <CoordinateInterpolator2D DEF="Pts" key="0 1" keyValue="0 0 10 0 0 20 10 20"/>
+  </Scene>
+</X3D>

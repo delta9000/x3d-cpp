@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><component name="HAnim" level="3"/></head>
+  <Scene>
+    <HAnimHumanoid DEF="Human" name="human">
+      <Group containerField="skin">
+        <HAnimPose DEF="FirstPose" name="p"/>
+        <HAnimPose DEF="SecondPose" name="rest"/>
+      </Group>
+    </HAnimHumanoid>
+  </Scene>
+</X3D>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="CADGeometry" level="2"/>
+    <meta name="description" content="CADPart places the faces of a part: translation, scale, rotation and center compose as T x C x R x SR x S x -SR x -C, and visible FALSE hides the part."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 4 20"/>
+    <Shape DEF="Marker"><Box size="0.2 0.2 0.2"/></Shape>
+    <CADPart DEF="Part">
+      <CADFace>
+        <Shape DEF="Body">
+          <Appearance><Material diffuseColor="0.3 0.6 0.9"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </CADFace>
+    </CADPart>
+  </Scene>
+</X3D>

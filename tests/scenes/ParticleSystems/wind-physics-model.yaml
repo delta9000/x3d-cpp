@@ -1,0 +1,52 @@
+title: "WindPhysicsModel defaults and event-driven state"
+component: "ParticleSystems"
+spec: ["§40.4.10 WindPhysicsModel", "§4.4.2.2 Field semantics", "§40.3.1 X3DParticleEmitterNode", "§40.4.5 ParticleSystem"]
+covers: ["WindPhysicsModel"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "N.speed"
+    value: 2
+  - at: 0.4
+    send: "N.enabled"
+    value: false
+  - at: 0.6
+    send: "N.enabled"
+    value: true
+expect:
+  - field: "N.enabled"
+    at: 0
+    equals: true
+    why: "§40.4.10: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.direction"
+    at: 0
+    equals: "1 0 0"
+    why: "§40.4.10: the declared field value is 1 0 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.speed"
+    at: 0
+    equals: 0.1
+    why: "§40.4.10: the declared field value is 0.1; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.gustiness"
+    at: 0
+    equals: 0.1
+    why: "§40.4.10: the declared field value is 0.1; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.turbulence"
+    at: 0
+    equals: 0
+    why: "§40.4.10: the declared field value is 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.speed"
+    at: 0.2
+    equals: 2
+    why: "§40.4.10: the declared field value is 2; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.enabled"
+    at: 0.4
+    equals: false
+    why: "§40.4.10: the declared field value is False; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.enabled"
+    at: 0.6
+    equals: true
+    why: "§40.4.10: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."
+  - event: "N.enabled_changed"
+    during: [0.4, 0.6]
+    count: 2
+    why: "§4.4.2.2: the two enabled inputs each generate a corresponding output event."

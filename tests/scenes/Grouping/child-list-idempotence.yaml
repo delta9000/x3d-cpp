@@ -1,0 +1,37 @@
+title: Child additions and removals preserve order and ignore redundant nodes
+component: Grouping
+spec: ["§10.2.1 Grouping and children node types", "§10.4.1 Group"]
+covers: [Group]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: List.addChildren, value: 'B C'}
+  - {at: 0.2, send: List.addChildren, value: 'A C'}
+  - {at: 0.3, send: List.removeChildren, value: 'B'}
+  - {at: 0.4, send: List.removeChildren, value: 'B'}
+  - {at: 0.5, send: List.addChildren, value: 'B'}
+  - {at: 0.6, send: List.removeChildren, value: 'C A'}
+expect:
+  - field: List.children
+    at: 0.1
+    equals: 'A B C'
+    why: "§10.2.1: B already belongs to the list and is ignored; C is appended."
+  - field: List.children
+    at: 0.2
+    equals: 'A B C'
+    why: "§10.2.1: both supplied nodes already belong to the list, so neither is appended."
+  - field: List.children
+    at: 0.3
+    equals: 'A C'
+    why: "§10.2.1: removing B retains the relative order of A and C."
+  - field: List.children
+    at: 0.4
+    equals: 'A C'
+    why: "§10.2.1: removing absent B is ignored."
+  - field: List.children
+    at: 0.5
+    equals: 'A C B'
+    why: "§10.2.1: readding B appends it rather than restoring its old index."
+  - field: List.children
+    at: 0.6
+    equals: 'B'
+    why: "§10.2.1: removing C and A leaves B regardless of removal argument order."

@@ -1,0 +1,35 @@
+title: Changing a loaded URL resets LoadSensor monitoring for the new asset
+component: Networking
+spec: ["§9.4.2 Inline", "§9.4.3 LoadSensor"]
+covers: [Inline, LoadSensor]
+run: {fps: 10, duration: 1.5}
+inputs:
+  - {at: 0.5, send: Asset.url, value: '"anchor.x3d"'}
+  - {at: 1.0, send: Asset.url, value: '"inline-content.x3d"'}
+expect:
+  - event: Monitor.isLoaded
+    during: [0.5, 0.9]
+    count: 1
+    equals: true
+    why: "§9.4.3: changing the watched object's url resets monitoring, so the second asset produces a fresh success notification."
+  - event: Monitor.loadTime
+    during: [0.5, 0.9]
+    count: 1
+    min: 0.5
+    max: 0.9
+    why: "§9.4.3: the reset monitor emits a new completion time for the successful replacement load, after its initiating input."
+  - event: Monitor.isLoaded
+    during: [1.0, 1.5]
+    count: 1
+    equals: true
+    why: "§9.4.3: restoring a previously used URL still resets the sensor; earlier success does not suppress this load's notification."
+  - event: Monitor.loadTime
+    during: [1.0, 1.5]
+    count: 1
+    min: 1.0
+    max: 1.5
+    why: "§9.4.3: each dynamic reload resets monitoring and generates its own successful completion time."
+  - field: Asset.url
+    at: 1.5
+    equals: '"inline-content.x3d"'
+    why: "§9.4.2: the last url event selects the original asset again, after the intervening replacement."

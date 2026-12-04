@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -77,7 +77,7 @@ ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
 | Undrawn layers | Geometry in a layer absent from `order`, or with `visible` FALSE, is never hit. |
 | `pickable` FALSE | The layer is skipped, so the pick reaches the layer below (§35.3.1). |
 | Drag | A grab tracks its layer's ray (`PointerState::rayFor(layer)`). A host can supply a bearing with `pickDistance = 0` outside the viewport to continue the drag. |
-| Layout frames | A sensor under a LayoutGroup, LayoutLayer or ScreenGroup takes its frame from the pick path (`ctx.worldOf(sensor, pick.path)`), so `hitPoint_changed` and drag outputs are in its layout coordinates (see [Layout](layout.md)). |
+| Occurrence frames | A sensor takes its frame from the pick path (`ctx.worldOf(sensor, pick.path)`): a DEF/USE'd sensor reports `hitPoint_changed`, `hitNormal_changed` and drag outputs in the coordinates of the occurrence that was picked (§20.2.1), and one under a LayoutGroup, LayoutLayer or ScreenGroup in its layout coordinates (see [Layout](layout.md)). |
 | Clip distance | A positive `LayerRay.pickDistance` limits hits to that world distance from the ray origin. The default is unlimited. |
 | No layer rays | `pickPointer()` is `pick(ray)` with the single `setPointer` ray. |
 
@@ -189,7 +189,7 @@ struct PickResult {
 
 The `path` field is the root-to-geometry `PathKey` that the resolution walk uses to locate sensor siblings (§20.2.1 "lowest enabled sensor").
 
-`ctx.worldOf(node)` (delegating to `PickSystem::worldOf`) retrieves the accumulated world matrix for any node; the system uses it to transform hit point and normal into the sensor's local frame for `hitPoint_changed` / `hitNormal_changed` emission.
+`ctx.worldOf(node)` (delegating to `PickSystem::worldOf`) retrieves the accumulated world matrix of a node's first placement. `ctx.worldOf(node, path)` gives the frame of the placement the path runs through; the system uses it to transform hit point and normal into the sensor's local frame for `hitPoint_changed` / `hitNormal_changed` emission.
 
 The private narrow phase returns an optional hit with distance, normal, and
 texture coordinates. A miss returns an empty optional. The AABB fallback reuses

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Picking" level="1"/>
+    <meta name="description" content="VolumePickSensor picks with the volume enclosed by a box: a target with a vertex inside the volume is picked, a larger target that encloses the volume is not, and moving the target out of the volume clears the pick."/>
+  </head>
+  <Scene>
+    <Viewpoint description="Picking volume" position="0 -12 24"/>
+    <Transform DEF="Mover" translation="0.9 0 0">
+      <Shape DEF="Split">
+        <Appearance><Material diffuseColor="0.9 0.6 0.2"/></Appearance>
+        <Box size="1 1 1"/>
+      </Shape>
+    </Transform>
+    <Transform translation="0.9 0 0">
+      <Shape DEF="Wraps">
+        <Appearance><Material diffuseColor="0.5 0.5 0.5" transparency="0.5"/></Appearance>
+        <Box size="4 4 4"/>
+      </Shape>
+    </Transform>
+    <Transform translation="10 0 0">
+      <Shape DEF="Away">
+        <Appearance><Material diffuseColor="0.6 0.6 0.9"/></Appearance>
+        <Box size="1 1 1"/>
+      </Shape>
+    </Transform>
+    <VolumePickSensor DEF="Splitter" intersectionType="GEOMETRY">
+      <Box containerField="pickingGeometry" size="2 2 2"/>
+      <Transform USE="Mover" containerField="pickTarget"/>
+      <Shape USE="Away" containerField="pickTarget"/>
+    </VolumePickSensor>
+    <VolumePickSensor DEF="Enclosing" intersectionType="GEOMETRY">
+      <Box containerField="pickingGeometry" size="2 2 2"/>
+      <Shape USE="Wraps" containerField="pickTarget"/>
+    </VolumePickSensor>
+    <PositionInterpolator DEF="Drive" key="0 1" keyValue="0.9 0 0 0.9 8 0"/>
+    <ROUTE fromNode="Drive" fromField="value_changed" toNode="Mover" toField="set_translation"/>
+  </Scene>
+</X3D>

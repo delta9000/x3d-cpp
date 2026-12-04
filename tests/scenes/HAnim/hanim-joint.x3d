@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="HAnim" level="1"/>
+    <meta name="description" content="HAnimJoint: a joint nested in a joint, each with a child segment, joint limits that are informational only, and visible FALSE hiding a joint's subtree."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Cam" position="0 0 10"/>
+    <HAnimJoint DEF="Spine" name="spine" stiffness="0.5 0.5 0.5">
+      <HAnimSegment DEF="Chest" name="chest">
+        <Shape DEF="ChestBox">
+          <Appearance><Material diffuseColor="0.7 0.7 0.7"/></Appearance>
+          <Box size="1 2 1"/>
+        </Shape>
+      </HAnimSegment>
+      <HAnimJoint DEF="Neck" name="neck" translation="0 2 0">
+        <HAnimSegment DEF="Head" name="head">
+          <Shape DEF="HeadBall">
+            <Appearance><Material diffuseColor="0.9 0.8 0.7"/></Appearance>
+            <Sphere radius="0.5"/>
+          </Shape>
+        </HAnimSegment>
+      </HAnimJoint>
+    </HAnimJoint>
+  </Scene>
+</X3D>

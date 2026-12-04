@@ -1,0 +1,39 @@
+title: Shared appearance changes reach both shapes until one detaches
+component: Shape
+spec: ["§12.2.1 Shape characteristics", "§12.2.2 Appearance characteristics", "§12.4.8 Shape", "§12.4.10 UnlitMaterial", "§4.4.2.2 Field semantics"]
+covers: [Shape, Appearance, UnlitMaterial]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Paint.emissiveColor, value: "0.4 0.7 0.2"}
+  - {at: 0.4, send: Right.appearance, value: NULL}
+  - {at: 0.6, send: Paint.emissiveColor, value: "0.9 0.1 0.3"}
+  - {at: 0.8, send: Right.appearance, value: Shared}
+expect:
+  - field: Shared.material
+    at: 0.2
+    equals: Paint
+    why: "§12.2.2: the shared Appearance associates Paint with each referencing Shape."
+  - feed: items.Left.material.emissive
+    at: 0.2
+    equals: [0.4, 0.7, 0.2]
+    why: "§12.4.10: the shared material supplies Left's updated emissive color."
+  - feed: items.Right.material.emissive
+    at: 0.2
+    equals: [0.4, 0.7, 0.2]
+    why: "§12.2.1 and §12.4.10: Right references the same Appearance and therefore the same updated Paint."
+  - field: Right.appearance
+    at: 0.4
+    equals: NULL
+    why: "§12.4.8 and §4.4.2.2: the inputOutput appearance field accepts NULL, detaching Right from Shared."
+  - field: Left.appearance
+    at: 0.6
+    equals: Shared
+    why: "§12.4.8: changing Right's appearance does not change Left's separate appearance field."
+  - feed: items.Left.material.emissive
+    at: 0.6
+    equals: [0.9, 0.1, 0.3]
+    why: "§12.2.2 and §12.4.10: Left still uses Shared and receives Paint's second color."
+  - feed: items.Right.material.emissive
+    at: 0.8
+    equals: [0.9, 0.1, 0.3]
+    why: "§12.4.8: reattaching Shared applies its current material rather than a copy of its earlier state."

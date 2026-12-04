@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="PointLight radius at its lower bound: radius 0 leaves both shapes unlit; a larger radius reaches the far shape; while on is FALSE a radius change illuminates nothing."/>
+  </head>
+  <Scene>
+    <PointLight DEF="Lamp" location="0 0 0" radius="2"/>
+    <Transform DEF="TNear" translation="1.5 0 0">
+      <Shape DEF="Near">
+        <Appearance><Material/></Appearance>
+        <Sphere radius="0.1"/>
+      </Shape>
+    </Transform>
+    <Transform DEF="TFar" translation="3 0 0">
+      <Shape DEF="Far">
+        <Appearance><Material/></Appearance>
+        <Sphere radius="0.1"/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

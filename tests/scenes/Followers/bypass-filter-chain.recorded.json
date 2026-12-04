@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["NoFilters.value_changed", "-4"], ["ZeroTau.value_changed", "-4"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["NoFilters.tau", "1000"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["NoFilters.value_changed", "7"], ["ZeroTau.value_changed", "7"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

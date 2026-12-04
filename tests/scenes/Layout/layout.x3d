@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Layout" level="2"/>
+    <component name="Layering" level="1"/>
+    <meta name="description" content="Layout field defaults and the two-element values its inputOutput fields take from set_ events."/>
+  </head>
+  <Scene>
+    <LayerSet DEF="Set">
+      <LayoutLayer DEF="Screen" containerField="layers">
+        <Layout DEF="Root" containerField="layout"/>
+        <LayoutGroup DEF="Panel">
+          <Layout DEF="PanelLayout" containerField="layout"
+                  align='"LEFT" "BOTTOM"'
+                  offset="0.25 -0.5"
+                  offsetUnits='"FRACTION" "FRACTION"'
+                  scaleMode='"FRACTION" "FRACTION"'
+                  size="0.5 0.25"
+                  sizeUnits='"FRACTION" "FRACTION"'/>
+          <Shape DEF="Tile">
+            <Appearance><Material diffuseColor="0.2 0.7 0.3"/></Appearance>
+            <Box size="2 1 0.02"/>
+          </Shape>
+        </LayoutGroup>
+      </LayoutLayer>
+    </LayerSet>
+  </Scene>
+</X3D>

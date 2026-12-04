@@ -1,0 +1,17 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Angle.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Angle.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Angle.rotation_changed", "0 1 0 0.25"], ["Angle.trackPoint_changed", "0.6 0 0.79999924"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Angle.trackPoint_changed", "-0.6 0 0.79999924"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Angle.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Angle.maxAngle", "-0.1"], ["Angle.minAngle", "0.1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Angle.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Angle.rotation_changed", "0 1 0 0.84350157"], ["Angle.trackPoint_changed", "0.6 0 0.79999924"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Angle.rotation_changed", "0 1 0 -0.4435016"], ["Angle.trackPoint_changed", "-0.6 0 0.79999924"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Angle.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

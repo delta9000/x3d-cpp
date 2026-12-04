@@ -1,0 +1,64 @@
+title: NurbsTrimmedSurface keeps the whole patch with no contours, cuts a nested hole, and keeps only a lone ccw loop
+component: NURBS
+spec:
+  - "§27.4.13 NurbsTrimmedSurface"
+  - "§27.2.5 Trimmed NURBS"
+  - "§27.4.1 Contour2D"
+covers: [NurbsTrimmedSurface]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Hole.set_uTessellation, value: 24}
+expect:
+  - feed: items
+    at: 0
+    keys: [Full, Hole, Inner]
+    why: "§27.4.13: each of the three Shapes holds one NurbsTrimmedSurface, so the feed has exactly these three items"
+  - feed: items.Full.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§27.4.13: if no trimming contours are defined the node has the same semantics as NurbsPatchSurface, so the whole order 2 patch over the 0 to 4 control grid is drawn, starting at its corner 0 0 0"
+  - feed: items.Full.boundsMax
+    at: 0
+    equals: [4, 4, 0]
+    tol: 1e-4
+    why: "§27.4.13: the untrimmed patch reaches the opposite control point 4 4 0"
+  - feed: items.Hole.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§27.2.5: the outermost loop runs counter-clockwise around the whole u, v square, so the area within it is retained, and its border points 0 0 and 0 4 stay on the surface; the nested clockwise loop only discards its own interior"
+  - feed: items.Hole.boundsMax
+    at: 0
+    equals: [4, 4, 0]
+    tol: 1e-4
+    why: "§27.2.5: the retained outer border still reaches the far corner of the patch, so cutting the hole leaves the extent of the surface unchanged"
+  - feed: items.Inner.boundsMin
+    at: 0
+    max: [1, 3, 0]
+    tol: 0.3
+    why: "§27.4.1: the loop coordinates lie in the (u, v) space of the surface; §27.2.5 retains the interior of the counter-clockwise loop 0.25 to 0.75, and on this 0 to 4 patch that square starts at x 1, y 1"
+  - feed: items.Inner.boundsMin
+    at: 0
+    min: [1, 1, 0]
+    tol: 0.3
+    why: "§27.2.5: nothing outside the lone counter-clockwise loop is retained, so the lowest corner of the drawn geometry is the loop corner near 1 1"
+  - feed: items.Inner.boundsMax
+    at: 0
+    min: [3, 3, 0]
+    tol: 0.3
+    why: "§27.2.5: the retained region reaches the loop corner (0.75, 0.75), which is 3 3 0 on this patch"
+  - feed: items.Inner.boundsMax
+    at: 0
+    max: [3, 3, 0]
+    tol: 0.3
+    why: "§27.2.5: the rest of the patch is discarded, so the drawn extent stops near 3 3 0 instead of the patch corner 4 4 0"
+  - field: Hole.uTessellation
+    at: 0.2
+    equals: 24
+    why: "§4.4.2.2: uTessellation is an inputOutput field of X3DNurbsSurfaceGeometryNode, so the event sent to set_uTessellation replaces the stored value"
+  - feed: items.Hole.boundsMax
+    at: 0.4
+    equals: [4, 4, 0]
+    tol: 1e-4
+    why: "§27.2.4: the tessellation value only chooses how finely the surface is subdivided, so after the change the outer counter-clockwise loop is still the patch border and the surface still reaches 4 4 0"

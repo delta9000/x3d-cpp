@@ -1,0 +1,42 @@
+title: Removing a shared child from one parent preserves the other path
+component: Grouping
+spec: ["§10.2.1 Grouping and children node types", "§10.4.4 Transform"]
+covers: [Transform]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Left.removeChildren, value: Shared}
+  - {at: 0.2, send: Shared.translation, value: '2 0 0'}
+  - {at: 0.3, send: Left.addChildren, value: Shared}
+expect:
+  - feed: items
+    at: 0
+    keys: [Token, 'Token@2']
+    why: "§10.2.1: Shared belongs to two different parent lists, giving two paths to its geometry."
+  - feed: items.Token.origin
+    at: 0
+    equals: [-4, 0, 0]
+    why: "§10.2.1 and §10.4.4: the first path accumulates -5 and 1 on X."
+  - feed: items.Token@2.origin
+    at: 0
+    equals: [6, 0, 0]
+    why: "§10.2.1 and §10.4.4: the second path uses its own parent translation, 5 plus 1."
+  - field: Right.children
+    at: 0.1
+    equals: Shared
+    why: "§10.2.1: removing from Left changes only Left's children list."
+  - feed: items
+    at: 0.1
+    keys: [Token]
+    why: "§10.2.1: only the Right path remains after the Left path is removed."
+  - feed: items.Token.origin
+    at: 0.2
+    equals: [7, 0, 0]
+    why: "§10.2.1 and §10.4.4: the surviving reference sees Shared's new offset, 5 plus 2."
+  - feed: items.Token@2.origin
+    at: 0.3
+    equals: [7, 0, 0]
+    why: "§10.2.1: restoring Left creates two paths again; Right retains the shared offset 2."
+  - feed: items.Token.origin
+    at: 0.3
+    equals: [-3, 0, 0]
+    why: "§10.2.1 and §10.4.4: reattachment uses the current shared transform, -5 plus 2."

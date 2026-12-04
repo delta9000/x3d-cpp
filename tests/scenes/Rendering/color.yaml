@@ -1,0 +1,75 @@
+{
+  "title": "Color values and dynamic updates",
+  "component": "Rendering",
+  "spec": [
+    "\u00a711.4.2 Color"
+  ],
+  "covers": [
+    "Color"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.5,
+      "send": "Property.color",
+      "value": "0 1 1, 1 0 1, 1 1 0"
+    },
+    {
+      "at": 0.6,
+      "send": "Property.color",
+      "value": "0 1 1, 1 0 1, 1 1 0"
+    }
+  ],
+  "expect": [
+    {
+      "field": "Empty.color",
+      "at": 0,
+      "equals": [],
+      "why": "\u00a711.4.2: the default array is empty."
+    },
+    {
+      "field": "Property.color",
+      "at": 0,
+      "equals": "1 0 0, 0 1 0, 0 0 1",
+      "why": "\u00a711.4.2: color stores the supplied ordered values."
+    },
+    {
+      "field": "Property.color",
+      "at": 0.5,
+      "equals": "0 1 1, 1 0 1, 1 1 0",
+      "why": "\u00a711.4.2: color stores the supplied ordered values."
+    },
+    {
+      "field": "Property.color",
+      "at": 1,
+      "equals": "0 1 1, 1 0 1, 1 1 0",
+      "why": "\u00a711.4.2: color stores the supplied ordered values."
+    },
+    {
+      "feed": "items.Mesh.hasColors",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a711.4.2: the geometry has the supplied property."
+    },
+    {
+      "feed": "items.Mesh.hasColors",
+      "at": 0.5,
+      "equals": true,
+      "why": "\u00a711.4.2: the geometry has the supplied property."
+    },
+    {
+      "event": "Property.color",
+      "count": 2,
+      "equals": "0 1 1, 1 0 1, 1 1 0",
+      "why": "\u00a74.4.2.2: the inputOutput field receives both posted values, including the identical repeat."
+    },
+    {
+      "field": "Property.color",
+      "changes": 1,
+      "why": "\u00a74.4.2.2: both inputs store the same replacement value, so the persistent value changes only once."
+    }
+  ]
+}

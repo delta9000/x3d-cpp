@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Target.lineBounds", "1.2 1"], ["Target.textBounds", "1.2 1"], ["Text#0.lineBounds", "1 1.2"], ["Text#0.textBounds", "1 1.2"]], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Target.fontStyle", "Replacement"], ["Target.lineBounds", "1 1.2"], ["Target.textBounds", "1 1.2"]], "delta": [2, 2, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -455,7 +455,10 @@ TEST_CASE("HAnim import maps source names and preserves the animated skin in a m
 
 TEST_CASE("HAnim import declares the highest complete articulation level") {
   const std::pair<int, int> levels[] = {{0, 0}, {1, 1}, {2, 2}, {3, 3}, {4, 4}, {1, 0}, {1, -1}};
-  for (const auto &[level, expected] : levels) {
+  for (const auto &pair : levels) {
+    // Plain locals: clang 14 cannot capture structured bindings in CAPTURE.
+    const int level = pair.first;
+    const int expected = pair.second;
     CAPTURE(level);
     CAPTURE(expected);
     imp::ImportScene s;

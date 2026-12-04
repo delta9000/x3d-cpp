@@ -1,0 +1,53 @@
+title: PickableGroup objectType labels and pickable select the pick targets
+component: Picking
+spec:
+  - "§38.3.1 X3DPickableObject"
+  - "§38.3.2 X3DPickSensorNode"
+  - "§38.4.2 PickableGroup"
+  - "§10.3.1 X3DBoundedObject"
+covers: [PickableGroup]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.3, send: Water.pickable, value: false}
+  - {at: 0.6, send: Water.pickable, value: true}
+expect:
+  - feed: items.BoxA.origin
+    at: 0.1
+    equals: [-4, 0, 0]
+    why: "§10.4.4: BoxA sits inside a Transform with translation -4 0 0, so the render feed places it there"
+  - feed: items.BoxC.origin
+    at: 0.1
+    equals: [0, 0, 0]
+    why: "§10.4.4: BoxC has no Transform above it, so it is centred on the origin, where the third picking segment ends"
+  - field: Terrain.visible
+    at: 0.1
+    equals: false
+    why: "§10.3.1: visible is an inputOutput field of the group, and this scene declares it FALSE for the Terrain group"
+  - field: ByTerrain.isActive
+    at: 0.1
+    equals: true
+    why: "§38.3.1: the Terrain group is labelled TERRAIN and this sensor asks for TERRAIN, so its children are candidates and the sensor is active (§38.3.2). §10.3.1 states that visible has no effect on non-visual characteristics, so picking works although the group is not displayed"
+  - field: ByTerrain.pickedPoint
+    at: 0.1
+    equals: [5, 0, 0]
+    why: "§38.4.1 with §13.3.1: the second segment from 9 0 0 towards 3.5 0 0 enters the 2 m box centred on 4 0 0 at its +X face, x = 5. §38.3.1: the WATER group does not carry the label TERRAIN, and the Sealed group, which does, also carries NONE, which overrides its other labels; the crossing of the Sealed box at 0 0 1 is nearer to its segment start than this crossing is to its own, so a sensor that honoured the Sealed label would report 0 0 1 here"
+  - field: ByAll.pickedPoint
+    at: 0.1
+    equals: [-5, 0, 0]
+    why: "§38.3.2: the sensor objectType ALL makes all object types potential pick targets, so the WATER and TERRAIN groups both qualify. §38.4.1 defines the first declared vertex of a segment as the start of the line to which the intersection points are closest: the crossing at -5 0 0 is 0.5 units from its start, the Sealed box is excluded as above, and the crossing at 5 0 0 is 4 units from its start, so sortOrder CLOSEST reports the WATER box"
+  - field: ByAll.pickedPoint
+    at: 0.5
+    equals: [5, 0, 0]
+    why: "§38.3.1: pickable FALSE removes the children of the Water group from the list of potential matches, so the nearest remaining candidate is the TERRAIN box at 5 0 0; the sensor still reports it although §10.3.1 hides the group from display"
+  - feed: items.BoxA.origin
+    at: 0.5
+    equals: [-4, 0, 0]
+    why: "§38.3.1: pickable only controls which children are candidates for picking, so the box of the Water group is still rendered where it was"
+  - field: ByTerrain.pickedPoint
+    at: 0.5
+    equals: [5, 0, 0]
+    why: "§38.3.1: the pickable value of the Water group was already irrelevant to a sensor looking for TERRAIN objects, so its report does not change"
+  - field: ByAll.pickedPoint
+    at: 0.9
+    equals: [-5, 0, 0]
+    why: "§38.3.1: with pickable TRUE again the Water group is a candidate once more, and by the §38.4.1 rule for the start of a picking segment it is still the closest, 0.5 units from the start of its segment against 4 for the TERRAIN box"

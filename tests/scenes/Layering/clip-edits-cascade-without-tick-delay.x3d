@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Layering" level="1"/></head>
+  <Scene>
+    <Viewport DEF="Source" clipBoundary="0.1 0.9 0.2 0.8"/>
+    <Viewport DEF="Relay" clipBoundary="0.2 0.8 0.3 0.7"/>
+    <Viewport DEF="Sink" clipBoundary="0.3 0.7 0.4 0.6"/>
+    <ROUTE fromNode="Source" fromField="clipBoundary_changed" toNode="Relay" toField="set_clipBoundary"/>
+    <ROUTE fromNode="Relay" fromField="clipBoundary_changed" toNode="Sink" toField="set_clipBoundary"/>
+  </Scene>
+</X3D>

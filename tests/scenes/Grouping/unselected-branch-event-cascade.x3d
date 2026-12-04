@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Switch DEF="Selector" whichChoice="3">
+      <Transform DEF="Source"><Shape DEF="Dormant"><Box/></Shape></Transform>
+    </Switch>
+    <Transform DEF="Follower"><Shape DEF="Witness"><Box/></Shape></Transform>
+    <ROUTE fromNode="Source" fromField="translation_changed" toNode="Follower" toField="set_translation"/>
+  </Scene>
+</X3D>

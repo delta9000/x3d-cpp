@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Networking" level="3"/></head>
+  <Scene>
+    <Inline DEF="Missing" load="false" url='"nonexistent-failure-probe.x3d"'/>
+    <LoadSensor DEF="Failure" timeOut="0"><Inline USE="Missing"/></LoadSensor>
+  </Scene>
+</X3D>

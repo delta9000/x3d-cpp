@@ -1,0 +1,47 @@
+title: Redundant and absent bind requests preserve the stack before a real pop
+component: Core
+spec: ["§7.2.2 Bindable children nodes", "§7.3.1 X3DBindableNode", "§24.4.1 Background"]
+covers: [Background]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Second.set_bind, value: false}
+  - {at: 0.2, send: Second.set_bind, value: true}
+  - {at: 0.3, send: Second.set_bind, value: true}
+  - {at: 0.4, send: Second.set_bind, value: false}
+expect:
+  - event: Second.isBound
+    at: 0.1
+    count: 0
+    why: "§7.2.2: FALSE sent to a node absent from the stack is ignored without isBound events."
+  - event: First.isBound
+    at: 0.1
+    count: 0
+    why: "§7.2.2: ignoring removal of the absent Second does not disturb the bound First."
+  - event: First.isBound
+    at: 0.2
+    count: 1
+    equals: false
+    why: "§7.2.2: pushing Second displaces First, which emits FALSE at the same timestamp."
+  - event: Second.isBound
+    at: 0.2
+    count: 1
+    equals: true
+    why: "§7.2.2: the new top emits TRUE simultaneously with the displaced top's FALSE; no ordering between them is required."
+  - event: Second.isBound
+    at: 0.3
+    count: 0
+    why: "§7.2.2: TRUE sent to the existing top has no effect and does not rebind it."
+  - event: First.isBound
+    at: 0.4
+    count: 1
+    equals: true
+    why: "§7.2.2: removing Second from the top exposes the previously bound First and emits TRUE."
+  - event: Second.isBound
+    at: 0.4
+    count: 1
+    equals: false
+    why: "§7.2.2: the removed top emits FALSE at the same timestamp as First's restoration."
+  - field: First.isBound
+    at: 0.5
+    equals: true
+    why: "§7.2.2: the popped stack retains First as its active top after the cascade completes."

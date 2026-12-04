@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Subject.scale", "1 2 2"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.2, "changes": [["Subject.translation", "0.5 0 0"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.3, "changes": [["Subject.center", "0.5 0.5 0.5"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.4, "changes": [["Subject.rotation", "0 0 1 1.5707964"]], "delta": [0, 0, 0, 0, 1, 0]}
+  ],
+  "feeds": []
+}

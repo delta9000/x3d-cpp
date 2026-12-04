@@ -1,0 +1,33 @@
+title: Picking reports in the next frame and routes activation to a peer
+component: Picking
+spec: ["§38.2.2 Event model interaction", "§38.4.3 PointPickSensor", "§4.4.8.3 Execution model", "§7.3.7 X3DSensorNode"]
+covers: [PointPickSensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.3, send: ProbePosition.point, value: '0 0 0'}
+expect:
+  - event: Request.isActive
+    during: [0.3, 0.3]
+    count: 0
+    why: "§38.2.2: placing the probe in this frame schedules its intersection notification for the start of the next frame."
+  - event: Request.isActive
+    at: 0.4
+    count: 1
+    equals: true
+    why: "§38.2.2: the next frame starts at 0.4; the point placed inside the box at 0.3 is reported then. §7.3.7 emits TRUE on activation."
+  - order: [Request.isActive, Peer.enabled]
+    at: 0.4
+    why: "§4.4.8.3: the source activation event precedes delivery along its ROUTE in the same timestamp."
+  - event: Peer.enabled
+    at: 0.4
+    count: 1
+    equals: true
+    why: "§4.4.8.3: the activation cascade delivers TRUE to Peer.enabled once through the ROUTE at the source timestamp."
+  - field: Peer.pickedPoint
+    at: 0.6
+    equals: [0.5, 0, 0]
+    why: "§38.2.2: after the routed enable, later frames evaluate Peer; §38.4.3 returns its own interior probe point, distinct from Request's point."
+  - event: Request.isActive
+    during: [0.5, 0.8]
+    count: 0
+    why: "§7.3.7: isActive signals sensing becoming active or stopping; Request remains intersecting and has no further transition."

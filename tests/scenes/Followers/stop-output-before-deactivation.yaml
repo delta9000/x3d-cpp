@@ -1,0 +1,35 @@
+title: Stopping an active transition outputs its destination before deactivation
+component: Followers
+spec: ["§39.3.3 X3DFollowerNode", "§39.4.11 ScalarChaser"]
+covers: [ScalarChaser]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Moving.set_value, value: 10}
+  - {at: 0.5, send: Idle.set_value, value: 3}
+expect:
+  - event: Moving.value_changed
+    at: 0.5
+    count: 1
+    equals: 10
+    why: "§39.3.3: setting the current destination terminates the initial transition with an immediate destination output"
+  - order: [Moving.value_changed, Moving.isActive]
+    at: 0.5
+    why: "§39.3.3: an active follower sends FALSE after value_changed has output the set_value event"
+  - event: Moving.isActive
+    at: 0.5
+    count: 1
+    equals: false
+    why: "§39.3.3: set_value equal to the destination stops the active transition without starting a replacement"
+  - event: Moving.value_changed
+    during: [0.6, 1]
+    count: 0
+    why: "§39.3.3: after jumping to the destination no transition remains to animate"
+  - event: Idle.value_changed
+    at: 0.5
+    count: 1
+    equals: 3
+    why: "§39.3.3: set_value outputs its value even when it repeats the idle current value"
+  - event: Idle.isActive
+    at: 0.5
+    count: 0
+    why: "§39.3.3: set_value generates no isActive event when the follower is already inactive and remains at its destination"

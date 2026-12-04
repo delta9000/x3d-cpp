@@ -1,0 +1,62 @@
+title: ScreenFontStyle takes the font style defaults of its interface and the pointSize and style of set_ events
+component: Layout
+spec:
+  - "§36.4.4 ScreenFontStyle"
+  - "§15.2.2.2 Font family and style"
+covers: [ScreenFontStyle]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Face.set_pointSize, value: 24}
+  - {at: 0.5, send: Face.set_style, value: BOLD}
+expect:
+  - field: Face.family
+    at: 0
+    equals: SERIF
+    why: "§36.4.4: the interface declaration gives family the default \"SERIF\", the family every browser supports"
+  - field: Face.horizontal
+    at: 0
+    equals: true
+    why: "§36.4.4: horizontal defaults to TRUE, so text advances horizontally in its major direction"
+  - field: Face.justify
+    at: 0
+    equals: BEGIN
+    why: "§36.4.4: justify defaults to \"BEGIN\", one value for the major and minor directions"
+  - field: Face.language
+    at: 0
+    equals: ""
+    why: "§36.4.4: language defaults to the empty string"
+  - field: Face.leftToRight
+    at: 0
+    equals: true
+    why: "§36.4.4: leftToRight defaults to TRUE"
+  - field: Face.topToBottom
+    at: 0
+    equals: true
+    why: "§36.4.4: topToBottom defaults to TRUE"
+  - field: Face.pointSize
+    at: 0
+    equals: 12
+    why: "§36.4.4: pointSize defaults to 12.0, the size of text in points that replaces FontStyle's size field"
+  - field: Face.spacing
+    at: 0
+    equals: 1
+    why: "§36.4.4: spacing defaults to 1.0, so the baseline distance is spacing times pointSize"
+  - field: Face.style
+    at: 0
+    equals: PLAIN
+    why: "§36.4.4: style defaults to \"PLAIN\""
+  - field: Face.pointSize
+    at: 0.3
+    equals: 24
+    why: "§36.4.4: pointSize is an inputOutput SFFloat, so set_pointSize stores the event's 24 points"
+  - field: Face.pointSize
+    changes: 1
+    why: "§36.4.4: the default 12 is the starting value, so only the tick at 0.3 changes the stored pointSize"
+  - field: Face.style
+    at: 0.5
+    equals: BOLD
+    why: "§36.4.4: style is an inputOutput SFString, so set_style stores the event value \"BOLD\""
+  - event: Face.style
+    count: 1
+    equals: BOLD
+    why: "§36.4.4: exactly one event is delivered to style, the set_style at 0.5; the loaded default sends none"

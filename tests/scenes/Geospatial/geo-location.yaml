@@ -1,0 +1,52 @@
+title: GeoLocation places children at a geospatial point and orients them up/north/east
+component: Geospatial
+spec:
+  - "§25.3.3 GeoLocation"
+  - "§25.2.2 Spatial reference frames"
+  - "§25.2.4 Specifying geospatial coordinates"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoLocation, GeoOrigin]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Moving.geoCoords, value: "6378137 0 -1000"}
+expect:
+  - feed: items.East.origin
+    at: 0
+    equals: [0, 1, 0]
+    tol: 1e-4
+    why: "§25.3.3: a GeoLocation sets +X to east; §25.2.4: the geocentric x axis runs through latitude and longitude 0 0 and the y axis is 90 degrees east of it, so the local +X direction is geocentric +Y, and a child translated 1 0 0 sits one metre along it"
+  - feed: items.Upward.origin
+    at: 0
+    equals: [2, 0, 0]
+    tol: 1e-4
+    why: "§25.3.3: a GeoLocation sets +Y to the up direction, the normal to the tangent plane, which at latitude 0 on the prime meridian is the radial geocentric x axis; a child translated 0 2 0 sits two metres along it"
+  - feed: items.Northward.origin
+    at: 0
+    equals: [0, 0, -3]
+    tol: 1e-4
+    why: "§25.3.3: a GeoLocation sets -Z towards the north pole; §25.2.4: the geocentric z axis passes through the poles, so local -Z is geocentric +Z and a child translated 0 0 3 sits three metres along geocentric -Z"
+  - feed: items.Cargo.origin
+    at: 0
+    equals: [100, 0, 0]
+    tol: 1e-4
+    why: "§25.2.5: the geocentric coordinate is offset by the GeoOrigin, so the GC coordinate 6378237 0 0 becomes 100 0 0 relative to the GeoOrigin 6378137 0 0"
+  - field: Moving.geoCoords
+    at: 0.5
+    equals: "6378137 0 -1000"
+    why: "§25.3.3: geoCoords is an inputOutput field, so an event replaces the geospatial location of the model"
+  - feed: items.Cargo.origin
+    at: 0.5
+    equals: [0, 0, -1000]
+    tol: 1e-4
+    why: "§25.3.3: the geoCoords field can be used to dynamically update the geospatial location; §25.2.5 the offset of the new coordinate 6378137 0 -1000 against the GeoOrigin 6378137 0 0 is 0 0 -1000"
+  - feed: items
+    at: 0
+    keys: [East, Upward, Northward, Cargo]
+    why: "§25.3.3: the GeoLocation children field holds the model and all four shapes are placed in the scene"
+  - field: Fixed.visible
+    at: 0
+    equals: true
+    why: "§25.3.3: visible is an inputOutput field with default TRUE"
+  - event: Moving.geoCoords
+    count: 1
+    why: "§4.4.2.2: an inputOutput field that receives an event generates an event with the same value; one geoCoords event is sent"

@@ -1,0 +1,19 @@
+title: Nonuniform intervals apply different incoming and outgoing tangent factors
+component: Interpolation
+spec: ["§19.2.4 Hermite spline interpolation", "§19.4.12 SplineScalarInterpolator"]
+covers: [SplineScalarInterpolator]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Curve.set_fraction, value: 0.125}
+  - {at: 0.2, send: Curve.set_fraction, value: 0.625}
+  - {at: 0.3, send: Curve.set_fraction, value: 0.0625}
+  - {at: 0.4, send: Curve.set_fraction, value: 0.4375}
+  - {at: 0.5, send: Curve.set_fraction, value: 0.25}
+  - {at: 0.6, send: Curve.set_fraction, value: 0.125}
+expect:
+  - {field: Curve.value_changed, at: 0.1, equals: 0.5, why: "§19.2.4: at interior key 0.25, Fminus=2*0.75/1=1.5 makes the incoming tangent 12. At local s=0.5 on the first segment, 4*0.5-12*0.125=0.5."}
+  - {field: Curve.value_changed, at: 0.2, equals: 6.5, why: "§19.2.4: Fplus=2*0.25/1=0.5 makes the outgoing tangent 4. On the second segment s=0.5 gives 4*0.5+8*0.5+4*0.125=6.5."}
+  - {field: Curve.value_changed, at: 0.3, equals: 0.0625, why: "§19.2.4: first-segment s=0.25 has h01=0.15625 and h11=-0.046875; 4*0.15625-12*0.046875=0.0625."}
+  - {field: Curve.value_changed, at: 0.4, equals: 5.1875, why: "§19.2.4: second-segment s=0.25 gives 4*0.84375+8*0.15625+4*0.140625=5.1875 with outgoing tangent 4 and final tangent zero."}
+  - {field: Curve.value_changed, at: 0.5, equals: 4, why: "§19.2.4: at the shared nonuniform key the second segment has s=0, so h00=1 and all other basis terms vanish despite the distinct incoming and outgoing tangents."}
+  - {field: Curve.value_changed, at: 0.6, equals: 0.5, why: "§19.2.4: returning to the shorter interval recomputes its local s=0.5 and incoming tangent 12; the preceding segment evaluation does not alter the spline."}

@@ -1,0 +1,21 @@
+title: Inapplicable closure and normalized velocity magnitudes are ignored
+component: Interpolation
+spec: ["§19.2.3 Non-linear interpolation", "§19.2.4 Hermite spline interpolation", "§19.4.12 SplineScalarInterpolator"]
+covers: [SplineScalarInterpolator]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.1, send: Curve.set_fraction, value: 0.5}
+  - {at: 0.2, send: Curve.set_normalizeVelocity, value: true}
+  - {at: 0.3, send: Curve.set_fraction, value: 0.25}
+  - {at: 0.4, send: Curve.set_keyVelocity, value: "20 60"}
+  - {at: 0.5, send: Curve.set_fraction, value: 0.25}
+  - {at: 0.6, send: Curve.set_closed, value: false}
+  - {at: 0.7, send: Curve.set_fraction, value: 0.25}
+  - {at: 0.8, send: Curve.set_fraction, value: 0.75}
+expect:
+  - {field: Curve.normalizeVelocity, at: 0, equals: false, why: "§19.4.12: normalization defaults to FALSE."}
+  - {field: Curve.value_changed, at: 0.1, equals: 3.5, why: "§19.2.3 and §19.2.4: closed is ignored because endpoints differ and endpoint velocities are specified; open Hermite midpoint is 8*0.5 + 2*0.125 - 6*0.125 = 3.5."}
+  - {field: Curve.value_changed, at: 0.3, equals: 2, why: "§19.2.3 and §19.2.4: normalization replaces both positive velocities by Dtot=8; at s=0.25 the result is 8*(0.15625+0.140625-0.046875)=2."}
+  - {event: Curve.value_changed, at: 0.5, count: 1, equals: 2, why: "§19.2.3: normalized velocity magnitudes are ignored, so multiplying both supplied speeds by ten leaves the evaluated result unchanged."}
+  - {field: Curve.value_changed, at: 0.7, equals: 2, why: "§19.2.3: clearing an already ignored closed flag leaves this curve unchanged at the same fraction."}
+  - {field: Curve.value_changed, at: 0.8, equals: 6, why: "§19.2.4: normalized positive endpoint tangents both equal 8; at s=0.75 the Hermite basis gives 8*(0.84375+0.046875-0.140625)=6."}

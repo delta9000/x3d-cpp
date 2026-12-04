@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Followers" level="1"/>
+    <meta name="description" content="CoordinateDamper: an approach of a point list to a new destination with tau 0.3, and set_value jumping the output."/>
+  </head>
+  <Scene>
+    <CoordinateDamper DEF="Damper" tau="0.3" initialValue="0 0 0 1 0 0" initialDestination="0 0 0 1 0 0"/>
+  </Scene>
+</X3D>

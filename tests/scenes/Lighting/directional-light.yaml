@@ -1,0 +1,61 @@
+title: DirectionalLight defaults and timed field changes
+component: Lighting
+spec:
+  - "§17.4.1 DirectionalLight"
+  - "§4.4.2.2 Field semantics"
+covers: [DirectionalLight]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Lamp.direction, value: "1 0 0"}
+  - {at: 0.2, send: Lamp.intensity, value: 2}
+  - {at: 0.3, send: Lamp.on, value: false}
+expect:
+  - field: Lamp.direction
+    at: 0
+    equals: "0 0 -1"
+    why: "§17.4.1: the omitted direction field takes the declared default"
+  - field: Lamp.global
+    at: 0
+    equals: false
+    why: "§17.4.1: the omitted global field takes the declared default"
+  - field: Lamp.color
+    at: 0
+    equals: "1 1 1"
+    why: "§17.4.1: the omitted color field takes the declared default"
+  - field: Lamp.intensity
+    at: 0
+    equals: 1
+    why: "§17.4.1: the omitted intensity field takes the declared default"
+  - field: Lamp.ambientIntensity
+    at: 0
+    equals: 0
+    why: "§17.4.1: the omitted ambientIntensity field takes the declared default"
+  - field: Lamp.on
+    at: 0
+    equals: true
+    why: "§17.4.1: the omitted on field takes the declared default"
+  - field: Lamp.shadows
+    at: 0
+    equals: false
+    why: "§17.4.1: the omitted shadows field takes the declared default"
+  - field: Lamp.shadowIntensity
+    at: 0
+    equals: 1
+    why: "§17.4.1: the omitted shadowIntensity field takes the declared default"
+  - field: Lamp.direction
+    at: 0.1
+    equals: "1 0 0"
+    why: "§17.4.1 declares direction inputOutput; §4.4.2.2 requires the sent value to update the stored field"
+  - field: Lamp.intensity
+    at: 0.2
+    equals: 2
+    why: "§17.4.1 declares intensity inputOutput; §4.4.2.2 requires the sent value to update the stored field"
+  - field: Lamp.on
+    at: 0.3
+    equals: false
+    why: "§17.4.1 declares on inputOutput; §4.4.2.2 requires the sent value to update the stored field"
+  - event: Lamp.direction
+    at: 0.1
+    count: 1
+    equals: "1 0 0"
+    why: "§4.4.2.2: the inputOutput field receives the single input event at this timestamp with the sent value"

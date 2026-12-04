@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="CubeMapTexturing" level="1"/></head>
+  <Scene>
+<Shape DEF="Shared"><Appearance><ComposedCubeMapTexture DEF="Map">
+<PixelTexture DEF="Pixels" containerField="frontTexture" image="1 1 1 0xff" repeatS="false" repeatT="false"/>
+<PixelTexture USE="Pixels" containerField="backTexture"/>
+<PixelTexture USE="Pixels" containerField="leftTexture"/>
+<PixelTexture USE="Pixels" containerField="rightTexture"/>
+<PixelTexture USE="Pixels" containerField="topTexture"/>
+<PixelTexture USE="Pixels" containerField="bottomTexture"/>
+</ComposedCubeMapTexture></Appearance><Box/></Shape>
+  </Scene>
+</X3D>

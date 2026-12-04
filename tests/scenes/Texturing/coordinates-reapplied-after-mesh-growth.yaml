@@ -1,0 +1,33 @@
+title: Existing texture coordinates are reapplied when geometry grows and shrinks
+component: Texturing
+spec: ["§18.2.3 Texture coordinates", "§18.4.7 TextureCoordinate", "§11.4.14 TriangleSet", "§4.4.2.2 Field semantics"]
+covers: [TextureCoordinate]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Vertices.set_point, value: "0 0 0 1 0 0 0 1 0 1 0 0 1 1 0 0 1 0"}
+  - {at: 0.4, send: Vertices.set_point, value: "0 0 0 1 0 0 0 1 0"}
+expect:
+  - field: UV.point
+    during: [0, 0.6]
+    equals: "0 0 1 0 0 1 1 0 1 1 0 1"
+    why: "§18.4.7 and §18.2.3: geometry changes reapply the supplied coordinates without replacing the authored coordinate array."
+  - feed: items.Mesh.vertices
+    at: 0.2
+    equals: 6
+    why: "§11.4.14: six consecutive coordinates form two independent triangles."
+  - feed: items.Mesh.texcoords
+    at: 0.2
+    equals: 6
+    why: "§18.2.3: the existing coordinates are reapplied to the changed geometry; §11.4.14 gives six vertices, each with a supplied texture coordinate."
+  - feed: items.Mesh.vertices
+    at: 0.4
+    equals: 3
+    why: "§11.4.14 and §4.4.2.2: replacing the coordinate array with three entries leaves one triangle."
+  - feed: items.Mesh.texcoords
+    at: 0.4
+    equals: 3
+    why: "§18.2.3: reapplication also occurs on shrinkage, leaving one texture coordinate for each of the three rendered vertices (§11.4.14)."
+  - field: Faces.texCoord
+    at: 0.6
+    equals: UV
+    why: "§18.2.3 and §4.4.2.2: reapplication uses the existing texture coordinate node; neither geometry edit replaces that reference."

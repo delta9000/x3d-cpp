@@ -1,0 +1,109 @@
+{
+  "title": "LocalFog defaults and input-driven changes",
+  "component": "EnvironmentalEffects",
+  "spec": [
+    "§24.4.4 LocalFog",
+    "§4.4.2.2 Field semantics"
+  ],
+  "covers": [
+    "LocalFog"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Mist.visibilityRange",
+      "value": 12
+    },
+    {
+      "at": 0.2,
+      "send": "Mist.color",
+      "value": "0.2 0.3 0.4"
+    },
+    {
+      "at": 0.3,
+      "send": "Mist.fogType",
+      "value": "EXPONENTIAL"
+    },
+    {
+      "at": 0.4,
+      "send": "Mist.enabled",
+      "value": false
+    },
+    {
+      "at": 0.5,
+      "send": "Mist.visibilityRange",
+      "value": 0
+    },
+    {
+      "at": 0.6,
+      "send": "Mist.enabled",
+      "value": true
+    }
+  ],
+  "expect": [
+    {
+      "field": "Mist.color",
+      "at": 0,
+      "equals": "1 1 1",
+      "why": "§24.4.4: default colour is white"
+    },
+    {
+      "field": "Mist.enabled",
+      "at": 0,
+      "equals": true,
+      "why": "§24.4.4: enabled defaults to TRUE"
+    },
+    {
+      "field": "Mist.fogType",
+      "at": 0,
+      "equals": "LINEAR",
+      "why": "§24.4.4: default function is LINEAR"
+    },
+    {
+      "field": "Mist.visibilityRange",
+      "at": 0,
+      "equals": 0,
+      "why": "§24.4.4: default zero range disables fog"
+    },
+    {
+      "field": "Mist.visibilityRange",
+      "at": 0.1,
+      "equals": 12,
+      "why": "§24.4.4 and §4.4.2.2: the inputOutput field stores the input, including while enabled is FALSE"
+    },
+    {
+      "field": "Mist.color",
+      "at": 0.2,
+      "equals": "0.2 0.3 0.4",
+      "why": "§24.4.4 and §4.4.2.2: the inputOutput field stores the input, including while enabled is FALSE"
+    },
+    {
+      "field": "Mist.fogType",
+      "at": 0.3,
+      "equals": "EXPONENTIAL",
+      "why": "§24.4.4 and §4.4.2.2: the inputOutput field stores the input, including while enabled is FALSE"
+    },
+    {
+      "field": "Mist.enabled",
+      "at": 0.4,
+      "equals": false,
+      "why": "§24.4.4 and §4.4.2.2: the inputOutput field stores the input, including while enabled is FALSE"
+    },
+    {
+      "field": "Mist.visibilityRange",
+      "at": 0.5,
+      "equals": 0,
+      "why": "§24.4.4 and §4.4.2.2: the inputOutput field stores the input, including while enabled is FALSE"
+    },
+    {
+      "field": "Mist.enabled",
+      "at": 0.6,
+      "equals": true,
+      "why": "§24.4.4 and §4.4.2.2: the inputOutput field stores the input, including while enabled is FALSE"
+    }
+  ]
+}

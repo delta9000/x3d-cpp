@@ -1,0 +1,58 @@
+title: DoubleAxisHingeJoint defaults and forceOutput suppression
+component: RigidBodyPhysics
+spec:
+- §37.4.8 DoubleAxisHingeJoint
+- §37.3.3 X3DRigidJointNode
+covers:
+- DoubleAxisHingeJoint
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: Joint.forceOutput
+  value: '"NONE" "hinge1Angle"'
+- at: 0.6
+  send: Joint.forceOutput
+  value: ''
+expect:
+- field: Joint.forceOutput
+  at: 0
+  equals: '"NONE"'
+  why: '§37.3.3: joint outputs default to NONE.'
+- field: Joint.axis1
+  at: 0
+  equals: 1 0 0
+  why: '§37.4.8: the node declaration gives this default for axis1.'
+- field: Joint.axis2
+  at: 0
+  equals: 0 1 0
+  why: '§37.4.8: the node declaration gives this default for axis2.'
+- field: Joint.maxTorque1
+  at: 0
+  equals: 0
+  why: '§37.4.8: the node declaration gives this default for maxTorque1.'
+- field: Joint.stop1ConstantForceMix
+  at: 0
+  equals: 0.001
+  why: '§37.4.8: the node declaration gives this default for stop1ConstantForceMix.'
+- event: Joint.hinge1Angle
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- event: Joint.hinge2Angle
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- field: Joint.forceOutput
+  at: 0.6
+  equals: ''
+  why: '§37.3.3: an empty list is retained and treated as NONE.'

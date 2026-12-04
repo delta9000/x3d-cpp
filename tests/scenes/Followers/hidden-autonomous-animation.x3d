@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Followers" level="1"/></head>
+  <Scene>
+    <Transform DEF="Frame" translation="100 200 300" scale="2 3 4">
+      <Switch DEF="Visibility" whichChoice="-1">
+        <PositionDamper DEF="Hidden" order="1" tau="1" tolerance="0" initialValue="0 0 0" initialDestination="1 2 3"/>
+      </Switch>
+    </Transform>
+  </Scene>
+</X3D>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Texturing" level="4"/></head>
+  <Scene>
+    <Shape DEF="Object"><Appearance><Material/><MovieTexture DEF="Subject" startTime="10"/></Appearance><Box/></Shape>
+  </Scene>
+</X3D>

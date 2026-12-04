@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0"><Scene>
+  <Shape DEF="Display"><Box DEF="Block" size="3 5 7"/></Shape>
+  <Shape DEF="Holder" visible="false"><Sphere DEF="Round" radius="3"/></Shape>
+</Scene></X3D>

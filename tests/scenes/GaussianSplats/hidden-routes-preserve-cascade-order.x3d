@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><component name="GaussianSplats" level="1"/></head>
+  <Scene>
+    <GaussianSplats DEF="Source" visible="false" positions="0 0 0" orientations="0 0 0 1" scales="1 1 1" opacities="1" sphericalHarmonicsDegree0Coef0="0 0 0"/>
+    <GaussianSplats DEF="Target" visible="false" positions="2 0 0" orientations="0 0 0 1" scales="1 1 1" opacities="1" sphericalHarmonicsDegree0Coef0="0 0 0"/>
+    <ROUTE fromNode="Source" fromField="scales_changed" toNode="Target" toField="set_scales"/>
+    <ROUTE fromNode="Source" fromField="scales_changed" toNode="Target" toField="set_scales"/>
+  </Scene>
+</X3D>

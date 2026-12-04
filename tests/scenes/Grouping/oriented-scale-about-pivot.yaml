@@ -1,0 +1,36 @@
+title: Oriented scale and rotation use the specified pivot independently
+component: Grouping
+spec: ["§10.4.4 Transform", "§10.2.1 Grouping and children node types"]
+covers: [Transform]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Pivot.center, value: '1 1 0'}
+  - {at: 0.2, send: Pivot.rotation, value: '0 0 1 1.5707963267948966'}
+  - {at: 0.3, send: Pivot.translation, value: '5 -2 0'}
+  - {at: 0.4, send: Pivot.scaleOrientation, value: '0 0 1 0'}
+  - {at: 0.5, send: Pivot.scale, value: '1 1 1'}
+expect:
+  - feed: items.Probe.origin
+    at: 0
+    equals: [3, 2, 0]
+    why: "§10.4.4: SR S -SR doubles Y about center 1 0 0; the child origin 3 1 0 becomes 3 2 0."
+  - feed: items.Probe.origin
+    at: 0.1
+    equals: [3, 1, 0]
+    why: "§10.4.4: moving the center to Y=1 leaves the point on the scale pivot's Y plane."
+  - feed: items.Probe.origin
+    at: 0.2
+    equals: [1, 3, 0]
+    why: "§10.4.4: rotation takes the centered vector 2 0 0 to 0 2 0, then restores center 1 1 0."
+  - feed: items.Probe.origin
+    at: 0.3
+    equals: [6, 1, 0]
+    why: "§10.4.4: translation is applied last, adding 5 -2 0 to 1 3 0."
+  - feed: items.Probe.origin
+    at: 0.4
+    equals: [6, 3, 0]
+    why: "§10.4.4: identity scaleOrientation doubles centered X to 4, rotation yields 0 4 0, then center and translation give 6 3 0."
+  - feed: items.Probe.origin
+    at: 0.5
+    equals: [6, 1, 0]
+    why: "§10.4.4: unit scale leaves only rotation about center followed by translation."

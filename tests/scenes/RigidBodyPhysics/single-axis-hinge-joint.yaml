@@ -1,0 +1,54 @@
+title: SingleAxisHingeJoint defaults and forceOutput suppression
+component: RigidBodyPhysics
+spec:
+- §37.4.12 SingleAxisHingeJoint
+- §37.3.3 X3DRigidJointNode
+covers:
+- SingleAxisHingeJoint
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: Joint.forceOutput
+  value: '"NONE" "angle"'
+- at: 0.6
+  send: Joint.forceOutput
+  value: ''
+expect:
+- field: Joint.forceOutput
+  at: 0
+  equals: '"NONE"'
+  why: '§37.3.3: joint outputs default to NONE.'
+- field: Joint.axis
+  at: 0
+  equals: 0 1 0
+  why: '§37.4.12: the node declaration gives this default for axis.'
+- field: Joint.stopBounce
+  at: 0
+  equals: 0
+  why: '§37.4.12: the node declaration gives this default for stopBounce.'
+- field: Joint.stopErrorCorrection
+  at: 0
+  equals: 0.8
+  why: '§37.4.12: the node declaration gives this default for stopErrorCorrection.'
+- event: Joint.angle
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- event: Joint.angleRate
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- field: Joint.forceOutput
+  at: 0.6
+  equals: ''
+  why: '§37.3.3: an empty list is retained and treated as NONE.'

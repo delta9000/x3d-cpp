@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geospatial" level="1"/></head>
+  <Scene>
+    <Shape DEF="Wrapped"><PointSet>
+      <GeoCoordinate DEF="West" geoSystem='"GDC" "longitude_first" "WD"' point="270 0 4">
+        <GeoOrigin DEF="Base" geoSystem='"GC"' geoCoords="0 -6378135 0" containerField="geoOrigin"/>
+      </GeoCoordinate>
+    </PointSet></Shape>
+    <Shape DEF="Signed"><PointSet>
+      <GeoCoordinate DEF="East" geoSystem='"GD" "WD" "longitude_first"' point="-90 0 4">
+        <GeoOrigin USE="Base" containerField="geoOrigin"/>
+      </GeoCoordinate>
+    </PointSet></Shape>
+  </Scene>
+</X3D>

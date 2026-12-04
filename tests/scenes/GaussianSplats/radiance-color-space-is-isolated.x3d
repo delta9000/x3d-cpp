@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><component name="GaussianSplats" level="1"/></head>
+  <Scene>
+    <GaussianSplats DEF="Radiance" colorSpace="LIN_REC709_DISPLAY" positions="3 0 0" orientations="0 0 0 1" scales="1 2 1" opacities="1" sphericalHarmonicsDegree0Coef0="0.2 0.3 0.4"/>
+    <Shape DEF="Panel">
+      <Appearance><Material DEF="Paint" diffuseColor="0.2 0.4 0.6" emissiveColor="0.1 0.2 0.3"/></Appearance>
+      <Box/>
+    </Shape>
+  </Scene>
+</X3D>

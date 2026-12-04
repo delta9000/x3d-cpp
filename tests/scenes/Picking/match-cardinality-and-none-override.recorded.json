@@ -1,0 +1,18 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Labels.objectType", "\"RED\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Probe.isActive", "true"], ["Probe.pickedGeometry", "Box#0"], ["Probe.pickedPoint", "0 0 0"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Probe.matchCriterion", "MATCH_EVERY"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Probe.isActive", "false"], ["Probe.pickedGeometry", ""], ["Probe.pickedPoint", ""]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Labels.objectType", "\"RED\" \"BLUE\" \"EXTRA\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Probe.isActive", "true"], ["Probe.pickedGeometry", "Box#0"], ["Probe.pickedPoint", "0 0 0"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 1.2, "changes": [["Probe.objectType", "\"NONE\" \"ALL\" \"RED\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.3, "changes": [["Probe.isActive", "false"], ["Probe.pickedGeometry", ""], ["Probe.pickedPoint", ""]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Labels.objectType", "\"ALL\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.8, "changes": [["Probe.objectType", "\"RED\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.9, "changes": [["Probe.isActive", "true"], ["Probe.pickedGeometry", "Box#0"], ["Probe.pickedPoint", "0 0 0"]], "delta": [1, 1, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

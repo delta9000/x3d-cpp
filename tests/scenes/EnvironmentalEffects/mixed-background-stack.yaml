@@ -1,0 +1,15 @@
+title: Both background types share a single stack
+component: EnvironmentalEffects
+spec: ["§24.2.1 Backgrounds", "§7.2.2 Bindable children nodes"]
+covers: [Background, TextureBackground]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Texture.set_bind, value: true}
+  - {at: 0.3, send: Texture.set_bind, value: false}
+expect:
+  - {feed: background.node, at: 0.1, equals: Texture, why: "§24.2.1: TextureBackground becomes the active X3DBackgroundNode on the shared stack."}
+  - {feed: background.skyColor, at: 0.1, equals: [0, 0, 1], why: "§24.2.1: the active texture background supplies the blue sky."}
+  - {event: Paint.isBound, at: 0.1, count: 1, equals: false, why: "§24.2.1 and §7.2.2: binding the other concrete background type displaces Paint at the input timestamp."}
+  - {event: Texture.isBound, at: 0.1, count: 1, equals: true, why: "§7.2.2 rule 8: the new background emits TRUE at the same timestamp as Paint emits FALSE."}
+  - {feed: background.node, at: 0.3, equals: Paint, why: "§24.2.1: popping TextureBackground restores the Background on the same stack."}
+  - {feed: background.skyColor, at: 0.3, equals: [1, 0, 0], why: "§24.2.1: restoration selects Paint's red sky for rendering."}

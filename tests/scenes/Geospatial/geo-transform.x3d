@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoTransform: the frame is centred on geoCenter with +Y up along the ellipsoid normal, and the Transform fields apply inside it."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Here" geoCoords="6378137 0 0" geoSystem='"GC"'/>
+    <GeoTransform DEF="Plain" geoCenter="6378137 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Here" containerField="geoOrigin"/>
+      <Shape DEF="Placed"><Box size="1 1 1"/></Shape>
+    </GeoTransform>
+    <GeoTransform DEF="Lifted" geoCenter="6378137 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Here" containerField="geoOrigin"/>
+      <Transform translation="0 2 0">
+        <Shape DEF="Raised"><Box size="1 1 1"/></Shape>
+      </Transform>
+    </GeoTransform>
+    <GeoTransform DEF="BallFrame" geoCenter="6378137 0 0" geoSystem='"GC"'
+                  translation="0 10 0" scale="2 2 2">
+      <GeoOrigin USE="Here" containerField="geoOrigin"/>
+      <Shape DEF="Ball"><Sphere radius="1"/></Shape>
+    </GeoTransform>
+    <GeoTransform DEF="Nested" geoCenter="6378137 0 0" geoSystem='"GC"' scale="2 2 2">
+      <GeoOrigin USE="Here" containerField="geoOrigin"/>
+      <Transform translation="0 1 0">
+        <Shape DEF="NestedChild"><Box size="1 1 1"/></Shape>
+      </Transform>
+    </GeoTransform>
+  </Scene>
+</X3D>

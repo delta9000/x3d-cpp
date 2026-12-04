@@ -1,0 +1,60 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["FirstHome.bindTime", "0.2"], ["FirstHome.isBound", "false"], ["FirstDetail.bindTime", "0.2"], ["FirstDetail.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["SecondHome.bindTime", "0.4"], ["SecondHome.isBound", "false"], ["SecondDetail.bindTime", "0.4"], ["SecondDetail.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["FirstHome.bindTime", "0.6000000000000001"], ["FirstHome.isBound", "true"], ["FirstDetail.bindTime", "0.6000000000000001"], ["FirstDetail.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["SecondHome.bindTime", "0.8"], ["SecondHome.isBound", "true"], ["SecondDetail.bindTime", "0.8"], ["SecondDetail.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 4,
+      "t": 0.4,
+      "feed": {
+        "items": {},
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 2
+      }
+    }
+  ]
+}

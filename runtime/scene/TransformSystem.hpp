@@ -218,6 +218,10 @@ public:
         return frame * trs;
       return trs;
     }
+    if (type == "CollidableShape" || type == "CollidableOffset")
+      // §37.3.1: translation and rotation place the collidable; no scale.
+      return transformMatrix(getVec(n, "translation"), getRot(n, "rotation"), {1, 1, 1},
+                             {0, 0, 0}, {0, 0, 1, 0});
     const auto rotation = getRot(n, "rotation");
     return transformMatrix(getVec(n, "translation"),
                            type == "HAnimJoint" ? hanim::limitedJointRotation(*n, rotation) : rotation,
@@ -235,7 +239,8 @@ public:
     return t == "Transform" || t == "HAnimHumanoid" || t == "HAnimJoint" ||
            t == "HAnimSite" || // 19774-1 §6.5: Site has its own coordinate system
            t == "CADPart" || t == "GeoLocation" || t == "GeoTransform" ||
-           t == "EspduTransform"; // §28.3.3: a Transform for a DIS entity
+           t == "EspduTransform" || // §28.3.3: a Transform for a DIS entity
+           t == "CollidableShape" || t == "CollidableOffset"; // §37.3.1
   }
 
 private:

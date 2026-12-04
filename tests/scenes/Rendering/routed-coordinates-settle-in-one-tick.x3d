@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Rendering" level="3"/></head>
+  <Scene>
+    <Shape DEF="SourceShape"><PointSet><Coordinate DEF="Source" point="0 0 0"/></PointSet></Shape>
+    <Shape DEF="MiddleShape"><PointSet><Coordinate DEF="Middle" point="1 1 1"/></PointSet></Shape>
+    <Shape DEF="EndShape"><PointSet><Coordinate DEF="End" point="2 2 2"/></PointSet></Shape>
+    <ROUTE fromNode="Source" fromField="point_changed" toNode="Middle" toField="set_point"/>
+    <ROUTE fromNode="Middle" fromField="point_changed" toNode="End" toField="set_point"/>
+  </Scene>
+</X3D>

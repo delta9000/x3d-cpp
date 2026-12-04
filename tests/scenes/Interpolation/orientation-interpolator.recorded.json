@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Short.value_changed", "0 1 0 1.5"], ["Long.value_changed", "0 -1 0 1.1415926"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Long.value_changed", "0 1 0 4"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

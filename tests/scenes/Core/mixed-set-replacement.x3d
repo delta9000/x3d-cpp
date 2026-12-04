@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <MetadataSet DEF="Source" name="source">
+      <MetadataBoolean DEF="Flag" containerField="value" name="flag" value="true"/>
+      <MetadataDouble DEF="Measure" containerField="value" name="measure" value="2.5"/>
+    </MetadataSet>
+    <MetadataSet DEF="Sink" name="sink"/>
+    <ROUTE fromNode="Source" fromField="value_changed" toNode="Sink" toField="set_value"/>
+  </Scene>
+</X3D>

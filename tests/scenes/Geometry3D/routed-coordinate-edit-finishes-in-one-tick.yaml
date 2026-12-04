@@ -1,0 +1,14 @@
+title: A routed coordinate edit reaches geometry in its originating tick
+component: Geometry3D
+spec: ["§13.3.6 IndexedFaceSet", "§11.4.4 Coordinate", "§4.4.8.3 Execution model"]
+covers: [IndexedFaceSet]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.2, send: Source.set_point, value: "1 2 3 7 2 3 1 8 3"}
+expect:
+  - {event: Target.set_point, during: [0, 0.1], count: 0, why: "§4.4.8.2: the ROUTE has no source edit to propagate before 0.2."}
+  - {order: [Source.set_point, Target.set_point], at: 0.2, why: "§4.4.8.3: the destination delivery is caused by processing the source edit."}
+  - {event: Target.set_point, at: 0.2, count: 1, equals: "1 2 3 7 2 3 1 8 3", why: "§4.4.8.3: the ROUTE delivers the edit once in the originating timestamp."}
+  - {feed: items.TargetShape.boundsMin, at: 0.2, equals: [1, 2, 3], why: "§13.3.6 and §4.4.8.3: the cascade finishes before the tick snapshot, so the mesh uses the routed points."}
+  - {feed: items.TargetShape.boundsMax, at: 0.2, equals: [7, 8, 3], why: "§13.3.6 and §4.4.8.3: geometry reflects the routed replacement without a one-tick delay."}
+  - {event: Target.set_point, during: [0.3, 0.4], count: 0, why: "§4.4.8.2: no later source event exists to produce another routed edit."}

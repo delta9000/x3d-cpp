@@ -1,0 +1,53 @@
+title: HAnimPose initializes declared defaults and accepts inputOutput updates
+component: HAnim
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §26.3.5 HAnimPose"
+  - "ISO/IEC 19775-1 4.1 draft §4.4.2.2 Field semantics"
+covers: [HAnimPose]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Pose.set_description, value: "Ready pose"}
+  - {at: 0.2, send: Pose.set_transitionDuration, value: 0.75}
+  - {at: 0.3, send: Pose.set_enabled, value: false}
+  - {at: 0.4, send: Pose.set_loa, value: 2}
+expect:
+  - field: Pose.enabled
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5: enabled defaults to TRUE and is omitted in the scene."
+  - field: Pose.loa
+    at: 0
+    equals: -1
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5: loa defaults to -1 and is omitted in the scene."
+  - field: Pose.transitionDuration
+    at: 0
+    equals: 0
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5: transitionDuration defaults to zero and is omitted in the scene."
+  - field: Pose.description
+    at: 0
+    equals: ""
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5: description defaults to the empty string and is omitted in the scene."
+  - field: Pose.metadata
+    at: 0
+    equals: "NULL"
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5: metadata defaults to NULL and is omitted in the scene."
+  - field: Pose.name
+    at: 0
+    equals: ready
+    why: "ISO/IEC 19775-1 4.1 draft §4.4.2.2: an authored inputOutput initial value takes precedence over its default; the required name in §26.3.5 is authored as ready."
+  - field: Pose.description
+    at: 0.1
+    equals: "Ready pose"
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5 declares description inputOutput; §4.4.2.2 permits its set_description input to change the stored value to Ready pose."
+  - field: Pose.transitionDuration
+    at: 0.2
+    equals: 0.75
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5 declares transitionDuration inputOutput with nonnegative range; §4.4.2.2 permits the sent 0.75 to replace its stored value."
+  - field: Pose.enabled
+    at: 0.3
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5 declares enabled inputOutput; §4.4.2.2 permits the sent FALSE to replace its stored value."
+  - field: Pose.loa
+    at: 0.4
+    equals: 2
+    why: "ISO/IEC 19775-1 4.1 draft §26.3.5 declares loa inputOutput and 2 lies within both printed ranges; §4.4.2.2 permits the sent value to replace its stored value."

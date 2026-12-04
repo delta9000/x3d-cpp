@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="IntegerSequencer outside the key range, at the keys, and with a repeated key."/>
+  </head>
+  <Scene>
+    <IntegerSequencer DEF="Seq" key="0 0.5 0.5 1" keyValue="1 2 3 4"/>
+  </Scene>
+</X3D>

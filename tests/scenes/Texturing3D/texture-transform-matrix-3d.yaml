@@ -1,0 +1,40 @@
+title: TextureTransformMatrix3D accepts unfiltered matrices and identity reset
+component: Texturing3D
+spec:
+  - "§33.4.7 TextureTransformMatrix3D"
+  - "§4.4.2.2 Field semantics"
+covers: [TextureTransformMatrix3D]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {"at": 0.1, "send": "Subject.matrix", "value": "2 0 0 0 0 3 0 0 0 0 4 0 0.25 0.5 0.75 1"}
+  - {"at": 0.2, "send": "Subject.matrix", "value": "2 0 0 0 0 3 0 0 0 0 4 0 0.25 0.5 0.75 1"}
+  - {"at": 0.3, "send": "Subject.matrix", "value": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16"}
+  - {"at": 0.4, "send": "Subject.matrix", "value": "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"}
+expect:
+  - field: Subject.matrix
+    at: 0
+    equals: "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"
+    why: "\u00a733.4.7: matrix defaults to the identity matrix."
+  - field: Subject.mapping
+    at: 0
+    equals: ""
+    why: "\u00a733.4.7: mapping defaults to the empty string."
+  - field: Subject.matrix
+    at: 0.1
+    equals: "2 0 0 0 0 3 0 0 0 0 4 0 0.25 0.5 0.75 1"
+    why: "\u00a733.4.7 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.matrix
+    at: 0.2
+    equals: "2 0 0 0 0 3 0 0 0 0 4 0 0.25 0.5 0.75 1"
+    why: "\u00a733.4.7 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.matrix
+    at: 0.3
+    equals: "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16"
+    why: "\u00a733.4.7 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.matrix
+    at: 0.4
+    equals: "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"
+    why: "\u00a733.4.7 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - event: Subject.matrix
+    count: 4
+    why: "§4.4.2.2: each scheduled input to this inputOutput field is delivered, including a repeated value."

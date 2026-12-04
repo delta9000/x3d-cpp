@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Script DEF="Batch">
+      <field name="take" type="SFInt32" accessType="inputOnly"/>
+      <field name="done" type="SFInt32" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+var pending = 0;
+function take(value, timestamp) { pending = value; }
+function eventsProcessed() { done = pending; }
+]]>
+    </Script>
+    <Script DEF="Stamp">
+      <field name="observe" type="SFInt32" accessType="inputOnly"/>
+      <field name="pair" type="SFVec2d" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function observe(value, timestamp) { pair = new SFVec2d(value, timestamp); }
+]]>
+    </Script>
+    <ROUTE fromNode="Batch" fromField="done" toNode="Stamp" toField="observe"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,75 @@
+{
+  "title": "Normal values and dynamic updates",
+  "component": "Rendering",
+  "spec": [
+    "\u00a711.4.11 Normal"
+  ],
+  "covers": [
+    "Normal"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.5,
+      "send": "Property.vector",
+      "value": "0 1 0, 0 1 0, 0 1 0"
+    },
+    {
+      "at": 0.6,
+      "send": "Property.vector",
+      "value": "0 1 0, 0 1 0, 0 1 0"
+    }
+  ],
+  "expect": [
+    {
+      "field": "Empty.vector",
+      "at": 0,
+      "equals": [],
+      "why": "\u00a711.4.11: the default array is empty."
+    },
+    {
+      "field": "Property.vector",
+      "at": 0,
+      "equals": "0 0 1, 0 0 1, 0 0 1",
+      "why": "\u00a711.4.11: vector stores the supplied ordered values."
+    },
+    {
+      "field": "Property.vector",
+      "at": 0.5,
+      "equals": "0 1 0, 0 1 0, 0 1 0",
+      "why": "\u00a711.4.11: vector stores the supplied ordered values."
+    },
+    {
+      "field": "Property.vector",
+      "at": 1,
+      "equals": "0 1 0, 0 1 0, 0 1 0",
+      "why": "\u00a711.4.11: vector stores the supplied ordered values."
+    },
+    {
+      "feed": "items.Mesh.hasNormals",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a711.4.11: the geometry has the supplied property."
+    },
+    {
+      "feed": "items.Mesh.hasNormals",
+      "at": 0.5,
+      "equals": true,
+      "why": "\u00a711.4.11: the geometry has the supplied property."
+    },
+    {
+      "event": "Property.vector",
+      "count": 2,
+      "equals": "0 1 0, 0 1 0, 0 1 0",
+      "why": "\u00a74.4.2.2: the inputOutput field receives both posted values, including the identical repeat."
+    },
+    {
+      "field": "Property.vector",
+      "changes": 1,
+      "why": "\u00a74.4.2.2: both inputs store the same replacement value, so the persistent value changes only once."
+    }
+  ]
+}

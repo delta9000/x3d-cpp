@@ -1,0 +1,65 @@
+title: EdgeEnhancementVolumeStyle defaults and inputOutput updates
+component: VolumeRendering
+spec:
+- §41.4.5 EdgeEnhancementVolumeStyle
+- §4.4.2.2 Field semantics
+covers:
+- EdgeEnhancementVolumeStyle
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Style.enabled
+  value: false
+- at: 0.2
+  send: Style.enabled
+  value: true
+- at: 0.3
+  send: Style.enabled
+  value: true
+- at: 0.4
+  send: Style.edgeColor
+  value: 0 1 0 1
+- at: 0.4
+  send: Style.gradientThreshold
+  value: 0.8
+expect:
+- field: Style.enabled
+  at: 0
+  equals: true
+  why: '§41.4.5: enabled defaults to TRUE.'
+- field: Style.enabled
+  at: 0.1
+  equals: false
+  why: '§41.4.5 and §4.4.2.2: enabled is inputOutput and stores FALSE.'
+- field: Style.enabled
+  at: 0.2
+  equals: true
+  why: '§41.4.5 and §4.4.2.2: enabled accepts TRUE again.'
+- field: Style.enabled
+  at: 0.3
+  equals: true
+  why: '§4.4.2.2: repeating TRUE preserves the stored value.'
+- event: Style.enabled
+  count: 3
+  why: '§4.4.2.2: each of the three delivered inputOutput events is observable, including repeated TRUE.'
+- field: Style.enabled
+  changes: 2
+  why: '§4.4.2.2: the stored value changes only on FALSE and the first subsequent TRUE.'
+- field: Style.edgeColor
+  at: 0
+  equals: 0 0 0 1
+  why: '§41.4.5: the declared default for edgeColor is 0 0 0 1.'
+- field: Style.edgeColor
+  at: 0.4
+  equals: 0 1 0 1
+  why: '§41.4.5 and §4.4.2.2: edgeColor is inputOutput and retains the supplied value.'
+- field: Style.gradientThreshold
+  at: 0
+  equals: 0.4
+  why: '§41.4.5: the declared default for gradientThreshold is 0.4.'
+- field: Style.gradientThreshold
+  at: 0.4
+  equals: 0.8
+  why: '§41.4.5 and §4.4.2.2: gradientThreshold is inputOutput and retains the supplied value.'

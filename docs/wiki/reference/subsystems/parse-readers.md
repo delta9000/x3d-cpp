@@ -109,6 +109,9 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - `<field>`, `<IS>` and PROTO statements inside an unknown element are discarded with a warning.
     - The ClassicVRML, VRML97 and JSON readers still skip an unknown node (READ-UNKNOWN-NODE-PASSTHROUGH).
     - In XML, a `<ROUTE>` nested among a node's children is not a node: it is added to the enclosing scene's (or PROTO body's) routes, and a nested `<IS>` is skipped there because the IS pass reads it.
+- Child placement — a child element goes to the parent field whose containerField matches its `containerField` attribute, else the field of that name; with no attribute, the child type's default containerField is the slot.
+    - A metadata node's default is `value`, which names a slot only on a MetadataSet; under any other parent it fills `metadata` (containerFieldChoicesMetadata). `SceneBuilder::attach` and PROTO primary splicing apply the same rule.
+    - When no field matches, the child goes to `children`, else the first writable storage node field other than `IS` and `metadata` (a Shape under CADFace fills `shape`). XML's `attachChild` and `build::attachChild` share this order.
 
 - Reader-recovery diagnostics — `X3DDocument.readerWarnings` (`runtime/X3DProto.hpp`) is the structured channel for lenient-read recoveries that are not legal X3D: an unknown/misspelled node element (`UnknownNode`) and an unknown `profile=` token coerced to `Interchange` (`ProfileCoerced`, DIAG-PROFILE-COERCE).
     - Every reader (`XmlReader`, `ClassicVrmlReader`/`Vrml97Reader`, `JsonReader`) fills it; `validate` (and so `x3d validate` and the cli-gate verdict) surfaces each as a `node`/`profile`/`value`/`use`/`version` diagnostic.

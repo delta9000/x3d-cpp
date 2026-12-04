@@ -275,10 +275,12 @@ TEST_CASE("joint outputs follow forceOutput and the body poses") {
     r.step();
     CHECK(near(hinge->getAngle(), 0.5f));
     CHECK(near(hinge->getAngleRate(), 2.0f));
-    // The anchor rides each body: body1 rotated it, body2 carried it up by 1.
+    // The anchor rides each body and is reported in that body's initial
+    // frame: body1 rotated it about its origin; body2 started at (0,2,0) and
+    // carried the anchor from (0,1,0) to (0,2,0), its initial origin.
     const float s = std::sin(0.5f), c = std::cos(0.5f);
     CHECK(near(hinge->getBody1AnchorPoint(), {-s, c, 0}));
-    CHECK(near(hinge->getBody2AnchorPoint(), {0, 2, 0}));
+    CHECK(near(hinge->getBody2AnchorPoint(), {0, 0, 0}));
   }
   SUBCASE("only the listed fields are posted") {
     auto hinge = std::make_shared<SingleAxisHingeJoint>();
@@ -292,6 +294,18 @@ TEST_CASE("joint outputs follow forceOutput and the body poses") {
     r.step();
     CHECK(hinge->getAngle() == 0.0f);
     CHECK(near(hinge->getAngleRate(), 2.0f));
+  }
+  SUBCASE("NONE suppresses the other listed fields") {
+    auto hinge = std::make_shared<SingleAxisHingeJoint>();
+    hinge->setBody1(r.b1);
+    hinge->setBody2(r.b2);
+    hinge->setAxis({0, 0, 1});
+    hinge->setForceOutput(MFString{"NONE", "angleRate"});
+    r.attach(MFNode{hinge});
+    r.s1().ori = {0, 0, 1, 0.5f};
+    r.s1().ang = {0, 0, 2.0f};
+    r.step();
+    CHECK(hinge->getAngleRate() == 0.0f);
   }
   SUBCASE("SliderJoint separation and rate") {
     auto slider = std::make_shared<SliderJoint>();

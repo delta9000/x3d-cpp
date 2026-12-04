@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Primary.parts", "Fragment Vertex"], ["Mirror.parts", "Fragment Vertex"]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Primary.parts", ""], ["Mirror.parts", ""]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Primary.parts", "Vertex"], ["Mirror.parts", "Vertex"]], "delta": [2, 2, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

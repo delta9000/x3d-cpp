@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Picking" level="1"/>
+    <meta name="description" content="PointPickSensor returns the coordinate of every probe point inside a target, separates BOUNDS from GEOMETRY for a tapered target, and treats ALL_SORTED and CLOSEST as ALL and ANY."/>
+  </head>
+  <Scene>
+    <Viewpoint description="Probe points" position="0 -12 20"/>
+    <Transform DEF="Mover">
+      <Shape DEF="Block">
+        <Appearance><Material diffuseColor="0.9 0.5 0.1"/></Appearance>
+        <Box size="2 2 2"/>
+      </Shape>
+    </Transform>
+    <Shape DEF="Horn">
+      <Appearance><Material diffuseColor="0.3 0.8 0.4"/></Appearance>
+      <Cone bottomRadius="1" height="2"/>
+    </Shape>
+    <PointPickSensor DEF="Inside" intersectionType="GEOMETRY" sortOrder="ALL">
+      <PointSet containerField="pickingGeometry">
+        <Coordinate point="0 0 0"/>
+      </PointSet>
+      <Transform USE="Mover" containerField="pickTarget"/>
+    </PointPickSensor>
+    <PointPickSensor DEF="OnBounds" intersectionType="BOUNDS" sortOrder="ALL">
+      <PointSet containerField="pickingGeometry">
+        <Coordinate point="0.9 0.9 0"/>
+      </PointSet>
+      <Shape USE="Horn" containerField="pickTarget"/>
+    </PointPickSensor>
+    <PointPickSensor DEF="OnGeometry" intersectionType="GEOMETRY" sortOrder="ALL">
+      <PointSet containerField="pickingGeometry">
+        <Coordinate point="0.9 0.9 0"/>
+      </PointSet>
+      <Shape USE="Horn" containerField="pickTarget"/>
+    </PointPickSensor>
+    <PointPickSensor DEF="Sorted" intersectionType="BOUNDS" sortOrder="ALL_SORTED">
+      <PointSet containerField="pickingGeometry">
+        <Coordinate point="0.9 0.9 0"/>
+      </PointSet>
+      <Shape USE="Horn" containerField="pickTarget"/>
+    </PointPickSensor>
+    <PointPickSensor DEF="Any" intersectionType="BOUNDS" sortOrder="CLOSEST">
+      <PointSet containerField="pickingGeometry">
+        <Coordinate point="0.9 0.9 0"/>
+      </PointSet>
+      <Shape USE="Horn" containerField="pickTarget"/>
+    </PointPickSensor>
+    <PositionInterpolator DEF="Drive" key="0 1" keyValue="0 0 0 0 8 0"/>
+    <ROUTE fromNode="Drive" fromField="value_changed" toNode="Mover" toField="set_translation"/>
+  </Scene>
+</X3D>

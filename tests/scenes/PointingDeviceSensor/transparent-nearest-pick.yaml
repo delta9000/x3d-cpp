@@ -1,0 +1,33 @@
+title: Fully transparent nearest geometry blocks a farther sensor
+component: PointingDeviceSensor
+spec: ["§20.2.1 Overview of pointing device sensors", "§20.2.3 Activating and manipulating pointing device sensors", "§20.4.4 TouchSensor"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, button: up}
+expect:
+  - field: Front.isOver
+    at: 0.1
+    equals: true
+    why: "§20.2.1: transparency 1 must be treated as opaque for pointing sensors, so the front box is indicated."
+  - field: Rear.isOver
+    at: 0.1
+    equals: false
+    why: "§20.4.4 and §20.2.1: the transparent front box obstructs the rear geometry for picking."
+  - event: Front.isActive
+    at: 0.2
+    count: 1
+    equals: true
+    why: "§20.2.3 and §20.2.1: only the nearest geometry's sensor is eligible, regardless of its material transparency."
+  - event: Rear.isActive
+    count: 0
+    why: "§20.2.3: although the bearing intersects both boxes, the farther sensor is ineligible for activation."
+  - event: Rear.touchTime
+    count: 0
+    why: "§20.2.3 and §20.4.4: the occluded rear sensor never receives the activation required for touchTime."
+  - event: Front.touchTime
+    at: 0.3
+    count: 1
+    why: "§20.2.1 and §20.4.4: a completed click on fully transparent geometry still triggers the front sensor."

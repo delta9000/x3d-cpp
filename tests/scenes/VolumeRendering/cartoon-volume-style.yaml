@@ -1,0 +1,76 @@
+title: CartoonVolumeStyle defaults and inputOutput updates
+component: VolumeRendering
+spec:
+- §41.4.3 CartoonVolumeStyle
+- §4.4.2.2 Field semantics
+covers:
+- CartoonVolumeStyle
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Style.enabled
+  value: false
+- at: 0.2
+  send: Style.enabled
+  value: true
+- at: 0.3
+  send: Style.enabled
+  value: true
+- at: 0.4
+  send: Style.colorSteps
+  value: 1
+- at: 0.4
+  send: Style.orthogonalColor
+  value: 1 0 0 1
+- at: 0.4
+  send: Style.parallelColor
+  value: 0 0 1 0.5
+expect:
+- field: Style.enabled
+  at: 0
+  equals: true
+  why: '§41.4.3: enabled defaults to TRUE.'
+- field: Style.enabled
+  at: 0.1
+  equals: false
+  why: '§41.4.3 and §4.4.2.2: enabled is inputOutput and stores FALSE.'
+- field: Style.enabled
+  at: 0.2
+  equals: true
+  why: '§41.4.3 and §4.4.2.2: enabled accepts TRUE again.'
+- field: Style.enabled
+  at: 0.3
+  equals: true
+  why: '§4.4.2.2: repeating TRUE preserves the stored value.'
+- event: Style.enabled
+  count: 3
+  why: '§4.4.2.2: each of the three delivered inputOutput events is observable, including repeated TRUE.'
+- field: Style.enabled
+  changes: 2
+  why: '§4.4.2.2: the stored value changes only on FALSE and the first subsequent TRUE.'
+- field: Style.colorSteps
+  at: 0
+  equals: 4
+  why: '§41.4.3: the declared default for colorSteps is 4.'
+- field: Style.colorSteps
+  at: 0.4
+  equals: 1
+  why: '§41.4.3 and §4.4.2.2: colorSteps is inputOutput and retains the supplied value.'
+- field: Style.orthogonalColor
+  at: 0
+  equals: 1 1 1 1
+  why: '§41.4.3: the declared default for orthogonalColor is 1 1 1 1.'
+- field: Style.orthogonalColor
+  at: 0.4
+  equals: 1 0 0 1
+  why: '§41.4.3 and §4.4.2.2: orthogonalColor is inputOutput and retains the supplied value.'
+- field: Style.parallelColor
+  at: 0
+  equals: 0 0 0 1
+  why: '§41.4.3: the declared default for parallelColor is 0 0 0 1.'
+- field: Style.parallelColor
+  at: 0.4
+  equals: 0 0 1 0.5
+  why: '§41.4.3 and §4.4.2.2: parallelColor is inputOutput and retains the supplied value.'

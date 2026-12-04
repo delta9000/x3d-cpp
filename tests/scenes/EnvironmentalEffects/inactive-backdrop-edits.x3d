@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="EnvironmentalEffects" level="3"/></head>
+  <Scene>
+    <Background DEF="Visible" skyColor="0 1 0"/>
+    <TextureBackground DEF="Waiting" skyColor="1 0 0, 0 0 1" skyAngle="3.141592653589793" groundColor="0 0 0, 1 1 1" groundAngle="1.5707963267948966"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,35 @@
+title: Viewpoint binding delivers matching events to its dedicated NavigationInfo
+component: Navigation
+spec: ["§23.3.1 X3DViewpointNode", "§7.2.2 Bindable children nodes"]
+covers: [Viewpoint, NavigationInfo]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Destination.set_bind, value: true}
+  - {at: 0.7, send: Destination.set_bind, value: false}
+expect:
+  - event: Dedicated.set_bind
+    at: 0.3
+    count: 1
+    equals: true
+    why: "§23.3.1: the dedicated NavigationInfo receives set_bind TRUE at the time its parent viewpoint binds"
+  - event: Dedicated.set_bind
+    at: 0.7
+    count: 1
+    equals: false
+    why: "§23.3.1: the dedicated NavigationInfo receives set_bind FALSE at the time its parent viewpoint unbinds"
+  - order: [Destination.set_bind, Dedicated.set_bind]
+    at: 0.3
+    why: "§23.3.1: binding the parent causes delivery of the dedicated NavigationInfo binding input"
+  - order: [Destination.set_bind, Dedicated.set_bind]
+    at: 0.7
+    why: "§23.3.1: unbinding the parent causes delivery of the dedicated NavigationInfo unbinding input"
+  - event: BaseNav.isBound
+    at: 0.3
+    count: 1
+    equals: false
+    why: "§23.3.1 and §7.2.2: automatically binding Dedicated pushes the previous NavigationInfo down its separate stack"
+  - event: BaseNav.isBound
+    at: 0.7
+    count: 1
+    equals: true
+    why: "§23.3.1 and §7.2.2: automatically removing Dedicated restores the previous NavigationInfo"

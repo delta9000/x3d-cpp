@@ -1,0 +1,28 @@
+title: Cycle pulses restart an inactive second clock
+component: Time
+spec: ["§8.4.1 TimeSensor", "§8.2.4.3 Time activation"]
+covers: [TimeSensor]
+run: {fps: 4, duration: 3.25}
+expect:
+  - event: Follower.startTime_changed
+    at: 0.5
+    equals: 0.5
+    why: "§8.4.1: the leader's first cycleTime supplies the inactive follower's new startTime."
+  - order: [Leader.cycleTime, Follower.startTime_changed]
+    at: 0.5
+    why: "§8.4.1: cycleTime drives synchronization through the ROUTE, causing the follower's startTime change."
+  - event: Follower.startTime_changed
+    at: 2.5
+    equals: 2.5
+    why: "§8.4.1 and §8.2.4.3: the next leader cycle pulse sets a new startTime after the follower's first cycle has ended."
+  - field: Follower.elapsedTime
+    at: 2.75
+    equals: 0.25
+    why: "§8.2.4.2: the routed restart resets elapsed time to time since the second activation, 2.75 - 2.5."
+  - event: Follower.cycleTime
+    count: 2
+    why: "§8.4.1: the two routed start times each initiate one non-looping follower cycle."
+  - event: Follower.cycleTime
+    at: 2.5
+    equals: 2.5
+    why: "§8.4.1: the follower's second cycle begins at the time carried by the leader's second pulse."

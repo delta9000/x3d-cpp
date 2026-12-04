@@ -1,0 +1,48 @@
+title: "ForcePhysicsModel defaults and event-driven state"
+component: "ParticleSystems"
+spec: ["§40.4.4 ForcePhysicsModel", "§4.4.2.2 Field semantics", "§40.3.1 X3DParticleEmitterNode", "§40.4.5 ParticleSystem"]
+covers: ["ForcePhysicsModel"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "N.force"
+    value: "3 4 5"
+  - at: 0.4
+    send: "N.enabled"
+    value: false
+  - at: 0.6
+    send: "N.enabled"
+    value: true
+expect:
+  - field: "N.enabled"
+    at: 0
+    equals: true
+    why: "§40.4.4: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.force"
+    at: 0
+    equals: "0 -9.8 0"
+    why: "§40.4.4: the declared field value is 0 -9.8 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.force"
+    at: 0.2
+    equals: "3 4 5"
+    why: "§40.4.4: the declared field value is 3 4 5; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.enabled"
+    at: 0.4
+    equals: false
+    why: "§40.4.4: the declared field value is False; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.enabled"
+    at: 0.6
+    equals: true
+    why: "§40.4.4: the declared field value is True; §4.4.2.2 defines defaults and inputOutput updates."
+  - event: "N.enabled_changed"
+    during: [0.4, 0.6]
+    count: 2
+    why: "§4.4.2.2: the two enabled inputs each generate a corresponding output event."
+  - feed: "items.P.particles.boundsMin"
+    at: 0.8
+    equals: [1, 2, 3]
+    why: "§40.4.4: a zero-mass emitter is unaffected by force."
+  - feed: "items.P.particles.boundsMax"
+    at: 0.8
+    equals: [1, 2, 3]
+    why: "§40.4.4: a zero-mass emitter is unaffected by force."

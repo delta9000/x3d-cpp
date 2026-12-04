@@ -1,0 +1,33 @@
+title: Resizing a shared image updates both projection aspect ratios
+component: TextureProjection
+spec: ["§42.3.1 X3DTextureProjectorNode", "§42.4.1 TextureProjector", "§42.4.2 TextureProjectorParallel", "§18.4.6 PixelTexture", "§4.4.2.2 Field semantics"]
+covers: [TextureProjector, TextureProjectorParallel]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Shared.image, value: "1 4 1 0xff 0x80 0x40 0x00"}
+  - {at: 0.4, send: Shared.image, value: "3 2 1 0xff 0x80 0x40 0x20 0x10 0x00"}
+expect:
+  - field: Perspective.aspectRatio
+    at: 0.1
+    equals: 3
+    why: "§42.3.1: the shared image has width 3 and height 1, so the projected ratio is 3."
+  - field: Parallel.aspectRatio
+    at: 0.1
+    equals: 3
+    why: "§42.3.1: the parallel projector refers to the same 3-by-1 image."
+  - field: Perspective.aspectRatio
+    at: 0.3
+    equals: 0.25
+    why: "§18.4.6 and §4.4.2.2: image is mutable; §42.3.1 defines the new projected ratio as 1/4."
+  - field: Parallel.aspectRatio
+    at: 0.3
+    equals: 0.25
+    why: "§42.3.1: the shared image now has width 1 and height 4 for this projector too."
+  - field: Perspective.aspectRatio
+    at: 0.5
+    equals: 1.5
+    why: "§42.3.1: resizing the source again gives width/height = 3/2."
+  - field: Parallel.aspectRatio
+    at: 0.5
+    equals: 1.5
+    why: "§42.3.1: both projectors derive their ratios from the resized shared source."

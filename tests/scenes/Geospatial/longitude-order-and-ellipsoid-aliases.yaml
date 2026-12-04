@@ -1,0 +1,37 @@
+title: Longitude conventions and optional argument order share the WGS72 frame
+component: Geospatial
+spec: ["§25.2.2 Spatial reference frames", "§25.2.3 Specifying a spatial reference frame", "§25.2.4 Specifying geospatial coordinates", "§25.2.5 Dealing with high-precision coordinates", "§25.3.1 GeoCoordinate"]
+covers: [GeoCoordinate]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: West.point, value: "360 0 -2"}
+  - {at: 0.5, send: East.point, value: "0 0 -2"}
+expect:
+  - feed: items.Wrapped.boundsMin
+    at: 0
+    equals: [0, -4, 0]
+    tol: 0.0001
+    why: "§25.2.2: GDC means GD and WD has equatorial radius 6378135; §25.2.4 longitude_first makes 270 the longitude, equivalent to -90; elevation 4 extends along -Y; §25.2.5 the supplied origin leaves -4 on Y."
+  - feed: items.Signed.boundsMin
+    at: 0
+    equals: [0, -4, 0]
+    tol: 0.0001
+    why: "§25.2.3: optional arguments may appear in any order; §25.2.4 the signed longitude describes the same position as 270 degrees."
+  - feed: items.Wrapped.boundsMax
+    at: 0.5
+    equals: [6378133, 6378135, 0]
+    tol: 0.000001
+    why: "§25.2.4: longitude 360 is the prime meridian and elevation -2 lies two metres below the WD ellipsoid; §25.2.2 its radius is 6378135; §25.2.5 subtracting the origin gives the stated vector."
+  - feed: items.Signed.boundsMax
+    at: 0.5
+    equals: [6378133, 6378135, 0]
+    tol: 0.000001
+    why: "§25.2.4: longitude 0 and longitude 360 specify the same position, including negative elevation."
+  - field: West.point
+    at: 0.5
+    equals: "360 0 -2"
+    why: "§25.3.1: point stores geospatial coordinates in the supplied format, rather than storing converted geocentric values."
+  - field: East.point
+    at: 0.5
+    equals: "0 0 -2"
+    why: "§25.3.1: the second node retains its distinct signed-format input although the rendered positions coincide."

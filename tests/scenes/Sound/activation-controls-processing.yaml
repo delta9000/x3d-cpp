@@ -1,0 +1,29 @@
+title: Source activation controls a processing node in the same tick
+component: Sound
+spec: ["§16.4.15 OscillatorSource", "§16.3.5 X3DSoundSourceNode", "§16.4.12 Gain", "§16.3.4 X3DSoundProcessingNode", "§8.2.4.3 Time activation", "§4.4.2.2 Field semantics"]
+covers: [OscillatorSource, Gain]
+run: {fps: 10, duration: 0.8}
+expect:
+  - field: Tone.isActive
+    at: 0.1
+    equals: false
+    why: "§8.2.4.3: the source is inactive before its authored startTime of 0.2; §16.3.5 applies time-dependent behaviour."
+  - field: Gate.enabled
+    at: 0.2
+    equals: true
+    why: "§16.3.5: isActive may control other nodes; the routed activation at startTime enables Gate (§4.4.2.2)."
+  - event: Gate.enabled_changed
+    at: 0.2
+    count: 1
+    equals: true
+    why: "§4.4.2.2: the routed TRUE input generates the same value and timestamp at Gate."
+  - order: [Tone.isActive, Gate.enabled]
+    at: 0.2
+    why: "§16.3.5 and §4.4.2.2: source activation causes the routed input, which causes the corresponding output."
+  - field: Gate.enabled
+    at: 0.6
+    equals: false
+    why: "§8.2.4.3: stopTime greater than startTime deactivates Tone at 0.6; its routed FALSE disables Gate (§4.4.2.2)."
+  - event: Tone.isActive
+    count: 2
+    why: "§8.2.4.3: isActive is emitted only on activation and deactivation, not each simulation tick."

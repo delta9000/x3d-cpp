@@ -78,8 +78,11 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
       }
     }
     if (!target) {
+      // IS is not a storage field, and metadata takes only metadata nodes
+      // (which reach it by slot), so neither is a fallback.
       for (const FieldInfo &f : table) {
-        if (f.isNode() && f.isWritable()) {
+        if (f.isNode() && f.isWritable() && f.x3dName != "IS" &&
+            f.x3dName != "metadata") {
           target = &f;
           break;
         }

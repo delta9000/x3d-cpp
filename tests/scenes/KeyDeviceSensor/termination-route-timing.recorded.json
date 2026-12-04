@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Source.enteredText", "r"], ["Source.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Source.enteredText", ""], ["Source.finalText", "r"], ["Source.isActive", "false"], ["Prompt.description", "r"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

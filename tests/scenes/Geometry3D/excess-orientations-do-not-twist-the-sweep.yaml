@@ -1,0 +1,16 @@
+title: Orientation cardinality at one, exactly two, and excess values
+component: Geometry3D
+spec: ["§13.3.5.3 Algorithmic description", "§13.3.5.4.2 Number of scale or orientation values", "§13.3.5.4.3 Collinear spine points"]
+covers: [Extrusion]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: SweepGeometry.set_orientation, value: "0 1 0 1.5707963267948966"}
+  - {at: 0.4, send: SweepGeometry.set_orientation, value: "0 1 0 1.5707963267948966 0 1 0 1.5707963267948966"}
+  - {at: 0.6, send: SweepGeometry.set_orientation, value: "0 1 0 1.5707963267948966 0 1 0 1.5707963267948966 0 1 0 0"}
+expect:
+  - {feed: items.Sweep.boundsMin, at: 0.2, equals: [-1, 0, -3], why: "§13.3.5.4.2 and §13.3.5.3: one quarter-turn applies at both spine points, exchanging the rectangular X and Z extents."}
+  - {feed: items.Sweep.boundsMax, at: 0.2, equals: [1, 4, 3], why: "§13.3.5.3: rotating the cross-section about Y preserves the spine height."}
+  - {feed: items.Sweep.boundsMin, at: 0.4, equals: [-1, 0, -3], why: "§13.3.5.4.2: exactly two identical orientations apply one at each of the two spine points."}
+  - {feed: items.Sweep.boundsMax, at: 0.4, equals: [1, 4, 3], why: "§13.3.5.4.2: the two-value boundary reproduces the single-orientation sweep."}
+  - {feed: items.Sweep.boundsMin, at: 0.6, equals: [-1, 0, -3], why: "§13.3.5.4.2: the third unrotated orientation is excess and cannot widen X to -3."}
+  - {feed: items.Sweep.boundsMax, at: 0.6, equals: [1, 4, 3], why: "§13.3.5.4.2: the excess orientation is ignored and cannot widen X to 3."}

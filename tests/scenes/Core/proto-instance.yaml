@@ -1,0 +1,42 @@
+title: PROTO instances map interface fields through IS to body nodes and take their own fieldValues
+component: Core
+spec:
+  - "§4.4.4.2 PROTO interface declaration semantics"
+  - "§4.4.4.3 PROTO definition semantics (IS statements)"
+covers: [ProtoInstance]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Driver.set_fraction, value: 0.5}
+expect:
+  - feed: items.A.origin
+    at: 0
+    equals: [1, 0, 0]
+    why: "§4.4.4.3: IS connects interface field pos to Transform.translation; instance A's fieldValue pos is 1 0 0"
+  - feed: items.A.material.diffuse
+    at: 0
+    equals: [0, 1, 0]
+    why: "§4.4.4.3: IS connects interface field col to Material.diffuseColor; instance A's fieldValue col is 0 1 0"
+  - feed: items.B.origin
+    at: 0
+    equals: [-1, 0, 0]
+    why: "§4.4.4.2: each ProtoInstance takes its own fieldValues; B's pos is -1 0 0, independent of A"
+  - feed: items.B.material.diffuse
+    at: 0
+    equals: [0, 0, 1]
+    why: "§4.4.4.2: B's fieldValue col is 0 0 1, independent of A"
+  - feed: items.B.worldMax
+    at: 0
+    equals: [0, 1, 1]
+    why: "§4.4.4.3: IS connects interface field size to Box.size; B's fieldValue size is 2 2 2, so its box spans 1 unit either side of its origin -1 0 0, giving max x 0"
+  - field: Driver.value_changed
+    at: 0.1
+    equals: "0 2 0"
+    why: "§19.4.7: both key values are 0 2 0, so any fraction gives 0 2 0; the ROUTE carries it to A's inputOutput interface field pos (§4.4.4.2)"
+  - feed: items.A.origin
+    at: 0.1
+    equals: [0, 2, 0]
+    why: "§4.4.4.3: an event routed to the interface field pos reaches Transform.translation through the IS connection in the same timestamp"
+  - feed: items.B.origin
+    at: 0.1
+    equals: [-1, 0, 0]
+    why: "§4.4.4.2: setting A's interface field does not change instance B"

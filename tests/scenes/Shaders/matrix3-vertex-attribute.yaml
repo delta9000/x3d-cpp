@@ -1,0 +1,69 @@
+{
+  "title": "Matrix3 vertex attribute field defaults and event behavior",
+  "component": "Shaders",
+  "spec": [
+    "\u00a731.4.3 Matrix3VertexAttribute",
+    "\u00a731.2.2.4 Per-vertex attributes",
+    "\u00a74.4.2.2 Field semantics",
+    "\u00a731.2.4.2 Node support"
+  ],
+  "covers": [
+    "Matrix3VertexAttribute"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 0.5
+  },
+  "inputs": [
+    {
+      "at": 0.2,
+      "send": "Attribute.value",
+      "value": "-1 -2 -3 -4 -5 -6 -7 -8 -9 -10 -11 -12 -13 -14 -15 -16 -17 -18 -19 -20 -21 -22 -23 -24 -25 -26 -27"
+    }
+  ],
+  "expect": [
+    {
+      "field": "DefaultAttribute.value",
+      "at": 0,
+      "length": 0,
+      "why": "\u00a731.4.3: the declared default is the empty list."
+    },
+    {
+      "field": "Attribute.name",
+      "at": 0,
+      "equals": "weights",
+      "why": "\u00a731.3.3: name identifies the per-vertex attribute."
+    },
+    {
+      "field": "Attribute.value",
+      "at": 0,
+      "equals": "1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27",
+      "why": "\u00a731.4.3: the authored values are stored as per-vertex data; three attribute values match three coordinates (\u00a731.2.2.4)."
+    },
+    {
+      "field": "Attribute.value",
+      "at": 0.2,
+      "equals": "-1 -2 -3 -4 -5 -6 -7 -8 -9 -10 -11 -12 -13 -14 -15 -16 -17 -18 -19 -20 -21 -22 -23 -24 -25 -26 -27",
+      "why": "\u00a731.4.3 and \u00a74.4.2.2: the inputOutput value field stores the replacement list."
+    },
+    {
+      "event": "Attribute.value",
+      "at": 0.2,
+      "count": 1,
+      "equals": "-1 -2 -3 -4 -5 -6 -7 -8 -9 -10 -11 -12 -13 -14 -15 -16 -17 -18 -19 -20 -21 -22 -23 -24 -25 -26 -27",
+      "why": "\u00a74.4.2.2 and \u00a731.4.3: an inputOutput field emits the received value at the same timestamp, even when the shader is ignored (\u00a731.2.4.2)."
+    },
+    {
+      "field": "Attribute.name",
+      "at": 0.2,
+      "equals": "weights",
+      "why": "\u00a731.3.3: updating value does not alter the initializeOnly name."
+    },
+    {
+      "field": "DefaultAttribute.name",
+      "at": 0,
+      "equals": "",
+      "why": "\u00a731.3.3: the declared default name is the empty string."
+    }
+  ]
+}

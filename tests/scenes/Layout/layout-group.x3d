@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Layout" level="2"/>
+    <component name="Layering" level="1"/>
+    <meta name="description" content="A LayoutGroup nested in another LayoutGroup traverses its children, and visible FALSE removes them from the render feed."/>
+  </head>
+  <Scene>
+    <LayerSet DEF="Set">
+      <LayoutLayer DEF="Screen" containerField="layers">
+        <Layout DEF="ScreenLayout" containerField="layout"
+                size="1 1" sizeUnits='"FRACTION" "FRACTION"'/>
+        <LayoutGroup DEF="Outer">
+          <Layout DEF="OuterLayout" containerField="layout"
+                  align='"CENTER" "CENTER"'
+                  offset="0 0"
+                  offsetUnits='"FRACTION" "FRACTION"'
+                  scaleMode='"FRACTION" "FRACTION"'
+                  size="0.5 0.5" sizeUnits='"FRACTION" "FRACTION"'/>
+          <LayoutGroup DEF="Inner">
+            <Layout DEF="InnerLayout" containerField="layout"
+                    align='"LEFT" "TOP"'
+                    scaleMode='"FRACTION" "FRACTION"'
+                    size="1 1" sizeUnits='"FRACTION" "FRACTION"'/>
+            <Shape DEF="Card">
+              <Appearance><Material diffuseColor="0.8 0.3 0.1"/></Appearance>
+              <Box size="2 1 0.1"/>
+            </Shape>
+          </LayoutGroup>
+          <Shape DEF="Badge">
+            <Appearance><Material diffuseColor="0.1 0.2 0.9" transparency="0.25"/></Appearance>
+            <Sphere radius="0.4"/>
+          </Shape>
+        </LayoutGroup>
+      </LayoutLayer>
+    </LayerSet>
+  </Scene>
+</X3D>

@@ -1,0 +1,33 @@
+title: Zero and negative texture scales affect mapping without collapsing geometry
+component: Texturing3D
+spec: ["§33.4.6 TextureTransform3D", "§33.4.4 TextureCoordinate3D"]
+covers: [TextureTransform3D, TextureCoordinate3D]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Warp.scale, value: "0 0 0"}
+  - {at: 0.3, send: Warp.scale, value: "-1 -2 -3"}
+expect:
+  - field: Warp.scale
+    at: 0.1
+    equals: "0 0 0"
+    why: "§33.4.6: all real scale values are permitted, including zero."
+  - field: Warp.scale
+    at: 0.3
+    equals: "-1 -2 -3"
+    why: "§33.4.6: the allowed scale range includes negative values on every axis."
+  - field: UV.point
+    during: [0.1, 0.4]
+    equals: "0.25 0.5 0.75 1 0 0 0 1 0"
+    why: "§33.4.4 and §33.4.6: applying a texture transform changes mapping, not the source coordinate field."
+  - feed: items.Surface.boundsMax
+    at: 0.1
+    equals: [2, 3, 0]
+    why: "§33.4.6: zero texture scale transforms texture coordinates, leaving surface vertices intact."
+  - feed: items.Surface.boundsMax
+    at: 0.3
+    equals: [2, 3, 0]
+    why: "§33.4.6: negative texture scale does not reflect or resize surface vertices."
+  - feed: items.Surface.boundsMin
+    at: 0.3
+    equals: [0, 0, 0]
+    why: "§33.4.6: the geometry minimum also remains unchanged by the texture transform."

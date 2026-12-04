@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Layering" level="1"/>
+    <meta name="description" content="Layer holds its layer's children; visible FALSE keeps animation, events and picking; pickable FALSE stops picking."/>
+  </head>
+  <Scene>
+    <LayerSet DEF="Stack" order="0 1" activeLayer="0">
+      <Layer DEF="Base">
+        <Group>
+          <TouchSensor DEF="Touch"/>
+          <Shape DEF="Panel">
+            <Appearance><Material diffuseColor="0.2 0.6 0.2"/></Appearance>
+            <Box size="2 2 2"/>
+          </Shape>
+        </Group>
+        <Transform DEF="Mover">
+          <Shape DEF="Driven">
+            <Appearance><Material diffuseColor="0.8 0.2 0.2"/></Appearance>
+            <Sphere radius="0.5"/>
+          </Shape>
+        </Transform>
+      </Layer>
+      <Layer DEF="Hud">
+        <Transform translation="3 0 0">
+          <Shape DEF="Marker">
+            <Appearance><Material diffuseColor="0.2 0.2 0.9"/></Appearance>
+            <Sphere radius="1"/>
+          </Shape>
+        </Transform>
+      </Layer>
+    </LayerSet>
+    <PositionInterpolator DEF="Path" key="0 1" keyValue="5 0 0 9 0 0"/>
+    <ROUTE fromNode="Path" fromField="value_changed" toNode="Mover" toField="translation"/>
+  </Scene>
+</X3D>

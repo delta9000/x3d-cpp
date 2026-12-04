@@ -1,0 +1,51 @@
+title: RigidBody fixed state ignores applied force and mass geometry is not rendered
+component: RigidBodyPhysics
+spec:
+- §37.4.10 RigidBody
+covers:
+- RigidBody
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.2
+  send: Body.forces
+  value: 4 0 0
+- at: 0.8
+  send: Body.forces
+  value: ''
+expect:
+- field: Body.mass
+  at: 0
+  equals: 1
+  why: '§37.4.10: default mass is one mass base unit.'
+- field: Body.autoDamp
+  at: 0
+  equals: false
+  why: '§37.4.10: damping is disabled by default.'
+- field: Body.useGlobalGravity
+  at: 0
+  equals: true
+  why: '§37.4.10: global gravity applies by default.'
+- field: Body.position
+  at: 1
+  equals: 1 2 3
+  why: '§37.4.10: a fixed body does not move despite collection gravity.'
+- field: Body.orientation
+  at: 1
+  equals: 0 0 1 0
+  why: '§37.4.10: a fixed body retains its initial identity orientation.'
+- field: Body.forces
+  at: 0.5
+  equals: 4 0 0
+  why: '§37.4.10: forces persist until reset by the user.'
+- field: Body.forces
+  at: 0.8
+  equals: ''
+  why: '§37.4.10: the user can remove all continuously applied forces.'
+- feed: items
+  at: 1
+  keys: []
+  why: '§37.4.10: massDensityModel geometry is not rendered.'

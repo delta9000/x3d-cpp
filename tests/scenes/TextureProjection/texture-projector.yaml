@@ -1,0 +1,64 @@
+title: TextureProjector defaults, image aspect ratio, and projection controls
+component: TextureProjection
+spec:
+  - "§42.4.1 TextureProjector"
+  - "§42.3.1 X3DTextureProjectorNode"
+  - "§42.2.2 Texture projector concepts"
+  - "§4.4.2.2 Field semantics"
+covers: [TextureProjector]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Projector.set_fieldOfView, value: 1.0471975511965976}
+  - {at: 0.3, send: Projector.on, value: false}
+  - {at: 0.4, send: Projector.on, value: false}
+  - {at: 0.5, send: Projector.on, value: true}
+expect:
+  - field: Projector.fieldOfView
+    at: 0
+    equals: 0.7853981633974483
+    why: "§42.4.1: the declared default fieldOfView is 0.7853981633974483."
+  - field: Projector.direction
+    at: 0
+    equals: "0 0 1"
+    why: "§42.4.1: the default projection direction is 0 0 1."
+  - field: Projector.location
+    at: 0
+    equals: "0 0 0"
+    why: "§42.4.1: the default projection point is the local origin."
+  - field: Projector.nearDistance
+    at: 0
+    equals: -1
+    why: "§42.3.1: nearDistance defaults to -1, which has no effect on active projection boundaries."
+  - field: Projector.farDistance
+    at: 0
+    equals: -1
+    why: "§42.3.1: farDistance defaults to -1, which has no effect on active projection boundaries."
+  - field: Projector.global
+    at: 0
+    equals: true
+    why: "§42.4.1: global defaults to TRUE."
+  - field: Projector.on
+    at: 0
+    equals: true
+    why: "§42.3.1: on defaults to TRUE."
+  - field: Projector.aspectRatio
+    at: 0.1
+    equals: 2
+    why: "§42.3.1: aspectRatio is image width divided by height; the supplied PixelTexture gives 2."
+  - field: Projector.fieldOfView
+    at: 0.2
+    equals: 1.0471975511965976
+    why: "§42.4.1 and §4.4.2.2: fieldOfView is inputOutput and stores the supplied projection extent."
+  - field: Projector.on
+    at: 0.3
+    equals: false
+    why: "§42.3.1 and §4.4.2.2: the on inputOutput field accepts FALSE, disabling projection."
+  - field: Projector.on
+    at: 0.5
+    equals: true
+    why: "§42.3.1 and §4.4.2.2: the on inputOutput field accepts TRUE again, enabling projection."
+  - event: Projector.on
+    during: [0.3, 0.4]
+    count: 2
+    equals: false
+    why: "§4.4.2.2: each inputOutput input generates an event with the same value and timestamp, including the repeated FALSE; projection remains disabled (§42.3.1)."

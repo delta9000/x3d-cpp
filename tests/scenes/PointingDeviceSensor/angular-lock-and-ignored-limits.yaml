@@ -1,0 +1,48 @@
+title: Equal angular bounds lock rotation while reversed angular bounds are ignored
+component: PointingDeviceSensor
+spec: ["§20.4.1 CylinderSensor", "§20.2.2 Drag sensors"]
+covers: [CylinderSensor]
+run: {fps: 10, duration: 1.1}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.4, pointer: {origin: [-0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, button: up}
+  - {at: 0.6, send: Angle.set_minAngle, value: 0.1}
+  - {at: 0.6, send: Angle.set_maxAngle, value: -0.1}
+  - {at: 0.6, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.7, button: down}
+  - {at: 0.8, pointer: {origin: [0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.9, pointer: {origin: [-0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.0, button: up}
+expect:
+  - field: Angle.rotation_changed
+    at: 0.3
+    equals: "0 1 0 0.25"
+    as: rotation
+    why: "§20.4.1: equal bounds clamp offset 0.2 plus positive angle atan2(0.6,0.8) to the single angle 0.25."
+  - event: Angle.rotation_changed
+    at: 0.4
+    count: 1
+    equals: "0 1 0 0.25"
+    as: rotation
+    why: "§20.4.1: each active movement emits rotation even when the equal bounds force the same result for negative motion."
+  - field: Angle.offset
+    at: 0.5
+    equals: 0.2
+    why: "§20.2.2: autoOffset FALSE preserves the authored nonzero offset rather than replacing it with the locked angle."
+  - field: Angle.rotation_changed
+    at: 0.8
+    equals: "0 1 0 0.8435011"
+    as: rotation
+    why: "§20.4.1: minAngle 0.1 exceeds maxAngle -0.1, so neither bound clamps 0.2+atan2(0.6,0.8)."
+  - field: Angle.rotation_changed
+    at: 0.9
+    equals: "0 1 0 -0.4435011"
+    as: rotation
+    why: "§20.4.1: reversed limits also permit negative rotation 0.2+atan2(-0.6,0.8), below both limits."
+  - event: Angle.offset_changed
+    during: [0.1, 1.1]
+    count: 0
+    why: "§20.2.2: autoOffset FALSE prevents automatic offset writes and their output events on either release."

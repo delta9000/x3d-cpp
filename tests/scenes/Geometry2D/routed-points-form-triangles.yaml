@@ -1,0 +1,33 @@
+title: A point-list event also replaces a triangle list
+component: Geometry2D
+spec: ["§14.3.6 Polypoint2D", "§14.3.8 TriangleSet2D", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [Polypoint2D, TriangleSet2D]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Source.point, value: "2 3 6 3 2 7"}
+  - {at: 0.4, send: Source.point, value: ""}
+expect:
+  - field: Target.vertices
+    at: 0.1
+    equals: "-1 -1 0 -1 -1 0"
+    why: "§4.4.8.2: a ROUTE propagates fired events; the source's authored initial list does not replace the target's initial list."
+  - field: Target.vertices
+    at: 0.2
+    equals: "2 3 6 3 2 7"
+    why: "§4.4.8.2 and §4.4.8.3: the MFVec2f point event reaches vertices in the same cascade."
+  - feed: items.Dots.topology
+    at: 0.2
+    equals: POINTS
+    why: "§14.3.6: each supplied vertex displays a point."
+  - feed: items.Faces.topology
+    at: 0.2
+    equals: TRIANGLES
+    why: "§14.3.8: the same three vertices specify a triangle at the routed destination."
+  - feed: items.Faces.boundsMax
+    at: 0.2
+    equals: [6, 7, 0]
+    why: "§14.3.8 and §4.4.8.3: the routed triangle is already updated at the input timestamp."
+  - feed: items
+    at: 0.4
+    keys: []
+    why: "§14.3.6, §14.3.8 and §4.4.8.2: clearing the source propagates an empty list, removing both points and triangles."

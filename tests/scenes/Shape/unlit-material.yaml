@@ -1,0 +1,42 @@
+title: UnlitMaterial defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.10 UnlitMaterial"
+  - "§4.4.2.2 Field semantics"
+covers: [UnlitMaterial]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.emissiveColor, value: "0.2 0.6 0.8"}
+  - {at: 0.4, send: Subject.transparency, value: 0.75}
+expect:
+  - field: Subject.emissiveColor
+    at: 0
+    equals: "1 1 1"
+    why: "\u00a712.4.10: emissiveColor has the declared default 1 1 1."
+  - field: Subject.transparency
+    at: 0
+    equals: 0
+    why: "\u00a712.4.10: transparency has the declared default 0."
+  - field: Subject.normalScale
+    at: 0
+    equals: 1
+    why: "\u00a712.4.10: normalScale has the declared default 1."
+  - field: Subject.emissiveColor
+    at: 0.2
+    equals: "0.2 0.6 0.8"
+    why: "\u00a712.4.10: emissiveColor is inputOutput; the event sets its stored value to 0.2 0.6 0.8 (\u00a74.4.2.2)."
+  - field: Subject.transparency
+    at: 0.4
+    equals: 0.75
+    why: "\u00a712.4.10: transparency is inputOutput; the event sets its stored value to 0.75 (\u00a74.4.2.2)."
+  - feed: items.Object.material.emissive
+    at: 0.2
+    equals: [0.2, 0.6, 0.8]
+    why: "\u00a712.4.10: the associated geometry uses this material color; alpha controls or back-face fields do not replace the front color."
+  - feed: items.Object.material.transparency
+    at: 0.4
+    equals: 0.75
+    why: "\u00a712.4.10: transparency is 0.75 after the input; no texture or vertex colors override it."
+  - event: Subject.emissiveColor
+    count: 1
+    why: "§4.4.2.2: this inputOutput field receives the 1 explicitly scheduled input event(s); the loading default is not an input event."

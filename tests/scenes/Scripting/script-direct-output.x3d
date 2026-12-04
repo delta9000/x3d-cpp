@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Script with directOutput TRUE sends input events directly to a node reached through an SFNode field."/>
+  </head>
+  <Scene>
+    <Transform DEF="Mover">
+      <Shape><Box/></Shape>
+    </Transform>
+    <Script DEF="Direct" directOutput="true">
+      <field name="target" type="SFNode" accessType="initializeOnly"><Transform USE="Mover"/></field>
+      <field name="go" type="SFFloat" accessType="inputOnly"/>
+      <![CDATA[ecmascript:
+function initialize() {
+  target.set_translation = new SFVec3f(4, 5, 6);
+}
+function go(value, timestamp) {
+  target.set_translation = new SFVec3f(value, 0, 0);
+}
+]]>
+    </Script>
+  </Scene>
+</X3D>

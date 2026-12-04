@@ -1,0 +1,33 @@
+title: A viewpoint jump timestamps endpoint crossings and skips intermediate regions
+component: Navigation
+spec: ["§23.3.1 X3DViewpointNode", "§22.4.1 ProximitySensor"]
+covers: [Viewpoint]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Arrival.set_bind, value: true}
+expect:
+  - event: StartRegion.exitTime
+    at: 0.5
+    count: 1
+    equals: 0.5
+    why: "§23.3.1: the jump leaves the starting sensor and its exitTime has the binding timestamp"
+  - event: EndRegion.enterTime
+    at: 0.5
+    count: 1
+    equals: 0.5
+    why: "§23.3.1: the jump ends inside the destination sensor and its enterTime has the binding timestamp"
+  - event: MiddleRegion.enterTime
+    during: [0, 1]
+    count: 0
+    why: "§23.3.1: no proximity sensors are checked between the starting and ending jump points"
+  - event: MiddleRegion.exitTime
+    during: [0, 1]
+    count: 0
+    why: "§23.3.1: skipping the intermediate sensor produces no exit crossing either"
+  - event: MiddleRegion.isActive
+    during: [0, 1]
+    count: 0
+    why: "§23.3.1 and §22.4.1: the viewer never occupies the middle box during the discontinuous jump"
+  - order: [Arrival.set_bind, EndRegion.enterTime]
+    at: 0.5
+    why: "§23.3.1: the binding input causes the jump and the resulting endpoint entry event in the same tick"

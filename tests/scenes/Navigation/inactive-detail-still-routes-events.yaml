@@ -1,0 +1,36 @@
+title: An inactive detail level continues generating and routing clock events
+component: Navigation
+spec: ["§23.4.3 LOD", "§23.4.4 NavigationInfo", "§8.4.1 TimeSensor"]
+covers: [LOD, NavigationInfo]
+run: {fps: 4, duration: 1.5}
+inputs:
+  - {at: 1.25, send: HiddenClock.set_enabled, value: false}
+expect:
+  - event: HiddenClock.cycleTime
+    at: 0.5
+    count: 1
+    equals: 0.5
+    why: "§23.4.3 and §8.4.1: a clock in an inactive level starts and emits its cycle timestamp."
+  - field: Settings.transitionTime
+    at: 0.5
+    equals: 0.5
+    why: "§23.4.3 and §23.4.4: inactive-level outputs still route to the NavigationInfo duration field."
+  - field: Settings.transitionTime
+    at: 1
+    equals: 1
+    why: "§23.4.3 and §8.4.1: the next hidden cycle at 1 second updates the routed duration again."
+  - order: [HiddenClock.cycleTime, Settings.set_transitionTime]
+    at: 1
+    why: "§23.4.3 and §8.4.1: the inactive child's cycle output causes the routed NavigationInfo input."
+  - field: HiddenClock.enabled
+    at: 1.25
+    equals: false
+    why: "§23.4.3: inactive-level nodes also continue receiving events, including the disable input."
+  - event: HiddenClock.cycleTime
+    at: 1.5
+    count: 0
+    why: "§23.4.3 and §8.4.1: the hidden clock receives the disable and no longer starts cycles."
+  - feed: items
+    at: 1
+    keys: [Selected]
+    why: "§23.4.3: although the inactive child sends events, only descendants of the selected child render."

@@ -1,0 +1,33 @@
+title: Coplanar segments report their start or polygon edge in sensor space
+component: Picking
+spec: ["§38.4.1 LinePickSensor", "§38.2.3 Transformation Hierarchy", "§13.3.6 IndexedFaceSet"]
+covers: [LinePickSensor]
+run: {fps: 10, duration: 0.9}
+inputs:
+  - {at: 0.3, send: Ends.point, value: '-2 0 0 0 0 0'}
+  - {at: 0.6, send: Ends.point, value: '0.5 0 0 -0.5 0 0'}
+expect:
+  - field: Probe.pickedPoint
+    at: 0.1
+    equals: [-0.5, 0, 0]
+    why: "§38.4.1: an entirely contained coplanar segment reports its start. §38.2.3 requires sensor-local coordinates, hence -0.5 rather than world x=9 after translation and scale."
+  - field: Probe.pickedTextureCoordinate
+    at: 0.1
+    equals: [0.25, 0.5, 0]
+    why: "§13.3.6 maps the explicit UV corners linearly across Panel; the start has s=0.25 and t=0.5. §38.4.1 pads a 2D texture coordinate with zero."
+  - field: Probe.pickedPoint
+    at: 0.5
+    equals: [-1, 0, 0]
+    why: "§38.4.1: with one coplanar endpoint outside, the hit is the polygon edge at local x=-1; §38.2.3 returns it in sensor space rather than world x=8."
+  - field: Probe.pickedTextureCoordinate
+    at: 0.5
+    equals: [0, 0.5, 0]
+    why: "§13.3.6: the left edge has s=0 and its midpoint t=0.5; §38.4.1 sets the third component to zero."
+  - field: Probe.pickedPoint
+    at: 0.8
+    equals: [0.5, 0, 0]
+    why: "§38.4.1: reversing an entirely contained segment selects the new first vertex, not the old start or the point closest to the sensor origin."
+  - field: Probe.pickedTextureCoordinate
+    at: 0.8
+    equals: [0.75, 0.5, 0]
+    why: "§13.3.6: the new start maps to s=0.75 and t=0.5; §38.4.1 returns the 2D mapping with z=0."

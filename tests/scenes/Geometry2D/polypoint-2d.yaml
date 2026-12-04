@@ -1,0 +1,38 @@
+title: "Polypoint2D geometry and declared fields"
+component: "Geometry2D"
+spec: ["§14.2.1 Overview of geometry", "§14.3.6 Polypoint2D"]
+covers: ["Polypoint2D"]
+run: {"fps": 10, "duration": 0.5}
+inputs: [{"at": 0.1, "send": "Points.point", "value": "-2 1 3 -4 1 5"}, {"at": 0.3, "send": "Points.point", "value": "1 2 4 6"}]
+expect:
+  - field: "Points.point"
+    at: 0
+    equals: ""
+    why: "§14.3.6: point has the declared default or authored value."
+  - feed: "items"
+    at: 0
+    keys: []
+    why: "§14.3.6: the default empty point list displays no points."
+  - field: "Points.point"
+    at: 0.1
+    equals: "-2 1 3 -4 1 5"
+    why: "§14.3.6: point has the declared default or authored value."
+  - feed: "items.Dots.boundsMin"
+    at: 0.1
+    equals: [-2, -4, 0]
+    why: "§14.3.6 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - feed: "items.Dots.boundsMax"
+    at: 0.1
+    equals: [3, 5, 0]
+    why: "§14.3.6 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - feed: "items.Dots.boundsMin"
+    at: 0.3
+    equals: [1, 2, 0]
+    why: "§14.3.6 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - feed: "items.Dots.boundsMax"
+    at: 0.3
+    equals: [4, 6, 0]
+    why: "§14.3.6 and §14.2.1: the specified geometry has these extents in the z=0 plane."
+  - event: Points.point
+    count: 2
+    why: "§4.4.2.2: the inputOutput field receives each of the 2 supplied input events."

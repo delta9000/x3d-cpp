@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Layout" level="2"/>
+    <component name="Layering" level="1"/>
+    <meta name="description" content="A LayoutLayer renders its children over the layer 0 content, and visible, objectType and pickable each carry their declared default."/>
+  </head>
+  <Scene>
+    <Shape DEF="Base">
+      <Appearance><Material diffuseColor="0.5 0.5 0.5"/></Appearance>
+      <Box size="1 1 1"/>
+    </Shape>
+    <LayerSet DEF="Set">
+      <LayoutLayer DEF="Hud" containerField="layers">
+        <Layout DEF="HudLayout" containerField="layout"
+                align='"RIGHT" "TOP"'
+                offset="-0.05 -0.05" offsetUnits='"FRACTION" "FRACTION"'
+                scaleMode='"FRACTION" "FRACTION"'
+                size="0.5 0.5" sizeUnits='"FRACTION" "FRACTION"'/>
+        <Shape DEF="Plate">
+          <Appearance><Material diffuseColor="0.1 0.6 0.9"/></Appearance>
+          <Box size="0.25 0.25 0.01"/>
+        </Shape>
+      </LayoutLayer>
+    </LayerSet>
+  </Scene>
+</X3D>

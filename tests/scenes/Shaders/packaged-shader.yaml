@@ -1,0 +1,92 @@
+{
+  "title": "Packaged shader field defaults and event behavior",
+  "component": "Shaders",
+  "spec": [
+    "\u00a731.4.5 PackagedShader",
+    "\u00a731.3.1 X3DProgrammableShaderObject",
+    "\u00a74.4.2.2 Field semantics",
+    "\u00a731.2.4.2 Node support"
+  ],
+  "covers": [
+    "PackagedShader"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 0.5
+  },
+  "inputs": [
+    {
+      "at": 0.2,
+      "send": "Shader.gain",
+      "value": 2
+    },
+    {
+      "at": 0.3,
+      "send": "Shader.description",
+      "value": "updated"
+    }
+  ],
+  "expect": [
+    {
+      "field": "Shader.url",
+      "at": 0,
+      "length": 0,
+      "why": "\u00a731.4.5: the declared default is the empty list."
+    },
+    {
+      "field": "Shader.language",
+      "at": 0,
+      "equals": "",
+      "why": "\u00a731.4.5: language defaults to the empty string."
+    },
+    {
+      "field": "Shader.load",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a731.4.5: load defaults to TRUE."
+    },
+    {
+      "field": "Shader.autoRefresh",
+      "at": 0,
+      "equals": 0,
+      "why": "\u00a731.4.5: autoRefresh defaults to zero."
+    },
+    {
+      "field": "Shader.autoRefreshTimeLimit",
+      "at": 0,
+      "equals": 3600,
+      "why": "\u00a731.4.5: autoRefreshTimeLimit defaults to 3600."
+    },
+    {
+      "field": "Shader.description",
+      "at": 0,
+      "equals": "",
+      "why": "\u00a731.4.5: description defaults to the empty string."
+    },
+    {
+      "field": "Shader.gain",
+      "at": 0,
+      "equals": 1,
+      "why": "\u00a731.4.5 and \u00a74.4.2.2: the declared custom inputOutput field has its authored initial value."
+    },
+    {
+      "field": "Shader.gain",
+      "at": 0.2,
+      "equals": 2,
+      "why": "\u00a731.4.5 and \u00a731.2.4.2: despite the ignored empty-URL shader, its custom inputOutput field accepts an event."
+    },
+    {
+      "event": "Shader.gain",
+      "at": 0.2,
+      "count": 1,
+      "equals": 2,
+      "why": "\u00a74.4.2.2 and \u00a731.4.5: an inputOutput field emits the received value at the same timestamp, even when the shader is ignored (\u00a731.2.4.2)."
+    },
+    {
+      "field": "Shader.description",
+      "at": 0.3,
+      "equals": "updated",
+      "why": "\u00a731.4.5 and \u00a731.2.4.2: an ignored shader retains its inputOutput fields."
+    }
+  ]
+}

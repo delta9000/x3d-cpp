@@ -1,0 +1,42 @@
+title: MicrophoneSource defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.14 MicrophoneSource"
+  - "§4.4.2.2 Field semantics"
+covers: [MicrophoneSource]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_gain, value: 0.5}
+  - {at: 0.2, send: Subject.set_gain, value: 0}
+expect:
+  - field: Subject.gain
+    at: 0
+    equals: 1
+    why: "§16.4.14: the declaration specifies this default for gain; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.mediaDeviceID
+    at: 0
+    equals: ""
+    why: "§16.4.14: the declaration specifies this default for mediaDeviceID; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.pauseTime
+    at: 0
+    equals: 0
+    why: "§16.4.14: the declaration specifies this default for pauseTime; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.resumeTime
+    at: 0
+    equals: 0
+    why: "§16.4.14: the declaration specifies this default for resumeTime; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0.1
+    equals: 0.5
+    why: "§16.4.14: gain is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.gain
+    at: 0.2
+    equals: 0
+    why: "§16.4.14: gain is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.gain_changed
+    count: 2
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 2 gain_changed events."
+  - field: Subject.gain
+    at: 0.5
+    equals: 0
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

@@ -1,0 +1,17 @@
+title: Removing buried fog leaves the top active and prevents restoration
+component: EnvironmentalEffects
+spec: ["§24.4.2 Fog", "§7.2.2 Bindable children nodes"]
+covers: [Fog]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Upper.set_bind, value: true}
+  - {at: 0.2, send: Lower.set_bind, value: false}
+  - {at: 0.4, send: Upper.set_bind, value: false}
+expect:
+  - {event: Lower.isBound, at: 0.2, count: 0, why: "§7.2.2: removing a buried node does not change its active status, so no isBound event is sent."}
+  - {event: Upper.isBound, at: 0.2, count: 0, why: "§7.2.2: removing a buried node leaves the active node unchanged."}
+  - {feed: fog.color, at: 0.2, equals: [0, 0, 1], why: "§7.2.2 and §24.4.2: Upper remains the active fog after removal below it."}
+  - {feed: fog.visibilityRange, at: 0.2, equals: 16, why: "§7.2.2: the unchanged stack top still supplies range 16."}
+  - {event: Lower.isBound, during: [0.4, 0.5], count: 0, why: "§7.2.2: Lower was removed and cannot be rebound by popping Upper."}
+  - {feed: fog.visibilityRange, at: 0.4, equals: 0, why: "§7.2.2: an empty stack uses default fog values; §24.4.2 defines range zero."}
+  - {feed: fog.color, at: 0.4, equals: [1, 1, 1], why: "§7.2.2 and §24.4.2: an empty stack uses the default white fog colour, rather than Lower's red."}

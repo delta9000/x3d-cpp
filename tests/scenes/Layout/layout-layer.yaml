@@ -1,0 +1,65 @@
+title: LayoutLayer shows its children over layer 0, and visible, objectType and pickable follow their declarations
+component: Layout
+spec:
+  - "§36.4.3 LayoutLayer"
+  - "§35.3.1 X3DLayerNode"
+  - "§35.4.2 LayerSet"
+covers: [LayoutLayer]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Hud.set_visible, value: false}
+  - {at: 0.5, send: Hud.set_visible, value: true}
+  - {at: 0.7, send: Hud.set_objectType, value: NONE}
+  - {at: 0.8, send: Hud.set_pickable, value: false}
+expect:
+  - field: Hud.objectType
+    at: 0
+    equals: ALL
+    why: "§36.4.3: the interface declaration of objectType gives the default \"ALL\""
+  - field: Hud.pickable
+    at: 0
+    equals: true
+    why: "§36.4.3: pickable defaults to TRUE, so the layer takes part in pick traversal"
+  - field: Hud.visible
+    at: 0
+    equals: true
+    why: "§36.4.3: visible defaults to TRUE"
+  - feed: items
+    at: 0
+    keys: [Base, Plate]
+    why: "§35.4.2: nodes that are not part of a layer are the first nodes in layer 0, and §36.4.3: the LayoutLayer's children field defines its subscene, so both the layer 0 Box and the layer's Plate are rendered"
+    finding: LAY-ORDINAL-BASE
+  - feed: items.Plate.material.diffuse
+    at: 0
+    equals: [0.1, 0.6, 0.9]
+    why: "§36.4.3: the layer's children are rendered content, so the Plate inside the LayoutLayer reaches the feed with its own material"
+    finding: LAY-ORDINAL-BASE
+  - feed: items
+    at: 0.4
+    keys: [Base]
+    why: "§35.3.1: visible specifies whether or not the content within the layer node is visually displayed, so hiding the LayoutLayer removes Plate and leaves the layer 0 Box"
+  - field: Hud.visible
+    at: 0.4
+    equals: false
+    why: "§36.4.3: visible is an inputOutput SFBool, so set_visible stores FALSE"
+  - feed: items
+    at: 0.6
+    keys: [Base, Plate]
+    why: "§35.3.1: making the layer visible again displays its content, which is still in its children field"
+    finding: LAY-ORDINAL-BASE
+  - field: Hud.objectType
+    at: 0.7
+    equals: NONE
+    why: "§36.4.3: objectType is an inputOutput MFString, so set_objectType replaces its single value"
+  - event: Hud.objectType
+    count: 1
+    why: "§35.3.1: the only event delivered to objectType is the one set_objectType sent; the declared default is loaded, not sent"
+  - field: Hud.pickable
+    at: 0.8
+    equals: false
+    why: "§36.4.3: pickable is an inputOutput SFBool, so set_pickable stores FALSE"
+  - feed: items
+    at: 0.9
+    keys: [Base, Plate]
+    why: "§35.3.1: pickable determines whether pick traversal is performed for the layer and does not affect whether its content is displayed, so Plate is still rendered"
+    finding: LAY-ORDINAL-BASE

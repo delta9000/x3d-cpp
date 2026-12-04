@@ -1,0 +1,46 @@
+title: DynamicsCompressor defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.11 DynamicsCompressor"
+  - "§4.4.2.2 Field semantics"
+covers: [DynamicsCompressor]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_ratio, value: 4}
+  - {at: 0.2, send: Subject.set_attack, value: 0.01}
+expect:
+  - field: Subject.attack
+    at: 0
+    equals: 0.003
+    why: "§16.4.11: the declaration specifies this default for attack; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.knee
+    at: 0
+    equals: 30
+    why: "§16.4.11: the declaration specifies this default for knee; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.ratio
+    at: 0
+    equals: 12
+    why: "§16.4.11: the declaration specifies this default for ratio; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.release
+    at: 0
+    equals: 0.25
+    why: "§16.4.11: the declaration specifies this default for release; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.ratio
+    at: 0.1
+    equals: 4
+    why: "§16.4.11: ratio is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.attack
+    at: 0.2
+    equals: 0.01
+    why: "§16.4.11: attack is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.ratio_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 ratio_changed events."
+  - field: Subject.attack
+    at: 0.5
+    equals: 0.01
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."
+  - field: Subject.reduction
+    at: 0.5
+    equals: 0
+    why: "§16.4.11: with no input signal the reduction is zero; this node has no children."

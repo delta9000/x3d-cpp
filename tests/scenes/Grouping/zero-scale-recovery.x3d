@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Flatten" scale="1 0 1">
+      <Transform DEF="Offset" translation="3 2 1">
+        <Shape DEF="Reflected"><Box/></Shape>
+      </Transform>
+    </Transform>
+  </Scene>
+</X3D>

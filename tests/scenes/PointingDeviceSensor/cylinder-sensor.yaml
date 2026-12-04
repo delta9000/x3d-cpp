@@ -1,0 +1,69 @@
+title: CylinderSensor rotates about its Y axis, clamps to maxAngle and carries the offset over
+component: PointingDeviceSensor
+spec:
+  - "§20.4.1 CylinderSensor"
+  - "§20.3.1 X3DDragSensorNode"
+covers: [CylinderSensor]
+run: {fps: 10, duration: 1.5}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.4, button: up}
+  - {at: 0.5, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.6, button: down}
+  - {at: 0.7, pointer: {origin: [-0.6, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.8, button: up}
+  - {at: 0.9, pointer: {origin: [3, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.0, button: down}
+  - {at: 1.1, button: up}
+expect:
+  - field: Cyl.isOver
+    during: [0.1, 0.8]
+    equals: true
+    why: "§20.3.1 X3DDragSensorNode: the rays at x = 0, 0.6 and -0.6 meet the side of the radius 1 cylinder (|x| < 1), so isOver is TRUE"
+  - field: Cyl.isOver
+    during: [0.9, 1.1]
+    equals: false
+    why: "§20.3.1 X3DDragSensorNode: the ray at x = 3 misses the cylinder of radius 1, so isOver is FALSE"
+  - field: Cyl.isActive
+    during: [0.2, 0.3]
+    equals: true
+    why: "§20.4.1 CylinderSensor: isActive TRUE when the button is pressed while indicating the geometry (press at x = 0)"
+  - field: Cyl.isActive
+    during: [0.4, 0.5]
+    equals: false
+    why: "§20.4.1 CylinderSensor: isActive FALSE on release at 0.4"
+  - field: Cyl.isActive
+    during: [1.0, 1.1]
+    equals: false
+    why: "§20.4.1 CylinderSensor: the press at 1.0 is off the geometry (x = 3), so isActive does not become TRUE"
+  - event: Cyl.isActive
+    count: 4
+    why: "§20.4.1 CylinderSensor: two presses over the geometry (0.2, 0.6) send TRUE and two releases (0.4, 0.8) send FALSE; the off-geometry press at 1.0 sends nothing"
+  - field: Cyl.trackPoint_changed
+    at: 0.3
+    equals: "0.6 0 0.8"
+    why: "§20.4.1 CylinderSensor: trackPoint_changed is the unclamped intersection with the virtual cylinder of radius 1 at ray x = 0.6: y = 0, z = sqrt(1 - 0.36) = 0.8"
+  - field: Cyl.rotation_changed
+    at: 0.3
+    equals: "0 1 0 0.5"
+    as: rotation
+    why: "§20.4.1 CylinderSensor: the drag maps to a rotation about +Y. The bearing is the ray direction (0,0,-1), 90 degrees from Y, so the cylinder branch applies (diskAngle 0.262). The angle is atan2(0.6, 0.8) = 0.6435 rad; maxAngle 0.5 clamps it to 0.5 (§20.4.1 clamp rule)"
+  - field: Cyl.offset
+    at: 0.4
+    equals: 0.5
+    why: "§20.4.1 CylinderSensor: offset is an SFFloat angle; with autoOffset TRUE it is set to the last rotation angle on deactivation, the clamped 0.5 rad"
+  - field: Cyl.rotation_changed
+    at: 0.7
+    equals: "0 1 0 -0.1435011"
+    as: rotation
+    why: "§20.4.1 CylinderSensor: offset 0.5 plus the drag angle atan2(-0.6, 0.8) = -0.6435 gives -0.1435 rad about +Y; within [minAngle -1, maxAngle 0.5], so not clamped"
+  - field: Cyl.offset
+    at: 0.8
+    equals: -0.1435011
+    why: "§20.4.1 CylinderSensor: autoOffset TRUE sets offset, an SFFloat angle, to the last rotation angle, -0.1435 rad, on release"
+  - field: Cyl.rotation_changed
+    during: [0.9, 1.1]
+    changes: 0
+    why: "§20.4.1 CylinderSensor: rotation_changed is sent only during a drag; the pointer leaving the geometry and the press off it leave the value unchanged"

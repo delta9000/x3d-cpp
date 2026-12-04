@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -89,8 +89,13 @@ standard runtime (`same_pump_time_sensor_ingress`).
 ## Host-retained nodes
 
 - A graph edit that makes a subtree unreachable from the scene roots detaches
-  its nodes: their pending deliveries and ROUTE edges are dropped and their
-  systems detach.
+  its nodes: first every system's `beforeDetach` runs and the events it posts
+  drain in that timestamp, through the nodes' ROUTEs (§22.4.3: an active
+  sensor reports isActive FALSE); then their pending deliveries are dropped and
+  their systems detach. Removal is not deletion (§4.4.3): a removed node keeps
+  its ROUTEs while something still owns it, and reinserting it reconnects them.
+  Its ROUTEs go when it is destroyed, or when `detachNodes` is called for
+  deletion (Inline retirement).
 - `retainNodes(nodes)` declares host-owned nodes as extra liveness roots, so
   they keep their fields, ROUTEs and attached systems while unreachable.
 - They are not render roots.
@@ -110,7 +115,7 @@ and the process-wide diagnostics are in
 | `runtime/events/X3DExecutionContext.hpp` | Primary type: owns route graph, cascade, System list, post-cascade hooks, and all scene-level subsystem instances; exposes `tick()`, `buildSceneGraph`, `buildFrom`, `postEvent`, `writeField`, and pull surfaces |
 | `runtime/events/X3DSceneBridge.hpp` | Free functions that bridge a parsed `Scene`'s DEF-named ROUTEs onto a context (`buildRoutes`), and convenience attach helpers for view-dependent, interpolator, event-utility, and key-device Systems. Declarations only: the definitions are compiled once in `X3DSceneBridge.cpp` (part of `x3d_cpp_runtime`), so including the bridge no longer pulls in every system header. Include a system's own header to use the object an `attach*` helper returns. |
 | `runtime/events/CallbackLifetime.hpp` | Weak serial callback leases, terminal revocation and in-flight teardown checks |
-| `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction; `attach(node, ctx)` + `update(now, ctx)` |
+| `runtime/events/X3DSystem.hpp` | `System` — the current behavior-family abstraction; `attach(node, ctx)`, `update(now, ctx)` and `beginTick(now, ctx)` |
 
 ## Interfaces and seams
 
@@ -133,7 +138,8 @@ BridgeResult buildFrom(Scene &scene);
 Per-frame driver:
 
 ```cpp
-// Advance to time `now` (seconds). Calls every System::update, drains the
+// Advance to time `now` (seconds). Calls every System::beginTick (before any
+// retained ingress), then every System::update, drains the
 // cascade to quiescence (ISO 19775-1 §4.4.8.3 step 4 repeated-pass loop),
 // fires post-cascade hooks, then propagates dirty transforms (local TRS changes
 // AND DirtyChildren structural re-index) and bounds.
@@ -278,7 +284,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 
 ### Seam points
 
-- `System` abstraction — behavior families implement `System::attach(X3DNode*, X3DExecutionContext&)` and `System::update(double, X3DExecutionContext&)`, then register via `addSystem`. The context calls every System's `update` each tick before draining the cascade. Event-driven systems (interpolators, event utilities) do all work in `attach`-wired inputOnly handlers and leave `update` a no-op.
+- `System` abstraction — behavior families implement `System::attach(X3DNode*, X3DExecutionContext&)` and `System::update(double, X3DExecutionContext&)`, then register via `addSystem`. The context calls every System's `update` each tick before draining the cascade. `System::beginTick(double, X3DExecutionContext&)` runs once per tick before retained ingress and `update`, reading the scene as the previous frame left it; its events join the tick's cascade. PickSensorSystem uses it (§38.2.2). `System::beforeDetach(X3DNode*, X3DExecutionContext&)` reports state that a node's removal ends, before the node is marked removed. Event-driven systems (interpolators, event utilities) do all work in `attach`-wired inputOnly handlers and leave `update` a no-op.
 
 - Event queue — `postEvent` queues input or legacy events. `postOutputEvent` queues generated outputOnly values. The cascade delivers them to registered ROUTEs and wired inputOnly handlers. See [Event Cascade](event-cascade.md).
 

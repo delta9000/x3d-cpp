@@ -1,0 +1,32 @@
+title: A one-pixel source is shared across cube faces with repeat disabled
+component: CubeMapTexturing
+spec: ["§34.2.1 Overview", "§34.2.2 Texture Map Formats", "§34.4.1 ComposedCubeMapTexture", "§18.4.6 PixelTexture"]
+covers: [ComposedCubeMapTexture, PixelTexture]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Pixels.image, value: "1 1 4 0xff000080"}
+expect:
+  - field: Map.frontTexture
+    during: [0, 0.3]
+    equals: Pixels
+    why: "§34.2.1 and §34.4.1: a pixel-array 2D source can supply the front face."
+  - field: Map.bottomTexture
+    during: [0, 0.3]
+    equals: Pixels
+    why: "§34.2.2 and §34.4.1: all faces may share this identical square power-of-two source."
+  - field: Pixels.image
+    at: 0
+    equals: "1 1 1 255"
+    why: "§34.2.2 and §18.4.6: the authored one-component one-by-one image is a permitted cube source."
+  - field: Pixels.image
+    at: 0.1
+    equals: "1 1 4 4278190208"
+    why: "§34.2.2 and §18.4.6: replacing the shared image with four-component data is permitted and stores the supplied pixels."
+  - field: Pixels.repeatS
+    during: [0, 0.3]
+    equals: false
+    why: "§34.4.1: cube use ignores repeatS when sampling; it does not specify rewriting the authored source field."
+  - field: Pixels.repeatT
+    during: [0, 0.3]
+    equals: false
+    why: "§34.4.1: repeatT likewise remains the authored FALSE even though cube sampling ignores it."

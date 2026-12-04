@@ -1,0 +1,19 @@
+title: Identical simultaneous fractions emit once and rotations remain absolute
+component: Interpolation
+spec: ["§19.4.6 OrientationInterpolator", "§19.3.1 X3DInterpolatorNode", "§4.4.8.3 Execution model"]
+covers: [OrientationInterpolator]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Turn.set_fraction, value: 0.75}
+  - {at: 0.1, send: Turn.set_fraction, value: 0.75}
+  - {at: 0.2, send: Turn.set_fraction, value: 0.25}
+  - {at: 0.3, send: Turn.set_fraction, value: 0.75}
+  - {at: 0.3, send: Turn.set_fraction, value: 0.75}
+  - {at: 0.4, send: Turn.set_fraction, value: 0.75}
+expect:
+  - {event: Turn.set_fraction, at: 0.1, count: 2, equals: 0.75, why: "§19.3.1: set_fraction is inputOnly; both posted inputs reach the node at the same timestamp."}
+  - {event: Turn.value_changed, at: 0.1, count: 1, equals: "0 1 0 1.75", as: rotation, why: "§4.4.8.3 permits at most one output per field per timestamp; §19.3.1 requires evaluation. Both identical inputs determine the same absolute rotation under §19.4.6."}
+  - {field: Turn.value_changed, at: 0.2, equals: "0 1 0 1.25", as: rotation, why: "§19.4.6: moving the fraction backward evaluates the absolute 1.25-radian orientation; it does not add that rotation to the previous 1.75 radians."}
+  - {event: Turn.value_changed, at: 0.3, count: 1, equals: "0 1 0 1.75", as: rotation, why: "§4.4.8.3 and §19.4.6: a second pair of simultaneous inputs again emits once, returning to the absolute orientation independently of prior rotations."}
+  - {event: Turn.value_changed, at: 0.4, count: 1, equals: "0 1 0 1.75", as: rotation, why: "§19.3.1 and §4.4.8.3: the output limit is per timestamp; a later identical fraction emits again even when the stored rotation is unchanged."}
+  - {field: Turn.value_changed, changes: 3, why: "§19.3.1 initializes the output to the first keyValue, 1 radian; §19.4.6 gives absolute outputs 1.75, 1.25, 1.75, 1.75, hence three changed ticks despite repeated input deliveries."}

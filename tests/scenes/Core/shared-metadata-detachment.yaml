@@ -1,0 +1,34 @@
+title: Detaching shared metadata clears one association without destroying the node
+component: Core
+spec: ["§7.2.4.3 Integration with X3D worlds", "§7.3.5 X3DNode", "§5.3.12 SFNode and MFNode", "§4.4.2.2 Field semantics"]
+covers: [WorldInfo, MetadataInteger]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Left.set_metadata, value: NULL}
+  - {at: 0.2, send: Shared.set_value, value: "6"}
+  - {at: 0.3, send: Left.set_metadata, value: Shared}
+expect:
+  - field: Left.metadata
+    at: 0.1
+    equals: NULL
+    why: "§7.2.4.3: clearing metadata removes the association from Left; §5.3.12 represents absence as NULL."
+  - field: Right.metadata
+    at: 0.1
+    equals: Shared
+    why: "§7.3.5: Right has its own metadata field, which the event addressed to Left does not replace."
+  - field: Shared.value
+    at: 0.2
+    equals: [6]
+    why: "§7.2.4.3: the DEF'd metadata remains accessible through routing after Left detaches it; §4.4.2.2 stores the new value."
+  - field: Left.metadata
+    at: 0.2
+    equals: NULL
+    why: "§7.3.5: changing the former metadata node's value does not restore a cleared association."
+  - field: Left.metadata
+    at: 0.3
+    equals: Shared
+    why: "§4.4.2.2 and §7.3.5: the SFNode event reattaches the existing node rather than a copy."
+  - field: Shared.value
+    at: 0.3
+    equals: [6]
+    why: "§7.2.4.3: attaching metadata associates the node; it does not reset its contents to the original value."

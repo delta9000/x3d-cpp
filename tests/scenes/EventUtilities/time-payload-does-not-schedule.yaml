@@ -1,0 +1,36 @@
+title: Time payloads trigger immediately and receipt times use the clock origin
+component: EventUtilities
+spec: ["§30.2.3 Triggering events", "§30.4.4 BooleanTrigger", "§30.4.7 TimeTrigger", "§4.4.8.3 Execution model"]
+covers: [BooleanTrigger, TimeTrigger]
+run: {fps: 10, duration: 0.5, t0: 100}
+inputs:
+  - {at: 0.1, send: Immediate.set_triggerTime, value: 9999}
+  - {at: 0.3, send: Immediate.set_triggerTime, value: -10}
+expect:
+  - event: Immediate.triggerTrue
+    at: 0.1
+    count: 1
+    equals: true
+    why: "§30.4.4: receiving a time event generates TRUE immediately; its future-valued payload is not a scheduled trigger date."
+  - event: Receipt.triggerTime
+    at: 0.1
+    count: 1
+    equals: 100.1
+    why: "§30.4.7: the routed Boolean is received at clock time 100.1, not at the time payload 9999."
+  - event: Immediate.triggerTrue
+    at: 0.3
+    count: 1
+    equals: true
+    why: "§30.4.4: a negative time payload is still a received time event and generates TRUE."
+  - event: Receipt.triggerTime
+    at: 0.3
+    count: 1
+    equals: 100.3
+    why: "§30.4.7: receipt time is 100.3 regardless of the upstream negative time payload."
+  - order: [Immediate.set_triggerTime, Immediate.triggerTrue, Receipt.set_boolean, Receipt.triggerTime]
+    at: 0.3
+    why: "§4.4.8.3: conversion to Boolean and back to time completes in the initiating timestamp."
+  - event: Receipt.triggerTime
+    during: [0.4, 0.5]
+    count: 0
+    why: "§30.4.7: neither input schedules further Boolean arrivals, so the clock alone produces no further receipt event."

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="TextureProjection" level="1"/>
+    <meta name="description" content="TextureProjector defaults, projection field updates, and image aspect ratio."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 8"/>
+    <TextureProjector DEF="Projector">
+      <PixelTexture containerField="texture" image="2 1 3 0xff0000 0x00ff00"/>
+    </TextureProjector>
+    <Transform translation="0 0 3">
+      <Shape DEF="Target"><Appearance><Material/></Appearance><Box/></Shape>
+    </Transform>
+  </Scene>
+</X3D>

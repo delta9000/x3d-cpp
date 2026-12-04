@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Transform translation="0 0 3">
+      <TouchSensor DEF="Front"/>
+      <Shape DEF="InvisibleBlocker">
+        <Appearance><Material transparency="1"/></Appearance>
+        <Box/>
+      </Shape>
+    </Transform>
+    <Group>
+      <TouchSensor DEF="Rear"/>
+      <Shape DEF="RearTarget"><Box/></Shape>
+    </Group>
+  </Scene>
+</X3D>

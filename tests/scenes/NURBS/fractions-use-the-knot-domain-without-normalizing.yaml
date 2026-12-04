@@ -1,0 +1,39 @@
+title: Fractions are raw knot parameters including values above one
+component: NURBS
+spec:
+  - "§27.4.7 NurbsPositionInterpolator"
+  - "§27.2.3 Common geometry fields and correctness"
+covers: [NurbsPositionInterpolator]
+run: {fps: 10, duration: 0.7}
+inputs:
+  - {at: 0.1, send: Domain.set_fraction, value: 0.5}
+  - {at: 0.2, send: Domain.set_fraction, value: 1}
+  - {at: 0.3, send: Domain.set_fraction, value: 2}
+  - {at: 0.4, send: Domain.set_fraction, value: 3}
+  - {at: 0.5, send: Domain.set_fraction, value: 4}
+  - {at: 0.6, send: Domain.set_fraction, value: 0}
+expect:
+  - field: Domain.value_changed
+    at: 0.1
+    equals: "2 0 0"
+    why: "§27.4.7 uses the fraction directly as the curve parameter; §27.2.3 gives a degree-one first span from parameter 0 to 2, so 0.5 is one quarter of that span."
+  - field: Domain.value_changed
+    at: 0.2
+    equals: "4 0 0"
+    why: "§27.4.7: parameter 1 is halfway along the first span, not the end of the entire curve."
+  - field: Domain.value_changed
+    at: 0.3
+    equals: "8 0 0"
+    why: "§27.2.3: the internal knot at parameter 2 selects the joint between the two degree-one spans."
+  - field: Domain.value_changed
+    at: 0.4
+    equals: "8 4 0"
+    why: "§27.4.7: parameter 3 is permitted and lies halfway along the second span from 2 to 4; it is not clamped to fraction 1."
+  - field: Domain.value_changed
+    at: 0.5
+    equals: "8 8 0"
+    why: "§27.2.3: the active-domain upper boundary is knot 4, at the final control point."
+  - field: Domain.value_changed
+    at: 0.6
+    equals: "0 0 0"
+    why: "§27.2.3: the active-domain lower boundary is knot 0, at the first control point, rather than the outer knot -2."

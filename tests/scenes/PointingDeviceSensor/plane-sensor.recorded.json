@@ -1,0 +1,22 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["AutoPlane.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["AutoPlane.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["AutoPlane.trackPoint_changed", "0.5 0.25 1"], ["AutoPlane.translation_changed", "0.5 0.25 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["AutoPlane.isActive", "false"], ["AutoPlane.offset", "0.5 0.25 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["AutoPlane.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["AutoPlane.trackPoint_changed", "1.3 0.25 1"], ["AutoPlane.translation_changed", "1 0.25 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["AutoPlane.isActive", "false"], ["AutoPlane.offset", "1 0.25 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["AutoPlane.isOver", "false"], ["FixedPlane.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["FixedPlane.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.1, "changes": [["FixedPlane.trackPoint_changed", "0.5 0.25 1"], ["FixedPlane.translation_changed", "0.5 0.25 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.2, "changes": [["FixedPlane.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.4, "changes": [["FixedPlane.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["FixedPlane.trackPoint_changed", "0.9 0.25 1"], ["FixedPlane.translation_changed", "0.9 0.25 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.6, "changes": [["FixedPlane.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.7, "changes": [["FixedPlane.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,53 @@
+title: KeySensor reports character and action keys, modifier state and isActive
+component: KeyDeviceSensor
+spec:
+  - "§21.4.1 KeySensor, Table 21.2 Action key values"
+covers: [KeySensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, key: {char: a, state: down}}
+  - {at: 0.2, key: {char: a, state: up}}
+  - {at: 0.3, key: {modifier: 1, state: down}}
+  - {at: 0.5, key: {modifier: 1, state: up}}
+  - {at: 0.6, key: {action: 13, state: down}}
+  - {at: 0.7, key: {action: 13, state: up}}
+expect:
+  - event: Keys.keyPress
+    at: 0.1
+    equals: "a"
+    why: "§21.4.1: keyPress is generated as a key that produces a character is pressed; its value is a string of length 1 holding that character"
+  - event: Keys.keyPress
+    count: 1
+    why: "§21.4.1: keyPress is generated only for keys that produce characters, so the shift press and the action key press produce none"
+  - event: Keys.keyRelease
+    count: 1
+    equals: "a"
+    why: "§21.4.1: keyRelease is generated as a character key is released, with the same character as its value"
+  - field: Keys.isActive
+    at: 0.1
+    equals: true
+    why: "§21.4.1: when a key is pressed the KeySensor sends isActive TRUE"
+  - field: Keys.isActive
+    at: 0.2
+    equals: false
+    why: "§21.4.1: once the key is released the KeySensor sends isActive FALSE"
+  - event: Keys.isActive
+    during: [0.1, 0.2]
+    count: 2
+    why: "§21.4.1: isActive is sent TRUE on the press and FALSE on the release of the character key"
+  - field: Keys.shiftKey
+    at: 0.4
+    equals: true
+    why: "§21.4.1: shiftKey is TRUE while the shift key is pressed"
+  - field: Keys.shiftKey
+    at: 0.6
+    equals: false
+    why: "§21.4.1: shiftKey is FALSE once the shift key is released"
+  - event: Keys.actionKeyPress
+    count: 1
+    equals: 13
+    why: "§21.4.1 and Table 21.2: actionKeyPress carries the Table 21.2 value of the action key; HOME is 13"
+  - event: Keys.actionKeyRelease
+    count: 1
+    equals: 13
+    why: "§21.4.1: actionKeyRelease is generated as the action key is released, with its Table 21.2 value"

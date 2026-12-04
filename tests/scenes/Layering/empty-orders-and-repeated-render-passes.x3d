@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Layering" level="1"/></head>
+  <Scene>
+    <LayerSet DEF="Passes" order="">
+      <Layer DEF="Only"><Shape DEF="Tile"><Box/></Shape></Layer>
+    </LayerSet>
+  </Scene>
+</X3D>

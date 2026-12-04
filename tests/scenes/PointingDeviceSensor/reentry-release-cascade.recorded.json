@@ -1,0 +1,16 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Click.hitNormal_changed", "0 0 1"], ["Click.hitPoint_changed", "0 0 1"], ["Click.hitTexCoord_changed", "0.5 0.5"], ["Click.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Click.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Click.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Click.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Click.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Click.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Click.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Click.hitPoint_changed", "0.25 0 1"], ["Click.hitTexCoord_changed", "0.625 0.5"], ["Click.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Click.isActive", "false"], ["Click.touchTime", "11"], ["Receipt.startTime", "11"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

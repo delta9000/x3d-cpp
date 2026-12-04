@@ -24,6 +24,7 @@ def enabled_classes(paths: list[str]) -> set[str]:
             {"generator", "cpp"},
         ),
         (["scripts/benchmark_build.py"], set()),
+        (["tests/scenes/Time/timesensor-loop.yaml"], {"cpp"}),
         (["docs/wiki/index.md"], {"docs"}),
         (
             ["CMakeLists.txt"],

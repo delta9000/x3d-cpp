@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Rendering" level="3"/></head>
+  <Scene>
+    <Shape DEF="First"><PointSet DEF="FirstPoints"><Coordinate DEF="Shared" point="0 0 0, 1 2 3"/></PointSet></Shape>
+    <Shape DEF="Second"><PointSet DEF="SecondPoints"><Coordinate USE="Shared"/></PointSet></Shape>
+  </Scene>
+</X3D>

@@ -1,0 +1,49 @@
+title: CollisionSpace parameters and disabled collision processing
+component: RigidBodyPhysics
+spec:
+- §37.4.6 CollisionSpace
+covers:
+- CollisionSpace
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: Space.useGeometry
+  value: true
+- at: 0.3
+  send: Space.enabled
+  value: false
+expect:
+- field: Space.enabled
+  at: 0
+  equals: true
+  why: '§37.4.6: the declaration specifies the default enabled.'
+- field: Space.useGeometry
+  at: 0
+  equals: false
+  why: '§37.4.6: the declaration specifies the default useGeometry.'
+- field: Space.bboxCenter
+  at: 0
+  equals: 0 0 0
+  why: '§37.4.6: the declaration specifies the default bboxCenter.'
+- field: Space.bboxSize
+  at: 0
+  equals: -1 -1 -1
+  why: '§37.4.6: the declaration specifies the default bboxSize.'
+- field: Space.useGeometry
+  at: 0.3
+  equals: true
+  why: '§37.4.6: useGeometry is inputOutput and accepts the supplied value.'
+- field: Space.enabled
+  at: 0.3
+  equals: false
+  why: '§37.4.6: enabled is inputOutput and accepts the supplied value.'
+- event: Sensor.contacts
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.4.4: a sensor watching a disabled collection reports no outputs.'
