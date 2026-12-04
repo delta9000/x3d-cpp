@@ -1,0 +1,83 @@
+// Validate.hpp — document diagnostics, profile fit and version fit.
+// One entry point for every consumer that reports problems in a parsed
+// document: the `x3d validate` CLI, the import verifier, the C API and the
+// X3DRC control protocol.
+#ifndef X3D_RUNTIME_VALIDATE_HPP
+#define X3D_RUNTIME_VALIDATE_HPP
+
+#include "AssetResolver.hpp"
+#include "ProfileFit.hpp"
+#include "X3DDocument.hpp"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace x3d::runtime {
+
+/// What a diagnostic is about. `categoryName` gives the stable token the CLI
+/// and the wire protocols print.
+enum class DiagnosticCategory : std::uint8_t {
+  Range,          ///< "range": an out-of-range field value
+  Proto,          ///< "proto": unresolved EXTERNPROTO, missing declaration, ...
+  Inline,         ///< "inline": an Inline that did not load
+  UnknownNode,    ///< "node": an unknown node element
+  Value,          ///< "value": a malformed value the reader coerced
+  CyclicUse,      ///< "use": a USE inside the node it names
+  Version,        ///< "version": content newer than the declared version
+  ProfileToken,   ///< "profile": an unknown profile token coerced to Interchange
+  ProfileExceeded,///< "profile": a component above the declared profile
+  Route,          ///< "route": a ROUTE that does not resolve or bind
+  DuplicateMeta,  ///< "dup-meta": the same <meta> pair twice
+  UnusedProto,    ///< "unused-proto": a declaration with no instance
+  IfsCoordIndex,  ///< "ifs-coord-index": IndexedFaceSet coordinates, no coordIndex
+  IlsCoordIndex,  ///< "ils-coord-index": IndexedLineSet coordinates, no coordIndex
+  HAnim,          ///< "hanim": an HAnimHumanoid finding
+  DefName,        ///< "def": a DEF name that is not an XML Name
+};
+
+enum class DiagnosticSeverity : std::uint8_t { Warning, Error };
+
+struct Diagnostic {
+  DiagnosticCategory category;
+  DiagnosticSeverity severity;
+  std::string message;
+  /// The typed resource failure behind a Proto or Inline diagnostic, if any.
+  std::optional<extract::ResourceDiagnostic> resource;
+};
+
+std::string_view categoryName(DiagnosticCategory category);
+std::string_view severityName(DiagnosticSeverity severity);
+
+/// Checks beyond the reader's own diagnostics (range, proto, inline, reader,
+/// duplicate meta, unused PROTO, coordIndex), which always run.
+struct ValidateOptions {
+  bool routes = true;   ///< ROUTE resolution and binding (on a copy of the scene)
+  bool hanim = true;    ///< HAnimHumanoid structure and names
+  bool profile = true;  ///< components above the declared profile and components
+  bool defNames = true; ///< DEF names that are not XML Names
+};
+
+struct ValidationReport {
+  std::vector<Diagnostic> diagnostics;
+  /// The smallest profile whose components cover the scene; empty when a node
+  /// is outside every profile table.
+  std::optional<Profile> profileFit;
+  /// The lowest X3D version whose node and field set covers the scene.
+  core::X3DVersion versionFit{3, 0};
+  bool valid() const { return diagnostics.empty(); }
+};
+
+/// Every diagnostic for `doc`, in a stable order: reader diagnostics, document
+/// checks, routes, HAnim, profile exceedances, DEF names.
+ValidationReport validate(const X3DDocument &doc, const ValidateOptions &options = {});
+
+/// Whether `name` is usable as a DEF name: an XML Name (a letter, '_', ':' or
+/// a non-ASCII byte, then those or digits, '.' and '-').
+bool isValidDefName(std::string_view name);
+
+} // namespace x3d::runtime
+
+#endif // X3D_RUNTIME_VALIDATE_HPP

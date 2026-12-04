@@ -113,6 +113,12 @@ sdk::forEachNode(session->scene(), [&](sdk::X3DNode *node) {
 - The `x3d_sdk_node_inspection` test
   (`include/x3d/tests/sdk_node_inspection_test.cpp`) covers both functions.
 
+## Validation and loading
+
+`sdk::validate`, `ValidationReport`, `Diagnostic`, `fittingProfile`,
+`profileShortfalls`, `isValidDefName`, `loadFile`, `loadDocument` and
+`LoadResult` are described in [Validation](validation.md).
+
 ## Typed field values
 
 `sdk::FieldValue` (`runtime/FieldValue.hpp`, [ADR-0095](../../explanation/decisions/0095-typed-field-value.md))

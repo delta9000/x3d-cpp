@@ -111,7 +111,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - In XML, a `<ROUTE>` nested among a node's children is not a node: it is added to the enclosing scene's (or PROTO body's) routes, and a nested `<IS>` is skipped there because the IS pass reads it.
 
 - Reader-recovery diagnostics — `X3DDocument.readerWarnings` (`runtime/X3DProto.hpp`) is the structured channel for lenient-read recoveries that are not legal X3D: an unknown/misspelled node element (`UnknownNode`) and an unknown `profile=` token coerced to `Interchange` (`ProfileCoerced`, DIAG-PROFILE-COERCE).
-    - Every reader (`XmlReader`, `ClassicVrmlReader`/`Vrml97Reader`, `JsonReader`) fills it; `cmdValidate` and the cli-gate validate path surface each as a `node`/`profile`/`value`/`use`/`version` diagnostic.
+    - Every reader (`XmlReader`, `ClassicVrmlReader`/`Vrml97Reader`, `JsonReader`) fills it; `validate` (and so `x3d validate` and the cli-gate verdict) surfaces each as a `node`/`profile`/`value`/`use`/`version` diagnostic.
 
 - Version fit (ADR-0077, `runtime/X3DVersionFit.hpp`) — the front door runs `collectVersionWarnings(doc)` after the read and before PROTO and Inline expansion, so only authored content counts.
 

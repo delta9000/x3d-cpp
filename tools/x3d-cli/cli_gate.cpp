@@ -1,7 +1,6 @@
 // Compare SDK validation verdicts with X3DJSAIL references and check encoding round trips.
 // --gate rejects regressions against the saved baseline; --write-baseline saves results.
 #include "scene_equiv.hpp"
-#include "validate.hpp"
 #include "x3d/sdk.hpp"
 #include "Encoding.hpp"
 
@@ -93,8 +92,16 @@ static std::string ourValidate(const std::string &path, std::string &reason,
         return "PARSE_FAIL";
     }
 
-    std::vector<x3d::cli_detail::Diag> diags;
-    x3d::cli_detail::collectDiagnostics(doc, diags);
+    // The gate verdict covers the reader and document checks only.
+    struct Diag {
+        std::string category;
+        std::string message;
+    };
+    std::vector<Diag> diags;
+    for (auto &d : sdk::validate(doc, {.routes = false, .hanim = false, .profile = false,
+                                       .defNames = false})
+                       .diagnostics)
+        diags.push_back({std::string(sdk::categoryName(d.category)), std::move(d.message)});
     // Value-syntax warnings are new (VALIDATE-VALUE-SYNTAX); the committed
     // X3DJSAIL agreement baselines predate them. Keep them out of the verdict
     // until a corpus run re-baselines the gate.

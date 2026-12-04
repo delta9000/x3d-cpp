@@ -7,8 +7,10 @@
 #include "X3DProtoResolver.hpp"
 #include "X3DReader.hpp"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -97,6 +99,13 @@ runtime::X3DDocument parseDocument(
 std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &)>
 makeStringSceneFactory();
 
+/// The file named to parseFile could not be opened or read. Nested Inline and
+/// EXTERNPROTO reads report through their own warnings instead.
+class FileReadError : public std::runtime_error {
+public:
+  using std::runtime_error::runtime_error;
+};
+
 /// Read a file, sniff its encoding from path + content (content wins when
 /// confident), and parse it. gzip-compressed input (gzip magic 0x1f 0x8b) is
 /// inflated in memory before sniffing, so a `.wrl.gz` / `.x3d.gz` / `.x3dv.gz`
@@ -122,6 +131,33 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
                                const ParseLimits &limits,
                                const ProtoDeclarationResolver &resolver,
                                const runtime::InlineResolver &inlineResolver);
+
+/**
+ * @brief The outcome of loading a document without exceptions.
+ * @details `status` says which stage failed: the file read (IoError), the
+ *          readers (ParseError), or a ParseLimits budget (LimitExceeded).
+ *          `message` is the reason; `document` is meaningful only when ok().
+ */
+struct LoadResult {
+  enum class Status : std::uint8_t { Ok, IoError, ParseError, LimitExceeded };
+  Status status = Status::Ok;
+  std::string message;
+  runtime::X3DDocument document;
+  bool ok() const { return status == Status::Ok; }
+  explicit operator bool() const { return ok(); }
+};
+
+/// "ok", "io-error", "parse-error" or "limit-exceeded".
+const char *loadStatusName(LoadResult::Status status);
+
+/// parseFile, reporting failure in the result instead of throwing (except
+/// std::bad_alloc).
+LoadResult loadFile(const std::string &path, const std::string &confineRoot = "",
+                    const ParseLimits &limits = {});
+
+/// parseDocument with the default loaders, reporting failure in the result.
+LoadResult loadDocument(const std::string &text, Encoding hint = Encoding::Unknown,
+                        const std::string &baseUrl = "", const ParseLimits &limits = {});
 
 } // namespace x3d::codec
 

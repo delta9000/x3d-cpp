@@ -49,7 +49,7 @@ int x3d_c_test_document(void)
     x3d_encoding encoding;
 
     CHECK_C(x3d_abi_version() == X3D_C_API_VERSION);
-    CHECK_C(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/no-such-file.x3d", &doc) == X3D_ERR_PARSE);
+    CHECK_C(x3d_doc_load_file(X3D_C_TEST_FIXTURES "/no-such-file.x3d", &doc) == X3D_ERR_IO);
     CHECK_C(doc == NULL && x3d_last_error()[0] != '\0');
     CHECK_C(x3d_doc_load_memory("nonsense", 8, X3D_ENCODING_AUTO, NULL, &doc) == X3D_ERR_PARSE);
     CHECK_C(x3d_doc_load_memory(source, SIZE_MAX, X3D_ENCODING_XML, NULL, &doc) == X3D_ERR_LIMIT);

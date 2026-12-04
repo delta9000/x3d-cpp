@@ -31,8 +31,6 @@
 
 // Profile-fit machinery (used by `validate --profile-fit`); promoted to a
 // reusable header so other tools/consumers can compute the narrowest profile.
-#include "x3d-cli/profile_fit.hpp"
-#include "x3d-cli/validate.hpp"
 
 #ifdef X3D_IMPORT_HAVE_ASSIMP
 #include "AssimpSource.hpp"
@@ -349,8 +347,6 @@ int cmdConvert(const std::vector<std::string> &args) {
 
 // validate
 
-// Profile-fit machinery lives in x3d-cli/profile_fit.hpp (included above).
-
 // JSON helpers
 
 namespace json_out {
@@ -374,12 +370,10 @@ std::string escapeString(const std::string &s) {
     return out;
 }
 
-using x3d::cli_detail::Diag;
-
 std::string buildReport(const std::string &file, bool valid,
                         const std::string &profileFit,
                         const std::string &versionFit,
-                        const std::vector<Diag> &diags) {
+                        const std::vector<sdk::Diagnostic> &diags) {
     std::string s;
     s += "{\n";
     s += "  \"file\": "       + escapeString(file) + ",\n";
@@ -390,8 +384,8 @@ std::string buildReport(const std::string &file, bool valid,
     for (size_t i = 0; i < diags.size(); ++i) {
         const auto &d = diags[i];
         s += "    {";
-        s += "\"category\": " + escapeString(d.category) + ", ";
-        s += "\"severity\": " + escapeString(d.severity) + ", ";
+        s += "\"category\": " + escapeString(std::string(sdk::categoryName(d.category))) + ", ";
+        s += "\"severity\": " + escapeString(std::string(sdk::severityName(d.severity))) + ", ";
         s += "\"message\": "  + escapeString(d.message)  + "}";
         if (i + 1 < diags.size()) s += ",";
         s += "\n";
@@ -488,57 +482,12 @@ int cmdValidate(const std::vector<std::string> &args) {
         return 2;
     }
 
-    std::vector<json_out::Diag> diags;
-    x3d::cli_detail::collectDiagnostics(doc, diags);
-    x3d::cli_detail::checkRoutes(doc, diags);
-    x3d::cli_detail::checkHAnim(doc, diags);
-
-    // Profile-fit
-    profile_fit::ComponentUsage usage = profile_fit::sceneComponentUsage(doc.scene);
-    const profile_fit::ProfileDef *minProf =
-        profile_fit::findMinimalProfile(usage, &doc.scene);
-    std::string profileFitName = minProf ? minProf->name : "unknown (exceeds Full)";
-
-    // Check declared profile vs minimal required.
+    const sdk::ValidationReport report = sdk::validate(doc);
+    const auto &diags = report.diagnostics;
     const std::string declaredProfile = x3d::runtime::toString(doc.profile);
-    std::vector<std::string> exceedances;
-
-    // Find the declared profile def.
-    const profile_fit::ProfileDef *declProf = nullptr;
-    for (const auto &pd : profile_fit::profileDefs()) {
-        if (pd.name == declaredProfile) { declProf = &pd; break; }
-    }
-
-    if (declProf) {
-        // Walk scene to find nodes that exceed the declared profile.
-        for (const auto &[comp, lvl] : usage) {
-          if (!profile_fit::allowedInProfile(*declProf, comp, lvl,
-                                             &doc.scene)) {
-            // Which node types in the scene use this component?
-            auto types =
-                profile_fit::nodeTypeNamesForComponent(doc.scene, comp);
-            std::string nodeList;
-            for (size_t i = 0; i < types.size() && i < 3; ++i) {
-              if (i)
-                nodeList += ", ";
-              nodeList += types[i];
-            }
-            if (types.size() > 3)
-              nodeList += ", ...";
-
-            std::string msg = "component " + comp + ":" + std::to_string(lvl) +
-                              " exceeds declared profile " + declaredProfile;
-            if (!nodeList.empty())
-              msg += " (nodes: " + nodeList + ")";
-            diags.push_back({"profile", "error", msg});
-            if (!nodeList.empty())
-              exceedances.push_back(nodeList);
-          }
-        }
-    }
-
-    const std::string versionFitName =
-        x3d::runtime::requiredVersion(doc.scene).str();
+    const std::string profileFitName =
+        report.profileFit ? x3d::runtime::toString(*report.profileFit) : "unknown (exceeds Full)";
+    const std::string versionFitName = report.versionFit.str();
 
     const bool valid = diags.empty();
     const int exitCode = valid ? 0 : 3;
@@ -560,13 +509,13 @@ int cmdValidate(const std::vector<std::string> &args) {
             std::cout << "No diagnostics found.\n";
         } else {
             // Group by category.
-            std::string curCat;
+            std::string_view curCat;
             for (const auto &d : diags) {
-                if (d.category != curCat) {
-                    curCat = d.category;
+                if (sdk::categoryName(d.category) != curCat) {
+                    curCat = sdk::categoryName(d.category);
                     std::cout << "[" << curCat << "]\n";
                 }
-                std::cout << "  " << d.severity << ": " << d.message << "\n";
+                std::cout << "  " << sdk::severityName(d.severity) << ": " << d.message << "\n";
             }
             std::cout << "\n";
             std::cout << "Total: " << diags.size() << " diagnostic(s)\n";
@@ -1402,34 +1351,16 @@ int cmdImport(const std::vector<std::string> &args) {
     if (forced) {
         r.document.profile = *forced;
     } else {
-        const auto usage = profile_fit::sceneComponentUsage(r.document.scene);
-        r.document.profile = sdk::Profile::Full;
-        for (sdk::Profile p : {sdk::Profile::Interchange, sdk::Profile::Interactive,
-                               sdk::Profile::Immersive}) {
-            bool fits = false;
-            for (const auto &pd : profile_fit::profileDefs()) {
-                if (pd.profile != p) continue;
-                fits = std::all_of(usage.begin(), usage.end(), [&](const auto &u) {
-                    return profile_fit::allowedInProfile(pd, u.first, u.second, &r.document.scene);
-                });
-            }
-            if (fits) {
-                r.document.profile = p;
-                break;
-            }
-        }
+        static constexpr sdk::Profile kGeneral[] = {sdk::Profile::Interchange,
+                                                    sdk::Profile::Interactive,
+                                                    sdk::Profile::Immersive};
+        r.document.profile =
+            sdk::fittingProfile(r.document.scene, kGeneral).value_or(sdk::Profile::Full);
     }
     r.document.profileRaw.clear();
-    {
-        const auto usage = profile_fit::sceneComponentUsage(r.document.scene);
-        for (const auto &pd : profile_fit::profileDefs()) {
-            if (pd.profile != r.document.profile) continue;
-            for (const auto &[comp, lvl] : usage)
-                if (!profile_fit::allowedInProfile(pd, comp, lvl, &r.document.scene))
-                    std::cerr << "warning: profile " << pd.name << " does not include " << comp
-                              << " level " << lvl << "\n";
-        }
-    }
+    for (const auto &s : sdk::profileShortfalls(r.document.scene, r.document.profile))
+        std::cerr << "warning: profile " << x3d::runtime::toString(r.document.profile)
+                  << " does not include " << s.component << " level " << s.level << "\n";
 
     std::string output;
     try {
@@ -1484,20 +1415,22 @@ int cmdImport(const std::vector<std::string> &args) {
     }
 
     if (verify) {
-        std::vector<x3d::cli_detail::Diag> diags;
+        std::vector<sdk::Diagnostic> diags;
         try {
             const sdk::Encoding enc = fmt == OutFmt::XML           ? sdk::Encoding::XML
                                       : fmt == OutFmt::ClassicVRML ? sdk::Encoding::ClassicVRML
                                                                    : sdk::Encoding::JSON;
             sdk::X3DDocument back = sdk::parseDocument(output, enc);
-            x3d::cli_detail::collectDiagnostics(back, diags);
-            x3d::cli_detail::checkRoutes(back, diags);
+            diags = sdk::validate(back, {.routes = true, .hanim = false, .profile = false,
+                                         .defNames = false})
+                        .diagnostics;
         } catch (const std::exception &e) {
             std::cerr << "verify: the written document does not parse: " << e.what() << "\n";
             return 3;
         }
         for (const auto &d : diags)
-            std::cerr << "verify: " << d.severity << ": " << d.category << ": " << d.message << "\n";
+            std::cerr << "verify: " << sdk::severityName(d.severity) << ": "
+                      << sdk::categoryName(d.category) << ": " << d.message << "\n";
         if (!diags.empty()) return 3;
     }
     return 0;

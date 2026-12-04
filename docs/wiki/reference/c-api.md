@@ -26,7 +26,7 @@ the shared adapter embeds the SDK implementation.
 |---|---|
 | `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. |
 | `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO` sniffs the content. The optional base directory anchors relative includes. |
-| `x3d_doc_validate` | Collects parse diagnostics and checks ROUTEs without creating a session. |
+| `x3d_doc_validate` | Reports every [`sdk::validate`](subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`. |
 | `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
@@ -230,7 +230,8 @@ the adapter.
 |---|---|
 | `X3D_OK` | Operation completed. |
 | `X3D_ERR_ARGUMENT` | Missing or malformed argument, including a node from another session. |
-| `X3D_ERR_PARSE` | Input could not be read or parsed. |
+| `X3D_ERR_IO` | The named file could not be opened or read. |
+| `X3D_ERR_PARSE` | Input could not be parsed. |
 | `X3D_ERR_LIMIT`, `X3D_ERR_MEMORY` | A resource limit or allocation failure prevented the operation. |
 | `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
