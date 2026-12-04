@@ -8,6 +8,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Control primitives for out-of-process hosts.** The retained ingress
+  (`tick(now, ingress)`) checks the whole batch before storing anything and
+  throws `invalid_argument` without advancing the tick when an entry is not a
+  canonical inputOutput field with a value of the field's type (enum fields
+  also take known token strings). A new `tick` overload reports an
+  `IngressOutcome` (`Applied` or `Filtered`) per entry. The execution context
+  issues generation-checked `NodeId`s (`idOf`, `nodeById`) and exposes
+  `sceneNodes()`; `pathOf` and `findByPath` name a node by DEF, Inline context
+  or position (ADR-0094).
+- **Listener tokens and field events (breaking).** Field-write listeners
+  receive a `FieldEvent` (address, node, field, delivered value, time, turn,
+  lazily resolved type and access) instead of a bare address; listeners that
+  take `const FieldAddress &` still compile. Every registration returns a
+  `ListenerId` that `removeListener` removes. `observe(node, field, l)` hears
+  one readable field by any write path, and node-detach listeners hear each
+  released node. A listener removed during a dispatch is not called again.
+  The C API's handles and field listeners use these.
 - **Distributed Interactive Simulation (§28).** `DisSystem` runs
   EspduTransform, TransmitterPdu, ReceiverPdu, SignalPdu and DISEntityManager
   over a host `dis::Network` (`SessionOptions::disNetwork`). Readers match

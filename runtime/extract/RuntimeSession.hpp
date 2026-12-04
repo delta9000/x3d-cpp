@@ -13,6 +13,7 @@
 #include "AssetResolver.hpp"
 #include "DisSystem.hpp"
 #include "MeshBuilder.hpp"
+#include "NodePath.hpp"
 #include "SceneExtractor.hpp"
 #include "TextureResolver.hpp"
 #include "X3DDocument.hpp"
@@ -22,6 +23,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -119,7 +121,15 @@ public:
   }
   void tick(double now, X3DExecutionContext::TickTimings *timings,
             const std::vector<X3DExecutionContext::RetainedInput> &ingress = {}) {
-    ctx_.tick(now, timings, ingress);
+    tick(now, timings, ingress, nullptr);
+  }
+  /// As above, reporting one IngressOutcome per ingress input (see
+  /// X3DExecutionContext::tick). A batch that fails its check throws before
+  /// the tick advances.
+  void tick(double now, X3DExecutionContext::TickTimings *timings,
+            const std::vector<X3DExecutionContext::RetainedInput> &ingress,
+            std::vector<X3DExecutionContext::IngressOutcome> *outcomes) {
+    ctx_.tick(now, timings, ingress, outcomes);
     auto &pending = doc_.scene.pendingInlineWarnings;
     doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
                                pending.end());
@@ -155,6 +165,20 @@ public:
 
   X3DDocument &document() { return doc_; }
   const X3DDocument &document() const { return doc_; }
+
+  /// The node's identity (X3DExecutionContext::idOf); null outside the scene.
+  NodeId idOf(const X3DNode *node) { return ctx_.idOf(node); }
+  NodeId idOf(const std::shared_ptr<X3DNode> &node) { return ctx_.idOf(node); }
+  /// The live node an identity names, or null after it was detached.
+  X3DNode *nodeById(NodeId id) const { return ctx_.nodeById(id); }
+  /// A name or position for the node in this session's scene (see NodePath.hpp).
+  std::optional<NodePath> pathOf(const X3DNode *node) const {
+    return x3d::runtime::pathOf(doc_.scene, node);
+  }
+  /// The node a path names in this session's scene, or null.
+  X3DNode *findByPath(const NodePath &path) const {
+    return x3d::runtime::findByPath(doc_.scene, path);
+  }
 
   /// Inline diagnostics appended since `cursor`, an index into
   /// document().inlineWarnings that the host keeps (start it at 0 to include

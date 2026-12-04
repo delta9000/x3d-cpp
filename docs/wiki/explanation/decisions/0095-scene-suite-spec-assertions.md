@@ -1,5 +1,5 @@
 ---
-title: "ADR-0094: Scene suite assertions come from the specification, recordings only detect change"
+title: "ADR-0095: Scene suite assertions come from the specification, recordings only detect change"
 summary: End-to-end scenes carry assertions written from clause text before the scene is run, a recorded baseline that claims nothing about correctness, and an event log from a cascade delivery tap.
 tags: [adr, testing, conformance, scene-suite, event-cascade]
 updated: 2026-12-03
@@ -10,7 +10,7 @@ related:
   - 0009-sim-snapshot-diff.md
 ---
 
-# ADR-0094: Scene suite assertions come from the specification, recordings only detect change
+# ADR-0095: Scene suite assertions come from the specification, recordings only detect change
 
 ## Status
 
