@@ -196,9 +196,11 @@ public:
     }
 
     // 3. not grabbed: resolve the lowest enabled sensor under the pointer.
+    //    EXPLORE with Shift held gives the pointer to navigation (§23.4.4), so
+    //    no sensor is over or activated.
     std::vector<X3DNode *> resolved;
     PickResult pick;
-    if (ps.present) {
+    if (ps.present && !ctx.pointerReservedForNavigation()) {
       pick = ctx.pickPointer();
       if (pick.hit)
         resolved = resolve(pick);

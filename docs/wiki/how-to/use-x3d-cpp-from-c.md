@@ -104,3 +104,25 @@ textures with `x3d_session_item_material`, its lights with
 `x3d_session_item_lights`, and the camera and background with
 `x3d_session_camera` and `x3d_session_environment`. See the
 [C API reference](../reference/c-api.md).
+
+## Let the user navigate and click
+
+Create the session with options to install pointing-device sensors, Anchors,
+key-device sensors and navigation:
+
+```c
+x3d_session_options options = { sizeof options, 1, on_anchor, app };
+x3d_session_create_with_options(&doc, &options, &session);
+```
+
+Before each tick, pass the pointer with `x3d_session_set_pointer` (the
+normalized screen position, the world ray through it from your camera, the
+button and the Shift, Ctrl and Alt modifiers) and held arrow keys with
+`x3d_session_set_nav_key`. Map the wheel to `x3d_session_nav_zoom`, a
+secondary-button drag to `x3d_session_nav_pan`, and View All and Home commands
+to `x3d_session_nav_view_all` and `x3d_session_nav_reset`. Fill a viewpoint
+menu from `x3d_session_viewpoint` and bind with
+`x3d_session_bind_viewpoint`. `on_anchor` receives Anchor urls that leave
+the scene; load them after the tick returns. Read the camera from
+`x3d_session_camera` after each tick, and the clip and mode details from
+`x3d_session_navigation`.

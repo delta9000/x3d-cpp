@@ -6,6 +6,7 @@
 #include <compare>
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <typeinfo>
 #include <vector>
 
@@ -113,6 +114,36 @@ struct FieldView {
 };
 
 /**
+ * @brief A field accessor: a plain function pointer for captureless callables
+ *        (every generated accessor), std::function for stateful ones (dynamic
+ *        Script and PROTO fields).
+ * @details The generated tables hold about fifteen thousand accessors; as
+ *          std::function each one costs a vtable, RTTI name and thunks, which
+ *          dominated binary size (ADR-0093). Call it like a function; it
+ *          converts to bool like std::function.
+ */
+template <class Sig> class FieldAccessor;
+template <class R, class... A> class FieldAccessor<R(A...)> {
+public:
+    FieldAccessor() = default;
+    FieldAccessor(std::nullptr_t) {}
+    template <class F, class = std::enable_if_t<!std::is_same_v<std::decay_t<F>, FieldAccessor>>>
+    FieldAccessor(F f) {
+        if constexpr (std::is_convertible_v<F, R (*)(A...)>) fp_ = f;
+        else fn_ = std::move(f);
+    }
+    R operator()(A... a) const {
+        return fp_ ? fp_(std::forward<A>(a)...) : fn_(std::forward<A>(a)...);
+    }
+    explicit operator bool() const { return fp_ != nullptr || static_cast<bool>(fn_); }
+    friend bool operator==(const FieldAccessor &f, std::nullptr_t) { return !f; }
+
+private:
+    R (*fp_)(A...) = nullptr;
+    std::function<R(A...)> fn_;
+};
+
+/**
  * @brief Type-erased, node-agnostic description of one X3D field.
  * @details `get`/`set` are thunks bound by each node that read/write the
  *          field's strongly-typed member through the node's existing
@@ -132,17 +163,17 @@ struct FieldInfo {
     // For SFNode/MFNode fields, the default containerField slot; empty otherwise.
     std::string containerField;
     // Reads the field's value from a node, boxed in std::any (empty fn if none).
-    std::function<std::any(const X3DNode&)> get;
+    FieldAccessor<std::any(const X3DNode&)> get;
     // Writes a boxed value back into a node (empty fn if the field is read-only).
-    std::function<void(X3DNode&, const std::any&)> set;
+    FieldAccessor<void(X3DNode&, const std::any&)> set;
     // For SFEnum/MFEnum fields ONLY: token-string access so a node-agnostic
     // codec can read/write the enum value without knowing its concrete
     // enum-class type. getEnumString returns the field's X3D token(s)
     // (single token for SFEnum; space-separated tokens for MFEnum).
     // setEnumString parses token(s) back; it silently ignores unknown
     // tokens. Both are empty for non-enum fields.
-    std::function<std::string(const X3DNode&)> getEnumString;
-    std::function<void(X3DNode&, const std::string&)> setEnumString;
+    FieldAccessor<std::string(const X3DNode&)> getEnumString;
+    FieldAccessor<void(X3DNode&, const std::string&)> setEnumString;
     // Zero-copy read of the stored value (null if there is none to borrow).
     // A plain function pointer: no std::function call overhead.
     FieldView (*view)(const X3DNode&) = nullptr;
