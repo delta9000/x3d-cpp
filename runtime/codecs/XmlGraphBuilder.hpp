@@ -71,6 +71,8 @@ private:
   const std::unordered_map<const nodes::X3DNode *, std::vector<std::shared_ptr<nodes::X3DNode>>>
       *opaque_ = nullptr;
   const runtime::AuthoredScalarFields *unitDefaults_ = nullptr;
+  // Document units: dimensional values are written back in them (REQ-UNIT).
+  const std::vector<runtime::Unit> *units_ = nullptr;
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;
   const runtime::ProtoBody *bodyOrder_ = nullptr;

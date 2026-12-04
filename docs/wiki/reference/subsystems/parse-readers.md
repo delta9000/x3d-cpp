@@ -146,8 +146,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - Declarations require X3D 3.3 or later, one of `angle`/`force`/`length`/`mass`, no duplicate category, a nonempty name without whitespace, and a finite positive conversion factor.
     - An invalid declaration throws; valid authored factors and field values remain unchanged for round-tripping.
     - Runtime conversion is described by `runtime/UnitConversion.hpp`.
-    - Runtime entry converts explicitly authored `TextureTransform.rotation` through the angle UNIT factor, including values forwarded via IS; UV center, translation and scale remain dimensionless.
-    - The focused `UNIT runtime: TextureTransform*` cases in `runtime_session_test.cpp` cover defaults, repeated initialization and subsequent radian writes.
+    - Writers convert normalized values back to the document's units ([Codecs writers](codecs-writers.md#unit-output-after-normalization)).
 
 - PROTO built-in-shadow quarantine — after `readDocument`, `parseDocument()` runs `quarantineBuiltinShadowingProtos` (`runtime/parse/X3DParse.cpp`): any `ProtoDeclare`/`ExternProtoDeclare` whose name is a built-in (`X3DNodeFactory::registry()`) is dropped and recorded as `ProtoWarning{Kind::BuiltinShadow}`, so the built-in keeps precedence (ADR-0033, `PROTO-SHADOW`). Applies uniformly across all four encodings from the single front door; lenient by default.
 

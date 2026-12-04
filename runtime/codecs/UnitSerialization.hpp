@@ -1,8 +1,12 @@
 #ifndef X3D_UNIT_SERIALIZATION_HPP
 #define X3D_UNIT_SERIALIZATION_HPP
 
+#include "UnitConversion.hpp"
 #include "X3DScene.hpp"
-#include <stdexcept>
+
+#include <any>
+#include <optional>
+#include <vector>
 
 namespace x3d::codec {
 // Under nonidentity units, an explicitly authored factory-default number may
@@ -18,14 +22,21 @@ inline const runtime::AuthoredScalarFields *authoredUnitDefaults(
   return nullptr;
 }
 
-// Runtime conversion mutates shared node values, but retains authoring units
-// and PROTO declarations. Removing UNIT metadata alone cannot restore fidelity.
-inline void requireUnnormalizedUnits(const runtime::Scene &scene) {
-  if (scene.hasNormalizedUnitValues && *scene.hasNormalizedUnitValues)
-    throw std::runtime_error(
-        "Cannot serialize a scene after nonidentity UNIT normalization; "
-        "serialize the parsed document before entering runtime, or reparse "
-        "the source into an independent document for authoring-unit output.");
+// After runtime normalization a scene holds runtime units. A writer emitting
+// it under the document's `units` converts each dimensional value back; the
+// result is nullopt when nothing changes (no normalization, no dimension, or a
+// factor of 1). Default elision compares the runtime value, since an omitted
+// field reads back as the canonical default.
+inline std::optional<std::any> authoringValue(const runtime::Scene *scene,
+                                              const std::vector<runtime::Unit> *units,
+                                              const x3d::nodes::X3DNode &node,
+                                              const x3d::core::FieldInfo &field) {
+  if (!scene || !units || !scene->hasNormalizedUnitValues || !*scene->hasNormalizedUnitValues)
+    return std::nullopt;
+  std::any value = field.get(node);
+  if (!runtime::unit_detail::rescale(node, field, value, *units, true))
+    return std::nullopt;
+  return value;
 }
 } // namespace x3d::codec
 #endif

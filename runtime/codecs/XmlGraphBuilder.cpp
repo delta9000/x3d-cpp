@@ -38,6 +38,7 @@ void XmlGraphBuilder::writeSceneInto(xml::Element *scene,
   opaque_ = &s.opaqueChildren;
   unitDefaults_ = authoredUnitDefaults(s.authoredScalarFields,
                                        units ? *units : s.sourceUnits);
+  units_ = units ? units : &s.sourceUnits;
   authorFields_ =
       s.authorFields
           .get(); // enable <ProtoInstance> re-emit for expanded primaries below
@@ -244,6 +245,10 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     if (defaults && text == defText &&
         !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
       continue;
+    if (auto authored = authoringValue(scene_, units_, *node, f)) {
+      value = std::move(*authored);
+      text = policy_.formatValue(f.type, value);
+    }
     if (policy_.options.significantDigits && !f.isEnum())
       text = formatValue(f.type, value, policy_.options);
     // An empty SF/MFString that is also the default-empty is already skipped;

@@ -22,13 +22,13 @@ namespace x3d::codec {
 using x3d::nodes::X3DNodeFactory;
 
 std::string JsonWriter::writeDocument(const runtime::X3DDocument &doc) {
-  requireUnnormalizedUnits(doc.scene);
   seen_.clear();
   defaults_.clear();
   scene_ = &doc.scene;
   opaque_ = &doc.scene.opaqueChildren;
   unitDefaults_ = authoredUnitDefaults(doc.scene.authoredScalarFields,
                                        doc.head.units);
+  units_ = &doc.head.units;
   authorFields_ = doc.scene.authorFields.get();
   version_ = doc.version;
   std::ostringstream os;
@@ -633,7 +633,9 @@ void JsonWriter::writeNode(std::ostringstream &os,
       if (defaults && val == jsonValue(*defaults, f) &&
           !(unitDefaults_ && unitDefaults_->contains(node, f.x3dName)))
         continue; // equals the type default -> omit
-      if (options_.significantDigits && !f.isEnum())
+      if (const auto authored = authoringValue(scene_, units_, *node, f))
+        val = jsonValue(*node, f, options_, &*authored);
+      else if (options_.significantDigits && !f.isEnum())
         val = jsonValue(*node, f, options_);
       members.push_back("\"@" + f.x3dName + "\": " + val);
     }
@@ -865,7 +867,8 @@ JsonWriter::jsonSceneNestedFor(const std::shared_ptr<X3DNode> &node,
 }
 
 std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f,
-                                 const WriterOptions &options) {
+                                 const WriterOptions &options,
+                                 const std::any *value) {
   if (f.isEnum()) {
     if (!f.getEnumString)
       return "";
@@ -880,7 +883,7 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f,
     }
     return jstr(s);
   }
-  std::any v = f.get(node);
+  std::any v = value ? *value : f.get(node);
   switch (f.type) {
   case X3DFieldType::SFBool:
     return fmtBool(std::any_cast<SFBool>(v));

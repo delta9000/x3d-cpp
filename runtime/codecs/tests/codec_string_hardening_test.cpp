@@ -552,41 +552,121 @@ TEST_CASE("shader author interfaces survive every writer") {
 
 // UNIT conversion is deliberately one-way until writers can preserve both
 // authored PROTO values and normalized built-in fields without double scaling.
-TEST_CASE("Document writers reject normalized UNIT values but preserve parsed units") {
+TEST_CASE("Document writers write normalized UNIT values back in authoring units") {
   const std::string source =
       "<X3D profile='Interchange' version='4.0'><head>"
       "<unit category='length' name='centimetre' conversionFactor='0.01'/>"
       "</head><Scene><Transform translation='100 0 0'/></Scene></X3D>";
   auto doc = codec::parseDocument(source);
-  const auto checkWritable = [](const runtime::X3DDocument &d) {
-    CHECK_NOTHROW(codec::XmlWriter().writeDocument(d));
-    CHECK_NOTHROW(codec::CanonicalXmlWriter().writeDocument(d));
-    CHECK_NOTHROW(codec::JsonWriter().writeDocument(d));
-    CHECK_NOTHROW(codec::VrmlWriter().writeDocument(d));
+  const auto writeAll = [](const runtime::X3DDocument &d) {
+    return std::vector<std::string>{codec::XmlWriter().writeDocument(d),
+                                    codec::CanonicalXmlWriter().writeDocument(d),
+                                    codec::JsonWriter().writeDocument(d),
+                                    codec::VrmlWriter().writeDocument(d)};
   };
-  checkWritable(doc);
+  const auto parsedOnly = writeAll(doc);
   auto roundtrip = codec::parseDocument(codec::XmlWriter().writeDocument(doc));
   REQUIRE(roundtrip.head.units.size() == 1);
   CHECK(roundtrip.head.units[0].conversionFactor == doctest::Approx(0.01));
-  CHECK(codec::XmlWriter().writeDocument(roundtrip) == codec::XmlWriter().writeDocument(doc));
 
   auto alias = doc; // Runtime builds may take a shallow Scene copy.
   auto transform = findNode<Transform>(doc.scene);
   REQUIRE(transform);
-  CHECK(transform->getTranslation().x == doctest::Approx(100));
   REQUIRE(doc.scene.sourceUnits.size() == 1);
   runtime::normalizeRuntimeUnits(alias.scene);
   CHECK(transform->getTranslation().x == doctest::Approx(1));
   CHECK(*doc.scene.hasNormalizedUnitValues);
   CHECK(*alias.scene.hasNormalizedUnitValues);
-  CHECK_THROWS_WITH(codec::XmlWriter().writeDocument(doc),
-      doctest::Contains("nonidentity UNIT normalization"));
-  CHECK_THROWS(codec::CanonicalXmlWriter().writeDocument(doc));
-  CHECK_THROWS(codec::JsonWriter().writeDocument(doc));
-  CHECK_THROWS(codec::VrmlWriter().writeDocument(doc));
-  CHECK_THROWS(codec::XmlWriter().writeScene(doc.scene));
-  CHECK_THROWS(codec::XmlWriter().writeDocument(alias));
-  checkWritable(roundtrip); // Independent parsing has not entered runtime.
+  // Every writer emits the authored centimetres, so the output is identical to
+  // the parse-only document and reads back to the same runtime value.
+  CHECK(writeAll(doc) == parsedOnly);
+  CHECK(writeAll(alias) == parsedOnly);
+  CHECK(contains(codec::XmlWriter().writeScene(doc.scene), "translation=\"100 0 0\""));
+  CHECK(transform->getTranslation().x == doctest::Approx(1)); // writers do not mutate
+  for (const auto &text : parsedOnly) {
+    auto reread = codec::parseDocument(text);
+    runtime::normalizeRuntimeUnits(reread.scene);
+    auto t = findNode<Transform>(reread.scene);
+    REQUIRE(t);
+    CHECK(t->getTranslation().x == doctest::Approx(1));
+  }
+}
+
+TEST_CASE("REQ-UNIT: dimensional fields outside the core set round-trip") {
+  auto doc = codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><head>"
+      "<unit category='length' name='centimetre' conversionFactor='0.01'/>"
+      "<unit category='angle' name='degree' conversionFactor='0.017453292519943295'/>"
+      "<unit category='mass' name='gram' conversionFactor='0.001'/>"
+      "<unit category='force' name='millinewton' conversionFactor='0.001'/>"
+      "</head><Scene>"
+      "<ClipPlane plane='0 1 0 200'/>"
+      "<LayoutGroup><Layout offsetUnits='\"WORLD\" \"PIXEL\"' offset='100 5'"
+      " sizeUnits='\"WORLD\"' size='200 300'/></LayoutGroup>"
+      "<HAnimHumanoid name='h'><HAnimMotion containerField='motions' joints='a b'"
+      " channels='2 Xposition Zrotation 1 Yposition' values='100 90 200 300 45 400'/>"
+      "</HAnimHumanoid>"
+      "<PositionDamper tolerance='50'/><OrientationDamper tolerance='-1'/>"
+      "<RigidBodyCollection><DoubleAxisHingeJoint containerField='joints'"
+      " suspensionForce='2000'/></RigidBodyCollection>"
+      "<FontStyle size='50'/>"
+      "<Sound maxBack='2000' minFront='300'/>"
+      "<TextureProjector location='0 0 500' fieldOfView='45'/>"
+      "<HAnimSegment name='s' mass='1500' centerOfMass='0 10 0'/>"
+      "<Shape><PointSet><Coordinate point='0 0 0'/></PointSet>"
+      "<Appearance><PointProperties attenuation='1 2 4'/></Appearance></Shape>"
+      "<Shape><IndexedFaceSet coordIndex='0 1 2'><Coordinate point='0 0 0 1 0 0 0 1 0'/>"
+      "<TextureCoordinateGenerator mode='SPHERE-REFLECT-LOCAL' parameter='1.5 100 200 300'/>"
+      "</IndexedFaceSet></Shape>"
+      "</Scene></X3D>");
+  const auto parsedOnly = codec::XmlWriter().writeDocument(doc);
+  runtime::normalizeRuntimeUnits(doc.scene);
+  REQUIRE(*doc.scene.hasNormalizedUnitValues);
+  std::vector<std::shared_ptr<X3DNode>> all;
+  std::function<void(const std::shared_ptr<X3DNode> &)> walk =
+      [&](const std::shared_ptr<X3DNode> &n) {
+        if (!n) return;
+        all.push_back(n);
+        for (const auto &f : n->fields()) {
+          if (!f.isNode() || !f.isReadable()) continue;
+          const auto v = f.get(*n);
+          if (f.type == core::X3DFieldType::SFNode)
+            walk(std::any_cast<std::shared_ptr<X3DNode>>(v));
+          else
+            for (const auto &c : std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(v))
+              walk(c);
+        }
+      };
+  for (const auto &n : doc.scene.rootNodes) walk(n);
+  const auto field = [&](const char *type, const char *name) {
+    for (const auto &node : all)
+      if (node->nodeTypeName() == type)
+        if (const auto *f = runtime::findField(*node, name))
+          return codec::formatValue(f->type, f->get(*node));
+    return std::string();
+  };
+  CHECK(field("ClipPlane", "plane") == "0 1 0 2");
+  CHECK(field("FontStyle", "size") == "0.5");
+  CHECK(field("Sound", "maxBack") == "20");
+  CHECK(field("Sound", "minFront") == "3");
+  CHECK(field("TextureProjector", "location") == "0 0 5");
+  CHECK(std::stod(field("TextureProjector", "fieldOfView")) == doctest::Approx(0.785398));
+  CHECK(field("HAnimSegment", "mass") == "1.5");
+  CHECK(field("HAnimSegment", "centerOfMass") == "0 0.1 0");
+  CHECK(field("PointProperties", "attenuation") == "1 200 40000");
+  CHECK(field("TextureCoordinateGenerator", "parameter") == "1.5 1 2 3");
+  CHECK(field("Layout", "offset") == "1 5");
+  CHECK(field("Layout", "size") == "2 3");
+  CHECK(field("HAnimMotion", "values") == "1 90 2 3 45 4"); // rotations stay degrees
+  CHECK(field("PositionDamper", "tolerance") == "0.5");
+  CHECK(field("OrientationDamper", "tolerance") == "-1");
+  CHECK(field("DoubleAxisHingeJoint", "suspensionForce") == "2");
+  for (const auto &text : {codec::XmlWriter().writeDocument(doc),
+                           codec::JsonWriter().writeDocument(doc),
+                           codec::VrmlWriter().writeDocument(doc)}) {
+    auto reread = codec::parseDocument(text);
+    CHECK(codec::XmlWriter().writeDocument(reread) == parsedOnly);
+  }
 }
 
 TEST_CASE("UNIT writer guard permits identity conversion and untouched defaults") {
@@ -626,7 +706,7 @@ TEST_CASE("UNIT writer guard does not reject retained Inline references") {
   CHECK(transform->getTranslation().x == doctest::Approx(1));
   CHECK(*child.scene.hasNormalizedUnitValues);
   CHECK_FALSE(*parent.scene.hasNormalizedUnitValues);
-  CHECK_THROWS(codec::XmlWriter().writeDocument(child));
+  CHECK(contains(codec::XmlWriter().writeDocument(child), "translation=\"100 0 0\""));
   for (const auto &output : {
            codec::XmlWriter().writeDocument(parent),
            codec::CanonicalXmlWriter().writeDocument(parent),

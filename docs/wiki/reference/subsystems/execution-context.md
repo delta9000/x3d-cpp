@@ -35,7 +35,17 @@ The Execution Context is the object a browser or SDK consumer drives each frame.
 - Built-in defaults stay canonical.
 - After entry, `writeField`, event payloads and routed updates use initial
   units directly.
-- The implementation and field map live in `runtime/UnitConversion.hpp`.
+- The implementation and field map live in `runtime/UnitConversion.hpp`. The
+  map covers every authorable length, angle, mass and force field of the
+  built-in nodes. Mixed fields have their own rules: light and
+  PointProperties `attenuation` (1/length, 1/length²), `ClipPlane.plane`
+  (offset only), `TextureCoordinateGenerator.parameter` in
+  SPHERE-REFLECT-LOCAL mode (the eye point), `Layout.offset`/`size`
+  (components in WORLD units) and `HAnimMotion.values` (position channels;
+  rotation channels are HAnim degrees). Geospatial coordinates follow their
+  `geoSystem`, and the bboxSize and damper `tolerance` -1 sentinels are kept.
+- Writers convert back to the document's units on output
+  ([Codecs writers](codecs-writers.md#unit-output-after-normalization)).
 
 Each tick drops the previous tick's dirty set and incorporates pending
 between-tick writes before evaluating Systems. Transform and bounds
