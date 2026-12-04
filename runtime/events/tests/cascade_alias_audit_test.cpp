@@ -157,7 +157,7 @@ TEST_CASE("addChildren and removeChildren edit children and emit children_change
   cascade.postEvent(source.get(), "removeChildren", std::any(MFNode{a}));
   cascade.process();
   REQUIRE(source->getChildren().size() == 1);
-  CHECK(source->getChildren()[0] == b);
+  CHECK((source->getChildren()[0] == b));
   REQUIRE(mirror->getChildren().size() == 1);
-  CHECK(mirror->getChildren()[0] == b);
+  CHECK((mirror->getChildren()[0] == b));
 }
