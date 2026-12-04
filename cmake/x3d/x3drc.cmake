@@ -14,6 +14,7 @@ if(X3D_CPP_BUILD_X3DRC)
         "${_x3drc}/src/address.cpp"
         "${_x3drc}/src/codec.cpp"
         "${_x3drc}/src/policy.cpp"
+        "${_x3drc}/src/script_host.cpp"
         "${_x3drc}/src/server.cpp"
         "${_x3drc}/src/stdio.cpp"
         "${_x3drc}/src/websocket.cpp")
@@ -38,6 +39,31 @@ if(X3D_CPP_BUILD_X3DRC)
         target_include_directories(x3drc_server_test PRIVATE "${_x3drc}/src")
         target_link_libraries(x3drc_server_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
         add_test(NAME x3drc_server_test COMMAND x3drc_server_test)
+
+        # External Script hosts (prototype): a real JVM runs the Script programs.
+        find_package(Java 17 COMPONENTS Development Runtime)
+        if(Java_FOUND)
+            set(_x3drc_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java")
+            file(GLOB _x3drc_host_java CONFIGURE_DEPENDS "${_x3drc}/java/x3drc/script/*.java")
+            file(GLOB _x3drc_test_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/*.java")
+            add_custom_command(
+                OUTPUT "${_x3drc_classes}/stamp"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_x3drc_classes}"
+                COMMAND "${Java_JAVAC_EXECUTABLE}" -d "${_x3drc_classes}" ${_x3drc_host_java}
+                COMMAND "${Java_JAVAC_EXECUTABLE}" -cp "${_x3drc_classes}" -d "${_x3drc_classes}" ${_x3drc_test_java}
+                COMMAND "${CMAKE_COMMAND}" -E touch "${_x3drc_classes}/stamp"
+                DEPENDS ${_x3drc_host_java} ${_x3drc_test_java}
+                COMMENT "Compiling the Java script host and test scripts")
+            add_custom_target(x3drc_java_classes DEPENDS "${_x3drc_classes}/stamp")
+            add_executable(x3drc_script_host_test "${_x3drc}/tests/script_host_test.cpp")
+            add_dependencies(x3drc_script_host_test x3drc_java_classes)
+            target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
+            target_compile_definitions(x3drc_script_host_test PRIVATE
+                X3DRC_JAVA="${Java_JAVA_EXECUTABLE}"
+                X3DRC_SCRIPT_CLASSPATH="${_x3drc_classes}")
+            add_test(NAME x3drc_script_host_test COMMAND x3drc_script_host_test)
+            set_tests_properties(x3drc_script_host_test PROPERTIES TIMEOUT 300)
+        endif()
 
         find_package(Python3 COMPONENTS Interpreter)
         if(Python3_FOUND)

@@ -169,6 +169,7 @@ nav:
       - Architecture: explanation/architecture.md
       - The tick model: explanation/tick-model.md
       - Seams, ports and backends: explanation/seams.md
+      - External Script hosts: explanation/external-script-hosts.md
       - Decisions (ADRs):
           - ADR template: explanation/decisions/0000-template.md
           - "ADR-0001: Ext Firewall": explanation/decisions/0001-ext-firewall.md
