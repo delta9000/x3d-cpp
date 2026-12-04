@@ -255,7 +255,7 @@ TEST_CASE("asset policy: mixed-kind and lexical-alias cycles are bounded") {
   CHECK(calls.size() == 2); // cycle state belongs to one call, not the factory
 }
 
-TEST_CASE("asset policy: nested Pending aborts parents and candidate fallback") {
+TEST_CASE("asset policy: a nested pending Inline stops its candidate fallback, not its parent") {
   Calls calls;
   AssetResolver assets = [&](const std::string &url, AssetKind kind) {
     calls.emplace_back(url, kind);
@@ -265,13 +265,13 @@ TEST_CASE("asset policy: nested Pending aborts parents and candidate fallback") 
     return AssetResult::makeReady({text.begin(), text.end()});
   };
   const auto pair = assetResolversFrom(assets);
-  CHECK(pair.proto({"root.x3d#A", "forbidden-parent-fallback.x3d#A"}, "memory://tree") == nullptr);
+  // The declaration's document loads; its Inline waits (ADR-0101).
+  CHECK(pair.proto({"root.x3d#A", "forbidden-parent-fallback.x3d#A"}, "memory://tree") != nullptr);
   CHECK(calls == Calls{{"memory://tree/root.x3d", AssetKind::ExternProto},
                       {"memory://tree/slow.x3d", AssetKind::Inline}});
   const auto doc = parseDocument(scene(external("A", "root.x3d#A")),
       Encoding::XML, "memory://tree", pair.proto, pair.inlineScene);
-  REQUIRE(doc.protoWarnings.size() == 1);
-  CHECK(doc.protoWarnings.front().kind == x3d::runtime::ProtoWarning::Kind::UnresolvedExtern);
+  CHECK(doc.protoWarnings.empty());
 }
 
 TEST_CASE("asset policy: failed malformed and throwing candidates fall back without I/O") {
@@ -337,7 +337,7 @@ TEST_CASE("asset policy: explicit empty opposite policies reject without default
                       {"memory://tree/inline.x3d", AssetKind::Inline}});
 }
 
-TEST_CASE("asset policy: nested EXTERNPROTO Pending stops its Inline parent") {
+TEST_CASE("asset policy: a pending EXTERNPROTO makes its Inline parent pending") {
   Calls calls;
   AssetResolver assets = [&](const std::string &url, AssetKind kind) {
     calls.emplace_back(url, kind);
@@ -349,10 +349,46 @@ TEST_CASE("asset policy: nested EXTERNPROTO Pending stops its Inline parent") {
   auto doc = parseDocument(scene(
       "<Inline url='&quot;parent.x3d&quot; &quot;forbidden-fallback.x3d&quot;'/>") ,
       Encoding::XML, "memory://tree", pair.proto, pair.inlineScene);
-  REQUIRE(doc.inlineWarnings.size() == 1);
-  CHECK(doc.inlineWarnings.front().kind == x3d::runtime::InlineWarning::Kind::UnresolvedUrl);
+  CHECK(doc.inlineWarnings.empty());
+  CHECK(doc.scene.pendingInlines.size() == 1);
   CHECK(calls == Calls{{"memory://tree/parent.x3d", AssetKind::Inline},
                       {"memory://tree/slow.x3d", AssetKind::ExternProto}});
+}
+
+TEST_CASE("asset policy: a pending top-level EXTERNPROTO makes the load pending") {
+  Calls calls;
+  bool arrived = false;
+  AssetResolver assets = [&](const std::string &url, AssetKind kind) {
+    calls.emplace_back(url, kind);
+    if (!arrived) return AssetResult::makePending();
+    const auto text = scene(proto("Slow", "<Transform><Shape><Box/></Shape></Transform>"));
+    return AssetResult::makeReady({text.begin(), text.end()});
+  };
+  const auto pair = assetResolversFrom(assets);
+  CHECK_THROWS_AS(pair.proto({"slow.x3d#Slow", "forbidden-fallback.x3d#Slow"},
+                             "memory://tree"), ProtoPendingError);
+  calls.clear();
+  const auto text = scene(
+      "<ExternProtoDeclare name='Slow' url='&quot;slow.x3d#Slow&quot;'/>"
+      "<ProtoInstance DEF='A' name='Slow'/><ProtoInstance name='Slow'/>");
+  auto first = loadDocument(text, Encoding::XML, "memory://tree", pair.proto, pair.inlineScene);
+  CHECK(first.status == LoadResult::Status::Pending);
+  CHECK(std::string(loadStatusName(first.status)) == "pending");
+  CHECK(first.message.find("memory://tree/slow.x3d") != std::string::npos);
+  CHECK(first.document.protoWarnings.empty());
+  CHECK(first.document.scene.pendingExternProtos ==
+        std::vector<std::string>{"memory://tree/slow.x3d"});
+  CHECK(first.document.scene.expandedSources.empty());
+  // Each instance asks; no fallback candidate is tried while one is pending.
+  CHECK(calls == Calls{{"memory://tree/slow.x3d", AssetKind::ExternProto},
+                      {"memory://tree/slow.x3d", AssetKind::ExternProto}});
+  arrived = true;
+  auto second = loadDocument(text, Encoding::XML, "memory://tree", pair.proto, pair.inlineScene);
+  CHECK(second.ok());
+  CHECK(second.document.protoWarnings.empty());
+  CHECK(second.document.scene.pendingExternProtos.empty());
+  CHECK(second.document.scene.expandedSources.size() == 2);
+  CHECK(second.document.scene.defs.count("A") == 1);
 }
 
 TEST_CASE("asset policy: empty captured source base does not inherit a later importer") {

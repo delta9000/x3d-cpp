@@ -26,6 +26,7 @@ the shared adapter embeds the SDK implementation.
 |---|---|
 | `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. |
 | `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO` sniffs the content. The optional base directory anchors relative includes. |
+| `x3d_doc_load_memory_with_resources` | The same, with every Inline and EXTERNPROTO document fetched through an `x3d_resource_handler` instead of the local file system. |
 | `x3d_doc_validate` | Reports every [`sdk::validate`](subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`. |
 | `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
@@ -49,12 +50,32 @@ has no working directory (WebAssembly without a filesystem). A `base_dir` that
 contains `://` is kept as written: it is a URL, and the base reported with
 textures and Anchor activations, not a local directory.
 
+### Resource handler
+
+`x3d_resource_handler(user, url, kind, &data, &size)` supplies bytes for a
+URL the runtime needs. `url` is fragment-free and resolved against the
+requesting document's base, which may be a URL. `kind` is
+`X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
+`_SHADER`, `_FONT` or `_EXTERNAL_GEOMETRY`.
+
+| Return | Effect |
+|---|---|
+| `X3D_RESOURCE_READY` | The adapter copies `size` bytes from `data` before the call returns. |
+| `X3D_RESOURCE_FAILED` | The next url candidate is tried. |
+| `X3D_RESOURCE_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory_with_resources` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
+
+A host that fetches asynchronously, such as a browser, starts the fetch on the
+first PENDING answer and keeps the bytes to answer later requests. On
+`X3D_PENDING` from the loader it waits for those fetches and loads again. Pass
+the same handler to the document loader and the session. See
+[ADR-0101](../explanation/decisions/0101-pending-inline-content.md).
+
 ### Sessions, fields, and listeners
 
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items. `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, and `resource_handler` fetches Inline documents loaded at run time and LoadSensor resources. `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
@@ -233,6 +254,7 @@ document includes.
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
 | Diagnostics, buffers, field values, meshes, deltas, materials, lights, environments, projector and EnvironmentLight lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
+| Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the loading or ticking thread. |
 | RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function. |
 | Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
 
@@ -261,8 +283,9 @@ the adapter.
 | `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, or destroy its own session, or a different thread attempted a session call. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
 | `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |
+| `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major. Major 2 added fields to `x3d_texture_data`,
-`x3d_material_data` and `x3d_session_options`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+`x3d_material_data` and `x3d_session_options`, and the resource handler. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

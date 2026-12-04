@@ -80,12 +80,15 @@ table is not allowed; a node type outside the node table is skipped.
 ## Load results
 
 `LoadResult::status` is `Ok`, `IoError` (the named file could not be opened or
-read: `FileReadError`), `ParseError`, `LimitExceeded` (a `ParseLimits` limit) or
-`Cancelled` (the limits' `Budget` cancel flag or deadline).
-`message` is the reason and `document` is set when `ok()`. `loadStatusName` gives
-`ok`, `io-error`, `parse-error`, `limit-exceeded` and `cancelled`. The C API maps
-them to `X3D_OK`, `X3D_ERR_IO`, `X3D_ERR_PARSE` and `X3D_ERR_LIMIT` (it passes no
-`Budget`, so `Cancelled` does not occur there).
+read: `FileReadError`), `ParseError`, `LimitExceeded` (a `ParseLimits` limit),
+`Cancelled` (the limits' `Budget` cancel flag or deadline) or `Pending` (an
+EXTERNPROTO's bytes are still on their way; `Scene::pendingExternProtos` lists
+them, see [ADR-0101](../../explanation/decisions/0101-pending-inline-content.md)).
+`message` is the reason. `document` is set when `ok()`, and holds the partial
+document when `Pending`. `loadStatusName` gives `ok`, `io-error`,
+`parse-error`, `limit-exceeded`, `cancelled` and `pending`. The C API maps them
+to `X3D_OK`, `X3D_ERR_IO`, `X3D_ERR_PARSE`, `X3D_ERR_LIMIT` and `X3D_PENDING`
+(it passes no `Budget`, so `Cancelled` does not occur there).
 
 ## Tests
 

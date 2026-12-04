@@ -1,9 +1,9 @@
 // Caller-owned asset-byte callback; see ADR-0023.
 // Render-time requests may return Pending and are retried without blocking.
-// Inline/EXTERNPROTO requests run synchronously before buildSceneGraph: they
-// require Ready or Failed, because scene nodes must exist before extraction.
+// Inline/EXTERNPROTO requests run synchronously inside a parse or tick.
 // AssetDocumentResolvers supplies fragment-free URLs relative to the source
-// directory and aborts the recursive load on Pending.
+// directory. Pending leaves an Inline unloaded until a later tick, and makes a
+// top-level EXTERNPROTO load report Pending (ADR-0101).
 #ifndef X3D_RUNTIME_EXTRACT_ASSET_RESOLVER_HPP
 #define X3D_RUNTIME_EXTRACT_ASSET_RESOLVER_HPP
 
@@ -24,8 +24,8 @@ namespace x3d::runtime::extract {
 enum class AssetKind {
   Texture,       // ImageTexture / Appearance.texture URL — contract (A), render-time.
   Movie,         // MovieTexture URL — contract (A), render-time (descriptor-only PoC).
-  Inline,        // Inline node url — contract (B), parse-time SYNC.
-  ExternProto,   // EXTERNPROTO url — contract (B), parse-time SYNC.
+  Inline,        // Inline node url — contract (B); Pending defers the Inline to a later tick.
+  ExternProto,   // EXTERNPROTO url — contract (B); Pending makes the Inline or load pending.
   ExternalGeometry, // external mesh blob for an ExternalGeometry node — contract (A), lazy materialize.
   Audio,         // AudioClip url — contract (A); decoded app-side via AudioDecoder.
   Shader,        // ShaderPart / ShaderProgram url — contract (A): Pending retries.
@@ -33,12 +33,13 @@ enum class AssetKind {
   Font,          // FontLibrary url (X3D 4.1) — contract (A): Pending retries.
 };
 
-// The lifecycle state of a resolve. Pending is only legal on the render-time
-// texture path (contract A); the parse-time path (contract B) must resolve to
-// Ready or Failed synchronously.
+// The lifecycle state of a resolve. On the render-time paths (contract A)
+// Pending retries later. On the document path (contract B) a Pending Inline
+// stays unloaded and a session asks again on a later tick; a Pending
+// EXTERNPROTO makes its Inline pending, or the top-level load report Pending.
 enum class AssetStatus {
   Ready,   // `bytes` carry the resolved asset.
-  Pending, // not ready yet; retry next frame (contract A only). `bytes` empty.
+  Pending, // not ready yet; asked again later. `bytes` empty.
   Failed,  // resolution failed (missing file, bad URL, IO error). `bytes` empty.
 };
 

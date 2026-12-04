@@ -8,6 +8,7 @@
 #include "x3d/nodes/TextureTransform.hpp"
 #include "doctest/doctest.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include "InlineExpand.hpp"
@@ -661,6 +662,118 @@ TEST_CASE("Session: deferred asset Inline cycles retain source ancestry") {
     session->tick(8);
     CHECK(loads == (mutual ? 5 : 3)); // unloading doesn't permanently blacklist a URL
   }
+}
+
+namespace {
+// A host fetch: Pending until the test "delivers" a url's bytes.
+struct PendingFetches {
+  std::map<std::string, std::string> delivered;
+  std::map<std::string, unsigned> asked;
+  AssetResolver resolver() {
+    return [this](const std::string &url, AssetKind) {
+      ++asked[url];
+      const auto it = delivered.find(url);
+      if (it == delivered.end()) return AssetResult::makePending();
+      return AssetResult::makeReady({it->second.begin(), it->second.end()});
+    };
+  }
+};
+} // namespace
+
+TEST_CASE("Session: a pending Inline loads on the tick its bytes arrive") {
+  PendingFetches host;
+  const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());
+  auto doc = x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <Inline DEF='A' url='"a.x3d"'/>
+      <Shape><InlineGeometry url='"g.x3d"'/></Shape>
+    </Scene></X3D>)", x3d::codec::Encoding::XML, "memory://w",
+    resolvers.proto, resolvers.inlineScene);
+  // Pending is not a failure: no warning, and the nodes are listed as pending.
+  CHECK(doc.inlineWarnings.empty());
+  CHECK(doc.scene.pendingInlines.size() == 2);
+  SessionOptions options;
+  options.inlineResolver = resolvers.inlineScene;
+  options.baseUrl = "memory://w";
+  auto session = RuntimeSession::create(std::move(doc), options);
+  session->tick(0);
+  session->tick(0.1);
+  CHECK(session->fullSnapshot().added.empty());
+  CHECK(host.asked["memory://w/a.x3d"] <= 3); // the parse, then once per tick
+
+  host.delivered["memory://w/a.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape>"
+      "<Inline DEF='B' url='\"b.x3d\"'/></Scene></X3D>";
+  session->tick(0.2);
+  CHECK(session->fullSnapshot().added.size() == 1); // the Box; b.x3d is pending
+  CHECK(session->scene().pendingInlines.size() == 2); // B and the InlineGeometry
+
+  host.delivered["memory://w/b.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene><Shape><Sphere/></Shape></Scene></X3D>";
+  host.delivered["memory://w/g.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene><Shape><Cone/></Shape></Scene></X3D>";
+  session->tick(0.3);
+  CHECK(session->fullSnapshot().added.size() == 3);
+  CHECK(session->scene().pendingInlines.empty());
+  CHECK(session->document().inlineWarnings.empty());
+  const auto askedA = host.asked["memory://w/a.x3d"];
+  session->tick(0.4);
+  CHECK(host.asked["memory://w/a.x3d"] == askedA); // loaded: no more requests
+}
+
+TEST_CASE("Session: a pending Inline that fails reports once and is not asked again") {
+  unsigned asked = 0;
+  bool fail = false;
+  SessionOptions options;
+  const auto resolvers = x3d::codec::assetResolversFrom(
+      [&](const std::string &, AssetKind) {
+        ++asked;
+        return fail ? AssetResult::makeFailed() : AssetResult::makePending();
+      });
+  options.inlineResolver = resolvers.inlineScene;
+  options.baseUrl = "memory://w";
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Inline url='\"a.x3d\"'/></Scene></X3D>",
+      x3d::codec::Encoding::XML, "memory://w", resolvers.proto, resolvers.inlineScene),
+      options);
+  session->tick(0);
+  fail = true;
+  session->tick(1);
+  CHECK(session->document().inlineWarnings.size() == 1);
+  CHECK(session->scene().pendingInlines.empty());
+  const unsigned before = asked;
+  session->tick(2);
+  session->tick(3);
+  CHECK(asked == before);
+}
+
+TEST_CASE("Session: LoadSensor stays active while nested Inline content is pending") {
+  PendingFetches host;
+  host.delivered["memory://w/a.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<Inline url='\"b.x3d\"'/></Scene></X3D>";
+  const auto resolvers = x3d::codec::assetResolversFrom(host.resolver());
+  SessionOptions options;
+  options.inlineResolver = resolvers.inlineScene;
+  options.assetResolver = host.resolver();
+  options.baseUrl = "memory://w";
+  auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
+    <X3D profile='Full' version='4.0'><Scene>
+      <LoadSensor DEF='Sensor'><Inline url='"a.x3d"'/></LoadSensor>
+    </Scene></X3D>)", x3d::codec::Encoding::XML, "memory://w",
+    resolvers.proto, resolvers.inlineScene), options);
+  auto *sensor = dynamic_cast<x3d::nodes::LoadSensor *>(session->scene().resolve("Sensor").get());
+  REQUIRE(sensor);
+  session->tick(0);
+  session->tick(0.1);
+  CHECK(sensor->getIsActive());
+  CHECK_FALSE(sensor->getIsLoaded());
+  host.delivered["memory://w/b.x3d"] =
+      "<X3D profile='Full' version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
+  session->tick(0.2);
+  session->tick(0.3);
+  CHECK(sensor->getIsLoaded());
+  CHECK_FALSE(sensor->getIsActive());
 }
 
 TEST_CASE("RuntimeSession uses the extraction weight mode for trimmed picks "

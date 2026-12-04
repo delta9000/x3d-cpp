@@ -12,6 +12,7 @@ if(X3D_CPP_BUILD_TESTS)
         add_executable(x3d_c_api_doctest
             "${_c_api_tests}/c_api_doctest.cpp"
             "${_c_api_tests}/c_api_feed_doctest.cpp"
+            "${_c_api_tests}/c_api_resources_doctest.cpp"
             "${_c_api_tests}/c_api_test.c")
         target_compile_definitions(x3d_c_api_doctest PRIVATE
             X3D_C_TEST_GZIP="${CMAKE_CURRENT_SOURCE_DIR}/runtime/parse/tests/data/gzip/HelloWorld.x3dv.gz")

@@ -8,6 +8,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Asynchronous resource loading (ADR-0101).** An Inline or InlineGeometry
+  whose asset resolver answers `Pending` stays unloaded, is listed in
+  `Scene::pendingInlines` with no warning, and loads on the tick its bytes
+  arrive; LoadSensor waits for it. A pending EXTERNPROTO makes the Inline that
+  needs it pending; in the loaded document it makes `loadDocument` return
+  `LoadResult::Status::Pending` (`X3D_PENDING` in C). The C API takes an
+  `x3d_resource_handler` in `x3d_doc_load_memory_with_resources` and
+  `x3d_session_options`.
+
 - **C render feed parity (C ABI major 2).** The C API carries item info
   (kind, role, layer, viewport, LocalFog, clip planes), layers, LocalFog,
   texture projectors, EnvironmentLights, RenderedTextures, particles, volumes
