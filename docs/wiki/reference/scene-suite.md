@@ -117,7 +117,9 @@ Each assertion has one subject, an optional time, one or more comparators and a
 
 A `field` or `event` subject may name an inputOutput field `x` as `set_x` or
 `x_changed`. An SFNode or MFNode field reads as the names of its nodes: `NULL`,
-one name, or the names separated by spaces; a YAML `null` equals `NULL`. A
+one name, or the names separated by spaces; a YAML `null` equals `NULL`, and
+`NULL` also matches an empty MFNode. Hexadecimal numbers such as SFImage
+pixels compare by value. A
 quoted string compares by its content, and an MFString equals a YAML list of
 its strings.
 

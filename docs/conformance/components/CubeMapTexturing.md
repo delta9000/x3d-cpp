@@ -4,9 +4,9 @@ _Generated. Levels 1,2,3 · 3 nodes · profiles: Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| ComposedCubeMapTexture | 1 | ✓ | — | — | CMT-1, DELTA-PENDING-RESOURCES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode |
-| GeneratedCubeMapTexture | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode |
-| ImageCubeMapTexture | 2 | ✓ | — | — | CMT-IMAGE-EMPTY-URL, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, REQ-FTP, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode, X3DUrlObject |
+| ComposedCubeMapTexture | 1 | ✓ | — | — | CMT-1, DELTA-PENDING-RESOURCES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, ROUTE-ENUM-STRING-TYPES, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode |
+| GeneratedCubeMapTexture | 3 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, ROUTE-ENUM-STRING-TYPES, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode |
+| ImageCubeMapTexture | 2 | ✓ | — | — | CMT-IMAGE-EMPTY-URL, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-CUBE, REQ-FTP, ROUTE-ENUM-STRING-TYPES, ROUTE-IO-ALIAS | X3DAppearanceChildNode, X3DEnvironmentTextureNode, X3DTextureNode, X3DUrlObject |
 
 ## Findings
 

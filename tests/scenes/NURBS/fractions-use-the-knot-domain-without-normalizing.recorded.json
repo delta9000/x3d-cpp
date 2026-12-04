@@ -1,0 +1,12 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Domain.value_changed", "2 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Domain.value_changed", "4 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Domain.value_changed", "8 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Domain.value_changed", "8 4 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Domain.value_changed", "8 8 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Domain.value_changed", "0 0 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

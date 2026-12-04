@@ -16,8 +16,8 @@ expect:
     why: "§8.2.4.4: pausing preserves an active node rather than deactivating it."
   - field: Tone.elapsedTime
     during: [0.4, 0.7]
-    equals: 0.2
-    why: "§8.2.4.2 and §8.2.4.4: 0.2 seconds elapse between start 0.2 and pause 0.4, then the clock freezes."
+    equals: 0.1
+    why: "§8.2.4.4: while paused the node holds its last output value, sent at the 0.3 tick; its internal clock freezes at the pause."
   - event: Tone.elapsedTime
     during: [0.5, 0.7]
     count: 0

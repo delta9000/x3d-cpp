@@ -2,7 +2,7 @@
 title: Key-device sensors
 summary: Time-driven system that drains the per-tick KeyState event queue and emits ISO/IEC 19775-1 §21 outputs to every enabled KeySensor and StringSensor.
 tags: [subsystem, key-device, keysensor, stringsensor, keyboard, key-state, events]
-updated: 2026-09-26
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -85,7 +85,10 @@ public:
 "Only one key device sensor may be active at a time": when a KeySensor or
 StringSensor receives `enabled` TRUE, the system sends `enabled` FALSE to every
 other enabled key device sensor (KDS-6), through an
-`X3DExecutionContext::addFieldWriteListener` hook.
+`X3DExecutionContext::addFieldWriteListener` hook. The same hook sets `isActive`
+TRUE on the sensor that was enabled, before any key is typed, and FALSE on one
+that loses `enabled` while active. A StringSensor enabled this way is already
+active when typing begins, so its first character sends no second TRUE.
 
 ### KeySensor outputs per tick
 

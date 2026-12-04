@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Source.isStandAlone", "true"], ["Target.isStandAlone", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Source.articulationParameterArray", "0 0 0 0 0 0 0 -2"], ["Source.articulationParameterChangeIndicatorArray", "0 0 0 0 0 0 0 1"], ["Source.articulationParameterValue7_changed", "-2"], ["Target.articulationParameterArray", "0 0 0 0 0 0 -2 0"], ["Target.articulationParameterChangeIndicatorArray", "0 0 0 0 0 0 1 0"], ["Target.articulationParameterValue6_changed", "-2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Source.articulationParameterArray", "0 0 0 0 0 0 0 3"], ["Source.articulationParameterChangeIndicatorArray", "0 0 0 0 0 0 0 2"], ["Source.articulationParameterValue7_changed", "3"], ["Target.articulationParameterArray", "0 0 0 0 0 0 3 0"], ["Target.articulationParameterChangeIndicatorArray", "0 0 0 0 0 0 2 0"], ["Target.articulationParameterValue6_changed", "3"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Driver.scale", "0 0"], ["Follower.scale", "0 0"]], "delta": [0, 0, 0, 2, 2, 0]},
+    {"t": 0.4, "changes": [["Driver.scale", "-2 -3"], ["Follower.scale", "-2 -3"]], "delta": [0, 0, 0, 2, 2, 0]}
+  ],
+  "feeds": []
+}

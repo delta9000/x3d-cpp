@@ -355,7 +355,7 @@ TEST_CASE("UNIT runtime: PhysicsSystem receives kilograms and newtons") {
   auto backend = std::make_shared<UnitRecordingBackend>();
   PhysicsSystem physics(backend);
   physics.attach(doc.scene.resolve("World").get(), ctx);
-  physics.update(0, ctx); physics.update(0.02, ctx);
+  physics.step(0, ctx); physics.step(0.02, ctx);
   CHECK(backend->mass.mass == doctest::Approx(2));
   CHECK(backend->force.y == doctest::Approx(10));
   CHECK(backend->torque.z == doctest::Approx(2));

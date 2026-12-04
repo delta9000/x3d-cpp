@@ -6,13 +6,13 @@ run: {fps: 10, duration: 0.1}
 expect:
   - feed: items.Boundary.topology
     at: 0
-    equals: Lines
+    equals: LINES
     why: "§14.3.4: equality of inner and outer radii requires a circular line; solid TRUE does not turn it into a surface."
   - feed: items.Inside.topology
     at: 0
-    equals: Triangles
+    equals: TRIANGLES
     why: "§14.3.4: a strictly smaller positive inner radius leaves an annular surface, even for a narrow gap."
   - feed: items.Zero.topology
     at: 0
-    equals: Triangles
+    equals: TRIANGLES
     why: "§14.3.4: the inclusive innerRadius boundary zero produces a completely filled surface."

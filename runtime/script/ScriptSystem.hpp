@@ -125,6 +125,16 @@ public:
       scripts_.back()->sai.setResourceLimits(resourceLimits_);
       e = scripts_.back().get();
     }
+    if (!urlListener_) {
+      // §29.2.2: a url event replaces the program; the old one is shut down
+      // and the new one initialized at that event's timestamp.
+      urlListener_ = true;
+      ctx.addFieldWriteListener(ctx.guardCallback(*this, [this, &ctx](const FieldAddress &a) {
+        if (a.field != "url" && a.field != "set_url") return;
+        auto *target = dynamic_cast<x3d::nodes::Script *>(a.node);
+        if (target && entryFor(target)) setUrl(target, target->getUrl(), ctx);
+      }));
+    }
     if (script->getLoad()) {
       loadAndInitialize(*e, ctx);
     }
@@ -298,8 +308,7 @@ public:
       e = entryFor(script);
     }
     if (e && e->handle != kInvalidScriptHandle) {
-      engine_->shutdown(e->handle);
-      e->handle = kInvalidScriptHandle;
+      engine_->retire(std::exchange(e->handle, kInvalidScriptHandle));
     }
     script->setUrl(newUrl);
     if (e) {
@@ -386,6 +395,7 @@ public:
   }
 
 private:
+  bool urlListener_ = false;
   struct DeferredEvent {
     std::string eventName;
     std::any value;

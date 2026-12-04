@@ -1,0 +1,13 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Probe.isActive", "true"], ["Probe.pickedGeometry", "Box#0"], ["Probe.pickedPoint", "4 0 0"]], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Left.pickable", "true"], ["Right.pickable", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Probe.pickedPoint", "-4 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Left.pickable", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Probe.isActive", "false"], ["Probe.pickedGeometry", ""], ["Probe.pickedPoint", ""]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Right.pickable", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Probe.isActive", "true"], ["Probe.pickedGeometry", "Box#0"], ["Probe.pickedPoint", "4 0 0"]], "delta": [2, 2, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

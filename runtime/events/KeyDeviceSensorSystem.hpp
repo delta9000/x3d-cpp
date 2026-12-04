@@ -34,7 +34,16 @@ public:
       focusListener_ = true;
       ctx.addFieldWriteListener(ctx.guardCallback(*this, [this, &ctx](const FieldAddress &a) {
         if (a.field != "enabled" && a.field != "set_enabled") return;
-        if (!isKeyDevice(a.node) || !enabledOf(a.node)) return;
+        if (!isKeyDevice(a.node)) return;
+        const bool enabled = enabledOf(a.node);
+        // §21.2: enabling "causes the isActive field of the key device sensor
+        // to be set to TRUE", before any key is typed; a sensor that loses
+        // enabled is no longer the active one.
+        if (enabled != isActiveOf(a.node))
+          ctx.postEvent(a.node, "isActive", std::any(SFBool{enabled}));
+        if (auto *s = dynamic_cast<x3d::nodes::StringSensor *>(a.node))
+          strings_[s].active = enabled;
+        if (!enabled) return;
         for (X3DNode *other : devices())
           if (other != a.node && enabledOf(other))
             ctx.postEvent(other, "enabled", std::any(SFBool{false}));
@@ -68,6 +77,11 @@ private:
   }
   bool isKeyDevice(const X3DNode *n) const {
     for (X3DNode *d : devices()) if (d == n) return true;
+    return false;
+  }
+  static bool isActiveOf(const X3DNode *n) {
+    if (auto *k = dynamic_cast<const x3d::nodes::KeySensor *>(n)) return k->getIsActive();
+    if (auto *s = dynamic_cast<const x3d::nodes::StringSensor *>(n)) return s->getIsActive();
     return false;
   }
   static bool enabledOf(const X3DNode *n) {

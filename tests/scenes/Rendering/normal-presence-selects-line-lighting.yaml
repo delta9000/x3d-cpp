@@ -7,9 +7,9 @@ inputs:
   - {at: 0.2, send: UnlitGeometry.normal, value: Directions}
   - {at: 0.3, send: LitGeometry.normal, value: NULL}
 expect:
-  - {feed: items.LitLine.material.model, at: 0, equals: PHONG, why: "§11.2.2.5: supplied normals make the line use the Material lighting equations."}
-  - {feed: items.UnlitLine.material.model, at: 0, equals: UNLIT, why: "§11.2.2.5: a line without normals uses unlit equations despite having a Material."}
+  - {feed: items.LitLine.hasNormals, at: 0, equals: true, why: "§11.2.2.5: supplied normals make the line use the Material lighting equations."}
+  - {feed: items.UnlitLine.hasNormals, at: 0, equals: false, why: "§11.2.2.5: a line without normals uses unlit equations despite having a Material."}
   - {feed: items.UnlitLine.material.emissive, at: 0, equals: [0.1, 0.3, 0.5], why: "§11.2.2.5: only Material.emissiveColor supplies the unlit line colour."}
-  - {feed: items.UnlitLine.material.model, at: 0.2, equals: PHONG, why: "§11.2.2.5: attaching the shared Normal changes this line to Material lighting."}
-  - {feed: items.LitLine.material.model, at: 0.3, equals: UNLIT, why: "§11.2.2.5: removing normals switches the formerly lit line to unlit equations."}
-  - {feed: items.UnlitLine.material.model, at: 0.3, equals: PHONG, why: "§11.2.2.5: detaching normals from the other line does not remove this line's normal information."}
+  - {feed: items.UnlitLine.hasNormals, at: 0.2, equals: true, why: "§11.2.2.5: attaching the shared Normal changes this line to Material lighting."}
+  - {feed: items.LitLine.hasNormals, at: 0.3, equals: false, why: "§11.2.2.5: removing normals switches the formerly lit line to unlit equations."}
+  - {feed: items.UnlitLine.hasNormals, at: 0.3, equals: true, why: "§11.2.2.5: detaching normals from the other line does not remove this line's normal information."}

@@ -4,10 +4,10 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| Anchor | 2 | ✓ | — | — | AUD-NET-3, GRP-ADDCHILDREN, IACC-4, META-EXTENDED-ATTRIBUTES-WRITE, NSN-11, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode, X3DUrlObject |
-| Inline | 2 | ✓ | — | — | ASSET-LOADER-TRANSITIVE-POLICY, AUD-NET-1, AUD-NET-2, IMPORT-EXPORT-WIRE, INLINE-VISIBLE, JSON-STATEMENT-PLACEMENT, LOADSENSOR-EMPTY-NESTED-INLINE, LOADSENSOR-INLINE-URL-RELOAD, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-AUTHOR-FIELD-OWNERSHIP, NSN-12, PROTO-BODY-IMPORT-MODEL, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, VRML-IMPORT-EXPORT-WRITE | X3DBoundedObject, X3DChildNode, X3DUrlObject |
+| Anchor | 2 | ✓ | — | — | AUD-NET-3, GRP-ADDCHILDREN, IACC-4, META-EXTENDED-ATTRIBUTES-WRITE, NSN-11, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBoundedObject, X3DChildNode, X3DGroupingNode, X3DUrlObject |
+| Inline | 2 | ✓ | — | — | ASSET-LOADER-TRANSITIVE-POLICY, AUD-NET-1, AUD-NET-2, IMPORT-EXPORT-WIRE, INLINE-VISIBLE, JSON-STATEMENT-PLACEMENT, LOADSENSOR-EMPTY-NESTED-INLINE, LOADSENSOR-INLINE-URL-RELOAD, META-EXTENDED-ATTRIBUTES-WRITE, NATIVE-AUTHOR-FIELD-OWNERSHIP, NSN-12, PROTO-BODY-IMPORT-MODEL, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, VRML-IMPORT-EXPORT-WRITE | X3DBoundedObject, X3DChildNode, X3DUrlObject |
 | InlineGeometry | 4 | ✓ | ✗ | — | DELTA-PACKED-PAYLOAD, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, V41-BINDINGS, V41-INLINE-GEOMETRY, X41-UOM-DRAFT-DIFFS | X3DGeometryNode, X3DUrlObject |
-| LoadSensor | 3 | ✓ | — | ? | AUD-NET-3, LOADSENSOR-EMPTY-NESTED-INLINE, LOADSENSOR-INLINE-URL-RELOAD, LOADSENSOR-SAMETICK-ACTIVE, META-EXTENDED-ATTRIBUTES-WRITE, NSN-1, NSN-11, NSN-12, NSN-2, NSN-3, NSN-4, NSN-5, NSN-6, NSN-7, NSN-9, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
+| LoadSensor | 3 | ✓ | — | ◑ | AUD-NET-3, LOADSENSOR-EMPTY-NESTED-INLINE, LOADSENSOR-FAILED-LOAD-ACTIVE, LOADSENSOR-INLINE-URL-RELOAD, LOADSENSOR-SAMETICK-ACTIVE, META-EXTENDED-ATTRIBUTES-WRITE, NSN-1, NSN-11, NSN-12, NSN-2, NSN-3, NSN-4, NSN-5, NSN-6, NSN-7, NSN-9, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
 
 ## Findings
 
@@ -58,4 +58,6 @@ _Generated. Levels 2,3,4 · 4 nodes · profiles: Interactive, Immersive, Full._
   - hasUnloadedInline skips an Inline that names nothing to load. Test: tests/scenes/Networking/load-sensor.
 - **LOADSENSOR-SAMETICK-ACTIVE** [minor/FIXED] — §9.4.3: A watched child that began and finished loading between two evaluations produced isLoaded and loadTime with no isActive TRUE and FALSE.
   - After its first evaluation the sensor sends isActive TRUE when it finds every child loaded and the completion events (isLoaded, loadTime, progress 1, isActive FALSE) at the next evaluation. Children already loaded at the first evaluation still give the single isLoaded and progress burst. Tests: events_misc_test.cpp, tests/scenes/Networking/load-sensor.
+- **LOADSENSOR-FAILED-LOAD-ACTIVE** [minor/FIXED] — §9.4.3: A load that began and failed between two LoadSensor evaluations sent isLoaded FALSE with no isActive TRUE and FALSE pair.
+  - LoadSensorSystem sends isActive TRUE when it finds such a failure and the failure events at the next evaluation, as it does for a load that began and finished. Tests: tests/scenes/Networking/failed-load-has-no-success-time.
 

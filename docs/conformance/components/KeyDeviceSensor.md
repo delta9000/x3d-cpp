@@ -4,8 +4,8 @@ _Generated. Levels 1,2 · 2 nodes · profiles: Interactive, Immersive, Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| KeySensor | 1 | ✓ | — | ? | KDS-1, KDS-10, KDS-2, KDS-3, KDS-4, KDS-5, KDS-6, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DKeyDeviceSensorNode, X3DSensorNode |
-| StringSensor | 2 | ✓ | — | ? | AUD-KDS-1, AUD-KDS-2, KDS-1, KDS-10, KDS-6, KDS-7, KDS-8, KDS-9, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DKeyDeviceSensorNode, X3DSensorNode |
+| KeySensor | 1 | ✓ | — | ◑ | KDS-1, KDS-10, KDS-2, KDS-3, KDS-4, KDS-5, KDS-6, KEYSENSOR-ENABLE-ACTIVATES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DKeyDeviceSensorNode, X3DSensorNode |
+| StringSensor | 2 | ✓ | — | ◑ | AUD-KDS-1, AUD-KDS-2, KDS-1, KDS-10, KDS-6, KDS-7, KDS-8, KDS-9, KEYSENSOR-ENABLE-ACTIVATES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DKeyDeviceSensorNode, X3DSensorNode |
 
 ## Findings
 
@@ -29,4 +29,6 @@ _Generated. Levels 1,2 · 2 nodes · profiles: Interactive, Immersive, Full._
   - StringSensor deletion removes all bytes of the final UTF-8 character. Covered by 'StringSensor deletion removes one UTF-8 character'.
 - **AUD-KDS-2** [minor/CLOSED] — §21.4.2: enteredText is not cleared after finalText is generated.
   - StringSensor clears the stored enteredText output field after posting finalText without posting an enteredText event. Covered by 'StringSensor enteredText field resets silently at termination'.
+- **KEYSENSOR-ENABLE-ACTIVATES** [minor/FIXED] — §21.2: Enabling a key device sensor did not set isActive TRUE; 21.2 says enabling causes isActive to be set TRUE, before any key is typed.
+  - KeyDeviceSensorSystem's enabled listener posts isActive TRUE on the enabled sensor and FALSE on one that loses enabled while active. Tests: tests/scenes/KeyDeviceSensor/enabling-activates-before-typing.
 

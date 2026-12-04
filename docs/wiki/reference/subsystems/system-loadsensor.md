@@ -2,7 +2,7 @@
 title: LoadSensor
 summary: LoadSensor as a live X3DNetworkSensorNode — a time-driven System that observes each sensor's watched X3DUrlObject children through the AssetResolver seam and emits isActive/isLoaded/loadTime/progress per §9.4.3.
 tags: [subsystem, loadsensor, networking, asset-resolver, sensors]
-updated: 2026-09-26
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - system-asset-io.md
@@ -51,6 +51,7 @@ emits `isActive`, `progress`, `isLoaded` and `loadTime`.
 | Terminal failure (any child Failed, or timeout) | `isLoaded=FALSE`, `isActive=FALSE` |
 | First-evaluation all-Ready | `isLoaded=TRUE`, `loadTime=now`, `progress=1` — no isActive pulse |
 | All-Ready found at a later evaluation with the sensor not active (a load began and ended between two evaluations) | `isActive=TRUE`; the terminal success events follow at the next evaluation |
+| A failed child found at a later evaluation with the sensor not active (a load began and failed between two evaluations) | `isActive=TRUE`; the terminal failure events follow at the next evaluation |
 | `enabled` → FALSE while active | `isActive=FALSE` only; state resets, re-enable starts fresh |
 
 `progress` is `readyCount / watchedCount` over unique watched children, emitted

@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Start.bindTime", "0.4"], ["Start.isBound", "false"], ["Destination.bindTime", "0.4"], ["Destination.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Completion.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Completion.isActive", "false"], ["Completion.isLoaded", "true"], ["Completion.loadTime", "0.6000000000000001"], ["Completion.progress", "1"], ["Dependent.load", "true"]], "delta": [3, 2, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

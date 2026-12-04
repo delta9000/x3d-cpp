@@ -20,8 +20,8 @@ expect:
     why: "§27.2.3: empty weights mean unit weights; the degree-one curve at parameter 0.5 is the midpoint of 0 and 8."
   - field: Rational.value_changed
     at: 0.2
-    equals: "6 0 0"
-    why: "§27.2.3: at the midpoint the rational basis weights are 0.5 and 1.5, giving x=(0+12)/2=6."
+    equals: "2 0 0"
+    why: "ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so at the midpoint x=(0.5*8)/(0.5*1+0.5*3)=2."
   - field: Points.point
     at: 0.3
     equals: "0 4 0 8 4 0"
@@ -35,5 +35,5 @@ expect:
     why: "§27.2.3: independent control-point animation changes the unit-weight curve to the midpoint of the updated shared coordinates."
   - field: Rational.value_changed
     at: 0.5
-    equals: "6 4 0"
-    why: "§27.2.3: the second curve reads the same animated points but retains weights 1 and 3, giving x=6 and y=4."
+    equals: "2 2 0"
+    why: "The second curve reads the same animated points and keeps weights 1 and 3; ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so x=(0.5*8)/2=2 and y=(0.5*4+0.5*4)/2=2."

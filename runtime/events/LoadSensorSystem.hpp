@@ -419,7 +419,18 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
       if (!st.everEvaluated)
         successBurst(); // R6: empty watch set is a vacuous first-eval success
     } else if (failedCount > 0) {
-      failureBurst();
+      if (st.everEvaluated && !st.active) {
+        // §9.4.3: a load that began and failed between two evaluations still
+        // began, so isActive TRUE goes out now and the failure next time.
+        st.active = true;
+        if (!restartTimeout)
+          st.activatedAt = now;
+        emit(ctx, ls, "isActive", SFBool{true});
+        if (sensorHook_)
+          sensorHook_(ls, true, now);
+      } else {
+        failureBurst();
+      }
     } else if (readyCount == total) {
       if (st.everEvaluated && !st.active) {
         // §9.4.3: a load that began and finished between two evaluations still

@@ -6,6 +6,7 @@
 #define X3D_RUNTIME_INLINE_EXPAND_HPP
 
 #include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
 #include "InlineResolver.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DScene.hpp"
@@ -232,7 +233,7 @@ inline void wireProtoImports(Scene &scene) {
     if (!target.targetNode) return {};
     auto field = proto_detail::findIsBodyField(*target.targetNode, target.targetField,
         source ? AccessType::OutputOnly : AccessType::InputOnly, *scene.authorFields);
-    if (!field || (nominal && field->type != *nominal)) return {};
+    if (!field || (nominal && !sameWireType(field->type, *nominal))) return {};
     if (source ? field->access != AccessType::OutputOnly && field->access != AccessType::InputOutput
                : field->access != AccessType::InputOnly && field->access != AccessType::InputOutput)
       return {};
@@ -260,13 +261,13 @@ inline void wireProtoImports(Scene &scene) {
     if (route.owner.expired()) continue;
     const auto sources = resolve(route.source, true);
     const auto sinks = resolve(route.sink, false);
-    if (sources.type && sinks.type && sources.type != sinks.type) continue;
+    if (sources.type && sinks.type && !sameWireType(*sources.type, *sinks.type)) continue;
     for (const auto &source : sources.targets) {
       const auto from = physical(source, true, sources.type);
       if (!from) continue;
       for (const auto &sink : sinks.targets) {
         const auto to = physical(sink, false, sinks.type);
-        if (!to || from->type != to->type) continue;
+        if (!to || !sameWireType(from->type, to->type)) continue;
         if (published.insert({source.targetNode.get(), sink.targetNode.get(),
                               from->x3dName, to->x3dName}).second)
           scene.resolvedInlineRoutes.push_back(

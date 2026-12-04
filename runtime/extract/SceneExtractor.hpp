@@ -2291,6 +2291,9 @@ private:
           (t == "MetadataSet" && f.x3dName == "value")) return;
       // §23.4.2: Collision.proxy is collision-only geometry — never rendered.
       if (t == "Collision" && f.x3dName == "proxy") return;
+      // §37.4.11: a RigidBodyCollection and its children are not renderable;
+      // a collidable is drawn where the transformation hierarchy places it.
+      if (t == "RigidBodyCollection") return;
       // An outputOnly node field (a pick sensor's pickedGeometry) reports
       // nodes placed elsewhere.
       if (f.access == x3d::core::AccessType::OutputOnly) return;

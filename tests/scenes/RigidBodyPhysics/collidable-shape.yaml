@@ -33,7 +33,6 @@ expect:
   - 0
   why: '§37.4.3 and §37.3.1: collidable translation offsets the rendered geometry; nested translations
     add.'
-  finding: RBP-COLLIDABLE-RENDER
 - feed: items.Visual.boundsMin
   at: 0
   equals:
@@ -49,7 +48,6 @@ expect:
   - 0
   why: '§37.4.3 and §37.3.1: collidable translation offsets the rendered geometry; nested translations
     add.'
-  finding: RBP-COLLIDABLE-RENDER
 - feed: items.Visual.origin
   at: 0.6
   equals:
@@ -58,7 +56,6 @@ expect:
   - 0
   why: '§37.3.1: enabled controls collision eligibility, so disabling collisions does not remove or reposition
     the visual geometry.'
-  finding: RBP-COLLIDABLE-RENDER
 - field: Target.enabled
   at: 0.6
   equals: false

@@ -2,8 +2,10 @@
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["Splitter.isActive", "true"], ["Splitter.pickedGeometry", "Box#0"]], "delta": [3, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Mover.translation", "0.9 8 0"], ["Splitter.isActive", "false"], ["Splitter.pickedGeometry", ""], ["Drive.value_changed", "0.9 8 0"]], "delta": [3, 3, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["Mover.translation", "0.9 0 0"], ["Splitter.isActive", "true"], ["Splitter.pickedGeometry", "Box#0"], ["Drive.value_changed", "0.9 0 0"]], "delta": [3, 3, 0, 0, 0, 0]}
+    {"t": 0.3, "changes": [["Mover.translation", "0.9 8 0"], ["Drive.value_changed", "0.9 8 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Splitter.isActive", "false"], ["Splitter.pickedGeometry", ""]], "delta": [3, 3, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Mover.translation", "0.9 0 0"], ["Drive.value_changed", "0.9 0 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Splitter.isActive", "true"], ["Splitter.pickedGeometry", "Box#0"]], "delta": [3, 3, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

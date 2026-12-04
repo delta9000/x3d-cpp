@@ -17,11 +17,11 @@ expect:
     why: "§4.4.8.2 and §4.4.8.3: the MFVec2f point event reaches vertices in the same cascade."
   - feed: items.Dots.topology
     at: 0.2
-    equals: Points
+    equals: POINTS
     why: "§14.3.6: each supplied vertex displays a point."
   - feed: items.Faces.topology
     at: 0.2
-    equals: Triangles
+    equals: TRIANGLES
     why: "§14.3.8: the same three vertices specify a triangle at the routed destination."
   - feed: items.Faces.boundsMax
     at: 0.2

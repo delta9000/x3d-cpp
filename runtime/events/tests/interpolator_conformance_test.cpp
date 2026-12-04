@@ -299,6 +299,14 @@ TEST_CASE("interpolator conformance: nurbs interpolators") {
   auto linear=std::make_shared<NurbsPositionInterpolator>(); linear->setControlPoint(line); linear->setOrder(2);
   X3DExecutionContext lc; ps.attach(linear.get(),lc); post(lc,linear.get(),0.25f);
   CHECK_MESSAGE((feq(linear->getValue_changed().x,.5f)&&feq(linear->getValue_changed().y,1)&&feq(linear->getValue_changed().z,1.5f)), ("degree-1 NURBS position is linear"));
+  { // §27.4.7: set_fraction is the knot parameter. Knots -2 0 2 4 6 give domain [0,4].
+    auto bent=std::make_shared<Coordinate>(); bent->setPoint({{0,0,0},{8,0,0},{8,8,0}});
+    auto raw=std::make_shared<NurbsPositionInterpolator>(); raw->setControlPoint(bent); raw->setOrder(2); raw->setKnot({-2,0,2,4,6});
+    X3DExecutionContext rc; ps.attach(raw.get(),rc);
+    post(rc,raw.get(),0.5f); CHECK_MESSAGE((feq(raw->getValue_changed().x,2)&&feq(raw->getValue_changed().y,0)), ("NURBS fraction 0.5 is a quarter of the first span"));
+    post(rc,raw.get(),3.0f); CHECK_MESSAGE((feq(raw->getValue_changed().x,8)&&feq(raw->getValue_changed().y,4)), ("NURBS fraction above one is a knot parameter"));
+    post(rc,raw.get(),-1.0f); CHECK_MESSAGE((feq(raw->getValue_changed().x,0)), ("NURBS parameter clamps to the domain start"));
+  }
   auto patchcp=std::make_shared<Coordinate>(); patchcp->setPoint({{0,0,0},{1,0,0},{0,1,0},{1,1,0}});
   auto surface=std::make_shared<NurbsSurfaceInterpolator>(); surface->setControlPoint(patchcp); surface->setUDimensionUnchecked(2); surface->setVDimensionUnchecked(2); surface->setUOrderUnchecked(2); surface->setVOrderUnchecked(2);
   X3DExecutionContext sc; NurbsSurfaceInterpolatorSystem ss; ss.attach(surface.get(),sc); sc.postEvent(surface.get(),"set_fraction",std::any(SFVec2f{.25f,.75f})); sc.process();

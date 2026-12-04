@@ -17,7 +17,7 @@ expect:
     count: 1
     equals: true
     why: "§4.4.2.2: the routed TRUE input generates the same value and timestamp at Gate."
-  - order: [Tone.isActive, Gate.set_enabled, Gate.enabled_changed]
+  - order: [Tone.isActive, Gate.enabled]
     at: 0.2
     why: "§16.3.5 and §4.4.2.2: source activation causes the routed input, which causes the corresponding output."
   - field: Gate.enabled

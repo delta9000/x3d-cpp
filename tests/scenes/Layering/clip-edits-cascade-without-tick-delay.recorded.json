@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["Source.clipBoundary", "0 0.5 0 0.5"], ["Relay.clipBoundary", "0 0.5 0 0.5"], ["Sink.clipBoundary", "0 0.5 0 0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Source.clipBoundary", "0.5 1 0.5 1"], ["Relay.clipBoundary", "0.5 1 0.5 1"], ["Sink.clipBoundary", "0.5 1 0.5 1"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

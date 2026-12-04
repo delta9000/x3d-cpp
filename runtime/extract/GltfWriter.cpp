@@ -400,7 +400,7 @@ bool sampleInterpolator(const X3DNode &n, bool densify,
       const double f = double(i) / kCurveSamples;
       if (pos) {
         SFVec3f p;
-        if (nurbs::evalCurve(c, f, p)) push(out, float(f), p);
+        if (nurbs::evalCurveAt(c, f, p)) push(out, float(f), p);
       } else {
         // The orientation turns +Z onto the curve's tangent.
         SFVec3f t;

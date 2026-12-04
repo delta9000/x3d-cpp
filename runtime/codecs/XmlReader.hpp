@@ -293,8 +293,14 @@ private:
       // CHILD node's own default containerField (e.g. Contour2D ->
       // trimmingContour, Appearance -> appearance) so a no-containerField child
       // routes to its correct slot rather than the parent's first node field.
-      const std::string slot =
+      std::string slot =
           childEl->attrOr("containerField", child->defaultContainerField());
+      // Metadata nodes default to "value", which names a slot only on a
+      // MetadataSet; under any other parent the default is "metadata"
+      // (containerFieldChoicesMetadata in the X3D schema).
+      if (!childEl->attr("containerField") && slot == "value" &&
+          !hasNodeSlot(table, slot))
+        slot = "metadata";
       // An opaque unknown node goes into the named slot or `children` when
       // the parent has one. Otherwise it is parked in scene.opaqueChildren:
       // attachChild would fall back to the parent's first node field and
@@ -787,8 +793,11 @@ private:
         // so it can be appended to. This skips set-only InputOnly event sinks
         // (e.g. addChildren / addTrimmingContour), which are not storage and
         // whose empty getter would crash the MFNode append path below.
+        // IS is not a storage field, and metadata takes only metadata nodes
+        // (which reach it by slot), so neither is a fallback.
         for (const FieldInfo &f : table) {
-          if (f.isNode() && f.isWritable() &&
+          if (f.isNode() && f.isWritable() && f.x3dName != "IS" &&
+              f.x3dName != "metadata" &&
               (f.type == X3DFieldType::SFNode || f.isReadable())) {
             target = &f;
             break;

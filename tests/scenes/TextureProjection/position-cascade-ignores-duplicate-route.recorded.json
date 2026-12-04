@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 3, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Source.location", "-2 3 5"], ["Follower.location", "-2 3 5"], ["Tail.location", "-2 3 5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Follower.location", "9 -1 2"], ["Tail.location", "9 -1 2"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

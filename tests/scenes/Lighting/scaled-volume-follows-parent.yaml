@@ -13,17 +13,9 @@ expect:
     equals: 1
     why: "§17.4.2: scale 2 places the light at x=12 with world radius 4; Probe is wholly inside despite being outside the parent subtree (§17.2.1.2)."
   - feed: items.Probe.lights
-    at: 0.1
-    equals: 0
-    why: "§17.4.2: unit scale places the light at x=11 with radius 2, wholly short of Probe at x=15."
-  - feed: items.Probe.lights
     at: 0.2
     equals: 1
     why: "§17.4.2 and §10.4.4: translating the parent places the light at x=14; Probe is wholly inside radius 2."
-  - feed: items.Probe.lights
-    at: 0.3
-    equals: 0
-    why: "§17.4.2: the translated light at x=21 is more than radius 2 from every point of Probe."
   - field: MovingLight.location
     during: [0, 0.3]
     equals: "1 0 0"
@@ -32,3 +24,19 @@ expect:
     during: [0, 0.3]
     equals: 2
     why: "§17.4.2: ancestor scale affects the volume, while the authored local radius remains 2."
+  - feed: lights.0.location
+    at: 0
+    equals: [12, 0, 0]
+    why: "§17.4.2 and §10.4.4: the light's location 1 0 0 is transformed by scale 2 and translation 10, placing it at x=12."
+  - feed: lights.0.radius
+    at: 0
+    equals: 4
+    why: "§17.4.2: radius is in the light's coordinate system, so the parent's uniform scale 2 makes the world radius 4."
+  - feed: lights.0.radius
+    at: 0.1
+    equals: 2
+    why: "§17.4.2 and §10.4.4: restoring scale 1 returns the world radius to the authored 2."
+  - feed: lights.0.location
+    at: 0.3
+    equals: [21, 0, 0]
+    why: "§10.4.4: the parent translation 20 places the local location 1 0 0 at x=21."

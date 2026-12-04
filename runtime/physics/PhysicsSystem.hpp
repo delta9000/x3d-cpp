@@ -11,6 +11,8 @@
 
 #include "x3d/nodes/Box.hpp"
 #include "x3d/nodes/CollidableShape.hpp"
+#include "x3d/nodes/X3DNBodyCollidableNode.hpp"
+#include "Interpolation.hpp"
 #include "x3d/nodes/Cone.hpp"
 #include "x3d/nodes/Cylinder.hpp"
 #include "x3d/nodes/RigidBody.hpp"
@@ -26,6 +28,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <string>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -50,8 +53,20 @@ public:
 
   /** No-op for unsupported node types or without a backend. */
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
-    (void)ctx;
     if (!backend_) return;
+    if (!writeListener_) {
+      writeListener_ = true;
+      ctx.addFieldWriteListener(ctx.guardCallback(*this, [this](const FieldAddress &a) {
+        onBodyWrite(a);
+      }));
+      // §37.2.2.1 and §37.4.10: the step uses the values routes delivered
+      // during this timestamp, so it runs once the cascade settles; its
+      // write-back then drains in the same timestamp.
+      ctx.addPostCascadeHook(ctx.guardCallback(*this, [this](X3DExecutionContext &c) {
+        step(c.now(), c);
+        c.process();
+      }));
+    }
     if (auto *sensor = dynamic_cast<xn::CollisionSensor *>(node)) {
       reporter_.addSensor(sensor);
       return;
@@ -78,7 +93,13 @@ public:
 
       ShapeDesc shape;
       SFNode collidableShape;
-      if (!shapeForBody(*body, shape, collidableShape)) {
+      if (body->getGeometry().empty()) {
+        // §37.4.10: geometry only says how the body collides; without it the
+        // body still moves under the collection's forces. Its mass shape is
+        // the massDensityModel primitive, or a unit sphere.
+        shape = massShape(*body);
+        shape.collides = false;
+      } else if (!shapeForBody(*body, shape, collidableShape)) {
         // Count unsupported bodies for droppedBodyCount().
         ++droppedBodies_;
         std::cerr << "[PhysicsSystem] RigidBody has no supported collidable "
@@ -106,7 +127,12 @@ public:
                                  body->getUseGlobalGravity() ? 1.0f : 0.0f);
       // §37 autoDisable: FALSE (the default) -> the body never sleeps.
       backend_->setBodyAllowSleeping(world, handle, body->getAutoDisable());
-      bodies_.push_back(Mapped{body, world, handle});
+      Mapped mapped{body, world, handle, body->getPosition(), body->getOrientation(),
+                    body->getLinearVelocity(), body->getAngularVelocity(), {}};
+      for (const auto &g : body->getGeometry())
+        if (auto *c = dynamic_cast<xn::X3DNBodyCollidableNode *>(g.get()))
+          mapped.collidables.push_back(Placed{c, c->getTranslation(), c->getRotation()});
+      bodies_.push_back(std::move(mapped));
       handleFor.emplace(body, handle);
       // Record the resolution so drained contacts (world,handle) map back to the
       // scene nodes, with a stable ordinal for deterministic contact ordering.
@@ -194,7 +220,7 @@ public:
 
   /** Clamp long frame gaps and integrate fixed substeps; the first update does not step.
    *  Post poses as RigidBody events to update fields and dispatch ROUTEs. */
-  void update(double now, X3DExecutionContext &ctx) override {
+  void step(double now, X3DExecutionContext &ctx) {
     if (!backend_ || bodies_.empty()) return;
 
     // Guard the step to fire once per timestamp: the context re-invokes update()
@@ -240,15 +266,40 @@ public:
     }
     if (substeps == 0) return;  // not enough time accumulated to take a step yet
 
-    // Write back each body's integrated pose -> emits *_changed over the routes.
-    // postEvent seeds the cascade: it writes the RigidBody's own position/
-    // orientation field and fans out along the author ROUTEs to the Transforms.
-    for (const auto &m : bodies_) {
-      SFVec3f pos{0, 0, 0};
+    // Write back each body's integrated pose and changed velocities: they
+    // write the RigidBody's own fields and fan out along the author ROUTEs to
+    // the Transforms. An author write already reached the backend through
+    // onBodyWrite, so the integrated pose starts from it.
+    for (auto &m : bodies_) {
+      SFVec3f pos{0, 0, 0}, lin{0, 0, 0}, ang{0, 0, 0};
       SFRotation ori{0, 0, 1, 0};
       backend_->getBodyTransform(m.world, m.handle, pos, ori);
+      backend_->getBodyVelocity(m.world, m.handle, lin, ang);
+      m.pos = pos;
+      m.ori = ori;
       ctx.postEvent(m.body, "position", std::any(pos));
       ctx.postEvent(m.body, "orientation", std::any(ori));
+      if (!same(lin, m.lin)) {
+        m.lin = lin;
+        ctx.postEvent(m.body, "linearVelocity", std::any(lin));
+      }
+      if (!same(ang, m.ang)) {
+        m.ang = ang;
+        ctx.postEvent(m.body, "angularVelocity", std::any(ang));
+      }
+      // §37.3.1: each collidable sits at its authored offset from the body's
+      // centre, so the rendered geometry follows the body.
+      const Quat q = quatFromRotation(ori);
+      for (const auto &c : m.collidables) {
+        const Quat v = quatMul(quatMul(q, Quat{c.translation.x, c.translation.y, c.translation.z, 0}),
+                               Quat{-q.x, -q.y, -q.z, q.w});
+        const SFVec3f at{pos.x + float(v.x), pos.y + float(v.y), pos.z + float(v.z)};
+        const SFRotation turn = rotationFromQuat(quatMul(q, quatFromRotation(c.rotation)));
+        if (!same(at, c.node->getTranslation()))
+          ctx.postEvent(c.node, "translation", std::any(at));
+        if (!same(turn, c.node->getRotation()))
+          ctx.postEvent(c.node, "rotation", std::any(turn));
+      }
     }
     // §37 joint outputs (forceOutput) from the integrated poses.
     joints_->postOutputs(ctx);
@@ -321,12 +372,59 @@ public:
   std::size_t unmappedContactCount() const { return unmappedContacts_; }
 
 private:
+  /// A body's collidable and its authored offset from the body's centre.
+  struct Placed {
+    xn::X3DNBodyCollidableNode *node;
+    SFVec3f translation;
+    SFRotation rotation;
+  };
   /// Per-enrolled-body mapping: the RigidBody node and its backend handles.
   struct Mapped {
     xn::RigidBody *body;
     WorldHandle world;
     BodyHandle handle;
+    // The values last reported to the node, to tell its own write-back from
+    // an author write.
+    SFVec3f pos{0, 0, 0};
+    SFRotation ori{0, 0, 1, 0};
+    SFVec3f lin{0, 0, 0};
+    SFVec3f ang{0, 0, 0};
+    std::vector<Placed> collidables; // the body's geometry and authored offsets
   };
+
+  static bool same(const SFVec3f &a, const SFVec3f &b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+  }
+  static bool same(const SFRotation &a, const SFRotation &b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z && a.angle == b.angle;
+  }
+
+  // §37.4.10: "Setting new values will cause the objects to be moved to the new
+  // location and orientation for the start of the next evaluation cycle", and
+  // a new velocity "will reset the body's velocity for the next presentation
+  // frame". A write equal to the last reported value is the body's own report.
+  void onBodyWrite(const FieldAddress &a) {
+    std::string field = a.field;
+    if (field.rfind("set_", 0) == 0) field = field.substr(4);
+    const bool pose = field == "position" || field == "orientation";
+    const bool velocity = field == "linearVelocity" || field == "angularVelocity";
+    if (!pose && !velocity) return;
+    for (auto &m : bodies_) {
+      if (m.body != a.node) continue;
+      if (pose && (!same(m.body->getPosition(), m.pos) || !same(m.body->getOrientation(), m.ori))) {
+        m.pos = m.body->getPosition();
+        m.ori = m.body->getOrientation();
+        backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
+      }
+      if (velocity && (!same(m.body->getLinearVelocity(), m.lin) ||
+                       !same(m.body->getAngularVelocity(), m.ang))) {
+        m.lin = m.body->getLinearVelocity();
+        m.ang = m.body->getAngularVelocity();
+        backend_->setBodyVelocity(m.world, m.handle, m.lin, m.ang);
+      }
+      return;
+    }
+  }
 
   /// The fixed integrator timestep (deterministic, fps-independent).
   static constexpr double kFixedStep = 1.0 / 60.0;
@@ -390,6 +488,21 @@ private:
   }
 
   /** Use the first supported CollidableShape; return false if none is found. */
+  // §37.4.10 massDensityModel: a Box, Sphere or Cylinder describing the mass
+  // distribution; anything else is a unit sphere.
+  static ShapeDesc massShape(const xn::RigidBody &body) {
+    X3DNode *model = body.getMassDensityModel().get();
+    if (auto *box = dynamic_cast<xn::Box *>(model)) {
+      const SFVec3f s = box->getSize();
+      return ShapeDesc::box(SFVec3f{s.x * 0.5f, s.y * 0.5f, s.z * 0.5f});
+    }
+    if (auto *sphere = dynamic_cast<xn::Sphere *>(model))
+      return ShapeDesc::sphere(sphere->getRadius());
+    if (auto *cyl = dynamic_cast<xn::Cylinder *>(model))
+      return ShapeDesc::cylinder(cyl->getRadius(), cyl->getHeight() * 0.5f);
+    return ShapeDesc::sphere(1.0f);
+  }
+
   static bool shapeForBody(const xn::RigidBody &body, ShapeDesc &out,
                            SFNode &outShape) {
     for (const auto &geomNode : body.getGeometry()) {
@@ -428,6 +541,7 @@ private:
   }
 
   std::shared_ptr<PhysicsBackend> backend_;
+  bool writeListener_ = false;
   std::unique_ptr<JointDriver> joints_; // §37 joints of every enrolled collection
   std::vector<Mapped> bodies_;
   std::unordered_map<X3DNode *, WorldHandle> worlds_;

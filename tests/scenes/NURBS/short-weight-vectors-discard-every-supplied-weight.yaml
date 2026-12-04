@@ -19,8 +19,8 @@ inputs:
 expect:
   - field: Curve.value_changed
     at: 0.1
-    equals: "4 0 0"
-    why: "§27.2.3: order 2 and exactly two control points are supported; weights 1 and 3 give x=8*(0.25*3)/(0.75+0.25*3)=4."
+    equals: "1.3333334 0 0"
+    why: "ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so the homogeneous point (8,0,0) with weight 3 gives x=(0.25*8)/(0.75*1+0.25*3)=4/3."
   - field: Curve.value_changed
     at: 0.3
     equals: "2 0 0"
@@ -36,7 +36,7 @@ expect:
   - field: Curve.value_changed
     at: 0.9
     equals: "4 0 0"
-    why: "§27.2.3: restoring the required two weights resumes rational evaluation: x=8*0.75/(0.25*3+0.75)=4."
+    why: "§27.2.3: restoring the required two weights resumes rational evaluation; with premultiplied control points (ADR-0040) x=(0.75*8)/(0.25*3+0.75*1)=4."
   - field: Curve.weight
     at: 0.3
     equals: "9"

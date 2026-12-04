@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Perspective.nearDistance", "-1"], ["Parallel.farDistance", "-1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Perspective.intensity", "4"], ["Parallel.intensity", "0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Perspective.nearDistance", "0.125"], ["Parallel.farDistance", "32"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

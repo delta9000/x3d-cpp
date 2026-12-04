@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Words.enteredText", "z"], ["Words.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Words.enteredText", ""], ["Words.finalText", "z"], ["Words.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Words.enteredText", "z"], ["Words.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Words.enteredText", ""], ["Words.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Words.finalText", ""]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

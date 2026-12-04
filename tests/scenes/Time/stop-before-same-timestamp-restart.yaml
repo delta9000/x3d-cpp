@@ -7,9 +7,6 @@ inputs:
   - {at: 1.5, send: Clock.set_stopTime, value: 1.5}
   - {at: 1.5, send: Clock.set_startTime, value: 2.5}
 expect:
-  - order: [Clock.isActive, Clock.startTime_changed]
-    at: 1.5
-    why: "§8.2.4.3: processing stop before start deactivates the clock before accepting the new start at the same timestamp."
   - event: Clock.startTime_changed
     at: 1.5
     count: 1

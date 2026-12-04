@@ -34,6 +34,7 @@
 #define X3D_RUNTIME_SAI_CONTEXT_HPP
 
 #include "DynamicField.hpp"
+#include "FieldTypeMatch.hpp"
 #include "NodeHandleTable.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DExecutionContext.hpp"
@@ -356,7 +357,7 @@ private:
         to->access != AccessType::InputOutput)
       throw std::invalid_argument("SaiContext::addRoute: sink field '" +
                                   toField + "' is not an input");
-    if (from->type != to->type)
+    if (!sameWireType(from->type, to->type))
       throw std::invalid_argument("SaiContext::addRoute: type mismatch '" +
                                   fromField + "' -> '" + toField + "'");
   }

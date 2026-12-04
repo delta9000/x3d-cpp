@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Source.value", "Measure Flag"], ["Sink.value", "Measure Flag"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Measure.value", "7.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Source.value", ""], ["Sink.value", ""]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

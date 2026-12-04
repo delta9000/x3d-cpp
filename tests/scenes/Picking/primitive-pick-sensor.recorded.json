@@ -2,8 +2,10 @@
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["Raised.isActive", "true"], ["Raised.pickedGeometry", "Box#2"], ["BallPick.isActive", "true"], ["BallPick.pickedGeometry", "Box#0"], ["TubePick.isActive", "true"], ["TubePick.pickedGeometry", "Box#1"]], "delta": [3, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Mover.translation", "1.5 8 0"], ["BallPick.isActive", "false"], ["BallPick.pickedGeometry", ""], ["Drive.value_changed", "1.5 8 0"]], "delta": [3, 3, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["Mover.translation", "1.5 0 0"], ["BallPick.isActive", "true"], ["BallPick.pickedGeometry", "Box#0"], ["Drive.value_changed", "1.5 0 0"]], "delta": [3, 3, 0, 0, 0, 0]}
+    {"t": 0.3, "changes": [["Mover.translation", "1.5 8 0"], ["Drive.value_changed", "1.5 8 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.4, "changes": [["BallPick.isActive", "false"], ["BallPick.pickedGeometry", ""]], "delta": [3, 3, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Mover.translation", "1.5 0 0"], ["Drive.value_changed", "1.5 0 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.7, "changes": [["BallPick.isActive", "true"], ["BallPick.pickedGeometry", "Box#0"]], "delta": [3, 3, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

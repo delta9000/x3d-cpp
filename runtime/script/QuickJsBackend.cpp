@@ -715,6 +715,9 @@ struct QuickJsBackend::Impl {
     x3d::nodes::X3DNode *node = nullptr;    // owning Script node (not owned here)
     SaiContext *sai = nullptr;  // SAI surface (not owned here)
     std::unique_ptr<Budget> budget;  // stable address: the interrupt opaque
+    // Canonical JSON of each outputOnly field as this program last emitted it
+    // (see readbackAuthorGlobals).
+    std::unordered_map<std::string, std::string> lastOutput;
   };
 
   ScriptHandle nextHandle = 1;  // start at 1 so 0 stays kInvalidScriptHandle
@@ -908,6 +911,32 @@ struct QuickJsBackend::Impl {
       // Otherwise suppress a no-op re-emit: for inputOutput the JS global is
       // an echo of the value the field already holds; for an unassigned
       // outputOnly it is the value last emitted.
+      if (info.access == AccessType::OutputOnly) {
+        // An unassigned outputOnly global emits only when it differs from
+        // what this program last emitted (an in-place change), so a fresh
+        // program does not re-send its defaults over an earlier program's.
+        std::any current = toValue(ctx, g.get(), info.type);
+        if (JS_HasException(ctx)) {
+          logException(ctx, what.c_str());
+          continue;
+        }
+        if (!current.has_value()) continue;
+        JsValue currentJs(ctx, pushValue(ctx, current, info.type));
+        std::string now = jsonOf(ctx, currentJs.get());
+        auto last = e.lastOutput.find(info.x3dName);
+        std::string before;
+        if (last != e.lastOutput.end()) {
+          before = last->second;
+        } else if (std::any d = fieldTypeDefault(info.type); d.has_value()) {
+          JsValue defaultJs(ctx, pushValue(ctx, d, info.type));
+          before = jsonOf(ctx, defaultJs.get());
+        }
+        if (!assigned && !now.empty() && now == before) continue;
+        e.lastOutput[info.x3dName] = std::move(now);
+        e.sai->context().authorFields().setValue(*e.node, info.x3dName, current);
+        e.sai->setField(e.node, info.x3dName, current);
+        continue;
+      }
       std::any prev = e.sai->context().authorFields().getValue(*e.node, info.x3dName);
       // Never emitted / declared without a value: compare with the type
       // default the global was seeded with.
@@ -1337,6 +1366,19 @@ void QuickJsBackend::shutdown(ScriptHandle handle) {
     impl_->callGlobalNoArgs(e->ctx, "shutdown");
   }
   // Disarmed above: the budget is freed with the entry.
+  Impl::freeEntry(*e);
+  impl_->entries.erase(handle);
+}
+
+void QuickJsBackend::retire(ScriptHandle handle) {
+  Impl::Entry *e = impl_->entryFor(handle);
+  if (!e) return;
+  {
+    ArmDeadline armed(e->budget->armed, e->budget->deadline, callBudget());
+    impl_->callGlobalNoArgs(e->ctx, "shutdown");
+    // §29.2.3: outputs written by shutdown() are sent like any handler's.
+    impl_->readbackAuthorGlobals(*e);
+  }
   Impl::freeEntry(*e);
   impl_->entries.erase(handle);
 }

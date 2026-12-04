@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Left.level", "-8"], ["Right.level", "-8"]], "delta": [0, 0, 0, 0, 2, 0]},
+    {"t": 0.4, "changes": [["Left.level", "0"], ["Right.level", "0"]], "delta": [0, 0, 0, 0, 2, 0]}
+  ],
+  "feeds": []
+}

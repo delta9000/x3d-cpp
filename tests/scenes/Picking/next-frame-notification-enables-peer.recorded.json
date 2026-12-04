@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["ProbePosition.point", "0 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Request.isActive", "true"], ["Request.pickedGeometry", "Box#0"], ["Request.pickedPoint", "0 0 0"], ["Peer.enabled", "true"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Peer.isActive", "true"], ["Peer.pickedGeometry", "Box#0"], ["Peer.pickedPoint", "0.5 0 0"]], "delta": [1, 1, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

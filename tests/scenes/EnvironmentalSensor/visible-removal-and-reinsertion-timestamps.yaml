@@ -36,11 +36,13 @@ expect:
   - order: [Visible.isActive, Stamp.set_boolean, Stamp.triggerTime]
     at: 0.4
     why: "§4.4.8.3 and §30.4.7: insertion activity causes the routed Boolean delivery, which then causes the timestamp output."
+    finding: ROUTE-LOST-ON-REMOVAL
   - event: Stamp.triggerTime
     at: 0.4
     count: 1
     equals: 0.4
     why: "§22.2 and §4.4.8.3: insertion detection and its routed consequence complete before presentation at the same timestamp."
+    finding: ROUTE-LOST-ON-REMOVAL
   - event: Visible.enterTime
     at: 0.6
     count: 0

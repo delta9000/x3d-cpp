@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Human.description", "first"], ["Root.description", "first"], ["Segment.description", "first"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Human.description", "second"], ["Root.description", "second"], ["Segment.description", "second"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

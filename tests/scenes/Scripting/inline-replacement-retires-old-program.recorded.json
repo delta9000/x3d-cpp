@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Reload.result", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Reload.generation", "2"], ["Reload.retired", "10"], ["Reload.url", "\"ecmascript:var n=100; function initialize(){generation=2;} function ping(v,t){n+=v; result=n;}\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Reload.result", "108"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Reload.result", "100"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

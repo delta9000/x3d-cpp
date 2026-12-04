@@ -2,8 +2,10 @@
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["ByTerrain.isActive", "true"], ["ByTerrain.pickedGeometry", "Box#1"], ["ByTerrain.pickedNormal", "1 0 0"], ["ByTerrain.pickedPoint", "5 0 0"], ["ByTerrain.pickedTextureCoordinate", "0.5 0.5 0"], ["ByAll.isActive", "true"], ["ByAll.pickedGeometry", "Box#0"], ["ByAll.pickedNormal", "-1 0 0"], ["ByAll.pickedPoint", "-5 0 0"], ["ByAll.pickedTextureCoordinate", "0.5 0.5 0"]], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Water.pickable", "false"], ["ByAll.pickedGeometry", "Box#1"], ["ByAll.pickedNormal", "1 0 0"], ["ByAll.pickedPoint", "5 0 0"]], "delta": [2, 2, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["Water.pickable", "true"], ["ByAll.pickedGeometry", "Box#0"], ["ByAll.pickedNormal", "-1 0 0"], ["ByAll.pickedPoint", "-5 0 0"]], "delta": [2, 2, 0, 0, 0, 0]}
+    {"t": 0.3, "changes": [["Water.pickable", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["ByAll.pickedGeometry", "Box#1"], ["ByAll.pickedNormal", "1 0 0"], ["ByAll.pickedPoint", "5 0 0"]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Water.pickable", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["ByAll.pickedGeometry", "Box#0"], ["ByAll.pickedNormal", "-1 0 0"], ["ByAll.pickedPoint", "-5 0 0"]], "delta": [2, 2, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

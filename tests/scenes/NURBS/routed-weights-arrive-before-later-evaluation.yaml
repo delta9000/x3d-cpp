@@ -28,12 +28,12 @@ expect:
     why: "§4.4.8.3: the receiver's weight delivery is caused by the source's weight event, so it follows that event within the cascade."
   - field: Receiver.value_changed
     at: 0.3
-    equals: "9 0 0"
-    why: "§27.4.7 evaluates on the later fraction input using the delivered weights; §27.2.3 gives x=12*1.5/(0.5+1.5)=9."
+    equals: "3 0 0"
+    why: "§27.4.7 evaluates on the later fraction input using the delivered weights; ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so x=(0.5*12)/(0.5*1+0.5*3)=3."
   - field: Source.value_changed
     at: 0.4
-    equals: "9 0 0"
-    why: "§27.2.3: the source and receiver now use identical points and weights, so the source also evaluates to x=9 when independently sampled."
+    equals: "3 0 0"
+    why: "The source and receiver now use identical points and weights; ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so the source also gives x=3."
   - event: Receiver.weight
     at: 0.5
     count: 1
@@ -42,4 +42,4 @@ expect:
   - field: Receiver.value_changed
     at: 0.6
     equals: "3 0 0"
-    why: "§27.2.3: the later sample uses the second routed weights, giving x=12*0.5/(1.5+0.5)=3 rather than the previous x=9."
+    why: "The later sample uses the second routed weights; ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so x=(0.5*12)/(0.5*3+0.5*1)=3 again, while the stored weights differ."

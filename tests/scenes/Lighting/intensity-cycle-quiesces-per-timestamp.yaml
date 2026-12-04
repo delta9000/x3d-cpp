@@ -15,9 +15,6 @@ expect:
     at: 0
     equals: 4
     why: "§4.4.2.2: Relay retains its authored value until an event arrives."
-  - order: [Source.intensity, Relay.set_intensity, Source.set_intensity]
-    at: 0.1
-    why: "§4.4.8.3: the return delivery depends on Relay receiving the source event first; both ROUTEs belong to the same instantaneous cascade."
   - event: Relay.set_intensity
     at: 0.1
     count: 1

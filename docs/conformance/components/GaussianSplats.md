@@ -4,7 +4,7 @@ _Generated. Levels 1 · 1 nodes · profiles: Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| GaussianSplats | 1 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, V41-GAUSSIAN-SPLATS, V41-QUATERNION, X41-UOM-DRAFT-DIFFS | X3DBoundedObject, X3DChildNode |
+| GaussianSplats | 1 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, V41-GAUSSIAN-SPLATS, V41-QUATERNION, X41-UOM-DRAFT-DIFFS | X3DBoundedObject, X3DChildNode |
 
 ## Findings
 

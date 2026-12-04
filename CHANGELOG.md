@@ -478,6 +478,39 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **XML child slots.** A metadata child without `containerField` fills
+  `metadata` (its `value` default applies only under MetadataSet), and a child
+  with no matching slot never lands in `IS` or `metadata`, so a Shape under
+  CADFace is its `shape`.
+- **ROUTEs between enum-backed and plain SFString fields (§4.4.8.2)**, such as
+  GeneratedCubeMapTexture `update_changed` to a `description`, are accepted;
+  an enum event travels as its token string.
+- **TransformSensor with an empty target (§22.4.2)** tracks the target's
+  origin.
+- **Enabling a KeySensor or StringSensor sets `isActive` TRUE (§21.2)**.
+- **NURBS interpolators take `set_fraction` as the knot parameter (§27.4.7)**,
+  not a fraction of the domain.
+- **LoadSensor sends `isActive` TRUE then FALSE for a load that fails between
+  evaluations (§9.4.3).**
+- **Pick sensors report at the start of the next frame (§38.2.2)** through the
+  new `System::beginTick`, and a LinePickSensor segment lying in a polygon picks
+  its edges or its start (§38.4.1).
+- **A USE'd pointing sensor reports hits in the picked occurrence's frame
+  (§20.2.1).**
+- **A Script `url` event replaces the program (§29.2.2)**: the old one shuts
+  down and the new one initializes at that timestamp.
+- **A RigidBody with no geometry moves (§37.4.10)** as a non-colliding body.
+- **Rigid body physics follows the scene (§37.2.2.1, §37.4.10).** The step
+  runs after the timestamp's ROUTEs settle; author writes to a body's pose or
+  velocities move it; changed velocities are reported; Jolt's own damping is
+  off unless autoDamp asks for it; joint anchor outputs are in each body's
+  initial frame; `forceOutput` NONE wins over listed names.
+- **Collidables draw where their body is (§37.3.1, §37.4.11)**, at their
+  authored offset, and a RigidBodyCollection's children are not drawn.
+- **A Script's shutdown() outputs reach the scene on a url change (§29.2.3)**,
+  and the new program does not re-send its output defaults.
+- **Removing an active environmental sensor reports isActive FALSE
+  (§22.4.3)**, and a TransformSensor in a moved frame reports in that tick.
 - **Zero scale hides child geometry (§10.4.4).** A Transform with a zero scale
   component no longer draws its children flattened.
 - **Spline `closed` ignored when §19.2.3 says so**, with end velocities given

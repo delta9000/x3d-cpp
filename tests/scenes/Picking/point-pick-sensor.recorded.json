@@ -2,8 +2,10 @@
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["Inside.isActive", "true"], ["Inside.pickedGeometry", "Box#0"], ["Inside.pickedPoint", "0 0 0"], ["OnBounds.isActive", "true"], ["OnBounds.pickedGeometry", "Cone#0"], ["OnBounds.pickedPoint", "0.9 0.9 0"], ["Sorted.isActive", "true"], ["Sorted.pickedGeometry", "Cone#0"], ["Sorted.pickedPoint", "0.9 0.9 0"], ["Any.isActive", "true"], ["Any.pickedGeometry", "Cone#0"], ["Any.pickedPoint", "0.9 0.9 0"]], "delta": [2, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Mover.translation", "0 8 0"], ["Inside.isActive", "false"], ["Inside.pickedGeometry", ""], ["Inside.pickedPoint", ""], ["Drive.value_changed", "0 8 0"]], "delta": [2, 2, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["Mover.translation", "0 0 0"], ["Inside.isActive", "true"], ["Inside.pickedGeometry", "Box#0"], ["Inside.pickedPoint", "0 0 0"], ["Drive.value_changed", "0 0 0"]], "delta": [2, 2, 0, 0, 0, 0]}
+    {"t": 0.3, "changes": [["Mover.translation", "0 8 0"], ["Drive.value_changed", "0 8 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Inside.isActive", "false"], ["Inside.pickedGeometry", ""], ["Inside.pickedPoint", ""]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Mover.translation", "0 0 0"], ["Drive.value_changed", "0 0 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Inside.isActive", "true"], ["Inside.pickedGeometry", "Box#0"], ["Inside.pickedPoint", "0 0 0"]], "delta": [2, 2, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

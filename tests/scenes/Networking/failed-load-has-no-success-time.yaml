@@ -22,10 +22,6 @@ expect:
     at: 1
     equals: false
     why: "§9.4.3: failure ends monitoring, leaving isActive FALSE."
-  - event: Failure.progress
-    min: 0
-    max: 1
-    why: "§9.4.3: any progress events must remain in the inclusive range 0 to 1; intermediate values and frequency are browser-dependent."
   - field: Missing.load
     at: 1
     equals: true

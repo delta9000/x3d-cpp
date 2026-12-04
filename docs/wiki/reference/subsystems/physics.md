@@ -38,15 +38,21 @@ private to `x3d_physics_jolt`; the default SDK build does not fetch it.
 Jolt defaults to a single-threaded job system. Passing a nonzero worker count
 selects a thread pool; deterministic comparisons require a fixed count.
 World capacity is 1024 bodies with bounded contact storage, and one collision
-substep is used per update. Fast bodies can tunnel.
+substep is used per frame. Fast bodies can tunnel. Jolt's own per-body damping
+is zeroed; the only damping is the autoDamp force.
 
 ## Node mapping
 
 `PhysicsSystem::attach` creates a backend world per RigidBodyCollection and
 maps supported CollidableShape geometry to shape descriptors. Bodies with
-unsupported geometry are excluded and counted by `droppedBodyCount()`.
+unsupported geometry are excluded and counted by `droppedBodyCount()`. A body
+whose `geometry` field is empty still moves under the collection's forces but
+collides with nothing (a Jolt `GHOST` object layer); its mass shape is its
+`massDensityModel` Box, Sphere or Cylinder, else a unit sphere.
 Collection and body fields configure mass, pose, velocities, gravity, forces,
-damping, and sleeping through backend parameters.
+damping, and sleeping through backend parameters. Each body's collidables are
+recorded with their authored translation and rotation, which are their offset
+from the body's centre (§37.3.1).
 
 Joints are described under [Joints](#joints).
 
@@ -74,10 +80,13 @@ relative to body1 along the axis.
 Each axis rides a body after creation. anchorPoint and axis/axis1 ride body1
 for body1's outputs and body2 for body2's. axis2 and motor3Axis ride body2;
 motor1Axis and motor2Axis ride body1. Angles are measured from the bodies'
-poses when the joint was built.
+poses when the joint was built. body1AnchorPoint and body2AnchorPoint are
+the anchor as it rides each body, expressed in that body's frame when the
+joint was built.
 
-`forceOutput` selects the outputs: `NONE` (the default) posts none, `ALL`
-posts all, and field names post those fields. An output is posted after a step
+`forceOutput` selects the outputs: `ALL` anywhere in the list posts all;
+otherwise `NONE` (the default) or an empty list posts none, ignoring any other
+names; otherwise the named fields are posted. An output is posted after a step
 in which its value changed.
 
 Before each frame's first substep the driver compares every joint's fields
@@ -94,8 +103,20 @@ Jolt's angle convention.
 
 ## Events and contacts
 
-After stepping, the system posts RigidBody position and orientation changes.
-Authored ROUTEs can drive visible transforms from those values.
+The system steps in a post-cascade hook, once the timestamp's ROUTEs have
+settled (§37.2.2.1), and drains its events in the same timestamp. A write to a
+RigidBody's position, orientation, linearVelocity or angularVelocity that
+differs from the last reported value moves or re-launches the body before the
+step (§37.4.10).
+
+After stepping, the system posts RigidBody position and orientation, and
+linearVelocity and angularVelocity when they changed. Each collidable of the
+body receives translation and rotation equal to the body pose composed with its
+recorded offset; TransformSystem treats CollidableShape and CollidableOffset as
+translation and rotation frames, so a collidable placed in the scene draws
+where its body is. The extractor does not walk a RigidBodyCollection, whose
+children are not renderable (§37.4.11). Authored ROUTEs can still drive other
+transforms from the body's outputs.
 `ContactReporter` resolves engine contacts to native nodes and emits
 CollisionSensor contacts, intersections, and isActive. Reports are read-only;
 contacts are not fed back to the solver (§37.4.5).

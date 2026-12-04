@@ -3723,7 +3723,8 @@
     nodes and needs order "0 1" for the same picture, as X_ITE does (LAY-ORDINALS). Scenes written to the
     4.0 wording therefore show one layer less or a different one. Kept deliberately (2026-12-03): the runtime
     stays with the 2013 numbering that X_ITE and existing content use. Held by tests/scenes/Layering/layer,
-    Layering/layer-set, Layout/layout-group and Layout/layout-layer.
+    Layering/layer-set, Layout/layout-group, Layout/layout-layer and
+    Layout/hidden-hierarchy-accepts-three-dimensional-content.
 
 - id: RBP-COLLIDABLE-RENDER
   nodes: [CollidableShape, CollidableOffset, RigidBodyCollection, RigidBody]
@@ -3731,16 +3732,57 @@
   component: RigidBodyPhysics
   clause: "37.3.1, 37.4.2, 37.4.3, 37.4.11"
   severity: major
-  status: open
-  summary: "A collidable in the transformation hierarchy is drawn without its translation and rotation and does not follow its body; shapes under a RigidBodyCollection are drawn."
+  status: fixed
+  summary: "A collidable in the transformation hierarchy was drawn without its translation and rotation and did not follow its body; shapes under a RigidBodyCollection were drawn."
   note: >-
-    37.4.3 lets a CollidableShape placed in the transformation hierarchy represent the movement of the
-    object, and 37.3.1 makes translation and rotation its offset from the body. TransformSystem does not
-    treat CollidableShape or CollidableOffset as transforms, and PhysicsSystem moves no collidable, so a
-    visual follows a body only through ROUTEs from RigidBody.position and orientation. 37.4.11 says the
-    collection and its children are not renderable; the extractor walks RigidBody.geometry and emits the
-    shapes. Held by tests/scenes/RigidBodyPhysics/collidable-shape, collidable-offset and
-    rigid-body-collection.
+    TransformSystem treats CollidableShape and CollidableOffset as translation and rotation frames.
+    PhysicsSystem captures each body's collidable offsets at enrolment and, after every step, writes
+    translation and rotation as the body pose composed with that offset, so the collidable reports and
+    draws its placement. The extractor does not walk a RigidBodyCollection (37.4.11). Tests:
+    tests/scenes/RigidBodyPhysics/collidable-shape, collidable-offset, rigid-body-collection and
+    routed-pose-precedes-physics-rendering.
+
+- id: SENSOR-REMOVAL-DEACTIVATES
+  nodes: [ProximitySensor, TransformSensor, VisibilitySensor]
+  component: EnvironmentalSensor
+  clause: "22.4.1, 22.4.2, 22.4.3"
+  severity: minor
+  status: fixed
+  summary: "Removing an active environmental sensor with removeChildren reported no isActive FALSE or exitTime; the node detached first."
+  note: >-
+    System::beforeDetach runs for every node leaving the scene before it is marked removed, and the
+    events it posts drain in the removal's timestamp. ViewDependentSystem deactivates an active sensor
+    there. Test: tests/scenes/EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.
+
+- id: ROUTE-LOST-ON-REMOVAL
+  interfaces: [X3DChildNode]
+  component: Core
+  clause: "4.4.3, 4.4.8.2"
+  severity: major
+  status: open
+  summary: "A node removed from the scene graph loses its ROUTEs, so reinserting it later does not reconnect them."
+  note: >-
+    Removal is not deletion: a removed node that is still referenced (by DEF name or a held field value)
+    keeps its ROUTEs. X3DExecutionContext detaches every unreachable node and EventGraph::removeNodes
+    drops its routes, because the graph holds raw node pointers. Held by
+    tests/scenes/EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.
+
+- id: RBP-STEP-ORDER-AND-WRITES
+  nodes: [RigidBody, RigidBodyCollection, BallJoint, SingleAxisHingeJoint, UniversalJoint, DoubleAxisHingeJoint]
+  component: RigidBodyPhysics
+  clause: "37.2.2.1, 37.4.10, 37.3.3"
+  severity: major
+  status: fixed
+  summary: "The physics step ran before the timestamp's ROUTEs, author writes to a body's pose and velocities were overwritten, velocities were never reported, Jolt's default damping slowed every body, and joint anchor outputs were world points."
+  note: >-
+    PhysicsSystem steps in a post-cascade hook and drains its events in the same timestamp. A write to
+    position, orientation, linearVelocity or angularVelocity that differs from the last reported value
+    goes to PhysicsBackend::setBodyTransform or setBodyVelocity. Changed velocities are posted after the
+    step. JoltBackend zeroes per-body linear and angular damping. body1AnchorPoint and body2AnchorPoint
+    are expressed in each body's frame when the joint was built. Tests:
+    tests/scenes/RigidBodyPhysics/routed-pose-precedes-physics-rendering,
+    damping-endpoints-ignored-when-off, gravity-opt-out-is-per-body,
+    world-anchor-reports-body-local-coordinates; joint_driver_test.cpp.
 
 - id: TEXT-BOUNDS-EVENTS
   nodes: [Text]
@@ -3751,7 +3793,7 @@
   summary: "Text origin, lineBounds and textBounds are written to the fields without events, so a ROUTE from them never fires."
   note: >-
     The extractor computes the three outputs when it lays the text out and stores them on the node; nothing
-    is posted to the event cascade. Held by tests/scenes/Text/text.
+    is posted to the event cascade. Held by tests/scenes/Text/text and Text/font-replacement-redraw.
 
 - id: EVT-GEOMETRY-SET-INPUTS
   nodes: [Extrusion, ElevationGrid, GeoElevationGrid, IndexedFaceSet, IndexedLineSet, IndexedQuadSet, IndexedTriangleFanSet, IndexedTriangleSet, IndexedTriangleStripSet, PolylineEmitter, VolumeEmitter]
@@ -3856,8 +3898,10 @@
   summary: "A directOutput Script's write to another node's field sets the value without sending an input event, so a written inputOnly field of another Script never runs its handler; 29.2.6 says such writes are input events in the current cascade."
   note: >-
     Kept deliberately: ADR-0029 follows ISO/IEC 19775-2 4.5.2, under which a direct write generates no
-    event, as x3dom and X_ITE do. Held by tests/scenes/Scripting/peer-field-read-and-dispatch, which
-    writes peer.accept from another Script and expects accept() to run.
+    event, as x3dom and X_ITE do. The write also lands at once, so a read later in the same handler
+    sees it, where ISO/IEC 19777-1 4.3.5.2.2 sends direct events when the function completes. Held by
+    tests/scenes/Scripting/peer-field-read-and-dispatch, which writes peer.accept from another Script
+    and expects accept() to run, and by tests/scenes/Scripting/direct-writes-commit-after-handler.
 
 - id: GRP-ZERO-SCALE
   nodes: [Transform]
@@ -3926,3 +3970,149 @@
   note: >-
     ScriptSystem::runEventsProcessed repeats its flush pass while passes still deliver events, running each
     Script's eventsProcessed() at most once per tick. Tests: tests/scenes/Scripting/post-processing-retains-event-time.
+
+- id: XML-CONTAINERFIELD-DEFAULTS
+  nodes: [MetadataBoolean, MetadataDouble, MetadataFloat, MetadataInteger, MetadataSet, MetadataString, CADFace]
+  component: Core
+  clause: "7.2.4"
+  severity: major
+  status: fixed
+  summary: "An XML metadata child without containerField was not attached as metadata (its schema default 'value' names a slot only on MetadataSet), and a child with no matching slot could land in the IS or metadata field, so a Shape under CADFace was not its shape."
+  note: >-
+    XmlReader maps a missing containerField of 'value' to 'metadata' when the parent has no 'value' node
+    field (containerFieldChoicesMetadata); SceneBuilder::attach and PROTO primary splicing do the same. The
+    last-resort slot in XmlReader::attachChild and build::attachChild skips IS and metadata. Tests:
+    metadata_container_default_test.cpp, tests/scenes/Core/shared-metadata-detachment,
+    tests/scenes/CADGeometry/null-face-detaches-and-reattaches-shape.
+
+- id: ROUTE-ENUM-STRING-TYPES
+  nodes: [GeneratedCubeMapTexture, ImageCubeMapTexture, ComposedCubeMapTexture]
+  component: Core
+  clause: "4.4.8.2"
+  severity: major
+  status: fixed
+  summary: "A ROUTE between a bounded SFString stored as SFEnum (GeneratedCubeMapTexture.update) and a plain SFString was rejected as a type mismatch, and an enum value posted by a system reached a string sink as a bad any_cast."
+  note: >-
+    Route, IS, Inline-route, SaiContext::addRoute and SceneBuilder::route checks compare wire types
+    (sameWireType in runtime/FieldTypeMatch.hpp: SFEnum is SFString, MFEnum is MFString). The cascade
+    forwards an enum field's event as its token string. Tests: scene_bridge_test.cpp ("enum-backed SFString
+    routes as SFString"), tests/scenes/CubeMapTexturing/reset-propagates-through-texture-chain.
+
+- id: TRANSFORMSENSOR-EMPTY-TARGET
+  nodes: [TransformSensor]
+  component: EnvironmentalSensor
+  clause: "22.4.2"
+  severity: major
+  status: fixed
+  summary: "A TransformSensor whose targetObject had no geometry (an empty Transform) never activated, because its bounds were empty; a moved sensor frame was reported a frame late."
+  note: >-
+    ViewDependentSystem::updateTransform treats a target with empty bounds as the point at its own origin,
+    and reads the sensor's frame live (worldTransformAny), as it already did the target's.
+    Tests: tests/scenes/EnvironmentalSensor/moving-frame-reports-stationary-target,
+    tests/scenes/EnvironmentalSensor/viewer-motion-drives-monitored-target.
+
+- id: KEYSENSOR-ENABLE-ACTIVATES
+  nodes: [KeySensor, StringSensor]
+  component: KeyDeviceSensor
+  clause: "21.2"
+  severity: minor
+  status: fixed
+  summary: "Enabling a key device sensor did not set isActive TRUE; 21.2 says enabling causes isActive to be set TRUE, before any key is typed."
+  note: >-
+    KeyDeviceSensorSystem's enabled listener posts isActive TRUE on the enabled sensor and FALSE on one that
+    loses enabled while active. Tests: tests/scenes/KeyDeviceSensor/enabling-activates-before-typing.
+
+- id: NURBS-INTERP-KNOT-PARAMETER
+  nodes: [NurbsPositionInterpolator, NurbsOrientationInterpolator, NurbsSurfaceInterpolator]
+  component: NURBS
+  clause: "27.4.7"
+  severity: major
+  status: fixed
+  summary: "NURBS interpolators treated set_fraction as a fraction of the knot domain; 27.4.7 uses it as the curve parameter, so knots in [0,2] and fraction 1 give half the curve."
+  note: >-
+    nurbs::evalCurveAt evaluates at the knot parameter clamped to the valid domain; the orientation tangent
+    and the surface interpolator's u and v use the same parameters, and glTF export samples them. Tests:
+    interpolator_conformance_test.cpp, tests/scenes/NURBS/fractions-use-the-knot-domain-without-normalizing.
+
+- id: LOADSENSOR-FAILED-LOAD-ACTIVE
+  nodes: [LoadSensor]
+  component: Networking
+  clause: "9.4.3"
+  severity: minor
+  status: fixed
+  summary: "A load that began and failed between two LoadSensor evaluations sent isLoaded FALSE with no isActive TRUE and FALSE pair."
+  note: >-
+    LoadSensorSystem sends isActive TRUE when it finds such a failure and the failure events at the next
+    evaluation, as it does for a load that began and finished. Tests:
+    tests/scenes/Networking/failed-load-has-no-success-time.
+
+- id: PICK-NEXT-FRAME
+  nodes: [LinePickSensor, PointPickSensor, PrimitivePickSensor, VolumePickSensor]
+  component: Picking
+  clause: "38.2.2"
+  severity: major
+  status: fixed
+  summary: "Pick sensors reported intersections in the same tick that moved the probe; 38.2.2 reports at the start of the next frame what the previous frame set up."
+  note: >-
+    PickSensorSystem evaluates in System::beginTick, which runs before the tick's input events. Tests:
+    tests/scenes/Picking/next-frame-notification-enables-peer.
+
+- id: PICK-LINE-COPLANAR
+  nodes: [LinePickSensor]
+  component: Picking
+  clause: "38.4.1"
+  severity: minor
+  status: fixed
+  summary: "A LinePickSensor segment lying in the plane of a polygon picked nothing; 38.4.1 reports the polygon edges it crosses, or its start when it lies inside."
+  note: >-
+    PickSensorSystem::segmentHits clips a coplanar segment against each coplanar triangle, merges the
+    intervals and reports their interior ends, or the start when one interval spans the segment. Tests:
+    tests/scenes/Picking/coplanar-boundary-and-local-hit-coordinates.
+
+- id: POINTING-USE-OCCURRENCE-FRAME
+  nodes: [TouchSensor, PlaneSensor, CylinderSensor, SphereSensor]
+  component: PointingDeviceSensor
+  clause: "20.2.1"
+  severity: major
+  status: fixed
+  summary: "A DEF/USE'd pointing sensor reported hitPoint_changed and drag outputs in its first occurrence's frame when activated through another occurrence."
+  note: >-
+    X3DExecutionContext::worldOf(node, path) gives the frame of the placement the pick path runs through
+    for every path, not only layout paths. Tests: tests/scenes/PointingDeviceSensor/shared-sensor-local-hit-frames.
+
+- id: SCRIPT-URL-EVENT-RELOAD
+  nodes: [Script]
+  component: Scripting
+  clause: "29.2.2"
+  severity: major
+  status: fixed
+  summary: "A url event on a Script changed the field but kept running the old program; 29.2.2 shuts it down and initializes the new one."
+  note: >-
+    ScriptSystem's field-write listener calls setUrl for a url or set_url event on an enrolled Script.
+    setUrl retires the old program through ScriptEngine::retire, which sends the outputs its shutdown()
+    wrote (29.2.3); an unassigned outputOnly global is compared with what that program last emitted, so
+    the new program does not re-send its defaults. Tests:
+    tests/scenes/Scripting/inline-replacement-retires-old-program.
+
+- id: RBP-BODY-WITHOUT-GEOMETRY
+  nodes: [RigidBody]
+  component: RigidBodyPhysics
+  clause: "37.4.10"
+  severity: major
+  status: fixed
+  summary: "A RigidBody with an empty geometry field was dropped from the simulation, so it never moved under gravity or forces and joints to it did nothing."
+  note: >-
+    PhysicsSystem adds such a body as a non-colliding (GHOST layer) body whose mass shape is its
+    massDensityModel primitive, else a unit sphere. Tests: tests/scenes/RigidBodyPhysics/gravity-opt-out-is-per-body.
+
+- id: RBP-FORCEOUTPUT-NONE
+  nodes: [BallJoint, DoubleAxisHingeJoint, MotorJoint, SingleAxisHingeJoint, SliderJoint, UniversalJoint]
+  component: RigidBodyPhysics
+  clause: "37.3.3"
+  severity: minor
+  status: fixed
+  summary: "A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given."
+  note: >-
+    JointDriver::wants and wantsAny: ALL anywhere updates every output, otherwise NONE or an empty list
+    updates none. Tests: joint_driver_test.cpp, tests/scenes/RigidBodyPhysics/ball-joint and the other
+    joint scenes.

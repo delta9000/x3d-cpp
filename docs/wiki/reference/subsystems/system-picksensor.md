@@ -15,7 +15,10 @@ related:
 
 `PickSensorSystem` implements ISO/IEC 19775-1 clause 38. Each tick every
 enabled pick sensor tests its own `pickingGeometry` against the shapes under
-its `pickTarget` and posts what it picked. Unlike the pointing sensors
+its `pickTarget` and posts what it picked. The test runs in
+`System::beginTick`, before the tick's input events apply, so it sees the scene
+the previous frame set up and reports at the start of the next one (§38.2.2):
+a probe moved at one tick is reported at the following tick. Unlike the pointing sensors
 ([Pointing](system-pointing.md)) nothing drives it from outside: moving the
 sensor or a target (by ROUTE, script or host write) is enough.
 
@@ -52,7 +55,7 @@ target geometry's local bounding box, placed by the target's transform.
 
 | Sensor | pickingGeometry | GEOMETRY test | Sort distance |
 |---|---|---|---|
-| LinePickSensor | IndexedLineSet, LineSet segments | Every crossing along each segment: analytic Sphere, Box, Cone, Cylinder; every other tessellated geometry by its triangles | Segment's first vertex to the crossing |
+| LinePickSensor | IndexedLineSet, LineSet segments | Every crossing along each segment: analytic Sphere, Box, Cone, Cylinder; every other tessellated geometry by its triangles. A segment lying in the plane of the triangles hits where it crosses the face's edges, or at its start when it lies wholly inside (§38.4.1) | Segment's first vertex to the crossing |
 | PointPickSensor | PointSet points | Point inside an analytic primitive, or inside a closed triangle mesh (ray parity) | None: CLOSEST acts as ANY, ALL_SORTED as ALL |
 | PrimitivePickSensor | Box, Cone, Cylinder, Sphere (side/top/bottom flags ignored) | GJK against an analytic target, or against each triangle, segment or point of a tessellated one; a primitive wholly inside a closed mesh also picks it | Cone apex, else centre, to the target's bounds centre |
 | VolumePickSensor | Any geometry, as its convex hull | A target vertex inside the hull (§38.4.5) | Hull bounds centre to the target's bounds centre |

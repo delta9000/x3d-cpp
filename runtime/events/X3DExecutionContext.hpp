@@ -510,6 +510,7 @@ public:
     dirty_.clear();                       // drop last tick's changed-set
     std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
     cascade_.beginTimestamp();            // open the tick's single timestamp
+    for (const auto &s : systems_) s->beginTick(now, *this);
     if (!ingress.empty()) {
       cascade_.stageRetained(ingress);
       cascade_.process(/*freshTimestamp=*/false);
@@ -808,14 +809,12 @@ public:
   }
 
   /// The world frame of `node` reached through `viaPath` (a pick path that passes
-  /// through `node`'s parent). Under a §36 layout frame (LayoutGroup, LayoutLayer,
-  /// ScreenGroup) this is the screen-relative frame the geometry was picked in,
-  /// so a pointing sensor there reports hit points in its own coordinates. Other
-  /// paths, or a path not through the parent, give worldOf(node).
+  /// through `node`'s parent): the frame of that occurrence, so a USE'd pointing
+  /// sensor reports hit points in the coordinates of the occurrence that was
+  /// picked (§20.2.1). Under a §36 layout frame (LayoutGroup, LayoutLayer,
+  /// ScreenGroup) this is the screen-relative frame the geometry was picked in.
+  /// A path not through the parent gives worldOf(node).
   Mat4 worldOf(const X3DNode *node, const extract::PathKey &viaPath) const {
-    if (!std::any_of(viaPath.begin(), viaPath.end(),
-                     [](const X3DNode *n) { return layout::isLayoutFrame(n); }))
-      return worldOf(node);
     for (std::size_t i = viaPath.size(); i-- > 0;) {
       bool parent = false;
       forEachChildNode(*viaPath[i], [&](const x3d::core::FieldInfo &,
@@ -1144,6 +1143,13 @@ private:
     std::unordered_set<const X3DNode *> removed;
     for (const auto *node : sceneNodes_)
       if (!reachable.count(node)) removed.insert(node);
+    // Systems report what the removal ends (§22.4.3) while the nodes and
+    // their ROUTEs are still live; the events drain in this timestamp.
+    if (!removed.empty()) {
+      for (const X3DNode *n : removed)
+        for (const auto &s : systems_) s->beforeDetach(const_cast<X3DNode *>(n), *this);
+      cascade_.process(/*freshTimestamp=*/!ticking_);
+    }
     const auto previous = std::move(sceneNodes_);
     sceneNodes_ = reachable;
     if (ticking_ || cascade_.processDepth_ != 0) {

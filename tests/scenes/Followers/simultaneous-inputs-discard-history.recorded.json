@@ -1,0 +1,27 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Falling.value_changed", "50"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Rising.value_changed", "9.516258"], ["Falling.value_changed", "35.725616"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Rising.value_changed", "18.126923"], ["Falling.value_changed", "22.809616"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Rising.value_changed", "25.918175"], ["Falling.value_changed", "11.122734"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Rising.value_changed", "32.967995"], ["Falling.value_changed", "0.5480118"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Rising.value_changed", "39.34693"], ["Falling.value_changed", "-9.020393"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Rising.value_changed", "45.11883"], ["Falling.value_changed", "-17.678246"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Rising.value_changed", "50.341465"], ["Falling.value_changed", "-25.512192"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Rising.value_changed", "55.0671"], ["Falling.value_changed", "-32.60064"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Rising.value_changed", "59.34303"], ["Falling.value_changed", "-39.014534"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Rising.isActive", "false"], ["Rising.value_changed", "2"], ["Falling.isActive", "false"], ["Falling.value_changed", "2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.1, "changes": [["Rising.isActive", "true"], ["Rising.value_changed", "2.1903253"], ["Falling.isActive", "true"], ["Falling.value_changed", "2.1903253"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.2, "changes": [["Rising.value_changed", "2.3625386"], ["Falling.value_changed", "2.3625386"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.3, "changes": [["Rising.value_changed", "2.5183635"], ["Falling.value_changed", "2.5183635"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.4, "changes": [["Rising.value_changed", "2.65936"], ["Falling.value_changed", "2.65936"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Rising.value_changed", "2.7869387"], ["Falling.value_changed", "2.7869387"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.6, "changes": [["Rising.value_changed", "2.9023767"], ["Falling.value_changed", "2.9023767"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.7, "changes": [["Rising.value_changed", "3.0068293"], ["Falling.value_changed", "3.0068293"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.8, "changes": [["Rising.value_changed", "3.101342"], ["Falling.value_changed", "3.101342"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.9, "changes": [["Rising.value_changed", "3.1868606"], ["Falling.value_changed", "3.1868606"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.0, "changes": [["Rising.value_changed", "3.264241"], ["Falling.value_changed", "3.264241"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

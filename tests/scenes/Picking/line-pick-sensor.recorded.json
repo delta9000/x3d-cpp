@@ -2,8 +2,10 @@
   "routes": {"bound": 1, "rejected": 0},
   "ticks": [
     {"t": 0.0, "changes": [["Line.isActive", "true"], ["Line.pickedGeometry", "Box#0"], ["Line.pickedNormal", "-1 0 0"], ["Line.pickedPoint", "-1 0 0"], ["Line.pickedTextureCoordinate", "0.5 0.5 0"]], "delta": [1, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Mover.translation", "0 8 0"], ["Line.isActive", "false"], ["Line.pickedGeometry", ""], ["Line.pickedNormal", ""], ["Line.pickedPoint", ""], ["Line.pickedTextureCoordinate", ""], ["Drive.value_changed", "0 8 0"]], "delta": [1, 1, 0, 0, 0, 0]},
-    {"t": 0.6, "changes": [["Mover.translation", "0 0 0"], ["Line.isActive", "true"], ["Line.pickedGeometry", "Box#0"], ["Line.pickedNormal", "-1 0 0"], ["Line.pickedPoint", "-1 0 0"], ["Line.pickedTextureCoordinate", "0.5 0.5 0"], ["Drive.value_changed", "0 0 0"]], "delta": [1, 1, 0, 0, 0, 0]}
+    {"t": 0.3, "changes": [["Mover.translation", "0 8 0"], ["Drive.value_changed", "0 8 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Line.isActive", "false"], ["Line.pickedGeometry", ""], ["Line.pickedNormal", ""], ["Line.pickedPoint", ""], ["Line.pickedTextureCoordinate", ""]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Mover.translation", "0 0 0"], ["Drive.value_changed", "0 0 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Line.isActive", "true"], ["Line.pickedGeometry", "Box#0"], ["Line.pickedNormal", "-1 0 0"], ["Line.pickedPoint", "-1 0 0"], ["Line.pickedTextureCoordinate", "0.5 0.5 0"]], "delta": [1, 1, 0, 0, 0, 0]}
   ],
   "feeds": [
     {

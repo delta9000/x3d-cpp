@@ -1244,6 +1244,19 @@ void EcmaScriptBackend::shutdown(ScriptHandle handle) {
   entries_.erase(handle);
 }
 
+void EcmaScriptBackend::retire(ScriptHandle handle) {
+  Entry *e = entryFor(handle);
+  if (!e) return;
+  {
+    ArmDeadline armed(&e->heap->deadline, callBudget());
+    callGlobalNoArgs(e->ctx, "shutdown");
+    // §29.2.3: outputs written by shutdown() are sent like any handler's.
+    readbackAuthorGlobals(*e);
+  }
+  duk_destroy_heap(e->ctx);
+  entries_.erase(handle);
+}
+
 void EcmaScriptBackend::prepareEvents(ScriptHandle handle, double now) {
   Entry *e = entryFor(handle);
   if (!e) return;
@@ -1414,10 +1427,19 @@ void EcmaScriptBackend::readbackAuthorGlobals(Entry &e) {
       // SFFloat component is a float, so `0.2` read from the global never
       // equals the stored 0.2f as text.
       std::any current = toValue(c, -1, info.type);
-      if (!assigned && (info.access == AccessType::OutputOnly || prev.has_value()) &&
-          (!prev.has_value() || !current.has_value() ||
-           jsonOfAny(c, current, info.type) == jsonOfAny(c, prev, info.type)))
+      if (info.access == AccessType::OutputOnly) {
+        if (!current.has_value()) return;
+        std::string now = jsonOfAny(c, current, info.type);
+        auto last = e.lastOutput.find(info.x3dName);
+        const std::string before = last != e.lastOutput.end()
+            ? last->second : jsonOfAny(c, fieldTypeDefault(info.type), info.type);
+        if (!assigned && now == before) return;
+        e.lastOutput[info.x3dName] = std::move(now);
+      } else if (!assigned && prev.has_value() &&
+                 (!current.has_value() ||
+                  jsonOfAny(c, current, info.type) == jsonOfAny(c, prev, info.type))) {
         return;
+      }
       value = std::move(current);
     });
     if (!value.has_value()) continue;

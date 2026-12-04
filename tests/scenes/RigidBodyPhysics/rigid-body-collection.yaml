@@ -43,4 +43,3 @@ expect:
   at: 1
   keys: []
   why: '§37.4.11: the collection and its children are not renderable parts of the scene graph.'
-  finding: RBP-COLLIDABLE-RENDER

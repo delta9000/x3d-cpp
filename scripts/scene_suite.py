@@ -321,6 +321,8 @@ def scenario_lines(case: Case, inputs: list[dict]) -> list[str]:
             value = inp["value"]
             if isinstance(value, bool):
                 value = "true" if value else "false"
+            elif value is None:
+                value = "NULL"            # YAML null: no node
             lines.append(f"{at} send {inp['send']} {value}")
     return lines
 
@@ -376,7 +378,7 @@ def tokens(value) -> list:
             out.append(tok[1:-1].replace('\\"', '"'))  # a quoted string is its content
             continue
         try:
-            out.append(float(tok))
+            out.append(float(int(tok, 16)) if tok.lower().startswith("0x") else float(tok))
         except ValueError:
             out.append(tok.lower() if tok.lower() in ("true", "false") else tok)
     return out
@@ -403,6 +405,8 @@ def rotation_matrix(r):
 
 def same(actual, expected, tol: float, kind: str = "value") -> bool:
     a, e = tokens(actual), tokens(expected)
+    if e == ["NULL"] and a == []:
+        return True               # an empty MFNode, written NULL or null
     if (isinstance(expected, list) and expected and all(isinstance(v, str) for v in expected)
             and isinstance(actual, str) and '"' in actual):
         return a == expected      # an MFString against a YAML list of whole strings

@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [3, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Gen.update", "NEXT_FRAME_ONLY"], ["ImageMap.description", "NEXT_FRAME_ONLY"], ["Last.description", "NEXT_FRAME_ONLY"]], "delta": [0, 0, 0, 0, 3, 0]},
+    {"t": 0.3, "changes": [["Gen.update", "NONE"], ["ImageMap.description", "NONE"], ["Last.description", "NONE"]], "delta": [0, 0, 0, 0, 3, 0]},
+    {"t": 0.5, "changes": [["Gen.update", "NEXT_FRAME_ONLY"], ["ImageMap.description", "NEXT_FRAME_ONLY"], ["Last.description", "NEXT_FRAME_ONLY"]], "delta": [0, 0, 0, 0, 3, 0]},
+    {"t": 0.6, "changes": [["Gen.update", "NONE"], ["ImageMap.description", "NONE"], ["Last.description", "NONE"]], "delta": [0, 0, 0, 0, 3, 0]}
+  ],
+  "feeds": []
+}

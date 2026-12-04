@@ -222,10 +222,18 @@ public:
         ++newProductions; // only first-time productions count toward quiescence
       }
 
+      // An enum field set from its typed value travels on as its token
+      // string, which is what every SFString/MFString or enum sink accepts.
+      std::any forwarded = d.value;
+      if (!tokens && !sinks.empty() && norm.node && d.value.has_value())
+        if (const auto *info = findField(*norm.node, norm.field);
+            info && info->isEnum() && info->getEnumString)
+          forwarded = std::any(std::string(info->getEnumString(*norm.node)));
+
       for (const auto &sink : sinks) {
         RouteEdge edge{norm, sink};
         if (fired_.insert(edge).second) {
-          pending_.push_back(Delivery{sink, d.value, Origin::Route});
+          pending_.push_back(Delivery{sink, forwarded, Origin::Route});
         }
       }
     }
