@@ -123,41 +123,47 @@ void checkReadable(const FieldInfo &field) {
   }
 }
 
-x3d_field_value readValue(const FieldInfo &field, const X3DNode &node) {
-  checkReadable(field);
-  if (field.type == X3DFieldType::SFEnum)
-    return strings(X3D_SFENUM, {field.getEnumString(node)});
-  if (field.type == X3DFieldType::MFEnum)
-    return strings(X3D_MFENUM, parseEnumTokens(field.getEnumString(node)));
-
-  const std::any boxed = field.get(node);
-  require(boxed.has_value(), X3D_ERR_NOT_READABLE, "field has no stored value");
-  return dispatch(field.type, [&]<class Native, class Wire, size_t Width, bool Multi>(
+x3d_field_value wireValue(const runtime::FieldValue &value) {
+  if (value.type() == X3DFieldType::SFEnum)
+    return strings(X3D_SFENUM, {*value.get<std::string>()});
+  if (value.type() == X3DFieldType::MFEnum)
+    return strings(X3D_MFENUM, *value.get<std::vector<std::string>>());
+  return dispatch(value.type(), [&]<class Native, class Wire, size_t Width, bool Multi>(
       x3d_field_type tag) -> x3d_field_value {
     if constexpr (std::is_same_v<Wire, x3d_string>) {
-      if constexpr (Multi) return strings(tag, std::any_cast<const MFString &>(boxed));
-      else return strings(tag, {std::any_cast<const SFString &>(boxed)});
+      if constexpr (Multi) return strings(tag, *value.get<MFString>());
+      else return strings(tag, {*value.get<SFString>()});
+    } else if constexpr (std::is_same_v<Wire, float> || std::is_same_v<Wire, double>) {
+      const auto flat = [&] {
+        if constexpr (std::is_same_v<Wire, float>) return value.floats();
+        else return value.doubles();
+      }();
+      return {tag, flat.size() / Width, std::vector<Wire>(flat.begin(), flat.end())};
     } else {
       std::vector<Wire> values;
       if constexpr (Multi) {
-        const auto &elements = std::any_cast<const std::vector<Native> &>(boxed);
-        require(elements.size() <= values.max_size() / Width, X3D_ERR_LIMIT,
-                "field result exceeds the array size limit");
-        values.reserve(elements.size() * Width);
+        const auto &elements = *value.get<std::vector<Native>>();
+        values.reserve(elements.size());
         for (const auto &element : elements) append<Native, Wire, Width>(values, element);
         return {tag, elements.size(), std::move(values)};
       } else {
-        values.reserve(Width);
-        append<Native, Wire, Width>(values, std::any_cast<const Native &>(boxed));
+        append<Native, Wire, Width>(values, *value.get<Native>());
         return {tag, 1, std::move(values)};
       }
     }
   });
 }
 
-std::any copyInput(X3DFieldType type, const x3d_value &value) {
+x3d_field_value readValue(const FieldInfo &field, const X3DNode &node) {
+  checkReadable(field);
+  const auto value = runtime::readFieldValue(node, field);
+  require(bool(value), X3D_ERR_NOT_READABLE, "field has no stored value");
+  return wireValue(*value);
+}
+
+runtime::FieldValue copyInput(X3DFieldType type, const x3d_value &value) {
   return dispatch(type, [&]<class Native, class Wire, size_t Width, bool Multi>(
-      x3d_field_type tag) -> std::any {
+      x3d_field_type tag) -> runtime::FieldValue {
     require(value.type == tag, X3D_ERR_TYPE, "value type does not match the field");
     require(Multi || value.count == 1, X3D_ERR_ARGUMENT, "SF values require one element");
     require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
@@ -174,9 +180,9 @@ std::any copyInput(X3DFieldType type, const x3d_value &value) {
       std::vector<Native> values;
       values.reserve(value.count);
       for (size_t i = 0; i < value.count; ++i) values.push_back(element(i));
-      return values;
+      return runtime::FieldValue::of(type, std::move(values));
     } else {
-      return element(0);
+      return runtime::FieldValue::of(type, element(0));
     }
   });
 }

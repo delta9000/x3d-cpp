@@ -73,9 +73,8 @@ their data before returning. Delivery goes through the SDK cascade on the
 next tick. A successful call confirms queueing. An input filter can reject
 delivery, or a binding can detach before delivery.
 
-Each listener receives the stored field value at the point the SDK reports
-the write. A callback may read fields, enqueue inputs for the following
-tick, and add or remove listeners. For each write, callbacks run in
+Each listener receives the value the write delivered. A callback may read
+fields, enqueue inputs for the following tick, and add or remove listeners. For each write, callbacks run in
 registration order. Removing a listener takes effect immediately, and a
 listener added during a callback starts with subsequent writes. A detached
 binding stops sending notifications. Its registration can still be removed

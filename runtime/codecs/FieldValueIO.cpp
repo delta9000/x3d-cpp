@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <locale>
 #include <sstream>
@@ -1140,6 +1141,233 @@ void noteValueSyntax(const std::string &node, const std::string &field,
   if (!problem) return;
   std::string shown = wire.size() > 64 ? wire.substr(0, 61) + "..." : wire;
   activeValueSink->push_back({node, field, std::move(shown), std::move(*problem)});
+}
+
+namespace {
+
+using x3d::runtime::FieldValue;
+
+FieldValueParse fail(std::string why) { return {std::nullopt, std::move(why)}; }
+
+std::string componentWord(std::size_t index, std::size_t width) {
+  return width > 1 ? "component " + std::to_string(index % width + 1) + " of value " +
+                         std::to_string(index / width + 1)
+                   : "value " + std::to_string(index + 1);
+}
+
+bool isFloatType(X3DFieldType t) {
+  using T = X3DFieldType;
+  switch (t) {
+  case T::SFFloat: case T::MFFloat: case T::SFVec2f: case T::MFVec2f: case T::SFVec3f:
+  case T::MFVec3f: case T::SFVec4f: case T::MFVec4f: case T::SFColor: case T::MFColor:
+  case T::SFColorRGBA: case T::MFColorRGBA: case T::SFRotation: case T::MFRotation:
+  case T::SFMatrix3f: case T::MFMatrix3f: case T::SFMatrix4f: case T::MFMatrix4f:
+    return true;
+  default: return false;
+  }
+}
+
+// Numeric and boolean types: token syntax, range and arity.
+std::optional<std::string> strictTokens(X3DFieldType type, const std::vector<std::string> &tokens) {
+  const Shape shape = shapeOf(type);
+  for (std::size_t i = 0; i < tokens.size(); ++i) {
+    const std::string_view t = trimSpace(tokens[i]);
+    const bool ok = shape.kind == TokenKind::Int    ? isIntToken(t)
+                    : shape.kind == TokenKind::Bool ? isBoolToken(t)
+                                                    : isFloatToken(t);
+    if (!ok)
+      return componentWord(i, shape.width) + ": '" + std::string(t) + "' is not " +
+             kindName(shape.kind);
+    if (shape.kind == TokenKind::Int) {
+      const long long v = std::strtoll(std::string(t).c_str(), nullptr, 0);
+      if (v > std::numeric_limits<int>::max() || v < std::numeric_limits<int>::min())
+        return componentWord(i, shape.width) + ": '" + std::string(t) + "' is outside SFInt32";
+    }
+    if (isFloatType(type) &&
+        std::fabs(parseDouble(std::string(t))) > double(std::numeric_limits<float>::max()))
+      return componentWord(i, shape.width) + ": '" + std::string(t) + "' is outside float range";
+  }
+  const std::size_t n = tokens.size();
+  if (!shape.multiple && n < shape.width)
+    return componentWord(n, shape.width) + " is missing (expected " + std::to_string(shape.width) +
+           ", got " + std::to_string(n) + ")";
+  if (!shape.multiple && n > shape.width)
+    return "expected " + std::to_string(shape.width) + (shape.width == 1 ? " value" : " values") +
+           ", got " + std::to_string(n);
+  if (shape.multiple && n % shape.width != 0)
+    return componentWord(n, shape.width) + " is missing (" + std::to_string(n) +
+           " numbers is not a multiple of " + std::to_string(shape.width) + ")";
+  return std::nullopt;
+}
+
+// Double-quoted strings, optionally inside one pair of brackets.
+std::optional<std::vector<std::string>> strictStrings(std::string_view s, std::string &error) {
+  std::vector<std::string> out;
+  std::size_t i = 0, end = s.size();
+  auto skip = [&] {
+    while (i < end && (std::isspace(static_cast<unsigned char>(s[i])) || s[i] == ',')) ++i;
+  };
+  skip();
+  if (i < end && s[i] == '[') {
+    std::size_t close = s.find_last_not_of(" \t\r\n");
+    if (close == std::string_view::npos || s[close] != ']') {
+      error = "'[' without a closing ']'";
+      return std::nullopt;
+    }
+    ++i;
+    end = close;
+  }
+  for (skip(); i < end; skip()) {
+    if (s[i] != '"') {
+      error = "string " + std::to_string(out.size() + 1) + " is not double-quoted";
+      return std::nullopt;
+    }
+    std::string value;
+    bool closed = false;
+    for (++i; i < end; ++i) {
+      if (s[i] == '\\') {
+        if (i + 1 >= end || (s[i + 1] != '"' && s[i + 1] != '\\')) {
+          error = "string " + std::to_string(out.size() + 1) + ": only \\\" and \\\\ escapes are allowed";
+          return std::nullopt;
+        }
+        value += s[++i];
+      } else if (s[i] == '"') {
+        closed = true;
+        ++i;
+        break;
+      } else {
+        value += s[i];
+      }
+    }
+    if (!closed) {
+      error = "string " + std::to_string(out.size() + 1) + " has no closing quote";
+      return std::nullopt;
+    }
+    out.push_back(std::move(value));
+  }
+  return out;
+}
+
+// SFImage values from `tokens` starting at `i`; advances `i`.
+std::optional<SFImage> strictImage(const std::vector<std::string> &tokens, std::size_t &i,
+                                   std::size_t ordinal, std::string &error) {
+  const std::string which = "image " + std::to_string(ordinal);
+  auto header = [&](const char *name, long long &out) {
+    if (i >= tokens.size()) {
+      error = which + ": " + name + " is missing";
+      return false;
+    }
+    const std::string_view t = trimSpace(tokens[i]);
+    if (!isIntToken(t) || (out = std::strtoll(std::string(t).c_str(), nullptr, 0)) < 0) {
+      error = which + ": " + name + " '" + std::string(t) + "' is not a non-negative integer";
+      return false;
+    }
+    ++i;
+    return true;
+  };
+  long long w = 0, h = 0, c = 0;
+  if (!header("width", w) || !header("height", h) || !header("numComponents", c)) return std::nullopt;
+  if (c > 4) {
+    error = which + ": numComponents " + std::to_string(c) + " is above 4";
+    return std::nullopt;
+  }
+  const unsigned long long pixels = static_cast<unsigned long long>(w) * static_cast<unsigned long long>(h);
+  if (pixels > 0 && c == 0) {
+    error = which + ": a non-empty image needs 1 to 4 components";
+    return std::nullopt;
+  }
+  if (pixels > tokens.size() - i) {
+    error = which + ": pixel " + std::to_string(tokens.size() - i + 1) + " is missing (expected " +
+            std::to_string(pixels) + ")";
+    return std::nullopt;
+  }
+  const unsigned long long limit = c == 0 ? 0 : (1ull << (8 * c)) - 1;
+  SFImage img{static_cast<int>(w), static_cast<int>(h), static_cast<int>(c), {}};
+  img.data.reserve(pixels * c);
+  for (unsigned long long p = 0; p < pixels; ++p, ++i) {
+    const std::string_view t = trimSpace(tokens[i]);
+    if (!isIntToken(t) || t.front() == '-') {
+      error = which + ": pixel " + std::to_string(p + 1) + " '" + std::string(t) + "' is not a pixel value";
+      return std::nullopt;
+    }
+    const unsigned long long v = parseImagePixel(std::string(t));
+    if (v > limit) {
+      error = which + ": pixel " + std::to_string(p + 1) + " needs more than " + std::to_string(c) +
+              " bytes";
+      return std::nullopt;
+    }
+    for (long long b = c - 1; b >= 0; --b) img.data.push_back(static_cast<unsigned char>(v >> (8 * b)));
+  }
+  return img;
+}
+
+} // namespace
+
+FieldValueParse parseFieldValue(X3DFieldType type, std::string_view text) {
+  using T = X3DFieldType;
+  const std::string s(text);
+  switch (type) {
+  case T::SFNode: case T::MFNode:
+    return fail("node fields have no text form");
+  case T::SFString:
+    return {FieldValue::of(type, s), {}};
+  case T::MFString: {
+    std::string error;
+    auto strings = strictStrings(text, error);
+    if (!strings) return fail(error);
+    return {FieldValue::of(type, std::move(*strings)), {}};
+  }
+  case T::SFEnum: case T::MFEnum: {
+    auto tokens = tokenize(s);
+    for (std::size_t i = 0; i < tokens.size(); ++i)
+      if (tokens[i].find_first_of("\"'") != std::string::npos)
+        return fail("token " + std::to_string(i + 1) + " '" + tokens[i] + "' is quoted");
+    if (type == T::SFEnum) {
+      if (tokens.size() != 1)
+        return fail("expected 1 token, got " + std::to_string(tokens.size()));
+      return {FieldValue::of(type, tokens.front()), {}};
+    }
+    return {FieldValue::of(type, std::move(tokens)), {}};
+  }
+  case T::SFImage: case T::MFImage: {
+    const auto tokens = tokenize(s);
+    std::vector<SFImage> images;
+    std::string error;
+    std::size_t i = 0;
+    do {
+      auto img = strictImage(tokens, i, images.size() + 1, error);
+      if (!img) return fail(error);
+      images.push_back(std::move(*img));
+    } while (type == T::MFImage && i < tokens.size());
+    if (type == T::MFImage && tokens.empty()) images.clear();
+    if (i < tokens.size())
+      return fail(std::to_string(tokens.size() - i) + " extra numbers after the image");
+    if (type == T::SFImage) return {FieldValue::of(type, std::move(images.front())), {}};
+    return {FieldValue::of(type, std::move(images)), {}};
+  }
+  default: break;
+  }
+  if (auto why = strictTokens(type, tokenize(s))) return fail(*why);
+  auto value = FieldValue::fromAny(type, parseValue(type, s));
+  if (!value) return fail("unsupported field type");
+  return {std::move(value), {}};
+}
+
+std::string formatFieldValue(const x3d::runtime::FieldValue &value) {
+  using T = X3DFieldType;
+  switch (value.type()) {
+  case T::SFNode: case T::MFNode: return {};
+  case T::SFEnum: return *value.get<std::string>();
+  case T::MFEnum: {
+    std::string out;
+    for (const auto &t : *value.get<std::vector<std::string>>()) {
+      if (!out.empty()) out += ' ';
+      out += t;
+    }
+    return out;
+  }
+  default: return formatValue(value.type(), value.toAny());
+  }
 }
 
 } // namespace x3d::codec
