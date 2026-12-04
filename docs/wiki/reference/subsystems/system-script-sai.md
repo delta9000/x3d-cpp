@@ -2,7 +2,7 @@
 title: Script and SAI runtime
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, sai, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-03
+updated: 2026-12-04
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -12,6 +12,7 @@ related:
   - ../../explanation/decisions/0013-js-engine-choice.md
   - ../../explanation/decisions/0014-dynamic-field-foundation.md
   - ../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md
+  - ../../explanation/decisions/0097-script-engine-per-url-entry.md
   - ../../explanation/decisions/0029-directoutput-non-routable.md
   - ../../explanation/decisions/0048-script-node-handles.md
   - ../../explanation/decisions/0057-scene-owned-author-fields.md
@@ -41,7 +42,7 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 
 | File / directory | Role |
 |---|---|
-| `runtime/script/ScriptSystem.hpp` | `System` that drives one engine; owns per-script state (SAI surface, handle, deferred events, url and refresh state) |
+| `runtime/script/ScriptSystem.hpp` | `System` that drives one or more engines and picks one per Script from its url; owns per-script state (SAI surface, handle, deferred events, url and refresh state) |
 | `runtime/script/ScriptEngine.hpp` | Abstract backend seam; `ScriptHandle` is an opaque `uint64_t`, 0 is invalid |
 | `runtime/script/SaiContext.hpp` | In-process SAI surface bound to one Script node |
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
@@ -71,6 +72,8 @@ Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 | Member | Contract |
 |---|---|
 | `ScriptSystem(engine, browserName, browserVersion, resolver = nullptr)` | `browserName` and `browserVersion` answer `Browser.getName()` and `getVersion()`. A null resolver becomes the IO-free null resolver |
+| `addEngine(engine)` | Registers a further language engine, before the first `attach`. See [Engine selection](#engine-selection) |
+| `engineFor(script)` | The engine running the script; null while it is not loaded |
 | `setSceneFactory(SaiContext::SceneFactory)` | Parser behind `Browser.createX3DFromString` and `createVrmlFromString` for every script, enrolled now or later. Without one those calls throw |
 | `setResourceLimits(SaiContext::ResourceLimits)` | Must be called before the first `attach` |
 | `attach(node, ctx)` | Enrolls a Script node; loads and initializes it if `load` is TRUE (§29.2.3) |
@@ -80,6 +83,33 @@ Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
 | `shutdown()` | Unloads every script while the context is alive |
+
+### Engine selection
+
+A Script's url is a preference list (§29.2.8; [ADR-0097](../../explanation/decisions/0097-script-engine-per-url-entry.md)). `ScriptSystem` offers each
+entry, in order, to its engines in registration order. The first engine that
+loads the entry runs the Script; when none does, the next entry is tried.
+`Script.sourceCode` goes to the first engine that accepts and loads it.
+
+| `ScriptEngine::urlUse(entry)` | ScriptSystem does |
+|---|---|
+| `Skip` | Offers the entry to the next engine |
+| `Direct` | Passes the entry as the program: inline schemes (`ecmascript:`, `javascript:`, `vrmlscript:`) decoded, others as written |
+| `Fetch` | Fetches the entry once through the resolver. `Ready` bytes go to each fetching engine whose `acceptsSource` takes them; `Pending` retries the same entry on a later tick; `Failed` moves on |
+
+An entry gives way to the next when no engine takes it, its fetch fails, its
+program fails to load, or its engine is unavailable (an external host that
+does not start). An engine loads through `loadFromUrl(node, source, sai,
+urlEntry)`, which defaults to `load`.
+
+| Engine | `urlUse` | `acceptsSource` |
+|---|---|---|
+| `ScriptEngine` default | `Direct` for inline schemes, otherwise `Fetch` | anything |
+| Duktape, QuickJS | `Skip` for Java entries (`java:`, `.class`, `.jar`), otherwise the default | anything but a Java class file |
+| `x3drc::ProxyScriptEngine` ([external Script hosts](../../explanation/external-script-hosts.md)) | `Direct` for `java:`, `Fetch` for `.class`, otherwise `Skip` | a class file (`0xCAFEBABE`) or a `java:` name |
+
+`isInlineScriptUrl`, `isJavaScriptUrl` and `isJavaClassFile` in
+`ScriptEngine.hpp` are the classifiers these use.
 
 `X3DExecutionContext::addScriptSystem(sys)` registers the system and wires
 three hooks:
@@ -127,6 +157,11 @@ virtual void invoke(ScriptHandle handle, const std::string &eventName,
 virtual void eventsProcessed(ScriptHandle handle, double timestamp) = 0;
 virtual void updateField(ScriptHandle handle, const std::string &name,
                          const std::any &value, X3DFieldType type) {}
+// Engine selection; defaults suit a ScriptSystem with one engine.
+virtual UrlUse urlUse(std::string_view entry) const;
+virtual bool acceptsSource(std::string_view source) const;  // default: true
+virtual ScriptHandle loadFromUrl(X3DNode &scriptNode, const std::string &source,
+                                 SaiContext &sai, const std::string &urlEntry);
 ```
 
 Values cross the seam as `std::any` holding the runtime's own field types plus
@@ -147,7 +182,7 @@ functions for unit tests.
 | Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed author values into globals before `initialize()` and read them back after every handler, posting changes as cascade events at the active timestamp. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
 | `Script.sourceCode` | Readers store CDATA, JSON source members and VRML body text here; `scriptSource()` prefers it over the url |
-| External url fetch | Non-inline url entries go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes become the source, `Pending` retries on a later tick, `Failed` tries the next entry. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()` |
+| External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick, `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()` |
 | `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit) |
 | Scene factory | `codec::makeStringSceneFactory()` (`runtime/parse/X3DParse.hpp`) is the SDK's parser-backed factory |
 | Node handles | Scripts hold table ids, never pointers. An id resolves to the node's owning `shared_ptr`; a dropped or unknown id resolves to null ([ADR-0048](../../explanation/decisions/0048-script-node-handles.md)) |
@@ -199,6 +234,7 @@ Script conformance gaps are tracked as `SCRIPT-*` entries in
 - [ADR-0013: ECMAScript engine choice](../../explanation/decisions/0013-js-engine-choice.md)
 - [ADR-0014: Dynamic field foundation](../../explanation/decisions/0014-dynamic-field-foundation.md)
 - [ADR-0022: Second ScriptEngine backend and swap test](../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)
+- [ADR-0097: One ScriptSystem picks a Script's engine per url entry](../../explanation/decisions/0097-script-engine-per-url-entry.md)
 - [ADR-0029: directOutput writes are not routable](../../explanation/decisions/0029-directoutput-non-routable.md)
 - [ADR-0048: Script node handles](../../explanation/decisions/0048-script-node-handles.md)
 - [ADR-0057: Scene-owned author fields](../../explanation/decisions/0057-scene-owned-author-fields.md)

@@ -84,6 +84,16 @@ public:
   ProxyScriptEngine(const ProxyScriptEngine &) = delete;
   ProxyScriptEngine &operator=(const ProxyScriptEngine &) = delete;
 
+  /// Java entries only: `java:` names are passed as written, `.class` files
+  /// are fetched. Jar files, inline ECMAScript and other files are skipped,
+  /// so a ScriptSystem offers them to its other engines.
+  UrlUse urlUse(std::string_view entry) const override;
+  /// A class file (0xCAFEBABE) or a `java:` class name.
+  bool acceptsSource(std::string_view source) const override;
+  /// As load(); helper classes the host asks for (sai.loadClass) resolve
+  /// relative to `urlEntry`.
+  runtime::ScriptHandle loadFromUrl(nodes::X3DNode &scriptNode, const std::string &source,
+                                    runtime::SaiContext &sai, const std::string &urlEntry) override;
   runtime::ScriptHandle load(nodes::X3DNode &scriptNode, const std::string &source,
                              runtime::SaiContext &sai) override;
   void initialize(runtime::ScriptHandle handle) override;

@@ -268,6 +268,7 @@ nav:
           - "ADR-0094: External control through the X3DRC wire protocol": explanation/decisions/0094-x3drc-control-protocol.md
           - "ADR-0095: One typed field value for every field type": explanation/decisions/0095-typed-field-value.md
           - "ADR-0096: Scene suite assertions come from the specification, recordings only detect change": explanation/decisions/0096-scene-suite-spec-assertions.md
+          - "ADR-0097: One ScriptSystem picks a Script's engine per url entry": explanation/decisions/0097-script-engine-per-url-entry.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

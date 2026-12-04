@@ -15,8 +15,7 @@ related:
 A Script node whose program is Java (`url "Spinner.class"`) needs a JVM. Linking one into the
 runtime would make every host carry it, so the program runs in a separate process and the
 runtime talks to it over the X3DRC wire. This page explains how that works without breaking
-Script timing, what the prototype in `adapters/x3drc` proves, and what is left before it is part
-of X3DRC.
+Script timing and what the prototype in `adapters/x3drc` proves.
 
 Status: prototype. The code is `ProxyScriptEngine` (`adapters/x3drc/include/x3drc/script_host.hpp`)
 and a Java host (`adapters/x3drc/java/`) that runs Script classes written against a subset of
@@ -59,6 +58,7 @@ sequenceDiagram
 
 | Piece | Behaviour |
 |---|---|
+| Engine choice | A `ScriptSystem` can hold `ProxyScriptEngine` next to Duktape or QuickJS. Each Script runs on the engine that loads the first usable entry of its url, so `url ["Spinner.class" "ecmascript:…"]` runs Java where a JVM starts and ECMAScript where none does, and the reverse order prefers ECMAScript. The proxy takes `java:` and `.class` entries only (`.jar` entries fall through to the next). See [Engine selection](../reference/subsystems/system-script-sai.md#engine-selection). |
 | Start | The engine starts the host on the first `load` (argv from `ScriptHostOptions::command`) over a socket pair on the child's stdin and stdout. The child inherits stderr and no other descriptor. The host sends `session.hello` with `want: ["script.host"]` first. |
 | Framing, values, addresses | X3DRC 0.1: one JSON-RPC 2.0 message per line, the strict value codec over `FieldValue`, the address grammar. Node values travel as `{"$ref": "n-<slot>-<generation>"}`, from the runtime's `NodeId`. |
 | Code | For a `.class` url the runtime fetches the bytes through the `ScriptSystem`'s asset resolver and sends them in `script.load`. The host defines the class in a loader of its own for that Script; every other class it needs comes back through `sai.loadClass`, resolved next to the Script's url by the same resolver. The host checks that the class implements `X3DScriptImplementation` before any of its code runs. `java:Name` names a class on the host's own classpath. |
@@ -141,7 +141,7 @@ JVM each.
 
 ## What the smoke tests show
 
-`x3drc_script_host_test` (13 cases, ctest label `java`) runs a real JVM per world. It is built only
+`x3drc_script_host_test` (14 cases, ctest label `java`) runs a real JVM per world. It is built only
 when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure
 error. The GitHub `cpp` job runs it with the runner's JDK 17, and `mise run build-java` runs it
 locally.
@@ -157,6 +157,7 @@ locally.
 | Crash | `Runtime.halt(3)` mid-event: the tick finishes in about 8 ms with "exited with status 3" logged. The next timestamp restarts the host and the Script works again with fresh state; after `maxRestarts` the host stays down and events drop at once. |
 | Wire abuse | A nested write naming a finished call is refused; a non-JSON line fails only that call; a Browser call from another thread throws `InvalidOperationTimingException`; a host that floods requests and stops reading is killed within its budget. |
 | url change | `shutdown()` runs and its output lands. |
+| Engine choice | With a JVM, Java-first urls run on Java, ECMAScript-first on Duktape; an ECMAScript entry that fails to compile, a missing `.class`, an unknown `java:` class and a file neither engine takes each give way to the next entry. A url change moves a Script from Java to ECMAScript. Without a JVM (a host command that does not exist) every Script with an ECMAScript entry runs on Duktape, a Java-only Script stays inert, and ticks cost nothing extra. |
 | Latency | Below. |
 
 ## Latency

@@ -47,7 +47,7 @@ if(X3D_CPP_BUILD_X3DRC)
         else()
             find_package(Java 17 COMPONENTS Development Runtime)
         endif()
-        if(Java_FOUND)
+        if(Java_FOUND AND TARGET x3d_ecmascript_backend)
             set(_x3drc_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/host")
             set(_x3drc_scene_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/scene")
             file(GLOB_RECURSE _x3drc_host_java CONFIGURE_DEPENDS
@@ -64,7 +64,7 @@ if(X3D_CPP_BUILD_X3DRC)
             add_custom_target(x3drc_java_classes DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/stamp")
             add_executable(x3drc_script_host_test "${_x3drc}/tests/script_host_test.cpp")
             add_dependencies(x3drc_script_host_test x3drc_java_classes)
-            target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
+            target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_ecmascript_backend x3d_doctest_main)
             target_compile_definitions(x3drc_script_host_test PRIVATE
                 X3DRC_JAVA="${Java_JAVA_EXECUTABLE}"
                 X3DRC_SCRIPT_CLASSPATH="${_x3drc_classes}"

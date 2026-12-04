@@ -390,6 +390,95 @@ TEST_CASE("external url fetch") {
   }
 }
 
+// A mock engine for one "language": it takes url entries with `prefix` (as
+// written) and files ending in `ext` (fetched), and fails every load when
+// `broken`.
+struct LanguageEngine : MockScriptEngine {
+  std::string prefix, ext;
+  bool broken = false;
+  std::vector<std::string> entries; // urlEntry of each load attempt
+  LanguageEngine(std::string p, std::string e) : prefix(std::move(p)), ext(std::move(e)) {}
+  UrlUse urlUse(std::string_view entry) const override {
+    if (entry.substr(0, prefix.size()) == prefix) return UrlUse::Direct;
+    if (entry.size() >= ext.size() && entry.substr(entry.size() - ext.size()) == ext) return UrlUse::Fetch;
+    return UrlUse::Skip;
+  }
+  bool acceptsSource(std::string_view source) const override {
+    return source.substr(0, prefix.size()) == prefix || source.substr(0, ext.size()) == ext;
+  }
+  ScriptHandle loadFromUrl(X3DNode &node, const std::string &source, SaiContext &sai,
+                           const std::string &urlEntry) override {
+    entries.push_back(urlEntry);
+    return broken ? kInvalidScriptHandle : load(node, source, sai);
+  }
+};
+
+TEST_CASE("each url entry goes to the engine that takes it") {
+  // Two engines: "a:" entries and *.a files (whose bytes start ".a"), and the
+  // same for b.
+  auto setup = [](const MFString &url, bool aBroken, auto &&check) {
+    X3DExecutionContext ctx;
+    Script script;
+    script.setUrl(url);
+    script.setLoad(true);
+    MappingResolver r;
+    r.fn = [](const std::string &u) {
+      if (u == "missing.a") return extract::AssetResult::makeFailed();
+      return readyWith(u.substr(u.rfind('.')) + " bytes");
+    };
+    auto a = std::make_shared<LanguageEngine>("a:", ".a");
+    auto b = std::make_shared<LanguageEngine>("b:", ".b");
+    a->broken = aBroken;
+    auto sys = std::make_shared<ScriptSystem>(a, "b", "v", r.seam());
+    sys->addEngine(b);
+    sys->attach(&script, ctx);
+    check(*sys, script, *a, *b, r);
+  };
+  setup(MFString{"a:one", "b:two"}, false, [](ScriptSystem &sys, Script &s, LanguageEngine &a, LanguageEngine &, auto &) {
+    CHECK(sys.engineFor(&s) == &a);
+    CHECK(a.calls[0].source == "a:one");
+    CHECK(a.count("initialize") == 1);
+  });
+  setup(MFString{"b:two", "a:one"}, false, [](ScriptSystem &sys, Script &s, LanguageEngine &, LanguageEngine &b, auto &) {
+    CHECK(sys.engineFor(&s) == &b);
+  });
+  // A program that fails to load gives way to the next entry, on another engine.
+  setup(MFString{"a:one", "b:two"}, true, [](ScriptSystem &sys, Script &s, LanguageEngine &a, LanguageEngine &b, auto &) {
+    CHECK(sys.engineFor(&s) == &b);
+    CHECK(a.entries == std::vector<std::string>{"a:one"});
+    CHECK(b.entries == std::vector<std::string>{"b:two"});
+  });
+  // A failed fetch, then an entry neither engine takes, then a fetched file.
+  setup(MFString{"missing.a", "x:three", "lib/four.b"}, false,
+        [](ScriptSystem &sys, Script &s, LanguageEngine &a, LanguageEngine &b, auto &r) {
+          CHECK(sys.engineFor(&s) == &b);
+          CHECK(a.entries.empty());
+          CHECK(b.entries == std::vector<std::string>{"lib/four.b"});
+          CHECK(b.calls[0].source == ".b bytes");
+          CHECK(r.calls == std::vector<std::string>{"missing.a", "lib/four.b"});
+        });
+  // Nothing loads: the Script stays inert.
+  setup(MFString{"a:one", "x:three"}, true, [](ScriptSystem &sys, Script &s, LanguageEngine &, LanguageEngine &, auto &) {
+    CHECK(sys.engineFor(&s) == nullptr);
+    CHECK(sys.handleFor(&s) == kInvalidScriptHandle);
+  });
+}
+
+TEST_CASE("the built-in classifiers tell Java entries from ECMAScript") {
+  CHECK(isInlineScriptUrl("ecmascript:x"));
+  CHECK(isInlineScriptUrl("vrmlscript:x"));
+  CHECK_FALSE(isInlineScriptUrl("java:Foo"));
+  CHECK(isJavaScriptUrl("java:pkg.Foo"));
+  CHECK(isJavaScriptUrl("dir/Foo.class"));
+  CHECK(isJavaScriptUrl("http://h/Foo.class?v=2#x"));
+  CHECK(isJavaScriptUrl("lib.jar"));
+  CHECK_FALSE(isJavaScriptUrl("Foo.js"));
+  CHECK_FALSE(isJavaScriptUrl("ecmascript:var a = 'x.class';"));
+  CHECK_FALSE(isJavaScriptUrl("ecmascript:// x.class"));
+  CHECK(isJavaClassFile(std::string("\xCA\xFE\xBA\xBE\0\0", 6)));
+  CHECK_FALSE(isJavaClassFile("function f() {}"));
+}
+
 // autoRefresh / autoRefreshTimeLimit
 TEST_CASE("auto refresh") {
   // 1. autoRefresh=0 (default) never reloads.

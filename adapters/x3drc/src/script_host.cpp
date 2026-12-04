@@ -183,6 +183,7 @@ struct ProxyScriptEngine::Impl {
     SaiContext *sai = nullptr;
     std::string source;   ///< as load() received it, for a reload after a restart
     std::string classUrl; ///< the url entry the class file came from, for sai.loadClass
+    std::string urlEntry; ///< the url entry ScriptSystem loaded, empty when not known
     /// Lifecycle hooks the program implements (script.load's `hooks`); the
     /// runtime skips calls to the others. Absent `hooks` means all of them.
     bool initialize = true, prepareEvents = true, eventsProcessed = true;
@@ -929,13 +930,16 @@ struct ProxyScriptEngine::Impl {
         .raw("browser", Obj().str("name", sai.getName()).str("version", sai.getVersion()).done())
         .raw("fields", fields.done());
     if (isClassFile(slot.source)) {
-      // The runtime fetched the class through its resolver: say which url
+      // The runtime fetched the class through its resolver: remember which url
       // entry it was, so the host can ask for neighbours (sai.loadClass).
-      for (const std::string &u : node.getUrl())
-        if (u.ends_with(".class")) {
-          slot.classUrl = u;
-          break;
-        }
+      // Without one (a direct load() call), the first .class entry.
+      slot.classUrl = slot.urlEntry.substr(0, slot.urlEntry.find_first_of("?#"));
+      if (slot.classUrl.empty())
+        for (const std::string &u : node.getUrl())
+          if (u.ends_with(".class")) {
+            slot.classUrl = u;
+            break;
+          }
       params.str("classBytes", base64(slot.source));
     } else if (slot.source.rfind("java:", 0) == 0) {
       params.str("className", slot.source.substr(5));
@@ -983,11 +987,33 @@ ProxyScriptEngine::ProxyScriptEngine(ScriptHostOptions options)
 
 ProxyScriptEngine::~ProxyScriptEngine() = default;
 
+runtime::ScriptEngine::UrlUse ProxyScriptEngine::urlUse(std::string_view entry) const {
+  if (!runtime::isJavaScriptUrl(entry)) return UrlUse::Skip;
+  if (entry.substr(0, 5) == "java:") return UrlUse::Direct;
+  // Jar files are not loaded: the next entry is tried.
+  const std::string_view path = entry.substr(0, entry.find_first_of("?#"));
+  return path.ends_with(".class") ? UrlUse::Fetch : UrlUse::Skip;
+}
+
+bool ProxyScriptEngine::acceptsSource(std::string_view source) const {
+  return runtime::isJavaClassFile(source) || source.substr(0, 5) == "java:";
+}
+
 ScriptHandle ProxyScriptEngine::load(nodes::X3DNode &scriptNode, const std::string &source, SaiContext &sai) {
+  return loadFromUrl(scriptNode, source, sai, {});
+}
+
+ScriptHandle ProxyScriptEngine::loadFromUrl(nodes::X3DNode &scriptNode, const std::string &source, SaiContext &sai,
+                                            const std::string &urlEntry) {
   auto *node = dynamic_cast<nodes::Script *>(&scriptNode);
   if (!node) return kInvalidScriptHandle;
   const ScriptHandle h = impl_->nextHandle++;
-  impl_->scripts[h] = Impl::Slot{node, &sai, source, {}};
+  Impl::Slot slot;
+  slot.node = node;
+  slot.sai = &sai;
+  slot.source = source;
+  slot.urlEntry = urlEntry;
+  impl_->scripts[h] = std::move(slot);
   if (!impl_->sendLoad(h)) {
     impl_->scripts.erase(h);
     return kInvalidScriptHandle;

@@ -37,6 +37,13 @@ public:
 
   // ScriptEngine interface (the 6 seam methods).
 
+  /// Java url entries (`java:`, `.class`, `.jar`) belong to another engine.
+  UrlUse urlUse(std::string_view entry) const override {
+    return isJavaScriptUrl(entry) ? UrlUse::Skip : ScriptEngine::urlUse(entry);
+  }
+  /// A fetched Java class file is not ECMAScript.
+  bool acceptsSource(std::string_view source) const override { return !isJavaClassFile(source); }
+
   /**
    * @brief Create a fresh JSContext and JS_Eval the source to define globals.
    * @details On a syntax/eval error the context is freed and

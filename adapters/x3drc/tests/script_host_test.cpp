@@ -1,13 +1,15 @@
-// Smoke tests for external Script hosts over the X3DRC wire (prototype): a
-// real JVM runs each Script program, written against org.web3d.x3d.sai, and
-// the runtime blocks in the cascade on it. Built when CMake finds Java 17+.
+// Smoke tests for external Script hosts over the X3DRC wire: a real JVM runs
+// each Script program, written against org.web3d.x3d.sai, and the runtime
+// blocks in the cascade on it. Built when CMake finds Java 17+.
 #include "doctest/doctest.h"
 
 #include "x3drc/script_host.hpp"
 
 #include <x3d/sdk.hpp>
 
+#include <EcmaScriptBackend.hpp>
 #include <FieldRead.hpp>
+#include <io/file/FileResolver.hpp>
 #include <ScriptSystem.hpp>
 
 #include <algorithm>
@@ -30,21 +32,16 @@ using std::chrono::milliseconds;
 
 namespace {
 
-/// java: urls hand the class name over; other urls are files under the scene
-/// class directory, read as the runtime's asset resolver would.
-runtime::extract::AssetResult resolve(const std::string &url, runtime::extract::AssetKind) {
-  if (url.rfind("java:", 0) == 0)
-    return runtime::extract::AssetResult::makeReady(std::vector<std::uint8_t>(url.begin(), url.end()));
-  std::ifstream in(std::string(X3DRC_SCENE_CLASSES) + "/" + url, std::ios::binary);
-  if (!in) return runtime::extract::AssetResult::makeFailed();
-  return runtime::extract::AssetResult::makeReady(
-      std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
-}
+/// Script url entries that are files resolve against the scene class directory.
+const runtime::extract::AssetResolver resolve = runtime::io::file::makeFileResolver(X3DRC_SCENE_CLASSES);
 
-/// One scene, one ScriptSystem backed by one external JVM.
+/// One scene, one ScriptSystem with two engines: the external JVM first, then
+/// Duktape for ECMAScript. Each Script runs on the engine that loads the first
+/// usable entry of its url.
 struct World {
   std::unique_ptr<sdk::RuntimeSession> rt;
   std::shared_ptr<ProxyScriptEngine> engine;
+  std::shared_ptr<runtime::EcmaScriptBackend> ecma = std::make_shared<runtime::EcmaScriptBackend>();
   std::shared_ptr<runtime::ScriptSystem> scripts;
   std::vector<std::string> log;
 
@@ -61,6 +58,7 @@ struct World {
     engine = std::make_shared<ProxyScriptEngine>(o);
     engine->setCallBudget(budget);
     scripts = std::make_shared<runtime::ScriptSystem>(engine, "x3d-cpp", "4.0", resolve);
+    scripts->addEngine(ecma);
     sdk::forEachNode(rt->scene(), [&](nodes::X3DNode *n) {
       if (dynamic_cast<nodes::Script *>(n)) scripts->attach(n, rt->context());
     });
@@ -68,6 +66,12 @@ struct World {
   }
 
   nodes::X3DNode *node(const std::string &def) { return rt->scene().defs.at(def).get(); }
+
+  /// The engine running Script `def`: "java", "ecmascript" or "none".
+  std::string engineOf(const std::string &def) {
+    runtime::ScriptEngine *e = scripts->engineFor(dynamic_cast<nodes::Script *>(node(def)));
+    return e == engine.get() ? "java" : e == ecma.get() ? "ecmascript" : "none";
+  }
 
   SFVec3f translation(const std::string &def) {
     return std::any_cast<SFVec3f>(runtime::findField(*node(def), "translation")->get(*node(def)));
@@ -102,6 +106,13 @@ std::string script(const std::string &def, const std::string &url, const std::st
                    bool mustEvaluate = false) {
   return "<Script DEF='" + def + "' url='\"" + url + "\"'" + (directOutput ? " directOutput='true'" : "") +
          (mustEvaluate ? " mustEvaluate='true'" : "") + ">" + fields + "</Script>";
+}
+
+/// A Script whose url lists `urls` in order. Entries must not hold quotes.
+std::string scriptUrls(const std::string &def, const std::vector<std::string> &urls, const std::string &fields) {
+  std::string url;
+  for (const auto &u : urls) url += (url.empty() ? "\"" : " \"") + u + "\"";
+  return "<Script DEF='" + def + "' url='" + url + "'>" + fields + "</Script>";
 }
 
 std::string field(const std::string &name, const std::string &type, const std::string &access,
@@ -228,6 +239,89 @@ TEST_CASE("class files come through the runtime's resolver, and only Scripts are
   w.rt->tick(3.0); // prepareEvents ran for three timestamps; Vec and Spinner$Scale were fetched
   CHECK(near(w.translation("Sink"), 3, 6, 9));
   CHECK(w.engine->stats().nested >= 2);
+}
+
+TEST_CASE("each Script runs on the engine that loads the first usable url entry") {
+  // Adder (Java) adds 1 to x; the ECMAScript program adds 10.
+  const std::string js = "ecmascript:function set_in(v, t) { out = new SFVec3f(v.x + 10, v.y, v.z); }";
+  const std::string broken = "ecmascript:function set_in(v, t) {";
+  const std::string fields =
+      kVecIO + field("stamp", "SFTime", "inputOutput", "0") + field("count", "SFInt32", "inputOutput", "0");
+  // Script S<i> with url `urls[i]`, routed Source -> S<i> -> Sink<i>.
+  auto scene = [&](const std::vector<std::vector<std::string>> &urls) {
+    std::string body = "<Transform DEF='Source'/>";
+    for (std::size_t i = 0; i < urls.size(); ++i) {
+      const std::string n = std::to_string(i);
+      body += "<Transform DEF='Sink" + n + "'/>" + scriptUrls("S" + n, urls[i], fields) +
+              route("Source", "translation_changed", "S" + n, "set_in") +
+              route("S" + n, "out", "Sink" + n, "set_translation");
+    }
+    return body;
+  };
+  auto run = [](World &w) {
+    w.set("Source", SFVec3f{1, 2, 3});
+    w.rt->tick(1.0);
+  };
+
+  SUBCASE("with a JVM") {
+    World w(scene({
+        {"java:Adder", js},           // Java first
+        {js, "java:Adder"},           // ECMAScript first
+        {broken, "java:Adder"},       // ECMAScript fails to compile: Java
+        {"Missing.class", js},        // the class file is not there: ECMAScript
+        {"pkg/Spinner.class", js},    // a fetched class file
+        {"java:NoSuchClass", js},     // the host cannot find the class: ECMAScript
+        {"Spinner.js", "java:Adder"}, // a file neither engine takes, then Java
+    }));
+    CHECK(w.engineOf("S0") == "java");
+    CHECK(w.engineOf("S1") == "ecmascript");
+    CHECK(w.engineOf("S2") == "java");
+    CHECK(w.engineOf("S3") == "ecmascript");
+    CHECK(w.engineOf("S4") == "java");
+    CHECK(w.engineOf("S5") == "ecmascript");
+    CHECK(w.engineOf("S6") == "java");
+    run(w);
+    CHECK(near(w.translation("Sink0"), 2, 2, 3));
+    CHECK(near(w.translation("Sink1"), 11, 2, 3));
+    CHECK(near(w.translation("Sink2"), 2, 2, 3));
+    CHECK(near(w.translation("Sink3"), 11, 2, 3));
+    CHECK(near(w.translation("Sink5"), 11, 2, 3));
+    CHECK(near(w.translation("Sink6"), 2, 2, 3));
+    CHECK(w.engine->hostAlive());
+  }
+
+  SUBCASE("a url change can move a Script to the other engine") {
+    World w(scene({{"java:Adder", js}}));
+    REQUIRE(w.engineOf("S0") == "java");
+    auto *s = dynamic_cast<nodes::Script *>(w.node("S0"));
+    w.scripts->setUrl(s, MFString{js, "java:Adder"}, w.rt->context());
+    CHECK(w.engineOf("S0") == "ecmascript");
+    run(w);
+    CHECK(near(w.translation("Sink0"), 11, 2, 3));
+  }
+
+  SUBCASE("without a JVM") {
+    World w(scene({
+                {"java:Adder", js},
+                {"pkg/Spinner.class", js},
+                {js, "java:Adder"},
+                {"java:Adder"},
+            }),
+            [](ScriptHostOptions &o) { o.command = {"/nonexistent/java", "-cp", "x", "x3drc.script.ScriptHost"}; });
+    CHECK(w.engineOf("S0") == "ecmascript");
+    CHECK(w.engineOf("S1") == "ecmascript");
+    CHECK(w.engineOf("S2") == "ecmascript");
+    CHECK(w.engineOf("S3") == "none"); // Java only: inert, the scene runs on
+    CHECK_FALSE(w.engine->hostAlive());
+    CHECK(w.logged("no session.hello"));
+    const double t = w.tick(1.0);
+    run(w);
+    CHECK(t < 0.05);
+    CHECK(near(w.translation("Sink0"), 11, 2, 3));
+    CHECK(near(w.translation("Sink1"), 11, 2, 3));
+    CHECK(near(w.translation("Sink2"), 11, 2, 3));
+    CHECK(near(w.translation("Sink3"), 0, 0, 0));
+  }
 }
 
 TEST_CASE("a slow handler costs one budget and the host comes back") {

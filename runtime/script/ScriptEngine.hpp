@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace x3d::nodes { class X3DNode; }
 
@@ -30,6 +31,34 @@ class SaiContext;
 using ScriptHandle = std::uint64_t;
 
 inline constexpr ScriptHandle kInvalidScriptHandle = 0;
+
+/// True for a url entry that carries its program inline:
+/// `ecmascript:`, `javascript:` or `vrmlscript:` (ISO/IEC 19777-1 §4.2).
+inline bool isInlineScriptUrl(std::string_view entry) {
+  for (std::string_view scheme : {"ecmascript:", "javascript:", "vrmlscript:"})
+    if (entry.substr(0, scheme.size()) == scheme) return true;
+  return false;
+}
+
+/// True for a url entry that names Java code: `java:` + class name, or a path
+/// whose name (query and fragment aside) ends in `.class` or `.jar`
+/// (ISO/IEC 19777-2).
+inline bool isJavaScriptUrl(std::string_view entry) {
+  if (entry.substr(0, 5) == "java:") return true;
+  if (isInlineScriptUrl(entry)) return false;
+  entry = entry.substr(0, entry.find_first_of("?#"));
+  auto endsWith = [&](std::string_view tail) {
+    return entry.size() >= tail.size() && entry.substr(entry.size() - tail.size()) == tail;
+  };
+  return endsWith(".class") || endsWith(".jar");
+}
+
+/// True when `source` starts with the Java class-file magic 0xCAFEBABE.
+inline bool isJavaClassFile(std::string_view source) {
+  return source.size() >= 4 && static_cast<unsigned char>(source[0]) == 0xCA &&
+         static_cast<unsigned char>(source[1]) == 0xFE && static_cast<unsigned char>(source[2]) == 0xBA &&
+         static_cast<unsigned char>(source[3]) == 0xBE;
+}
 
 /**
  * @brief Abstract Script backend: compiles a script and dispatches events to it.
@@ -118,6 +147,44 @@ public:
   std::size_t totalMemoryLimit() const { return total_->limit; }
   /// Bytes currently allocated by this engine's script heaps.
   std::size_t totalMemoryUsed() const { return total_->used; }
+
+  /// How a backend takes one entry of a Script's url list.
+  enum class UrlUse {
+    Skip,   ///< Not this backend's language: the next engine, then the next entry, is tried
+    Fetch,  ///< Fetch it through the AssetResolver, then ask acceptsSource()
+    Direct, ///< The entry is the program: inline schemes are decoded, other entries passed as written
+  };
+
+  /**
+   * @brief Whether this backend runs a url entry, and how it gets the program.
+   * @details ScriptSystem walks the url list in order (§29.2.8) and offers each
+   *          entry to its engines in registration order. The default runs
+   *          inline entries directly and fetches everything else, which suits a
+   *          host with one engine. A backend that shares a ScriptSystem with
+   *          others skips the entries of other languages.
+   */
+  virtual UrlUse urlUse(std::string_view entry) const {
+    return isInlineScriptUrl(entry) ? UrlUse::Direct : UrlUse::Fetch;
+  }
+
+  /**
+   * @brief Whether this backend can run `source` (fetched bytes or
+   *        `Script.sourceCode`).
+   * @details Asked before load(). The default accepts anything.
+   */
+  virtual bool acceptsSource(std::string_view /*source*/) const { return true; }
+
+  /**
+   * @brief load() for a program taken from url entry `urlEntry`.
+   * @details ScriptSystem calls this; `urlEntry` is empty for
+   *          `Script.sourceCode`. A backend that resolves further files
+   *          relative to the entry (Java helper classes) overrides it; the
+   *          default calls load().
+   */
+  virtual ScriptHandle loadFromUrl(X3DNode &scriptNode, const std::string &source, SaiContext &sai,
+                                   const std::string & /*urlEntry*/) {
+    return load(scriptNode, source, sai);
+  }
 
   /**
    * @brief Compile `source` for `scriptNode`; return a handle (or invalid).
