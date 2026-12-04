@@ -192,6 +192,23 @@ std::string formatValue(X3DFieldType type, const std::any &v);
 std::string stripEnumQuotes(const std::string &wire);
 ```
 
+### Strict text codec
+
+`parseFieldValue(type, text)` reads attribute-form text into a `FieldValue`
+(`runtime/FieldValue.hpp`) and rejects what the lenient `parseValue` repairs.
+`formatFieldValue(value)` writes text that reads back to an equal value. Both are
+in `FieldValueIO.hpp`; the readers keep `parseValue`.
+
+| Input | Rejected with a message naming the component |
+|---|---|
+| Numbers | Incomplete or non-finite tokens; SFFloat-family values outside float range; SFInt32 outside 32 bits |
+| Tuples | An SF value without exactly its arity; an MF value that is not a whole number of tuples (`"1 2"` for SFVec3f fails at component 3) |
+| SFBool | Anything but `true`, `false`, `TRUE`, `FALSE` |
+| MFString | An element that is not double-quoted, an unterminated quote, an escape other than `\"` and `\\` |
+| SFImage, MFImage | Pixel counts other than width × height, pixels wider than `numComponents` bytes, more than 4 components |
+| SFEnum, MFEnum | Quoted tokens, or not exactly one SFEnum token. Whether a token is valid is checked where the field is known (`writeField`, retained ingress) |
+| SFNode, MFNode | Always: nodes have no text form |
+
 ### Serialization strategy common to all writers
 
 | Operation | Behavior |

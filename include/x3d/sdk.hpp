@@ -164,6 +164,11 @@ using x3d::runtime::AnchorActivationHandler;
 using x3d::runtime::NodeId;       ///< generation-checked node identity (idOf/nodeById)
 using x3d::runtime::NodePath;     ///< a node's name or position (pathOf/findByPath)
 using x3d::runtime::NodePathStep;
+using x3d::runtime::FieldValue;     ///< one typed value for every field type
+using x3d::runtime::readFieldValue;
+using x3d::codec::parseFieldValue;  ///< strict text -> FieldValue
+using x3d::codec::formatFieldValue;
+using x3d::codec::FieldValueParse;
 
 // Extraction / render feed
 // In-process descriptors, not a wire/ABI contract. See docs/wiki/reference/native-host-contract.md.

@@ -259,6 +259,7 @@ nav:
           - "ADR-0092: DIS through a PDU-struct network seam": explanation/decisions/0092-dis-network-seam.md
           - "ADR-0093: Field accessors as function pointers": explanation/decisions/0093-field-accessor-function-pointers.md
           - "ADR-0094: External control through the X3DRC wire protocol": explanation/decisions/0094-x3drc-control-protocol.md
+          - "ADR-0095: One typed field value for every field type": explanation/decisions/0095-typed-field-value.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:
