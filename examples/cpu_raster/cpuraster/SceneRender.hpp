@@ -11,6 +11,7 @@
 #include "Intersect.hpp"
 #include "MaterialShader.hpp"
 #include "Rasterizer.hpp"
+#include "CameraFit.hpp"
 #include "SceneExtractor.hpp"
 #include "SplatRender.hpp"
 #include "VolumeRender.hpp"
@@ -156,17 +157,6 @@ inline glsl::vec3 skyGroundColor(float angleFromUp,
       return colorRamp(fromNadir, groundColor, groundAngle);
   }
   return sky;
-}
-
-inline rt::Mat4 lookAt(glsl::vec3 eye, glsl::vec3 center, glsl::vec3 up) {
-  glsl::vec3 f = v3norm(center - eye);
-  glsl::vec3 s = v3norm(glsl::cross(f, up));
-  glsl::vec3 u = glsl::cross(s, f);
-  rt::Mat4 m = rt::Mat4::identity();
-  m.m[0] = s.x; m.m[4] = s.y; m.m[8] = s.z;   m.m[12] = -glsl::dot(s, eye);
-  m.m[1] = u.x; m.m[5] = u.y; m.m[9] = u.z;   m.m[13] = -glsl::dot(u, eye);
-  m.m[2] = -f.x; m.m[6] = -f.y; m.m[10] = -f.z; m.m[14] = glsl::dot(f, eye);
-  return m;
 }
 
 // Build the eye-space light set: every directional, point, and spot LightDesc is
@@ -416,7 +406,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   const glsl::mat4 viewG(viewRT);
   fb.clearDepth(region.x, region.y, region.width, region.height);
   drawBackground(fb, pass.layer.background, region, viewRT,
-                 examples::projection(camera, region.aspect));
+                 rt::extract::projection(camera, region.aspect));
   if (pass.items.empty()) return;
 
   const auto &lights = pass.lights;
@@ -558,7 +548,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     const auto itemRegion = exclude || fixedRegion ? region : ex::viewportRegion(it.viewport, fb.width(), fb.height());
     if (itemRegion.empty()) return;
     Rasterizer raster(fb, itemRegion);
-    const glsl::mat4 projG(examples::projection(camera, itemRegion.aspect));
+    const glsl::mat4 projG(rt::extract::projection(camera, itemRegion.aspect));
     // §42: the texture projectors in scope join the built-in shaders' lights
     // (author shaders see only eyeLights).
     std::vector<EyeLight> itemLights = eyeLights;
@@ -665,8 +655,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   for (ex::RenderItemId id : opaque) drawOne(id, BlendMode::Opaque);
   for (const auto &kv : blended) drawOne(kv.second, BlendMode::Blend);
   drawVolumes(fb, volumes, pass.lights, pass.layer.headlight, viewRT,
-              examples::projection(camera, region.aspect), region);
-  drawSplats(fb, splats, viewRT, examples::projection(camera, region.aspect), region);
+              rt::extract::projection(camera, region.aspect), region);
+  drawSplats(fb, splats, viewRT, rt::extract::projection(camera, region.aspect), region);
 }
 
 // A drawn RenderedTexture as texture pixels: colorDepth channels (1: R as
@@ -723,16 +713,12 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
     auto &camera = layer.camera;
     const auto *viewpoint = ctx.boundViewpoint(layer.node);
     if (!bounds.empty) {
-      const glsl::vec3 center(bounds.center());
-      const auto size = bounds.size();
-      const float diag = std::hypot(size.x, size.y, size.z);
-      if (!viewpoint) {
-        const float distance = diag == 0 ? 1.0f : 0.5f * diag /
-                               std::sin(std::max(0.1f, camera.fieldOfView) * 0.5f) * 1.25f;
-        const glsl::vec3 eye = center + v3norm({0.45f, 0.35f, 1.0f}) * distance;
-        camera.viewMatrix = lookAt(eye, center, {0, 1, 0});
-      }
-      examples::fitClipPlanes(camera, bounds);
+      // No bound Viewpoint: frame the scene from a 3/4 angle.
+      if (!viewpoint)
+        camera.viewMatrix =
+            rt::extract::fitCamera(bounds, camera.fieldOfView, {0.45f, 0.35f, 1.0f}, 1.25f)
+                .viewMatrix;
+      rt::extract::fitClipPlanes(camera, bounds);
     }
     if (layered) examples::applyClipDistances(pass, ctx, extractor);
   }
@@ -824,7 +810,9 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
       for (const auto &[look, up] : faces) {
         Framebuffer face(p.size, p.size);
         face.fillColor(0, 0, p.size, p.size, opt.clearColor);
-        faceCamera.viewMatrix = lookAt(origin, origin + look, up);
+        const glsl::vec3 at = origin + look;
+        faceCamera.viewMatrix = rt::extract::lookAt({origin.x, origin.y, origin.z},
+                                                    {at.x, at.y, at.z}, {up.x, up.y, up.z});
         renderView(face, extractor, opt, *p.pass, faceCamera, faceRegion, p.node,
                    DrawnTextures{previous, images});
         pixels.rgba.insert(pixels.rgba.end(), face.pixels().begin(),

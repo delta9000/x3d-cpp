@@ -55,6 +55,7 @@ The pipeline answers one question per frame: "given the current scene graph stat
 | `runtime/extract/PackedMesh.hpp` | Binary slab descriptor for embedder-supplied geometry (glTF-accessor-compatible layout) |
 | `runtime/extract/PackedMeshView.hpp` | Validation and read-only CPU access for packed geometry |
 | `runtime/extract/RenderItem.hpp` | Pure-POD descriptor layer: `PathKey`, `RenderItemId`, `GeomId`, `MeshData`, `MaterialDesc`, `LightDesc`, `CameraDesc`, `BackgroundDesc`, `FogDesc`, `LocalFogDesc`, `LayerDesc`, `ViewportFractions`, `ViewportRegion`, `RenderDelta` (layers and regions: see [Layering](layering.md)) |
+| `runtime/extract/CameraFit.hpp` | Projection and framing over `CameraDesc`: `verticalFov`, `perspective`, `projection`, `lookAt`, `fitClipPlanes`, `fitCamera` (see [Camera data](#camera-data)) |
 | `runtime/extract/TextureExtract.hpp` | Texture/material extraction + resolver threading (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/MaterialSystem.hpp` | Appearance → `MaterialDesc` mapping (see [Texture extraction](extract-textures.md)) |
 | `runtime/extract/LightSystem.hpp` | World-resolved `LightDesc` collection (see [Texture extraction](extract-textures.md)) |
@@ -89,7 +90,8 @@ RenderDelta dn = ex.delta(); // consume once per tick, or after atlas invalidati
 const RenderItem &it = ex.item(id); // id in delta.added / updatedTransform / etc.
 std::size_t n        = ex.itemCount();
 
-// Scene-level read-outs (recomputed per call).
+// Scene-level read-outs (recomputed per call). camera(layer), fog(layer) and
+// background(layer) flag *Changed against the previous call for that layer.
 CameraDesc    cam  = ex.camera();
 BackgroundDesc bg  = ex.background(); // sky/ground gradient + six panorama face TextureRefs
                                       // (Background *Url / TextureBackground *Texture) + transparency.
@@ -178,13 +180,32 @@ struct RenderDelta {
   a Billboard, leave it false.
 - Full snapshots initialize the consumer with `lightsChanged=true`; structural
   replacement deltas compare with the previous published list.
-- Camera and fog bits are set on snapshots and advancing deltas.
-  `backgroundChanged` is set when the bound background value's revision moves
-  since the last delta and on full snapshots.
+- `cameraChanged` and `fogChanged` are set when the navigation layer's
+  `CameraDesc` or `FogDesc` value differs from the one the previous delta or
+  snapshot saw. `backgroundChanged` is set when the bound background value's
+  revision moves since the last delta. All three are true on full snapshots.
 - `snapshotLights()` is refreshed by full snapshots, selection walks, and
   every advancing `delta()` in a scene that has lights (or when a light node
   changed), and live items are re-tagged against it.
 - `snapshotLocalFogs()` refreshes on full snapshots and selection walks.
+
+### Camera data
+
+`CameraDesc` carries the view matrix, the min-dimension `fieldOfView` (or the
+OrthoViewpoint `orthoFieldOfView`), and the clip planes. `ctx.viewpoints(layer)`
+lists the layer's viewpoints.
+
+| Member / call | Meaning |
+|---|---|
+| `nearPlane` | Viewpoint `nearDistance` when positive, else the bound NavigationInfo's `avatarSize[0] / 2` (§23.4.4), else 0.1 |
+| `farPlane`, `farLimited` | Viewpoint `farDistance` when positive, else a non-zero `visibilityLimit`; `farLimited` says one applied. Otherwise 10000 and `farLimited` false: a host may push the plane out to its content |
+| `cameraChanged` | Differs from the previous camera handed out for the same layer |
+| `ctx.viewpoints(layer)` | Every Viewpoint / OrthoViewpoint of the layer in document order: `NodeId`, description, authored world pose (no navigation offset), the `CameraDesc` it gives when bound, and whether it is bound |
+| `verticalFov(cam, aspect)` | `fieldOfView` as a vertical angle: unchanged for a wide viewport, widened for a tall one |
+| `projection(cam, aspect)` | GL clip-space perspective or orthographic matrix (`CameraFit.hpp`) |
+| `lookAt(eye, target, up)` | World->camera matrix |
+| `fitClipPlanes(cam, bounds)` | Near and far that cover a world box |
+| `fitCamera(bounds, fov, direction, margin)` | A camera framing a world box from `direction`, for a scene with no bound Viewpoint. The runtime keeps its own unbound default (BIND-UNBOUND-ORIGIN) |
 
 ### Light frames
 

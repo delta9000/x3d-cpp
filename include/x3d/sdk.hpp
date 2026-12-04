@@ -46,6 +46,7 @@
 #include "RuntimeSession.hpp"
 #include "SceneExtractor.hpp"
 #include "RenderItem.hpp"
+#include "CameraFit.hpp"
 #include "MeshBuilder.hpp"
 #include "GltfWriter.hpp"
 #include "HAnimNames.hpp"
@@ -218,6 +219,12 @@ using x3d::runtime::extract::MaterialModel;
 using x3d::runtime::extract::AlphaMode;
 using x3d::runtime::extract::LightDesc;
 using x3d::runtime::extract::CameraDesc;
+using x3d::runtime::ViewpointDesc;            ///< X3DExecutionContext::viewpoints()
+using x3d::runtime::extract::verticalFov;     ///< X3D min-dimension FOV as a vertical angle
+using x3d::runtime::extract::projection;      ///< GL projection matrix for a CameraDesc
+using x3d::runtime::extract::lookAt;          ///< world->camera matrix from eye and target
+using x3d::runtime::extract::fitClipPlanes;   ///< near/far that cover a bounding box
+using x3d::runtime::extract::fitCamera;       ///< view-all camera for a bounding box
 using x3d::runtime::extract::BackgroundDesc;
 using x3d::runtime::extract::FogDesc; ///< bound Fog (§24.4.2)
 using x3d::runtime::extract::RenderedTextureDesc; ///< X3D 4.1 RenderedTexture scene

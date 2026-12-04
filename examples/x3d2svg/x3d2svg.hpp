@@ -29,10 +29,6 @@ inline Vec3 sub(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
 inline Vec3 cross(Vec3 a, Vec3 b) {
   return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
 }
-inline Vec3 norm(Vec3 a) {
-  double l = std::sqrt(dot(a, a));
-  return l > 1e-9 ? Vec3{a.x / l, a.y / l, a.z / l} : a;
-}
 
 // Transform a world point through the SDK's own Mat4 so we match its
 // column-major convention exactly. The SFVec3f value type is not re-exported
@@ -43,40 +39,21 @@ inline Vec3 mul(const sdk::Mat4 &m, Vec3 p) {
   return {o.x, o.y, o.z};
 }
 
-// A resolved camera: either the scene's bound Viewpoint (a view matrix), or a
-// synthesized view-all fit basis. Both expose the same world→view mapping, with
-// the camera looking down -Z in view space (the X3D/OpenGL convention).
+// A resolved camera: the scene's bound Viewpoint or a view-all fit, as a
+// world->view matrix with the camera looking down -Z in view space (the
+// X3D/OpenGL convention).
 struct Camera {
-  bool useMatrix = false;
-  sdk::Mat4 view;                              // when useMatrix
-  Vec3 eye, right, up, back;                   // when !useMatrix (fit)
-  double fov = 0.7854;                         // min-dimension FOV, radians
+  sdk::Mat4 view;
+  double fov = 0.7854; // min-dimension FOV, radians
 
-  Vec3 toView(Vec3 world) const {
-    if (useMatrix) return mul(view, world);
-    Vec3 d = sub(world, eye);
-    return {dot(d, right), dot(d, up), dot(d, back)};
-  }
+  Vec3 toView(Vec3 world) const { return mul(view, world); }
 };
 
-// Build a view-all camera framing `b` from a gentle 3/4 angle — the same
-// fallback the cpu_raster reference uses when no Viewpoint is bound.
+// A view-all camera framing `b` from a gentle 3/4 angle (sdk::fitCamera).
 inline Camera fitCamera(const sdk::Aabb &b, double fov) {
   Camera c;
   c.fov = fov;
-  Vec3 center{(b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0,
-              (b.min.z + b.max.z) / 2.0};
-  auto sz = b.size();
-  double radius = 0.5 * std::sqrt((double)sz.x * sz.x + (double)sz.y * sz.y +
-                                  (double)sz.z * sz.z);
-  if (radius < 1e-6) radius = 1.0;
-  double dist = radius / std::sin(std::max(0.1, fov) / 2.0) * 1.15;
-  Vec3 dir = norm({0.35, 0.28, 1.0});
-  c.eye = {center.x + dir.x * dist, center.y + dir.y * dist,
-           center.z + dir.z * dist};
-  c.back = norm(sub(c.eye, center));           // camera +Z, toward the eye
-  c.right = norm(cross({0, 1, 0}, c.back));
-  c.up = cross(c.back, c.right);
+  c.view = sdk::fitCamera(b, static_cast<float>(fov), {0.35f, 0.28f, 1.0f}, 1.15f).viewMatrix;
   return c;
 }
 

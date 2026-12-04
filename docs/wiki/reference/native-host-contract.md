@@ -115,7 +115,8 @@ and [ADR-0069](../explanation/decisions/0069-selection-deltas-and-cheap-ticks.md
 |---|---|
 | `lightsChanged` | The complete world-resolved light list differs from the last published one, including scope, attenuation, radius and shadow controls. Covers lights the geometry walk does not reach (`visible=FALSE`, `Collision.proxy`). False on an idle tick or unrelated animation; true on a full snapshot |
 | `backgroundChanged` | `BackgroundDesc::revision` moved since the last delta; true on a full snapshot |
-| Camera and fog flags | Set on snapshots and advancing deltas |
+| `cameraChanged` | The navigation layer's camera (view matrix, field of view, clip planes, projection) differs from the one the last delta saw; true on a full snapshot |
+| `fogChanged` | The bound Fog value (colour, type, world-scaled range) differs from the one the last delta saw; true on a full snapshot |
 
 `snapshotLights()` owns the indices that items reference. An advancing
 `delta()` re-collects it and re-tags live items when the published list

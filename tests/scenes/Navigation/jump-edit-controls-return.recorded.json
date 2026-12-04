@@ -31,7 +31,7 @@
             0
           ],
           "fieldOfView": 0.7854,
-          "nearPlane": 0.1,
+          "nearPlane": 0.125,
           "farPlane": 10000,
           "ortho": false,
           "orthoFieldOfView": []
@@ -80,7 +80,7 @@
             0
           ],
           "fieldOfView": 0.7854,
-          "nearPlane": 0.1,
+          "nearPlane": 0.125,
           "farPlane": 10000,
           "ortho": false,
           "orthoFieldOfView": []
@@ -129,7 +129,7 @@
             0
           ],
           "fieldOfView": 0.7854,
-          "nearPlane": 0.1,
+          "nearPlane": 0.125,
           "farPlane": 10000,
           "ortho": false,
           "orthoFieldOfView": []
@@ -178,7 +178,7 @@
             0
           ],
           "fieldOfView": 0.7854,
-          "nearPlane": 0.1,
+          "nearPlane": 0.125,
           "farPlane": 10000,
           "ortho": false,
           "orthoFieldOfView": []
@@ -227,7 +227,7 @@
             0
           ],
           "fieldOfView": 0.7854,
-          "nearPlane": 0.1,
+          "nearPlane": 0.125,
           "farPlane": 10000,
           "ortho": false,
           "orthoFieldOfView": []

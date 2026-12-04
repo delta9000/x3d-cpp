@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CameraFit.hpp"
 #include "RenderedTextureScope.hpp"
 #include "SceneExtractor.hpp"
 
@@ -67,82 +68,22 @@ std::vector<LayerPass> planLayers(ex::SceneExtractor &extractor,
   return passes;
 }
 
-inline runtime::Mat4 perspective(float minFov, float aspect, float near,
-                                 float far) {
-  const double cot = 1.0 / std::tan(0.5 * minFov);
-  const double span = static_cast<double>(far) - near;
-  runtime::Mat4 proj{};
-  proj.m[0] = cot / std::max(1.0f, aspect);
-  proj.m[5] = cot * std::min(1.0f, aspect);
-  proj.m[10] = -(static_cast<double>(far) + near) / span;
-  proj.m[11] = -1.0f;
-  proj.m[14] = -2.0 * far * near / span;
-  return proj;
-}
-
-inline runtime::Mat4 projection(const ex::CameraDesc &camera, float aspect) {
-  const double near = camera.nearPlane, far = camera.farPlane;
-  if (!camera.ortho)
-    return perspective(camera.fieldOfView, aspect, near, far);
-
-  const auto e = ex::orthoExtents(camera, aspect);
-  auto proj = runtime::Mat4::identity();
-  proj.m[0] = 1.0 / e.halfWidth;
-  proj.m[5] = 1.0 / e.halfHeight;
-  proj.m[10] = -2.0 / (far - near);
-  proj.m[12] = -e.centerX / e.halfWidth;
-  proj.m[13] = -e.centerY / e.halfHeight;
-  proj.m[14] = -(far + near) / (far - near);
-  return proj;
-}
-
-inline void fitClipPlanes(ex::CameraDesc &camera, const runtime::Aabb &bounds) {
-  const auto size = bounds.size();
-  const float diag = std::hypot(size.x, size.y, size.z);
-  if (diag > 0) {
-    const auto center = camera.viewMatrix.transformPoint(bounds.center());
-    camera.farPlane = std::max(diag * 100.0f, std::hypot(center.x, center.y, center.z) + diag);
-    camera.nearPlane = std::max(std::numeric_limits<float>::min(), diag * 0.001f);
-  }
-}
-
+// The layer camera already carries the scene's clip planes (CameraDesc
+// nearPlane/farPlane). With no far limit, push the far plane out to include
+// even distant placements, in the camera coordinates the projection uses.
 inline void applyClipDistances(LayerPass &pass, const runtime::X3DExecutionContext &ctx,
                                const ex::SceneExtractor &extractor) {
-  auto &layer = pass.layer;
-  const auto *viewpoint = ctx.boundViewpoint(layer.node);
-  const auto positive = [](float v) { return std::isfinite(v) && v > 0; };
-  using runtime::geombounds::getField;
-  auto &camera = layer.camera;
-  float near =
-      viewpoint ? getField<float>(*viewpoint, "nearDistance", -1.0f) : -1.0f;
-  float far =
-      viewpoint ? getField<float>(*viewpoint, "farDistance", -1.0f) : -1.0f;
-  if (layer.navigationInfo) {
-    if (!positive(near)) {
-      const auto avatar =
-          getField<core::MFFloat>(*layer.navigationInfo, "avatarSize", {});
-      if (!avatar.empty()) near = avatar.front() * 0.5f;
-    }
-    if (!positive(far))
-      far = getField<float>(*layer.navigationInfo, "visibilityLimit", 0.0f);
+  auto &camera = pass.layer.camera;
+  if (camera.farLimited) return;
+  double depth = camera.nearPlane;
+  for (auto id : pass.items) {
+    const auto &item = extractor.item(id);
+    const auto bounds = ctx.localBounds(item.geometry.node).transformed(
+        camera.viewMatrix * item.worldTransform);
+    if (!bounds.empty) depth = std::max(depth, -static_cast<double>(bounds.min.z));
   }
-  if (positive(near)) camera.nearPlane = near;
-  if (positive(far)) {
-    camera.farPlane = far;
-    if (far <= camera.nearPlane) camera.nearPlane = far * 0.5f;
-  } else {
-    // A zero visibilityLimit imposes no cut-off. Include even distant
-    // placements, in the camera coordinates used by the projection.
-    double depth = camera.nearPlane;
-    for (auto id : pass.items) {
-      const auto &item = extractor.item(id);
-      const auto bounds = ctx.localBounds(item.geometry.node).transformed(
-          camera.viewMatrix * item.worldTransform);
-      if (!bounds.empty) depth = std::max(depth, -static_cast<double>(bounds.min.z));
-    }
-    camera.farPlane = std::max<double>(camera.farPlane,
-        std::min<double>(std::numeric_limits<float>::max(), 2.0 * depth));
-  }
+  camera.farPlane = std::max<double>(camera.farPlane,
+      std::min<double>(std::numeric_limits<float>::max(), 2.0 * depth));
 }
 
 // GLFW reports continuous window coordinates from the top left. Scale once
@@ -223,7 +164,7 @@ inline LayerPass renderedTexturePass(ex::SceneExtractor &extractor,
   for (auto &light : extractor.environmentLights())
     if (light.renderedScene == texture.node) pass.environmentLights.push_back(std::move(light));
   if (const auto bounds = layerBounds(extractor, pass); !bounds.empty)
-    fitClipPlanes(pass.layer.camera, bounds);
+    ex::fitClipPlanes(pass.layer.camera, bounds);
   return pass;
 }
 

@@ -334,9 +334,11 @@ private:
     dropCoveredLightSelections();
     if (!retainPaths) publishedLights_ = lights_;
     delta.cameraChanged = true;
+    deltaCamera_ = ctx_.cameraOf(ctx_.activeLayer());
     delta.backgroundChanged = true;
     deltaBackgroundRevision_ = refreshBackground();
     delta.fogChanged = true;
+    deltaFog_ = currentFog(ctx_.activeLayer());
     delta.lightsChanged = true;
     lightFrameDirty_ = true;
     snapped_ = true;
@@ -605,12 +607,21 @@ public:
       delta.lightsChanged = publishedLights_ != current;
       publishedLights_ = std::move(current);
     }
-    delta.cameraChanged = true;
-    // Exact: the bound Background value's revision moved since the last delta.
+    // Exact: each flag says the navigation layer's value differs from the one
+    // the previous delta() or fullSnapshot() saw.
+    {
+      const CameraDesc cam = ctx_.cameraOf(ctx_.activeLayer());
+      delta.cameraChanged = !deltaCamera_ || !cam.sameValue(*deltaCamera_);
+      deltaCamera_ = cam;
+    }
     const std::uint64_t bgRevision = refreshBackground();
     delta.backgroundChanged = bgRevision != deltaBackgroundRevision_;
     deltaBackgroundRevision_ = bgRevision;
-    delta.fogChanged = true;
+    {
+      const FogDesc fog = currentFog(ctx_.activeLayer());
+      delta.fogChanged = !deltaFog_ || !fog.sameValue(*deltaFog_);
+      deltaFog_ = fog;
+    }
     updateLiveGeometry(delta);
     // Re-tag scopes only when the published light state changed (lightDirty
     // above compared it against the light dependencies) or a light was
@@ -820,9 +831,7 @@ public:
   // perspective viewpoints carry an SFFloat min-dimension fieldOfView. A
   // LayoutLayer without a Viewpoint has the default OrthoViewpoint (§36.4.3).
   CameraDesc camera(const X3DNode *layer) const {
-    CameraDesc cam = ctx_.cameraOf(layer);
-    cam.cameraChanged = true;
-    return cam;
+    return handOut(ctx_.cameraOf(layer), handedCameras_[layer]);
   }
 
   // lights — world-resolved active lights (recomputed full each call for the PoC;
@@ -912,9 +921,7 @@ public:
   // layer's carries the revision; another layer's is recomputed per call.
   BackgroundDesc background(const X3DNode *layer) const {
     if (layer == ctx_.activeLayer()) return background();
-    BackgroundDesc bg = computeBackground(layer);
-    bg.backgroundChanged = true;
-    return bg;
+    return handOut(computeBackground(layer), handedBackgrounds_[layer]);
   }
 
 private:
@@ -992,10 +999,7 @@ public:
   // consumer. visibilityRange 0 disables fog (consumer-side).
   FogDesc fog() const { return fog(ctx_.activeLayer()); }
   // §35: the Fog bound in `layer` (null = layer 0).
-  FogDesc fog(const X3DNode *layer) const {
-    const X3DNode *n = ctx_.boundFog(layer);
-    return fogOf(n, n ? ctx_.worldTransformAny(n) : Mat4::identity());
-  }
+  FogDesc fog(const X3DNode *layer) const { return handOut(currentFog(layer), handedFogs_[layer]); }
 
   // renderedTextures — every RenderedTexture in the scene (including those
   // used inside another one's scene) as of the last fullSnapshot()/delta(),
@@ -1020,9 +1024,10 @@ public:
                 &n, x3d::nodes::InterfaceId::X3DBackgroundNode);
           }))
         d.background = backgroundOf(bg->back(), frameAlong(*bg));
-      d.background.backgroundChanged = true;
+      d.background = handOut(std::move(d.background), handedBackgrounds_[t]);
       if (auto f = findInRenderedScene(t, [](const X3DNode &n) { return n.nodeTypeName() == "Fog"; }))
         d.fog = fogOf(f->back(), frameAlong(*f));
+      d.fog = handOut(d.fog, handedFogs_[t]);
       if (auto nav = findInRenderedScene(
               t, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; }))
         d.headlight = geombounds::getField<bool>(*nav->back(), "headlight", true);
@@ -1085,18 +1090,14 @@ public:
       return x3d::nodes::X3DInterfaceRegistry::nodeImplements(
           &n, x3d::nodes::InterfaceId::X3DViewpointNode);
     });
-    if (!found) return camera();
+    if (!found) return handOut(ctx_.cameraOf(ctx_.activeLayer()), handedCameras_[texture]);
     const X3DNode *vp = found->back();
+    const auto nav = findInRenderedScene(
+        texture, [](const X3DNode &n) { return n.nodeTypeName() == "NavigationInfo"; });
     CameraDesc cam;
     cam.viewMatrix = (frameAlong(*found) * ctx_.viewpointLocalPose(*vp)).inverse();
-    if (vp->nodeTypeName() == "OrthoViewpoint") {
-      cam.ortho = true;
-      cam.orthoFieldOfView = geombounds::getField<std::vector<float>>(*vp, "fieldOfView", {});
-    } else {
-      cam.fieldOfView = geombounds::getField<float>(*vp, "fieldOfView", 0.7854f);
-    }
-    cam.cameraChanged = true;
-    return cam;
+    X3DExecutionContext::applyViewpointProjection(cam, vp, nav ? nav->back() : nullptr);
+    return handOut(cam, handedCameras_[texture]);
   }
 
 private:
@@ -1157,8 +1158,30 @@ private:
           geombounds::getField<float>(*n, "visibilityRange", 0.0f);
       f.visibilityRange *= LocalFogSystem::worldScale(world);
     }
-    f.fogChanged = true;
     return f;
+  }
+
+  FogDesc currentFog(const X3DNode *layer) const {
+    const X3DNode *n = ctx_.boundFog(layer);
+    return fogOf(n, n ? ctx_.worldTransformAny(n) : Mat4::identity());
+  }
+
+  // Flag `value` changed against the last value handed out from `last`
+  // (CameraDesc / FogDesc), and remember it.
+  static CameraDesc handOut(CameraDesc value, std::optional<CameraDesc> &last) {
+    value.cameraChanged = !last || !value.sameValue(*last);
+    last = value;
+    return value;
+  }
+  static FogDesc handOut(FogDesc value, std::optional<FogDesc> &last) {
+    value.fogChanged = !last || !value.sameValue(*last);
+    last = value;
+    return value;
+  }
+  static BackgroundDesc handOut(BackgroundDesc value, std::optional<BackgroundDesc> &last) {
+    value.backgroundChanged = !last || !value.sameValue(*last);
+    last = value;
+    return value;
   }
 
 public:
@@ -2921,6 +2944,16 @@ private:
   mutable std::uint64_t backgroundRevision_ = 0;
   mutable std::uint64_t handedBackgroundRevision_ = 0;
   std::uint64_t deltaBackgroundRevision_ = 0;
+  // The last camera / fog handed out per layer (or RenderedTexture), for the
+  // cameraChanged / fogChanged flags of camera(layer) / fog(layer).
+  mutable std::unordered_map<const X3DNode *, std::optional<CameraDesc>> handedCameras_;
+  mutable std::unordered_map<const X3DNode *, std::optional<FogDesc>> handedFogs_;
+  // Backgrounds of layers other than the navigation layer, and of
+  // RenderedTexture scenes (the navigation layer's uses the revision).
+  mutable std::unordered_map<const X3DNode *, std::optional<BackgroundDesc>> handedBackgrounds_;
+  // The navigation layer's camera / fog as of the last delta() or fullSnapshot().
+  std::optional<CameraDesc> deltaCamera_;
+  std::optional<FogDesc> deltaFog_;
   std::vector<LightDesc> publishedLights_;
   // lightFrame(): the last published frame, its revision counter, and whether
   // lights_ or any live placement's tagging may have changed since.

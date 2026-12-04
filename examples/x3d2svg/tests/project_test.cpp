@@ -67,8 +67,7 @@ static void test_smoke_scene_projects() {
   CHECK(items == 3, "smoke: expected 3 render items (box, sphere, cone)");
 
   Camera cam;
-  cam.useMatrix = true;
-  cam.view = ex.camera().viewMatrix;
+    cam.view = ex.camera().viewMatrix;
   cam.fov = ex.camera().fieldOfView;
 
   const int W = 400, H = 300;

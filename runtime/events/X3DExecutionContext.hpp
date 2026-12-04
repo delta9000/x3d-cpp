@@ -108,6 +108,16 @@ class NavigationSystem;
  *          events posted while the cascade is draining (e.g. an interpolator's
  *          handler emitting value_changed) are processed in the same frame.
  */
+/// One viewpoint of a layer, as X3DExecutionContext::viewpoints() lists it.
+struct ViewpointDesc {
+  NodeId id;                  ///< generation-checked identity
+  const X3DNode *node = nullptr;
+  std::string description;    ///< the authored description
+  Mat4 worldPose;             ///< viewpoint->world, authored pose (no navigation offset)
+  extract::CameraDesc camera; ///< the camera this viewpoint gives when bound
+  bool bound = false;         ///< currently bound in its layer
+};
+
 class X3DExecutionContext {
 public:
   X3DExecutionContext() { installFieldWriteObserver(); }
@@ -1160,20 +1170,66 @@ public:
       cam.ortho = true;
       cam.orthoFieldOfView = {-1, -1, 1, 1};
     } else if (const X3DNode *vp = boundViewpoint(layer)) {
+      applyViewpointProjection(cam, vp, boundNavigationInfo(layer));
+    } else {
+      applyViewpointProjection(cam, nullptr, boundNavigationInfo(layer));
+    }
+    return cam;
+  }
+
+  /// Every Viewpoint and OrthoViewpoint in `layer` (null = layer 0), in
+  /// document order: its identity, description, authored world pose (without
+  /// the user's navigation offset) and the camera it gives when bound.
+  std::vector<ViewpointDesc> viewpoints(const X3DNode *layer) {
+    std::vector<ViewpointDesc> out;
+    const X3DNode *nav = boundNavigationInfo(layer);
+    const X3DNode *bound = boundViewpoint(layer);
+    for (X3DNode *vp : bindings_.enrolled("Viewpoint", layer)) {
+      ViewpointDesc d;
+      d.id = idOf(vp);
+      d.node = vp;
+      d.description = geombounds::getField<std::string>(*vp, "description", {});
+      d.worldPose = pick_.worldOf(vp) * viewpointLocalPose(*vp);
+      d.camera.viewMatrix = d.worldPose.inverse();
+      applyViewpointProjection(d.camera, vp, nav);
+      d.bound = vp == bound;
+      out.push_back(std::move(d));
+    }
+    return out;
+  }
+  std::vector<ViewpointDesc> viewpoints() { return viewpoints(activeLayer()); }
+
+  /// The projection parameters a camera takes from viewpoint `vp` (null: none
+  /// bound) and NavigationInfo `nav` (null: none bound). §23.3.1: a positive
+  /// nearDistance / farDistance sets the plane; otherwise §23.4.4: near is half
+  /// the avatarSize collision radius and far the visibilityLimit (0: no limit,
+  /// the default far plane stays). All in the viewpoint's coordinate system.
+  static void applyViewpointProjection(extract::CameraDesc &cam, const X3DNode *vp,
+                                       const X3DNode *nav) {
+    float nearD = -1.0f, farD = -1.0f;
+    if (vp) {
       if (vp->nodeTypeName() == "OrthoViewpoint") {
         cam.ortho = true;
         cam.orthoFieldOfView = layering::read<std::vector<float>>(*vp, "fieldOfView", {});
       } else {
         cam.fieldOfView = layering::read<float>(*vp, "fieldOfView", 0.7854f);
       }
-      // §23.3.1: positive nearDistance / farDistance of the bound viewpoint set
-      // the clipping planes; -1 leaves the frustum boundaries alone.
-      const float nearD = layering::read<float>(*vp, "nearDistance", -1.0f);
-      const float farD = layering::read<float>(*vp, "farDistance", -1.0f);
-      if (nearD > 0.0f) cam.nearPlane = nearD;
-      if (farD > 0.0f) cam.farPlane = farD;
+      nearD = layering::read<float>(*vp, "nearDistance", -1.0f);
+      farD = layering::read<float>(*vp, "farDistance", -1.0f);
     }
-    return cam;
+    if (nav) {
+      if (!(nearD > 0.0f)) {
+        const auto avatar = layering::read<std::vector<float>>(*nav, "avatarSize", {});
+        if (!avatar.empty() && avatar.front() > 0.0f) nearD = 0.5f * avatar.front();
+      }
+      if (!(farD > 0.0f)) farD = layering::read<float>(*nav, "visibilityLimit", 0.0f);
+    }
+    if (nearD > 0.0f && std::isfinite(nearD)) cam.nearPlane = nearD;
+    if (farD > 0.0f && std::isfinite(farD)) {
+      cam.farPlane = farD;
+      cam.farLimited = true;
+      if (farD <= cam.nearPlane) cam.nearPlane = 0.5f * farD;
+    }
   }
 
   /// The drawing surface (§36 Layout PIXEL units, ScreenGroup, ScreenFontStyle).

@@ -924,14 +924,28 @@ inline ViewportRegion viewportRegion(const ViewportFractions &f, int surfaceWidt
 struct CameraDesc {
   Mat4 viewMatrix = Mat4::identity();
   float fieldOfView = 0.7854f; // X3D min-dimension FOV.
+  // §23.3.1 nearDistance / farDistance, else §23.4.4 NavigationInfo
+  // (avatarSize[0] / 2, visibilityLimit), else these defaults.
   float nearPlane = 0.1f;
   float farPlane = 10000.0f;
+  // farPlane came from farDistance or a non-zero visibilityLimit. False means
+  // the scene sets no far limit: a host may push farPlane out to its content.
+  bool farLimited = false;
 
   bool ortho = false;
   // OrthoViewpoint fieldOfView is an MFFloat {l,b,r,t}; surfaced here when ortho.
   std::vector<float> orthoFieldOfView;
 
-  bool cameraChanged = false;  // surfaced for a caching consumer.
+  // True when the camera differs from the previous one handed out for the
+  // same layer (camera(layer), or the previous delta() for RenderDelta).
+  bool cameraChanged = false;
+
+  // Value equality over everything above except cameraChanged.
+  bool sameValue(const CameraDesc &o) const {
+    return viewMatrix.m == o.viewMatrix.m && fieldOfView == o.fieldOfView &&
+           nearPlane == o.nearPlane && farPlane == o.farPlane && farLimited == o.farLimited &&
+           ortho == o.ortho && orthoFieldOfView == o.orthoFieldOfView;
+  }
 };
 
 // §23.4.5: center the authored rectangle and expand it to the viewport aspect.
@@ -1058,7 +1072,14 @@ struct FogDesc {
   Type fogType = Type::Linear;
   float visibilityRange = 0.0f; // world units; 0 disables fog.
 
-  bool fogChanged = false; // surfaced for a caching consumer.
+  // True when the fog differs from the previous one handed out for the same
+  // layer (fog(layer), or the previous delta() for RenderDelta).
+  bool fogChanged = false;
+
+  // Value equality over everything above except fogChanged.
+  bool sameValue(const FogDesc &o) const {
+    return color == o.color && fogType == o.fogType && visibilityRange == o.visibilityRange;
+  }
 };
 
 // LayerDesc — one entry of the layer render list (§35). SceneExtractor::layers()
