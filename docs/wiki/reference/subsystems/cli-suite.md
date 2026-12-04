@@ -51,9 +51,9 @@ the mappings and omissions. See [Convert a scene](../../how-to/convert-a-scene.m
 for examples.
 
 `convert` rejects unknown-node data loss before opening its output file.
-XML output can preserve opaque nodes captured by the XML reader. For other
-outputs or nodes the reader has discarded, pass `--allow-lossy` to permit
-conversion. Diagnostics remain visible.
+XML, ClassicVRML and JSON output preserve opaque unknown nodes from any reader.
+For VRML97 output, or content a reader has discarded, pass `--allow-lossy` to
+permit conversion. Diagnostics remain visible.
 
 ## Validation
 

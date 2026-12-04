@@ -102,12 +102,15 @@ accepted; trailing garbage or another JSON value throws. The regression case
 
 - Node factory — all readers instantiate nodes via `X3DNodeFactory::create(typeName)`, which is the same factory used everywhere else in the runtime.
     - Unknown type names return null, and the reader records a `ReaderWarning{Kind::UnknownNode}` in `X3DDocument.readerWarnings` so `x3d validate` reports it (DIAG-UNKNOWN-NODE).
-    - The XML reader then keeps the element as an opaque `runtime::UnknownNode` (`runtime/X3DProto.hpp`): type name, DEF, authored attributes as wire text in source order, character data, and child nodes, which are read normally so their DEFs resolve.
+    - Every reader then keeps the node as an opaque `runtime::UnknownNode` (`runtime/X3DProto.hpp`): type name, DEF, authored values as XML attribute text in source order, character data, and child nodes, which are read normally so their DEFs resolve.
+    - ClassicVRML and JSON values have no field type to go by, so `codecs/OpaqueValue.hpp` reads each as numbers and booleans or strings, single or a list, and stores the XML text (a Classic `TRUE` becomes `true`, a bracketed string list becomes `"a" "b"`). A Classic or JSON child node keeps the field it was written in.
+    - Character data travels as a `sourceCode` string in ClassicVRML and as `#sourceText` lines in JSON, as for Script.
     - Unknown means a vendor extension, a misspelling, or a node from a spec newer than the bindings (4.1). Every 4.1 node is typed (ADR-0077).
-    - It sits in the parent's named slot or `children` field; when the parent has neither (an extension element under an `IndexedFaceSet`) it is parked in `Scene::opaqueChildren`.
-    - An `UnknownNode` has an empty field table, so the runtime, the extractor and PROTO cloning ignore it, and a PROTO instance loses it on expansion.
-    - `<field>`, `<IS>` and PROTO statements inside an unknown element are discarded with a warning.
-    - The ClassicVRML, VRML97 and JSON readers still skip an unknown node (READ-UNKNOWN-NODE-PASSTHROUGH).
+    - It sits in the parent's named slot or `children` field; when the parent has neither (an extension element under an `IndexedFaceSet`) it is parked in `Scene::opaqueChildren`. `build::attachChild` applies the same rule for ClassicVRML and JSON, and a ClassicVRML field the parent does not have keeps only unknown-type nodes.
+    - An `UnknownNode` has an empty field table, so the runtime and the extractor ignore it. Author `<field>` declarations on it go to the author-field store, as on Script. PROTO cloning copies it and its author fields, an IS connection on it writes the interface value as its attribute text (or children for a node value), and a ProtoInstance child expands in place.
+    - In a PROTO body, parked children are kept on `ProtoDeclaration::opaqueChildren` and follow their owner's clone on expansion.
+    - Discarded with a warning (`preserved` false): a ProtoInstance or PROTO declaration under an unknown node inside a PROTO body, which the body has no statement slot for. Outside a PROTO body a declaration under one is read into the scene and written at scene scope.
+    - A Classic unknown type with no `{` body (an EXTERNPROTO name declared later) is still skipped.
     - In XML, a `<ROUTE>` nested among a node's children is not a node: it is added to the enclosing scene's (or PROTO body's) routes, and a nested `<IS>` is skipped there because the IS pass reads it.
 - Child placement — a child element goes to the parent field whose containerField matches its `containerField` attribute, else the field of that name; with no attribute, the child type's default containerField is the slot.
     - A metadata node's default is `value`, which names a slot only on a MetadataSet; under any other parent it fills `metadata` (containerFieldChoicesMetadata). `SceneBuilder::attach` and PROTO primary splicing apply the same rule.

@@ -53,6 +53,9 @@ private:
   // Scene being written, for expandedSources lookup. Null for body-internal
   // fresh writers so proto expansion redirect is off inside proto bodies.
   const runtime::Scene *scene_ = nullptr;
+  // Parked unknown-type children: the document's Scene::opaqueChildren, or a
+  // PROTO body's ProtoDeclaration::opaqueChildren.
+  const std::unordered_map<const X3DNode *, std::vector<std::shared_ptr<X3DNode>>> *opaque_ = nullptr;
   const runtime::AuthoredScalarFields *unitDefaults_ = nullptr;
   // Declared document version: enum tokens are written in its spelling.
   std::string version_;
@@ -130,6 +133,9 @@ private:
 
   /// Emit one node child field as a "-field": [ children ] member, or "" if the
   /// field holds no node.
+  /// `"-slot": [ ... ]` members for `kids` grouped by slot, in first-seen order.
+  std::vector<std::string> jsonChildGroups(
+      const std::vector<std::pair<std::string, std::shared_ptr<X3DNode>>> &kids, int depth);
   std::string jsonNodeField(const std::shared_ptr<X3DNode> &node,
                             const FieldInfo &f, int depth);
 

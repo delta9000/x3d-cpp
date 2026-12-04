@@ -290,12 +290,12 @@ int cmdConvert(const std::vector<std::string> &args) {
     }
     surfaceWarnings(doc);
 
-    // XML retains opaque unknown nodes; the other writers cannot encode their
-    // fields. A reader may also already have discarded unknown content. Fail
-    // before opening the output file so a rejected conversion cannot truncate it.
+    // XML, ClassicVRML and JSON retain opaque unknown nodes; VRML97 cannot.
+    // A reader may also already have discarded unknown content. Fail before
+    // opening the output file so a rejected conversion cannot truncate it.
     for (const auto &w : doc.readerWarnings) {
         if (w.kind == x3d::runtime::ReaderWarning::Kind::UnknownNode &&
-            (!w.preservedForXml || fmt != OutFmt::XML) && !allowLossy) {
+            (!w.preserved || fmt == OutFmt::VRML97) && !allowLossy) {
             std::cerr << "error: conversion would lose unknown-node content; "
                          "use --allow-lossy to permit this loss\n";
             return 2;

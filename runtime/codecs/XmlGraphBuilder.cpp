@@ -35,6 +35,7 @@ void XmlGraphBuilder::writeSceneInto(xml::Element *scene,
                                      const runtime::Scene &s,
                                      const std::vector<runtime::Unit> *units) {
   scene_ = &s;
+  opaque_ = &s.opaqueChildren;
   unitDefaults_ = authoredUnitDefaults(s.authoredScalarFields,
                                        units ? *units : s.sourceUnits);
   authorFields_ =
@@ -157,9 +158,15 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     }
     for (const auto &a : unknown->attributes)
       el->setAttr(a.first, a.second);
-    if (!unknown->containerField.empty())
+    // The slot it sits in on an unknown parent, else its own authored one.
+    if (!containerOverride.empty() && containerOverride != unknown->defaultContainerField())
+      el->setAttr("containerField", containerOverride);
+    else if (!unknown->containerField.empty())
       el->setAttr("containerField", unknown->containerField);
     el->text = unknown->text;
+    writeAuthorFields(*el, *node);
+    if (bodyIsc_)
+      attachIsBlocks(*el, node, *bodyIsc_);
     for (const auto &c : unknown->children)
       if (auto child = writeNodeElement(c.node, c.containerField))
         el->children.push_back(std::move(child));
@@ -275,9 +282,9 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
   }
 
   // Unknown-type children this node has no field for, kept by the reader.
-  if (scene_) {
-    auto oc = scene_->opaqueChildren.find(node.get());
-    if (oc != scene_->opaqueChildren.end())
+  if (opaque_) {
+    auto oc = opaque_->find(node.get());
+    if (oc != opaque_->end())
       for (const auto &c : oc->second)
         if (auto child = writeNodeElement(c, ""))
           el->children.push_back(std::move(child));
@@ -458,6 +465,7 @@ XmlGraphBuilder::writeProtoDeclareElement(const runtime::ProtoDeclaration &d) {
   // Interface defaults and body nodes share the declaration's DEF scope.
   XmlGraphBuilder bodyWriter(policy_);
   bodyWriter.authorFields_ = d.authorFields.get();
+  bodyWriter.opaque_ = &d.opaqueChildren;
   // Raw readers do not snapshot sourceUnits; inherit the document's need to
   // retain authored defaults as well as honoring declaration-local units.
   bodyWriter.unitDefaults_ = unitDefaults_ ? &d.authoredScalarFields

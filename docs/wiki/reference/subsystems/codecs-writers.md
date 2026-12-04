@@ -222,16 +222,21 @@ in `FieldValueIO.hpp`; the readers keep `parseValue`.
 
 - `XmlGraphBuilder` re-emits a `runtime::UnknownNode` exactly as the XML
   reader kept it: authored attributes in order, its own `containerField`,
-  character data and children, plus any entries in `Scene::opaqueChildren` for
-  the parent.
-- XML to XML conversion of a file with extension nodes is therefore lossless and
-  stable.
+  character data, IS connections and children, plus any entries in
+  `Scene::opaqueChildren` for the parent.
+- The ClassicVRML and JSON writers convert each attribute through
+  `codecs/OpaqueValue.hpp` (Classic values, JSON numbers, booleans, strings and
+  arrays), write children grouped by field (`field Node` or `field [ ... ]`,
+  `"-field": [ ... ]`), character data as `sourceCode` or `#sourceText`, and
+  parked opaque children under their containerField.
+- XML, ClassicVRML and JSON conversions of a file with extension nodes are
+  lossless and stable in any order; formatting inside a value (commas, number
+  spelling in JSON) is normalized. The VRML97 writer drops unknown nodes with a
+  diagnostic.
 - X3D writers use the generated field types for all declared X3D versions. A document declared 4.0 is
   written with the 4.1 field types, so `streamIdentifier` (MFString since 4.1, SFString
   in the 4.0 UOM, MFString in the 4.0 ISO text) is written quoted, `streamIdentifier='"mic"'`.
   A reader that follows the 4.0 UOM keeps the quotes as part of the name.
-- The ClassicVRML and JSON writers have no schema for those attributes; they
-  write only the type name and DEF (READ-UNKNOWN-NODE-PASSTHROUGH).
 
 The XML, JSON, and ClassicVRML writers emit the document's `profile` from `X3DDocument::profileToken()` (`runtime/X3DDocument.hpp`): the authored spelling when a reader preserved one, else the canonical name for the resolved `Profile`. An unknown/misspelled `profile=` token therefore round-trips unchanged instead of being silently rewritten to `Interchange` (DIAG-PROFILE-COERCE); the reader still resolves it to `Interchange` for profile-fit.
 

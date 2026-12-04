@@ -13818,10 +13818,10 @@
       "nodes": [
         "WorldInfo"
       ],
-      "note": "X3D 4.1 nodes are no longer unknown: the bindings are generated from the 4.1 UOM (ADR-0077, V41-BINDINGS), so EnvironmentLight, Tangent and the other 4.1 nodes read and write typed in every encoding. For other unknown types, XmlReader keeps the element as runtime::UnknownNode (raw attributes, character data, child nodes; Scene::opaqueChildren when the parent has no field for it) and XmlGraphBuilder re-emits it, so XML to XML and canonical XML are lossless and stable. Still open: ClassicVRML/VRML97/JSON readers discard unknown nodes; the ClassicVRML and JSON writers emit only the type name and DEF; PROTO expansion drops an unknown node in a body; `<field>`, `<IS>` and PROTO statements inside an unknown element are discarded. `x3d convert` refuses these losses unless `--allow-lossy`. Test: x3d_parse_tests unknown_node_passthrough_test.",
+      "note": "Every reader keeps an unknown node as runtime::UnknownNode: values as XML attribute text (codecs/OpaqueValue.hpp reads untyped Classic and JSON values as numbers, booleans or strings, single or a list), child nodes with their field, character data (Classic sourceCode, JSON #sourceText), author field declarations, and IS connections. The XML, ClassicVRML and JSON writers re-emit all of it, including children parked in Scene::opaqueChildren and, in PROTO bodies, ProtoDeclaration::opaqueChildren. PROTO expansion clones unknown nodes, writes IS values into their attributes, and expands a ProtoInstance child in place. Still discarded with a warning, and refused by `x3d convert` without `--allow-lossy`: a ProtoInstance or PROTO declaration under an unknown node inside a PROTO body. VRML97 output drops unknown nodes with a diagnostic. Tests: x3d_parse_tests unknown_node_passthrough_test (cross-encoding round trips, IS expansion, author fields, OpaqueValue conversions), x3d_cli_test.",
       "severity": "minor",
-      "status": "open",
-      "summary": "A node type the bindings do not know (a vendor extension or misspelling) survives only XML to XML: the ClassicVRML, VRML97 and JSON readers discard it, and the ClassicVRML and JSON writers keep only its type name and DEF."
+      "status": "fixed",
+      "summary": "A node type the bindings do not know (a vendor extension or misspelling) survived only XML to XML: the ClassicVRML, VRML97 and JSON readers discarded it, and the ClassicVRML and JSON writers kept only its type name and DEF."
     },
     {
       "clause": "ISO/IEC 19775-1 v4.1",
@@ -14842,7 +14842,7 @@
     ]
   },
   "summary": {
-    "closed_count": 402,
+    "closed_count": 403,
     "component_count": 37,
     "deferred_count": 10,
     "finding_count": 429,
@@ -14850,7 +14850,7 @@
     "open_by_severity": {
       "low": 2,
       "major": 6,
-      "minor": 19
+      "minor": 18
     }
   },
   "unresolved_findings": []

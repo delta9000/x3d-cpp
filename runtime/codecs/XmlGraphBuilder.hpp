@@ -66,6 +66,10 @@ private:
   std::unordered_set<const nodes::X3DNode *> seen_;
   std::unordered_map<std::string, std::shared_ptr<nodes::X3DNode>> defaults_;
   const runtime::Scene *scene_ = nullptr;
+  // Parked unknown-type children: the document's Scene::opaqueChildren, or a
+  // PROTO body's ProtoDeclaration::opaqueChildren.
+  const std::unordered_map<const nodes::X3DNode *, std::vector<std::shared_ptr<nodes::X3DNode>>>
+      *opaque_ = nullptr;
   const runtime::AuthoredScalarFields *unitDefaults_ = nullptr;
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;

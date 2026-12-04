@@ -52,6 +52,12 @@ private:
 
   /// Attach the child node objects under one "-slot" member into `node`.
   /// `parentNode` and `currentProtoBody` allow PROTO statement interception.
+  // An unknown node type kept as runtime::UnknownNode: "@" members become
+  // opaque attribute text (OpaqueValue.hpp), "-" members its children.
+  std::shared_ptr<X3DNode> readUnknownNode(const std::string &typeName,
+                                           const json::Value &body,
+                                           runtime::Scene &scene,
+                                           runtime::ProtoBody *currentProtoBody);
   void attachChildren(X3DNode &node, const std::string &slot,
                       const json::Value &val, runtime::Scene &scene,
                       const std::shared_ptr<X3DNode> &parentNode,

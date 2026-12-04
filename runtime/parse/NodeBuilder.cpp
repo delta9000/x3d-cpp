@@ -6,6 +6,7 @@
 #include "X3DRuntime.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cstdlib>
 
@@ -52,7 +53,28 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
                  runtime::Scene *scene) {
   if (isOpenNode(child.get()))
     return false;
+  // An unknown parent keeps every child with the field it was authored in;
+  // the child's own default needs no record.
+  if (auto *opaque = dynamic_cast<runtime::UnknownNode *>(&parent)) {
+    opaque->children.push_back(
+        {slot == child->defaultContainerField() ? std::string() : std::string(slot), child});
+    return true;
+  }
   const FieldTable &table = parent.fields();
+  // An unknown child the parent has no field for is parked beside it, as the
+  // XML reader does, rather than displacing a real child in a fallback field.
+  if (auto *unknown = dynamic_cast<runtime::UnknownNode *>(child.get())) {
+    const std::string_view named = slot.empty() ? std::string_view("children") : slot;
+    const bool hasSlot = std::any_of(table.begin(), table.end(), [&](const FieldInfo &f) {
+      return f.isNode() && f.isWritable() && (f.containerField == named || f.x3dName == named);
+    });
+    if (!hasSlot) {
+      if (!slot.empty() && slot != unknown->defaultContainerField())
+        unknown->containerField = std::string(slot);
+      if (scene) scene->opaqueChildren[&parent].push_back(child);
+      return true;
+    }
+  }
   const FieldInfo *target = nullptr;
   if (!slot.empty()) {
     for (const FieldInfo &f : table) {

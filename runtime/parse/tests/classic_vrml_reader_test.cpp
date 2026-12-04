@@ -545,7 +545,7 @@ TEST_CASE("front door sniff") {
   CHECK_MESSAGE((reader && reader->encoding() == Encoding::ClassicVRML), "frontdoor: makeReader(ClassicVRML) yields a ClassicVrmlReader");
 }
 
-TEST_CASE("unknown node skipped") {
+TEST_CASE("unknown node kept as an opaque node") {
   const std::string src =
       "#X3D V4.0 utf8\n"
       "PROFILE Interchange\n"
@@ -553,15 +553,18 @@ TEST_CASE("unknown node skipped") {
       "Shape { geometry Box { size 9 9 9 } }\n";
   ClassicVrmlReader reader;
   runtime::X3DDocument doc = reader.readDocument(src);
-  // The unknown node and its whole balanced body are skipped; the Shape after
-  // it still parses.
-  CHECK_MESSAGE((doc.scene.rootNodes.size() == 1), "skip: unknown node skipped, following Shape kept");
-  if (!doc.scene.rootNodes.empty()) {
-    auto sh = as<Shape>(doc.scene.rootNodes[0]);
-    CHECK_MESSAGE((static_cast<bool>(sh)), "skip: surviving node is the Shape");
-    if (sh)
-      CHECK_MESSAGE((static_cast<bool>(as<Box>(sh->getGeometry()))), "skip: Shape after the unknown node still has its Box geometry");
-  }
+  // The unknown node is kept with its values and child; the Shape after it
+  // still parses.
+  REQUIRE(doc.scene.rootNodes.size() == 2);
+  auto opaque = std::dynamic_pointer_cast<runtime::UnknownNode>(doc.scene.rootNodes[0]);
+  REQUIRE(opaque);
+  REQUIRE(opaque->attributes.size() == 2);
+  CHECK(opaque->attributes[1].second == "1 2 3");
+  REQUIRE(opaque->children.size() == 1);
+  CHECK(opaque->children[0].containerField == "nested");
+  auto sh = as<Shape>(doc.scene.rootNodes[1]);
+  REQUIRE(sh);
+  CHECK(static_cast<bool>(as<Box>(sh->getGeometry())));
 }
 // Recoverable malformation (parser-gap Fix 2): a node whose type name is a
 // declared PROTO/EXTERNPROTO or is otherwise unknown must parse its body

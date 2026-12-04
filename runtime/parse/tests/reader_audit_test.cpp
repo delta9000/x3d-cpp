@@ -69,7 +69,7 @@ TEST_CASE("reader audit: lenient unknown node all encodings") {
           "lenient: XML second root is the Shape");
   }
 
-  // ClassicVRML — tolerant-silent, no warning channel.
+  // ClassicVRML — tolerant, no warning channel.
   {
     const std::string src =
         "#X3D V4.0 utf8\n"
@@ -84,11 +84,12 @@ TEST_CASE("reader audit: lenient unknown node all encodings") {
       threw = true;
     }
     CHECK_MESSAGE((!threw), "lenient: ClassicVRML unknown node does not throw");
-    CHECK_MESSAGE((doc.scene.rootNodes.size() == 1),
-          "lenient: ClassicVRML unknown node skipped, Shape kept");
-    CHECK_MESSAGE((!doc.scene.rootNodes.empty() &&
-              static_cast<bool>(as<Shape>(doc.scene.rootNodes[0]))),
-          "lenient: ClassicVRML surviving root is the Shape");
+    // The ClassicVRML reader keeps the unknown node as an opaque node.
+    CHECK_MESSAGE((doc.scene.rootNodes.size() == 2),
+          "lenient: ClassicVRML unknown node kept opaque, Shape root kept");
+    CHECK_MESSAGE((doc.scene.rootNodes.size() == 2 &&
+              static_cast<bool>(as<Shape>(doc.scene.rootNodes[1]))),
+          "lenient: ClassicVRML second root is the Shape");
   }
 
   // VRML97 — same parser, warning collected.
@@ -118,7 +119,7 @@ TEST_CASE("reader audit: lenient unknown node all encodings") {
           "lenient: VRML97 surviving root is the Transform");
   }
 
-  // JSON — tolerant-silent.
+  // JSON — tolerant.
   {
     const std::string j = R"({"X3D":{"@profile":"Immersive","@version":"4.0",
       "Scene":{"-children":[
@@ -133,11 +134,12 @@ TEST_CASE("reader audit: lenient unknown node all encodings") {
       threw = true;
     }
     CHECK_MESSAGE((!threw), "lenient: JSON unknown node does not throw");
-    CHECK_MESSAGE((doc.scene.rootNodes.size() == 1),
-          "lenient: JSON unknown node skipped, Shape kept");
-    CHECK_MESSAGE((!doc.scene.rootNodes.empty() &&
-              static_cast<bool>(as<Shape>(doc.scene.rootNodes[0]))),
-          "lenient: JSON surviving root is the Shape");
+    // The JSON reader keeps the unknown node as an opaque node.
+    CHECK_MESSAGE((doc.scene.rootNodes.size() == 2),
+          "lenient: JSON unknown node kept opaque, Shape root kept");
+    CHECK_MESSAGE((doc.scene.rootNodes.size() == 2 &&
+              static_cast<bool>(as<Shape>(doc.scene.rootNodes[1]))),
+          "lenient: JSON second root is the Shape");
   }
 }
 
@@ -222,7 +224,7 @@ TEST_CASE("reader audit: lenient unknown field all encodings") {
           "lenient: VRML97 Transform kept despite unknown field");
   }
 
-  // JSON — tolerant-silent.
+  // JSON — tolerant.
   {
     const std::string j = R"({"X3D":{"@profile":"Immersive","@version":"4.0",
       "Scene":{"-children":[

@@ -8,6 +8,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Unknown nodes survive every encoding (READ-UNKNOWN-NODE-PASSTHROUGH).**
+  The ClassicVRML and JSON readers keep a node type the bindings do not know
+  as `runtime::UnknownNode`, like the XML reader, and all three writers
+  re-emit it with its values, children, character data, author fields and IS
+  connections. PROTO expansion clones unknown nodes and writes IS values into
+  them. `x3d convert` accepts these conversions.
+
 - **`sdk::validate`.** Document validation moved from the CLI into the runtime
   (`runtime/validate/`): one call returns every diagnostic with a typed
   category and a stable token, the profile fit and the version fit. The CLI,
