@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Parse budgets and cancellation.** `ParseLimits` adds `maxNodes`,
+  `maxProtoInstances`, `maxInlineLoads`, `maxFieldElements` and a `Budget`
+  with a deadline and cancel flag; `LoadResult` reports `Cancelled`. One
+  top-level parse reads each file or asset URL once, and
+  `X3DDocument::parseStats` records the counts (ADR-0099).
+
 - **Every PROTO body statement order writes in ClassicVRML and JSON
   (PROTO-NESTED-WRITE).** Statements are grouped by field, and a declaration
   that moves is renamed when needed so names still bind to the same nodes.

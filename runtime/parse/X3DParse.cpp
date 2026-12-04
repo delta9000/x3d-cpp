@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <stdexcept>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -28,9 +29,15 @@ namespace x3d::codec {
 namespace {
 
 struct ParseSession {
+  explicit ParseSession(const ParseLimits &l) : limits(l) {}
   ParseLimits limits;
   std::size_t depth = 0;
   std::size_t bytes = 0;
+  parse_meter::Meter meter{{limits.maxNodes, limits.maxProtoInstances, limits.maxInlineLoads,
+                            limits.maxFieldElements, limits.budget}, {}};
+  // Raw bytes of every file read in this parse, by path: an Inline or
+  // EXTERNPROTO fan-out of one file reads it once and parses each use afresh.
+  std::unordered_map<std::string, std::string> files;
   void spend(std::size_t amount) {
     if (amount > limits.maxInputBytes - bytes)
       throw ParseResourceLimitError("parse: cumulative input byte limit exceeded");
@@ -43,20 +50,47 @@ struct ParseScope {
   bool owns;
   explicit ParseScope(const ParseLimits &limits)
       : local{limits}, owns(activeSession == nullptr) {
-    if (owns) activeSession = &local;
+    if (owns) {
+      activeSession = &local;
+      parse_meter::active() = &local.meter;
+    }
     if (activeSession->depth >= activeSession->limits.maxDocumentDepth) {
-      if (owns) activeSession = nullptr;
+      if (owns) release();
       throw ParseResourceLimitError("parse: document include depth limit exceeded");
     }
+    try {
+      activeSession->limits.budget.check("parse");
+    } catch (...) {
+      if (owns) release(); // a throwing constructor runs no destructor
+      throw;
+    }
     ++activeSession->depth;
+  }
+  void release() {
+    activeSession = nullptr;
+    parse_meter::active() = nullptr;
+  }
+  /// The outermost scope's counts, recorded on the document it returns.
+  runtime::X3DDocument finish(runtime::X3DDocument doc) const {
+    if (owns) doc.parseStats = local.meter.counts;
+    return doc;
   }
   ParseScope(const ParseScope &) = delete;
   ParseScope &operator=(const ParseScope &) = delete;
   ~ParseScope() {
     --activeSession->depth;
-    if (owns) activeSession = nullptr;
+    if (owns) release();
   }
 };
+
+} // namespace
+
+std::unordered_map<std::string, std::string> *detail::activeParseSources() {
+  if (!activeSession) return nullptr;
+  return &activeSession->files;
+}
+
+namespace {
 
 // SEC-4 companion: RAII push/pop for the default resolvers' thread-local
 // active-file stack. A manual push_back/pop_back is balanced only on the happy
@@ -372,7 +406,8 @@ runtime::X3DDocument parseDocument(
     const std::string &confineRoot, const ParseLimits &limits) {
   ParseScope scope(limits);
   activeSession->spend(text.size());
-  return parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, confineRoot);
+  return scope.finish(
+      parseDocumentImpl(text, hint, baseUrl, resolver, inlineResolver, confineRoot));
 }
 
 std::shared_ptr<runtime::ProtoDeclaration>
@@ -486,17 +521,24 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
     }
   } confineScope{outermostConfine};
 
-  std::ifstream in(path, std::ios::binary);
-  if (!in)
-    throw FileReadError("parseFile: cannot open file: " + path);
   std::string bytes;
-  char chunk[8192];
-  while (in.read(chunk, sizeof(chunk)) || in.gcount()) {
-    const auto count = static_cast<std::size_t>(in.gcount());
-    activeSession->spend(count); // check before growing the input buffer
-    bytes.append(chunk, count);
+  if (const auto cached = activeSession->files.find(path); cached != activeSession->files.end()) {
+    activeSession->spend(cached->second.size()); // each use still counts as input
+    bytes = cached->second;
+  } else {
+    std::ifstream in(path, std::ios::binary);
+    if (!in)
+      throw FileReadError("parseFile: cannot open file: " + path);
+    char chunk[8192];
+    while (in.read(chunk, sizeof(chunk)) || in.gcount()) {
+      const auto count = static_cast<std::size_t>(in.gcount());
+      activeSession->spend(count); // check before growing the input buffer
+      bytes.append(chunk, count);
+    }
+    if (in.bad()) throw FileReadError("parseFile: read failed: " + path);
+    ++activeSession->meter.counts.fileReads;
+    activeSession->files.emplace(path, bytes);
   }
-  if (in.bad()) throw FileReadError("parseFile: read failed: " + path);
   // Inflate first: sniffByExtension already strips .gz/.gzip and the inflated
   // bytes content-sniff correctly, so no further branching is needed below.
   if (isGzip(bytes)) {
@@ -523,7 +565,7 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
     detail::activeConfineRoot() =
         !confineRoot.empty() ? confineRoot
                              : (base.empty() ? std::string(".") : base);
-  return parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, "");
+  return scope.finish(parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, ""));
 }
 
 namespace {
@@ -534,6 +576,8 @@ template <class Parse> LoadResult load(Parse &&parse) {
     result.document = parse();
   } catch (const FileReadError &e) {
     result = {LoadResult::Status::IoError, e.what(), {}};
+  } catch (const OperationCancelled &e) {
+    result = {LoadResult::Status::Cancelled, e.what(), {}};
   } catch (const ParseResourceLimitError &e) {
     result = {LoadResult::Status::LimitExceeded, e.what(), {}};
   } catch (const std::length_error &e) {
@@ -554,6 +598,7 @@ const char *loadStatusName(LoadResult::Status status) {
   case LoadResult::Status::IoError: return "io-error";
   case LoadResult::Status::ParseError: return "parse-error";
   case LoadResult::Status::LimitExceeded: return "limit-exceeded";
+  case LoadResult::Status::Cancelled: return "cancelled";
   }
   return "parse-error";
 }

@@ -9,6 +9,7 @@
 #include "FieldTypeMatch.hpp"
 #include "InlineResolver.hpp"
 #include "RecursionLimits.hpp"
+#include "ResourceBudget.hpp"
 #include "X3DScene.hpp"
 #include "X3DProtoExpand.hpp"
 #include "x3d/nodes/X3DNode.hpp"
@@ -115,6 +116,7 @@ inline void applyInlineGeometryFields(const X3DNode &inlineGeometry, X3DNode &ge
 inline std::shared_ptr<X3DNode>
 makeGroup(const std::vector<std::shared_ptr<X3DNode>> &content) {
   auto g = X3DNodeFactory::create("Group");
+  parse_meter::chargeNode();
   const FieldInfo *ch = findField(*g, "children");
   if (ch && ch->set)
     ch->set(*g, std::any(content));
@@ -342,6 +344,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
       d.field = "url";
       return d;
     };
+    parse_meter::chargeInlineLoad();
     try {
       child = load(urls, sourceBase);
     } catch (const InlineCycleError &error) {
@@ -428,6 +431,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
       const std::string fragment = hash == std::string::npos ? "" : raw.substr(hash + 1);
       if (candidate.empty()) continue;
       std::shared_ptr<Scene> loaded;
+      parse_meter::chargeInlineLoad();
       try {
         loaded = load({candidate}, sourceBase);
       } catch (const InlineCycleError &error) {

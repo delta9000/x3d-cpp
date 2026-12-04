@@ -21,7 +21,7 @@ resource, and identity rules.
 
 | Capability | Current surface | Reference |
 |---|---|---|
-| Parsing | XML, ClassicVRML, VRML97, JSON, and gzip input. | [Parsing](subsystems/parse-readers.md) |
+| Parsing | XML, ClassicVRML, VRML97, JSON, and gzip input, with input, depth, node, PROTO-instance, Inline and field-size limits and a caller cancel flag and deadline. | [Parsing](subsystems/parse-readers.md) |
 | Document model and bindings | Typed X3D 4.1 nodes, fields, and reflection; each node type and field reports the version that introduced it, and readers and `x3d validate` report content newer than the declared version. 4.1-only nodes are typed and round-trip; gaps in their runtime behaviour are tracked as `V41-*` findings. | [Document model and bindings](subsystems/generated-bindings.md) |
 | C API adapter | C99 ABI for document loading, validation and conversion, runtime ticks, named fields and listeners, node and field introspection, interaction (pointer, keys, navigation gestures and modes, viewpoint list and binding, Anchor callback), and a render feed: transforms, deltas, mesh arrays and shared-mesh keys with texture coordinates, colours and tangents, skinned meshes, materials and textures, camera, lights with per-placement scope, Background and Fog. | [C API](c-api.md) |
 | Node inspection | `sdk::forEachNode` visits each reachable node once; `sdk::readField<T>` returns an owned copy of a named field. | [SDK facade](subsystems/sdk-facade.md) |

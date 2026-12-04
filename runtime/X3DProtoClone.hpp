@@ -3,6 +3,7 @@
 #define X3D_RUNTIME_PROTO_CLONE_HPP
 
 #include "FieldRead.hpp"
+#include "ResourceBudget.hpp"
 #include "X3DProto.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -57,6 +58,7 @@ deepClone(const std::shared_ptr<x3d::nodes::X3DNode> &src,
     if (!dst && context.createNode)
       dst = context.createNode(src->nodeTypeName());
     if (!dst) return nullptr;                            // no factory type: drop
+    parse_meter::chargeNode();
     cloneMap[src.get()] = dst;
     dst->setDEF(src->getDEF());
   }

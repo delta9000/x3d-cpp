@@ -105,7 +105,9 @@ expandInstance(ProtoInstance &inst, Scene &scene,
                ExpandGuard &guard,
                std::vector<ProtoWarning> &warnings);
 
-// Recursion/cycle guard. maxDepth = 32.
+// Recursion/cycle guard. maxDepth = 32. Depth does not bound fan-out: each
+// expandInstance and cloned node is charged to the active parse's
+// ParseLimits (maxProtoInstances, maxNodes; runtime/ResourceBudget.hpp).
 struct ExpandGuard { int depth = 0; int maxDepth = 32; };
 
 // Deep-clone a node tree. cloneMap preserves DEF/USE shared identity.
