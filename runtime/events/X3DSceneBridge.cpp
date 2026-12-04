@@ -7,6 +7,7 @@
 #include "DynamicField.hpp"
 #include "EventUtilitySystem.hpp"
 #include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
 #include "FollowerRegistration.hpp"
 #include "GeneratedCubeMapSystem.hpp"
 #include "RenderedTextureSystem.hpp"
@@ -112,10 +113,10 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
       reject(index, scope, "sink field '" + toName +
                                "' is not routable as an event sink "
                                "(must be inputOnly or inputOutput)");
-    } else if ((nominalSource && source->type != *nominalSource) ||
-               (nominalSink && sink->type != *nominalSink)) {
+    } else if ((nominalSource && !sameWireType(source->type, *nominalSource)) ||
+               (nominalSink && !sameWireType(sink->type, *nominalSink))) {
       reject(index, scope, "interface type mismatch with physical ROUTE target");
-    } else if (source->type != sink->type) {
+    } else if (!sameWireType(source->type, sink->type)) {
       reject(index, scope, "type mismatch routing '" + fromName +
                                "' to '" + toName + "'");
     } else {
@@ -220,7 +221,7 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
                                   "(must be inputOnly or inputOutput)");
       continue;
     }
-    if (source->type != sink->type) {
+    if (!sameWireType(source->type, sink->type)) {
       reject(i, Scope::Scene, "type mismatch routing '" + route.fromNode +
                                   "." + route.fromField + "' to '" +
                                   route.toNode + "." + route.toField + "'");

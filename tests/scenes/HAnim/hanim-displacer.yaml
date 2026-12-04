@@ -1,0 +1,56 @@
+title: HAnimDisplacer stores vertex indices and displacement hints without adding geometry to its segment
+component: HAnim
+spec:
+  - "§26.3.1 HAnimDisplacer"
+  - "§13.3.1 Box"
+covers: [HAnimDisplacer]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: Brow.set_weight, value: 0.5}
+  - {at: 0.7, send: Brow.set_weight, value: -1}
+expect:
+  - feed: items
+    at: 0
+    keys: [SkullBox]
+    why: "§26.3.1: an HAnimDisplacer identifies a group of vertices of an HAnimSegment and stores hints as to the direction in which each should move; it is a geometric property held in the segment's displacers field, not a drawable body, so the segment's Shape is the only drawn item"
+  - feed: items.SkullBox.boundsMin
+    at: 0
+    equals: [-0.5, -0.5, -0.5]
+    tol: 1e-4
+    why: "§13.3.1: the segment's Box of size 1 1 1 is centred on the segment's origin, so it spans -0.5 to 0.5 on each axis; the displacer adds no geometry of its own"
+  - feed: items.SkullBox.boundsMax
+    at: 0
+    equals: [0.5, 0.5, 0.5]
+    tol: 1e-4
+    why: "§13.3.1: the same Box reaches +0.5 on each axis"
+  - field: Brow.weight
+    at: 0
+    equals: 0
+    why: "§26.3.1: weight is an SFFloat in (-∞,∞) with default 0.0, and the scene gives none"
+  - field: Brow.coordIndex
+    at: 0
+    equals: "0 1 2 3"
+    why: "§26.3.1: coordIndex is the MFInt32 list of indices of the vertices of the segment's coordinate node that this displacer identifies; the scene declares four"
+  - field: Brow.coordIndex
+    at: 0
+    length: 4
+    why: "§26.3.1: coordIndex holds one index per identified vertex, so the declared four indices stay four values"
+  - field: Brow.displacements
+    at: 0
+    length: 12
+    why: "§26.3.1: displacements is the MFVec3f list of directions, one vector per identified vertex, so four vertices give 12 scalar values"
+  - field: Brow.name
+    at: 0
+    equals: "left_eyebrow"
+    why: "§26.3.1: name is the SFString that identifies the displacer at run time, declared here as left_eyebrow"
+  - field: Brow.weight
+    at: 0.4
+    equals: 0.5
+    why: "§26.3.1: weight is an inputOutput field and stores the sent 0.5"
+  - field: Brow.weight
+    at: 0.7
+    equals: -1
+    why: "§26.3.1: weight has the range (-∞,∞), so a negative value is a legal stored weight"
+  - field: Brow.weight
+    changes: 2
+    why: "§26.3.1: the stored weight changes on the two ticks that receive a different value"

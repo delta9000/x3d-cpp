@@ -1,0 +1,58 @@
+title: Viewport clips its children to a fraction of the render surface without moving or removing them
+component: Layering
+spec:
+  - "§35.3.2 X3DViewportNode"
+  - "§35.4.3 Viewport"
+covers: [Viewport]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: Left.clipBoundary, value: "0.25 0.5 0.25 0.75"}
+expect:
+  - field: Left.clipBoundary
+    at: 0
+    equals: "0 0.5 0 1"
+    why: "§35.4.3: clipBoundary is the sequence left/right/bottom/top in fractions of the normal render surface, and the scene sets it to the left half"
+  - field: Right.clipBoundary
+    at: 0
+    equals: "0.5 1 0 1"
+    why: "§35.4.3: the second Viewport keeps its own clipBoundary, the right half of the surface"
+  - field: Left.visible
+    at: 0
+    equals: true
+    why: "§35.3.2: X3DViewportNode declares visible with default TRUE and the scene does not set it"
+  - field: Left.bboxSize
+    at: 0
+    equals: "-1 -1 -1"
+    why: "§35.3.2: the default bboxSize (-1, -1, -1) means the bounding box is not specified and shall be calculated by the browser, so the feed bounds below come from the geometry"
+  - feed: items
+    at: 0
+    keys: [A, B]
+    why: "§35.4.3: the Viewport is a grouping node whose children are rendered under the clip boundary, so the shape in each of the two Viewports is a render item"
+  - feed: items.A.worldMin
+    at: 0
+    equals: [-3, -1, -1]
+    tol: 1e-4
+    why: "§10.4.4: A sits inside a Transform translating by -2 0 0, and §13.3.1 gives the Box of size 2 2 2 a half extent of 1"
+  - feed: items.A.worldMax
+    at: 0
+    equals: [-1, 1, 1]
+    tol: 1e-4
+    why: "§35.4.3: the clipping boundary is a region of the render surface, not a transform of the children, so A keeps its untransformed-by-clipping bounds about -2 0 0"
+  - feed: items.B.worldMax
+    at: 0
+    equals: [3, 1, 1]
+    tol: 1e-4
+    why: "§10.4.4: B is a Sphere of radius 1 inside a Transform translating by 2 0 0, so its bounds reach 3 1 1"
+  - field: Left.clipBoundary
+    at: 0.4
+    equals: "0.25 0.5 0.25 0.75"
+    why: "§35.4.3: clipBoundary is an inputOutput field with range [0,1] in the order left/right/bottom/top, and the sent value is stored as given"
+  - feed: items
+    at: 0.4
+    keys: [A, B]
+    why: "§35.4.3: the children are still rendered when the boundary shrinks; only the subset of the surface their output appears in changes"
+  - feed: items.A.worldMin
+    at: 0.4
+    equals: [-3, -1, -1]
+    tol: 1e-4
+    why: "§35.4.3: the output of the children only appears inside the clip boundary, which changes where they are drawn and not where they are in the world"

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Group>
+      <CylinderSensor DEF="Angle" minAngle="0.25" maxAngle="0.25" offset="0.2" autoOffset="false"/>
+      <Shape DEF="AngularTarget"><Cylinder/></Shape>
+    </Group>
+  </Scene>
+</X3D>

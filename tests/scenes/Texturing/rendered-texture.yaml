@@ -1,0 +1,63 @@
+title: RenderedTexture defaults and capture control fields
+component: Texturing
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §18.4.7 RenderedTexture"
+  - "ISO/IEC 19775-1 4.1 draft §4.4.2.2 Field semantics"
+covers: [RenderedTexture]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Capture.set_enabled, value: false}
+  - {at: 0.2, send: Capture.set_updateInterval, value: 0}
+  - {at: 0.3, send: Capture.set_maxNumberFrames, value: 0}
+  - {at: 0.4, send: Capture.set_depthMap, value: true}
+expect:
+  - field: Capture.width
+    at: 0
+    equals: 128
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares width default 128."
+  - field: Capture.height
+    at: 0
+    equals: 128
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares height default 128."
+  - field: Capture.dimensions
+    at: 0
+    equals: "128 128 4"
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares dimensions default [128,128,4]."
+    finding: X41-UOM-DRAFT-DIFFS
+  - field: Capture.colorDepth
+    at: 0
+    equals: 4
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares colorDepth default 4."
+  - field: Capture.singleFrame
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares singleFrame default TRUE."
+  - field: Capture.update
+    at: 0
+    equals: NONE
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares update default NONE."
+    finding: X41-UOM-DRAFT-DIFFS
+  - field: Capture.enabled
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares enabled default TRUE."
+  - field: Capture.url
+    at: 0
+    equals: ""
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 declares url default [], with no output destination authored."
+  - field: Capture.enabled
+    at: 0.1
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 makes enabled inputOutput; §4.4.2.2 stores the sent FALSE value, disabling operation."
+  - field: Capture.updateInterval
+    at: 0.2
+    equals: 0
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 makes updateInterval inputOutput; §4.4.2.2 stores the sent zero, the full-frame-rate interval for ALWAYS."
+  - field: Capture.maxNumberFrames
+    at: 0.3
+    equals: 0
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 makes maxNumberFrames inputOutput; §4.4.2.2 stores the sent zero, meaning no frame limit."
+  - field: Capture.depthMap
+    at: 0.4
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §18.4.7 makes depthMap inputOutput; §4.4.2.2 stores TRUE even while operation is disabled; this does not assert any captured pixels."

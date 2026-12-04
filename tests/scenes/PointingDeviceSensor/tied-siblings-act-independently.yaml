@@ -1,0 +1,41 @@
+title: Tied sibling sensors both activate and keep independent enabled state
+component: PointingDeviceSensor
+spec: ["§20.2.1 Overview of pointing device sensors", "§20.4.4 TouchSensor"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 0.9}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, button: up}
+  - {at: 0.4, pointer: away}
+  - {at: 0.5, send: First.set_enabled, value: false}
+  - {at: 0.6, pointer: {origin: [0.2, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.7, button: down}
+  - {at: 0.8, button: up}
+expect:
+  - event: First.isActive
+    at: 0.2
+    count: 1
+    equals: true
+    why: "§20.2.1: both siblings tie for lowest, so the first must activate despite the second's presence."
+  - event: Second.isActive
+    at: 0.2
+    count: 1
+    equals: true
+    why: "§20.2.1: tied sensors activate simultaneously, rather than selecting one by document order."
+  - event: First.touchTime
+    at: 0.3
+    count: 1
+    why: "§20.2.1 and §20.4.4: the first tied sensor independently completes the shared click."
+  - event: Second.touchTime
+    at: 0.3
+    count: 1
+    why: "§20.2.1 and §20.4.4: the second tied sensor also completes that same click."
+  - event: First.isActive
+    during: [0.6, 0.9]
+    count: 0
+    why: "§20.2.1 and §20.4.4: disabling one sibling suppresses only its own activation on the next click."
+  - event: Second.touchTime
+    at: 0.8
+    count: 1
+    why: "§20.2.1: independent operation means disabling First cannot disable Second's next completed click."

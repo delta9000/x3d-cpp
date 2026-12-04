@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Source.value", "\"\""], ["Destination.value", "\"\""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Source.value", ""], ["Destination.value", ""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Source.value", "\"# literal\" \"caf\u00e9\""], ["Destination.value", "\"# literal\" \"caf\u00e9\""]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

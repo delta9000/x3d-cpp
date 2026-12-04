@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Picking" level="1"/></head>
+  <Scene>
+    <Shape DEF="Target"><Box/></Shape>
+    <PointPickSensor DEF="Request" sortOrder="ALL">
+      <PointSet containerField="pickingGeometry"><Coordinate DEF="ProbePosition" point="5 0 0"/></PointSet>
+      <Shape USE="Target" containerField="pickTarget"/>
+    </PointPickSensor>
+    <PointPickSensor DEF="Peer" enabled="false" sortOrder="ALL">
+      <PointSet containerField="pickingGeometry"><Coordinate point="0.5 0 0"/></PointSet>
+      <Shape USE="Target" containerField="pickTarget"/>
+    </PointPickSensor>
+    <ROUTE fromNode="Request" fromField="isActive" toNode="Peer" toField="enabled"/>
+  </Scene>
+</X3D>

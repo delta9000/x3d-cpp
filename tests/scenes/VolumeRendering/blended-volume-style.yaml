@@ -1,0 +1,87 @@
+title: BlendedVolumeStyle defaults and inputOutput updates
+component: VolumeRendering
+spec:
+- §41.4.1 BlendedVolumeStyle
+- §4.4.2.2 Field semantics
+covers:
+- BlendedVolumeStyle
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Style.enabled
+  value: false
+- at: 0.2
+  send: Style.enabled
+  value: true
+- at: 0.3
+  send: Style.enabled
+  value: true
+- at: 0.4
+  send: Style.weightConstant1
+  value: 0.25
+- at: 0.4
+  send: Style.weightConstant2
+  value: 0.75
+- at: 0.4
+  send: Style.weightFunction1
+  value: ALPHA1
+- at: 0.4
+  send: Style.weightFunction2
+  value: TABLE
+expect:
+- field: Style.enabled
+  at: 0
+  equals: true
+  why: '§41.4.1: enabled defaults to TRUE.'
+- field: Style.enabled
+  at: 0.1
+  equals: false
+  why: '§41.4.1 and §4.4.2.2: enabled is inputOutput and stores FALSE.'
+- field: Style.enabled
+  at: 0.2
+  equals: true
+  why: '§41.4.1 and §4.4.2.2: enabled accepts TRUE again.'
+- field: Style.enabled
+  at: 0.3
+  equals: true
+  why: '§4.4.2.2: repeating TRUE preserves the stored value.'
+- event: Style.enabled
+  count: 3
+  why: '§4.4.2.2: each of the three delivered inputOutput events is observable, including repeated TRUE.'
+- field: Style.enabled
+  changes: 2
+  why: '§4.4.2.2: the stored value changes only on FALSE and the first subsequent TRUE.'
+- field: Style.weightConstant1
+  at: 0
+  equals: 0.5
+  why: '§41.4.1: the declared default for weightConstant1 is 0.5.'
+- field: Style.weightConstant1
+  at: 0.4
+  equals: 0.25
+  why: '§41.4.1 and §4.4.2.2: weightConstant1 is inputOutput and retains the supplied value.'
+- field: Style.weightConstant2
+  at: 0
+  equals: 0.5
+  why: '§41.4.1: the declared default for weightConstant2 is 0.5.'
+- field: Style.weightConstant2
+  at: 0.4
+  equals: 0.75
+  why: '§41.4.1 and §4.4.2.2: weightConstant2 is inputOutput and retains the supplied value.'
+- field: Style.weightFunction1
+  at: 0
+  equals: CONSTANT
+  why: '§41.4.1: the declared default for weightFunction1 is CONSTANT.'
+- field: Style.weightFunction1
+  at: 0.4
+  equals: ALPHA1
+  why: '§41.4.1 and §4.4.2.2: weightFunction1 is inputOutput and retains the supplied value.'
+- field: Style.weightFunction2
+  at: 0
+  equals: CONSTANT
+  why: '§41.4.1: the declared default for weightFunction2 is CONSTANT.'
+- field: Style.weightFunction2
+  at: 0.4
+  equals: TABLE
+  why: '§41.4.1 and §4.4.2.2: weightFunction2 is inputOutput and retains the supplied value.'

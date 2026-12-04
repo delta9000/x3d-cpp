@@ -1,0 +1,60 @@
+title: ScreenGroup holds its pixel-scaled children in a screen-aligned Billboard and keeps the grouping defaults
+component: Layout
+spec:
+  - "§36.4.5 ScreenGroup"
+  - "§10.3.1 X3DBoundedObject"
+  - "§23.4.1 Billboard"
+covers: [ScreenGroup]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, viewer: {position: [10, 0, 0]}}
+  - {at: 0.6, send: Screen.set_visible, value: false}
+  - {at: 0.8, send: Screen.set_visible, value: true}
+expect:
+  - field: Screen.bboxSize
+    at: 0
+    equals: "-1 -1 -1"
+    why: "§36.4.5: the field declaration gives bboxSize the default (-1, -1, -1), which §10.3.1 defines as meaning the bounding box is not specified and is to be calculated"
+  - field: Screen.bboxCenter
+    at: 0
+    equals: "0 0 0"
+    why: "§36.4.5: bboxCenter defaults to (0, 0, 0)"
+  - field: Screen.visible
+    at: 0
+    equals: true
+    why: "§36.4.5: the ScreenGroup is an X3DGroupingNode and its interface declares visible TRUE"
+  - feed: items
+    at: 0
+    keys: [Tile]
+    why: "§36.4.5: a ScreenGroup is an X3DGroupingNode, so its children field holds the Tile and the Tile is rendered; §36.4.5: as the child of a Billboard with axisOfRotation (0,0,0) its content is screen-aligned and scaled one unit per pixel"
+  - feed: items.Tile.origin
+    at: 0
+    equals: [0, 0, 0]
+    why: "§23.4.1: the Billboard transforms the coordinate system of its children by a rotation that keeps their origin at the Billboard's origin at 0 0 0, and §36.4.5: the ScreenGroup adds only a scale and screen alignment, so the Tile's origin does not move"
+  - feed: items.Tile.material.diffuse
+    at: 0
+    equals: [0.9, 0.9, 0.2]
+    why: "§12.4.4 Material: the pixel scaling of the ScreenGroup changes the scale only, so the Tile's diffuseColor reaches the renderer unchanged"
+  - feed: items.Tile.origin
+    at: 0.4
+    equals: [0, 0, 0]
+    why: "§23.4.1: the rotation that faces the viewer pivots about the Billboard's origin, so it moves no origin; §36.4.5: the content maintains its location in the 3D scene when the viewer moves to +X"
+  - feed: items
+    at: 0.4
+    keys: [Tile]
+    why: "§36.4.5: the screen-aligned content of a ScreenGroup is anchored to the screen rather than to the viewer's direction of travel, so a viewer position change at 0.4 does not remove the Tile from the rendered content"
+  - field: Screen.visible
+    at: 0.6
+    equals: false
+    why: "§36.4.5: visible is an inputOutput SFBool, so set_visible stores FALSE"
+  - feed: items
+    at: 0.7
+    keys: []
+    why: "§10.3.1: the visible field specifies whether or not the content within a node is visually displayed, so the Tile is not rendered while the ScreenGroup is hidden"
+  - feed: items
+    at: 0.9
+    keys: [Tile]
+    why: "§10.3.1: making the ScreenGroup visible again displays the Tile it still holds in its children field"
+  - event: Screen.visible
+    count: 2
+    why: "§36.4.5: the two set_visible events are the only events delivered to visible; the loaded default TRUE is not a change"

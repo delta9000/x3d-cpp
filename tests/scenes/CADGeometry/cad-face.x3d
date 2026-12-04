@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="CADGeometry" level="2"/>
+    <meta name="description" content="CADFace holds one Shape per face, accepts a Transform that relocates that Shape, carries a name, and stops displaying the face when visible is FALSE."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 14"/>
+    <CADPart DEF="Part">
+      <CADFace DEF="Front" name="front">
+        <Shape DEF="Plate">
+          <Appearance><Material diffuseColor="0.9 0.3 0.2"/></Appearance>
+          <Box size="2 2 0.2"/>
+        </Shape>
+      </CADFace>
+      <CADFace DEF="Back" name="back">
+        <Transform translation="0 0 1">
+          <Shape DEF="Panel">
+            <Appearance><Material diffuseColor="0.2 0.3 0.9"/></Appearance>
+            <Box size="2 2 0.2"/>
+          </Shape>
+        </Transform>
+      </CADFace>
+    </CADPart>
+  </Scene>
+</X3D>

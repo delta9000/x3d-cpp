@@ -1,0 +1,44 @@
+title: A TimeTrigger, a BooleanTrigger and a BooleanFilter cascade within one timestamp
+component: EventUtilities
+spec:
+  - "§30.2.3 Triggering events between Single Field (SF) event-types"
+  - "§30.4.1 BooleanFilter"
+  - "§30.4.4 BooleanTrigger"
+  - "§30.4.7 TimeTrigger"
+  - "§4.4.8.3 Execution model"
+covers: [TimeTrigger, BooleanTrigger, BooleanFilter]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Stamp.set_boolean, value: true}
+  - {at: 0.5, send: Stamp.set_boolean, value: false}
+expect:
+  - field: Trigger.triggerTrue
+    at: 0.2
+    equals: true
+    why: "§30.4.4: the triggerTime routed into set_triggerTime makes BooleanTrigger send triggerTrue, whose value is always TRUE"
+  - order: [Stamp.set_boolean, Stamp.triggerTime, Trigger.triggerTrue, Filter.inputTrue]
+    at: 0.2
+    why: "§4.4.8.3: all events of a cascade carry the timestamp of the initial event, so the set_boolean, the triggerTime it produces, the triggerTrue that follows and the filter output all occur in this one tick in cascade order"
+  - order: [Stamp.set_boolean, Stamp.triggerTime, Trigger.triggerTrue, Filter.inputTrue]
+    at: 0.5
+    why: "§30.4.7 with §4.4.8.3: the value of set_boolean is ignored, so the FALSE event starts the same chain in the same timestamp"
+  - event: Stamp.triggerTime
+    at: 0.2
+    count: 1
+    why: "§30.4.7 with §4.4.8.3: one set_boolean is one input event and a node produces at most one event per field per timestamp"
+  - event: Trigger.triggerTrue
+    count: 2
+    why: "§30.4.4: each set_triggerTime sends exactly one triggerTrue, and two triggerTime events arrive, one at 0.2 and one at 0.5"
+  - event: Filter.inputTrue
+    count: 2
+    why: "§30.4.1 with §30.4.4: triggerTrue is always TRUE and arrives once per cascade, so both set_boolean events received by the filter produce inputTrue"
+  - event: Filter.inputFalse
+    count: 0
+    why: "§30.4.4 with §30.4.1: triggerTrue is always TRUE, so the filter never receives a FALSE value and never sends inputFalse"
+  - event: Filter.inputNegate
+    count: 2
+    why: "§30.4.1: every set_boolean received by the filter produces inputNegate, and the two cascades deliver two set_boolean events"
+  - field: Filter.inputTrue
+    at: 0.5
+    equals: true
+    why: "§30.4.1 with §30.4.4: the FALSE set_boolean is ignored by the TimeTrigger, which still sends a triggerTime, and the always-TRUE triggerTrue routes a TRUE value to the filter"

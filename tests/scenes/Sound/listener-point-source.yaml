@@ -1,0 +1,42 @@
+title: ListenerPointSource defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.13 ListenerPointSource"
+  - "§4.4.2.2 Field semantics"
+covers: [ListenerPointSource]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_position, value: "1 2 3"}
+  - {at: 0.2, send: Subject.set_interauralDistance, value: 0.2}
+expect:
+  - field: Subject.dopplerEnabled
+    at: 0
+    equals: false
+    why: "§16.4.13: the declaration specifies this default for dopplerEnabled; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.interauralDistance
+    at: 0
+    equals: 0
+    why: "§16.4.13: the declaration specifies this default for interauralDistance; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.position
+    at: 0
+    equals: "0 0 0"
+    why: "§16.4.13: the declaration specifies this default for position; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.trackCurrentView
+    at: 0
+    equals: false
+    why: "§16.4.13: the declaration specifies this default for trackCurrentView; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.position
+    at: 0.1
+    equals: "1 2 3"
+    why: "§16.4.13: position is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.interauralDistance
+    at: 0.2
+    equals: 0.2
+    why: "§16.4.13: interauralDistance is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.position_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 position_changed events."
+  - field: Subject.interauralDistance
+    at: 0.5
+    equals: 0.2
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

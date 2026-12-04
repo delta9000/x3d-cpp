@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Moving.value_changed", "0.061558187"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Moving.value_changed", "0.2447173"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Moving.value_changed", "0.54496735"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Moving.value_changed", "0.954915"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Moving.isActive", "false"], ["Moving.value_changed", "10"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

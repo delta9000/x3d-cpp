@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <EaseInEaseOut DEF="Ease" key="0 1" easeInEaseOut="0.25 0.75 0.75 1"/>
+    <PositionInterpolator DEF="Path" key="0 1" keyValue="1 2 3 9 18 27"/>
+    <ROUTE fromNode="Ease" fromField="modifiedFraction_changed" toNode="Path" toField="set_fraction"/>
+  </Scene>
+</X3D>

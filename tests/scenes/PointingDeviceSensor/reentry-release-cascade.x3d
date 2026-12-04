@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Group>
+      <TouchSensor DEF="Click"/>
+      <Shape DEF="ClickTarget"><Box/></Shape>
+    </Group>
+    <TimeSensor DEF="Receipt" enabled="false" startTime="-1"/>
+    <ROUTE fromNode="Click" fromField="touchTime" toNode="Receipt" toField="set_startTime"/>
+  </Scene>
+</X3D>

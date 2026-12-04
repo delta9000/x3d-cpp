@@ -1,0 +1,109 @@
+title: PlaneSensor drags in its local Z=0 plane with offset, autoOffset, clamping and no-op presses
+component: PointingDeviceSensor
+spec:
+  - "§20.4.2 PlaneSensor"
+  - "§20.3.1 X3DDragSensorNode"
+covers: [PlaneSensor]
+run: {fps: 10, duration: 2.5}
+inputs:
+  # AutoPlane: autoOffset TRUE, clamp to [-1,1] x [-2,2], Box centred at origin (y in -2..2)
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, pointer: {origin: [0.5, 0.25, 10], direction: [0, 0, -1]}}
+  - {at: 0.4, button: up}
+  - {at: 0.6, button: down}
+  - {at: 0.7, pointer: {origin: [1.3, 0.25, 10], direction: [0, 0, -1]}}
+  - {at: 0.8, button: up}
+  # Move over FixedPlane (Transform translation 0 -6 0, box y in -8..-4)
+  - {at: 0.9, pointer: {origin: [0, -6, 10], direction: [0, 0, -1]}}
+  # FixedPlane: autoOffset FALSE, no clamp
+  - {at: 1.0, button: down}
+  - {at: 1.1, pointer: {origin: [0.5, -5.75, 10], direction: [0, 0, -1]}}
+  - {at: 1.2, button: up}
+  - {at: 1.3, pointer: {origin: [0, -6, 10], direction: [0, 0, -1]}}
+  - {at: 1.4, button: down}
+  - {at: 1.5, pointer: {origin: [0.9, -5.75, 10], direction: [0, 0, -1]}}
+  - {at: 1.6, button: up}
+  # Press off both boxes: nothing activates
+  - {at: 1.7, pointer: {origin: [3, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.8, button: down}
+  - {at: 1.9, button: up}
+expect:
+  - field: AutoPlane.isOver
+    during: [0.1, 0.8]
+    equals: true
+    why: "§20.3.1 X3DDragSensorNode: isOver is an SFBool output; the pointer rays at (0,0), (0.5,0.25) and (1.3,0.25) all meet the front face of the Box (x and y in -2..2) so isOver is TRUE"
+  - field: AutoPlane.isOver
+    during: [0.9, 1.9]
+    equals: false
+    why: "§20.3.1 X3DDragSensorNode: from 0.9 s the pointer ray at (0,-6) misses the AutoPlane box (y in -2..2) and the ray at (3,0) misses it too (x > 2)"
+  - field: FixedPlane.isOver
+    during: [0.1, 0.8]
+    equals: false
+    why: "§20.3.1 X3DDragSensorNode: the ray at (0,0) misses the FixedPlane box (y in -8..-4), so isOver is FALSE"
+  - field: FixedPlane.isOver
+    during: [0.9, 1.6]
+    equals: true
+    why: "§20.3.1 X3DDragSensorNode: the rays at (0,-6) and (0.5,-5.75), (0.9,-5.75) meet the FixedPlane box, so isOver is TRUE"
+  - event: AutoPlane.isActive
+    count: 4
+    why: "§20.4.2 PlaneSensor: isActive TRUE is sent on press over the geometry (0.2, 0.6) and FALSE on release (0.4, 0.8); the press at 1.8 off the geometry sends nothing, so 4 events"
+  - field: AutoPlane.isActive
+    during: [0.8, 1.9]
+    equals: false
+    why: "§20.4.2 PlaneSensor: isActive is FALSE after release at 0.8, and a press while not indicating the geometry (1.8, pointer at x = 3) does not make it TRUE"
+  - field: AutoPlane.translation_changed
+    at: 0.3
+    equals: "0.5 0.25 0"
+    why: "§20.4.2 PlaneSensor: translation_changed is the relative translation from the initial hit (0,0,1) to the new bearing point (0.5,0.25,1) on the tracking plane z = 1, plus offset (0,0,0): (0.5,0.25,0)"
+  - field: AutoPlane.offset
+    at: 0.4
+    equals: "0.5 0.25 0"
+    why: "§20.4.2 PlaneSensor: with autoOffset TRUE, offset is set to the last translation_changed value when the device is deactivated: (0.5,0.25,0)"
+  - field: AutoPlane.trackPoint_changed
+    at: 0.7
+    equals: "1.3 0.25 1"
+    why: "§20.4.2 PlaneSensor: trackPoint_changed reflects the unclamped drag position on the plane z = 1 at the ray (1.3,0.25): (1.3,0.25,1), not clamped"
+  - field: AutoPlane.translation_changed
+    at: 0.7
+    equals: "1 0.25 0"
+    why: "§20.4.2 PlaneSensor: the second press is at (0.5,0.25), where the pointer was left, so the relative translation to (1.3,0.25) is (0.8,0); plus offset (0.5,0.25) is (1.3,0.25); maxPosition x = 1 clamps it to (1,0.25,0)"
+  - field: AutoPlane.offset
+    at: 0.8
+    equals: "1 0.25 0"
+    why: "§20.4.2 PlaneSensor: autoOffset TRUE sets offset to the last translation_changed value, the clamped (1,0.25,0), on release"
+  - event: AutoPlane.translation_changed
+    during: [0.9, 1.7]
+    count: 0
+    why: "§20.4.2 PlaneSensor: translation_changed is sent only while isActive is TRUE; the pointer moves over FixedPlane and off the AutoPlane geometry without an active drag"
+  - field: FixedPlane.isActive
+    during: [1.0, 1.1]
+    equals: true
+    why: "§20.4.2 PlaneSensor: press while indicating the FixedPlane geometry (0,-6) makes isActive TRUE"
+  - field: FixedPlane.isActive
+    during: [1.2, 1.3]
+    equals: false
+    why: "§20.4.2 PlaneSensor: isActive is FALSE when the button is released at 1.2"
+  - field: FixedPlane.isActive
+    during: [1.6, 2.5]
+    equals: false
+    why: "§20.4.2 PlaneSensor: isActive is FALSE after release at 1.6; the press at 1.8 is off the geometry and does not activate the sensor"
+  - event: FixedPlane.isActive
+    count: 4
+    why: "§20.4.2 PlaneSensor: two presses over the geometry (1.0, 1.4) each send TRUE and a release (1.2, 1.6) sends FALSE; the off-geometry press at 1.8 sends nothing"
+  - field: FixedPlane.translation_changed
+    at: 1.1
+    equals: "0.5 0.25 0"
+    why: "§20.4.2 PlaneSensor: the sensor is in a Transform at (0,-6,0), so local bearing (0.5,0.25) is world (0.5,-5.75); relative to press at local (0,0) and offset 0 gives (0.5,0.25,0)"
+  - field: FixedPlane.offset
+    during: [1.2, 2.5]
+    equals: "0 0 0"
+    why: "§20.2.2 drag sensors and §20.4.2 PlaneSensor: with autoOffset FALSE the sensor does not set offset at deactivation, so it stays (0,0,0)"
+  - field: FixedPlane.translation_changed
+    at: 1.5
+    equals: "0.9 0.25 0"
+    why: "§20.4.2 PlaneSensor: relative (0.9,0.25) plus offset (0,0,0) is (0.9,0.25,0); the earlier drag (0.5,0.25) is not carried over because autoOffset is FALSE"
+  - field: FixedPlane.trackPoint_changed
+    at: 1.5
+    equals: "0.9 0.25 1"
+    why: "§20.4.2 PlaneSensor: trackPoint_changed is the unclamped bearing point on the plane z = 1 in local coordinates, (0.9,0.25,1)"

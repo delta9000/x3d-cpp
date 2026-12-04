@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Script: an inputOnly field handler receives value and timestamp and writes an outputOnly field that is ROUTEd onward."/>
+  </head>
+  <Scene>
+    <Script DEF="Mapper">
+      <field name="factor" type="SFFloat" accessType="inputOnly"/>
+      <field name="offset" type="SFVec3f" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function factor(value, timestamp) {
+  offset = new SFVec3f(value, timestamp, 0);
+}
+]]>
+    </Script>
+    <Transform DEF="Mover">
+      <Shape><Box/></Shape>
+    </Transform>
+    <ROUTE fromNode="Mapper" fromField="offset" toNode="Mover" toField="set_translation"/>
+  </Scene>
+</X3D>

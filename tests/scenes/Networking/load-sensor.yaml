@@ -1,0 +1,66 @@
+title: LoadSensor reports success once for already-loaded children, stays silent while disabled and follows a deferred load
+component: Networking
+spec:
+  - "§9.4.3 LoadSensor"
+  - "§7.3.7 X3DSensorNode"
+covers: [LoadSensor]
+run: {fps: 10, duration: 1.5}
+inputs:
+  - {at: 0.5, send: Watch.enabled, value: true}
+  - {at: 0.5, send: Deferred.load, value: true}
+expect:
+  - event: Watch.isLoaded
+    during: [0, 0.4]
+    count: 0
+    why: "§7.3.7: the enabled field either enables or disables sensing by the node, and Watch is authored with enabled FALSE; its children finish loading during loading, so no isLoaded event is sent while it is disabled"
+  - field: Watch.enabled
+    at: 0
+    equals: false
+    why: "§7.3.7: enabled is the field that disables sensing, and the scene gives it the value FALSE"
+  - field: Watch.timeOut
+    at: 0
+    equals: 0
+    why: "§9.4.3: the timeOut field has the default value 0, which indicates an indefinite time out period, so no timeout can end the monitoring"
+  - event: DefaultWatch.isLoaded
+    during: [0, 0.2]
+    count: 1
+    equals: true
+    why: "§9.4.3: if all elements in children are already loaded by the time the LoadSensor is processed, it generates an isLoaded event with value TRUE at the next event cascade; Widget is loaded during loading"
+  - field: DefaultWatch.progress
+    at: 0.2
+    equals: 1
+    why: "§9.4.3: the same sentence requires a progress event with value 1 for children already loaded, and the browser shall in all cases guarantee a progress value of 1 on successful load of all URL objects; that event leaves 1 as the stored value"
+  - event: Watch.isLoaded
+    during: [0.5, 1.0]
+    count: 1
+    equals: true
+    why: "§7.3.7 and §9.4.3: the TRUE event to enabled starts the sensing, and both watched URL objects are already loaded, so Watch sends one isLoaded TRUE at the next event cascade; one event is produced for both children because output events are generated only when all of the children have loaded"
+  - field: Watch.progress
+    at: 1.0
+    equals: 1
+    why: "§9.4.3: the progress event with value 1 that follows the successful load of all children, including children already loaded when the sensor is processed, leaves 1 as the stored value"
+  - field: Watch.isLoaded
+    at: 1.0
+    equals: true
+    why: "§9.4.3: the isLoaded TRUE event sent at the cascade after Watch is enabled is the stored value of the output field"
+  - event: DeferredWatch.isLoaded
+    during: [0, 0.4]
+    count: 0
+    why: "§9.4.3: Deferred has load FALSE, so no element of DeferredWatch has begun loading and no isLoaded event is generated before the load starts"
+  - event: DeferredWatch.isActive
+    during: [0.5, 1.5]
+    count: 2
+    why: "§9.4.3: an isActive TRUE event is generated when the first element begins loading, and an isActive FALSE event when loading has completed successfully, so exactly those two events arrive after Deferred is told to load"
+  - event: DeferredWatch.isLoaded
+    during: [0.5, 1.5]
+    count: 1
+    equals: true
+    why: "§9.4.3: isLoaded TRUE is generated when all of the watched elements have been loaded"
+  - event: DeferredWatch.loadTime
+    during: [0.5, 1.5]
+    count: 1
+    why: "§9.4.3: the loadTime event is generated when loading of the LoadSensor's children has successfully completed, which happens once here"
+  - field: DeferredWatch.progress
+    at: 1.2
+    equals: 1
+    why: "§9.4.3: the browser shall in all cases guarantee that a progress value of 1 is generated upon successful load of all URL objects, so the stored value after the load is 1"

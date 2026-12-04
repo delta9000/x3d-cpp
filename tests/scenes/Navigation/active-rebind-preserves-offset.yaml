@@ -1,0 +1,39 @@
+title: Rebinding the active viewpoint is ignored and explicit clipping overrides unset distances
+component: Navigation
+spec: ["§23.3.1 X3DViewpointNode"]
+covers: [Viewpoint]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, viewer: {position: [3, 2, 1]}}
+  - {at: 0.4, send: Active.set_bind, value: true}
+  - {at: 0.6, send: Active.set_nearDistance, value: 0.125}
+  - {at: 0.6, send: Active.set_farDistance, value: 64}
+expect:
+  - field: Active.nearDistance
+    at: 0
+    equals: -1
+    why: "§23.3.1: the default nearDistance is the sentinel -1, which does not specify a clipping boundary"
+  - field: Active.farDistance
+    at: 0
+    equals: -1
+    why: "§23.3.1: the default farDistance is the sentinel -1, which does not specify a clipping boundary"
+  - event: Active.isBound
+    at: 0.4
+    count: 0
+    why: "§23.3.1: set_bind TRUE has no effect when the node is already at the top of the stack"
+  - event: Active.bindTime
+    at: 0.4
+    count: 0
+    why: "§23.3.1: the ignored top-of-stack bind does not bind or unbind the node again"
+  - feed: camera.position
+    at: 0.4
+    equals: [3, 2, 1]
+    why: "§23.3.1: the ignored bind has no effect, so it cannot jump the navigated viewer back to the authored position"
+  - feed: camera.nearPlane
+    at: 0.6
+    equals: 0.125
+    why: "§23.3.1: a positive nearDistance determines the near clipping distance of the bound viewpoint"
+  - feed: camera.farPlane
+    at: 0.6
+    equals: 64
+    why: "§23.3.1: a positive farDistance determines the far clipping distance of the bound viewpoint"

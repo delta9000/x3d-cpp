@@ -1,0 +1,61 @@
+title: GeoPositionInterpolator interpolates in the spatial reference frame and returns both geo and local values
+component: Geospatial
+spec:
+  - "§25.3.7 GeoPositionInterpolator"
+  - "§19.2.2 Linear interpolation"
+  - "§19.3.1 X3DInterpolatorNode"
+  - "§25.2.4 Specifying geospatial coordinates"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoPositionInterpolator, GeoLocation, GeoOrigin]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.5, send: Track.set_fraction, value: 0.5}
+  - {at: 0.6, send: Terrain.set_fraction, value: 0.25}
+  - {at: 0.7, send: Terrain.set_fraction, value: 0.75}
+  - {at: 0.8, send: Terrain.set_fraction, value: 2}
+  - {at: 0.9, send: Idle.set_fraction, value: 0.5}
+expect:
+  - field: Track.geovalue_changed
+    at: 0
+    equals: "6378137 0 0"
+    why: "§19.3.1: a value_changed field read before any input returns keyValue[0], which is the geocentric coordinate 6378137 0 0"
+  - field: Track.value_changed
+    at: 0
+    equals: "0 0 0"
+    why: "§25.3.7: value_changed has the same meaning as in PositionInterpolator, the local X3D value; §25.2.5 the first key, offset by the GeoOrigin 6378137 0 0, is the local origin"
+  - field: Track.geovalue_changed
+    at: 0.5
+    equals: "6378187 50 0"
+    why: "§25.3.7: the interpolation is performed within the specified spatial reference frame, and for GC the key values are geocentric metres, so fraction 0.5 gives the mean of 6378137 0 0 and 6378237 100 0"
+  - field: Track.value_changed
+    at: 0.5
+    equals: "50 50 0"
+    why: "§25.2.5: the geocentric coordinate 6378187 50 0 offset by the GeoOrigin is 50 50 0, the value used for rendering"
+  - field: Pin.geoCoords
+    at: 0.5
+    equals: "6378187 50 0"
+    why: "§4.4.8.3: a ROUTE delivers geovalue_changed to set_geoCoords in the same timestamp"
+  - feed: items.Marker.origin
+    at: 0.5
+    equals: [50, 50, 0]
+    tol: 1e-4
+    why: "§25.3.7: geovalue_changed can be passed to other GeoX3D nodes that support a field of this form, such as GeoLocation; §25.2.5 the new coordinate offsets to 50 50 0"
+  - field: Terrain.geovalue_changed
+    at: 0.6
+    equals: "0 0 50"
+    why: "§19.2.2: fraction 0.25 is halfway between key 0 with keyValue 0 0 0 and key 0.5 with keyValue 0 0 100, giving an elevation of 50"
+  - field: Terrain.geovalue_changed
+    at: 0.7
+    equals: "5 10 50"
+    why: "§19.2.2: fraction 0.75 is halfway between key 0.5 (0 0 100) and key 1 (10 20 0)"
+  - field: Terrain.geovalue_changed
+    at: 0.8
+    equals: "10 20 0"
+    why: "§19.2.2: a fraction at or above the last key yields the last keyValue"
+  - event: Idle.geovalue_changed
+    during: [0.9, 0.9]
+    count: 0
+    why: "§19.3.1: interpolator nodes containing no keys in the key field shall not produce any events, even when a set_fraction arrives"
+  - event: Track.geovalue_changed
+    count: 1
+    why: "§19.3.1: each set_fraction event causes one value_changed event; exactly one is sent to Track"

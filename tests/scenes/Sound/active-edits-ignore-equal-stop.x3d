@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Sound" level="3"/></head>
+  <Scene><OscillatorSource DEF="Tone" startTime="0.2" stopTime="1"/></Scene>
+</X3D>

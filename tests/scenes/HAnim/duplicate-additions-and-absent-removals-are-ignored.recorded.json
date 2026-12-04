@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Root.children", "First Second"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Root.children", "Second"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Root.children", ""]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Root.children", "First"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

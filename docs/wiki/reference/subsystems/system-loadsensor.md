@@ -2,7 +2,7 @@
 title: LoadSensor
 summary: LoadSensor as a live X3DNetworkSensorNode — a time-driven System that observes each sensor's watched X3DUrlObject children through the AssetResolver seam and emits isActive/isLoaded/loadTime/progress per §9.4.3.
 tags: [subsystem, loadsensor, networking, asset-resolver, sensors]
-updated: 2026-09-26
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - system-asset-io.md
@@ -50,6 +50,8 @@ emits `isActive`, `progress`, `isLoaded` and `loadTime`.
 | Terminal success (all watched children Ready) | `isLoaded=TRUE`, `loadTime=now`, `progress=1`, `isActive=FALSE` |
 | Terminal failure (any child Failed, or timeout) | `isLoaded=FALSE`, `isActive=FALSE` |
 | First-evaluation all-Ready | `isLoaded=TRUE`, `loadTime=now`, `progress=1` — no isActive pulse |
+| All-Ready found at a later evaluation with the sensor not active (a load began and ended between two evaluations) | `isActive=TRUE`; the terminal success events follow at the next evaluation |
+| A failed child found at a later evaluation with the sensor not active (a load began and failed between two evaluations) | `isActive=TRUE`; the terminal failure events follow at the next evaluation |
 | `enabled` → FALSE while active | `isActive=FALSE` only; state resets, re-enable starts fresh |
 
 `progress` is `readyCount / watchedCount` over unique watched children, emitted
@@ -76,13 +78,16 @@ Each watched, non-pre-seeded child runs
 
 - R3 — empty `url` + `load=TRUE` → vacuous `Ready`.
 - R4 — a url-change reset never emits `isLoaded=FALSE` by itself.
+- A loaded Inline is watched through the Group that stands in for it. A url
+  change replaces that Group within one tick; a stand-in Group that joins the
+  watch set after the first evaluation reopens the sensor (§9.4.3 reset).
 - R5 — duplicate `USE` children dedupe by pointer; `progress` denominator
   counts unique children.
 - R6 — empty watch set → vacuous first-evaluation success burst.
 - R7 — first-evaluation-all-Ready emits the success burst with no `isActive`
   pulse.
 - R8 — an Inline counts as loaded only when it and every nested
-  sub-Inline it asks to load (`load` TRUE) have loaded. Parse-time expansion
+  sub-Inline it asks to load (`load` TRUE and a non-empty `url`) have loaded. Parse-time expansion
   replaces each loaded Inline with a Group, so an `Inline` node still inside an
   expanded child's content is a sub-Inline that failed: the child is `Failed`.
 

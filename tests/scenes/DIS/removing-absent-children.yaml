@@ -1,0 +1,39 @@
+title: Removing absent children is ignored before and after real removal
+component: DIS
+spec: ["§28.3.3 EspduTransform", "§10.3.2 X3DGroupingNode"]
+covers: [EspduTransform]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Entity.removeChildren, value: Other}
+  - {at: 0.2, send: Entity.removeChildren, value: Body}
+  - {at: 0.3, send: Entity.removeChildren, value: Body}
+  - {at: 0.4, send: Entity.addChildren, value: Body}
+expect:
+  - field: Entity.children
+    at: 0.1
+    equals: Body
+    why: "§28.3.3: Other is absent from children, so its removal is ignored."
+  - feed: items
+    at: 0.1
+    keys: [Body]
+    why: "§28.3.3: ignoring an absent child removal retains the existing geometry."
+  - field: Entity.children
+    at: 0.2
+    equals: NULL
+    why: "§28.3.3: removeChildren removes the only child."
+  - field: Entity.children
+    at: 0.3
+    equals: NULL
+    why: "§28.3.3: Body is now absent, so repeating removal leaves the list empty."
+  - feed: items
+    at: 0.3
+    keys: []
+    why: "§28.3.3: an empty children list contains no entity geometry."
+  - field: Entity.children
+    at: 0.4
+    equals: Body
+    why: "§28.3.3: adding the removed node is legal because it is no longer a child."
+  - feed: items
+    at: 0.4
+    keys: [Body]
+    why: "§28.3.3: the re-added child once again supplies entity geometry."

@@ -1,0 +1,37 @@
+title: Editing the segment coordinate node updates geometry using that same node
+component: HAnim
+spec: ["§26.3.1 HAnimDisplacer", "§26.3.5 HAnimSegment", "§11.4.4 Coordinate", "§11.4.12 PointSet"]
+covers: [HAnimSegment]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Points.set_point, value: '-2 1 0 4 5 6'}
+  - {at: 0.3, send: Points.set_point, value: '3 -1 2'}
+expect:
+  - field: Segment.coord
+    at: 0
+    equals: Points
+    why: "§26.3.5: coord references the Coordinate node; §26.3.1 identifies writing its point field as the basic mechanism for altering a segment."
+  - feed: items.Surface.boundsMin
+    at: 0.1
+    equals: [-2, 1, 0]
+    why: "§26.3.1 and §11.4.12: editing the shared coordinate changes the segment's points, whose componentwise minimum is -2 1 0."
+  - feed: items.Surface.boundsMax
+    at: 0.1
+    equals: [4, 5, 6]
+    why: "§11.4.4 and §11.4.12: PointSet uses the updated Coordinate points, whose componentwise maximum is 4 5 6."
+  - feed: items.Surface.boundsMin
+    at: 0.2
+    equals: [-2, 1, 0]
+    why: "§11.4.4: the edited point field persists without another write, retaining these bounds."
+  - field: Segment.coord
+    at: 0.3
+    equals: Points
+    why: "§26.3.1: altering point edits the referenced coordinate data rather than replacing the segment's coord reference."
+  - feed: items.Surface.boundsMin
+    at: 0.3
+    equals: [3, -1, 2]
+    why: "§11.4.12: the replacement contains one point, so its minimum is that point."
+  - feed: items.Surface.boundsMax
+    at: 0.3
+    equals: [3, -1, 2]
+    why: "§11.4.12: with one point the maximum also equals that point; no old coordinates remain."

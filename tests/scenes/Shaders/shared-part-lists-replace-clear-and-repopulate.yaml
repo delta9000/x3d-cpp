@@ -1,0 +1,36 @@
+title: Routed shader part lists replace in order and accept empty lists
+component: Shaders
+spec: ['§31.4.1', '§31.4.7', '§31.2.4.2', '§4.4.2.2', '§4.4.8.2', '§4.4.8.3']
+covers: [ComposedShader]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Primary.set_parts, value: 'Fragment Vertex'}
+  - {at: 0.3, send: Primary.set_parts, value: ''}
+  - {at: 0.5, send: Primary.set_parts, value: Vertex}
+expect:
+  - field: Mirror.parts
+    at: 0.1
+    equals: 'Fragment Vertex'
+    why: '§31.4.1 and §4.4.2.2: the routed MFNode value replaces the prior list, preserving references and order rather than appending.'
+  - order: [Primary.parts, Mirror.parts]
+    at: 0.1
+    why: '§4.4.8.2–§4.4.8.3: replacement reaches Mirror after its causal source event in the same timestamp.'
+  - field: Mirror.parts
+    during: [0.3, 0.4]
+    length: 0
+    why: '§31.4.1 and §4.4.2.2: an empty replacement removes all references; this is not the default-list assertion.'
+  - field: Primary.parts
+    at: 0.3
+    length: 0
+    why: '§31.4.1: parts is inputOutput, so an empty input clears the populated source list too.'
+  - event: Mirror.parts
+    at: 0.3
+    count: 1
+    why: '§4.4.2.2 and §31.2.4.2: empty lists remain events even though the empty-URL parts are ignored under §31.4.7.'
+  - field: Mirror.parts
+    at: 0.5
+    equals: Vertex
+    why: '§31.4.1 and §4.4.8.2: a subsequent replacement repopulates the cleared destination with the original shared node reference.'
+  - field: Mirror.parts
+    changes: 3
+    why: '§4.4.2.2: reorder, clear, and repopulation are three distinct persistent list changes.'

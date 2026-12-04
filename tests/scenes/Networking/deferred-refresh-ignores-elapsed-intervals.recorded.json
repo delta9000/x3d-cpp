@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.3, "changes": [["Deferred.autoRefresh", "0.2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Deferred.description", "Still deferred"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

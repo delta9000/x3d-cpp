@@ -1,0 +1,38 @@
+title: Editing jump after binding controls return to the saved viewer offset
+component: Navigation
+spec: ["§23.2.3 Viewing model", "§23.3.1 X3DViewpointNode"]
+covers: [Viewpoint]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, viewer: {position: [2, 0, 0]}}
+  - {at: 0.2, send: Guest.set_bind, value: true}
+  - {at: 0.3, send: Guest.set_position, value: "15 0 0"}
+  - {at: 0.4, send: Home.set_position, value: "3 0 0"}
+  - {at: 0.5, send: Guest.set_jump, value: true}
+  - {at: 0.6, send: Guest.set_bind, value: false}
+expect:
+  - feed: camera.position
+    at: 0.2
+    equals: [2, 0, 0]
+    why: "§23.3.1: binding with jump FALSE preserves the current world view."
+  - feed: camera.position
+    at: 0.3
+    equals: [7, 0, 0]
+    why: "§23.2.3 and §23.3.1: after reparenting, moving Guest by +5 carries the preserved viewer by +5."
+  - feed: camera.position
+    at: 0.4
+    equals: [7, 0, 0]
+    why: "§23.2.3: only the bound viewpoint controls the view; editing inactive Home does not move it."
+  - feed: camera.position
+    at: 0.5
+    equals: [7, 0, 0]
+    why: "§23.3.1: changing jump controls subsequent bind and unbind operations, rather than performing one itself."
+  - feed: camera.position
+    at: 0.6
+    equals: [5, 0, 0]
+    why: "§23.3.1: FALSE at bind followed by TRUE before unbind performs the un-jump; Home's saved +2 offset is applied to its new position +3."
+  - event: Home.bindTime
+    at: 0.6
+    count: 1
+    equals: 0.6
+    why: "§23.3.1: restoring Home with its saved relative transformation binds it at the pop timestamp."

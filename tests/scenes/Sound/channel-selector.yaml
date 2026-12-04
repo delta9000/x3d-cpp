@@ -1,0 +1,42 @@
+title: ChannelSelector defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.7 ChannelSelector"
+  - "§4.4.2.2 Field semantics"
+covers: [ChannelSelector]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_channelSelection, value: 1}
+  - {at: 0.2, send: Subject.set_channelSelection, value: 0}
+expect:
+  - field: Subject.channelSelection
+    at: 0
+    equals: 0
+    why: "§16.4.7: the declaration specifies this default for channelSelection; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0
+    equals: 1
+    why: "§16.4.7: the declaration specifies this default for gain; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelCountMode
+    at: 0
+    equals: "MAX"
+    why: "§16.4.7: the declaration specifies this default for channelCountMode; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelInterpretation
+    at: 0
+    equals: "SPEAKERS"
+    why: "§16.4.7: the declaration specifies this default for channelInterpretation; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelSelection
+    at: 0.1
+    equals: 1
+    why: "§16.4.7: channelSelection is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.channelSelection
+    at: 0.2
+    equals: 0
+    why: "§16.4.7: channelSelection is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.channelSelection_changed
+    count: 2
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 2 channelSelection_changed events."
+  - field: Subject.channelSelection
+    at: 0.5
+    equals: 0
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

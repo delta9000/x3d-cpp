@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="TextureProjection" level="1"/></head>
+  <Scene>
+    <TextureProjector DEF="Source" location="1 2 3"/>
+    <TextureProjectorParallel DEF="Follower" location="4 5 6"/>
+    <TextureProjector DEF="Tail" location="7 8 9"/>
+    <ROUTE fromNode="Source" fromField="location_changed" toNode="Follower" toField="set_location"/>
+    <ROUTE fromNode="Source" fromField="location_changed" toNode="Follower" toField="set_location"/>
+    <ROUTE fromNode="Follower" fromField="location_changed" toNode="Tail" toField="set_location"/>
+  </Scene>
+</X3D>

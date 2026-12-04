@@ -1,0 +1,14 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Sensor.isActive", "true"], ["Sensor.orientation_changed", "0 1 0 0"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Sensor.exitTime", "0.5"], ["Sensor.isActive", "false"], ["Target.translation", "10 0 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Sensor.enterTime", "1.5"], ["Sensor.isActive", "true"], ["Sensor.position_changed", "0 1 0"], ["Target.translation", "0 1 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 1.7, "changes": [["Sensor.orientation_changed", "0 1 0 1.2"], ["Target.rotation", "0 1 0 1.2"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 1.8, "changes": [["Sensor.position_changed", "0 0 1"], ["Target.translation", "0 0 1"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 2.2, "changes": [["Sensor.enabled", "false"], ["Sensor.exitTime", "2.2"], ["Sensor.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.4, "changes": [["Target.translation", "0 0 0.5"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 2.6, "changes": [["Target.translation", "0 0 0.2"]], "delta": [0, 0, 1, 0, 0, 0]}
+  ],
+  "feeds": []
+}

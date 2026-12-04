@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="SplinePositionInterpolator2D: Hermite interpolation with no key velocities, so both end velocities are zero."/>
+  </head>
+  <Scene>
+    <SplinePositionInterpolator2D DEF="Path" key="0 1" keyValue="0 0  10 20" normalizeVelocity="false"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,33 @@
+title: Unrendered prototype peers keep producing timed output through IS
+component: Core
+spec: ["§7.2.5.8 PROTO statement", "§4.4.4.3 PROTO definition semantics", "§8.4.1 TimeSensor", "§4.4.8.3 Execution model"]
+covers: [ProtoInstance]
+run: {fps: 10, duration: 0.5}
+expect:
+  - feed: items
+    at: 0
+    keys: []
+    why: "§4.4.4.3: only the first body node is rendered; the peer Shape is excluded from the transformation hierarchy."
+  - event: Receiver.startTime
+    at: 0.1
+    count: 1
+    equals: 0.1
+    why: "§8.4.1 emits cycleTime at activation; §4.4.4.3 keeps the peer sensor active and exports that event through IS."
+  - field: Receiver.startTime
+    at: 0.2
+    equals: 0.1
+    why: "§8.4.1: the next cycle begins at 0.3, so no intervening cycleTime replaces the routed startTime."
+  - event: Receiver.startTime
+    at: 0.3
+    count: 1
+    equals: 0.3
+    why: "§8.4.1: startTime 0.1 plus cycleInterval 0.2 gives cycleTime 0.3; §4.4.8.3 completes its route in that timestamp."
+  - event: Receiver.startTime
+    at: 0.5
+    count: 1
+    equals: 0.5
+    why: "§8.4.1 and §4.4.4.3: the unrendered peer remains active for the following loop, exporting cycleTime 0.5."
+  - feed: items
+    at: 0.5
+    keys: []
+    why: "§4.4.4.3: continued peer event activity does not make the peer Shape part of the rendered body."

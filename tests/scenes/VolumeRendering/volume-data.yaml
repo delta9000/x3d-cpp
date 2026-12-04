@@ -1,0 +1,81 @@
+title: VolumeData local dimensions and declared fields
+component: VolumeRendering
+spec:
+- §41.4.13 VolumeData
+- §4.4.2.2 Field semantics
+covers:
+- VolumeData
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Volume.dimensions
+  value: 2 4 6
+- at: 0.2
+  send: Volume.dimensions
+  value: 4 2 2
+expect:
+- field: Volume.dimensions
+  at: 0
+  equals: 1 1 1
+  why: '§41.4.13: dimensions defaults to 1 1 1.'
+- field: Volume.visible
+  at: 0
+  equals: true
+  why: '§41.4.13: visible defaults to TRUE.'
+- field: Volume.bboxDisplay
+  at: 0
+  equals: false
+  why: '§41.4.13: bboxDisplay defaults to FALSE.'
+- field: Volume.bboxCenter
+  at: 0
+  equals: 0 0 0
+  why: '§41.4.13: bboxCenter defaults to the local origin.'
+- field: Volume.bboxSize
+  at: 0
+  equals: -1 -1 -1
+  why: '§41.4.13: bboxSize defaults to the unspecified-bounds sentinel.'
+- field: Volume.dimensions
+  at: 0.1
+  equals: 2 4 6
+  why: '§41.4.13 and §4.4.2.2: dimensions accepts new local extents.'
+- field: Volume.dimensions
+  at: 0.2
+  equals: 4 2 2
+  why: '§41.4.13 and §4.4.2.2: a second dimensions event replaces the extents.'
+- event: Volume.dimensions
+  count: 2
+  why: '§4.4.2.2: both dimensions input events are delivered.'
+- feed: items.Volume.boundsMin
+  at: 0
+  equals:
+  - -0.5
+  - -0.5
+  - -0.5
+  why: '§41.3.2: dimensions gives local extents centered on the origin; each bound is half the corresponding
+    dimension with the appropriate sign.'
+- feed: items.Volume.boundsMax
+  at: 0
+  equals:
+  - 0.5
+  - 0.5
+  - 0.5
+  why: '§41.3.2: dimensions gives local extents centered on the origin; each bound is half the corresponding
+    dimension with the appropriate sign.'
+- feed: items.Volume.boundsMin
+  at: 0.1
+  equals:
+  - -1
+  - -2
+  - -3
+  why: '§41.3.2: dimensions gives local extents centered on the origin; each bound is half the corresponding
+    dimension with the appropriate sign.'
+- feed: items.Volume.boundsMax
+  at: 0.1
+  equals:
+  - 1
+  - 2
+  - 3
+  why: '§41.3.2: dimensions gives local extents centered on the origin; each bound is half the corresponding
+    dimension with the appropriate sign.'

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="HAnim" level="1"/></head>
+  <Scene>
+    <HAnimSegment DEF="Segment" name="skull">
+      <Shape DEF="Surface"><PointSet><Coordinate DEF="Points" point="0 0 0 1 2 3"/></PointSet></Shape>
+      <Coordinate USE="Points" containerField="coord"/>
+    </HAnimSegment>
+  </Scene>
+</X3D>

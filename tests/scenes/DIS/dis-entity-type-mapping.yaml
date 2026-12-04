@@ -1,0 +1,77 @@
+{
+  "title": "DISEntityTypeMapping wildcard defaults and local description",
+  "component": "DIS",
+  "spec": [
+    "§28.3.2 DISEntityTypeMapping"
+  ],
+  "covers": [
+    "DISEntityTypeMapping"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 0.5
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Mapping.description",
+      "value": "Wildcard fallback"
+    }
+  ],
+  "expect": [
+    {
+      "field": "Mapping.kind",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.2: zero is the default wildcard; every field after the first zero is also zero."
+    },
+    {
+      "field": "Mapping.domain",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.2: zero is the default wildcard; every field after the first zero is also zero."
+    },
+    {
+      "field": "Mapping.country",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.2: zero is the default wildcard; every field after the first zero is also zero."
+    },
+    {
+      "field": "Mapping.category",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.2: zero is the default wildcard; every field after the first zero is also zero."
+    },
+    {
+      "field": "Mapping.subcategory",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.2: zero is the default wildcard; every field after the first zero is also zero."
+    },
+    {
+      "field": "Mapping.specific",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.2: zero is the default wildcard; every field after the first zero is also zero."
+    },
+    {
+      "field": "Mapping.extra",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.2: zero is the default wildcard; every field after the first zero is also zero."
+    },
+    {
+      "field": "Mapping.description",
+      "at": 0.1,
+      "equals": "Wildcard fallback",
+      "why": "§28.3.2: description is an inputOutput string."
+    },
+    {
+      "field": "Mapping.load",
+      "at": 0,
+      "equals": false,
+      "why": "§28.3.2: load is explicitly configured FALSE."
+    }
+  ]
+}

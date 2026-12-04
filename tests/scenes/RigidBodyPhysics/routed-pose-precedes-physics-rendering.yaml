@@ -1,0 +1,35 @@
+title: Routed pose changes reach physics and rendering in the input frame
+component: RigidBodyPhysics
+spec: ["§37.2.2.1 Event model evaluation", "§37.4.10 RigidBody", "§37.4.3 CollidableShape", "§4.4.8.3 Execution model"]
+covers: [RigidBody, CollidableShape]
+requires: [physics]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Control.translation, value: "4 2 -1"}
+  - {at: 0.6, send: Control.translation, value: "-2 3 1"}
+expect:
+  - event: Body.position
+    at: 0.2
+    equals: 4 2 -1
+    count: 1
+    why: "§4.4.8.3: the translation event is routed to the body within the same timestamp."
+  - order: [Control.translation, Body.position]
+    at: 0.2
+    why: "§4.4.8.3: delivery to the source input causally precedes delivery along its ROUTE."
+  - field: Body.position
+    at: 0.2
+    equals: 4 2 -1
+    why: "§37.4.10 and §37.2.2.1: the new pose is used at the start of this frame's evaluation, after routes finish."
+  - feed: items.Visual.origin
+    at: 0.2
+    equals: [4, 2, -1]
+    why: "§37.4.10 and §37.2.2.1: physics sets the linked collidable location before this frame is rendered."
+  - event: Body.position
+    at: 0.6
+    equals: -2 3 1
+    count: 1
+    why: "§4.4.8.3: the second input also propagates during its own timestamp."
+  - feed: items.Visual.origin
+    at: 0.6
+    equals: [-2, 3, 1]
+    why: "§37.4.3 and §37.2.2.1: the visible collidable reflects the second routed pose without a frame of delay."

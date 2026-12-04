@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="MetadataSet holds a list of metadata nodes; its name is settable and its value list stays intact, and it adds no render item."/>
+  </head>
+  <Scene>
+    <MetadataSet DEF="Set" name="test.set" reference="conformance-suite">
+      <MetadataString DEF="Author" name="test.author" value="&quot;alpha&quot;"/>
+      <MetadataInteger DEF="Revision" name="test.revision" value="3"/>
+    </MetadataSet>
+    <MetadataSet DEF="Empty"/>
+    <Shape DEF="Marker">
+      <Appearance><Material/></Appearance>
+      <Box/>
+    </Shape>
+  </Scene>
+</X3D>

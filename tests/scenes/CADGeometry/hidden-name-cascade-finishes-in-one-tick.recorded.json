@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 3, "rejected": 0},
+  "ticks": [
+    {"t": 0.3, "changes": [["Assembly.name", "revision-a"], ["Part.name", "revision-a"], ["Face.name", "revision-a"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Assembly.name", "revision-b"], ["Part.name", "revision-b"], ["Face.name", "revision-b"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

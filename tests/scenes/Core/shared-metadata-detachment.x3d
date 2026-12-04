@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <WorldInfo DEF="Left">
+      <MetadataInteger DEF="Shared" name="revision" value="5"/>
+    </WorldInfo>
+    <WorldInfo DEF="Right"><MetadataInteger USE="Shared"/></WorldInfo>
+  </Scene>
+</X3D>

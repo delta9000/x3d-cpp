@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Ease.modifiedFraction_changed", "0.125"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Ease.easeInEaseOut", "0.25 0.5 0.5 1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Ease.modifiedFraction_changed", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Ease.modifiedFraction_changed", "0.875"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Ease.easeInEaseOut", "0.5 0.5 0.5 0.5"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

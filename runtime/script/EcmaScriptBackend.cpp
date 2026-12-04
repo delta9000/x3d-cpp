@@ -1144,7 +1144,7 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
 
   ScriptHandle handle = nextHandle_++;
   Entry &entry = entries_[handle];
-  entry = Entry{ctx, &scriptNode, &sai, std::move(heap)};
+  entry = Entry{ctx, &scriptNode, &sai, std::move(heap), {}};
 
   bool ok = false;
   {
@@ -1239,6 +1239,19 @@ void EcmaScriptBackend::shutdown(ScriptHandle handle) {
     // Scoped: the deadline is freed with the entry below.
     ArmDeadline armed(&e->heap->deadline, callBudget());
     callGlobalNoArgs(e->ctx, "shutdown");
+  }
+  duk_destroy_heap(e->ctx);
+  entries_.erase(handle);
+}
+
+void EcmaScriptBackend::retire(ScriptHandle handle) {
+  Entry *e = entryFor(handle);
+  if (!e) return;
+  {
+    ArmDeadline armed(&e->heap->deadline, callBudget());
+    callGlobalNoArgs(e->ctx, "shutdown");
+    // §29.2.3: outputs written by shutdown() are sent like any handler's.
+    readbackAuthorGlobals(*e);
   }
   duk_destroy_heap(e->ctx);
   entries_.erase(handle);
@@ -1410,10 +1423,24 @@ void EcmaScriptBackend::readbackAuthorGlobals(Entry &e) {
       // Otherwise suppress a no-op re-emit: for inputOutput the JS global is
       // an echo of the value the field already holds; for an unassigned
       // outputOnly it is the value last emitted.
-      if (!assigned && (info.access == AccessType::OutputOnly || prev.has_value()) &&
-          (!prev.has_value() || jsonOfTop(c) == jsonOfAny(c, prev, info.type)))
+      // Compare in the field's own type: a script number is a double and an
+      // SFFloat component is a float, so `0.2` read from the global never
+      // equals the stored 0.2f as text.
+      std::any current = toValue(c, -1, info.type);
+      if (info.access == AccessType::OutputOnly) {
+        if (!current.has_value()) return;
+        std::string now = jsonOfAny(c, current, info.type);
+        auto last = e.lastOutput.find(info.x3dName);
+        const std::string before = last != e.lastOutput.end()
+            ? last->second : jsonOfAny(c, fieldTypeDefault(info.type), info.type);
+        if (!assigned && now == before) return;
+        e.lastOutput[info.x3dName] = std::move(now);
+      } else if (!assigned && prev.has_value() &&
+                 (!current.has_value() ||
+                  jsonOfAny(c, current, info.type) == jsonOfAny(c, prev, info.type))) {
         return;
-      value = toValue(c, -1, info.type);
+      }
+      value = std::move(current);
     });
     if (!value.has_value()) continue;
     // Record the new value, then post it as an event on the script's own field

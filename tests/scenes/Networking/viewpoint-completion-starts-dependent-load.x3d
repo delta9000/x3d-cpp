@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Networking" level="3"/></head>
+  <Scene>
+    <Viewpoint DEF="Start" position="0 0 10"/>
+    <Viewpoint DEF="Destination" position="0 0 10"/>
+    <Anchor DEF="Link" url='"#Destination"'>
+      <Shape DEF="Button"><Box/></Shape>
+    </Anchor>
+    <LoadSensor DEF="Completion"><Anchor USE="Link"/></LoadSensor>
+    <Inline DEF="Dependent" load="false" url='"inline-content.x3d"'/>
+    <ROUTE fromNode="Completion" fromField="isLoaded" toNode="Dependent" toField="set_load"/>
+  </Scene>
+</X3D>

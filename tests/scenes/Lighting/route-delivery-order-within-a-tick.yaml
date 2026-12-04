@@ -1,0 +1,63 @@
+title: A ROUTEd on change is delivered after the source event in the same tick, and a direct event does not travel back along the route
+component: Lighting
+spec:
+  - "§4.4.8.3 Execution model"
+  - "§4.4.8.2 Routes"
+  - "§4.4.2.2 Field semantics"
+  - "§17.2.1.1 Light source semantics"
+  - "§17.4.2 PointLight"
+covers: [PointLight]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: LampA.on, value: false}
+  - {at: 0.2, send: LampB.on, value: true}
+  - {at: 0.3, send: LampA.on, value: true}
+expect:
+  - feed: items.Panel.lights
+    at: 0
+    equals: 2
+    why: "§17.2.1.1: both PointLights have on TRUE by default and are within their default radius of the shape, so Panel is illuminated by both before any event"
+  - order: [LampA.on, LampB.set_on]
+    at: 0.1
+    why: "§4.4.8.3: the event is propagated from the field producing it along any ROUTEs, so the delivery to LampB follows the delivery to LampA in the same event cascade and carries the same timestamp"
+  - field: LampB.on
+    at: 0.1
+    equals: false
+    why: "§4.4.8.2: the route connects LampA's on_changed to LampB's set_on, and §4.4.2.2 requires an inputOutput field to store the value of the event it receives"
+  - event: LampB.set_on
+    at: 0.1
+    count: 1
+    equals: false
+    why: "§4.4.8.3: an implementation sends only one event per ROUTE per timestamp, so exactly one delivery reaches LampB.on in this tick, with the source value"
+  - feed: items.Panel.lights
+    at: 0.1
+    equals: 0
+    why: "§17.2.1.1: the cascade has switched both lights off before the tick ends, and a light with on FALSE affects no node"
+  - field: LampA.on
+    at: 0.2
+    equals: false
+    why: "§4.4.8.2: the only route is LampA to LampB, so the event sent to LampB's set_on is not delivered to LampA, whose stored value is unchanged"
+  - feed: items.Panel.lights
+    at: 0.2
+    equals: 1
+    why: "§17.2.1.1: LampB is on again and LampA is still off, so exactly one light illuminates Panel"
+  - order: [LampA.on, LampB.set_on]
+    at: 0.3
+    why: "§4.4.8.3: the routed delivery is part of the cascade that starts at LampA.on, so it arrives at LampB within the same tick and after the source event"
+  - field: LampB.on
+    at: 0.3
+    equals: true
+    why: "§4.4.2.2: an inputOutput field that receives an event generates an event with the same value and timestamp, so the routed TRUE is stored even though LampB's value was already TRUE"
+  - event: LampB.set_on
+    at: 0.3
+    count: 1
+    equals: true
+    why: "§4.4.2.2: the repeated value is still an event, and §4.4.8.3 sends only one event per ROUTE per timestamp, so the route delivers it once"
+  - feed: items.Panel.lights
+    at: 0.3
+    equals: 2
+    why: "§17.2.1.1: both lights are on after the cascade of this tick, so the shape is illuminated by both again"
+  - field: LampA.on
+    changes: 2
+    during: [0, 0.3]
+    why: "§4.4.2.2: LampA.on is TRUE after loading and the scene sends FALSE at 0.1 and TRUE at 0.3, so its stored value differs from the previous tick on exactly those two ticks"

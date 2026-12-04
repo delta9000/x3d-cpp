@@ -1,0 +1,60 @@
+title: Text is two-sided and flat, and its bounds follow length and maxExtent
+component: Text
+spec:
+  - "§15.4.2 Text"
+  - "§15.2.2.3 Direction and justification"
+  - "§11.2.3 Common geometry fields"
+covers: [Text]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Lines.set_string, value: '"ABCDEFGH"'}
+  - {at: 0.8, send: Lines.set_string, value: '"W"'}
+expect:
+  - feed: items.Panel.solid
+    at: 0
+    equals: false
+    why: "§15.4.2: Text specifies a two-sided flat text object and declares solid FALSE, and §11.2.3 says solid FALSE means each polygon is visible regardless of viewing direction (no backface culling); the feed reports that flag"
+  - feed: items.Panel.boundsMin.2
+    at: 0
+    equals: 0
+    why: "§15.4.2: the strings are positioned in the Z=0 plane of the local coordinate system, so the local bounds of the rendered geometry have no extent in Z"
+  - feed: items.Panel.boundsMax.2
+    at: 0
+    equals: 0
+    why: "§15.4.2: the strings are positioned in the Z=0 plane of the local coordinate system, so the local bounds reach no further in Z than the plane itself"
+  - field: Sized.textBounds
+    at: 0
+    min: [6, 0]
+    why: "§15.4.2: length gives the length of each string in local units and the NOTE states the x dimension of textBounds is equivalent to a specified length (major axis) for horizontal text; the two strings have lengths 4 and 6, so the box of all strings spans at least 6 in x, and a bounding-box size is non-negative in y"
+  - field: Sized.textBounds
+    at: 0
+    max: [6, 4]
+    why: "§15.4.2: with lengths 4 and 6 each line is stretched exactly to its length, so nothing reaches beyond 6 in x and textBounds.x is exactly 6; the y size is the rendered height of two lines at size 1, which no clause fixes, so it is only bounded above"
+  - field: Lines.lineBounds
+    at: 0
+    length: 6
+    why: "§15.4.2: lineBounds holds one 2D vector per line of rendered text, each the size of that line's 2D bounding box; Lines has three strings, so three Vec2 values, i.e. six scalars"
+  - field: Lines.textBounds
+    at: 0
+    min: [0, 2]
+    why: "§15.2.2.3: for horizontal text with topToBottom TRUE each line advances in negative Y by size x spacing = 1, so the third of three baselines is 2 units below the first; §15.4.2: textBounds is the size of the box of all strings, which spans at least those 2 units because the letters stand on their baselines"
+  - field: Capped.textBounds
+    at: 0
+    min: [0.5, 0]
+    why: "§15.4.2: maxExtent limits and compresses the strings when the longest string is longer than the maximum extent, and the NOTE says the x dimension of textBounds is equivalent to the specified maxExtent; ten W at size 1 is far longer than 0.5, so textBounds.x is 0.5, and y is non-negative"
+  - field: Capped.textBounds
+    at: 0
+    max: [0.5, 4]
+    why: "§15.4.2: maxExtent limits and compresses the strings when the longest string is longer than the maximum extent, and the NOTE says the x dimension of textBounds is equivalent to the specified maxExtent; ten W at size 1 is far longer than 0.5, so textBounds.x is 0.5, and the y size of one compressed line at size 1 is only bounded above"
+  - field: Lines.lineBounds
+    at: 1.0
+    length: 2
+    why: "§15.4.2: lineBounds has one 2D vector per line of rendered text; after set_string with a single string the text is one line, so two scalars"
+  - field: Lines.textBounds
+    changes: 3
+    why: "§15.4.2: with the default length and maxExtent the node generates textBounds when the text is redrawn, e.g. when string is set programmatically; the two set_string inputs give strings of different width, so the stored box changes on exactly two ticks"
+  - event: Lines.textBounds
+    during: [0.5, 1.0]
+    count: 2
+    why: "§15.4.2: origin, lineBounds and textBounds are generated when the default length and maxExtent are used and the text is redrawn; each of the two set_string inputs is one redraw of Lines, so exactly two textBounds events arrive"
+    finding: TEXT-BOUNDS-EVENTS

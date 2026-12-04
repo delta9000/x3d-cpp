@@ -1,0 +1,118 @@
+{
+  "title": "IndexedTriangleSet values and dynamic updates",
+  "component": "Rendering",
+  "spec": [
+    "\u00a711.4.8 IndexedTriangleSet"
+  ],
+  "covers": [
+    "IndexedTriangleSet"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.5,
+      "send": "Coordinates.point",
+      "value": "0 0 1, 4 0 1, 0 6 1, 4 6 1"
+    },
+    {
+      "at": 0.6,
+      "send": "Coordinates.point",
+      "value": "0 0 1, 4 0 1, 0 6 1, 4 6 1"
+    },
+    {
+      "at": 0.8,
+      "send": "Geometry.set_index",
+      "value": "0 1 2 0"
+    }
+  ],
+  "expect": [
+    {
+      "feed": "items.Mesh.boundsMin",
+      "at": 0,
+      "equals": [
+        0,
+        0,
+        0
+      ],
+      "why": "\u00a711.4.8: the specified vertices define the geometry in local coordinates."
+    },
+    {
+      "feed": "items.Mesh.boundsMax",
+      "at": 0,
+      "equals": [
+        2,
+        3,
+        0
+      ],
+      "why": "\u00a711.4.8: the specified vertices define the geometry in local coordinates."
+    },
+    {
+      "feed": "items.Mesh.boundsMin",
+      "at": 0.5,
+      "equals": [
+        0,
+        0,
+        1
+      ],
+      "why": "\u00a711.4.8: the specified vertices define the geometry in local coordinates."
+    },
+    {
+      "feed": "items.Mesh.boundsMax",
+      "at": 0.5,
+      "equals": [
+        4,
+        6,
+        1
+      ],
+      "why": "\u00a711.4.8: the specified vertices define the geometry in local coordinates."
+    },
+    {
+      "field": "Coordinates.point",
+      "at": 0.5,
+      "equals": "0 0 1, 4 0 1, 0 6 1, 4 6 1",
+      "why": "\u00a711.4.4: point accepts the replacement positions."
+    },
+    {
+      "feed": "items.Mesh.solid",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a711.4.8: solid defaults to TRUE."
+    },
+    {
+      "feed": "items.Mesh.ccw",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a711.4.8: ccw defaults to TRUE."
+    },
+    {
+      "feed": "items.Mesh.hasNormals",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a711.4.8: normals are generated when normal is NULL."
+    },
+    {
+      "feed": "items.Mesh.boundsMax",
+      "at": 0.8,
+      "equals": [
+        4,
+        6,
+        1
+      ],
+      "why": "\u00a711.4.8: the trailing fourth index is ignored; the complete triangle retains extrema x=4 and y=6."
+    },
+    {
+      "event": "Coordinates.point",
+      "count": 2,
+      "equals": "0 0 1, 4 0 1, 0 6 1, 4 6 1",
+      "why": "\u00a74.4.2.2: the inputOutput field receives both posted values, including the identical repeat."
+    },
+    {
+      "field": "Coordinates.point",
+      "changes": 1,
+      "why": "\u00a74.4.2.2: both inputs store the same replacement value, so the persistent value changes only once."
+    }
+  ]
+}

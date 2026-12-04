@@ -1,0 +1,33 @@
+title: Explicit cube coordinates retain direction vectors outside the unit interval
+component: CubeMapTexturing
+spec: ["§34.2.4 Texture coordinates", "§34.4.1 ComposedCubeMapTexture", "§33.4.4 TextureCoordinate3D", "§11.4.8 IndexedTriangleSet"]
+covers: [ComposedCubeMapTexture, TextureCoordinate3D]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.2, send: Directions.point, value: "-4 0 0 0 4 0 0 0 -4"}
+expect:
+  - field: Map.rightTexture
+    at: 0
+    equals: Face
+    why: "§34.4.1: the cube map used with explicit coordinates obtains its right image from the authored Face source."
+  - field: Mesh.texCoord
+    during: [0, 0.4]
+    equals: Directions
+    why: "§34.2.4: explicit cubic texture coordinates use TextureCoordinate3D, attached here as the geometry texCoord."
+  - field: Directions.point
+    at: 0
+    equals: "2 0 0 0 -2 0 0 0 2"
+    why: "§34.2.4 and §33.4.4: coordinates are direction vectors with unrestricted components; they are not restricted to the unit interval."
+  - field: Directions.point
+    at: 0.2
+    equals: "-4 0 0 0 4 0 0 0 -4"
+    why: "§33.4.4: point is inputOutput and retains the supplied replacement direction vectors."
+  - event: Directions.point
+    at: 0.2
+    count: 1
+    equals: "-4 0 0 0 4 0 0 0 -4"
+    why: "§33.4.4: the single input replaces the coordinate list with these three vectors."
+  - field: Directions.point
+    during: [0, 0.4]
+    changes: 1
+    why: "§33.4.4: only the replacement at 0.2 changes the explicit directions."

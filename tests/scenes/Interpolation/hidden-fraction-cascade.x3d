@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Switch whichChoice="-1">
+      <ScalarInterpolator DEF="Remap" key="0 1" keyValue="0.25 0.75"/>
+      <ScalarInterpolator DEF="Target" key="0 1" keyValue="10 30"/>
+    </Switch>
+    <ROUTE fromNode="Remap" fromField="value_changed" toNode="Target" toField="set_fraction"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["AtLimit.isActive", "false"], ["AtLimit.value_changed", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Outside.value_changed", "0.0019990206"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Outside.value_changed", "0.0039960146"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Outside.isActive", "false"], ["Outside.tolerance", "2"], ["Outside.value_changed", "2"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

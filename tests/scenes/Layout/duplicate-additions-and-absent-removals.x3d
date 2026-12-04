@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Layout" level="2"/><component name="Layering" level="1"/></head>
+  <Scene>
+    <LayerSet>
+      <LayoutLayer containerField="layers">
+        <Layout containerField="layout"/>
+        <LayoutGroup DEF="Panel">
+          <Layout containerField="layout"/>
+          <Shape DEF="Existing"><Box/></Shape>
+        </LayoutGroup>
+        <LayoutGroup DEF="Store">
+          <Layout containerField="layout"/>
+          <Shape DEF="New"><Box/></Shape>
+          <Shape DEF="Absent"><Box/></Shape>
+        </LayoutGroup>
+      </LayoutLayer>
+    </LayerSet>
+  </Scene>
+</X3D>

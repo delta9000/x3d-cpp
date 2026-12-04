@@ -67,6 +67,18 @@ public:
         unload(n, ctx);
     }
 
+    // §9.4.2: visible and bboxDisplay written to a loaded Inline reach the
+    // Group that stands in for it.
+    for (const auto &[node, entry] : loaded_)
+      for (const char *name : {"visible", "bboxDisplay"}) {
+        const FieldInfo *from = findField(*node, name);
+        const FieldInfo *to = entry.group ? findField(*entry.group, name) : nullptr;
+        if (!from || !from->get || !to || !to->get) continue;
+        const std::any want = from->get(*node), have = to->get(*entry.group);
+        const bool *w = fieldValueAs<bool>(want), *h = fieldValueAs<bool>(have);
+        if (w && h && *w != *h) ctx.postEvent(entry.group.get(), name, std::any(*w));
+      }
+
     bool needsExpansion = false;
     for (X3DNode *n : inlines_) {
       if (loaded_.count(n)) continue;

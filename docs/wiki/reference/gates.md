@@ -2,8 +2,9 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-02
-related: []
+updated: 2026-12-03
+related:
+  - scene-suite.md
 ---
 
 # Gate system
@@ -78,6 +79,18 @@ changes.
 `mise run doc-ctest-gate` (`scripts/doc_ctest_gate.py`) checks that documented `ctest -R x3d_*`
 patterns match a CTest registration in the CMake sources. It includes gated
 registrations; it does not prove that an optional target is configured locally.
+
+## Scene suite
+
+- `mise run scenes` builds `x3d_scene_run` and runs `scripts/scene_suite.py`
+  `check` and `mutate` over `tests/scenes/`. CTest registers them as
+  `x3d_scene_suite` and `x3d_scene_suite_mutation` under the `behavior` label.
+- `check` fails on an assertion that does not hold, a rejected ROUTE, a
+  recorded baseline that moved, and a `finding`-marked assertion that holds.
+- `mutate` fails on a scene whose assertions all hold when the scene is broken.
+- `tests/test_scene_suite.py` lints every expectation file without a build.
+- The suite covers the nodes its scenes name; `scene_suite.py coverage` lists
+  the rest. See [Scene suite](scene-suite.md).
 
 ## Consumer and authoring checks
 

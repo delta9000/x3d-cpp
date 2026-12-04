@@ -2,7 +2,7 @@
 title: Event cascade
 summary: Per-tick event propagation engine — route-loop deduplication and timestamp quantum enforcement.
 tags: [subsystem, event-cascade, routes, tick, dedup]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - routes.md
@@ -47,6 +47,18 @@ separate handler deliveries.
 preserves every direct seed occurrence and retains the old cap for routed
 non-inputOnly destinations. Legacy output producers are not covered by the new
 output guarantee. See the [findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml) for conformance status.
+
+## inputOnly fields beside an initializeOnly field
+
+18 geometry inputs are an inputOnly `set_xxx` declared beside an initializeOnly
+`xxx` of the same type: Extrusion `set_crossSection`, `set_orientation`,
+`set_scale`, `set_spine`; ElevationGrid and GeoElevationGrid `set_height`;
+IndexedFaceSet and IndexedLineSet `set_colorIndex`, `set_coordIndex`,
+IndexedFaceSet `set_normalIndex`, `set_texCoordIndex`; the `set_index` of the
+four indexed triangle and quad sets; PolylineEmitter and VolumeEmitter
+`set_coordIndex`. Delivery of such an event writes the value to `xxx` and
+reports `xxx` to the field observer, so the mesh is rebuilt
+(`replaceInitialValue`).
 
 ## Key files
 
@@ -107,6 +119,11 @@ class EventCascade {
 
   // Register a callback invoked after each successful field delivery.
   void setFieldObserver(std::function<void(const FieldAddress &)>);
+
+  // Register a read-only callback for every admitted delivery, in order.
+  using DeliveryTap =
+      std::function<void(const FieldAddress &, const std::any &, bool first)>;
+  void addDeliveryTap(DeliveryTap);
 };
 ```
 
@@ -125,6 +142,13 @@ class EventCascade {
   construction to classify dirtiness and notify field-write listeners.
   The `x3d sim` field tracer reads values through
   [snapshot-diff](../../explanation/decisions/0009-sim-snapshot-diff.md).
+
+- Delivery tap — `addDeliveryTap` (also on `X3DExecutionContext`) appends a
+  callback the cascade calls for each admitted delivery, before the value
+  reaches the field. `first` is false when the field already received a value
+  in the timestamp. Taps must not post events or edit ROUTEs. The
+  [scene suite](../scene-suite.md) builds its event log from one
+  ([ADR-0096](../../explanation/decisions/0096-scene-suite-spec-assertions.md)).
 
 - Input filter — `X3DTimeDependentSystem` registers a shared filter for its
   attached nodes. The cascade checks it before recording a field production,

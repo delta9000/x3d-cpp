@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Words.enteredText", "\u00e9"], ["Words.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Words.enteredText", "\u00e9\u754c"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,35 @@
+title: TextureCoordinate3D retains explicit coordinates and accepts point replacement
+component: Texturing3D
+spec:
+  - "§33.4.4 TextureCoordinate3D"
+  - "§4.4.2.2 Field semantics"
+covers: [TextureCoordinate3D]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {"at": 0.1, "send": "Subject.point", "value": "-1 0 2 2 0 0 0 2 1"}
+  - {"at": 0.2, "send": "Subject.point", "value": "-1 0 2 2 0 0 0 2 1"}
+  - {"at": 0.3, "send": "Subject.point", "value": "0 0 0 1 0 0 0 1 1"}
+expect:
+  - field: Subject.point
+    at: 0
+    equals: "0 0 0 1 0 0 0 1 1"
+    why: "\u00a733.4.4: point stores the supplied 3-component texture coordinates without normalization."
+  - field: Subject.mapping
+    at: 0
+    equals: ""
+    why: "\u00a733.4.4: mapping defaults to the empty string."
+  - field: Subject.point
+    at: 0.1
+    equals: "-1 0 2 2 0 0 0 2 1"
+    why: "\u00a733.4.4 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.point
+    at: 0.2
+    equals: "-1 0 2 2 0 0 0 2 1"
+    why: "\u00a733.4.4 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.point
+    at: 0.3
+    equals: "0 0 0 1 0 0 0 1 1"
+    why: "\u00a733.4.4 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - event: Subject.point
+    count: 3
+    why: "§4.4.2.2: each scheduled input to this inputOutput field is delivered, including a repeated value."

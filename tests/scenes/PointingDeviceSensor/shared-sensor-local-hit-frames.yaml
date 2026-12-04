@@ -1,0 +1,40 @@
+title: A shared sensor picks in each occurrence and reports the corresponding local hit
+component: PointingDeviceSensor
+spec: ["§20.2.1 Overview of pointing device sensors", "§20.4.4 TouchSensor"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 0.9}
+inputs:
+  - {at: 0.1, pointer: {origin: [-2, 0.25, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, button: up}
+  - {at: 0.4, pointer: away}
+  - {at: 0.5, pointer: {origin: [3.25, 1, 10], direction: [0, 0, -1]}}
+  - {at: 0.6, button: down}
+  - {at: 0.7, button: up}
+  - {at: 0.8, pointer: {origin: [2.5, -1, 10], direction: [0, 0, -1]}}
+expect:
+  - field: Shared.hitPoint_changed
+    at: 0.1
+    equals: "0.5 0.25 1"
+    why: "§20.2.1 and §20.4.4: the DEF occurrence uses its own frame: local X=(-2+3)/2, Y=0.25."
+  - event: Shared.touchTime
+    at: 0.3
+    count: 1
+    why: "§20.2.1 and §20.4.4: the shared sensor can be activated through its first occurrence."
+  - field: Shared.hitPoint_changed
+    at: 0.5
+    equals: "0.25 0.5 1"
+    why: "§20.2.1 and §20.4.4: testing the USE occurrence requires its frame, giving X=3.25-3 and Y=1/2."
+  - event: Shared.isActive
+    at: 0.6
+    count: 1
+    equals: true
+    why: "§20.2.1: a sensor appearing multiple times must be tested for activation in the USE coordinate system too."
+  - event: Shared.touchTime
+    at: 0.7
+    count: 1
+    why: "§20.2.1 and §20.4.4: a completed click through the second occurrence reaches the same shared node."
+  - field: Shared.hitPoint_changed
+    at: 0.8
+    equals: "-0.5 -0.5 1"
+    why: "§20.2.1 and §20.4.4: further motion over the USE occurrence continues using X=2.5-3 and Y=-1/2."

@@ -83,9 +83,12 @@ static std::string enumOf(const sdk::X3DDocument &d, const std::string &type,
 
 TEST_CASE("enum respelling: either spelling reads, writers follow the version") {
   for (const char *version : {"4.0", "4.1"}) {
-    for (auto [mode, applied] :
+    for (auto spelling :
          {std::pair{"SPHERE-LOCAL", R"("BOUNCE" "SPEED-1")"},
           std::pair{"SPHERE_LOCAL", R"("BOUNCE" "SPEED_1")"}}) {
+      // Plain locals: clang 14 cannot capture structured bindings in CAPTURE.
+      const char *mode = spelling.first;
+      const char *applied = spelling.second;
       CAPTURE(version);
       CAPTURE(mode);
       const auto d = sdk::parseDocument(respellScene(version, mode, applied),

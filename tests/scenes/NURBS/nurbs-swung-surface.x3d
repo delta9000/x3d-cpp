@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="NURBS" level="4"/>
+    <meta name="description" content="NurbsSwungSurface traces a 2D profile along a 2D trajectory curve, so the trajectory lies on the surface, and its solid and ccw flags decide which side is visible."/>
+  </head>
+  <Scene>
+    <Transform DEF="Rig">
+      <Shape>
+        <Appearance><Material diffuseColor="0.1 0.7 0.7"/></Appearance>
+        <NurbsSwungSurface>
+          <NurbsCurve2D containerField="profileCurve" order="2" knot="0 0.5 1 1.5" controlPoint="0 0 0 1"/>
+          <NurbsCurve2D containerField="trajectoryCurve" order="2" knot="0 0.5 1 1.5" controlPoint="0 0 2 0"/>
+        </NurbsSwungSurface>
+      </Shape>
+    </Transform>
+    <Shape DEF="Back">
+      <Appearance><Material diffuseColor="0.4 0.4 0.4"/></Appearance>
+      <NurbsSwungSurface solid="false" ccw="false">
+        <NurbsCurve2D containerField="profileCurve" order="2" knot="0 0.5 1 1.5" controlPoint="0 0 0 1"/>
+        <NurbsCurve2D containerField="trajectoryCurve" order="2" knot="0 0.5 1 1.5" controlPoint="3 0 5 0"/>
+      </NurbsSwungSurface>
+    </Shape>
+    <PositionInterpolator DEF="Drive" key="0 1" keyValue="0 0 0 0 3 0"/>
+    <ROUTE fromNode="Drive" fromField="value_changed" toNode="Rig" toField="set_translation"/>
+  </Scene>
+</X3D>

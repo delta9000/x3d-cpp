@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="NURBS" level="4"/></head>
+  <Scene>
+    <NurbsPositionInterpolator DEF="Source" order="2" knot="-1 0 1 2">
+      <Coordinate DEF="Points" point="0 0 0 12 0 0"/>
+    </NurbsPositionInterpolator>
+    <NurbsPositionInterpolator DEF="Receiver" order="2" knot="-1 0 1 2">
+      <Coordinate USE="Points"/>
+    </NurbsPositionInterpolator>
+    <ROUTE fromNode="Source" fromField="weight_changed" toNode="Receiver" toField="set_weight"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,41 @@
+title: Metadata on metadata remains distinct from a set's members and routes world information
+component: Core
+spec: ["§7.2.4.2 Data types for metadata", "§7.2.4.4 Assigning metadata to an entire X3D world", "§7.4.5 MetadataSet", "§7.4.6 MetadataString", "§7.4.7 WorldInfo", "§4.4.8.3 Execution model"]
+covers: [WorldInfo, MetadataSet, MetadataString]
+run: {fps: 10, duration: 0.2}
+inputs:
+  - {at: 0.1, send: Description.set_value, value: '"world description" "revision notes"'}
+expect:
+  - event: Description.value
+    at: 0.1
+    count: 1
+    equals: [world description, revision notes]
+    why: "§7.2.4.3: nested metadata fields remain accessible through routing; §4.4.2.2 emits the received list."
+  - order: [Description.value, World.info]
+    at: 0.1
+    why: "§4.4.8.3: the source event initiates the route whose destination event is World.info, so the causal source precedes that delivery within the same timestamp."
+  - field: World.metadata
+    at: 0
+    equals: Collection
+    why: "§7.2.4.4: root WorldInfo can hold world metadata in its metadata field, here Collection."
+  - field: Collection.metadata
+    at: 0
+    equals: Description
+    why: "§7.2.4.2: metadata nodes may themselves have metadata, here Description attached to Collection."
+  - field: Collection.value
+    at: 0
+    equals: Revision
+    why: "§7.4.5: only Revision populates value; Description populates the separate metadata field."
+  - field: World.info
+    at: 0.1
+    equals: [world description, revision notes]
+    why: "§7.2.4.4 and §4.4.8.3: attached world metadata is accessible by routing; the nested Description sends its exact list to World.info within this timestamp."
+  - event: World.info
+    at: 0.1
+    count: 1
+    equals: [world description, revision notes]
+    why: "§4.4.8.3: the single route delivers the nested metadata output at the initiating timestamp."
+  - field: Collection.metadata
+    at: 0.2
+    equals: Description
+    why: "§7.4.5: routing a nested node's value does not replace the separate SFNode metadata association."

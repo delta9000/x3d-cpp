@@ -1,0 +1,43 @@
+title: PixelTexture3D component first image payload and replacement
+component: Texturing3D
+spec:
+  - "§33.4.3 PixelTexture3D"
+  - "§4.4.2.2 Field semantics"
+covers: [PixelTexture3D]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {"at": 0.1, "send": "Subject.image", "value": "3 1 1 2 16711680 255"}
+  - {"at": 0.2, "send": "Subject.image", "value": "3 1 1 2 16711680 255"}
+  - {"at": 0.3, "send": "Subject.image", "value": "0 0 0 0"}
+expect:
+  - field: Subject.repeatR
+    at: 0
+    equals: false
+    why: "\u00a733.4.3: repeatR defaults to FALSE for a 3D texture."
+  - field: Subject.repeatS
+    at: 0
+    equals: false
+    why: "\u00a733.4.3: repeatS defaults to FALSE for a 3D texture."
+  - field: Subject.repeatT
+    at: 0
+    equals: false
+    why: "\u00a733.4.3: repeatT defaults to FALSE for a 3D texture."
+  - field: Subject.image
+    at: 0
+    equals: "0 0 0 0"
+    why: "\u00a733.4.3: image defaults to four zeros, with no pixel payload."
+  - field: Subject.image
+    at: 0.1
+    equals: "3 1 1 2 16711680 255"
+    why: "\u00a733.4.3 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.image
+    at: 0.2
+    equals: "3 1 1 2 16711680 255"
+    why: "\u00a733.4.3 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - field: Subject.image
+    at: 0.3
+    equals: "0 0 0 0"
+    why: "\u00a733.4.3 and \u00a74.4.2.2: the inputOutput field stores the supplied value after this event."
+  - event: Subject.image
+    count: 3
+    why: "§4.4.2.2: each scheduled input to this inputOutput field is delivered, including a repeated value."

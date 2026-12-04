@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="CubeMapTexturing" level="2"/></head>
+  <Scene>
+<Shape DEF="Generated"><Appearance><GeneratedCubeMapTexture DEF="Gen" size="1"/></Appearance><Box/></Shape>
+<Shape DEF="Image"><Appearance><ImageCubeMapTexture DEF="ImageMap"/></Appearance><Box/></Shape>
+<Shape DEF="Composed"><Appearance><ComposedCubeMapTexture DEF="Last"/></Appearance><Box/></Shape>
+<ROUTE fromNode="Gen" fromField="update_changed" toNode="ImageMap" toField="set_description"/>
+<ROUTE fromNode="ImageMap" fromField="description_changed" toNode="Last" toField="set_description"/>
+  </Scene>
+</X3D>

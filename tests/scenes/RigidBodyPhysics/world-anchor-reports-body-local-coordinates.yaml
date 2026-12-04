@@ -1,0 +1,33 @@
+title: A world-space anchor is reported in each body's local frame
+component: RigidBodyPhysics
+spec: ["§37.2.5.1 Initial coordinate system", "§37.4.1 BallJoint", "§37.3.3 X3DRigidJointNode"]
+covers: [BallJoint]
+requires: [physics]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.4, send: Joint.anchorPoint, value: "3 1 0"}
+expect:
+  - field: Joint.body1
+    at: 0
+    equals: Left
+    why: "§37.3.3: body1 identifies the body whose local frame is used by the first anchor output."
+  - field: Joint.body2
+    at: 0
+    equals: Right
+    why: "§37.3.3: body2 identifies the body whose local frame is used by the second anchor output."
+  - field: Joint.body1AnchorPoint
+    at: 0.2
+    equals: 1 0 0
+    why: "§37.2.5.1 and §37.4.1: world anchor (3,0,0) minus body1 origin (2,0,0) is (1,0,0); ALL requests the output."
+  - field: Joint.body2AnchorPoint
+    at: 0.2
+    equals: -1 0 0
+    why: "§37.2.5.1 and §37.4.1: world anchor (3,0,0) minus body2 origin (4,0,0) is (-1,0,0)."
+  - field: Joint.body1AnchorPoint
+    at: 0.6
+    equals: 1 1 0
+    why: "§37.4.1 and §37.2.5.1: the new world anchor (3,1,0) is (1,1,0) relative to body1."
+  - field: Joint.body2AnchorPoint
+    at: 0.6
+    equals: -1 1 0
+    why: "§37.4.1 and §37.2.5.1: the new world anchor (3,1,0) is (-1,1,0) relative to body2; the unequal local coordinates do not imply unequal world anchors."

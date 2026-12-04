@@ -1,0 +1,35 @@
+title: Zero principal spreads and both opacity endpoints remain valid array values
+component: GaussianSplats
+spec:
+  - 'ISO/IEC 19775-1 4.1 draft §43.4.1 GaussianSplats'
+  - 'ISO/IEC 19775-1 4.1 draft §4.4.2.2 Field semantics'
+covers: [GaussianSplats]
+run: {fps: 10, duration: 0.2}
+inputs:
+  - {at: 0.1, send: Pair.set_scales, value: '0 0 0, 0 5 0'}
+  - {at: 0.2, send: Pair.set_opacities, value: '1 0'}
+expect:
+  - field: Pair.scales
+    at: 0
+    equals: '0 2 3, 4 0 6'
+    why: 'ISO/IEC 19775-1 4.1 draft §43.4.1: linear nonnegative spreads include zero on an individual principal axis.'
+  - field: Pair.opacities
+    at: 0
+    equals: '0 1'
+    why: 'ISO/IEC 19775-1 4.1 draft §43.4.1: the normalized range includes transparent zero and opaque one.'
+  - field: Pair.scales
+    at: 0.1
+    equals: '0 0 0, 0 5 0'
+    why: 'ISO/IEC 19775-1 4.1 draft §43.4.1 and ISO/IEC 19775-1 4.1 draft §4.4.2.2: zero on every axis is legal and the input replaces the full spread array.'
+  - field: Pair.opacities
+    at: 0.1
+    equals: '0 1'
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.2.2: replacing scales does not replace the separate persistent opacity field.'
+  - field: Pair.opacities
+    at: 0.2
+    equals: '1 0'
+    why: 'ISO/IEC 19775-1 4.1 draft §43.4.1 and ISO/IEC 19775-1 4.1 draft §4.4.2.2: both endpoints can be supplied in an opacity update without clamping away either endpoint.'
+  - field: Pair.scales
+    at: 0.2
+    equals: '0 0 0, 0 5 0'
+    why: 'ISO/IEC 19775-1 4.1 draft §4.4.2.2: changing opacity preserves the previously stored zero spreads.'

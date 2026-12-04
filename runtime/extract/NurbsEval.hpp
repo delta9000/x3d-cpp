@@ -347,20 +347,50 @@ inline std::vector<SFVec3f> tessellateCurve(const CurveDef& in, int segments) {
 
 // Evaluate a curve at its normalized parameter (0..1). Returns false for an
 // unusable definition; callers can then suppress the corresponding event.
-inline bool evalCurve(const CurveDef& in, double fraction, SFVec3f& point) {
-  if (in.order < 2 || in.cp.size() < std::size_t(in.order) ||
-      !std::isfinite(fraction))
+namespace detail {
+// `at` maps the prepared curve's domain [knot[order-1], knot[n]] to the
+// parameter to evaluate.
+template <typename At>
+bool evalCurveWith(const CurveDef& in, double t, SFVec3f& point, At at) {
+  if (in.order < 2 || in.cp.size() < std::size_t(in.order) || !std::isfinite(t))
     return false;
+  const auto c = prepareCurve(in);
+  const int n = static_cast<int>(c.cp.size());
+  if (!validKnotDomain(c.knot, n, c.order) || !validControls(c.cp, c.w, c.weightMode))
+    return false;
+  const double u = at(c.knot[c.order - 1], c.knot[n], t);
+  std::vector<double> basis(c.order);
+  point = curvePoint(c, u, basis.data());
+  return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+}
+} // namespace detail
+
+// The curve at `fraction` of its valid domain (tessellation sampling).
+inline bool evalCurve(const CurveDef& in, double fraction, SFVec3f& point) {
+  return detail::evalCurveWith(in, fraction, point, [](double lo, double hi, double f) {
+    return std::lerp(lo, hi, std::clamp(f, 0.0, 1.0));
+  });
+}
+
+// The curve at knot parameter `u`, clamped to the valid domain. §27.4.7: an
+// interpolator's set_fraction is this parameter; the knot vector plays the
+// role of a conventional interpolator's key.
+inline bool evalCurveAt(const CurveDef& in, double u, SFVec3f& point) {
+  return detail::evalCurveWith(in, u, point, [](double lo, double hi, double t) {
+    return std::clamp(t, lo, hi);
+  });
+}
+
+// The valid parameter domain [knot[order-1], knot[n]] after knot defaulting,
+// or false when the curve cannot be evaluated.
+inline bool curveDomain(const CurveDef& in, double& lo, double& hi) {
+  if (in.order < 2 || in.cp.size() < std::size_t(in.order)) return false;
   const auto c = detail::prepareCurve(in);
   const int n = static_cast<int>(c.cp.size());
-  if (!detail::validKnotDomain(c.knot, n, c.order) ||
-      !detail::validControls(c.cp, c.w, c.weightMode))
-    return false;
-  const double u =
-      std::lerp(c.knot[c.order - 1], c.knot[n], std::clamp(fraction, 0.0, 1.0));
-  std::vector<double> basis(c.order);
-  point = detail::curvePoint(c, u, basis.data());
-  return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+  if (!detail::validKnotDomain(c.knot, n, c.order)) return false;
+  lo = c.knot[c.order - 1];
+  hi = c.knot[n];
+  return true;
 }
 
 inline std::vector<SurfaceSample> tessellateSurface(const SurfaceDef& in,

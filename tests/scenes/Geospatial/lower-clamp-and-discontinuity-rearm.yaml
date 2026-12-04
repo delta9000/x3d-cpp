@@ -1,0 +1,48 @@
+title: Lower clamping and discontinuity sides survive clearing and rearming keys
+component: Geospatial
+spec: ["§25.3.7 GeoPositionInterpolator", "§19.2.2 Linear interpolation", "§19.3.1 X3DInterpolatorNode"]
+covers: [GeoPositionInterpolator]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.1, send: Step.set_fraction, value: -1}
+  - {at: 0.2, send: Step.set_fraction, value: 0}
+  - {at: 0.3, send: Step.set_fraction, value: 0.25}
+  - {at: 0.4, send: Step.set_fraction, value: 0.75}
+  - {at: 0.5, send: Step.set_fraction, value: 0.75}
+  - {at: 0.6, send: Step.key, value: ""}
+  - {at: 0.7, send: Step.set_fraction, value: 0.25}
+  - {at: 0.8, send: Step.key, value: "0 0.5 0.5 1"}
+  - {at: 0.9, send: Step.set_fraction, value: 0.25}
+expect:
+  - event: Step.geovalue_changed
+    at: 0.1
+    count: 1
+    equals: "10 0 0"
+    why: "§19.2.2 and §25.3.7: a fraction below the first key clamps to the first geospatial keyValue."
+  - event: Step.geovalue_changed
+    at: 0.2
+    count: 1
+    equals: "10 0 0"
+    why: "§19.2.2: equality with the first key selects the first value; §19.3.1 a new fraction input produces an output even when the result repeats."
+  - field: Step.geovalue_changed
+    at: 0.3
+    equals: "15 0 0"
+    why: "§19.2.2: interpolation left of the duplicate key uses its first value, 20, giving the midpoint of 10 and 20."
+  - field: Step.geovalue_changed
+    at: 0.4
+    equals: "50 0 0"
+    why: "§19.2.2: interpolation right of the duplicate key uses its last value, 40, giving the midpoint of 40 and 60."
+  - event: Step.geovalue_changed
+    at: 0.5
+    count: 1
+    equals: "50 0 0"
+    why: "§19.3.1 and §25.3.7: a repeated set_fraction still evaluates and emits the same geospatial result at the new timestamp."
+  - event: Step.geovalue_changed
+    at: 0.9
+    count: 1
+    equals: "15 0 0"
+    why: "§19.3.1: replacing an empty key array with keys restores evaluation on the next fraction input; §19.2.2 the left segment again yields 15."
+  - field: Step.geovalue_changed
+    at: 0.7
+    equals: "50 0 0"
+    why: "§19.3.1: with keys cleared, the fraction input produces no interpolated output, so the previously emitted right-segment value remains readable."

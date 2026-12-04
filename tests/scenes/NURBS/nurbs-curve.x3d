@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="NURBS" level="4"/>
+    <meta name="description" content="NurbsCurve with order 2 is its control-point polyline, so its bounds are the control point bounds; the tessellation and weight fields do not move it off that polyline."/>
+  </head>
+  <Scene>
+    <Transform translation="-1 0 3">
+      <Shape>
+        <Appearance><Material diffuseColor="0.1 0.6 0.2"/></Appearance>
+        <NurbsCurve DEF="Arc" order="2" tessellation="8" knot="0 0.5 1 1.5 2 2.5 3"
+                    weight="1 1 1 1 1">
+          <Coordinate point="0 0 0 0 2 0 2 2 0 2 0 0 0 0 0"/>
+        </NurbsCurve>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

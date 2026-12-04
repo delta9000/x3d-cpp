@@ -1,0 +1,55 @@
+title: LayoutGroup traverses its children including a nested LayoutGroup, and visible FALSE takes them out of the feed
+component: Layout
+spec:
+  - "§36.4.2 LayoutGroup"
+  - "§10.3.1 X3DBoundedObject"
+  - "§10.2.1 Grouping and children node types"
+covers: [LayoutGroup]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.3, send: Outer.set_visible, value: false}
+  - {at: 0.5, send: Outer.set_visible, value: true}
+expect:
+  - field: Outer.visible
+    at: 0
+    equals: true
+    why: "§36.4.2: the field declaration in the LayoutGroup interface gives visible the default TRUE"
+  - field: Inner.visible
+    at: 0
+    equals: true
+    why: "§36.4.2: a LayoutGroup may be the child of another LayoutGroup, and each node carries its own visible field with default TRUE"
+  - feed: items
+    at: 0
+    keys: [Card, Badge]
+    why: "§10.2.1: a grouping node's children field holds the children, and a LayoutGroup is a legal child of another LayoutGroup, so both the nested Card and the sibling Badge are traversed"
+    finding: LAY-ORDINAL-BASE
+  - feed: items.Card.material.diffuse
+    at: 0
+    equals: [0.8, 0.3, 0.1]
+    why: "§12.4.4 Material: the diffuseColor of the Shape inside the nested LayoutGroup reaches the renderer unchanged, so the group does not alter the material of its content"
+    finding: LAY-ORDINAL-BASE
+  - feed: items.Badge.material.transparency
+    at: 0
+    equals: 0.25
+    why: "§12.4.4 Material: the transparency of a child of a LayoutGroup is reported as authored"
+    finding: LAY-ORDINAL-BASE
+  - field: Outer.visible
+    at: 0.3
+    equals: false
+    why: "§36.4.2: visible is an inputOutput SFBool, so set_visible stores FALSE"
+  - feed: items
+    at: 0.4
+    keys: []
+    why: "§10.3.1: the visible field specifies whether or not the content within a node is visually displayed, so neither the nested Card nor the Badge is rendered while Outer is not visible"
+  - feed: items
+    at: 0.6
+    keys: [Card, Badge]
+    why: "§10.3.1: setting visible TRUE again displays the content, which the LayoutGroup kept in its children field"
+    finding: LAY-ORDINAL-BASE
+  - field: Outer.visible
+    at: 0.6
+    equals: true
+    why: "§36.4.2: the second set_visible event restores the field to TRUE"
+  - event: Outer.visible
+    count: 2
+    why: "§36.4.2: the two set_visible events are the only events delivered to visible; loading the default TRUE is not a change"

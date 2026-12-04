@@ -1,0 +1,51 @@
+title: Each layer maintains its own viewpoint binding stack
+component: Layering
+spec: ["§35.2.3 Layers", "§7.2.2 Bindable children nodes", "§23.4.6 Viewpoint"]
+covers: [Layer]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: FirstDetail.set_bind, value: true}
+  - {at: 0.4, send: SecondDetail.set_bind, value: true}
+  - {at: 0.6, send: FirstDetail.set_bind, value: false}
+  - {at: 0.8, send: SecondDetail.set_bind, value: false}
+expect:
+  - feed: layers
+    at: 0.4
+    equals: 2
+    why: "§35.2.3 and §35.4.2: both layers remain rendered while each holds its own bound Detail viewpoint; binding a viewpoint does not remove a layer from order."
+  - field: FirstHome.isBound
+    at: 0
+    equals: true
+    why: "§35.2.3 and §7.2.2: the first viewpoint in First is bound on its own layer's stack."
+  - field: SecondHome.isBound
+    at: 0
+    equals: true
+    why: "§35.2.3 and §7.2.2: the first viewpoint in Second binds independently, so both Home nodes are bound at once."
+  - field: FirstDetail.isBound
+    at: 0.2
+    equals: true
+    why: "§7.2.2: TRUE pushes FirstDetail onto First's viewpoint stack."
+  - field: FirstHome.isBound
+    at: 0.2
+    equals: false
+    why: "§7.2.2: pushing FirstDetail displaces FirstHome on that layer only."
+  - field: SecondHome.isBound
+    at: 0.2
+    equals: true
+    why: "§35.2.3: First's binding change leaves Second's independent stack unchanged."
+  - field: FirstDetail.isBound
+    at: 0.4
+    equals: true
+    why: "§35.2.3: binding SecondDetail cannot unbind the top viewpoint in First."
+  - field: FirstHome.isBound
+    at: 0.6
+    equals: true
+    why: "§7.2.2: popping FirstDetail restores FirstHome from First's stack."
+  - field: SecondDetail.isBound
+    at: 0.6
+    equals: true
+    why: "§35.2.3: popping First's stack leaves SecondDetail bound in Second."
+  - field: SecondHome.isBound
+    at: 0.8
+    equals: true
+    why: "§7.2.2: popping SecondDetail restores SecondHome from Second's independent stack."

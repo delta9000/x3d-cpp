@@ -1,0 +1,36 @@
+title: OrientationDamper approaches its destination rotation, ends isActive FALSE, and set_value jumps the output
+component: Followers
+spec:
+  - "§39.4.6 OrientationDamper"
+  - "§39.3.2 X3DDamperNode"
+  - "§39.3.3 X3DFollowerNode"
+covers: [OrientationDamper]
+run: {fps: 10, duration: 8}
+inputs:
+  - {at: 0.1, send: Damper.set_destination, value: "0 1 0 1.5708"}
+  - {at: 3.0, send: Damper.set_value, value: "1 0 0 3.14159"}
+expect:
+  - field: Damper.value_changed
+    at: 0
+    equals: "0 1 0 0"
+    as: rotation
+    why: "§39.3.3: initialValue and initialDestination are both 0 1 0 0, so the node sends that rotation through value_changed"
+  - field: Damper.isActive
+    during: [0.2, 1.0]
+    equals: true
+    why: "§39.3.3: isActive is TRUE while the follower animates towards the destination"
+  - field: Damper.value_changed
+    at: 3.0
+    equals: "1 0 0 3.14159"
+    as: rotation
+    why: "§39.3.3: set_value stops any current transition and the current value assumes that value"
+  - field: Damper.value_changed
+    at: 8.0
+    equals: "0 1 0 1.5708"
+    as: rotation
+    tol: 0.01
+    why: "§39.3.2: the output approaches the destination only asymptotically; after a long run, within tolerance, it is the destination rotation"
+  - field: Damper.isActive
+    during: [7.6, 8.0]
+    equals: false
+    why: "§39.3.2: once the output is within tolerance of the destination the node sets isActive to FALSE. Three filters with tau 0.3 leave under 0.0001 of the distance 4.5 s after set_value"

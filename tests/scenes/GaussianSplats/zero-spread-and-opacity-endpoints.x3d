@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head><component name="GaussianSplats" level="1"/></head>
+  <Scene>
+    <GaussianSplats DEF="Pair" positions="-1 0 0, 1 0 0" orientations="0 0 0 1, 0 0 0 1" scales="0 2 3, 4 0 6" opacities="0 1" sphericalHarmonicsDegree0Coef0="0.1 0.2 0.3, 0.4 0.5 0.6"/>
+  </Scene>
+</X3D>

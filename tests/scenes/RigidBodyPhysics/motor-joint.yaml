@@ -1,0 +1,58 @@
+title: MotorJoint defaults and forceOutput suppression
+component: RigidBodyPhysics
+spec:
+- §37.4.9 MotorJoint
+- §37.3.3 X3DRigidJointNode
+covers:
+- MotorJoint
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+inputs:
+- at: 0.3
+  send: Joint.forceOutput
+  value: '"NONE" "motor1Angle"'
+- at: 0.6
+  send: Joint.forceOutput
+  value: ''
+expect:
+- field: Joint.forceOutput
+  at: 0
+  equals: '"NONE"'
+  why: '§37.3.3: joint outputs default to NONE.'
+- field: Joint.enabledAxes
+  at: 0
+  equals: 1
+  why: '§37.4.9: the node declaration gives this default for enabledAxes.'
+- field: Joint.motor1Axis
+  at: 0
+  equals: 1 0 0
+  why: '§37.4.9: the node declaration gives this default for motor1Axis.'
+- field: Joint.axis1Torque
+  at: 0
+  equals: 0
+  why: '§37.4.9: the node declaration gives this default for axis1Torque.'
+- field: Joint.autoCalc
+  at: 0
+  equals: false
+  why: '§37.4.9: the node declaration gives this default for autoCalc.'
+- event: Joint.motor1Angle
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- event: Joint.motor1AngleRate
+  during:
+  - 0
+  - 1
+  count: 0
+  why: '§37.3.3: default NONE, NONE alongside a requested output, and an empty list all suppress output
+    updates.'
+- field: Joint.forceOutput
+  at: 0.6
+  equals: ''
+  why: '§37.3.3: an empty list is retained and treated as NONE.'

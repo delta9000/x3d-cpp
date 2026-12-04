@@ -1,0 +1,51 @@
+title: "MultiTexture defaults and timed updates"
+component: "Texturing"
+spec: ["§18.4.3 MultiTexture", "§4.4.2.2 Field semantics"]
+covers: ["MultiTexture"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "Subject.alpha"
+    value: 0.25
+  - at: 0.4
+    send: "Subject.color"
+    value: "0.2 0.4 0.6"
+  - at: 0.6
+    send: "Subject.mode"
+    value: "\"REPLACE\" \"MODULATE\""
+expect:
+  - field: "Subject.alpha"
+    at: 0
+    equals: 1
+    why: "§18.4.3: alpha has this declared default."
+  - field: "Subject.color"
+    at: 0
+    equals: "1 1 1"
+    why: "§18.4.3: color has this declared default."
+  - field: "Subject.alpha"
+    at: 0.2
+    equals: 0.25
+    why: "§18.4.3: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.color"
+    at: 0.4
+    equals: "0.2 0.4 0.6"
+    why: "§18.4.3: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Subject.mode"
+    at: 0.6
+    equals: "\"REPLACE\" \"MODULATE\""
+    why: "§18.4.3: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - event: "Subject.alpha"
+    count: 1
+    why: "§4.4.2.2: exactly these scheduled events are delivered; initialization is not an input event."
+  - field: "Subject.mode"
+    at: 0
+    length: 0
+    why: "§18.4.3: mode defaults to an empty list; stage fallback does not require changing the stored list."
+  - field: "Subject.source"
+    at: 0
+    length: 0
+    why: "§18.4.3: source defaults to an empty list; stage fallback does not require changing the stored list."
+  - field: "Subject.function"
+    at: 0
+    length: 0
+    why: "§18.4.3: function defaults to an empty list; stage fallback does not require changing the stored list."

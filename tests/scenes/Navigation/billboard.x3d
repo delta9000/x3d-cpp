@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Billboard about the Y axis: the child's local Z axis turns toward the viewer."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Origin" position="0 0 0"/>
+    <Billboard DEF="Bb" axisOfRotation="0 1 0">
+      <Shape DEF="Card">
+        <Appearance><Material diffuseColor="0.9 0.5 0.1"/></Appearance>
+        <Box size="2 2 0.05"/>
+      </Shape>
+    </Billboard>
+  </Scene>
+</X3D>

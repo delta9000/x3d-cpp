@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoOrigin is the local frame origin: geocentric coordinates are offset by it, rotateYUp turns it, and moving it moves every node that uses it."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Plain" geoCoords="6378137 0 0" geoSystem='"GC"'/>
+    <GeoOrigin DEF="Turned" geoCoords="6378137 0 0" geoSystem='"GC"' rotateYUp="true"/>
+    <GeoLocation DEF="Near" geoCoords="6378137 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Plain" containerField="geoOrigin"/>
+      <Shape DEF="NearBox"><Box size="1 1 1"/></Shape>
+    </GeoLocation>
+    <GeoLocation DEF="Ahead" geoCoords="6378137 1000 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Plain" containerField="geoOrigin"/>
+      <Shape DEF="AheadBox"><Box size="1 1 1"/></Shape>
+    </GeoLocation>
+    <GeoLocation DEF="High" geoCoords="6378237 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Turned" containerField="geoOrigin"/>
+      <Shape DEF="HighBox"><Box size="1 1 1"/></Shape>
+    </GeoLocation>
+    <GeoLocation DEF="Defaulted" geoCoords="0 0 0">
+      <GeoOrigin DEF="Defaults" geoCoords="0 0 0" containerField="geoOrigin"/>
+      <Shape DEF="DefaultBox"><Box size="1 1 1"/></Shape>
+    </GeoLocation>
+  </Scene>
+</X3D>

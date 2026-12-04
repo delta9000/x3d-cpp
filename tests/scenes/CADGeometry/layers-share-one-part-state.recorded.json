@@ -1,0 +1,461 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["SharedPart.translation", "7 2 0"]], "delta": [0, 0, 2, 0, 0, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 0,
+      "t": 0.0,
+      "feed": {
+        "items": {
+          "Skin": {
+            "origin": [
+              2,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              2,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              3,
+              1,
+              1
+            ],
+            "material": {
+              "model": "UNLIT",
+              "emissive": [
+                1,
+                1,
+                1
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Skin@2": {
+            "origin": [
+              2,
+              0,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              2,
+              0,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              1,
+              -1,
+              -1
+            ],
+            "worldMax": [
+              3,
+              1,
+              1
+            ],
+            "material": {
+              "model": "UNLIT",
+              "emissive": [
+                1,
+                1,
+                1
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    },
+    {
+      "tick": 3,
+      "t": 0.3,
+      "feed": {
+        "items": {
+          "Skin": {
+            "origin": [
+              7,
+              2,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              7,
+              2,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              6,
+              1,
+              -1
+            ],
+            "worldMax": [
+              8,
+              3,
+              1
+            ],
+            "material": {
+              "model": "UNLIT",
+              "emissive": [
+                1,
+                1,
+                1
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          },
+          "Skin@2": {
+            "origin": [
+              7,
+              2,
+              0
+            ],
+            "world": [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              7,
+              2,
+              0,
+              1
+            ],
+            "layer": 0,
+            "topology": "TRIANGLES",
+            "vertices": 36,
+            "indices": 36,
+            "hasNormals": true,
+            "hasColors": false,
+            "texcoords": 36,
+            "texcoordSets": 1,
+            "solid": true,
+            "ccw": true,
+            "boundsMin": [
+              -1,
+              -1,
+              -1
+            ],
+            "boundsMax": [
+              1,
+              1,
+              1
+            ],
+            "worldMin": [
+              6,
+              1,
+              -1
+            ],
+            "worldMax": [
+              8,
+              3,
+              1
+            ],
+            "material": {
+              "model": "UNLIT",
+              "emissive": [
+                1,
+                1,
+                1
+              ],
+              "transparency": 0,
+              "diffuse": [
+                0.8,
+                0.8,
+                0.8
+              ],
+              "specular": [
+                0,
+                0,
+                0
+              ],
+              "ambientIntensity": 0.2,
+              "shininess": 0.2,
+              "baseColor": [
+                1,
+                1,
+                1
+              ],
+              "metallic": 1,
+              "roughness": 1,
+              "textures": 0
+            },
+            "lights": 0,
+            "castShadow": true,
+            "shader": false,
+            "volume": false
+          }
+        },
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "",
+          "skyColor": [],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 0
+        },
+        "layers": 1
+      }
+    }
+  ]
+}

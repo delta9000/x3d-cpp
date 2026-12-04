@@ -1,0 +1,86 @@
+{
+  "title": "FogCoordinate defaults and input-driven changes",
+  "component": "EnvironmentalEffects",
+  "spec": [
+    "§24.4.3 FogCoordinate",
+    "§4.4.2.2 Field semantics"
+  ],
+  "covers": [
+    "FogCoordinate"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Depth.depth",
+      "value": "0.25"
+    },
+    {
+      "at": 0.2,
+      "send": "Depth.depth",
+      "value": "0 0.5 1"
+    },
+    {
+      "at": 0.3,
+      "send": "Depth.depth",
+      "value": "0 0.5 1 0.75"
+    },
+    {
+      "at": 0.4,
+      "send": "Depth.depth",
+      "value": "0 0.5 1 0.75"
+    },
+    {
+      "at": 0.5,
+      "send": "Depth.depth",
+      "value": ""
+    }
+  ],
+  "expect": [
+    {
+      "field": "Depth.depth",
+      "at": 0,
+      "equals": [],
+      "why": "§24.4.3: depth defaults to an empty list"
+    },
+    {
+      "field": "Depth.depth",
+      "at": 0.1,
+      "equals": "0.25",
+      "why": "§24.4.3 and §4.4.2.2: depth stores the supplied list; per-vertex padding or ignoring excess does not rewrite the field"
+    },
+    {
+      "field": "Depth.depth",
+      "at": 0.2,
+      "equals": "0 0.5 1",
+      "why": "§24.4.3 and §4.4.2.2: depth stores the supplied list; per-vertex padding or ignoring excess does not rewrite the field"
+    },
+    {
+      "field": "Depth.depth",
+      "at": 0.3,
+      "equals": "0 0.5 1 0.75",
+      "why": "§24.4.3 and §4.4.2.2: depth stores the supplied list; per-vertex padding or ignoring excess does not rewrite the field"
+    },
+    {
+      "field": "Depth.depth",
+      "at": 0.4,
+      "equals": "0 0.5 1 0.75",
+      "why": "§24.4.3 and §4.4.2.2: depth stores the supplied list; per-vertex padding or ignoring excess does not rewrite the field"
+    },
+    {
+      "field": "Depth.depth",
+      "at": 0.5,
+      "equals": "",
+      "why": "§24.4.3 and §4.4.2.2: depth stores the supplied list; per-vertex padding or ignoring excess does not rewrite the field"
+    },
+    {
+      "event": "Depth.depth",
+      "at": 0.4,
+      "count": 1,
+      "why": "§4.4.2.2: an inputOutput field receives the repeated input even when its stored value is unchanged"
+    }
+  ]
+}

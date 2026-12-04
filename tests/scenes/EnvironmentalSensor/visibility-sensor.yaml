@@ -1,0 +1,43 @@
+title: VisibilitySensor follows the view of its box through viewer turns and parent moves, ignoring occluders
+component: EnvironmentalSensor
+spec:
+  - "§22.4.3 VisibilitySensor"
+covers: [VisibilitySensor]
+run: {fps: 10, duration: 3}
+inputs:
+  - {at: 1.0, viewer: {position: [0, 0, 0], orientation: [0, 1, 0, 3.1416]}}
+  - {at: 2.0, viewer: {position: [0, 0, 0], orientation: [0, 1, 0, 0]}}
+  - {at: 2.5, send: Holder.set_translation, value: "0 0 10"}
+expect:
+  - field: Sensor.isActive
+    during: [0, 0.9]
+    equals: true
+    why: "§22.4.3: the box at z = -10 is in front of the viewer at the origin, and the wall at z = -5 does not change that; isActive is TRUE when any portion of the box impacts the rendered view, and occluders have no effect"
+  - event: Sensor.isActive
+    during: [1.0, 1.9]
+    count: 1
+    equals: false
+    why: "§22.4.3: the viewer turns 180 degrees, so the box at z = -10 is behind it and has no effect on the view; a FALSE event is sent"
+  - field: Sensor.isActive
+    during: [1.2, 1.9]
+    equals: false
+    why: "§22.4.3: while the box has no effect on the view, isActive stays FALSE"
+  - event: Sensor.exitTime
+    during: [1.0, 1.0]
+    count: 1
+    why: "§22.4.3: exitTime events are generated whenever isActive FALSE events are generated"
+  - field: Sensor.isActive
+    during: [2.2, 2.4]
+    equals: true
+    why: "§22.4.3: the viewer faces the box again at 2.0 s, so the box impacts the rendered view and isActive is TRUE"
+  - event: Sensor.enterTime
+    during: [2.0, 2.0]
+    count: 1
+    why: "§22.4.3: enterTime is generated whenever isActive TRUE is generated"
+  - field: Sensor.isActive
+    during: [2.7, 3.0]
+    equals: false
+    why: "§22.4.3: the box's parent Holder is moved to z = +10, so the box is behind the viewer; the box's position follows its parent transform"
+  - event: Sensor.exitTime
+    count: 2
+    why: "§22.4.3: exitTime is generated on each FALSE transition: at the 1.0 s turn and the 2.5 s move behind the viewer"

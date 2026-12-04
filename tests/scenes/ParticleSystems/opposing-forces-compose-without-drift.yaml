@@ -1,0 +1,34 @@
+title: Opposing forces cancel for stationary and moving positive-mass particles
+component: ParticleSystems
+spec: ["§40.2.2 Physics models", "§40.2.4 Randomness and variation", "§40.3.1 X3DParticleEmitterNode", "§40.3.2 X3DParticlePhysicsModelNode", "§40.4.4 ForcePhysicsModel", "§40.4.3 ExplosionEmitter", "§40.4.5 ParticleSystem"]
+covers: [ForcePhysicsModel, ParticleSystem, ExplosionEmitter]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: P.enabled, value: false}
+  - {at: 0.5, send: E.speed, value: 3}
+  - {at: 0.6, send: P.enabled, value: true}
+expect:
+  - field: E.mass
+    at: 0
+    equals: 1
+    why: "§40.3.1: the authored positive mass makes these particles subject to force calculations rather than the zero-mass exemption."
+  - field: Positive.force
+    at: 0
+    equals: "2 0 0"
+    why: "§40.4.4: this model supplies a constant positive X force to the particles."
+  - field: Negative.force
+    at: 0
+    equals: "-2 0 0"
+    why: "§40.4.4: this model supplies the equal and opposite constant force."
+  - feed: items.P.particles.maxSpeed
+    at: 0.3
+    equals: 0
+    why: "§40.2.2 and §40.4.4: composing equal and opposite forces gives zero net force, so initially stationary positive-mass particles remain stationary."
+  - feed: items.P.particles.maxSpeed
+    at: 0.7
+    equals: 3
+    why: "§40.2.2, §40.2.4 and §40.4.4: after restart, zero variation gives every new particle speed 3, preserved by zero net force."
+  - feed: items.P.particles.maxSpeed
+    at: 1
+    equals: 3
+    why: "§40.2.2 and §40.4.4: continued evaluation of the opposing forces preserves speed instead of accumulating acceleration."

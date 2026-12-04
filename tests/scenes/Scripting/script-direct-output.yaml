@@ -1,0 +1,33 @@
+title: Script with directOutput TRUE sets a node reached through an SFNode field
+component: Scripting
+spec:
+  - "§29.4.1 Script"
+  - "§29.2.6 Script access to fields and other nodes"
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Direct.go, value: 7}
+expect:
+  - field: Mover.translation
+    at: 0
+    equals: "4 5 6"
+    why: "§29.4.1: with directOutput TRUE the script may send events directly to any node it has access to; §29.2.6: a value in another node is set by sending an input event to its field"
+  - field: Mover.translation
+    at: 0.2
+    equals: "4 5 6"
+    why: "§29.2.6: nothing writes the node between tick 0 and 0.3, so the value is unchanged"
+  - field: Mover.translation
+    at: 0.3
+    equals: "7 0 0"
+    why: "§29.4.1: the directOutput write in the go() handler sets translation to the value of the event in the same timestamp"
+  - field: Mover.translation
+    changes: 1
+    why: "§29.2.3, §29.2.6: initialize() runs before the first tick, so 4 5 6 is the starting value; the go() write at 0.3 is the only later change"
+  - event: Direct.go
+    count: 1
+    why: "§29.4.1: inputOnly field go receives exactly the one event sent"
+  - feed: items.Mover.origin
+    at: 0.3
+    equals: [7, 0, 0]
+    why: "§10.4.4: Transform.translation places the child's origin; the feed reports it after the tick"

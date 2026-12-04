@@ -1,0 +1,34 @@
+title: Zero-axis viewer alignment follows camera roll while a constrained axis ignores it
+component: Navigation
+spec: ["§23.4.1 Billboard", "§23.3.1 X3DViewpointNode"]
+covers: [Billboard, Viewpoint]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Eye.set_orientation, value: "0 0 1 1.57079632679"}
+  - {at: 0.4, send: Eye.set_orientation, value: "0 0 1 -1.57079632679"}
+  - {at: 0.6, send: Facing.set_axisOfRotation, value: "0 1 0"}
+expect:
+  - feed: camera.up
+    at: 0.2
+    equals: [-1, 0, 0]
+    why: "§23.3.1: positive quarter-turn about Z maps the viewpoint's local up to -X."
+  - feed: items.Panel.world
+    at: 0.2
+    equals: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    why: "§23.4.1: zero axis aligns local Y with viewer up -X and local Z toward the viewer on +Z."
+  - feed: camera.up
+    at: 0.4
+    equals: [1, 0, 0]
+    why: "§23.3.1: negative quarter-turn about Z maps local up to +X."
+  - feed: items.Panel.world
+    at: 0.4
+    equals: [0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    why: "§23.4.1: viewer alignment follows the reversed roll with local Y now pointing +X."
+  - feed: items.Panel.world
+    at: 0.6
+    equals: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    why: "§23.4.1: a nonzero Y axis uses viewer position rather than viewer roll; +Z already faces the viewer."
+  - feed: camera.up
+    at: 0.6
+    equals: [1, 0, 0]
+    why: "§23.3.1 and §23.4.1: changing the Billboard constraint transforms its children and leaves the viewpoint roll intact."

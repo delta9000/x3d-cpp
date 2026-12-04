@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+<head><component name="Shape" level="4"/></head>
+<Scene>
+  <SpotLight DEF="Emitter" intensity="5" shadows="false" shadowIntensity="0.5"/>
+  <Shape DEF="NoMaterial"><Appearance/><Box/></Shape>
+  <Shape DEF="ExplicitUnlit"><Appearance><UnlitMaterial emissiveColor="0.2 0.4 0.6"/></Appearance><Box/></Shape>
+</Scene></X3D>

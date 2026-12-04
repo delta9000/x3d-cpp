@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Source.lineBounds", "3.6 1"], ["Source.origin", "0 0.8 0"], ["Source.textBounds", "3.6 1"], ["Mirror.lineBounds", "3.6 1"], ["Mirror.origin", "0 0.8 0"], ["Mirror.textBounds", "3.6 1"], ["Tail.lineBounds", "2.4 1"], ["Tail.origin", "0 0.8 0"], ["Tail.textBounds", "2.4 1"]], "delta": [3, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Source.lineBounds", "2.4 1 1.2 1"], ["Source.string", "\"caf\u00e9\" \"\u6f22\u5b57\""], ["Source.textBounds", "2.4 2"], ["Mirror.lineBounds", "2.4 1 1.2 1"], ["Mirror.string", "\"caf\u00e9\" \"\u6f22\u5b57\""], ["Mirror.textBounds", "2.4 2"], ["Tail.lineBounds", "2.4 1 1.2 1"], ["Tail.string", "\"caf\u00e9\" \"\u6f22\u5b57\""], ["Tail.textBounds", "2.4 2"]], "delta": [0, 0, 0, 3, 0, 0]},
+    {"t": 0.6, "changes": [["Source.lineBounds", "8.4 1"], ["Source.string", "\"second cascade\""], ["Source.textBounds", "8.4 1"], ["Mirror.lineBounds", "8.4 1"], ["Mirror.string", "\"second cascade\""], ["Mirror.textBounds", "8.4 1"], ["Tail.lineBounds", "8.4 1"], ["Tail.string", "\"second cascade\""], ["Tail.textBounds", "8.4 1"]], "delta": [0, 0, 0, 3, 0, 0]}
+  ],
+  "feeds": []
+}

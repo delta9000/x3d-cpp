@@ -1,0 +1,69 @@
+title: ShadedVolumeStyle defaults and inputOutput updates
+component: VolumeRendering
+spec:
+- §41.4.10 ShadedVolumeStyle
+- §4.4.2.2 Field semantics
+covers:
+- ShadedVolumeStyle
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Style.enabled
+  value: false
+- at: 0.2
+  send: Style.enabled
+  value: true
+- at: 0.3
+  send: Style.enabled
+  value: true
+- at: 0.4
+  send: Style.lighting
+  value: true
+- at: 0.4
+  send: Style.shadows
+  value: true
+expect:
+- field: Style.enabled
+  at: 0
+  equals: true
+  why: '§41.4.10: enabled defaults to TRUE.'
+- field: Style.enabled
+  at: 0.1
+  equals: false
+  why: '§41.4.10 and §4.4.2.2: enabled is inputOutput and stores FALSE.'
+- field: Style.enabled
+  at: 0.2
+  equals: true
+  why: '§41.4.10 and §4.4.2.2: enabled accepts TRUE again.'
+- field: Style.enabled
+  at: 0.3
+  equals: true
+  why: '§4.4.2.2: repeating TRUE preserves the stored value.'
+- event: Style.enabled
+  count: 3
+  why: '§4.4.2.2: each of the three delivered inputOutput events is observable, including repeated TRUE.'
+- field: Style.enabled
+  changes: 2
+  why: '§4.4.2.2: the stored value changes only on FALSE and the first subsequent TRUE.'
+- field: Style.lighting
+  at: 0
+  equals: false
+  why: '§41.4.10: the declared default for lighting is False.'
+- field: Style.lighting
+  at: 0.4
+  equals: true
+  why: '§41.4.10 and §4.4.2.2: lighting is inputOutput and retains the supplied value.'
+- field: Style.shadows
+  at: 0
+  equals: false
+  why: '§41.4.10: the declared default for shadows is False.'
+- field: Style.shadows
+  at: 0.4
+  equals: true
+  why: '§41.4.10 and §4.4.2.2: shadows is inputOutput and retains the supplied value.'
+- field: Style.phaseFunction
+  at: 0
+  equals: Henyey-Greenstein
+  why: '§41.4.10: the declared default for phaseFunction is Henyey-Greenstein.'

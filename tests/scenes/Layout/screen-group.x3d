@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Layout" level="2"/>
+    <meta name="description" content="A ScreenGroup inside a screen-aligned Billboard keeps its children in the view of a moving viewer, and carries the grouping defaults."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Eye" position="0 0 10"/>
+    <Billboard DEF="Card" axisOfRotation="0 0 0">
+      <ScreenGroup DEF="Screen">
+        <Shape DEF="Tile">
+          <Appearance><Material diffuseColor="0.9 0.9 0.2"/></Appearance>
+          <Box size="200 100 0.01"/>
+        </Shape>
+      </ScreenGroup>
+    </Billboard>
+  </Scene>
+</X3D>

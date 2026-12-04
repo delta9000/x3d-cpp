@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Subject.point", "-1 0 2 1 2 0 0 2 0 2 2 2"]], "delta": [0, 0, 0, 1, 1, 0]},
+    {"t": 0.2, "changes": [], "delta": [0, 0, 0, 1, 1, 0]},
+    {"t": 0.3, "changes": [["Subject.point", "0 0 0 1 2 0 0 2 0 2 2 2"]], "delta": [0, 0, 0, 1, 1, 0]}
+  ],
+  "feeds": []
+}

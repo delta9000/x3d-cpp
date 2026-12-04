@@ -168,6 +168,10 @@ inline bool appendSlot(const X3DNode &materialNode, const char *fieldName,
   if (!geombounds::hasField(materialNode, fieldName)) return false;
   auto node = geombounds::getNode(materialNode, fieldName);
   if (!node) return false;
+  // §34.4.3: "When the url field contains no values, texturing is disabled."
+  if (node->nodeTypeName() == "ImageCubeMapTexture" &&
+      geombounds::getField<MFString>(*node, "url", {}).empty())
+    return false;
   SFString mapping = mappingOf(materialNode, fieldName);
   const bool appearanceTexture = std::string_view(fieldName) == "texture";
   if (dynamic_cast<const x3d::nodes::MultiTexture *>(node.get()) != nullptr) {

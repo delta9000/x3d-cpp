@@ -26,6 +26,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <unordered_set>
 #include <vector>
 
 namespace x3d::runtime {
@@ -124,6 +125,16 @@ public:
       scripts_.back()->sai.setResourceLimits(resourceLimits_);
       e = scripts_.back().get();
     }
+    if (!urlListener_) {
+      // §29.2.2: a url event replaces the program; the old one is shut down
+      // and the new one initialized at that event's timestamp.
+      urlListener_ = true;
+      ctx.addFieldWriteListener(ctx.guardCallback(*this, [this, &ctx](const FieldAddress &a) {
+        if (a.field != "url" && a.field != "set_url") return;
+        auto *target = dynamic_cast<x3d::nodes::Script *>(a.node);
+        if (target && entryFor(target)) setUrl(target, target->getUrl(), ctx);
+      }));
+    }
     if (script->getLoad()) {
       loadAndInitialize(*e, ctx);
     }
@@ -189,22 +200,35 @@ public:
    *          event it processed (§29.2.4). Outputs are drained by the context.
    */
   void runEventsProcessed(X3DExecutionContext &ctx) {
-    for (auto &up : scripts_) {
-      Entry &e = *up;
-      if (e.handle == kInvalidScriptHandle) continue;
-      // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
-      for (auto &ev : e.deferred) {
-        engine_->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
-        e.receivedEventThisTick = true;
-        e.lastEventTimestamp = ev.timestamp;
-      }
-      e.deferred.clear();
-      if (e.receivedEventThisTick) {
-        engine_->eventsProcessed(e.handle, e.lastEventTimestamp);
+    // Outputs of one Script's eventsProcessed() can deliver events to another
+    // Script in the same cascade; that Script's deferred inputs are flushed and
+    // its eventsProcessed() runs in a further pass, at the same timestamp. Each
+    // Script's eventsProcessed() runs at most once per tick, which bounds the
+    // passes by the number of Scripts.
+    std::unordered_set<const Entry *> processed;
+    for (std::size_t pass = 0; pass <= scripts_.size(); ++pass) {
+      bool ran = false;
+      for (auto &up : scripts_) {
+        Entry &e = *up;
+        if (e.handle == kInvalidScriptHandle) continue;
+        // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
+        for (auto &ev : e.deferred) {
+          engine_->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
+          e.receivedEventThisTick = true;
+          e.lastEventTimestamp = ev.timestamp;
+          ran = true;
+        }
+        e.deferred.clear();
+        if (e.receivedEventThisTick && processed.insert(&e).second) {
+          engine_->eventsProcessed(e.handle, e.lastEventTimestamp);
+          ran = true;
+        }
         e.receivedEventThisTick = false;  // at most once per cascade
       }
+      ctx.process();  // drain any events eventsProcessed()/the flush produced
+      if (!ran) break;
     }
-    ctx.process();  // drain any events eventsProcessed()/the flush produced
+    for (auto &up : scripts_) up->sai.clearSelfPosts();
   }
 
   // Event delivery seam (called from the cascade / a x3d::nodes::Script inputOnly handler).
@@ -243,7 +267,9 @@ public:
    *          (inputOnly) invokes the script's function of that name with the
    *          value and the current timestamp. An event to an inputOutput author
    *          field updates the script's view of that field, so the script reads
-   *          the new value and does not later write its stale copy back. Ignores
+   *          the new value and does not later write its stale copy back, then
+   *          invokes the function set_<field> (ISO/IEC 19777-1 4.3.5.2.1). The
+   *          script's own write to the field is not such an event. Ignores
    *          nodes that are not Scripts enrolled in this system (another
    *          language's system, or a shader's uniform).
    */
@@ -255,7 +281,14 @@ public:
     if (info.access == AccessType::InputOnly) {
       deliverInputEvent(script, info.x3dName, value, info.type, ctx.now());
     } else if (e->handle != kInvalidScriptHandle) {
+      // The script's own write to the field arrives here as an event too; it
+      // is not an event sent to the script, so no function runs for it.
+      if (e->sai.takeSelfPost(info.x3dName)) return;
       engine_->updateField(e->handle, info.x3dName, value, info.type);
+      // ISO/IEC 19777-1 4.3.5.2.1: the function for an inputOutput field is
+      // the field name with set_ prepended. A script without one ignores the
+      // event (4.3.5.4).
+      deliverInputEvent(script, "set_" + info.x3dName, value, info.type, ctx.now());
     }
   }
 
@@ -275,8 +308,7 @@ public:
       e = entryFor(script);
     }
     if (e && e->handle != kInvalidScriptHandle) {
-      engine_->shutdown(e->handle);
-      e->handle = kInvalidScriptHandle;
+      engine_->retire(std::exchange(e->handle, kInvalidScriptHandle));
     }
     script->setUrl(newUrl);
     if (e) {
@@ -363,6 +395,7 @@ public:
   }
 
 private:
+  bool urlListener_ = false;
   struct DeferredEvent {
     std::string eventName;
     std::any value;

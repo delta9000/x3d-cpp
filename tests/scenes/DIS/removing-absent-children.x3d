@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="DIS" level="2"/></head>
+  <Scene>
+    <EspduTransform DEF="Entity" readInterval="0" writeInterval="0">
+      <Shape DEF="Body"><Box/></Shape>
+    </EspduTransform>
+    <Group DEF="Other"/>
+  </Scene>
+</X3D>

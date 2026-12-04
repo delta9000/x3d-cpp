@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <OrientationInterpolator DEF="Turn" key="0 1" keyValue="0 1 0 1 0 1 0 2"/>
+  </Scene>
+</X3D>

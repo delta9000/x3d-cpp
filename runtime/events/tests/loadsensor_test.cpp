@@ -290,9 +290,40 @@ TEST_CASE("LoadSensor: load TRUE→FALSE idles the sensor, FALSE→TRUE re-resol
   CHECK_FALSE(rig.ls->getIsActive());
 
   rig.texNode->setLoad(true);
-  rig.ctx.tick(3.0); // re-resolves (memoized Ready) → fresh success burst
+  rig.ctx.tick(3.0); // re-resolves (memoized Ready): the load began and ended
+  CHECK(rig.ls->getIsActive()); // §9.4.3: isActive TRUE first
+  CHECK(rig.ls->getLoadTime() == 1.0);
+  rig.ctx.tick(4.0); // completion events one evaluation later
+  CHECK_FALSE(rig.ls->getIsActive());
   CHECK(rig.ls->getIsLoaded());
-  CHECK(rig.ls->getLoadTime() == 3.0); // proves a new success, not a stale value
+  CHECK(rig.ls->getLoadTime() == 4.0); // proves a new success, not a stale value
+}
+
+TEST_CASE("LoadSensor: an Inline with an empty url inside a watched Inline is not a failure") {
+  Scene scene;
+  auto ls = std::make_shared<x3d::nodes::LoadSensor>();
+  auto inl = std::make_shared<x3d::nodes::Inline>();
+  inl->setUrl(MFString{"child"});
+  ls->setChildren(MFNode{inl});
+  scene.addRootNode(ls);
+  InlineResolver resolver = [](const std::vector<std::string> &, const std::string &) {
+    auto s = std::make_shared<Scene>();
+    s->addRootNode(std::make_shared<x3d::nodes::Inline>()); // names nothing to load
+    return s;
+  };
+  std::vector<InlineWarning> warnings;
+  expandInlines(scene, resolver, "", warnings);
+
+  auto sys = std::make_shared<LoadSensorSystem>(
+      [](const std::string &, AssetKind) { return failed(); });
+  sys->setScene(&scene);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  sys->attach(ls.get(), ctx);
+  ctx.addSystem(sys);
+  ctx.tick(1.0);
+  CHECK(ls->getIsLoaded());
+  CHECK(ls->getProgress() == 1.0f);
 }
 
 TEST_CASE("LoadSensor: membership change — empty then add a new child") {
@@ -310,9 +341,12 @@ TEST_CASE("LoadSensor: membership change — empty then add a new child") {
   CHECK(rig.ls->getLoadTime() == 1.0);
 
   rig.ls->setChildren(MFNode{tex({"d.png"})});
-  rig.ctx.tick(3.0); // new child evaluates fresh → new success burst
+  rig.ctx.tick(3.0); // new child evaluates fresh: its load began and ended
+  CHECK(rig.ls->getIsActive());
+  rig.ctx.tick(4.0); // → new success burst
+  CHECK_FALSE(rig.ls->getIsActive());
   CHECK(rig.ls->getIsLoaded());
-  CHECK(rig.ls->getLoadTime() == 3.0);
+  CHECK(rig.ls->getLoadTime() == 4.0);
 }
 
 TEST_CASE("LoadSensor: USE-duplicated child dedups the progress denominator (R5)") {

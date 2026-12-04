@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="EventUtilities" level="1"/></head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <Group DEF="Holder">
+      <VisibilitySensor DEF="Visible" center="0 0 -10" size="2 2 2"/>
+    </Group>
+    <TimeTrigger DEF="Stamp"/>
+    <ROUTE fromNode="Visible" fromField="isActive" toNode="Stamp" toField="set_boolean"/>
+  </Scene>
+</X3D>

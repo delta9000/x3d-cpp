@@ -52,6 +52,7 @@ public:
 
   /** @brief Call shutdown() if it exists, then free the JSContext (§29.2.4). */
   void shutdown(ScriptHandle handle) override;
+  void retire(ScriptHandle handle) override;
 
   /** @brief Call prepareEvents(now) if it exists (§29.2.5). */
   void prepareEvents(ScriptHandle handle, double now) override;

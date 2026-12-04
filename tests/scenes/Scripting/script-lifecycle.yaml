@@ -1,0 +1,40 @@
+title: Script initialize, eventsProcessed and prepareEvents run at the times the specification gives
+component: Scripting
+spec:
+  - "§29.2.3 initialize()"
+  - "§29.2.4 eventsProcessed()"
+  - "§29.2.5 prepareEvents()"
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.2, send: Life.ping, value: 1}
+  - {at: 0.2, send: Life.ping, value: 2}
+  - {at: 0.4, send: Life.ping, value: 3}
+expect:
+  - field: Life.booted
+    at: 0
+    equals: 1
+    why: "§29.2.3: initialize() is invoked before the browser presents the world, and its output is visible at tick 0"
+  - field: Life.booted
+    changes: 0
+    why: "§29.2.3: initialize() is invoked once, before the first tick, so booted starts at 1 and never changes afterwards"
+  - field: Mover.translation
+    at: 0
+    equals: "1 2 3"
+    why: "§29.2.3: an SFVec3f value assigned in initialize() is an output event routed to set_translation, so the Transform holds it at tick 0"
+  - event: Life.ping
+    count: 3
+    why: "§29.4.1: every event delivered to the inputOnly field is counted"
+  - field: Life.processed
+    at: 0.2
+    equals: 1
+    why: "§29.2.4: eventsProcessed() is called after the batch of two events at 0.2, and at most once per batch"
+  - field: Life.processed
+    at: 0.4
+    equals: 2
+    why: "§29.2.4: a second batch of one event at 0.4 gives a second call to eventsProcessed()"
+  - field: Life.prepared
+    at: 0.5
+    max: 6
+    why: "§29.2.5: prepareEvents() is called at most once per timestamp; ticks 0 to 0.5 are six timestamps"

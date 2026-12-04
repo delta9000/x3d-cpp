@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Shape" level="3"/>
+    <meta name="description" content="A ROUTE from one Shape's visible field to another's: the cascade runs inside the timestamp of the input, and a repeated value is still delivered."/>
+  </head>
+  <Scene>
+    <Shape DEF="Front"><Appearance><Material/></Appearance><Box/></Shape>
+    <Shape DEF="Back"><Appearance><Material/></Appearance><Box/></Shape>
+    <ROUTE fromNode="Front" fromField="visible_changed" toNode="Back" toField="set_visible"/>
+  </Scene>
+</X3D>

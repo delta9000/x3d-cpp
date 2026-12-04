@@ -1,0 +1,42 @@
+title: Convolver defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.9 Convolver"
+  - "§4.4.2.2 Field semantics"
+covers: [Convolver]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_normalize, value: true}
+  - {at: 0.2, send: Subject.set_buffer, value: "1 0 0.5"}
+expect:
+  - field: Subject.normalize
+    at: 0
+    equals: false
+    why: "§16.4.9: the declaration specifies this default for normalize; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0
+    equals: 1
+    why: "§16.4.9: the declaration specifies this default for gain; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelCountMode
+    at: 0
+    equals: "MAX"
+    why: "§16.4.9: the declaration specifies this default for channelCountMode; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelInterpretation
+    at: 0
+    equals: "SPEAKERS"
+    why: "§16.4.9: the declaration specifies this default for channelInterpretation; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.normalize
+    at: 0.1
+    equals: true
+    why: "§16.4.9: normalize is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.buffer
+    at: 0.2
+    equals: "1 0 0.5"
+    why: "§16.4.9: buffer is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.normalize_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 normalize_changed events."
+  - field: Subject.buffer
+    at: 0.5
+    equals: "1 0 0.5"
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

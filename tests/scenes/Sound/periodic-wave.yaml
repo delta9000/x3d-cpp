@@ -1,0 +1,42 @@
+title: PeriodicWave defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.16 PeriodicWave"
+  - "§4.4.2.2 Field semantics"
+covers: [PeriodicWave]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_type, value: "SINE"}
+  - {at: 0.2, send: Subject.set_type, value: "TRIANGLE"}
+expect:
+  - field: Subject.type
+    at: 0
+    equals: "SQUARE"
+    why: "§16.4.16: the declaration specifies this default for type; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.enabled
+    at: 0
+    equals: true
+    why: "§16.4.16: the declaration specifies this default for enabled; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.optionsReal
+    at: 0
+    equals: ""
+    why: "§16.4.16: the declaration specifies this default for optionsReal; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.optionsImag
+    at: 0
+    equals: ""
+    why: "§16.4.16: the declaration specifies this default for optionsImag; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.type
+    at: 0.1
+    equals: "SINE"
+    why: "§16.4.16: type is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.type
+    at: 0.2
+    equals: "TRIANGLE"
+    why: "§16.4.16: type is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.type_changed
+    count: 2
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 2 type_changed events."
+  - field: Subject.type
+    at: 0.5
+    equals: "TRIANGLE"
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

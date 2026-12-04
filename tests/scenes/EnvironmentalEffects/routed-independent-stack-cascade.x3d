@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="EnvironmentalEffects" level="3"/></head>
+  <Scene>
+    <Background DEF="Day" skyColor="0 1 1"/>
+    <Background DEF="Night" skyColor="0.1 0.1 0.2"/>
+    <Fog DEF="Clear" visibilityRange="30"/>
+    <Fog DEF="Haze" color="0.4 0.4 0.4" visibilityRange="6"/>
+    <ROUTE fromNode="Night" fromField="isBound" toNode="Haze" toField="set_bind"/>
+  </Scene>
+</X3D>

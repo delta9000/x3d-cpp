@@ -1,0 +1,55 @@
+title: Material defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.5 Material"
+  - "§4.4.2.2 Field semantics"
+covers: [Material]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.diffuseColor, value: "0.1 0.3 0.7"}
+  - {at: 0.4, send: Subject.transparency, value: 0.6}
+  - {at: 0.6, send: Subject.shininess, value: 0.9}
+expect:
+  - field: Subject.ambientIntensity
+    at: 0
+    equals: 0.2
+    why: "\u00a712.4.5: ambientIntensity has the declared default 0.2."
+  - field: Subject.diffuseColor
+    at: 0
+    equals: "0.8 0.8 0.8"
+    why: "\u00a712.4.5: diffuseColor has the declared default 0.8 0.8 0.8."
+  - field: Subject.emissiveColor
+    at: 0
+    equals: "0 0 0"
+    why: "\u00a712.4.5: emissiveColor has the declared default 0 0 0."
+  - field: Subject.specularColor
+    at: 0
+    equals: "0 0 0"
+    why: "\u00a712.4.5: specularColor has the declared default 0 0 0."
+  - field: Subject.shininess
+    at: 0
+    equals: 0.2
+    why: "\u00a712.4.5: shininess has the declared default 0.2."
+  - field: Subject.transparency
+    at: 0
+    equals: 0
+    why: "\u00a712.4.5: transparency has the declared default 0."
+  - field: Subject.diffuseColor
+    at: 0.2
+    equals: "0.1 0.3 0.7"
+    why: "\u00a712.4.5: diffuseColor is inputOutput; the event sets its stored value to 0.1 0.3 0.7 (\u00a74.4.2.2)."
+  - field: Subject.transparency
+    at: 0.4
+    equals: 0.6
+    why: "\u00a712.4.5: transparency is inputOutput; the event sets its stored value to 0.6 (\u00a74.4.2.2)."
+  - field: Subject.shininess
+    at: 0.6
+    equals: 0.9
+    why: "\u00a712.4.5: shininess is inputOutput; the event sets its stored value to 0.9 (\u00a74.4.2.2)."
+  - feed: items.Object.material.diffuse
+    at: 0.2
+    equals: [0.1, 0.3, 0.7]
+    why: "\u00a712.4.5: the associated geometry uses this material color; alpha controls or back-face fields do not replace the front color."
+  - event: Subject.diffuseColor
+    count: 1
+    why: "§4.4.2.2: this inputOutput field receives the 1 explicitly scheduled input event(s); the loading default is not an input event."

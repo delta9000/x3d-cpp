@@ -1,0 +1,52 @@
+title: CADLayer groups an assembly with non-shape content, adds no transformation, and hides its content when not visible
+component: CADGeometry
+spec:
+  - "§32.4.3 CADLayer"
+  - "§32.2.3 CAD layer relationships"
+  - "§10.2.1 Grouping and children node types"
+  - "§10.3.1 X3DBoundedObject"
+covers: [CADLayer]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Layer.set_visible, value: false}
+  - {at: 0.8, send: Layer.set_visible, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [ArmShape, Marker, Tolerance]
+    why: "§32.2.3: a CADLayer groups CADAssembly and CADPart nodes together with additional content such as Shape nodes representing abstract relations, so both the part's face and the tolerance shape are displayed"
+  - field: Layer.name
+    at: 0
+    equals: "annotations"
+    why: "§32.4.3: the name field describes the content of the layer and is stored as given"
+  - field: Layer.visible
+    at: 0
+    equals: true
+    why: "§32.4.3: the field table gives visible the default TRUE"
+  - field: Layer.bboxCenter
+    at: 0
+    equals: [0, 0, 0]
+    why: "§32.4.3: the field table gives bboxCenter the default 0 0 0"
+  - feed: items.ArmShape.worldMin
+    at: 0
+    equals: [-1, -0.2, -0.2]
+    tol: 1e-4
+    why: "§10.2.1: a grouping node only defines a coordinate space relative to its parent; the CADLayer has no translation, rotation or scale fields, so the 2 x 0.4 x 0.4 box of the part keeps its local bounds"
+  - feed: items.ArmShape.worldMax
+    at: 0
+    equals: [1, 0.2, 0.2]
+    tol: 1e-4
+    why: "§32.4.3: the layer contributes no transformation, so the maximum corner is the box's own half size"
+  - feed: items.Tolerance.origin
+    at: 0
+    equals: [0, 1.5, 0]
+    tol: 1e-4
+    why: "§32.2.3: the tolerance shape is additional content of the layer and is placed only by the Transform that holds it, at 0 1.5 0"
+  - feed: items
+    at: 0.5
+    keys: [Marker]
+    why: "§10.3.1: visible FALSE means the content within that node is not visually displayed, so the whole layer is dropped and only the shape outside the layer stays"
+  - feed: items
+    at: 0.8
+    keys: [ArmShape, Marker, Tolerance]
+    why: "§10.3.1: visible TRUE displays the layer's content again, both the assembly and the additional shape"

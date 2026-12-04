@@ -1,0 +1,35 @@
+title: Signed linear amplification factors propagate without conversion
+component: Sound
+spec: ["§16.2.5 Sound effects processing", "§16.3.4 X3DSoundProcessingNode", "§16.3.5 X3DSoundSourceNode", "§16.4.12 Gain", "§16.4.15 OscillatorSource", "§4.4.2.2 Field semantics"]
+covers: [Gain, OscillatorSource]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Tone.set_gain, value: -2}
+  - {at: 0.3, send: Tone.set_gain, value: 3}
+expect:
+  - field: Tone.gain
+    at: 0.1
+    equals: -2
+    why: "§16.2.5 and §16.3.5: negative linear factors are permitted; §4.4.2.2 stores the supplied factor without decibel conversion."
+  - field: Stage.gain
+    at: 0.1
+    equals: -2
+    why: "§16.2.5 and §16.3.4: negative factors are valid in processing nodes; the ROUTE supplies the same linear value (§4.4.2.2)."
+  - event: Stage.gain_changed
+    at: 0.1
+    count: 1
+    equals: -2
+    why: "§4.4.2.2: the routed negative input must generate the same value at the same timestamp."
+  - field: Tone.gain
+    at: 0.3
+    equals: 3
+    why: "§16.2.5 and §16.3.5: amplification factors may exceed unity; §4.4.2.2 stores the factor 3."
+  - field: Stage.gain
+    at: 0.3
+    equals: 3
+    why: "§16.2.5 and §16.4.12: gain is a linear factor, and the routed factor is retained without normalization (§4.4.2.2)."
+  - event: Stage.gain_changed
+    at: 0.3
+    count: 1
+    equals: 3
+    why: "§4.4.2.2: the routed amplification input generates the same value and timestamp."

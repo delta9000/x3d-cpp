@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Followers" level="1"/></head>
+  <Scene>
+    <ScalarDamper DEF="NoFilters" order="0" tau="100" tolerance="0"/>
+    <ScalarDamper DEF="ZeroTau" order="5" tau="0" tolerance="0"/>
+    <ROUTE fromNode="NoFilters" fromField="value_changed" toNode="ZeroTau" toField="set_destination"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Inline DEF="Asset" url='"inline-content.x3d"'/>
+    <LoadSensor DEF="Monitor"><Inline USE="Asset"/></LoadSensor>
+  </Scene>
+</X3D>

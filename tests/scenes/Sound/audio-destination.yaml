@@ -1,0 +1,42 @@
+title: AudioDestination defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.3 AudioDestination"
+  - "§4.4.2.2 Field semantics"
+covers: [AudioDestination]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_gain, value: 0.5}
+  - {at: 0.2, send: Subject.set_channelCountMode, value: "EXPLICIT"}
+expect:
+  - field: Subject.maxChannelCount
+    at: 0
+    equals: 2
+    why: "§16.4.3: the declaration specifies this default for maxChannelCount; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0
+    equals: 1
+    why: "§16.4.3: the declaration specifies this default for gain; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelCountMode
+    at: 0
+    equals: "MAX"
+    why: "§16.4.3: the declaration specifies this default for channelCountMode; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelInterpretation
+    at: 0
+    equals: "SPEAKERS"
+    why: "§16.4.3: the declaration specifies this default for channelInterpretation; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0.1
+    equals: 0.5
+    why: "§16.4.3: gain is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.channelCountMode
+    at: 0.2
+    equals: "EXPLICIT"
+    why: "§16.4.3: channelCountMode is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.gain_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 gain_changed events."
+  - field: Subject.channelCountMode
+    at: 0.5
+    equals: "EXPLICIT"
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="Anchor groups children and binds the Viewpoint named by a '#Name' url on activation; an empty url does nothing and load has no effect."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Start" position="0 0 10"/>
+    <Viewpoint DEF="Doorway" position="5 0 20"/>
+    <NavigationInfo type='"EXAMINE"' transitionType='"TELEPORT"'/>
+    <Anchor DEF="Link" url='"#Doorway"'>
+      <Shape DEF="Panel">
+        <Appearance><Material diffuseColor="0.2 0.6 0.4"/></Appearance>
+        <Box size="2 2 2"/>
+      </Shape>
+    </Anchor>
+    <Anchor DEF="NoLink">
+      <Transform translation="4 0 0">
+        <Shape DEF="Plate">
+          <Appearance><Material diffuseColor="0.6 0.2 0.4"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </Transform>
+    </Anchor>
+  </Scene>
+</X3D>

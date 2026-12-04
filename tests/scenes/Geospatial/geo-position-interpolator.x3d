@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoPositionInterpolator interpolates in the spatial reference frame, reports the geospatial and the local value, and drives a GeoLocation."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Base" geoCoords="6378137 0 0" geoSystem='"GC"'/>
+    <GeoPositionInterpolator DEF="Track" geoSystem='"GC"' key="0 1"
+                             keyValue="6378137 0 0 6378237 100 0">
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+    </GeoPositionInterpolator>
+    <GeoPositionInterpolator DEF="Terrain" key="0 0.5 1"
+                             keyValue="0 0 0 0 0 100 10 20 0"/>
+    <GeoPositionInterpolator DEF="Idle"/>
+    <GeoLocation DEF="Pin" geoCoords="6378137 0 0" geoSystem='"GC"'>
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+      <Shape DEF="Marker"><Sphere radius="0.5"/></Shape>
+    </GeoLocation>
+    <ROUTE fromNode="Track" fromField="geovalue_changed" toNode="Pin" toField="set_geoCoords"/>
+  </Scene>
+</X3D>

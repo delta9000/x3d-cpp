@@ -1,0 +1,50 @@
+title: "Disk2D geometry and declared fields"
+component: "Geometry2D"
+spec: ["§14.2.1 Overview of geometry", "§14.3.4 Disk2D"]
+covers: ["Disk2D"]
+run: {"fps": 10, "duration": 0.5}
+expect:
+  - field: "FilledGeometry.innerRadius"
+    at: 0
+    equals: 0
+    why: "§14.3.4: innerRadius has the declared default or authored value."
+  - field: "FilledGeometry.outerRadius"
+    at: 0
+    equals: 1
+    why: "§14.3.4: outerRadius has the declared default or authored value."
+  - feed: "items.Filled.solid"
+    at: 0
+    equals: false
+    why: "§14.3.4: solid defaults to FALSE."
+  - feed: "items.Ring.solid"
+    at: 0
+    equals: true
+    why: "§14.3.4 and §11.2.3: solid TRUE enables backface culling."
+  - feed: "items.Ring.boundsMin"
+    at: 0
+    min: [-3, -3, 0]
+    why: "§14.3.4 and §14.2.1: all points lie within the radius-3 circle in z=0; no tessellation is prescribed."
+    max: [3, 3, 0]
+  - feed: "items.Ring.boundsMax"
+    at: 0
+    min: [-3, -3, 0]
+    why: "§14.3.4 and §14.2.1: all points lie within the radius-3 circle in z=0; no tessellation is prescribed."
+    max: [3, 3, 0]
+  - feed: "items.Line.boundsMin"
+    at: 0
+    min: [-2, -2, 0]
+    why: "§14.3.4 and §14.2.1: all points lie within the radius-2 circle in z=0; no tessellation is prescribed."
+    max: [2, 2, 0]
+  - feed: "items.Line.boundsMax"
+    at: 0
+    min: [-2, -2, 0]
+    why: "§14.3.4 and §14.2.1: all points lie within the radius-2 circle in z=0; no tessellation is prescribed."
+    max: [2, 2, 0]
+  - field: "LineGeometry.innerRadius"
+    at: 0
+    equals: 2
+    why: "§14.3.4: innerRadius has the declared default or authored value."
+  - field: "LineGeometry.outerRadius"
+    at: 0
+    equals: 2
+    why: "§14.3.4: outerRadius has the declared default or authored value."

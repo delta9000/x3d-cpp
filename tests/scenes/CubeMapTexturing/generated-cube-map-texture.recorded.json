@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Gen.update", "NEXT_FRAME_ONLY"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.2, "changes": [["Gen.update", "NONE"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.5, "changes": [["Gen.update", "ALWAYS"]], "delta": [0, 0, 0, 0, 1, 0]}
+  ],
+  "feeds": []
+}

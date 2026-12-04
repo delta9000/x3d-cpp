@@ -1,0 +1,35 @@
+title: Clearing strings differs from one empty string and duplicate routes are ignored
+component: Core
+spec: ["§7.4.6 MetadataString", "§5.3.14 SFString and MFString", "§4.4.8.2 Routes"]
+covers: [MetadataString]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Source.set_value, value: '""'}
+  - {at: 0.2, send: Source.set_value, value: ""}
+  - {at: 0.3, send: Source.set_value, value: '"# literal" "café"'}
+expect:
+  - field: Destination.value
+    at: 0.1
+    length: 1
+    why: "§5.3.14: a quoted empty string is one MFString element, not zero elements; §4.4.8.2 routes it unchanged."
+  - event: Destination.value
+    at: 0.1
+    count: 1
+    why: "§4.4.8.2: the repeated identical routing path is ignored, leaving one delivery."
+  - field: Destination.value
+    at: 0.2
+    length: 0
+    why: "§5.3.14: zero strings is a legal MFString; routing this empty list replaces the prior single empty string."
+  - event: Destination.value
+    at: 0.2
+    count: 1
+    length: 0
+    why: "§4.4.8.2: the empty list is delivered through the one effective path; the duplicate route is ignored."
+  - field: Destination.value
+    at: 0.3
+    equals: ['# literal', café]
+    why: "§5.3.14: hash characters are allowed within strings and UTF-8 characters remain string content; §4.4.8.2 preserves them through routing."
+  - event: Destination.value
+    at: 0.3
+    count: 1
+    why: "§4.4.8.2: redundant routing remains ignored on subsequent timestamps."

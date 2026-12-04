@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="An event utility inside a Switch with whichChoice -1 keeps receiving and sending events; only the drawn children follow whichChoice."/>
+  </head>
+  <Scene>
+    <Switch DEF="Off" whichChoice="-1">
+      <Shape DEF="HiddenShape"><Box/></Shape>
+      <BooleanSequencer DEF="HiddenSeq" key="0 0.5" keyValue="true false"/>
+    </Switch>
+    <Switch DEF="On" whichChoice="0">
+      <Shape DEF="ShownShape"><Box/></Shape>
+      <IntegerSequencer DEF="ShownSeq" key="0 0.5" keyValue="7 8"/>
+    </Switch>
+    <BooleanToggle DEF="Gate"/>
+    <BooleanFilter DEF="Mirror"/>
+    <ROUTE fromNode="HiddenSeq" fromField="value_changed" toNode="Gate" toField="set_boolean"/>
+    <ROUTE fromNode="Gate" fromField="toggle" toNode="Mirror" toField="set_boolean"/>
+  </Scene>
+</X3D>

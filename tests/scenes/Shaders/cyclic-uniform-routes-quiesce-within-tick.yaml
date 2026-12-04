@@ -1,0 +1,37 @@
+title: Cyclic uniform routes quiesce and can run again at a later timestamp
+component: Shaders
+spec: ['§31.2.4.2', '§31.3.1', '§31.4.1', '§31.4.5', '§4.4.2.2', '§4.4.8.3', '§4.4.8.4']
+covers: [PackagedShader, ComposedShader]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Left.set_level, value: -8}
+  - {at: 0.4, send: Right.set_level, value: 0}
+expect:
+  - field: Right.level
+    at: 0.1
+    equals: -8
+    why: '§4.4.2.2 and §4.4.8.3: the routed value crosses to Right within the initial timestamp; §31.2.4.2 preserves the ignored nodes.'
+  - event: Right.level
+    at: 0.1
+    count: 1
+    equals: -8
+    why: '§4.4.8.3–§4.4.8.4: each output and route fires at most once per timestamp, breaking the cycle.'
+  - order: [Left.level, Right.level]
+    at: 0.1
+    why: '§4.4.8.3: Right receives the event caused by Left before this cascade ends.'
+  - event: Right.level
+    during: [0.2, 0.3]
+    count: 0
+    why: '§4.4.8.4: loop breaking terminates the cascade rather than postponing circulation to later ticks.'
+  - field: Left.level
+    during: [0.4, 0.5]
+    equals: 0
+    why: '§4.4.8.3: the once-per-timestamp limit permits the reverse cascade at a new timestamp.'
+  - event: Left.level
+    at: 0.4
+    count: 1
+    equals: 0
+    why: '§4.4.8.3–§4.4.8.4: the reverse route delivers once and the new cycle terminates.'
+  - order: [Right.level, Left.level]
+    at: 0.4
+    why: '§4.4.8.3: reversing the initiating node reverses the causal delivery order.'

@@ -1,0 +1,13 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Mist.visibilityRange", "12"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Mist.color", "0.2 0.3 0.4"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Mist.fogType", "EXPONENTIAL"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Mist.enabled", "false"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Mist.visibilityRange", "0"]], "delta": [1, 1, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Mist.enabled", "true"]], "delta": [1, 1, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

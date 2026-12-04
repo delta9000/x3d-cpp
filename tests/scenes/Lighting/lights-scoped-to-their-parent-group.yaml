@@ -1,0 +1,60 @@
+title: A scoped light reaches only its enclosing group; global TRUE widens that scope to the whole scene
+component: Lighting
+spec:
+  - "§17.2.1.1 Light source semantics"
+  - "§17.2.1.2 Scoping of lights"
+  - "§17.2.2.4 Unlit lighting model"
+  - "§17.4.1 DirectionalLight"
+  - "§17.4.2 PointLight"
+covers: [DirectionalLight, PointLight]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Torch.global, value: true}
+  - {at: 0.2, send: Sun.global, value: true}
+  - {at: 0.3, send: Torch.global, value: false}
+  - {at: 0.4, send: Sun.on, value: false}
+expect:
+  - feed: items.Inside.lights
+    at: 0
+    equals: 1
+    why: "§17.4.1: a DirectionalLight illuminates only the objects in its enclosing parent group, and §17.2.1.2 makes that scoping the behaviour when global is FALSE, the DirectionalLight default; Inside is a child of Room, the Group that holds Sun"
+  - feed: items.HallFloor.lights
+    at: 0
+    equals: 1
+    why: "§17.2.1.2: the scene sets Torch.global to FALSE, so the PointLight illuminates only the children and descendants of its enclosing group Hall, which contains HallFloor"
+  - feed: items.Yard.lights
+    at: 0
+    equals: 0
+    why: "§17.2.1.2: Yard is neither a child of Room nor of Hall, so neither the scoped Sun nor the scoped Torch illuminates it"
+  - feed: items.Bare.material.model
+    at: 0
+    equals: "UNLIT"
+    why: "§17.2.2.4: a Shape whose appearance field is NULL is unlit, and that case is exactly equivalent to an UnlitMaterial with all fields at their default"
+  - feed: items.Yard.lights
+    at: 0.1
+    equals: 1
+    why: "§17.2.1.2: a global light illuminates all objects that fall within its volume of lighting influence; with Torch.global now TRUE the sphere of radius 100 about the Torch location reaches Yard"
+  - feed: items.Yard.lights
+    at: 0.2
+    equals: 2
+    why: "§17.2.1.1: Sun emits parallel rays from an infinite distance, so once global is TRUE its volume of influence covers every object in the world, and Yard is lit by Torch and Sun together"
+  - field: Torch.global
+    at: 0.1
+    equals: true
+    why: "§17.4.2 declares global inputOutput, so the sent value is stored; the initial value FALSE came from the scene, not from the field default"
+  - feed: items.Yard.lights
+    at: 0.3
+    equals: 1
+    why: "§17.2.1.2: Torch is scoped to Hall again, so it no longer reaches Yard and only the still-global Sun illuminates it"
+  - feed: items.HallFloor.lights
+    at: 0.3
+    equals: 2
+    why: "§17.2.1.2: HallFloor keeps the Torch, which is scoped to its group Hall, and it now also receives Sun, which has been global since 0.2 and so illuminates every object in the world"
+  - feed: items.Inside.lights
+    at: 0.4
+    equals: 0
+    why: "§17.2.1.1: Sun.on is FALSE so the light is disabled and affects no node, and Torch is scoped to Hall, so Inside has no light left"
+  - feed: items.Yard.lights
+    at: 0.4
+    equals: 0
+    why: "§17.2.1.1: both lights that could reach Yard are out of play, Sun disabled by on and Torch by its scope, so no light illuminates Yard"

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.1">
+  <head>
+    <component name="Text" level="2"/>
+    <meta name="description" content="FontLibrary defaults and inputOutput field updates without external font dependencies."/>
+  </head>
+  <Scene>
+    <FontLibrary DEF="Library"/>
+  </Scene>
+</X3D>

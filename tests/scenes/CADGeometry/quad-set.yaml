@@ -1,0 +1,62 @@
+title: QuadSet builds one quad from each four consecutive coordinates and ignores the remainder
+component: CADGeometry
+spec:
+  - "§32.2.4 Quad nodes"
+  - "§32.2.5 Common geometry fields"
+  - "§32.4.6 QuadSet"
+covers: [QuadSet]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Holder.translation, value: "0 5 4"}
+expect:
+  - feed: items.Quads.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§32.4.6: each quad is formed from a consecutive set of four vertices; the first four are the rectangle (0,0,0)-(2,1,0), so the local bounds start at the first vertex"
+  - feed: items.Quads.boundsMax
+    at: 0
+    equals: [2, 1, 0]
+    tol: 1e-4
+    why: "§32.4.6: the coordinate node holds six values, not a multiple of four, so the remaining two vertices (10 10 10 and -10 -10 -10) shall be ignored and do not enlarge the bounds"
+  - feed: items.Quads.origin
+    at: 0
+    equals: [0, 0, 4]
+    tol: 1e-4
+    why: "§32.4.6: the QuadSet is specified in the local coordinate system, so the geometry origin is placed by the ancestor Transform translation 0 0 4"
+  - feed: items.Quads.worldMin
+    at: 0
+    equals: [0, 0, 4]
+    tol: 1e-4
+    why: "§32.4.6: the quad bounds 0 0 0 to 2 1 0 are affected by the transformations of its ancestors, which add the translation 0 0 4"
+  - feed: items.Quads.worldMax
+    at: 0
+    equals: [2, 1, 4]
+    tol: 1e-4
+    why: "§32.4.6: the same ancestor translation 0 0 4 applies to the maximum corner 2 1 0"
+  - feed: items.Quads.solid
+    at: 0
+    equals: true
+    why: "§32.4.6: the field table gives solid the default TRUE; §32.2.5 names solid one of the common geometry fields, so the flag reaches the renderer unchanged"
+  - feed: items.Quads.ccw
+    at: 0
+    equals: true
+    why: "§32.4.6: the field table gives ccw the default TRUE"
+  - feed: items.Quads.hasNormals
+    at: 0
+    equals: true
+    why: "§32.4.6: if the normal field is not supplied the normal shall be generated as perpendicular to the face, for either value of normalPerVertex, so the quad carries normals"
+  - feed: items.Quads.hasColors
+    at: 0
+    equals: true
+    why: "§32.4.6: the value of colorPerVertex is ignored and always treated as TRUE, so a Color node still gives the quad vertex colours even though colorPerVertex is FALSE here"
+  - feed: items.Quads.worldMin
+    at: 0.5
+    equals: [0, 5, 4]
+    tol: 1e-4
+    why: "§32.4.6: the QuadSet is affected by the transformations of its ancestors; after the ancestor translation becomes 0 5 4 the same quad bounds move with it"
+  - feed: items.Quads.boundsMin
+    at: 0.5
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§32.4.6: the geometry is specified in the local coordinate system, so its own bounds are unchanged by moving an ancestor"

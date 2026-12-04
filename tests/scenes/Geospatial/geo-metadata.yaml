@@ -1,0 +1,44 @@
+title: GeoMetadata describes data without rendering it and keeps its declared and default field values
+component: Geospatial
+spec:
+  - "§25.3.5 GeoMetadata"
+  - "§7.3.3 X3DInfoNode"
+covers: [GeoMetadata]
+run: {fps: 10, duration: 0.5}
+expect:
+  - feed: items
+    at: 0
+    keys: [Tile]
+    why: "§25.3.5: the nodes in the data field are not rendered, so the shape named in data is not in the scene graph; only the USE of it in the scene is drawn, once"
+  - feed: items.Tile.origin
+    at: 0
+    equals: [5, 0, 0]
+    why: "§25.3.5: DEF/USE can be used so that a node is first described in data and then used in the scene graph; the used copy is placed by its parent Transform at 5 0 0"
+  - feed: items.Tile.material.diffuse
+    at: 0
+    equals: [0.9, 0.4, 0.1]
+    why: "§25.3.5: the node listed in data is the same node DEF'd Tile, so the used copy renders with its own Material"
+  - field: Meta.load
+    at: 0
+    equals: true
+    why: "§25.3.5: load is an SFBool with default TRUE"
+  - field: Meta.autoRefresh
+    at: 0
+    equals: 0
+    why: "§25.3.5: autoRefresh is an SFTime with default 0.0, no automatic refresh"
+  - field: Meta.autoRefreshTimeLimit
+    at: 0
+    equals: 3600
+    why: "§25.3.5: autoRefreshTimeLimit is an SFTime with default 3600.0"
+  - field: Meta.summary
+    at: 0
+    length: 4
+    why: "§25.3.5: summary is an MFString of keyword and value pairs in separate strings, and 'title' 'Test ridge' 'ellipsoid' 'WE' is four strings"
+  - field: Meta.url
+    at: 0
+    length: 2
+    why: "§25.3.5: url is an MFString of alternative locations for the same metadata, and two URLs are given"
+  - field: Meta.description
+    at: 0
+    length: 0
+    why: "§25.3.5: description is an SFString with default empty, and the scene declares none"

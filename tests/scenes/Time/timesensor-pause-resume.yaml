@@ -1,0 +1,52 @@
+title: A paused TimeSensor holds its fraction, excludes the pause from elapsedTime, and resumes
+component: Time
+spec:
+  - "§8.2.4.2 Time cycles"
+  - "§8.2.4.3 Time activation"
+  - "§8.2.4.4 Pausing and resuming time"
+  - "§8.4.1 TimeSensor"
+covers: [TimeSensor]
+run: {fps: 10, duration: 4}
+inputs:
+  - {at: 2.5, send: Clock.set_resumeTime, value: 2.5}
+expect:
+  - field: Clock.isActive
+    during: [0.6, 4]
+    equals: true
+    why: "§8.2.4.3: isActive events are sent only on activation and deactivation, so a pause does not change isActive; the node stays active until startTime plus cycleInterval (4.5)"
+  - event: Clock.isActive
+    count: 1
+    equals: true
+    why: "§8.2.4.3: the one isActive event in this run is the activation at startTime 0.5 (TRUE)"
+  - field: Clock.isPaused
+    during: [1.6, 2.4]
+    equals: true
+    why: "§8.2.4.4: while an active time-dependent node is paused it generates TRUE isPaused; pauseTime 1.5 is greater than resumeTime 0"
+  - event: Clock.fraction_changed
+    during: [1.6, 2.4]
+    count: 0
+    why: "§8.2.4.4: while paused the node ceases to generate all other output events, freezing its state"
+  - field: Clock.elapsedTime
+    at: 1.0
+    equals: 0.5
+    why: "§8.2.4.2: elapsedTime is time since activation, 1.0 minus startTime 0.5, before the pause"
+  - field: Clock.elapsedTime
+    at: 3.0
+    equals: 1.5
+    why: "§8.2.4.2: elapsedTime does not count paused time; from 0.5 to 1.5 is 1.0 and from 2.5 to 3.0 is 0.5, total 1.5"
+  - field: Clock.fraction_changed
+    at: 1.0
+    equals: 0.125
+    why: "§8.4.1: fraction_changed is elapsedTime / cycleInterval for a non-looping sensor; 0.5 / 4 = 0.125"
+  - field: Clock.fraction_changed
+    at: 3.0
+    equals: 0.375
+    why: "§8.2.4.4 and §8.4.1: on resume fraction_changed continues from its paused state, so after resume it is elapsedTime / cycleInterval = 1.5 / 4 = 0.375"
+  - field: Clock.fraction_changed
+    at: 4.0
+    equals: 0.625
+    why: "§8.4.1: at 4.0 elapsedTime is 2.5 (4.0 minus startTime 0.5 minus the 1.0 paused), so 2.5 / 4 = 0.625"
+  - event: Clock.time
+    during: [1.6, 2.4]
+    count: 0
+    why: "§8.2.4.4: a paused node ceases to generate all other output events, which includes time"

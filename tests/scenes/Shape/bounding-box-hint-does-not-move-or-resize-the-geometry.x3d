@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Shape" level="3"/>
+    <meta name="description" content="bboxSize and bboxCenter of a Shape are a hint: the default -1 -1 -1 is infinite, a zero-size box is a point, and neither moves nor resizes the drawn geometry."/>
+  </head>
+  <Scene>
+    <Shape DEF="Plain"><Appearance><Material/></Appearance><Box/></Shape>
+    <Shape DEF="Hinted" bboxCenter="2 0 0" bboxSize="10 10 10"><Appearance><Material/></Appearance><Box/></Shape>
+    <Shape DEF="Dot" bboxCenter="0 0 0" bboxSize="0 0 0"><Appearance><Material/></Appearance><PointSet><Coordinate point="0 0 0"/></PointSet></Shape>
+  </Scene>
+</X3D>

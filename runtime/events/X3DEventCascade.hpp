@@ -253,6 +253,8 @@ public:
       // Routes added during delivery take effect in the next cascade.
       const std::vector<FieldAddress> sinks = graph_.sinks(norm);
 
+      for (const auto &tap : deliveryTaps_) tap(norm, d.value, firstProduction);
+
       if (d.origin == Origin::Staged) {
         // Staged storage is already set; the value doubles as the retained
         // copy so node values stay alive through the callbacks.
@@ -268,10 +270,18 @@ public:
         ++newProductions; // only first-time productions count toward quiescence
       }
 
+      // An enum field set from its typed value travels on as its token
+      // string, which is what every SFString/MFString or enum sink accepts.
+      std::any forwarded = d.value;
+      if (!tokens && !sinks.empty() && norm.node && d.value.has_value())
+        if (const auto *info = findField(*norm.node, norm.field);
+            info && info->isEnum() && info->getEnumString)
+          forwarded = std::any(std::string(info->getEnumString(*norm.node)));
+
       for (const auto &sink : sinks) {
         RouteEdge edge{norm, sink};
         if (fired_.insert(edge).second) {
-          pending_.push_back(Delivery{sink, d.value, Origin::Route});
+          pending_.push_back(Delivery{sink, forwarded, Origin::Route});
         }
       }
     }
@@ -289,6 +299,15 @@ public:
   void addInputFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {
     inputFilters_.push_back(std::move(filter));
   }
+
+  /// Called for every admitted delivery, in delivery order, before the value
+  /// reaches the field. `first` is false when the field already received a
+  /// value in this timestamp (a system re-posting during the quiescence loop,
+  /// or fan-in to an inputOnly field). Taps read; they must not post events or
+  /// edit ROUTEs.
+  using DeliveryTap =
+      std::function<void(const FieldAddress &, const std::any &, bool first)>;
+  void addDeliveryTap(DeliveryTap tap) { deliveryTaps_.push_back(std::move(tap)); }
 
   bool acceptsInput(const FieldAddress &addr, const std::any &value) const {
     for (const auto &filter : inputFilters_)
@@ -362,6 +381,26 @@ private:
     return false;
   }
 
+  // An inputOnly set_xxx beside an initializeOnly xxx of the same type replaces
+  // that field's value: Extrusion set_spine, ElevationGrid set_height, the
+  // set_coordIndex and set_index families (§13.3.4-§13.3.6, §11.4). The field
+  // observer then sees xxx change, which is what rebuilds the geometry.
+  void replaceInitialValue(const FieldAddress &addr, const FieldInfo &input,
+                           const std::any &value) {
+    if (input.access != AccessType::InputOnly || addr.field.rfind("set_", 0) != 0)
+      return;
+    const std::string base = addr.field.substr(4);
+    for (const auto &paired : addr.node->fields()) {
+      if (paired.x3dName != base) continue;
+      if (paired.access == AccessType::InitializeOnly && paired.type == input.type &&
+          paired.set) {
+        paired.set(*addr.node, value);
+        if (observer_) observer_(FieldAddress{addr.node, base}, {}, value);
+      }
+      return;
+    }
+  }
+
   // Deliver a value to one field endpoint via the node's reflection table, then
   // notify the field observer (the dirty-tracking feed). Fields with no writable
   // thunk are ignored; a ROUTE to an undeliverable field is a no-op.
@@ -381,6 +420,7 @@ private:
             retained = editNodeList(addr, value, true);
           info.set(*addr.node, value);
           if (observer_) observer_(addr, std::move(retained), value);
+          replaceInitialValue(addr, info, value);
         }
         return;
       }
@@ -470,6 +510,7 @@ private:
   FieldObserver observer_;
   std::vector<std::function<bool(const FieldAddress &, const std::any &)>> inputFilters_;
   std::vector<AuthorInputListener> authorInputListeners_;
+  std::vector<DeliveryTap> deliveryTaps_;
   // Per-timestamp guards (reset by beginTimestamp). They persist across the
   // several process() calls one tick may make (the §4.4.8.3 step-4 re-eval
   // loop), so the per-field cap bounds the whole tick — not just one drain.

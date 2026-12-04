@@ -1,0 +1,15 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["First.hitNormal_changed", "0 0 1"], ["First.hitPoint_changed", "0 0 1"], ["First.hitTexCoord_changed", "0.5 0.5"], ["First.isOver", "true"], ["Second.hitNormal_changed", "0 0 1"], ["Second.hitPoint_changed", "0 0 1"], ["Second.hitTexCoord_changed", "0.5 0.5"], ["Second.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["First.isActive", "true"], ["Second.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["First.isActive", "false"], ["First.touchTime", "0.30000000000000004"], ["Second.isActive", "false"], ["Second.touchTime", "0.30000000000000004"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["First.isOver", "false"], ["Second.isOver", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["First.enabled", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Second.hitPoint_changed", "0.2 0 1"], ["Second.hitTexCoord_changed", "0.6 0.5"], ["Second.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Second.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Second.isActive", "false"], ["Second.touchTime", "0.8"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

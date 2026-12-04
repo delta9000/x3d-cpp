@@ -1,0 +1,42 @@
+title: Delay defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.10 Delay"
+  - "§4.4.2.2 Field semantics"
+covers: [Delay]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_delayTime, value: 0.25}
+  - {at: 0.2, send: Subject.set_delayTime, value: 0.5}
+expect:
+  - field: Subject.delayTime
+    at: 0
+    equals: 0
+    why: "§16.4.10: the declaration specifies this default for delayTime; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.maxDelayTime
+    at: 0
+    equals: 1
+    why: "§16.4.10: the declaration specifies this default for maxDelayTime; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.gain
+    at: 0
+    equals: 1
+    why: "§16.4.10: the declaration specifies this default for gain; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.channelCountMode
+    at: 0
+    equals: "MAX"
+    why: "§16.4.10: the declaration specifies this default for channelCountMode; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.delayTime
+    at: 0.1
+    equals: 0.25
+    why: "§16.4.10: delayTime is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.delayTime
+    at: 0.2
+    equals: 0.5
+    why: "§16.4.10: delayTime is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.delayTime_changed
+    count: 2
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 2 delayTime_changed events."
+  - field: Subject.delayTime
+    at: 0.5
+    equals: 0.5
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

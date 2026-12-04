@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0"><Scene>
+  <Group DEF="LeftRoom">
+    <DirectionalLight DEF="Portable"/>
+    <Group><Shape DEF="LeftPanel"><Appearance><Material/></Appearance><Box/></Shape></Group>
+  </Group>
+  <Group DEF="RightRoom"><Shape DEF="RightPanel"><Appearance><Material/></Appearance><Box/></Shape></Group>
+</Scene></X3D>

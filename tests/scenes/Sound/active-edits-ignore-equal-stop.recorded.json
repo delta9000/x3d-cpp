@@ -1,0 +1,12 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["Tone.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Tone.elapsedTime", "0.10000000000000003"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Tone.elapsedTime", "0.2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Tone.elapsedTime", "0.3"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Tone.elapsedTime", "0.4000000000000001"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Tone.elapsedTime", "0.5"], ["Tone.isActive", "false"], ["Tone.stopTime", "0.6"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Capture.enabled", "false"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.2, "changes": [["Capture.updateInterval", "0"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.3, "changes": [["Capture.maxNumberFrames", "0"]], "delta": [0, 0, 0, 0, 1, 0]},
+    {"t": 0.4, "changes": [["Capture.depthMap", "true"]], "delta": [0, 0, 0, 0, 1, 0]}
+  ],
+  "feeds": []
+}

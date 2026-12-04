@@ -1,0 +1,65 @@
+title: "ExplosionEmitter defaults and event-driven state"
+component: "ParticleSystems"
+spec: ["§40.4.3 ExplosionEmitter", "§4.4.2.2 Field semantics", "§40.3.1 X3DParticleEmitterNode", "§40.4.5 ParticleSystem"]
+covers: ["ExplosionEmitter"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "N.on"
+    value: false
+  - at: 0.4
+    send: "N.speed"
+    value: 2
+  - at: 0.6
+    send: "P.enabled"
+    value: false
+expect:
+  - field: "N.position"
+    at: 0
+    equals: "0 0 0"
+    why: "§40.4.3: the declared field value is 0 0 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.speed"
+    at: 0
+    equals: 0
+    why: "§40.4.3: the declared field value is 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.mass"
+    at: 0
+    equals: 0
+    why: "§40.4.3: the declared field value is 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.surfaceArea"
+    at: 0
+    equals: 0
+    why: "§40.4.3: the declared field value is 0; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.variation"
+    at: 0
+    equals: 0.25
+    why: "§40.4.3: the declared field value is 0.25; §4.4.2.2 defines defaults and inputOutput updates."
+  - feed: "items.P.particles.count"
+    at: 0.1
+    equals: 4
+    why: "§40.4.3: the explosion emits all four available particles at initial time; their fixed lifetime is five seconds."
+  - feed: "items.P.particles.boundsMin"
+    at: 0.1
+    equals: [0, 0, 0]
+    why: "§40.4.3 and §40.3.1: all particles start at the origin with zero speed and no forces."
+  - feed: "items.P.particles.boundsMax"
+    at: 0.1
+    equals: [0, 0, 0]
+    why: "§40.4.3 and §40.3.1: zero speed keeps the entire explosion at the origin."
+  - field: "N.on"
+    at: 0.2
+    equals: false
+    why: "§40.4.3: the declared field value is False; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.speed"
+    at: 0.4
+    equals: 2
+    why: "§40.4.3: the declared field value is 2; §4.4.2.2 defines defaults and inputOutput updates."
+  - field: "N.on"
+    at: 0.6
+    equals: false
+    why: "§40.4.5: the declared field value is False; §4.4.2.2 defines defaults and inputOutput updates."
+  - event: "N.on_changed"
+    at: 0.2
+    count: 1
+    equals: false
+    why: "§4.4.2.2: receiving an inputOutput event generates the corresponding event with the same value and timestamp."

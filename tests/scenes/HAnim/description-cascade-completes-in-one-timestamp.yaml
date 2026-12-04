@@ -1,0 +1,38 @@
+title: A humanoid description cascades through a joint to its segment in one tick
+component: HAnim
+spec: ["§26.3.2 HAnimHumanoid", "§26.3.3 HAnimJoint", "§26.3.5 HAnimSegment", "§4.4.2.2 Field semantics", "§4.4.8.3 Execution model"]
+covers: [HAnimHumanoid, HAnimJoint, HAnimSegment]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Human.set_description, value: first}
+  - {at: 0.3, send: Human.set_description, value: second}
+expect:
+  - order: [Human.description, Root.description, Segment.description]
+    at: 0.1
+    why: "§4.4.8.3: this chain has causal order from the initiating input through each dependent ROUTE, all at one timestamp."
+  - field: Human.description
+    at: 0.1
+    equals: first
+    why: "§26.3.2 and §4.4.2.2: the humanoid accepts the description that initiates the cascade."
+  - event: Root.description
+    at: 0.1
+    count: 1
+    equals: first
+    why: "§26.3.3 and §4.4.2.2: Root receives and forwards the same description value and timestamp."
+  - event: Segment.description
+    at: 0.1
+    count: 1
+    equals: first
+    why: "§26.3.5 and §4.4.8.3: the second ROUTE completes during the initiating timestamp."
+  - field: Segment.description
+    at: 0.2
+    equals: first
+    why: "§4.4.2.2: fields are persistent state, so the routed value remains between inputs."
+  - order: [Human.description, Root.description, Segment.description]
+    at: 0.3
+    why: "§4.4.8.3: the later input starts a new cascade with the same causal chain."
+  - event: Segment.description
+    at: 0.3
+    count: 1
+    equals: second
+    why: "§4.4.2.2 and §4.4.8.3: the second value reaches the last node without a tick delay."

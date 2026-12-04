@@ -1,0 +1,41 @@
+title: ScalarInterpolator interpolates linearly between keys and clamps outside them
+component: Interpolation
+spec:
+  - "§19.2.2 Linear interpolation"
+  - "§19.4.9 ScalarInterpolator"
+covers: [ScalarInterpolator]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Ramp.set_fraction, value: 0.25}
+  - {at: 0.2, send: Ramp.set_fraction, value: 0.5}
+  - {at: 0.3, send: Ramp.set_fraction, value: 0.75}
+  - {at: 0.4, send: Ramp.set_fraction, value: -1}
+  - {at: 0.5, send: Ramp.set_fraction, value: 2}
+expect:
+  - field: Ramp.value_changed
+    at: 0.1
+    equals: 2
+    why: "§19.2.2: between key 0 (value 0) and key 0.5 (value 4) the output is linterp; fraction 0.25 is halfway, so 2"
+  - field: Ramp.value_changed
+    at: 0.2
+    equals: 4
+    why: "§19.2.2: at a key the output is that key's keyValue; fraction 0.5 is key 0.5, value 4"
+  - field: Ramp.value_changed
+    at: 0.3
+    equals: 3
+    why: "§19.2.2: fraction 0.75 is halfway between key 0.5 (value 4) and key 1 (value 2), so 3"
+  - field: Ramp.value_changed
+    at: 0.4
+    equals: 0
+    why: "§19.2.2: for a fraction at or below the first key the output is the first keyValue, 0"
+  - field: Ramp.value_changed
+    at: 0.5
+    equals: 2
+    why: "§19.2.2: for a fraction at or above the last key the output is the last keyValue, 2"
+  - event: Ramp.value_changed
+    count: 5
+    why: "§19.3.1 and §19.4.9: set_fraction drives evaluation of the node, so each of the five set_fraction events produces one value_changed"
+  - event: Ramp.value_changed
+    at: 0.4
+    equals: 0
+    why: "§19.2.2: the clamped output below the first key is the first keyValue, so the event carries 0"

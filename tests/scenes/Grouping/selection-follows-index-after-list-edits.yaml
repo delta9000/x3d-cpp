@@ -1,0 +1,36 @@
+title: Selection stays at its index as child membership changes
+component: Grouping
+spec: ["§10.2.1 Grouping and children node types", "§10.4.3 Switch"]
+covers: [Switch]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Choice.removeChildren, value: First}
+  - {at: 0.2, send: Choice.removeChildren, value: First}
+  - {at: 0.3, send: Choice.addChildren, value: First}
+  - {at: 0.4, send: Choice.whichChoice, value: 2}
+  - {at: 0.5, send: Choice.whichChoice, value: 2147483647}
+expect:
+  - feed: items
+    at: 0.1
+    keys: [Last]
+    why: "§10.2.1 and §10.4.3: removing index 0 moves Last to the still-selected index 1."
+  - field: Choice.whichChoice
+    during: [0.1, 0.3]
+    equals: 1
+    why: "§10.4.3: whichChoice is an index, not a reference tracking the formerly selected node."
+  - feed: items
+    at: 0.2
+    keys: [Last]
+    why: "§10.2.1 and §10.4.3: an absent removal is ignored and therefore does not shift the selected index."
+  - feed: items
+    at: 0.3
+    keys: [Last]
+    why: "§10.2.1 and §10.4.3: appending First at index 2 does not change the node at index 1."
+  - feed: items
+    at: 0.4
+    keys: [First]
+    why: "§10.4.3: count minus one is a valid index and now selects the appended First."
+  - feed: items
+    at: 0.5
+    keys: []
+    why: "§10.4.3: the largest SFInt32 index exceeds the three-child count and selects nothing."

@@ -1,0 +1,60 @@
+title: IndexedQuadSet takes quads from four-index groups, ignores a trailing partial group, and set_index rebuilds it
+component: CADGeometry
+spec:
+  - "§32.2.4 Quad nodes"
+  - "§32.4.5 IndexedQuadSet"
+covers: [IndexedQuadSet]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Quads.set_index, value: "4 5 6 7 0 1"}
+  - {at: 0.8, send: Quads.set_index, value: "0 1 2 3 4 5 6 7"}
+expect:
+  - feed: items.Quads.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§32.4.5: the index field 0 1 2 3 selects the first quad from vertices 0 1 2 3 of the coordinate node, a unit square at y=0"
+  - feed: items.Quads.boundsMax
+    at: 0
+    equals: [1, 0, 1]
+    tol: 1e-4
+    why: "§32.4.5: four indices form exactly one quad, so the bounds stop at vertex 2 (1 0 1) and the coordinates of quad B are not used"
+  - feed: items.Quads.solid
+    at: 0
+    equals: true
+    why: "§32.4.5: the field table gives solid the default TRUE"
+  - feed: items.Quads.ccw
+    at: 0
+    equals: true
+    why: "§32.4.5: the field table gives ccw the default TRUE"
+  - feed: items.Quads.boundsMin
+    at: 0.5
+    equals: [10, 5, 10]
+    tol: 1e-4
+    why: "§32.4.5: set_index replaces the index list with 4 5 6 7 0 1; the first four indices select vertices 4 to 7, whose planar quad starts at 10 5 10"
+  - feed: items.Quads.boundsMax
+    at: 0.5
+    equals: [12, 7, 10]
+    tol: 1e-4
+    why: "§32.4.5: the index field does not contain a multiple of four values, so the remaining two indices shall be ignored and vertices 0 and 1 do not enlarge the bounds"
+  - feed: items.Quads.hasNormals
+    at: 0.5
+    equals: true
+    why: "§32.4.5: the normal field is not supplied and normalPerVertex is TRUE, so the normal at each vertex is the average of the normals of the quads sharing it and the geometry carries normals"
+  - field: Quads.index
+    at: 0.5
+    equals: "4 5 6 7 0 1"
+    why: "§32.4.5: the ignored indices are dropped from the geometry only; the index field itself holds the value that was set"
+  - feed: items.Quads.boundsMin
+    at: 0.8
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§32.4.5: index 0 1 2 3 4 5 6 7 holds two groups of four, so both quads are built and the union starts at vertex 0"
+  - feed: items.Quads.boundsMax
+    at: 0.8
+    equals: [12, 7, 10]
+    tol: 1e-4
+    why: "§32.4.5: the union of quad A (0 0 0 to 1 0 1) and quad B (10 5 10 to 12 7 10) has maximum corner 12 7 10"
+  - field: Quads.index
+    changes: 2
+    why: "§32.4.5: set_index replaces the index field, so the stored value differs from the loaded value on exactly the two ticks that received an index"

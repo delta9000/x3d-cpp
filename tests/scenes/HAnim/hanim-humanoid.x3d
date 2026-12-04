@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="HAnim" level="1"/>
+    <meta name="description" content="HAnimHumanoid: the mesh in skin and the mesh under the root joint in skeleton are both drawn, loa keeps its default and stores a new value, and visible FALSE hides the whole humanoid."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Cam" position="0 0 10"/>
+    <HAnimHumanoid DEF="Human" name="Jane">
+      <Shape DEF="SkinBox" containerField="skin">
+        <Appearance><Material diffuseColor="0.8 0.6 0.4"/></Appearance>
+        <Box size="2 2 2"/>
+      </Shape>
+      <HAnimJoint DEF="Root" containerField="skeleton" name="humanoid_root">
+        <HAnimSegment DEF="Pelvis" name="pelvis">
+          <Shape DEF="PelvisBox">
+            <Appearance><Material diffuseColor="0.2 0.2 0.8"/></Appearance>
+            <Box/>
+          </Shape>
+        </HAnimSegment>
+      </HAnimJoint>
+    </HAnimHumanoid>
+  </Scene>
+</X3D>

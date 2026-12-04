@@ -1,0 +1,43 @@
+title: Tangent defaults and ordered vector updates preserve handedness
+component: Rendering
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §11.4.13 Tangent"
+  - "ISO/IEC 19775-1 4.1 draft §4.4.2.2 Field semantics"
+covers: [Tangent]
+run: {fps: 10, duration: 1}
+inputs:
+  - at: 0.5
+    send: Tangents.set_vector
+    value: "0 1 0 -1, -1 0 0 -1, 1 0 0 -1"
+  - at: 0.6
+    send: Tangents.set_vector
+    value: "0 1 0 -1, -1 0 0 -1, 1 0 0 -1"
+expect:
+  - field: Empty.vector
+    at: 0
+    equals: []
+    why: "ISO/IEC 19775-1 4.1 draft §11.4.13: vector defaults to an empty MFVec4f array."
+  - field: Empty.metadata
+    at: 0
+    equals: "NULL"
+    why: "ISO/IEC 19775-1 4.1 draft §11.4.13: metadata defaults to NULL."
+  - field: Tangents.vector
+    at: 0
+    equals: "1 0 0 1, 0 1 0 1, -1 0 0 1"
+    why: "ISO/IEC 19775-1 4.1 draft §4.4.2.2: the authored inputOutput value is the initial value; these unit XYZ vectors have the common W=1 required by §11.4.13."
+  - field: Tangents.vector
+    at: 0.5
+    equals: "0 1 0 -1, -1 0 0 -1, 1 0 0 -1"
+    why: "ISO/IEC 19775-1 4.1 draft §4.4.2.2: set_vector replaces the inputOutput value; §11.4.13 permits W=-1, shared by all three vertices."
+  - field: Tangents.vector
+    during: [0.6, 1]
+    equals: "0 1 0 -1, -1 0 0 -1, 1 0 0 -1"
+    why: "ISO/IEC 19775-1 4.1 draft §4.4.2.2: fields hold persistent state; the repeat supplies the same ordered array and no later input replaces it."
+  - event: Tangents.set_vector
+    during: [0.5, 0.6]
+    count: 2
+    equals: "0 1 0 -1, -1 0 0 -1, 1 0 0 -1"
+    why: "ISO/IEC 19775-1 4.1 draft §4.4.2.2: set_vector is the input alias of vector; both posted inputs carry this value, including the repeated value."
+  - field: Tangents.vector
+    changes: 1
+    why: "ISO/IEC 19775-1 4.1 draft §4.4.2.2: the first input replaces the authored state and the identical second input leaves the stored value unchanged."

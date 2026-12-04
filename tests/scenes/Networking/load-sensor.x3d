@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="LoadSensor reports success for children already loaded when it is processed, stays silent while disabled, aggregates two children into one event, and follows a deferred load from isActive to isLoaded and loadTime."/>
+  </head>
+  <Scene>
+    <Inline DEF="Widget" url='"inline-content.x3d"'/>
+    <Inline DEF="Twin" url='"inline-content.x3d"'/>
+    <Inline DEF="Deferred" url='"inline-content.x3d"' load="false"/>
+    <LoadSensor DEF="Watch" enabled="false">
+      <Inline USE="Widget"/>
+      <Inline USE="Twin"/>
+    </LoadSensor>
+    <LoadSensor DEF="DefaultWatch">
+      <Inline USE="Widget"/>
+    </LoadSensor>
+    <LoadSensor DEF="DeferredWatch">
+      <Inline USE="Deferred"/>
+    </LoadSensor>
+  </Scene>
+</X3D>

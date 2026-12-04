@@ -89,6 +89,10 @@ T hermiteSpline(const MFFloat &key, const std::vector<T> &keyValue,
   const bool endOnly = (kvN == 2);
   const bool hasVel = perKey || endOnly;
 
+  // §19.2.3: closed is ignored when the velocities at the first and last keys
+  // are specified, and when the first and last keyValue are not identical.
+  if (closed && (hasVel || vlen(vsub(keyValue[0], keyValue[N - 1])) != 0.0f)) closed = false;
+
   float dtot = 0.0f;
   if (hasVel && normalizeVelocity) {
     for (std::size_t k = 0; k + 1 < N; ++k)

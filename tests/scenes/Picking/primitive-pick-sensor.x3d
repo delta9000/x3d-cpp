@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Picking" level="1"/>
+    <meta name="description" content="PrimitivePickSensor picks with a primitive volume: a sphere at the sensor's location, a cylinder whose side flag is ignored, and a box placed by the sensor's own transform."/>
+  </head>
+  <Scene>
+    <Viewpoint description="Picking primitives" position="0 -14 26"/>
+    <Group DEF="Near">
+      <Transform DEF="Mover" translation="1.5 0 0">
+        <Shape DEF="Block">
+          <Appearance><Material diffuseColor="0.8 0.3 0.3"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </Transform>
+    </Group>
+    <Shape DEF="Inner">
+      <Appearance><Material diffuseColor="0.3 0.3 0.8"/></Appearance>
+      <Box size="0.5 0.5 0.5"/>
+    </Shape>
+    <Transform translation="0 10 0">
+      <Shape DEF="Lifted">
+        <Appearance><Material diffuseColor="0.4 0.8 0.4"/></Appearance>
+        <Box size="1 1 1"/>
+      </Shape>
+      <PrimitivePickSensor DEF="Raised">
+        <Box containerField="pickingGeometry" size="2 2 2"/>
+        <Shape USE="Lifted" containerField="pickTarget"/>
+      </PrimitivePickSensor>
+    </Transform>
+    <PrimitivePickSensor DEF="BallPick">
+      <Sphere containerField="pickingGeometry" radius="2"/>
+      <Group USE="Near" containerField="pickTarget"/>
+    </PrimitivePickSensor>
+    <PrimitivePickSensor DEF="TubePick">
+      <Cylinder containerField="pickingGeometry" radius="1" height="2" side="false"/>
+      <Shape USE="Inner" containerField="pickTarget"/>
+    </PrimitivePickSensor>
+    <PositionInterpolator DEF="Drive" key="0 1" keyValue="1.5 0 0 1.5 8 0"/>
+    <ROUTE fromNode="Drive" fromField="value_changed" toNode="Mover" toField="set_translation"/>
+  </Scene>
+</X3D>

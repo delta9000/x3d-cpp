@@ -1,0 +1,31 @@
+title: Empty transitionType falls back to LINEAR and completes at the duration boundary
+component: Navigation
+spec: ["§23.4.4 NavigationInfo", "§23.3.1 X3DViewpointNode"]
+covers: [NavigationInfo, Viewpoint]
+run: {fps: 4, duration: 3}
+inputs:
+  - {at: 0.5, send: Finish.set_bind, value: true}
+expect:
+  - feed: camera.position
+    at: 0.5
+    equals: [0, 0, 0]
+    why: "§23.4.4: the empty transitionType selects LINEAR; the two-second transition starts at binding time."
+  - feed: camera.position
+    at: 1
+    equals: [2, 0, 0]
+    why: "§23.4.4: 0.5 seconds into a two-second linear transition covers one quarter of the displacement 8."
+  - feed: camera.position
+    at: 1.5
+    equals: [4, 0, 0]
+    why: "§23.4.4: at half the transition duration the position is the midpoint."
+  - event: Travel.transitionComplete
+    during: [0.5, 2.25]
+    count: 0
+    why: "§23.4.4: the transition does not complete before binding time plus transitionTime."
+  - event: Travel.transitionComplete
+    at: 2.5
+    count: 1
+    why: "§23.4.4: completion is signaled at 0.5 + 2 seconds; the clause does not specify the Boolean payload."
+  - order: [Finish.set_bind, Finish.isBound]
+    at: 0.5
+    why: "§23.3.1 and §23.4.4: binding activates the viewpoint at transition start rather than deferring activation to completion."

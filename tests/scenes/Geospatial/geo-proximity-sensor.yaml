@@ -1,0 +1,58 @@
+title: GeoProximitySensor enters, exits and reports the viewer position in its geospatial frame
+component: Geospatial
+spec:
+  - "§25.3.8 GeoProximitySensor"
+  - "§22.4.1 ProximitySensor"
+  - "§25.2.5 Dealing with high-precision coordinates"
+covers: [GeoProximitySensor, GeoOrigin]
+run: {fps: 10, duration: 3}
+inputs:
+  - {at: 0.5, viewer: {position: [0, 0, 150]}}
+  - {at: 1.0, viewer: {position: [5000, 0, 0]}}
+  - {at: 1.5, viewer: {position: [0, 500, 0]}}
+  - {at: 2.0, send: Zone.set_enabled, value: false}
+  - {at: 2.5, viewer: {position: [0, 100, 0]}}
+expect:
+  - field: Zone.isActive
+    at: 0
+    equals: true
+    why: "§22.4.1: a sensor read from a file generates isActive TRUE if it is enabled and the viewer is inside the region; §25.3.8 the box is centred on the geoCenter, which the GeoOrigin offset places at the local origin where the viewer starts, and 2000 m spans well past it"
+  - field: Zone.size
+    at: 0
+    equals: "2000 2000 2000"
+    why: "§25.3.8: size gives the width, height and depth of the box bounding the region, as declared"
+  - field: Base.geoCoords
+    at: 0
+    equals: "6378137 0 0"
+    why: "§25.3.6: the GeoOrigin defines the absolute geospatial location of the local frame; §25.2.5 the geocentric coordinates of the sensor are offset by this value, which is what places the box centre at the local origin"
+  - field: Zone.geoCoord_changed
+    at: 0.5
+    equals: "6378137 0 150"
+    why: "§25.3.8: geoCoord_changed returns the geospatial coordinates of the viewer's position in the frame given by geoSystem, corresponding to the world position that position_changed returned; adding the GeoOrigin 6378137 0 0 gives 6378137 0 150"
+  - event: Zone.exitTime
+    during: [1.0, 1.4]
+    count: 1
+    why: "§22.4.1: exitTime is generated whenever the isActive FALSE event is generated; 5000 m on x is outside the box however it is oriented, since the box reaches only 1732 m from its centre"
+  - field: Zone.isActive
+    during: [1.0, 1.4]
+    equals: false
+    why: "§22.4.1: the viewer at 5000 0 0 is outside the region, so isActive is FALSE"
+  - field: Zone.isActive
+    during: [1.5, 1.9]
+    equals: true
+    why: "§22.4.1: the viewer at 0 500 0 is inside the region again, so isActive is TRUE"
+  - event: Zone.enterTime
+    during: [1.5, 2.0]
+    count: 1
+    why: "§22.4.1: enterTime is generated whenever the isActive TRUE event for entering the box is generated"
+  - event: Zone.position_changed
+    during: [2.0, 3.0]
+    count: 0
+    why: "§22.4.1: a disabled sensor does not send events; the sensor is disabled at 2.0 s and the viewer moves at 2.5 s"
+  - event: NoVolume.isActive
+    count: 0
+    why: "§22.4.1: a box containing zero volume, which the default size 0 0 0 gives, cannot generate events; §25.3.8 the remaining fields are those of ProximitySensor"
+  - field: NoVolume.isActive
+    during: [0, 3]
+    equals: false
+    why: "§22.4.1: a zero volume region is equivalent to enabled FALSE, so isActive is never set"

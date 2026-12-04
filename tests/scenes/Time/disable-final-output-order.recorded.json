@@ -1,0 +1,12 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.5, "changes": [["Clock.cycleTime", "0.5"], ["Clock.isActive", "true"], ["Clock.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.75, "changes": [["Clock.elapsedTime", "0.25"], ["Clock.fraction_changed", "0.0625"], ["Clock.time", "0.75"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Clock.elapsedTime", "0.5"], ["Clock.fraction_changed", "0.125"], ["Clock.time", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.25, "changes": [["Clock.elapsedTime", "0.75"], ["Clock.enabled", "false"], ["Clock.fraction_changed", "0.1875"], ["Clock.isActive", "false"], ["Clock.time", "1.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["Clock.startTime", "10"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.75, "changes": [["Clock.cycleInterval", "2"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

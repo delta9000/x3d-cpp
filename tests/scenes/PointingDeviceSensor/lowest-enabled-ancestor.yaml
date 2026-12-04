@@ -1,0 +1,40 @@
+title: Lowest enabled descendant wins and disabling it exposes the ancestor
+component: PointingDeviceSensor
+spec: ["§20.2.1 Overview of pointing device sensors", "§20.4.4 TouchSensor"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, button: up}
+  - {at: 0.4, pointer: away}
+  - {at: 0.5, send: Descendant.set_enabled, value: false}
+  - {at: 0.6, pointer: {origin: [0.25, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.7, button: down}
+  - {at: 0.8, button: up}
+expect:
+  - event: Ancestor.isActive
+    during: [0.1, 0.3]
+    count: 0
+    why: "§20.2.1: the enabled descendant is lowest, so the ancestor is ignored for this activation."
+  - event: Ancestor.touchTime
+    during: [0.1, 0.3]
+    count: 0
+    why: "§20.2.1: the ancestor is ignored, so the descendant's completed click cannot trigger its touchTime."
+  - event: Descendant.touchTime
+    at: 0.3
+    count: 1
+    why: "§20.2.1 and §20.4.4: the lowest sensor influences geometry through the intervening Transform and receives the completed click."
+  - event: Ancestor.isActive
+    at: 0.7
+    count: 1
+    equals: true
+    why: "§20.2.1: a disabled descendant no longer masks the enabled ancestor when the next press occurs."
+  - event: Ancestor.touchTime
+    at: 0.8
+    count: 1
+    why: "§20.2.1 and §20.4.4: with the descendant disabled, the ancestor receives the completed click on its nested geometry."
+  - event: Descendant.isActive
+    during: [0.6, 1.2]
+    count: 0
+    why: "§20.4.4: the disabled descendant sends no activation events while the ancestor handles the click."

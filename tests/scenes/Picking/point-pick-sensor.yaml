@@ -1,0 +1,58 @@
+title: PointPickSensor reports each probe point inside a target and separates BOUNDS from GEOMETRY
+component: Picking
+spec:
+  - "§38.2.3 Transformation Hierarchy"
+  - "§38.3.2 X3DPickSensorNode"
+  - "§38.4.3 PointPickSensor"
+  - "§13.3.1 Box"
+  - "§13.3.2 Cone"
+covers: [PointPickSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.3, send: Drive.set_fraction, value: 1}
+  - {at: 0.6, send: Drive.set_fraction, value: 0}
+expect:
+  - feed: items.Block.origin
+    at: 0.1
+    equals: [0, 0, 0]
+    why: "§10.4.4: Mover carries no translation and §19.2.2 leaves the drive at its first keyValue, so the 2 m box is centred on the origin"
+  - feed: items.Horn.origin
+    at: 0.1
+    equals: [0, 0, 0]
+    why: "§13.3.2: a Cone is centred in the local coordinate system of its Shape and no Transform sits above Horn, so the cone that carries bottomRadius 1 and height 2 is centred on the origin; its bounding box is therefore -1 to 1 in each axis, which is what the BOUNDS assertion below uses"
+  - field: Inside.isActive
+    at: 0.1
+    equals: true
+    why: "§38.4.3: the probe point 0 0 0 lies inside the target box, so the sensor is active (§38.3.2 isActive is TRUE whenever a picked item is available)"
+  - field: Inside.pickedPoint
+    at: 0.1
+    equals: [0, 0, 0]
+    why: "§38.4.3: for each picked point the point coordinate is returned as an element of pickedPoint; §13.3.1 puts the box over -1 to 1 in every axis, so 0 0 0 is inside it"
+  - feed: items.Block.origin
+    at: 0.5
+    equals: [0, 8, 0]
+    why: "§19.2.2: set_fraction 1 selects the last keyValue 0 8 0, which §4.4.8.3 delivers to Mover.translation in the same timestamp"
+  - field: Inside.pickedPoint
+    at: 0.5
+    length: 0
+    why: "§38.4.3: the probe point 0 0 0 no longer lies inside the box, whose vertices are now at y 7 to 9, so no point coordinate is reported"
+  - field: Inside.isActive
+    at: 0.5
+    equals: false
+    why: "§38.3.2: with no picked item available the sensor is not active"
+  - field: OnBounds.pickedPoint
+    at: 0.1
+    equals: [0.9, 0.9, 0]
+    why: "§38.3.2: BOUNDS intersects the picking geometry with the bounding box of the pickable object, and the probe point lies inside the cone's box -1 to 1 in every axis, so it is returned as the point coordinate of §38.4.3. The point is also inside Block, but §38.3.2 limits the search to the nodes in pickTarget, which holds only Mover"
+  - field: OnGeometry.pickedPoint
+    at: 0.1
+    length: 0
+    why: "§38.3.2: GEOMETRY tests the geometry itself; §13.3.2 gives the cone radius 1 at y = -1 tapering to 0 at y = 1, so at y = 0.9 its radius is 0.05 and the probe point 0.9 units from the axis is outside it"
+  - field: Sorted.pickedPoint
+    at: 0.1
+    equals: [0.9, 0.9, 0]
+    why: "§38.4.3: because points are infinitely small, ALL_SORTED is defined to mean ALL, so this sensor reports the same single point as the ALL sensor OnBounds"
+  - field: Any.pickedPoint
+    at: 0.1
+    equals: [0.9, 0.9, 0]
+    why: "§38.4.3: CLOSEST is defined to mean ANY, and §38.3.2 defines ANY as any single object that satisfies the picking conditions; Horn is the only target that satisfies them, so its point coordinate is reported"

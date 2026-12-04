@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Picking" level="1"/></head>
+  <Scene>
+    <Group DEF="Paths">
+      <Transform translation="-4 0 0">
+        <PickableGroup DEF="Left" pickable="false">
+          <Shape DEF="Shared"><Box/></Shape>
+        </PickableGroup>
+      </Transform>
+      <Transform translation="4 0 0">
+        <PickableGroup DEF="Right"><Shape USE="Shared"/></PickableGroup>
+      </Transform>
+    </Group>
+    <PointPickSensor DEF="Probe" sortOrder="ALL">
+      <PointSet containerField="pickingGeometry"><Coordinate point="-4 0 0 4 0 0"/></PointSet>
+      <Group USE="Paths" containerField="pickTarget"/>
+    </PointPickSensor>
+  </Scene>
+</X3D>

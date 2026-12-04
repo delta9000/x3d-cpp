@@ -1,0 +1,35 @@
+title: The first interpretable inline URL wins and trailing executable code is ignored
+component: Scripting
+spec: ["§29.2.8 Script languages", "§9.3.2 X3DUrlObject", "§29.2.9 Event handling", "§5.3.7 SFInt32 and MFInt32"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Choice.pick, value: -2147483648}
+  - {at: 0.2, send: Choice.pick, value: 0}
+  - {at: 0.3, send: Choice.pick, value: 2147483647}
+expect:
+  - field: Choice.selected
+    at: 0.1
+    equals: 1
+    why: "§29.2.8, §9.3.2: the first inline ECMAScript URL is interpretable, so the second script assigning 99 is ignored."
+  - field: Choice.echoed
+    at: 0.1
+    equals: -2147483648
+    why: "§5.3.7, §29.2.9: the selected handler receives and echoes the signed 32-bit lower boundary without substituting the trailing script's 99."
+  - field: Choice.selected
+    at: 0.2
+    equals: 1
+    why: "§9.3.2: the second URL is not an additional program; zero input still invokes only the first program."
+  - field: Choice.echoed
+    at: 0.2
+    equals: 0
+    why: "§29.2.9: zero is an event value and is passed to the selected handler."
+  - field: Choice.selected
+    at: 0.3
+    equals: 1
+    why: "§29.2.8, §9.3.2: URL preference continues to select the first program for the upper-bound input."
+  - field: Choice.echoed
+    at: 0.3
+    equals: 2147483647
+    why: "§5.3.7, §29.2.9: the selected handler echoes the signed 32-bit upper boundary exactly."

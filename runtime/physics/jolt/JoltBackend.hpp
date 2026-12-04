@@ -60,6 +60,10 @@ public:
                           float restitution) override;
   void setSolverSettings(WorldHandle world,
                          const SolverSettings &settings) override;
+  void setBodyTransform(WorldHandle world, BodyHandle body, const SFVec3f &pos,
+                        const SFRotation &ori) override;
+  void setBodyVelocity(WorldHandle world, BodyHandle body, const SFVec3f &lin,
+                       const SFVec3f &ang) override;
   void getBodyVelocity(WorldHandle world, BodyHandle body, SFVec3f &lin,
                        SFVec3f &ang) const override;
   void step(WorldHandle world, double dt) override;

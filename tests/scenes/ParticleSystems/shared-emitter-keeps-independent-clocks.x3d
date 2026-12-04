@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="ParticleSystems" level="2"/></head>
+  <Scene>
+    <ParticleSystem DEF="A" geometryType="POINT" maxParticles="3" particleLifetime="4" lifetimeVariation="0">
+      <ExplosionEmitter DEF="Shared" position="2 3 4" variation="0"/>
+    </ParticleSystem>
+    <ParticleSystem DEF="B" geometryType="POINT" maxParticles="5" particleLifetime="4" lifetimeVariation="0">
+      <ExplosionEmitter USE="Shared"/>
+    </ParticleSystem>
+  </Scene>
+</X3D>

@@ -299,6 +299,14 @@ TEST_CASE("interpolator conformance: nurbs interpolators") {
   auto linear=std::make_shared<NurbsPositionInterpolator>(); linear->setControlPoint(line); linear->setOrder(2);
   X3DExecutionContext lc; ps.attach(linear.get(),lc); post(lc,linear.get(),0.25f);
   CHECK_MESSAGE((feq(linear->getValue_changed().x,.5f)&&feq(linear->getValue_changed().y,1)&&feq(linear->getValue_changed().z,1.5f)), ("degree-1 NURBS position is linear"));
+  { // §27.4.7: set_fraction is the knot parameter. Knots -2 0 2 4 6 give domain [0,4].
+    auto bent=std::make_shared<Coordinate>(); bent->setPoint({{0,0,0},{8,0,0},{8,8,0}});
+    auto raw=std::make_shared<NurbsPositionInterpolator>(); raw->setControlPoint(bent); raw->setOrder(2); raw->setKnot({-2,0,2,4,6});
+    X3DExecutionContext rc; ps.attach(raw.get(),rc);
+    post(rc,raw.get(),0.5f); CHECK_MESSAGE((feq(raw->getValue_changed().x,2)&&feq(raw->getValue_changed().y,0)), ("NURBS fraction 0.5 is a quarter of the first span"));
+    post(rc,raw.get(),3.0f); CHECK_MESSAGE((feq(raw->getValue_changed().x,8)&&feq(raw->getValue_changed().y,4)), ("NURBS fraction above one is a knot parameter"));
+    post(rc,raw.get(),-1.0f); CHECK_MESSAGE((feq(raw->getValue_changed().x,0)), ("NURBS parameter clamps to the domain start"));
+  }
   auto patchcp=std::make_shared<Coordinate>(); patchcp->setPoint({{0,0,0},{1,0,0},{0,1,0},{1,1,0}});
   auto surface=std::make_shared<NurbsSurfaceInterpolator>(); surface->setControlPoint(patchcp); surface->setUDimensionUnchecked(2); surface->setVDimensionUnchecked(2); surface->setUOrderUnchecked(2); surface->setVOrderUnchecked(2);
   X3DExecutionContext sc; NurbsSurfaceInterpolatorSystem ss; ss.attach(surface.get(),sc); sc.postEvent(surface.get(),"set_fraction",std::any(SFVec2f{.25f,.75f})); sc.process();
@@ -363,4 +371,20 @@ TEST_CASE("Interchange capacity: 1000 keys with 15000 coordinates per key") {
   CHECK(feq(output.front().x, 0.5f));
   CHECK(feq(output.back().x, 0.5f));
   CHECK(feq(output.back().y, 14999));
+}
+
+TEST_CASE("interpolator conformance: spline closed is ignored per 19.2.3") {
+  using x3d::runtime::hermiteSpline;
+  const MFFloat key{0.0f, 1.0f};
+  const std::vector<float> values{0.0f, 8.0f};
+  // End velocities given: closed changes nothing (open Hermite midpoint 3.5).
+  const std::vector<float> velocity{2.0f, 6.0f};
+  CHECK(hermiteSpline<float>(key, values, velocity, true, false, 0.5f) ==
+        doctest::Approx(hermiteSpline<float>(key, values, velocity, false, false, 0.5f)));
+  CHECK(hermiteSpline<float>(key, values, velocity, true, false, 0.5f) == doctest::Approx(3.5f));
+  // End values differ: closed is ignored without velocities too.
+  const MFFloat key3{0.0f, 0.5f, 1.0f};
+  const std::vector<float> values3{0.0f, 4.0f, 1.0f};
+  CHECK(hermiteSpline<float>(key3, values3, {}, true, false, 0.25f) ==
+        doctest::Approx(hermiteSpline<float>(key3, values3, {}, false, false, 0.25f)));
 }

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Sound" level="3"/></head>
+  <Scene>
+    <Gain DEF="Stage" startTime="10">
+      <OscillatorSource DEF="Tone" startTime="10"/>
+    </Gain>
+    <ROUTE fromNode="Tone" fromField="gain_changed" toNode="Stage" toField="set_gain"/>
+  </Scene>
+</X3D>

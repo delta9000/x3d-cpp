@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Group>
+      <PlaneSensor DEF="Line" minPosition="0.25 2" maxPosition="0.25 -2"/>
+      <Shape DEF="DragTarget"><Box size="4 4 2"/></Shape>
+    </Group>
+  </Scene>
+</X3D>

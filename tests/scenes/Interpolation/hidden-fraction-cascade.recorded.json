@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Remap.value_changed", "0.35"], ["Target.value_changed", "17"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Remap.value_changed", "0.65"], ["Target.value_changed", "23"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,16 @@
+title: A Shape renders only its currently attached geometry
+component: Geometry3D
+spec: ["§13.2.2 Shape and geometry nodes", "§12.4.8 Shape", "§13.3.1 Box", "§13.3.7 Sphere"]
+covers: [Box, Sphere]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Display.set_geometry, value: Round}
+  - {at: 0.4, send: Display.set_geometry, value: NULL}
+  - {at: 0.6, send: Display.set_geometry, value: Block}
+expect:
+  - {feed: items, at: 0, keys: [Display], why: "§13.2.2: the attached Box renders through Display, rather than as a separate geometry item."}
+  - {field: Display.geometry, at: 0.2, equals: Round, why: "§13.2.2: the Shape has exactly one geometry reference, now the Sphere."}
+  - {feed: items, at: 0.2, keys: [Display], why: "§13.2.2: replacing the Box with the Sphere replaces the geometry of the same Shape."}
+  - {feed: items.Display.boundsMax, at: 0.2, equals: [3, 3, 3], why: "§13.2.2 and §13.3.7: the Shape now renders the radius-three Sphere rather than the previous Box."}
+  - {feed: items, at: 0.4, keys: [], why: "§12.4.8 and §13.2.2: NULL geometry draws nothing; retained geometry nodes do not render independently."}
+  - {feed: items.Display.boundsMax, at: 0.6, equals: [1.5, 2.5, 3.5], why: "§13.2.2 and §13.3.1: reattaching the original Box restores that geometry to the Shape."}

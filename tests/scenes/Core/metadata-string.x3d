@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="MetadataString holds an MFString of metadata; its value is routed to a second MetadataString and adds no render item."/>
+  </head>
+  <Scene>
+    <MetadataString DEF="Text" name="test.text" reference="conformance-suite" value="&quot;alpha&quot; &quot;beta&quot;"/>
+    <MetadataString DEF="Sink"/>
+    <MetadataString DEF="Bare"/>
+    <Shape DEF="Marker">
+      <Appearance><Material/></Appearance>
+      <Box/>
+    </Shape>
+    <ROUTE fromNode="Text" fromField="value_changed" toNode="Sink" toField="set_value"/>
+  </Scene>
+</X3D>

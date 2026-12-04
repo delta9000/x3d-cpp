@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shape" level="3"/></head>
+  <Scene>
+    <Shape DEF="One"><Appearance><Material DEF="A" transparency="0.1"/></Appearance><Box/></Shape>
+    <Shape DEF="Two"><Appearance><Material DEF="B" transparency="0.2"/></Appearance><Box/></Shape>
+    <Shape DEF="Three"><Appearance><Material DEF="C" transparency="0.3"/></Appearance><Box/></Shape>
+    <ROUTE fromNode="A" fromField="transparency_changed" toNode="B" toField="set_transparency"/>
+    <ROUTE fromNode="B" fromField="transparency_changed" toNode="C" toField="set_transparency"/>
+    <ROUTE fromNode="C" fromField="transparency_changed" toNode="A" toField="set_transparency"/>
+  </Scene>
+</X3D>

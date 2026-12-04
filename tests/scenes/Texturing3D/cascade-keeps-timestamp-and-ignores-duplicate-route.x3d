@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Texturing3D" level="2"/></head>
+  <Scene>
+    <Shape DEF="First"><Appearance><TextureTransform3D DEF="A"/></Appearance><Box/></Shape>
+    <Shape DEF="Second"><Appearance><TextureTransform3D DEF="B"/></Appearance><Box/></Shape>
+    <Shape DEF="Third"><Appearance><TextureTransform3D DEF="C"/></Appearance><Box/></Shape>
+    <ROUTE fromNode="A" fromField="translation_changed" toNode="B" toField="set_center"/>
+    <ROUTE fromNode="A" fromField="translation_changed" toNode="B" toField="set_center"/>
+    <ROUTE fromNode="B" fromField="center_changed" toNode="C" toField="set_scale"/>
+  </Scene>
+</X3D>

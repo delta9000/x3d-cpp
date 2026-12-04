@@ -4,10 +4,10 @@ _Generated. Levels 1 · 4 nodes · profiles: Interactive, Immersive, Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| CylinderSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-1, DS-2, ENC-VRML97-WRITE, IACC-1, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
-| PlaneSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-2, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
-| SphereSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-2, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
-| TouchSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, CONF-CRITIC-3, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode, X3DPointingDeviceSensorNode, X3DSensorNode, X3DTouchSensorNode |
+| CylinderSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-1, DS-2, ENC-VRML97-WRITE, IACC-1, META-EXTENDED-ATTRIBUTES-WRITE, POINTING-USE-OCCURRENCE-FRAME, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
+| PlaneSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-2, META-EXTENDED-ATTRIBUTES-WRITE, POINTING-USE-OCCURRENCE-FRAME, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
+| SphereSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, DS-2, META-EXTENDED-ATTRIBUTES-WRITE, POINTING-USE-OCCURRENCE-FRAME, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DDragSensorNode, X3DPointingDeviceSensorNode, X3DSensorNode |
+| TouchSensor | 1 | ✓ | — | ? | AUD-PDS-1, AUD-PDS-2, AUD-PDS-3, CONF-CRITIC-3, META-EXTENDED-ATTRIBUTES-WRITE, POINTING-USE-OCCURRENCE-FRAME, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DPointingDeviceSensorNode, X3DSensorNode, X3DTouchSensorNode |
 
 ## Findings
 
@@ -24,6 +24,8 @@ _Generated. Levels 1 · 4 nodes · profiles: Interactive, Immersive, Full._
   - drag_math_test.cpp, interactive_profile_test.cpp: Cylinder and disk drags use the right-handed positive-Y rotation sign.
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
+- **POINTING-USE-OCCURRENCE-FRAME** [major/FIXED] — §20.2.1: A DEF/USE'd pointing sensor reported hitPoint_changed and drag outputs in its first occurrence's frame when activated through another occurrence.
+  - X3DExecutionContext::worldOf(node, path) gives the frame of the placement the pick path runs through for every path, not only layout paths. Tests: tests/scenes/PointingDeviceSensor/shared-sensor-local-hit-frames.
 - **DS-2** [minor/FIXED] — §20.4.x: A grabbed drag sensor disabled mid-drag stops tracking on the next evaluation.
 - **CONF-CRITIC-3** [low/CLOSED] — §20.4.4: touchTime condition-3 (still-over-at-release pick re-resolution) verified — implemented and tested.
   - pointing_sensor_test.cpp: TouchSensor emits touchTime only when release remains over the active sensor's geometry.

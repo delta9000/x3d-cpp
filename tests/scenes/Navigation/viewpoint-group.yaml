@@ -1,0 +1,32 @@
+title: ViewpointGroup holds bindable viewpoints and its displayed field does not change the bound viewpoint
+component: Navigation
+spec:
+  - "§23.4.7 ViewpointGroup"
+  - "§23.3.1 X3DViewpointNode"
+covers: [ViewpointGroup, Viewpoint]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.2, send: Group.set_displayed, value: false}
+  - {at: 0.5, send: VpB.set_bind, value: true}
+  - {at: 1.0, send: VpB.set_bind, value: false}
+expect:
+  - field: Group.displayed
+    at: 0.2
+    equals: false
+    why: "§23.4.7: displayed determines whether this ViewpointGroup is displayed in the viewpoint list; the field stores the value sent"
+  - feed: camera.position
+    at: 0.2
+    equals: [0, 0, 10]
+    why: "§23.4.7: displayed only affects the viewpoint list; VpA stays the bound viewpoint"
+  - feed: camera.position
+    at: 0.5
+    equals: [0, 0, 20]
+    why: "§23.4.7: the ViewpointGroup's children are X3DViewpointNode nodes, and VpB binds by set_bind TRUE like any viewpoint"
+  - field: VpB.isBound
+    at: 0.5
+    equals: true
+    why: "§23.3.1: a viewpoint moved to the top of the stack sends isBound TRUE"
+  - feed: camera.position
+    at: 1.0
+    equals: [0, 0, 10]
+    why: "§23.3.1: set_bind FALSE pops VpB, so VpA is bound again"

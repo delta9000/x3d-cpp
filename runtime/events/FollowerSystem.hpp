@@ -18,7 +18,8 @@ namespace x3d::runtime {
 /// (immediate snap to destination, then isActive=false).  Convergence is
 /// tested before the update step (the end-of-transition snap fires before the
 /// next filter pass) using FollowerArith<ValueT>::dist against the per-filter
-/// tolerance.  set_value resets all filter states and stops the transition.
+/// tolerance.  set_value resets all filter states to the received value and
+/// restarts the transition towards the destination that is set.
 template <typename NodeT, typename ValueT>
 class DamperSystem : public System {
   struct Entry {
@@ -26,6 +27,7 @@ class DamperSystem : public System {
     std::vector<ValueT> filters; // size order+1; [0] = input (destination)
     ValueT destination;
     bool active = false;
+    bool restart = false; // set_value stopped a transition; the next one starts on a later tick
     double lastTick = -1.0;
   };
   std::vector<std::unique_ptr<Entry>> entries_;
@@ -58,24 +60,34 @@ public:
     // set_destination: update target, activate if not already active.
     d->setOnSet_destinationHandler(ctx.guardCallback(*this, [ep, d, &ctx](const ValueT &v) {
       ep->destination = v;
-      if (!ep->active) {
+      if (!ep->active && !ep->restart) {
         ep->active = true;
         d->emitIsActive(SFBool{true});
         ctx.postEvent(d, "isActive", std::any(SFBool{true}));
       }
     }));
-    // set_value: snap all filters + destination to v, deactivate.
+    // set_value (§39.3.3): stop the transition, output v, then start a new
+    // transition from v towards the destination that is currently set. A
+    // stopped transition sends isActive FALSE now, and an output sends one event
+    // per timestamp, so the new transition's TRUE follows on the next tick.
     d->setOnSet_valueHandler(ctx.guardCallback(*this, [ep, d, &ctx](const ValueT &v) {
       for (auto &f : ep->filters) f = v;
-      ep->destination = v;
       d->emitValue_changed(v);
       ctx.postEvent(d, "value_changed", std::any(v));
-      if (ep->active) {
+      const bool wasActive = ep->active;
+      const bool moves =
+          FollowerArith<ValueT>::dist(FollowerArith<ValueT>::reshapeLike(v, ep->destination), ep->destination) > 0.0f;
+      ep->restart = false;
+      if (wasActive) {
         ep->active = false;
+        ep->restart = moves;
         d->emitIsActive(SFBool{false});
         ctx.postEvent(d, "isActive", std::any(SFBool{false}));
+      } else if (moves) {
+        ep->active = true;
+        d->emitIsActive(SFBool{true});
+        ctx.postEvent(d, "isActive", std::any(SFBool{true}));
       }
-      ep->active = false;
     }));
   }
 
@@ -90,6 +102,12 @@ public:
 
   void update(double now, X3DExecutionContext &ctx) override {
     for (auto &e : entries_) {
+      if (e->restart && now > e->lastTick) {
+        e->restart = false;
+        e->active = true;
+        e->node->emitIsActive(SFBool{true});
+        ctx.postEvent(e->node, "isActive", std::any(SFBool{true}));
+      }
       if (!e->active) {
         e->lastTick = now;
         continue;
@@ -159,7 +177,8 @@ public:
 /// Each destination delta contributes an independent cosine-shaped duration-long tap.
 /// Exactly at t = startTime + duration the output equals destination and the
 /// transition ends (isActive → false).  duration≤0 → immediate snap.
-/// set_value jumps the output and stops any active transition.
+/// set_value jumps the output and restarts the transition towards the
+/// destination that is set.
 template <typename NodeT, typename ValueT>
 class ChaserSystem : public System {
   using Arith = FollowerArith<ValueT>;
@@ -170,6 +189,7 @@ class ChaserSystem : public System {
     ValueT baseline, destination;
     std::vector<Tap> taps;
     bool active = false;
+    bool restart = false; // set_value stopped a transition; the next one starts on a later tick
     double lastTick = -1.0;
   };
   std::vector<std::unique_ptr<Entry>> entries_;
@@ -210,26 +230,40 @@ public:
       Delta delta = Arith::delta(previous, next);
       ep->taps.push_back({delta, next, (ep->lastTick < 0) ? 0.0 : ep->lastTick});
       ep->destination = v;
-      if (!ep->active) {
+      if (!ep->active && !ep->restart) {
         ep->active = true;
         c->emitIsActive(SFBool{true});
         ctx.postEvent(c, "isActive", std::any(SFBool{true}));
       }
     }));
 
-    // set_value: jump output, clear transition.
+    // set_value (§39.3.3): stop the transition, output v, then start a new
+    // transition from v towards the destination that is currently set, shaped
+    // as if set_destination had just arrived with that destination. A stopped
+    // transition sends isActive FALSE now, and an output sends one event per
+    // timestamp, so the new transition's TRUE follows on the next tick.
     c->setOnSet_valueHandler(ctx.guardCallback(*this, [ep, c, &ctx](const ValueT &v) {
       ep->baseline = v;
-      ep->destination = v;
       ep->taps.clear();
       c->emitValue_changed(v);
       ctx.postEvent(c, "value_changed", std::any(v));
-      if (ep->active) {
+      const bool wasActive = ep->active;
+      ValueT start = Arith::reshapeLike(v, ep->destination);
+      const bool moves = Arith::dist(start, ep->destination) > 0.0f;
+      if (moves)
+        ep->taps.push_back({Arith::delta(start, ep->destination), ep->destination,
+                            (ep->lastTick < 0) ? 0.0 : ep->lastTick});
+      ep->restart = false;
+      if (wasActive) {
         ep->active = false;
+        ep->restart = moves;
         c->emitIsActive(SFBool{false});
         ctx.postEvent(c, "isActive", std::any(SFBool{false}));
+      } else if (moves) {
+        ep->active = true;
+        c->emitIsActive(SFBool{true});
+        ctx.postEvent(c, "isActive", std::any(SFBool{true}));
       }
-      ep->active = false;
     }));
   }
 
@@ -244,8 +278,14 @@ public:
 
   void update(double now, X3DExecutionContext &ctx) override {
     for (auto &e : entries_) {
-      e->lastTick = now;
       NodeT *c = e->node;
+      if (e->restart && now > e->lastTick) {
+        e->restart = false;
+        e->active = true;
+        c->emitIsActive(SFBool{true});
+        ctx.postEvent(c, "isActive", std::any(SFBool{true}));
+      }
+      e->lastTick = now;
       double D = c->getDuration();
       ValueT out = e->baseline;
       while (!e->taps.empty() && (D <= 0.0 || now >= e->taps.front().startTime + D)) {

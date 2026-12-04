@@ -2,7 +2,7 @@
 title: View-dependent behavior
 summary: LOD level selection, ProximitySensor/VisibilitySensor/TransformSensor events, and Billboard view-facing rotation — the subsystem that couples the scene graph to the bound viewer each tick.
 tags: [subsystem, view-dependent, lod, visibility, transform-sensor, billboard, sensors]
-updated: 2026-06-25
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md
@@ -17,7 +17,7 @@ related:
 The View-Dependent System is the runtime subsystem that re-evaluates every scene-graph node whose correct behavior depends on the current viewer pose. It runs once per tick from the bound `Viewpoint` and is responsible for three distinct behaviors:
 
 1. LOD level selection — computes eye-to-center distance in each LOD node's local frame, applies the §23.4.3 step function, clamps to the child count, and fires `level_changed` on transitions.
-2. Environmental sensor edge detection — evaluates `ProximitySensor` (viewer-in-box, §22.4.1), `VisibilitySensor` (box-vs-six-plane view frustum, §22.4.3), and `TransformSensor` (targetObject-AABB-in-sensor-box, §22.4.2; the box is in the sensor's local frame, so ancestor Transforms move, scale and rotate it).
+2. Environmental sensor edge detection — evaluates `ProximitySensor` (viewer-in-box, §22.4.1), `VisibilitySensor` (box-vs-six-plane view frustum, §22.4.3), and `TransformSensor` (targetObject-AABB-in-sensor-box, §22.4.2; the box is in the sensor's local frame, so ancestor Transforms move, scale and rotate it; a target with no geometry, such as an empty Transform, is the point at its own origin; both frames are read live, so a transform written earlier in the tick is reported in that tick). Removing an active sensor from the scene posts isActive FALSE and exitTime in the removal's timestamp (`beforeDetach`).
     - Proximity and Visibility sensors evaluate the union of their active DEF/USE paths.
     - A cached visit-once pass identifies subtrees with sensors; the active per-path walk skips other subtrees and uses ADR-0037's `WalkBudget` with a 100,000-visit per-update cap, exposing truncation through `budgetExceeded()`.
     - The cache refreshes after scene or child-structure changes.

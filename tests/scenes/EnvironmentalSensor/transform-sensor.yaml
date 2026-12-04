@@ -1,0 +1,52 @@
+title: TransformSensor reports the target's enter, exit, position and orientation in its own coordinates
+component: EnvironmentalSensor
+spec:
+  - "§22.4.2 TransformSensor"
+covers: [TransformSensor]
+run: {fps: 10, duration: 3}
+inputs:
+  - {at: 0.5, send: Target.set_translation, value: "10 0 0"}
+  - {at: 1.5, send: Target.set_translation, value: "0 1 0"}
+  - {at: 1.7, send: Target.set_rotation, value: "0 1 0 1.2"}
+  - {at: 1.8, send: Target.set_translation, value: "0 0 1"}
+  - {at: 2.2, send: Sensor.set_enabled, value: false}
+  - {at: 2.4, send: Target.set_translation, value: "0 0 0.5"}
+  - {at: 2.6, send: Target.set_translation, value: "0 0 0.2"}
+expect:
+  - field: Sensor.isActive
+    during: [0, 0.4]
+    equals: true
+    why: "§22.4.2: a TransformSensor read from a file generates isActive TRUE when the target is inside the box; the target at the origin is inside the 4 m box centred at the origin"
+  - field: Sensor.isActive
+    during: [0.6, 1.4]
+    equals: false
+    why: "§22.4.2: the target at x = 10 is outside the box spanning -2 to 2 on each axis, so isActive is FALSE"
+  - event: Sensor.exitTime
+    during: [0, 2.1]
+    count: 1
+    why: "§22.4.2: exitTime is generated whenever isActive FALSE is generated; the target leaves the box once while the sensor is enabled, at the 0.5 s move to x = 10"
+  - event: Sensor.position_changed
+    during: [0.6, 1.4]
+    count: 0
+    why: "§22.4.2: position_changed is sent only while the target is contained within the region; the target is outside from 0.6 s to 1.4 s"
+  - field: Sensor.isActive
+    during: [1.5, 2.0]
+    equals: true
+    why: "§22.4.2: the target at (0 1 0) is inside the box again, so isActive is TRUE"
+  - field: Sensor.position_changed
+    at: 1.5
+    equals: "0 1 0"
+    why: "§22.4.2: position_changed is the target's position in the sensor's coordinate system; the sensor has no transform, so this is the target's translation"
+  - field: Sensor.orientation_changed
+    at: 1.7
+    equals: "0 1 0 1.2"
+    as: rotation
+    why: "§22.4.2: orientation_changed is the target's orientation in the sensor's coordinate system; the target is rotated 1.2 rad about Y while inside the box"
+  - field: Sensor.position_changed
+    at: 1.8
+    equals: "0 0 1"
+    why: "§22.4.2: position_changed is sent whenever the target moves while contained within the region"
+  - event: Sensor.position_changed
+    during: [2.3, 2.9]
+    count: 0
+    why: "§22.4.2: a disabled sensor does not send events; the sensor is disabled at 2.2 s, and the target moves at 2.4 s and 2.6 s"

@@ -1,0 +1,32 @@
+title: Disabling one system preserves a shared emitter and the other system's clock
+component: ParticleSystems
+spec: ["§40.4.5 ParticleSystem", "§40.4.3 ExplosionEmitter", "§40.3.1 X3DParticleEmitterNode", "§40.2.4 Randomness and variation"]
+covers: [ParticleSystem, ExplosionEmitter]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: A.enabled, value: false}
+  - {at: 0.6, send: A.enabled, value: true}
+expect:
+  - field: Shared.on
+    during: [0.3, 1]
+    equals: true
+    why: "§40.4.5: disabling and restarting A must not change the shared emitter's on field."
+  - event: Shared.on_changed
+    count: 0
+    why: "§40.4.5: enabled controls the system without writing the emitter's on field."
+  - feed: items.B.particles.count
+    at: 0.4
+    equals: 5
+    why: "§40.4.3 and §40.4.5: B's five explosion particles remain alive when only A is disabled."
+  - feed: items.B.particles.maxAge
+    at: 0.8
+    equals: 0.8
+    why: "§40.4.3 and §40.4.5: B emitted at time zero and neither disabling nor restarting A resets B's local clock."
+  - feed: items.A.particles.maxAge
+    at: 0.8
+    equals: 0.2
+    why: "§40.4.5: enabling A at 0.6 restarts its local time at zero instead of resuming the old particles."
+  - feed: items.A.particles.count
+    at: 0.8
+    equals: 3
+    why: "§40.4.3 and §40.4.5: the restart generates A's three available particles again."

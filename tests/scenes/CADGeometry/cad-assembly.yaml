@@ -1,0 +1,52 @@
+title: CADAssembly groups parts and subassemblies and hides exactly the content below it when not visible
+component: CADGeometry
+spec:
+  - "§32.4.1 CADAssembly"
+  - "§32.2.2 Product structure nodes"
+  - "§10.2.1 Grouping and children node types"
+  - "§10.3.1 X3DBoundedObject"
+covers: [CADAssembly]
+run: {fps: 10, duration: 1.5}
+inputs:
+  - {at: 0.5, send: Bay.set_visible, value: false}
+  - {at: 1.0, send: Car.set_visible, value: false}
+  - {at: 1.3, send: Car.set_visible, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [EngineShape, Marker, WheelShape]
+    why: "§32.4.1: the children field can contain X3DChildNode types and the node holds a set of assemblies or parts, so the part and the subassembly's part are both traversed"
+  - feed: items.WheelShape.origin
+    at: 0
+    equals: [-3, 0, 0]
+    tol: 1e-4
+    why: "§32.2.2: the part is a child of the assembly and §32.4.4 places its CADFace by the part's translation, so the wheel geometry sits at -3 0 0"
+  - feed: items.EngineShape.origin
+    at: 0
+    equals: [3, 0, 0]
+    tol: 1e-4
+    why: "§32.2.2: an assembly may contain a subassembly, and the part under it keeps its own translation 3 0 0; §10.2.1 makes the assembly introduce no transformation of its own"
+  - field: Car.name
+    at: 0
+    equals: "car"
+    why: "§32.4.1: the name field specifies the name of the CADAssembly and is stored as given"
+  - field: Car.visible
+    at: 0
+    equals: true
+    why: "§32.4.1: the field table gives visible the default TRUE"
+  - field: Car.bboxSize
+    at: 0
+    equals: [-1, -1, -1]
+    why: "§32.4.1: the field table gives bboxSize the default -1 -1 -1, which per §10.3.1 means the bounding box is not specified"
+  - feed: items
+    at: 0.5
+    keys: [Marker, WheelShape]
+    why: "§10.3.1: visible FALSE means the content within that node is not visually displayed, so only the subassembly's content disappears and the part directly under Car stays"
+  - feed: items
+    at: 1.0
+    keys: [Marker]
+    why: "§10.3.1: visible FALSE on the outer assembly hides all content below it, both the part and the subassembly"
+  - feed: items
+    at: 1.3
+    keys: [Marker, WheelShape]
+    why: "§10.3.1: visible TRUE on Car displays its content again, but the subassembly Bay is still not visible, so its part does not return"

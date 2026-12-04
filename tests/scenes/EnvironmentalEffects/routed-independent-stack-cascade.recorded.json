@@ -1,0 +1,120 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Day.bindTime", "0.1"], ["Day.isBound", "false"], ["Night.bindTime", "0.1"], ["Night.isBound", "true"], ["Clear.bindTime", "0.1"], ["Clear.isBound", "false"], ["Haze.bindTime", "0.1"], ["Haze.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Clear.bindTime", "0.30000000000000004"], ["Clear.isBound", "true"], ["Haze.bindTime", "0.30000000000000004"], ["Haze.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Day.bindTime", "0.4"], ["Day.isBound", "true"], ["Night.bindTime", "0.4"], ["Night.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": [
+    {
+      "tick": 1,
+      "t": 0.1,
+      "feed": {
+        "items": {},
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "Night",
+          "skyColor": [
+            [
+              0.1,
+              0.1,
+              0.2
+            ]
+          ],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            0.4,
+            0.4,
+            0.4
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 6
+        },
+        "layers": 1
+      }
+    },
+    {
+      "tick": 3,
+      "t": 0.3,
+      "feed": {
+        "items": {},
+        "lights": [],
+        "camera": {
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "direction": [
+            0,
+            0,
+            -1
+          ],
+          "up": [
+            0,
+            1,
+            0
+          ],
+          "fieldOfView": 0.7854,
+          "nearPlane": 0.1,
+          "farPlane": 10000,
+          "ortho": false,
+          "orthoFieldOfView": []
+        },
+        "background": {
+          "node": "Night",
+          "skyColor": [
+            [
+              0.1,
+              0.1,
+              0.2
+            ]
+          ],
+          "skyAngle": [],
+          "groundColor": [],
+          "groundAngle": [],
+          "transparency": 0,
+          "panorama": false
+        },
+        "fog": {
+          "color": [
+            1,
+            1,
+            1
+          ],
+          "type": "LINEAR",
+          "visibilityRange": 30
+        },
+        "layers": 1
+      }
+    }
+  ]
+}

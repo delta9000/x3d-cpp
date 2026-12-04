@@ -1,0 +1,32 @@
+title: Routed texture parameters finish in one tick with redundant routing ignored
+component: Texturing3D
+spec: ["§33.4.6 TextureTransform3D", "§4.4.2.2 Field semantics", "§4.4.8.2 Routes", "§4.4.8.3 Execution model"]
+covers: [TextureTransform3D]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.2, send: A.translation, value: "-2 0 3"}
+expect:
+  - field: B.center
+    at: 0.1
+    equals: "0 0 0"
+    why: "§4.4.8.2: the route has no source event before 0.2 and cannot transfer a value early."
+  - field: B.center
+    at: 0.2
+    equals: "-2 0 3"
+    why: "§33.4.6 and §4.4.8.3: the first route transfers the vector in the initiating timestamp."
+  - field: C.scale
+    during: [0.2, 0.4]
+    equals: "-2 0 3"
+    why: "§33.4.6 and §4.4.8.3: the second route completes in the same cascade and its value persists."
+  - order: [A.translation, B.center, C.scale]
+    at: 0.2
+    why: "§4.4.2.2 and §4.4.8.3: each downstream event is caused by receipt of the preceding event."
+  - event: B.center
+    at: 0.2
+    count: 1
+    equals: "-2 0 3"
+    why: "§4.4.8.2: the identical second ROUTE is ignored."
+  - event: C.scale
+    during: [0.3, 0.4]
+    count: 0
+    why: "§4.4.8.3: the cascade completes at 0.2 rather than delaying its tail to a later tick."

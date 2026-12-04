@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="CADGeometry" level="1"/></head>
+  <Scene>
+    <Shape DEF="Direct"><QuadSet DEF="DirectQuads">
+      <Coordinate DEF="Points" point="2 3 0 4 3 0 4 5 0 2 5 0"/>
+    </QuadSet></Shape>
+    <Shape DEF="Indexed"><IndexedQuadSet DEF="IndexedQuads" index="0 1 2 3">
+      <Coordinate USE="Points"/>
+    </IndexedQuadSet></Shape>
+  </Scene>
+</X3D>

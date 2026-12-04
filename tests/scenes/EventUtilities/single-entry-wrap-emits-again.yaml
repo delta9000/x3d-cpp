@@ -1,0 +1,38 @@
+title: A single entry wraps to itself and emits the minimum signed integer again
+component: EventUtilities
+spec: ["§30.3.1 X3DSequencerNode", "§30.4.5 IntegerSequencer"]
+covers: [IntegerSequencer]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Only.next, value: true}
+  - {at: 0.2, send: Only.previous, value: true}
+  - {at: 0.3, send: Only.next, value: true}
+  - {at: 0.4, send: Only.previous, value: false}
+expect:
+  - field: Only.key
+    at: 0
+    equals: 2
+    why: "§30.3.1: key is the authored single-element array, with no restriction to the unit interval."
+  - field: Only.keyValue
+    at: 0
+    equals: -2147483648
+    why: "§30.4.5: the MFInt32 keyValue stores the authored minimum signed 32-bit integer."
+  - event: Only.value_changed
+    at: 0.1
+    count: 1
+    equals: -2147483648
+    why: "§30.3.1: internal fraction starts at the only key, so next wraps from the last element to that same first element and issues an event."
+  - event: Only.value_changed
+    at: 0.2
+    count: 1
+    equals: -2147483648
+    why: "§30.3.1: previous wraps from the only first element to the same last element and still issues an event."
+  - event: Only.value_changed
+    at: 0.3
+    count: 1
+    equals: -2147483648
+    why: "§30.3.1: another TRUE next issues another event even though the single-entry wrap repeats the output value."
+  - event: Only.value_changed
+    at: 0.4
+    count: 0
+    why: "§30.3.1: FALSE previous has no effect even when both wrap boundaries are the same entry."

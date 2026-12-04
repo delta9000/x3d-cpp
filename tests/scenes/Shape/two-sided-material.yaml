@@ -1,0 +1,42 @@
+title: TwoSidedMaterial defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.9 TwoSidedMaterial"
+  - "§4.4.2.2 Field semantics"
+covers: [TwoSidedMaterial]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.backDiffuseColor, value: "1 0 0"}
+  - {at: 0.4, send: Subject.separateBackColor, value: true}
+expect:
+  - field: Subject.separateBackColor
+    at: 0
+    equals: false
+    why: "\u00a712.4.9: separateBackColor has the declared default False."
+  - field: Subject.backDiffuseColor
+    at: 0
+    equals: "0.8 0.8 0.8"
+    why: "\u00a712.4.9: backDiffuseColor has the declared default 0.8 0.8 0.8."
+  - field: Subject.backAmbientIntensity
+    at: 0
+    equals: 0.2
+    why: "\u00a712.4.9: backAmbientIntensity has the declared default 0.2."
+  - field: Subject.backTransparency
+    at: 0
+    equals: 0
+    why: "\u00a712.4.9: backTransparency has the declared default 0."
+  - field: Subject.backDiffuseColor
+    at: 0.2
+    equals: "1 0 0"
+    why: "\u00a712.4.9: backDiffuseColor is inputOutput; the event sets its stored value to 1 0 0 (\u00a74.4.2.2)."
+  - field: Subject.separateBackColor
+    at: 0.4
+    equals: true
+    why: "\u00a712.4.9: separateBackColor is inputOutput; the event sets its stored value to True (\u00a74.4.2.2)."
+  - feed: items.Object.material.diffuse
+    at: 0.4
+    equals: [0.8, 0.8, 0.8]
+    why: "\u00a712.4.9: the associated geometry uses this material color; alpha controls or back-face fields do not replace the front color."
+  - event: Subject.backDiffuseColor
+    count: 1
+    why: "§4.4.2.2: this inputOutput field receives the 1 explicitly scheduled input event(s); the loading default is not an input event."

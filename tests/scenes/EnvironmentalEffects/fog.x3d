@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="EnvironmentalEffects" level="3"/>
+    <meta name="description" content="Fog defaults and input-driven changes."/>
+  </head>
+  <Scene>
+    <Fog DEF="Base"/>
+    <Fog DEF="Other"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,38 @@
+title: An unselected Script retains internal state across selection changes
+component: Scripting
+spec: ["§29.4.1 Script", "§29.2.1 Overview", "§10.4.3 Switch"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Counter.step, value: 4}
+  - {at: 0.2, send: Hidden.set_whichChoice, value: 0}
+  - {at: 0.3, send: Counter.step, value: 6}
+  - {at: 0.4, send: Hidden.set_whichChoice, value: -1}
+  - {at: 0.5, send: Counter.step, value: -3}
+expect:
+  - field: Counter.total
+    at: 0.1
+    equals: 4
+    why: "§29.4.1: the explicit unselected-Switch example requires this child Script to operate; step accumulates 4."
+  - field: Counter.total
+    at: 0.2
+    equals: 4
+    why: "§29.4.1, §29.2.1: selecting the Script does not restart its program or discard retained state."
+  - field: Counter.total
+    at: 0.3
+    equals: 10
+    why: "§29.2.1: internal state persists between executions, so the selected handler adds 6 to the earlier 4."
+  - field: Counter.total
+    at: 0.4
+    equals: 10
+    why: "§29.4.1: deselection has no effect on Script operation and does not reset its accumulated value."
+  - field: Counter.total
+    at: 0.5
+    equals: 7
+    why: "§29.2.1, §29.4.1: the hidden Script executes again with retained state, giving 10 - 3."
+  - event: Counter.total
+    at: 0.5
+    equals: 7
+    count: 1
+    why: "§10.4.3, §29.4.1: an unselected child continues sending events, including the final accumulated total."

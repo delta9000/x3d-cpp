@@ -29,6 +29,7 @@
 #define X3D_RUNTIME_SCENE_BUILDER_HPP
 
 #include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
 #include "X3DDocument.hpp"
 #include "codecs/FieldValueIO.hpp"
 #include "x3d/core/X3DReflection.hpp"
@@ -211,7 +212,7 @@ public:
         dst->access != AccessType::InputOutput)
       detail::fail("route: " + detail::describe(*to) + "." + toField +
                    " is not an input");
-    if (src->type != dst->type)
+    if (!x3d::runtime::sameWireType(src->type, dst->type))
       detail::fail("route: " + detail::describe(*from) + "." + fromField +
                    " and " + detail::describe(*to) + "." + toField +
                    " have different field types");
@@ -273,7 +274,11 @@ public:
   void attach(X3DNode &parent, std::shared_ptr<X3DNode> child,
               std::string field) {
     if (!child) detail::fail("add: null child");
-    if (field.empty()) field = child->defaultContainerField();
+    if (field.empty()) {
+      field = child->defaultContainerField();
+      // A metadata node's "value" default applies only under a MetadataSet.
+      if (field == "value" && !detail::findField(parent, field)) field = "metadata";
+    }
     const auto *f = detail::findField(parent, field);
     if (!f)
       detail::fail("add: " + detail::describe(parent) + " has no field '" +

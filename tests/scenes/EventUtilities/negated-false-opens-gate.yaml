@@ -1,0 +1,34 @@
+title: Negated FALSE events operate a gate while negated TRUE events leave it alone
+component: EventUtilities
+spec: ["§30.2.2 Mutating events", "§30.4.1 BooleanFilter", "§30.4.3 BooleanToggle", "§4.4.8.3 Execution model"]
+covers: [BooleanFilter, BooleanToggle]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Invert.set_boolean, value: false}
+  - {at: 0.2, send: Invert.set_boolean, value: true}
+  - {at: 0.3, send: Invert.set_boolean, value: false}
+expect:
+  - field: Gate.toggle
+    at: 0
+    equals: true
+    why: "§30.4.3: the authored toggle state is TRUE before any negated input arrives."
+  - field: Gate.toggle
+    at: 0.1
+    equals: false
+    why: "§30.2.2 and §30.4.3: negating FALSE produces TRUE, which negates the authored TRUE gate state."
+  - event: Gate.set_boolean
+    at: 0.2
+    count: 1
+    equals: false
+    why: "§30.4.1: inputNegate routes the negation of TRUE to the gate, rather than suppressing the input."
+  - event: Gate.toggle
+    at: 0.2
+    count: 0
+    why: "§30.4.3: the delivered negated TRUE is FALSE and does not generate a toggle event."
+  - field: Gate.toggle
+    at: 0.3
+    equals: true
+    why: "§30.2.2 and §30.4.3: the second FALSE source event becomes a second TRUE gate input, restoring the authored state."
+  - order: [Invert.set_boolean, Invert.inputNegate, Gate.set_boolean, Gate.toggle]
+    at: 0.3
+    why: "§4.4.8.3: the negation and its routed gate transition follow the source event in the same cascade."

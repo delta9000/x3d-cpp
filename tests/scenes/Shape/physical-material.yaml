@@ -1,0 +1,51 @@
+title: PhysicalMaterial defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.6 PhysicalMaterial"
+  - "§4.4.2.2 Field semantics"
+covers: [PhysicalMaterial]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.baseColor, value: "0.2 0.4 0.6"}
+  - {at: 0.4, send: Subject.metallic, value: 0}
+  - {at: 0.6, send: Subject.roughness, value: 0.25}
+expect:
+  - field: Subject.baseColor
+    at: 0
+    equals: "1 1 1"
+    why: "\u00a712.4.6: baseColor has the declared default 1 1 1."
+  - field: Subject.metallic
+    at: 0
+    equals: 1
+    why: "\u00a712.4.6: metallic has the declared default 1."
+  - field: Subject.roughness
+    at: 0
+    equals: 1
+    why: "\u00a712.4.6: roughness has the declared default 1."
+  - field: Subject.emissiveColor
+    at: 0
+    equals: "0 0 0"
+    why: "\u00a712.4.6: emissiveColor has the declared default 0 0 0."
+  - field: Subject.transparency
+    at: 0
+    equals: 0
+    why: "\u00a712.4.6: transparency has the declared default 0."
+  - field: Subject.baseColor
+    at: 0.2
+    equals: "0.2 0.4 0.6"
+    why: "\u00a712.4.6: baseColor is inputOutput; the event sets its stored value to 0.2 0.4 0.6 (\u00a74.4.2.2)."
+  - field: Subject.metallic
+    at: 0.4
+    equals: 0
+    why: "\u00a712.4.6: metallic is inputOutput; the event sets its stored value to 0 (\u00a74.4.2.2)."
+  - field: Subject.roughness
+    at: 0.6
+    equals: 0.25
+    why: "\u00a712.4.6: roughness is inputOutput; the event sets its stored value to 0.25 (\u00a74.4.2.2)."
+  - feed: items.Object.material.baseColor
+    at: 0.2
+    equals: [0.2, 0.4, 0.6]
+    why: "\u00a712.4.6: the associated geometry uses this material color; alpha controls or back-face fields do not replace the front color."
+  - event: Subject.baseColor
+    count: 1
+    why: "§4.4.2.2: this inputOutput field receives the 1 explicitly scheduled input event(s); the loading default is not an input event."

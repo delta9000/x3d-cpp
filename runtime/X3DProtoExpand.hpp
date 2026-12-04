@@ -3,6 +3,7 @@
 #define X3D_RUNTIME_PROTO_EXPAND_HPP
 
 #include "FieldRead.hpp"
+#include "FieldTypeMatch.hpp"
 #include "DynamicField.hpp"
 #include "RecursionLimits.hpp"
 #include "X3DProtoClone.hpp"
@@ -135,6 +136,8 @@ inline void attachToParent(const std::shared_ptr<X3DNode> &parent,
                            const std::string &field,
                            const std::shared_ptr<X3DNode> &primary) {
   std::string slot = field.empty() ? primary->defaultContainerField() : field;
+  // A metadata node's "value" default applies only under a MetadataSet.
+  if (field.empty() && slot == "value" && !findField(*parent, slot)) slot = "metadata";
   const FieldInfo *fi = findField(*parent, slot);
   if (!fi || !fi->set) return;
   if (fi->type == X3DFieldType::SFNode) {
@@ -448,7 +451,7 @@ expandInstance(ProtoInstance &inst, Scene &scene,
       }
       if (nestedPf &&
           (!isValidIsMapping(nestedPf->access, outerPf->access) ||
-           nestedPf->type != outerPf->type)) {
+           !sameWireType(nestedPf->type, outerPf->type))) {
         warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
                             is.nodeField + " IS " + is.protoField +
                                 " (access/type mismatch per Table 4.4)"});
@@ -769,7 +772,7 @@ expandInstance(ProtoInstance &inst, Scene &scene,
                                      false, routeName);
     if (sources.targets.empty() || sinks.targets.empty()) continue;
     if (sources.nominalType && sinks.nominalType &&
-        *sources.nominalType != *sinks.nominalType) {
+        !sameWireType(*sources.nominalType, *sinks.nominalType)) {
       warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
                           routeName + ": type mismatch"});
       continue;
@@ -879,7 +882,7 @@ expandInstance(ProtoInstance &inst, Scene &scene,
           findNestedIsField(*innerFields, is.nodeField, outerPf->access);
       if (!innerPf) continue;
       if (!isValidIsMapping(innerPf->access, outerPf->access) ||
-          innerPf->type != outerPf->type)
+          !sameWireType(innerPf->type, outerPf->type))
         continue;
       auto targets = child.targets.find(innerPf->name);
       if (targets == child.targets.end()) continue;

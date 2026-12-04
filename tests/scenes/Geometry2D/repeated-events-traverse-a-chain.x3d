@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geometry2D" level="2"/></head>
+  <Scene>
+    <Shape DEF="First"><Polypoint2D DEF="A"/></Shape>
+    <Shape DEF="Middle"><Polypoint2D DEF="B"/></Shape>
+    <Shape DEF="Last"><Polypoint2D DEF="C"/></Shape>
+    <ROUTE fromNode="A" fromField="point_changed" toNode="B" toField="set_point"/>
+    <ROUTE fromNode="B" fromField="point_changed" toNode="C" toField="set_point"/>
+  </Scene>
+</X3D>

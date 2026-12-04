@@ -1,0 +1,34 @@
+title: Descendant pose names remain nonempty through legal renaming
+component: HAnim
+spec: ["ISO/IEC 19775-1 4.1 draft §26.2.1 Naming conventions", "ISO/IEC 19775-1 4.1 draft §26.3.5 HAnimPose", "§4.4.2.2 Field semantics"]
+covers: [HAnimPose]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: FirstPose.set_name, value: ready}
+  - {at: 0.3, send: FirstPose.set_name, value: q}
+expect:
+  - field: FirstPose.name
+    at: 0
+    equals: p
+    why: "ISO/IEC 19775-1 4.1 draft §26.2.1 requires nonzero name length for each HAnim node under a humanoid; §26.3.5 requires a pose name. This authored one-character name meets that boundary."
+  - field: SecondPose.name
+    during: [0, 0.4]
+    equals: rest
+    why: "ISO/IEC 19775-1 4.1 draft §26.2.1 applies to every descendant HAnim node; this second pose retains its separate nonempty name under §4.4.2.2."
+  - field: FirstPose.name
+    at: 0.1
+    equals: ready
+    why: "ISO/IEC 19775-1 4.1 draft §26.2.1 is satisfied by the new nonempty value; ISO/IEC 19775-1 4.1 draft §26.3.5 declares name inputOutput."
+  - event: FirstPose.name
+    at: 0.1
+    count: 1
+    equals: ready
+    why: "§4.4.2.2: the name inputOutput field emits the received value with the same timestamp."
+  - field: FirstPose.name
+    at: 0.3
+    equals: q
+    why: "ISO/IEC 19775-1 4.1 draft §26.2.1 specifies nonzero length, so a one-character replacement remains valid; §26.3.5 makes name writable."
+  - field: FirstPose.name
+    at: 0.4
+    equals: q
+    why: "§4.4.2.2: the legal replacement persists into a later tick without another event."

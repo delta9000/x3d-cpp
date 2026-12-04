@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Geometry2D" level="2"/></head>
+  <Scene>
+    <Shape DEF="Pie"><ArcClose2D DEF="PieGeometry" /></Shape>
+    <Shape DEF="Chord"><ArcClose2D DEF="ChordGeometry" closureType="CHORD" radius="2"/></Shape>
+    <Shape DEF="Full"><ArcClose2D DEF="FullGeometry" closureType="CHORD" startAngle="0.5" endAngle="0.5"/></Shape>
+  </Scene>
+</X3D>

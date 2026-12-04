@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="CubeMapTexturing" level="2"/>
+    <meta name="description" content="GeneratedCubeMapTexture: update field defaults and NEXT_FRAME_ONLY auto reset."/>
+  </head>
+  <Scene>
+    <Shape DEF="Cube">
+      <Appearance>
+        <GeneratedCubeMapTexture DEF="Gen"/>
+      </Appearance>
+      <Box size="1 1 1"/>
+    </Shape>
+  </Scene>
+</X3D>

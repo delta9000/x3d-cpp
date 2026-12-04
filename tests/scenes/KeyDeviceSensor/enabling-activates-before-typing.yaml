@@ -1,0 +1,37 @@
+title: Enabling activates each kind of key device sensor without typing
+component: KeyDeviceSensor
+spec: ["§21.2 Concepts", "§21.3.1 X3DKeyDeviceSensorNode"]
+covers: [KeySensor, StringSensor]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Keys.set_enabled, value: true}
+  - {at: 0.3, send: Words.set_enabled, value: true}
+  - {at: 0.5, send: Keys.set_enabled, value: true}
+expect:
+  - field: Keys.isActive
+    at: 0.1
+    equals: true
+    why: "§21.2: setting enabled TRUE causes isActive to be set TRUE without requiring a key press"
+  - event: Keys.isActive
+    at: 0.1
+    count: 1
+    equals: true
+    why: "§21.2: the activation state change generates an isActive event usable for prompting"
+  - field: Words.isActive
+    at: 0.3
+    equals: true
+    why: "§21.2 and §21.3.1: enabling also activates the StringSensor before any string has been typed"
+  - event: Words.isActive
+    at: 0.3
+    count: 1
+    equals: true
+    why: "§21.2: Words reports its activation as an isActive event at the enabling timestamp"
+  - field: Keys.isActive
+    at: 0.5
+    equals: true
+    why: "§21.2: enabling the displaced sensor again activates it without keyboard input"
+  - event: Keys.isActive
+    at: 0.5
+    count: 1
+    equals: true
+    why: "§21.2: renewed activation after exclusive ownership transfers generates another prompting event"

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Group DEF="List"><Group DEF="A"/><Group DEF="B"/></Group>
+    <Group DEF="C"/>
+  </Scene>
+</X3D>

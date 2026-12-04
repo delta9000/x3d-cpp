@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Target" translation="1 2 3"/>
+    <Script DEF="Writer" directOutput="true">
+      <field name="target" type="SFNode" accessType="initializeOnly"><Transform USE="Target"/></field>
+      <field name="write" type="SFFloat" accessType="inputOnly"/>
+      <field name="beforeCommit" type="SFVec3f" accessType="outputOnly"/>
+      <![CDATA[ecmascript:
+function write(v, t) {
+  target.set_translation = new SFVec3f(99, 99, 99);
+  target.set_translation = new SFVec3f(v, 4, 5);
+  beforeCommit = target.translation;
+}
+]]>
+    </Script>
+  </Scene>
+</X3D>

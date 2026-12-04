@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoViewpoint is a bindable viewpoint whose position is a geospatial coordinate; binding moves the viewer to it."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Plain" position="0 0 10"/>
+    <GeoOrigin DEF="Base" geoCoords="6378137 0 0" geoSystem='"GC"'/>
+    <GeoViewpoint DEF="Geo" position="6378237 0 0" geoSystem='"GC"' speedFactor="2">
+      <GeoOrigin USE="Base" containerField="geoOrigin"/>
+    </GeoViewpoint>
+  </Scene>
+</X3D>

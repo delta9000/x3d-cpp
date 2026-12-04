@@ -1,0 +1,35 @@
+title: Bypassed filters forward destinations through a follower chain immediately
+component: Followers
+spec: ["§39.3.2 X3DDamperNode", "§39.4.12 ScalarDamper"]
+covers: [ScalarDamper]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: NoFilters.set_destination, value: -4}
+  - {at: 0.2, send: NoFilters.tau, value: 1000}
+  - {at: 0.3, send: NoFilters.set_destination, value: 7}
+expect:
+  - field: NoFilters.value_changed
+    at: 0.1
+    equals: -4
+    why: "§39.3.2: order zero forwards the destination immediately despite tau 100"
+  - event: ZeroTau.set_destination
+    at: 0.1
+    count: 1
+    equals: -4
+    why: "§39.3.2: the first damper directly forwards -4 through the ROUTE to the second damper"
+  - field: ZeroTau.value_changed
+    at: 0.1
+    equals: -4
+    why: "§39.3.2: tau zero directly forwards the routed destination even with five filters"
+  - field: NoFilters.value_changed
+    during: [0.2, 0.2]
+    equals: -4
+    why: "§39.3.2: changing tau cannot introduce filtering when order is zero"
+  - field: NoFilters.value_changed
+    at: 0.3
+    equals: 7
+    why: "§39.3.2: order zero still forwards immediately after tau changes to 1000"
+  - field: ZeroTau.value_changed
+    at: 0.3
+    equals: 7
+    why: "§39.3.2: the chained tau-zero damper forwards the new routed value in the same tick"

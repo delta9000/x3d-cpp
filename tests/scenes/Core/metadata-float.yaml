@@ -1,0 +1,57 @@
+title: MetadataFloat stores single-precision metadata values within six decimal digits
+component: Core
+spec:
+  - "§7.4.3 MetadataFloat"
+  - "§5.3.5 SFFloat and MFFloat"
+  - "§4.4.2.2 Field semantics"
+  - "§7.2.4.3 Integration with X3D worlds"
+covers: [MetadataFloat]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Measure.set_value, value: "-0.5 100 2.25"}
+  - {at: 0.2, send: Measure.set_value, value: "-0.5 100 2.25"}
+expect:
+  - field: Measure.value
+    at: 0
+    equals: [0.1, -1.5, 2.75]
+    tol: 1e-6
+    why: "§4.4.2.2: the initial value of an inputOutput field is its specified value in the file; §7.4.3 value is the list of single-precision metadata and §5.3.5 allows it to be kept to six decimal digits, so 0.1 is within 1e-6 of 0.1"
+  - field: Measure.value
+    at: 0
+    length: 3
+    why: "§7.4.3 with §5.3.5: MFFloat holds zero or more numbers, and the file lists three"
+  - field: Bare.value
+    at: 0
+    length: 0
+    why: "§7.4.3 with §5.3.5: an unspecified MFFloat field is the empty list"
+  - field: Bare.name
+    at: 0
+    length: 0
+    why: "§7.4.3 with §7.3.4: name defaults to the empty string"
+  - field: Measure.value
+    at: 0.1
+    equals: [-0.5, 100, 2.25]
+    tol: 1e-6
+    why: "§4.4.2.2: an event sent to the inputOutput field set_value becomes the field's value"
+  - event: Measure.value
+    at: 0.1
+    count: 1
+    equals: [-0.5, 100, 2.25]
+    why: "§4.4.2.2: an inputOutput field generates an event with the value it received; §4.4.8.3 allows at most one event per field per timestamp"
+  - field: Measure.value
+    at: 0.2
+    equals: [-0.5, 100, 2.25]
+    tol: 1e-6
+    why: "§4.4.2.2: the second set_value repeats the list the field already holds, so the stored value stays as it is"
+  - event: Measure.value
+    at: 0.2
+    count: 1
+    equals: [-0.5, 100, 2.25]
+    why: "§4.4.2.2: every received event generates an output event with its value, so a repeated value is still sent once"
+  - field: Measure.value
+    changes: 1
+    why: "§4.4.2.2: the stored list differs from its value after loading only at 0.1; the 0.2 send writes the same list"
+  - feed: items
+    at: 0.1
+    keys: [Marker]
+    why: "§7.2.4.3: metadata is not included as part of the depiction of the world, so the two MetadataFloat roots make no render item and only the Shape does"

@@ -1,0 +1,53 @@
+title: MetadataBoolean stores a list of boolean metadata and re-sends it when set
+component: Core
+spec:
+  - "§7.4.1 MetadataBoolean"
+  - "§4.4.2.2 Field semantics"
+  - "§7.2.4.3 Integration with X3D worlds"
+covers: [MetadataBoolean]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Flag.set_value, value: "true true false"}
+  - {at: 0.2, send: Flag.set_value, value: "true true false"}
+expect:
+  - field: Flag.value
+    at: 0
+    equals: [false, true]
+    why: "§4.4.2.2: the initial value of an inputOutput field is its specified value in the file; §7.4.1 gives value as the list of boolean metadata, here FALSE TRUE"
+  - field: Flag.name
+    at: 0
+    length: 1
+    why: "§7.4.1: name is one SFString and the file supplies test.flags, so it holds a single string"
+  - field: Bare.value
+    at: 0
+    length: 0
+    why: "§7.4.1 with §5.3.1: an unspecified MFBool field is the empty list"
+  - field: Bare.reference
+    at: 0
+    length: 0
+    why: "§7.3.4: reference defaults to the empty string, so it carries no value"
+  - field: Flag.value
+    at: 0.1
+    equals: [true, true, false]
+    why: "§4.4.2.2: an event sent to the inputOutput field, called here by its set_value name, becomes the field's value"
+  - event: Flag.value
+    at: 0.1
+    count: 1
+    equals: [true, true, false]
+    why: "§4.4.2.2: when an inputOutput field receives an event it generates an event with the same value and timestamp; §4.4.8.3 allows at most one event per field per timestamp"
+  - field: Flag.value
+    at: 0.2
+    equals: [true, true, false]
+    why: "§4.4.2.2: the second set_value carries the value the field already holds, so the stored value does not change"
+  - event: Flag.value
+    at: 0.2
+    count: 1
+    equals: [true, true, false]
+    why: "§4.4.2.2: every received event generates an output event with its value, so a repeated value is still sent once"
+  - field: Flag.value
+    changes: 1
+    why: "§4.4.2.2: the stored list differs from its value after loading only at 0.1; the 0.2 send writes the same list"
+  - feed: items
+    at: 0.2
+    keys: [Marker]
+    why: "§7.2.4.3: metadata is not included as part of the depiction of the world, so the two MetadataBoolean roots make no render item and only the Shape does"

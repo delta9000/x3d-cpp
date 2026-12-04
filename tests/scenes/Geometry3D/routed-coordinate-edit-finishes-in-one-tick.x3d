@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0"><Scene>
+  <Shape DEF="SourceShape"><IndexedFaceSet DEF="SourceMesh" coordIndex="0 1 2 -1">
+    <Coordinate DEF="Source" point="0 0 0 1 0 0 0 1 0"/>
+  </IndexedFaceSet></Shape>
+  <Shape DEF="TargetShape"><IndexedFaceSet DEF="TargetMesh" coordIndex="0 1 2 -1">
+    <Coordinate DEF="Target" point="0 0 0 1 0 0 0 1 0"/>
+  </IndexedFaceSet></Shape>
+  <ROUTE fromNode="Source" fromField="point_changed" toNode="Target" toField="set_point"/>
+</Scene></X3D>

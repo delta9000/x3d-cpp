@@ -66,11 +66,32 @@ public:
   virtual void detach(X3DNode *, X3DExecutionContext &) {}
 
   /**
+   * @brief Report state that ends because the node leaves the scene.
+   * @details Called for every system when a node leaves the scene, before it
+   *          is marked removed, while its ROUTEs still exist. Events posted
+   *          here drain in the removal's timestamp (§22.4.3: a removed active
+   *          sensor reports isActive FALSE). Default no-op.
+   */
+  virtual void beforeDetach(X3DNode *, X3DExecutionContext &) {}
+
+  /**
    * @brief Advance time-driven nodes to `now`, emitting events into `ctx`.
    * @details Default no-op: event-driven systems do all their work from the
    *          handler wired in `attach`.
    */
   virtual void update(double now, X3DExecutionContext &ctx) {
+    (void)now;
+    (void)ctx;
+  }
+
+  /**
+   * @brief Read the scene as the previous frame left it, before this tick's
+   *        input events apply.
+   * @details Called once per tick, ahead of ingress and `update`. Events
+   *          posted here join this tick's cascade. §38.2.2 pick sensors report
+   *          here what the previous frame set up. Default no-op.
+   */
+  virtual void beginTick(double now, X3DExecutionContext &ctx) {
     (void)now;
     (void)ctx;
   }

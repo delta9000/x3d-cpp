@@ -1,0 +1,16 @@
+title: Only complete groups of three coordinates form triangles
+component: Rendering
+spec: ["§11.4.14 TriangleSet", "§11.4.4 Coordinate"]
+covers: [TriangleSet, Coordinate]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Positions.point, value: "0 0 0, 1 0 0, 0 1 0, 90 90 90, 91 90 90"}
+  - {at: 0.2, send: Positions.point, value: "0 0 0, 1 0 0, 0 1 0, 90 90 90, 91 90 90, 90 91 90"}
+  - {at: 0.3, send: Positions.point, value: "0 0 0, 1 0 0, 0 1 0"}
+expect:
+  - {feed: items.Triangles.boundsMax, at: 0, equals: [1, 1, 0], why: "§11.4.14: a fourth coordinate is ignored even when it lies outside the complete triangle."}
+  - {field: Positions.point, at: 0.1, length: 15, why: "§11.4.4: all five coordinates remain stored; ignoring is a geometry operation."}
+  - {feed: items.Triangles.boundsMax, at: 0.1, equals: [1, 1, 0], why: "§11.4.14: two trailing coordinates still cannot form a triangle."}
+  - {feed: items.Triangles.boundsMax, at: 0.2, equals: [91, 91, 90], why: "§11.4.14: the sixth coordinate completes the distant second triangle."}
+  - {feed: items.Triangles.boundsMax, at: 0.3, equals: [1, 1, 0], why: "§11.4.14: removing the second complete group removes its distant extrema."}
+  - {field: Positions.point, at: 0.3, length: 9, why: "§11.4.4: exactly three stored coordinates now supply the minimum complete triangle."}

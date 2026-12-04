@@ -1,0 +1,43 @@
+title: Active edits are ignored at the boundary and a past stop ends now
+component: Time
+spec: ["§8.2.4.1 Overview", "§8.2.4.3 Time activation", "§8.4.1 TimeSensor"]
+covers: [TimeSensor]
+run: {fps: 4, duration: 2.25}
+inputs:
+  - {at: 0.75, send: Clock.set_startTime, value: 10}
+  - {at: 1, send: Clock.set_stopTime, value: 0.5}
+  - {at: 1.25, send: Clock.set_stopTime, value: -1}
+  - {at: 2, send: Clock.set_stopTime, value: 1.5}
+expect:
+  - field: Clock.startTime
+    at: 0.75
+    equals: 0.5
+    why: "§8.4.1: an active sensor ignores set_startTime without changing the field."
+  - event: Clock.startTime_changed
+    during: [0.75, 1.75]
+    count: 0
+    why: "§8.2.4.1: ignoring an input also suppresses its changed event."
+  - field: Clock.stopTime
+    during: [1, 1.75]
+    equals: 0
+    why: "§8.2.4.3: both equality with startTime and a smaller negative stopTime are ignored while active."
+  - event: Clock.stopTime_changed
+    during: [1, 1.75]
+    count: 0
+    why: "§8.2.4.1: neither ignored stop edit generates a changed event."
+  - field: Clock.stopTime
+    at: 2
+    equals: 1.5
+    why: "§8.4.1: a past stop greater than startTime is stored as supplied even though termination uses now."
+  - event: Clock.time
+    at: 2
+    equals: 2
+    why: "§8.4.1: final events for a newly supplied past stop are evaluated at current time 2, not requested time 1.5."
+  - field: Clock.fraction_changed
+    at: 2
+    equals: 0.1875
+    why: "§8.4.1: the final fraction uses current time, (2 - 0.5) / 8."
+  - event: Clock.isActive
+    at: 2
+    equals: false
+    why: "§8.2.4.3: startTime < stopTime <= now immediately deactivates the sensor."

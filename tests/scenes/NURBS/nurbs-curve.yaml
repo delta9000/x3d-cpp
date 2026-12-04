@@ -1,0 +1,52 @@
+title: NurbsCurve of order 2 is its control-point polyline, so its bounds are the control point bounds
+component: NURBS
+spec:
+  - "§27.4.3 NurbsCurve"
+  - "§27.2.3 Common geometry fields and correctness"
+covers: [NurbsCurve]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Arc.set_weight, value: "1 1 1 1 4"}
+expect:
+  - feed: items
+    at: 0
+    keys: [Arc]
+    why: "§27.4.3: a NurbsCurve is an X3DParametricGeometryNode, so the Shape renders one curve geometry; its DEF names the feed item"
+  - feed: items.Arc.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§27.2.3: order 2 defines a polynomial of degree 1, so the curve is the piecewise linear polyline through the five control points; the x=0 face is the whole first segment (0 0 0)-(0 2 0) and the y=0 face is the whole last segment (2 0 0)-(0 0 0), so both minima are on the curve whatever points are sampled"
+  - feed: items.Arc.boundsMax
+    at: 0
+    equals: [2, 2, 0]
+    tol: 1e-4
+    why: "§27.2.3: the degree 1 curve reaches every control point, and the x=2 face is the whole segment (2 2 0)-(2 0 0) and the y=2 face the whole segment (0 2 0)-(2 2 0), giving maximum 2 in both"
+  - feed: items.Arc.worldMin
+    at: 0
+    equals: [-1, 0, 3]
+    tol: 1e-4
+    why: "§10.4.4: the ancestor Transform translation -1 0 3 moves the local bounds 0 0 0 by that vector"
+  - feed: items.Arc.worldMax
+    at: 0
+    equals: [1, 2, 3]
+    tol: 1e-4
+    why: "§10.4.4: the same translation moves the local maximum 2 2 0 to 1 2 3"
+  - feed: items.Arc.material.diffuse
+    at: 0
+    equals: [0.1, 0.6, 0.2]
+    why: "§12.4.4 Material: the diffuseColor of the Appearance in the same Shape reaches the renderer unchanged"
+  - field: Arc.weight
+    at: 0.2
+    equals: "1 1 1 1 4"
+    why: "§4.4.2.2: weight is an inputOutput field, so the event sent to set_weight replaces the stored value"
+  - feed: items.Arc.boundsMin
+    at: 0.3
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§27.2.3: the weight per control point is a positive scale in homogeneous coordinates; with order 2 every point stays a convex combination of two consecutive control points, so unequal weights leave the curve on the same polyline and its bounds unchanged"
+  - feed: items.Arc.boundsMax
+    at: 0.3
+    equals: [2, 2, 0]
+    tol: 1e-4
+    why: "§27.2.3: the last control point carries the weight 4, still a positive value, so the degree 1 curve keeps spanning its control points"

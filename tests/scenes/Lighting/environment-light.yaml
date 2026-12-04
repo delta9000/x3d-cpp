@@ -1,0 +1,65 @@
+title: EnvironmentLight draft defaults and mutable environment parameters
+component: Lighting
+spec:
+  - "ISO/IEC 19775-1 4.1 draft §17.4.2 EnvironmentLight"
+  - "ISO/IEC 19775-1 4.1 draft §17.3.1 X3DLightNode"
+  - "ISO/IEC 19775-1 4.1 draft §4.4.2.2 Field semantics"
+covers: [EnvironmentLight]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Environment.set_origin, value: "2 3 4"}
+  - {at: 0.2, send: Environment.set_rotation, value: "0 1 0 1.5707963267948966"}
+  - {at: 0.3, send: Environment.set_diffuseCoefficients, value: "1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0"}
+  - {at: 0.4, send: Environment.set_intensity, value: 2}
+  - {at: 0.5, send: Environment.set_on, value: false}
+expect:
+  - field: Environment.global
+    at: 0
+    equals: true
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares global TRUE by default."
+  - field: Environment.origin
+    at: 0
+    equals: "0 0 0"
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares origin 0 0 0 by default."
+  - field: Environment.rotation
+    at: 0
+    equals: "0 0 1 0"
+    as: rotation
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares the identity rotation 0 0 1 0 by default."
+  - field: Environment.diffuseCoefficients
+    at: 0
+    length: 0
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares diffuseCoefficients empty by default."
+  - field: Environment.diffuseTexture
+    at: 0
+    equals: "NULL"
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares diffuseTexture NULL by default."
+  - field: Environment.specularTexture
+    at: 0
+    equals: "NULL"
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares specularTexture NULL by default."
+  - field: Environment.shadows
+    at: 0
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares shadows FALSE by default."
+  - field: Environment.origin
+    at: 0.1
+    equals: "2 3 4"
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares origin inputOutput; ISO/IEC 19775-1 4.1 draft §4.4.2.2 requires the sent position to become its stored value."
+  - field: Environment.rotation
+    at: 0.2
+    equals: "0 1 0 1.5707963267948966"
+    as: rotation
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares rotation inputOutput; ISO/IEC 19775-1 4.1 draft §4.4.2.2 requires the sent environment rotation to become its stored value."
+  - field: Environment.diffuseCoefficients
+    at: 0.3
+    equals: "1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0"
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 defines a 3 x 9 coefficient array and declares it inputOutput; ISO/IEC 19775-1 4.1 draft §4.4.2.2 requires these 27 sent values to be stored, without asserting an irradiance result."
+  - field: Environment.intensity
+    at: 0.4
+    equals: 2
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 permits intensity above one and declares it inputOutput; ISO/IEC 19775-1 4.1 draft §4.4.2.2 requires the sent value to be stored."
+  - field: Environment.on
+    at: 0.5
+    equals: false
+    why: "ISO/IEC 19775-1 4.1 draft §17.4.2 declares on inputOutput; ISO/IEC 19775-1 4.1 draft §4.4.2.2 requires the explicit disabling input to replace the authored TRUE value."

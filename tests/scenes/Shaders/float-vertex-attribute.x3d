@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shaders" level="1"/></head>
+  <Scene>
+    <Shape DEF="Mesh"><IndexedTriangleSet index="0 1 2">
+      <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+      <FloatVertexAttribute DEF="Attribute" name="weights" value="1 2 3 4 5 6 7 8 9 10 11 12"/>
+    </IndexedTriangleSet></Shape>
+    <Shape DEF="EmptyMesh"><IndexedTriangleSet>
+      <FloatVertexAttribute DEF="DefaultAttribute"/>
+    </IndexedTriangleSet></Shape>
+  </Scene>
+</X3D>

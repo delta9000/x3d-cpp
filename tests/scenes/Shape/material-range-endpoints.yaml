@@ -1,0 +1,35 @@
+title: Material accepts both closed interval endpoints
+component: Shape
+spec: ["§12.4.5 Material", "§4.4.2.2 Field semantics"]
+covers: [Material]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Finish.transparency, value: 1}
+  - {at: 0.4, send: Finish.transparency, value: 0}
+  - {at: 0.6, send: Finish.shininess, value: 0}
+  - {at: 0.8, send: Finish.shininess, value: 1}
+expect:
+  - field: Finish.transparency
+    at: 0.2
+    equals: 1
+    why: "§12.4.5: 1 is included in the legal interval and denotes complete transparency."
+  - feed: items.Sample.material.transparency
+    at: 0.2
+    equals: 1
+    why: "§12.4.5: with no texture or vertex colors, the material carries the exact upper transparency endpoint."
+  - field: Finish.transparency
+    at: 0.4
+    equals: 0
+    why: "§12.4.5 and §4.4.2.2: an event can move directly from the upper endpoint to the included lower endpoint."
+  - feed: items.Sample.material.transparency
+    at: 0.4
+    equals: 0
+    why: "§12.4.5: the lower endpoint restores complete opacity after complete transparency."
+  - feed: items.Sample.material.shininess
+    at: 0.6
+    equals: 0
+    why: "§12.4.5: shininess includes 0; the renderer receives that endpoint without raising it to a positive minimum."
+  - feed: items.Sample.material.shininess
+    at: 0.8
+    equals: 1
+    why: "§12.4.5: shininess includes 1; the input replaces the lower endpoint with the upper endpoint."

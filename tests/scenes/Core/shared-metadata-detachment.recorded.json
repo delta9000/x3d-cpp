@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Left.metadata", "NULL"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Shared.value", "6"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Left.metadata", "Shared"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

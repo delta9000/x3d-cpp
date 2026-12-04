@@ -1,0 +1,41 @@
+title: Clip boundary edits propagate through two ROUTEs at the originating timestamp
+component: Layering
+spec: ["§35.4.3 Viewport", "§4.4.2.2 Field semantics", "§4.4.8.3 Execution model"]
+covers: [Viewport]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Source.set_clipBoundary, value: "0 0.5 0 0.5"}
+  - {at: 0.5, send: Source.set_clipBoundary, value: "0.5 1 0.5 1"}
+expect:
+  - field: Sink.clipBoundary
+    at: 0.1
+    equals: "0.3 0.7 0.4 0.6"
+    why: "§4.4.2.2: initial field values do not themselves send the later input event; Sink retains its authored value before the first send."
+  - order: [Source.set_clipBoundary, Relay.set_clipBoundary, Sink.set_clipBoundary]
+    at: 0.2
+    why: "§4.4.8.3: each delivery causes the next along this single causal chain; all complete in the originating cascade."
+  - event: Relay.set_clipBoundary
+    at: 0.2
+    count: 1
+    equals: "0 0.5 0 0.5"
+    why: "§4.4.2.2 and §4.4.8.3: Source forwards the received inputOutput value over its ROUTE with the same timestamp, once."
+  - event: Sink.set_clipBoundary
+    at: 0.2
+    count: 1
+    equals: "0 0.5 0 0.5"
+    why: "§4.4.8.3: the second ROUTE completes at the same timestamp, without waiting for another tick."
+  - field: Sink.clipBoundary
+    during: [0.2, 0.4]
+    equals: "0 0.5 0 0.5"
+    why: "§35.4.3 and §4.4.2.2: the routed inputOutput value persists until the next edit."
+  - order: [Source.set_clipBoundary, Relay.set_clipBoundary, Sink.set_clipBoundary]
+    at: 0.5
+    why: "§4.4.8.3: the second edit follows the same causal ROUTE chain in its own timestamp."
+  - field: Sink.clipBoundary
+    at: 0.5
+    equals: "0.5 1 0.5 1"
+    why: "§35.4.3 and §4.4.8.3: the second valid boundary reaches the final Viewport in the same cascade."
+  - event: Sink.set_clipBoundary
+    during: [0.3, 0.4]
+    count: 0
+    why: "§4.4.8.3: the earlier cascade finished at 0.2; no delayed delivery is generated at an intervening tick."

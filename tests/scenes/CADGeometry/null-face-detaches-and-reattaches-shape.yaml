@@ -1,0 +1,34 @@
+title: A face can have zero active shapes and later acquire a detached shape
+component: CADGeometry
+spec: ["§32.4.2 CADFace", "§32.2.2 Product structure nodes", "§4.4.2.2 Field semantics"]
+covers: [CADFace]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Source.set_shape, value: NULL}
+  - {at: 0.4, send: Empty.set_shape, value: Surface}
+  - {at: 0.6, send: Empty.set_shape, value: NULL}
+expect:
+  - field: Empty.shape
+    at: 0
+    equals: NULL
+    why: "§32.4.2: shape defaults to NULL, implementing the permitted zero-active-Shape case."
+  - field: Source.shape
+    at: 0.2
+    equals: NULL
+    why: "§32.4.2 and §4.4.2.2: shape is inputOutput and accepts NULL to remove its current face geometry."
+  - feed: items
+    at: 0.2
+    keys: []
+    why: "§32.4.2: both faces now have zero active Shapes, so the part has no displayed face geometry."
+  - field: Empty.shape
+    at: 0.4
+    equals: Surface
+    why: "§32.2.2 and §32.4.2: the formerly empty face now contains the single Shape defining its boundary geometry."
+  - feed: items
+    at: 0.4
+    keys: [Surface]
+    why: "§32.4.2: assigning Surface to the empty face activates exactly one Shape without reattaching it to Source."
+  - feed: items
+    at: 0.6
+    keys: []
+    why: "§32.4.2: assigning NULL again returns the face to the permitted zero-Shape state."

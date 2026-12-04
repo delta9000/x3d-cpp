@@ -1,0 +1,35 @@
+title: Equal pause and resume times prevent both state transitions
+component: Time
+spec: ["§8.2.4.4 Pausing and resuming time", "§8.4.1 TimeSensor"]
+covers: [TimeSensor]
+run: {fps: 4, duration: 2.5}
+inputs:
+  - {at: 1.5, send: Clock.set_pauseTime, value: 1.5}
+  - {at: 2, send: Clock.set_resumeTime, value: 1.5}
+  - {at: 2.5, send: Clock.set_resumeTime, value: 2.5}
+expect:
+  - event: Clock.isPaused
+    during: [0.5, 1.25]
+    count: 0
+    why: "§8.2.4.4: pauseTime equal to resumeTime fails the strict pauseTime greater than resumeTime condition even after now reaches both."
+  - field: Clock.fraction_changed
+    at: 1.25
+    equals: 0.1875
+    why: "§8.2.4.4 and §8.4.1: equality does not pause the clock, so the cycle has progressed by (1.25 minus 0.5) divided by 4."
+  - event: Clock.isPaused
+    at: 1.5
+    count: 1
+    equals: true
+    why: "§8.2.4.4: raising pauseTime above resumeTime satisfies now at least pauseTime immediately."
+  - field: Clock.resumeTime
+    at: 2
+    equals: 1.5
+    why: "§8.2.4.4 and §8.4.1: equality is a valid stored resumeTime input, even though it does not satisfy the strict resume condition."
+  - field: Clock.isPaused
+    during: [2, 2.25]
+    equals: true
+    why: "§8.2.4.4: resumeTime equal to pauseTime does not resume a paused node; resumeTime must be greater."
+  - field: Clock.fraction_changed
+    at: 2.5
+    equals: 0.25
+    why: "§8.2.4.4: once resumeTime exceeds pauseTime, the resume tick continues from the paused fraction, (1.5 minus 0.5) divided by 4."

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoCoordinate: geodetic latitude, longitude and elevation become geocentric metres offset by the GeoOrigin, latitude first by default."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Equator" geoCoords="0 45 0"/>
+    <Shape DEF="Seam">
+      <IndexedFaceSet coordIndex="0 1 2">
+        <GeoCoordinate DEF="Along" point="0 45 0 0 45 100 0 135 100" containerField="coord">
+          <GeoOrigin USE="Equator" containerField="geoOrigin"/>
+        </GeoCoordinate>
+      </IndexedFaceSet>
+    </Shape>
+  </Scene>
+</X3D>

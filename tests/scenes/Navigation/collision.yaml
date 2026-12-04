@@ -1,0 +1,26 @@
+title: Collision draws its children but not its proxy, and enabled FALSE only stops collision checking
+component: Navigation
+spec:
+  - "§23.4.2 Collision"
+covers: [Collision]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Coll.set_enabled, value: false}
+expect:
+  - feed: items
+    at: 0
+    keys: [Visible]
+    why: "§23.4.2: the proxy is used strictly for collision detection and is not drawn, so only the child Visible is in the feed"
+  - feed: items.Visible.origin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§23.4.2: the children of Collision are drawn in the local coordinate system of Collision, which is the origin here"
+  - field: Coll.enabled
+    at: 0.5
+    equals: false
+    why: "§23.4.2: enabled is set to FALSE by the send and the field stores it"
+  - feed: items
+    at: 1.0
+    keys: [Visible]
+    why: "§23.4.2: enabled FALSE stops collision and terrain checks for the children; the children themselves are still rendered, so Visible stays in the feed"

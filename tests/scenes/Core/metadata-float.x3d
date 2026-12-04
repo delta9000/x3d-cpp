@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="MetadataFloat holds single-precision metadata: the list round-trips to six decimal digits and re-sends on set_value."/>
+  </head>
+  <Scene>
+    <MetadataFloat DEF="Measure" name="test.measures" reference="conformance-suite" value="0.1 -1.5 2.75"/>
+    <MetadataFloat DEF="Bare"/>
+    <Shape DEF="Marker">
+      <Appearance><Material/></Appearance>
+      <Box/>
+    </Shape>
+  </Scene>
+</X3D>

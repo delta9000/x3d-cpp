@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="VisibilitySensor: isActive and exitTime as a box enters and leaves the rendered view, with an occluder and a parent transform."/>
+  </head>
+  <Scene>
+    <Viewpoint DEF="Origin" position="0 0 0"/>
+    <Transform DEF="Holder" translation="0 0 -10">
+      <VisibilitySensor DEF="Sensor" size="2 2 2"/>
+    </Transform>
+    <Transform translation="0 0 -5">
+      <Shape DEF="Wall">
+        <Appearance><Material diffuseColor="0.6 0.6 0.6"/></Appearance>
+        <Box size="10 10 0.2"/>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

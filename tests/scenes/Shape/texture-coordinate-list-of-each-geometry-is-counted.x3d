@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Shape" level="3"/>
+    <component name="Texturing" level="2"/>
+    <meta name="description" content="The list of texture coordinates of each geometry, built as 12.2.4.1 defines it from the texCoord field and from MultiTextureCoordinate."/>
+  </head>
+  <Scene>
+    <Shape DEF="Bare"><Appearance><Material/></Appearance><Box/></Shape>
+    <Shape DEF="Direct"><Appearance><Material/></Appearance>
+      <IndexedFaceSet DEF="DirectFace" coordIndex="0 1 2 -1">
+        <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+        <TextureCoordinate DEF="Single" mapping="a" point="0 0 1 0 0 1"/>
+      </IndexedFaceSet>
+    </Shape>
+    <Shape DEF="Wrapped"><Appearance><Material/></Appearance>
+      <IndexedFaceSet DEF="WrappedFace" coordIndex="0 1 2 -1">
+        <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+        <MultiTextureCoordinate DEF="Wrapper"><TextureCoordinate DEF="WrappedChild" mapping="a" point="0 0 1 0 0 1"/></MultiTextureCoordinate>
+      </IndexedFaceSet>
+    </Shape>
+    <Shape DEF="Pair"><Appearance><Material/></Appearance>
+      <IndexedFaceSet DEF="PairFace" coordIndex="0 1 2 -1">
+        <Coordinate point="0 0 0 1 0 0 0 1 0"/>
+        <MultiTextureCoordinate DEF="PairWrapper"><TextureCoordinate DEF="MapA" mapping="a" point="0 0 1 0 0 1"/><TextureCoordinate DEF="MapB" mapping="b" point="1 1 0 1 0 1"/></MultiTextureCoordinate>
+      </IndexedFaceSet>
+    </Shape>
+  </Scene>
+</X3D>

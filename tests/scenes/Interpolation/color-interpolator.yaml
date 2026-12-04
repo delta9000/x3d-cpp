@@ -1,0 +1,18 @@
+title: ColorInterpolator interpolates in HSV space
+component: Interpolation
+spec:
+  - "§19.4.1 ColorInterpolator"
+covers: [ColorInterpolator]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Ramp.set_fraction, value: 0.5}
+  - {at: 0.2, send: Ramp.set_fraction, value: 0.25}
+expect:
+  - field: Ramp.value_changed
+    at: 0.1
+    equals: "1 1 0"
+    why: "§19.4.1: colours are interpolated in HSV space; red (hue 0) to green (hue 120) passes through yellow (hue 60), not the RGB midpoint 0.5 0.5 0"
+  - field: Ramp.value_changed
+    at: 0.2
+    equals: "1 0.5 0"
+    why: "§19.4.1: a quarter of the way, hue 30 at full saturation and value is orange 1 0.5 0"

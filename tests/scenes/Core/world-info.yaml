@@ -1,0 +1,47 @@
+title: WorldInfo carries a title and info strings and has no effect on the world
+component: Core
+spec:
+  - "§7.4.7 WorldInfo"
+  - "§5.3.14 SFString and MFString"
+  - "§4.4.2.2 Field semantics"
+covers: [WorldInfo]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Info.set_title, value: Renamed}
+  - {at: 0.2, send: Info.set_info, value: '"gamma"'}
+expect:
+  - field: Info.title
+    at: 0
+    length: 1
+    why: "§4.4.2.2: the initial value of an inputOutput field is its specified value in the file; §7.4.7 title is one SFString and the file supplies Conformance"
+  - field: Info.info
+    at: 0
+    length: 2
+    why: "§7.4.7 with §5.3.14: info is an MFString, zero or more strings, and the file gives the two quoted strings alpha and beta"
+  - field: Bare.title
+    at: 0
+    length: 0
+    why: "§7.4.7: title defaults to the empty string"
+  - field: Bare.info
+    at: 0
+    length: 0
+    why: "§7.4.7 with §5.3.14: an unspecified MFString field is the empty list"
+  - event: Info.title
+    at: 0.1
+    count: 1
+    why: "§4.4.2.2: an event sent to the inputOutput title field generates one event with that value and timestamp; §4.4.8.3 allows at most one event per field per timestamp"
+  - field: Info.title
+    changes: 1
+    why: "§4.4.2.2: Renamed differs from the title the field had after loading, so the stored title changes exactly once"
+  - field: Info.info
+    at: 0.2
+    length: 1
+    why: "§4.4.2.2: the event sent to the inputOutput info field replaces the stored list with the one string gamma (§7.4.7)"
+  - feed: items
+    at: 0
+    keys: [Marker]
+    why: "§7.4.7: WorldInfo is strictly for documentation purposes and has no effect on the visual appearance of the world, so only the Shape makes a render item"
+  - feed: items
+    at: 0.2
+    keys: [Marker]
+    why: "§7.4.7: changing title and info has no effect on the behaviour or appearance of the world, so the render feed is unchanged"

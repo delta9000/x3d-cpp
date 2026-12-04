@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoTouchSensor: isOver, hitPoint, hitNormal, isActive and touchTime for a plate at a geospatial location, plus the geospatial coordinate of the hit point."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Here" geoCoords="45 30 0"/>
+    <Viewpoint DEF="Eye" position="0 0 10"/>
+    <GeoLocation DEF="Spot" geoCoords="45 30 0">
+      <GeoOrigin USE="Here" containerField="geoOrigin"/>
+      <Group>
+        <GeoTouchSensor DEF="Pick">
+          <GeoOrigin USE="Here" containerField="geoOrigin"/>
+        </GeoTouchSensor>
+        <Shape DEF="Plate">
+          <Appearance><Material diffuseColor="0.1 0.4 0.9"/></Appearance>
+          <IndexedFaceSet solid="false" coordIndex="0 1 2 3">
+            <Coordinate point="-1 0 -1 -1 0 1 1 0 1 1 0 -1"/>
+          </IndexedFaceSet>
+        </Shape>
+      </Group>
+    </GeoLocation>
+  </Scene>
+</X3D>

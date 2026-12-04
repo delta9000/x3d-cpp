@@ -1,0 +1,11 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["Probe.isActive", "true"], ["Probe.pickedGeometry", "IndexedFaceSet#0"], ["Probe.pickedNormal", "0 0 1"], ["Probe.pickedPoint", "-0.5 0 0"], ["Probe.pickedTextureCoordinate", "0.25 0.5 0"]], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Ends.point", "-2 0 0 0 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Probe.pickedPoint", "-1 0 0"], ["Probe.pickedTextureCoordinate", "0 0.5 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Ends.point", "0.5 0 0 -0.5 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Probe.pickedPoint", "0.5 0 0"], ["Probe.pickedTextureCoordinate", "0.75 0.5 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

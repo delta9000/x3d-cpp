@@ -1,0 +1,37 @@
+title: Replacing one group's shared layout preserves the other reference
+component: Layout
+spec: ["§36.4.1 Layout", "§36.4.2 LayoutGroup", "§4.4.2.2 Field semantics"]
+covers: [Layout, LayoutGroup]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: First.set_layout, value: Replacement}
+  - {at: 0.4, send: Shared.set_offset, value: "0.3 -0.4"}
+expect:
+  - field: First.layout
+    at: 0
+    equals: Shared
+    why: "§36.4.2: First's layout field refers to the authored Shared Layout."
+  - field: Second.layout
+    at: 0
+    equals: Shared
+    why: "§36.4.2: USE supplies the same Layout instance to Second's layout field."
+  - field: First.layout
+    at: 0.2
+    equals: Replacement
+    why: "§36.4.2 and §4.4.2.2: layout is inputOutput SFNode, so the event replaces First's reference."
+  - field: Second.layout
+    during: [0.2, 0.6]
+    equals: Shared
+    why: "§4.4.2.2: changing First's field does not replace Second's distinct field referencing Shared."
+  - field: Shared.offset
+    at: 0.4
+    equals: "0.3 -0.4"
+    why: "§36.4.1: Shared remains an editable Layout after First stops referencing it."
+  - field: Replacement.offset
+    during: [0.4, 0.6]
+    equals: "-0.2 -0.1"
+    why: "§36.4.1 and §4.4.2.2: an offset event to Shared does not change the distinct Replacement node."
+  - field: First.children
+    at: 0.6
+    equals: FirstTile
+    why: "§36.4.2: layout and children are separate fields; replacing layout retains First's child."

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="Picking" level="1"/>
+    <meta name="description" content="PickableGroup objectType labels choose which groups a pick sensor reports, NONE overrides the other labels of a group, and pickable removes a group's children from the candidates without affecting what is rendered."/>
+  </head>
+  <Scene>
+    <Viewpoint description="Three labelled groups" position="0 -16 26"/>
+    <PickableGroup DEF="Water" objectType='"WATER"'>
+      <Transform translation="-4 0 0">
+        <Shape DEF="BoxA">
+          <Appearance><Material diffuseColor="0.2 0.4 0.9"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </Transform>
+    </PickableGroup>
+    <PickableGroup DEF="Terrain" objectType='"TERRAIN"' visible="false">
+      <Transform translation="4 0 0">
+        <Shape DEF="BoxB">
+          <Appearance><Material diffuseColor="0.4 0.9 0.2"/></Appearance>
+          <Box size="2 2 2"/>
+        </Shape>
+      </Transform>
+    </PickableGroup>
+    <PickableGroup DEF="Sealed" objectType='"NONE" "TERRAIN"'>
+      <Shape DEF="BoxC">
+        <Appearance><Material diffuseColor="0.9 0.9 0.2"/></Appearance>
+        <Box size="2 2 2"/>
+      </Shape>
+    </PickableGroup>
+    <LinePickSensor DEF="ByTerrain" objectType='"TERRAIN"' intersectionType="GEOMETRY">
+      <IndexedLineSet containerField="pickingGeometry" coordIndex="0 1 -1 2 3 -1 4 5">
+        <Coordinate point="-5.5 0 0 -3.5 0 0 9 0 0 3.5 0 0 0 0 4 0 0 0"/>
+      </IndexedLineSet>
+      <PickableGroup USE="Water" containerField="pickTarget"/>
+      <PickableGroup USE="Terrain" containerField="pickTarget"/>
+      <PickableGroup USE="Sealed" containerField="pickTarget"/>
+    </LinePickSensor>
+    <LinePickSensor DEF="ByAll" objectType='"ALL"' intersectionType="GEOMETRY">
+      <IndexedLineSet containerField="pickingGeometry" coordIndex="0 1 -1 2 3 -1 4 5">
+        <Coordinate point="-5.5 0 0 -3.5 0 0 9 0 0 3.5 0 0 0 0 4 0 0 0"/>
+      </IndexedLineSet>
+      <PickableGroup USE="Water" containerField="pickTarget"/>
+      <PickableGroup USE="Terrain" containerField="pickTarget"/>
+      <PickableGroup USE="Sealed" containerField="pickTarget"/>
+    </LinePickSensor>
+  </Scene>
+</X3D>

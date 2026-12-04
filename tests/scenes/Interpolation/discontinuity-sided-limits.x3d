@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene><ScalarInterpolator DEF="Jump" key="-2 0 0 2" keyValue="0 4 12 20"/></Scene>
+</X3D>

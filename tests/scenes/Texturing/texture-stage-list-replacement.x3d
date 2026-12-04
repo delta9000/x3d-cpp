@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Texturing" level="3"/></head>
+  <Scene>
+    <Shape DEF="Surface"><Appearance><Material/>
+      <MultiTexture DEF="Stages" mode='"REPLACE" "MODULATE"'>
+        <PixelTexture DEF="Red" image="1 1 3 16711680"/>
+        <PixelTexture DEF="Blue" image="1 1 3 255"/>
+      </MultiTexture>
+    </Appearance><Box/></Shape>
+  </Scene>
+</X3D>

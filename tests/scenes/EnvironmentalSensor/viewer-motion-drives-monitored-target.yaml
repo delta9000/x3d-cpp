@@ -1,0 +1,36 @@
+title: Viewer movement propagates through a target into a second sensor
+component: EnvironmentalSensor
+spec: ["§22.4.1 ProximitySensor", "§22.4.2 TransformSensor", "§4.4.8.3 Execution model"]
+covers: [ProximitySensor, TransformSensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, viewer: {position: [1, 0, 0]}}
+  - {at: 0.6, viewer: {position: [-1, 1, 0]}}
+expect:
+  - event: Target.set_translation
+    at: 0.2
+    count: 1
+    equals: "1 0 0"
+    why: "§22.4.1 and §4.4.8.3: the viewer position output reaches the target through the ROUTE in the same cascade."
+  - order: [Driver.position_changed, Target.set_translation, Monitor.position_changed]
+    at: 0.2
+    why: "§4.4.8.3 and §22.4.2: the routed target movement causes the second sensor's position output after the source and destination events."
+  - event: Monitor.position_changed
+    at: 0.2
+    count: 1
+    equals: "1 0 0"
+    why: "§22.4.2 and §4.4.8.3: sensor evaluation repeats after routing, detecting the target's new position within the same timestamp."
+  - event: Target.set_translation
+    at: 0.6
+    count: 1
+    equals: "-1 1 0"
+    why: "§22.4.1 and §4.4.8.3: a second viewer move drives a second target translation without direct target input."
+  - event: Monitor.position_changed
+    at: 0.6
+    count: 1
+    equals: "-1 1 0"
+    why: "§22.4.2 and §4.4.8.3: the monitor reports the second routed position before the timestamp finishes."
+  - event: Monitor.position_changed
+    during: [0.7, 1]
+    count: 0
+    why: "§22.4.2: a settled routed target produces no further position events without a relative position change."

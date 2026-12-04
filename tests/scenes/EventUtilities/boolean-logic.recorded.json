@@ -1,0 +1,12 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Toggle.toggle", "true"], ["Filter.inputTrue", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Filter.inputNegate", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Toggle.toggle", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Trigger.triggerTrue", "true"], ["Stamp.triggerTime", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Stamp.triggerTime", "0.6000000000000001"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Stamp.triggerTime", "0.7000000000000001"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

@@ -1,0 +1,88 @@
+{
+  "title": "IndexedFaceSet geometry and defaults",
+  "component": "Geometry3D",
+  "spec": [
+    "\u00a713.3.6 IndexedFaceSet"
+  ],
+  "covers": [
+    "IndexedFaceSet"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.5,
+      "send": "Geometry.set_coordIndex",
+      "value": "0 1 2"
+    }
+  ],
+  "expect": [
+    {
+      "feed": "items.Face.boundsMin",
+      "at": 0,
+      "equals": [
+        0,
+        0,
+        0
+      ],
+      "why": "\u00a713.3.6: coordIndex selects the triangle vertices."
+    },
+    {
+      "feed": "items.Face.boundsMax",
+      "at": 0,
+      "equals": [
+        4,
+        2,
+        0
+      ],
+      "why": "\u00a713.3.6: coordIndex selects the triangle vertices."
+    },
+    {
+      "feed": "items.Face.solid",
+      "at": 0,
+      "equals": false,
+      "why": "\u00a713.3.6: solid is explicitly FALSE."
+    },
+    {
+      "feed": "items.Face.ccw",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a713.3.6: ccw defaults to TRUE."
+    },
+    {
+      "feed": "items.Face.hasNormals",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a713.3.6: NULL normal requires generated normals."
+    },
+    {
+      "feed": "items.Face.boundsMin",
+      "at": 0.5,
+      "equals": [
+        0,
+        0,
+        0
+      ],
+      "why": "\u00a713.3.6: the final -1 is optional, so omitting it preserves the triangle."
+    },
+    {
+      "feed": "items.Face.boundsMax",
+      "at": 0.5,
+      "equals": [
+        4,
+        2,
+        0
+      ],
+      "why": "\u00a713.3.6: the final -1 is optional, so omitting it preserves the triangle."
+    },
+    {
+      "event": "Geometry.set_coordIndex",
+      "at": 0.5,
+      "equals": "0 1 2",
+      "why": "\u00a713.3.6: set_coordIndex accepts the replacement indices.",
+      "count": 1
+    }
+  ]
+}

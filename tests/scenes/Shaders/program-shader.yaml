@@ -1,0 +1,106 @@
+{
+  "title": "Program shader field defaults and event behavior",
+  "component": "Shaders",
+  "spec": [
+    "\u00a731.4.6 ProgramShader",
+    "\u00a731.4.8 ShaderProgram",
+    "\u00a74.4.2.2 Field semantics",
+    "\u00a731.2.4.2 Node support"
+  ],
+  "covers": [
+    "ProgramShader",
+    "ShaderProgram"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 0.5
+  },
+  "inputs": [
+    {
+      "at": 0.2,
+      "send": "Source.description",
+      "value": "updated"
+    },
+    {
+      "at": 0.3,
+      "send": "Source.load",
+      "value": false
+    }
+  ],
+  "expect": [
+    {
+      "field": "Shader.language",
+      "at": 0,
+      "equals": "",
+      "why": "\u00a731.3.2: language defaults to the empty string."
+    },
+    {
+      "field": "EmptyShader.programs",
+      "at": 0,
+      "length": 0,
+      "why": "\u00a731.4.6: the declared default is the empty list."
+    },
+    {
+      "field": "Source.type",
+      "at": 0,
+      "equals": "VERTEX",
+      "why": "\u00a731.4.8: type defaults to VERTEX."
+    },
+    {
+      "field": "Source.url",
+      "at": 0,
+      "length": 0,
+      "why": "\u00a731.4.8: the declared default is the empty list."
+    },
+    {
+      "field": "Source.load",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a731.4.8: load defaults to TRUE."
+    },
+    {
+      "field": "Source.autoRefresh",
+      "at": 0,
+      "equals": 0,
+      "why": "\u00a731.4.8: autoRefresh defaults to zero."
+    },
+    {
+      "field": "Source.autoRefreshTimeLimit",
+      "at": 0,
+      "equals": 3600,
+      "why": "\u00a731.4.8: autoRefreshTimeLimit defaults to 3600 seconds."
+    },
+    {
+      "field": "Source.description",
+      "at": 0,
+      "equals": "",
+      "why": "\u00a731.4.8: description defaults to the empty string."
+    },
+    {
+      "field": "Source.description",
+      "at": 0.2,
+      "equals": "updated",
+      "why": "\u00a731.4.8 and \u00a731.2.4.2: the empty-URL source is ignored for shading but retains its inputOutput event behavior."
+    },
+    {
+      "event": "Source.description",
+      "at": 0.2,
+      "count": 1,
+      "equals": "updated",
+      "why": "\u00a74.4.2.2 and \u00a731.4.8: an inputOutput field emits the received value at the same timestamp, even when the shader is ignored (\u00a731.2.4.2)."
+    },
+    {
+      "field": "Source.load",
+      "at": 0.3,
+      "equals": false,
+      "why": "\u00a731.4.8 and \u00a74.4.2.2: the load inputOutput field stores the received FALSE."
+    },
+    {
+      "event": "Source.load",
+      "at": 0.3,
+      "count": 1,
+      "equals": false,
+      "why": "\u00a74.4.2.2: load emits the received value at the same timestamp."
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name='Geospatial' level='1'/>
+    <meta name="description" content="GeoElevationGrid: heights are elevations above the ellipsoid at the grid origin, scaled by yScale, and set_height rebuilds the surface without changing the height field."/>
+  </head>
+  <Scene>
+    <GeoOrigin DEF="Radial" geoCoords="0 0 0"/>
+    <GeoOrigin DEF="Up" geoCoords="0 0 0" rotateYUp="true"/>
+    <GeoOrigin DEF="PolarOrigin" geoCoords="90 0 0"/>
+    <Shape DEF="Flat">
+      <GeoElevationGrid DEF="FlatGrid" xDimension="2" zDimension="2" xSpacing="0" zSpacing="0"
+                        geoGridOrigin="0 0 0" height="0 10 20 30">
+        <GeoOrigin USE="Radial" containerField="geoOrigin"/>
+      </GeoElevationGrid>
+    </Shape>
+    <Shape DEF="Raised">
+      <GeoElevationGrid xDimension="2" zDimension="2" xSpacing="0" zSpacing="0"
+                        geoGridOrigin="0 0 0" height="0 10 20 30">
+        <GeoOrigin USE="Up" containerField="geoOrigin"/>
+      </GeoElevationGrid>
+    </Shape>
+    <Shape DEF="Scaled">
+      <GeoElevationGrid DEF="ScaledGrid" xDimension="2" zDimension="2" xSpacing="0" zSpacing="0"
+                        geoGridOrigin="0 0 0" height="0 10 20 30" yScale="3"
+                        ccw="false" solid="false">
+        <GeoOrigin USE="Up" containerField="geoOrigin"/>
+      </GeoElevationGrid>
+    </Shape>
+    <Shape DEF="Polar">
+      <GeoElevationGrid xDimension="2" zDimension="2" xSpacing="0" zSpacing="0"
+                        geoGridOrigin="90 0 0" height="0 10 20 30">
+        <GeoOrigin USE="PolarOrigin" containerField="geoOrigin"/>
+      </GeoElevationGrid>
+    </Shape>
+  </Scene>
+</X3D>

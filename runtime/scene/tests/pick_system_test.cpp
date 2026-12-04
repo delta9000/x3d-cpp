@@ -385,4 +385,10 @@ TEST_CASE("pick_system_skips_non_pickable_layer_and_hits_layer_behind") {
   auto frontHit = ps.pickClosest(ray, bs, {0, 0, 0}, {0, 1, 0}, x3d::kMaxGraphWalkVisits, &ts);
   REQUIRE(frontHit.hit);
   CHECK(frontHit.path[1] == frontLayer.get());
+
+  // §35.4.2: picking by the pickable field occurs even if the layer is not visible.
+  setF(frontLayer, "visible", std::any(false));
+  auto hiddenHit = ps.pickClosest(ray, bs, {0, 0, 0}, {0, 1, 0}, x3d::kMaxGraphWalkVisits, &ts);
+  REQUIRE(hiddenHit.hit);
+  CHECK(hiddenHit.path[1] == frontLayer.get());
 }

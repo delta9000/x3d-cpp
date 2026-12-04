@@ -1,0 +1,39 @@
+title: Shared control points animate while each curve retains its own weights
+component: NURBS
+spec:
+  - "§27.2.3 Common geometry fields and correctness"
+  - "§27.4.7 NurbsPositionInterpolator"
+  - "§19.4.2 CoordinateInterpolator"
+  - "§4.4.8.3 Execution model"
+covers: [NurbsPositionInterpolator]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, send: Linear.set_fraction, value: 0.5}
+  - {at: 0.2, send: Rational.set_fraction, value: 0.5}
+  - {at: 0.3, send: Animate.set_fraction, value: 0.5}
+  - {at: 0.4, send: Linear.set_fraction, value: 0.5}
+  - {at: 0.5, send: Rational.set_fraction, value: 0.5}
+expect:
+  - field: Linear.value_changed
+    at: 0.1
+    equals: "4 0 0"
+    why: "§27.2.3: empty weights mean unit weights; the degree-one curve at parameter 0.5 is the midpoint of 0 and 8."
+  - field: Rational.value_changed
+    at: 0.2
+    equals: "2 0 0"
+    why: "ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so at the midpoint x=(0.5*8)/(0.5*1+0.5*3)=2."
+  - field: Points.point
+    at: 0.3
+    equals: "0 4 0 8 4 0"
+    why: "§19.4.2: the halfway animation interpolates each coordinate to y=4; §4.4.8.3 delivers the result to the shared Coordinate in that timestamp."
+  - order: [Animate.set_fraction, Animate.value_changed, Points.point]
+    at: 0.3
+    why: "§4.4.8.3: the coordinate update is caused by the interpolator output, which follows its fraction input."
+  - field: Linear.value_changed
+    at: 0.4
+    equals: "4 4 0"
+    why: "§27.2.3: independent control-point animation changes the unit-weight curve to the midpoint of the updated shared coordinates."
+  - field: Rational.value_changed
+    at: 0.5
+    equals: "2 2 0"
+    why: "The second curve reads the same animated points and keeps weights 1 and 3; ADR-0040: control points are read premultiplied by their weights (§27.2.3 does not fix the convention), so x=(0.5*8)/2=2 and y=(0.5*4+0.5*4)/2=2."

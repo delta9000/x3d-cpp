@@ -1,0 +1,56 @@
+title: Shape defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.8 Shape"
+  - "§4.4.2.2 Field semantics"
+  - "§12.3.5 X3DShapeNode"
+covers: [Shape]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.visible, value: false}
+  - {at: 0.4, send: Subject.castShadow, value: false}
+  - {at: 0.6, send: Subject.visible, value: true}
+expect:
+  - field: Subject.visible
+    at: 0
+    equals: true
+    why: "\u00a712.4.8: visible has the declared default True."
+  - field: Subject.castShadow
+    at: 0
+    equals: true
+    why: "\u00a712.4.8: castShadow has the declared default True."
+  - field: Subject.bboxDisplay
+    at: 0
+    equals: false
+    why: "\u00a712.4.8: bboxDisplay has the declared default False."
+  - field: Subject.visible
+    at: 0.2
+    equals: false
+    why: "\u00a712.4.8: visible is inputOutput; the event sets its stored value to False (\u00a74.4.2.2)."
+  - field: Subject.castShadow
+    at: 0.4
+    equals: false
+    why: "\u00a712.4.8: castShadow is inputOutput; the event sets its stored value to False (\u00a74.4.2.2)."
+  - field: Subject.visible
+    at: 0.6
+    equals: true
+    why: "\u00a712.4.8: visible is inputOutput; the event sets its stored value to True (\u00a74.4.2.2)."
+  - feed: items
+    at: 0
+    keys: ["Subject"]
+    why: "\u00a712.4.8 and \u00a712.3.5: NULL geometry on Empty is not drawn."
+  - feed: items
+    at: 0.2
+    keys: []
+    why: "\u00a712.4.8 and \u00a712.3.5: visible FALSE suppresses Subject."
+  - feed: items
+    at: 0.6
+    keys: ["Subject"]
+    why: "\u00a712.4.8 and \u00a712.3.5: visible TRUE restores Subject."
+  - feed: items.Subject.castShadow
+    at: 0.6
+    equals: false
+    why: "\u00a712.3.5: restoring visibility retains castShadow FALSE."
+  - event: Subject.visible
+    count: 2
+    why: "§4.4.2.2: this inputOutput field receives the 2 explicitly scheduled input event(s); the loading default is not an input event."

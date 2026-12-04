@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape DEF="Measured">
+      <Text DEF="Limited" string='"ABCD"' length="4" maxExtent="8">
+        <FontStyle justify='"BEGIN" "BEGIN"'/>
+      </Text>
+    </Shape>
+  </Scene>
+</X3D>

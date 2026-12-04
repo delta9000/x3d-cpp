@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [3, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Source.image", "1 1 2 32896"], ["Middle.image", "1 1 2 32896"], ["Sink.image", "1 1 2 32896"]], "delta": [0, 0, 0, 0, 3, 0]},
+    {"t": 0.4, "changes": [["Source.image", "1 1 1 192"], ["Middle.image", "1 1 1 192"], ["Sink.image", "1 1 1 192"]], "delta": [0, 0, 0, 0, 3, 0]}
+  ],
+  "feeds": []
+}

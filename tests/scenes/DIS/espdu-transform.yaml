@@ -1,0 +1,122 @@
+{
+  "title": "EspduTransform applies local transforms and articulation updates",
+  "component": "DIS",
+  "spec": [
+    "§28.3.3 EspduTransform",
+    "§28.2.3 Common DIS fields",
+    "§10.4.4 Transform"
+  ],
+  "covers": [
+    "EspduTransform"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 0.5
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Entity.translation",
+      "value": "4 5 6"
+    },
+    {
+      "at": 0.2,
+      "send": "Entity.set_articulationParameterValue0",
+      "value": 0.5
+    },
+    {
+      "at": 0.3,
+      "send": "Entity.set_articulationParameterValue1",
+      "value": 1.25
+    }
+  ],
+  "expect": [
+    {
+      "field": "Entity.isStandAlone",
+      "at": 0,
+      "equals": true,
+      "why": "§28.2.3: the default networkMode is standAlone and initialization reports that status."
+    },
+    {
+      "feed": "items.Body.origin",
+      "at": 0,
+      "equals": [
+        1,
+        2,
+        3
+      ],
+      "why": "§28.3.3: translation has Transform functionality and local coordinates remain X3D coordinates."
+    },
+    {
+      "feed": "items.Body.world",
+      "at": 0,
+      "equals": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        0,
+        0,
+        0,
+        4,
+        0,
+        1,
+        2,
+        3,
+        1
+      ],
+      "why": "§28.3.3 and §10.4.4: scale then translation gives diagonal 2,3,4 and translation 1,2,3."
+    },
+    {
+      "feed": "items.Body.origin",
+      "at": 0.1,
+      "equals": [
+        4,
+        5,
+        6
+      ],
+      "why": "§28.3.3: a local translation event updates the child coordinate system."
+    },
+    {
+      "field": "Entity.articulationParameterArray",
+      "at": 0.2,
+      "equals": "0.5 0",
+      "why": "§28.3.3: input set_articulationParameterValue0 accesses array subscript zero."
+    },
+    {
+      "field": "Entity.articulationParameterChangeIndicatorArray",
+      "at": 0.2,
+      "equals": "1 0",
+      "why": "§28.3.3: receiving a set_articulationParameterValue event automatically increments its change indicator."
+    },
+    {
+      "field": "Entity.articulationParameterArray",
+      "at": 0.3,
+      "equals": "0.5 1.25",
+      "why": "§28.3.3: input set_articulationParameterValue1 accesses array subscript one and leaves subscript zero unchanged."
+    },
+    {
+      "field": "Entity.articulationParameterChangeIndicatorArray",
+      "at": 0.3,
+      "equals": "1 1",
+      "why": "§28.3.3: the second articulation parameter has now changed once."
+    },
+    {
+      "event": "Entity.articulationParameterValue0_changed",
+      "at": 0.2,
+      "count": 1,
+      "equals": 0.5,
+      "why": "§28.3.3: the outputOnly field provides access to articulation parameter zero for routing."
+    },
+    {
+      "event": "Entity.articulationParameterValue1_changed",
+      "at": 0.3,
+      "count": 1,
+      "equals": 1.25,
+      "why": "§28.3.3: the outputOnly field provides access to articulation parameter one for routing."
+    }
+  ]
+}

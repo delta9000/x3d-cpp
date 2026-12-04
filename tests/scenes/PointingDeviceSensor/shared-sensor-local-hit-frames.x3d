@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Viewpoint position="0 0 10"/>
+    <Transform translation="-3 0 0" scale="2 1 1">
+      <TouchSensor DEF="Shared"/>
+      <Shape DEF="LeftTarget"><Box/></Shape>
+    </Transform>
+    <Transform translation="3 0 0" scale="1 2 1">
+      <TouchSensor USE="Shared"/>
+      <Shape DEF="RightTarget"><Box/></Shape>
+    </Transform>
+  </Scene>
+</X3D>

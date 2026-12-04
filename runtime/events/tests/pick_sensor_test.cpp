@@ -88,7 +88,10 @@ TEST_CASE("LinePickSensor picks a target crossed by its segment") {
   // through the context, which retains and detaches the replaced geometry.
   r.ctx.postEvent(sensor.get(), "pickingGeometry",
                   std::any(std::shared_ptr<X3DNode>(makeLine({{-5, 5, 0}, {5, 5, 0}}))));
+  // §38.2.2: the change is set up at this tick and reported at the next one.
   r.ctx.tick(2.0);
+  CHECK(sensor->getIsActive() == true);
+  r.ctx.tick(3.0);
   CHECK(sensor->getIsActive() == false);
 }
 

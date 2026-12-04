@@ -1,0 +1,16 @@
+title: Zero dimensions successively collapse volume bounds
+component: VolumeRendering
+spec: ["§41.3.2 X3DVolumeDataNode", "§41.4.13 VolumeData"]
+covers: [VolumeData]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Flat.dimensions, value: "0 4 6"}
+  - {at: 0.2, send: Flat.dimensions, value: "0 0 6"}
+  - {at: 0.3, send: Flat.dimensions, value: "0 0 0"}
+expect:
+  - {feed: items.Flat.boundsMin, at: 0.1, equals: [0, -2, -3], why: "§41.3.2: one zero dimension gives a plane centered on the origin."}
+  - {feed: items.Flat.boundsMax, at: 0.1, equals: [0, 2, 3], why: "§41.3.2: the plane has no X extent."}
+  - {feed: items.Flat.boundsMin, at: 0.2, equals: [0, 0, -3], why: "§41.3.2: two zero dimensions give a line along the remaining Z extent."}
+  - {feed: items.Flat.boundsMax, at: 0.2, equals: [0, 0, 3], why: "§41.3.2: the centered line extends three units along positive Z."}
+  - {feed: items.Flat.boundsMin, at: 0.3, equals: [0, 0, 0], why: "§41.3.2: three zero dimensions give a point at the local origin."}
+  - {feed: items.Flat.boundsMax, at: 0.3, equals: [0, 0, 0], why: "§41.3.2: a point has zero extent in every axis."}

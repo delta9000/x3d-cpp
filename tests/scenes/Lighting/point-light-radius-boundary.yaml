@@ -1,0 +1,50 @@
+title: PointLight radius 0 is a permitted boundary that lights nothing, and a radius sent while the light is off illuminates nothing
+component: Lighting
+spec:
+  - "§17.4.2 PointLight"
+  - "§17.2.1.1 Light source semantics"
+  - "§4.4.2.2 Field semantics"
+covers: [PointLight]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Lamp.radius, value: 0}
+  - {at: 0.2, send: Lamp.radius, value: 4}
+  - {at: 0.3, send: Lamp.on, value: false}
+  - {at: 0.4, send: Lamp.radius, value: 1000}
+expect:
+  - feed: items.Near.lights
+    at: 0
+    equals: 1
+    why: "§17.4.2: a PointLight illuminates geometry within radius base units of its location; Near spans 1.4 to 1.6 units from the light, inside the radius of 2"
+  - field: Lamp.radius
+    at: 0.1
+    equals: 0
+    why: "§17.4.2: radius shall be greater than or equal to zero, so 0 is a permitted value, and §4.4.2.2 stores the sent value in the inputOutput field"
+  - feed: items.Near.lights
+    at: 0.2
+    equals: 1
+    why: "§17.4.2: radius 4 exceeds Near's distance of 1.5 units, so Near is inside the new volume of influence"
+  - feed: items.Far.lights
+    at: 0.2
+    equals: 1
+    why: "§17.4.2: radius 4 is greater than Far's distance of 3 units, so the far shape is now illuminated too"
+  - field: Lamp.on
+    at: 0.4
+    equals: false
+    why: "§4.4.2.2: on is inputOutput, so the FALSE sent at 0.3 stays stored at the later tick while only radius is being sent"
+  - feed: items.Near.lights
+    at: 0.3
+    equals: 0
+    why: "§17.2.1.1: with on FALSE the light is disabled and will not affect any node in the scene, whatever the radius"
+  - field: Lamp.radius
+    at: 0.4
+    equals: 1000
+    why: "§4.4.2.2: radius is inputOutput, so the sent value is stored even though the disabled light cannot use it"
+  - feed: items.Far.lights
+    at: 0.4
+    equals: 0
+    why: "§17.2.1.1: while on is FALSE the light affects no node, so enlarging the radius to 1000 cannot bring Far back into illumination"
+  - field: Lamp.radius
+    changes: 3
+    during: [0, 0.5]
+    why: "§4.4.2.2: the scene sends radius three times on three separate timestamps, each value differing from the one before, so the stored value changes on exactly three ticks"

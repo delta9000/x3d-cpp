@@ -34,6 +34,7 @@
 #define X3D_RUNTIME_SAI_CONTEXT_HPP
 
 #include "DynamicField.hpp"
+#include "FieldTypeMatch.hpp"
 #include "NodeHandleTable.hpp"
 #include "X3DEventGraph.hpp"
 #include "X3DExecutionContext.hpp"
@@ -50,6 +51,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace x3d::nodes { class X3DNode; }
 
@@ -149,7 +151,14 @@ public:
     }
     if (self) {
       // The Script's own field write is its output channel: post it as a
-      // cascade seed so it fans out along ROUTEs (§29.2.4).
+      // cascade seed so it fans out along ROUTEs (§29.2.4). A write to an
+      // inputOutput field comes back to the Script as an event on that field;
+      // count it so the ScriptSystem does not call set_<field> for it.
+      for (const FieldInfo &info : ctx_.authorFields().authorFields(script_)) {
+        if (info.x3dName != fieldName) continue;
+        if (info.access == AccessType::InputOutput) ++selfPosts_[fieldName];
+        break;
+      }
       ctx_.postEvent(node, fieldName, std::move(value));
       return;
     }
@@ -300,6 +309,17 @@ public:
    *         resolve script-supplied handles back through it. */
   NodeHandleTable &nodeHandles() { requireActive(); return nodeHandles_; }
 
+  /// True, once per write, when the next event on inputOutput `fieldName` is
+  /// the script's own write to it (see setField).
+  bool takeSelfPost(const std::string &fieldName) {
+    auto it = selfPosts_.find(fieldName);
+    if (it == selfPosts_.end() || it->second == 0) return false;
+    --it->second;
+    return true;
+  }
+  /// Forget writes whose event never arrived (the cascade refused the value).
+  void clearSelfPosts() { selfPosts_.clear(); }
+
 private:
   void requireActive() const {
     if (!active_()) throw std::logic_error("SaiContext: execution context retired");
@@ -337,7 +357,7 @@ private:
         to->access != AccessType::InputOutput)
       throw std::invalid_argument("SaiContext::addRoute: sink field '" +
                                   toField + "' is not an input");
-    if (from->type != to->type)
+    if (!sameWireType(from->type, to->type))
       throw std::invalid_argument("SaiContext::addRoute: type mismatch '" +
                                   fromField + "' -> '" + toField + "'");
   }
@@ -354,6 +374,7 @@ private:
 
   X3DExecutionContext &ctx_;
   x3d::nodes::Script &script_;
+  std::unordered_map<std::string, int> selfPosts_;
   std::string name_;
   std::string version_;
   double frameRate_ = 0.0;

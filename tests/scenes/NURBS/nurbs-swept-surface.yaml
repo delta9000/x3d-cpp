@@ -1,0 +1,61 @@
+title: NurbsSweptSurface carries the trajectory curve and takes solid and ccw from its own fields
+component: NURBS
+spec:
+  - "§27.4.10 NurbsSweptSurface"
+covers: [NurbsSweptSurface]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.4, send: Drive.set_fraction, value: 0.5}
+expect:
+  - feed: items
+    at: 0
+    keys: [Rig, Back]
+    why: "§27.4.10: each NurbsSweptSurface is the geometry of one Shape, so there is one feed item per swept surface and nothing else"
+  - feed: items.Rig.solid
+    at: 0
+    equals: true
+    why: "§27.4.10: the NurbsSweptSurface interface declares solid with default TRUE, and this one does not set it"
+  - feed: items.Rig.ccw
+    at: 0
+    equals: true
+    why: "§27.4.10: the interface declares ccw with default TRUE, so with solid TRUE the cylinder is visible from the outside"
+  - feed: items.Back.solid
+    at: 0
+    equals: false
+    why: "§27.4.10: the second surface sets solid FALSE"
+  - feed: items.Back.ccw
+    at: 0
+    equals: false
+    why: "§27.4.10: changing ccw to FALSE specifies that the surface is visible from the inside"
+  - feed: items.Rig.material.diffuse
+    at: 0
+    equals: [0.8, 0.4, 0.1]
+    why: "§12.4.4 Material: diffuseColor reaches the renderer unchanged"
+  - feed: items.Rig.boundsMax
+    at: 0
+    min: [0, 2, 0]
+    tol: 0.01
+    why: "§27.4.10: the crossSectionCurve is traced along the trajectoryCurve, and the cross section's own origin point lies on the trajectory, so every point of the trajectory from 0 0 0 to 0 2 0 is on the surface and the extent reaches at least y 2"
+  - feed: items.Rig.boundsMin
+    at: 0
+    max: [0, 0, 0]
+    tol: 0.01
+    why: "§27.4.10: the trajectory starts at 0 0 0, which is on the surface, so no bound can lie beyond it"
+  - feed: items.Back.boundsMax
+    at: 0
+    min: [3, 2, 0]
+    tol: 0.01
+    why: "§27.4.10: the second trajectory runs from 3 0 0 to 3 2 0, and those points are on its surface"
+  - field: Rig.translation
+    at: 0.4
+    equals: "2 0 0"
+    tol: 1e-4
+    why: "§19.2.2: fraction 0.5 is halfway between key 0 and key 1, so the PositionInterpolator gives 2 0 0, and §4.4.8.3 delivers it to set_translation in the same timestamp"
+  - feed: items.Rig.origin
+    at: 0.4
+    equals: [2, 0, 0]
+    tol: 1e-4
+    why: "§10.4.4: the routed translation places the item origin, which the feed reports in world space"
+  - order: [Drive.set_fraction, Drive.value_changed, Rig.translation]
+    at: 0.4
+    why: "§4.4.8.3: the cascade delivers the input, then the output the node produces, then the routed destination"

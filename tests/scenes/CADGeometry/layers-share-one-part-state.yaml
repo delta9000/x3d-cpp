@@ -1,0 +1,32 @@
+title: Two CAD layers reference one part and share its changing state
+component: CADGeometry
+spec: ["§32.2.2 Product structure nodes", "§32.2.3 CAD layer relationships", "§32.4.3 CADLayer", "§32.4.4 CADPart", "§4.4.3 DEF/USE semantics"]
+covers: [CADLayer, CADPart]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.3, send: SharedPart.set_translation, value: "7 2 0"}
+expect:
+  - field: Manufacturing.children
+    at: 0
+    equals: SharedPart
+    why: "§32.2.3 and §32.4.3: a CAD layer can group a part directly to model a relationship beyond assembly structure."
+  - field: Inspection.children
+    at: 0
+    equals: SharedPart
+    why: "§32.2.2 and §4.4.3: reuse of the product structure inserts the same part into the second layer."
+  - feed: items
+    at: 0
+    keys: [Skin, Skin@2]
+    why: "§32.2.3 and §4.4.3: each layer traverses its reference to the shared part, so the face occurs on both paths."
+  - feed: items.Skin.origin
+    at: 0.3
+    equals: [7, 2, 0]
+    why: "§32.4.4: changing the shared part's translation places the first layer's occurrence at 7 2 0."
+  - feed: items.Skin@2.origin
+    at: 0.3
+    equals: [7, 2, 0]
+    why: "§4.4.3: USE is not a copy, so the same translation change moves the second layer's occurrence in the same tick."
+  - field: Inspection.children
+    at: 0.6
+    equals: SharedPart
+    why: "§32.4.3 and §4.4.3: changing the referenced part's placement does not replace the layer's child reference."

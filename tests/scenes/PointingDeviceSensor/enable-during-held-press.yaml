@@ -1,0 +1,44 @@
+title: Enabling during a held press waits for release and a fresh activation
+component: PointingDeviceSensor
+spec: ["§20.2.1 Overview of pointing device sensors", "§20.4.2 PlaneSensor"]
+covers: [PlaneSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.1, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.2, button: down}
+  - {at: 0.3, send: Gated.set_enabled, value: true}
+  - {at: 0.4, pointer: {origin: [0.5, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, button: up}
+  - {at: 0.6, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.7, button: down}
+  - {at: 0.8, pointer: {origin: [0.25, 0.5, 10], direction: [0, 0, -1]}}
+  - {at: 0.9, send: Gated.set_enabled, value: false}
+  - {at: 1.0, pointer: {origin: [0.75, 1, 10], direction: [0, 0, -1]}}
+  - {at: 1.1, button: up}
+expect:
+  - event: Gated.isActive
+    during: [0.2, 0.5]
+    count: 0
+    why: "§20.2.1: enabling after the initial press cannot activate the sensor during that held press or its release."
+  - event: Gated.translation_changed
+    during: [0.2, 0.5]
+    count: 0
+    why: "§20.2.1: motion after mid-press enabling is ignored until the device has been deactivated."
+  - event: Gated.isActive
+    at: 0.7
+    count: 1
+    equals: true
+    why: "§20.2.1 and §20.4.2: after release and with enabled TRUE, the fresh press can activate sensing."
+  - field: Gated.translation_changed
+    at: 0.8
+    equals: "0.25 0.5 0"
+    why: "§20.2.1 and §20.4.2: displacement starts at the fresh press at (0,0), without incorporating motion from the ignored press."
+  - event: Gated.isActive
+    at: 0.9
+    count: 1
+    equals: false
+    why: "§20.4.2: disabling an active sensor immediately deactivates it, before the physical release at 1.1."
+  - event: Gated.translation_changed
+    during: [1.0, 1.2]
+    count: 0
+    why: "§20.4.2: motion after disabling cannot produce drag output even though the button remains held until 1.1."

@@ -1,0 +1,34 @@
+title: Slice replacement preserves depth order in a single volume
+component: Texturing3D
+spec: ["§33.4.1 ComposedTexture3D", "§33.2.2 3D texturing concepts", "§4.4.2.2 Field semantics"]
+covers: [ComposedTexture3D]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0, send: Stack.texture, value: "Red Blue"}
+  - {at: 0.1, send: Stack.texture, value: "Blue Red"}
+  - {at: 0.3, send: Stack.texture, value: "Red Red"}
+expect:
+  - field: Stack.texture
+    at: 0
+    equals: "Red Blue"
+    why: "§33.4.1 and §4.4.2.2: the first source is depth zero, so the supplied list retains source order."
+  - field: Stack.texture
+    during: [0.1, 0.2]
+    equals: "Blue Red"
+    why: "§33.4.1 and §4.4.2.2: replacing the list exchanges the depth-zero and subsequent source."
+  - field: Stack.texture
+    at: 0.3
+    equals: "Red Red"
+    why: "§33.4.1: two slices may reference the same source; no uniqueness restriction is specified."
+  - feed: items.Volume.material.textures
+    at: 0
+    equals: 1
+    why: "§33.2.2 and §33.4.1: the two planes form one volumetric texture, rather than two material textures."
+  - feed: items.Volume.material.textures
+    at: 0.1
+    equals: 1
+    why: "§33.2.2 and §33.4.1: reordering the planes still defines one volume."
+  - feed: items.Volume.material.textures
+    at: 0.3
+    equals: 1
+    why: "§33.4.1: reusing a source in both depths still defines one texture map."

@@ -4,12 +4,12 @@ _Generated. Levels 1,2 · 6 nodes · profiles: Full._
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| DISEntityManager | 2 | ✓ | — | ? | META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DChildNode |
-| DISEntityTypeMapping | 2 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS | X3DChildNode, X3DInfoNode, X3DUrlObject |
-| EspduTransform | 1 | ✓ | — | ? | DIS-ARTICULATION-VALUE, DIS-RECEIVE-TIMESTAMP, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DGroupingNode, X3DNetworkSensorNode, X3DSensorNode |
-| ReceiverPdu | 1 | ✓ | — | ? | DIS-RECEIVE-TIMESTAMP, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
-| SignalPdu | 1 | ✓ | — | ? | DIS-RECEIVE-TIMESTAMP, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
-| TransmitterPdu | 1 | ✓ | — | ? | DIS-RECEIVE-TIMESTAMP, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS | X3DBoundedObject, X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
+| DISEntityManager | 2 | ✓ | — | ? | META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode |
+| DISEntityTypeMapping | 2 | ✓ | — | — | META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-FTP, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DChildNode, X3DInfoNode, X3DUrlObject |
+| EspduTransform | 1 | ✓ | — | ? | DIS-ARTICULATION-OUTPUTS, DIS-ARTICULATION-VALUE, DIS-RECEIVE-TIMESTAMP, GRP-ADDCHILDREN, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBoundedObject, X3DChildNode, X3DGroupingNode, X3DNetworkSensorNode, X3DSensorNode |
+| ReceiverPdu | 1 | ✓ | — | ? | DIS-RECEIVE-TIMESTAMP, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBoundedObject, X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
+| SignalPdu | 1 | ✓ | — | ? | DIS-RECEIVE-TIMESTAMP, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBoundedObject, X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
+| TransmitterPdu | 1 | ✓ | — | ? | DIS-RECEIVE-TIMESTAMP, META-EXTENDED-ATTRIBUTES-WRITE, NSN-10, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL | X3DBoundedObject, X3DChildNode, X3DNetworkSensorNode, X3DSensorNode |
 
 ## Findings
 
@@ -21,4 +21,6 @@ _Generated. Levels 1,2 · 6 nodes · profiles: Full._
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
 - **DIS-RECEIVE-TIMESTAMP** [minor/FIXED] — §28.2.3: A reader's timestamp output was the tick the PDU arrived; it now comes from the received PDU's header timestamp.
   - Interpretation: 28.2.3 (4.0 and 4.1) says the time the message arrived, referenced to local system time; the Web3D X3D tooltip says the DIS timestamp of the latest PDU converted to SFTime. dis::pduSceneTime places the PDU's seconds past the hour (2^31 - 1 units per hour; the absolute/relative bit does not change the count) in the local hour nearest its arrival, which keeps it on the local clock across an hour rollover. Dead reckoning and entityTimeout still run from arrival. Tests: dis_test.
+- **DIS-ARTICULATION-OUTPUTS** [minor/FIXED] — §28.3.3: set_articulationParameterValueN stored the value and sent no articulationParameterValueN_changed event.
+  - DisSystem::setArticulation posts the matching output. Test: tests/scenes/DIS/espdu-transform.
 

@@ -1,0 +1,122 @@
+{
+  "title": "TextureBackground defaults and input-driven changes",
+  "component": "EnvironmentalEffects",
+  "spec": [
+    "§24.4.5 TextureBackground",
+    "§4.4.2.2 Field semantics",
+    "§7.2.2 Bindable children nodes"
+  ],
+  "covers": [
+    "TextureBackground"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Other.set_bind",
+      "value": false
+    },
+    {
+      "at": 0.2,
+      "send": "Other.set_bind",
+      "value": true
+    },
+    {
+      "at": 0.3,
+      "send": "Other.set_bind",
+      "value": true
+    },
+    {
+      "at": 0.4,
+      "send": "Other.set_bind",
+      "value": false
+    },
+    {
+      "at": 0.6,
+      "send": "Base.skyColor",
+      "value": "0.2 0.4 0.6"
+    },
+    {
+      "at": 0.7,
+      "send": "Base.transparency",
+      "value": 0.75
+    }
+  ],
+  "expect": [
+    {
+      "field": "Base.isBound",
+      "at": 0,
+      "equals": true,
+      "why": "§7.2.2: the first encountered node is bound during read"
+    },
+    {
+      "event": "Other.isBound",
+      "at": 0.1,
+      "count": 0,
+      "why": "§7.2.2: FALSE on a node not in the stack is ignored"
+    },
+    {
+      "field": "Base.isBound",
+      "at": 0.2,
+      "equals": false,
+      "why": "§7.2.2: binding Other displaces Base"
+    },
+    {
+      "field": "Other.isBound",
+      "at": 0.2,
+      "equals": true,
+      "why": "§7.2.2: TRUE pushes Other to the top"
+    },
+    {
+      "event": "Other.isBound",
+      "at": 0.3,
+      "count": 0,
+      "why": "§7.2.2: TRUE on the current top node has no effect"
+    },
+    {
+      "field": "Other.isBound",
+      "at": 0.4,
+      "equals": false,
+      "why": "§7.2.2: FALSE removes Other"
+    },
+    {
+      "field": "Base.isBound",
+      "at": 0.4,
+      "equals": true,
+      "why": "§7.2.2: popping Other restores Base"
+    },
+    {
+      "field": "Base.skyColor",
+      "at": 0,
+      "equals": "0 0 0",
+      "why": "§24.4.5: default sky colour is black"
+    },
+    {
+      "field": "Base.transparency",
+      "at": 0,
+      "equals": 0,
+      "why": "§24.4.5: default transparency is zero"
+    },
+    {
+      "field": "Base.groundColor",
+      "at": 0,
+      "equals": [],
+      "why": "§24.4.5: default groundColor is empty"
+    },
+    {
+      "field": "Base.skyColor",
+      "at": 0.6,
+      "equals": "0.2 0.4 0.6",
+      "why": "§24.4.5 and §4.4.2.2: the inputOutput field stores the supplied value"
+    },
+    {
+      "field": "Base.transparency",
+      "at": 0.7,
+      "equals": 0.75,
+      "why": "§24.4.5 and §4.4.2.2: the inputOutput field stores the supplied value"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+title: OpacityMapVolumeStyle defaults and inputOutput updates
+component: VolumeRendering
+spec:
+- §41.4.7 OpacityMapVolumeStyle
+- §4.4.2.2 Field semantics
+covers:
+- OpacityMapVolumeStyle
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Style.enabled
+  value: false
+- at: 0.2
+  send: Style.enabled
+  value: true
+- at: 0.3
+  send: Style.enabled
+  value: true
+expect:
+- field: Style.enabled
+  at: 0
+  equals: true
+  why: '§41.4.7: enabled defaults to TRUE.'
+- field: Style.enabled
+  at: 0.1
+  equals: false
+  why: '§41.4.7 and §4.4.2.2: enabled is inputOutput and stores FALSE.'
+- field: Style.enabled
+  at: 0.2
+  equals: true
+  why: '§41.4.7 and §4.4.2.2: enabled accepts TRUE again.'
+- field: Style.enabled
+  at: 0.3
+  equals: true
+  why: '§4.4.2.2: repeating TRUE preserves the stored value.'
+- event: Style.enabled
+  count: 3
+  why: '§4.4.2.2: each of the three delivered inputOutput events is observable, including repeated TRUE.'
+- field: Style.enabled
+  changes: 2
+  why: '§4.4.2.2: the stored value changes only on FALSE and the first subsequent TRUE.'

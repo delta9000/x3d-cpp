@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Shape" level="3"/></head>
+  <Scene>
+    <Shape DEF="Surface">
+      <Appearance DEF="Finish">
+        <UnlitMaterial DEF="FrontPaint" emissiveColor="0.2 0.8 0.3"/>
+        <UnlitMaterial DEF="BackPaint" containerField="backMaterial" emissiveColor="1 0 0"/>
+      </Appearance>
+      <Box DEF="Closed" solid="true"/>
+    </Shape>
+  </Scene>
+</X3D>

@@ -1,0 +1,34 @@
+title: Vertical major and minor BEGIN anchors follow independent directions
+component: Text
+spec: ["§15.2.2.3 Direction and justification", "§15.4.1 FontStyle", "§15.4.2 Text"]
+covers: [FontStyle, Text]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, send: Direction.set_topToBottom, value: false}
+  - {at: 0.4, send: Direction.set_leftToRight, value: false}
+  - {at: 0.6, send: Direction.set_justify, value: '"BEGIN" "BEGIN"'}
+expect:
+  - field: Vertical.origin
+    at: 0
+    equals: [0, 0, 0]
+    why: "§15.2.2.3 Tables 15.3 and 15.5: downward vertical BEGIN anchors the top and left-to-right minor FIRST anchors the left edge. §15.4.2 defines origin as the upper left corner."
+  - feed: items.Columns.boundsMin.1
+    at: 0.2
+    equals: 0
+    why: "§15.2.2.3 Table 15.3: vertical BEGIN with topToBottom FALSE places the bottom edge of every line at the origin."
+  - feed: items.Columns.boundsMin.0
+    at: 0.2
+    equals: 0
+    why: "§15.2.2.3 Table 15.5: reversing vertical character flow does not reverse minor layout; leftToRight TRUE and FIRST still place the left edge of the first column at zero."
+  - feed: items.Columns.boundsMax.0
+    at: 0.4
+    equals: 0
+    why: "§15.2.2.3 Table 15.5: with leftToRight FALSE the right edge of the first column is at the origin and successive columns advance in negative X."
+  - feed: items.Columns.boundsMax.0
+    at: 0.6
+    equals: 0
+    why: "§15.2.2.3 explicitly makes minor FIRST identical to BEGIN for vertical text; replacing FIRST with BEGIN preserves the right-edge anchor."
+  - field: Direction.justify
+    at: 0.6
+    equals: [BEGIN, BEGIN]
+    why: "§15.4.1: justify is inputOutput; the geometry equivalence required by §15.2.2.3 does not discard the newly supplied enumerants."

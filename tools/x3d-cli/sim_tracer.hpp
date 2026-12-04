@@ -3,6 +3,7 @@
 #ifndef X3D_SIM_TRACER_HPP
 #define X3D_SIM_TRACER_HPP
 
+#include "DynamicField.hpp"      // x3d::runtime::effectiveFields
 #include "FieldValueIO.hpp"      // x3d::codec::formatValue
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/core/X3DReflection.hpp"
@@ -41,15 +42,52 @@ struct TickTrace {
 class FieldTracer {
 public:
   /// `watch`: if non-empty, restrict tracing to these "Node.field" specs;
-  /// otherwise trace every readable non-node field (broad mode).
+  /// otherwise trace every readable non-node field (broad mode). Node
+  /// fields join the trace after traceNodeFields(true).
+  /// `authorFields`: when given, author-declared fields (a Script's <field>
+  /// children) are traced as well as the node's own.
   explicit FieldTracer(const x3d::runtime::Scene &scene,
-                       std::vector<std::string> watch = {}) {
+                       std::vector<std::string> watch = {},
+                       const x3d::runtime::DynamicFieldStore *authorFields = nullptr)
+      : authorFields_(authorFields) {
     buildNodeIndex(scene);
     for (auto &w : watch) watch_.insert(std::move(w));
   }
 
+  /// Also trace SFNode and MFNode fields, as the trace names of their nodes.
+  /// Call before baseline().
+  void traceNodeFields(bool on) { traceNodeFields_ = on; }
+
   /// Take the baseline snapshot (call once, before the first tick).
   void baseline() { capture(prev_); }
+
+  /// The traced fields' values in the latest snapshot, in trace order.
+  std::vector<FieldChange> values() const {
+    std::vector<FieldChange> out;
+    for (const NodeRec &rec : nodes_) {
+      auto it = prev_.find(rec.node);
+      if (it == prev_.end()) continue;
+      for (const auto &fv : it->second)
+        if (watch_.empty() || watch_.count(rec.name + "." + fv.first))
+          out.push_back({rec.name, fv.first, fv.second});
+    }
+    return out;
+  }
+
+  /// The trace name of `node` (DEF name or "<Type>#<index>"), or "" when the
+  /// node was not in the scene when the tracer was built.
+  std::string nameOf(const X3DNode *node) const {
+    for (const NodeRec &rec : nodes_)
+      if (rec.node == node) return rec.name;
+    return {};
+  }
+
+  /// The node traced under `name`, or null.
+  const X3DNode *nodeNamed(const std::string &name) const {
+    for (const NodeRec &rec : nodes_)
+      if (rec.name == name) return rec.node;
+    return nullptr;
+  }
 
   /// Diff the current field values against the previous snapshot; returns the
   /// changes and advances the baseline. Deterministic ordering: nodes in
@@ -84,6 +122,9 @@ private:
   struct NodeRec {
     const X3DNode *node;
     std::string name;
+    // Keeps a traced node alive after the scene drops it (an Inline whose url
+    // changed releases its old content); its fields then simply stop changing.
+    std::shared_ptr<const X3DNode> keep;
   };
   // node ptr -> (fieldName -> formatted value)
   using Snapshot =
@@ -94,8 +135,15 @@ private:
     snap.clear();
     for (const NodeRec &rec : nodes_) {
       auto &m = snap[rec.node];
-      for (const auto &f : rec.node->fields()) {
-        if (f.isNode() || !f.isReadable()) continue;
+      const auto fields = authorFields_
+                              ? x3d::runtime::effectiveFields(*rec.node, *authorFields_)
+                              : rec.node->fields();
+      for (const auto &f : fields) {
+        if (!f.isReadable()) continue;
+        if (f.isNode()) {
+          if (traceNodeFields_ && f.get) m[f.x3dName] = nodeNames(f, *rec.node);
+          continue;
+        }
         if (f.isEnum()) {
           m[f.x3dName] = f.getEnumString ? f.getEnumString(*rec.node) : "";
           continue;
@@ -103,6 +151,26 @@ private:
         m[f.x3dName] = safeFormat(f, *rec.node);
       }
     }
+  }
+
+  // An SFNode or MFNode value as trace names: "NULL" or one name, or the
+  // names separated by spaces (empty for an empty list). A node that joined
+  // the scene after the tracer was built shows as its type name.
+  std::string nodeNames(const FieldInfo &f, const X3DNode &n) const {
+    const auto label = [&](const X3DNode *child) {
+      const std::string name = nameOf(child);
+      return name.empty() ? child->nodeTypeName() : name;
+    };
+    std::any v = f.get(n);
+    if (f.type == X3DFieldType::SFNode) {
+      const auto *p = std::any_cast<std::shared_ptr<X3DNode>>(&v);
+      return p && *p ? label(p->get()) : std::string("NULL");
+    }
+    std::string out;
+    if (const auto *p = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&v))
+      for (const auto &child : *p)
+        if (child) out += (out.empty() ? "" : " ") + label(child.get());
+    return out;
   }
 
   static std::string safeFormat(const FieldInfo &f,
@@ -136,11 +204,13 @@ private:
 
     std::unordered_map<std::string, int> typeCounter;
     std::unordered_set<const X3DNode *> seen;
-    std::function<void(const X3DNode *)> rec =
-        [&](const X3DNode *n) {
+    std::function<void(const std::shared_ptr<X3DNode> &)> rec =
+        [&](const std::shared_ptr<X3DNode> &owned) {
+          const X3DNode *n = owned.get();
           if (!n || !seen.insert(n).second) return;
           NodeRec r;
           r.node = n;
+          r.keep = owned;
           auto dIt = defOf.find(n);
           if (dIt != defOf.end()) {
             r.name = dIt->second;
@@ -149,7 +219,10 @@ private:
             r.name = ty + "#" + std::to_string(typeCounter[ty]++);
           }
           nodes_.push_back(std::move(r));
-          for (const auto &f : n->fields()) {
+          const auto fields = authorFields_
+                                  ? x3d::runtime::effectiveFields(*n, *authorFields_)
+                                  : n->fields();
+          for (const auto &f : fields) {
             if (!f.get) continue;
             if (f.type == X3DFieldType::SFNode) {
               // Use pointer-form any_cast: returns nullptr on type mismatch
@@ -158,20 +231,31 @@ private:
               std::any v = f.get(*n);
               const auto *p =
                   std::any_cast<std::shared_ptr<X3DNode>>(&v);
-              if (p && *p) rec(p->get());
+              if (p && *p) rec(*p);
             } else if (f.type == X3DFieldType::MFNode) {
               std::any v = f.get(*n);
               const auto *p =
                   std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&v);
               if (p)
                 for (const auto &c : *p)
-                  if (c) rec(c.get());
+                  if (c) rec(c);
             }
           }
         };
-    for (const auto &root : scene.rootNodes) rec(root.get());
+    for (const auto &root : scene.rootNodes) rec(root);
+    // A DEF'd node the roots no longer reach is still addressable: an Inline
+    // that loaded is replaced in the graph by a Group, and its fields go on
+    // steering that content.
+    {
+      std::map<std::string, std::shared_ptr<X3DNode>> byName;
+      for (const auto &kv : scene.defs)
+        if (kv.second) byName.emplace(kv.first, kv.second);
+      for (const auto &kv : byName) rec(kv.second);
+    }
   }
 
+  const x3d::runtime::DynamicFieldStore *authorFields_ = nullptr;
+  bool traceNodeFields_ = false;
   std::vector<NodeRec> nodes_;
   Snapshot prev_;
   std::unordered_set<std::string> watch_;

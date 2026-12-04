@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Shape DEF="TargetShape">
+      <Text DEF="Target" string='"AB"'>
+        <FontStyle DEF="Initial" justify='"BEGIN" "BEGIN"'/>
+      </Text>
+    </Shape>
+    <Shape DEF="HolderShape">
+      <Text string='"CD"'><FontStyle DEF="Replacement" horizontal="false"/></Text>
+    </Shape>
+  </Scene>
+</X3D>

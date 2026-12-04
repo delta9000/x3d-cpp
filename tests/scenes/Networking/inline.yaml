@@ -1,0 +1,40 @@
+title: Inline loads its url when load becomes TRUE, hides its content and unloads it
+component: Networking
+spec:
+  - "§9.4.2 Inline"
+  - "§9.3.2 X3DUrlObject"
+covers: [Inline]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Content.load, value: true}
+  - {at: 1.0, send: Content.visible, value: false}
+  - {at: 1.4, send: Content.visible, value: true}
+  - {at: 1.8, send: Content.load, value: false}
+expect:
+  - feed: items
+    at: 0
+    keys: [Outside]
+    why: "§9.4.2: load is FALSE, and if the load field is set to FALSE no action is taken, so the Inline scene is not read and only the scene's own Outside box is drawn"
+  - feed: items
+    at: 0.8
+    keys: [Outside, Inner]
+    why: "§9.4.2: a TRUE event to load reads the url, and once the Inline scene is loaded its children are added to the current scene and treated as children of the Inline for rendering"
+  - feed: items.Inner.origin
+    at: 0.8
+    equals: [0, 3, 0]
+    why: "§9.4.2: the loaded children keep their own Transform, so Inner keeps translation 0 3 0; bboxCenter and bboxSize are only a bounding-box hint and do not move the content"
+  - feed: items
+    at: 1.2
+    keys: [Outside]
+    why: "§9.4.2: visible specifies whether or not the content within the node is visually displayed; with visible FALSE the loaded geometry is not part of the render feed"
+  - feed: items
+    at: 1.6
+    keys: [Outside, Inner]
+    why: "§9.4.2: visible TRUE visually displays the content within the node again, so the loaded item returns to the render feed"
+  - feed: items
+    at: 2.0
+    keys: [Outside]
+    why: "§9.4.2: if a FALSE event is sent to the load field of a previously loaded Inline, the contents of the Inline are unloaded from the scene graph"
+  - event: Content.load
+    count: 2
+    why: "§9.4.2: the run sends load TRUE at 0.5 and load FALSE at 1.8, and each is delivered to the inputOutput field"

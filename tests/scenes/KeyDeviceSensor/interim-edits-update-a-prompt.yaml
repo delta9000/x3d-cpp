@@ -1,0 +1,35 @@
+title: Interim edits update another sensor's prompt before termination
+component: KeyDeviceSensor
+spec: ["§21.2 Concepts", "§21.4.2 StringSensor", "§7.3.7 X3DSensorNode", "§4.4.8.3 Execution model"]
+covers: [StringSensor]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.1, key: {char: p, state: down}}
+  - {at: 0.2, key: {char: q, state: down}}
+  - {at: 0.3, key: delete}
+  - {at: 0.5, key: enter}
+expect:
+  - field: Prompt.description
+    at: 0.1
+    equals: p
+    why: "§21.2, §7.3.7 and §4.4.8.3: the interim string event supplies the other sensor's prompt in the same cascade"
+  - field: Prompt.description
+    at: 0.2
+    equals: pq
+    why: "§21.4.2 and §4.4.8.3: the prompt receives the whole revised string rather than only the latest character"
+  - event: Prompt.description
+    at: 0.3
+    count: 1
+    equals: p
+    why: "§21.2, §21.4.2 and §4.4.8.3: deleting q changes the interim string and routes the shortened prompt"
+  - order: [Editor.enteredText, Prompt.set_description]
+    at: 0.3
+    why: "§4.4.8.3: the deletion's interim event precedes its routed delivery"
+  - event: Prompt.description
+    during: [0.4, 0.6]
+    count: 0
+    why: "§21.4.2 and §4.4.8.3: termination's silent enteredText reset supplies no routed prompt update"
+  - field: Prompt.description
+    at: 0.6
+    equals: p
+    why: "§21.4.2, §7.3.7 and §4.4.8.3: the prompt retains the last interim string after the editor terminates"

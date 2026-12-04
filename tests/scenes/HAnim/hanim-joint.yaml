@@ -1,0 +1,64 @@
+title: HAnimJoint nests under a joint, places its segment's mesh, keeps informational limits, and hides its subtree when visible is FALSE
+component: HAnim
+spec:
+  - "§26.3.3 HAnimJoint"
+  - "§10.3.2 X3DGroupingNode"
+  - "§10.3.1 X3DBoundedObject"
+covers: [HAnimJoint]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Spine.set_llimit, value: "-1 -1 -1"}
+  - {at: 0.6, send: Neck.set_visible, value: false}
+  - {at: 0.8, send: Neck.set_visible, value: true}
+expect:
+  - feed: items
+    at: 0
+    keys: [ChestBox, HeadBall]
+    why: "§26.3.3: an HAnimJoint may be a child of another HAnimJoint, and a child HAnimSegment provides the visual representation of its body segment; both joints are drawn"
+  - feed: items.ChestBox.boundsMin
+    at: 0
+    equals: [-0.5, -1, -0.5]
+    tol: 1e-4
+    why: "§13.3.1: a Box of size 1 2 1 is centred on the origin of its local coordinate system, so it spans -0.5 to 0.5 in x and z and -1 to 1 in y; Spine's transform fields keep their defaults, so the local bounds are the world bounds"
+  - feed: items.ChestBox.boundsMax
+    at: 0
+    equals: [0.5, 1, 0.5]
+    tol: 1e-4
+    why: "§13.3.1: the same Box reaches +0.5 in x and z and +1 in y"
+  - feed: items.HeadBall.origin
+    at: 0
+    equals: [0, 2, 0]
+    tol: 1e-4
+    why: "§26.3.3: the Neck joint carries the same translation, rotation, center, scale and scaleOrientation fields as Transform (§10.4.4), so its translation 0 2 0 places the coordinate system of its child segment two units up the Y axis of the parent Spine, whose transform fields are at their defaults"
+  - field: Spine.llimit
+    at: 0
+    equals: "0 0 0"
+    why: "§26.3.3: llimit is an MFFloat with default [0 0 0] and the scene gives the joint none"
+  - field: Spine.stiffness
+    at: 0
+    equals: "0.5 0.5 0.5"
+    why: "§26.3.3: stiffness shall hold three values in [0,1]; the declared 0.5 0.5 0.5 is the joint's resistance"
+  - field: Neck.limitOrientation
+    at: 0
+    equals: "0 0 1 0"
+    why: "§26.3.3: limitOrientation is an SFRotation with the identity default 0 0 1 0, and Neck does not set it"
+  - field: Spine.llimit
+    at: 0.3
+    equals: "-1 -1 -1"
+    why: "§26.3.3: llimit holds the three lower-limit values sent to it"
+  - field: Spine.llimit
+    changes: 1
+    why: "§26.3.3: the stored limits change on exactly the tick of the one send"
+  - feed: items.ChestBox.origin
+    at: 0.3
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§26.3.3: the joint limits are provided for information purposes only and are not enforced by any mechanism within the scene graph, so a new llimit moves no geometry"
+  - feed: items
+    at: 0.6
+    keys: [ChestBox]
+    why: "§10.3.2 and §10.3.1: HAnimJoint is an X3DGroupingNode and so inherits visible; with Neck visible FALSE the content within Neck, the head segment and its sphere, is not visually displayed while Spine's own chest box stays"
+  - feed: items
+    at: 0.8
+    keys: [ChestBox, HeadBall]
+    why: "§10.3.1: visible TRUE again displays the content within Neck and nothing else changes"

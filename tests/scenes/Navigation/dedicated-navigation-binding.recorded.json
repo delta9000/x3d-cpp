@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.3, "changes": [["BaseNav.bindTime", "0.30000000000000004"], ["BaseNav.isBound", "false"], ["Home.bindTime", "0.30000000000000004"], ["Home.isBound", "false"], ["Destination.bindTime", "0.30000000000000004"], ["Destination.isBound", "true"], ["Dedicated.bindTime", "0.30000000000000004"], ["Dedicated.isBound", "true"], ["Dedicated.transitionComplete", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["BaseNav.bindTime", "0.7000000000000001"], ["BaseNav.isBound", "true"], ["Home.bindTime", "0.7000000000000001"], ["Home.isBound", "true"], ["Destination.bindTime", "0.7000000000000001"], ["Destination.isBound", "false"], ["Dedicated.bindTime", "0.7000000000000001"], ["Dedicated.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

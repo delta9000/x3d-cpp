@@ -1,0 +1,28 @@
+title: NavigationInfo is pushed by set_bind TRUE and popped by set_bind FALSE, with isBound following
+component: Navigation
+spec:
+  - "§23.4.4 NavigationInfo"
+covers: [NavigationInfo]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Nav.set_bind, value: true}
+  - {at: 1.0, send: Nav.set_bind, value: false}
+  - {at: 1.5, send: Nav.set_bind, value: true}
+expect:
+  - field: Nav.isBound
+    at: 0.5
+    equals: true
+    why: "§23.4.4: the node is on the top of the NavigationInfo stack after set_bind TRUE"
+  - event: Nav.isBound
+    during: [1.0, 1.0]
+    count: 1
+    equals: false
+    why: "§23.4.4: a FALSE value sent to set_bind pops the node from the stack and results in an isBound FALSE event"
+  - field: Nav.isBound
+    at: 1.0
+    equals: false
+    why: "§23.4.4: after the pop, the node is no longer on the stack"
+  - field: Nav.isBound
+    at: 1.5
+    equals: true
+    why: "§23.4.4: a second set_bind TRUE pushes the node again, so isBound is TRUE"

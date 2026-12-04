@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.1, "changes": [["Source.renderStyle", "Silhouette Boundary"], ["Receiver.renderStyle", "Silhouette Boundary"]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Source.renderStyle", ""], ["Receiver.renderStyle", ""]], "delta": [2, 2, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Source.renderStyle", "Boundary Silhouette"], ["Receiver.renderStyle", "Boundary Silhouette"]], "delta": [2, 2, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

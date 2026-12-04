@@ -1,0 +1,56 @@
+title: bboxCenter and bboxSize are a hint, so they neither move nor resize the drawn geometry
+component: Shape
+spec:
+  - "§12.4.8 Shape"
+  - "§10.2.2 Bounding boxes"
+  - "§10.3.1 X3DBoundedObject"
+  - "§13.3.1 Box"
+  - "§4.4.2.2 Field semantics"
+covers: [Shape]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Hinted.bboxDisplay, value: true}
+expect:
+  - field: Plain.bboxSize
+    at: 0
+    equals: "-1 -1 -1"
+    why: "§12.4.8: bboxSize has the declared default (−1 −1 −1), and §10.2.2 makes that default behave as an infinitely large box."
+  - field: Plain.bboxCenter
+    at: 0
+    equals: "0 0 0"
+    why: "§12.4.8: bboxCenter has the declared default 0 0 0."
+  - feed: items
+    at: 0
+    keys: ["Plain", "Hinted", "Dot"]
+    why: "§10.2.2: the default box of Plain is infinite, the 10×10×10 box of Hinted encloses its Box, and the zero-size box of Dot equals the single point of its geometry, so all three are drawn."
+  - feed: items.Hinted.origin
+    at: 0
+    equals: [0, 0, 0]
+    why: "§10.2.2: bboxCenter offsets the bounding box, not the content, so the item's origin stays at the local origin."
+  - feed: items.Hinted.boundsMin
+    at: 0
+    equals: [-1, -1, -1]
+    why: "§13.3.1: a Box measures 2 units in each dimension from −1 to +1, and §12.4.8 calls bboxSize only a hint, so the geometry bounds are unchanged by bboxSize 10 10 10."
+  - feed: items.Hinted.boundsMax
+    at: 0
+    equals: [1, 1, 1]
+    why: "§13.3.1: the default Box spans +1 on each axis; the larger authored bboxSize does not enlarge the geometry (§12.4.8)."
+  - feed: items.Dot.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    why: "§10.2.2: bboxSize (0 0 0) is valid and represents a point, which is exactly the bound of the one-point PointSet, so the results are not undefined and the geometry bound is that point."
+  - feed: items.Dot.boundsMax
+    at: 0
+    equals: [0, 0, 0]
+    why: "§10.2.2: the zero-size box is a point in space, and the single Coordinate point is the whole geometry, so its maximum bound is the same point."
+  - feed: items.Hinted.origin
+    at: 0.5
+    equals: [0, 0, 0]
+    why: "§10.3.1: bboxDisplay only displays the bounding box aligned with world coordinates; it does not move the associated geometry."
+  - feed: items.Hinted.boundsMin
+    at: 0.5
+    equals: [-1, -1, -1]
+    why: "§10.3.1: displaying the bounding box leaves the geometry that it encloses untouched, so the geometry bounds after the tick are the Box bounds (§13.3.1)."
+  - event: Hinted.bboxDisplay
+    count: 1
+    why: "§4.4.2.2: bboxDisplay is inputOutput, so the single scheduled input event is delivered to the field."

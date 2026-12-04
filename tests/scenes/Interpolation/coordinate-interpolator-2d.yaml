@@ -1,0 +1,44 @@
+title: CoordinateInterpolator2D interpolates each 2D coordinate linearly and clamps outside the keys
+component: Interpolation
+spec:
+  - "§19.2.2 Linear interpolation"
+  - "§19.4.3 CoordinateInterpolator2D"
+  - "§19.3.1 X3DInterpolatorNode set_fraction"
+covers: [CoordinateInterpolator2D]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Pts.set_fraction, value: 0.25}
+  - {at: 0.2, send: Pts.set_fraction, value: 0.5}
+  - {at: 0.3, send: Pts.set_fraction, value: 0}
+  - {at: 0.4, send: Pts.set_fraction, value: 1}
+  - {at: 0.5, send: Pts.set_fraction, value: 2}
+  - {at: 0.6, send: Pts.set_fraction, value: -1}
+expect:
+  - field: Pts.value_changed
+    at: 0.1
+    equals: "0 5 10 5"
+    length: 4
+    why: "§19.4.3 and §19.2.2: keyValue holds two coordinates per key. At fraction 0.25, each coordinate is a quarter of the way from key 0 to key 1: (0,0)->(0,20) gives (0,5), (10,0)->(10,20) gives (10,5)"
+  - field: Pts.value_changed
+    at: 0.2
+    equals: "0 10 10 10"
+    why: "§19.2.2: at fraction 0.5 each coordinate is the midpoint of its two key values: (0,0)-(0,20) gives (0,10) and (10,0)-(10,20) gives (10,10)"
+  - field: Pts.value_changed
+    at: 0.3
+    equals: "0 0 10 0"
+    why: "§19.2.2: at fraction 0 the output is the first key's coordinates, (0,0) and (10,0)"
+  - field: Pts.value_changed
+    at: 0.4
+    equals: "0 20 10 20"
+    why: "§19.2.2: at fraction 1 the output is the last key's coordinates, (0,20) and (10,20)"
+  - field: Pts.value_changed
+    at: 0.5
+    equals: "0 20 10 20"
+    why: "§19.2.2: a fraction above the last key yields the last keyValue"
+  - field: Pts.value_changed
+    at: 0.6
+    equals: "0 0 10 0"
+    why: "§19.2.2: a fraction below the first key yields the first keyValue"
+  - event: Pts.value_changed
+    count: 6
+    why: "§19.3.1: each set_fraction event produces one value_changed event with the same timestamp"

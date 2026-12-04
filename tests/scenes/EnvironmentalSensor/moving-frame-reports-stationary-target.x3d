@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="EnvironmentalSensor" level="3"/></head>
+  <Scene>
+    <Transform DEF="Target"/>
+    <Transform DEF="Frame">
+      <TransformSensor DEF="Monitor" size="20 20 20">
+        <Transform USE="Target" containerField="targetObject"/>
+      </TransformSensor>
+    </Transform>
+  </Scene>
+</X3D>

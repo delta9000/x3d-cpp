@@ -1,0 +1,48 @@
+title: PointProperties defaults and timed updates
+component: Shape
+spec:
+  - "§12.4.7 PointProperties"
+  - "§4.4.2.2 Field semantics"
+covers: [PointProperties]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.2, send: Subject.pointSizeMaxValue, value: 8}
+  - {at: 0.4, send: Subject.pointSizeScaleFactor, value: 4}
+  - {at: 0.6, send: Subject.attenuation, value: "1 0 1"}
+  - {at: 0.8, send: Subject.pointSizeMinValue, value: 2}
+expect:
+  - field: Subject.attenuation
+    at: 0
+    equals: "1 0 0"
+    why: "\u00a712.4.7: attenuation has the declared default 1 0 0."
+  - field: Subject.pointSizeMaxValue
+    at: 0
+    equals: 1
+    why: "\u00a712.4.7: pointSizeMaxValue has the declared default 1."
+  - field: Subject.pointSizeMinValue
+    at: 0
+    equals: 1
+    why: "\u00a712.4.7: pointSizeMinValue has the declared default 1."
+  - field: Subject.pointSizeScaleFactor
+    at: 0
+    equals: 1
+    why: "\u00a712.4.7: pointSizeScaleFactor has the declared default 1."
+  - field: Subject.pointSizeMaxValue
+    at: 0.2
+    equals: 8
+    why: "\u00a712.4.7: pointSizeMaxValue is inputOutput; the event sets its stored value to 8 (\u00a74.4.2.2)."
+  - field: Subject.pointSizeScaleFactor
+    at: 0.4
+    equals: 4
+    why: "\u00a712.4.7: pointSizeScaleFactor is inputOutput; the event sets its stored value to 4 (\u00a74.4.2.2)."
+  - field: Subject.attenuation
+    at: 0.6
+    equals: "1 0 1"
+    why: "\u00a712.4.7: attenuation is inputOutput; the event sets its stored value to 1 0 1 (\u00a74.4.2.2)."
+  - field: Subject.pointSizeMinValue
+    at: 0.8
+    equals: 2
+    why: "\u00a712.4.7: pointSizeMinValue is inputOutput; the event sets its stored value to 2 (\u00a74.4.2.2)."
+  - event: Subject.pointSizeMaxValue
+    count: 1
+    why: "§4.4.2.2: this inputOutput field receives the 1 explicitly scheduled input event(s); the loading default is not an input event."

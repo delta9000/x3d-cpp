@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A routed on change reaches the second PointLight in the same tick and after the source event; a direct event to the second light does not travel back through the route."/>
+  </head>
+  <Scene>
+    <PointLight DEF="LampA" location="0 2 0"/>
+    <PointLight DEF="LampB" location="0 -2 0"/>
+    <ROUTE fromNode="LampA" fromField="on_changed" toNode="LampB" toField="set_on"/>
+    <Shape DEF="Panel">
+      <Appearance><Material/></Appearance>
+      <Box size="1 1 1"/>
+    </Shape>
+  </Scene>
+</X3D>

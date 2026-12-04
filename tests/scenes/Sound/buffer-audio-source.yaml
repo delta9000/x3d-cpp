@@ -1,0 +1,42 @@
+title: BufferAudioSource defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.5 BufferAudioSource"
+  - "§4.4.2.2 Field semantics"
+covers: [BufferAudioSource]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_playbackRate, value: 0.5}
+  - {at: 0.2, send: Subject.set_detune, value: 1200}
+expect:
+  - field: Subject.playbackRate
+    at: 0
+    equals: 1
+    why: "§16.4.5: the declaration specifies this default for playbackRate; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.detune
+    at: 0
+    equals: 0
+    why: "§16.4.5: the declaration specifies this default for detune; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.loopStart
+    at: 0
+    equals: 0
+    why: "§16.4.5: the declaration specifies this default for loopStart; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.loopEnd
+    at: 0
+    equals: 0
+    why: "§16.4.5: the declaration specifies this default for loopEnd; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.playbackRate
+    at: 0.1
+    equals: 0.5
+    why: "§16.4.5: playbackRate is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.detune
+    at: 0.2
+    equals: 1200
+    why: "§16.4.5: detune is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.playbackRate_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 playbackRate_changed events."
+  - field: Subject.detune
+    at: 0.5
+    equals: 1200
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

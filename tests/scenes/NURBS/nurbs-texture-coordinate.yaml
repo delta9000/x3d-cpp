@@ -1,0 +1,46 @@
+title: NurbsTextureCoordinate maps texture coordinates in the parametric domain without moving the surface
+component: NURBS
+spec:
+  - "§27.4.12 NurbsTextureCoordinate"
+  - "§27.3.2 X3DNurbsSurfaceGeometryNode"
+covers: [NurbsTextureCoordinate]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: Tex.set_controlPoint, value: "0 0 2 0 0 2 2 2"}
+expect:
+  - feed: items
+    at: 0
+    keys: [Mapped, Plain]
+    why: "§27.4.12: a NurbsTextureCoordinate is not geometry; it is read through the texCoord field of its surface host, so each Shape still contributes exactly one item"
+  - feed: items.Mapped.boundsMin
+    at: 0
+    equals: [0, 0, 0]
+    tol: 1e-4
+    why: "§27.3.2: the host surface covers its 2 by 2 control grid with order 2 in both directions, from the corner 0 0 0"
+  - feed: items.Mapped.boundsMax
+    at: 0
+    equals: [2, 2, 0]
+    tol: 1e-4
+    why: "§27.4.12: the texture coordinate node supplies the mapping of the texture onto the surface and does not change the surface, which still reaches 2 2 0"
+  - feed: items.Plain.boundsMax
+    at: 0
+    equals: [5, 2, 0]
+    tol: 1e-4
+    why: "§27.3.2: the second patch uses no texCoord and covers the same shape translated to x 3 to 5"
+  - feed: items.Mapped.material.diffuse
+    at: 0
+    equals: [0.5, 0.5, 0.1]
+    why: "§12.4.4 Material: diffuseColor reaches the renderer unchanged"
+  - field: Tex.controlPoint
+    at: 0
+    equals: "0 0 1 0 0 1 1 1"
+    why: "§27.4.12: the control points are specified in (u, v) coordinates, and §4.4.2.2 makes the value written in the file the initial value of the inputOutput field"
+  - field: Tex.controlPoint
+    at: 0.2
+    equals: "0 0 2 0 0 2 2 2"
+    why: "§4.4.2.2: controlPoint is an inputOutput field, so the event sent to set_controlPoint replaces the stored value"
+  - feed: items.Mapped.boundsMax
+    at: 0.4
+    equals: [2, 2, 0]
+    tol: 1e-4
+    why: "§27.4.12: a change of the texture coordinate control points changes only the texture parametrization of the parametric surface, not the geometry"

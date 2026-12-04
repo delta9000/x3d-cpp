@@ -1,0 +1,63 @@
+title: Layout takes the declared two-element defaults, keeps author values, and updates on set_ events
+component: Layout
+spec:
+  - "§36.4.1 Layout"
+  - "§36.3.1 X3DLayoutNode"
+covers: [Layout]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.3, send: Root.size, value: "0.5 0.5"}
+  - {at: 0.5, send: Root.align, value: '"RIGHT" "TOP"'}
+  - {at: 0.7, send: Root.scaleMode, value: '"STRETCH" "STRETCH"'}
+expect:
+  - field: Root.align
+    at: 0
+    equals: "CENTER CENTER"
+    why: "§36.4.1: the interface declaration gives align the default [\"CENTER\",\"CENTER\"], one value per direction"
+  - field: Root.offsetUnits
+    at: 0
+    equals: "WORLD WORLD"
+    why: "§36.4.1: offsetUnits defaults to [\"WORLD\",\"WORLD\"]"
+  - field: Root.scaleMode
+    at: 0
+    equals: "NONE NONE"
+    why: "§36.4.1: scaleMode defaults to [\"NONE\",\"NONE\"], so the scale is inherited from the parent"
+  - field: Root.size
+    at: 0
+    equals: "1 1"
+    why: "§36.4.1: size defaults to [1,1], the width and height of the layout rectangle"
+  - field: Root.offset
+    at: 0
+    equals: "0 0"
+    why: "§36.4.1: offset defaults to [0,0], no translation after alignment"
+  - field: Root.sizeUnits
+    at: 0
+    equals: "WORLD WORLD"
+    why: "§36.4.1: sizeUnits defaults to [\"WORLD\",\"WORLD\"]"
+  - field: PanelLayout.align
+    at: 0
+    equals: "LEFT BOTTOM"
+    why: "§36.3.1: a Layout is the X3DLayoutNode held in a LayoutGroup's layout field, so PanelLayout is the layout of Panel; §36.4.1: a value written in the file is the starting value of the inputOutput field align, the horizontal value then the vertical one"
+  - field: PanelLayout.size
+    at: 0
+    equals: "0.5 0.25"
+    why: "§36.4.1: size holds the width and height of the layout rectangle, here the author's 0.5 and 0.25"
+  - field: Root.size
+    at: 0.3
+    equals: "0.5 0.5"
+    why: "§36.4.1: size is an inputOutput MFFloat, so an event to set_size replaces the stored rectangle size"
+  - event: Root.size
+    count: 1
+    equals: "0.5 0.5"
+    why: "§36.4.1: the one event sent to size is delivered once; loading a default value on its own sends none"
+  - field: Root.align
+    at: 0.5
+    equals: "RIGHT TOP"
+    why: "§36.4.1: align is an inputOutput MFString; set_align stores the horizontal value RIGHT and the vertical value TOP"
+  - field: Root.scaleMode
+    at: 0.7
+    equals: "STRETCH STRETCH"
+    why: "§36.4.1: set_scaleMode stores the two scale modes given by the event"
+  - field: Root.sizeUnits
+    changes: 0
+    why: "§36.4.1: sizeUnits is a separate field from size, so changing size, align and scaleMode leaves it at its default value"

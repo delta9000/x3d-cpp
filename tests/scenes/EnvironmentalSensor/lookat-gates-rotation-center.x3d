@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <NavigationInfo DEF="Navigation" type='"EXAMINE" "LOOKAT"'/>
+    <Viewpoint DEF="View" position="0 0 0"/>
+    <ProximitySensor DEF="Region" size="0.002 0.002 0.002"/>
+  </Scene>
+</X3D>

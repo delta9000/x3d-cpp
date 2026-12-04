@@ -1,0 +1,17 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [["First.cycleTime", "-2"], ["First.isActive", "true"], ["First.time", "-2"], ["Second.cycleTime", "-2"], ["Second.isActive", "true"], ["Second.time", "-2"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.25, "changes": [["First.elapsedTime", "0.25"], ["First.fraction_changed", "0.125"], ["First.time", "-1.75"], ["Second.elapsedTime", "0.25"], ["Second.fraction_changed", "0.125"], ["Second.time", "-1.75"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["First.elapsedTime", "0.5"], ["First.fraction_changed", "0.25"], ["First.time", "-1.5"], ["Second.elapsedTime", "0.5"], ["Second.fraction_changed", "0.25"], ["Second.time", "-1.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.75, "changes": [["First.elapsedTime", "0.75"], ["First.fraction_changed", "0.375"], ["First.time", "-1.25"], ["Second.elapsedTime", "0.75"], ["Second.fraction_changed", "0.375"], ["Second.time", "-1.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["First.elapsedTime", "1"], ["First.fraction_changed", "0.5"], ["First.time", "-1"], ["Second.elapsedTime", "1"], ["Second.fraction_changed", "0.5"], ["Second.time", "-1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.25, "changes": [["First.elapsedTime", "1.25"], ["First.fraction_changed", "0.625"], ["First.time", "-0.75"], ["Second.elapsedTime", "1.25"], ["Second.fraction_changed", "0.625"], ["Second.time", "-0.75"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.5, "changes": [["First.elapsedTime", "1.5"], ["First.fraction_changed", "0.75"], ["First.time", "-0.5"], ["Second.elapsedTime", "1.5"], ["Second.fraction_changed", "0.75"], ["Second.time", "-0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.75, "changes": [["First.elapsedTime", "1.75"], ["First.fraction_changed", "0.875"], ["First.time", "-0.25"], ["Second.elapsedTime", "1.75"], ["Second.fraction_changed", "0.875"], ["Second.time", "-0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.0, "changes": [["First.cycleComplete", "true"], ["First.cycleCount", "1"], ["First.cycleTime", "0"], ["First.elapsedTime", "2"], ["First.fraction_changed", "1"], ["First.time", "0"], ["Second.cycleComplete", "true"], ["Second.cycleCount", "1"], ["Second.cycleTime", "0"], ["Second.elapsedTime", "2"], ["Second.fraction_changed", "1"], ["Second.isActive", "false"], ["Second.stopTime", "0"], ["Second.time", "0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.25, "changes": [["First.elapsedTime", "2.25"], ["First.fraction_changed", "0.125"], ["First.time", "0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 2.5, "changes": [["First.elapsedTime", "2.5"], ["First.fraction_changed", "0.25"], ["First.time", "0.5"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

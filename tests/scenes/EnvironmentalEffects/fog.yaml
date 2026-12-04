@@ -1,0 +1,122 @@
+{
+  "title": "Fog defaults and input-driven changes",
+  "component": "EnvironmentalEffects",
+  "spec": [
+    "§24.4.2 Fog",
+    "§4.4.2.2 Field semantics",
+    "§7.2.2 Bindable children nodes"
+  ],
+  "covers": [
+    "Fog"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Other.set_bind",
+      "value": false
+    },
+    {
+      "at": 0.2,
+      "send": "Other.set_bind",
+      "value": true
+    },
+    {
+      "at": 0.3,
+      "send": "Other.set_bind",
+      "value": true
+    },
+    {
+      "at": 0.4,
+      "send": "Other.set_bind",
+      "value": false
+    },
+    {
+      "at": 0.6,
+      "send": "Base.visibilityRange",
+      "value": 20
+    },
+    {
+      "at": 0.7,
+      "send": "Base.fogType",
+      "value": "EXPONENTIAL"
+    }
+  ],
+  "expect": [
+    {
+      "field": "Base.isBound",
+      "at": 0,
+      "equals": true,
+      "why": "§7.2.2: the first encountered node is bound during read"
+    },
+    {
+      "event": "Other.isBound",
+      "at": 0.1,
+      "count": 0,
+      "why": "§7.2.2: FALSE on a node not in the stack is ignored"
+    },
+    {
+      "field": "Base.isBound",
+      "at": 0.2,
+      "equals": false,
+      "why": "§7.2.2: binding Other displaces Base"
+    },
+    {
+      "field": "Other.isBound",
+      "at": 0.2,
+      "equals": true,
+      "why": "§7.2.2: TRUE pushes Other to the top"
+    },
+    {
+      "event": "Other.isBound",
+      "at": 0.3,
+      "count": 0,
+      "why": "§7.2.2: TRUE on the current top node has no effect"
+    },
+    {
+      "field": "Other.isBound",
+      "at": 0.4,
+      "equals": false,
+      "why": "§7.2.2: FALSE removes Other"
+    },
+    {
+      "field": "Base.isBound",
+      "at": 0.4,
+      "equals": true,
+      "why": "§7.2.2: popping Other restores Base"
+    },
+    {
+      "field": "Base.color",
+      "at": 0,
+      "equals": "1 1 1",
+      "why": "§24.4.2: default fog colour is white"
+    },
+    {
+      "field": "Base.fogType",
+      "at": 0,
+      "equals": "LINEAR",
+      "why": "§24.4.2: default fogType is LINEAR"
+    },
+    {
+      "field": "Base.visibilityRange",
+      "at": 0,
+      "equals": 0,
+      "why": "§24.4.2: default zero range disables fog"
+    },
+    {
+      "field": "Base.visibilityRange",
+      "at": 0.6,
+      "equals": 20,
+      "why": "§24.4.2 and §4.4.2.2: the inputOutput field stores the supplied value"
+    },
+    {
+      "field": "Base.fogType",
+      "at": 0.7,
+      "equals": "EXPONENTIAL",
+      "why": "§24.4.2 and §4.4.2.2: the inputOutput field stores the supplied value"
+    }
+  ]
+}

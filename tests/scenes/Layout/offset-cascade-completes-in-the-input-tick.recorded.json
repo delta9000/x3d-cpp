@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 2, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["Sink.offset", "0.125 -0.25"], ["Middle.offset", "0.125 -0.25"], ["Source.offset", "0.125 -0.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Sink.offset", "-0.5 0.75"], ["Middle.offset", "-0.5 0.75"], ["Source.offset", "-0.5 0.75"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

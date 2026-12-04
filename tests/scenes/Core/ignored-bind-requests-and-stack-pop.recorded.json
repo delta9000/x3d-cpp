@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.2, "changes": [["First.bindTime", "0.2"], ["First.isBound", "false"], ["Second.bindTime", "0.2"], ["Second.isBound", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["First.bindTime", "0.4"], ["First.isBound", "true"], ["Second.bindTime", "0.4"], ["Second.isBound", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

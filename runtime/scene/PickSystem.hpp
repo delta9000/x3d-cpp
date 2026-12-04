@@ -45,7 +45,7 @@ namespace x3d::runtime {
 using namespace x3d::core;
 
 // §35 layer selection for one pick. By default a pick tests every layer that is
-// drawn (listed in LayerSet.order and visible) and pickable. `restrict` limits
+// listed in LayerSet.order and pickable, visible or not (§35.4.2). `restrict` limits
 // it to `layer` (null = layer 0): a layered host tests each layer with that
 // layer's own camera ray, topmost first.
 struct PickLayer {
@@ -193,7 +193,8 @@ public:
     std::sort(candidates.begin(), candidates.end(), [](const Candidate &a, const Candidate &b) {
       return a.entry != b.entry ? a.entry < b.entry : a.order < b.order;
     });
-    // §35: only drawn, pickable layers take part (Layer.pickable stays live).
+    // §35.4.2: listed, pickable layers take part, also while not visible
+    // (Layer.pickable stays live).
     const X3DNode *layerSet = layering::rootLayerSet(roots_);
     std::unordered_map<const X3DNode *, bool> layerAllowed;
     auto allowed = [&](const extract::PathKey &path) {
@@ -202,7 +203,7 @@ public:
       if (!layerSet) return true;
       auto it = layerAllowed.find(layer);
       if (it == layerAllowed.end())
-        it = layerAllowed.emplace(layer, layering::rendered(layerSet, layer) &&
+        it = layerAllowed.emplace(layer, layering::listed(layerSet, layer) &&
                                              layering::pickable(layer)).first;
       return it->second;
     };

@@ -155,6 +155,17 @@ TEST_CASE("follower conformance: damper") {
   sv->onSet_value(9.0f);
   CHECK_MESSAGE((feq(sv->getValue_changed(), 9.0f)), ("damper set_value jumps to value"));
   CHECK_MESSAGE((sv->getIsActive()==false), ("damper set_value stops transition"));
+  // 39.3.3: the output then moves towards the destination that is still set.
+  vsys.update(0.2, ctx);
+  CHECK_MESSAGE((sv->getIsActive()==true), ("damper restarts towards the destination on the next tick"));
+  CHECK_MESSAGE((sv->getValue_changed() < 9.0f && sv->getValue_changed() > 1.0f), ("damper moves from the set value towards the destination"));
+  for (double t = 0.3; t <= 8.0; t += 0.1) vsys.update(t, ctx);
+  CHECK_MESSAGE((feq(sv->getValue_changed(), 1.0f)), ("damper reaches the destination after set_value"));
+  CHECK_MESSAGE((sv->getIsActive()==false), ("damper ends the restarted transition"));
+  // set_value equal to the destination leaves nothing to animate.
+  sv->onSet_destination(4.0f); vsys.update(8.1, ctx);
+  sv->onSet_value(4.0f); vsys.update(8.2, ctx);
+  CHECK_MESSAGE((feq(sv->getValue_changed(), 4.0f) && sv->getIsActive()==false), ("damper set_value at the destination stops"));
 
   // determinism: two identical runs match.
   auto run=[&](){ auto n=std::make_shared<ScalarDamper>(); n->setOrderUnchecked(3); n->setTauUnchecked(0.3);
@@ -248,6 +259,19 @@ TEST_CASE("follower conformance: chaser") {
   vc->onSet_destination(1.0f); vs.update(0.0, ctx); vs.update(0.3, ctx);
   vc->onSet_value(7.0f);
   CHECK_MESSAGE((feq(vc->getValue_changed(), 7.0f)), ("chaser set_value jumps"));
+  CHECK_MESSAGE((vc->getIsActive()==false), ("chaser set_value stops the transition"));
+  // 39.3.3: the output then moves towards the destination that is still set,
+  // over one duration measured from set_value.
+  vs.update(0.8, ctx);
+  CHECK_MESSAGE((vc->getIsActive()==true), ("chaser restarts towards the destination on the next tick"));
+  CHECK_MESSAGE((feq(vc->getValue_changed(), 4.0f, 1e-3f)), ("chaser is halfway from the set value half a duration later"));
+  vs.update(1.3, ctx);
+  CHECK_MESSAGE((feq(vc->getValue_changed(), 1.0f) && vc->getIsActive()==false), ("chaser reaches the destination one duration after set_value"));
+  // An idle chaser given a value away from its destination starts at once.
+  vc->onSet_value(3.0f);
+  CHECK_MESSAGE((vc->getIsActive()==true), ("idle chaser set_value starts a transition"));
+  vs.update(2.3, ctx);
+  CHECK_MESSAGE((feq(vc->getValue_changed(), 1.0f) && vc->getIsActive()==false), ("idle chaser returns to the destination"));
 
   // Vec3 reaches.
   auto pc = std::make_shared<PositionChaser>(); pc->setDurationUnchecked(1.0);

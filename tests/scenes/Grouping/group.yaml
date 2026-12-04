@@ -1,0 +1,61 @@
+title: Group preserves coordinates and accepts child events while hidden
+component: Grouping
+spec:
+  - "§10.4.1 Group"
+  - "§10.3.1 X3DBoundedObject"
+  - "§10.2.1 Grouping and children node types"
+covers: [Group]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Container.visible, value: false}
+  - {at: 0.2, send: Mover.translation, value: '3 0 0'}
+  - {at: 0.3, send: Container.visible, value: true}
+expect:
+  - field: Container.visible
+    at: 0
+    equals: true
+    why: "§10.4.1: visible defaults to TRUE."
+  - field: Container.bboxDisplay
+    at: 0
+    equals: false
+    why: "§10.4.1: bboxDisplay defaults to FALSE."
+  - field: Container.bboxSize
+    at: 0
+    equals: '-1 -1 -1'
+    why: "§10.4.1: the default bboxSize denotes an unspecified bounding box."
+  - field: Empty.children
+    at: 0
+    length: 0
+    why: "§10.4.1: children defaults to an empty list."
+  - feed: items
+    at: 0
+    keys: [GroupedBox]
+    why: "§10.4.1: Container displays its child; Empty contains no children."
+  - feed: items.GroupedBox.origin
+    at: 0
+    equals: [5, 2, -3]
+    why: "§10.4.1: Group introduces no transformation; §10.2.1 accumulates parent translation 4 2 -3 and child translation 1 0 0."
+  - feed: items.GroupedBox.worldMin
+    at: 0
+    equals: [4, 0, -6]
+    why: "§10.4.1: Group preserves coordinates; §13.3.1 gives half extents 1 2 3 about origin 5 2 -3."
+  - feed: items
+    at: 0.1
+    keys: []
+    why: "§10.3.1: visible FALSE suppresses Container's visual content."
+  - field: Mover.translation
+    at: 0.2
+    equals: '3 0 0'
+    why: "§10.3.1: visibility has no effect on event passing, so the hidden child's translation still accepts the event."
+  - feed: items
+    at: 0.2
+    keys: []
+    why: "§10.3.1: changing a hidden child's transform does not make Container visible."
+  - feed: items.GroupedBox.origin
+    at: 0.3
+    equals: [7, 2, -3]
+    why: "§10.4.1: after visibility is restored, Group still adds no transform; parent 4 2 -3 plus the updated child offset 3 0 0 gives 7 2 -3."
+  - event: Mover.translation
+    count: 1
+    equals: '3 0 0'
+    why: "§10.3.1: visible FALSE has no effect on event passing; the one translation input is delivered while hidden."

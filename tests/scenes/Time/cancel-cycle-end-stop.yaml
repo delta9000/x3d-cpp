@@ -1,0 +1,34 @@
+title: Reenabling loop cancels a pending cycle-end stop
+component: Time
+spec: ["§8.2.4.2 Time cycles", "§8.2.4.3 Time activation", "§8.4.1 TimeSensor"]
+covers: [TimeSensor]
+run: {fps: 4, duration: 4.75}
+inputs:
+  - {at: 1, send: Clock.set_loop, value: false}
+  - {at: 2, send: Clock.set_loop, value: true}
+  - {at: 3, send: Clock.set_loop, value: false}
+expect:
+  - field: Clock.loop
+    at: 1
+    equals: false
+    why: "§8.2.4.3: set_loop FALSE is accepted while active and schedules termination at cycle end."
+  - event: Clock.isActive
+    during: [1, 2.25]
+    count: 0
+    why: "§8.2.4.3: the first FALSE loop event does not stop immediately and subsequent TRUE cancels termination."
+  - event: Clock.isActive
+    at: 2.5
+    count: 0
+    why: "§8.2.4.3: restoring loop TRUE before the first boundary overrides its pending termination."
+  - event: Clock.cycleTime
+    at: 2.5
+    equals: 2.5
+    why: "§8.2.4.2 and §8.4.1: cancellation permits the second cycle to begin and emit cycleTime."
+  - event: Clock.isActive
+    during: [3, 4.25]
+    count: 0
+    why: "§8.2.4.3: the second loop FALSE waits for the end of the current second cycle."
+  - event: Clock.isActive
+    at: 4.5
+    equals: false
+    why: "§8.2.4.3: without another TRUE override, termination occurs at the second cycle boundary."

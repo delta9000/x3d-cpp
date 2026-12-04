@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.3, "changes": [["Root.size", "0.5 0.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Root.align", "RIGHT TOP"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Root.scaleMode", "STRETCH STRETCH"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

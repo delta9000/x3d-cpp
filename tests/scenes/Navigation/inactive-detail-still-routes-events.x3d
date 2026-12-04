@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <NavigationInfo DEF="Settings"/>
+    <Viewpoint position="0 0 1"/>
+    <LOD DEF="Detail" range="5" forceTransitions="true">
+      <Shape DEF="Selected"><Box/></Shape>
+      <Group>
+        <TimeSensor DEF="HiddenClock" startTime="0.5" cycleInterval="0.5" loop="true"/>
+        <Shape DEF="Unselected"><Sphere/></Shape>
+      </Group>
+    </LOD>
+    <ROUTE fromNode="HiddenClock" fromField="cycleTime" toNode="Settings" toField="set_transitionTime"/>
+  </Scene>
+</X3D>

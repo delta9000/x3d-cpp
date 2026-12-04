@@ -1,0 +1,45 @@
+title: Exact match cardinality and sensor NONE override
+component: Picking
+spec: ["§38.3.2 X3DPickSensorNode", "§38.3.1 X3DPickableObject", "§38.4.3 PointPickSensor"]
+covers: [PointPickSensor, PickableGroup]
+run: {fps: 10, duration: 2.1}
+inputs:
+  - {at: 0.3, send: Labels.objectType, value: '"RED"'}
+  - {at: 0.6, send: Probe.matchCriterion, value: MATCH_EVERY}
+  - {at: 0.9, send: Labels.objectType, value: '"RED" "BLUE" "EXTRA"'}
+  - {at: 1.2, send: Probe.objectType, value: '"NONE" "ALL" "RED"'}
+  - {at: 1.5, send: Labels.objectType, value: '"ALL"'}
+  - {at: 1.8, send: Probe.objectType, value: '"RED"'}
+expect:
+  - field: Probe.isActive
+    at: 0.1
+    equals: false
+    why: "§38.3.2: MATCH_ONLY_ONE rejects two matching labels, even though the probe lies inside the box."
+  - field: Probe.pickedPoint
+    at: 0.5
+    equals: [0, 0, 0]
+    why: "§38.3.2: after Labels retains only RED, exactly one sensor label matches; §38.4.3 returns the interior point."
+  - field: Probe.isActive
+    at: 0.8
+    equals: false
+    why: "§38.3.2: MATCH_EVERY requires both sensor labels to match; BLUE is absent from Labels."
+  - field: Probe.isActive
+    at: 1.1
+    equals: true
+    why: "§38.3.2: MATCH_EVERY requires every sensor label, not every target label; RED and BLUE match despite the extra target label."
+  - field: Probe.isActive
+    at: 1.4
+    equals: false
+    why: "§38.3.2: NONE in the sensor overrides both ALL and the matching RED label and disables picking."
+  - field: Labels.objectType
+    at: 1.7
+    equals: [ALL]
+    why: "§38.3.1: objectType is inputOutput; the target now advertises the special ALL label."
+  - field: Probe.isActive
+    at: 1.7
+    equals: false
+    why: "§38.3.2: the sensor-side NONE still disables picking even when the target advertises ALL."
+  - field: Probe.isActive
+    at: 2.0
+    equals: true
+    why: "§38.3.1: target ALL is available regardless of sensor type; removing sensor NONE permits the RED request."

@@ -1,0 +1,35 @@
+title: Child list replacement propagates through two routes within one tick
+component: Grouping
+spec: ["§10.3.2 X3DGroupingNode", "§10.4.1 Group", "§10.4.3 Switch", "§4.4.8.3 Execution model"]
+covers: [Group, Switch]
+run: {fps: 10, duration: 0.3}
+inputs:
+  - {at: 0.1, send: Source.children, value: Payload}
+  - {at: 0.3, send: Source.children, value: NULL}
+expect:
+  - order: [Source.children, Relay.children, Sink.children]
+    at: 0.1
+    why: "§4.4.8.3: each routed delivery is caused by the preceding field's event."
+  - field: Sink.children
+    at: 0.1
+    equals: Payload
+    why: "§10.3.2 and §4.4.8.3: both inputOutput children replacements complete in the initial cascade."
+  - feed: items
+    at: 0.1
+    keys: [Payload, 'Payload@2', 'Payload@3']
+    why: "§10.4.1 and §10.4.3: Source, Relay choice 0, and Sink each traverse Payload after the cascade."
+  - event: Sink.children
+    during: [0.2, 0.2]
+    count: 0
+    why: "§4.4.8.3: the cascade completes at 0.1 rather than deferring a route to the next timestamp."
+  - order: [Source.children, Relay.children, Sink.children]
+    at: 0.3
+    why: "§4.4.8.3: clearing the list propagates along the same causal route chain."
+  - field: Relay.children
+    at: 0.3
+    length: 0
+    why: "§10.3.2: replacing children with the empty MFNode list removes the selected child."
+  - feed: items
+    at: 0.3
+    keys: []
+    why: "§10.4.1, §10.4.3, and §4.4.8.3: both routed empty lists take effect before rendering."

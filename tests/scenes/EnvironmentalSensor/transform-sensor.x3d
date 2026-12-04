@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="EnvironmentalSensor" level="3"/>
+    <meta name="description" content="TransformSensor: enter, exit, position and orientation of a target object in the sensor's coordinate system."/>
+  </head>
+  <Scene>
+    <TransformSensor DEF="Sensor" size="4 4 4">
+      <Transform DEF="Target" containerField="targetObject">
+        <Shape>
+          <Appearance><Material diffuseColor="0.2 0.6 0.2"/></Appearance>
+          <Box size="1 1 1"/>
+        </Shape>
+      </Transform>
+    </TransformSensor>
+  </Scene>
+</X3D>

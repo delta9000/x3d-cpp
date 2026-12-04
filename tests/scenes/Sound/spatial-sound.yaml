@@ -1,0 +1,42 @@
+title: SpatialSound defaults and inputOutput field updates
+component: Sound
+spec:
+  - "§16.4.18 SpatialSound"
+  - "§4.4.2.2 Field semantics"
+covers: [SpatialSound]
+run: {fps: 10, duration: 0.5}
+inputs:
+  - {at: 0.1, send: Subject.set_distanceModel, value: "LINEAR"}
+  - {at: 0.2, send: Subject.set_rolloffFactor, value: 0.5}
+expect:
+  - field: Subject.distanceModel
+    at: 0
+    equals: "INVERSE"
+    why: "§16.4.18: the declaration specifies this default for distanceModel; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.referenceDistance
+    at: 0
+    equals: 1
+    why: "§16.4.18: the declaration specifies this default for referenceDistance; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.rolloffFactor
+    at: 0
+    equals: 1
+    why: "§16.4.18: the declaration specifies this default for rolloffFactor; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.maxDistance
+    at: 0
+    equals: 10000
+    why: "§16.4.18: the declaration specifies this default for maxDistance; no initial value overrides it (§4.4.2.2)."
+  - field: Subject.distanceModel
+    at: 0.1
+    equals: "LINEAR"
+    why: "§16.4.18: distanceModel is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - field: Subject.rolloffFactor
+    at: 0.2
+    equals: 0.5
+    why: "§16.4.18: rolloffFactor is inputOutput; §4.4.2.2 requires the received value to become its stored state."
+  - event: Subject.distanceModel_changed
+    count: 1
+    why: "§4.4.2.2: each inputOutput input generates an output event of the same value and timestamp; these inputs require 1 distanceModel_changed events."
+  - field: Subject.rolloffFactor
+    at: 0.5
+    equals: 0.5
+    why: "§4.4.2.2: fields persist after the last input; no later event changes this value."

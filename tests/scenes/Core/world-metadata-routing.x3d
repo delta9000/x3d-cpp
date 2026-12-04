@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <WorldInfo DEF="World" info='"original"'>
+      <MetadataSet DEF="Collection" containerField="metadata" name="world.metadata">
+        <MetadataString DEF="Description" containerField="metadata" name="set.description" value='"initial"'/>
+        <MetadataInteger DEF="Revision" containerField="value" name="revision" value="4"/>
+      </MetadataSet>
+    </WorldInfo>
+    <ROUTE fromNode="Description" fromField="value_changed" toNode="World" toField="set_info"/>
+  </Scene>
+</X3D>

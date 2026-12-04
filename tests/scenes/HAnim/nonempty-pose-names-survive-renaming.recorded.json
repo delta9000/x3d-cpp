@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["FirstPose.name", "ready"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["FirstPose.name", "q"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

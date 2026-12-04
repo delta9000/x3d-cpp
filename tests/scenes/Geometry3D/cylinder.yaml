@@ -1,0 +1,129 @@
+{
+  "title": "Cylinder geometry and defaults",
+  "component": "Geometry3D",
+  "spec": [
+    "\u00a713.3.3 Cylinder"
+  ],
+  "covers": [
+    "Cylinder"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 1
+  },
+  "inputs": [
+    {
+      "at": 0.2,
+      "send": "Geometry.side",
+      "value": false
+    },
+    {
+      "at": 0.2,
+      "send": "Geometry.top",
+      "value": false
+    },
+    {
+      "at": 0.4,
+      "send": "Geometry.bottom",
+      "value": false
+    },
+    {
+      "at": 0.6,
+      "send": "Geometry.side",
+      "value": true
+    }
+  ],
+  "expect": [
+    {
+      "feed": "items.Body.boundsMin",
+      "at": 0,
+      "equals": [
+        -2,
+        -3,
+        -2
+      ],
+      "why": "\u00a713.3.3: radius 2 and height 6 centre the geometry along Y."
+    },
+    {
+      "feed": "items.Body.boundsMax",
+      "at": 0,
+      "equals": [
+        2,
+        3,
+        2
+      ],
+      "why": "\u00a713.3.3: radius 2 and height 6 centre the geometry along Y."
+    },
+    {
+      "field": "Geometry.side",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a713.3.3: side defaults to TRUE."
+    },
+    {
+      "field": "Geometry.bottom",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a713.3.3: bottom defaults to TRUE."
+    },
+    {
+      "feed": "items.Body.solid",
+      "at": 0,
+      "equals": true,
+      "why": "\u00a713.3.3: solid defaults to TRUE."
+    },
+    {
+      "feed": "items.Body.boundsMin",
+      "at": 0.2,
+      "equals": [
+        -2,
+        -3,
+        -2
+      ],
+      "why": "\u00a713.3.3: only the bottom remains, at Y=-height/2."
+    },
+    {
+      "feed": "items.Body.boundsMax",
+      "at": 0.2,
+      "equals": [
+        2,
+        -3,
+        2
+      ],
+      "why": "\u00a713.3.3: only the bottom remains, at Y=-height/2."
+    },
+    {
+      "feed": "items",
+      "at": 0.4,
+      "equals": {},
+      "why": "\u00a713.3.3: disabling every part renders nothing."
+    },
+    {
+      "feed": "items.Body.boundsMin",
+      "at": 0.6,
+      "equals": [
+        -2,
+        -3,
+        -2
+      ],
+      "why": "\u00a713.3.3: restoring the side restores the full height and radius."
+    },
+    {
+      "feed": "items.Body.boundsMax",
+      "at": 0.6,
+      "equals": [
+        2,
+        3,
+        2
+      ],
+      "why": "\u00a713.3.3: restoring the side restores the full height and radius."
+    },
+    {
+      "event": "Geometry.side",
+      "at": 0.6,
+      "equals": true,
+      "why": "\u00a713.3.3: the side input restores the side.",
+      "count": 1
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <Scene>
+    <Transform DEF="Left" translation="-5 0 0">
+      <Transform DEF="Shared" translation="1 0 0">
+        <Shape DEF="Token"><Box/></Shape>
+      </Transform>
+    </Transform>
+    <Transform DEF="Right" translation="5 0 0"><Transform USE="Shared"/></Transform>
+  </Scene>
+</X3D>

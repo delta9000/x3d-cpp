@@ -1,0 +1,37 @@
+title: A cyclic material cascade settles within its input timestamp
+component: Shape
+spec: ["§12.4.5 Material", "§4.4.2.2 Field semantics", "§4.4.8.3 Execution model"]
+covers: [Material]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.3, send: A.transparency, value: 0.45}
+expect:
+  - field: C.transparency
+    at: 0.2
+    equals: 0.3
+    why: "§4.4.2.2: C retains its authored value before the cascade begins."
+  - order: [A.transparency, B.transparency, C.transparency]
+    at: 0.3
+    why: "§4.4.8.3: each dependent ROUTE follows the preceding node's event in the cycle."
+  - field: C.transparency
+    during: [0.3, 0.6]
+    equals: 0.45
+    why: "§4.4.2.2 and §4.4.8.3: the propagated value reaches C in the original timestamp and persists."
+  - event: B.transparency
+    at: 0.3
+    count: 1
+    equals: 0.45
+    why: "§4.4.8.3: the A-to-B ROUTE sends only once per timestamp even with a cyclic path back to A."
+  - event: C.transparency
+    at: 0.3
+    count: 1
+    equals: 0.45
+    why: "§4.4.8.3: the B-to-C ROUTE likewise sends only once in this timestamp."
+  - event: B.transparency
+    during: [0.4, 0.6]
+    count: 0
+    why: "§4.4.8.3: the cycle finishes within timestamp 0.3; it does not defer further deliveries to later ticks."
+  - feed: items.Three.material.transparency
+    at: 0.3
+    equals: 0.45
+    why: "§12.4.5 and §4.4.8.3: the render snapshot uses the settled material transparency in the same timestamp."

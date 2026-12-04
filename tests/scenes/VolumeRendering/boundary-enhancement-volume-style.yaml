@@ -1,0 +1,76 @@
+title: BoundaryEnhancementVolumeStyle defaults and inputOutput updates
+component: VolumeRendering
+spec:
+- §41.4.2 BoundaryEnhancementVolumeStyle
+- §4.4.2.2 Field semantics
+covers:
+- BoundaryEnhancementVolumeStyle
+run:
+  fps: 10
+  duration: 0.5
+inputs:
+- at: 0.1
+  send: Style.enabled
+  value: false
+- at: 0.2
+  send: Style.enabled
+  value: true
+- at: 0.3
+  send: Style.enabled
+  value: true
+- at: 0.4
+  send: Style.boundaryOpacity
+  value: 0.6
+- at: 0.4
+  send: Style.opacityFactor
+  value: 3
+- at: 0.4
+  send: Style.retainedOpacity
+  value: 0.4
+expect:
+- field: Style.enabled
+  at: 0
+  equals: true
+  why: '§41.4.2: enabled defaults to TRUE.'
+- field: Style.enabled
+  at: 0.1
+  equals: false
+  why: '§41.4.2 and §4.4.2.2: enabled is inputOutput and stores FALSE.'
+- field: Style.enabled
+  at: 0.2
+  equals: true
+  why: '§41.4.2 and §4.4.2.2: enabled accepts TRUE again.'
+- field: Style.enabled
+  at: 0.3
+  equals: true
+  why: '§4.4.2.2: repeating TRUE preserves the stored value.'
+- event: Style.enabled
+  count: 3
+  why: '§4.4.2.2: each of the three delivered inputOutput events is observable, including repeated TRUE.'
+- field: Style.enabled
+  changes: 2
+  why: '§4.4.2.2: the stored value changes only on FALSE and the first subsequent TRUE.'
+- field: Style.boundaryOpacity
+  at: 0
+  equals: 0.9
+  why: '§41.4.2: the declared default for boundaryOpacity is 0.9.'
+- field: Style.boundaryOpacity
+  at: 0.4
+  equals: 0.6
+  why: '§41.4.2 and §4.4.2.2: boundaryOpacity is inputOutput and retains the supplied value.'
+- field: Style.opacityFactor
+  at: 0
+  equals: 2
+  why: '§41.4.2: the declared default for opacityFactor is 2.'
+- field: Style.opacityFactor
+  at: 0.4
+  equals: 3
+  why: '§41.4.2 and §4.4.2.2: opacityFactor is inputOutput and retains the supplied value.'
+- field: Style.retainedOpacity
+  at: 0
+  equals: 0.2
+  why: '§41.4.2: the declared default for retainedOpacity is 0.2.'
+- field: Style.retainedOpacity
+  at: 0.4
+  equals: 0.4
+  why: '§41.4.2 and §4.4.2.2: retainedOpacity is inputOutput and retains the supplied value.'

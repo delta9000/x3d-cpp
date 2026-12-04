@@ -1,0 +1,25 @@
+title: SquadOrientationInterpolator passes through its key rotations
+component: Interpolation
+spec:
+  - "§19.2.4 Hermite spline interpolation"
+  - "§19.4.13 SquadOrientationInterpolator"
+covers: [SquadOrientationInterpolator]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Orient.set_fraction, value: 0}
+  - {at: 0.2, send: Orient.set_fraction, value: 0.5}
+  - {at: 0.3, send: Orient.set_fraction, value: 0.5}
+expect:
+  - field: Orient.value_changed
+    at: 0.1
+    equals: "0 1 0 0"
+    as: rotation
+    why: "§19.4.13 and §19.2.4: at fraction 0 (the first key) the spline is at its first keyValue, 0 rad about +Y"
+  - field: Orient.value_changed
+    at: 0.2
+    equals: "0 1 0 1.5707963"
+    as: rotation
+    why: "§19.4.13 and §19.2.4: at fraction 0.5 (the middle key) the spline passes through the second keyValue, pi/2 rad about +Y"
+  - event: Orient.value_changed
+    count: 3
+    why: "§19.3.1: each set_fraction event produces one value_changed event, including the repeated 0.5"

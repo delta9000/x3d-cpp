@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Texturing3D" level="2"/></head>
+  <Scene>
+    <Shape DEF="Volume"><Appearance><PixelTexture3D DEF="Data" image="1 1 1 1 127"/></Appearance><Box/></Shape>
+  </Scene>
+</X3D>

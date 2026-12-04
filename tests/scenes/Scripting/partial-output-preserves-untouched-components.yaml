@@ -1,0 +1,36 @@
+title: Component edits emit one complete vector with untouched components retained
+component: Scripting
+spec: ["§29.2.10 Accessing fields and events", "§29.4.1 Script", "§4.4.8.3 Execution model"]
+covers: [Script]
+requires: [script]
+run: {fps: 10, duration: 0.4}
+inputs:
+  - {at: 0.1, send: Edit.patch, value: 7}
+  - {at: 0.3, send: Edit.patch, value: -5}
+expect:
+  - event: Edit.vector
+    at: 0.1
+    count: 1
+    equals: "7 3 -7"
+    why: "§29.2.10; ISO/IEC 19777-1 §4.3.5.3: component writes queue one event, using the last x and z and the initial y."
+  - field: Destination.translation
+    at: 0.1
+    equals: "7 3 -7"
+    why: "§4.4.8.3: the ROUTE carries the complete edited vector, including untouched y."
+  - event: Edit.vector
+    at: 0.3
+    count: 1
+    equals: "-5 3 5"
+    why: "§29.2.10; ISO/IEC 19777-1 §4.3.5.3: the second partial edit retains y across calls and discards intermediate x=99."
+  - field: Destination.translation
+    at: 0.3
+    equals: "-5 3 5"
+    why: "§4.4.8.3: the second complete vector reaches the destination in the same cascade."
+  - event: Edit.vector
+    during: [0.2, 0.2]
+    count: 0
+    why: "§29.2.2: without another input or callback assignment no new output is generated at 0.2."
+  - field: Edit.vector
+    during: [0.3, 0.4]
+    equals: "-5 3 5"
+    why: "§29.2.10: the partially modified output field retains its final complete value."

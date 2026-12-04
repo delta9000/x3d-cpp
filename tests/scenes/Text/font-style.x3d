@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="FontStyle: declared defaults, size and spacing setting the line advance, and justify MIDDLE centring the block about the X axis."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 12"/>
+    <Transform DEF="Spread">
+      <Shape>
+        <Appearance><Material diffuseColor="0.3 0.7 0.4"/></Appearance>
+        <Text string='"AB" "CD" "EF"'>
+          <FontStyle DEF="Driven" size="2" spacing="3"/>
+        </Text>
+      </Shape>
+    </Transform>
+    <Transform DEF="Small">
+      <Shape>
+        <Appearance><Material diffuseColor="0.2 0.4 0.8"/></Appearance>
+        <Text string='"AB" "CD" "EF"'>
+          <FontStyle DEF="Default"/>
+        </Text>
+      </Shape>
+    </Transform>
+  </Scene>
+</X3D>

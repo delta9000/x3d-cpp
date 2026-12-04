@@ -1,0 +1,35 @@
+title: Hidden followers animate autonomously in their own value space
+component: Followers
+spec: ["§39.2 Concepts", "§39.3.2 X3DDamperNode", "§39.3.3 X3DFollowerNode", "§39.4.9 PositionDamper", "§10.4.3 Switch"]
+covers: [PositionDamper]
+run: {fps: 10, duration: 2}
+inputs:
+  - {at: 0.5, send: Visibility.whichChoice, value: 0}
+  - {at: 1, send: Frame.translation, value: "-100 -200 -300"}
+  - {at: 1, send: Frame.scale, value: "0 0 0"}
+  - {at: 1.5, send: Visibility.whichChoice, value: -1}
+expect:
+  - field: Hidden.value_changed
+    at: 0.4
+    equals: "0.329679954 0.659359908 0.989039862"
+    why: "§39.2 and §39.3.2: hidden initial animation continues without follower inputs; order one gives destination*(1-exp(-0.4))"
+  - field: Hidden.value_changed
+    at: 0.5
+    equals: "0.393469340 0.786938681 1.180408021"
+    why: "§39.2 and §39.3.2: selecting the child does not restart its exponential response at t=0.5"
+  - field: Hidden.value_changed
+    at: 1
+    equals: "0.632120559 1.264241118 1.896361676"
+    why: "§39.2 and §39.3.2: ancestor translation and zero scale do not affect the follower; at one tau it has traversed 1-1/e of each component"
+  - field: Hidden.value_changed
+    at: 1.5
+    equals: "0.776869840 1.553739680 2.330609520"
+    why: "§39.2 and §39.3.2: hiding the child again leaves the response destination*(1-exp(-1.5)) unchanged"
+  - field: Hidden.value_changed
+    at: 2
+    equals: "0.864664717 1.729329434 2.593994150"
+    why: "§39.2 and §39.3.2: the hidden follower continues advancing autonomously to destination*(1-exp(-2))"
+  - field: Hidden.isActive
+    at: 2
+    equals: true
+    why: "§39.2 and §39.3.2: hiding cannot deactivate the follower; zero tolerance and unequal filter input/output leave the initial transition active"

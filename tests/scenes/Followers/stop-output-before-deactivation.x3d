@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="Followers" level="1"/></head>
+  <Scene>
+    <ScalarChaser DEF="Moving" duration="2" initialValue="0" initialDestination="10"/>
+    <ScalarChaser DEF="Idle" duration="2" initialValue="3" initialDestination="3"/>
+  </Scene>
+</X3D>

@@ -1,0 +1,9 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Choice.echoed", "-2147483648"], ["Choice.selected", "1"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Choice.echoed", "0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Choice.echoed", "2147483647"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

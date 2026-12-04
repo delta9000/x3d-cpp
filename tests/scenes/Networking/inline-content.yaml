@@ -1,0 +1,16 @@
+title: Inline with no url adds no children to the scene
+component: Networking
+spec:
+  - "§9.4.2 Inline"
+  - "§9.3.2 X3DUrlObject"
+covers: [Inline]
+run: {fps: 10, duration: 0.2}
+expect:
+  - feed: items
+    at: 0
+    keys: [Inner]
+    why: "§9.3.2 and §9.4.2: Blank has the default empty url, so there is no location to load and no scene is added; the only render item is the box under the Inner Transform"
+  - feed: items.Inner.origin
+    at: 0
+    equals: [0, 3, 0]
+    why: "§10.4.4: the Transform's translation 0 3 0 places its child, and §9.4.2 an Inline that loads nothing adds no transformation"

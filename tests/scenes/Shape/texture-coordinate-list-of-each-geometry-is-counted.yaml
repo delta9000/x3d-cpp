@@ -1,0 +1,47 @@
+title: The list of texture coordinates follows the texCoord field and the MultiTextureCoordinate children
+component: Shape
+spec:
+  - "§12.2.4.1 Texture coordinates"
+  - "§18.4.4 MultiTextureCoordinate"
+  - "§18.4.7 TextureCoordinate"
+  - "§4.4.2.2 Field semantics"
+covers: [Shape, MultiTextureCoordinate, TextureCoordinate]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.4, send: Single.point, value: "1 1 1 0 0 1"}
+expect:
+  - feed: items.Direct.texcoordSets
+    at: 0
+    equals: 1
+    why: "§12.2.4.1: the geometry's texCoord value is a single X3DSingleTextureCoordinateNode, so exactly one node is placed on the list."
+  - feed: items.Wrapped.texcoordSets
+    at: 0
+    equals: 1
+    why: "§12.2.4.1: a MultiTextureCoordinate with exactly one child is equivalent to using that child directly, so its list holds one texture coordinate."
+  - feed: items.Pair.texcoordSets
+    at: 0
+    equals: 2
+    why: "§12.2.4.1: when the texCoord value is a MultiTextureCoordinate, its texCoord contents are the list; two children with different mapping values give two sets."
+  - field: DirectFace.texCoord
+    at: 0
+    equals: "Single"
+    why: "§12.2.4.1: a single node derived from X3DSingleTextureCoordinateNode is placed on the list as that node, here the authored TextureCoordinate."
+  - field: Wrapper.texCoord
+    at: 0
+    equals: "WrappedChild"
+    why: "§18.4.4: the wrapper's texCoord field holds the child nodes given to it, here the one TextureCoordinate."
+  - field: PairWrapper.texCoord
+    at: 0
+    equals: "MapA MapB"
+    why: "§12.2.4.1: the list is the contents of MultiTextureCoordinate.texCoord, in the order the children are written."
+  - field: Single.point
+    at: 0.4
+    equals: "1 1 1 0 0 1"
+    why: "§18.4.7: point is inputOutput, so the event stores the new texture coordinates (§4.4.2.2)."
+  - feed: items.Direct.texcoordSets
+    at: 0.4
+    equals: 1
+    why: "§12.2.4.1: the list holds the texture coordinate node itself, so changing its point values leaves the number of sets at one."
+  - event: Single.point
+    count: 1
+    why: "§4.4.2.2: the single scheduled input event is delivered to this inputOutput field; the authored value at load is not an event."

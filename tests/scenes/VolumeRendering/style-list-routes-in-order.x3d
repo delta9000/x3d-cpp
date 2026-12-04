@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="VolumeRendering" level="3"/><component name="Texturing3D" level="2"/></head>
+  <Scene>
+
+    <VolumeData DEF="First"><PixelTexture3D containerField="voxels" image="1 1 1 1 255"/>
+      <ComposedVolumeStyle DEF="Source" containerField="renderStyle">
+        <BoundaryEnhancementVolumeStyle DEF="Boundary" containerField="renderStyle"/>
+        <SilhouetteEnhancementVolumeStyle DEF="Silhouette" containerField="renderStyle"/>
+      </ComposedVolumeStyle>
+    </VolumeData>
+    <VolumeData DEF="Second"><PixelTexture3D containerField="voxels" image="1 1 1 1 255"/><ComposedVolumeStyle DEF="Receiver" containerField="renderStyle"/></VolumeData>
+    <ROUTE fromNode="Source" fromField="renderStyle_changed" toNode="Receiver" toField="set_renderStyle"/>
+  </Scene>
+</X3D>

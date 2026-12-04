@@ -1,0 +1,35 @@
+title: Non-overlapping instances share activity and report instance-local poses
+component: EnvironmentalSensor
+spec: ["§22.4.1 ProximitySensor"]
+covers: [ProximitySensor]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0, viewer: {position: [-3, 0, 0]}}
+  - {at: 0.2, viewer: {position: [-2.5, 0, 0]}}
+  - {at: 0.4, viewer: {position: [2.5, 0, 0]}}
+  - {at: 0.6, viewer: {position: [3, 0, 0]}}
+expect:
+  - field: Union.position_changed
+    at: 0.2
+    equals: "0.5 0 0"
+    why: "§22.4.1: in the left DEF instance, position uses the frame translated by -3."
+  - field: Union.position_changed
+    at: 0.4
+    equals: "-0.5 0 0"
+    why: "§22.4.1: after moving into the right USE instance, position uses its frame translated by +3."
+  - field: Union.position_changed
+    at: 0.6
+    equals: "0 0 0"
+    why: "§22.4.1: the USE instance reports its own origin, rather than the DEF instance's origin."
+  - event: Union.exitTime
+    during: [0.5, 1]
+    count: 0
+    why: "§22.4.1: remaining in the USE box cannot cause exits merely because the viewer is outside the DEF box; sensing uses their union."
+  - event: Union.enterTime
+    during: [0.5, 1]
+    count: 0
+    why: "§22.4.1: movement wholly inside the USE box cannot cause repeated union entries."
+  - field: Union.isActive
+    during: [0.4, 1]
+    equals: true
+    why: "§22.4.1: the USE box alone keeps the union active while the viewer is outside the DEF box."

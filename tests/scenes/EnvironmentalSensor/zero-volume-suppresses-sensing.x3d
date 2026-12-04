@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head><component name="EnvironmentalSensor" level="3"/></head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <ProximitySensor DEF="FlatX" size="0 4 4"/>
+    <ProximitySensor DEF="FlatY" size="4 0 4"/>
+    <ProximitySensor DEF="FlatZ" size="4 4 0"/>
+    <ProximitySensor DEF="Empty"/>
+    <Transform DEF="Target"/>
+    <TransformSensor DEF="FlatTarget" size="4 0 4">
+      <Transform USE="Target" containerField="targetObject"/>
+    </TransformSensor>
+  </Scene>
+</X3D>

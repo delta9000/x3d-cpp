@@ -1,0 +1,8 @@
+{
+  "routes": {"bound": 3, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [3, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["A.translation", "-2 0 3"], ["B.center", "-2 0 3"], ["C.scale", "-2 0 3"]], "delta": [0, 0, 0, 0, 3, 0]}
+  ],
+  "feeds": []
+}

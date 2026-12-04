@@ -1,0 +1,82 @@
+title: CADPart places its faces with T x C x R x SR x S x -SR x -C and hides them when not visible
+component: CADGeometry
+spec:
+  - "§32.4.4 CADPart"
+  - "§32.2.2 Product structure nodes"
+  - "§10.3.1 X3DBoundedObject"
+covers: [CADPart]
+run: {fps: 10, duration: 2.5}
+inputs:
+  - {at: 0.5, send: Part.set_translation, value: "1 2 3"}
+  - {at: 1.0, send: Part.set_scale, value: "2 2 2"}
+  - {at: 1.5, send: Part.set_rotation, value: "0 0 1 0.7853981634"}
+  - {at: 2.0, send: Part.set_rotation, value: "0 0 1 0"}
+  - {at: 2.1, send: Part.set_center, value: "10 0 0"}
+  - {at: 2.4, send: Part.set_visible, value: false}
+expect:
+  - field: Part.center
+    at: 0
+    equals: [0, 0, 0]
+    why: "§32.4.4: the field table gives center the default 0 0 0, a translation offset from the local origin"
+  - field: Part.scale
+    at: 0
+    equals: [1, 1, 1]
+    why: "§32.4.4: the field table gives scale the default 1 1 1"
+  - field: Part.visible
+    at: 0
+    equals: true
+    why: "§32.4.4: the field table gives visible the default TRUE"
+  - feed: items.Body.worldMin
+    at: 0
+    equals: [-1, -1, -1]
+    tol: 1e-4
+    why: "§32.2.2: the CADFace holds the Shape that forms the face of the part; with every transform field at its default the 2 m box spans one unit either side of the origin"
+  - feed: items.Body.worldMax
+    at: 0
+    equals: [1, 1, 1]
+    tol: 1e-4
+    why: "§32.4.4: the default transformation is the identity, so the face is not moved"
+  - feed: items.Body.worldMin
+    at: 0.5
+    equals: [0, 1, 2]
+    tol: 1e-4
+    why: "§32.4.4: translation is the last step P' = T * ... * P; adding 1 2 3 to the corner -1 -1 -1 gives 0 1 2"
+  - feed: items.Body.worldMax
+    at: 0.5
+    equals: [2, 3, 4]
+    tol: 1e-4
+    why: "§32.4.4: the same translation takes the corner 1 1 1 to 2 3 4"
+  - feed: items.Body.worldMin
+    at: 1.0
+    equals: [-1, 0, 1]
+    tol: 1e-4
+    why: "§32.4.4: a uniform scale of 2 about the origin doubles the half extent to 2, then the translation 1 2 3 applies, so the minimum corner is 1-2, 2-2, 3-2"
+  - feed: items.Body.worldMax
+    at: 1.0
+    equals: [3, 4, 5]
+    tol: 1e-4
+    why: "§32.4.4: the scaled maximum corner 2 2 2 plus the translation 1 2 3 is 3 4 5"
+  - feed: items.Body.worldMin
+    at: 1.5
+    equals: [-1.8284271, -0.8284271, 1]
+    tol: 1e-4
+    why: "§32.4.4: the scale runs before the rotation, so the 2 m box is rotated 45 degrees about Z; its half extent in x and y becomes 2*sqrt(2) = 2.8284271, and the translation 1 2 3 then gives minimum 1-2.8284271, 2-2.8284271, 3-2"
+  - feed: items.Body.worldMax
+    at: 1.5
+    equals: [3.8284271, 4.8284271, 5]
+    tol: 1e-4
+    why: "§32.4.4: the same 45 degree rotation gives the maximum corner 1+2.8284271, 2+2.8284271, 3+2"
+  - feed: items.Body.worldMin
+    at: 2.1
+    equals: [-11, 0, 1]
+    tol: 1e-4
+    why: "§32.4.4: P' = T * C * R * SR * S * -SR * -C * P, so with center 10 0 0 the scale of 2 acts about that point; the corner -1 -1 -1 maps to 2*(-1-10)+10 = -12 in x, then translation 1 adds to -11"
+  - feed: items.Body.worldMax
+    at: 2.1
+    equals: [-7, 4, 5]
+    tol: 1e-4
+    why: "§32.4.4: the corner 1 1 1 maps to 2*(1-10)+10 = -8 in x, then the translation adds 1 to give -7; y and z are the scaled corners plus 2 and 3"
+  - feed: items
+    at: 2.4
+    keys: [Marker]
+    why: "§10.3.1: as a CADPart is an X3DBoundedObject, visible FALSE means the content within it is not visually displayed; the untouched Marker shape outside the part stays"

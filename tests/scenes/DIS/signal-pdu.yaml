@@ -1,0 +1,114 @@
+{
+  "title": "SignalPdu reports network modes with communications disabled",
+  "component": "DIS",
+  "spec": [
+    "§28.3.5 SignalPdu",
+    "§28.2.3 Common DIS fields"
+  ],
+  "covers": [
+    "SignalPdu"
+  ],
+  "run": {
+    "fps": 10,
+    "duration": 0.5
+  },
+  "inputs": [
+    {
+      "at": 0.1,
+      "send": "Radio.networkMode",
+      "value": "networkReader"
+    },
+    {
+      "at": 0.2,
+      "send": "Radio.networkMode",
+      "value": "networkWriter"
+    },
+    {
+      "at": 0.3,
+      "send": "Radio.networkMode",
+      "value": "standAlone"
+    },
+    {
+      "at": 0.4,
+      "send": "Radio.sampleRate",
+      "value": 8000
+    }
+  ],
+  "expect": [
+    {
+      "field": "Radio.isStandAlone",
+      "at": 0,
+      "equals": true,
+      "why": "§28.2.3: initialization sends TRUE for the default standAlone mode."
+    },
+    {
+      "field": "Radio.isStandAlone",
+      "at": 0.1,
+      "equals": false,
+      "why": "§28.2.3: changing networkMode sends all three status values, exactly one TRUE matching the selected mode."
+    },
+    {
+      "field": "Radio.isNetworkReader",
+      "at": 0.1,
+      "equals": true,
+      "why": "§28.2.3: changing networkMode sends all three status values, exactly one TRUE matching the selected mode."
+    },
+    {
+      "field": "Radio.isNetworkWriter",
+      "at": 0.1,
+      "equals": false,
+      "why": "§28.2.3: changing networkMode sends all three status values, exactly one TRUE matching the selected mode."
+    },
+    {
+      "field": "Radio.isStandAlone",
+      "at": 0.2,
+      "equals": false,
+      "why": "§28.2.3: changing networkMode sends all three status values, exactly one TRUE matching the selected mode."
+    },
+    {
+      "field": "Radio.isNetworkReader",
+      "at": 0.2,
+      "equals": false,
+      "why": "§28.2.3: changing networkMode sends all three status values, exactly one TRUE matching the selected mode."
+    },
+    {
+      "field": "Radio.isNetworkWriter",
+      "at": 0.2,
+      "equals": true,
+      "why": "§28.2.3: changing networkMode sends all three status values, exactly one TRUE matching the selected mode."
+    },
+    {
+      "field": "Radio.isStandAlone",
+      "at": 0.3,
+      "equals": true,
+      "why": "§28.2.3: returning to standAlone restores the local-only status."
+    },
+    {
+      "event": "Radio.isNetworkReader",
+      "during": [
+        0.1,
+        0.3
+      ],
+      "count": 3,
+      "why": "§28.2.3: the status field sends an event whenever networkMode changes, including FALSE again when returning to standAlone."
+    },
+    {
+      "field": "Radio.sampleRate",
+      "at": 0,
+      "equals": 0,
+      "why": "§28.3.5: the field declaration gives the default value zero."
+    },
+    {
+      "field": "Radio.sampleRate",
+      "at": 0.4,
+      "equals": 8000,
+      "why": "§28.3.5: this inputOutput field accepts the supplied local value."
+    },
+    {
+      "feed": "items",
+      "at": 0.5,
+      "keys": [],
+      "why": "§28.3.5: whichGeometry -1 specifies no geometry."
+    }
+  ]
+}

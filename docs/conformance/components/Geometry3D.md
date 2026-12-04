@@ -7,9 +7,9 @@ _Generated. Levels 1,2,3,4 · 7 nodes · profiles: Interchange, Interactive, Imm
 | Box | 1 | ✓ | ✓ | — | JSON-TYPED-FIELD-VALUES, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, REQ-UNIT, ROUTE-IO-ALIAS, TXF-1 | X3DGeometryNode |
 | Cone | 1 | ✓ | ✓ | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TXF-1 | X3DGeometryNode |
 | Cylinder | 1 | ✓ | ✓ | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TXF-1 | X3DGeometryNode |
-| ElevationGrid | 3 | ✓ | ✓ | — | EXT-001, EXT-003, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TXF-2, VIS-ELEV-SPACING-EMPTY | X3DGeometryNode |
-| Extrusion | 4 | ✓ | ✓ | — | AUD-EXT-1, EXTRUSION-SCP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, VIS-EXTRUSION-EMPTY | X3DGeometryNode |
-| IndexedFaceSet | 2 | ✓ | ✓ | — | ENC-VRML97-WRITE, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TXF-2, V41-TANGENT | X3DComposedGeometryNode, X3DGeometryNode |
+| ElevationGrid | 3 | ✓ | ✓ | — | EVT-GEOMETRY-SET-INPUTS, EXT-001, EXT-003, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TXF-2, VIS-ELEV-SPACING-EMPTY | X3DGeometryNode |
+| Extrusion | 4 | ✓ | ✓ | — | AUD-EXT-1, EVT-GEOMETRY-SET-INPUTS, EXTRUSION-SCP, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, VIS-EXTRUSION-EMPTY | X3DGeometryNode |
+| IndexedFaceSet | 2 | ✓ | ✓ | — | ENC-VRML97-WRITE, EVT-GEOMETRY-SET-INPUTS, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TXF-2, V41-TANGENT | X3DComposedGeometryNode, X3DGeometryNode |
 | Sphere | 1 | ✓ | ✓ | — | META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, TXF-1, VIS-SPHERE-NOUV | X3DGeometryNode |
 
 ## Findings
@@ -30,6 +30,8 @@ _Generated. Levels 1,2,3,4 · 7 nodes · profiles: Interchange, Interactive, Imm
   - The reader uses the declared field type to decode numbers, booleans, and arrays, and accepts legacy wire strings emitted by the existing writer. Test: reader_audit_test.cpp, JSON typed author and prototype field values are retained.
 - **PROTO-INSTANCE-IS-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8: All four writers retain IS mappings on nested prototype instances.
 - **PROTO-EMPTY-OVERRIDE-WRITE** [major/FIXED] — §ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10: JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
+- **EVT-GEOMETRY-SET-INPUTS** [major/FIXED] — §4.4.2.2, 13.3.4, 13.3.5, 13.3.6: An event to an inputOnly set_xxx field that stands beside an initializeOnly xxx field (Extrusion set_spine, ElevationGrid set_height, IndexedFaceSet set_coordIndex and 15 more) changed nothing.
+  - The generated setter of such an input stores nothing. EventCascade::deliver now writes the value to the initializeOnly field of the same type and reports that field to the cascade observer, so the mesh is rebuilt (replaceInitialValue in X3DEventCascade.hpp). Tests: events_misc_test.cpp "set_ input replaces its initializeOnly field", tests/scenes/Geometry3D/extrusion and elevation-grid.
 - **EXTRUSION-SCP** [minor/CLOSED] — §13.3.5.4.5: 2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed).
   - mesh_builder_extrusion_scp_test.cpp: Degenerate spine frames use projected model axes and coincident-only spines emit no surface.
 

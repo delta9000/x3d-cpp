@@ -1,0 +1,31 @@
+title: Repeated point values retain event timing and causal order
+component: Geometry2D
+spec: ["§14.3.6 Polypoint2D", "§4.4.2.2 Field semantics", "§4.4.8.3 Execution model"]
+covers: [Polypoint2D]
+run: {fps: 10, duration: 0.6}
+inputs:
+  - {at: 0.2, send: A.point, value: "8 9"}
+  - {at: 0.5, send: A.point, value: "8 9"}
+expect:
+  - order: [A.point, B.point, C.point]
+    at: 0.2
+    why: "§4.4.8.3: each downstream delivery is caused by the preceding node in this single cascade."
+  - order: [A.point, B.point, C.point]
+    at: 0.5
+    why: "§4.4.2.2 and §4.4.8.3: an inputOutput input emits its value even when repeated, traversing the same chain."
+  - event: C.point
+    at: 0.5
+    count: 1
+    equals: "8 9"
+    why: "§4.4.2.2 and §4.4.8.3: the repeated value reaches the final node once at the original timestamp."
+  - event: C.point
+    during: [0.3, 0.4]
+    count: 0
+    why: "§4.4.8.3: the first cascade completes at 0.2 rather than leaking into later ticks."
+  - field: C.point
+    changes: 1
+    why: "§4.4.2.2: two identical events replace the empty list with the same singleton; only the first changes stored state."
+  - feed: items.Last.boundsMin
+    at: 0.5
+    equals: [8, 9, 0]
+    why: "§14.3.6: the repeated event retains the final node's displayed singleton."

@@ -1,0 +1,48 @@
+title: PositionInterpolator interpolates linearly between keys and clamps outside them
+component: Interpolation
+spec:
+  - "§19.2.2 Linear interpolation"
+  - "§19.4.7 PositionInterpolator"
+covers: [PositionInterpolator]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.1, send: Path.set_fraction, value: 0.25}
+  - {at: 0.2, send: Path.set_fraction, value: 0.5}
+  - {at: 0.3, send: Path.set_fraction, value: 0.75}
+  - {at: 0.4, send: Path.set_fraction, value: -1}
+  - {at: 0.5, send: Path.set_fraction, value: 2}
+expect:
+  - field: Path.value_changed
+    at: 0.1
+    equals: "5 0 0"
+    why: "§19.2.2: between key 0 and key 0.5 the value is linearly interpolated; 0.25 is halfway"
+  - field: Path.value_changed
+    at: 0.2
+    equals: "10 0 0"
+    why: "§19.2.2: at a key the value is that key's keyValue"
+  - field: Path.value_changed
+    at: 0.3
+    equals: "10 10 0"
+    why: "§19.2.2: 0.75 is halfway between key 0.5 (10 0 0) and key 1 (10 20 0)"
+  - field: Path.value_changed
+    at: 0.4
+    equals: "0 0 0"
+    why: "§19.2.2: a fraction below the first key yields the first keyValue"
+  - field: Path.value_changed
+    at: 0.5
+    equals: "10 20 0"
+    why: "§19.2.2: a fraction above the last key yields the last keyValue"
+  - field: Mover.translation
+    at: 0.3
+    equals: "10 10 0"
+    why: "§4.4.8.3: a ROUTE delivers value_changed in the same timestamp"
+  - order: [Path.set_fraction, Path.value_changed, Mover.translation]
+    at: 0.3
+    why: "§4.4.8.3: the cascade runs input, then the output it produces, then the routed destination"
+  - feed: items.Mover.origin
+    at: 0.3
+    equals: [10, 10, 0]
+    why: "§10.4.4: Transform.translation places the child's origin; the feed reports it in the same frame"
+  - event: Path.value_changed
+    count: 5
+    why: "§19.2.2: each set_fraction produces one value_changed"

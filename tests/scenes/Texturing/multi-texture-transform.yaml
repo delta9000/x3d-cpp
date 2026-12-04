@@ -1,0 +1,42 @@
+title: "MultiTextureTransform defaults and timed updates"
+component: "Texturing"
+spec: ["§18.4.5 MultiTextureTransform", "§4.4.2.2 Field semantics"]
+covers: ["MultiTextureTransform"]
+run: {"fps": 10, "duration": 1}
+inputs:
+  - at: 0.2
+    send: "Child.scale"
+    value: "2 2"
+  - at: 0.4
+    send: "Child.translation"
+    value: "0.5 0"
+  - at: 0.6
+    send: "Child.scale"
+    value: "1 1"
+expect:
+  - field: "Child.scale"
+    at: 0.2
+    equals: "2 2"
+    why: "§18.4.5: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Child.translation"
+    at: 0.4
+    equals: "0.5 0"
+    why: "§18.4.5: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - field: "Child.scale"
+    at: 0.6
+    equals: "1 1"
+    why: "§18.4.5: this inputOutput field accepts the scheduled value (§4.4.2.2)."
+  - event: "Child.scale"
+    count: 2
+    why: "§4.4.2.2: exactly these scheduled events are delivered; initialization is not an input event."
+  - field: "Child.scale"
+    at: 0
+    equals: "1 1"
+    why: "§18.4.5 and §18.4.10: the wrapper contains the default identity transform child."
+  - field: "Child.translation"
+    at: 0
+    equals: "0 0"
+    why: "§18.4.10: the child translation defaults to zero."
+  - field: "Subject.textureTransform"
+    changes: 0
+    why: "§18.4.5: child field updates do not replace the wrapper list of node references (§4.4.2.2)."

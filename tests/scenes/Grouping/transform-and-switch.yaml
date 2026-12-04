@@ -1,0 +1,42 @@
+title: Transform composition order and Switch choice reach the render feed
+component: Grouping
+spec:
+  - "§10.4.4 Transform"
+  - "§10.4.3 Switch"
+covers: [Transform, Switch]
+run: {fps: 10, duration: 1}
+inputs:
+  - {at: 0.5, send: Choice.whichChoice, value: 1}
+  - {at: 0.8, send: Choice.whichChoice, value: -1}
+expect:
+  - feed: items.Cube.origin
+    at: 0
+    equals: [1, 4, 3]
+    tol: 1e-4
+    why: "§10.4.4: P' = T x R x S x P; the inner offset 1 0 0 is scaled to 2 0 0, rotated 90 degrees about Z to 0 2 0, then translated by 1 2 3"
+  - feed: items.Cube.worldMin
+    at: 0
+    equals: [-1, 2, 1]
+    tol: 1e-4
+    why: "§10.4.4: the 2 m box scaled by 2 spans 2 m either side of its origin 1 4 3"
+  - feed: items.Cube.worldMax
+    at: 0
+    equals: [3, 6, 5]
+    tol: 1e-4
+    why: "§10.4.4: the 2 m box scaled by 2 spans 2 m either side of its origin 1 4 3"
+  - feed: items.Cube.material.diffuse
+    at: 0
+    equals: [0.2, 0.4, 0.6]
+    why: "§12.4.4 Material: diffuseColor reaches the renderer unchanged"
+  - feed: items
+    at: 0
+    keys: [Cube, First]
+    why: "§10.4.3: Switch traverses only the child selected by whichChoice (0)"
+  - feed: items
+    at: 0.5
+    keys: [Cube, Second]
+    why: "§10.4.3: changing whichChoice to 1 swaps the traversed child"
+  - feed: items
+    at: 0.8
+    keys: [Cube]
+    why: "§10.4.3: a whichChoice below 0 selects no child"
