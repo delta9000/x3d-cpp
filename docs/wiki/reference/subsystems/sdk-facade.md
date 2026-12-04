@@ -46,7 +46,7 @@ Applications supply resource policy through these interfaces:
 | TextureResolver | [Image decoding](system-texture-decode.md) |
 | FontMetrics | [Glyph metrics](system-font-metrics.md) |
 | `textGlyphRequests`, `textGlyphRequest` | [Glyph preparation](extract-text.md#glyph-preparation) |
-| ScriptEngine | [Script execution](system-script-sai.md) |
+| ScriptEngine | [Script execution](system-script.md) |
 | GeoProjection | [Context-owned geospatial conversion](geospatial.md) |
 | AudioBackend | [Sound](sound.md) |
 | MovieDecoder | [Movie frames](extract-textures.md#movie-frame-decoding) |
@@ -109,7 +109,7 @@ sdk::forEachNode(session->scene(), [&](sdk::X3DNode *node) {
 - Names are exact X3D field names, without ROUTE aliases, and no numeric or
   enum-token conversion is applied.
 - Getter and copy exceptions propagate.
-- Author-declared Script fields stay on the context-aware Script/SAI APIs.
+- Author-declared Script fields stay on the context-aware Script APIs (`SaiContext`, the author-field store).
 - The `x3d_sdk_node_inspection` test
   (`include/x3d/tests/sdk_node_inspection_test.cpp`) covers both functions.
 

@@ -54,11 +54,10 @@ programs. See [Build and install the SDK](../../how-to/build-and-install.md#chec
 
 ## Out-of-SDK consumers
 
-The renderers are off by default. The SAI host is a separate CMake project.
+The renderers are off by default.
 
 | Example | Build option | mise task | Page |
 |---|---|---|---|
 | CPU rasterizer and GLSL emulation | `X3D_CPP_BUILD_CPURASTER`, `X3D_CPP_BUILD_STB` | `mise run cpuraster` | [Headless CPU rasterizer](cpu-raster.md) |
 | OpenGL renderer | `X3D_CPP_BUILD_POC` | `mise run poc` | [PoC OpenGL renderer](poc-renderer.md) |
 | SVG projector (façade only, no dependencies) | `X3D_CPP_BUILD_X3D2SVG` | `mise run x3d2svg` | [Headless SVG projector](x3d2svg.md) |
-| Headless SAI host | Built from `examples/sai_host/` | `mise run sai-provider` | [Headless host example](../../sai/reference/host-example.md) |

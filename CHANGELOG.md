@@ -432,6 +432,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Removed
 
+- **The `sai/` SDK and its native provider (ADR-0098).** `sai/`,
+  `adapters/sai_provider/`, `examples/sai_host/`, `tests/cmake/sai_provider/`,
+  `tests/cmake/sai_coexistence/`, `scripts/verify_sai_*.sh`, the `sai` and
+  `sai-adapter` CI jobs, the `sai-*` mise tasks other than `sai-services`, and
+  the SAI SDK documentation are gone. Hosts embed through the C++ SDK or the C
+  API; other processes control a scene over X3DRC. The Script SAI surface
+  (`SaiContext`, the Java Script API) is unchanged, and its reference page is
+  now `reference/subsystems/system-script.md`.
 - **`examples/asset_import` and `x3d_asset_import`.** Replaced by
   `x3d_cpp::import` and `x3d import`. The `fixture:` backend,
   `X3D_CPP_BUILD_ASSET_IMPORT`, `X3D_CPP_BUILD_CGLTF` (glTF is always built)

@@ -9,7 +9,7 @@ related:
   - routes.md
   - dirty-bounds-transform.md
   - sensors.md
-  - system-script-sai.md
+  - system-script.md
 ---
 
 # Execution context
@@ -83,8 +83,8 @@ the extractor's [replacement contract](extract-deltas.md#scoped-render-state-rep
 - `callbacksIdle()` reports whether guarded calls have returned and callbacks
   remain live; it provides no synchronization.
 
-The opt-in `sai_provider_adopt_session` test covers this ordering with the
-standard runtime (`same_pump_time_sensor_ingress`).
+`control_primitives_test.cpp` covers this ordering with the standard runtime: a
+TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the same tick.
 
 ## Host-retained nodes
 
@@ -99,8 +99,6 @@ standard runtime (`same_pump_time_sensor_ingress`).
 - `retainNodes(nodes)` declares host-owned nodes as extra liveness roots, so
   they keep their fields, ROUTEs and attached systems while unreachable.
 - They are not render roots.
-- The native SAI provider retains every node it owns at activation, which
-  keeps unnamed and detached provider nodes routable.
 
 ## Activation ownership and retirement
 
@@ -305,7 +303,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
     - Dangling Scene DEFs are skipped silently.
     - The attach helpers walk rendered roots and non-rendered PROTO peers via `detail::forEachNode`.
     - `InlineRuntimeSystem` enrolls a newly loaded subtree and installs its dynamic routes through a separate path; it also refreshes transform, bounds, and pick indices before extraction.
-    - Unconnected PROTO interface fields use Scene-owned entries; this does not establish a general native SAI prototype object model.
+    - Unconnected PROTO interface fields use Scene-owned entries.
 
 - Consumer input seams — the context owns `PointerState`, `KeyState`, and `HeadPose` structs that the consumer writes between ticks via the `setPointer*`, `setKey*`, `push*Key*`, and `setHeadPose` methods. Systems read these via `ctx.pointerState()`, `ctx.keyState()`, and `ctx.headPose()` inside `update`.
 
@@ -354,6 +352,6 @@ server ([ADR-0094](../../explanation/decisions/0094-x3drc-control-protocol.md)).
 - [Routes subsystem](routes.md)
 - [Dirty / Bounds / Transform subsystem](dirty-bounds-transform.md)
 - [Sensors subsystem](sensors.md)
-- [Script / SAI subsystem](system-script-sai.md)
+- [Script execution](system-script.md)
 
 - ISO 19775-1 §4.4.8.3 (event model, per-tick evaluation order) and §29.2.4 (Script `eventsProcessed` timing) are the normative grounding for the tick loop and post-cascade hook ordering.

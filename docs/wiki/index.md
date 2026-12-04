@@ -1,6 +1,6 @@
 ---
 title: x3d-cpp documentation
-summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK and the SAI SDK.
+summary: Entry point to the tutorials, how-to guides, reference and explanation for the runtime SDK.
 tags: [index]
 updated: 2026-12-03
 related: []
@@ -22,7 +22,7 @@ Choose a starting point for your work:
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | Look up session methods and option defaults | [RuntimeSession and SessionOptions](reference/runtime-session.md) |
 | Understand the runtime's layers | [Architecture](explanation/architecture.md) |
-| Use the Scene Access Interface | [SAI SDK](sai/index.md) |
+| Control a running scene from another process | [Control a scene with X3DRC](how-to/control-a-scene-with-x3drc.md) |
 
 Browse the sections below for learning tutorials, task guides, exact reference
 material and explanations of the design.

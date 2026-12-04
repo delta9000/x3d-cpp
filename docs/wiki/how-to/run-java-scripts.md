@@ -5,7 +5,7 @@ tags: [how-to, script, java, x3drc]
 updated: 2026-12-04
 related:
   - ../explanation/external-script-hosts.md
-  - ../reference/subsystems/system-script-sai.md
+  - ../reference/subsystems/system-script.md
   - control-a-scene-with-x3drc.md
 ---
 
@@ -108,5 +108,5 @@ host.resolver = resolver;  // the ScriptSystem's
 scripts->addEngine(std::make_shared<x3d::x3drc::ProxyScriptEngine>(host));
 ```
 
-Link the `x3drc` target. [Engine selection](../reference/subsystems/system-script-sai.md#engine-selection)
+Link the `x3drc` target. [Engine selection](../reference/subsystems/system-script.md#engine-selection)
 describes how each Script picks its engine.

@@ -10,7 +10,7 @@ from x3d_cpp_gen.emit.defaults import (  # noqa: F401
     tokenize_mfstring, cpp_string_literal,
 )
 
-# Mapping from X3D field types to C++ types (shared with the SAI generator).
+# Mapping from X3D field types to C++ types.
 from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES  # noqa: F401
 
 

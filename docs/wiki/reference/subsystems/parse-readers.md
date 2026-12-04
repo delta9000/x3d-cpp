@@ -182,7 +182,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
 `Browser.createX3DFromString` and `createVrmlFromString`. It accepts a full
 document or a fragment in any encoding, expands PROTOs declared in the text,
 returns the root nodes, and never opens a file: its PROTO and Inline resolvers
-decline every url. See [Script execution](system-script-sai.md).
+decline every url. See [Script execution](system-script.md).
 
 ## Fetched-source diagnostics
 

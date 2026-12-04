@@ -5,7 +5,7 @@ tags: [adr, scripting, event-cascade, sai, directoutput, conformance]
 updated: 2026-12-02
 related:
   - ../architecture.md
-  - ../../reference/subsystems/system-script-sai.md
+  - ../../reference/subsystems/system-script.md
   - ../../../conformance/findings.yaml
 ---
 
@@ -73,4 +73,4 @@ SAI direction ahead of the spec; an upstream erratum against §29.2.6 is owed.
 ## Related
 
 - [Architecture](../architecture.md)
-- [Script / SAI Runtime](../../reference/subsystems/system-script-sai.md)
+- [Script / SAI Runtime](../../reference/subsystems/system-script.md)

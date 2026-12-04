@@ -9,8 +9,8 @@ related:
 
 # ADR-0047: Split the experimental SAI semantic kernel into a sister repository
 
-- Status: Superseded by [ADR-0076](0076-fold-sai-into-x3d-cpp.md) (2026-11-11). The SDK is
-  back in-tree under `sai/`; the composition boundary in the 2026-10-07 update still holds.
+- Status: Superseded by [ADR-0076](0076-fold-sai-into-x3d-cpp.md) (2026-11-11), which
+  [ADR-0098](0098-retire-sai-sdk.md) superseded in turn by removing the SDK (2026-12-04).
 - Date: 2026-07-19
 
 ## Context
@@ -45,7 +45,7 @@ independent consumers of the same upstream specification.
 
 This repository keeps the Script subsystem's in-process SAI context
 (`runtime/script/SaiContext.hpp`, `sai_context_test.cpp`,
-`docs/wiki/reference/subsystems/system-script-sai.md`). That is a different thing from the
+`docs/wiki/reference/subsystems/system-script.md`). That is a different thing from the
 semantic kernel and is unaffected.
 
 ## Consequences

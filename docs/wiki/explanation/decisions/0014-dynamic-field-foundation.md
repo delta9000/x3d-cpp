@@ -5,7 +5,7 @@ tags: [adr, dynamic-fields, script, effective-fields, author-fields]
 updated: 2026-06-20
 related:
   - ../architecture.md
-  - ../../reference/subsystems/system-script-sai.md
+  - ../../reference/subsystems/system-script.md
   - ../../reference/subsystems/routes.md
 ---
 
@@ -69,7 +69,7 @@ The type-safety guard `anyMatchesFieldType` (added 2026-06-17, AUD-MEM-1) valida
 ## Related
 
 - [Architecture](../architecture.md)
-- [Script / SAI Runtime subsystem](../../reference/subsystems/system-script-sai.md)
+- [Script / SAI Runtime subsystem](../../reference/subsystems/system-script.md)
 - [Routes subsystem](../../reference/subsystems/routes.md)
 - Implementation spec: [`docs/superpowers/specs/2026-06-05-dynamic-field-foundation-spec.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-05-dynamic-field-foundation-spec.md)
 - Un-tabling design (Phase 0–2 fan-out plan): [`docs/superpowers/specs/2026-06-17-script-cdata-untabling-design.md`](https://github.com/delta9000/x3d-cpp/blob/db23737f43f9ec16d983583834c40c70c810bf63/docs/superpowers/specs/2026-06-17-script-cdata-untabling-design.md)

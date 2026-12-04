@@ -8,7 +8,7 @@ import re
 import sys
 from collections.abc import Iterable
 
-CLASSES = ("audio", "quickjs", "assets", "fontmetrics", "cpp", "generator", "docs", "sai")
+CLASSES = ("audio", "quickjs", "assets", "fontmetrics", "cpp", "generator", "docs")
 
 BUILD_SENSITIVE_PATTERNS = (
     r"^CMakeLists\.txt$",
@@ -41,25 +41,6 @@ GENERATOR_PATTERNS = (
 )
 
 DOCS_PATTERNS = (r"^docs/", r"\.md$", r"^mkdocs\.yml$")
-
-# The SAI SDK (sai/) and the native provider that implements its contract.
-# Runtime changes reach the provider through CPP_PATTERNS; the sai-adapter job
-# runs on either class.
-SAI_PATTERNS = (
-    r"^sai/",
-    r"^adapters/sai_provider/",
-    r"^examples/sai_host/",
-    r"^tests/cmake/sai_(?:provider|coexistence)/",
-    r"^scripts/verify_sai_(?:provider|coexistence)\.sh$",
-    # sai/'s generator imports the runtime generator's UOM front end
-    # (parser, type model, descriptors) and reads its vendored UOM.
-    r"^src/x3d_cpp_gen/(?:__init__|parser|fieldtypes)\.py$",
-    r"^src/x3d_cpp_gen/model/",
-    r"^src/x3d_cpp_gen/emit/(?:__init__|descriptors|defaults|naming|registry)\.py$",
-    r"^src/x3d_cpp_gen/data/X3dUnifiedObjectModel-",
-    # sai/uv.lock records x3d-cpp-gen's dependencies.
-    r"^pyproject\.toml$",
-)
 
 TOOLING_PATTERNS = (
     r"^scripts/.*\.(?:py|sh)$",
@@ -118,7 +99,6 @@ def classify(paths: Iterable[str]) -> dict[str, bool]:
         if _matches(path, BUILD_SENSITIVE_PATTERNS):
             recognized = True
             result["cpp"] = True
-            result["sai"] = True
             for seam in SEAM_PATTERNS:
                 result[seam] = True
 
@@ -133,10 +113,6 @@ def classify(paths: Iterable[str]) -> dict[str, bool]:
         if _matches(path, DOCS_PATTERNS):
             recognized = True
             result["docs"] = True
-
-        if _matches(path, SAI_PATTERNS):
-            recognized = True
-            result["sai"] = True
 
         if _matches(path, TOOLING_PATTERNS):
             recognized = True

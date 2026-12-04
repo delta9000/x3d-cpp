@@ -123,7 +123,7 @@ the tick has returned. See [Anchor activation](../runtime-session.md#anchor-acti
 - See
   [ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)
   for the clone and serializer migration.
-- This does not establish general SAI, Script, PROTO or Geo conformance.
+- This does not establish general Script, PROTO or Geo conformance.
 
 ### Process-wide diagnostics
 

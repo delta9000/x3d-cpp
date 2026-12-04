@@ -28,25 +28,20 @@ The old dated specs and plans (`docs/superpowers/`, `docs/plans/`, `sai/docs/pla
 from the tree; they live in git history at `db23737`. Don't recreate them: decisions go in ADRs,
 behaviour in subsystem pages.
 
-## SAI SDK (`sai/`)
+## Embedding and control
 
-`sai/` is the SAI SDK (folded back from the old `x3d-sai` repo, ADR-0076). It stays its own
-CMake project and uv package: the runtime build never adds it, and `adapters/sai_provider` is
-the only bridge. Its gates are `mise run sai-ci` (part of `ci`) and `mise run sai-provider`
-(part of `ci-all`). Its service register is `sai/docs/conformance/`; regenerate the baseline
-with `mise run sai-baseline`. `docs/conformance/sai-services.yaml` is the runtime's separate
-Script-SAI register.
-
-Its docs are the `docs/wiki/sai/` part of the documentation tree (below). The READMEs under
-`sai/`, `adapters/sai_provider/`, `examples/sai_host/` and `tests/cmake/sai_*/` are short
-pointers into it, and `sai/docs/` holds only the register.
+Hosts embed the runtime through the C++ SDK (`include/x3d/`) or the C ABI (`adapters/c_api`);
+other processes control a running scene over X3DRC (`adapters/x3drc`). The old `sai/` SDK and
+its native provider were retired (ADR-0098; source at `5da1870`). "SAI" now names only the
+Script binding surface (`runtime/script/SaiContext`, the Java Script API in
+`adapters/x3drc/java`) and spec citations. `docs/conformance/sai-services.yaml` is that Script
+register.
 
 ## Documentation layout
 
 All prose docs are one Diataxis tree under `docs/wiki/`: `tutorials/`, `how-to/`,
 `reference/` (subsystem pages in `reference/subsystems/`, example pages in
-`reference/examples/`) and `explanation/` (ADRs in `explanation/decisions/`), with the SAI SDK
-as the same four directories under `sai/`. Rules are in
+`reference/examples/`) and `explanation/` (ADRs in `explanation/decisions/`). Rules are in
 `docs/wiki/reference/doc-conventions.md`. One purpose per page; state a fact once in reference;
 tables over paragraphs. `README.md`, `CONTRIBUTING.md` and the example READMEs are pointers
 into the tree; don't grow them.

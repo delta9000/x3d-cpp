@@ -1,5 +1,5 @@
 site_name: x3d-cpp documentation
-site_description: Tutorials, how-to guides, reference and explanation for the x3d-cpp runtime SDK and the SAI SDK.
+site_description: Tutorials, how-to guides, reference and explanation for the x3d-cpp runtime SDK.
 site_author: Ben Sandbrook
 repo_url: https://github.com/delta9000/x3d-cpp
 docs_dir: docs/wiki
@@ -115,7 +115,7 @@ nav:
               - Interpolators: reference/subsystems/system-interpolators.md
               - Followers: reference/subsystems/system-followers.md
               - Event utilities: reference/subsystems/system-eventutility.md
-              - Script and SAI runtime: reference/subsystems/system-script-sai.md
+              - Script execution: reference/subsystems/system-script.md
               - Geospatial: reference/subsystems/geospatial.md
               - H-Anim: reference/subsystems/hanim.md
               - Rigid-body physics: reference/subsystems/physics.md
@@ -238,17 +238,17 @@ nav:
           - "ADR-0063: Resolver base URLs": explanation/decisions/0063-resolver-base-urls.md
           - "ADR-0064: Pointing sensors without navigation": explanation/decisions/0064-pointing-without-navigation.md
           - "ADR-0065: Absolute viewer world pose": explanation/decisions/0065-absolute-viewer-world-pose.md
-          - "ADR-0066: Native SAI presentation materials and frame deltas": explanation/decisions/0066-sai-presentation-materials-and-deltas.md
-          - "ADR-0067: Provider named-node discovery": explanation/decisions/0067-provider-named-node-discovery.md
+          - "ADR-0066: Native SAI presentation materials and frame deltas (superseded)": explanation/decisions/0066-sai-presentation-materials-and-deltas.md
+          - "ADR-0067: Provider named-node discovery (superseded)": explanation/decisions/0067-provider-named-node-discovery.md
           - "ADR-0068: Room anchoring through sensor composition": explanation/decisions/0068-room-frame-sensor-composition.md
           - "ADR-0069: Selection deltas and cheap ticks": explanation/decisions/0069-selection-deltas-and-cheap-ticks.md
           - "ADR-0070: Deferred Inline loader ancestry": explanation/decisions/0070-deferred-inline-loader-ancestry.md
           - "ADR-0071: Public node inspection": explanation/decisions/0071-public-node-inspection.md
           - "ADR-0072: Fetched document diagnostics": explanation/decisions/0072-fetched-document-diagnostics.md
           - "ADR-0073: Unbound viewer head tracking": explanation/decisions/0073-implicit-default-viewer.md
-          - "ADR-0074: Adopt a native session into the SAI provider": explanation/decisions/0074-sai-adopt-session.md
-          - "ADR-0075: Queued live SAI ROUTE addition": explanation/decisions/0075-sai-live-route-addition.md
-          - "ADR-0076: Fold the SAI SDK back into x3d-cpp": explanation/decisions/0076-fold-sai-into-x3d-cpp.md
+          - "ADR-0074: Adopt a native session into the SAI provider (superseded)": explanation/decisions/0074-sai-adopt-session.md
+          - "ADR-0075: Queued live SAI ROUTE addition (superseded)": explanation/decisions/0075-sai-live-route-addition.md
+          - "ADR-0076: Fold the SAI SDK back into x3d-cpp (superseded)": explanation/decisions/0076-fold-sai-into-x3d-cpp.md
           - "ADR-0077: Generate the bindings from X3D 4.1 as a version-tagged superset": explanation/decisions/0077-x3d41-superset-bindings.md
           - "ADR-0078: Mesh import is an SDK component": explanation/decisions/0078-mesh-import-in-the-sdk.md
           - "ADR-0079: Resource requests and typed resource diagnostics": explanation/decisions/0079-resource-requests-and-typed-diagnostics.md
@@ -270,58 +270,4 @@ nav:
           - "ADR-0095: One typed field value for every field type": explanation/decisions/0095-typed-field-value.md
           - "ADR-0096: Scene suite assertions come from the specification, recordings only detect change": explanation/decisions/0096-scene-suite-spec-assertions.md
           - "ADR-0097: One ScriptSystem picks a Script's engine per url entry": explanation/decisions/0097-script-engine-per-url-entry.md
-  - SAI SDK:
-      - Overview: sai/index.md
-      - Tutorials:
-          - Animate your first scene: sai/tutorials/first-scene.md
-          - Run a scene on the native runtime: sai/tutorials/native-host.md
-      - How-to guides:
-          - Portable contract:
-              - Consume the SDK from CMake: sai/how-to/consume-the-sdk.md
-              - Run the host loop: sai/how-to/run-the-host-loop.md
-              - Add a ROUTE to a live scene: sai/how-to/add-a-live-route.md
-              - Find named nodes: sai/how-to/find-named-nodes.md
-              - Declare scene units and metadata: sai/how-to/declare-units-and-metadata.md
-              - Attach user data: sai/how-to/attach-user-data.md
-          - Native backend:
-              - Build and link the native backend: sai/how-to/use-the-native-backend.md
-              - Adopt a loaded session: sai/how-to/adopt-a-session.md
-              - Present frames from the native feed: sai/how-to/present-frames.md
-          - Reference kernel extensions:
-              - Author and inspect with the reference kernel: sai/how-to/author-with-the-kernel.md
-              - Evaluate events with a kernel runtime host: sai/how-to/write-a-kernel-runtime-host.md
-              - Publish browser information: sai/how-to/publish-browser-information.md
-          - Working on the SDK:
-              - Verify a change: sai/how-to/verify-a-change.md
-              - Update the service register: sai/how-to/update-the-service-register.md
-      - Reference:
-          - Portable contract:
-              - Packages, targets and headers: sai/reference/packages-and-targets.md
-              - Provider contract: sai/reference/provider-contract.md
-              - Submissions, turns and notifications: sai/reference/submissions.md
-              - Resource limits: sai/reference/resource-limits.md
-              - Live ROUTEs: sai/reference/live-routes.md
-              - Named nodes: sai/reference/named-nodes.md
-              - Scene units and metadata: sai/reference/scene-information.md
-              - User data: sai/reference/user-data.md
-              - Field values and validity: sai/reference/field-values.md
-          - Native backend:
-              - Native provider: sai/reference/native-provider.md
-              - Presentation feed: sai/reference/presentation-feed.md
-              - Headless host example: sai/reference/host-example.md
-          - Reference kernel extensions:
-              - Reference kernel: sai/reference/kernel.md
-              - Kernel runtime evaluation: sai/reference/kernel-runtime.md
-              - Multi-field services: sai/reference/multi-field-services.md
-              - Browser services: sai/reference/browser-services.md
-              - Matrix algebra: sai/reference/matrix.md
-              - Generated field projection: sai/reference/generated-fields.md
-          - Evidence:
-              - Service register: sai/reference/service-register.md
-              - Test suites and gates: sai/reference/test-suites.md
-      - Explanation:
-          - "Architecture: one contract, two backends": sai/explanation/architecture.md
-          - Relationship to the ISO C++ binding: sai/explanation/iso-binding.md
-          - Reference kernel design: sai/explanation/kernel-design.md
-          - Canonical units: sai/explanation/canonical-units.md
-          - Scope and limits: sai/explanation/scope-and-limits.md
+          - "ADR-0098: Retire the sai/ SDK and its native provider": explanation/decisions/0098-retire-sai-sdk.md

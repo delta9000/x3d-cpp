@@ -13954,7 +13954,7 @@
       "nodes": [
         "GaussianSplats"
       ],
-      "note": "x3d::core::SFQuaternion {x, y, z, w} (doubles) and MFQuaternion. Wired through FieldValueIO, CanonicalXmlWriter, every reader and writer, PROTO field declarations, DynamicField, both script backends (SFQuaternion / MFQuaternion constructors in FieldTypesPrelude.hpp), shader uniforms (as a vec4) and x3d-cli scene equivalence. The SAI value model has no quaternion kind, so the SAI provider describes it as sf_vec4d/mf_vec4d. Tests: x3d_codecs_tests fval_extended_test, enum_quote_test.",
+      "note": "x3d::core::SFQuaternion {x, y, z, w} (doubles) and MFQuaternion. Wired through FieldValueIO, CanonicalXmlWriter, every reader and writer, PROTO field declarations, DynamicField, both script backends (SFQuaternion / MFQuaternion constructors in FieldTypesPrelude.hpp), shader uniforms (as a vec4) and x3d-cli scene equivalence. Tests: x3d_codecs_tests fval_extended_test, enum_quote_test.",
       "severity": "minor",
       "status": "fixed",
       "summary": "X3D 4.1 adds the SFQuaternion/MFQuaternion field types (x y z w doubles); the generator rejected them, so the 2026-11-08 UOM could not be pinned."

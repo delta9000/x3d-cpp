@@ -4,13 +4,12 @@ summary: Keep one authoritative runtime graph and one host extraction consumer.
 tags: [adr, sai, ownership, runtime]
 updated: 2026-12-02
 related:
-  - ../../sai/reference/native-provider.md
   - ../../reference/subsystems/execution-context.md
 ---
 
 # ADR-0074: Adopt a native session into the SAI provider
 
-Accepted; implemented.
+Superseded by [ADR-0098](0098-retire-sai-sdk.md) (2026-12-04): the `sai/` SDK and its native provider were removed.
 
 CAVEOS loads a RuntimeSession with its own assets, custom geometry,
 textures, Inline policy, and sensor systems. Its file viewer could not use SAI
@@ -91,5 +90,5 @@ nested contexts, Script interfaces, and running-session transfer are deferred.
 
 ## Related
 
-- [Native SAI provider](../../sai/reference/native-provider.md)
+- [Native SAI provider](https://github.com/delta9000/x3d-cpp/blob/5da1870/docs/wiki/sai/reference/native-provider.md)
 - [Execution Context](../../reference/subsystems/execution-context.md)
