@@ -154,7 +154,7 @@ TEST_CASE("field observers: values arrive for ingress, routes and writeField") {
 
   CHECK(ctx.removeListener(idA));
   CHECK_FALSE(ctx.removeListener(idA));
-  ctx.writeField(def(*s, "A"), "translation", std::any(SFVec3f{0, 2, 0}));
+  CHECK(ctx.writeField(def(*s, "A"), "translation", std::any(SFVec3f{0, 2, 0})) == FieldWriteResult::Ok);
   CHECK(seenA.size() == 2);
 
   CHECK_THROWS_AS(ctx.observe(def(*s, "P"), "set_fraction", [](const Event &) {}),
@@ -171,7 +171,7 @@ TEST_CASE("field observers: removed with their node") {
   const auto id = ctx.observe(def(*s, "Child"), "translation",
                               [&](const X3DExecutionContext::FieldEvent &) { ++calls; });
   MFNode remove{s->scene().defs.at("Child")};
-  ctx.writeField(def(*s, "G"), "removeChildren", std::any(remove));
+  CHECK(ctx.writeField(def(*s, "G"), "removeChildren", std::any(remove)) == FieldWriteResult::Ok);
   s->tick(1);
   CHECK_FALSE(ctx.removeListener(id));
   CHECK(calls == 0);
@@ -200,10 +200,20 @@ TEST_CASE("node paths: names, Inline contexts and positions round-trip") {
   CHECK(positional->steps[0] == NodePathStep{"children", 1});
   CHECK(s->findByPath(*positional) == anon.get());
 
-  CHECK(s->findByPath(NodePath{{}, "Nope"}) == nullptr);
-  CHECK(s->findByPath(NodePath{{}, {}, 99}) == nullptr);
-  CHECK(s->findByPath(NodePath{{}, {}, 5, {{"children", 7}}}) == nullptr);
-  CHECK(s->findByPath(NodePath{{"G"}, "Child"}) == nullptr); // G is not an Inline
+  NodePath missing;
+  missing.name = "Nope";
+  CHECK(s->findByPath(missing) == nullptr);
+  NodePath pastRoots;
+  pastRoots.root = 99;
+  CHECK(s->findByPath(pastRoots) == nullptr);
+  NodePath pastChildren;
+  pastChildren.root = 5;
+  pastChildren.steps = {{"children", 7}};
+  CHECK(s->findByPath(pastChildren) == nullptr);
+  NodePath notInline;
+  notInline.contexts = {"G"};
+  notInline.name = "Child";
+  CHECK(s->findByPath(notInline) == nullptr); // G is not an Inline
   CHECK_FALSE(s->pathOf(nullptr));
 }
 
@@ -220,7 +230,10 @@ TEST_CASE("node paths: a node inside a loaded Inline is named through its contex
   auto s = RuntimeSession::create(x3d::codec::parseDocument(outer, x3d::codec::Encoding::XML),
                                   std::move(options));
   s->tick(0);
-  X3DNode *head = s->findByPath(NodePath{{"Rig"}, "Head"});
+  NodePath inRig;
+  inRig.contexts = {"Rig"};
+  inRig.name = "Head";
+  X3DNode *head = s->findByPath(inRig);
   REQUIRE(head != nullptr);
   CHECK(s->context().sceneNodes().count(head) == 1);
   auto path = s->pathOf(head);
