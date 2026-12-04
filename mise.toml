@@ -99,10 +99,10 @@ ctest --preset ci -L compile-contract --output-on-failure -j "$(nproc)"
 # The external Java Script host test needs a JDK 17+ (PATH or JAVA_HOME), so it
 # is outside build-ci. The GitHub `cpp` job runs it.
 [tasks.build-java]
-description = "Build and run the external Java Script host test (label `java`) with the `ci` preset; needs JDK 17+."
+description = "Build and run the Java Script host tests (label `java`: the engine, and x3d sim / x3drc-serve --java) with the `ci` preset; needs JDK 17+."
 run = """
 cmake --preset ci -DX3D_CPP_X3DRC_REQUIRE_JAVA=ON
-cmake --build --preset ci --target x3drc_script_host_test
+cmake --build --preset ci --target x3drc_script_host_test x3d_cli x3drc_serve
 ctest --preset ci -L java --output-on-failure
 """
 

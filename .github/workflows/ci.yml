@@ -107,8 +107,8 @@ jobs:
         run: cmake --build --preset ci --target x3d_texture_tests x3d_quickjs_backend_test x3d_quickjs_swap x3d_assetresolver_backend_a_test x3d_assetresolver_swap x3d_text_tests x3d_text_atlas_tests x3d_dis_udp_test
       - name: Backend tests (stb_image vs wuffs; Duktape vs QuickJS; libcurl; stbtt; open-dis + asio)
         run: ctest --preset ci --output-on-failure -R 'x3d_texture|x3d_quickjs(_backend|_swap)|x3d_assetresolver(_backend|_swap)|x3d_text_|x3d_dis_udp'
-      - name: Build external Java Script host test
-        run: cmake --build --preset ci --target x3drc_script_host_test
+      - name: Build the Java Script host, its tests, x3d and x3drc-serve
+        run: cmake --build --preset ci --target x3drc_script_host_test x3d_cli x3drc_serve
       - name: CTest (java label)
         run: ctest --preset ci -L java --output-on-failure
 

@@ -29,6 +29,23 @@ if(TARGET x3d_ecmascript_backend)
     target_link_libraries(x3d_cli PRIVATE x3d_ecmascript_backend)
     target_compile_definitions(x3d_cli PRIVATE X3D_SIM_HAVE_SCRIPT=1)
 endif()
+# With X3DRC and a JDK, `x3d sim --java` runs Java Scripts in the external
+# host (adapters/x3drc); the jar path is the build tree's.
+if(TARGET x3drc AND TARGET x3drc_java_host)
+    target_link_libraries(x3d_cli PRIVATE x3drc)
+    add_dependencies(x3d_cli x3drc_java_host)
+    target_compile_definitions(x3d_cli PRIVATE
+        X3D_SIM_HAVE_JAVA=1 X3DRC_JAVA_HOST_JAR="${X3DRC_JAVA_HOST_JAR}")
+    # End to end: `x3d sim --java` and `x3drc-serve --java` run a Java Script.
+    if(TARGET x3drc_java_test_classes AND Python3_FOUND)
+        add_test(NAME x3drc_java_hosts
+            COMMAND "${Python3_EXECUTABLE}" -m unittest discover
+                    -s "${CMAKE_CURRENT_SOURCE_DIR}/adapters/x3drc/tests/java_hosts" -v)
+        set_tests_properties(x3drc_java_hosts PROPERTIES
+            ENVIRONMENT "X3D_CLI=$<TARGET_FILE:x3d_cli>;X3DRC_SERVE=$<TARGET_FILE:x3drc_serve>;X3DRC_SCENE_CLASSES=${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/scene;PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/adapters/x3drc/python"
+            TIMEOUT 300 LABELS java)
+    endif()
+endif()
 # When the Jolt backend is built (X3D_CPP_BUILD_PHYSICS=ON) link it so `x3d sim`
 # simulates §37 rigid bodies; X3D_HAVE_PHYSICS comes transitively from the lib.
 # OFF (default) => attachPhysics is the documented no-op; x3d_cli is unchanged.

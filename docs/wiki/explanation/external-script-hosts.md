@@ -1,7 +1,7 @@
 ---
 title: External Script hosts
-summary: How a Script program can run in another process (a Java VM) and still take part in the event cascade, over the X3DRC wire. Prototype.
-tags: [explanation, script, x3drc, prototype]
+summary: How a Script program can run in another process (a Java VM) and still take part in the event cascade, over the X3DRC wire.
+tags: [explanation, script, x3drc, java]
 updated: 2026-12-04
 related:
   - tick-model.md
@@ -15,12 +15,13 @@ related:
 A Script node whose program is Java (`url "Spinner.class"`) needs a JVM. Linking one into the
 runtime would make every host carry it, so the program runs in a separate process and the
 runtime talks to it over the X3DRC wire. This page explains how that works without breaking
-Script timing and what the prototype in `adapters/x3drc` proves.
+Script timing and what the tests in `adapters/x3drc` show. [Run Java Scripts](../how-to/run-java-scripts.md)
+covers using it.
 
-Status: prototype. The code is `ProxyScriptEngine` (`adapters/x3drc/include/x3drc/script_host.hpp`)
-and a Java host (`adapters/x3drc/java/`) that runs Script classes written against a subset of
-`org.web3d.x3d.sai`. `x3drc_script_host_test` tests both against a real JVM. None of it is in the
-X3DRC 0.1 contract.
+The code is `ProxyScriptEngine` (`adapters/x3drc/include/x3drc/script_host.hpp`) and a Java host
+(`adapters/x3drc/java/`, built into `x3drc-script-host.jar`) that runs Script classes written
+against a subset of `org.web3d.x3d.sai`. `x3d sim` and `x3drc-serve` use them under `--java`. The
+host wire is outside the X3DRC 0.1 contract.
 
 ## Why a plain X3DRC client is not enough
 
@@ -143,8 +144,12 @@ JVM each.
 
 `x3drc_script_host_test` (14 cases, ctest label `java`) runs a real JVM per world. It is built only
 when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure
-error. The GitHub `cpp` job runs it with the runner's JDK 17, and `mise run build-java` runs it
-locally.
+error.
+
+`x3drc_java_hosts` (label `java`) runs `x3d sim` and `x3drc-serve` on a scene whose Script lists
+`Bump.class` before an ECMAScript fallback: with `--java` the Java class runs, without it, or with
+no `java` on `PATH`, the fallback does, and `--java-classpath` serves a `java:` entry. The
+GitHub `cpp` job runs both with the runner's JDK 17; `mise run build-java` runs them locally.
 
 | Test | Shows |
 |---|---|

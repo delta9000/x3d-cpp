@@ -17,6 +17,7 @@
 #include <cctype>
 #include <cerrno>
 #include <csignal>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -986,6 +987,15 @@ ProxyScriptEngine::ProxyScriptEngine(ScriptHostOptions options)
     : impl_(std::make_unique<Impl>(std::move(options), *this)) {}
 
 ProxyScriptEngine::~ProxyScriptEngine() = default;
+
+std::vector<std::string> javaHostCommand(const std::string &classpath) {
+  std::string java = "java";
+  if (const char *home = std::getenv("JAVA_HOME"); home && *home) {
+    const std::string candidate = std::string(home) + "/bin/java";
+    if (::access(candidate.c_str(), X_OK) == 0) java = candidate;
+  }
+  return {java, "-cp", classpath, "x3drc.script.ScriptHost"};
+}
 
 runtime::ScriptEngine::UrlUse ProxyScriptEngine::urlUse(std::string_view entry) const {
   if (!runtime::isJavaScriptUrl(entry)) return UrlUse::Skip;

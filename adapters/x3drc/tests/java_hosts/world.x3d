@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile='Full' version='4.0'>
+  <Scene>
+    <TimeSensor DEF='Clock' loop='true' cycleInterval='1'/>
+    <Transform DEF='Out'/>
+    <!-- Java first; ECMAScript where Java does not load. -->
+    <Script DEF='S' url='"Bump.class" "ecmascript:function set_fraction(f, t) { out = new SFVec3f(10, 0, 0); }"'>
+      <field name='set_fraction' type='SFFloat' accessType='inputOnly'/>
+      <field name='out' type='SFVec3f' accessType='outputOnly'/>
+    </Script>
+    <ROUTE fromNode='Clock' fromField='fraction_changed' toNode='S' toField='set_fraction'/>
+    <ROUTE fromNode='S' fromField='out' toNode='Out' toField='set_translation'/>
+  </Scene>
+</X3D>

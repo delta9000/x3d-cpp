@@ -66,6 +66,7 @@ nav:
           - Import a model: how-to/import-a-model.md
           - Measure tick phases: how-to/measure-tick-phases.md
           - Control a scene with X3DRC: how-to/control-a-scene-with-x3drc.md
+          - Run Java Scripts: how-to/run-java-scripts.md
       - Work on x3d-cpp:
           - Verify a change: how-to/verify-a-change.md
           - Regenerate the golden bindings: how-to/regenerate-goldens.md

@@ -1,4 +1,4 @@
-// Prototype: Script nodes whose program runs in another process (a Java VM,
+// Script nodes whose program runs in another process (a Java VM,
 // say), driven over the X3DRC wire. ProxyScriptEngine is an ordinary
 // runtime::ScriptEngine: each lifecycle call becomes a server-to-client
 // request that blocks inside the event cascade until the host replies, so the
@@ -66,6 +66,12 @@ struct ScriptHostOptions {
   /// the host exiting or restarting).
   std::function<void(const std::string &)> log;
 };
+
+/// argv that starts the bundled Java host (adapters/x3drc/java): `java` from
+/// $JAVA_HOME/bin when that exists, else from PATH, with `-cp classpath` and
+/// the host's main class. `classpath` is the host jar, then any directories or
+/// jars that `java:` url entries name classes in.
+std::vector<std::string> javaHostCommand(const std::string &classpath);
 
 /// Round-trip counters, for the latency smoke test.
 struct ScriptHostStats {
