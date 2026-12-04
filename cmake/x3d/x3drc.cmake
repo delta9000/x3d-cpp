@@ -4,10 +4,14 @@
 
 option(X3D_CPP_BUILD_X3DRC "Build the X3DRC control-protocol server and x3drc-serve (POSIX)" OFF)
 
+# The transports use POSIX sockets, poll and pipes. On Windows the presets'
+# ON is skipped with a warning so the rest of the tree still builds.
+if(X3D_CPP_BUILD_X3DRC AND WIN32)
+    message(WARNING "X3D_CPP_BUILD_X3DRC: the X3DRC server needs POSIX sockets; skipped on Windows")
+    set(X3D_CPP_BUILD_X3DRC OFF)
+endif()
+
 if(X3D_CPP_BUILD_X3DRC)
-    if(WIN32)
-        message(FATAL_ERROR "X3D_CPP_BUILD_X3DRC needs POSIX sockets")
-    endif()
     find_package(Threads REQUIRED)
     set(_x3drc "${CMAKE_CURRENT_SOURCE_DIR}/adapters/x3drc")
     add_library(x3drc STATIC

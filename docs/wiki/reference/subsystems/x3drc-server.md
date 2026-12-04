@@ -20,7 +20,8 @@ The server is a component the host owns and ticks on its owner thread: it reads,
 and watches fields between ticks, and carries at most one queued submission into each tick
 through retained ingress. Transports run their own IO threads and reach the server only
 through `Channel` queues. The adapter is outside the runtime library: it builds only with
-`X3D_CPP_BUILD_X3DRC` (on in the `dev`, `ci` and `san` presets) and is POSIX only.
+`X3D_CPP_BUILD_X3DRC` (on in the `dev`, `ci` and `san` presets) and is POSIX only: on
+Windows the option is skipped with a configure warning.
 
 ## Key files
 
