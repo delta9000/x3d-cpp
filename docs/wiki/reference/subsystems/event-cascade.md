@@ -148,7 +148,7 @@ class EventCascade {
   reaches the field. `first` is false when the field already received a value
   in the timestamp. Taps must not post events or edit ROUTEs. The
   [scene suite](../scene-suite.md) builds its event log from one
-  ([ADR-0095](../../explanation/decisions/0095-scene-suite-spec-assertions.md)).
+  ([ADR-0096](../../explanation/decisions/0096-scene-suite-spec-assertions.md)).
 
 - Input filter — `X3DTimeDependentSystem` registers a shared filter for its
   attached nodes. The cascade checks it before recording a field production,

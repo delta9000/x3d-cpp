@@ -17,6 +17,7 @@
 #include "NavigationMode.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
+#include "FieldValue.hpp"
 #include "NodeIdentity.hpp"
 #include "PickSystem.hpp"
 #include "PointerState.hpp"
@@ -381,6 +382,33 @@ public:
     if (cascade_.removed_.count(node)) return FieldWriteResult::DetachedNode;
     return cascade_.postEvent(node, field, std::move(value))
         ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
+  }
+
+  /// The declared type of `field` on `node` (aliases resolved, author fields
+  /// included), or nothing when the node has no such field.
+  std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const {
+    if (!node) return std::nullopt;
+    const std::string canonical = resolveFieldAlias(node, field);
+    for (const auto &info : effectiveFields(*node, *authorFields_))
+      if (info.x3dName == canonical || info.x3dName == field) return info.type;
+    return std::nullopt;
+  }
+
+  /// postEvent with a typed value. A value whose type() differs from the
+  /// field's declared type (an SFDouble for an SFTime field) is TypeMismatch.
+  FieldWriteResult postEvent(X3DNode *node, const std::string &field, const FieldValue &value) {
+    if (auto declared = fieldType(node, field); declared && *declared != value.type())
+      return FieldWriteResult::TypeMismatch;
+    return postEvent(node, field, value.toAny());
+  }
+
+  /// writeField with a typed value, checked against the declared type as
+  /// postEvent(FieldValue) is.
+  [[nodiscard]] FieldWriteResult writeField(X3DNode *node, const std::string &field,
+                                            const FieldValue &value) {
+    if (auto declared = fieldType(node, field); declared && *declared != value.type())
+      return FieldWriteResult::TypeMismatch;
+    return writeField(node, field, value.toAny());
   }
 
   /// Queue an outputOnly production for first-admitted, per-timestamp delivery.
@@ -801,6 +829,10 @@ public:
     const FieldInfo *info() const { resolve(); return info_; }
     X3DFieldType type() const { resolve(); return type_; }
     AccessType access() const { resolve(); return access_; }
+
+    /// The delivered value as a FieldValue, or nothing if it does not hold the
+    /// field's storage type.
+    std::optional<FieldValue> fieldValue() const { return FieldValue::fromAny(type(), value); }
 
     /// A listener that needs only the address may take `const FieldAddress &`.
     operator const FieldAddress &() const { return address; }

@@ -113,6 +113,24 @@ sdk::forEachNode(session->scene(), [&](sdk::X3DNode *node) {
 - The `x3d_sdk_node_inspection` test
   (`include/x3d/tests/sdk_node_inspection_test.cpp`) covers both functions.
 
+## Typed field values
+
+`sdk::FieldValue` (`runtime/FieldValue.hpp`, [ADR-0095](../../explanation/decisions/0095-typed-field-value.md))
+holds a value of any X3D field type, tagged with its `X3DFieldType`, so a host that
+handles values generically needs one switch instead of an `any_cast` per C++ type.
+
+| Call | Contract |
+|---|---|
+| `FieldValue(type)` | The type's default value |
+| `FieldValue::of(type, v)` | `v` as a value of `type`; throws `invalid_argument` when `v` is not the type's storage type |
+| `get<T>()`, `type()`, `isMF()` | The stored value when `T` is the storage type (SFTime and SFDouble both store `double`; SFString and SFEnum both store `std::string`; MFEnum stores one token per element) |
+| `floats()`, `doubles()` | Float or double tuple types (scalars, vectors, colours, rotations, quaternions, matrices, SF and MF) as one flat span aliasing the storage |
+| `toAny()`, `fromAny(type, any)` | Conversion to and from the reflection thunks' `std::any` |
+| `sdk::readFieldValue(node, info)` | A reflected field's current value, enum fields as tokens |
+| `ctx.writeField(node, field, FieldValue)`, `ctx.postEvent(node, field, FieldValue)` | As the `std::any` overloads, plus `TypeMismatch` when `type()` differs from the declared field type |
+| `FieldEvent::fieldValue()` | A listener's delivered value as a `FieldValue` |
+| `sdk::parseFieldValue(type, text)`, `sdk::formatFieldValue(v)` | The strict text codec ([codecs](codecs-writers.md#strict-text-codec)) |
+
 The public aliases are declared in `include/x3d/sdk.hpp`; their CMake wiring
 is in `cmake/x3d/libraries.cmake`. The [native host contract](../native-host-contract.md)
 describes the experimental render-feed boundary.

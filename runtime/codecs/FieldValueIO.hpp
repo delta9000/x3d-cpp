@@ -7,9 +7,12 @@
 #include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 
+#include "FieldValue.hpp"
+
 #include <any>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace x3d::codec {
@@ -163,6 +166,29 @@ private:
 // No-op (and no parsing cost) when no scope is active.
 void noteValueSyntax(const std::string &node, const std::string &field,
                      X3DFieldType type, const std::string &wire);
+
+// Strict text codec over FieldValue (runtime/FieldValue.hpp), for input that
+// must be rejected rather than repaired: a wire protocol or a tool argument.
+// The lenient parseValue above stays the reader's path.
+struct FieldValueParse {
+  std::optional<x3d::runtime::FieldValue> value; // set on success
+  std::string error;                             // why not, naming the component
+  explicit operator bool() const { return value.has_value(); }
+};
+
+// Parse X3D attribute-form text (the XML encoding's field syntax) as `type`.
+// Every number must be a complete finite token that fits the type (SFFloat
+// within float range, SFInt32 within 32 bits); SF tuples need exactly their
+// arity and MF tuples a whole number of tuples; MFString elements must each be
+// double-quoted with only \" and \\ escapes; SFImage needs exactly
+// width*height pixels of at most numComponents bytes; enum tokens must be
+// non-empty and unquoted (whether a token is valid for a particular field is
+// checked where the field is known). Node types have no text form and fail.
+FieldValueParse parseFieldValue(X3DFieldType type, std::string_view text);
+
+// Attribute-form text for `value`, shortest round-trip floats; parseFieldValue
+// reads it back to an equal value. Empty for node types.
+std::string formatFieldValue(const x3d::runtime::FieldValue &value);
 
 } // namespace x3d::codec
 

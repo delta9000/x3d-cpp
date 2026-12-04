@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Typed field values.** `sdk::FieldValue` holds a value of any X3D field
+  type, tagged with its type (SFTime distinct from SFDouble, enums as tokens),
+  with flat float/double spans over tuple types and conversion to and from the
+  reflection `std::any`. `writeField` and `postEvent` take it and report
+  `TypeMismatch` on a wrong tag; `FieldEvent::fieldValue()` gives a listener's
+  value. `parseFieldValue`/`formatFieldValue` are a strict text codec that
+  names the offending component. The C API converts values through it
+  (ADR-0095).
 - **Control primitives for out-of-process hosts.** The retained ingress
   (`tick(now, ingress)`) checks the whole batch before storing anything and
   throws `invalid_argument` without advancing the tick when an entry is not a

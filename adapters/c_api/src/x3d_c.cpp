@@ -57,7 +57,7 @@ struct x3d_session {
   struct PendingEvent {
     const x3d_node *node;
     std::string field;
-    std::any value;
+    runtime::FieldValue value;
   };
 
   const std::thread::id thread = std::this_thread::get_id();
@@ -735,7 +735,7 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
     auto pending = std::exchange(session.pending, {});
     for (auto &entry : pending) {
       if (auto node = resolve(session, *entry.node)) {
-        session.runtime->context().postEvent(node.get(), entry.field, std::move(entry.value));
+        (void)session.runtime->context().postEvent(node.get(), entry.field, entry.value);
         keepAlive.push_back(std::move(node));
       }
     }
@@ -816,8 +816,9 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
         node.get(), info.x3dName,
         [state = &session, handle, callback, user](const sdk::X3DExecutionContext::FieldEvent &e) {
           if (!state->busy || resolve(*state, *handle).get() != e.node) return;
-          const auto payload = x3d::c_api::readValue(
-              findField(*state, *e.node, std::string(e.field).c_str()), *e.node);
+          const auto value = e.fieldValue();
+          if (!value) return;
+          const auto payload = x3d::c_api::wireValue(*value);
           const auto view = payload.view();
           const std::string field(e.field);
           callback(user, handle, field.c_str(), &view);
@@ -1329,7 +1330,7 @@ x3d_status x3d_session_bind_viewpoint(x3d_session *pointer, size_t index) {
     require(index < session.viewpoints.size(), X3D_ERR_NOT_FOUND, "viewpoint index is out of range");
     auto node = session.viewpoints[index].lock();
     require(bool(node), X3D_ERR_DETACHED, "viewpoint was removed; count the viewpoints again");
-    session.pending.push_back({handleFor(session, node), "set_bind", std::any(x3d::core::SFBool{true})});
+    session.pending.push_back({handleFor(session, node), "set_bind", runtime::FieldValue::of(x3d::core::X3DFieldType::SFBool, true)});
   });
 }
 
