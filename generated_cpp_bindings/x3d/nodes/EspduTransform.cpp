@@ -1850,7 +1850,8 @@ const FieldTable &EspduTransform::fields() const {
                   &typeid(NetworkModeChoices)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0},
+        std::span<const char *const>(EnumTokens<NetworkModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "port", X3DFieldType::SFInt32, AccessType::InputOutput, "",

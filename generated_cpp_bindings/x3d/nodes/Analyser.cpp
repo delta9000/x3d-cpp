@@ -74,7 +74,9 @@ const FieldTable &Analyser::fields() const {
                   &typeid(ChannelCountModeChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(
+            EnumTokens<ChannelCountModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "channelInterpretation", X3DFieldType::SFEnum, AccessType::InputOutput,
@@ -113,7 +115,9 @@ const FieldTable &Analyser::fields() const {
                   &typeid(ChannelInterpretationChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(
+            EnumTokens<ChannelInterpretationChoices>::values)});
 
     t.push_back(FieldInfo{
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",

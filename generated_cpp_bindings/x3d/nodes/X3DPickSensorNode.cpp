@@ -174,7 +174,9 @@ const FieldTable &X3DPickSensorNode::fields() const {
               &typeid(PickSensorMatchCriterionChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<PickSensorMatchCriterionChoices>::values)});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",

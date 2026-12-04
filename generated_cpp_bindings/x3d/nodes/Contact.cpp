@@ -57,7 +57,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(std::vector<AppliedParametersChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<AppliedParametersChoices>::values)});
 
     t.push_back(FieldInfo{
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",

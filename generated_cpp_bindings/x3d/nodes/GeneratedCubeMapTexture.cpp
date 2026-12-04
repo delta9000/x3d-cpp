@@ -175,7 +175,9 @@ const FieldTable &GeneratedCubeMapTexture::fields() const {
                   &typeid(GeneratedCubeMapTextureUpdateChoices)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1},
+        std::span<const char *const>(
+            EnumTokens<GeneratedCubeMapTextureUpdateChoices>::values)});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",

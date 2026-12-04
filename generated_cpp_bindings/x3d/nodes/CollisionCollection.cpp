@@ -63,7 +63,9 @@ const FieldTable &CollisionCollection::fields() const {
                   &typeid(std::vector<AppliedParametersChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<AppliedParametersChoices>::values)});
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",

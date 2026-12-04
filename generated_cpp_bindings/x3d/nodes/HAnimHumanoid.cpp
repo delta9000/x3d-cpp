@@ -788,7 +788,8 @@ const FieldTable &HAnimHumanoid::fields() const {
                   &typeid(HanimVersionChoices)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0},
+        std::span<const char *const>(EnumTokens<HanimVersionChoices>::values)});
 
     t.push_back(FieldInfo{
         "viewpoints", X3DFieldType::MFNode, AccessType::InputOutput,

@@ -151,7 +151,9 @@ const FieldTable &ProjectionVolumeStyle::fields() const {
                   &typeid(ProjectionVolumeStyleTypeChoices)};
         },
 
-        X3DVersion{3, 3}});
+        X3DVersion{3, 3},
+        std::span<const char *const>(
+            EnumTokens<ProjectionVolumeStyleTypeChoices>::values)});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",

@@ -1,0 +1,127 @@
+// Policy files: tokens, the exposed surface and the browser checks.
+#include "x3drc/server.hpp"
+
+#include "json.hpp"
+
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+
+namespace x3d::x3drc {
+
+const char *roleName(Role role) {
+  switch (role) {
+  case Role::Observer: return "observer";
+  case Role::Operator: return "operator";
+  case Role::Editor: return "editor";
+  case Role::Admin: return "admin";
+  }
+  return "observer";
+}
+
+std::optional<Role> roleFromName(std::string_view name) {
+  for (Role r : {Role::Observer, Role::Operator, Role::Editor, Role::Admin})
+    if (name == roleName(r)) return r;
+  return std::nullopt;
+}
+
+namespace {
+
+[[noreturn]] void bad(const std::string &why) { throw std::runtime_error("policy: " + why); }
+
+Role role(const JsonValue &v, const std::string &where) {
+  if (!v.isString()) bad(where + " must be a role name");
+  auto r = roleFromName(v.str);
+  if (!r) bad(where + ": unknown role '" + v.str + "'");
+  return *r;
+}
+
+std::vector<std::string> strings(const JsonValue &v, const std::string &where) {
+  if (!v.isArray()) bad(where + " must be an array of strings");
+  std::vector<std::string> out;
+  for (const auto &e : v.array) {
+    if (!e->isString()) bad(where + " must be an array of strings");
+    out.push_back(e->str);
+  }
+  return out;
+}
+
+ExposeRule rule(const JsonValue &v, std::size_t index) {
+  const std::string where = "expose[" + std::to_string(index) + "]";
+  if (!v.isObject()) bad(where + " must be an object");
+  ExposeRule r;
+  for (const auto &[key, value] : v.object) {
+    if (key == "at") {
+      if (!value->isString()) bad(where + ".at must be a string");
+      r.at = value->str;
+    } else if (key == "type") {
+      if (!value->isString()) bad(where + ".type must be a string");
+      r.type = value->str;
+    } else if (key == "fields") {
+      r.fields = strings(*value, where + ".fields");
+    } else if (key == "ranges") {
+      if (!value->isObject()) bad(where + ".ranges must be an object");
+      for (const auto &[field, range] : value->object) {
+        if (!range->isArray() || range->array.size() != 2 || !range->array[0]->isNumber() ||
+            !range->array[1]->isNumber() || range->array[0]->number > range->array[1]->number)
+          bad(where + ".ranges." + field + " must be [min, max]");
+        r.ranges[field] = {range->array[0]->number, range->array[1]->number};
+      }
+    } else if (key == "labels") {
+      if (!value->isObject()) bad(where + ".labels must be an object");
+      for (const auto &[field, label] : value->object) {
+        if (!label->isString()) bad(where + ".labels." + field + " must be a string");
+        r.labels[field] = label->str;
+      }
+    } else {
+      bad(where + ": unknown member '" + key + "'");
+    }
+  }
+  if (r.at.empty() == r.type.empty()) bad(where + " needs exactly one of at and type");
+  if (r.fields.empty()) bad(where + ".fields must name at least one field or \"*\"");
+  return r;
+}
+
+} // namespace
+
+Policy Policy::parse(const std::string &text) {
+  std::unique_ptr<JsonValue> root;
+  try {
+    root = x3d::json::parseComplete(text);
+  } catch (const std::exception &e) {
+    bad(e.what());
+  }
+  if (!root || !root->isObject()) bad("the file must hold a JSON object");
+  Policy p;
+  for (const auto &[key, value] : root->object) {
+    if (key == "tokens") {
+      if (!value->isObject()) bad("tokens must map token strings to roles");
+      for (const auto &[token, r] : value->object) {
+        if (token.empty()) bad("an empty token");
+        p.tokens[token] = role(*r, "tokens." + token);
+      }
+    } else if (key == "stdio") {
+      p.stdioRole = role(*value, "stdio");
+    } else if (key == "expose") {
+      if (!value->isArray()) bad("expose must be an array");
+      for (std::size_t i = 0; i < value->array.size(); ++i) p.expose.push_back(rule(*value->array[i], i));
+    } else if (key == "origins") {
+      p.origins = strings(*value, "origins");
+    } else if (key == "hosts") {
+      p.hosts = strings(*value, "hosts");
+    } else {
+      bad("unknown member '" + key + "'");
+    }
+  }
+  return p;
+}
+
+Policy Policy::load(const std::string &path) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) bad("cannot open " + path);
+  std::ostringstream text;
+  text << in.rdbuf();
+  return parse(text.str());
+}
+
+} // namespace x3d::x3drc

@@ -190,7 +190,9 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(PeriodicWaveTypeChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(
+            EnumTokens<PeriodicWaveTypeChoices>::values)});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",

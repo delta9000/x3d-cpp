@@ -55,7 +55,8 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutAlignChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(EnumTokens<LayoutAlignChoices>::values)});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -165,7 +166,8 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutUnitsChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(EnumTokens<LayoutUnitsChoices>::values)});
 
     t.push_back(FieldInfo{
         "scaleMode", X3DFieldType::MFEnum, AccessType::InputOutput, "",
@@ -207,7 +209,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutScaleModeChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<LayoutScaleModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "size", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -270,7 +274,8 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutUnitsChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(EnumTokens<LayoutUnitsChoices>::values)});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",

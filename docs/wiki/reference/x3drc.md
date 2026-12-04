@@ -1,0 +1,245 @@
+---
+title: X3DRC 0.1 wire protocol
+summary: Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits.
+tags: [reference, x3drc, protocol, json-rpc, control]
+updated: 2026-12-04
+related:
+  - subsystems/x3drc-server.md
+  - ../how-to/control-a-scene-with-x3drc.md
+  - ../explanation/decisions/0094-x3drc-control-protocol.md
+  - subsystems/execution-context.md
+---
+
+# X3DRC 0.1 wire protocol
+
+X3DRC lets a second program read, write and watch fields of a scene another program runs.
+This page is the contract. The machine-readable registry of every method and notification,
+with JSON Schema for params and results, is [x3drc-registry.yaml](x3drc-registry.yaml). The
+server is described in [X3DRC server](subsystems/x3drc-server.md); the decision is
+[ADR-0094](../explanation/decisions/0094-x3drc-control-protocol.md).
+
+## Messages and transports
+
+| Item | Rule |
+|---|---|
+| Messages | JSON-RPC 2.0 requests, responses and notifications. Batches get `-32600` with `"id": null`. |
+| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` with 1009. |
+| stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. |
+| Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Otherwise 403. |
+| Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
+| Binding | Loopback by default; another interface needs an explicit opt-in and a TLS-terminating proxy, since the server speaks `ws://` only. |
+| Unknown members | Ignored, except in `update.submit` and its ops, where they fail with `-32602`. |
+
+## Session
+
+The first request must be `session.hello`; anything else gets `-32002 not_initialized`. A
+connection that sends no `session.hello` within 5 seconds, or more than 64 KiB before it, is
+closed with code 4001. A session lives as long as its connection.
+
+### `session.hello`
+
+| Param | Rule |
+|---|---|
+| `protocol` | `{min, max}`, each `"major.minor"`. The server speaks `0.1`; outside the range gives `version_mismatch` with `data.supported`. |
+| `auth.token` | Required unless the transport preauthorized the session (stdio, or a WebSocket `Authorization: Bearer` token). A missing or unknown token gives `auth_failed`, then close code 4003. |
+| `client` | `{name, version}`, for the audit log. |
+| `want` | Capabilities to grant; absent means every one the role allows. |
+
+| Result member | Content |
+|---|---|
+| `protocol` | `"0.1"` |
+| `server` | `{name, version}` |
+| `role` | From the token, never from the client |
+| `granted` | Capabilities: `scene.read`, `events.subscribe`, and `update.submit` from operator up |
+| `x3d` | `{version, profile, components}` of the loaded document |
+| `clock` | `{world, tick, time, ticking}` |
+| `limits` | `maxMessageBytes`, `maxQueuedSubmits`, `maxQueuedSubmitBytes`, `maxSelectedFields`, `maxOps`, `queryPageMax` |
+
+`session.ping` returns `{world, tick, time, ticking, lastTickAgeMs}`. `ticking` is false when
+the host has not ticked for a second; `lastTickAgeMs` is `null` before the first tick.
+`session.close` returns `{}`, sends `cancelled` for each queued submission, then closes with
+code 1000.
+
+## Addresses
+
+```
+address  := [context '::'] node ['#' field]
+node     := name | '$' handle | '/roots/' n ('/' field '/' n)*
+context  := name ('::' name)*        an Inline, by DEF name
+name     := a DEF or IMPORT AS name; ':' '$' '/' '%' '#' '[' ']' are written %XX
+```
+
+| Rule | Detail |
+|---|---|
+| Handles | Issued per session (`n-1`, `n-2`, …) by `scene.query`, `scene.describe`, reads and subscriptions. A handle another session holds, or a guessed one, gives `not_found`. A handle to a deleted node gives `stale_handle`. |
+| Aliases | `set_x` and `x_changed` name field `x`. All spellings of one field are one target. |
+| Visibility | Every use re-checks the role's view of the node: a hidden node gives `denied`. |
+| Examples | `Lamp#intensity`, `Rig::Head#translation`, `$n-30#translation`, `/roots/3#translation`, `A%3A%3AB#on` (DEF name `A::B`) |
+
+## Values
+
+Values use the value forms of the X3D JSON encoding draft (ISO/IEC 19776-5). `scene.describe`
+gives each field's type, so values carry no type tag.
+
+| Type | Wire form |
+|---|---|
+| SFBool, SFInt32, SFFloat, SFDouble, SFTime, SFString | JSON scalar |
+| SFVec*, SFColor*, SFRotation, SFQuaternion (`[x, y, z, w]`) | Flat array in X3D component order |
+| SFMatrix* | Flat array in the order of the X3D encodings |
+| MF numeric and tuple types | One flat array |
+| SFImage | `[width, height, components, p…]`, one integer per pixel, components packed high to low |
+| MFImage | Array of SFImage arrays |
+| SFNode, MFNode (reads only) | `null` or `{"$ref": handle}`; an array of those |
+| Enumerated fields | SFString or MFString on the wire; `scene.describe` lists the tokens |
+
+| Codec rule | Detail |
+|---|---|
+| Integers | No fractional part, inside int32; `1.5` and `2147483648` fail. |
+| Floats | Any finite number; single-precision fields round to nearest, and a finite number beyond float range fails. |
+| Non-finite | Never accepted. A stored non-finite component reads as `"NaN"`, `"Infinity"` or `"-Infinity"`. |
+| Output | The shortest form that round-trips the stored precision. |
+| Errors | `invalid_value` with `data.pointer`, a JSON Pointer into the op's `value` (`/3` is the fourth number). A specification range violation points at the whole value (`""`). |
+
+## Methods
+
+| Method | Capability | Params | Result |
+|---|---|---|---|
+| `scene.query` | — | `name`, `type`, `exported`, `exposed`, `cursor`, `limit` (1 to `queryPageMax`, default 100) | `{nodes: [{h, path, type}], next}`; `next` is a cursor or `null` |
+| `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}` |
+| `scene.read` | `scene.read` | `fields`: addresses with fields | `{world, tick, time, fields: [{value} or {error}]}` |
+| `update.submit` | `update.submit` | `ops` | `{submission, state: "accepted"}` |
+| `events.subscribe` | `events.subscribe` | `select: [{at}]`, `policy` (`latest` or `every`), `initial` | `{subscription, world, tick, initial?: [{at, h, value or error}]}` |
+| `events.unsubscribe` | — | `subscription` | `{}` |
+
+`scene.read` takes every value at one boundary between ticks. Each field has its own value or
+error. An outputOnly field that was never sent reads as `null`. A value larger than
+`maxMessageBytes` gives `resource_limit`; a value naming a hidden node gives `denied`.
+
+### `update.submit`
+
+Ops write **inputOutput** fields that are not node-valued, as input events.
+
+| Op | Members | Applies to |
+|---|---|---|
+| `set` | `at`, `value` | any type |
+| `setIndex` | `at`, `index`, `value` (one element) | MF |
+| `append` | `at`, `value` (one element) | MF |
+| `removeIndex` | `at`, `index` | MF |
+| `clear` | `at` | MF |
+
+`index` counts X3D elements: index 3 of an MFVec3f is the fourth vector.
+
+| Stage | When | Checks | On failure |
+|---|---|---|---|
+| Admission | On receipt | Members, capability, role, exposure, denylist, access, values, enum tokens, policy ranges, composition, bounds a whole write decides, specification ranges of a decided candidate, `maxOps` and queue budgets | Error response; nothing queued |
+| Queue | `accepted` | FIFO across sessions, one submission per tick | `cancelled` when the session ends or the world faults |
+| Preflight | Its tick, before any write | Each node still the one admitted; remaining index bounds against the live value; specification ranges of the final candidate | `failed`, `effects: "none"`; the tick still runs |
+| Execute | Same tick | Candidates enter the cascade together through retained ingress | `failed`, `effects: "partialOrUnknown"`; the world faults |
+
+| Ops on one field | Result |
+|---|---|
+| `set` or `clear` | Resets the candidate; earlier ops on the field are `superseded` |
+| Indexed ops after a whole write | Applied to the candidate at admission; a bad index fails admission (`clear` then `setIndex 0`) |
+| Indexed ops with no whole write | Checked against the live value at preflight |
+| `setIndex` twice at one index | The earlier one is `superseded` unless an `append` or `removeIndex` came between |
+
+Statuses arrive as `update.status`: `submitted {tick}`, then `processed {world, tick, time,
+ops}` with one of `applied`, `superseded` or `filtered` per op, or `failed {effects, error}`,
+or `cancelled {error}`. `applied` means the op reached the candidate that entered the tick; a
+ROUTE, Script or System may still change the field in the same cascade. The client never
+learns the outcome of a submission whose connection dropped before a terminal status.
+
+## Notifications
+
+| Notification | Params | Sent |
+|---|---|---|
+| `update.status` | above | per state change |
+| `events.frame` | `{world, tick, time, changes: [{sub, h, field, value or error}]}` | once per tick with changes, after the tick settles (Script `eventsProcessed` output included) |
+| `events.overflow` | `{sub, fromTick, toTick}` | before the next frame, after `every` frames were dropped |
+| `events.lost` | `{sub, at, h, reason}` | when a selection ends: `deleted` or `faulted` |
+
+| Rule | Detail |
+|---|---|
+| Selectable fields | inputOutput and outputOnly |
+| `latest` | The field's value at the end of the tick; several writes collapse to the last |
+| `every` | Each delivered write, in delivery order |
+| Ordering | The subscribe response precedes the first frame with the subscription; the `accepted` response precedes every status; no frame after the unsubscribe response carries the subscription; a tick's frame precedes its `processed` status |
+| Back-pressure | Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`. Responses and other notifications are never dropped: one that cannot be queued under the hard cap closes the connection with code 4008. |
+| Faults | A faulted tick sends no frame; every selection ends with `events.lost {reason: "faulted"}`, queued submissions are cancelled, and later `update.submit` and `events.subscribe` get `faulted`. |
+
+## Roles and policy
+
+| Role | Sees | Writes |
+|---|---|---|
+| `observer` | The policy's exposed surface | Nothing |
+| `operator` | The exposed surface | Exposed inputOutput fields |
+| `editor` | The whole graph | Any inputOutput field |
+| `admin` | The whole graph | Also the denylist |
+
+The **denylist** keeps these below `admin`: every `url` field; every field of Script,
+ShaderProgram, ShaderPart, PackagedShader and ComposedShader; `address`, `port`,
+`multicastRelayHost`, `multicastRelayPort` and `networkMode` of EspduTransform, ReceiverPdu,
+SignalPdu, TransmitterPdu and DISEntityManager. Exposing a field grants its authored
+behaviour: a write may run ROUTEs, Scripts and Systems that change other state.
+
+The policy file is JSON; unknown members are errors.
+
+```json
+{
+  "tokens": {"s3cret-op": "operator", "s3cret-view": "observer"},
+  "stdio": "operator",
+  "origins": ["https://console.example"],
+  "hosts": ["localhost", "127.0.0.1"],
+  "expose": [
+    {"at": "Lamp", "fields": ["intensity", "on"], "ranges": {"intensity": [0, 1]},
+     "labels": {"intensity": "Key light"}},
+    {"type": "Transform", "fields": ["translation"]}
+  ]
+}
+```
+
+An `expose` rule names one node (`at`, a DEF name or root path) or every node of a `type`,
+and lists fields (`"*"` for all). A `ranges` entry bounds each numeric component of writes.
+
+## Errors
+
+| Code | `data.kind` | When |
+|---|---|---|
+| -32700, -32600, -32601, -32602, -32603 | — | Parse error; bad request or batch; unknown method; bad params or unknown member in a submission; internal |
+| -32002 | `not_initialized` | A request before `session.hello` |
+| -32010 | `auth_failed` | Missing or unknown token |
+| -32011 | `version_mismatch` | No common protocol version |
+| -32012 | `denied` | Role, exposure, capability or denylist; a hidden node in a value |
+| -32013 | `not_found` | No such node, field, handle, subscription or cursor target |
+| -32014 | `stale_handle` | The node was deleted |
+| -32015 | `invalid_value` | Type, shape, integer, float range, enum token or range violation (`pointer`, `range`, `tokens`) |
+| -32016 | `type_mismatch` | An MF op on an SF field |
+| -32017 | `access` | A write to anything but a non-node inputOutput field; a read or subscription of an inputOnly field |
+| -32018 | `index_out_of_range` | An MF index at admission or preflight |
+| -32021 | `cancelled` | A queued submission cancelled |
+| -32022 | `resource_limit` | A budget; `data.limit` names it |
+| -32024 | `faulted` | The world faulted after a partial failure |
+
+Submission errors carry `data.op`, the index of the failing op; subscription errors carry
+`data.select`.
+
+## Limits
+
+| Limit | Scope | Default |
+|---|---|---|
+| `maxMessageBytes` | any message | 1 MiB |
+| `maxQueuedSubmits` | per session | 16 |
+| `maxQueuedSubmitBytes` | per session | 4 MiB |
+| `maxOps` | per submission | 1024 |
+| `maxSelectedFields` | per session, and per read | 512 |
+| sessions | per server | 16 |
+| outgoing queue | per session | 4 MiB soft, 16 MiB hard |
+| before hello | per connection | 64 KiB, 5 s |
+| `queryPageMax` | per query page | 500 |
+
+## Not in 0.1
+
+inputOnly writes and subscriptions, node-valued writes, structural edits, PROTO interfaces,
+ROUTE edits, world loads, reconnect and outcome recovery, clock control, scene export and log
+streaming. Each waits on a runtime primitive or a design decision
+([ADR-0094](../explanation/decisions/0094-x3drc-control-protocol.md)).

@@ -1,0 +1,103 @@
+---
+title: X3DRC server
+summary: The X3DRC 0.1 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
+tags: [subsystem, x3drc, protocol, control, websocket, mcp]
+updated: 2026-12-04
+related:
+  - ../x3drc.md
+  - ../../how-to/control-a-scene-with-x3drc.md
+  - ../../explanation/decisions/0094-x3drc-control-protocol.md
+  - execution-context.md
+  - event-cascade.md
+---
+
+# X3DRC server
+
+## Purpose
+
+`adapters/x3drc` serves the [X3DRC 0.1 wire protocol](../x3drc.md) for a scene a host runs.
+The server is a component the host owns and ticks on its owner thread: it reads, describes
+and watches fields between ticks, and carries at most one queued submission into each tick
+through retained ingress. Transports run their own IO threads and reach the server only
+through `Channel` queues. The adapter is outside the runtime library: it builds only with
+`X3D_CPP_BUILD_X3DRC` (on in the `dev`, `ci` and `san` presets) and is POSIX only.
+
+## Key files
+
+| File / directory | Role |
+|---|---|
+| `adapters/x3drc/include/x3drc/server.hpp` | `Server`, `Channel`, `Policy`, `Limits`, `ServerOptions` |
+| `adapters/x3drc/include/x3drc/transport.hpp` | `WebSocketListener`, `StdioTransport` |
+| `adapters/x3drc/src/server.cpp` | Sessions, method dispatch, admission, queue, preflight, frames, faults |
+| `adapters/x3drc/src/codec.cpp` | Strict JSON value codec over `FieldValue` |
+| `adapters/x3drc/src/address.cpp` | Address grammar and `%XX` escapes |
+| `adapters/x3drc/src/policy.cpp` | Policy file parsing |
+| `adapters/x3drc/src/websocket.cpp` | RFC 6455 listener: handshake checks, framing, console page |
+| `adapters/x3drc/src/stdio.cpp` | Line-framed transport over two file descriptors |
+| `adapters/x3drc/tools/x3drc_serve.cpp` | `x3drc-serve`: load, tick at a fixed rate, serve |
+| `adapters/x3drc/python/x3drc/` | Python client (`client.py`) and MCP adapter (`mcp.py`), stdlib only |
+| `adapters/x3drc/console/index.html` | Browser console that `x3drc-serve --console` serves |
+| `docs/wiki/reference/x3drc-registry.yaml` | Methods and notifications with JSON Schema |
+| `cmake/x3d/x3drc.cmake` | Targets `x3drc`, `x3drc_serve`, tests |
+
+## Interfaces and seams
+
+### Exposed interface
+
+```cpp
+namespace x3d::x3drc {
+class Server {
+public:
+  Server(runtime::RuntimeSession &session, ServerOptions options);
+  std::shared_ptr<Channel> open(ChannelInfo info); // any thread; null beyond maxSessions
+  void service();                                  // owner thread: handle messages
+  void tick(double now);                           // owner thread: replaces RuntimeSession::tick
+  void waitForWork(std::chrono::steady_clock::time_point deadline);
+  bool faulted() const;
+  std::size_t sessionCount() const;
+};
+class WebSocketListener { public: WebSocketListener(Server &, Policy, WebSocketOptions); std::uint16_t port() const; };
+class StdioTransport { public: StdioTransport(Server &, Role, int in = 0, int out = 1, std::size_t maxMessageBytes = 1u << 20); bool finished() const; };
+}
+```
+
+A host loop: `server.waitForWork(nextTick)`, then `server.tick(now)` at each tick time.
+`tick` calls `service()`, pops the next submission, preflights it, and runs
+`RuntimeSession::tick(now, nullptr, ingress, &outcomes)`. Frames and statuses go out after
+the tick settles. A host exception in a tick with no submission is rethrown to the host.
+
+### Seam points
+
+| Seam | Use |
+|---|---|
+| `Channel` | A transport calls `receive`, `closedByPeer`, `popOutgoing`, `closeRequested` and `setWake`. Tests use a loopback channel (`adapters/x3drc/tests/harness.hpp`). |
+| `ChannelInfo::preauthorized` | A transport that authenticated the peer (stdio's launch role, a WebSocket bearer token) skips the hello token. |
+| `ServerOptions::audit` | One line per hello, admitted submission and outcome. |
+| Runtime primitives | `X3DExecutionContext::observe` (field events, including Script outputOnly fields), `addNodeDetachListener`, `nodeById`/`idOf`, retained ingress with `RetainedOutcome`, `findByPath`/`pathOf`, `effectiveFields`, `FieldInfo::enumTokens`. |
+
+### Behaviour notes
+
+| Area | Behaviour |
+|---|---|
+| Threads | One owner thread runs the server and the runtime. Each transport has its own IO thread; `Channel` members are mutex-guarded. |
+| Admission | Runs on receipt in `service()`: composes ops per field into candidates and checks everything a whole write decides. |
+| Preflight | Runs at the submission's tick before any write: node identity, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
+| Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
+| Back-pressure | Frames are the only lossy messages. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`; a non-lossy message over the hard cap closes with 4008. |
+| WebSocket | Loopback unless `allowRemote`; checks Host, path, upgrade headers, Origin, subprotocol and bearer token in that order. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. |
+| stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. |
+
+## How it is tested
+
+| Test | Covers |
+|---|---|
+| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure, 4008, liveness, faults, capture cost |
+| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket and stdio, the Python client, the MCP adapter and the console page |
+| `uv run pytest tests/test_x3drc_registry.py` | The registry, the wire reference and the server dispatch name the same methods and notifications |
+| `x3d_extract_tests` (`control_primitives_test.cpp`) | The runtime primitives the server uses |
+
+## Related specs and ADRs
+
+- [ADR-0094: External control through the X3DRC wire protocol](../../explanation/decisions/0094-x3drc-control-protocol.md)
+- [X3DRC 0.1 wire protocol](../x3drc.md)
+- [Execution context](execution-context.md)

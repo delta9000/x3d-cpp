@@ -1,0 +1,1653 @@
+// X3DRC 0.1 server core: sessions, admission, the one-submission-per-tick
+// gate and event frames. The wire contract is docs/wiki/reference/x3drc.md.
+#include "x3drc/server.hpp"
+
+#include "address.hpp"
+#include "codec.hpp"
+#include "json.hpp"
+
+#include "DynamicField.hpp"
+#include "FieldValue.hpp"
+#include "NodePath.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DEventGraph.hpp"
+#include "X3DSceneBridge.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
+
+#include <algorithm>
+#include <atomic>
+#include <exception>
+#include <set>
+#include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace x3d::x3drc {
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+using runtime::NodeId;
+using runtime::RuntimeSession;
+using x3d::core::AccessType;
+using x3d::core::FieldInfo;
+using x3d::nodes::X3DNode;
+using ListenerId = runtime::X3DExecutionContext::ListenerId;
+
+constexpr const char *kProtocol = "0.1";
+constexpr const char *kWorld = "w-1";
+/// A host that has not ticked for this long reports `ticking: false`.
+constexpr auto kTickingWindow = std::chrono::milliseconds(1000);
+
+namespace code {
+constexpr int ParseError = -32700, InvalidRequest = -32600, MethodNotFound = -32601,
+              InvalidParams = -32602, Internal = -32603, NotInitialized = -32002,
+              AuthFailed = -32010, VersionMismatch = -32011, Denied = -32012, NotFound = -32013,
+              StaleHandle = -32014, InvalidValue = -32015, TypeMismatch = -32016, Access = -32017,
+              IndexOutOfRange = -32018, Cancelled = -32021, ResourceLimit = -32022,
+              Faulted = -32024;
+}
+
+/// A request failure: a JSON-RPC error object. `kind` is empty for the
+/// JSON-RPC envelope codes.
+struct Fail {
+  int code = code::Internal;
+  std::string kind;
+  std::string message;
+  std::vector<std::pair<std::string, std::string>> data; ///< raw JSON members
+  int closeCode = 0; ///< close the connection after the response
+
+  Fail &with(std::string key, std::string rawJson) {
+    for (auto &[k, v] : data)
+      if (k == key) {
+        v = std::move(rawJson);
+        return *this;
+      }
+    data.emplace_back(std::move(key), std::move(rawJson));
+    return *this;
+  }
+  bool has(std::string_view key) const {
+    return std::any_of(data.begin(), data.end(), [&](const auto &d) { return d.first == key; });
+  }
+  std::string json() const {
+    Obj e;
+    e.num("code", code).str("message", message);
+    if (!kind.empty() || !data.empty()) {
+      Obj d;
+      if (!kind.empty()) d.str("kind", kind);
+      for (const auto &[k, v] : data) d.raw(k, v);
+      e.raw("data", d.done());
+    }
+    return e.done();
+  }
+};
+
+Fail rpc(int c, std::string message) { return Fail{c, {}, std::move(message), {}, 0}; }
+Fail err(int c, const char *kind, std::string message) {
+  return Fail{c, kind, std::move(message), {}, 0};
+}
+Fail invalidParams(std::string m) { return rpc(code::InvalidParams, std::move(m)); }
+Fail denied(std::string m) { return err(code::Denied, "denied", std::move(m)); }
+Fail notFound(std::string m) { return err(code::NotFound, "not_found", std::move(m)); }
+Fail invalidValue(std::string m) { return err(code::InvalidValue, "invalid_value", std::move(m)); }
+Fail accessError(std::string m) { return err(code::Access, "access", std::move(m)); }
+Fail resourceLimit(const char *limit, std::string m) {
+  return err(code::ResourceLimit, "resource_limit", std::move(m)).with("limit", quote(limit));
+}
+
+const char *accessName(AccessType a) {
+  switch (a) {
+  case AccessType::InitializeOnly: return "initializeOnly";
+  case AccessType::InputOnly: return "inputOnly";
+  case AccessType::OutputOnly: return "outputOnly";
+  case AccessType::InputOutput: return "inputOutput";
+  }
+  return "initializeOnly";
+}
+
+bool isMF(x3d::core::X3DFieldType t) { return FieldValue(t).isMF(); }
+
+std::uint64_t key(NodeId id) { return (std::uint64_t(id.slot) << 32) | id.generation; }
+
+/// Writes not allowed below admin (design §10): url fields, code-bearing nodes
+/// and DIS network endpoints.
+bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
+  static const std::set<std::string> code{"Script", "ShaderProgram", "ShaderPart", "PackagedShader",
+                                          "ComposedShader"};
+  static const std::set<std::string> dis{"EspduTransform", "ReceiverPdu", "SignalPdu",
+                                         "TransmitterPdu", "DISEntityManager"};
+  static const std::set<std::string> endpoints{"address", "port", "multicastRelayHost",
+                                               "multicastRelayPort", "networkMode"};
+  const std::string type = node.nodeTypeName();
+  return field == "url" || code.count(type) || (dis.count(type) && endpoints.count(field));
+}
+
+// --- params helpers ----------------------------------------------------------
+
+const JsonValue *member(const JsonValue &obj, const char *name) { return obj.member(name); }
+
+std::string stringMember(const JsonValue &obj, const char *name, bool required) {
+  const JsonValue *v = obj.member(name);
+  if (!v) {
+    if (required) throw invalidParams(std::string(name) + " is required");
+    return {};
+  }
+  if (!v->isString()) throw invalidParams(std::string(name) + " must be a string");
+  return v->str;
+}
+
+std::optional<bool> boolMember(const JsonValue &obj, const char *name) {
+  const JsonValue *v = obj.member(name);
+  if (!v) return std::nullopt;
+  if (!v->isBool()) throw invalidParams(std::string(name) + " must be true or false");
+  return v->boolean;
+}
+
+/// A non-negative integer member, or nothing when absent.
+std::optional<std::size_t> indexMember(const JsonValue &obj, const char *name) {
+  const JsonValue *v = obj.member(name);
+  if (!v) return std::nullopt;
+  if (!v->isNumber() || v->number < 0 || v->number != std::floor(v->number) ||
+      v->number > 9007199254740991.0 ||
+      v->numberLexeme.find_first_of(".eE") != std::string::npos)
+    throw invalidParams(std::string(name) + " must be a non-negative integer");
+  return static_cast<std::size_t>(v->number);
+}
+
+std::pair<int, int> parseVersion(const std::string &s) {
+  const auto dot = s.find('.');
+  if (dot == std::string::npos || dot == 0 || dot + 1 == s.size())
+    throw invalidParams("a protocol version is major.minor");
+  int major = 0, minor = 0;
+  auto a = std::from_chars(s.data(), s.data() + dot, major);
+  auto b = std::from_chars(s.data() + dot + 1, s.data() + s.size(), minor);
+  if (a.ec != std::errc{} || a.ptr != s.data() + dot || b.ec != std::errc{} ||
+      b.ptr != s.data() + s.size())
+    throw invalidParams("a protocol version is major.minor");
+  return {major, minor};
+}
+
+std::string idText(const JsonValue *id) {
+  if (!id || id->isNull()) return "null";
+  if (id->isString()) return quote(id->str);
+  return id->numberLexeme.empty() ? number(id->number) : id->numberLexeme;
+}
+
+std::string response(const std::string &id, const std::string &result) {
+  return R"({"jsonrpc":"2.0","id":)" + id + R"(,"result":)" + result + "}";
+}
+std::string errorResponse(const std::string &id, const Fail &f) {
+  return R"({"jsonrpc":"2.0","id":)" + id + R"(,"error":)" + f.json() + "}";
+}
+std::string notification(const char *method, const std::string &params) {
+  return std::string(R"({"jsonrpc":"2.0","method":")") + method + R"(","params":)" + params + "}";
+}
+
+} // namespace
+
+// --- Wakeup and Channel ----------------------------------------------------------
+
+void Wakeup::notify() {
+  {
+    std::lock_guard lock(mutex);
+    pending = true;
+  }
+  cv.notify_all();
+}
+
+void Channel::receive(std::string message) {
+  {
+    std::lock_guard lock(mutex_);
+    if (closing_ || peerClosed_) return;
+    inbound_.push_back(std::move(message));
+  }
+  serverWake_->notify();
+}
+
+void Channel::closedByPeer() {
+  {
+    std::lock_guard lock(mutex_);
+    peerClosed_ = true;
+  }
+  serverWake_->notify();
+}
+
+bool Channel::popOutgoing(std::string &message) {
+  std::lock_guard lock(mutex_);
+  if (outbound_.empty()) return false;
+  message = std::move(outbound_.front());
+  outbound_.pop_front();
+  outBytes_ -= message.size();
+  return true;
+}
+
+bool Channel::closeRequested(int &code, std::string &reason) const {
+  std::lock_guard lock(mutex_);
+  if (!closing_) return false;
+  code = closeCode_;
+  reason = closeReason_;
+  return true;
+}
+
+std::size_t Channel::outgoingBytes() const {
+  std::lock_guard lock(mutex_);
+  return outBytes_;
+}
+
+void Channel::setWake(std::function<void()> wake) {
+  std::lock_guard lock(mutex_);
+  wake_ = std::move(wake);
+}
+
+Channel::Push Channel::push(std::string message, bool lossy, const Limits &limits) {
+  std::function<void()> wake;
+  {
+    std::lock_guard lock(mutex_);
+    if (closing_) return Push::Rejected;
+    const std::size_t after = outBytes_ + message.size();
+    if (lossy && after > limits.softOutgoingBytes) return Push::OverSoft;
+    if (!lossy && after > limits.hardOutgoingBytes) return Push::Rejected;
+    outBytes_ = after;
+    outbound_.push_back(std::move(message));
+    wake = wake_;
+  }
+  if (wake) wake();
+  return Push::Queued;
+}
+
+void Channel::requestClose(int code, std::string reason) {
+  std::function<void()> wake;
+  {
+    std::lock_guard lock(mutex_);
+    if (closing_) return;
+    closing_ = true;
+    closeCode_ = code;
+    closeReason_ = std::move(reason);
+    wake = wake_;
+  }
+  if (wake) wake();
+}
+
+bool Channel::takeInbound(std::vector<std::string> &out, bool &closed) {
+  std::lock_guard lock(mutex_);
+  out.assign(std::make_move_iterator(inbound_.begin()), std::make_move_iterator(inbound_.end()));
+  inbound_.clear();
+  closed = peerClosed_;
+  return !out.empty();
+}
+
+// --- Server state ------------------------------------------------------------------
+
+namespace {
+
+/// One subscribed field.
+struct Selection {
+  std::string at; ///< as the client wrote it
+  X3DNode *node = nullptr;
+  NodeId id;
+  std::string handle;
+  std::string field; ///< canonical
+  FieldInfo info;
+  ListenerId listener = 0;
+  bool dirty = false; ///< latest: written since the last frame
+  bool live = true;
+};
+
+struct Subscription {
+  std::string id;
+  bool every = false;
+  std::vector<Selection> selections;
+  bool dropped = false; ///< every: frames dropped since the last overflow notice
+  std::uint64_t dropFrom = 0, dropTo = 0;
+};
+
+/// One op of a submission after admission.
+struct OpPlan {
+  enum Kind { Set, SetIndex, Append, RemoveIndex, Clear } kind = Set;
+  std::size_t index = 0;
+  FieldValue value; ///< Set: the value; SetIndex/Append: one-element MF
+  std::size_t target = 0;
+};
+
+/// One canonical (node, field) target and its composed candidate.
+struct TargetPlan {
+  X3DNode *node = nullptr;
+  NodeId id;
+  std::string field;
+  FieldInfo info;
+  bool whole = false; ///< a set or clear decided the candidate at admission
+  FieldValue candidate;
+  std::vector<std::size_t> deferred; ///< indexed ops checked at preflight
+  std::vector<std::size_t> ops;      ///< every op on this target, in order
+  std::map<std::size_t, std::size_t> lastSetIndex;
+};
+
+struct Submission {
+  std::string id;
+  std::uint64_t session = 0;
+  std::size_t bytes = 0;
+  std::vector<OpPlan> ops;
+  std::vector<TargetPlan> targets;
+  std::vector<const char *> outcomes; ///< per op: "applied" or "superseded"
+};
+
+struct Session {
+  std::uint64_t id = 0;
+  std::shared_ptr<Channel> channel;
+  Clock::time_point opened;
+  std::size_t preHelloBytes = 0;
+  bool hello = false;
+  bool ended = false;
+  Role role = Role::Observer;
+  std::set<std::string> granted;
+  std::string client;
+  std::unordered_map<std::string, NodeId> handles;
+  std::unordered_map<std::uint64_t, std::string> handleOf;
+  std::uint64_t nextHandle = 1;
+  std::map<std::string, std::unique_ptr<Subscription>> subs;
+  std::uint64_t nextSub = 1;
+  std::size_t selected = 0;
+  std::size_t queued = 0, queuedBytes = 0;
+  /// every-mode changes captured since the last frame: (subscription, change)
+  std::vector<std::pair<std::string, std::string>> captured;
+};
+
+struct NodeRule {
+  const ExposeRule *rule;
+  runtime::NodePath path; ///< when rule->at is set
+};
+
+} // namespace
+
+struct Server::Impl {
+  RuntimeSession &rt;
+  ServerOptions options;
+  std::shared_ptr<Wakeup> wake = std::make_shared<Wakeup>();
+
+  std::mutex openMutex;
+  std::vector<std::shared_ptr<Channel>> opening;
+  std::atomic<std::size_t> count{0};
+  std::atomic<std::uint64_t> nextChannel{1};
+
+  std::map<std::uint64_t, std::unique_ptr<Session>> sessions;
+  std::deque<Submission> queue;
+  std::uint64_t nextSubmission = 1;
+  std::vector<NodeRule> rules;
+  ListenerId detachListener = 0;
+  bool faulted = false;
+  bool ticked = false;
+  Clock::time_point lastTick;
+  bool inFaultedTick = false;
+
+  Impl(RuntimeSession &session, ServerOptions opts) : rt(session), options(std::move(opts)) {
+    for (const auto &r : options.policy.expose) {
+      NodeRule nr{&r, {}};
+      if (!r.at.empty()) {
+        std::string why;
+        auto a = parseAddress(r.at, why);
+        if (!a) throw std::invalid_argument("policy expose.at '" + r.at + "': " + why);
+        if (!a->handle.empty() || a->hasField)
+          throw std::invalid_argument("policy expose.at '" + r.at +
+                                      "' must name a node by DEF name or root path");
+        nr.path = a->path;
+      }
+      rules.push_back(std::move(nr));
+    }
+    detachListener = ctx().addNodeDetachListener([this](const X3DNode *n) { onDetach(n); });
+  }
+
+  ~Impl() {
+    for (auto &[id, s] : sessions) dropSubscriptions(*s);
+    ctx().removeListener(detachListener);
+  }
+
+  runtime::X3DExecutionContext &ctx() { return rt.context(); }
+
+  // --- output ------------------------------------------------------------------
+
+  /// Queue a message that must not be dropped; closes the connection with 4008
+  /// when it cannot be queued.
+  void send(Session &s, std::string message) {
+    if (s.ended) return;
+    if (s.channel->push(std::move(message), false, options.limits) != Channel::Push::Queued) {
+      s.channel->requestClose(4008, "outgoing queue full");
+      endSession(s);
+    }
+  }
+
+  void audit(const std::string &line) {
+    if (options.audit) options.audit(line);
+  }
+
+  std::string who(const Session &s) const {
+    return "session=" + std::to_string(s.id) + " client=" + quote(s.client) +
+           " peer=" + quote(s.channel->info().peer) + " role=" + roleName(s.role);
+  }
+
+  bool ticking() const { return ticked && Clock::now() - lastTick < kTickingWindow; }
+
+  std::string clock() {
+    return Obj()
+        .str("world", kWorld)
+        .num("tick", ctx().tickGeneration())
+        .num("time", ctx().now())
+        .flag("ticking", ticking())
+        .done();
+  }
+
+  // --- visibility --------------------------------------------------------------
+
+  bool ruleMatches(const NodeRule &r, const X3DNode *node) const {
+    if (!r.rule->type.empty()) return node->nodeTypeName() == r.rule->type;
+    return rt.findByPath(r.path) == node;
+  }
+
+  bool exposedByPolicy(const X3DNode *node) const {
+    return std::any_of(rules.begin(), rules.end(),
+                       [&](const NodeRule &r) { return ruleMatches(r, node); });
+  }
+
+  bool visible(const Session &s, const X3DNode *node) const {
+    return s.role >= Role::Editor || exposedByPolicy(node);
+  }
+
+  bool fieldExposed(const Session &s, const X3DNode *node, const std::string &field) const {
+    if (s.role >= Role::Editor) return true;
+    for (const auto &r : rules) {
+      if (!ruleMatches(r, node)) continue;
+      for (const auto &f : r.rule->fields)
+        if (f == "*" || f == field) return true;
+    }
+    return false;
+  }
+
+  const std::pair<double, double> *policyRange(const X3DNode *node, const std::string &field) const {
+    for (const auto &r : rules)
+      if (ruleMatches(r, node))
+        if (auto it = r.rule->ranges.find(field); it != r.rule->ranges.end()) return &it->second;
+    return nullptr;
+  }
+
+  const std::string *policyLabel(const X3DNode *node, const std::string &field) const {
+    for (const auto &r : rules)
+      if (ruleMatches(r, node))
+        if (auto it = r.rule->labels.find(field); it != r.rule->labels.end()) return &it->second;
+    return nullptr;
+  }
+
+  // --- handles and addresses -----------------------------------------------------
+
+  std::string handleFor(Session &s, NodeId id) {
+    if (auto it = s.handleOf.find(key(id)); it != s.handleOf.end()) return it->second;
+    std::string h = "n-" + std::to_string(s.nextHandle++);
+    s.handleOf.emplace(key(id), h);
+    s.handles.emplace(h, id);
+    return h;
+  }
+
+  struct NodeTarget {
+    X3DNode *node;
+    NodeId id;
+  };
+
+  NodeTarget resolveNode(Session &s, const Address &a, std::string_view text) {
+    X3DNode *node = nullptr;
+    NodeId id;
+    if (!a.handle.empty()) {
+      auto it = s.handles.find(a.handle);
+      if (it == s.handles.end()) throw notFound("no handle $" + a.handle + " in this session");
+      id = it->second;
+      node = ctx().nodeById(id);
+      if (!node) throw err(code::StaleHandle, "stale_handle", "$" + a.handle + " names a deleted node");
+    } else {
+      node = rt.findByPath(a.path);
+      if (node) id = ctx().idOf(node);
+      if (!node || !id) throw notFound("no node at " + std::string(text.substr(0, text.find('#'))));
+    }
+    if (!visible(s, node)) throw denied("the node is not exposed to the " + std::string(roleName(s.role)) + " role");
+    return {node, id};
+  }
+
+  struct FieldTarget {
+    std::string name;
+    FieldInfo info;
+    bool author = false;
+  };
+
+  FieldTarget resolveField(Session &s, X3DNode *node, const std::string &name) {
+    auto table = runtime::effectiveFields(*node, ctx().authorFields());
+    const std::string canonical = runtime::resolveFieldAlias(table, name);
+    for (auto &f : table) {
+      if (f.x3dName != canonical) continue;
+      if (!fieldExposed(s, node, canonical))
+        throw denied(canonical + " is not exposed to the " + std::string(roleName(s.role)) + " role");
+      return {canonical, f, runtime::findField(*node, canonical) == nullptr};
+    }
+    throw notFound(node->nodeTypeName() + " has no field " + name);
+  }
+
+  Address parse(const JsonValue *at, bool needField, const char *what = "at") {
+    if (!at || !at->isString()) throw invalidParams(std::string(what) + " must be an address string");
+    std::string why;
+    auto a = parseAddress(at->str, why);
+    if (!a) throw invalidParams("address '" + at->str + "': " + why);
+    if (needField && !a->hasField) throw invalidParams("address '" + at->str + "' names no field");
+    return *a;
+  }
+
+  // --- values ------------------------------------------------------------------
+
+  /// The wire form of `v` for this session, or nothing when it would reveal a
+  /// node the session cannot see.
+  std::optional<std::string> encodeFor(Session &s, const FieldValue &v) {
+    auto ref = [&](X3DNode *n) -> std::optional<std::string> {
+      if (!n) return "null";
+      const NodeId id = ctx().idOf(n);
+      if (!id || !visible(s, n)) return std::nullopt;
+      return Obj().str("$ref", handleFor(s, id)).done();
+    };
+    if (const auto *sf = v.get<x3d::core::SFNode>(); sf && v.type() == x3d::core::X3DFieldType::SFNode)
+      return ref(sf->get());
+    if (const auto *mf = v.get<x3d::core::MFNode>(); mf && v.type() == x3d::core::X3DFieldType::MFNode) {
+      Arr out;
+      for (const auto &n : *mf) {
+        auto r = ref(n.get());
+        if (!r) return std::nullopt;
+        out.raw(*r);
+      }
+      return out.done();
+    }
+    return encodeValue(v);
+  }
+
+  /// The JSON for one field's current value: `{"value":...}` or `{"error":...}`.
+  std::string readOne(Session &s, X3DNode *node, const FieldInfo &info) {
+    auto v = runtime::readFieldValue(*node, info);
+    if (!v) return Obj().raw("value", "null").done();
+    auto text = encodeFor(s, *v);
+    if (!text) return Obj().raw("error", denied("the value names a node that is not exposed").json()).done();
+    if (text->size() > options.limits.maxMessageBytes)
+      return Obj()
+          .raw("error", resourceLimit("maxMessageBytes", "the value is larger than a message").json())
+          .done();
+    return Obj().raw("value", *text).done();
+  }
+
+  static std::string fieldTypeError(const FieldInfo &info, const char *op) {
+    return std::string(op) + " needs an MF field; " + info.x3dName + " is " + wireTypeName(info.type);
+  }
+
+  /// Every enum token in `v` must be one of the field's tokens.
+  static void checkTokens(const FieldInfo &info, const FieldValue &v, const std::string &base) {
+    if (!info.isEnum() || info.enumTokens.empty()) return;
+    auto known = [&](const std::string &t) {
+      return std::any_of(info.enumTokens.begin(), info.enumTokens.end(),
+                         [&](const char *k) { return t == k; });
+    };
+    if (const auto *one = v.get<std::string>()) {
+      if (!known(*one))
+        throw invalidValue("'" + *one + "' is not a token of " + info.x3dName)
+            .with("pointer", quote(base))
+            .with("tokens", tokens(info));
+      return;
+    }
+    if (const auto *many = v.get<std::vector<std::string>>())
+      for (std::size_t i = 0; i < many->size(); ++i)
+        if (!known((*many)[i]))
+          throw invalidValue("'" + (*many)[i] + "' is not a token of " + info.x3dName)
+              .with("pointer", quote(base + pointerToken(i)))
+              .with("tokens", tokens(info));
+  }
+
+  static std::string tokens(const FieldInfo &info) {
+    Arr a;
+    for (const char *t : info.enumTokens) a.str(t);
+    return a.done();
+  }
+
+  /// Each numeric component of `v` must lie in the policy range.
+  void checkPolicyRange(const X3DNode *node, const std::string &field, const FieldValue &v,
+                        const std::string &base) const {
+    const auto *range = policyRange(node, field);
+    if (!range) return;
+    auto fail = [&](std::size_t i, bool scalar) {
+      throw invalidValue(field + " is outside [" + number(range->first) + "," + number(range->second) + "]")
+          .with("pointer", quote(scalar ? base : base + pointerToken(i)))
+          .with("range", Arr().raw(number(range->first)).raw(number(range->second)).done());
+    };
+    auto check = [&](auto span, bool scalar) {
+      for (std::size_t i = 0; i < span.size(); ++i)
+        if (!(span[i] >= range->first && span[i] <= range->second)) fail(i, scalar);
+    };
+    const bool scalar = !v.isMF() && (v.floats().size() == 1 || v.doubles().size() == 1);
+    check(v.floats(), scalar);
+    check(v.doubles(), scalar);
+    if (const auto *i = v.get<int>()) check(std::span<const int>(i, 1), true);
+    if (const auto *is = v.get<std::vector<int>>()) check(std::span<const int>(*is), false);
+  }
+
+  /// The specification's range check on `candidate` (validateRanges on a
+  /// scratch node), or empty when it passes.
+  static std::string specRangeError(const X3DNode &node, const FieldInfo &info,
+                                    const FieldValue &candidate) {
+    if (info.isEnum() || !info.set) return {};
+    auto scratch = x3d::nodes::createX3DNode(node.nodeTypeName());
+    if (!scratch) return {};
+    const FieldInfo *f = runtime::findField(*scratch, info.x3dName);
+    if (!f || !f->set) return {};
+    f->set(*scratch, candidate.toAny());
+    std::vector<x3d::core::RangeDiagnostic> out;
+    scratch->validateRanges(out);
+    for (const auto &d : out)
+      if (d.fieldName == info.x3dName) return d.detail;
+    return {};
+  }
+
+  // --- sessions ------------------------------------------------------------------
+
+  void acceptOpened() {
+    std::vector<std::shared_ptr<Channel>> opened;
+    {
+      std::lock_guard lock(openMutex);
+      opened.swap(opening);
+    }
+    for (auto &ch : opened) {
+      auto s = std::make_unique<Session>();
+      s->id = ch->id();
+      s->channel = ch;
+      s->opened = Clock::now();
+      sessions.emplace(s->id, std::move(s));
+    }
+  }
+
+  void dropSubscriptions(Session &s) {
+    for (auto &[id, sub] : s.subs)
+      for (auto &sel : sub->selections)
+        if (sel.live) ctx().removeListener(sel.listener);
+    s.subs.clear();
+    s.selected = 0;
+    s.captured.clear();
+  }
+
+  /// End a session: its subscriptions stop and its queued submissions are
+  /// cancelled. The connection is gone or closing, so no status is sent.
+  void endSession(Session &s) {
+    if (s.ended) return;
+    s.ended = true;
+    dropSubscriptions(s);
+    cancelQueued(s, "the session ended");
+    s.channel->requestClose(1000, "session ended");
+  }
+
+  void cancelQueued(Session &s, const std::string &why) {
+    std::vector<std::string> out;
+    for (auto it = queue.begin(); it != queue.end();) {
+      if (it->session != s.id) {
+        ++it;
+        continue;
+      }
+      audit("cancelled submission=" + it->id + " " + who(s) + " reason=" + quote(why));
+      if (!s.ended) out.push_back(cancelledStatus(*it, why));
+      it = queue.erase(it);
+    }
+    s.queued = 0;
+    s.queuedBytes = 0;
+    sendAll(s, out);
+  }
+
+  static std::string cancelledStatus(const Submission &sub, const std::string &why) {
+    return notification("update.status",
+                        Obj()
+                            .str("submission", sub.id)
+                            .str("state", "cancelled")
+                            .raw("error", err(code::Cancelled, "cancelled", why).json())
+                            .done());
+  }
+
+  void removeEnded() {
+    for (auto it = sessions.begin(); it != sessions.end();) {
+      if (it->second->ended) {
+        it = sessions.erase(it);
+        --count;
+      } else {
+        ++it;
+      }
+    }
+  }
+
+  void close(Session &s, int code, const std::string &reason) {
+    s.channel->requestClose(code, reason);
+    endSession(s);
+  }
+
+  // --- dispatch ------------------------------------------------------------------
+
+  void service() {
+    acceptOpened();
+    const auto now = Clock::now();
+    std::vector<std::string> inbound;
+    for (auto &[id, sp] : sessions) {
+      Session &s = *sp;
+      if (s.ended) continue;
+      bool closed = false;
+      s.channel->takeInbound(inbound, closed);
+      for (auto &m : inbound) {
+        if (s.ended) break;
+        handle(s, m);
+      }
+      if (closed && !s.ended) {
+        audit("closed " + who(s));
+        endSession(s);
+      }
+      if (!s.ended && !s.hello && now - s.opened > options.limits.helloTimeout)
+        close(s, 4001, "no session.hello in time");
+    }
+    removeEnded();
+  }
+
+  void handle(Session &s, const std::string &text) {
+    if (!s.hello) {
+      s.preHelloBytes += text.size();
+      if (s.preHelloBytes > options.limits.preHelloBytes) {
+        close(s, 4001, "too much data before session.hello");
+        return;
+      }
+    }
+    if (text.size() > options.limits.maxMessageBytes) {
+      send(s, errorResponse("null", resourceLimit("maxMessageBytes", "the message is too large")));
+      return;
+    }
+    std::unique_ptr<JsonValue> root;
+    try {
+      root = x3d::json::parseComplete(text);
+    } catch (const std::exception &e) {
+      send(s, errorResponse("null", rpc(code::ParseError, std::string("parse error: ") + e.what())));
+      return;
+    }
+    if (!root || root->isArray()) {
+      send(s, errorResponse("null", rpc(code::InvalidRequest, "batches are not allowed")));
+      return;
+    }
+    if (!root->isObject()) {
+      send(s, errorResponse("null", rpc(code::InvalidRequest, "a message is a JSON object")));
+      return;
+    }
+    const JsonValue *idv = root->member("id");
+    const bool isRequest = idv != nullptr;
+    const std::string id = idText(idv);
+    try {
+      const JsonValue *version = root->member("jsonrpc");
+      if (!version || !version->isString() || version->str != "2.0")
+        throw rpc(code::InvalidRequest, "jsonrpc must be \"2.0\"");
+      if (idv && !idv->isString() && !idv->isNumber() && !idv->isNull())
+        throw rpc(code::InvalidRequest, "id must be a string or a number");
+      const JsonValue *method = root->member("method");
+      if (!method || !method->isString()) throw rpc(code::InvalidRequest, "method must be a string");
+      static const JsonValue empty = [] {
+        JsonValue v;
+        v.type = JsonType::Object;
+        return v;
+      }();
+      const JsonValue *params = root->member("params");
+      if (params && !params->isObject()) throw invalidParams("params must be an object");
+      if (!params) params = &empty;
+      const std::string &m = method->str;
+      if (!s.hello && m != "session.hello")
+        throw err(code::NotInitialized, "not_initialized", "the first request must be session.hello");
+      std::string result;
+      bool closeAfter = false;
+      if (m == "session.hello") result = hello(s, *params);
+      else if (m == "session.close") {
+        result = "{}";
+        closeAfter = true;
+      } else if (m == "session.ping") result = ping();
+      else if (m == "scene.query") result = query(s, *params);
+      else if (m == "scene.describe") result = describe(s, *params);
+      else if (m == "scene.read") result = read(s, *params);
+      else if (m == "update.submit") result = submit(s, *params, text.size(), id, isRequest);
+      else if (m == "events.subscribe") result = subscribe(s, *params);
+      else if (m == "events.unsubscribe") result = unsubscribe(s, *params);
+      else throw rpc(code::MethodNotFound, "unknown method " + m);
+      if (closeAfter) {
+        cancelQueued(s, "the session closed");
+        if (isRequest) send(s, response(id, result));
+        audit("closed " + who(s));
+        close(s, 1000, "session.close");
+        return;
+      }
+      if (isRequest && !result.empty()) send(s, response(id, result));
+    } catch (const Fail &f) {
+      if (isRequest) send(s, errorResponse(id, f));
+      if (f.closeCode) close(s, f.closeCode, f.message);
+    } catch (const std::exception &e) {
+      if (isRequest) send(s, errorResponse(id, rpc(code::Internal, e.what())));
+    }
+  }
+
+  // --- session.* -----------------------------------------------------------------
+
+  std::string hello(Session &s, const JsonValue &p) {
+    if (s.hello) throw rpc(code::InvalidRequest, "session.hello was already completed");
+    const JsonValue *protocol = member(p, "protocol");
+    if (!protocol || !protocol->isObject()) throw invalidParams("protocol {min, max} is required");
+    const auto lo = parseVersion(stringMember(*protocol, "min", true));
+    const auto hi = parseVersion(stringMember(*protocol, "max", true));
+    const std::pair<int, int> ours{0, 1};
+    if (!(lo <= ours && ours <= hi))
+      throw err(code::VersionMismatch, "version_mismatch", "this server speaks X3DRC 0.1 only")
+          .with("supported", Arr().str(kProtocol).done());
+
+    std::optional<Role> role = s.channel->info().preauthorized;
+    if (!role) {
+      const JsonValue *auth = member(p, "auth");
+      std::string token;
+      if (auth && auth->isObject()) token = stringMember(*auth, "token", false);
+      if (auto it = options.policy.tokens.find(token); !token.empty() && it != options.policy.tokens.end())
+        role = it->second;
+    }
+    if (!role) {
+      audit("auth_failed peer=" + quote(s.channel->info().peer));
+      Fail f = err(code::AuthFailed, "auth_failed", "a valid token is required");
+      f.closeCode = 4003;
+      throw f;
+    }
+    if (const JsonValue *client = member(p, "client"); client && client->isObject()) {
+      s.client = stringMember(*client, "name", false);
+      if (const auto v = stringMember(*client, "version", false); !v.empty()) s.client += " " + v;
+    }
+    std::set<std::string> allowed{"scene.read", "events.subscribe"};
+    if (*role >= Role::Operator) allowed.insert("update.submit");
+    const JsonValue *want = member(p, "want");
+    if (want && !want->isArray()) throw invalidParams("want must be an array of strings");
+    std::set<std::string> granted;
+    if (!want) {
+      granted = allowed;
+    } else {
+      for (const auto &w : want->array) {
+        if (!w->isString()) throw invalidParams("want must be an array of strings");
+        if (allowed.count(w->str)) granted.insert(w->str);
+      }
+    }
+    s.hello = true;
+    s.role = *role;
+    s.granted = granted;
+    audit("hello " + who(s));
+
+    const auto &doc = rt.document();
+    Obj components;
+    for (const auto &c : doc.head.components) components.num(c.name, c.level);
+    Arr grantedJson;
+    for (const auto &g : granted) grantedJson.str(g);
+    const auto &l = options.limits;
+    return Obj()
+        .str("protocol", kProtocol)
+        .raw("server", serverInfo())
+        .str("role", roleName(s.role))
+        .raw("granted", grantedJson.done())
+        .raw("x3d", Obj()
+                        .str("version", doc.version)
+                        .str("profile", doc.profileName())
+                        .raw("components", components.done())
+                        .done())
+        .raw("clock", clock())
+        .raw("limits", Obj()
+                           .num("maxMessageBytes", l.maxMessageBytes)
+                           .num("maxQueuedSubmits", l.maxQueuedSubmits)
+                           .num("maxQueuedSubmitBytes", l.maxQueuedSubmitBytes)
+                           .num("maxSelectedFields", l.maxSelectedFields)
+                           .num("maxOps", l.maxOps)
+                           .num("queryPageMax", l.queryPageMax)
+                           .done())
+        .done();
+  }
+
+  std::string serverInfo() const {
+    Obj o;
+    o.str("name", options.serverName);
+    if (!options.serverVersion.empty()) o.str("version", options.serverVersion);
+    return o.done();
+  }
+
+  std::string ping() {
+    Obj o;
+    o.str("world", kWorld)
+        .num("tick", ctx().tickGeneration())
+        .num("time", ctx().now())
+        .flag("ticking", ticking());
+    if (ticked)
+      o.num("lastTickAgeMs", std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - lastTick)
+                                 .count());
+    else
+      o.raw("lastTickAgeMs", "null");
+    return o.done();
+  }
+
+  void need(const Session &s, const char *capability) {
+    if (!s.granted.count(capability))
+      throw denied(std::string(capability) + " was not granted to this session");
+  }
+
+  // --- scene.* -------------------------------------------------------------------
+
+  std::string query(Session &s, const JsonValue &p) {
+    const std::string name = stringMember(p, "name", false);
+    const std::string type = stringMember(p, "type", false);
+    const bool exported = boolMember(p, "exported").value_or(false);
+    const bool exposed = boolMember(p, "exposed").value_or(false);
+    const std::string cursor = stringMember(p, "cursor", false);
+    const std::size_t limit = indexMember(p, "limit").value_or(100);
+    if (limit == 0 || limit > options.limits.queryPageMax)
+      throw invalidParams("limit must be 1 to " + std::to_string(options.limits.queryPageMax));
+    std::size_t offset = 0;
+    if (!cursor.empty()) {
+      auto r = std::from_chars(cursor.data() + std::min<std::size_t>(2, cursor.size()),
+                               cursor.data() + cursor.size(), offset);
+      if (cursor.rfind("q-", 0) != 0 || r.ec != std::errc{} || r.ptr != cursor.data() + cursor.size())
+        throw invalidParams("unknown cursor");
+    }
+    const X3DNode *named = nullptr;
+    if (!name.empty()) {
+      std::string why;
+      auto a = parseAddress(name, why);
+      if (!a || !a->handle.empty() || a->hasField) throw invalidParams("name must be a node name");
+      named = rt.findByPath(a->path);
+      if (!named) return Obj().raw("nodes", "[]").raw("next", "null").done();
+    }
+    std::unordered_set<const X3DNode *> exports;
+    if (exported)
+      for (const auto &e : rt.scene().exports)
+        if (auto it = rt.scene().defs.find(e.localDEF); it != rt.scene().defs.end())
+          exports.insert(it->second.get());
+
+    std::vector<X3DNode *> matches;
+    std::unordered_set<const X3DNode *> seen;
+    runtime::detail::forEachNode(rt.scene(), [&](X3DNode *n) {
+      if (!n || !seen.insert(n).second) return;
+      if (named && n != named) return;
+      if (!type.empty() && n->nodeTypeName() != type) return;
+      if (exported && !exports.count(n)) return;
+      if (exposed && !exposedByPolicy(n)) return;
+      if (!visible(s, n)) return;
+      if (!ctx().idOf(n)) return;
+      matches.push_back(n);
+    });
+    Arr nodes;
+    const std::size_t end = std::min(matches.size(), offset + limit);
+    for (std::size_t i = std::min(offset, matches.size()); i < end; ++i) {
+      X3DNode *n = matches[i];
+      auto path = rt.pathOf(n);
+      nodes.raw(Obj()
+                    .str("h", handleFor(s, ctx().idOf(n)))
+                    .raw("path", path ? quote(formatPath(*path)) : "null")
+                    .str("type", n->nodeTypeName())
+                    .done());
+    }
+    return Obj()
+        .raw("nodes", nodes.done())
+        .raw("next", end < matches.size() ? quote("q-" + std::to_string(end)) : "null")
+        .done();
+  }
+
+  std::string describeField(Session &s, X3DNode *node, const FieldInfo &f) {
+    const bool readable = f.access != AccessType::InputOnly && f.isReadable();
+    const bool isStatic = runtime::findField(*node, f.x3dName) != nullptr;
+    const bool writable = s.role >= Role::Operator && s.granted.count("update.submit") &&
+                          f.access == AccessType::InputOutput && !f.isNode() && isStatic &&
+                          (f.isEnum() ? static_cast<bool>(f.setEnumString) : f.isWritable()) &&
+                          (s.role == Role::Admin || !deniedBelowAdmin(*node, f.x3dName));
+    Obj o;
+    o.str("name", f.x3dName)
+        .str("type", wireTypeName(f.type))
+        .str("access", accessName(f.access))
+        .flag("readable", readable)
+        .flag("writable", writable);
+    if (f.isEnum()) o.raw("tokens", tokens(f));
+    if (const auto *r = policyRange(node, f.x3dName))
+      o.raw("range", Arr().raw(number(r->first)).raw(number(r->second)).done());
+    if (const auto *l = policyLabel(node, f.x3dName)) o.str("label", *l);
+    return o.done();
+  }
+
+  std::string describe(Session &s, const JsonValue &p) {
+    const Address a = parse(member(p, "at"), false);
+    const auto t = resolveNode(s, a, member(p, "at")->str);
+    Arr fields;
+    if (a.hasField) {
+      auto f = resolveField(s, t.node, a.field);
+      fields.raw(describeField(s, t.node, f.info));
+    } else {
+      for (const auto &f : runtime::effectiveFields(*t.node, ctx().authorFields()))
+        if (fieldExposed(s, t.node, f.x3dName)) fields.raw(describeField(s, t.node, f));
+    }
+    auto path = rt.pathOf(t.node);
+    return Obj()
+        .str("h", handleFor(s, t.id))
+        .raw("path", path ? quote(formatPath(*path)) : "null")
+        .str("type", t.node->nodeTypeName())
+        .raw("fields", fields.done())
+        .done();
+  }
+
+  std::string read(Session &s, const JsonValue &p) {
+    need(s, "scene.read");
+    const JsonValue *list = member(p, "fields");
+    if (!list || !list->isArray()) throw invalidParams("fields must be an array of addresses");
+    if (list->array.size() > options.limits.maxSelectedFields)
+      throw resourceLimit("maxSelectedFields", "too many fields in one read");
+    Arr out;
+    for (const auto &entry : list->array) {
+      try {
+        const Address a = parse(entry.get(), true, "a field");
+        const auto t = resolveNode(s, a, entry->str);
+        const auto f = resolveField(s, t.node, a.field);
+        if (f.info.access == AccessType::InputOnly || !f.info.isReadable())
+          throw accessError(f.name + " is inputOnly and holds no value");
+        out.raw(readOne(s, t.node, f.info));
+      } catch (const Fail &f) {
+        out.raw(Obj().raw("error", f.json()).done());
+      }
+    }
+    return Obj()
+        .str("world", kWorld)
+        .num("tick", ctx().tickGeneration())
+        .num("time", ctx().now())
+        .raw("fields", out.done())
+        .done();
+  }
+
+  // --- update.submit ---------------------------------------------------------------
+
+  std::string submit(Session &s, const JsonValue &p, std::size_t bytes, const std::string &rpcId,
+                     bool isRequest) {
+    if (!isRequest) throw invalidParams("update.submit must be a request");
+    need(s, "update.submit");
+    if (s.role < Role::Operator) throw denied("update.submit needs the operator role");
+    if (faulted) throw err(code::Faulted, "faulted", "the world faulted; it needs a reload");
+    for (const auto &[k, v] : p.object)
+      if (k != "ops") throw invalidParams("unknown member '" + k + "' in update.submit");
+    const JsonValue *ops = member(p, "ops");
+    if (!ops || !ops->isArray() || ops->array.empty())
+      throw invalidParams("ops must be a non-empty array");
+    if (ops->array.size() > options.limits.maxOps)
+      throw resourceLimit("maxOps", "more than " + std::to_string(options.limits.maxOps) + " ops");
+    if (s.queued + 1 > options.limits.maxQueuedSubmits)
+      throw resourceLimit("maxQueuedSubmits", "too many queued submissions in this session");
+    if (s.queuedBytes + bytes > options.limits.maxQueuedSubmitBytes)
+      throw resourceLimit("maxQueuedSubmitBytes", "too many queued submission bytes in this session");
+
+    Submission sub;
+    sub.session = s.id;
+    sub.bytes = bytes;
+    for (std::size_t i = 0; i < ops->array.size(); ++i) {
+      try {
+        admitOp(s, sub, *ops->array[i], i);
+      } catch (Fail &f) {
+        if (!f.has("op")) f.with("op", number(i));
+        throw;
+      }
+    }
+    // A candidate decided at admission gets the specification's range check now.
+    for (auto &t : sub.targets) {
+      if (!t.whole || !t.deferred.empty()) continue;
+      if (auto why = specRangeError(*t.node, t.info, t.candidate); !why.empty())
+        throw invalidValue(why).with("pointer", quote("")).with("op", number(t.ops.back()));
+    }
+    sub.id = "u-" + std::to_string(nextSubmission++);
+    ++s.queued;
+    s.queuedBytes += bytes;
+    audit("accepted submission=" + sub.id + " " + who(s) + " ops=" + std::to_string(sub.ops.size()));
+    const std::string result = Obj().str("submission", sub.id).str("state", "accepted").done();
+    send(s, response(rpcId, result));
+    if (!s.ended) queue.push_back(std::move(sub));
+    return {};
+  }
+
+  void admitOp(Session &s, Submission &sub, const JsonValue &op, std::size_t i) {
+    if (!op.isObject()) throw invalidParams("an op is an object");
+    for (const auto &[k, v] : op.object)
+      if (k != "op" && k != "at" && k != "value" && k != "index")
+        throw invalidParams("unknown member '" + k + "' in an op");
+    const std::string kindName = stringMember(op, "op", true);
+    OpPlan plan;
+    if (kindName == "set") plan.kind = OpPlan::Set;
+    else if (kindName == "setIndex") plan.kind = OpPlan::SetIndex;
+    else if (kindName == "append") plan.kind = OpPlan::Append;
+    else if (kindName == "removeIndex") plan.kind = OpPlan::RemoveIndex;
+    else if (kindName == "clear") plan.kind = OpPlan::Clear;
+    else throw invalidParams("unknown op '" + kindName + "'");
+    const bool wantsIndex = plan.kind == OpPlan::SetIndex || plan.kind == OpPlan::RemoveIndex;
+    const bool wantsValue = plan.kind == OpPlan::Set || plan.kind == OpPlan::SetIndex ||
+                            plan.kind == OpPlan::Append;
+    const JsonValue *value = op.member("value");
+    if (wantsValue && !value) throw invalidParams(kindName + " needs value");
+    if (!wantsValue && value) throw invalidParams(kindName + " takes no value");
+    const auto index = indexMember(op, "index");
+    if (wantsIndex && !index) throw invalidParams(kindName + " needs index");
+    if (!wantsIndex && index) throw invalidParams(kindName + " takes no index");
+    plan.index = index.value_or(0);
+
+    const JsonValue *at = op.member("at");
+    const Address a = parse(at, true);
+    const auto node = resolveNode(s, a, at->str);
+    const auto field = resolveField(s, node.node, a.field);
+    const FieldInfo &info = field.info;
+    if (s.role < Role::Admin && deniedBelowAdmin(*node.node, field.name))
+      throw denied(field.name == "url" ? "url fields need admin"
+                                       : node.node->nodeTypeName() + "." + field.name + " needs admin");
+    if (info.access != AccessType::InputOutput)
+      throw accessError(field.name + " is " + accessName(info.access) +
+                        "; X3DRC 0.1 writes inputOutput fields only");
+    if (info.isNode()) throw accessError(field.name + " is node-valued; X3DRC 0.1 does not write nodes");
+    if (field.author) throw accessError(field.name + " is a Script author field; X3DRC 0.1 does not write those");
+    if (!(info.isEnum() ? static_cast<bool>(info.setEnumString) : info.isWritable()))
+      throw accessError(field.name + " has no setter");
+    if (plan.kind != OpPlan::Set && !isMF(info.type))
+      throw err(code::TypeMismatch, "type_mismatch", fieldTypeError(info, kindName.c_str()));
+
+    if (wantsValue) {
+      Decoded d = plan.kind == OpPlan::Set ? decodeValue(info.type, *value) : decodeElement(info.type, *value);
+      if (!d.value)
+        throw invalidValue(field.name + ": " + d.error.message).with("pointer", quote(d.error.pointer));
+      // Element pointers are relative to the op's value, which is one element.
+      checkTokens(info, *d.value, "");
+      checkPolicyRange(node.node, field.name, *d.value, "");
+      plan.value = std::move(*d.value);
+    }
+
+    // Canonical target: one per (node, field) whatever spelling reached it.
+    std::size_t ti = 0;
+    for (; ti < sub.targets.size(); ++ti)
+      if (sub.targets[ti].node == node.node && sub.targets[ti].field == field.name) break;
+    if (ti == sub.targets.size()) {
+      TargetPlan t;
+      t.node = node.node;
+      t.id = node.id;
+      t.field = field.name;
+      t.info = info;
+      t.candidate = FieldValue(info.type);
+      sub.targets.push_back(std::move(t));
+    }
+    TargetPlan &t = sub.targets[ti];
+    plan.target = ti;
+    sub.outcomes.push_back("applied");
+    auto supersedeAll = [&] {
+      for (std::size_t k : t.ops) sub.outcomes[k] = "superseded";
+      t.deferred.clear();
+      t.lastSetIndex.clear();
+    };
+    auto outOfRange = [&](std::size_t n) {
+      return err(code::IndexOutOfRange, "index_out_of_range",
+                 "index " + std::to_string(plan.index) +
+                     (n == 0 ? " of an empty candidate"
+                             : " of a candidate with " + std::to_string(n) + " elements"));
+    };
+    switch (plan.kind) {
+    case OpPlan::Set:
+      supersedeAll();
+      t.whole = true;
+      t.candidate = plan.value;
+      break;
+    case OpPlan::Clear:
+      supersedeAll();
+      t.whole = true;
+      t.candidate = FieldValue(info.type);
+      break;
+    case OpPlan::SetIndex:
+      if (auto prev = t.lastSetIndex.find(plan.index); prev != t.lastSetIndex.end())
+        sub.outcomes[prev->second] = "superseded";
+      t.lastSetIndex[plan.index] = i;
+      if (t.whole) {
+        if (!setElement(t.candidate, plan.index, plan.value)) throw outOfRange(elementCount(t.candidate));
+      } else {
+        t.deferred.push_back(i);
+      }
+      break;
+    case OpPlan::Append:
+    case OpPlan::RemoveIndex:
+      t.lastSetIndex.clear();
+      if (t.whole) {
+        if (plan.kind == OpPlan::Append) appendElement(t.candidate, plan.value);
+        else if (!removeElement(t.candidate, plan.index)) throw outOfRange(elementCount(t.candidate));
+      } else {
+        t.deferred.push_back(i);
+      }
+      break;
+    }
+    t.ops.push_back(i);
+    sub.ops.push_back(std::move(plan));
+  }
+
+  /// Execution preflight: generations, deferred index bounds against the live
+  /// value and range checks on the final candidates. Nothing is written.
+  std::optional<Fail> preflight(Submission &sub) {
+    for (auto &t : sub.targets) {
+      if (ctx().nodeById(t.id) != t.node)
+        return err(code::StaleHandle, "stale_handle", t.field + "'s node was deleted")
+            .with("op", number(t.ops.front()));
+      if (!t.deferred.empty()) {
+        auto live = runtime::readFieldValue(*t.node, t.info);
+        if (!live) return err(code::Internal, "internal", "cannot read " + t.field);
+        // A whole write never precedes a deferred op: it clears the deferred list.
+        t.candidate = std::move(*live);
+        for (std::size_t k : t.deferred) {
+          const OpPlan &op = sub.ops[k];
+          bool ok = true;
+          if (op.kind == OpPlan::SetIndex) ok = setElement(t.candidate, op.index, op.value);
+          else if (op.kind == OpPlan::Append) appendElement(t.candidate, op.value);
+          else if (op.kind == OpPlan::RemoveIndex) ok = removeElement(t.candidate, op.index);
+          if (!ok)
+            return err(code::IndexOutOfRange, "index_out_of_range",
+                       "index " + std::to_string(op.index) + " of " + t.field + " with " +
+                           std::to_string(elementCount(t.candidate)) + " elements")
+                .with("op", number(k));
+        }
+        if (auto why = specRangeError(*t.node, t.info, t.candidate); !why.empty())
+          return invalidValue(why).with("pointer", quote("")).with("op", number(t.ops.back()));
+      }
+    }
+    return std::nullopt;
+  }
+
+  // --- events.* ------------------------------------------------------------------
+
+  std::string subscribe(Session &s, const JsonValue &p) {
+    need(s, "events.subscribe");
+    if (faulted) throw err(code::Faulted, "faulted", "the world faulted; it needs a reload");
+    const JsonValue *select = member(p, "select");
+    if (!select || !select->isArray() || select->array.empty())
+      throw invalidParams("select must be a non-empty array");
+    const std::string policy = stringMember(p, "policy", false);
+    if (!policy.empty() && policy != "latest" && policy != "every")
+      throw invalidParams("policy is latest or every");
+    const bool initial = boolMember(p, "initial").value_or(false);
+    if (s.selected + select->array.size() > options.limits.maxSelectedFields)
+      throw resourceLimit("maxSelectedFields", "too many subscribed fields in this session");
+
+    auto sub = std::make_unique<Subscription>();
+    sub->id = "o-" + std::to_string(s.nextSub++);
+    sub->every = policy == "every";
+    for (std::size_t i = 0; i < select->array.size(); ++i) {
+      try {
+        const JsonValue &e = *select->array[i];
+        if (!e.isObject()) throw invalidParams("a selection is {\"at\": address}");
+        const JsonValue *at = e.member("at");
+        const Address a = parse(at, true);
+        const auto t = resolveNode(s, a, at->str);
+        const auto f = resolveField(s, t.node, a.field);
+        if ((f.info.access != AccessType::InputOutput && f.info.access != AccessType::OutputOnly) ||
+            !f.info.isReadable())
+          throw accessError(f.name + " is " + accessName(f.info.access) +
+                            "; subscriptions take inputOutput and outputOnly fields");
+        Selection sel;
+        sel.at = at->str;
+        sel.node = t.node;
+        sel.id = t.id;
+        sel.handle = handleFor(s, t.id);
+        sel.field = f.name;
+        sel.info = f.info;
+        sub->selections.push_back(std::move(sel));
+      } catch (Fail &f) {
+        f.with("select", number(i));
+        throw;
+      }
+    }
+    // Register only once every selection resolved, so a failure leaves nothing.
+    const std::uint64_t sid = s.id;
+    const std::string subId = sub->id;
+    for (std::size_t i = 0; i < sub->selections.size(); ++i) {
+      Selection &sel = sub->selections[i];
+      try {
+        sel.listener = ctx().observe(sel.node, sel.field,
+                                     [this, sid, subId, i](const runtime::X3DExecutionContext::FieldEvent &ev) {
+                                       onWrite(sid, subId, i, ev);
+                                     });
+      } catch (const std::exception &e) {
+        for (std::size_t k = 0; k < i; ++k) ctx().removeListener(sub->selections[k].listener);
+        throw accessError(e.what()).with("select", number(i));
+      }
+    }
+    s.selected += sub->selections.size();
+    Arr initialJson;
+    if (initial)
+      for (const auto &sel : sub->selections) {
+        std::string one = readOne(s, sel.node, sel.info); // {"value":...} or {"error":...}
+        initialJson.raw("{" + quote("at") + ":" + quote(sel.at) + "," + quote("h") + ":" +
+                        quote(sel.handle) + "," + one.substr(1));
+      }
+    Obj result;
+    result.str("subscription", sub->id).str("world", kWorld).num("tick", ctx().tickGeneration());
+    if (initial) result.raw("initial", initialJson.done());
+    s.subs.emplace(sub->id, std::move(sub));
+    return result.done();
+  }
+
+  std::string unsubscribe(Session &s, const JsonValue &p) {
+    const std::string id = stringMember(p, "subscription", true);
+    auto it = s.subs.find(id);
+    if (it == s.subs.end()) throw notFound("no subscription " + id);
+    for (auto &sel : it->second->selections)
+      if (sel.live) {
+        ctx().removeListener(sel.listener);
+        --s.selected;
+      }
+    s.captured.erase(std::remove_if(s.captured.begin(), s.captured.end(),
+                                    [&](const auto &c) { return c.first == id; }),
+                     s.captured.end());
+    s.subs.erase(it);
+    return "{}";
+  }
+
+  std::string change(Session &s, const Subscription &sub, const Selection &sel,
+                     const std::optional<FieldValue> &v) {
+    Obj o;
+    o.str("sub", sub.id).str("h", sel.handle).str("field", sel.field);
+    if (!v) return o.raw("value", "null").done();
+    auto text = encodeFor(s, *v);
+    if (!text) return o.raw("error", denied("the value names a node that is not exposed").json()).done();
+    return o.raw("value", *text).done();
+  }
+
+  void onWrite(std::uint64_t sid, const std::string &subId, std::size_t i,
+               const runtime::X3DExecutionContext::FieldEvent &ev) {
+    auto sit = sessions.find(sid);
+    if (sit == sessions.end() || sit->second->ended) return;
+    Session &s = *sit->second;
+    auto it = s.subs.find(subId);
+    if (it == s.subs.end() || i >= it->second->selections.size()) return;
+    Subscription &sub = *it->second;
+    Selection &sel = sub.selections[i];
+    if (!sel.live) return;
+    if (!sub.every) {
+      sel.dirty = true;
+      return;
+    }
+    // every: the stored value as delivered, in delivery order.
+    auto v = ev.fieldValue();
+    if (!v) v = runtime::readFieldValue(*sel.node, sel.info);
+    s.captured.emplace_back(sub.id, change(s, sub, sel, v));
+  }
+
+  static std::string lost(const Subscription &sub, const Selection &sel, const char *reason) {
+    return notification("events.lost", Obj()
+                                           .str("sub", sub.id)
+                                           .str("at", sel.at)
+                                           .str("h", sel.handle)
+                                           .str("reason", reason)
+                                           .done());
+  }
+
+  /// Send `messages` in order; collected first because a send that fails ends
+  /// the session and clears the state being walked.
+  void sendAll(Session &s, std::vector<std::string> &messages) {
+    for (auto &m : messages) send(s, std::move(m));
+    messages.clear();
+  }
+
+  void onDetach(const X3DNode *node) {
+    std::vector<std::string> out;
+    for (auto &[sid, sp] : sessions) {
+      Session &s = *sp;
+      if (s.ended) continue;
+      for (auto &[id, sub] : s.subs)
+        for (auto &sel : sub->selections) {
+          if (!sel.live || sel.node != node) continue;
+          sel.live = false; // detach removes the observer itself
+          --s.selected;
+          out.push_back(lost(*sub, sel, "deleted"));
+        }
+      sendAll(s, out);
+    }
+  }
+
+  /// After a tick: one frame per session with changes, overflow notices first.
+  void sendFrames() {
+    const auto tick = ctx().tickGeneration();
+    const double time = ctx().now();
+    for (auto &[sid, sp] : sessions) {
+      Session &s = *sp;
+      if (s.ended || s.subs.empty()) continue;
+      Arr changes;
+      std::set<std::string> everyInFrame;
+      for (auto &[subId, c] : s.captured) {
+        changes.raw(c);
+        everyInFrame.insert(subId);
+      }
+      std::vector<Selection *> latest;
+      for (auto &[id, sub] : s.subs) {
+        if (sub->every) continue;
+        for (auto &sel : sub->selections)
+          if (sel.live && sel.dirty) {
+            changes.raw(change(s, *sub, sel, runtime::readFieldValue(*sel.node, sel.info)));
+            sel.dirty = false;
+            latest.push_back(&sel);
+          }
+      }
+      s.captured.clear();
+      if (changes.empty()) {
+        sendOverflow(s, 0);
+        continue;
+      }
+      std::string frame = notification(
+          "events.frame",
+          Obj().str("world", kWorld).num("tick", tick).num("time", time).raw("changes", changes.done()).done());
+      if (s.channel->outgoingBytes() + frame.size() > options.limits.softOutgoingBytes) {
+        // Over the soft cap: latest selections coalesce into the next frame,
+        // every subscriptions record the dropped range.
+        for (Selection *sel : latest) sel->dirty = true;
+        for (const auto &subId : everyInFrame) {
+          auto &sub = *s.subs.at(subId);
+          if (!sub.dropped) sub.dropFrom = tick;
+          sub.dropped = true;
+          sub.dropTo = tick;
+        }
+        continue;
+      }
+      sendOverflow(s, frame.size());
+      if (!s.ended) send(s, std::move(frame));
+    }
+  }
+
+  void sendOverflow(Session &s, std::size_t reserve) {
+    if (s.channel->outgoingBytes() + reserve > options.limits.softOutgoingBytes) return;
+    std::vector<std::string> out;
+    for (auto &[id, sub] : s.subs) {
+      if (!sub->dropped) continue;
+      out.push_back(notification("events.overflow", Obj()
+                                                        .str("sub", sub->id)
+                                                        .num("fromTick", sub->dropFrom)
+                                                        .num("toTick", sub->dropTo)
+                                                        .done()));
+      sub->dropped = false;
+    }
+    sendAll(s, out);
+  }
+
+  /// The world faulted: every selection ends and queued work is cancelled.
+  void fault() {
+    faulted = true;
+    std::deque<Submission> cancelled;
+    cancelled.swap(queue);
+    for (auto &sub : cancelled) {
+      auto it = sessions.find(sub.session);
+      if (it == sessions.end() || it->second->ended) continue;
+      audit("cancelled submission=" + sub.id + " " + who(*it->second) + " reason=\"the world faulted\"");
+      it->second->queued = 0;
+      it->second->queuedBytes = 0;
+      send(*it->second, cancelledStatus(sub, "the world faulted"));
+    }
+    std::vector<std::string> out;
+    for (auto &[sid, sp] : sessions) {
+      Session &s = *sp;
+      if (s.ended) continue;
+      for (auto &[id, sub] : s.subs)
+        for (auto &sel : sub->selections)
+          if (sel.live) out.push_back(lost(*sub, sel, "faulted"));
+      dropSubscriptions(s);
+      sendAll(s, out);
+    }
+  }
+
+  // --- the tick --------------------------------------------------------------------
+
+  void tick(double now) {
+    service();
+    std::optional<Submission> sub;
+    Session *owner = nullptr;
+    if (!faulted && !queue.empty()) {
+      sub = std::move(queue.front());
+      queue.pop_front();
+      auto it = sessions.find(sub->session);
+      owner = it == sessions.end() ? nullptr : it->second.get();
+      if (owner) {
+        --owner->queued;
+        owner->queuedBytes -= sub->bytes;
+      }
+    }
+    const auto before = ctx().tickGeneration();
+    std::string status;
+    if (sub && owner) {
+      const auto at = before + 1;
+      send(*owner, notification("update.status", Obj()
+                                                     .str("submission", sub->id)
+                                                     .str("state", "submitted")
+                                                     .num("tick", at)
+                                                     .done()));
+      audit("submitted submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(at));
+    }
+    std::optional<Fail> early;
+    std::vector<runtime::X3DExecutionContext::RetainedInput> ingress;
+    if (sub) {
+      early = preflight(*sub);
+      if (!early)
+        for (const auto &t : sub->targets)
+          ingress.push_back({runtime::FieldAddress{t.node, t.field}, t.candidate.toAny()});
+    }
+    std::vector<runtime::X3DExecutionContext::IngressOutcome> outcomes;
+    bool threw = false;
+    std::string why;
+    std::exception_ptr error;
+    try {
+      rt.tick(now, nullptr, ingress, &outcomes);
+    } catch (const std::exception &e) {
+      threw = true;
+      why = e.what();
+      error = std::current_exception();
+    } catch (...) {
+      threw = true;
+      why = "unknown exception";
+      error = std::current_exception();
+    }
+    if (threw && ctx().tickGeneration() == before && sub && !early) {
+      // The batch failed its check before the tick advanced: nothing was
+      // written. Run the tick without it so the slot is still used.
+      early = err(code::InvalidValue, "invalid_value", why);
+      threw = false;
+      try {
+        rt.tick(now, nullptr, {}, nullptr);
+      } catch (const std::exception &e) {
+        threw = true;
+        why = e.what();
+        error = std::current_exception();
+      }
+    }
+    ticked = true;
+    lastTick = Clock::now();
+    const auto tickNo = ctx().tickGeneration();
+    const double time = ctx().now();
+    if (threw) {
+      if (sub && owner) {
+        send(*owner, notification("update.status",
+                                  Obj()
+                                      .str("submission", sub->id)
+                                      .str("state", "failed")
+                                      .str("world", kWorld)
+                                      .num("tick", tickNo)
+                                      .num("time", time)
+                                      .str("effects", "partialOrUnknown")
+                                      .raw("error", err(code::Faulted, "faulted", why).json())
+                                      .done()));
+        audit("failed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
+              " effects=partialOrUnknown reason=" + quote(why));
+      }
+      audit("faulted tick=" + std::to_string(tickNo) + " reason=" + quote(why));
+      fault();
+      removeEnded();
+      // A fault the host's own systems raised, with no submission in the
+      // tick, is the host's error: it propagates after the sessions hear of it.
+      if (!sub) std::rethrow_exception(error);
+      return;
+    }
+    sendFrames();
+    if (sub && owner && !owner->ended) {
+      if (early) {
+        send(*owner, notification("update.status", Obj()
+                                                       .str("submission", sub->id)
+                                                       .str("state", "failed")
+                                                       .str("world", kWorld)
+                                                       .num("tick", tickNo)
+                                                       .num("time", time)
+                                                       .str("effects", "none")
+                                                       .raw("error", early->json())
+                                                       .done()));
+        audit("failed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
+              " effects=none kind=" + early->kind);
+      } else {
+        std::vector<const char *> perOp = sub->outcomes;
+        for (std::size_t ti = 0; ti < sub->targets.size() && ti < outcomes.size(); ++ti)
+          if (outcomes[ti] == runtime::X3DExecutionContext::IngressOutcome::Filtered)
+            for (std::size_t k : sub->targets[ti].ops)
+              if (std::string_view(perOp[k]) == "applied") perOp[k] = "filtered";
+        Arr ops;
+        std::string summary;
+        for (const char *o : perOp) {
+          ops.str(o);
+          summary += summary.empty() ? o : std::string(",") + o;
+        }
+        send(*owner, notification("update.status", Obj()
+                                                       .str("submission", sub->id)
+                                                       .str("state", "processed")
+                                                       .str("world", kWorld)
+                                                       .num("tick", tickNo)
+                                                       .num("time", time)
+                                                       .raw("ops", ops.done())
+                                                       .done()));
+        audit("processed submission=" + sub->id + " " + who(*owner) + " tick=" + std::to_string(tickNo) +
+              " ops=" + summary);
+      }
+    }
+    removeEnded();
+  }
+
+  void waitForWork(Clock::time_point deadline) {
+    for (const auto &[id, s] : sessions)
+      if (!s->hello && !s->ended) deadline = std::min(deadline, s->opened + options.limits.helloTimeout);
+    std::unique_lock lock(wake->mutex);
+    wake->cv.wait_until(lock, deadline, [&] { return wake->pending; });
+    wake->pending = false;
+  }
+};
+
+// --- Server ------------------------------------------------------------------------
+
+Server::Server(runtime::RuntimeSession &session, ServerOptions options)
+    : impl_(std::make_unique<Impl>(session, std::move(options))) {}
+
+Server::~Server() = default;
+
+std::shared_ptr<Channel> Server::open(ChannelInfo info) {
+  std::lock_guard lock(impl_->openMutex);
+  if (impl_->count >= impl_->options.limits.maxSessions) return nullptr;
+  ++impl_->count;
+  auto ch = std::shared_ptr<Channel>(new Channel(impl_->nextChannel++, std::move(info), impl_->wake));
+  impl_->opening.push_back(ch);
+  impl_->wake->notify();
+  return ch;
+}
+
+void Server::service() { impl_->service(); }
+void Server::tick(double now) { impl_->tick(now); }
+void Server::waitForWork(std::chrono::steady_clock::time_point deadline) { impl_->waitForWork(deadline); }
+bool Server::faulted() const { return impl_->faulted; }
+std::size_t Server::sessionCount() const { return impl_->count; }
+
+} // namespace x3d::x3drc

@@ -92,7 +92,8 @@ const FieldTable &Appearance::fields() const {
                   &typeid(AlphaModeChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(EnumTokens<AlphaModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "backMaterial", X3DFieldType::SFNode, AccessType::InputOutput,

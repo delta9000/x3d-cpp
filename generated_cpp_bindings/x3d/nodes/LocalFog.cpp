@@ -92,7 +92,8 @@ const FieldTable &LocalFog::fields() const {
                   &typeid(FogTypeChoices)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1},
+        std::span<const char *const>(EnumTokens<FogTypeChoices>::values)});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",

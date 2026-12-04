@@ -12,7 +12,8 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "X3D_CPP_BUILD_TESTS": "ON",
         "X3D_CPP_PER_HEADER_CHECKS": "OFF",
-        "X3D_CPP_BUILD_C_API": "ON"
+        "X3D_CPP_BUILD_C_API": "ON",
+        "X3D_CPP_BUILD_X3DRC": "ON"
       }
     },
     {
@@ -49,6 +50,7 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "X3D_CPP_BUILD_TESTS": "ON",
         "X3D_CPP_BUILD_C_API": "ON",
+        "X3D_CPP_BUILD_X3DRC": "ON",
         "X3D_CPP_WERROR": "ON"
       }
     },
@@ -63,6 +65,7 @@
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "X3D_CPP_SAN": "ON",
         "X3D_CPP_BUILD_C_API": "ON",
+        "X3D_CPP_BUILD_X3DRC": "ON",
         "X3D_CPP_PER_HEADER_CHECKS": "OFF"
       }
     },

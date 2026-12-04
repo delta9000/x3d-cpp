@@ -163,6 +163,27 @@ TEST_CASE("field observers: values arrive for ingress, routes and writeField") {
                   std::invalid_argument);
 }
 
+TEST_CASE("field observers: a Script's posted outputOnly value is observed") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(
+      R"X3D(<X3D profile="Full" version="4.0"><Scene>
+        <Script DEF="S"><field name="out" type="SFFloat" accessType="outputOnly"/></Script>
+      </Scene></X3D>)X3D",
+      x3d::codec::Encoding::XML));
+  auto &ctx = s->context();
+  X3DNode *script = def(*s, "S");
+  std::vector<float> seen;
+  ctx.observe(script, "out", [&](const X3DExecutionContext::FieldEvent &e) {
+    CHECK(e.type() == X3DFieldType::SFFloat);
+    seen.push_back(std::any_cast<float>(e.value));
+  });
+  // What a script backend does with an output: store it, then post it.
+  ctx.authorFields().setValue(*script, "out", std::any(0.75f));
+  ctx.postEvent(script, "out", std::any(0.75f));
+  s->tick(0);
+  REQUIRE(seen.size() == 1);
+  CHECK(seen[0] == 0.75f);
+}
+
 TEST_CASE("field observers: removed with their node") {
   auto s = session();
   auto &ctx = s->context();

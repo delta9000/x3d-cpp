@@ -1,0 +1,16 @@
+[project]
+name = "x3drc"
+version = "0.1.0"
+description = "X3DRC 0.1 client and MCP adapter for x3d-cpp's control protocol"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+x3drc-mcp = "x3drc.mcp:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["x3drc"]

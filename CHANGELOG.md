@@ -31,6 +31,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   value. `parseFieldValue`/`formatFieldValue` are a strict text codec that
   names the offending component. The C API converts values through it
   (ADR-0095).
+- **X3DRC 0.1 control protocol.** `adapters/x3drc` (`X3D_CPP_BUILD_X3DRC`,
+  on in the dev, ci and san presets) serves a scene to other processes over
+  JSON-RPC 2.0 on WebSocket or stdio: `scene.query`, `scene.describe`,
+  `scene.read`, `events.subscribe` with `latest` or `every` frames, and
+  `update.submit`, whose ops compose per field, are checked on receipt and
+  again at their tick, and enter one tick together with per-op outcomes.
+  Tokens map to observer, operator, editor and admin roles over a policy's
+  exposed surface. `x3drc-serve` runs a scene, and `adapters/x3drc/python`
+  holds a stdlib client and an MCP adapter; `--console` serves a browser
+  console. Field observers now hear a Script's outputOnly fields.
 - **Control primitives for out-of-process hosts.** The retained ingress
   (`tick(now, ingress)`) checks the whole batch before storing anything and
   throws `invalid_argument` without advancing the tick when an entry is not a

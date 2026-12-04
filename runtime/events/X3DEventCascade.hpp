@@ -441,6 +441,10 @@ private:
               info.access == AccessType::InputOutput)
             for (const auto &listener : authorInputListeners_)
               listener(addr, info, value);
+        } else if (info.access == AccessType::OutputOnly && observer_) {
+          // A Script output: the engine stored the value before posting it
+          // (outputOnly author fields have no setter), so only announce it.
+          observer_(addr, std::any{}, value);
         }
         return;
       }

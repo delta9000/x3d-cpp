@@ -81,7 +81,7 @@ def query_target_inputs(build_dir: Path, target: str) -> set[str]:
                 # The logical x3d_cli target has OUTPUT_NAME x3d, which is the
                 # artifact CMake places on aggregate dependency edges.
                 dependency = "x3d_cli"
-            if dependency.startswith("x3d_"):
+            if dependency.startswith(("x3d_", "x3drc_")):
                 inputs.add(dependency)
     return inputs
 

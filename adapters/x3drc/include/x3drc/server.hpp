@@ -1,0 +1,171 @@
+// X3DRC 0.1 server: a component the host ticks on its owner thread.
+//
+// The host keeps its clock and calls service() between ticks and tick(now)
+// in place of RuntimeSession::tick. Transports (WebSocket, stdio, or a test
+// loopback) open a Channel per connection, push received messages into it from
+// any thread and drain its outgoing messages. The wire contract is
+// docs/wiki/reference/x3drc.md.
+#ifndef X3DRC_SERVER_HPP
+#define X3DRC_SERVER_HPP
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace x3d::runtime {
+class RuntimeSession;
+}
+
+namespace x3d::x3drc {
+
+enum class Role { Observer, Operator, Editor, Admin };
+const char *roleName(Role role);
+std::optional<Role> roleFromName(std::string_view name);
+
+/// Fields of the nodes one rule selects, exposed to observers and operators.
+struct ExposeRule {
+  std::string at;                  ///< a node address (DEF path), or empty
+  std::string type;                ///< every node of this type, or empty
+  std::vector<std::string> fields; ///< canonical field names; "*" for all
+  std::map<std::string, std::pair<double, double>> ranges; ///< per field, each component
+  std::map<std::string, std::string> labels;               ///< per field
+};
+
+/// Server-side policy: tokens, the exposed surface and the browser checks.
+struct Policy {
+  std::map<std::string, Role> tokens; ///< token -> role
+  Role stdioRole = Role::Operator;    ///< the role of the stdio transport
+  std::vector<ExposeRule> expose;
+  std::vector<std::string> origins; ///< allowed WebSocket Origin values
+  std::vector<std::string> hosts;   ///< allowed Host names (without port)
+
+  /// Parse a policy file (JSON); throws std::runtime_error with the reason.
+  static Policy parse(const std::string &json);
+  static Policy load(const std::string &path);
+};
+
+struct Limits {
+  std::size_t maxMessageBytes = 1u << 20;
+  std::size_t maxQueuedSubmits = 16;
+  std::size_t maxQueuedSubmitBytes = 4u << 20;
+  std::size_t maxOps = 1024;
+  std::size_t maxSelectedFields = 512;
+  std::size_t maxSessions = 16;
+  std::size_t softOutgoingBytes = 4u << 20;
+  std::size_t hardOutgoingBytes = 16u << 20;
+  std::size_t preHelloBytes = 64u << 10;
+  std::chrono::milliseconds helloTimeout{5000};
+  std::size_t queryPageMax = 500;
+};
+
+struct ServerOptions {
+  Policy policy;
+  Limits limits;
+  std::string serverName = "x3d-cpp";
+  std::string serverVersion; ///< the host's version; omitted when empty
+  /// One line per admitted submission and outcome; empty to skip.
+  std::function<void(const std::string &)> audit;
+};
+
+/// How a connection arrived, set by its transport.
+struct ChannelInfo {
+  enum class Kind { WebSocket, Stdio, Loopback } kind = Kind::Loopback;
+  /// A role the transport established before hello: stdio's launch role, or
+  /// the token from a WebSocket `Authorization: Bearer` header.
+  std::optional<Role> preauthorized;
+  std::string peer; ///< for the audit log
+};
+
+class Server;
+
+/// Wakes the owner thread blocked in Server::waitForWork.
+struct Wakeup {
+  std::mutex mutex;
+  std::condition_variable cv;
+  bool pending = false;
+  void notify();
+};
+
+/// One connection. Transports call receive()/closedByPeer() and drain with
+/// popOutgoing(); all members are thread-safe.
+class Channel {
+public:
+  /// A complete JSON-RPC message from the peer.
+  void receive(std::string message);
+  /// The peer went away; the session ends at the next service().
+  void closedByPeer();
+  /// The next outgoing message, if any.
+  bool popOutgoing(std::string &message);
+  /// Set when the server ends the connection: the transport sends what is
+  /// queued, then closes with `code` (WebSocket close codes; 4008 = an
+  /// unqueueable control message, 4001 = hello timeout or pre-hello limit).
+  bool closeRequested(int &code, std::string &reason) const;
+  std::size_t outgoingBytes() const;
+  /// Called (on any thread) when outgoing messages or a close are queued.
+  void setWake(std::function<void()> wake);
+  const ChannelInfo &info() const { return info_; }
+  std::uint64_t id() const { return id_; }
+
+private:
+  friend class Server;
+  Channel(std::uint64_t id, ChannelInfo info, std::shared_ptr<Wakeup> serverWake)
+      : id_(id), info_(std::move(info)), serverWake_(std::move(serverWake)) {}
+  enum class Push { Queued, OverSoft, Rejected };
+  Push push(std::string message, bool lossy, const Limits &limits);
+  void requestClose(int code, std::string reason);
+  bool takeInbound(std::vector<std::string> &out, bool &closed);
+
+  const std::uint64_t id_;
+  const ChannelInfo info_;
+  std::shared_ptr<Wakeup> serverWake_;
+  mutable std::mutex mutex_;
+  std::deque<std::string> inbound_, outbound_;
+  std::size_t outBytes_ = 0;
+  bool peerClosed_ = false;
+  bool closing_ = false;
+  int closeCode_ = 1000;
+  std::string closeReason_;
+  std::function<void()> wake_;
+};
+
+class Server {
+public:
+  /// The session must outlive the server; both live on the owner thread.
+  Server(runtime::RuntimeSession &session, ServerOptions options);
+  ~Server();
+  Server(const Server &) = delete;
+  Server &operator=(const Server &) = delete;
+
+  /// Open a connection. Thread-safe; refused (null) beyond maxSessions.
+  std::shared_ptr<Channel> open(ChannelInfo info);
+
+  /// Owner thread: handle received messages and ended connections.
+  void service();
+  /// Owner thread: service(), then one tick of the runtime at `now` carrying
+  /// the next queued submission, then frames and statuses.
+  void tick(double now);
+  /// Owner thread: block until a message arrives or `deadline` passes.
+  void waitForWork(std::chrono::steady_clock::time_point deadline);
+
+  /// True once a submission failed after it started writing.
+  bool faulted() const;
+  std::size_t sessionCount() const;
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
+};
+
+} // namespace x3d::x3drc
+
+#endif // X3DRC_SERVER_HPP

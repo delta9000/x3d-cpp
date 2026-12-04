@@ -258,6 +258,17 @@ def gen_enums_header(enum_defs) -> str:
         lines.append("}")
         lines.append("")
 
+    # Every token of each enum, in specification order, for reflection.
+    lines.append("// The X3D tokens of each bounded enum, in specification order.")
+    lines.append("template <class E> struct EnumTokens;")
+    for name in sorted(enum_defs):
+        ed = enum_defs[name]
+        tokens = ", ".join(_cpp_str_literal(_enum_token(m.value)) for m in ed.members)
+        lines.append(f"template <> struct EnumTokens<{ed.cpp_name}> {{")
+        lines.append(f"    static constexpr const char *values[] = {{{tokens}}};")
+        lines.append("};")
+    lines.append("")
+
     lines.extend(_respelling_functions(enum_defs))
     lines.append("} // namespace x3d::core")
     lines.append("")

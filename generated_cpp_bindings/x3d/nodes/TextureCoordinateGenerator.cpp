@@ -127,7 +127,9 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
               &typeid(TextureCoordinateGeneratorModeChoices)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0},
+        std::span<const char *const>(
+            EnumTokens<TextureCoordinateGeneratorModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "parameter", X3DFieldType::MFFloat, AccessType::InputOutput, "",

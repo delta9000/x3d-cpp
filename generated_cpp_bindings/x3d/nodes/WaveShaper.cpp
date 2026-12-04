@@ -75,7 +75,9 @@ const FieldTable &WaveShaper::fields() const {
                   &typeid(ChannelCountModeChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(
+            EnumTokens<ChannelCountModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "channelInterpretation", X3DFieldType::SFEnum, AccessType::InputOutput,
@@ -114,7 +116,9 @@ const FieldTable &WaveShaper::fields() const {
                   &typeid(ChannelInterpretationChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(
+            EnumTokens<ChannelInterpretationChoices>::values)});
 
     t.push_back(FieldInfo{
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
@@ -386,7 +390,9 @@ const FieldTable &WaveShaper::fields() const {
                   &typeid(WaveShaperOversampleChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(
+            EnumTokens<WaveShaperOversampleChoices>::values)});
 
     t.push_back(FieldInfo{
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",

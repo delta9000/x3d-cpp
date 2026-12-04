@@ -45,7 +45,8 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(ClosureTypeChoices)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0},
+        std::span<const char *const>(EnumTokens<ClosureTypeChoices>::values)});
 
     t.push_back(FieldInfo{
         "endAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",

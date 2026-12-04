@@ -147,7 +147,8 @@ const FieldTable &GaussianSplats::fields() const {
                   &typeid(ColorSpaceChoices)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1},
+        std::span<const char *const>(EnumTokens<ColorSpaceChoices>::values)});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",

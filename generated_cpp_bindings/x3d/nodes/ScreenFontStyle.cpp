@@ -179,7 +179,8 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(std::vector<JustifyChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(EnumTokens<JustifyChoices>::values)});
 
     t.push_back(FieldInfo{
         "language", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -331,7 +332,8 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(FontStyleChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(EnumTokens<FontStyleChoices>::values)});
 
     t.push_back(FieldInfo{
         "topToBottom", X3DFieldType::SFBool, AccessType::InputOutput, "",

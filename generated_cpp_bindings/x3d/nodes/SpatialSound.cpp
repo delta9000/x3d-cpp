@@ -188,7 +188,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(DistanceModelChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0},
+        std::span<const char *const>(
+            EnumTokens<DistanceModelChoices>::values)});
 
     t.push_back(FieldInfo{
         "dopplerEnabled", X3DFieldType::SFBool, AccessType::InputOutput, "",

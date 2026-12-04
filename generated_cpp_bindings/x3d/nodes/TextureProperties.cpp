@@ -122,7 +122,9 @@ const FieldTable &TextureProperties::fields() const {
               &typeid(TextureBoundaryModeChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<TextureBoundaryModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "boundaryModeS", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -156,7 +158,9 @@ const FieldTable &TextureProperties::fields() const {
               &typeid(TextureBoundaryModeChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<TextureBoundaryModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "boundaryModeT", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -190,7 +194,9 @@ const FieldTable &TextureProperties::fields() const {
               &typeid(TextureBoundaryModeChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<TextureBoundaryModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "generateMipMaps", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -274,7 +280,9 @@ const FieldTable &TextureProperties::fields() const {
                   &typeid(TextureMagnificationModeChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<TextureMagnificationModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -333,7 +341,9 @@ const FieldTable &TextureProperties::fields() const {
                   &typeid(TextureMinificationModeChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<TextureMinificationModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "textureCompression", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -367,7 +377,9 @@ const FieldTable &TextureProperties::fields() const {
                   &typeid(TextureCompressionModeChoices)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2},
+        std::span<const char *const>(
+            EnumTokens<TextureCompressionModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "texturePriority", X3DFieldType::SFFloat, AccessType::InputOutput, "",
