@@ -199,7 +199,7 @@ ConvertedField convertField(const X3DNode &node, std::string_view type) {
     for (const auto &color : rgba->getColor()) {
       if (color.a != 1)
         return {"color", X3DFieldType::MFColor, {}};
-      rgb.emplace_back(color.r, color.g, color.b);
+      rgb.push_back(SFColor{color.r, color.g, color.b});
     }
     return {"color", X3DFieldType::MFColor, std::move(rgb)};
   }
@@ -215,8 +215,8 @@ ConvertedField convertField(const X3DNode &node, std::string_view type) {
   for (const auto &point : points) {
     if (!fits(point.x) || !fits(point.y) || !fits(point.z))
       return {"point", X3DFieldType::MFVec3f, {}};
-    floats.emplace_back(static_cast<float>(point.x), static_cast<float>(point.y),
-                        static_cast<float>(point.z));
+    floats.push_back(SFVec3f{static_cast<float>(point.x), static_cast<float>(point.y),
+                             static_cast<float>(point.z)});
   }
   return {"point", X3DFieldType::MFVec3f, std::move(floats)};
 }
