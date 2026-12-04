@@ -149,6 +149,7 @@ nav:
               - Texture decoding: reference/subsystems/system-texture-decode.md
               - Font metrics: reference/subsystems/system-font-metrics.md
               - SDK facade: reference/subsystems/sdk-facade.md
+              - Validation: reference/subsystems/validation.md
               - CLI suite: reference/subsystems/cli-suite.md
               - Mesh import: reference/subsystems/asset-import.md
               - Authoring and SceneBuilder: reference/subsystems/authoring.md

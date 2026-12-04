@@ -3330,10 +3330,23 @@
   status: fixed
   summary: "`x3d validate` did not check ROUTEs. A ROUTE naming an undefined DEF, an unknown field, the wrong access type or a mismatched field type passed as valid, and the runtime dropped it silently."
   note: >-
-    cmdValidate now runs checkRoutes (tools/x3d-cli/validate.hpp): unresolved DEF
-    endpoints (IMPORTed names exempt) plus every rejection from the runtime
-    bridge, reported as `route` errors. Not part of the cli-gate verdict. Test:
-    x3d_validate_checks_test.
+    sdk::validate (runtime/validate/Validate.cpp) checks ROUTEs on a copy of the
+    scene: unresolved DEF endpoints (IMPORTed names exempt) plus every rejection
+    from the runtime bridge, reported as `route` errors. `x3d validate` and the C
+    API report them; the cli-gate verdict does not. Test: x3d_extract_tests
+    validate_test.
+
+- id: VALIDATE-PROFILE-COMPONENTS
+  nodes: [TouchSensor]
+  component: Core
+  clause: "ISO/IEC 19775-1 §7 (COMPONENT statement)"
+  severity: minor
+  status: fixed
+  summary: "`x3d validate` ignored `<component>` statements: a node above the declared profile was an error even when the head requested its component at that level."
+  note: >-
+    profileShortfalls (runtime/validate/ProfileFit.cpp) adds each declared
+    component's level to the profile before reporting an exceedance. Test:
+    x3d_extract_tests validate_test.
 
 - id: READ-UNKNOWN-NODE-PASSTHROUGH
   nodes: [WorldInfo]

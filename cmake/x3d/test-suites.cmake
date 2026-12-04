@@ -45,7 +45,6 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_sound_breadth
         x3d_sim_behavior_test
         x3d_scene_run
-        x3d_validate_checks_test
         x3d_scene_equiv_test
         x3d_gate_baseurl_roundtrip_test
         x3d_canonicalize_unit_test
@@ -144,7 +143,6 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_sim_behavior_test
         x3d_scene_suite
         x3d_scene_suite_mutation
-        x3d_validate_checks_test
         x3d_scene_equiv_test
         x3d_gate_baseurl_roundtrip_test
         x3d_canonicalize_unit_test

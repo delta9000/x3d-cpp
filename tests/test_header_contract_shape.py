@@ -48,6 +48,11 @@ def contract_headers() -> list[tuple[str, Path, Path]]:
             REPO_ROOT / "runtime" / "dis",
             REPO_ROOT / "runtime" / "dis",
         ),
+        (
+            "validate",
+            REPO_ROOT / "runtime" / "validate",
+            REPO_ROOT / "runtime" / "validate",
+        ),
     ]
     headers: list[tuple[str, Path, Path]] = []
     for group, include_root, search_root in groups:

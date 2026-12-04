@@ -49,6 +49,7 @@
 #include "MeshBuilder.hpp"
 #include "GltfWriter.hpp"
 #include "HAnimNames.hpp"
+#include "Validate.hpp"
 #include "SplatProjection.hpp"
 #include "AssetImport.hpp"
 #include "ImportInlineResolver.hpp"
@@ -67,6 +68,11 @@ namespace x3d::sdk {
 // Loading
 using x3d::codec::parseFile;
 using x3d::codec::parseDocument;
+using x3d::codec::LoadResult;      ///< non-throwing load outcome
+using x3d::codec::loadFile;        ///< parseFile without exceptions
+using x3d::codec::loadDocument;    ///< parseDocument without exceptions
+using x3d::codec::loadStatusName;
+using x3d::codec::FileReadError;
 using x3d::codec::Encoding;
 using x3d::codec::localFileProtoResolver; ///< default file-local EXTERNPROTO resolver (cycle-safe)
 using x3d::codec::ProtoDeclarationResolver;
@@ -92,6 +98,18 @@ using x3d::runtime::hanim::standardJointNames;
 using x3d::runtime::hanim::standardSegmentNames;
 using x3d::runtime::hanim::standardSiteNames;
 using x3d::runtime::hanim::validateHAnim;
+using x3d::runtime::validate;          ///< every diagnostic, profile fit, version fit
+using x3d::runtime::ValidateOptions;
+using x3d::runtime::ValidationReport;
+using x3d::runtime::Diagnostic;
+using x3d::runtime::DiagnosticCategory;
+using x3d::runtime::DiagnosticSeverity;
+using x3d::runtime::categoryName;      ///< stable token, e.g. "route"
+using x3d::runtime::severityName;
+using x3d::runtime::isValidDefName;
+using x3d::runtime::ComponentShortfall;
+using x3d::runtime::fittingProfile;    ///< smallest profile covering a Scene
+using x3d::runtime::profileShortfalls; ///< components above a profile
 
 // ── Node inspection ─────────────────────────────────────────────── [EXPERIMENTAL]
 /// Visit each reachable node once, before its children, in reflected field

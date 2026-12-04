@@ -14,11 +14,11 @@ derived as the maximum level over the allowed nodes (Full = max over every concr
 node). The three primary profiles use the normative component tables directly;
 their node lists and component maxima do not always represent the profile table.
 
-Emits two golden-tracked include fragments consumed by tools/x3d_cli.cpp:
-  tools/x3d-cli/node_component_table.gen.inc
-  tools/x3d-cli/profile_defs.gen.inc
+Emits two golden-tracked include fragments consumed by runtime/validate/ProfileFit.cpp:
+  runtime/validate/node_component_table.gen.inc
+  runtime/validate/profile_defs.gen.inc
 
-Usage:  python scripts/gen_profile_tables.py [OUT_DIR]   (default: tools/x3d-cli)
+Usage:  python scripts/gen_profile_tables.py [OUT_DIR]   (default: runtime/validate)
 """
 import os
 import re
@@ -31,7 +31,7 @@ import yaml
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UOM = str(files("x3d_cpp_gen").joinpath("data", "X3dUnifiedObjectModel-4.1.xml"))
 
-# Profiles modelled by `x3d validate` (must match sdk::Profile, smallest -> largest).
+# Profiles modelled by `x3d validate` (must match runtime::Profile, smallest -> largest).
 PROFILE_ORDER = ["Core", "Interchange", "CADInterchange", "Interactive",
                  "Immersive", "MedicalInterchange", "Full"]
 
@@ -140,13 +140,13 @@ def emit_profiles(profiles):
         comp = profiles[p]
         pairs = ", ".join('{"%s", %d}' % (c, comp[c]) for c in sorted(comp))
         nodes = ", ".join('"%s"' % n for n in inclusions.get(p, []))
-        lines.append('{sdk::Profile::%s, "%s", {%s}, {%s}},' % (p, p, pairs, nodes))
+        lines.append('{Profile::%s, "%s", {%s}, {%s}},' % (p, p, pairs, nodes))
     lines.append("// clang-format on")
     return "\n".join(lines) + "\n"
 
 
 def main():
-    out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "tools", "x3d-cli")
+    out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "runtime", "validate")
     node_comp, profiles, warnings = build()
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "node_component_table.gen.inc"), "w") as f:

@@ -50,7 +50,8 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/VrmlWriter.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/Vrml97Writer.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs/CanonicalXmlWriter.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp")
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimNames.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/ProfileFit.cpp")
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
 set_target_properties(x3d_cpp_authoring_runtime PROPERTIES
     EXPORT_NAME authoring_runtime)
@@ -68,6 +69,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/ConstrainedTriangulation.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/X3DSceneBridge.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimJointLimits.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/validate/Validate.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)

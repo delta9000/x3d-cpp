@@ -516,3 +516,33 @@ TEST_CASE("C API mesh keys are shared by USE placements") {
   x3d_delta_free(delta);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }
+
+TEST_CASE("C API validation reports the document checks and profile exceedance") {
+  const char xml[] =
+      "<X3D version='4.0' profile='Interchange'><head>"
+      "<meta name='a' content='b'/><meta name='a' content='b'/></head><Scene>"
+      "<ProtoDeclare name='Unused'><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+      "<TouchSensor DEF='1bad'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_diagnostics *diagnostics = nullptr;
+  REQUIRE(x3d_doc_validate(doc, &diagnostics) == X3D_OK);
+  x3d_doc_free(doc);
+  size_t count = 0;
+  REQUIRE(x3d_diagnostics_count(diagnostics, &count) == X3D_OK);
+  unsigned seen = 0;
+  for (size_t i = 0; i < count; ++i) {
+    x3d_diagnostic entry{};
+    REQUIRE(x3d_diagnostics_get(diagnostics, i, &entry) == X3D_OK);
+    seen |= 1u << entry.category;
+    if (entry.category == X3D_DIAGNOSTIC_PROFILE) {
+      CHECK(entry.severity == X3D_DIAGNOSTIC_ERROR);
+      CHECK(std::strstr(entry.message, "TouchSensor") != nullptr);
+    }
+  }
+  x3d_diagnostics_free(diagnostics);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_PROFILE)) != 0);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_DUPLICATE_META)) != 0);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_UNUSED_PROTO)) != 0);
+  CHECK((seen & (1u << X3D_DIAGNOSTIC_DEF_NAME)) != 0);
+}

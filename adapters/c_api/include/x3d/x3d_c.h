@@ -40,7 +40,8 @@ enum {
   X3D_ERR_THREAD = 11,
   X3D_ERR_MEMORY = 12,
   X3D_ERR_INTERNAL = 13,
-  X3D_ERR_SESSION_FAILED = 14
+  X3D_ERR_SESSION_FAILED = 14,
+  X3D_ERR_IO = 15            /* the file could not be opened or read */
 };
 
 typedef struct x3d_doc x3d_doc;
@@ -87,7 +88,13 @@ enum {
   X3D_DIAGNOSTIC_INLINE = 3,
   X3D_DIAGNOSTIC_READER = 4,
   X3D_DIAGNOSTIC_VERSION = 5,
-  X3D_DIAGNOSTIC_ROUTE = 6
+  X3D_DIAGNOSTIC_ROUTE = 6,
+  X3D_DIAGNOSTIC_PROFILE = 7,         /* a component above the declared profile */
+  X3D_DIAGNOSTIC_DUPLICATE_META = 8,
+  X3D_DIAGNOSTIC_UNUSED_PROTO = 9,
+  X3D_DIAGNOSTIC_COORD_INDEX = 10,    /* indexed geometry with points but no coordIndex */
+  X3D_DIAGNOSTIC_HANIM = 11,
+  X3D_DIAGNOSTIC_DEF_NAME = 12
 };
 
 typedef uint32_t x3d_diagnostic_severity;

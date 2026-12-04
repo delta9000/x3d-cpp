@@ -8,6 +8,21 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **`sdk::validate`.** Document validation moved from the CLI into the runtime
+  (`runtime/validate/`): one call returns every diagnostic with a typed
+  category and a stable token, the profile fit and the version fit. The CLI,
+  the import verifier, the cli-gate and the C API call it, and the copies in
+  `tools/x3d-cli/` and the C adapter are gone. New checks: a profile
+  exceedance now honours `<component>` statements, and a DEF name that is not
+  an XML Name is a `def` warning. `fittingProfile` and `profileShortfalls`
+  are in `x3d/authoring.hpp` too.
+- **Non-throwing loads.** `sdk::loadFile` and `sdk::loadDocument` return a
+  `LoadResult` whose status tells an unreadable file (`IoError`, thrown as
+  `FileReadError` by `parseFile`), a parse failure and an exceeded
+  `ParseLimits` budget apart. The C API returns the new `X3D_ERR_IO` for an
+  unreadable file (formerly `X3D_ERR_PARSE`), and `x3d_doc_validate` reports
+  the new `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`
+  and `DEF_NAME` categories.
 - **Typed field values.** `sdk::FieldValue` holds a value of any X3D field
   type, tagged with its type (SFTime distinct from SFDouble, enums as tokens),
   with flat float/double spans over tuple types and conversion to and from the

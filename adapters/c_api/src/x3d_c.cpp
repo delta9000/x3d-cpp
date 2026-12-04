@@ -4,7 +4,6 @@
 #include "PathConfine.hpp"
 #include "GeometryBounds.hpp"
 #include "NavigationSystem.hpp"
-#include "RouteDiagnostics.hpp"
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 #include "x3d/sdk.hpp"
@@ -140,6 +139,12 @@ x3d_status fail(x3d_status status, const char *message) noexcept {
   return status;
 }
 
+// A failure whose message is not a literal.
+struct OwnedError {
+  x3d_status status;
+  std::string message;
+};
+
 template <class F>
 x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept {
   try {
@@ -148,6 +153,8 @@ x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept
     return X3D_OK;
   } catch (const Error &e) {
     return fail(e.status, e.message);
+  } catch (const OwnedError &e) {
+    return fail(e.status, e.message.c_str());
   } catch (const x3d::ParseResourceLimitError &e) {
     return fail(X3D_ERR_LIMIT, e.what());
   } catch (const std::bad_alloc &e) {
@@ -594,15 +601,27 @@ extern "C" {
 uint32_t x3d_abi_version(void) { return X3D_C_API_VERSION; }
 const char *x3d_last_error(void) { return lastError; }
 
+static void checkLoad(const sdk::LoadResult &loaded) {
+  using Status = sdk::LoadResult::Status;
+  switch (loaded.status) {
+  case Status::Ok: return;
+  case Status::IoError: throw OwnedError{X3D_ERR_IO, loaded.message};
+  case Status::LimitExceeded: throw OwnedError{X3D_ERR_LIMIT, loaded.message};
+  case Status::ParseError: break;
+  }
+  throw OwnedError{X3D_ERR_PARSE, loaded.message};
+}
+
 x3d_status x3d_doc_load_file(const char *path, x3d_doc **out) {
   return boundary([&] {
     auto &result = output(out);
     require(path && *path, X3D_ERR_ARGUMENT, "file path is empty");
     const auto file = std::filesystem::absolute(path);
-    auto doc = sdk::parseFile(file.string());
+    auto loaded = sdk::loadFile(file.string());
+    checkLoad(loaded);
     auto base = file.parent_path().string();
-    result = new x3d_doc{std::move(doc), std::move(base)};
-  }, X3D_ERR_PARSE);
+    result = new x3d_doc{std::move(loaded.document), std::move(base)};
+  });
 }
 
 x3d_status x3d_doc_load_memory(const char *data, size_t size, x3d_encoding encoding,
@@ -614,9 +633,10 @@ x3d_status x3d_doc_load_memory(const char *data, size_t size, x3d_encoding encod
     require(size <= x3d::codec::ParseLimits{}.maxInputBytes, X3D_ERR_LIMIT,
             "document exceeds the input byte limit");
     auto base = baseDirectory(base_dir);
-    auto doc = sdk::parseDocument(std::string(data, size), hint, base);
-    result = new x3d_doc{std::move(doc), std::move(base)};
-  }, X3D_ERR_PARSE);
+    auto loaded = sdk::loadDocument(std::string(data, size), hint, base);
+    checkLoad(loaded);
+    result = new x3d_doc{std::move(loaded.document), std::move(base)};
+  });
 }
 
 void x3d_doc_free(x3d_doc *doc) { delete doc; }
@@ -643,27 +663,32 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
     auto &result = output(out);
     const auto &doc = required(pointer).document;
     auto diagnostics = std::make_unique<x3d_diagnostics>();
-    auto &entries = diagnostics->entries;
-    for (const auto &warning : doc.rangeWarnings)
-      entries.push_back({X3D_DIAGNOSTIC_RANGE, X3D_DIAGNOSTIC_WARNING, warning.message()});
-    for (const auto &warning : doc.protoWarnings)
-      entries.push_back({X3D_DIAGNOSTIC_PROTO, X3D_DIAGNOSTIC_WARNING,
-                         warning.instanceName + ": " + warning.detail});
-    for (const auto &warning : doc.inlineWarnings)
-      entries.push_back({X3D_DIAGNOSTIC_INLINE, X3D_DIAGNOSTIC_WARNING,
-                         warning.inlineDEF.empty() ? warning.detail
-                             : "Inline DEF=" + warning.inlineDEF + ": " + warning.detail});
-    for (const auto &warning : doc.readerWarnings) {
-      const bool version = warning.kind == runtime::ReaderWarning::Kind::Version;
-      entries.push_back({
-          version ? X3D_DIAGNOSTIC_VERSION : X3D_DIAGNOSTIC_READER,
-          version ? X3D_DIAGNOSTIC_ERROR : X3D_DIAGNOSTIC_WARNING, warning.detail});
-    }
-    if (!doc.scene.routes.empty() || !doc.scene.resolvedProtoRoutes.empty() ||
-        !doc.scene.resolvedInlineRoutes.empty()) {
-      auto scene = doc.scene;
-      for (auto &error : runtime::routeDiagnostics(scene))
-        entries.push_back({X3D_DIAGNOSTIC_ROUTE, X3D_DIAGNOSTIC_ERROR, std::move(error)});
+    for (auto &d : sdk::validate(doc).diagnostics) {
+      using Category = sdk::DiagnosticCategory;
+      x3d_diagnostic_category category = X3D_DIAGNOSTIC_READER;
+      switch (d.category) {
+      case Category::Range: category = X3D_DIAGNOSTIC_RANGE; break;
+      case Category::Proto: category = X3D_DIAGNOSTIC_PROTO; break;
+      case Category::Inline: category = X3D_DIAGNOSTIC_INLINE; break;
+      case Category::UnknownNode:
+      case Category::Value:
+      case Category::CyclicUse:
+      case Category::ProfileToken: category = X3D_DIAGNOSTIC_READER; break;
+      case Category::Version: category = X3D_DIAGNOSTIC_VERSION; break;
+      case Category::Route: category = X3D_DIAGNOSTIC_ROUTE; break;
+      case Category::ProfileExceeded: category = X3D_DIAGNOSTIC_PROFILE; break;
+      case Category::DuplicateMeta: category = X3D_DIAGNOSTIC_DUPLICATE_META; break;
+      case Category::UnusedProto: category = X3D_DIAGNOSTIC_UNUSED_PROTO; break;
+      case Category::IfsCoordIndex:
+      case Category::IlsCoordIndex: category = X3D_DIAGNOSTIC_COORD_INDEX; break;
+      case Category::HAnim: category = X3D_DIAGNOSTIC_HANIM; break;
+      case Category::DefName: category = X3D_DIAGNOSTIC_DEF_NAME; break;
+      }
+      diagnostics->entries.push_back(
+          {category,
+           d.severity == sdk::DiagnosticSeverity::Error ? X3D_DIAGNOSTIC_ERROR
+                                                        : X3D_DIAGNOSTIC_WARNING,
+           std::move(d.message)});
     }
     result = diagnostics.release();
   });

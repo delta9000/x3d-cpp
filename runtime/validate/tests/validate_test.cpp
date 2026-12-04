@@ -1,0 +1,231 @@
+// sdk::validate: document checks, routes, HAnim, profile exceedance, DEF
+// names, and the profile and version fit.
+#include "doctest/doctest.h"
+#include "x3d/sdk.hpp"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace {
+namespace sdk = x3d::sdk;
+using Category = sdk::DiagnosticCategory;
+using Severity = sdk::DiagnosticSeverity;
+
+sdk::X3DDocument parse(const char *xml) { return sdk::parseDocument(xml, sdk::Encoding::XML); }
+
+std::vector<sdk::Diagnostic> only(const sdk::X3DDocument &doc, Category category) {
+  auto diags = sdk::validate(doc).diagnostics;
+  std::erase_if(diags, [&](const auto &d) { return d.category != category; });
+  return diags;
+}
+
+std::vector<sdk::Diagnostic> routeDiags(const char *xml) {
+  return only(parse(xml), Category::Route);
+}
+
+bool has(const std::vector<sdk::Diagnostic> &diags, const std::string &needle) {
+  for (const auto &d : diags)
+    if (d.category == Category::Route && d.severity == Severity::Error &&
+        d.message.find(needle) != std::string::npos)
+      return true;
+  return false;
+}
+
+} // namespace
+
+TEST_CASE("validate reports typed HAnim findings under the humanoid DEF") {
+  auto doc = x3d::sdk::parseDocument(
+      R"(<X3D version="4.0" profile="Full"><Scene><Transform>)"
+      R"(<HAnimHumanoid DEF="Rig" loa="1">)"
+      R"(<HAnimJoint DEF="Root" name="humanoid_root" containerField="skeleton">)"
+      R"(<HAnimJoint DEF="A" name="l_knee"/><HAnimJoint DEF="B" name="l_knee"/>)"
+      R"(<HAnimSegment name="custom"/>)"
+      R"(</HAnimJoint><HAnimJoint USE="Root" containerField="joints"/>)"
+      R"(</HAnimHumanoid></Transform></Scene></X3D>)",
+      x3d::sdk::Encoding::XML);
+  const auto diags = only(doc, Category::HAnim);
+  const auto hasHAnim = [&](std::string_view severity, std::string_view detail) {
+    return std::ranges::any_of(diags, [&](const auto &d) {
+      return sdk::severityName(d.severity) == severity &&
+             d.message.starts_with("HAnimHumanoid 'Rig': ") && d.message.find(detail) != std::string::npos;
+    });
+  };
+  CHECK(hasHAnim("warning", "non-standard segment name 'custom'"));
+  CHECK(hasHAnim("error", "duplicate joint name 'l_knee'"));
+  CHECK(hasHAnim("error", "loa 1 requires joint 'sacroiliac'"));
+  CHECK(hasHAnim("error", "joint 'l_knee' has parent 'humanoid_root', expected 'l_hip'"));
+}
+
+TEST_CASE("validate selects the HAnim edition in an X3D 3.x document") {
+  const auto doc = x3d::sdk::parseDocument(
+      R"(<X3D version="3.3" profile="Full"><Scene>)"
+      R"(<HAnimHumanoid DEF="Legacy"><HAnimJoint name="l_ankle" containerField="skeleton"/></HAnimHumanoid>)"
+      R"(<HAnimHumanoid DEF="Old" version="1.0"><HAnimJoint name="r_ankle" containerField="skeleton"/></HAnimHumanoid>)"
+      R"(<HAnimHumanoid DEF="New" version="2.0"><HAnimSite name="custom" containerField="sites"/></HAnimHumanoid>)"
+      R"(</Scene></X3D>)", x3d::sdk::Encoding::XML);
+  const auto diags = only(doc, Category::HAnim);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags.front().message == "HAnimHumanoid 'New': non-standard site name 'custom'");
+}
+
+TEST_CASE("valid routes produce no diagnostics") {
+  auto d = routeDiags(
+      R"(<X3D version="4.0"><Scene><Transform DEF="T"/>)"
+      R"(<TimeSensor DEF="C"/><PositionInterpolator DEF="P"/>)"
+      R"(<ROUTE fromNode="C" fromField="fraction_changed" toNode="P" toField="set_fraction"/>)"
+      R"(<ROUTE fromNode="P" fromField="value_changed" toNode="T" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  CHECK_MESSAGE((d.empty()), "valid routes produce no diagnostics");
+}
+
+TEST_CASE("an unknown DEF is reported") {
+  auto d = routeDiags(
+      R"(<X3D version="4.0"><Scene><Transform DEF="T"/><TimeSensor DEF="C"/>)"
+      R"(<ROUTE fromNode="C" fromField="fraction_changed" toNode="X" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  CHECK_MESSAGE((has(d, "ROUTE C.fraction_changed TO X.set_translation: no node is DEF'd as 'X'")),
+                "unknown DEF is reported");
+}
+
+TEST_CASE("a type mismatch is reported") {
+  auto d = routeDiags(
+      R"(<X3D version="4.0"><Scene><Transform DEF="T"/><TimeSensor DEF="C"/>)"
+      R"(<ROUTE fromNode="C" fromField="fraction_changed" toNode="T" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  CHECK_MESSAGE((has(d, "ROUTE C.fraction_changed TO T.set_translation: type mismatch")),
+                "type mismatch is reported");
+}
+
+TEST_CASE("an unknown field is reported") {
+  auto d = routeDiags(
+      R"(<X3D version="4.0"><Scene><Transform DEF="T"/><TimeSensor DEF="C"/>)"
+      R"(<ROUTE fromNode="C" fromField="nope" toNode="T" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  CHECK_MESSAGE((has(d, "ROUTE C.nope TO T.set_translation")), "unknown field is reported");
+}
+
+TEST_CASE("IMPORTed names are not flagged") {
+  // An IMPORTed name stays unresolved until its Inline loads; not an error.
+  auto d = routeDiags(
+      R"(<X3D version="4.0"><Scene><Transform DEF="T"/>)"
+      R"(<Inline DEF="I" load="false" url='"missing.x3d"'/>)"
+      R"(<IMPORT inlineDEF="I" importedDEF="Mover" AS="M"/>)"
+      R"(<ROUTE fromNode="M" fromField="value_changed" toNode="T" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  CHECK_MESSAGE((!has(d, "no node is DEF'd as 'M'")), "IMPORTed names are not flagged");
+}
+
+TEST_CASE("the route check leaves the caller's scene as it was") {
+  const auto doc = parse(
+      R"(<X3D version="4.0"><Scene><Transform DEF="T"/><TimeSensor DEF="C"/>)"
+      R"(<PositionInterpolator DEF="P"/>)"
+      R"(<ROUTE fromNode="P" fromField="value_changed" toNode="T" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  const auto before = doc.scene.routes.front().to.lock();
+  CHECK(sdk::validate(doc).valid());
+  REQUIRE(doc.scene.routes.size() == 1);
+  CHECK(doc.scene.routes.front().to.lock() == before);
+}
+
+TEST_CASE("a component above the declared profile is an error naming its nodes") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Interchange"><Scene>)"
+                         R"(<TouchSensor/><Shape><Box/></Shape></Scene></X3D>)");
+  const auto diags = only(doc, Category::ProfileExceeded);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags[0].severity == Severity::Error);
+  CHECK(diags[0].message ==
+        "component PointingDeviceSensor:1 exceeds declared profile Interchange (nodes: TouchSensor)");
+  CHECK(sdk::categoryName(diags[0].category) == "profile");
+  const auto report = sdk::validate(doc);
+  REQUIRE(report.profileFit);
+  CHECK((*report.profileFit == sdk::Profile::Interactive));
+}
+
+TEST_CASE("a component statement extends the declared profile") {
+  const auto doc = parse(R"(<X3D version="4.0" profile="Interchange"><head>)"
+                         R"(<component name="PointingDeviceSensor" level="1"/></head><Scene>)"
+                         R"(<TouchSensor/></Scene></X3D>)");
+  CHECK(only(doc, Category::ProfileExceeded).empty());
+  const auto low = parse(R"(<X3D version="4.0" profile="Interchange"><head>)"
+                         R"(<component name="Grouping" level="3"/></head><Scene>)"
+                         R"(<TouchSensor/></Scene></X3D>)");
+  CHECK(only(low, Category::ProfileExceeded).size() == 1);
+}
+
+TEST_CASE("fittingProfile picks the first candidate that covers the scene") {
+  const auto doc = parse(R"(<X3D version="4.0"><Scene><TouchSensor/></Scene></X3D>)");
+  const sdk::Profile general[] = {sdk::Profile::Interchange, sdk::Profile::Interactive};
+  CHECK((sdk::fittingProfile(doc.scene, general) == sdk::Profile::Interactive));
+  const sdk::Profile narrow[] = {sdk::Profile::Core, sdk::Profile::Interchange};
+  CHECK_FALSE(sdk::fittingProfile(doc.scene, narrow));
+  const auto shortfalls = sdk::profileShortfalls(doc.scene, sdk::Profile::Interchange);
+  REQUIRE(shortfalls.size() == 1);
+  CHECK(shortfalls[0].component == "PointingDeviceSensor");
+  CHECK(shortfalls[0].level == 1);
+  CHECK(shortfalls[0].nodeTypes == std::vector<std::string>{"TouchSensor"});
+}
+
+TEST_CASE("DEF names must be XML Names") {
+  CHECK(sdk::isValidDefName("Cube.001"));
+  CHECK(sdk::isValidDefName("_a-b:c"));
+  CHECK(sdk::isValidDefName("\xC3\xA9t\xC3\xA9"));
+  for (const char *bad : {"", "my cube", "1abc", "a#b", "a\"b", "a,b", "-a", ".a"})
+    CHECK_MESSAGE(!sdk::isValidDefName(bad), bad);
+
+  sdk::X3DDocument doc;
+  doc.version = "4.0";
+  doc.scene.defs["1abc"] = nullptr;
+  doc.scene.defs["ok"] = nullptr;
+  const auto diags = only(doc, Category::DefName);
+  REQUIRE(diags.size() == 1);
+  CHECK(diags[0].severity == Severity::Warning);
+  CHECK(diags[0].message.starts_with("DEF '1abc' is not an XML Name"));
+}
+
+TEST_CASE("options turn checks off and the version fit is reported") {
+  const auto doc = parse(
+      R"(<X3D version="4.0" profile="Interchange"><Scene><TouchSensor/><Transform DEF="T"/>)"
+      R"(<ROUTE fromNode="X" fromField="a" toNode="T" toField="set_translation"/>)"
+      R"(</Scene></X3D>)");
+  const auto all = sdk::validate(doc);
+  CHECK_FALSE(all.valid());
+  const auto none = sdk::validate(doc, {.routes = false, .hanim = false, .profile = false,
+                                        .defNames = false});
+  CHECK(none.valid());
+  CHECK(none.versionFit.str() == "3.0");
+}
+
+TEST_CASE("resource failures keep their typed form") {
+  const auto doc = parse(R"(<X3D version="4.0"><Scene>)"
+                         R"(<Inline DEF="I" url='"missing.x3d"'/></Scene></X3D>)");
+  const auto diags = only(doc, Category::Inline);
+  REQUIRE_FALSE(diags.empty());
+  REQUIRE(diags[0].resource);
+  CHECK(diags[0].resource->nodeType == "Inline");
+}
+
+TEST_CASE("loads report IO, parse and limit failures without throwing") {
+  using Status = sdk::LoadResult::Status;
+  const auto missing = sdk::loadFile("/nonexistent/scene.x3d");
+  CHECK(missing.status == Status::IoError);
+  CHECK_FALSE(missing);
+  CHECK(missing.message.find("/nonexistent/scene.x3d") != std::string::npos);
+  CHECK(std::string(sdk::loadStatusName(missing.status)) == "io-error");
+  CHECK_THROWS_AS(sdk::parseFile("/nonexistent/scene.x3d"), sdk::FileReadError);
+
+  const auto garbage = sdk::loadDocument("nonsense");
+  CHECK(garbage.status == Status::ParseError);
+  CHECK_FALSE(garbage.message.empty());
+
+  x3d::codec::ParseLimits limits;
+  limits.maxInputBytes = 8;
+  const auto big = sdk::loadDocument(R"(<X3D version="4.0"><Scene/></X3D>)",
+                                     sdk::Encoding::XML, "", limits);
+  CHECK(big.status == Status::LimitExceeded);
+
+  const auto ok = sdk::loadDocument(R"(<X3D version="4.0"><Scene><Transform DEF="T"/></Scene></X3D>)",
+                                    sdk::Encoding::XML);
+  REQUIRE(ok);
+  CHECK(ok.document.scene.defs.count("T") == 1);
+}

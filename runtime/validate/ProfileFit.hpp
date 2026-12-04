@@ -1,0 +1,39 @@
+// ProfileFit.hpp — which X3D profile's components cover a scene.
+// Part of the authoring runtime: it needs node reflection only. The component
+// tables are generated (scripts/gen_profile_tables.py); see ProfileFit.cpp for
+// their sources and limits.
+#ifndef X3D_RUNTIME_PROFILE_FIT_HPP
+#define X3D_RUNTIME_PROFILE_FIT_HPP
+
+#include "X3DDocument.hpp"
+#include "X3DHeader.hpp"
+
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace x3d::runtime {
+
+/// A component level a scene uses that a profile does not include.
+struct ComponentShortfall {
+  std::string component;
+  int level = 0;
+  /// Up to three node types from the scene in that component, then "...".
+  std::vector<std::string> nodeTypes;
+};
+
+/// The components `scene` uses above what `profile` plus the `declared`
+/// <component> statements allow, in component name order.
+std::vector<ComponentShortfall> profileShortfalls(const Scene &scene, Profile profile,
+                                                  std::span<const Component> declared = {});
+
+/// The first of `candidates` that covers `scene`, or empty. With no candidates
+/// every profile is tried, smallest first (Core, Interchange, CADInterchange,
+/// Interactive, Immersive, MedicalInterchange, Full).
+std::optional<Profile> fittingProfile(const Scene &scene,
+                                      std::span<const Profile> candidates = {});
+
+} // namespace x3d::runtime
+
+#endif // X3D_RUNTIME_PROFILE_FIT_HPP

@@ -22,7 +22,7 @@ From the checkout, install the pinned tools and regenerate:
 mise install
 mise run gen
 git status --short -- generated_cpp_bindings/ tools/x3d-cli/
-git diff -- generated_cpp_bindings/ tools/x3d-cli/*.gen.inc
+git diff -- generated_cpp_bindings/ runtime/validate/*.gen.inc
 ```
 
 `gen` updates the bindings and CLI profile tables. Review changed files

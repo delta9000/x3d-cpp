@@ -488,7 +488,7 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
 
   std::ifstream in(path, std::ios::binary);
   if (!in)
-    throw std::runtime_error("parseFile: cannot open file: " + path);
+    throw FileReadError("parseFile: cannot open file: " + path);
   std::string bytes;
   char chunk[8192];
   while (in.read(chunk, sizeof(chunk)) || in.gcount()) {
@@ -496,7 +496,7 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
     activeSession->spend(count); // check before growing the input buffer
     bytes.append(chunk, count);
   }
-  if (in.bad()) throw std::runtime_error("parseFile: read failed: " + path);
+  if (in.bad()) throw FileReadError("parseFile: read failed: " + path);
   // Inflate first: sniffByExtension already strips .gz/.gzip and the inflated
   // bytes content-sniff correctly, so no further branching is needed below.
   if (isGzip(bytes)) {
@@ -524,6 +524,51 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
         !confineRoot.empty() ? confineRoot
                              : (base.empty() ? std::string(".") : base);
   return parseDocumentImpl(bytes, enc, base, resolver, inlineResolver, "");
+}
+
+namespace {
+
+template <class Parse> LoadResult load(Parse &&parse) {
+  LoadResult result;
+  try {
+    result.document = parse();
+  } catch (const FileReadError &e) {
+    result = {LoadResult::Status::IoError, e.what(), {}};
+  } catch (const ParseResourceLimitError &e) {
+    result = {LoadResult::Status::LimitExceeded, e.what(), {}};
+  } catch (const std::length_error &e) {
+    result = {LoadResult::Status::LimitExceeded, e.what(), {}};
+  } catch (const std::bad_alloc &) {
+    throw;
+  } catch (const std::exception &e) {
+    result = {LoadResult::Status::ParseError, e.what(), {}};
+  }
+  return result;
+}
+
+} // namespace
+
+const char *loadStatusName(LoadResult::Status status) {
+  switch (status) {
+  case LoadResult::Status::Ok: return "ok";
+  case LoadResult::Status::IoError: return "io-error";
+  case LoadResult::Status::ParseError: return "parse-error";
+  case LoadResult::Status::LimitExceeded: return "limit-exceeded";
+  }
+  return "parse-error";
+}
+
+LoadResult loadFile(const std::string &path, const std::string &confineRoot,
+                    const ParseLimits &limits) {
+  return load([&] { return parseFile(path, confineRoot, limits); });
+}
+
+LoadResult loadDocument(const std::string &text, Encoding hint, const std::string &baseUrl,
+                        const ParseLimits &limits) {
+  return load([&] {
+    return parseDocument(text, hint, baseUrl, localFileProtoResolver, localFileInlineResolver,
+                         "", limits);
+  });
 }
 
 std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &)>

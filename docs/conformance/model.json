@@ -217,6 +217,7 @@
         "V41-BINDINGS",
         "V41-ENUM-RESPELLING",
         "V41-QUATERNION",
+        "VALIDATE-PROFILE-COMPONENTS",
         "VALIDATE-ROUTES",
         "VALIDATE-VALUE-SYNTAX",
         "XML-ATTRIBUTE-WHITESPACE",
@@ -5500,7 +5501,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "20.4.4; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "20.4.4; 4.4.2.2, 4.4.8.2; 20.2.1; 20.4.2; 10.4.3, 20.2.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 \u00a77 (COMPONENT statement); 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -5513,7 +5514,8 @@
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "ROUTE-IO-ALIAS",
-            "ROUTE-LOST-ON-REMOVAL"
+            "ROUTE-LOST-ON-REMOVAL",
+            "VALIDATE-PROFILE-COMPONENTS"
           ],
           "geometry": false,
           "interfaces": [
@@ -13792,10 +13794,22 @@
         "TimeSensor",
         "Transform"
       ],
-      "note": "cmdValidate now runs checkRoutes (tools/x3d-cli/validate.hpp): unresolved DEF endpoints (IMPORTed names exempt) plus every rejection from the runtime bridge, reported as `route` errors. Not part of the cli-gate verdict. Test: x3d_validate_checks_test.",
+      "note": "sdk::validate (runtime/validate/Validate.cpp) checks ROUTEs on a copy of the scene: unresolved DEF endpoints (IMPORTed names exempt) plus every rejection from the runtime bridge, reported as `route` errors. `x3d validate` and the C API report them; the cli-gate verdict does not. Test: x3d_extract_tests validate_test.",
       "severity": "major",
       "status": "fixed",
       "summary": "`x3d validate` did not check ROUTEs. A ROUTE naming an undefined DEF, an unknown field, the wrong access type or a mismatched field type passed as valid, and the runtime dropped it silently."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 \u00a77 (COMPONENT statement)",
+      "component": "Core",
+      "id": "VALIDATE-PROFILE-COMPONENTS",
+      "nodes": [
+        "TouchSensor"
+      ],
+      "note": "profileShortfalls (runtime/validate/ProfileFit.cpp) adds each declared component's level to the profile before reporting an exceedance. Test: x3d_extract_tests validate_test.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "`x3d validate` ignored `<component>` statements: a node above the declared profile was an error even when the head requested its component at that level."
     },
     {
       "clause": "ISO/IEC 19776-1 4.3",
@@ -14828,10 +14842,10 @@
     ]
   },
   "summary": {
-    "closed_count": 401,
+    "closed_count": 402,
     "component_count": 37,
     "deferred_count": 10,
-    "finding_count": 428,
+    "finding_count": 429,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 2,
