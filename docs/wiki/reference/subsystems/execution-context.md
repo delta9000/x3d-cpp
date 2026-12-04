@@ -50,26 +50,36 @@ the extractor's [replacement contract](extract-deltas.md#scoped-render-state-rep
 ## Retained batch ingress
 
 - The additive `tick(now, vector<RetainedInput>)` overload installs
-  prevalidated inputOutput storage together after clearing the previous dirty
-  set and opening the timestamp.
+  inputOutput storage together after clearing the previous dirty set and
+  opening the timestamp.
 - It then announces the installed occurrences and drains queued inputs and
   ROUTEs before the first system evaluation.
 - This lets a TimeSensor read a newly submitted cycle interval before emitting
   its first fraction.
 - Ordinary `tick(now)` retains its existing systems-first ordering.
-- Each retained entry contains a canonical `FieldAddress` and owning boxed
-  value.
-- This is an execution seam, not an admission validator: callers must
-  preflight kind, range, access, context, and topology.
+- Each retained entry contains a canonical `FieldAddress` (no `set_` or
+  `_changed` alias) and an owning boxed value.
+- The whole batch is checked before anything is stored or the tick advances
+  (`EventCascade::checkRetained`). An entry fails when its node is null, its
+  field is unknown or not inputOutput, the field has no setter, or the value
+  does not hold the field's C++ type. An enum field also takes its X3D token
+  string(s), which must all be known. The first failure throws
+  `std::invalid_argument` naming its index; storage and `tickGeneration()` are
+  unchanged.
+- The check is about kind and access only: callers still preflight range,
+  context and topology.
 - Static inputOutput fields only are accepted; author-declared Script fields
   are outside this seam.
 - Native input filters can suppress an entry.
+- `tick(now, timings, ingress, &outcomes)` reports one `IngressOutcome` per
+  entry, in batch order: `Applied` (stored) or `Filtered` (an input filter
+  dropped it).
 - Installed entries are announced without invoking their setter twice;
   observers read the final retained storage.
 - The cascade uses the same output/ROUTE guards throughout ingress and system
   evaluation, with no extra tick.
-- Failures can leave partial native effects and require retirement or provider
-  fault handling.
+- A setter that throws after the check can leave earlier entries stored;
+  callers must retire or fault that execution.
 - `callbacksIdle()` reports whether guarded calls have returned and callbacks
   remain live; it provides no synchronization.
 
@@ -303,15 +313,34 @@ The `tick(now)` implementation enforces two spec requirements:
 
 ### Field-write listeners
 
-`addFieldWriteListener(FieldWriteListener)` registers a callback run after every field write, whether a cascade delivery or `writeField`, after dirty classification. Systems use it for nodes that react to an inputOutput write themselves: IntegerTrigger re-emitting `triggerValue` (§30.4.6) and key-device focus arbitration (§21.2). A listener may post events; they join the current timestamp.
+Every listener receives a `FieldEvent` after the write and after dirty classification: `address` (alias-resolved), `node`, `field`, the delivered `value`, the tick `time` and `turn` (`tickGeneration()`), and lazily resolved `info()`, `type()` and `access()` (author fields included). A listener that needs only the address may take `const FieldAddress &`. Writes an input filter dropped are not reported. A listener may post events; they join the current timestamp.
 
-| Call | Hears | Removed by |
+Every registration returns a `ListenerId`; `removeListener(id)` removes exactly that one and returns false when it is already gone, including after its node was detached.
+
+| Call | Hears | Also removed by |
 |---|---|---|
-| `addFieldWriteListener(l)` | Every write | Never (context lifetime) |
+| `addFieldWriteListener(l)` | Every write | Nothing else (context lifetime) |
 | `addFieldWriteListener(owner, l)` | Every write | `removeFieldWriteListeners(owner)`, or detaching `owner` |
-| `addNodeFieldWriteListener(node, l)` | Writes to `node` only, found by lookup rather than offered to every listener (ShaderSystem, one per shader node) | `removeFieldWriteListeners(node)`, or detaching `node` |
+| `addNodeFieldWriteListener(node, l)` | Writes to `node`, found by lookup rather than offered to every listener (ShaderSystem, one per shader node) | `removeFieldWriteListeners(node)`, or detaching `node` |
+| `observe(node, field, l)` | Writes to one readable (inputOutput or outputOnly) field of `node`, author fields included, by any path: cascade delivery, ROUTE, staged ingress, `writeField` or a generated output. Aliases resolve to the canonical name; throws `invalid_argument` for a null node or an unknown or unreadable field | Detaching `node` |
+| `addNodeDetachListener(fn)` | `fn(node)` once for each node `detachNodes` releases, before its identity is released and its listeners removed | Nothing else |
 
-A write is offered to the listeners registered before it; one a listener adds or removes takes effect from the next write. Registration and removal are O(1) amortized outside a dispatch.
+Systems use the first three for nodes that react to a write themselves: IntegerTrigger re-emitting `triggerValue` (§30.4.6) and key-device focus arbitration (§21.2). A write is offered to the listeners registered before it; one added during a dispatch hears from the next write, and one removed during a dispatch is not called again. Registration and removal are O(1) amortized outside a dispatch.
+
+### Node identity and paths
+
+These serve a host that controls the scene from outside, such as the X3DRC
+server ([ADR-0094](../../explanation/decisions/0094-x3drc-control-protocol.md)).
+`RuntimeSession` forwards `idOf`, `nodeById`, `pathOf` and `findByPath`.
+
+| Call | Contract |
+|---|---|
+| `idOf(node)` | A `NodeId` (slot and generation), issued on first use and stable while the node is in `sceneNodes()`; the null id for any other raw pointer. `NodeId` is hashable |
+| `idOf(shared_ptr)` | The same for any node the caller holds, such as an expanded Inline's original node; the id also stops resolving when the node is destroyed |
+| `nodeById(id)` | The node, or null once it was detached. A released slot is reused with a new generation, so an old id never names another node |
+| `sceneNodes()` | Nodes reachable from the roots and retained Inline content as of the last graph build or topology refresh |
+| `pathOf(scene, node)` (`runtime/NodePath.hpp`) | A `NodePath` naming the node: the smallest DEF or IMPORT AS name in the root scene, else in a loaded Inline scene (`contexts` holds the Inline DEF names, outermost first), else its first position from the roots (`root`, then `steps` of field name and index). Empty when the node is not reachable |
+| `findByPath(scene, path)` | The node a `NodePath` names, or null |
 ## Related
 
 - [Architecture](../../explanation/architecture.md)

@@ -17,6 +17,7 @@
 #include "NavigationMode.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
+#include "NodeIdentity.hpp"
 #include "PickSystem.hpp"
 #include "PointerState.hpp"
 #include "RecursionLimits.hpp"
@@ -53,6 +54,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -280,10 +282,15 @@ public:
     for (const X3DNode *n : nodes) {
       auto *node = const_cast<X3DNode *>(n);
       for (const auto &s : systems_) s->detach(node, *this);
-      // Per-node field-write listeners capture `node` by raw pointer; they must
-      // not outlive it. detachNodes is the last gate before the caller drops
-      // the node's shared_ptr (e.g. InlineRuntimeSystem tile retirement).
+      if (!detachListeners_->empty()) {
+        const auto listeners = detachListeners_;
+        for (const auto &l : *listeners) l.fn(n);
+      }
+      // Per-node listeners capture `node` by raw pointer; they must not outlive
+      // it. detachNodes is the last gate before the caller drops the node's
+      // shared_ptr (e.g. InlineRuntimeSystem tile retirement).
       removeFieldWriteListeners(n);
+      identity_.release(n);
       bindings_.removeNode(node);
       if (eraseAuthorFields) authorFields_->erase(*node);
       sceneNodes_.erase(n);
@@ -421,7 +428,7 @@ public:
           return FieldWriteResult::TypeMismatch;
         }
       }
-      onFieldWritten(address, std::move(retained));
+      onFieldWritten(address, std::move(retained), value);
       return FieldWriteResult::Ok;
     }
     address.field = resolveFieldAlias(authorFields, field);
@@ -431,8 +438,8 @@ public:
       if (!cascade_.acceptsInput(address, value)) return FieldWriteResult::Filtered;
       if (!anyMatchesFieldType(value, authored.type)) return FieldWriteResult::TypeMismatch;
       std::any retained = authored.get && authored.isNode() ? authored.get(*node) : std::any{};
-      authorFields_->setValue(*node, address.field, std::move(value));
-      onFieldWritten(address, std::move(retained));
+      authorFields_->setValue(*node, address.field, value);
+      onFieldWritten(address, std::move(retained), value);
       return FieldWriteResult::Ok;
     }
     return FieldWriteResult::UnknownField;
@@ -463,9 +470,13 @@ public:
   void tick(double now) { tick(now, nullptr); }
 
   using RetainedInput = EventCascade::RetainedInput;
-  /// Prevalidated retained candidates become visible together, before systems.
+  using IngressOutcome = EventCascade::IngressOutcome;
+  /// Retained candidates become visible together, before systems. The whole
+  /// batch is checked first (EventCascade::checkRetained); a failing input
+  /// throws invalid_argument before anything is stored or the tick advances.
   /// Queued input occurrences and ROUTEs share this tick's timestamp guards.
-  /// A failure can leave partial native effects; no rollback is promised.
+  /// A failure after the check can leave partial native effects; no rollback
+  /// is promised.
   void tick(double now, const std::vector<RetainedInput> &ingress) {
     tick(now, nullptr, ingress);
   }
@@ -475,6 +486,20 @@ public:
 
   void tick(double now, TickTimings *timings,
             const std::vector<RetainedInput> &ingress) {
+    tick(now, timings, ingress, nullptr);
+  }
+
+  /// As above; `outcomes`, when not null, receives one IngressOutcome per
+  /// ingress input in batch order (Applied or Filtered by an input filter).
+  void tick(double now, TickTimings *timings,
+            const std::vector<RetainedInput> &ingress,
+            std::vector<IngressOutcome> *outcomes) {
+    if (outcomes) outcomes->clear();
+    // Check before the re-entrancy guard and the tick counter: a rejected
+    // batch is not an advance.
+    for (std::size_t i = 0; i < ingress.size(); ++i)
+      if (auto why = EventCascade::checkRetained(ingress[i]); !why.empty())
+        throw std::invalid_argument("retained ingress input " + std::to_string(i) + ": " + why);
     auto invocation = callbacks_.enter();
     // Guard against re-entrant tick() (e.g. a System calling tick() from
     // update()).  A recursive tick would clobber the outer tick's timestamp
@@ -507,7 +532,8 @@ public:
     std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
     cascade_.beginTimestamp();            // open the tick's single timestamp
     if (!ingress.empty()) {
-      cascade_.stageRetained(ingress);
+      auto staged = cascade_.stageRetained(ingress);
+      if (outcomes) *outcomes = std::move(staged);
       cascade_.process(/*freshTimestamp=*/false);
       flushDetachedNodes();
     }
@@ -733,30 +759,194 @@ public:
   // reference-consumer interaction spec.
   bool pointerConsumedBySensor() const { return pointerConsumedBySensor_; }
 
-  /// Called after every field write (a cascade delivery or writeField), for a
-  /// System whose node reacts to an inputOutput write itself — e.g. §30.4.6
-  /// IntegerTrigger re-emitting triggerValue, §21.2 key-device focus. The
-  /// listener may post events; they join the current timestamp.
-  using FieldWriteListener = std::function<void(const FieldAddress &)>;
-  void addFieldWriteListener(FieldWriteListener l) {
-    addFieldWriteListener(nullptr, std::move(l));
+  // --- Field-write listeners -------------------------------------------------
+
+  /**
+   * @brief One field write, as listeners see it.
+   * @details `value` is the delivered value: the stored value for an
+   *          inputOutput or outputOnly field (an enum field written by token
+   *          carries the token string), the occurrence for an inputOnly field
+   *          (for addChildren, the nodes added). It is valid only during the
+   *          callback. `time` is the context's current time and `turn` its
+   *          tickGeneration() when the write happened; a write between ticks
+   *          carries the last tick's values.
+   */
+  struct FieldEvent {
+    const FieldAddress &address; ///< Canonical (alias-resolved) address.
+    X3DNode *node;
+    std::string_view field;
+    const std::any &value;
+    double time;
+    std::uint64_t turn;
+
+    /// The static reflection entry, or null for an author (Script) field.
+    const FieldInfo *info() const { resolve(); return info_; }
+    X3DFieldType type() const { resolve(); return type_; }
+    AccessType access() const { resolve(); return access_; }
+
+    /// A listener that needs only the address may take `const FieldAddress &`.
+    operator const FieldAddress &() const { return address; }
+
+    FieldEvent(const FieldAddress &a, const std::any &v, double t, std::uint64_t n,
+               const DynamicFieldStore *author)
+        : address(a), node(a.node), field(a.field), value(v), time(t), turn(n), author_(author) {}
+
+  private:
+    void resolve() const {
+      if (resolved_) return;
+      resolved_ = true;
+      if (!node) return;
+      if ((info_ = findField(*node, field))) {
+        type_ = info_->type;
+        access_ = info_->access;
+        return;
+      }
+      if (author_)
+        for (const auto &f : author_->authorFields(*node))
+          if (f.x3dName == field) { type_ = f.type; access_ = f.access; return; }
+    }
+    const DynamicFieldStore *author_;
+    mutable bool resolved_ = false;
+    mutable const FieldInfo *info_ = nullptr;
+    mutable X3DFieldType type_ = X3DFieldType::SFBool;
+    mutable AccessType access_ = AccessType::InputOutput;
+  };
+
+  /// A registration token. 0 never names a listener.
+  using ListenerId = std::uint64_t;
+  using FieldListener = std::function<void(const FieldEvent &)>;
+
+  /// Called after every field write (a cascade delivery, staged ingress or
+  /// writeField), for a System whose node reacts to a write itself — e.g.
+  /// §30.4.6 IntegerTrigger re-emitting triggerValue, §21.2 key-device focus.
+  /// Writes an input filter dropped are not reported. The listener may post
+  /// events; they join the current timestamp.
+  ListenerId addFieldWriteListener(FieldListener l) {
+    return addFieldWriteListener(nullptr, std::move(l));
   }
   /**
    * @brief Owner-tagged variant: the listener is removed when `owner` is
    *        detached (detachNodes), so it can never outlive the node it
    *        captures a raw pointer to. Use for per-node listeners.
    */
-  void addFieldWriteListener(const X3DNode *owner, FieldWriteListener l) {
-    writable(fieldWriteListeners_).push_back({owner, std::move(l)});
+  ListenerId addFieldWriteListener(const X3DNode *owner, FieldListener l) {
+    const ListenerId id = nextListenerId_++;
+    writable(fieldWriteListeners_).push_back({id, owner, std::move(l)});
+    listenerIndex_[id] = {ListenerKind::Global, owner};
+    return id;
   }
-  /// Like the owner-tagged variant, but called only for writes to `node`
-  /// itself, and removed with removeFieldWriteListeners(node). Dispatch looks
-  /// the node up instead of offering the write to every listener, so a System
-  /// that watches one field set per node (shaders per Appearance) costs
-  /// nothing on unrelated writes.
-  void addNodeFieldWriteListener(const X3DNode *node, FieldWriteListener l) {
-    writable(nodeFieldWriteListeners_)[node].push_back(std::move(l));
+  /// Called only for writes to `node` itself, and removed when `node` is
+  /// detached. Dispatch looks the node up instead of offering the write to
+  /// every listener, so a System that watches one field set per node (shaders
+  /// per Appearance) costs nothing on unrelated writes.
+  ListenerId addNodeFieldWriteListener(const X3DNode *node, FieldListener l) {
+    const ListenerId id = nextListenerId_++;
+    writable(nodeFieldWriteListeners_)[node].push_back({id, std::move(l)});
+    listenerIndex_[id] = {ListenerKind::Node, node};
+    return id;
   }
+  /// Called once per delivery to one readable field (inputOutput or
+  /// outputOnly, author fields included) of `node`, by any path: cascade
+  /// delivery, ROUTE, staged ingress, writeField or a generated output. Field
+  /// aliases resolve to the canonical name. Throws invalid_argument for a null
+  /// node, an unknown field or one that cannot be read. Removed with
+  /// removeListener or when `node` is detached.
+  ListenerId observe(const X3DNode *node, std::string_view field, FieldListener l) {
+    if (!node || !l) throw std::invalid_argument("observe needs a node and a callback");
+    const std::string canonical = resolveFieldAlias(node, std::string(field));
+    bool found = false;
+    for (const auto &info : effectiveFields(*node, *authorFields_)) {
+      if (info.x3dName != canonical) continue;
+      if ((info.access != AccessType::InputOutput && info.access != AccessType::OutputOnly) ||
+          !info.get)
+        throw std::invalid_argument("observe needs a readable field: " + canonical);
+      found = true;
+      break;
+    }
+    if (!found) throw std::invalid_argument("observe: unknown field " + canonical);
+    const ListenerId id = nextListenerId_++;
+    writable(fieldObservers_)[node].push_back({id, canonical, std::move(l)});
+    listenerIndex_[id] = {ListenerKind::Field, node};
+    return id;
+  }
+  /// Remove exactly one registration. Safe from inside any callback, its own
+  /// included: a removed listener is not called again, even for a write
+  /// already being dispatched. False if the id is unknown or already removed
+  /// (including by its node's detach).
+  bool removeListener(ListenerId id) {
+    auto it = listenerIndex_.find(id);
+    if (it == listenerIndex_.end()) return false;
+    const auto [kind, node] = it->second;
+    listenerIndex_.erase(it);
+    ++listenerRemovals_;
+    auto drop = [id](auto &v) {
+      v.erase(std::remove_if(v.begin(), v.end(), [id](const auto &e) { return e.id == id; }), v.end());
+    };
+    switch (kind) {
+    case ListenerKind::Global: drop(writable(fieldWriteListeners_)); break;
+    case ListenerKind::Node: {
+      auto &map = writable(nodeFieldWriteListeners_);
+      if (auto f = map.find(node); f != map.end()) { drop(f->second); if (f->second.empty()) map.erase(f); }
+      break;
+    }
+    case ListenerKind::Field: {
+      auto &map = writable(fieldObservers_);
+      if (auto f = map.find(node); f != map.end()) { drop(f->second); if (f->second.empty()) map.erase(f); }
+      break;
+    }
+    case ListenerKind::Detach: drop(writable(detachListeners_)); break;
+    }
+    return true;
+  }
+  /// Remove every listener tagged with or scoped to `owner` (no-op if none).
+  void removeFieldWriteListeners(const X3DNode *owner) {
+    ++listenerRemovals_;
+    auto owned = [owner](const GlobalListener &e) { return e.owner == owner; };
+    if (owner && std::any_of(fieldWriteListeners_->begin(), fieldWriteListeners_->end(), owned)) {
+      auto &list = writable(fieldWriteListeners_);
+      for (const auto &e : list) if (e.owner == owner) listenerIndex_.erase(e.id);
+      list.erase(std::remove_if(list.begin(), list.end(), owned), list.end());
+    }
+    if (auto f = nodeFieldWriteListeners_->find(owner); f != nodeFieldWriteListeners_->end()) {
+      for (const auto &e : f->second) listenerIndex_.erase(e.id);
+      writable(nodeFieldWriteListeners_).erase(owner);
+    }
+    if (auto f = fieldObservers_->find(owner); f != fieldObservers_->end()) {
+      for (const auto &e : f->second) listenerIndex_.erase(e.id);
+      writable(fieldObservers_).erase(owner);
+    }
+  }
+
+  /// Called once for each node as detachNodes releases it, before its
+  /// identity is released and its listeners removed. Remove with
+  /// removeListener.
+  using NodeDetachListener = std::function<void(const X3DNode *)>;
+  ListenerId addNodeDetachListener(NodeDetachListener fn) {
+    const ListenerId id = nextListenerId_++;
+    writable(detachListeners_).push_back({id, std::move(fn)});
+    listenerIndex_[id] = {ListenerKind::Detach, nullptr};
+    return id;
+  }
+
+  // --- Node identity -----------------------------------------------------------
+
+  /// The node's generation-checked identity, issued on first use. It stops
+  /// resolving once the node is detached (see NodeIdentity). A node outside
+  /// sceneNodes() gets the null identity.
+  NodeId idOf(const X3DNode *node) {
+    return node && sceneNodes_.count(node) ? identity_.idOf(node) : NodeId{};
+  }
+  /// As above for any node the caller holds, such as an expanded Inline's
+  /// original node: the identity also stops resolving when the node is
+  /// destroyed.
+  NodeId idOf(const std::shared_ptr<X3DNode> &node) { return identity_.idOf(node); }
+  /// The owning pointer for an identity issued from a shared_ptr, or null.
+  std::shared_ptr<X3DNode> lockById(NodeId id) const { return identity_.lock(id); }
+  /// The live node an identity names, or null after the node was detached.
+  X3DNode *nodeById(NodeId id) const { return identity_.resolve(id); }
+  /// Every node reachable from the scene roots and retained Inline content,
+  /// as of the last scene-graph build or topology refresh.
+  const std::unordered_set<const X3DNode *> &sceneNodes() const { return sceneNodes_; }
 
 private:
   // Copy-on-write: a dispatch in progress holds a snapshot (a second
@@ -768,22 +958,12 @@ private:
   }
 
   void installFieldWriteObserver() {
-    cascade_.observer_ = [this](const FieldAddress &a, std::any retained) {
-      onFieldWritten(a, std::move(retained));
+    cascade_.observer_ = [this](const FieldAddress &a, std::any retained, const std::any &value) {
+      onFieldWritten(a, std::move(retained), value);
     };
   }
 
 public:
-  /// Remove every listener registered with this owner (no-op if none).
-  void removeFieldWriteListeners(const X3DNode *owner) {
-    auto owned = [owner](const FieldWriteListenerEntry &e) { return e.owner == owner; };
-    if (std::any_of(fieldWriteListeners_->begin(), fieldWriteListeners_->end(), owned)) {
-      auto &list = writable(fieldWriteListeners_);
-      list.erase(std::remove_if(list.begin(), list.end(), owned), list.end());
-    }
-    if (nodeFieldWriteListeners_->count(owner))
-      writable(nodeFieldWriteListeners_).erase(owner);
-  }
   void setPointerConsumedBySensor(bool v) { pointerConsumedBySensor_ = v; }
 
   /// Accumulated world transform at `node` (product of ancestor Transform
@@ -1176,7 +1356,7 @@ private:
   /// Map a delivered field to dirty flags on its node.
   // A field was written (cascade delivery or writeField): feed dirty tracking,
   // then the Systems that react to inputOutput writes.
-  void onFieldWritten(const FieldAddress &a, std::any retained = {}) {
+  void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value) {
     // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
     if (retained.has_value() && (ticking_ || cascade_.processDepth_ != 0))
       retainedNodeValues_.push_back(std::move(retained));
@@ -1192,17 +1372,31 @@ private:
                    dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr ||
                    dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(a.node) != nullptr))
       pick_.invalidateMeshes();
-    // Snapshots: a listener may add or remove listeners while it runs, and
-    // the write is still offered to exactly the set registered before it.
+    // Snapshots: a listener may add or remove listeners while it runs. The
+    // write is offered to the set registered before it, less any removed
+    // since (checked only once a removal has happened during this dispatch).
     const auto listeners = fieldWriteListeners_;
+    const std::uint64_t removals = listenerRemovals_;
+    auto live = [&](ListenerId id) {
+      return listenerRemovals_ == removals || listenerIndex_.count(id) != 0;
+    };
+    const bool nodeLive = a.node && !cascade_.removed_.count(a.node);
+    std::shared_ptr<NodeFieldWriteListeners> nodes;
+    std::shared_ptr<FieldObserverMap> observers;
+    if (nodeLive && !nodeFieldWriteListeners_->empty()) nodes = nodeFieldWriteListeners_;
+    if (nodeLive && !fieldObservers_->empty()) observers = fieldObservers_;
+    if (listeners->empty() && !nodes && !observers) return;
+    const FieldEvent event(a, value, now_, tickGeneration_, authorFields_.get());
     for (const auto &l : *listeners)
-      if (!l.owner || !cascade_.removed_.count(l.owner)) l.fn(a);
-    if (a.node && !nodeFieldWriteListeners_->empty()) {
-      const auto nodes = nodeFieldWriteListeners_;
-      auto found = nodes->find(a.node);
-      if (found != nodes->end() && !cascade_.removed_.count(a.node))
-        for (const auto &fn : found->second) fn(a);
-    }
+      if ((!l.owner || !cascade_.removed_.count(l.owner)) && live(l.id)) l.fn(event);
+    if (nodes)
+      if (auto found = nodes->find(a.node); found != nodes->end())
+        for (const auto &l : found->second)
+          if (live(l.id)) l.fn(event);
+    if (observers)
+      if (auto found = observers->find(a.node); found != observers->end())
+        for (const auto &o : found->second)
+          if (o.field == a.field && live(o.id)) o.fn(event);
   }
 
   // X3D 4.1 load reports (TextureOutputs.hpp): they describe the loaded
@@ -1313,10 +1507,25 @@ private:
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
   bool ticking_ = false; // reentrancy guard for tick()
   bool pointerConsumedBySensor_ = false; // per-tick nav/sensor arbitration flag
-  struct FieldWriteListenerEntry {
+  struct GlobalListener {
+    ListenerId id;
     const X3DNode *owner; // nullptr = context-lifetime listener
-    FieldWriteListener fn;
+    FieldListener fn;
   };
+  struct NodeListener {
+    ListenerId id;
+    FieldListener fn;
+  };
+  struct FieldObserver {
+    ListenerId id;
+    std::string field; // canonical
+    FieldListener fn;
+  };
+  struct DetachListener {
+    ListenerId id;
+    NodeDetachListener fn;
+  };
+  enum class ListenerKind : std::uint8_t { Global, Node, Field, Detach };
   // boundViewpointWorldPose memo (see there).
   mutable layering::LayerIndex layers_;
   mutable std::uint64_t layersTopology_ = 0;
@@ -1326,13 +1535,21 @@ private:
   mutable std::uint64_t vpWorldTopology_ = 0;
   mutable bool vpWorldValid_ = false;
   mutable std::vector<const X3DNode *> vpWorldAncestors_;
-  using FieldWriteListenerList = std::vector<FieldWriteListenerEntry>;
+  using FieldWriteListenerList = std::vector<GlobalListener>;
   using NodeFieldWriteListeners =
-      std::unordered_map<const X3DNode *, std::vector<FieldWriteListener>>;
+      std::unordered_map<const X3DNode *, std::vector<NodeListener>>;
+  using FieldObserverMap = std::unordered_map<const X3DNode *, std::vector<FieldObserver>>;
+  using DetachListenerList = std::vector<DetachListener>;
   // Shared so a dispatch snapshots them by reference, not by deep-copying
   // thousands of std::functions per field write (see writable()).
   std::shared_ptr<FieldWriteListenerList> fieldWriteListeners_ =
       std::make_shared<FieldWriteListenerList>();
+  std::shared_ptr<FieldObserverMap> fieldObservers_ = std::make_shared<FieldObserverMap>();
+  std::shared_ptr<DetachListenerList> detachListeners_ = std::make_shared<DetachListenerList>();
+  std::unordered_map<ListenerId, std::pair<ListenerKind, const X3DNode *>> listenerIndex_;
+  ListenerId nextListenerId_ = 1;
+  std::uint64_t listenerRemovals_ = 0; // bumped by every removal; see onFieldWritten
+  NodeIdentity identity_;
   std::shared_ptr<NodeFieldWriteListeners> nodeFieldWriteListeners_ =
       std::make_shared<NodeFieldWriteListeners>();
 };

@@ -34,6 +34,9 @@ void tick(double now,
           const std::vector<X3DExecutionContext::RetainedInput> &ingress);
 void tick(double now, X3DExecutionContext::TickTimings *timings,
           const std::vector<X3DExecutionContext::RetainedInput> &ingress = {});
+void tick(double now, X3DExecutionContext::TickTimings *timings,
+          const std::vector<X3DExecutionContext::RetainedInput> &ingress,
+          std::vector<X3DExecutionContext::IngressOutcome> *outcomes);
 
 RenderDelta fullSnapshot();
 RenderDelta delta();
@@ -43,7 +46,8 @@ RenderDelta delta();
 |---|---|
 | `create` | Takes the document and options by value and returns an owning `unique_ptr`. The session itself is neither copyable nor movable |
 | `tick` | Advances the context using host time in seconds; repeated timestamps are allowed |
-| `tick` with `ingress` | Supplies a retained batch before systems run; admission and value rules are in [retained batch ingress](subsystems/execution-context.md#retained-batch-ingress) |
+| `tick` with `ingress` | Supplies a retained batch before systems run. The batch is checked whole first and throws before the tick advances if any entry fails; rules are in [retained batch ingress](subsystems/execution-context.md#retained-batch-ingress) |
+| `tick` with `outcomes` | Also reports one `IngressOutcome` (`Applied` or `Filtered`) per ingress entry |
 | `tick` with `timings` | Fills phase timings when the pointer is non-null. A null pointer disables those clock reads; see [Measure tick phases](../how-to/measure-tick-phases.md) |
 | `fullSnapshot` | Returns every current placement in `added` and replaces the extraction baseline |
 | `delta` | Returns changes for the latest settled tick. Subsequent calls between ticks can consume [glyph atlas invalidations](subsystems/extract-text.md#glyph-atlas-meshes). See the [delta contract](subsystems/extract.md#one-delta-per-tick-contract) for baseline and pull timing rules |
