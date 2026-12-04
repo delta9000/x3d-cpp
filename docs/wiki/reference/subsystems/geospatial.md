@@ -104,8 +104,6 @@ geoid lookup in the swap-test; without it that case is skipped.
   synchronize its own mutable caches.
 - Sharing mutable native node graphs between active worlds is not an isolation
   guarantee.
-- This ownership model does not add Geospatial capabilities to the portable
-  four-node SAI provider.
 
 ## Related
 

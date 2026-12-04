@@ -1,7 +1,6 @@
 """X3D field-type tables consumed by the UOM parser.
 
-These map X3D field types to the C++ spellings the parser records. The runtime
-generator and the SAI SDK generator (sai/) both read them from here.
+These map X3D field types to the C++ spellings the parser records.
 """
 
 FIELD_TYPE_MAPPING = {

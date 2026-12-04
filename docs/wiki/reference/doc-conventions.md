@@ -29,7 +29,6 @@ conventions below require review; the build does not enforce them.
 | `reference/examples/` | Find an example program's capabilities and options | What it covers, how to build it, and its options |
 | `explanation/` | Understand how and why a design works | Concepts, relationships, tradeoffs, and diagrams; link to separate procedures for tasks |
 | `explanation/decisions/` | Understand one binding design decision | The [ADR template](../explanation/decisions/0000-template.md) |
-| `sai/` | Work with the SAI SDK | The same four directories inside `sai/` |
 
 Choose the page kind by what the reader needs to do, then choose the format
 that makes the material clear. Use tables to compare cases, numbered steps
@@ -38,7 +37,7 @@ for a sequence, and paragraphs to develop an explanation.
 When adding or revising a page:
 
 - New material goes into the matching directory, the `mkdocs.yml` nav, and the
-  landing page (`index.md`, or `sai/index.md` for SAI material).
+  landing page (`index.md`).
 - Keep authoritative behavior and detailed contracts in reference, and link
   to them from tutorials, how-to guides, and explanation.
 - If a page takes on a second purpose, split that material into a linked page.
@@ -53,11 +52,10 @@ When adding or revising a page:
 | Location | Holds | Rule |
 |---|---|---|
 | `README.md`, `CONTRIBUTING.md` | The pitch, a quick start and links | Pointers into the tree; no reference material |
-| READMEs under `examples/`, `sai/`, `adapters/sai_provider/`, `tests/cmake/sai_*/` | What the directory is and one command | Short pointers into the tree |
+| READMEs under `examples/` and `adapters/` | What the directory is and one command | Short pointers into the tree |
 | READMEs under `examples/*/assets/` | Asset provenance, licensing and the recipe that regenerates the assets | Stay with the assets; how to run an example goes in `reference/examples/` |
 | `README.generator.md` | The PyPI package description for `x3d-cpp-gen` | Packaged metadata; keep self-contained |
-| `docs/conformance/` | The findings register and its generated view | Edit the YAML; never hand-edit generated files |
-| `sai/docs/conformance/` | The SAI service register and its baseline | Same |
+| `docs/conformance/` | The findings register and its generated view, and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; never hand-edit generated files |
 | `CHANGELOG.md` | Release notes | |
 
 The old dated specs and plans (`docs/superpowers/`, `docs/plans/`,

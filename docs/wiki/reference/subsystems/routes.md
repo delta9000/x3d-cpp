@@ -130,8 +130,7 @@ FieldTable effectiveFields(const X3DNode &node, const DynamicFieldStore &store);
 - `RouteError::scope` identifies `Scene`, `ProtoBody`, or `Inline`; `index` is
   relative to that route collection.
 - Unconnected PROTO interface fields use their independent entries in the
-  Scene author-field store; this does not imply a general native SAI prototype
-  object model.
+  Scene author-field store.
 
 ## Related
 

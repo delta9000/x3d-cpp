@@ -6,7 +6,7 @@ updated: 2026-10-07
 related:
   - 0014-dynamic-field-foundation.md
   - ../../reference/subsystems/execution-context.md
-  - ../../reference/subsystems/system-script-sai.md
+  - ../../reference/subsystems/system-script.md
   - ../../reference/subsystems/proto-expand.md
 ---
 
@@ -114,5 +114,5 @@ or SAI conformance.
 
 - [ADR-0014: Dynamic Field Foundation for Script Author Fields](0014-dynamic-field-foundation.md)
 - [Execution Context](../../reference/subsystems/execution-context.md)
-- [Script / SAI Runtime](../../reference/subsystems/system-script-sai.md)
+- [Script / SAI Runtime](../../reference/subsystems/system-script.md)
 - [PROTO/EXTERNPROTO Expansion](../../reference/subsystems/proto-expand.md)

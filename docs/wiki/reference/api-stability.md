@@ -52,5 +52,3 @@ pre-1.0 release policy above.
   contract, not a wire format or a C ABI.
 - Runtime results are not bit-identical across compilers, architectures or
   backends; see [Architecture](../explanation/architecture.md#floating-point-reproducibility).
-- The SAI SDK states its own stability in
-  [SAI scope and limits](../sai/explanation/scope-and-limits.md).

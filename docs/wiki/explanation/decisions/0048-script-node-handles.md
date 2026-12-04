@@ -4,7 +4,7 @@ summary: A script engine never holds a C++ node pointer. Each backend interns no
 tags: [adr, script, sai, memory-safety, security]
 updated: 2026-09-25
 related:
-  - ../../reference/subsystems/system-script-sai.md
+  - ../../reference/subsystems/system-script.md
   - 0013-js-engine-choice.md
   - 0014-dynamic-field-foundation.md
   - 0022-scriptengine-second-backend-swap-test.md
@@ -157,7 +157,7 @@ every cross-node write.
 
 ## Related
 
-- [Script / SAI Runtime subsystem](../../reference/subsystems/system-script-sai.md)
+- [Script / SAI Runtime subsystem](../../reference/subsystems/system-script.md)
 - [ADR-0014: Dynamic Field Foundation](0014-dynamic-field-foundation.md): the
   author-field store, whose raw-pointer keying was fixed in the same change
 - Tests: `runtime/script/tests/ecmascript_backend_test.cpp` and

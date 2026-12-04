@@ -3537,8 +3537,7 @@
     through FieldValueIO, CanonicalXmlWriter, every reader and writer, PROTO
     field declarations, DynamicField, both script backends (SFQuaternion /
     MFQuaternion constructors in FieldTypesPrelude.hpp), shader uniforms (as a
-    vec4) and x3d-cli scene equivalence. The SAI value model has no quaternion
-    kind, so the SAI provider describes it as sf_vec4d/mf_vec4d. Tests:
+    vec4) and x3d-cli scene equivalence. Tests:
     x3d_codecs_tests fval_extended_test, enum_quote_test.
 
 - id: V41-ENUM-RESPELLING

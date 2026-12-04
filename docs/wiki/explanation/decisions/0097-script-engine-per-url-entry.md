@@ -6,7 +6,7 @@ updated: 2026-12-04
 related:
   - 0022-scriptengine-second-backend-swap-test.md
   - ../external-script-hosts.md
-  - ../../reference/subsystems/system-script-sai.md
+  - ../../reference/subsystems/system-script.md
 ---
 
 # ADR-0097: One ScriptSystem picks a Script's engine per url entry

@@ -91,7 +91,8 @@ auto changes = session->delta();          // apply only what changed
 | Build scenes in code | [Build a scene in code](docs/wiki/how-to/build-a-scene-in-code.md) |
 | See what is covered | [SDK capabilities](docs/wiki/reference/capabilities.md) |
 | Render headless, convert assets, run the examples | [Examples](docs/wiki/reference/examples/index.md) |
-| Drive a scene through the Scene Access Interface | [SAI SDK](docs/wiki/sai/index.md) |
+| Embed the runtime in a C program | [Use x3d-cpp from C](docs/wiki/how-to/use-x3d-cpp-from-c.md) |
+| Control a running scene from another process | [Control a scene with X3DRC](docs/wiki/how-to/control-a-scene-with-x3drc.md) |
 | Regenerate the bindings | [Generator](docs/wiki/reference/subsystems/generator.md) and [Regenerate the golden bindings](docs/wiki/how-to/regenerate-goldens.md) |
 | Contribute | [CONTRIBUTING.md](CONTRIBUTING.md) |
 

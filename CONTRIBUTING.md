@@ -12,7 +12,6 @@ Gaps against the X3D specification go in
 | Know what a release may break | [API stability](docs/wiki/reference/api-stability.md) |
 | Change the generator output | [Regenerate the golden bindings](docs/wiki/how-to/regenerate-goldens.md) |
 | Write or move documentation | [Documentation conventions](docs/wiki/reference/doc-conventions.md) |
-| Work on the SAI SDK | [Verify a change (SAI)](docs/wiki/sai/how-to/verify-a-change.md) |
 
 The pull request checklist is
 [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md): a

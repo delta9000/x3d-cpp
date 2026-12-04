@@ -4,12 +4,11 @@ summary: Carry extracted materials and compare retained presentation frames by p
 tags: [adr, sai, provider, extraction]
 updated: 2026-12-02
 related:
-  - ../../sai/reference/presentation-feed.md
 ---
 
 # ADR-0066: Native SAI presentation materials and frame deltas
 
-Accepted; implemented.
+Superseded by [ADR-0098](0098-retire-sai-sdk.md) (2026-12-04): the `sai/` SDK and its native provider were removed.
 
 CAVEOS invented a material for every native SAI placement and diffed snapshot placement keys, mesh identities, and matrices in its host adapter.
 The provider can supply both without adding a frame queue or changing portable
@@ -48,4 +47,4 @@ The existing `sai_provider_presentation` executable includes the focused
 
 ## Related
 
-- [SAI native presentation feed](../../sai/reference/presentation-feed.md)
+- [SAI native presentation feed](https://github.com/delta9000/x3d-cpp/blob/5da1870/docs/wiki/sai/reference/presentation-feed.md)

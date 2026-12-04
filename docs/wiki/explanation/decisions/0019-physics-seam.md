@@ -21,7 +21,7 @@ Accepted
 
 The X3D §37 RigidBodyPhysics nodes (`RigidBodyCollection`, `RigidBody`, `CollidableShape`, joints) were modeled in the generated bindings but behaviorally **inert** — no System stepped them, so ROUTEs into them were silently dropped. Closing this gap requires a real physics integrator (collision detection, constraint solving, numerical integration), which is a large, specialized body of code best supplied by an existing engine (Jolt, Bullet, PhysX).
 
-The forces: (1) the spec-correct core must stay **engine-agnostic and dependency-light** — a renderer/embedder should not be forced to pull a physics engine, and a different engine should be substitutable; (2) the SDK already has a proven pattern for exactly this — the [Script/SAI](../../reference/subsystems/system-script-sai.md) `ScriptEngine`→Duktape seam and the [ext firewall](0001-ext-firewall.md) — where foreign code lives behind a contract, gated, isolated; (3) `x3d sim` already shipped a real-but-no-op `attachPhysics()` hook and the test harness (golden traces, determinism, behavioral assertions) built to validate a backend.
+The forces: (1) the spec-correct core must stay **engine-agnostic and dependency-light** — a renderer/embedder should not be forced to pull a physics engine, and a different engine should be substitutable; (2) the SDK already has a proven pattern for exactly this — the [Script/SAI](../../reference/subsystems/system-script.md) `ScriptEngine`→Duktape seam and the [ext firewall](0001-ext-firewall.md) — where foreign code lives behind a contract, gated, isolated; (3) `x3d sim` already shipped a real-but-no-op `attachPhysics()` hook and the test harness (golden traces, determinism, behavioral assertions) built to validate a backend.
 
 ## Decision
 

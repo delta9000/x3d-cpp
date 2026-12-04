@@ -63,9 +63,7 @@ resource, and identity rules.
 | Physics | PhysicsBackend interface and optional Jolt implementation: rigid bodies, all six §37 joints with motors, stops and joint outputs, contacts. | [Physics](subsystems/physics.md) |
 | Asset loading | Host byte resolution with file and optional libcurl adapters, and resolver callbacks that receive the requesting node's source base URL. | [Asset loading](subsystems/system-asset-io.md) |
 | Image decoding | Optional stb and Wuffs implementations of TextureResolver; both decode DDS layers, cube maps and volumes, and NRRD volumes. | [Image decoding](subsystems/system-texture-decode.md) |
-| Script execution | ScriptEngine interface, engine choice per url entry, Duktape implementation, optional QuickJS comparison engine, Java Scripts in an external JVM (X3DRC builds with a JDK), bounded script heaps, and length-preserving string fields and scene creation. | [Script execution](subsystems/system-script-sai.md) |
-| SAI SDK | Portable C++20 SAI provider contract (`sai/`) with a reference backend, reference-only kernel extensions and its own UOM-driven generator; builds and installs separately from the runtime. | [SAI SDK](../sai/index.md) |
-| Native SAI provider | Opt-in portable service over a bounded native node subset, with named-node discovery, presentation materials and deltas, session adoption, and queued live ROUTE addition. | [Native SAI provider](../sai/reference/native-provider.md) |
+| Script execution | ScriptEngine interface, engine choice per url entry, Duktape implementation, optional QuickJS comparison engine, Java Scripts in an external JVM (X3DRC builds with a JDK), bounded script heaps, and length-preserving string fields and scene creation. | [Script execution](subsystems/system-script.md) |
 | Extensions | Opt-in registration of host-native EXTERNPROTO nodes, foreign geometry support, and physical-room and tracked-device sensors behind a separate header and target. | [Extensions](subsystems/ext-firewall.md) |
 
 ## Related

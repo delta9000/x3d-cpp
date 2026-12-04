@@ -88,6 +88,24 @@ TEST_CASE("retained ingress: outcomes report applied and filtered inputs in orde
     if (f.x3dName == "fogType") CHECK(f.getEnumString(*def(*s, "F")) == "EXPONENTIAL");
 }
 
+TEST_CASE("retained ingress: a TimeSensor uses an ingress cycleInterval in the same tick") {
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(
+      R"X3D(<X3D profile="Immersive" version="4.0"><Scene>
+        <TimeSensor DEF="Clock" loop="true" cycleInterval="1"/>
+      </Scene></X3D>)X3D",
+      x3d::codec::Encoding::XML));
+  X3DNode *clock = def(*s, "Clock");
+  std::vector<float> fractions;
+  s->context().observe(clock, "fraction_changed", [&](const X3DExecutionContext::FieldEvent &e) {
+    fractions.push_back(std::any_cast<float>(e.value));
+  });
+  s->tick(0.5, Ingress{{{clock, "cycleInterval"}, std::any(2.0)}});
+  REQUIRE_FALSE(fractions.empty());
+  for (float f : fractions) CHECK(f == doctest::Approx(0.25f));
+  CHECK(read<float>(*clock, "fraction_changed") == doctest::Approx(0.25f));
+  CHECK(s->context().tickGeneration() == 1);
+}
+
 TEST_CASE("node identity: ids resolve until the node is detached, then stay dead") {
   auto s = session();
   auto &ctx = s->context();
