@@ -37,9 +37,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -64,9 +62,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(
         FieldInfo{"enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -91,9 +87,7 @@ const FieldTable &StringSensor::fields() const {
                             &typeid(SFBool)};
                   },
 
-                  X3DVersion{3, 0}
-
-        });
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "enteredText", X3DFieldType::SFString, AccessType::OutputOnly, "",
@@ -117,9 +111,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "finalText", X3DFieldType::SFString, AccessType::OutputOnly, "",
@@ -142,9 +134,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -168,9 +158,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(
         FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -195,9 +183,7 @@ const FieldTable &StringSensor::fields() const {
                             &typeid(SFBool)};
                   },
 
-                  X3DVersion{3, 0}
-
-        });
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -221,9 +207,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -247,9 +231,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -273,9 +255,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -299,9 +279,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -325,9 +303,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -351,9 +327,7 @@ const FieldTable &StringSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

@@ -36,9 +36,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
@@ -63,9 +61,7 @@ const FieldTable &BallJoint::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "body1AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -89,9 +85,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
@@ -116,9 +110,7 @@ const FieldTable &BallJoint::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "body2AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -142,9 +134,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "forceOutput", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -169,9 +159,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -193,9 +181,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -219,9 +205,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -244,9 +228,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -269,9 +251,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -295,9 +275,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -320,9 +298,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -346,9 +322,7 @@ const FieldTable &BallJoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

@@ -43,9 +43,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -71,9 +69,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -99,9 +95,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "silhouetteBoundaryOpacity", X3DFieldType::SFFloat,
@@ -128,9 +122,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "silhouetteRetainedOpacity", X3DFieldType::SFFloat,
@@ -157,9 +149,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "silhouetteSharpness", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -186,9 +176,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "surfaceNormals", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -215,9 +203,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -243,9 +229,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -271,9 +255,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -299,9 +281,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -327,9 +307,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -355,9 +333,7 @@ const FieldTable &SilhouetteEnhancementVolumeStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

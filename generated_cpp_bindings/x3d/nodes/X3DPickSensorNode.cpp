@@ -40,9 +40,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -67,9 +65,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "intersectionType", X3DFieldType::SFString, AccessType::InitializeOnly,
@@ -95,9 +91,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -121,9 +115,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -148,9 +140,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "matchCriterion", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -184,13 +174,9 @@ const FieldTable &X3DPickSensorNode::fields() const {
               &typeid(PickSensorMatchCriterionChoices)};
         },
 
-        X3DVersion{3, 2}
-
-        ,
+        X3DVersion{3, 2},
         std::span<const char *const>(
-            EnumTokens<PickSensorMatchCriterionChoices>::values)
-
-    });
+            EnumTokens<PickSensorMatchCriterionChoices>::values)});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -215,9 +201,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "objectType", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -241,9 +225,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "pickedGeometry", X3DFieldType::MFNode, AccessType::OutputOnly,
@@ -269,9 +251,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
               &typeid(MFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "pickingGeometry", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -297,9 +277,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "pickTarget", X3DFieldType::MFNode, AccessType::InputOutput,
@@ -324,9 +302,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "sortOrder", X3DFieldType::SFString, AccessType::InitializeOnly, "",
@@ -350,9 +326,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -376,9 +350,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -402,9 +374,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -429,9 +399,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -455,9 +423,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -482,9 +448,7 @@ const FieldTable &X3DPickSensorNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

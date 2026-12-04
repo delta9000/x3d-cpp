@@ -38,9 +38,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "family", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -63,9 +61,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "horizontal", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -89,9 +85,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(
         FieldInfo{"id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -116,9 +110,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                             &typeid(SFString)};
                   },
 
-                  X3DVersion{4, 0}
-
-        });
+                  X3DVersion{4, 0}});
 
     t.push_back(
         FieldInfo{"IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -143,9 +135,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                             &typeid(SFNode)};
                   },
 
-                  X3DVersion{3, 2}
-
-        });
+                  X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "justify", X3DFieldType::MFEnum, AccessType::InputOutput, "",
@@ -189,12 +179,8 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(std::vector<JustifyChoices>)};
         },
 
-        X3DVersion{3, 2}
-
-        ,
-        std::span<const char *const>(EnumTokens<JustifyChoices>::values)
-
-    });
+        X3DVersion{3, 2},
+        std::span<const char *const>(EnumTokens<JustifyChoices>::values)});
 
     t.push_back(FieldInfo{
         "language", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -218,9 +204,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "leftToRight", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -244,9 +228,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -271,9 +253,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "pointSize", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -297,9 +277,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "spacing", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -323,9 +301,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -356,12 +332,8 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(FontStyleChoices)};
         },
 
-        X3DVersion{3, 2}
-
-        ,
-        std::span<const char *const>(EnumTokens<FontStyleChoices>::values)
-
-    });
+        X3DVersion{3, 2},
+        std::span<const char *const>(EnumTokens<FontStyleChoices>::values)});
 
     t.push_back(FieldInfo{
         "topToBottom", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -385,9 +357,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -411,9 +381,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -437,9 +405,7 @@ const FieldTable &ScreenFontStyle::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     return t;
   }();

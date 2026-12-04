@@ -37,9 +37,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "bindTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
@@ -64,9 +62,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "headlight", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -90,9 +86,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -116,9 +110,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -143,9 +135,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -170,9 +160,7 @@ const FieldTable &NavigationInfo::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "set_bind", X3DFieldType::SFBool, AccessType::InputOnly, "",
@@ -190,9 +178,7 @@ const FieldTable &NavigationInfo::fields() const {
 
         nullptr,
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "speed", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -215,9 +201,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "transitionComplete", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -242,9 +226,7 @@ const FieldTable &NavigationInfo::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "transitionTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -268,9 +250,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "transitionType", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -294,9 +274,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "type", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -318,9 +296,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "visibilityLimit", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -344,9 +320,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -370,9 +344,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -396,9 +368,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -422,9 +392,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -448,9 +416,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -474,9 +440,7 @@ const FieldTable &NavigationInfo::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

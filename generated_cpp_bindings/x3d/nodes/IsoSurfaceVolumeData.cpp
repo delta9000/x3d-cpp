@@ -43,9 +43,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -70,9 +68,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -98,9 +94,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "contourStepSize", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -125,9 +119,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "dimensions", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -152,9 +144,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "gradients", X3DFieldType::SFNode, AccessType::InputOutput, "gradients",
@@ -178,9 +168,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -205,9 +193,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -232,9 +218,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "renderStyle", X3DFieldType::MFNode, AccessType::InputOutput,
@@ -260,9 +244,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
               &typeid(MFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "surfaceTolerance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -287,9 +269,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "surfaceValues", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -314,9 +294,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
               &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -341,9 +319,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "voxels", X3DFieldType::SFNode, AccessType::InputOutput, "voxels",
@@ -367,9 +343,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -394,9 +368,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -421,9 +393,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -448,9 +418,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 3}
-
-    });
+        X3DVersion{3, 3}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -475,9 +443,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -502,9 +468,7 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

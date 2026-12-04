@@ -38,9 +38,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFNode, AccessType::InputOutput, "color",
@@ -63,9 +61,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "colorPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -90,9 +86,7 @@ const FieldTable &GeoElevationGrid::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "creaseAngle", X3DFieldType::SFDouble, AccessType::InitializeOnly, "",
@@ -116,9 +110,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFDouble)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "geoGridOrigin", X3DFieldType::SFVec3d, AccessType::InitializeOnly, "",
@@ -142,9 +134,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFVec3d)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "geoOrigin", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -169,9 +159,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -195,9 +183,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "height", X3DFieldType::MFDouble, AccessType::InitializeOnly, "",
@@ -221,9 +207,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(MFDouble)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -247,9 +231,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -274,9 +256,7 @@ const FieldTable &GeoElevationGrid::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "normal", X3DFieldType::SFNode, AccessType::InputOutput, "normal",
@@ -300,9 +280,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "normalPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -327,9 +305,7 @@ const FieldTable &GeoElevationGrid::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{"set_height", X3DFieldType::MFDouble,
                           AccessType::InputOnly, "",
@@ -347,9 +323,7 @@ const FieldTable &GeoElevationGrid::fields() const {
 
                           nullptr,
 
-                          X3DVersion{3, 0}
-
-    });
+                          X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -372,9 +346,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "texCoord", X3DFieldType::SFNode, AccessType::InputOutput, "texCoord",
@@ -398,9 +370,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "xDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -424,9 +394,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "xSpacing", X3DFieldType::SFDouble, AccessType::InitializeOnly, "",
@@ -450,9 +418,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFDouble)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "yScale", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -476,9 +442,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "zDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -502,9 +466,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "zSpacing", X3DFieldType::SFDouble, AccessType::InitializeOnly, "",
@@ -528,9 +490,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFDouble)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -554,9 +514,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -580,9 +538,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -607,9 +563,7 @@ const FieldTable &GeoElevationGrid::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -633,9 +587,7 @@ const FieldTable &GeoElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -660,9 +612,7 @@ const FieldTable &GeoElevationGrid::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

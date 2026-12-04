@@ -40,9 +40,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "backAmbientIntensity", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -68,9 +66,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "backDiffuseColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -95,9 +91,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFColor)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "backEmissiveColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -122,9 +116,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFColor)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "backShininess", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -148,9 +140,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "backSpecularColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -175,9 +165,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFColor)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "backTransparency", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -202,9 +190,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "diffuseColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -228,9 +214,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "emissiveColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -254,9 +238,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -280,9 +262,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -307,9 +287,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "separateBackColor", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -334,9 +312,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "shininess", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -360,9 +336,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "specularColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -386,9 +360,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "transparency", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -412,9 +384,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -438,9 +408,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -464,9 +432,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -491,9 +457,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -517,9 +481,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -544,9 +506,7 @@ const FieldTable &TwoSidedMaterial::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

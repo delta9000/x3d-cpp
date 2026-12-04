@@ -41,9 +41,7 @@ const FieldTable &X3DPrototypeInstance::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -67,9 +65,7 @@ const FieldTable &X3DPrototypeInstance::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     return t;
   }();

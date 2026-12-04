@@ -40,9 +40,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "groundAngle", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -66,9 +64,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "groundColor", X3DFieldType::MFColor, AccessType::InputOutput, "",
@@ -92,9 +88,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(MFColor)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -118,9 +112,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -145,9 +137,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -172,9 +162,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "set_bind", X3DFieldType::SFBool, AccessType::InputOnly, "",
@@ -192,9 +180,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
 
         nullptr,
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "skyAngle", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -218,9 +204,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "skyColor", X3DFieldType::MFColor, AccessType::InputOutput, "",
@@ -244,9 +228,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(MFColor)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "transparency", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -270,9 +252,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -296,9 +276,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -322,9 +300,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -349,9 +325,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -375,9 +349,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -402,9 +374,7 @@ const FieldTable &X3DBackgroundNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

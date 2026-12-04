@@ -35,9 +35,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -59,9 +57,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "length", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -82,9 +78,7 @@ const FieldTable &Text::fields() const {
           return {&dynamic_cast<const Text &>(n).getLength(), &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "lineBounds", X3DFieldType::MFVec2f, AccessType::OutputOnly, "",
@@ -106,9 +100,7 @@ const FieldTable &Text::fields() const {
                   &typeid(MFVec2f)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "maxExtent", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -131,9 +123,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -156,9 +146,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "origin", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -179,9 +167,7 @@ const FieldTable &Text::fields() const {
           return {&dynamic_cast<const Text &>(n).getOrigin(), &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -202,9 +188,7 @@ const FieldTable &Text::fields() const {
           return {&dynamic_cast<const Text &>(n).getSolid(), &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "string", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -226,9 +210,7 @@ const FieldTable &Text::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "textBounds", X3DFieldType::SFVec2f, AccessType::OutputOnly, "",
@@ -250,9 +232,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFVec2f)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -274,9 +254,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -298,9 +276,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -323,9 +299,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -347,9 +321,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -371,9 +343,7 @@ const FieldTable &Text::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

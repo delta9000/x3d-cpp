@@ -36,9 +36,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -61,9 +59,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "convex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -86,9 +82,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "creaseAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -111,9 +105,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "crossSection", X3DFieldType::MFVec2f, AccessType::InitializeOnly, "",
@@ -136,9 +128,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(MFVec2f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "endCap", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -161,9 +151,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -185,9 +173,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -211,9 +197,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "orientation", X3DFieldType::MFRotation, AccessType::InitializeOnly, "",
@@ -236,9 +220,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(MFRotation)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "scale", X3DFieldType::MFVec2f, AccessType::InitializeOnly, "",
@@ -261,9 +243,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(MFVec2f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{"set_crossSection", X3DFieldType::MFVec2f,
                           AccessType::InputOnly, "",
@@ -281,9 +261,7 @@ const FieldTable &Extrusion::fields() const {
 
                           nullptr,
 
-                          X3DVersion{3, 0}
-
-    });
+                          X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{"set_orientation", X3DFieldType::MFRotation,
                           AccessType::InputOnly, "",
@@ -301,9 +279,7 @@ const FieldTable &Extrusion::fields() const {
 
                           nullptr,
 
-                          X3DVersion{3, 0}
-
-    });
+                          X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "set_scale", X3DFieldType::MFVec2f, AccessType::InputOnly, "",
@@ -320,9 +296,7 @@ const FieldTable &Extrusion::fields() const {
 
         nullptr,
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "set_spine", X3DFieldType::MFVec3f, AccessType::InputOnly, "",
@@ -339,9 +313,7 @@ const FieldTable &Extrusion::fields() const {
 
         nullptr,
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -364,9 +336,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "spine", X3DFieldType::MFVec3f, AccessType::InitializeOnly, "",
@@ -389,9 +359,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(MFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -414,9 +382,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -439,9 +405,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -465,9 +429,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -490,9 +452,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -516,9 +476,7 @@ const FieldTable &Extrusion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

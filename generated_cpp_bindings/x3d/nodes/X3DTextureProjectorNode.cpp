@@ -43,9 +43,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "aspectRatio", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
@@ -70,9 +68,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -97,9 +93,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -124,9 +118,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -151,9 +143,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "farDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -178,9 +168,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "global", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -204,9 +192,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -231,9 +217,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -258,9 +242,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "location", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -285,9 +267,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -312,9 +292,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "nearDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -339,9 +317,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "on", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -366,9 +342,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "shadowIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -394,9 +368,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "shadows", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -421,9 +393,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "texture", X3DFieldType::SFNode, AccessType::InputOutput, "texture",
@@ -448,9 +418,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "upVector", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -475,9 +443,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 1}
-
-    });
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -502,9 +468,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -529,9 +493,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -556,9 +518,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -583,9 +543,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -610,9 +568,7 @@ const FieldTable &X3DTextureProjectorNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

@@ -42,9 +42,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "dopplerEnabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -69,9 +67,7 @@ const FieldTable &ListenerPointSource::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
@@ -96,9 +92,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -123,9 +117,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -150,9 +142,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "interauralDistance", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -178,9 +168,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -205,9 +193,7 @@ const FieldTable &ListenerPointSource::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -232,9 +218,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -259,9 +243,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -286,9 +268,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "orientation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
@@ -313,9 +293,7 @@ const FieldTable &ListenerPointSource::fields() const {
               &typeid(SFRotation)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -340,9 +318,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "position", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -366,9 +342,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -393,9 +367,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -420,9 +392,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -447,9 +417,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "trackCurrentView", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -474,9 +442,7 @@ const FieldTable &ListenerPointSource::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -501,9 +467,7 @@ const FieldTable &ListenerPointSource::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -528,9 +492,7 @@ const FieldTable &ListenerPointSource::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(
         FieldInfo{"class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -555,9 +517,7 @@ const FieldTable &ListenerPointSource::fields() const {
                             &typeid(SFString)};
                   },
 
-                  X3DVersion{4, 0}
-
-        });
+                  X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -582,9 +542,7 @@ const FieldTable &ListenerPointSource::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -609,9 +567,7 @@ const FieldTable &ListenerPointSource::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

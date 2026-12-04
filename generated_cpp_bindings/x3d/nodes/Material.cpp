@@ -37,9 +37,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "ambientTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -64,9 +62,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "ambientTextureMapping", X3DFieldType::SFString,
@@ -91,9 +87,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "diffuseColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -116,9 +110,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "diffuseTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -143,9 +135,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "diffuseTextureMapping", X3DFieldType::SFString,
@@ -170,9 +160,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "emissiveColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -195,9 +183,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "emissiveTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -222,9 +208,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "emissiveTextureMapping", X3DFieldType::SFString,
@@ -252,9 +236,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -276,9 +258,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -302,9 +282,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "normalScale", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -330,9 +308,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "normalTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -356,9 +332,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "normalTextureMapping", X3DFieldType::SFString, AccessType::InputOutput,
@@ -386,9 +360,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "occlusionStrength", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -412,9 +384,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "occlusionTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -439,9 +409,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "occlusionTextureMapping", X3DFieldType::SFString,
@@ -467,9 +435,7 @@ const FieldTable &Material::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "shininess", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -492,9 +458,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "shininessTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -519,9 +483,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "shininessTextureMapping", X3DFieldType::SFString,
@@ -547,9 +509,7 @@ const FieldTable &Material::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "specularColor", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -572,9 +532,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "specularTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -599,9 +557,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "specularTextureMapping", X3DFieldType::SFString,
@@ -627,9 +583,7 @@ const FieldTable &Material::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "transparency", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -652,9 +606,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -677,9 +629,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -702,9 +652,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -728,9 +676,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -753,9 +699,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -779,9 +723,7 @@ const FieldTable &Material::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

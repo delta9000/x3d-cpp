@@ -38,9 +38,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -65,9 +63,7 @@ const FieldTable &PeriodicWave::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -91,9 +87,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -117,9 +111,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "optionsImag", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -143,9 +135,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "optionsReal", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -169,9 +159,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "type", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -202,13 +190,9 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(PeriodicWaveTypeChoices)};
         },
 
-        X3DVersion{4, 0}
-
-        ,
+        X3DVersion{4, 0},
         std::span<const char *const>(
-            EnumTokens<PeriodicWaveTypeChoices>::values)
-
-    });
+            EnumTokens<PeriodicWaveTypeChoices>::values)});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -232,9 +216,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -258,9 +240,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -284,9 +264,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -310,9 +288,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -336,9 +312,7 @@ const FieldTable &PeriodicWave::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

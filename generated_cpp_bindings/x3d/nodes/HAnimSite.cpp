@@ -32,9 +32,7 @@ const FieldTable &HAnimSite::fields() const {
 
                   nullptr,
 
-                  X3DVersion{3, 0}
-
-        });
+                  X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -59,9 +57,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -86,9 +82,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -113,9 +107,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "center", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -137,9 +129,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
@@ -164,9 +154,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "coord", X3DFieldType::SFNode, AccessType::InputOutput, "coord",
@@ -188,9 +176,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 1}
-
-    });
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -213,9 +199,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "displacers", X3DFieldType::MFNode, AccessType::InputOutput,
@@ -238,9 +222,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{4, 1}
-
-    });
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -262,9 +244,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -288,9 +268,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "name", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -312,9 +290,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
@@ -333,9 +309,7 @@ const FieldTable &HAnimSite::fields() const {
 
         nullptr,
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
@@ -358,9 +332,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFRotation)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "scale", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -382,9 +354,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "scaleOrientation", X3DFieldType::SFRotation, AccessType::InputOutput,
@@ -409,9 +379,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFRotation)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "translation", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -434,9 +402,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -461,9 +427,7 @@ const FieldTable &HAnimSite::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -486,9 +450,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -511,9 +473,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -537,9 +497,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -562,9 +520,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -588,9 +544,7 @@ const FieldTable &HAnimSite::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

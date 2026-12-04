@@ -45,12 +45,8 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(ClosureTypeChoices)};
         },
 
-        X3DVersion{3, 0}
-
-        ,
-        std::span<const char *const>(EnumTokens<ClosureTypeChoices>::values)
-
-    });
+        X3DVersion{3, 0},
+        std::span<const char *const>(EnumTokens<ClosureTypeChoices>::values)});
 
     t.push_back(FieldInfo{
         "endAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -73,9 +69,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -98,9 +92,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -124,9 +116,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "radius", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -149,9 +139,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -174,9 +162,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "startAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -199,9 +185,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -225,9 +209,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -251,9 +233,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -277,9 +257,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -302,9 +280,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -328,9 +304,7 @@ const FieldTable &ArcClose2D::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

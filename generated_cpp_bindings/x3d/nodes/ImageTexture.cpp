@@ -38,9 +38,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "autoRefreshTimeLimit", X3DFieldType::SFTime, AccessType::InputOutput,
@@ -67,9 +65,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "colorDepth", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
@@ -93,9 +89,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 1}
-
-    });
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -120,9 +114,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "height", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
@@ -144,9 +136,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 1}
-
-    });
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -170,9 +160,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "load", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -197,9 +185,7 @@ const FieldTable &ImageTexture::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -223,9 +209,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "repeatS", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -250,9 +234,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "repeatT", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -277,9 +259,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "textureProperties", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -306,9 +286,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}
-
-    });
+        X3DVersion{3, 2}});
 
     t.push_back(FieldInfo{
         "url", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -332,9 +310,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "width", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
@@ -356,9 +332,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 1}
-
-    });
+        X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -382,9 +356,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -408,9 +380,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -434,9 +404,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -460,9 +428,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -486,9 +452,7 @@ const FieldTable &ImageTexture::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

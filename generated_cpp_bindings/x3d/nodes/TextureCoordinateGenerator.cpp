@@ -42,9 +42,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "mapping", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -70,9 +68,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -97,9 +93,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "mode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -133,13 +127,9 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
               &typeid(TextureCoordinateGeneratorModeChoices)};
         },
 
-        X3DVersion{3, 0}
-
-        ,
+        X3DVersion{3, 0},
         std::span<const char *const>(
-            EnumTokens<TextureCoordinateGeneratorModeChoices>::values)
-
-    });
+            EnumTokens<TextureCoordinateGeneratorModeChoices>::values)});
 
     t.push_back(FieldInfo{
         "parameter", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -164,9 +154,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -191,9 +179,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -218,9 +204,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -245,9 +229,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -272,9 +254,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -299,9 +279,7 @@ const FieldTable &TextureCoordinateGenerator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();

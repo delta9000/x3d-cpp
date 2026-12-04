@@ -95,9 +95,9 @@ const FieldTable& {{ class_name }}::fields() const {
             nullptr,
             {% endif %}
             X3DVersion{ {{ field.since[0] }}, {{ field.since[1] }} }
-            {% if field.is_enum %}
-            , std::span<const char *const>(EnumTokens<{{ field.enum_cpp_name }}>::values)
-            {% endif %}
+            {%- if field.is_enum %},
+            std::span<const char *const>(EnumTokens<{{ field.enum_cpp_name }}>::values)
+            {%- endif %}
         });
         {% endfor %}
         return t;

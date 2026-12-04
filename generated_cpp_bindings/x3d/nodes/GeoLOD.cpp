@@ -38,9 +38,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -65,9 +63,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -92,9 +88,7 @@ const FieldTable &GeoLOD::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "center", X3DFieldType::SFVec3d, AccessType::InitializeOnly, "",
@@ -117,9 +111,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFVec3d)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "child1Url", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -142,9 +134,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "child2Url", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -167,9 +157,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "child3Url", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -192,9 +180,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "child4Url", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -217,9 +203,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "children", X3DFieldType::MFNode, AccessType::OutputOnly, "children",
@@ -241,9 +225,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "geoOrigin", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -267,9 +249,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -292,9 +272,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -316,9 +294,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "level_changed", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
@@ -341,9 +317,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -367,9 +341,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "range", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -392,9 +364,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "rootNode", X3DFieldType::MFNode, AccessType::InitializeOnly,
@@ -418,9 +388,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "rootUrl", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -443,9 +411,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -470,9 +436,7 @@ const FieldTable &GeoLOD::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -494,9 +458,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -518,9 +480,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -543,9 +503,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}
-
-    });
+        X3DVersion{3, 0}});
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -567,9 +525,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -592,9 +548,7 @@ const FieldTable &GeoLOD::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}
-
-    });
+        X3DVersion{4, 0}});
 
     return t;
   }();
