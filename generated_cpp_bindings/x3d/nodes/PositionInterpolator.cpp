@@ -42,7 +42,9 @@ const FieldTable &PositionInterpolator::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "key", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -67,7 +69,9 @@ const FieldTable &PositionInterpolator::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "keyValue", X3DFieldType::MFVec3f, AccessType::InputOutput, "",
@@ -91,7 +95,9 @@ const FieldTable &PositionInterpolator::fields() const {
                   &typeid(MFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -116,7 +122,9 @@ const FieldTable &PositionInterpolator::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "set_fraction", X3DFieldType::SFFloat, AccessType::InputOnly, "",
@@ -134,7 +142,9 @@ const FieldTable &PositionInterpolator::fields() const {
 
         nullptr,
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "value_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -159,7 +169,9 @@ const FieldTable &PositionInterpolator::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -184,7 +196,9 @@ const FieldTable &PositionInterpolator::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -209,7 +223,9 @@ const FieldTable &PositionInterpolator::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -234,7 +250,9 @@ const FieldTable &PositionInterpolator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -259,7 +277,9 @@ const FieldTable &PositionInterpolator::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -284,7 +304,9 @@ const FieldTable &PositionInterpolator::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

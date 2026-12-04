@@ -42,7 +42,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -66,7 +68,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -91,7 +95,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -117,7 +123,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "texCoord", X3DFieldType::SFNode, AccessType::InputOutput, "texCoord",
@@ -143,7 +151,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "uClosed", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -169,7 +179,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "uDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -195,7 +207,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "uKnot", X3DFieldType::MFDouble, AccessType::InitializeOnly, "",
@@ -221,7 +235,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(MFDouble)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "uOrder", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -247,7 +263,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "uTessellation", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -273,7 +291,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "vClosed", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -299,7 +319,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "vDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -325,7 +347,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "vKnot", X3DFieldType::MFDouble, AccessType::InitializeOnly, "",
@@ -351,7 +375,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(MFDouble)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "vOrder", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -377,7 +403,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "vTessellation", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -403,7 +431,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "weight", X3DFieldType::MFDouble, AccessType::InputOutput, "",
@@ -429,7 +459,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(MFDouble)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -453,7 +485,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -477,7 +511,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -502,7 +538,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -526,7 +564,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -551,7 +591,9 @@ const FieldTable &NurbsPatchSurface::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

@@ -1,0 +1,561 @@
+// X3DRC over WebSocket (RFC 6455): one poll() IO thread for the listener and
+// every connection. Messages may arrive in several frames; text only.
+#include "x3drc/transport.hpp"
+
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <array>
+#include <cerrno>
+#include <cstring>
+#include <list>
+#include <stdexcept>
+#include <thread>
+
+namespace x3d::x3drc {
+
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+// --- SHA-1 and base64 for Sec-WebSocket-Accept ----------------------------------
+
+std::array<std::uint8_t, 20> sha1(const std::string &message) {
+  std::uint32_t h[5] = {0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0};
+  std::string m = message;
+  const std::uint64_t bits = std::uint64_t(message.size()) * 8;
+  m += static_cast<char>(0x80);
+  while (m.size() % 64 != 56) m += '\0';
+  for (int i = 7; i >= 0; --i) m += static_cast<char>((bits >> (i * 8)) & 0xFF);
+  auto rol = [](std::uint32_t v, int n) { return (v << n) | (v >> (32 - n)); };
+  for (std::size_t chunk = 0; chunk < m.size(); chunk += 64) {
+    std::uint32_t w[80];
+    for (int i = 0; i < 16; ++i)
+      w[i] = (std::uint32_t(std::uint8_t(m[chunk + 4 * i])) << 24) |
+             (std::uint32_t(std::uint8_t(m[chunk + 4 * i + 1])) << 16) |
+             (std::uint32_t(std::uint8_t(m[chunk + 4 * i + 2])) << 8) |
+             std::uint32_t(std::uint8_t(m[chunk + 4 * i + 3]));
+    for (int i = 16; i < 80; ++i) w[i] = rol(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+    std::uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+    for (int i = 0; i < 80; ++i) {
+      std::uint32_t f, k;
+      if (i < 20) f = (b & c) | (~b & d), k = 0x5A827999;
+      else if (i < 40) f = b ^ c ^ d, k = 0x6ED9EBA1;
+      else if (i < 60) f = (b & c) | (b & d) | (c & d), k = 0x8F1BBCDC;
+      else f = b ^ c ^ d, k = 0xCA62C1D6;
+      const std::uint32_t t = rol(a, 5) + f + e + k + w[i];
+      e = d, d = c, c = rol(b, 30), b = a, a = t;
+    }
+    h[0] += a, h[1] += b, h[2] += c, h[3] += d, h[4] += e;
+  }
+  std::array<std::uint8_t, 20> out{};
+  for (int i = 0; i < 5; ++i)
+    for (int k = 0; k < 4; ++k) out[i * 4 + k] = std::uint8_t(h[i] >> (24 - 8 * k));
+  return out;
+}
+
+std::string base64(const std::uint8_t *data, std::size_t n) {
+  static const char *a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  for (std::size_t i = 0; i < n; i += 3) {
+    const std::uint32_t v = (std::uint32_t(data[i]) << 16) | (i + 1 < n ? std::uint32_t(data[i + 1]) << 8 : 0) |
+                            (i + 2 < n ? std::uint32_t(data[i + 2]) : 0);
+    out += a[(v >> 18) & 63];
+    out += a[(v >> 12) & 63];
+    out += i + 1 < n ? a[(v >> 6) & 63] : '=';
+    out += i + 2 < n ? a[v & 63] : '=';
+  }
+  return out;
+}
+
+std::string acceptKey(const std::string &key) {
+  const auto digest = sha1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+  return base64(digest.data(), digest.size());
+}
+
+// --- HTTP upgrade ------------------------------------------------------------------
+
+std::string lower(std::string s) {
+  for (char &c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  return s;
+}
+
+std::string trim(std::string_view s) {
+  while (!s.empty() && (s.front() == ' ' || s.front() == '\t')) s.remove_prefix(1);
+  while (!s.empty() && (s.back() == ' ' || s.back() == '\t' || s.back() == '\r')) s.remove_suffix(1);
+  return std::string(s);
+}
+
+std::vector<std::string> commaList(const std::string &s) {
+  std::vector<std::string> out;
+  std::size_t start = 0;
+  while (start <= s.size()) {
+    auto comma = s.find(',', start);
+    if (comma == std::string::npos) comma = s.size();
+    auto item = trim(std::string_view(s).substr(start, comma - start));
+    if (!item.empty()) out.push_back(item);
+    start = comma + 1;
+  }
+  return out;
+}
+
+/// The host name of a Host header, without the port ("[::1]:80" -> "::1").
+std::string hostName(const std::string &host) {
+  if (!host.empty() && host[0] == '[') {
+    auto end = host.find(']');
+    return end == std::string::npos ? host : host.substr(1, end - 1);
+  }
+  auto colon = host.find(':');
+  return lower(colon == std::string::npos ? host : host.substr(0, colon));
+}
+
+bool isLoopback(const std::string &host) {
+  if (host == "localhost") return true;
+  in_addr v4{};
+  if (inet_pton(AF_INET, host.c_str(), &v4) == 1) return (ntohl(v4.s_addr) >> 24) == 127;
+  in6_addr v6{};
+  if (inet_pton(AF_INET6, host.c_str(), &v6) == 1) return IN6_IS_ADDR_LOOPBACK(&v6);
+  return false;
+}
+
+std::string httpError(int status, const char *reason, const std::string &body) {
+  return "HTTP/1.1 " + std::to_string(status) + " " + reason +
+         "\r\nContent-Type: text/plain\r\nConnection: close\r\nContent-Length: " +
+         std::to_string(body.size()) + "\r\n\r\n" + body;
+}
+
+std::string frame(std::uint8_t opcode, std::string_view payload) {
+  std::string out;
+  out += static_cast<char>(0x80 | opcode);
+  const std::size_t n = payload.size();
+  if (n < 126) {
+    out += static_cast<char>(n);
+  } else if (n < 65536) {
+    out += static_cast<char>(126);
+    out += static_cast<char>((n >> 8) & 0xFF);
+    out += static_cast<char>(n & 0xFF);
+  } else {
+    out += static_cast<char>(127);
+    for (int i = 7; i >= 0; --i) out += static_cast<char>((std::uint64_t(n) >> (8 * i)) & 0xFF);
+  }
+  out.append(payload);
+  return out;
+}
+
+std::string closeFrame(int code, const std::string &reason) {
+  std::string p;
+  p += static_cast<char>((code >> 8) & 0xFF);
+  p += static_cast<char>(code & 0xFF);
+  p += reason.substr(0, 120);
+  return frame(0x8, p);
+}
+
+/// Bytes moved from a channel into a connection's write buffer at a time, so
+/// the channel's own byte budget sees a slow reader.
+constexpr std::size_t kWriteWindow = 256u << 10;
+
+struct Conn {
+  int fd = -1;
+  enum class State { Handshake, Open, Closing } state = State::Handshake;
+  Clock::time_point opened = Clock::now();
+  std::string in, out;
+  std::shared_ptr<Channel> channel;
+  std::string message; ///< fragments of the message being received
+  bool fragmented = false;
+  bool closeAfterWrite = false;
+  std::string peer;
+};
+
+} // namespace
+
+struct WebSocketListener::Impl {
+  Server &server;
+  Policy policy;
+  WebSocketOptions options;
+  int listenFd = -1;
+  int wakeRead = -1, wakeWrite = -1;
+  std::uint16_t boundPort = 0;
+  std::atomic<bool> stop{false};
+  std::list<Conn> conns;
+  std::thread thread;
+
+  Impl(Server &s, Policy p, WebSocketOptions o) : server(s), policy(std::move(p)), options(std::move(o)) {
+    if (!options.allowRemote && !isLoopback(options.host))
+      throw std::runtime_error("x3drc: binding " + options.host +
+                               " needs allowRemote (and a TLS proxy in front)");
+    addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_PASSIVE | AI_NUMERICSERV;
+    addrinfo *res = nullptr;
+    const std::string port = std::to_string(options.port);
+    if (getaddrinfo(options.host.c_str(), port.c_str(), &hints, &res) != 0 || !res)
+      throw std::runtime_error("x3drc: cannot resolve " + options.host);
+    std::string error = "no address";
+    for (addrinfo *a = res; a; a = a->ai_next) {
+      int fd = ::socket(a->ai_family, a->ai_socktype | SOCK_CLOEXEC, a->ai_protocol);
+      if (fd < 0) continue;
+      int one = 1;
+      ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+      if (::bind(fd, a->ai_addr, a->ai_addrlen) == 0 && ::listen(fd, 16) == 0) {
+        listenFd = fd;
+        break;
+      }
+      error = std::strerror(errno);
+      ::close(fd);
+    }
+    freeaddrinfo(res);
+    if (listenFd < 0) throw std::runtime_error("x3drc: cannot listen on " + options.host + ":" + port + ": " + error);
+    sockaddr_storage addr{};
+    socklen_t len = sizeof addr;
+    ::getsockname(listenFd, reinterpret_cast<sockaddr *>(&addr), &len);
+    boundPort = addr.ss_family == AF_INET6 ? ntohs(reinterpret_cast<sockaddr_in6 *>(&addr)->sin6_port)
+                                           : ntohs(reinterpret_cast<sockaddr_in *>(&addr)->sin_port);
+    nonBlocking(listenFd);
+    int pipeFds[2];
+    if (::pipe(pipeFds) != 0) throw std::runtime_error("x3drc: pipe failed");
+    wakeRead = pipeFds[0];
+    wakeWrite = pipeFds[1];
+    nonBlocking(wakeRead);
+    nonBlocking(wakeWrite);
+    thread = std::thread([this] { run(); });
+  }
+
+  ~Impl() {
+    stop = true;
+    wake();
+    if (thread.joinable()) thread.join();
+    for (auto &c : conns) {
+      if (c.channel) c.channel->closedByPeer();
+      ::close(c.fd);
+    }
+    ::close(listenFd);
+    ::close(wakeRead);
+    ::close(wakeWrite);
+  }
+
+  static void nonBlocking(int fd) { ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK); }
+
+  void wake() {
+    const char b = 1;
+    [[maybe_unused]] auto n = ::write(wakeWrite, &b, 1);
+  }
+
+  void run() {
+    std::vector<pollfd> fds;
+    while (!stop) {
+      fds.clear();
+      fds.push_back({listenFd, POLLIN, 0});
+      fds.push_back({wakeRead, POLLIN, 0});
+      for (auto &c : conns) {
+        pump(c);
+        fds.push_back({c.fd, short(POLLIN | (c.out.empty() ? 0 : POLLOUT)), 0});
+      }
+      ::poll(fds.data(), fds.size(), 100);
+      if (fds[1].revents & POLLIN) {
+        char buf[256];
+        while (::read(wakeRead, buf, sizeof buf) > 0) {
+        }
+      }
+      if (fds[0].revents & POLLIN) acceptAll();
+      std::size_t i = 2;
+      for (auto it = conns.begin(); it != conns.end(); ++i) {
+        Conn &c = *it;
+        bool drop = false;
+        if (i < fds.size() && fds[i].fd == c.fd) {
+          if (fds[i].revents & (POLLERR | POLLNVAL)) drop = true;
+          if (!drop && (fds[i].revents & (POLLIN | POLLHUP))) drop = !readFrom(c);
+          if (!drop && (fds[i].revents & POLLOUT)) drop = !writeTo(c);
+        }
+        if (!drop && c.state == Conn::State::Handshake && Clock::now() - c.opened > options.handshakeTimeout)
+          drop = true;
+        if (!drop && c.closeAfterWrite && c.out.empty()) drop = true;
+        if (drop) {
+          if (c.channel) c.channel->closedByPeer();
+          ::close(c.fd);
+          it = conns.erase(it);
+        } else {
+          ++it;
+        }
+      }
+    }
+  }
+
+  void acceptAll() {
+    while (true) {
+      sockaddr_storage addr{};
+      socklen_t len = sizeof addr;
+      int fd = ::accept4(listenFd, reinterpret_cast<sockaddr *>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
+      if (fd < 0) return;
+      int one = 1;
+      ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
+      // Bound what the kernel holds for a slow reader, so the channel's
+      // outgoing budget (not an autotuned socket buffer) absorbs it.
+      int sndbuf = static_cast<int>(kWriteWindow);
+      ::setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof sndbuf);
+      Conn c;
+      c.fd = fd;
+      char host[INET6_ADDRSTRLEN] = "?";
+      if (addr.ss_family == AF_INET)
+        inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in *>(&addr)->sin_addr, host, sizeof host);
+      else if (addr.ss_family == AF_INET6)
+        inet_ntop(AF_INET6, &reinterpret_cast<sockaddr_in6 *>(&addr)->sin6_addr, host, sizeof host);
+      c.peer = std::string("ws:") + host;
+      conns.push_back(std::move(c));
+    }
+  }
+
+  /// Move queued channel messages into the write buffer; start the close
+  /// handshake once the server asked for it and everything queued is out.
+  void pump(Conn &c) {
+    if (c.state != Conn::State::Open || !c.channel) return;
+    std::string m;
+    while (c.out.size() < kWriteWindow && c.channel->popOutgoing(m)) c.out += frame(0x1, m);
+    int code = 0;
+    std::string reason;
+    if (c.channel->closeRequested(code, reason) && c.channel->outgoingBytes() == 0) {
+      c.out += closeFrame(code, reason);
+      c.state = Conn::State::Closing;
+      c.closeAfterWrite = true;
+    }
+  }
+
+  bool writeTo(Conn &c) {
+    while (!c.out.empty()) {
+      const ssize_t n = ::send(c.fd, c.out.data(), c.out.size(), MSG_NOSIGNAL);
+      if (n < 0) return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
+      c.out.erase(0, static_cast<std::size_t>(n));
+    }
+    return true;
+  }
+
+  bool readFrom(Conn &c) {
+    char buf[16384];
+    while (true) {
+      const ssize_t n = ::recv(c.fd, buf, sizeof buf, 0);
+      if (n == 0) return false;
+      if (n < 0) {
+        if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) break;
+        return false;
+      }
+      c.in.append(buf, static_cast<std::size_t>(n));
+      if (c.in.size() > options.maxMessageBytes + (64u << 10)) break;
+    }
+    if (c.state == Conn::State::Handshake) return handshake(c);
+    if (c.state == Conn::State::Open) return frames(c);
+    c.in.clear(); // closing: ignore anything after our close frame
+    return true;
+  }
+
+  void refuse(Conn &c, int status, const char *reason, const std::string &why) {
+    c.out = httpError(status, reason, why + "\n");
+    c.closeAfterWrite = true;
+    c.state = Conn::State::Closing;
+  }
+
+  bool handshake(Conn &c) {
+    const auto end = c.in.find("\r\n\r\n");
+    if (end == std::string::npos) {
+      if (c.in.size() > 16384) refuse(c, 431, "Request Header Fields Too Large", "headers too large");
+      return true;
+    }
+    const std::string head = c.in.substr(0, end);
+    c.in.erase(0, end + 4);
+    std::vector<std::string> lines;
+    for (std::size_t s = 0; s <= head.size();) {
+      auto e = head.find("\r\n", s);
+      if (e == std::string::npos) e = head.size();
+      lines.push_back(head.substr(s, e - s));
+      s = e + 2;
+    }
+    const std::string &request = lines.front();
+    const auto sp1 = request.find(' '), sp2 = request.rfind(' ');
+    if (sp1 == std::string::npos || sp2 == sp1 || request.substr(0, sp1) != "GET") {
+      refuse(c, 405, "Method Not Allowed", "GET only");
+      return true;
+    }
+    std::string target = request.substr(sp1 + 1, sp2 - sp1 - 1);
+    if (auto q = target.find('?'); q != std::string::npos) target.resize(q);
+    std::map<std::string, std::string> h;
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+      auto colon = lines[i].find(':');
+      if (colon == std::string::npos) continue;
+      auto name = lower(trim(lines[i].substr(0, colon)));
+      auto value = trim(std::string_view(lines[i]).substr(colon + 1));
+      h[name] = h.count(name) ? h[name] + ", " + value : value;
+    }
+    std::vector<std::string> hosts = policy.hosts;
+    if (hosts.empty()) hosts = {"localhost", "127.0.0.1", "::1", lower(options.host)};
+    const std::string host = hostName(h["host"]);
+    if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) {
+      refuse(c, 403, "Forbidden", "host not allowed");
+      return true;
+    }
+    if (target == "/" && !options.consolePage.empty() && !h.count("upgrade")) {
+      c.out = "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+              "Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; "
+              "style-src 'unsafe-inline'; connect-src 'self'\r\n"
+              "X-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nConnection: close\r\n"
+              "Content-Length: " +
+              std::to_string(options.consolePage.size()) + "\r\n\r\n" + options.consolePage;
+      c.closeAfterWrite = true;
+      c.state = Conn::State::Closing;
+      return true;
+    }
+    if (target != options.path) {
+      refuse(c, 404, "Not Found", "X3DRC lives at " + options.path);
+      return true;
+    }
+    auto has = [&](const char *name, const char *token) {
+      for (const auto &t : commaList(h[name]))
+        if (lower(t) == token) return true;
+      return false;
+    };
+    if (!has("upgrade", "websocket") || !has("connection", "upgrade") ||
+        h["sec-websocket-version"] != "13" || h["sec-websocket-key"].empty()) {
+      refuse(c, 400, "Bad Request", "a WebSocket upgrade is required");
+      return true;
+    }
+    const bool ownOrigin = !options.consolePage.empty() && h["origin"] == "http://" + h["host"];
+    if (h.count("origin") && !ownOrigin &&
+        std::find(policy.origins.begin(), policy.origins.end(), h["origin"]) == policy.origins.end()) {
+      refuse(c, 403, "Forbidden", "origin not allowed");
+      return true;
+    }
+    const auto protocols = commaList(h["sec-websocket-protocol"]);
+    if (std::find(protocols.begin(), protocols.end(), "x3drc.0") == protocols.end()) {
+      refuse(c, 400, "Bad Request", "the x3drc.0 subprotocol is required");
+      return true;
+    }
+    ChannelInfo info;
+    info.kind = ChannelInfo::Kind::WebSocket;
+    info.peer = c.peer;
+    if (h.count("authorization")) {
+      const std::string &auth = h["authorization"];
+      auto it = lower(auth.substr(0, 7)) == "bearer " ? policy.tokens.find(trim(auth.substr(7)))
+                                                      : policy.tokens.end();
+      if (it == policy.tokens.end()) {
+        refuse(c, 401, "Unauthorized", "unknown token");
+        return true;
+      }
+      info.preauthorized = it->second;
+    }
+    c.channel = server.open(std::move(info));
+    if (!c.channel) {
+      refuse(c, 503, "Service Unavailable", "too many sessions");
+      return true;
+    }
+    c.channel->setWake([this] { wake(); });
+    c.out = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            "Sec-WebSocket-Accept: " +
+            acceptKey(h["sec-websocket-key"]) + "\r\nSec-WebSocket-Protocol: x3drc.0\r\n\r\n";
+    c.state = Conn::State::Open;
+    return frames(c);
+  }
+
+  void protocolClose(Conn &c, int code, const std::string &reason) {
+    c.out += closeFrame(code, reason);
+    c.state = Conn::State::Closing;
+    c.closeAfterWrite = true;
+    c.in.clear();
+    if (c.channel) c.channel->closedByPeer();
+  }
+
+  /// Parse complete frames from the input buffer.
+  bool frames(Conn &c) {
+    while (c.state == Conn::State::Open) {
+      if (c.in.size() < 2) return true;
+      const auto b0 = std::uint8_t(c.in[0]), b1 = std::uint8_t(c.in[1]);
+      const bool fin = b0 & 0x80;
+      const std::uint8_t opcode = b0 & 0x0F;
+      if (b0 & 0x70) {
+        protocolClose(c, 1002, "reserved bits set");
+        return true;
+      }
+      if (!(b1 & 0x80)) {
+        protocolClose(c, 1002, "client frames must be masked");
+        return true;
+      }
+      std::uint64_t len = b1 & 0x7F;
+      std::size_t pos = 2;
+      if (len == 126) {
+        if (c.in.size() < 4) return true;
+        len = (std::uint64_t(std::uint8_t(c.in[2])) << 8) | std::uint8_t(c.in[3]);
+        pos = 4;
+      } else if (len == 127) {
+        if (c.in.size() < 10) return true;
+        len = 0;
+        for (int i = 0; i < 8; ++i) len = (len << 8) | std::uint8_t(c.in[2 + i]);
+        pos = 10;
+      }
+      const bool control = opcode & 0x8;
+      if (control && (len > 125 || !fin)) {
+        protocolClose(c, 1002, "bad control frame");
+        return true;
+      }
+      if (!control && c.message.size() + len > options.maxMessageBytes) {
+        protocolClose(c, 1009, "message too big");
+        return true;
+      }
+      if (c.in.size() < pos + 4 + len) return true;
+      const std::uint8_t *mask = reinterpret_cast<const std::uint8_t *>(c.in.data() + pos);
+      std::string payload = c.in.substr(pos + 4, len);
+      for (std::size_t i = 0; i < payload.size(); ++i) payload[i] = static_cast<char>(payload[i] ^ mask[i % 4]);
+      c.in.erase(0, pos + 4 + len);
+      switch (opcode) {
+      case 0x0: // continuation
+        if (!c.fragmented) {
+          protocolClose(c, 1002, "continuation without a message");
+          return true;
+        }
+        c.message += payload;
+        break;
+      case 0x1:
+        if (c.fragmented) {
+          protocolClose(c, 1002, "new message inside a fragmented one");
+          return true;
+        }
+        c.message = std::move(payload);
+        c.fragmented = true;
+        break;
+      case 0x2:
+        protocolClose(c, 1003, "text messages only");
+        return true;
+      case 0x8: {
+        int code = 1000;
+        if (payload.size() >= 2) code = (std::uint8_t(payload[0]) << 8) | std::uint8_t(payload[1]);
+        protocolClose(c, code == 1005 || code == 1006 ? 1000 : code, "");
+        return true;
+      }
+      case 0x9:
+        c.out += frame(0xA, payload);
+        continue;
+      case 0xA:
+        continue;
+      default:
+        protocolClose(c, 1002, "unknown opcode");
+        return true;
+      }
+      if (fin && opcode <= 0x1) {
+        c.fragmented = false;
+        c.channel->receive(std::move(c.message));
+        c.message.clear();
+      }
+    }
+    return true;
+  }
+};
+
+WebSocketListener::WebSocketListener(Server &server, Policy policy, WebSocketOptions options)
+    : impl_(std::make_unique<Impl>(server, std::move(policy), std::move(options))) {}
+WebSocketListener::~WebSocketListener() = default;
+std::uint16_t WebSocketListener::port() const { return impl_->boundPort; }
+
+} // namespace x3d::x3drc

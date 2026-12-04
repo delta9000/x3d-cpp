@@ -75,6 +75,7 @@ struct FieldInfo {
     FieldAccessor<void(X3DNode&, const std::string&)> setEnumString;  // SFEnum/MFEnum only
     FieldView (*view)(const X3DNode&) = nullptr;  // zero-copy read (ADR-0049)
     X3DVersion since{};  // earliest X3D version defining this field on this node type (ADR-0077)
+    std::span<const char *const> enumTokens{};  // SFEnum/MFEnum only: every accepted token
     bool isNode() const;   bool isEnum() const;
     bool isReadable() const; bool isWritable() const; bool isViewable() const;
 };
@@ -143,6 +144,7 @@ public:
 - `FieldInfo::get` / `FieldInfo::set` thunks — bound by each node's generated `fields()` implementation. The thunks call the strongly-typed getter and unchecked setter (`getSize()`, `setSizeUnchecked()`) via `dynamic_cast` to the concrete node type, boxing/unboxing the value as `std::any`. Constrained `inputOutput` fields route their set thunk through the `set<Name>Unchecked()` path (the lenient read path); range enforcement stays in the public `set<Name>()`. `initializeOnly` fields also use the unchecked path (no public setter).
 
 - `FieldAccessor<R(A...)>` — the type of the four accessors. It holds a plain function pointer for a captureless callable (every generated accessor) and a `std::function` otherwise (author-declared Script and PROTO fields). It is callable, tests as `bool` and compares with `nullptr` ([ADR-0093](../../explanation/decisions/0093-field-accessor-function-pointers.md)).
+- `FieldInfo::enumTokens` — for an SFEnum or MFEnum field, every X3D token the field accepts, in specification order (`X3Denums.hpp` emits one `EnumTokens<E>::values` array per enum). A tool can list or check tokens without a scratch node; X3DRC's `scene.describe` and admission use it. Empty for other fields and for author fields.
 - `FieldInfo::view` thunk — a plain function pointer emitted for every readable generated field.
     - It returns the address of the member (through the field's `const T&` getter) and `&typeid(T)`, so `fieldPtr<T>` can hand out a type-checked `const T*` with no `std::any`, no copy and no accessor call.
     - It is null for `inputOnly` fields and for fields with no stored member: synthesized author fields (`DynamicFieldStore`) and the hand-written `ExternalGeometry` table.

@@ -41,7 +41,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -66,7 +68,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(
         FieldInfo{"diffuseCoefficients", X3DFieldType::MFFloat,
@@ -92,7 +96,9 @@ const FieldTable &EnvironmentLight::fields() const {
                             &typeid(MFFloat)};
                   },
 
-                  X3DVersion{4, 1}});
+                  X3DVersion{4, 1}
+
+        });
 
     t.push_back(FieldInfo{
         "diffuseTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -118,7 +124,9 @@ const FieldTable &EnvironmentLight::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "global", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -142,7 +150,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -167,7 +177,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -191,7 +203,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -216,7 +230,9 @@ const FieldTable &EnvironmentLight::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "on", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -241,7 +257,9 @@ const FieldTable &EnvironmentLight::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "origin", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -265,7 +283,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "rotation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
@@ -289,7 +309,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFRotation)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "shadowIntensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -315,7 +337,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "shadows", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -340,7 +364,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "specularTexture", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -366,7 +392,9 @@ const FieldTable &EnvironmentLight::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -390,7 +418,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -414,7 +444,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -439,7 +471,9 @@ const FieldTable &EnvironmentLight::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -463,7 +497,9 @@ const FieldTable &EnvironmentLight::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -488,7 +524,9 @@ const FieldTable &EnvironmentLight::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 1}});
+        X3DVersion{4, 1}
+
+    });
 
     return t;
   }();

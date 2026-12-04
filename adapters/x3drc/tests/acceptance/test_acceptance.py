@@ -1,0 +1,695 @@
+"""X3DRC 0.1 acceptance: adversarial traces over real WebSocket and stdio.
+
+Runs x3drc-serve (X3DRC_SERVE) on fixtures/world.x3d with fixtures/policy.json
+and drives it with the reference Python client and raw sockets. The loopback
+suite (x3drc_server_test) covers what needs host access: faults, capture cost,
+oversized reads and the codec rows that no fixture node stores.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+
+from x3drc import Client, ConnectionClosed, RpcError
+from x3drc.client import WebSocketTransport
+
+SERVE = os.environ.get("X3DRC_SERVE", "x3drc-serve")
+FIXTURES = Path(__file__).parent / "fixtures"
+WORLD = FIXTURES / "world.x3d"
+POLICY = FIXTURES / "policy.json"
+CONSOLE = Path(__file__).parents[2] / "console" / "index.html"
+
+
+class Server:
+    """x3drc-serve on a free loopback port."""
+
+    def __init__(self, *extra: str, paused: bool = False, limits: dict | None = None):
+        self.audit = tempfile.NamedTemporaryFile("r", suffix=".log", delete=False)
+        args = [SERVE, str(WORLD), "--policy", str(POLICY), "--listen", "127.0.0.1:0", "--rate", "100",
+                "--audit", self.audit.name, *extra]
+        if paused:
+            args.append("--paused")
+        for k, v in (limits or {}).items():
+            args += ["--limit", f"{k}={v}"]
+        self.proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.PIPE, text=True)
+        line = self.proc.stderr.readline()
+        m = re.search(r"ws://127\.0\.0\.1:(\d+)/x3drc", line)
+        if not m:
+            self.proc.kill()
+            raise RuntimeError(f"x3drc-serve did not start: {line}{self.proc.stderr.read()}")
+        self.port = int(m.group(1))
+        self.url = f"ws://127.0.0.1:{self.port}/x3drc"
+        self.stderr: list[str] = []
+        self._stderr_reader = threading.Thread(target=lambda: self.stderr.extend(self.proc.stderr), daemon=True)
+        self._stderr_reader.start()
+
+    def connect(self, token: str | None = "op-token", **kw) -> Client:
+        return Client.websocket(self.url, token=token, **kw)
+
+    def toggle_clock(self) -> None:
+        self.proc.send_signal(signal.SIGUSR1)
+        time.sleep(0.2)
+
+    def audit_lines(self) -> list[str]:
+        return Path(self.audit.name).read_text().splitlines()
+
+    def stop(self) -> None:
+        self.proc.terminate()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+            self.proc.wait()
+        self._stderr_reader.join(timeout=5)
+        self.proc.stderr.close()
+        self.audit.close()
+        os.unlink(self.audit.name)
+
+
+def wait_for(cond, timeout: float = 5.0, step: float = 0.01) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(step)
+    return cond()
+
+
+def raw_upgrade(port: int, headers: dict[str, str], path: str = "/x3drc") -> int:
+    """The HTTP status of an upgrade request with exactly these extra headers."""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        lines = [f"GET {path} HTTP/1.1", "Upgrade: websocket", "Connection: Upgrade",
+                 "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version: 13"]
+        lines += [f"{k}: {v}" for k, v in headers.items()]
+        s.sendall(("\r\n".join(lines) + "\r\n\r\n").encode())
+        return int(s.recv(4096).split(b" ", 2)[1])
+
+
+def kind(e: RpcError) -> str:
+    return e.kind
+
+
+class AcceptanceBase(unittest.TestCase):
+    server: Server
+
+    @classmethod
+    def setUpClass(cls):
+        cls.server = Server()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.stop()
+
+
+class Handshake(AcceptanceBase):
+    def test_hello_first(self):
+        c = Client.websocket(self.server.url, hello=False)
+        with self.assertRaises(RpcError) as e:
+            c.call("scene.query")
+        self.assertEqual(e.exception.code, -32002)
+        self.assertEqual(e.exception.kind, "not_initialized")
+        c.close()
+
+    def test_version_negotiation(self):
+        c = Client.websocket(self.server.url, hello=False)
+        with self.assertRaises(RpcError) as e:
+            c.call("session.hello", {"protocol": {"min": "0.2", "max": "1.0"}, "auth": {"token": "op-token"}})
+        self.assertEqual(e.exception.kind, "version_mismatch")
+        r = c.call("session.hello", {"protocol": {"min": "0.0", "max": "0.9"}, "auth": {"token": "op-token"}})
+        self.assertEqual(r["protocol"], "0.1")
+        c.close()
+
+    def test_bad_token_closes(self):
+        c = Client.websocket(self.server.url, hello=False)
+        with self.assertRaises(RpcError) as e:
+            c.hello(token="nope")
+        self.assertEqual(e.exception.kind, "auth_failed")
+        self.assertTrue(wait_for(lambda: c.closed))
+        self.assertEqual(c.close_code, 4003)
+
+    def test_role_comes_from_the_token(self):
+        for token, role in (("obs-token", "observer"), ("op-token", "operator"), ("ed-token", "editor"),
+                            ("adm-token", "admin")):
+            with self.server.connect(token) as c:
+                self.assertEqual(c.session["role"], role)
+        # A client cannot pick its role.
+        c = Client.websocket(self.server.url, hello=False)
+        r = c.call("session.hello", {"protocol": {"min": "0.1", "max": "0.1"}, "auth": {"token": "obs-token"},
+                                     "role": "admin"})
+        self.assertEqual(r["role"], "observer")
+        self.assertEqual(r["granted"], ["events.subscribe", "scene.read"])
+        c.close()
+
+    def test_bearer_header(self):
+        c = Client(WebSocketTransport(self.server.url, bearer="ed-token"))
+        self.assertEqual(c.session["role"], "editor")
+        c.close()
+        self.assertEqual(raw_upgrade(self.server.port, {"Host": "127.0.0.1", "Sec-WebSocket-Protocol": "x3drc.0",
+                                                        "Authorization": "Bearer wrong"}), 401)
+
+    def test_pre_auth_byte_limit(self):
+        c = Client.websocket(self.server.url, hello=False)
+        pad = "x" * 40000
+        for _ in range(2):
+            c.send_raw(json.dumps({"jsonrpc": "2.0", "method": "noise", "params": {"pad": pad}}))
+        self.assertTrue(wait_for(lambda: c.closed))
+        self.assertEqual(c.close_code, 4001)
+
+    def test_hello_timeout(self):
+        c = Client.websocket(self.server.url, hello=False)
+        self.assertTrue(wait_for(lambda: c.closed, timeout=8))
+        self.assertEqual(c.close_code, 4001)
+
+    def test_batch_rejected(self):
+        with self.server.connect() as c:
+            c.send_raw(json.dumps([{"jsonrpc": "2.0", "id": 99, "method": "session.ping"}]))
+            msg = c.notifications.get(timeout=5)
+            self.assertEqual(msg["error"]["code"], -32600)
+            self.assertIsNone(msg["id"])
+
+    def test_fragmented_message_reassembled(self):
+        c = Client.websocket(self.server.url, token="op-token", fragment_size=7)
+        self.assertEqual(c.session["role"], "operator")
+        r = c.read(["Lamp#intensity"])
+        self.assertIn("value", r["fields"][0])
+        c.close()
+
+    def test_unknown_method_and_params(self):
+        with self.server.connect() as c:
+            with self.assertRaises(RpcError) as e:
+                c.call("scene.tree")
+            self.assertEqual(e.exception.code, -32601)
+            with self.assertRaises(RpcError) as e:
+                c.call("update.submit", {"ops": [{"op": "set", "at": "Lamp#intensity", "value": 0.3, "mode": "x"}]})
+            self.assertEqual(e.exception.code, -32602)
+
+
+class Addressing(AcceptanceBase):
+    def test_handles_are_per_session(self):
+        with self.server.connect() as a, self.server.connect() as b:
+            h = a.query(name="Lamp")["nodes"][0]["h"]
+            self.assertIn("value", a.read([f"${h}#intensity"])["fields"][0])
+            other = b.read([f"${h}#intensity", "$n-424242#on"])["fields"]
+            # b was never issued a's handle: a guess is not_found, never another node.
+            if b.query(name="Lamp")["nodes"][0]["h"] != h:
+                self.assertEqual(other[0]["error"]["data"]["kind"], "not_found")
+            self.assertEqual(other[1]["error"]["data"]["kind"], "not_found")
+
+    def test_hostile_names_round_trip(self):
+        with self.server.connect() as c:
+            for escaped in ("A%3A%3AB", "%24x", "a%2541"):
+                nodes = c.query(name=escaped)["nodes"]
+                self.assertEqual(len(nodes), 1, escaped)
+                self.assertEqual(nodes[0]["path"], escaped)
+                c.submit([{"op": "set", "at": f"{escaped}#translation", "value": [1, 2, 3]}]).wait()
+                self.assertEqual(c.read([f"{nodes[0]['path']}#translation"])["fields"][0]["value"], [1, 2, 3])
+
+    def test_aliases_name_one_target(self):
+        with self.server.connect() as c:
+            s = c.submit([{"op": "set", "at": "Marker#set_translation", "value": [1, 0, 0]},
+                          {"op": "set", "at": "Marker#translation_changed", "value": [4, 0, 0]}])
+            self.assertEqual(s.wait()["ops"], ["superseded", "applied"])
+            self.assertEqual(c.read(["Marker#translation"])["fields"][0]["value"], [4, 0, 0])
+
+
+class AdmissionAndPreflight(AcceptanceBase):
+    def test_one_bad_op_rejects_everything(self):
+        with self.server.connect() as c:
+            before = c.read(["Lamp#color"])["fields"][0]["value"]
+            with self.assertRaises(RpcError) as e:
+                c.submit([{"op": "set", "at": "Lamp#color", "value": [1, 0, 0]},
+                          {"op": "set", "at": "Lamp#intensity", "value": 1.4}])
+            self.assertEqual(e.exception.kind, "invalid_value")
+            self.assertEqual(e.exception.data["op"], 1)
+            self.assertEqual(e.exception.data["range"], [0, 1])
+            time.sleep(0.1)
+            self.assertEqual(c.read(["Lamp#color"])["fields"][0]["value"], before)
+
+    def test_clear_then_set_index_fails_admission(self):
+        with self.server.connect() as c:
+            with self.assertRaises(RpcError) as e:
+                c.submit([{"op": "clear", "at": "Path#keyValue"},
+                          {"op": "setIndex", "at": "Path#keyValue", "index": 0, "value": 2}])
+            self.assertEqual(e.exception.kind, "index_out_of_range")
+            self.assertEqual(e.exception.data["op"], 1)
+
+    def test_node_deleted_between_accept_and_execution(self):
+        srv = Server(paused=True)
+        try:
+            with srv.connect() as c:
+                kill = c.submit([{"op": "set", "at": "Marker#visible", "value": False}])
+                moved = c.submit([{"op": "set", "at": "Victim#translation", "value": [1, 1, 1]}])
+                after = c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.25}])
+                srv.toggle_clock()
+                self.assertEqual(kill.wait()["state"], "processed")
+                status = moved.wait()
+                self.assertEqual(status["state"], "failed")
+                self.assertEqual(status["effects"], "none")
+                self.assertEqual(status["error"]["data"]["kind"], "stale_handle")
+                self.assertEqual(after.wait()["state"], "processed")
+                self.assertEqual(c.read(["Lamp#intensity"])["fields"][0]["value"], 0.25)
+                with self.assertRaises(RpcError) as e:
+                    c.describe("Victim")
+                self.assertEqual(e.exception.kind, "not_found")
+        finally:
+            srv.stop()
+
+    def test_stale_handle(self):
+        srv = Server()
+        try:
+            with srv.connect() as c:
+                h = c.query(name="Victim")["nodes"][0]["h"]
+                c.submit([{"op": "set", "at": "Marker#visible", "value": False}]).wait()
+                time.sleep(0.05)
+                with self.assertRaises(RpcError) as e:
+                    c.describe(f"${h}")
+                self.assertEqual(e.exception.kind, "stale_handle")
+        finally:
+            srv.stop()
+
+
+class Submit(AcceptanceBase):
+    def test_one_submission_per_tick_fifo_across_sessions(self):
+        srv = Server(paused=True)
+        try:
+            with srv.connect() as a, srv.connect() as b:
+                subs = [a.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.1}]),
+                        b.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.2}]),
+                        a.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.3}])]
+                srv.toggle_clock()
+                ticks = [s.wait()["tick"] for s in subs]
+                self.assertEqual(ticks, sorted(ticks))
+                self.assertEqual(len(set(ticks)), 3)
+                self.assertEqual(ticks[1] - ticks[0], 1)
+                self.assertEqual(a.read(["Lamp#intensity"])["fields"][0]["value"], 0.3)
+        finally:
+            srv.stop()
+
+    def test_composition_outcomes(self):
+        with self.server.connect() as c:
+            s = c.submit([{"op": "set", "at": "Path#keyValue", "value": [0, 1]},
+                          {"op": "setIndex", "at": "Path#keyValue", "index": 0, "value": 5},
+                          {"op": "setIndex", "at": "Path#keyValue", "index": 0, "value": 6},
+                          {"op": "append", "at": "Path#keyValue", "value": 7},
+                          {"op": "removeIndex", "at": "Path#keyValue", "index": 1}])
+            self.assertEqual(s.wait()["ops"], ["applied", "superseded", "applied", "applied", "applied"])
+            self.assertEqual(c.read(["Path#keyValue"])["fields"][0]["value"], [6, 7])
+
+    def test_queue_caps(self):
+        srv = Server(paused=True, limits={"maxQueuedSubmits": 3, "maxQueuedSubmitBytes": 100000})
+        try:
+            with srv.connect() as c:
+                for i in range(3):
+                    c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.1 * i}])
+                with self.assertRaises(RpcError) as e:
+                    c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.9}])
+                self.assertEqual(e.exception.kind, "resource_limit")
+                self.assertEqual(e.exception.data["limit"], "maxQueuedSubmits")
+            srv2 = Server(paused=True, limits={"maxQueuedSubmitBytes": 400})
+            try:
+                with srv2.connect() as c:
+                    c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.1}])
+                    with self.assertRaises(RpcError) as e:
+                        c.submit([{"op": "set", "at": "Path#keyValue", "value": [0.5] * 100}])
+                    self.assertEqual(e.exception.data["limit"], "maxQueuedSubmitBytes")
+            finally:
+                srv2.stop()
+        finally:
+            srv.stop()
+
+    def test_disconnect_cancels_queued_work(self):
+        srv = Server(paused=True)
+        try:
+            a = srv.connect()
+            a.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.9}])
+            a.transport.close()  # drop the connection without session.close
+            time.sleep(0.2)
+            with srv.connect() as b:
+                srv.toggle_clock()
+                time.sleep(0.2)
+                self.assertEqual(b.read(["Lamp#intensity"])["fields"][0]["value"], 0.5)
+            self.assertTrue(any("cancelled" in line for line in srv.audit_lines()))
+        finally:
+            srv.stop()
+
+    def test_session_close_cancels_with_status(self):
+        srv = Server(paused=True)
+        try:
+            c = srv.connect()
+            s = c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.9}])
+            c.close()
+            self.assertEqual(s.state, "cancelled")
+            self.assertEqual(s.final["error"]["data"]["kind"], "cancelled")
+        finally:
+            srv.stop()
+
+    def test_writer_coalesces(self):
+        with self.server.connect() as c:
+            w = c.writer()
+            for i in range(50):
+                w.write("Marker#translation", [i, 0, 0])
+            w.wait_idle()
+            self.assertLess(len(w.results), 50)
+            self.assertEqual(c.read(["Marker#translation"])["fields"][0]["value"], [49, 0, 0])
+
+
+class Values(AcceptanceBase):
+    def write_read(self, c: Client, at: str, value):
+        c.submit([{"op": "set", "at": at, "value": value}]).wait()
+        return c.read([at])["fields"][0]["value"]
+
+    def test_wire_forms(self):
+        with self.server.connect("adm-token") as c:
+            self.assertEqual(self.write_read(c, "Marker#rotation", [0, 1, 0, 1.5]), [0, 1, 0, 1.5])
+            self.assertEqual(self.write_read(c, "Lamp#color", [1, 0.5, 0.25]), [1, 0.5, 0.25])
+            self.assertEqual(self.write_read(c, "Path#keyValue", [0.1, 0.2]), [0.1, 0.2])
+            self.assertEqual(self.write_read(c, "F#fogType", "EXPONENTIAL"), "EXPONENTIAL")
+            self.assertEqual(self.write_read(c, "Sw#whichChoice", 2147483647), 2147483647)
+
+    def test_rejections_carry_pointers(self):
+        with self.server.connect("adm-token") as c:
+            cases = [("Sw#whichChoice", 1.5, ""), ("Sw#whichChoice", 2147483648, ""),
+                     ("Sw#whichChoice", -2, ""),
+                     ("Lamp#intensity", 1e39, ""), ("Lamp#intensity", "NaN", ""),
+                     ("Marker#translation", [1, 2], ""), ("Path#keyValue", [1, "x"], "/1"),
+                     ("F#fogType", "FOGGY", "")]
+            for at, value, pointer in cases:
+                with self.assertRaises(RpcError, msg=at) as e:
+                    c.submit([{"op": "set", "at": at, "value": value}])
+                self.assertEqual(e.exception.kind, "invalid_value", at)
+                self.assertEqual(e.exception.data["pointer"], pointer, at)
+            with self.assertRaises(RpcError) as e:
+                c.submit([{"op": "append", "at": "Path#keyValue", "value": [1]}])
+            self.assertEqual(e.exception.kind, "invalid_value")
+
+
+class Reads(AcceptanceBase):
+    def test_one_boundary_with_per_field_errors(self):
+        with self.server.connect() as c:
+            r = c.read(["Lamp#intensity", "Secret#transparency", "Lamp#nope", "Sh#appearance", "Lamp#on"])
+            self.assertEqual(r["world"], "w-1")
+            self.assertIsInstance(r["tick"], int)
+            kinds = [f.get("error", {}).get("data", {}).get("kind") for f in r["fields"]]
+            self.assertEqual(kinds, [None, "denied", "not_found", "denied", None])
+        with self.server.connect("ed-token") as c:
+            ref = c.read(["Sh#appearance"])["fields"][0]["value"]
+            self.assertRegex(ref["$ref"], r"^n-\d+$")
+            self.assertEqual(c.describe(f"${ref['$ref']}")["type"], "Appearance")
+
+
+class Events(AcceptanceBase):
+    def test_initial_values_and_script_output_in_the_same_frame(self):
+        with self.server.connect() as c:
+            sub = c.subscribe(["Lamp#intensity", "Doubler#output"], policy="every", initial=True)
+            self.assertEqual([i["at"] for i in sub.initial], ["Lamp#intensity", "Doubler#output"])
+            st = c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.375}]).wait()
+            seen: dict[str, dict] = {}
+            while len(seen) < 2:
+                ch = sub.next()
+                if ch["tick"] == st["tick"]:
+                    seen[ch["field"]] = ch
+            self.assertEqual(seen["intensity"]["value"], 0.375)
+            self.assertEqual(seen["output"]["value"], 0.75)
+
+    def test_latest_frames_and_barriers(self):
+        with self.server.connect() as c:
+            order: list[str] = []
+            orig = c._notify
+
+            def record(msg):
+                order.append(msg.get("method"))
+                orig(msg)
+            c._notify = record
+            sub = c.subscribe(["Big#point"], policy="latest")
+            first = sub.next()
+            self.assertEqual(first["sub"], sub.id)
+            self.assertEqual(len(first["value"]), 1500)
+            ticks = [first["tick"]] + [sub.next()["tick"] for _ in range(5)]
+            self.assertEqual(ticks, sorted(set(ticks)))
+            s = c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.2}])
+            s.wait()
+            self.assertEqual([x["state"] for x in s.statuses], ["submitted", "processed"])
+            c.unsubscribe(sub)
+            n = len(order)
+            time.sleep(0.2)
+            self.assertNotIn("events.frame", order[n:])
+
+    def test_deleted_node_ends_selection(self):
+        srv = Server()
+        try:
+            with srv.connect("ed-token") as c:
+                sub = c.subscribe(["Victim#translation"])
+                c.submit([{"op": "set", "at": "Marker#visible", "value": False}]).wait()
+                self.assertTrue(wait_for(lambda: sub.lost))
+                self.assertEqual(sub.lost[0]["reason"], "deleted")
+                self.assertEqual(sub.lost[0]["at"], "Victim#translation")
+        finally:
+            srv.stop()
+
+    def test_subscriptions_take_readable_fields_only(self):
+        with self.server.connect("ed-token") as c:
+            with self.assertRaises(RpcError) as e:
+                c.subscribe(["Doubler#input"])
+            self.assertEqual(e.exception.kind, "access")
+
+
+class RawSession:
+    """A WebSocket session with no reader thread, so the test decides when to read."""
+
+    def __init__(self, url: str, rcvbuf: int = 1 << 17):
+        self.t = WebSocketTransport(url)
+        self.t.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, rcvbuf)
+        self.next_id = 1
+
+    def send(self, method: str, params: dict) -> None:
+        self.t.send(json.dumps({"jsonrpc": "2.0", "id": self.next_id, "method": method, "params": params}))
+        self.next_id += 1
+
+    def messages(self, timeout: float):
+        """Messages until the connection closes or `timeout` passes quietly."""
+        self.t.sock.settimeout(timeout)
+        while True:
+            try:
+                yield json.loads(self.t.receive())
+            except (socket.timeout, TimeoutError):
+                return
+
+
+class BackPressure(unittest.TestCase):
+    def test_stalled_client_overflows_without_stalling_another(self):
+        srv = Server(limits={"softOutgoingBytes": 65536, "hardOutgoingBytes": 1 << 26})
+        try:
+            stalled = RawSession(srv.url)
+            stalled.send("session.hello", {"protocol": {"min": "0.1", "max": "0.1"}, "auth": {"token": "op-token"}})
+            stalled.send("events.subscribe", {"select": [{"at": "Big#point"}], "policy": "every"})
+            with srv.connect() as live:
+                lsub = live.subscribe(["Big#point"], policy="every")
+                start, ticks = time.monotonic(), []
+                while time.monotonic() - start < 3:
+                    ticks.append(lsub.next(timeout=2)["tick"])
+                # The live client keeps its 100 Hz frames while the other stalls.
+                self.assertGreater(len(ticks), 150)
+                self.assertEqual(ticks, sorted(ticks))
+            overflow, frames_after = None, 0
+            deadline = time.monotonic() + 30
+            for m in stalled.messages(timeout=2):
+                if time.monotonic() > deadline:
+                    break
+                if m.get("method") == "events.overflow":
+                    overflow = m["params"]
+                elif m.get("method") == "events.frame" and overflow:
+                    frames_after += 1
+                    if frames_after > 3:
+                        break
+            self.assertIsNotNone(overflow)
+            self.assertLessEqual(overflow["fromTick"], overflow["toTick"])
+            self.assertGreater(frames_after, 0)
+        finally:
+            srv.stop()
+
+    def test_control_message_over_hard_cap_closes_4008(self):
+        srv = Server(limits={"softOutgoingBytes": 4096, "hardOutgoingBytes": 300000})
+        try:
+            raw = RawSession(srv.url)
+            raw.send("session.hello", {"protocol": {"min": "0.1", "max": "0.1"}, "auth": {"token": "op-token"}})
+            # Responses are never dropped: unread ones pile up until one no
+            # longer fits under the hard cap, and the server closes.
+            for _ in range(300):
+                try:
+                    raw.send("scene.read", {"fields": ["Big#point"] * 8})
+                except OSError:
+                    break
+            time.sleep(1)  # read nothing while the server answers them all
+            code = None
+            try:
+                for _ in raw.messages(timeout=10):
+                    pass
+            except ConnectionClosed as e:
+                code = e.code
+            self.assertEqual(code, 4008)
+        finally:
+            srv.stop()
+
+
+class Liveness(unittest.TestCase):
+    def test_stopped_host(self):
+        srv = Server(paused=True)
+        try:
+            with srv.connect() as c:
+                time.sleep(0.1)
+                p = c.ping()
+                self.assertFalse(p["ticking"])
+                s = c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.1}])
+                time.sleep(0.3)
+                self.assertEqual(s.state, "accepted")
+                srv.toggle_clock()
+                self.assertEqual(s.wait()["state"], "processed")
+                self.assertTrue(c.ping()["ticking"])
+        finally:
+            srv.stop()
+
+
+class Security(AcceptanceBase):
+    def test_observer_and_operator_see_the_policy_surface(self):
+        with self.server.connect("obs-token") as c:
+            paths = {n["path"] for n in c.query_all()}
+            self.assertIn("Lamp", paths)
+            self.assertNotIn("Root", paths)
+            with self.assertRaises(RpcError) as e:
+                c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.2}])
+            self.assertEqual(e.exception.kind, "denied")
+        with self.server.connect() as c:
+            names = {f["name"] for f in c.describe("Lamp")["fields"]}
+            self.assertEqual(names, {"intensity", "on", "color"})
+            with self.assertRaises(RpcError) as e:
+                c.submit([{"op": "set", "at": "Lamp#location", "value": [0, 0, 0]}])
+            self.assertEqual(e.exception.kind, "denied")
+            with self.assertRaises(RpcError) as e:
+                c.describe("Root")
+            self.assertEqual(e.exception.kind, "denied")
+
+    def test_denylist_below_admin(self):
+        writes = [("Link#url", ["evil.x3d"]), ("Shader#language", "HLSL"), ("Dis#address", "10.0.0.1"),
+                  ("Dis#port", 1), ("Dis#networkMode", "networkReader")]
+        for token in ("op-token", "ed-token"):
+            with self.server.connect(token) as c:
+                for at, value in writes:
+                    with self.assertRaises(RpcError, msg=f"{token} {at}") as e:
+                        c.submit([{"op": "set", "at": at, "value": value}])
+                    self.assertEqual(e.exception.kind, "denied", f"{token} {at}")
+                self.assertEqual(c.submit([{"op": "set", "at": "Dis#translation", "value": [1, 2, 3]}]).wait()["state"],
+                                 "processed")
+        with self.server.connect("adm-token") as c:
+            self.assertEqual(c.submit([{"op": "set", "at": "Link#url", "value": ["ok.x3d"]}]).wait()["state"],
+                             "processed")
+
+    def test_origin_and_host_checks(self):
+        port = self.server.port
+        base = {"Sec-WebSocket-Protocol": "x3drc.0"}
+        self.assertEqual(raw_upgrade(port, {**base, "Host": "127.0.0.1"}), 101)
+        self.assertEqual(raw_upgrade(port, {**base, "Host": "localhost:1"}), 101)
+        self.assertEqual(raw_upgrade(port, {**base, "Host": "evil.example"}), 403)
+        self.assertEqual(raw_upgrade(port, {**base, "Host": "127.0.0.1", "Origin": "http://evil.example"}), 403)
+        self.assertEqual(raw_upgrade(port, {**base, "Host": "127.0.0.1", "Origin": "http://console.example"}), 101)
+        self.assertEqual(raw_upgrade(port, {"Host": "127.0.0.1"}), 400)  # no x3drc.0
+        self.assertEqual(raw_upgrade(port, {**base, "Host": "127.0.0.1"}, path="/other"), 404)
+
+    def test_audit_log(self):
+        with self.server.connect() as c:
+            c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.3}]).wait()
+        lines = self.server.audit_lines()
+        self.assertTrue(any(line.startswith("accepted ") and 'client="x3drc-python 0.1"' in line for line in lines))
+        self.assertTrue(any(line.startswith("processed ") and "tick=" in line for line in lines))
+
+
+class Stdio(unittest.TestCase):
+    def test_session_over_stdio(self):
+        c = Client.stdio([SERVE, str(WORLD), "--policy", str(POLICY), "--stdio", "--rate", "100"])
+        self.assertEqual(c.session["role"], "operator")
+        sub = c.subscribe(["Lamp#intensity"], initial=True)
+        self.assertEqual(sub.initial[0]["value"], 0.5)
+        s = c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.125}])
+        self.assertEqual(s.wait()["state"], "processed")
+        self.assertEqual(sub.next()["value"], 0.125)
+        with self.assertRaises(RpcError) as e:
+            c.submit([{"op": "set", "at": "Link#url", "value": ["x.x3d"]}])
+        self.assertEqual(e.exception.kind, "denied")
+        c.close()
+        self.assertEqual(c.transport.proc.returncode, 0)
+
+    def test_stdio_role_and_line_limit(self):
+        c = Client.stdio([SERVE, str(WORLD), "--policy", str(POLICY), "--stdio", "--stdio-role", "observer",
+                          "--limit", "maxMessageBytes=2000"])
+        self.assertEqual(c.session["role"], "observer")
+        c.send_raw(json.dumps({"jsonrpc": "2.0", "id": 5, "method": "session.ping", "params": {"pad": "x" * 5000}}))
+        msg = c.notifications.get(timeout=5)
+        self.assertEqual(msg["error"]["data"]["kind"], "resource_limit")
+        self.assertEqual(c.ping()["world"], "w-1")
+        c.close()
+
+
+class Mcp(unittest.TestCase):
+    def test_tools_over_stdio(self):
+        env = dict(os.environ, X3DRC_SERVE=SERVE)
+        proc = subprocess.Popen([sys.executable, "-m", "x3drc.mcp", "--serve", str(WORLD), "--policy", str(POLICY)],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+
+        def rpc(i, method, params=None):
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params or {}}) + "\n")
+            proc.stdin.flush()
+            return json.loads(proc.stdout.readline())
+
+        try:
+            init = rpc(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
+                                         "clientInfo": {"name": "t", "version": "0"}})
+            self.assertEqual(init["result"]["serverInfo"]["name"], "x3drc-mcp")
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+            tools = {t["name"] for t in rpc(2, "tools/list")["result"]["tools"]}
+            self.assertEqual(tools, {"x3d_query", "x3d_describe", "x3d_read", "x3d_write", "x3d_watch", "x3d_status"})
+            w = rpc(3, "tools/call", {"name": "x3d_write", "arguments": {
+                "ops": [{"op": "set", "at": "Lamp#intensity", "value": 0.75}]}})
+            self.assertFalse(w["result"]["isError"])
+            self.assertEqual(json.loads(w["result"]["content"][0]["text"])["state"], "processed")
+            r = rpc(4, "tools/call", {"name": "x3d_read", "arguments": {"fields": ["Lamp#intensity"]}})
+            self.assertEqual(json.loads(r["result"]["content"][0]["text"])["fields"][0]["value"], 0.75)
+            bad = rpc(5, "tools/call", {"name": "x3d_write", "arguments": {
+                "ops": [{"op": "set", "at": "Link#url", "value": ["x"]}]}})
+            self.assertTrue(bad["result"]["isError"])
+            self.assertEqual(json.loads(bad["result"]["content"][0]["text"])["error"]["kind"], "denied")
+        finally:
+            proc.stdin.close()
+            proc.wait(timeout=10)
+
+
+class Console(unittest.TestCase):
+    def test_console_page_is_served_and_its_origin_upgrades(self):
+        srv = Server("--console", str(CONSOLE))
+        try:
+            with socket.create_connection(("127.0.0.1", srv.port), timeout=5) as s:
+                s.sendall(f"GET / HTTP/1.1\r\nHost: 127.0.0.1:{srv.port}\r\n\r\n".encode())
+                data = b""
+                while chunk := s.recv(65536):
+                    data += chunk
+            self.assertTrue(data.startswith(b"HTTP/1.1 200"))
+            self.assertIn(b"X3DRC console", data)
+            host = f"127.0.0.1:{srv.port}"
+            self.assertEqual(raw_upgrade(srv.port, {"Host": host, "Origin": f"http://{host}",
+                                                    "Sec-WebSocket-Protocol": "x3drc.0"}), 101)
+        finally:
+            srv.stop()
+
+
+if __name__ == "__main__":
+    unittest.main()

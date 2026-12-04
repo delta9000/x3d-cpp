@@ -42,7 +42,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "axis1", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -66,7 +68,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "axis2", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -90,7 +94,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
@@ -115,7 +121,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "body1AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -140,7 +148,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "body1Axis", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -164,7 +174,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
@@ -189,7 +201,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "body2AnchorPoint", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -214,7 +228,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "body2Axis", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -238,7 +254,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "desiredAngularVelocity1", X3DFieldType::SFFloat,
@@ -264,7 +282,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "desiredAngularVelocity2", X3DFieldType::SFFloat,
@@ -290,7 +310,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "forceOutput", X3DFieldType::MFString, AccessType::InputOutput, "",
@@ -315,7 +337,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "hinge1Angle", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
@@ -340,7 +364,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "hinge1AngleRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
@@ -365,7 +391,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "hinge2Angle", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
@@ -390,7 +418,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "hinge2AngleRate", X3DFieldType::SFFloat, AccessType::OutputOnly, "",
@@ -415,7 +445,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -440,7 +472,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "maxAngle1", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -464,7 +498,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "maxTorque1", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -489,7 +525,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "maxTorque2", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -514,7 +552,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -539,7 +579,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "minAngle1", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -563,7 +605,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "stop1Bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -588,7 +632,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "stop1ConstantForceMix", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -614,7 +660,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "stop1ErrorCorrection", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -640,7 +688,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "suspensionErrorCorrection", X3DFieldType::SFFloat,
@@ -666,7 +716,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "suspensionForce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -691,7 +743,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -716,7 +770,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -741,7 +797,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -766,7 +824,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -791,7 +851,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -816,7 +878,9 @@ const FieldTable &DoubleAxisHingeJoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

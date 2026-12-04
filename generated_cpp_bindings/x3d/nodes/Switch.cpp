@@ -32,7 +32,9 @@ const FieldTable &Switch::fields() const {
 
                   nullptr,
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -57,7 +59,9 @@ const FieldTable &Switch::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -82,7 +86,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -107,7 +113,9 @@ const FieldTable &Switch::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
@@ -132,7 +140,9 @@ const FieldTable &Switch::fields() const {
               &typeid(MFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -154,7 +164,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -178,7 +190,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(
         FieldInfo{"removeChildren", X3DFieldType::MFNode, AccessType::InputOnly,
@@ -197,7 +211,9 @@ const FieldTable &Switch::fields() const {
 
                   nullptr,
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -222,7 +238,9 @@ const FieldTable &Switch::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "whichChoice", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -245,7 +263,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -267,7 +287,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -289,7 +311,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -312,7 +336,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -334,7 +360,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -357,7 +385,9 @@ const FieldTable &Switch::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

@@ -47,6 +47,7 @@ Embed the runtime:
 - [Convert a scene](how-to/convert-a-scene.md)
 - [Import a model](how-to/import-a-model.md)
 - [Measure tick phases](how-to/measure-tick-phases.md)
+- [Control a scene with X3DRC](how-to/control-a-scene-with-x3drc.md)
 
 Work on x3d-cpp:
 
@@ -70,6 +71,7 @@ Using the SDK:
 | [Seam matrix](reference/seam-matrix.md) | Interfaces, implementations and contract tests |
 | [API stability](reference/api-stability.md) | What 0.x releases promise |
 | [Script ECMAScript API](reference/script-api.md) | What code in a Script node can call |
+| [X3DRC 0.1 wire protocol](reference/x3drc.md) | Controlling a running scene from another process |
 | [Examples](reference/examples/index.md) | Every example program and what it shows |
 
 Subsystem pages describe one part of the runtime each; the navigation groups

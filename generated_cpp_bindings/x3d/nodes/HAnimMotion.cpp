@@ -36,7 +36,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "channelsEnabled", X3DFieldType::MFBool, AccessType::InputOutput, "",
@@ -60,7 +62,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(MFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "cycleTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
@@ -83,7 +87,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -107,7 +113,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
@@ -131,7 +139,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -153,7 +163,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "endFrame", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -176,7 +188,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "frameCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
@@ -199,7 +213,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "frameDuration", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -223,7 +239,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "frameIncrement", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -247,7 +265,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "frameIndex", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -270,7 +290,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -294,7 +316,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "joints", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -316,7 +340,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "loa", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -339,7 +365,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "loop", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -361,7 +389,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -385,7 +415,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "name", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -407,7 +439,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "next", X3DFieldType::SFBool, AccessType::InputOnly, "",
@@ -424,7 +458,9 @@ const FieldTable &HAnimMotion::fields() const {
 
         nullptr,
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "previous", X3DFieldType::SFBool, AccessType::InputOnly, "",
@@ -441,7 +477,9 @@ const FieldTable &HAnimMotion::fields() const {
 
         nullptr,
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "startFrame", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -464,7 +502,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "values", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -486,7 +526,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -510,7 +552,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -534,7 +578,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -558,7 +604,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -582,7 +630,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -606,7 +656,9 @@ const FieldTable &HAnimMotion::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

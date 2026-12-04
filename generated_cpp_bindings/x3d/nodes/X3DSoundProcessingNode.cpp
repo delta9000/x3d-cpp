@@ -42,7 +42,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "channelCountMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -76,7 +78,13 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(ChannelCountModeChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+        ,
+        std::span<const char *const>(
+            EnumTokens<ChannelCountModeChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "channelInterpretation", X3DFieldType::SFEnum, AccessType::InputOutput,
@@ -112,7 +120,13 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(ChannelInterpretationChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+        ,
+        std::span<const char *const>(
+            EnumTokens<ChannelInterpretationChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -137,7 +151,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "elapsedTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
@@ -162,7 +178,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -186,7 +204,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -210,7 +230,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -235,7 +257,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -260,7 +284,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isPaused", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -285,7 +311,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -310,7 +338,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "pauseTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -335,7 +365,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "resumeTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -360,7 +392,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "startTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -385,7 +419,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "stopTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -410,7 +446,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "tailTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -435,7 +473,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
               &typeid(SFTime)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -460,7 +500,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -485,7 +527,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -510,7 +554,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -535,7 +581,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -560,7 +608,9 @@ const FieldTable &X3DSoundProcessingNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

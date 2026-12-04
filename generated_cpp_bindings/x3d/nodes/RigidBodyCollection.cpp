@@ -42,7 +42,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -68,7 +70,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -93,7 +97,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -119,7 +125,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bodies", X3DFieldType::MFNode, AccessType::InputOutput, "bodies",
@@ -143,7 +151,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "collider", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -168,7 +178,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "constantForceMix", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -193,7 +205,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "contactSurfaceThickness", X3DFieldType::SFFloat,
@@ -219,7 +233,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "disableAngularSpeed", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -245,7 +261,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "disableLinearSpeed", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -271,7 +289,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "disableTime", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -296,7 +316,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFTime)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -320,7 +342,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "errorCorrection", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -345,7 +369,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "gravity", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -369,7 +395,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -394,7 +422,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "iterations", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -418,7 +448,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "joints", X3DFieldType::MFNode, AccessType::InputOutput, "joints",
@@ -442,7 +474,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "maxCorrectionSpeed", X3DFieldType::SFFloat, AccessType::InputOutput,
@@ -468,7 +502,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -493,7 +529,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "preferAccuracy", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -518,7 +556,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(
         FieldInfo{"set_contacts", X3DFieldType::MFNode, AccessType::InputOnly,
@@ -537,7 +577,9 @@ const FieldTable &RigidBodyCollection::fields() const {
 
                   nullptr,
 
-                  X3DVersion{3, 2}});
+                  X3DVersion{3, 2}
+
+        });
 
     t.push_back(FieldInfo{
         "visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -562,7 +604,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -587,7 +631,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -612,7 +658,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(
         FieldInfo{"class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -637,7 +685,9 @@ const FieldTable &RigidBodyCollection::fields() const {
                             &typeid(SFString)};
                   },
 
-                  X3DVersion{3, 2}});
+                  X3DVersion{3, 2}
+
+        });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -662,7 +712,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -687,7 +739,9 @@ const FieldTable &RigidBodyCollection::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

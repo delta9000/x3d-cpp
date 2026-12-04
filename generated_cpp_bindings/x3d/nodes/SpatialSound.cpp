@@ -35,7 +35,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "coneInnerAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -59,7 +61,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "coneOuterAngle", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -83,7 +87,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "coneOuterGain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -107,7 +113,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -132,7 +140,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -155,7 +165,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "distanceModel", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -188,7 +200,12 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(DistanceModelChoices)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+        ,
+        std::span<const char *const>(EnumTokens<DistanceModelChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "dopplerEnabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -212,7 +229,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -237,7 +256,9 @@ const FieldTable &SpatialSound::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "enableHRTF", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -261,7 +282,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "gain", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -283,7 +306,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -306,7 +331,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -330,7 +357,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "location", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -353,7 +382,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "maxDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -377,7 +408,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -401,7 +434,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "priority", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -424,7 +459,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "referenceDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -448,7 +485,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "rolloffFactor", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -472,7 +511,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "spatialize", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -496,7 +537,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -520,7 +563,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -544,7 +589,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -568,7 +615,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -592,7 +641,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -616,7 +667,9 @@ const FieldTable &SpatialSound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

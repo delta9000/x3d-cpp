@@ -57,7 +57,13 @@ const FieldTable &Contact::fields() const {
                   &typeid(std::vector<AppliedParametersChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+        ,
+        std::span<const char *const>(
+            EnumTokens<AppliedParametersChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "body1", X3DFieldType::SFNode, AccessType::InputOutput, "body1",
@@ -79,7 +85,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "body2", X3DFieldType::SFNode, AccessType::InputOutput, "body2",
@@ -101,7 +109,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "bounce", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -124,7 +134,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "contactNormal", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -147,7 +159,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "depth", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -169,7 +183,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "frictionCoefficients", X3DFieldType::SFVec2f, AccessType::InputOutput,
@@ -194,7 +210,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFVec2f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "frictionDirection", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -218,7 +236,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "geometry1", X3DFieldType::SFNode, AccessType::InputOutput, "geometry1",
@@ -240,7 +260,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "geometry2", X3DFieldType::SFNode, AccessType::InputOutput, "geometry2",
@@ -262,7 +284,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -284,7 +308,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -308,7 +334,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "minBounceSpeed", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -331,7 +359,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "position", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -353,7 +383,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "slipCoefficients", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
@@ -377,7 +409,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFVec2f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "softnessConstantForceMix", X3DFieldType::SFFloat,
@@ -403,7 +437,9 @@ const FieldTable &Contact::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "softnessErrorCorrection", X3DFieldType::SFFloat,
@@ -429,7 +465,9 @@ const FieldTable &Contact::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "surfaceSpeed", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
@@ -451,7 +489,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFVec2f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -474,7 +514,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -497,7 +539,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -521,7 +565,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -543,7 +589,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -566,7 +614,9 @@ const FieldTable &Contact::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

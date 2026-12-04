@@ -1,0 +1,239 @@
+// x3drc-serve: load a scene, tick it at a fixed rate and serve X3DRC 0.1 over
+// WebSocket and/or stdio. SIGUSR1 pauses and resumes the clock; SIGINT and
+// SIGTERM stop the server.
+#include "x3drc/server.hpp"
+#include "x3drc/transport.hpp"
+
+#include <x3d/sdk.hpp>
+
+#ifdef X3DRC_HAVE_SCRIPT
+#include <EcmaScriptBackend.hpp>
+#include <ScriptSystem.hpp>
+#include <x3d/nodes/Script.hpp>
+#endif
+
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+volatile std::sig_atomic_t stopRequested = 0;
+volatile std::sig_atomic_t pauseToggles = 0;
+
+void onStop(int) { stopRequested = 1; }
+void onPause(int) { pauseToggles = pauseToggles + 1; }
+
+int usage() {
+  std::cerr << "usage: x3drc-serve SCENE [options]\n"
+               "  --policy FILE        tokens, exposed surface, origins and hosts (JSON)\n"
+               "  --listen HOST:PORT   serve WebSocket at ws://HOST:PORT/x3drc (port 0: any)\n"
+               "  --allow-remote       allow a non-loopback --listen host (put TLS in front)\n"
+               "  --stdio              serve one session on stdin/stdout\n"
+               "  --stdio-role ROLE    role of the stdio session (default: the policy's, else operator)\n"
+               "  --rate HZ            ticks per second (default 60)\n"
+               "  --paused             start with the clock stopped (SIGUSR1 toggles)\n"
+               "  --audit FILE         append the audit log to FILE ('-' for stderr)\n"
+               "  --console FILE       serve FILE (the browser console) at http://HOST:PORT/\n"
+               "  --limit NAME=VALUE   override a limit (maxMessageBytes, maxQueuedSubmits,\n"
+               "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
+               "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
+               "                       helloTimeoutMs, queryPageMax)\n";
+  return 2;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  namespace rc = x3d::x3drc;
+  std::string scenePath, policyPath, listen, auditPath, consolePath;
+  std::vector<std::pair<std::string, std::string>> limits;
+  bool stdio = false, allowRemote = false, paused = false;
+  std::optional<rc::Role> stdioRole;
+  double rate = 60;
+  for (int i = 1; i < argc; ++i) {
+    const std::string a = argv[i];
+    auto next = [&]() -> std::string {
+      if (i + 1 >= argc) throw std::runtime_error(a + " needs a value");
+      return argv[++i];
+    };
+    try {
+      if (a == "--policy") policyPath = next();
+      else if (a == "--listen") listen = next();
+      else if (a == "--allow-remote") allowRemote = true;
+      else if (a == "--stdio") stdio = true;
+      else if (a == "--stdio-role") {
+        const auto r = next();
+        stdioRole = rc::roleFromName(r);
+        if (!stdioRole) throw std::runtime_error("unknown role " + r);
+      } else if (a == "--rate") rate = std::stod(next());
+      else if (a == "--paused") paused = true;
+      else if (a == "--audit") auditPath = next();
+      else if (a == "--console") consolePath = next();
+      else if (a == "--limit") {
+        const auto kv = next();
+        const auto eq = kv.find('=');
+        if (eq == std::string::npos) throw std::runtime_error("--limit is NAME=VALUE");
+        limits.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
+      }
+      else if (a == "--help" || a == "-h") return usage();
+      else if (!a.empty() && a[0] == '-') throw std::runtime_error("unknown option " + a);
+      else if (scenePath.empty()) scenePath = a;
+      else throw std::runtime_error("one scene only");
+    } catch (const std::exception &e) {
+      std::cerr << "x3drc-serve: " << e.what() << "\n";
+      return usage();
+    }
+  }
+  if (scenePath.empty() || (!stdio && listen.empty()) || !(rate > 0 && rate <= 1000)) return usage();
+
+  rc::ServerOptions options;
+  options.serverVersion = X3DRC_SERVER_VERSION;
+  try {
+    if (!policyPath.empty()) options.policy = rc::Policy::load(policyPath);
+  } catch (const std::exception &e) {
+    std::cerr << "x3drc-serve: " << e.what() << "\n";
+    return 2;
+  }
+  for (const auto &[name, text] : limits) {
+    std::size_t value = 0;
+    try {
+      value = static_cast<std::size_t>(std::stoull(text));
+    } catch (const std::exception &) {
+      std::cerr << "x3drc-serve: --limit " << name << " needs a number\n";
+      return 2;
+    }
+    auto &l = options.limits;
+    if (name == "maxMessageBytes") l.maxMessageBytes = value;
+    else if (name == "maxQueuedSubmits") l.maxQueuedSubmits = value;
+    else if (name == "maxQueuedSubmitBytes") l.maxQueuedSubmitBytes = value;
+    else if (name == "maxOps") l.maxOps = value;
+    else if (name == "maxSelectedFields") l.maxSelectedFields = value;
+    else if (name == "maxSessions") l.maxSessions = value;
+    else if (name == "softOutgoingBytes") l.softOutgoingBytes = value;
+    else if (name == "hardOutgoingBytes") l.hardOutgoingBytes = value;
+    else if (name == "preHelloBytes") l.preHelloBytes = value;
+    else if (name == "helloTimeoutMs") l.helloTimeout = std::chrono::milliseconds(value);
+    else if (name == "queryPageMax") l.queryPageMax = value;
+    else {
+      std::cerr << "x3drc-serve: unknown limit " << name << "\n";
+      return 2;
+    }
+  }
+  std::string consolePage;
+  if (!consolePath.empty()) {
+    std::ifstream in(consolePath, std::ios::binary);
+    if (!in) {
+      std::cerr << "x3drc-serve: cannot open " << consolePath << "\n";
+      return 2;
+    }
+    consolePage.assign(std::istreambuf_iterator<char>(in), {});
+  }
+  std::unique_ptr<std::ofstream> auditFile;
+  if (auditPath == "-") {
+    options.audit = [](const std::string &line) { std::cerr << "x3drc " << line << "\n"; };
+  } else if (!auditPath.empty()) {
+    auditFile = std::make_unique<std::ofstream>(auditPath, std::ios::app);
+    if (!*auditFile) {
+      std::cerr << "x3drc-serve: cannot open " << auditPath << "\n";
+      return 2;
+    }
+    options.audit = [f = auditFile.get()](const std::string &line) { *f << line << std::endl; };
+  }
+
+  auto loaded = x3d::sdk::loadFile(scenePath);
+  if (!loaded.ok()) {
+    std::cerr << "x3drc-serve: " << x3d::sdk::loadStatusName(loaded.status) << ": " << loaded.message << "\n";
+    return 1;
+  }
+  x3d::sdk::SessionOptions sessionOptions;
+  sessionOptions.baseUrl = std::filesystem::absolute(scenePath).parent_path().string() + "/";
+  auto session = x3d::sdk::RuntimeSession::create(std::move(loaded.document), sessionOptions);
+#ifdef X3DRC_HAVE_SCRIPT
+  {
+    auto scripts = std::make_shared<x3d::runtime::ScriptSystem>(
+        std::make_shared<x3d::runtime::EcmaScriptBackend>(), "x3drc-serve", "4.0");
+    x3d::sdk::forEachNode(session->scene(), [&](x3d::nodes::X3DNode *n) {
+      if (dynamic_cast<const x3d::nodes::Script *>(n)) scripts->attach(n, session->context());
+    });
+    session->context().addScriptSystem(scripts);
+  }
+#endif
+
+  rc::Server server(*session, options);
+  std::unique_ptr<rc::WebSocketListener> ws;
+  std::unique_ptr<rc::StdioTransport> io;
+  try {
+    if (!listen.empty()) {
+      const auto colon = listen.rfind(':');
+      if (colon == std::string::npos) throw std::runtime_error("--listen is HOST:PORT");
+      rc::WebSocketOptions wo;
+      wo.host = listen.substr(0, colon);
+      if (wo.host.size() > 2 && wo.host.front() == '[' && wo.host.back() == ']')
+        wo.host = wo.host.substr(1, wo.host.size() - 2);
+      wo.port = static_cast<std::uint16_t>(std::stoi(listen.substr(colon + 1)));
+      wo.allowRemote = allowRemote;
+      wo.maxMessageBytes = options.limits.maxMessageBytes;
+      wo.consolePage = consolePage;
+      ws = std::make_unique<rc::WebSocketListener>(server, options.policy, wo);
+      std::cerr << "x3drc-serve: listening on ws://" << listen.substr(0, colon) << ":" << ws->port()
+                << "/x3drc" << std::endl;
+      if (!consolePage.empty())
+        std::cerr << "x3drc-serve: console at http://" << listen.substr(0, colon) << ":" << ws->port() << "/"
+                  << std::endl;
+    }
+    if (stdio)
+      io = std::make_unique<rc::StdioTransport>(server, stdioRole.value_or(options.policy.stdioRole), 0, 1,
+                                                options.limits.maxMessageBytes);
+  } catch (const std::exception &e) {
+    std::cerr << "x3drc-serve: " << e.what() << "\n";
+    return 1;
+  }
+
+  std::signal(SIGINT, onStop);
+  std::signal(SIGTERM, onStop);
+  std::signal(SIGUSR1, onPause);
+  std::signal(SIGPIPE, SIG_IGN);
+
+  using Clock = std::chrono::steady_clock;
+  const auto period = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / rate));
+  const auto start = Clock::now();
+  auto next = start;
+  int seenToggles = 0;
+  double sceneTime = 0;
+  auto lastAdvance = start;
+  while (!stopRequested) {
+    if (pauseToggles != seenToggles) {
+      paused = (pauseToggles - seenToggles) % 2 ? !paused : paused;
+      seenToggles = pauseToggles;
+      lastAdvance = Clock::now();
+      next = lastAdvance;
+    }
+    if (io && io->finished()) break;
+    const auto now = Clock::now();
+    if (!paused && now >= next) {
+      // Scene time runs only while the clock does, so a pause holds it.
+      sceneTime += std::chrono::duration<double>(now - lastAdvance).count();
+      lastAdvance = now;
+      try {
+        server.tick(sceneTime);
+      } catch (const std::exception &e) {
+        std::cerr << "x3drc-serve: the world faulted: " << e.what() << "\n";
+      }
+      next += period;
+      if (next < now) next = now + period;
+    } else {
+      server.waitForWork(paused ? now + std::chrono::milliseconds(100) : next);
+      server.service();
+    }
+  }
+  return 0;
+}

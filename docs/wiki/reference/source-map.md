@@ -79,6 +79,7 @@ The old dated specs and plans are at
 | [math](subsystems/math.md) | `runtime/math/` |
 | [sdk-facade](subsystems/sdk-facade.md) | `include/x3d/sdk.hpp` |
 | [cli-suite](subsystems/cli-suite.md) | `tools/x3d-cli/`, `tools/x3d_cli.cpp` |
+| [x3drc-server](subsystems/x3drc-server.md) | `adapters/x3drc/`, `cmake/x3d/x3drc.cmake` |
 | [conformance-infra](subsystems/conformance-infra.md) | `scripts/conformance_view.py`, `src/x3d_cpp_gen/conformance/`, `docs/conformance/`, `tools/corpus_sweep.cpp` |
 | [Scene suite](scene-suite.md) | `tests/scenes/`, `tools/scene_run.cpp`, `scripts/scene_suite.py` |
 | [physics](subsystems/physics.md) | `runtime/physics/` |

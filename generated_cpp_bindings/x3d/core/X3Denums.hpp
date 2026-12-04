@@ -1190,6 +1190,108 @@ inline bool from_string(const std::string& token, X3dVersionChoices& out) {
     return false;
 }
 
+// The X3D tokens of each bounded enum, in specification order.
+template <class E> struct EnumTokens;
+template <> struct EnumTokens<AccessTypeChoices> {
+    static constexpr const char *values[] = {"initializeOnly", "inputOnly", "outputOnly", "inputOutput"};
+};
+template <> struct EnumTokens<AlphaModeChoices> {
+    static constexpr const char *values[] = {"AUTO", "OPAQUE", "MASK", "BLEND"};
+};
+template <> struct EnumTokens<AppliedParametersChoices> {
+    static constexpr const char *values[] = {"BOUNCE", "USER_FRICTION", "FRICTION_COEFFICIENT_2", "ERROR_REDUCTION", "CONSTANT_FORCE", "SPEED_1", "SPEED_2", "SLIP_1", "SLIP_2"};
+};
+template <> struct EnumTokens<BiquadTypeFilterChoices> {
+    static constexpr const char *values[] = {"LOWPASS", "HIGHPASS", "BANDPASS", "LOWSHELF", "HIGHSHELF", "PEAKING", "NOTCH", "ALLPASS"};
+};
+template <> struct EnumTokens<ChannelCountModeChoices> {
+    static constexpr const char *values[] = {"MAX", "CLAMPED_MAX", "EXPLICIT"};
+};
+template <> struct EnumTokens<ChannelInterpretationChoices> {
+    static constexpr const char *values[] = {"SPEAKERS", "DISCRETE"};
+};
+template <> struct EnumTokens<ClosureTypeChoices> {
+    static constexpr const char *values[] = {"PIE", "CHORD"};
+};
+template <> struct EnumTokens<ColorSpaceChoices> {
+    static constexpr const char *values[] = {"SRGB_REC709_DISPLAY", "LIN_REC709_DISPLAY"};
+};
+template <> struct EnumTokens<ComponentNameChoices> {
+    static constexpr const char *values[] = {"Core", "CADGeometry", "CubeMapTexturing", "DIS", "EnvironmentalEffects", "EnvironmentalSensor", "EventUtilities", "Followers", "GaussianSplats", "Geometry2D", "Geometry3D", "Geospatial", "Grouping", "HAnim", "H-Anim", "Interpolation", "KeyDeviceSensor", "Layering", "Layout", "Lighting", "Navigation", "Networking", "NURBS", "ParticleSystems", "Picking", "PointingDeviceSensor", "TextureProjection", "Rendering", "RigidBodyPhysics", "Scripting", "Shaders", "Shape", "Sound", "Text", "Texturing", "Texturing3D", "Time", "VolumeRendering"};
+};
+template <> struct EnumTokens<DistanceModelChoices> {
+    static constexpr const char *values[] = {"LINEAR", "INVERSE", "EXPONENTIAL"};
+};
+template <> struct EnumTokens<FieldTypeChoices> {
+    static constexpr const char *values[] = {"SFBool", "MFBool", "SFColor", "MFColor", "SFColorRGBA", "MFColorRGBA", "SFDouble", "MFDouble", "SFFloat", "MFFloat", "SFImage", "MFImage", "SFInt32", "MFInt32", "SFNode", "MFNode", "SFQuaternion", "MFQuaternion", "SFRotation", "MFRotation", "SFString", "MFString", "SFTime", "MFTime", "SFVec2d", "MFVec2d", "SFVec2f", "MFVec2f", "SFVec3d", "MFVec3d", "SFVec3f", "MFVec3f", "SFVec4d", "MFVec4d", "SFVec4f", "MFVec4f", "SFMatrix3d", "MFMatrix3d", "SFMatrix3f", "MFMatrix3f", "SFMatrix4d", "MFMatrix4d", "SFMatrix4f", "MFMatrix4f"};
+};
+template <> struct EnumTokens<FogTypeChoices> {
+    static constexpr const char *values[] = {"LINEAR", "EXPONENTIAL"};
+};
+template <> struct EnumTokens<FontStyleChoices> {
+    static constexpr const char *values[] = {"PLAIN", "BOLD", "ITALIC", "BOLDITALIC"};
+};
+template <> struct EnumTokens<GeneratedCubeMapTextureUpdateChoices> {
+    static constexpr const char *values[] = {"NONE", "NEXT_FRAME_ONLY", "ALWAYS"};
+};
+template <> struct EnumTokens<HanimVersionChoices> {
+    static constexpr const char *values[] = {"2.0", "2.1"};
+};
+template <> struct EnumTokens<JustifyChoices> {
+    static constexpr const char *values[] = {"MIDDLE", "MIDDLE\" \"BEGIN", "MIDDLE\" \"END", "MIDDLE\" \"FIRST", "MIDDLE\" \"MIDDLE", "BEGIN", "BEGIN\" \"BEGIN", "BEGIN\" \"END", "BEGIN\" \"FIRST", "BEGIN\" \"MIDDLE", "END", "END\" \"BEGIN", "END\" \"END", "END\" \"FIRST", "END\" \"MIDDLE", "FIRST", "FIRST\" \"BEGIN", "FIRST\" \"END", "FIRST\" \"FIRST", "FIRST\" \"MIDDLE"};
+};
+template <> struct EnumTokens<LayoutAlignChoices> {
+    static constexpr const char *values[] = {"LEFT", "BOTTOM", "CENTER", "TOP", "RIGHT"};
+};
+template <> struct EnumTokens<LayoutScaleModeChoices> {
+    static constexpr const char *values[] = {"NONE", "FRACTION", "STRETCH", "PIXEL"};
+};
+template <> struct EnumTokens<LayoutUnitsChoices> {
+    static constexpr const char *values[] = {"WORLD", "FRACTION", "PIXEL"};
+};
+template <> struct EnumTokens<MetaDirectionChoices> {
+    static constexpr const char *values[] = {"rtl", "ltr"};
+};
+template <> struct EnumTokens<NetworkModeChoices> {
+    static constexpr const char *values[] = {"standAlone", "networkReader", "networkWriter"};
+};
+template <> struct EnumTokens<PeriodicWaveTypeChoices> {
+    static constexpr const char *values[] = {"SINE", "SQUARE", "SAWTOOTH", "TRIANGLE", "CUSTOM"};
+};
+template <> struct EnumTokens<PickSensorMatchCriterionChoices> {
+    static constexpr const char *values[] = {"MATCH_ANY", "MATCH_EVERY", "MATCH_ONLY_ONE"};
+};
+template <> struct EnumTokens<ProfileNameChoices> {
+    static constexpr const char *values[] = {"Core", "Interchange", "CADInterchange", "Interactive", "Immersive", "MedicalInterchange", "MPEG4Interactive", "Full"};
+};
+template <> struct EnumTokens<ProjectionVolumeStyleTypeChoices> {
+    static constexpr const char *values[] = {"MAX", "MIN", "AVERAGE"};
+};
+template <> struct EnumTokens<TextureBoundaryModeChoices> {
+    static constexpr const char *values[] = {"CLAMP", "CLAMP_TO_EDGE", "CLAMP_TO_BOUNDARY", "MIRRORED_REPEAT", "REPEAT"};
+};
+template <> struct EnumTokens<TextureCompressionModeChoices> {
+    static constexpr const char *values[] = {"DEFAULT", "FASTEST", "HIGH", "LOW", "MEDIUM", "NICEST"};
+};
+template <> struct EnumTokens<TextureCoordinateGeneratorModeChoices> {
+    static constexpr const char *values[] = {"SPHERE", "CAMERA_SPACE_NORMAL", "CAMERA_SPACE_POSITION", "CAMERA_SPACE_REFLECTION_VECTOR", "SPHERE_LOCAL", "COORD", "COORD_EYE", "NOISE", "NOISE_EYE", "SPHERE_REFLECT", "SPHERE_REFLECT_LOCAL"};
+};
+template <> struct EnumTokens<TextureMagnificationModeChoices> {
+    static constexpr const char *values[] = {"AVG_PIXEL", "DEFAULT", "FASTEST", "NEAREST_PIXEL", "NICEST"};
+};
+template <> struct EnumTokens<TextureMinificationModeChoices> {
+    static constexpr const char *values[] = {"AVG_PIXEL", "AVG_PIXEL_AVG_MIPMAP", "AVG_PIXEL_NEAREST_MIPMAP", "DEFAULT", "FASTEST", "NEAREST_PIXEL", "NEAREST_PIXEL_AVG_MIPMAP", "NEAREST_PIXEL_NEAREST_MIPMAP", "NICEST"};
+};
+template <> struct EnumTokens<UnitCategoryChoices> {
+    static constexpr const char *values[] = {"angle", "force", "length", "mass"};
+};
+template <> struct EnumTokens<WaveShaperOversampleChoices> {
+    static constexpr const char *values[] = {"NONE", "2X", "4X"};
+};
+template <> struct EnumTokens<X3dVersionChoices> {
+    static constexpr const char *values[] = {"3.0", "3.1", "3.2", "3.3", "4.0", "4.1"};
+};
+
 // Tokens an earlier X3D version spells differently (X3D 4.1 replaced
 // hyphens and run-together words with underscores). from_string accepts
 // both spellings. Each row is: current spelling, earlier spelling, and the

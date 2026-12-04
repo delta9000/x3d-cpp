@@ -1,0 +1,294 @@
+# X3DRC 0.1 method and notification registry.
+# The prose contract is x3drc.md next to this file. tests/test_x3drc_registry.py checks that
+# this registry, that page and the server's dispatch (adapters/x3drc/src/server.cpp) name the
+# same methods and notifications.
+protocol: "0.1"
+transports:
+  websocket: {path: /x3drc, subprotocol: x3drc.0}
+  stdio: {framing: one JSON-RPC message per line}
+
+definitions:
+  address: {type: string, description: "[context '::'] node ['#' field]; see x3drc.md#addresses"}
+  handle: {type: string, pattern: "^n-[0-9]+$"}
+  clock:
+    type: object
+    required: [world, tick, time, ticking]
+    properties:
+      world: {type: string}
+      tick: {type: integer, minimum: 0}
+      time: {type: number}
+      ticking: {type: boolean}
+  value: {description: "A field value in the X3D JSON encoding value form; see x3drc.md#values"}
+  error:
+    type: object
+    required: [code, message]
+    properties:
+      code: {type: integer}
+      message: {type: string}
+      data:
+        type: object
+        properties:
+          kind: {enum: [not_initialized, auth_failed, version_mismatch, denied, not_found,
+                        stale_handle, invalid_value, type_mismatch, access, index_out_of_range,
+                        cancelled, resource_limit, faulted]}
+          op: {type: integer, minimum: 0}
+          select: {type: integer, minimum: 0}
+          pointer: {type: string}
+          limit: {type: string}
+          range: {type: array, items: {type: number}, minItems: 2, maxItems: 2}
+          tokens: {type: array, items: {type: string}}
+          supported: {type: array, items: {type: string}}
+  op:
+    type: object
+    additionalProperties: false
+    required: [op, at]
+    properties:
+      op: {enum: [set, setIndex, append, removeIndex, clear]}
+      at: {$ref: "#/definitions/address"}
+      index: {type: integer, minimum: 0}
+      value: {$ref: "#/definitions/value"}
+
+methods:
+  session.hello:
+    capability: null
+    params:
+      type: object
+      required: [protocol]
+      properties:
+        protocol:
+          type: object
+          required: [min, max]
+          properties:
+            min: {type: string, pattern: "^[0-9]+\\.[0-9]+$"}
+            max: {type: string, pattern: "^[0-9]+\\.[0-9]+$"}
+        auth: {type: object, properties: {token: {type: string}}}
+        client: {type: object, properties: {name: {type: string}, version: {type: string}}}
+        want: {type: array, items: {enum: [scene.read, events.subscribe, update.submit]}}
+    result:
+      type: object
+      required: [protocol, server, role, granted, x3d, clock, limits]
+      properties:
+        protocol: {const: "0.1"}
+        server:
+          type: object
+          required: [name]
+          properties: {name: {type: string}, version: {type: string}}
+        role: {enum: [observer, operator, editor, admin]}
+        granted: {type: array, items: {enum: [scene.read, events.subscribe, update.submit]}}
+        x3d:
+          type: object
+          required: [version, profile, components]
+          properties:
+            version: {type: string}
+            profile: {type: string}
+            components: {type: object, additionalProperties: {type: integer}}
+        clock: {$ref: "#/definitions/clock"}
+        limits:
+          type: object
+          required: [maxMessageBytes, maxQueuedSubmits, maxQueuedSubmitBytes, maxSelectedFields,
+                     maxOps, queryPageMax]
+          additionalProperties: {type: integer, minimum: 0}
+    errors: [-32602, -32011, -32010]
+
+  session.ping:
+    capability: null
+    params: {type: object}
+    result:
+      allOf:
+        - {$ref: "#/definitions/clock"}
+        - type: object
+          required: [lastTickAgeMs]
+          properties: {lastTickAgeMs: {type: [integer, "null"], minimum: 0}}
+
+  session.close:
+    capability: null
+    params: {type: object}
+    result: {type: object, maxProperties: 0}
+
+  scene.query:
+    capability: null
+    params:
+      type: object
+      properties:
+        name: {type: string}
+        type: {type: string}
+        exported: {type: boolean}
+        exposed: {type: boolean}
+        cursor: {type: string}
+        limit: {type: integer, minimum: 1, description: "at most limits.queryPageMax; default 100"}
+    result:
+      type: object
+      required: [nodes, next]
+      properties:
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [h, path, type]
+            properties:
+              h: {$ref: "#/definitions/handle"}
+              path: {type: [string, "null"]}
+              type: {type: string}
+        next: {type: [string, "null"]}
+    errors: [-32602]
+
+  scene.describe:
+    capability: null
+    params:
+      type: object
+      required: [at]
+      properties: {at: {$ref: "#/definitions/address"}}
+    result:
+      type: object
+      required: [h, path, type, fields]
+      properties:
+        h: {$ref: "#/definitions/handle"}
+        path: {type: [string, "null"]}
+        type: {type: string}
+        fields:
+          type: array
+          items:
+            type: object
+            required: [name, type, access, readable, writable]
+            properties:
+              name: {type: string}
+              type: {type: string}
+              access: {enum: [initializeOnly, inputOnly, outputOnly, inputOutput]}
+              readable: {type: boolean}
+              writable: {type: boolean}
+              tokens: {type: array, items: {type: string}}
+              range: {type: array, items: {type: number}, minItems: 2, maxItems: 2}
+              label: {type: string}
+    errors: [-32602, -32012, -32013, -32014]
+
+  scene.read:
+    capability: scene.read
+    params:
+      type: object
+      required: [fields]
+      properties:
+        fields: {type: array, items: {$ref: "#/definitions/address"}, description: "at most limits.maxSelectedFields"}
+    result:
+      type: object
+      required: [world, tick, time, fields]
+      properties:
+        world: {type: string}
+        tick: {type: integer}
+        time: {type: number}
+        fields:
+          type: array
+          items:
+            oneOf:
+              - {type: object, required: [value], properties: {value: {$ref: "#/definitions/value"}}}
+              - {type: object, required: [error], properties: {error: {$ref: "#/definitions/error"}}}
+    errors: [-32602, -32012, -32022]
+
+  update.submit:
+    capability: update.submit
+    params:
+      type: object
+      additionalProperties: false
+      required: [ops]
+      properties:
+        ops: {type: array, minItems: 1, items: {$ref: "#/definitions/op"}, description: "at most limits.maxOps"}
+    result:
+      type: object
+      required: [submission, state]
+      properties:
+        submission: {type: string}
+        state: {const: accepted}
+    errors: [-32602, -32012, -32013, -32014, -32015, -32016, -32017, -32018, -32022, -32024]
+
+  events.subscribe:
+    capability: events.subscribe
+    params:
+      type: object
+      required: [select]
+      properties:
+        select:
+          type: array
+          minItems: 1
+          items: {type: object, required: [at], properties: {at: {$ref: "#/definitions/address"}}}
+        policy: {enum: [latest, every], default: latest}
+        initial: {type: boolean, default: false}
+    result:
+      type: object
+      required: [subscription, world, tick]
+      properties:
+        subscription: {type: string}
+        world: {type: string}
+        tick: {type: integer}
+        initial:
+          type: array
+          items:
+            type: object
+            required: [at, h]
+            properties:
+              at: {$ref: "#/definitions/address"}
+              h: {$ref: "#/definitions/handle"}
+              value: {$ref: "#/definitions/value"}
+              error: {$ref: "#/definitions/error"}
+    errors: [-32602, -32012, -32013, -32014, -32017, -32022, -32024]
+
+  events.unsubscribe:
+    capability: null
+    params:
+      type: object
+      required: [subscription]
+      properties: {subscription: {type: string}}
+    result: {type: object, maxProperties: 0}
+    errors: [-32013]
+
+notifications:
+  update.status:
+    params:
+      type: object
+      required: [submission, state]
+      properties:
+        submission: {type: string}
+        state: {enum: [submitted, processed, failed, cancelled]}
+        tick: {type: integer}
+        world: {type: string}
+        time: {type: number}
+        ops: {type: array, items: {enum: [applied, superseded, filtered]}}
+        effects: {enum: [none, partialOrUnknown]}
+        error: {$ref: "#/definitions/error"}
+
+  events.frame:
+    params:
+      type: object
+      required: [world, tick, time, changes]
+      properties:
+        world: {type: string}
+        tick: {type: integer}
+        time: {type: number}
+        changes:
+          type: array
+          items:
+            type: object
+            required: [sub, h, field]
+            properties:
+              sub: {type: string}
+              h: {$ref: "#/definitions/handle"}
+              field: {type: string}
+              value: {$ref: "#/definitions/value"}
+              error: {$ref: "#/definitions/error"}
+
+  events.overflow:
+    params:
+      type: object
+      required: [sub, fromTick, toTick]
+      properties:
+        sub: {type: string}
+        fromTick: {type: integer}
+        toTick: {type: integer}
+
+  events.lost:
+    params:
+      type: object
+      required: [sub, at, h, reason]
+      properties:
+        sub: {type: string}
+        at: {$ref: "#/definitions/address"}
+        h: {$ref: "#/definitions/handle"}
+        reason: {enum: [deleted, faulted]}

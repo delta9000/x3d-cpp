@@ -39,7 +39,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -64,7 +66,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -89,7 +93,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -114,7 +120,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "castShadow", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -139,7 +147,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFNode, AccessType::InitializeOnly, "color",
@@ -162,7 +172,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "colorKey", X3DFieldType::MFFloat, AccessType::InitializeOnly, "",
@@ -186,7 +198,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "createParticles", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -210,7 +224,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "emitter", X3DFieldType::SFNode, AccessType::InitializeOnly, "emitter",
@@ -233,7 +249,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -256,7 +274,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "geometry", X3DFieldType::SFNode, AccessType::InputOutput, "geometry",
@@ -280,7 +300,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "geometryType", X3DFieldType::SFString, AccessType::InitializeOnly, "",
@@ -304,7 +326,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -328,7 +352,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -352,7 +378,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "lifetimeVariation", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -377,7 +405,9 @@ const FieldTable &ParticleSystem::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "maxParticles", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -401,7 +431,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -426,7 +458,9 @@ const FieldTable &ParticleSystem::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "particleLifetime", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -451,7 +485,9 @@ const FieldTable &ParticleSystem::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "particleSize", X3DFieldType::SFVec2f, AccessType::InputOutput, "",
@@ -475,7 +511,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFVec2f)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "physics", X3DFieldType::MFNode, AccessType::InitializeOnly, "physics",
@@ -498,7 +536,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "texCoord", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -523,7 +563,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "texCoordKey", X3DFieldType::MFFloat, AccessType::InitializeOnly, "",
@@ -547,7 +589,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(
         FieldInfo{"visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -572,7 +616,9 @@ const FieldTable &ParticleSystem::fields() const {
                             &typeid(SFBool)};
                   },
 
-                  X3DVersion{4, 0}});
+                  X3DVersion{4, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -596,7 +642,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -620,7 +668,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -644,7 +694,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -668,7 +720,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -692,7 +746,9 @@ const FieldTable &ParticleSystem::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

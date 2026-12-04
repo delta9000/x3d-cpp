@@ -42,7 +42,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -67,7 +69,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "name", X3DFieldType::SFString, AccessType::InitializeOnly, "",
@@ -93,7 +97,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
                   &typeid(xs_nmtoken)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "numComponents", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -118,7 +124,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
               &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "value", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -142,7 +150,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -167,7 +177,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -192,7 +204,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -217,7 +231,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -242,7 +258,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -267,7 +285,9 @@ const FieldTable &FloatVertexAttribute::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

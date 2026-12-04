@@ -38,7 +38,9 @@ const FieldTable &Sound::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -60,7 +62,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -84,7 +88,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "intensity", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -107,7 +113,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -129,7 +137,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "location", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
@@ -151,7 +161,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "maxBack", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -174,7 +186,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "maxFront", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -197,7 +211,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -221,7 +237,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "minBack", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -244,7 +262,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "minFront", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -267,7 +287,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "priority", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -290,7 +312,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "source", X3DFieldType::SFNode, AccessType::InputOutput, "source",
@@ -311,7 +335,9 @@ const FieldTable &Sound::fields() const {
           return {&dynamic_cast<const Sound &>(n).getSource(), &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "spatialize", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -334,7 +360,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -356,7 +384,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -378,7 +408,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -401,7 +433,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -423,7 +457,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -446,7 +482,9 @@ const FieldTable &Sound::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

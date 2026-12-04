@@ -37,7 +37,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFColor, AccessType::InputOutput, "",
@@ -61,7 +63,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFColor)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "fogType", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -94,7 +98,12 @@ const FieldTable &Fog::fields() const {
                   &typeid(FogTypeChoices)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+        ,
+        std::span<const char *const>(EnumTokens<FogTypeChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -116,7 +125,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -140,7 +151,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -162,7 +175,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{"set_bind", X3DFieldType::SFBool,
                           AccessType::InputOnly, "",
@@ -180,7 +195,9 @@ const FieldTable &Fog::fields() const {
 
                           nullptr,
 
-                          X3DVersion{3, 0}});
+                          X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "visibilityRange", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -205,7 +222,9 @@ const FieldTable &Fog::fields() const {
               &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -227,7 +246,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -249,7 +270,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -271,7 +294,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -293,7 +318,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -315,7 +342,9 @@ const FieldTable &Fog::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

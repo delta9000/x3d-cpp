@@ -35,7 +35,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(MFNode)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "ccw", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -58,7 +60,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "color", X3DFieldType::SFNode, AccessType::InputOutput, "color",
@@ -80,7 +84,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "colorPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -104,7 +110,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "creaseAngle", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -128,7 +136,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "fogCoord", X3DFieldType::SFNode, AccessType::InputOutput, "fogCoord",
@@ -151,7 +161,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "height", X3DFieldType::MFFloat, AccessType::InitializeOnly, "",
@@ -174,7 +186,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -198,7 +212,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -223,7 +239,9 @@ const FieldTable &ElevationGrid::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "normal", X3DFieldType::SFNode, AccessType::InputOutput, "normal",
@@ -245,7 +263,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "normalPerVertex", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -269,7 +289,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{"set_height", X3DFieldType::MFFloat,
                           AccessType::InputOnly, "",
@@ -287,7 +309,9 @@ const FieldTable &ElevationGrid::fields() const {
 
                           nullptr,
 
-                          X3DVersion{3, 0}});
+                          X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -310,7 +334,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "texCoord", X3DFieldType::SFNode, AccessType::InputOutput, "texCoord",
@@ -333,7 +359,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "xDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -357,7 +385,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "xSpacing", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -380,7 +410,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "zDimension", X3DFieldType::SFInt32, AccessType::InitializeOnly, "",
@@ -404,7 +436,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "zSpacing", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -427,7 +461,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -451,7 +487,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -475,7 +513,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -499,7 +539,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -523,7 +565,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -547,7 +591,9 @@ const FieldTable &ElevationGrid::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

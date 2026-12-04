@@ -38,7 +38,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "centerOfRotation", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
@@ -62,7 +64,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFVec3d)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -87,7 +91,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "farDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -112,7 +118,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "fieldOfView", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -136,7 +144,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "geoOrigin", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -160,7 +170,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -183,7 +195,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -207,7 +221,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isBound", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -232,7 +248,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(
         FieldInfo{"jump", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -257,7 +275,9 @@ const FieldTable &GeoViewpoint::fields() const {
                             &typeid(SFBool)};
                   },
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -281,7 +301,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "navigationInfo", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -307,7 +329,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "nearDistance", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -332,7 +356,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "orientation", X3DFieldType::SFRotation, AccessType::InputOutput, "",
@@ -357,7 +383,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFRotation)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "position", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
@@ -380,7 +408,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFVec3d)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "retainUserOffsets", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -405,7 +435,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(
         FieldInfo{"set_bind", X3DFieldType::SFBool, AccessType::InputOnly, "",
@@ -423,7 +455,9 @@ const FieldTable &GeoViewpoint::fields() const {
 
                   nullptr,
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "speedFactor", X3DFieldType::SFFloat, AccessType::InitializeOnly, "",
@@ -447,7 +481,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "viewAll", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -472,7 +508,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -496,7 +534,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -520,7 +560,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -544,7 +586,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -568,7 +612,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -592,7 +638,9 @@ const FieldTable &GeoViewpoint::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

@@ -39,7 +39,9 @@ const FieldTable &X3DSequencerNode::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "key", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -61,7 +63,9 @@ const FieldTable &X3DSequencerNode::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -86,7 +90,9 @@ const FieldTable &X3DSequencerNode::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "next", X3DFieldType::SFBool, AccessType::InputOnly, "",
@@ -103,7 +109,9 @@ const FieldTable &X3DSequencerNode::fields() const {
 
         nullptr,
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{"previous", X3DFieldType::SFBool,
                           AccessType::InputOnly, "",
@@ -121,7 +129,9 @@ const FieldTable &X3DSequencerNode::fields() const {
 
                           nullptr,
 
-                          X3DVersion{3, 0}});
+                          X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{"set_fraction", X3DFieldType::SFFloat,
                           AccessType::InputOnly, "",
@@ -139,7 +149,9 @@ const FieldTable &X3DSequencerNode::fields() const {
 
                           nullptr,
 
-                          X3DVersion{3, 0}});
+                          X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -163,7 +175,9 @@ const FieldTable &X3DSequencerNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -187,7 +201,9 @@ const FieldTable &X3DSequencerNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -212,7 +228,9 @@ const FieldTable &X3DSequencerNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -236,7 +254,9 @@ const FieldTable &X3DSequencerNode::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -261,7 +281,9 @@ const FieldTable &X3DSequencerNode::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

@@ -42,7 +42,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "mapping", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -68,7 +70,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -93,7 +97,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "point", X3DFieldType::MFVec3f, AccessType::InputOutput, "",
@@ -117,7 +123,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
                   &typeid(MFVec3f)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -142,7 +150,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -167,7 +177,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 1}});
+        X3DVersion{3, 1}
+
+    });
 
     t.push_back(
         FieldInfo{"class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -192,7 +204,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
                             &typeid(SFString)};
                   },
 
-                  X3DVersion{3, 1}});
+                  X3DVersion{3, 1}
+
+        });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -217,7 +231,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -242,7 +258,9 @@ const FieldTable &TextureCoordinate3D::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

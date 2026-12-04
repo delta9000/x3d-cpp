@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X3DRC console</title>
+<style>
+:root { --fg: #1d2125; --muted: #6a737d; --line: #d8dde3; --bg: #fff; --panel: #f5f7f9; --accent: #0b62c4; --bad: #b42318; --ok: #137333; }
+@media (prefers-color-scheme: dark) {
+  :root { --fg: #e6e8eb; --muted: #9aa4ae; --line: #343a40; --bg: #15181b; --panel: #1d2125; --accent: #6aa8ff; --bad: #ff8a80; --ok: #81c995; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 13px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg); display: grid;
+  grid-template-columns: minmax(220px, 280px) 1fr minmax(240px, 340px); grid-template-rows: auto 1fr; height: 100vh; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header input { padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); }
+#url { width: 280px; } #token { width: 140px; }
+button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); cursor: pointer; }
+button:hover { border-color: var(--accent); }
+#status { margin-left: auto; color: var(--muted); }
+section { overflow: auto; padding: 8px; border-right: 1px solid var(--line); min-width: 0; }
+h2 { font-size: 13px; margin: 4px 0 8px; }
+#nodes { list-style: none; margin: 0; padding: 0; }
+#nodes li { padding: 3px 4px; border-radius: 3px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#nodes li:hover, #nodes li.on { background: var(--panel); }
+#nodes .type { color: var(--muted); }
+table { border-collapse: collapse; width: 100%; }
+td, th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 500; }
+td.value { font-family: ui-monospace, monospace; word-break: break-all; }
+td.value input { width: 100%; font: inherit; padding: 2px 4px; border: 1px solid var(--line); background: var(--bg); color: var(--fg); }
+.err { color: var(--bad); } .ok { color: var(--ok); } .muted { color: var(--muted); }
+#log { font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; }
+@media (max-width: 760px) { body { grid-template-columns: 1fr; grid-template-rows: auto auto auto auto; height: auto; } section { border-right: 0; border-bottom: 1px solid var(--line); } #url { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <input id="url" aria-label="Server URL">
+  <input id="token" placeholder="token" aria-label="Token">
+  <button id="connect">Connect</button>
+  <input id="filter" placeholder="type filter, e.g. Transform" aria-label="Node type filter">
+  <button id="refresh">Refresh</button>
+  <span id="status">disconnected</span>
+</header>
+<section><h2>Nodes</h2><ul id="nodes"></ul></section>
+<section><h2 id="title">Fields</h2><table id="fields"><thead><tr><th>Field</th><th>Value</th><th></th></tr></thead><tbody></tbody></table></section>
+<section><h2>Log</h2><div id="log"></div></section>
+<script>
+// An X3DRC 0.1 client: every name and value from the server is shown as text.
+"use strict";
+const $ = (id) => document.getElementById(id);
+let ws = null, nextId = 1, pending = new Map(), current = null, watch = null, cells = new Map();
+const submissions = new Map();
+
+$("url").value = (location.protocol === "http:" ? "ws://" + location.host : "ws://127.0.0.1:8765") + "/x3drc";
+
+function log(text, cls) {
+  const line = document.createElement("div");
+  line.textContent = text;
+  if (cls) line.className = cls;
+  $("log").prepend(line);
+  while ($("log").childNodes.length > 300) $("log").lastChild.remove();
+}
+
+function call(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject, method });
+    ws.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
+  });
+}
+
+function errorText(e) { return (e.data && e.data.kind ? e.data.kind + ": " : "") + e.message; }
+
+function connect() {
+  if (ws) ws.close();
+  ws = new WebSocket($("url").value, ["x3drc.0"]);
+  $("status").textContent = "connecting";
+  ws.onopen = async () => {
+    try {
+      const params = { protocol: { min: "0.1", max: "0.1" }, client: { name: "x3drc-console", version: "0.1" } };
+      if ($("token").value) params.auth = { token: $("token").value };
+      const h = await call("session.hello", params);
+      $("status").textContent = `${h.role} · ${h.x3d.profile} ${h.x3d.version} · tick ${h.clock.tick}`;
+      log(`connected as ${h.role}; granted ${h.granted.join(", ")}`, "ok");
+      refresh();
+    } catch (e) { log("hello: " + errorText(e), "err"); }
+  };
+  ws.onclose = (e) => { $("status").textContent = `disconnected (${e.code})`; ws = null; };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id !== undefined && !m.method) {
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      if (m.error) p.reject(m.error); else p.resolve(m.result);
+      return;
+    }
+    if (m.method === "events.frame") {
+      for (const c of m.params.changes) {
+        const cell = cells.get(c.h + "#" + c.field);
+        if (cell && !cell.querySelector("input")) cell.textContent = c.error ? "⛔ " + c.error.message : JSON.stringify(c.value);
+      }
+    } else if (m.method === "update.status") {
+      const s = m.params;
+      const what = submissions.get(s.submission) || "";
+      if (s.state === "processed") log(`${s.submission} ${what} processed at tick ${s.tick}: ${s.ops.join(", ")}`, "ok");
+      else if (s.state === "failed" || s.state === "cancelled") log(`${s.submission} ${what} ${s.state}: ${errorText(s.error)}`, "err");
+      if (s.state !== "submitted" && current) readAll();
+    } else if (m.method === "events.lost") {
+      log(`${m.params.at} lost: ${m.params.reason}`, "err");
+    } else if (m.method === "events.overflow") {
+      log(`frames dropped for ticks ${m.params.fromTick}–${m.params.toTick}`, "muted");
+    }
+  };
+}
+
+async function refresh() {
+  if (!ws) return;
+  const list = $("nodes");
+  list.replaceChildren();
+  const params = { limit: 500 };
+  if ($("filter").value.trim()) params.type = $("filter").value.trim();
+  let cursor = null;
+  try {
+    do {
+      const page = await call("scene.query", cursor ? { ...params, cursor } : params);
+      for (const n of page.nodes) {
+        const li = document.createElement("li");
+        const name = document.createElement("span");
+        name.textContent = (n.path || "$" + n.h) + " ";
+        const type = document.createElement("span");
+        type.className = "type";
+        type.textContent = n.type;
+        li.append(name, type);
+        li.onclick = () => { for (const x of list.children) x.classList.remove("on"); li.classList.add("on"); show(n); };
+        list.append(li);
+      }
+      cursor = page.next;
+    } while (cursor);
+  } catch (e) { log("query: " + errorText(e), "err"); }
+}
+
+async function show(n) {
+  if (watch) { call("events.unsubscribe", { subscription: watch }).catch(() => {}); watch = null; }
+  current = n;
+  cells = new Map();
+  $("title").textContent = `${n.type} ${n.path || "$" + n.h}`;
+  const body = $("fields").tBodies[0];
+  body.replaceChildren();
+  let d;
+  try { d = await call("scene.describe", { at: "$" + n.h }); } catch (e) { log("describe: " + errorText(e), "err"); return; }
+  const watchable = [];
+  for (const f of d.fields) {
+    const tr = body.insertRow();
+    const name = tr.insertCell();
+    name.textContent = f.label ? `${f.label} (${f.name})` : f.name;
+    name.title = `${f.type} ${f.access}` + (f.range ? ` [${f.range.join(", ")}]` : "") + (f.tokens ? ` {${f.tokens.join(" ")}}` : "");
+    const value = tr.insertCell();
+    value.className = "value";
+    const tag = tr.insertCell();
+    tag.className = "muted";
+    tag.textContent = f.writable ? "write" : f.readable ? "read" : f.access;
+    if (f.readable) { cells.set(n.h + "#" + f.name, value); if (f.access !== "initializeOnly") watchable.push(f.name); }
+    else value.textContent = "—";
+    if (f.writable) value.ondblclick = () => edit(n, f, value);
+  }
+  readAll();
+  if (watchable.length) {
+    try {
+      const s = await call("events.subscribe", { select: watchable.map((f) => ({ at: `$${n.h}#${f}` })), policy: "latest" });
+      watch = s.subscription;
+    } catch (e) { log("subscribe: " + errorText(e), "muted"); }
+  }
+}
+
+async function readAll() {
+  if (!current || !cells.size) return;
+  const keys = [...cells.keys()];
+  try {
+    const r = await call("scene.read", { fields: keys.map((k) => "$" + k) });
+    r.fields.forEach((f, i) => {
+      const cell = cells.get(keys[i]);
+      if (cell.querySelector("input")) return;
+      cell.textContent = f.error ? "⛔ " + errorText(f.error) : JSON.stringify(f.value);
+    });
+  } catch (e) { log("read: " + errorText(e), "err"); }
+}
+
+function edit(n, f, cell) {
+  const input = document.createElement("input");
+  input.value = cell.textContent;
+  input.setAttribute("aria-label", "New value for " + f.name);
+  cell.replaceChildren(input);
+  input.focus();
+  const done = async (commit) => {
+    const text = input.value;
+    cell.textContent = text;
+    if (!commit) return readAll();
+    let value;
+    try { value = JSON.parse(text); } catch { log(`${f.name}: not JSON`, "err"); return readAll(); }
+    try {
+      const r = await call("update.submit", { ops: [{ op: "set", at: `$${n.h}#${f.name}`, value }] });
+      submissions.set(r.submission, f.name);
+    } catch (e) { log(`${f.name}: ${errorText(e)}`, "err"); readAll(); }
+  };
+  input.onkeydown = (e) => { if (e.key === "Enter") done(true); if (e.key === "Escape") done(false); };
+  input.onblur = () => { if (input.isConnected) done(false); };
+}
+
+$("connect").onclick = connect;
+$("refresh").onclick = refresh;
+$("filter").onkeydown = (e) => { if (e.key === "Enter") refresh(); };
+</script>
+</body>
+</html>

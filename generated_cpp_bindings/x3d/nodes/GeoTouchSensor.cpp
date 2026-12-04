@@ -38,7 +38,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(
         FieldInfo{"enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -63,7 +65,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                             &typeid(SFBool)};
                   },
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "geoOrigin", X3DFieldType::SFNode, AccessType::InitializeOnly,
@@ -88,7 +92,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -112,7 +118,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "hitGeoCoord_changed", X3DFieldType::SFVec3d, AccessType::OutputOnly,
@@ -138,7 +146,9 @@ const FieldTable &GeoTouchSensor::fields() const {
               &typeid(SFVec3d)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "hitNormal_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -163,7 +173,9 @@ const FieldTable &GeoTouchSensor::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "hitPoint_changed", X3DFieldType::SFVec3f, AccessType::OutputOnly, "",
@@ -188,7 +200,9 @@ const FieldTable &GeoTouchSensor::fields() const {
               &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "hitTexCoord_changed", X3DFieldType::SFVec2f, AccessType::OutputOnly,
@@ -214,7 +228,9 @@ const FieldTable &GeoTouchSensor::fields() const {
               &typeid(SFVec2f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -238,7 +254,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -263,7 +281,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isOver", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -289,7 +309,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -314,7 +336,9 @@ const FieldTable &GeoTouchSensor::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "touchTime", X3DFieldType::SFTime, AccessType::OutputOnly, "",
@@ -339,7 +363,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -363,7 +389,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -387,7 +415,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -411,7 +441,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -435,7 +467,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -459,7 +493,9 @@ const FieldTable &GeoTouchSensor::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

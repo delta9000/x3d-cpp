@@ -1,0 +1,586 @@
+// X3DRC server over the loopback transport: handshake, addressing, admission,
+// preflight, the tick gate, reads, events, back-pressure and faults.
+#include "harness.hpp"
+
+#include <doctest/doctest.h>
+
+#include <x3d/nodes/PointLight.hpp>
+#include <x3d/nodes/Transform.hpp>
+
+#include <chrono>
+
+using namespace x3drc_test;
+namespace rc = x3d::x3drc;
+
+namespace {
+
+std::string submitOne(const std::string &at, const std::string &value, const std::string &op = "set") {
+  return R"({"ops":[{"op":")" + op + R"(","at":")" + at + R"(","value":)" + value + "}]}";
+}
+
+/// The state of every update.status for `submission`, in order.
+std::vector<std::string> states(Client &c, const std::string &submission) {
+  std::vector<std::string> out;
+  for (auto &m : c.take("update.status"))
+    if (str(params(m), "submission") == submission) out.push_back(str(params(m), "state"));
+  return out;
+}
+
+x3d::nodes::X3DNode *node(Harness &h, const char *def) { return h.rt->scene().resolve(def).get(); }
+
+} // namespace
+
+TEST_CASE("x3drc handshake: hello first, version, token, role, batches") {
+  Harness h;
+  Client c(h);
+  CHECK(errorCode(c.call("scene.query")) == -32002);
+  CHECK(errorKind(c.call("scene.query")) == "not_initialized");
+
+  auto v = c.call("session.hello", R"({"protocol":{"min":"0.2","max":"0.3"},"auth":{"token":"op"}})");
+  CHECK(errorKind(v) == "version_mismatch");
+
+  auto batch = c.raw(R"([{"jsonrpc":"2.0","id":1,"method":"session.ping"}])");
+  REQUIRE(batch.size() == 1);
+  CHECK(errorCode(batch[0]) == -32600);
+  auto junk = c.raw("{nope");
+  REQUIRE(junk.size() == 1);
+  CHECK(errorCode(junk[0]) == -32700);
+
+  auto ok = c.hello("op");
+  REQUIRE(result(ok));
+  CHECK(str(result(ok), "protocol") == "0.1");
+  CHECK(str(result(ok), "role") == "operator");
+  CHECK(result(ok)->member("granted")->array.size() == 3);
+  CHECK(str(result(ok)->member("x3d"), "profile") == "Immersive");
+  CHECK(str(result(ok)->member("clock"), "world") == "w-1");
+  CHECK(num(result(ok)->member("limits"), "maxOps") == 1024);
+  CHECK(errorCode(c.hello("op")) == -32600);
+
+  Client observer(h);
+  auto o = observer.hello("obs", R"(,"want":["scene.read","update.submit"])");
+  CHECK(str(result(o), "role") == "observer");
+  REQUIRE(result(o)->member("granted")->array.size() == 1);
+  CHECK(result(o)->member("granted")->array[0]->str == "scene.read");
+
+  Client bad(h);
+  CHECK(errorKind(bad.hello("wrong")) == "auth_failed");
+  int code = 0;
+  std::string reason;
+  CHECK(bad.ch->closeRequested(code, reason));
+  CHECK(code == 4003);
+}
+
+TEST_CASE("x3drc handshake: pre-hello limits and timeout") {
+  rc::Limits l;
+  l.preHelloBytes = 100;
+  l.helloTimeout = std::chrono::milliseconds(0);
+  Harness h(l);
+  Client big(h);
+  big.raw(R"({"jsonrpc":"2.0","method":"x","params":{"pad":")" + std::string(200, 'a') + "\"}}");
+  int code = 0;
+  std::string reason;
+  CHECK(big.ch->closeRequested(code, reason));
+  CHECK(code == 4001);
+  Client slow(h);
+  h.server->service();
+  CHECK(slow.ch->closeRequested(code, reason));
+  CHECK(code == 4001);
+}
+
+TEST_CASE("x3drc stdio and bearer sessions take their preauthorized role") {
+  Harness h;
+  rc::ChannelInfo info;
+  info.kind = rc::ChannelInfo::Kind::Stdio;
+  info.preauthorized = rc::Role::Admin;
+  Client c(h, info);
+  CHECK(str(result(c.call("session.hello", R"({"protocol":{"min":"0.1","max":"0.1"}})")), "role") == "admin");
+}
+
+TEST_CASE("x3drc addressing: handles per session, guesses, hostile names, aliases") {
+  Harness h;
+  Client a(h), b(h);
+  a.hello("op");
+  b.hello("op");
+  auto q = a.call("scene.query", R"({"name":"Lamp"})");
+  REQUIRE(result(q)->member("nodes")->array.size() == 1);
+  const std::string handle = str(result(q)->member("nodes")->array[0].get(), "h");
+  CHECK(str(result(q)->member("nodes")->array[0].get(), "path") == "Lamp");
+  CHECK(str(result(q)->member("nodes")->array[0].get(), "type") == "PointLight");
+
+  auto read = a.call("scene.read", R"({"fields":["$)" + handle + R"(#intensity"]})");
+  CHECK(num(result(read)->member("fields")->array[0].get(), "value") == doctest::Approx(0.5));
+  // b never received that handle; a guess gets not_found, never another node.
+  auto guessed = b.call("scene.read", R"({"fields":["$)" + handle + R"(#intensity","$n-999#on"]})");
+  for (const auto &f : result(guessed)->member("fields")->array)
+    CHECK(str(f->member("error")->member("data"), "kind") == "not_found");
+
+  for (const char *name : {"A%3A%3AB", "%24x", "a%2541"}) {
+    auto r = a.call("scene.query", std::string(R"({"name":")") + name + "\"}");
+    REQUIRE(result(r)->member("nodes")->array.size() == 1);
+    CHECK(str(result(r)->member("nodes")->array[0].get(), "path") == name);
+  }
+
+  // set_translation and translation are one target: the first op is superseded.
+  auto s = a.call("update.submit", R"({"ops":[{"op":"set","at":"Marker#set_translation","value":[1,0,0]},
+                                              {"op":"set","at":"Marker#translation_changed","value":[2,0,0]}]})");
+  const std::string id = str(result(s), "submission");
+  h.tick();
+  auto st = a.take("update.status");
+  REQUIRE(st.size() == 2);
+  const auto &ops = params(st[1])->member("ops")->array;
+  REQUIRE(ops.size() == 2);
+  CHECK(ops[0]->str == "superseded");
+  CHECK(ops[1]->str == "applied");
+  CHECK(dynamic_cast<x3d::nodes::Transform *>(node(h, "Marker"))->getTranslation().x == 2);
+
+  // A deleted node's handle is stale.
+  auto qm = a.call("scene.query", R"({"name":"Child"})");
+  CHECK(result(qm)->member("nodes")->array.empty()); // not exposed to an operator
+  Client ed(h);
+  ed.hello("ed");
+  auto qc = ed.call("scene.query", R"({"name":"Child"})");
+  const std::string child = str(result(qc)->member("nodes")->array[0].get(), "h");
+  h.rt->context().detachNodes({node(h, "Child")});
+  auto stale = ed.call("scene.describe", R"({"at":"$)" + child + "\"}");
+  CHECK(errorKind(stale) == "stale_handle");
+}
+
+TEST_CASE("x3drc admission: one bad op rejects the whole submission") {
+  Harness h;
+  Client c(h);
+  c.hello("op");
+  auto bad = c.call("update.submit", R"({"ops":[{"op":"set","at":"Lamp#intensity","value":0.2},
+                                              {"op":"set","at":"Lamp#intensity","value":1.4}]})");
+  CHECK(errorKind(bad) == "invalid_value");
+  CHECK(num(error(bad)->member("data"), "op") == 1);
+  CHECK(error(bad)->member("data")->member("range")->array.size() == 2);
+  h.tick();
+  CHECK(c.take("update.status").empty());
+  CHECK(dynamic_cast<x3d::nodes::PointLight *>(node(h, "Lamp"))->getIntensity() == 0.5f);
+
+  auto unknownMember = c.call("update.submit", R"({"ops":[{"op":"set","at":"Lamp#intensity","value":0.2,"mode":"x"}]})");
+  CHECK(errorCode(unknownMember) == -32602);
+  CHECK(errorCode(c.call("update.submit", R"({"ops":[],"extra":1})")) == -32602);
+
+  auto clearThenSet = c.call("update.submit", R"({"ops":[{"op":"clear","at":"Path#keyValue"},
+                                                       {"op":"setIndex","at":"Path#keyValue","index":0,"value":2}]})");
+  CHECK(errorKind(clearThenSet) == "index_out_of_range");
+  CHECK(num(error(clearThenSet)->member("data"), "op") == 1);
+
+  CHECK(errorKind(c.call("update.submit", submitOne("Lamp#intensity", "\"x\""))) == "invalid_value");
+  CHECK(errorKind(c.call("update.submit", submitOne("F#fogType", "\"FOGGY\""))) == "invalid_value");
+  CHECK(errorKind(c.call("update.submit", submitOne("Lamp#location", "[0,0,0]"))) == "denied");
+  CHECK(errorKind(c.call("update.submit", submitOne("Secret#diffuseColor", "[1,0,0]"))) == "denied");
+  CHECK(errorKind(c.call("update.submit", submitOne("Nope#on", "true"))) == "not_found");
+  CHECK(errorKind(c.call("update.submit", submitOne("Sh#appearance", "null"))) == "access");
+  CHECK(errorKind(c.call("update.submit", submitOne("Lamp#intensity", "1", "append"))) == "type_mismatch");
+  // The specification's own ranges apply below the policy's.
+  Client adm(h);
+  adm.hello("adm");
+  CHECK(errorKind(adm.call("update.submit", submitOne("Secret#transparency", "2"))) == "invalid_value");
+  CHECK(result(adm.call("update.submit", submitOne("Secret#transparency", "0.5"))));
+}
+
+TEST_CASE("x3drc security: the denylist below admin") {
+  Harness h;
+  Client op(h), adm(h);
+  op.hello("op");
+  adm.hello("adm");
+  auto url = op.call("update.submit", submitOne("Link#url", R"(["evil.x3d"])"));
+  CHECK(errorKind(url) == "denied");
+  CHECK(error(url)->member("message")->str == "url fields need admin");
+  CHECK(errorKind(op.call("update.submit", submitOne("Dis#address", "\"10.0.0.1\""))) == "denied");
+  CHECK(result(op.call("update.submit", submitOne("Dis#translation", "[1,2,3]"))));
+  CHECK(result(adm.call("update.submit", submitOne("Link#url", R"(["ok.x3d"])"))));
+  Client obs(h);
+  obs.hello("obs");
+  CHECK(errorKind(obs.call("update.submit", submitOne("Lamp#intensity", "0.3"))) == "denied");
+  auto described = op.call("scene.describe", R"({"at":"Link"})");
+  for (const auto &f : result(described)->member("fields")->array)
+    if (f->member("name")->str == "url") CHECK_FALSE(f->member("writable")->boolean);
+}
+
+TEST_CASE("x3drc describe: exposed fields, ranges, labels and tokens") {
+  Harness h;
+  Client c(h);
+  c.hello("op");
+  auto d = c.call("scene.describe", R"({"at":"Lamp"})");
+  REQUIRE(result(d));
+  CHECK(str(result(d), "type") == "PointLight");
+  const auto &fields = result(d)->member("fields")->array;
+  CHECK(fields.size() == 3);
+  bool sawIntensity = false;
+  for (const auto &f : fields)
+    if (f->member("name")->str == "intensity") {
+      sawIntensity = true;
+      CHECK(f->member("type")->str == "SFFloat");
+      CHECK(f->member("access")->str == "inputOutput");
+      CHECK(f->member("writable")->boolean);
+      CHECK(f->member("label")->str == "Key light");
+      CHECK(f->member("range")->array[1]->number == 1);
+    }
+  CHECK(sawIntensity);
+  auto fog = c.call("scene.describe", R"({"at":"F#fogType"})");
+  const auto *f0 = result(fog)->member("fields")->array[0].get();
+  CHECK(f0->member("type")->str == "SFString");
+  CHECK(f0->member("tokens")->array.size() == 2);
+}
+
+TEST_CASE("x3drc submit: one per tick, FIFO across sessions, statuses in order") {
+  Harness h;
+  Client a(h), b(h);
+  a.hello("op");
+  b.hello("op");
+  auto s1 = result(a.call("update.submit", submitOne("Lamp#intensity", "0.1")));
+  auto s2 = result(b.call("update.submit", submitOne("Lamp#intensity", "0.2")));
+  auto s3 = result(a.call("update.submit", submitOne("Lamp#intensity", "0.3")));
+  CHECK(str(s1, "state") == "accepted");
+  const auto *lamp = dynamic_cast<x3d::nodes::PointLight *>(node(h, "Lamp"));
+  h.tick();
+  CHECK(lamp->getIntensity() == 0.1f);
+  CHECK(states(a, str(s1, "submission")) == std::vector<std::string>{"submitted", "processed"});
+  h.tick();
+  CHECK(lamp->getIntensity() == 0.2f);
+  CHECK(states(b, str(s2, "submission")) == std::vector<std::string>{"submitted", "processed"});
+  h.tick();
+  CHECK(lamp->getIntensity() == 0.3f);
+  CHECK(states(a, str(s3, "submission")) == std::vector<std::string>{"submitted", "processed"});
+}
+
+TEST_CASE("x3drc submit: composition and filtered outcomes") {
+  Harness h;
+  Client c(h);
+  c.hello("op");
+  h.rt->context().addInputFilter([](const x3d::runtime::FieldAddress &a, const std::any &) {
+    return a.field != "on";
+  });
+  auto s = c.call("update.submit", R"({"ops":[
+      {"op":"setIndex","at":"Path#keyValue","index":0,"value":5},
+      {"op":"setIndex","at":"Path#keyValue","index":0,"value":6},
+      {"op":"append","at":"Path#keyValue","value":7},
+      {"op":"setIndex","at":"Path#keyValue","index":0,"value":8},
+      {"op":"set","at":"Lamp#on","value":false}]})");
+  REQUIRE(result(s));
+  h.tick();
+  auto st = c.take("update.status");
+  REQUIRE(st.size() == 2);
+  std::vector<std::string> ops;
+  for (const auto &o : params(st[1])->member("ops")->array) ops.push_back(o->str);
+  CHECK(ops == std::vector<std::string>{"superseded", "applied", "applied", "applied", "filtered"});
+  auto r = c.call("scene.read", R"({"fields":["Path#keyValue","Lamp#on"]})");
+  const auto &f = result(r)->member("fields")->array;
+  REQUIRE(f[0]->member("value")->array.size() == 3);
+  CHECK(f[0]->member("value")->array[0]->number == 8);
+  CHECK(f[0]->member("value")->array[2]->number == 7);
+  CHECK(f[1]->member("value")->boolean);
+}
+
+TEST_CASE("x3drc preflight: a node deleted after accept fails with no effects; later work runs") {
+  Harness h;
+  Client ed(h);
+  ed.hello("ed");
+  auto s1 = result(ed.call("update.submit", submitOne("Child#translation", "[1,1,1]")));
+  auto s2 = result(ed.call("update.submit", submitOne("Marker#translation", "[3,0,0]")));
+  auto s3 = result(ed.call("update.submit",
+                           R"({"ops":[{"op":"setIndex","at":"Path#keyValue","index":9,"value":1}]})"));
+  h.rt->context().detachNodes({node(h, "Child")});
+  h.tick();
+  auto st = ed.take("update.status");
+  REQUIRE(st.size() == 2);
+  CHECK(str(params(st[1]), "state") == "failed");
+  CHECK(str(params(st[1]), "effects") == "none");
+  CHECK(str(params(st[1])->member("error")->member("data"), "kind") == "stale_handle");
+  h.tick();
+  CHECK(states(ed, str(s2, "submission")).back() == "processed");
+  h.tick();
+  auto last = ed.take("update.status");
+  REQUIRE(last.size() == 2);
+  CHECK(str(params(last[1])->member("error")->member("data"), "kind") == "index_out_of_range");
+  (void)s1;
+  (void)s3;
+}
+
+TEST_CASE("x3drc submit: queue caps and cancellation on disconnect") {
+  rc::Limits l;
+  l.maxQueuedSubmits = 2;
+  l.maxQueuedSubmitBytes = 1u << 20;
+  Harness h(l);
+  Client c(h), other(h);
+  c.hello("op");
+  other.hello("op");
+  CHECK(result(c.call("update.submit", submitOne("Lamp#intensity", "0.1"))));
+  CHECK(result(c.call("update.submit", submitOne("Lamp#intensity", "0.2"))));
+  auto third = c.call("update.submit", submitOne("Lamp#intensity", "0.3"));
+  CHECK(errorKind(third) == "resource_limit");
+  CHECK(str(error(third)->member("data"), "limit") == "maxQueuedSubmits");
+  auto last = result(other.call("update.submit", submitOne("Lamp#intensity", "0.9")));
+  c.ch->closedByPeer();
+  h.server->service();
+  CHECK(h.server->sessionCount() == 1);
+  h.tick();
+  CHECK(dynamic_cast<x3d::nodes::PointLight *>(node(h, "Lamp"))->getIntensity() == 0.9f);
+  CHECK(states(other, str(last, "submission")).back() == "processed");
+
+  rc::Limits bytes;
+  bytes.maxQueuedSubmitBytes = 200;
+  Harness hb(bytes);
+  Client cb(hb);
+  cb.hello("op");
+  auto big = cb.call("update.submit", R"({"ops":[{"op":"set","at":"Path#keyValue","value":[)" +
+                                         std::string(300, '1') + "]}]}");
+  CHECK(str(error(big)->member("data"), "limit") == "maxQueuedSubmitBytes");
+}
+
+TEST_CASE("x3drc session.close cancels queued work with a status") {
+  Harness h;
+  Client c(h);
+  c.hello("op");
+  auto s = result(c.call("update.submit", submitOne("Lamp#intensity", "0.1")));
+  auto closed = c.call("session.close");
+  CHECK(result(closed));
+  CHECK(states(c, str(s, "submission")) == std::vector<std::string>{"cancelled"});
+  int code = 0;
+  std::string reason;
+  CHECK(c.ch->closeRequested(code, reason));
+  CHECK(code == 1000);
+}
+
+TEST_CASE("x3drc reads: one stamped boundary, per-field errors, hidden nodes, size") {
+  rc::Limits l;
+  l.maxMessageBytes = 4096;
+  Harness h(l);
+  Client c(h);
+  c.hello("op");
+  h.tick();
+  auto r = c.call("scene.read", R"({"fields":["Lamp#intensity","Secret#transparency","Lamp#nope","Sh#appearance","Lamp#set_on"]})");
+  const auto *res = result(r);
+  CHECK(str(res, "world") == "w-1");
+  CHECK(num(res, "tick") == 1);
+  const auto &f = res->member("fields")->array;
+  CHECK(f[0]->member("value"));
+  CHECK(str(f[1]->member("error")->member("data"), "kind") == "denied");
+  CHECK(str(f[2]->member("error")->member("data"), "kind") == "not_found");
+  // Sh is exposed, but its appearance is a node the operator cannot see.
+  CHECK(str(f[3]->member("error")->member("data"), "kind") == "denied");
+  CHECK(f[4]->member("value")->boolean);
+
+  Client ed(h);
+  ed.hello("ed");
+  auto app = ed.call("scene.read", R"({"fields":["Sh#appearance"]})");
+  CHECK(result(app)->member("fields")->array[0]->member("value")->member("$ref"));
+
+  // The host stores a value larger than one message.
+  std::vector<x3d::core::SFVec3f> points(400, x3d::core::SFVec3f{1.25f, 2.5f, 3.75f});
+  CHECK(h.rt->context().writeField(node(h, "Big"), "point", std::any(points)) ==
+        x3d::runtime::FieldWriteResult::Ok);
+  h.tick();
+  auto large = c.call("scene.read", R"({"fields":["Big#point"]})");
+  CHECK(str(result(large)->member("fields")->array[0]->member("error")->member("data"), "kind") ==
+        "resource_limit");
+}
+
+TEST_CASE("x3drc events: initial values, latest, every, barriers") {
+  Harness h;
+  Client c(h);
+  c.hello("op");
+  auto sub = c.call("events.subscribe", R"({"select":[{"at":"Lamp#intensity"}],"policy":"latest","initial":true})");
+  REQUIRE(result(sub));
+  const std::string latest = str(result(sub), "subscription");
+  CHECK(result(sub)->member("initial")->array[0]->member("value")->number == 0.5);
+  auto every = c.call("events.subscribe", R"({"select":[{"at":"Marker#translation"}],"policy":"every"})");
+  const std::string everyId = str(result(every), "subscription");
+
+  // Two writes in one tick: latest collapses, every keeps both in order.
+  c.call("update.submit", submitOne("Lamp#intensity", "0.25"));
+  h.tick();
+  auto frames = c.take("events.frame");
+  REQUIRE(frames.size() == 1);
+  const auto &changes = params(frames[0])->member("changes")->array;
+  REQUIRE(changes.size() == 1);
+  CHECK(str(changes[0].get(), "sub") == latest);
+  CHECK(changes[0]->member("value")->number == 0.25);
+  // The frame precedes the processed status of the same tick.
+  CHECK(c.take("update.status").size() == 2);
+
+  auto *marker = node(h, "Marker");
+  CHECK(h.rt->context().writeField(marker, "translation", std::any(x3d::core::SFVec3f{1, 0, 0})) == x3d::runtime::FieldWriteResult::Ok);
+  CHECK(h.rt->context().writeField(marker, "translation", std::any(x3d::core::SFVec3f{2, 0, 0})) == x3d::runtime::FieldWriteResult::Ok);
+  h.tick();
+  frames = c.take("events.frame");
+  REQUIRE(frames.size() == 1);
+  const auto &ev = params(frames[0])->member("changes")->array;
+  REQUIRE(ev.size() == 2);
+  CHECK(str(ev[0].get(), "sub") == everyId);
+  CHECK(ev[0]->member("value")->array[0]->number == 1);
+  CHECK(ev[1]->member("value")->array[0]->number == 2);
+
+  // No frame after the unsubscribe response carries the subscription.
+  CHECK(h.rt->context().writeField(marker, "translation", std::any(x3d::core::SFVec3f{3, 0, 0})) == x3d::runtime::FieldWriteResult::Ok);
+  CHECK(result(c.call("events.unsubscribe", R"({"subscription":")" + everyId + "\"}")));
+  h.tick();
+  CHECK(c.take("events.frame").empty());
+  CHECK(errorKind(c.call("events.unsubscribe", R"({"subscription":")" + everyId + "\"}")) == "not_found");
+  CHECK(errorKind(c.call("events.subscribe", R"({"select":[{"at":"Path#set_fraction"}]})")) == "denied");
+}
+
+TEST_CASE("x3drc events: a deleted node ends its selections") {
+  Harness h;
+  Client ed(h);
+  ed.hello("ed");
+  auto sub = result(ed.call("events.subscribe", R"({"select":[{"at":"Child#translation"}]})"));
+  h.rt->context().detachNodes({node(h, "Child")});
+  auto lost = ed.take("events.lost");
+  REQUIRE(lost.size() == 1);
+  CHECK(str(params(lost[0]), "reason") == "deleted");
+  CHECK(str(params(lost[0]), "sub") == str(sub, "subscription"));
+  CHECK(str(params(lost[0]), "at") == "Child#translation");
+}
+
+TEST_CASE("x3drc back-pressure: a stalled client overflows without stalling others") {
+  rc::Limits l;
+  l.softOutgoingBytes = 2000;
+  l.hardOutgoingBytes = 1u << 20;
+  Harness h(l);
+  Client stalled(h), live(h);
+  stalled.hello("op");
+  live.hello("op");
+  stalled.drain();
+  const char *sel = R"({"select":[{"at":"Marker#translation"}],"policy":"every"})";
+  auto ss = result(stalled.call("events.subscribe", sel));
+  live.call("events.subscribe", sel);
+  stalled.inbox.clear();
+  auto *marker = node(h, "Marker");
+  // The stalled client never drains its channel.
+  std::string m;
+  int liveFrames = 0;
+  for (int i = 0; i < 60; ++i) {
+    CHECK(h.rt->context().writeField(marker, "translation", std::any(x3d::core::SFVec3f{float(i), 0, 0})) == x3d::runtime::FieldWriteResult::Ok);
+    h.tick();
+    liveFrames += static_cast<int>(live.take("events.frame").size());
+  }
+  CHECK(liveFrames == 60);
+  CHECK(stalled.ch->outgoingBytes() <= l.softOutgoingBytes + 500);
+  // Draining lets the overflow notice through before the next frame.
+  stalled.drain();
+  stalled.inbox.clear();
+  CHECK(h.rt->context().writeField(marker, "translation", std::any(x3d::core::SFVec3f{99, 0, 0})) == x3d::runtime::FieldWriteResult::Ok);
+  h.tick();
+  auto overflow = stalled.take("events.overflow");
+  REQUIRE(overflow.size() == 1);
+  CHECK(str(params(overflow[0]), "sub") == str(ss, "subscription"));
+  CHECK(num(params(overflow[0]), "toTick") >= num(params(overflow[0]), "fromTick"));
+  CHECK(stalled.take("events.frame").size() == 1);
+}
+
+TEST_CASE("x3drc back-pressure: a control message over the hard cap closes with 4008") {
+  rc::Limits l;
+  l.softOutgoingBytes = 100;
+  l.hardOutgoingBytes = 600;
+  Harness h(l);
+  Client c(h);
+  c.hello("op");
+  for (int i = 0; i < 20 && h.server->sessionCount(); ++i) {
+    c.ch->receive(R"({"jsonrpc":"2.0","id":1,"method":"session.ping"})");
+    h.server->service();
+  }
+  int code = 0;
+  std::string reason;
+  CHECK(c.ch->closeRequested(code, reason));
+  CHECK(code == 4008);
+}
+
+TEST_CASE("x3drc liveness: a host that stops ticking") {
+  Harness h;
+  Client c(h);
+  c.hello("op");
+  auto p = result(c.call("session.ping"));
+  CHECK_FALSE(p->member("ticking")->boolean);
+  CHECK(p->member("lastTickAgeMs")->isNull());
+  auto s = result(c.call("update.submit", submitOne("Lamp#intensity", "0.1")));
+  h.server->service();
+  CHECK(c.take("update.status").empty()); // waits for a tick
+  h.tick();
+  CHECK(result(c.call("session.ping"))->member("ticking")->boolean);
+  CHECK(states(c, str(s, "submission")).back() == "processed");
+}
+
+namespace {
+
+/// Throws from update() once armed: a world fault mid-tick.
+struct Bomb : x3d::runtime::System {
+  bool armed = false;
+  void attach(x3d::nodes::X3DNode *, x3d::runtime::X3DExecutionContext &) override {}
+  void update(double, x3d::runtime::X3DExecutionContext &) override {
+    if (armed) throw std::runtime_error("boom");
+  }
+};
+
+} // namespace
+
+TEST_CASE("x3drc faults: partial failure faults the world; no frame; selections lost") {
+  Harness h;
+  auto bomb = std::make_shared<Bomb>();
+  h.rt->context().addSystem(bomb);
+  Client c(h);
+  c.hello("op");
+  c.call("events.subscribe", R"({"select":[{"at":"Lamp#intensity"}]})");
+  auto s1 = result(c.call("update.submit", submitOne("Lamp#intensity", "0.2")));
+  auto s2 = result(c.call("update.submit", submitOne("Lamp#intensity", "0.3")));
+  bomb->armed = true;
+  h.tick();
+  CHECK(h.server->faulted());
+  CHECK(c.take("events.frame").empty());
+  auto st = c.take("update.status");
+  REQUIRE(st.size() == 3);
+  CHECK(str(params(st[1]), "state") == "failed");
+  CHECK(str(params(st[1]), "effects") == "partialOrUnknown");
+  CHECK(str(params(st[2]), "submission") == str(s2, "submission"));
+  CHECK(str(params(st[2]), "state") == "cancelled");
+  auto lost = c.take("events.lost");
+  REQUIRE(lost.size() == 1);
+  CHECK(str(params(lost[0]), "reason") == "faulted");
+  CHECK(errorKind(c.call("update.submit", submitOne("Lamp#intensity", "0.4"))) == "faulted");
+  (void)s1;
+}
+
+TEST_CASE("x3drc capture cost: many subscriptions to a large MF field stay within budget") {
+  Harness h;
+  Client adm(h);
+  adm.hello("adm");
+  std::string big = "[";
+  for (int i = 0; i < 1000; ++i) big += std::string(i ? "," : "") + "1,2,3";
+  big += "]";
+  REQUIRE(result(adm.call("update.submit", submitOne("Big#point", big))));
+  h.tick();
+  adm.take("update.status");
+  std::string select = "[";
+  for (int i = 0; i < 64; ++i) select += std::string(i ? "," : "") + R"({"at":"Big#point"})";
+  select += "]";
+  REQUIRE(result(adm.call("events.subscribe", R"({"select":)" + select + R"(,"policy":"latest"})")));
+  // 64 selections x 1000 vectors: 192k numbers encoded per tick.
+  const std::string again = submitOne("Big#point", big);
+  // The best of five: the cost of the capture, not of a busy machine.
+  double best = 1e9;
+  for (int i = 0; i < 5; ++i) {
+    adm.call("update.submit", again);
+    const auto t0 = std::chrono::steady_clock::now();
+    h.tick();
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    best = std::min(best, ms);
+    adm.drain();
+    adm.inbox.clear();
+  }
+  MESSAGE("best capture tick: " << best << " ms");
+#if defined(__SANITIZE_ADDRESS__)
+  constexpr double budget = 2000;
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+  constexpr double budget = 2000;
+#else
+  constexpr double budget = 100;
+#endif
+#else
+  constexpr double budget = 100;
+#endif
+  CHECK(best < budget); // the stated budget: 100 ms per tick (2 s under sanitizers)
+}

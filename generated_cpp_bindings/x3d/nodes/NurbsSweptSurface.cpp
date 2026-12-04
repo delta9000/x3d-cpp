@@ -38,7 +38,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(
         FieldInfo{"crossSectionCurve", X3DFieldType::SFNode,
@@ -64,7 +66,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                             &typeid(SFNode)};
                   },
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -88,7 +92,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -113,7 +119,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "solid", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
@@ -137,7 +145,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "trajectoryCurve", X3DFieldType::SFNode, AccessType::InputOutput,
@@ -163,7 +173,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
               &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -187,7 +199,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -211,7 +225,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -236,7 +252,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -260,7 +278,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -285,7 +305,9 @@ const FieldTable &NurbsSweptSurface::fields() const {
               &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

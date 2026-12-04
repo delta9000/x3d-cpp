@@ -1,0 +1,22 @@
+{
+  "tokens": {"obs-token": "observer", "op-token": "operator", "ed-token": "editor", "adm-token": "admin"},
+  "origins": ["http://console.example"],
+  "expose": [
+    {"at": "Lamp", "fields": ["intensity", "on", "color"], "ranges": {"intensity": [0, 1]},
+     "labels": {"intensity": "Key light"}},
+    {"at": "Marker", "fields": ["*"]},
+    {"at": "Victim", "fields": ["translation"]},
+    {"at": "Path", "fields": ["keyValue", "key"]},
+    {"at": "Sw", "fields": ["whichChoice"]},
+    {"at": "F", "fields": ["fogType"]},
+    {"at": "Sh", "fields": ["*"]},
+    {"at": "Link", "fields": ["url", "description"]},
+    {"at": "Dis", "fields": ["address", "port", "networkMode", "translation"]},
+    {"at": "Shader", "fields": ["language"]},
+    {"at": "Big", "fields": ["point"]},
+    {"at": "Doubler", "fields": ["output"]},
+    {"at": "A%3A%3AB", "fields": ["translation"]},
+    {"at": "%24x", "fields": ["translation"]},
+    {"at": "a%2541", "fields": ["translation"]}
+  ]
+}

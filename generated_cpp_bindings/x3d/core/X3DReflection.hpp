@@ -5,6 +5,7 @@
 #include <any>
 #include <compare>
 #include <functional>
+#include <span>
 #include <string>
 #include <type_traits>
 #include <typeinfo>
@@ -179,6 +180,9 @@ struct FieldInfo {
     FieldView (*view)(const X3DNode&) = nullptr;
     // Earliest X3D version that defines this field on this node type.
     X3DVersion since{};
+    // For SFEnum/MFEnum fields ONLY: every X3D token the field accepts, in
+    // specification order. Empty for other fields.
+    std::span<const char *const> enumTokens{};
 
     bool isNode() const {
         return type == X3DFieldType::SFNode || type == X3DFieldType::MFNode;

@@ -35,7 +35,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "applicationID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -59,7 +61,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxCenter", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -85,7 +89,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxDisplay", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -110,7 +116,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "bboxSize", X3DFieldType::SFVec3f, AccessType::InitializeOnly, "",
@@ -135,7 +143,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFVec3f)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "description", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -160,7 +170,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "enabled", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -185,7 +197,9 @@ const FieldTable &ReceiverPdu::fields() const {
               &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "entityID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -207,7 +221,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "geoCoords", X3DFieldType::SFVec3d, AccessType::InputOutput, "",
@@ -230,7 +246,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFVec3d)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "geoSystem", X3DFieldType::MFString, AccessType::InitializeOnly, "",
@@ -253,7 +271,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(MFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -277,7 +297,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(
         FieldInfo{"isActive", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -302,7 +324,9 @@ const FieldTable &ReceiverPdu::fields() const {
                             &typeid(SFBool)};
                   },
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "isNetworkReader", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -326,7 +350,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isNetworkWriter", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -350,7 +376,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isRtpHeaderHeard", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -374,7 +402,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "isStandAlone", X3DFieldType::SFBool, AccessType::OutputOnly, "",
@@ -398,7 +428,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -422,7 +454,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "multicastRelayHost", X3DFieldType::SFString, AccessType::InputOutput,
@@ -447,7 +481,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "multicastRelayPort", X3DFieldType::SFInt32, AccessType::InputOutput,
@@ -472,7 +508,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "networkMode", X3DFieldType::SFEnum, AccessType::InputOutput, "",
@@ -505,7 +543,12 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(NetworkModeChoices)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+        ,
+        std::span<const char *const>(EnumTokens<NetworkModeChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "port", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -527,7 +570,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "radioID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -549,7 +594,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "readInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -573,7 +620,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "receivedPower", X3DFieldType::SFFloat, AccessType::InputOutput, "",
@@ -597,7 +646,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFFloat)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "receiverState", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -621,7 +672,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "rtpHeaderExpected", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -645,7 +698,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFBool)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "siteID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -667,7 +722,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "timestamp", X3DFieldType::SFTime, AccessType::OutputOnly, "",
@@ -690,7 +747,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(
         FieldInfo{"transmitterApplicationID", X3DFieldType::SFInt32,
@@ -716,7 +775,9 @@ const FieldTable &ReceiverPdu::fields() const {
                             &typeid(SFInt32)};
                   },
 
-                  X3DVersion{3, 0}});
+                  X3DVersion{3, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "transmitterEntityID", X3DFieldType::SFInt32, AccessType::InputOutput,
@@ -742,7 +803,9 @@ const FieldTable &ReceiverPdu::fields() const {
               &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "transmitterRadioID", X3DFieldType::SFInt32, AccessType::InputOutput,
@@ -767,7 +830,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "transmitterSiteID", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -791,7 +856,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(
         FieldInfo{"visible", X3DFieldType::SFBool, AccessType::InputOutput, "",
@@ -816,7 +883,9 @@ const FieldTable &ReceiverPdu::fields() const {
                             &typeid(SFBool)};
                   },
 
-                  X3DVersion{4, 0}});
+                  X3DVersion{4, 0}
+
+        });
 
     t.push_back(FieldInfo{
         "whichGeometry", X3DFieldType::SFInt32, AccessType::InputOutput, "",
@@ -840,7 +909,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFInt32)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "writeInterval", X3DFieldType::SFTime, AccessType::InputOutput, "",
@@ -864,7 +935,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFTime)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -888,7 +961,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -912,7 +987,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -936,7 +1013,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 0}});
+        X3DVersion{3, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -960,7 +1039,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -984,7 +1065,9 @@ const FieldTable &ReceiverPdu::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();

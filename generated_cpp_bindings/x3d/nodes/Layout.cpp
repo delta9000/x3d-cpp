@@ -55,7 +55,12 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutAlignChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+        ,
+        std::span<const char *const>(EnumTokens<LayoutAlignChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "IS", X3DFieldType::SFNode, AccessType::InputOutput, "IS",
@@ -77,7 +82,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "metadata", X3DFieldType::SFNode, AccessType::InputOutput, "metadata",
@@ -101,7 +108,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(SFNode)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "offset", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -123,7 +132,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "offsetUnits", X3DFieldType::MFEnum, AccessType::InputOutput, "",
@@ -165,7 +176,12 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutUnitsChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+        ,
+        std::span<const char *const>(EnumTokens<LayoutUnitsChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "scaleMode", X3DFieldType::MFEnum, AccessType::InputOutput, "",
@@ -207,7 +223,12 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutScaleModeChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+        ,
+        std::span<const char *const>(EnumTokens<LayoutScaleModeChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "size", X3DFieldType::MFFloat, AccessType::InputOutput, "",
@@ -228,7 +249,9 @@ const FieldTable &Layout::fields() const {
           return {&dynamic_cast<const Layout &>(n).getSize(), &typeid(MFFloat)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "sizeUnits", X3DFieldType::MFEnum, AccessType::InputOutput, "",
@@ -270,7 +293,12 @@ const FieldTable &Layout::fields() const {
                   &typeid(std::vector<LayoutUnitsChoices>)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+        ,
+        std::span<const char *const>(EnumTokens<LayoutUnitsChoices>::values)
+
+    });
 
     t.push_back(FieldInfo{
         "DEF", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -292,7 +320,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "USE", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -314,7 +344,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "class", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -337,7 +369,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{3, 2}});
+        X3DVersion{3, 2}
+
+    });
 
     t.push_back(FieldInfo{
         "id", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -359,7 +393,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     t.push_back(FieldInfo{
         "style", X3DFieldType::SFString, AccessType::InputOutput, "",
@@ -382,7 +418,9 @@ const FieldTable &Layout::fields() const {
                   &typeid(SFString)};
         },
 
-        X3DVersion{4, 0}});
+        X3DVersion{4, 0}
+
+    });
 
     return t;
   }();
