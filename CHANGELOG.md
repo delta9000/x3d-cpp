@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **C render feed parity (C ABI major 2).** The C API carries item info
+  (kind, role, layer, viewport, LocalFog, clip planes), layers, LocalFog,
+  texture projectors, EnvironmentLights, RenderedTextures, particles, volumes
+  with their render styles, Gaussian splats, texture samplers and
+  TextureCoordinateGenerator, Line/Point/Fill properties and
+  `emit_collision_proxies`. `x3d_texture_data`, `x3d_material_data` and
+  `x3d_session_options` grew, so the ABI major is 2.
+
 - **Physics in the session (ADR-0100).** `SessionOptions::physics` attaches
   a `PhysicsSystem` and `SessionOptions::systems` attaches host systems.
   `PhysicsSystem::bodyState` reads pose, velocities and sleeping; a write to a

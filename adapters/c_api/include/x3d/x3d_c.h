@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define X3D_C_API_VERSION 1u
+#define X3D_C_API_VERSION 2u
 
 typedef int32_t x3d_status;
 enum {
@@ -280,6 +280,18 @@ typedef struct x3d_material_data {
   uint8_t double_sided;
   uint8_t has_back_material;  /* Read it with x3d_material_back. */
   size_t texture_count;
+  /* §12.4.6 LineProperties (linewidth_scale 0: the host's default width). */
+  uint8_t line_applied;
+  int32_t line_type;
+  float linewidth_scale;
+  /* §12.4.8 PointProperties: size = scale * (A + B*d + C*d^2), clamped to
+   * [point_size_min, point_size_max]. */
+  float point_attenuation[3];
+  float point_size_scale, point_size_min, point_size_max;
+  /* §12.4.3 FillProperties. */
+  uint8_t filled, hatched;
+  float hatch_color[3];
+  int32_t hatch_style;
 } x3d_material_data;
 
 typedef uint32_t x3d_texture_slot;
@@ -303,6 +315,31 @@ enum {
   X3D_TEXTURE_RENDERED = 8  /* RenderedTexture: drawn by the host; size in width/height. */
 };
 
+typedef uint32_t x3d_boundary_mode;
+enum {
+  X3D_BOUNDARY_REPEAT = 1, X3D_BOUNDARY_CLAMP = 2, X3D_BOUNDARY_CLAMP_TO_EDGE = 3,
+  X3D_BOUNDARY_CLAMP_TO_BOUNDARY = 4, X3D_BOUNDARY_MIRRORED_REPEAT = 5
+};
+typedef uint32_t x3d_mag_filter;
+enum {
+  X3D_MAG_DEFAULT = 1, X3D_MAG_AVG_PIXEL = 2, X3D_MAG_NEAREST_PIXEL = 3,
+  X3D_MAG_FASTEST = 4, X3D_MAG_NICEST = 5
+};
+typedef uint32_t x3d_min_filter;
+enum {
+  X3D_MIN_DEFAULT = 1, X3D_MIN_AVG_PIXEL = 2, X3D_MIN_AVG_PIXEL_AVG_MIPMAP = 3,
+  X3D_MIN_AVG_PIXEL_NEAREST_MIPMAP = 4, X3D_MIN_NEAREST_PIXEL = 5,
+  X3D_MIN_NEAREST_PIXEL_AVG_MIPMAP = 6, X3D_MIN_NEAREST_PIXEL_NEAREST_MIPMAP = 7,
+  X3D_MIN_FASTEST = 8, X3D_MIN_NICEST = 9
+};
+typedef uint32_t x3d_tex_coord_gen_mode;
+enum {
+  X3D_TEXGEN_SPHERE = 1, X3D_TEXGEN_CAMERASPACENORMAL = 2, X3D_TEXGEN_CAMERASPACEPOSITION = 3,
+  X3D_TEXGEN_CAMERASPACEREFLECTIONVECTOR = 4, X3D_TEXGEN_SPHERE_LOCAL = 5, X3D_TEXGEN_COORD = 6,
+  X3D_TEXGEN_COORD_EYE = 7, X3D_TEXGEN_NOISE = 8, X3D_TEXGEN_NOISE_EYE = 9,
+  X3D_TEXGEN_SPHERE_REFLECT = 10, X3D_TEXGEN_SPHERE_REFLECT_LOCAL = 11
+};
+
 typedef struct x3d_texture_data {
   x3d_texture_slot slot;
   x3d_texture_source source;
@@ -321,6 +358,25 @@ typedef struct x3d_texture_data {
   uint64_t target;
   size_t stage_count;         /* MULTI stages, cube faces, or 3D slices. */
   const char *multi_mode;     /* MultiTexture mode of this stage, or "". */
+  /* Sampling (§18.4.9 TextureProperties; repeatS/T/R without one). */
+  uint8_t repeat_r;
+  x3d_boundary_mode boundary_mode[3]; /* s, t, r */
+  float border_color[4];
+  x3d_mag_filter mag_filter;
+  x3d_min_filter min_filter;
+  uint8_t generate_mipmaps;
+  float anisotropic_degree;   /* 1 is isotropic. */
+  /* §18.4.8 TextureCoordinateGenerator: the host generates this texture's
+   * coordinates instead of reading the mesh set, then applies
+   * generated_transform (row-major 3x3 on (s, t, 1)). */
+  uint8_t has_tex_coord_gen;
+  x3d_tex_coord_gen_mode tex_coord_gen_mode;
+  const float *tex_coord_gen_parameter;
+  size_t tex_coord_gen_parameter_count;
+  float generated_transform[9];
+  /* §33.4.4 TextureTransform3D / TextureTransformMatrix3D: row-major 4x4 on
+   * (s, t, r, 1); identity without one. */
+  float texture3d_matrix[16];
 } x3d_texture_data;
 
 /* An owned copy of the placement's material and texture descriptors. */
@@ -412,6 +468,281 @@ X3D_C_API x3d_status x3d_environment_face(const x3d_environment *environment, si
                                          x3d_texture_data *out);
 X3D_C_API void x3d_environment_free(x3d_environment *environment);
 
+/* ---- Render feed: placement state, layers, scoped lights and fog ---- */
+
+typedef uint32_t x3d_item_kind;
+enum {
+  X3D_ITEM_MESH = 1,       /* x3d_session_item_mesh */
+  X3D_ITEM_PARTICLES = 2,  /* x3d_session_item_particles (§40) */
+  X3D_ITEM_VOLUME = 3,     /* x3d_session_item_volume (§41); the mesh is its box */
+  X3D_ITEM_SPLATS = 4      /* x3d_session_item_splats; mesh positions are the centres */
+};
+typedef uint32_t x3d_item_role;
+enum {
+  X3D_ITEM_VISUAL = 1,
+  X3D_ITEM_COLLISION_PROXY = 2 /* §37 collision geometry; only with collision proxies on */
+};
+
+#define X3D_MAX_CLIP_PLANES 6
+
+typedef struct x3d_item_info {
+  x3d_item_kind kind;
+  x3d_item_role role;
+  int32_t layer;               /* x3d_layer_data.ordinal of the layer it is drawn in. */
+  float viewport[4];           /* left, right, bottom, top: fractions of the surface. */
+  uint8_t cast_shadow;         /* X3DShapeNode.castShadow. */
+  uint8_t beyond_visibility_limit; /* Past the far distance; may be skipped. */
+  int32_t local_fog;           /* Index into the LocalFog list, or -1 (global fog). */
+  uint32_t clip_plane_count;
+  float clip_planes[24];       /* X3D_MAX_CLIP_PLANES world planes (a, b, c, d),
+                                * 4 floats each: visible where a*x + b*y + c*z + d >= 0. */
+} x3d_item_info;
+X3D_C_API x3d_status x3d_session_item_info(const x3d_session *session, uint32_t id,
+                                          x3d_item_info *out);
+
+typedef struct x3d_local_fog_data {
+  float color[3];
+  x3d_fog_type fog_type;
+  float visibility_range;      /* World units; 0 disables it. */
+} x3d_local_fog_data;
+/* The enabled LocalFogs of the last extraction (§24.4.4), indexed by
+ * x3d_item_info.local_fog. */
+X3D_C_API x3d_status x3d_session_local_fog_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_local_fog(const x3d_session *session, size_t index,
+                                          x3d_local_fog_data *out);
+
+typedef struct x3d_layer_data {
+  int32_t ordinal;             /* 0: content outside a LayerSet; k: LayerSet.layers[k-1]. */
+  float viewport[4];           /* Layer.viewport: left, right, bottom, top fractions. */
+  uint8_t pickable;
+  uint8_t active;              /* The navigation layer (LayerSet.activeLayer). */
+  uint8_t headlight;           /* The layer's bound NavigationInfo headlight. */
+  x3d_camera_data camera;      /* The layer's bound viewpoint. */
+} x3d_layer_data;
+/* The layers to draw, back to front in LayerSet.order (§35); one entry,
+ * ordinal 0, without a LayerSet. Each draws the items whose
+ * x3d_item_info.layer equals its ordinal, after clearing depth. */
+X3D_C_API x3d_status x3d_session_layer_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_layer(const x3d_session *session, size_t index,
+                                      x3d_layer_data *out);
+/* The layer's bound Background, Fog and headlight, as x3d_session_environment. */
+X3D_C_API x3d_status x3d_session_layer_environment(const x3d_session *session, size_t index,
+                                                  x3d_environment **out);
+
+typedef struct x3d_projectors x3d_projectors;
+typedef uint32_t x3d_projector_type;
+enum { X3D_PROJECTOR_PERSPECTIVE = 1, X3D_PROJECTOR_PARALLEL = 2 };
+typedef struct x3d_projector_data {
+  x3d_projector_type type;
+  float color[3];
+  float intensity, ambient_intensity;
+  uint8_t shadows;
+  float shadow_intensity;
+  float location[3], direction[3], up[3]; /* World. */
+  float near_distance, far_distance;      /* World units; <= 0: unbounded. */
+  float aspect_ratio;                     /* Image width / height. */
+  float field_of_view;                    /* Perspective, shorter image side. */
+  float parallel_field_of_view[4];        /* Parallel: min x, min y, max x, max y. */
+  float view[16];                         /* Column-major world to projector eye. */
+  float projection[16];                   /* Column-major eye to clip. */
+  uint8_t global;
+} x3d_projector_data;
+/* §42 TextureProjector and TextureProjectorParallel nodes: a light whose
+ * colour is filtered by its texture inside the projection volume. */
+X3D_C_API x3d_status x3d_session_projectors(const x3d_session *session, x3d_projectors **out);
+X3D_C_API x3d_status x3d_projectors_count(const x3d_projectors *projectors, size_t *out);
+X3D_C_API x3d_status x3d_projectors_get(const x3d_projectors *projectors, size_t index,
+                                       x3d_projector_data *out);
+X3D_C_API x3d_status x3d_projectors_texture(const x3d_projectors *projectors, size_t index,
+                                           x3d_texture_data *out);
+X3D_C_API void x3d_projectors_free(x3d_projectors *projectors);
+/* Indices into `projectors` of those reaching the live item `id` of the
+ * session that made them (scoping, §42); sized as x3d_session_item_lights. */
+X3D_C_API x3d_status x3d_projectors_for_item(const x3d_projectors *projectors,
+                                            const x3d_session *session, uint32_t id,
+                                            uint32_t *indices, size_t capacity, size_t *count);
+
+typedef struct x3d_environment_lights x3d_environment_lights;
+typedef struct x3d_environment_light_data {
+  float color[3];
+  float intensity, ambient_intensity;
+  uint8_t shadows;
+  float shadow_intensity;
+  const float *diffuse_coefficients; /* 27 floats (9 RGB SH bands), or NULL. */
+  float origin[3];                   /* World: where a generated cube map looks from. */
+  float environment_to_world[16];    /* Column-major rotation. */
+  uint8_t global;
+  uint8_t has_diffuse_texture, has_specular_texture;
+} x3d_environment_light_data;
+/* X3D 4.1 EnvironmentLight nodes (image-based lighting). */
+X3D_C_API x3d_status x3d_session_environment_lights(const x3d_session *session,
+                                                   x3d_environment_lights **out);
+X3D_C_API x3d_status x3d_environment_lights_count(const x3d_environment_lights *lights,
+                                                 size_t *out);
+X3D_C_API x3d_status x3d_environment_lights_get(const x3d_environment_lights *lights,
+                                               size_t index, x3d_environment_light_data *out);
+/* which: 0 diffuseTexture, 1 specularTexture. ERR_NOT_FOUND when not authored. */
+X3D_C_API x3d_status x3d_environment_lights_texture(const x3d_environment_lights *lights,
+                                                   size_t index, int which,
+                                                   x3d_texture_data *out);
+X3D_C_API void x3d_environment_lights_free(x3d_environment_lights *lights);
+/* Indices into `lights` of those reaching the live item `id`, as
+ * x3d_projectors_for_item. */
+X3D_C_API x3d_status x3d_environment_lights_for_item(const x3d_environment_lights *lights,
+                                                    const x3d_session *session, uint32_t id,
+                                                    uint32_t *indices, size_t capacity,
+                                                    size_t *count);
+
+typedef struct x3d_rendered_texture_data {
+  uint64_t target;             /* Equals x3d_session_item_render_target of its items
+                                * and x3d_texture_data.target of textures sampling it. */
+  uint32_t width, height;
+  uint32_t color_depth;        /* Channels, 1-4. */
+  uint8_t depth_map;           /* Store depth instead of colour. */
+  uint8_t render;              /* Draw it this frame; 0 keeps the last image. */
+  uint8_t headlight;
+  x3d_camera_data camera;
+  uint8_t write;               /* The host may save this frame to the first writable url. */
+  const x3d_string *urls;
+  size_t url_count;
+  const char *base_url;
+  int32_t frame;               /* 1-based file number within the output series. */
+} x3d_rendered_texture_data;
+/* X3D 4.1 RenderedTexture nodes (§18.4.7) of the last extraction. Views are
+ * valid until the next call of this function or x3d_session_rendered_texture_environment. */
+X3D_C_API x3d_status x3d_session_rendered_texture_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_rendered_texture(x3d_session *session, size_t index,
+                                                 x3d_rendered_texture_data *out);
+/* Its Background (cleared to transparent black without one), Fog and headlight. */
+X3D_C_API x3d_status x3d_session_rendered_texture_environment(const x3d_session *session,
+                                                             size_t index,
+                                                             x3d_environment **out);
+
+/* ---- Render feed: particles, volumes, splats ---- */
+
+typedef struct x3d_particles x3d_particles;
+typedef uint32_t x3d_particle_type;
+enum {
+  X3D_PARTICLE_LINE = 1, X3D_PARTICLE_POINT = 2, X3D_PARTICLE_QUAD = 3,
+  X3D_PARTICLE_SPRITE = 4, X3D_PARTICLE_TRIANGLE = 5, X3D_PARTICLE_GEOMETRY = 6
+};
+typedef struct x3d_particle_data {
+  x3d_particle_type type;      /* ParticleSystem.geometryType. */
+  size_t count;
+  const float *positions;      /* 3 floats per particle, in the item's local frame. */
+  const float *velocities;     /* 3 floats per particle. */
+  const float *sizes;          /* 2 floats per particle: particleSize at birth. */
+  const float *ages;           /* Seconds since birth. */
+  const float *lifetimes;
+  const float *colors;         /* 4 floats per particle, or NULL without a colour ramp. */
+  const float *texcoords;      /* 8 floats per particle (4 corners counter-clockwise
+                                * from lower left; LINE: tail, head), or NULL. */
+} x3d_particle_data;
+/* The live particles of a particle item (§40), copied at the call. Empty
+ * when the system has no particles yet. */
+X3D_C_API x3d_status x3d_session_item_particles(const x3d_session *session, uint32_t id,
+                                               x3d_particles **out);
+X3D_C_API x3d_status x3d_particles_view(const x3d_particles *particles, x3d_particle_data *out);
+X3D_C_API void x3d_particles_free(x3d_particles *particles);
+/* The particles as a mesh in the item's local frame: quads, triangles, lines,
+ * points or copies of the GEOMETRY template. Sprites face a camera with world
+ * right and up axes `camera_right` and `camera_up` (NULL: +X and +Y). */
+X3D_C_API x3d_status x3d_session_item_particle_mesh(const x3d_session *session, uint32_t id,
+                                                   const float camera_right[3],
+                                                   const float camera_up[3], x3d_mesh **out);
+
+typedef struct x3d_volume x3d_volume;
+typedef uint32_t x3d_volume_kind;
+enum { X3D_VOLUME_DATA = 1, X3D_VOLUME_ISO_SURFACE = 2, X3D_VOLUME_SEGMENTED = 3 };
+typedef struct x3d_volume_data {
+  x3d_volume_kind kind;
+  float dimensions[3];         /* Local box size, centred on the origin. */
+  int32_t voxels;              /* Texture indices (x3d_volume_texture), -1 when NULL. */
+  int32_t gradients;           /* ISO_SURFACE. */
+  int32_t segment_identifiers; /* SEGMENTED. */
+  size_t texture_count;
+  size_t style_count;          /* Top-level styles: indices 0 .. style_count-1. */
+  size_t total_style_count;    /* With nested Composed and Blended styles. */
+  float contour_step_size, surface_tolerance; /* ISO_SURFACE. */
+  const float *surface_values;
+  size_t surface_value_count;
+  const uint8_t *segment_enabled; /* SEGMENTED; segments past the list are on. */
+  size_t segment_enabled_count;
+} x3d_volume_data;
+
+typedef uint32_t x3d_volume_style_kind;
+enum {
+  X3D_VOLUME_STYLE_OPACITY_MAP = 1, X3D_VOLUME_STYLE_BOUNDARY_ENHANCEMENT = 2,
+  X3D_VOLUME_STYLE_CARTOON = 3, X3D_VOLUME_STYLE_COMPOSED = 4,
+  X3D_VOLUME_STYLE_EDGE_ENHANCEMENT = 5, X3D_VOLUME_STYLE_PROJECTION = 6,
+  X3D_VOLUME_STYLE_SILHOUETTE_ENHANCEMENT = 7, X3D_VOLUME_STYLE_SHADED = 8,
+  X3D_VOLUME_STYLE_TONE_MAPPED = 9, X3D_VOLUME_STYLE_BLENDED = 10
+};
+typedef uint32_t x3d_volume_weight;
+enum {
+  X3D_WEIGHT_CONSTANT = 1, X3D_WEIGHT_ALPHA1 = 2, X3D_WEIGHT_ALPHA2 = 3,
+  X3D_WEIGHT_ONE_MINUS_ALPHA1 = 4, X3D_WEIGHT_ONE_MINUS_ALPHA2 = 5, X3D_WEIGHT_TABLE = 6
+};
+typedef uint32_t x3d_volume_projection;
+enum { X3D_PROJECTION_MAX = 1, X3D_PROJECTION_MIN = 2, X3D_PROJECTION_AVERAGE = 3 };
+
+/* One render style (§41.4.4 to §41.4.13). Texture fields index
+ * x3d_volume_texture, -1 when NULL. Fields of other kinds hold defaults. */
+typedef struct x3d_volume_style_data {
+  x3d_volume_style_kind kind;
+  uint8_t enabled;
+  int32_t surface_normals;
+  int32_t transfer_function;   /* OPACITY_MAP. */
+  float retained_opacity, boundary_opacity, opacity_factor; /* BOUNDARY_ENHANCEMENT. */
+  int32_t color_steps;         /* CARTOON. */
+  float orthogonal_color[4], parallel_color[4];
+  float edge_color[4];         /* EDGE_ENHANCEMENT. */
+  float gradient_threshold;
+  x3d_volume_projection projection_type; /* PROJECTION. */
+  float intensity_threshold;
+  float silhouette_boundary_opacity, silhouette_retained_opacity, silhouette_sharpness;
+  uint8_t lighting, shadows, henyey_greenstein; /* SHADED. */
+  uint8_t has_material;
+  float diffuse[3], specular[3], emissive[3];
+  float ambient_intensity, shininess, transparency;
+  float cool_color[4], warm_color[4]; /* TONE_MAPPED. */
+  int32_t voxels;              /* BLENDED: the second voxels. */
+  float weight_constant1, weight_constant2;
+  x3d_volume_weight weight_function1, weight_function2;
+  int32_t weight_transfer_function1, weight_transfer_function2;
+  /* COMPOSED: its styles in order; BLENDED: at most one, its renderStyle.
+   * Indices into this volume's styles. */
+  size_t first_child, child_count;
+} x3d_volume_style_data;
+
+/* A volume item's data, styles and textures (§41), copied at the call.
+ * VOLUME has one style; ISO_SURFACE one per surface value (the last repeats);
+ * SEGMENTED one per segment identifier. */
+X3D_C_API x3d_status x3d_session_item_volume(const x3d_session *session, uint32_t id,
+                                            x3d_volume **out);
+X3D_C_API x3d_status x3d_volume_view(const x3d_volume *volume, x3d_volume_data *out);
+X3D_C_API x3d_status x3d_volume_texture(const x3d_volume *volume, size_t index,
+                                       x3d_texture_data *out);
+X3D_C_API x3d_status x3d_volume_style(const x3d_volume *volume, size_t index,
+                                     x3d_volume_style_data *out);
+X3D_C_API void x3d_volume_free(x3d_volume *volume);
+
+typedef struct x3d_splats x3d_splats;
+typedef struct x3d_splat_data {
+  size_t count;                /* Parallel to the item mesh positions (the centres). */
+  const float *scales;         /* 3 floats per splat, linear. */
+  const float *rotations;      /* 4 floats per splat: unit quaternion x, y, z, w. */
+  const float *opacities;
+  int32_t sh_degree;           /* 0-3. */
+  const float *sh;             /* (sh_degree + 1)^2 RGB coefficients per splat. */
+  uint8_t linear_color;        /* Colours are linear, not sRGB-encoded. */
+} x3d_splat_data;
+/* An X3D 4.1 GaussianSplats item's splat attributes, copied at the call. */
+X3D_C_API x3d_status x3d_session_item_splats(const x3d_session *session, uint32_t id,
+                                            x3d_splats **out);
+X3D_C_API x3d_status x3d_splats_view(const x3d_splats *splats, x3d_splat_data *out);
+X3D_C_API void x3d_splats_free(x3d_splats *splats);
+
 /* ---- Node and field introspection ---- */
 typedef uint32_t x3d_access;
 enum {
@@ -452,12 +783,16 @@ typedef struct x3d_anchor_activation {
 typedef void (*x3d_anchor_handler)(void *user, const x3d_anchor_activation *activation);
 
 typedef struct x3d_session_options {
-  uint32_t struct_size;        /* sizeof(x3d_session_options). */
+  uint32_t struct_size;        /* sizeof(x3d_session_options) the caller was built with;
+                                * fields past it take their zero value. */
   /* Pointing-device sensors, Anchors, key-device sensors and SDK navigation.
    * Without it, the pointer, key and navigation calls return ERR_UNSUPPORTED. */
   uint8_t interactive;
   x3d_anchor_handler anchor_handler; /* NULL: external Anchor urls do nothing. */
   void *anchor_user;
+  /* Emit §37 collision geometry (RigidBodyCollection, CollisionCollection,
+   * CollisionSensor.collider) as X3D_ITEM_COLLISION_PROXY items. */
+  uint8_t emit_collision_proxies;
 } x3d_session_options;
 /* x3d_session_create with options. NULL options behave as x3d_session_create. */
 X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,

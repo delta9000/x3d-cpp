@@ -3,5 +3,5 @@
 
 int main(void)
 {
-    return X3D_C_API_VERSION == 1u ? 0 : 1;
+    return X3D_C_API_VERSION == 2u ? 0 : 1;
 }
