@@ -6043,6 +6043,7 @@
         "PROTO-INSTANCE-IS-WRITE",
         "RBP-BODY-WITHOUT-GEOMETRY",
         "RBP-COLLIDABLE-RENDER",
+        "RBP-COLLISION-SPACE-RENDER",
         "RBP-FORCEOUTPUT-NONE",
         "RBP-STEP-ORDER-AND-WRITES"
       ],
@@ -6109,7 +6110,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6118,6 +6119,7 @@
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
             "RBP-COLLIDABLE-RENDER",
+            "RBP-COLLISION-SPACE-RENDER",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL"
           ],
@@ -6137,7 +6139,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection; 4.4.3, 4.4.8.2",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6146,6 +6148,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "RBP-COLLISION-SPACE-RENDER",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "V41-ENUM-RESPELLING"
@@ -6165,7 +6168,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "23.2.4, 23.3.2; 37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "23.2.4, 23.3.2; 37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6174,6 +6177,7 @@
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
+            "RBP-COLLISION-SPACE-RENDER",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL"
           ],
@@ -9829,10 +9833,10 @@
       "nodes": [
         "RigidBodyCollection"
       ],
-      "note": "Co-size the TempAllocator with the cap to raise it; raise the collision substep count for high-velocity scenes.",
+      "note": "JoltOptions::maxBodiesPerWorld sets the body, pair and contact capacity, and the temp allocator scales with it. A refused body counts in PhysicsSystem::droppedBodyCount(). PhysicsOptions::fixedStep shortens the integrator step (one collision step each) for fast bodies. Tests: physics_session_test.cpp (capacity, fixedStep).",
       "severity": "low",
-      "status": "deferred",
-      "summary": "1024 body/pair/contact cap per world (overflow now WARNS, no longer a silent drop \u2014 97d8a5c); raising the value needs a larger temp allocator. A single collision substep per Update can still let fast bodies tunnel."
+      "status": "fixed",
+      "summary": "Jolt worlds were capped at 1024 bodies with a fixed 10 MB temp allocator, a body over the cap was refused with only a stderr line, and the 1/60 s step could not be shortened against tunnelling."
     },
     {
       "clause": "37",
@@ -14162,6 +14166,20 @@
       "summary": "A collidable in the transformation hierarchy was drawn without its translation and rotation and did not follow its body; shapes under a RigidBodyCollection were drawn."
     },
     {
+      "clause": "37.4.3, 37.4.4, 37.4.5, 37.4.11",
+      "component": "RigidBodyPhysics",
+      "id": "RBP-COLLISION-SPACE-RENDER",
+      "nodes": [
+        "CollisionSensor",
+        "CollisionCollection",
+        "CollidableShape"
+      ],
+      "note": "The extractor does not walk a CollisionSensor's collider or a CollisionCollection, as it does not walk a RigidBodyCollection. MeshBuildOptions::emitCollisionProxies emits that geometry as RenderItem::Role::CollisionProxy items; a CollidableShape placed in the transformation hierarchy stays visual (37.4.3). Test: runtime_session_test.cpp \"collision geometry is not rendered unless proxies are asked for\".",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "The collidables listed in a CollisionSensor's CollisionCollection were rendered, so every collision mesh shared with a body drew a second time."
+    },
+    {
       "clause": "22.4.1, 22.4.2, 22.4.3",
       "component": "EnvironmentalSensor",
       "id": "SENSOR-REMOVAL-DEACTIVATES",
@@ -14842,13 +14860,13 @@
     ]
   },
   "summary": {
-    "closed_count": 405,
+    "closed_count": 407,
     "component_count": 37,
-    "deferred_count": 10,
-    "finding_count": 429,
+    "deferred_count": 9,
+    "finding_count": 430,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "low": 2,
+      "low": 1,
       "major": 4,
       "minor": 18
     }

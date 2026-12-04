@@ -233,7 +233,8 @@ struct JoltWorld {
 //    outlive every JPH::PhysicsSystem). Globals (Factory, types) are init'd once
 //    per process here; refcounted so multiple backends don't double-init.
 struct JoltBackend::Impl {
-  TempAllocatorImpl tempAllocator{10 * 1024 * 1024};
+  TempAllocatorImpl tempAllocator;
+  uint maxBodies;
   std::unique_ptr<JobSystem> jobSystem;
   BPLayerInterfaceImpl broadPhaseLayerInterface;
   ObjectVsBroadPhaseLayerFilterImpl objectVsBroadPhaseLayerFilter;
@@ -241,7 +242,14 @@ struct JoltBackend::Impl {
   std::unordered_map<WorldHandle, JoltWorld> worlds;
   WorldHandle nextWorld = 1;
 
-  explicit Impl(unsigned workerThreads) {
+  explicit Impl(const JoltOptions &options)
+      : tempAllocator(static_cast<uint>(
+            options.tempAllocatorBytes
+                ? options.tempAllocatorBytes
+                : std::max<std::size_t>(10 * 1024 * 1024,
+                                        std::size_t(options.maxBodiesPerWorld) * 10 * 1024))),
+        maxBodies(std::max(1u, options.maxBodiesPerWorld)) {
+    const unsigned workerThreads = options.workerThreads;
     if (workerThreads == 0) {
       // Host-independent deterministic default: a single-threaded job system
       // gives identical results regardless of the machine's core count.
@@ -280,9 +288,12 @@ void releaseJoltGlobals() {
 }
 } // namespace
 
-JoltBackend::JoltBackend(unsigned workerThreads) {
+JoltBackend::JoltBackend(unsigned workerThreads)
+    : JoltBackend(JoltOptions{workerThreads}) {}
+
+JoltBackend::JoltBackend(const JoltOptions &options) {
   acquireJoltGlobals();
-  impl_ = std::make_unique<Impl>(workerThreads);
+  impl_ = std::make_unique<Impl>(options);
 }
 
 JoltBackend::~JoltBackend() {
@@ -305,16 +316,14 @@ JoltBackend::~JoltBackend() {
   releaseJoltGlobals();
 }
 
-// Per-world body / pair / contact capacity. Sized to match the 10 MB temp
-// allocator; raising it materially requires a larger allocator too (a tracked
-// follow-up). Overflow is reported (addBody warns), never a silent drop.
-static constexpr uint kMaxBodiesPerWorld = 1024;
-
+// Per-world body / pair / contact capacity is JoltOptions::maxBodiesPerWorld;
+// the temp allocator scales with it. A body past it is not added (addBody
+// returns the invalid handle) and PhysicsSystem counts it.
 WorldHandle JoltBackend::createWorld(const SFVec3f &gravity) {
-  const uint cMaxBodies = kMaxBodiesPerWorld;
+  const uint cMaxBodies = impl_->maxBodies;
   const uint cNumBodyMutexes = 0;
-  const uint cMaxBodyPairs = kMaxBodiesPerWorld;
-  const uint cMaxContactConstraints = kMaxBodiesPerWorld;
+  const uint cMaxBodyPairs = impl_->maxBodies;
+  const uint cMaxContactConstraints = impl_->maxBodies;
 
   JoltWorld world;
   world.physics = std::make_unique<PhysicsSystem>();
@@ -422,15 +431,11 @@ BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
   // Create the Body explicitly (returns Body*, which constraints need) and add
   // it. CreateAndAddBody returns only a BodyID; constraints' Create() wants the
   // Body&, so we retain the pointer per handle for addConstraint.
+  // A fixed body may later be driven kinematically (setKinematicTarget).
+  if (fixed) settings.mAllowDynamicOrKinematic = true;
   Body *body = bi.CreateBody(settings);
-  if (body == nullptr) {
-    // Out of body capacity (cMaxBodies) — report rather than drop silently.
-    std::fprintf(stderr,
-                 "[JoltBackend] body capacity exhausted (max %u per world); "
-                 "body not added\n",
-                 kMaxBodiesPerWorld);
-    return kInvalidBodyHandle;
-  }
+  // Out of body capacity: the caller counts the dropped body.
+  if (body == nullptr) return kInvalidBodyHandle;
   bi.AddBody(body->GetID(),
              fixed ? EActivation::DontActivate : EActivation::Activate);
 
@@ -873,6 +878,28 @@ void JoltBackend::setBodyTransform(WorldHandle world, BodyHandle body,
       id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), EActivation::Activate);
 }
 
+void JoltBackend::setKinematicTarget(WorldHandle world, BodyHandle body,
+                                     const SFVec3f &pos, const SFRotation &ori,
+                                     double dt) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
+  if (id.IsInvalid()) return;
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  if (bi.GetMotionType(id) == EMotionType::Dynamic) return; // only fixed bodies
+  if (bi.GetMotionType(id) == EMotionType::Static) {
+    bi.SetMotionType(id, EMotionType::Kinematic, EActivation::Activate);
+    if (bi.GetObjectLayer(id) == Layers::NON_MOVING) bi.SetObjectLayer(id, Layers::MOVING);
+  }
+  if (dt <= 0.0) {
+    bi.SetPositionAndRotation(id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), EActivation::Activate);
+    return;
+  }
+  bi.MoveKinematic(id, RVec3(pos.x, pos.y, pos.z), toQuat(ori), static_cast<float>(dt));
+}
+
 void JoltBackend::setBodyVelocity(WorldHandle world, BodyHandle body,
                                   const SFVec3f &lin, const SFVec3f &ang) {
   auto it = impl_->worlds.find(world);
@@ -882,7 +909,7 @@ void JoltBackend::setBodyVelocity(WorldHandle world, BodyHandle body,
   BodyID id = w.bodies[static_cast<std::size_t>(body) - 1];
   if (id.IsInvalid()) return;
   BodyInterface &bi = w.physics->GetBodyInterface();
-  if (bi.GetMotionType(id) != EMotionType::Dynamic) return;
+  if (bi.GetMotionType(id) == EMotionType::Static) return; // dynamic or kinematic
   bi.SetLinearAndAngularVelocity(id, Vec3(lin.x, lin.y, lin.z), Vec3(ang.x, ang.y, ang.z));
 }
 

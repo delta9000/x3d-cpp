@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Physics in the session (ADR-0100).** `SessionOptions::physics` attaches
+  a `PhysicsSystem` and `SessionOptions::systems` attaches host systems.
+  `PhysicsSystem::bodyState` reads pose, velocities and sleeping; a write to a
+  fixed body's pose moves it kinematically; `JoltOptions::maxBodiesPerWorld`
+  sets capacity. `x3d_cpp::physics_jolt` installs. Collision geometry is no
+  longer drawn, and `MeshBuildOptions::emitCollisionProxies` emits it as
+  collision-proxy items. CI runs the physics build.
+
 - **Session, extraction and glTF budgets.** `SessionOptions`,
   `MeshBuildOptions` and `GltfWriteOptions` take a `Budget`. Light, LocalFog
   and geometry walks have separate visit caps, `maxMeshVertices` caps

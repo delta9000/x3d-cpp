@@ -14,6 +14,7 @@
 #include "DisSystem.hpp"
 #include "MeshBuilder.hpp"
 #include "NodePath.hpp"
+#include "PhysicsSystem.hpp"
 #include "SceneExtractor.hpp"
 #include "TextureResolver.hpp"
 #include "X3DDocument.hpp"
@@ -93,6 +94,16 @@ struct SessionOptions {
   /// tick changes anything; a stop throws OperationCancelled. It also governs
   /// the extractor when `meshOptions.budget` is empty.
   Budget budget;
+
+  /// §37 rigid-body physics. With a backend, create() attaches one
+  /// PhysicsSystem for the scene's RigidBodyCollections after the standard
+  /// runtime (see attachPhysics); physics() returns it. Null: no physics.
+  PhysicsOptions physics;
+
+  /// Host Systems, attached last, in vector order: each is offered every node
+  /// of the scene (System::attach) and then added to the context, so it ticks
+  /// after the standard runtime, physics and interaction systems.
+  std::vector<std::shared_ptr<System>> systems;
 };
 
 class RuntimeSession {
@@ -205,6 +216,11 @@ public:
   /// never animates.
   const BridgeResult &routes() const { return bridge_; }
 
+  /// The PhysicsSystem SessionOptions::physics attached, or null (no backend,
+  /// or no RigidBodyCollection in the scene). Read body state with
+  /// physics()->bodyState(body).
+  const std::shared_ptr<PhysicsSystem> &physics() const { return physics_; }
+
   /// The SDK NavigationSystem selected at construction, or a null handle.
   const std::shared_ptr<NavigationSystem> &navigation() const { return nav_; }
 
@@ -280,8 +296,14 @@ private:
     if (options.pointingSensors) interaction.pointingSensors = true;
     auto handler = std::move(options.anchorActivationHandler);
     if (!handler) handler = AnchorSystem::adaptAnchorHandler(std::move(options.anchorHandler));
+    physics_ = attachPhysics(doc_.scene, ctx_, std::move(options.physics));
     nav_ = attachInteraction(doc_.scene, ctx_, interaction, std::move(handler),
                              std::move(options.baseUrl));
+    for (auto &system : options.systems) {
+      if (!system) continue;
+      detail::forEachNode(doc_.scene, [&](X3DNode *n) { system->attach(n, ctx_); });
+      ctx_.addSystem(std::move(system));
+    }
   }
 
   static extract::MeshBuildOptions withBudget(extract::MeshBuildOptions mesh,
@@ -295,6 +317,7 @@ private:
   X3DExecutionContext ctx_;
   BridgeResult bridge_;
   std::shared_ptr<NavigationSystem> nav_;
+  std::shared_ptr<PhysicsSystem> physics_;
   extract::SceneExtractor extractor_; // Must stay last: borrows ctx_ and doc_.scene.
 };
 

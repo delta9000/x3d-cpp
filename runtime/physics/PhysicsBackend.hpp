@@ -318,6 +318,21 @@ public:
   }
 
   /**
+   * @brief Drive a fixed body kinematically so it reaches `pos`/`ori` after
+   *        `dt` seconds of stepping.
+   * @details The body becomes kinematic: it keeps ignoring forces and gravity
+   *          but moves with the velocity that carries it to the target, so
+   *          dynamic bodies touching it get a contact response (a platform
+   *          carries what rests on it). The velocity holds until the next call
+   *          or setBodyVelocity(). Default: teleport with setBodyTransform().
+   */
+  virtual void setKinematicTarget(WorldHandle world, BodyHandle body,
+                                  const SFVec3f &pos, const SFRotation &ori, double dt) {
+    (void)dt;
+    setBodyTransform(world, body, pos, ori);
+  }
+
+  /**
    * @brief Reset a body's velocities for the next step (§37.4.10: an author
    *        write to linearVelocity or angularVelocity). Default: ignored.
    */

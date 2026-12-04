@@ -94,7 +94,9 @@ Layering test input.
 Each is pulled in only when its build flag is enabled; attribution applies to
 binaries you distribute that link it.
 
-  Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON)
+  Jolt Physics      github.com/jrouwe/JoltPhysics           MIT          (-DX3D_CPP_BUILD_PHYSICS=ON;
+                                                                         installs libJolt.a with
+                                                                         x3d_cpp::physics_jolt)
   GLFW              github.com/glfw/glfw                     zlib         (-DX3D_CPP_BUILD_POC=ON)
   quickjs-ng        github.com/quickjs-ng/quickjs           MIT          (-DX3D_CPP_BUILD_QUICKJS=ON)
   open-dis-cpp      github.com/open-dis/open-dis-cpp        BSD-2-Clause (-DX3D_CPP_BUILD_DIS=ON)

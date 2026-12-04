@@ -6,9 +6,25 @@
 
 #include "PhysicsBackend.hpp"
 
+#include <cstddef>
 #include <memory>
 
 namespace x3d::runtime {
+
+/// JoltBackend construction options.
+struct JoltOptions {
+  /// 0: a single-threaded, host-independent deterministic job system (the
+  /// golden-trace contract). N > 0: a pool of N workers, deterministic only for
+  /// a fixed N.
+  unsigned workerThreads = 0;
+  /// Bodies one world (one RigidBodyCollection) holds; also its body-pair and
+  /// contact-constraint capacity. A body past it is not added, and
+  /// PhysicsSystem::droppedBodyCount() counts it.
+  unsigned maxBodiesPerWorld = 1024;
+  /// Per-step scratch memory. 0 sizes it from maxBodiesPerWorld (10 KiB per
+  /// body, at least 10 MiB).
+  std::size_t tempAllocatorBytes = 0;
+};
 
 /**
  * @brief Jolt-backed PhysicsBackend. Owns all Jolt state; deterministic step.
@@ -30,6 +46,8 @@ public:
    *        for a fixed thread count.
    */
   explicit JoltBackend(unsigned workerThreads = 0);
+  /** @brief Construct with explicit options (threads, world capacity). */
+  explicit JoltBackend(const JoltOptions &options);
   ~JoltBackend() override;
 
   JoltBackend(const JoltBackend &) = delete;
@@ -62,6 +80,8 @@ public:
                          const SolverSettings &settings) override;
   void setBodyTransform(WorldHandle world, BodyHandle body, const SFVec3f &pos,
                         const SFRotation &ori) override;
+  void setKinematicTarget(WorldHandle world, BodyHandle body, const SFVec3f &pos,
+                          const SFRotation &ori, double dt) override;
   void setBodyVelocity(WorldHandle world, BodyHandle body, const SFVec3f &lin,
                        const SFVec3f &ang) override;
   void getBodyVelocity(WorldHandle world, BodyHandle body, SFVec3f &lin,

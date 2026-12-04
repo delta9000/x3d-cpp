@@ -871,7 +871,7 @@ TEST_CASE("autoDisable lets a resting body sleep end to end") {
       t += 1.0 / 60.0;
       ctx.tick(t);
     }
-    return phys->isBodyActive(1);  // index 0 = ground, 1 = ball
+    return phys->bodyState(*rb)->awake;
   };
   bool neverSleeps = restActive(false);
   bool maySleep = restActive(true);

@@ -469,6 +469,9 @@ int main(int argc, char **argv) {
       options.inlineResolver = x3d::codec::localFileInlineResolver;
       options.assetResolver = x3d::runtime::io::file::makeFileResolver(options.baseUrl);
     }
+#ifdef X3D_HAVE_PHYSICS
+    options.physics.backend = std::make_shared<x3d::runtime::JoltBackend>();
+#endif
     session = sdk::RuntimeSession::create(x3d::codec::parseFile(argv[1]),
                                           std::move(options));
 #ifdef X3D_SIM_HAVE_SCRIPT
@@ -493,8 +496,6 @@ int main(int argc, char **argv) {
 #ifdef X3D_HAVE_PHYSICS
     physics = true;
 #endif
-    x3d::sim::attachPhysics(const_cast<x3d::runtime::Scene &>(session->document().scene),
-                            session->context());
   } catch (const std::exception &e) {
     std::cerr << "error: cannot load '" << argv[1] << "': " << e.what() << "\n";
     return 2;

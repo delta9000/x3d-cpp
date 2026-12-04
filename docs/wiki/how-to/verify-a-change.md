@@ -32,8 +32,9 @@ cmake -S . -B build -G Ninja && cmake --build build
 
 | You changed | Also run |
 |---|---|
-| Risky C++ | `mise run ci-all` (adds sanitizers, the import backends, the example renderers and the Java Script host) |
+| Risky C++ | `mise run ci-all` (adds sanitizers, the import backends, the Jolt physics build, the example renderers and the Java Script host) |
 | Mesh import (`runtime/import/`, `x3d import`) | `mise run build-import` (needs `libassimp-dev`) |
+| Physics (`runtime/physics/`) | `mise run build-physics` (fetches Jolt) |
 | The public surface used by the example renderers | `mise run validate-examples` |
 | Generator emitters or templates | [Regenerate the golden bindings](regenerate-goldens.md) |
 | Any wiki page | `mise run docs-build` |

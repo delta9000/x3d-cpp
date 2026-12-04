@@ -61,6 +61,7 @@ namespace sdk = x3d::sdk;
 | A host that loads, runs and extracts scenes | `x3d_cpp::sdk` | `x3d/sdk.hpp` |
 | A tool that only builds and writes scenes | `x3d_cpp::authoring` | `x3d/authoring.hpp` |
 | A host that also needs the opt-in extensions | `x3d_cpp::sdk` and `x3d_cpp::ext` | `x3d/ext.hpp` (build with `-DX3D_CPP_BUILD_EXT=ON`) |
+| A host that simulates §37 rigid bodies with Jolt | `x3d_cpp::physics_jolt` | `x3d/physics.hpp` (build with `-DX3D_CPP_BUILD_PHYSICS=ON`) |
 
 Target compatibility is described in [API stability](../reference/api-stability.md).
 

@@ -180,6 +180,10 @@ using x3d::runtime::Aabb;
 //   while (running) { session->tick(now); auto d = session->delta(); }
 using x3d::runtime::RuntimeSession;
 using x3d::runtime::SessionOptions;
+using x3d::runtime::PhysicsOptions;  ///< SessionOptions::physics: engine and step clock
+using x3d::runtime::PhysicsBackend;  ///< §37 engine seam (x3d/physics.hpp ships Jolt)
+using x3d::runtime::PhysicsSystem;   ///< RuntimeSession::physics()
+using x3d::runtime::BodyState;       ///< PhysicsSystem::bodyState()
 using x3d::runtime::InteractionOptions;
 using x3d::runtime::InteractionTargets;
 using x3d::runtime::AnchorActivation;

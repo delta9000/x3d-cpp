@@ -725,3 +725,122 @@ TEST_CASE("RuntimeSession: a set_ input replaces its initializeOnly field and re
   CHECK(height() == doctest::Approx(4));
   CHECK(std::any_cast<MFVec3f>(findField(*bar, "spine")->get(*bar)).back().y == 4);
 }
+
+namespace {
+// Counts steps; one dynamic body at a fixed pose.
+class StepCountingBackend : public UnitRecordingBackend {
+public:
+  int steps = 0;
+  double lastDt = 0;
+  void step(WorldHandle, double dt) override { ++steps; lastDt = dt; }
+};
+
+class NodeCountingSystem : public System {
+public:
+  std::vector<std::string> *log;
+  std::string name;
+  int nodes = 0;
+  NodeCountingSystem(std::vector<std::string> *l, std::string n) : log(l), name(std::move(n)) {}
+  void attach(X3DNode *, X3DExecutionContext &) override { ++nodes; }
+  void update(double, X3DExecutionContext &) override { log->push_back(name); }
+};
+
+const char *kPhysicsScene = R"(<X3D profile='Full' version='4.0'><Scene>
+  <Transform DEF='Visual'><Shape><Box/></Shape></Transform>
+  <RigidBodyCollection DEF='World'>
+    <RigidBody DEF='Body' containerField='bodies'>
+      <CollidableShape DEF='Coll' containerField='geometry'><Shape containerField='shape'><Box/></Shape></CollidableShape>
+    </RigidBody>
+  </RigidBodyCollection>
+  <CollisionSensor><CollisionCollection containerField='collider'>
+    <CollidableShape USE='Coll' containerField='collidables'/>
+  </CollisionCollection></CollisionSensor>
+</Scene></X3D>)";
+} // namespace
+
+TEST_CASE("Physics session: SessionOptions::physics attaches and steps on the configured clock") {
+  auto backend = std::make_shared<StepCountingBackend>();
+  SessionOptions options;
+  options.physics.backend = backend;
+  options.physics.fixedStep = 1.0 / 240;
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene), options);
+  REQUIRE(s->physics());
+  CHECK(s->physics()->bodyCount() == 1);
+  CHECK(s->physics()->fixedStep() == doctest::Approx(1.0 / 240));
+  s->tick(0);
+  s->tick(1.0 / 60);
+  CHECK(s->physics()->lastSubstepCount() == 4);
+  CHECK(backend->steps == 4);
+  CHECK(backend->lastDt == doctest::Approx(1.0 / 240));
+  const auto *body = dynamic_cast<const x3d::nodes::RigidBody *>(s->scene().resolve("Body").get());
+  REQUIRE(body);
+  CHECK(s->physics()->bodyState(*body).has_value());
+  CHECK_FALSE(s->physics()->bodyState(x3d::nodes::RigidBody{}).has_value());
+
+  // maxSubsteps caps a long tick; maxFrame caps the time it integrates.
+  SessionOptions capped;
+  capped.physics.backend = std::make_shared<StepCountingBackend>();
+  capped.physics.maxSubsteps = 2;
+  auto c = RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene), capped);
+  c->tick(0);
+  c->tick(0.2);
+  CHECK(c->physics()->lastSubstepCount() == 2);
+  SessionOptions framed;
+  framed.physics.backend = std::make_shared<StepCountingBackend>();
+  framed.physics.maxFrame = 0.06;
+  auto f = RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene), framed);
+  f->tick(0);
+  f->tick(10);
+  CHECK(f->physics()->lastSubstepCount() == 3);
+
+  SessionOptions bad;
+  bad.physics.backend = std::make_shared<StepCountingBackend>();
+  bad.physics.fixedStep = 0;
+  CHECK_THROWS_AS((void)RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene), bad),
+                  std::invalid_argument);
+
+  CHECK_FALSE(RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene))->physics());
+  SessionOptions noBodies;
+  noBodies.physics.backend = std::make_shared<StepCountingBackend>();
+  CHECK_FALSE(RuntimeSession::create(x3d::codec::parseDocument(kScene), noBodies)->physics());
+}
+
+TEST_CASE("Physics session: host systems attach to every node and tick last, in order") {
+  std::vector<std::string> log;
+  auto first = std::make_shared<NodeCountingSystem>(&log, "first");
+  auto second = std::make_shared<NodeCountingSystem>(&log, "second");
+  SessionOptions options;
+  options.systems = {first, nullptr, second};
+  auto s = RuntimeSession::create(x3d::codec::parseDocument(kScene), options);
+  CHECK(first->nodes > 0);
+  CHECK(first->nodes == second->nodes);
+  s->tick(0);
+  REQUIRE(log.size() >= 2);
+  CHECK(log[0] == "first");
+  CHECK(log[1] == "second");
+}
+
+TEST_CASE("Physics session: collision geometry is not rendered unless proxies are asked for") {
+  auto plain = RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene));
+  const auto frame = plain->fullSnapshot();
+  REQUIRE(frame.added.size() == 1);
+  CHECK(plain->extractor().item(frame.added[0]).role == RenderItem::Role::Visual);
+
+  SessionOptions options;
+  options.meshOptions.emitCollisionProxies = true;
+  auto debug = RuntimeSession::create(x3d::codec::parseDocument(kPhysicsScene), options);
+  const auto all = debug->fullSnapshot();
+  int visual = 0, proxies = 0;
+  for (auto id : all.added)
+    (debug->extractor().item(id).role == RenderItem::Role::Visual ? visual : proxies)++;
+  CHECK(visual == 1);
+  CHECK(proxies == 2); // under the RigidBody and under the CollisionSensor's collider
+
+  // A CollidableShape placed in the transformation hierarchy draws (§37.4.3).
+  auto placed = RuntimeSession::create(x3d::codec::parseDocument(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform><CollidableShape><Shape containerField='shape'><Sphere/></Shape></CollidableShape></Transform>
+    </Scene></X3D>)"));
+  const auto placedFrame = placed->fullSnapshot();
+  REQUIRE(placedFrame.added.size() == 1);
+  CHECK(placed->extractor().item(placedFrame.added[0]).role == RenderItem::Role::Visual);
+}
