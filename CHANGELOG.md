@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Session, extraction and glTF budgets.** `SessionOptions`,
+  `MeshBuildOptions` and `GltfWriteOptions` take a `Budget`. Light, LocalFog
+  and geometry walks have separate visit caps, `maxMeshVertices` caps
+  tessellation, `RenderDelta::truncated` reports a capped view and
+  `GltfWriteOptions::maxBytes` caps a GLB (ADR-0099).
+
 - **Parse budgets and cancellation.** `ParseLimits` adds `maxNodes`,
   `maxProtoInstances`, `maxInlineLoads`, `maxFieldElements` and a `Budget`
   with a deadline and cancel flag; `LoadResult` reports `Cancelled`. One

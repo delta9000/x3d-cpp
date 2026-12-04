@@ -96,6 +96,7 @@ The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 | `assetResolverWithBase` (`AssetResolverWithBase`) | Empty | Contextual callback for LoadSensor and external geometry. Takes precedence over `assetResolver`. [External geometry contract](subsystems/extract-geometry.md#external-geometry) |
 | `inlineResolver` (`runtime::InlineResolver`) | Empty | A nonempty value enables the standard runtime's deferred Inline system and supplies its fallback loader |
 | `baseUrl` (`std::string`) | Empty | Fallback source directory for Inline loading, textures, LoadSensor, external geometry, and Anchor activation |
+| `budget` (`x3d::Budget`) | Empty | Caller cancel flag and deadline. `create` checks it before and between the scene builds and runtime attachment, `tick` before the tick changes anything; a stop throws `OperationCancelled`. Also governs extraction unless `meshOptions.budget` is set ([ADR-0099](../explanation/decisions/0099-parse-budgets-and-cancellation.md)) |
 
 ### Precedence and resource boundaries
 

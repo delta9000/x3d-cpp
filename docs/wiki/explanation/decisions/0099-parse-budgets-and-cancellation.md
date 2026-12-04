@@ -1,6 +1,6 @@
 ---
-title: "ADR-0099: Parse work budgets and caller cancellation"
-summary: ParseLimits bounds the work of one top-level parse (nodes, PROTO instances, Inline loads, field size) as well as its input, and a caller-owned Budget (deadline, cancel flag) stops parsing with a distinct error.
+title: "ADR-0099: Work budgets and caller cancellation"
+summary: ParseLimits bounds the work of one top-level parse as well as its input, a caller-owned Budget (deadline, cancel flag) stops parsing, session ticks, render extraction and glTF export with one error type, and truncated render views say so.
 tags: [adr, parse, security, limits]
 updated: 2026-12-04
 related:
@@ -9,7 +9,7 @@ related:
   - 0037-graph-walk-traversal-budget.md
 ---
 
-# ADR-0099: Parse work budgets and caller cancellation
+# ADR-0099: Work budgets and caller cancellation
 
 ## Status
 
@@ -21,7 +21,11 @@ Accepted
 still demand unbounded work: a few PROTOs that each instance the previous one
 four times expand to millions of nodes within the 32-level expansion depth, and
 thousands of Inlines of one small file reparse it each time. A host serving
-untrusted input had no way to stop a parse other than killing the process.
+untrusted input had no way to stop a parse, a tick, an extraction or an export
+other than killing the process. Render extraction shared one walk budget
+between light collection, LocalFog collection and the geometry walk, so a
+wide flat scene could spend it all before any geometry and return an empty
+delta indistinguishable from an empty scene.
 
 ## Decision
 
@@ -49,9 +53,22 @@ untrusted input had no way to stop a parse other than killing the process.
 ## Consequences
 
 - A PROTO bomb or an Inline fan-out fails quickly with a named limit, and a host
-  can bound wall time or cancel from another thread.
+  can bound wall time or cancel from another thread at every stage with one
+  exception type.
+- A partial render view is never silent.
 - The counts are exposed as `X3DDocument::parseStats`.
 - Custom `InlineResolver` callbacks that return scenes are not cached; the
   per-parse cache covers the default file resolvers and `assetResolversFrom`.
-- Runtime ticks, render extraction and glTF export take the same `Budget` in a
-  later change.
+- `SessionOptions::budget` is checked by `RuntimeSession::create` before and
+  between the scene builds and runtime attachment, and by `tick` before the
+  tick changes anything, so a cancelled tick leaves the session as it was. It
+  also governs the extractor unless `MeshBuildOptions::budget` is set.
+- `MeshBuildOptions::budget` is checked on every walk visit (`WalkBudget`).
+  Cancelling mid-walk throws from `fullSnapshot()`/`delta()`; the host calls
+  `fullSnapshot()` to re-baseline.
+- Light collection, LocalFog collection and the geometry walk each get their
+  own `maxWalkVisits` budget. `RenderDelta::truncated` is set when any walk
+  hits its cap or a geometry is dropped for `MeshBuildOptions::maxMeshVertices`
+  (`SceneExtractor::droppedForSize()`).
+- `GltfWriteOptions::budget` is checked per exported item, and
+  `GltfWriteOptions::maxBytes` caps the output with `ParseResourceLimitError`.

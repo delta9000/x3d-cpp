@@ -199,7 +199,9 @@ public:
   // fullSnapshot — one full walk; (re)builds the PathIndex + per-item records +
   // the dependency indices + the entry-matrix cache and returns every item in
   // `added` (so frame 0 and frame N share one upload path).
-  RenderDelta fullSnapshot() { return snapshot(false); }
+  // A set MeshBuildOptions::budget cancel flag or a passed deadline throws
+  // OperationCancelled; call fullSnapshot() again afterwards to re-baseline.
+  RenderDelta fullSnapshot() { return finished(snapshot(false)); }
 
   // Publish a change to a host atlas after its new glyph data is available.
   // Call on the extractor thread. The next delta refreshes affected Text
@@ -276,12 +278,18 @@ private:
 
     // one node-visit budget shared across this snapshot's light collection
     // and geometry walk, bounding an acyclic "doubling DAG" fan-out.
-    walkBudget_ = WalkBudget(meshOptions_.maxWalkVisits);
+    // Lights, LocalFogs and geometry each walk the scene with their own
+    // budget, so a wide flat scene cannot spend the geometry walk's visits.
+    meshOptions_.budget.check("fullSnapshot");
+    walkBudget_ = WalkBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
+    sizeDropped_.clear();
+    WalkBudget lightBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
+    WalkBudget fogBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
 
     // collect all active lights once per snapshot. emit() uses this to
     // tag each RenderItem with the lights whose scope covers its PathKey.
     LightSystem ls = lightSystem();
-    lights_ = ls.collect(scene_, ctx_.geoProjection(), walkBudget_,
+    lights_ = ls.collect(scene_, ctx_.geoProjection(), lightBudget,
                          eyeWorld(), &lightDeps_,
                          upWorld());
 
@@ -289,9 +297,10 @@ private:
     // RenderItem with the nearest one whose scopePath prefixes its PathKey.
     LocalFogSystem lfs;
     lfs.renderedEye = [this](const X3DNode *texture) { return eyeWorld(texture); };
-    localFogs_ = lfs.collect(scene_, ctx_.geoProjection(), walkBudget_,
+    localFogs_ = lfs.collect(scene_, ctx_.geoProjection(), fogBudget,
                              eyeWorld(),
                              &scopedStateDeps_);
+    collectTruncated_ = lightBudget.tripped || fogBudget.tripped;
 
     const auto fogDeps = scopedStateDeps_;
     for (const X3DNode *node : fogDeps)
@@ -375,7 +384,17 @@ public:
   //   * Shape/scoped-descriptor dependencies or any DirtyChildren => one full
   //       replacement snapshot (bounded scene walk),
   //       before reading stale paths. All old live ids removed, current ids added.
-  RenderDelta delta() {
+  RenderDelta delta() { return finished(deltaWalk()); }
+
+private:
+  // `truncated` for the walk that produced `d`; checks the caller budget first.
+  RenderDelta finished(RenderDelta d) const {
+    d.truncated = budgetExceeded() || !sizeDropped_.empty();
+    return d;
+  }
+
+  RenderDelta deltaWalk() {
+    meshOptions_.budget.check("delta");
     // The live fields and paths can already differ from the last completed
     // tick. Wait for derived state before reading them through the baseline.
     if (ctx_.hasPendingFieldChanges()) return {};
@@ -462,7 +481,8 @@ public:
 
     // fresh node-visit budget for this tick's incremental re-walks (a dirty
     // subtree can also be a wide acyclic fan-out).
-    walkBudget_ = WalkBudget(meshOptions_.maxWalkVisits);
+    walkBudget_ = WalkBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
+    sizeDropped_.clear();
 
     RenderDelta delta;
     const DirtyTracker &dirty = ctx_.dirtyTracker();
@@ -636,9 +656,11 @@ public:
       }
     }
     if (refreshLights) {
-      lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), walkBudget_,
+      WalkBudget lightBudget(meshOptions_.maxWalkVisits, &meshOptions_.budget);
+      lights_ = lightSystem().collect(scene_, ctx_.geoProjection(), lightBudget,
                                     eyeWorld(), nullptr,
                                     upWorld());
+      collectTruncated_ = lightBudget.tripped;
       for (RenderItemId id : liveIds_) tagLights(items_[id], items_[id].path);
     }
     if (refreshLights || selectionChanged)
@@ -651,6 +673,8 @@ public:
       }), updates->end());
     return delta;
   }
+
+public:
 
   // Dense-id accessors (the consumer keys arrays on RenderItemId).
   const RenderItem &item(RenderItemId id) const { return items_.at(id); }
@@ -1225,7 +1249,10 @@ public:
   // collection) hit maxWalkVisits and stopped early — i.e. the returned
   // RenderDelta is a PARTIAL view of a pathologically wide (acyclic "doubling
   // DAG") scene. A graceful, non-throwing signal; reset at the start of each walk.
-  bool budgetExceeded() const { return walkBudget_.tripped; }
+  bool budgetExceeded() const { return walkBudget_.tripped || collectTruncated_; }
+
+  // Geometry nodes the last walk dropped for MeshBuildOptions::maxMeshVertices.
+  std::size_t droppedForSize() const { return sizeDropped_.size(); }
 
   // §35 layer render list, in LayerSet.order (see LayerDesc). Read live, so a
   // host can call it every frame; a LayerSet.order edit also replaces the
@@ -2782,6 +2809,7 @@ private:
       auto sit = displacedMeshCache_.find(key);
       if (sit == displacedMeshCache_.end())
         sit = displacedMeshCache_.emplace(key, build(segment)).first;
+      if (sit->second.mesh && sit->second.mesh->droppedForSize) sizeDropped_.insert(geom);
       if (recognized) *recognized = sit->second.recognized;
       return sit->second.mesh;
     }
@@ -2789,6 +2817,7 @@ private:
     if (it == rawMeshCache_.end())
       it = rawMeshCache_.emplace(geom, build(nullptr)).first;
     if (it->second.pendingGlyphs) pendingGeometry_.insert(geom);
+    if (it->second.mesh && it->second.mesh->droppedForSize) sizeDropped_.insert(geom);
     if (recognized) *recognized = it->second.recognized;
     return it->second.mesh;
   }
@@ -3018,6 +3047,8 @@ private:
   // start of fullSnapshot()/delta()). Latches `tripped` when exhausted; surfaced
   // by budgetExceeded().
   WalkBudget walkBudget_;
+  bool collectTruncated_ = false; // the light or LocalFog walk hit its cap
+  std::unordered_set<const X3DNode *> sizeDropped_; // see droppedForSize()
 
   VisibilityInputs visibility_; // inputs consumed by the last snapshot/delta
 

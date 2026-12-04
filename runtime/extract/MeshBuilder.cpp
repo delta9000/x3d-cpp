@@ -1741,10 +1741,42 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                                        const geo::GeoProjection &projection,
                                        const MeshBuildOptions &opt, bool *recognized);
 
+namespace {
+// Positions a lattice or swept geometry would emit (three per triangle), known
+// from its fields before tessellation; 0 for every other type.
+std::size_t estimatedPositions(const X3DNode &geom) {
+  const auto t = geom.nodeTypeName();
+  const auto cells = [](std::size_t a, std::size_t b) {
+    return a < 2 || b < 2 ? std::size_t{0} : (a - 1) * (b - 1) * 6;
+  };
+  if (t == "ElevationGrid" || t == "GeoElevationGrid")
+    return cells(static_cast<std::size_t>(std::max(0, geombounds::getField<int>(geom, "xDimension", 0))),
+                 static_cast<std::size_t>(std::max(0, geombounds::getField<int>(geom, "zDimension", 0))));
+  if (t == "Extrusion") {
+    const auto spine = geombounds::getField<std::vector<SFVec3f>>(geom, "spine", {}).size();
+    const auto section =
+        geombounds::getField<std::vector<SFVec2f>>(geom, "crossSection", {}).size();
+    return cells(spine, section) + 2 * section * 3; // sides plus both caps
+  }
+  return 0;
+}
+} // namespace
+
 MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projection,
                         const MeshBuildOptions &opt,
                         bool *recognized) {
+  if (geom && estimatedPositions(*geom) > opt.maxMeshVertices) {
+    if (recognized) *recognized = true;
+    MeshData dropped;
+    dropped.droppedForSize = true;
+    return dropped;
+  }
   MeshData mesh = buildLocalMeshUnfogged(geom, projection, opt, recognized);
+  if (mesh.positions.size() > opt.maxMeshVertices) {
+    MeshData dropped;
+    dropped.droppedForSize = true;
+    return dropped;
+  }
   if (geom)
     applyFogCoordinate(*geom, mesh);
   return mesh;

@@ -1,51 +1,16 @@
-// ResourceBudget.hpp — caller-owned deadline and cancel flag for parsing,
-// runtime ticks, render extraction and glTF export (ADR-0099), and the
-// thread-local meter that charges node, PROTO-instance and Inline work against
-// ParseLimits during one top-level parse.
-// namespace x3d (Budget, OperationCancelled) and x3d::parse_meter.
+// ResourceBudget.hpp — the thread-local meter that charges node,
+// PROTO-instance and Inline work against ParseLimits during one top-level
+// parse (ADR-0099). Budget and OperationCancelled are in RecursionLimits.hpp.
+// namespace x3d::parse_meter.
 #ifndef X3D_RESOURCE_BUDGET_HPP
 #define X3D_RESOURCE_BUDGET_HPP
 
 #include "RecursionLimits.hpp"
 
-#include <atomic>
-#include <chrono>
 #include <cstddef>
-#include <optional>
 #include <string>
 
 namespace x3d {
-
-/// A cancel flag or an expired deadline stopped the operation. It derives from
-/// ParseResourceLimitError so every lenient path that already re-throws
-/// resource exhaustion (Inline and EXTERNPROTO resolution) re-throws it too;
-/// catch OperationCancelled first to tell the two apart.
-class OperationCancelled : public ParseResourceLimitError {
-public:
-  using ParseResourceLimitError::ParseResourceLimitError;
-};
-
-/// Caller-owned stop conditions. Both are optional; an empty Budget never
-/// stops anything. The flag is read with relaxed loads and may be set from any
-/// thread; the deadline is read on the steady clock.
-struct Budget {
-  std::optional<std::chrono::steady_clock::time_point> deadline;
-  const std::atomic<bool> *cancel = nullptr;
-
-  bool active() const { return deadline.has_value() || cancel != nullptr; }
-  bool stopped() const {
-    return (cancel && cancel->load(std::memory_order_relaxed)) ||
-           (deadline && std::chrono::steady_clock::now() >= *deadline);
-  }
-  /// Throw OperationCancelled naming `where` when the budget is stopped.
-  void check(const char *where) const {
-    if (!active()) return;
-    if (cancel && cancel->load(std::memory_order_relaxed))
-      throw OperationCancelled(std::string(where) + ": cancelled");
-    if (deadline && std::chrono::steady_clock::now() >= *deadline)
-      throw OperationCancelled(std::string(where) + ": deadline passed");
-  }
-};
 
 namespace parse_meter {
 

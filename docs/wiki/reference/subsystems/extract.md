@@ -127,14 +127,29 @@ const auto& diagnostics = ex.geometryDiagnostics();
 // stopped early — the RenderDelta is then a PARTIAL view of a pathologically
 // wide (acyclic "doubling DAG") scene. See ADR-0037.
 bool partial = ex.budgetExceeded();
+// Geometry nodes dropped for MeshBuildOptions::maxMeshVertices in that walk.
+std::size_t tooLarge = ex.droppedForSize();
+// Either one sets RenderDelta::truncated on the returned delta.
 
 } // namespace x3d::runtime::extract
 ```
 
 - The walk is bounded by a per-snapshot `WalkBudget`
   (`runtime/RecursionLimits.hpp`, default `kMaxGraphWalkVisits` = 1'000'000,
-  overridable via `MeshBuildOptions.maxWalkVisits`) shared across light
-  collection and the geometry walk.
+  overridable via `MeshBuildOptions.maxWalkVisits`). Light collection, LocalFog
+  collection and the geometry walk each get their own budget of that size, so
+  a wide flat scene cannot spend the geometry walk's visits.
+- Visits per node: each walk spends one visit per node on each placement path
+  it enters, so a scene of N nodes, each placed once, needs N visits per walk
+  (a Transform, Shape and Box placement is three).
+- `RenderDelta::truncated` is set when any of those walks hit its cap or a
+  geometry was dropped for `MeshBuildOptions::maxMeshVertices` (default
+  64,000,000 positions; ElevationGrid, GeoElevationGrid and Extrusion are
+  checked from their fields before tessellation, others after it).
+- `MeshBuildOptions::budget` (`x3d::Budget`) is checked on every node visit;
+  a set cancel flag or a passed deadline throws `OperationCancelled` from
+  `fullSnapshot()`/`delta()`. Call `fullSnapshot()` afterwards to re-baseline
+  (ADR-0099).
 - An acyclic graph that fans out to `2^depth` paths emits one RenderItem per
   path (intentional for USE-instancing), so the walk cannot dedupe — the
   budget caps the node-visits and `budgetExceeded()` flags a partial result.

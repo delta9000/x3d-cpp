@@ -108,6 +108,13 @@ struct GltfWriteOptions {
   /// the .glb's own location.
   std::function<std::string(const std::string &url, const std::string &baseUrl)>
       readImage;
+  /// Largest GLB to produce, in bytes; 0 means no cap. Output over it throws
+  /// ParseResourceLimitError naming maxBytes, checked as items are added and
+  /// on the finished file.
+  std::size_t maxBytes = 0;
+  /// Caller cancel flag and deadline, checked per item, light and camera; a
+  /// stop throws OperationCancelled (ADR-0099).
+  Budget budget;
 };
 
 struct GltfWriteReport {
