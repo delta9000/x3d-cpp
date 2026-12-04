@@ -125,16 +125,16 @@ std::optional<FieldValue> readFieldValue(const nodes::X3DNode &node, const core:
 // --- implementation ---------------------------------------------------------
 
 namespace field_value_detail {
-template <class T> constexpr std::size_t scalars = 0;
-#define X3D_FV_SCALARS(T, N) template <> constexpr std::size_t scalars<core::T> = N;
+template <class T> inline constexpr std::size_t scalars = 0;
+#define X3D_FV_SCALARS(T, N) template <> inline constexpr std::size_t scalars<core::T> = N;
 X3D_FV_SCALARS(SFVec2f, 2) X3D_FV_SCALARS(SFVec3f, 3) X3D_FV_SCALARS(SFVec4f, 4)
 X3D_FV_SCALARS(SFColor, 3) X3D_FV_SCALARS(SFColorRGBA, 4) X3D_FV_SCALARS(SFRotation, 4)
 X3D_FV_SCALARS(SFMatrix3f, 9) X3D_FV_SCALARS(SFMatrix4f, 16)
 X3D_FV_SCALARS(SFVec2d, 2) X3D_FV_SCALARS(SFVec3d, 3) X3D_FV_SCALARS(SFVec4d, 4)
 X3D_FV_SCALARS(SFQuaternion, 4) X3D_FV_SCALARS(SFMatrix3d, 9) X3D_FV_SCALARS(SFMatrix4d, 16)
 #undef X3D_FV_SCALARS
-template <> constexpr std::size_t scalars<float> = 1;
-template <> constexpr std::size_t scalars<double> = 1;
+template <> inline constexpr std::size_t scalars<float> = 1;
+template <> inline constexpr std::size_t scalars<double> = 1;
 
 template <class S> struct ScalarOf { using type = void; };
 #define X3D_FV_SCALAR_OF(T, S) template <> struct ScalarOf<core::T> { using type = S; };
