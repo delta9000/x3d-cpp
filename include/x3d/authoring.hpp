@@ -30,6 +30,8 @@ using x3d::runtime::Profile;
 using x3d::runtime::ComponentShortfall;
 using x3d::runtime::fittingProfile;    ///< smallest profile covering a Scene
 using x3d::runtime::profileShortfalls; ///< components above a profile
+using x3d::runtime::isValidDefName;    ///< the DEF-name grammar
+using x3d::runtime::NameAllocator;     ///< valid, unique DEF names from any text
 using x3d::codec::WriterOptions;
 using x3d::codec::XmlWriter;
 using x3d::codec::JsonWriter;

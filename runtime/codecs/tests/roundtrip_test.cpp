@@ -18,6 +18,8 @@
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/X3DBindableNode.hpp"
+#include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <cctype>
 #include <memory>
@@ -346,4 +348,69 @@ TEST_CASE("roundtrip: writer precision reaches PROTO declarations and instances"
   CHECK(json.find("\"@translation\": [3.457,0,0]") != std::string::npos);
   CHECK(json.find("\"@value\": \"0.1235\"") != std::string::npos);
   CHECK(json.find("\"@value\": \"2.346\"") != std::string::npos);
+}
+
+TEST_CASE("roundtrip: a node attached twice without a DEF is shared in every encoding") {
+  authoring::SceneBuilder b;
+  auto coord = b.create("Coordinate").set("point", "0 0 0 1 0 0 0 1 0");
+  for (int i = 0; i < 2; ++i) b.add<Shape>().add("PointSet", "geometry").add(coord);
+  const runtime::X3DDocument doc = b.take();
+  REQUIRE_FALSE(coord->getDEF().empty());
+
+  auto shared = [](const runtime::X3DDocument &d) {
+    REQUIRE(d.scene.rootNodes.size() == 2);
+    auto geometry = [&](std::size_t i) {
+      auto shape = std::dynamic_pointer_cast<Shape>(d.scene.rootNodes[i]);
+      REQUIRE(shape);
+      auto points = std::dynamic_pointer_cast<PointSet>(shape->getGeometry());
+      REQUIRE(points);
+      return points->getCoord();
+    };
+    const auto first = geometry(0);
+    REQUIRE(first);
+    CHECK((first == geometry(1)));
+  };
+  SUBCASE("XML") {
+    const auto wire = codec::XmlWriter().writeDocument(doc);
+    CHECK(wire.find("USE=") != std::string::npos);
+    shared(codec::XmlReader().readDocument(wire));
+  }
+  SUBCASE("canonical XML") {
+    const auto wire = codec::CanonicalXmlWriter().writeDocument(doc);
+    CHECK(wire.find("USE=") != std::string::npos);
+    shared(codec::XmlReader().readDocument(wire));
+  }
+  SUBCASE("ClassicVRML") {
+    const auto wire = codec::VrmlWriter().writeDocument(doc);
+    CHECK(wire.find(" USE ") != std::string::npos);
+    shared(codec::ClassicVrmlReader().readDocument(wire));
+  }
+  SUBCASE("JSON") {
+    const auto wire = codec::JsonWriter().writeDocument(doc);
+    CHECK(wire.find("\"@USE\"") != std::string::npos);
+    shared(codec::JsonReader().readDocument(wire));
+  }
+}
+
+TEST_CASE("roundtrip: writers skip outputOnly runtime state") {
+  runtime::X3DDocument doc;
+  auto viewpoint = X3DNodeFactory::create("Viewpoint");
+  auto bindable = std::dynamic_pointer_cast<X3DBindableNode>(viewpoint);
+  REQUIRE(bindable);
+  bindable->emitIsBound(true);
+  bindable->emitBindTime(42.0);
+  doc.scene.addRootNode(viewpoint);
+  auto clock = std::make_shared<TimeSensor>();
+  clock->X3DTimeDependentNode::emitIsActive(true);
+  clock->emitFraction_changed(0.5f);
+  doc.scene.addRootNode(clock);
+
+  for (const std::string &wire :
+       {codec::XmlWriter().writeDocument(doc), codec::CanonicalXmlWriter().writeDocument(doc),
+        codec::VrmlWriter().writeDocument(doc), codec::JsonWriter().writeDocument(doc)}) {
+    CHECK(wire.find("isBound") == std::string::npos);
+    CHECK(wire.find("bindTime") == std::string::npos);
+    CHECK(wire.find("isActive") == std::string::npos);
+    CHECK(wire.find("fraction_changed") == std::string::npos);
+  }
 }

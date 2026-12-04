@@ -78,7 +78,7 @@ scale/bias and channel layouts it cannot map, and drops DomeLight.
 ## X3D mapping
 
 `emitDocument()` (`ImportEmit.cpp`) builds this graph. Every node DEF follows
-the source name, made unique.
+the source name, made valid and unique by `NameAllocator` ([Authoring](authoring.md)).
 
 | ImportScene | X3D |
 |---|---|

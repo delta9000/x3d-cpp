@@ -569,7 +569,8 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
   X3DNode *defaults = defaultFor(type);
 
   for (const FieldInfo &f : node->fields()) {
-    if (!f.isReadable() || (vrml97_ && f.access == AccessType::OutputOnly))
+    // outputOnly fields are runtime state (isBound, isActive): never authored.
+    if (!f.isReadable() || f.access == AccessType::OutputOnly)
       continue;
     if (f.x3dName == "DEF" || f.x3dName == "USE" || f.x3dName == "IS")
       continue;

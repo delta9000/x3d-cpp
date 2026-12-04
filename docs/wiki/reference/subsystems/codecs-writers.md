@@ -214,6 +214,7 @@ in `FieldValueIO.hpp`; the readers keep `parseValue`.
 | Operation | Behavior |
 |---|---|
 | Default elision | Writers compare reflected values with defaults for the output encoding. |
+| outputOnly fields | Never written (`isBound`, `bindTime`, `isActive`, `pickedGeometry`): runtime results, not authored content. Script and PROTO outputOnly declarations are still written. |
 | DEF/USE | The first occurrence of a named node carries its DEF. Later references to the same node use that name. |
 | Expanded prototypes and Inlines | Writers emit the captured instance or Inline, including its authored fields. |
 

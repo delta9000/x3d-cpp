@@ -15,15 +15,18 @@ orderedChildFields(const x3d::nodes::X3DNode &node,
     if (it != scene->childFieldOrder.end()) {
       for (const std::string &fname : it->second)
         for (const FieldInfo &f : table)
-          if (f.isNode() && f.isReadable() && f.x3dName == fname) {
+          if (f.isNode() && f.isReadable() && f.access != core::AccessType::OutputOnly &&
+              f.x3dName == fname) {
             out.push_back(&f);
             break;
           }
     }
   }
   for (const FieldInfo &f : table) {
-    if (!f.isNode() || !f.isReadable())
-      continue; // skip set-only InputOnly sinks (addChildren/removeChildren)
+    // Skip set-only inputOnly sinks (addChildren/removeChildren) and outputOnly
+    // results (pickedGeometry): neither is authored content.
+    if (!f.isNode() || !f.isReadable() || f.access == core::AccessType::OutputOnly)
+      continue;
     bool have = false;
     for (const FieldInfo *p : out)
       if (p == &f) {
