@@ -257,7 +257,8 @@ nav:
           - "ADR-0090: Live audio through host hooks": explanation/decisions/0090-live-audio-host-hooks.md
           - "ADR-0091: Particles simulated in the runtime, drawn by the renderer": explanation/decisions/0091-particle-simulation-feed.md
           - "ADR-0092: DIS through a PDU-struct network seam": explanation/decisions/0092-dis-network-seam.md
-          - "ADR-0093: External control through the X3DRC wire protocol": explanation/decisions/0093-x3drc-control-protocol.md
+          - "ADR-0093: Field accessors as function pointers": explanation/decisions/0093-field-accessor-function-pointers.md
+          - "ADR-0094: External control through the X3DRC wire protocol": explanation/decisions/0094-x3drc-control-protocol.md
   - SAI SDK:
       - Overview: sai/index.md
       - Tutorials:

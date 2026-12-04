@@ -181,4 +181,19 @@ std::any copyInput(X3DFieldType type, const x3d_value &value) {
   });
 }
 
+x3d_field_type typeTag(const FieldInfo &field) {
+  switch (field.type) {
+  case X3DFieldType::SFEnum: return X3D_SFENUM;
+  case X3DFieldType::MFEnum: return X3D_MFENUM;
+  case X3DFieldType::SFNode: return X3D_SFNODE;
+  case X3DFieldType::MFNode: return X3D_MFNODE;
+  default: break;
+  }
+  try {
+    return dispatch(field.type, []<class, class, size_t, bool>(x3d_field_type tag) { return tag; });
+  } catch (const Error &) {
+    return 0;
+  }
+}
+
 } // namespace x3d::c_api

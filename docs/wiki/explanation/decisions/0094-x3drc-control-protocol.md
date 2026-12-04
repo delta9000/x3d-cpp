@@ -1,5 +1,5 @@
 ---
-title: "ADR-0093: External control through the X3DRC wire protocol"
+title: "ADR-0094: External control through the X3DRC wire protocol"
 summary: Programs that drive a running scene from another process use X3DRC, a JSON-RPC 2.0 protocol served by adapters/x3drc; the sai/ SDK stays in-process and is retired only when a consumer needs it gone.
 tags: [adr, x3drc, sai, protocol]
 updated: 2026-12-03
@@ -10,7 +10,7 @@ related:
   - ../../sai/reference/submissions.md
 ---
 
-# ADR-0093: External control through the X3DRC wire protocol
+# ADR-0094: External control through the X3DRC wire protocol
 
 - Status: Accepted
 - Date: 2026-12-03

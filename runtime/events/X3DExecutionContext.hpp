@@ -14,6 +14,7 @@
 #include "FieldRead.hpp"
 #include "HeadPose.hpp"
 #include "KeyState.hpp"
+#include "NavigationMode.hpp"
 #include "Layering.hpp"
 #include "LayoutFrames.hpp"
 #include "NodeIdentity.hpp"
@@ -711,6 +712,20 @@ public:
   /// `EXAMINE`/`FLY` drag — feed raw cursor pixels divided by the framebuffer size.
   void setPointerScreen(float x, float y) { pointer_.setScreen(x, y); }
 
+  /// Set the held modifier keys (kModifierShift | kModifierCtrl | kModifierAlt,
+  /// NavigationMode.hpp). EXPLORE navigation reads them; while it is the bound
+  /// mode, Shift hands the pointer to navigation instead of pointing-device
+  /// sensors and Anchors (§23.4.4).
+  void setPointerModifiers(unsigned modifiers) { pointer_.setModifiers(modifiers); }
+
+  /// True while EXPLORE is the active layer's navigation mode and Shift is
+  /// held: the pointer belongs to navigation, not to sensors (§23.4.4).
+  bool pointerReservedForNavigation() const {
+    if (!(pointer_.modifiers & kModifierShift)) return false;
+    return resolveNavigationMode(dynamic_cast<const x3d::nodes::NavigationInfo *>(
+               boundNavigationInfo())) == NavigationMode::Explore;
+  }
+
   /// Read-only access to the current pointer snapshot (for PointingSensorSystem).
   const PointerState &pointerState() const { return pointer_; }
   // Consumer keyboard input.
@@ -925,6 +940,8 @@ public:
   /// original node: the identity also stops resolving when the node is
   /// destroyed.
   NodeId idOf(const std::shared_ptr<X3DNode> &node) { return identity_.idOf(node); }
+  /// The owning pointer for an identity issued from a shared_ptr, or null.
+  std::shared_ptr<X3DNode> lockById(NodeId id) const { return identity_.lock(id); }
   /// The live node an identity names, or null after the node was detached.
   X3DNode *nodeById(NodeId id) const { return identity_.resolve(id); }
   /// Every node reachable from the scene roots and retained Inline content,

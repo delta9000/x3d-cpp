@@ -16,7 +16,7 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `IngressOutcome` (`Applied` or `Filtered`) per entry. The execution context
   issues generation-checked `NodeId`s (`idOf`, `nodeById`) and exposes
   `sceneNodes()`; `pathOf` and `findByPath` name a node by DEF, Inline context
-  or position (ADR-0093).
+  or position (ADR-0094).
 - **Listener tokens and field events (breaking).** Field-write listeners
   receive a `FieldEvent` (address, node, field, delivered value, time, turn,
   lazily resolved type and access) instead of a bare address; listeners that

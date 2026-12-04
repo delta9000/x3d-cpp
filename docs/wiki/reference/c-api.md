@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-02
+updated: 2026-12-03
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
@@ -44,13 +44,17 @@ covers the checks in the table. File loading and session Inline resolution use
 the same local-file boundary. Relative URLs resolve from the file that declares
 them. The top-level file's directory, or the memory loader's base directory,
 bounds the entire include tree. The memory loader uses the working directory
-at load time when `base_dir` is NULL or empty.
+at load time when `base_dir` is NULL or empty, and an empty base when the host
+has no working directory (WebAssembly without a filesystem). A `base_dir` that
+contains `://` is kept as written: it is a URL, and the base reported with
+textures and Anchor activations, not a local directory.
 
 ### Sessions, fields, and listeners
 
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, and `anchor_handler` receives Anchor activations. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
@@ -77,6 +81,44 @@ listener added during a callback starts with subsequent writes. A detached
 binding stops sending notifications. Its registration can still be removed
 by ID.
 
+### Node and field introspection
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_node_type` | The node's X3D type name. |
+| `x3d_session_field_count`, `x3d_session_field_desc` | The node's fields by index: reflected fields, then author-declared Script and PROTO interface fields. |
+| `x3d_session_find_field` | The description of one field by name. |
+
+`x3d_field_desc` gives the `name`, the `type` tag and the `access`
+(`X3D_ACCESS_INITIALIZE_ONLY`, `_INPUT_ONLY`, `_OUTPUT_ONLY`,
+`_INPUT_OUTPUT`). SFNode and MFNode fields report `X3D_SFNODE` and
+`X3D_MFNODE`; their values stay unavailable through the field API. A type
+the C API cannot carry reports 0. The name and type strings last until the
+next call of the same function.
+
+### Interaction
+
+These calls need a session created with `interactive` set. Without it they
+return `X3D_ERR_UNSUPPORTED`. Input calls apply on the next tick.
+
+| Function | Behavior |
+|---|---|
+| `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. |
+| `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
+| `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
+| `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: a UTF-8 character, a §21 action key code, or a modifier (1 shift, 2 control, 3 alt). |
+| `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move` | Navigation gestures. See [Navigation](subsystems/system-navigation.md#exposed-interface). |
+| `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
+| `x3d_session_set_nav_mode` | Overrides `NavigationInfo.type`; `X3D_NAV_SCENE` restores it. |
+| `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index. |
+| `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The scene's viewpoints in document order: node, description, type name and whether it is bound. |
+| `x3d_session_bind_viewpoint` | Queues `set_bind` TRUE on a viewpoint by index. |
+
+An Anchor whose url is a fragment binds that viewpoint in the runtime. Any
+other url reaches `anchor_handler` during the tick with the authored urls,
+parameters, base url and description. The views last for the callback. The
+host loads the url after the tick returns.
+
 ### Render feed
 
 | Function | Behavior |
@@ -87,6 +129,7 @@ by ID.
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
 | `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh. |
+| `x3d_session_item_mesh_key` | The placement's mesh identity `(source, version)`. Placements with equal keys carry the same mesh, so a host uploads one buffer for every USE. |
 | `x3d_session_item_deformed_mesh` | Acquires the placement's mesh after HAnim skin deformation; the base mesh for an unskinned placement. |
 | `x3d_session_item_render_target` | Returns 0 for a main-scene placement, or the target key of the RenderedTexture whose scene holds it. |
 | `x3d_mesh_view`, `x3d_mesh_free` | Borrow mesh arrays and topology, or release the mesh. |
@@ -157,7 +200,8 @@ the element type and required alignment of the array at `x3d_value.data`.
 
 SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
 The C adapter attaches no script
-engine, audio or physics backend, or interactive input system. It uses the
+engine, audio or physics backend. Interactive input is installed only by
+`x3d_session_create_with_options`. It uses the
 SDK defaults for texture decoding and asset resolution outside local
 document includes.
 

@@ -330,7 +330,7 @@ Systems use the first three for nodes that react to a write themselves: IntegerT
 ### Node identity and paths
 
 These serve a host that controls the scene from outside, such as the X3DRC
-server ([ADR-0093](../../explanation/decisions/0093-x3drc-control-protocol.md)).
+server ([ADR-0094](../../explanation/decisions/0094-x3drc-control-protocol.md)).
 `RuntimeSession` forwards `idOf`, `nodeById`, `pathOf` and `findByPath`.
 
 | Call | Contract |

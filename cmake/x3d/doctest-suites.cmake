@@ -277,6 +277,7 @@ if(X3D_CPP_BUILD_TESTS AND TARGET x3d_cpp_nodes)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/drag_math_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/key_state_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/navigation_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/navigation_gestures_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/collision_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/events_misc_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/events/tests/media_time_test.cpp"

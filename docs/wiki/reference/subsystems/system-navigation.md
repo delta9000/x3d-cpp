@@ -1,8 +1,8 @@
 ---
 title: Navigation
-summary: EXAMINE, FLY, WALK, LOOKAT and NONE navigation modes, avatar collision (Collision node) and terrain following, plus head-pose integration for the CAVE consumer.
-tags: [subsystem, navigation, examine, fly, walk, lookat, collision, head-pose]
-updated: 2026-12-02
+summary: EXAMINE, EXPLORE, FLY, WALK, LOOKAT and NONE navigation, zoom/pan/analog-move gestures, viewAll and reset, avatar collision (Collision node) and terrain following, plus head-pose integration for the CAVE consumer.
+tags: [subsystem, navigation, examine, explore, fly, walk, lookat, collision, head-pose, viewall]
+updated: 2026-12-03
 related:
   - ../../explanation/architecture.md
   - system-viewpointbind.md
@@ -19,9 +19,12 @@ The Navigation System drives the bound Viewpoint from the consumer-supplied inpu
 
 ## Behavior
 
-- It implements EXAMINE orbiting, FLY translation, WALK with terrain following
-  and gravity, LOOKAT framing, and NONE.
-- FLY and WALK use collision checks; EXAMINE and LOOKAT do not.
+- It implements EXAMINE orbiting, EXPLORE, FLY translation, WALK with terrain
+  following and gravity, LOOKAT framing, and NONE.
+- FLY and WALK use collision checks; EXAMINE, EXPLORE and LOOKAT do not.
+- Besides the pointer drag and the arrow keys, the host can send zoom, pan and
+  analog-move gestures, frame the whole scene (`viewAll`) and return to the
+  bound viewpoint (`resetView`). See [Gestures](#gestures-viewall-and-reset).
 
 The system also provides the `HeadPose` seam through which a CAVE consumer can inject a per-wall head-tracking pose that is composed onto the effective view after the navigation offset.
 
@@ -31,11 +34,13 @@ The parse-time range diagnostic walk also checks orthographic `fieldOfView` valu
 
 | File | Role |
 |---|---|
-| `runtime/events/NavigationSystem.hpp` | The `System` subclass — the mode implementations, collision + terrain following, Collision-node events, cross-tick state, vector helpers, LOOKAT transition state machine |
+| `runtime/events/NavigationSystem.hpp` | The `System` subclass — the mode implementations, gestures, viewAll framing, collision + terrain following, Collision-node events, cross-tick state, vector helpers, LOOKAT transition state machine |
+| `runtime/events/NavigationMode.hpp` | `NavigationMode`, the `kModifier*` pointer bits and `resolveNavigationMode`, shared with the pointer systems |
 | `runtime/scene/PickSystem.hpp` | `castCollidable` — the collision query (Collision gating, proxy, Switch/LOD selection), reusing the pick narrow phase |
 | `runtime/events/HeadPose.hpp` | Pure-data struct: `position`, `orientation`, `revision`; set by the consumer for head-tracking |
 | `runtime/events/ViewpointOffset.hpp` | Per-viewpoint user offset (`Mat4 local`); navigation accumulates into this rather than the authored fields |
 | `runtime/events/tests/navigation_test.cpp` | Unit test (doctest case `navigation_test` in the `x3d_events_tests` target) covering the modes |
+| `runtime/events/tests/navigation_gestures_test.cpp` | Zoom, pan and move gestures per mode, viewAll (field and request, OrthoViewpoint), reset, EXPLORE modifiers and Shift-click over a TouchSensor |
 | `runtime/events/tests/collision_test.cpp` | Unit test (doctest case `collision_test`): FLY/WALK collision, Collision events, enabled gating, proxy, step height, line geometry |
 
 Camera rotations use the shared `rotationFromMatrix` in `Mat4.hpp` and `quatMul`
@@ -61,6 +66,22 @@ static constexpr int NavigationSystem::kKeyBack    = 2; // DOWN arrow / S
 static constexpr int NavigationSystem::kKeyLeft    = 3; // LEFT arrow / A
 static constexpr int NavigationSystem::kKeyRight   = 4; // RIGHT arrow / D
 ```
+
+The arrow keys travel in FLY and WALK, zoom (forward/back) and orbit
+(left/right) in EXAMINE and EXPLORE, and do nothing in LOOKAT and NONE.
+
+Gesture calls on the system accumulate until the next `update` consumes them:
+
+| Call | EXAMINE, EXPLORE, LOOKAT | FLY | WALK |
+|---|---|---|---|
+| `zoom(amount)` | Distance to the point of rotation shrinks by `exp(-amount)` | `amount × 10` seconds of forward travel at `speed` | Same as FLY, on the ground |
+| `pan(dx, dy)` | Eye and pivot slide across the view, grabbing the world (normalized screen units) | Strafe and rise | Strafe and move forward |
+| `setMove(f, r, u)` | Forward zooms, right/up orbit (held until changed) | Travel in three axes, clamped with the keys | Horizontal travel; `u` ignored |
+| `viewAll()` | Frame the scene (below) | Same | Same |
+| `resetView()` | Clear the user offset, pan pivot and LOOKAT transition | Same, plus the held fly orientation | Same |
+
+`setForcedMode(mode)` overrides `NavigationInfo.type` until reset with
+`std::nullopt`; `activeMode()` reports the mode the last update used.
 
 `HeadPose` is a plain struct the consumer fills and hands to the execution context:
 
@@ -92,7 +113,9 @@ struct HeadPose {
 
 - `X3DExecutionContext::writeField(vp, "centerOfRotation", …)` — LOOKAT writes `centerOfRotation` on the Viewpoint node (as a field event, not a bypass) so that subsequent EXAMINE sessions orbit the newly framed pivot (§23.4.4).
 
-- Mode resolution rule — `NavigationSystem::resolveMode(nav)` iterates `nav->getType()` and returns on the first recognized value (`NONE`, `EXAMINE`, `FLY`, `WALK`, `LOOKAT`). `ANY` and any unrecognized value map to `EXAMINE`. With no bound `NavigationInfo`, `EXAMINE` is the default.
+- Mode resolution rule — `resolveNavigationMode(nav)` (`NavigationMode.hpp`) iterates `nav->getType()` and returns on the first recognized value (`NONE`, `EXAMINE`, `FLY`, `WALK`, `LOOKAT`, `EXPLORE`, `ANY`). `ANY` maps to `EXAMINE`; unrecognized values are skipped. An empty list or no bound `NavigationInfo` gives `EXAMINE`.
+
+- `X3DExecutionContext::setPointerModifiers(bits)` — the held `kModifierShift`, `kModifierCtrl` and `kModifierAlt` keys, stored in `PointerState::modifiers`. `pointerReservedForNavigation()` is true while Shift is held in EXPLORE; the Pointing System and the Anchor System then leave the pointer to navigation (§23.4.4: Shift overrides pointing-device sensors).
 
 ### EXAMINE orbit algorithm
 
@@ -103,6 +126,33 @@ struct HeadPose {
 - Angular sensitivity: dragging one full screen unit (the whole viewport
   width/height) maps to `π` radians (`kRotScale`) — scene-scale independent,
   since the screen cursor is normalized.
+
+### EXPLORE (§23.4.4)
+
+EXPLORE orbits like EXAMINE, with the modifiers selecting the other gestures:
+
+| Input | Effect |
+|---|---|
+| Drag | Orbit about the point of rotation |
+| Ctrl + drag | Zoom toward the point of rotation (`3 × dy` of zoom per screen unit) |
+| Alt + drag | Pan |
+| Shift + click | Pick the pointer ray; the hit point becomes `centerOfRotation` (written as a field event, geo-aware) and the eye moves 20% of the way toward it. Pointing-device sensors and Anchors under the pointer do not activate. |
+
+### Gestures, viewAll and reset
+
+- Pan offsets a pivot held with the user offset, so EXAMINE keeps orbiting the
+  point that was under the view centre. The pan distance per screen unit is the
+  visible span at the pivot (perspective) or the OrthoViewpoint extent.
+- `viewAll` follows §23.4.6: it takes the union of the scene roots' world
+  bounds, sets `centerOfRotation` to its centre, aims the view at it, and backs
+  off to `radius / sin(fov/2)`. An OrthoViewpoint instead gets `fieldOfView`
+  set to `±radius` about the centre. No collision checks run. The
+  `Viewpoint.viewAll` field does this when the viewpoint binds with the field
+  TRUE and when the field changes from FALSE to TRUE; changing it to FALSE does
+  nothing. `viewAll()` on the system does it on request.
+- The near and far clip distances stay with the host: `nearDistance` and
+  `farDistance` when positive, otherwise `avatarSize[0] / 2` and
+  `visibilityLimit` (`examples/LayerRender.hpp` `applyClipDistances`).
 
 ### FLY flight algorithm
 
@@ -116,6 +166,8 @@ struct HeadPose {
   direction → yaw/pitch).
 - Held forward/back keys translate along the effective view direction,
   left/right keys strafe, all scaled by `NavigationInfo.speed * dt` (§23.4.4).
+  `setMove` adds to the keys; each axis is clamped to [-1, 1]. Zoom and pan
+  add a one-off impulse of travel.
 - Speed of zero locks position.
 
 ### Collision, WALK and terrain following (§23.4.2, §23.4.4)
@@ -146,4 +198,4 @@ FLY and WALK moves are collision-checked; EXAMINE orbits and LOOKAT transitions 
 - [Pointing System](system-pointing.md)
 - [Architecture](../../explanation/architecture.md)
 
-- ISO/IEC 19775-1:2023 §23.2.3 (navigation relative to viewpoint location), §23.3.1 (centerOfRotation + up-vector convention), §23.4.4 (NavigationInfo type list / mode semantics / LOOKAT / FLY / NONE), §23.4.6 (Viewpoint fields), Annex G.3 (informative arrow-key mapping)
+- ISO/IEC 19775-1:2023 §23.2.3 (navigation relative to viewpoint location), §23.3.1 (centerOfRotation + up-vector convention), §23.4.4 (NavigationInfo type list / mode semantics / LOOKAT / FLY / NONE), §23.4.6 (Viewpoint fields, viewAll), Annex G.3 (informative arrow-key mapping)

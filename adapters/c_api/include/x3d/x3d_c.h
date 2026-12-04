@@ -138,7 +138,9 @@ enum {
   X3D_SFMATRIX4F = 35, X3D_MFMATRIX4F = 36,
   X3D_SFMATRIX3D = 37, X3D_MFMATRIX3D = 38,
   X3D_SFMATRIX4D = 39, X3D_MFMATRIX4D = 40,
-  X3D_SFENUM = 41, X3D_MFENUM = 42
+  X3D_SFENUM = 41, X3D_MFENUM = 42,
+  /* Reported by x3d_field_desc only: node values do not cross this API. */
+  X3D_SFNODE = 43, X3D_MFNODE = 44
 };
 
 typedef struct x3d_string {
@@ -227,6 +229,10 @@ X3D_C_API x3d_status x3d_session_item_count(const x3d_session *session, size_t *
 X3D_C_API x3d_status x3d_session_item_transform(const x3d_session *session, uint32_t id,
                                                float world[16]); /* Column-major. */
 X3D_C_API x3d_status x3d_session_item_mesh(const x3d_session *session, uint32_t id, x3d_mesh **out);
+/* Identity of the placement's shared mesh: placements with equal (source,
+ * version) carry the same mesh data, so a host uploads one buffer for every USE. */
+X3D_C_API x3d_status x3d_session_item_mesh_key(const x3d_session *session, uint32_t id,
+                                              uint64_t *source, uint32_t *version);
 /* The placement's mesh after skin deformation (HAnim). For an unskinned
  * placement this is the same data as x3d_session_item_mesh. */
 X3D_C_API x3d_status x3d_session_item_deformed_mesh(const x3d_session *session, uint32_t id,
@@ -398,6 +404,140 @@ X3D_C_API x3d_status x3d_environment_view(const x3d_environment *environment,
 X3D_C_API x3d_status x3d_environment_face(const x3d_environment *environment, size_t face,
                                          x3d_texture_data *out);
 X3D_C_API void x3d_environment_free(x3d_environment *environment);
+
+/* ---- Node and field introspection ---- */
+typedef uint32_t x3d_access;
+enum {
+  X3D_ACCESS_INITIALIZE_ONLY = 1, X3D_ACCESS_INPUT_ONLY = 2,
+  X3D_ACCESS_OUTPUT_ONLY = 3, X3D_ACCESS_INPUT_OUTPUT = 4
+};
+typedef struct x3d_field_desc {
+  const char *name;            /* Valid until the next field-description call. */
+  x3d_field_type type;         /* 0 for a type the C API cannot carry. */
+  x3d_access access;
+} x3d_field_desc;
+/* The node's X3D type name, valid until the next call of this function. */
+X3D_C_API x3d_status x3d_session_node_type(x3d_session *session, const x3d_node *node,
+                                          x3d_string *out);
+/* The node's fields: its reflected fields, then any author-declared
+ * (Script, PROTO interface) fields. */
+X3D_C_API x3d_status x3d_session_field_count(x3d_session *session, const x3d_node *node,
+                                            size_t *out);
+X3D_C_API x3d_status x3d_session_field_desc(x3d_session *session, const x3d_node *node,
+                                           size_t index, x3d_field_desc *out);
+X3D_C_API x3d_status x3d_session_find_field(x3d_session *session, const x3d_node *node,
+                                           const char *field, x3d_field_desc *out);
+
+/* ---- Interaction: pointer, keys, navigation, viewpoints, Anchors ---- */
+
+/* An Anchor activation that reaches a non-fragment url (§9.4.1). Every view
+ * is valid only during the callback, which runs inside x3d_session_tick. The
+ * host loads the url (a new world, a page) after the tick returns. */
+typedef struct x3d_anchor_activation {
+  const x3d_node *anchor;      /* NULL unless the Anchor has a DEF name. */
+  const x3d_string *urls;      /* The complete authored list, in order. */
+  size_t url_count;
+  const x3d_string *parameters;
+  size_t parameter_count;
+  const char *base_url;        /* Directory of the document that authored it. */
+  const char *description;
+} x3d_anchor_activation;
+typedef void (*x3d_anchor_handler)(void *user, const x3d_anchor_activation *activation);
+
+typedef struct x3d_session_options {
+  uint32_t struct_size;        /* sizeof(x3d_session_options). */
+  /* Pointing-device sensors, Anchors, key-device sensors and SDK navigation.
+   * Without it, the pointer, key and navigation calls return ERR_UNSUPPORTED. */
+  uint8_t interactive;
+  x3d_anchor_handler anchor_handler; /* NULL: external Anchor urls do nothing. */
+  void *anchor_user;
+} x3d_session_options;
+/* x3d_session_create with options. NULL options behave as x3d_session_create. */
+X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,
+                                                    const x3d_session_options *options,
+                                                    x3d_session **out);
+
+typedef uint32_t x3d_modifiers;
+enum { X3D_MODIFIER_SHIFT = 1, X3D_MODIFIER_CTRL = 2, X3D_MODIFIER_ALT = 4 };
+typedef struct x3d_pointer {
+  float screen_x, screen_y;    /* Normalized view position: x right, y up, [0, 1]. */
+  float ray_origin[3];         /* World-space ray through the cursor. */
+  float ray_direction[3];
+  uint8_t present;             /* Inside the view. */
+  uint8_t button;              /* Primary button held. */
+  x3d_modifiers modifiers;     /* Held modifier keys; EXPLORE navigation reads them. */
+} x3d_pointer;
+/* The pointer for the next tick. Pointing sensors pick with the ray;
+ * navigation drags with the screen position. */
+X3D_C_API x3d_status x3d_session_set_pointer(x3d_session *session, const x3d_pointer *pointer);
+
+typedef int32_t x3d_nav_key;
+enum { X3D_NAV_KEY_FORWARD = 1, X3D_NAV_KEY_BACK = 2, X3D_NAV_KEY_LEFT = 3, X3D_NAV_KEY_RIGHT = 4 };
+/* Navigation keys (arrows / WASD), held until released. */
+X3D_C_API x3d_status x3d_session_set_nav_key(x3d_session *session, x3d_nav_key key, uint8_t down);
+/* KeySensor and StringSensor input (§21): a produced UTF-8 character, an
+ * action key (§21 Table 21.2 code), or a modifier (1 shift, 2 control, 3 alt). */
+X3D_C_API x3d_status x3d_session_key_character(x3d_session *session, const char *utf8,
+                                              uint8_t down);
+X3D_C_API x3d_status x3d_session_action_key(x3d_session *session, int32_t code, uint8_t down);
+X3D_C_API x3d_status x3d_session_modifier_key(x3d_session *session, int32_t which, uint8_t down);
+
+typedef uint32_t x3d_nav_mode;
+enum {
+  X3D_NAV_SCENE = 0,           /* Setter only: follow NavigationInfo.type. */
+  X3D_NAV_NONE = 1, X3D_NAV_EXAMINE = 2, X3D_NAV_FLY = 3, X3D_NAV_WALK = 4,
+  X3D_NAV_LOOKAT = 5, X3D_NAV_EXPLORE = 6
+};
+/* Browser gestures for the next tick. Zoom > 0 moves toward the point of
+ * rotation (distance times exp(-zoom)) or forward (FLY/WALK: zoom * 10 s of
+ * travel at speed). Pan is a normalized screen drag that grabs the world.
+ * Move is analog travel in [-1, 1] per axis, held until changed. */
+X3D_C_API x3d_status x3d_session_nav_zoom(x3d_session *session, float amount);
+X3D_C_API x3d_status x3d_session_nav_pan(x3d_session *session, float dx, float dy);
+X3D_C_API x3d_status x3d_session_nav_move(x3d_session *session, float forward, float right,
+                                         float up);
+/* Frame the whole scene (§23.4.6 viewAll), or return to the bound viewpoint. */
+X3D_C_API x3d_status x3d_session_nav_view_all(x3d_session *session);
+X3D_C_API x3d_status x3d_session_nav_reset(x3d_session *session);
+/* Override NavigationInfo.type; X3D_NAV_SCENE restores it. */
+X3D_C_API x3d_status x3d_session_set_nav_mode(x3d_session *session, x3d_nav_mode mode);
+
+typedef struct x3d_navigation_data {
+  x3d_nav_mode mode;           /* Mode used by the last tick (NONE before one). */
+  uint32_t offered_modes;      /* Bit (1 << mode) per mode NavigationInfo.type lists;
+                                * every mode for ANY or no NavigationInfo. */
+  float speed;
+  float avatar_size[3];        /* Collision radius, eye height, step height. */
+  float visibility_limit;      /* 0: unlimited. */
+  float near_distance, far_distance; /* Bound viewpoint's; -1 when not authored. */
+  int32_t bound_viewpoint;     /* Index into the viewpoint list, or -1. */
+} x3d_navigation_data;
+X3D_C_API x3d_status x3d_session_navigation(const x3d_session *session, x3d_navigation_data *out);
+
+typedef struct x3d_viewpoint_data {
+  const x3d_node *node;        /* Valid until the session is destroyed. */
+  const char *description;     /* Valid until the next viewpoint call. */
+  x3d_string type;             /* "Viewpoint", "OrthoViewpoint" or "GeoViewpoint";
+                                * valid until the next viewpoint call. */
+  uint8_t bound;
+} x3d_viewpoint_data;
+/* The scene's viewpoints in document order (the browser viewpoint list). */
+X3D_C_API x3d_status x3d_session_viewpoint_count(x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_viewpoint(x3d_session *session, size_t index,
+                                          x3d_viewpoint_data *out);
+/* Queue set_bind TRUE on viewpoint `index` for the next tick. */
+X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
+
+typedef struct x3d_pointer_target {
+  uint8_t hit;
+  float point[3];              /* World hit point. */
+  uint8_t sensor;              /* A press would activate a pointing-device sensor. */
+  uint8_t anchor;              /* A press would follow an Anchor. */
+  const char *description;     /* The Anchor's description, valid until the next call. */
+} x3d_pointer_target;
+/* What is under the current pointer, for cursor feedback. Leaves pointer,
+ * hover and grab state untouched. */
+X3D_C_API x3d_status x3d_session_pointer_target(x3d_session *session, x3d_pointer_target *out);
 
 #ifdef __cplusplus
 }

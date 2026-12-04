@@ -59,6 +59,14 @@ public:
     return s.generation == id.generation && !expired(s) ? s.node : nullptr;
   }
 
+  /// The owning pointer of an identity issued from a shared_ptr, or null
+  /// (released, destroyed, or issued from a raw pointer).
+  std::shared_ptr<x3d::nodes::X3DNode> lock(NodeId id) const {
+    if (!id || id.slot >= slots_.size()) return nullptr;
+    const auto &s = slots_[id.slot];
+    return s.generation == id.generation && s.tracked ? s.owner.lock() : nullptr;
+  }
+
   /// Forget the node: its identity stops resolving and the slot is reused
   /// with a new generation.
   void release(const x3d::nodes::X3DNode *node) {
@@ -102,7 +110,7 @@ private:
       free_.pop_back();
     } else {
       slot = static_cast<std::uint32_t>(slots_.size());
-      slots_.push_back({nullptr, 1});
+      slots_.push_back({nullptr, 1, {}, false});
     }
     auto &s = slots_[slot];
     s.node = const_cast<x3d::nodes::X3DNode *>(node); // release() already moved the generation on
