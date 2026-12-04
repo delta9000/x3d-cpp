@@ -17,6 +17,7 @@
 #include "MovieDecoder.hpp"         // MovieTexture frame-decode seam (ADR-0041)
 #include "PlMpegMovieDecoder.hpp"
 #include "RenderItem.hpp"
+#include "CameraFit.hpp"
 #include "SceneExtractor.hpp"
 #include "ShaderOptions.hpp"        // §31 shader validator/resolver seam
 #include "io/file/FileResolver.hpp" // §31 ShaderPart urls (scene-relative files)
@@ -69,7 +70,8 @@ using namespace x3d::nodes;
 // Small GL helpers. PoC-local; nothing here belongs in the SDK.
 
 namespace render = x3d::examples;
-using render::perspective;
+using ex::lookAt;
+using ex::perspective;
 
 void setRegion(const ex::ViewportRegion &region) {
   glViewport(region.x, region.y, region.width, region.height);
@@ -93,17 +95,6 @@ SFVec3f v3norm(const SFVec3f &a) {
   float L = std::sqrt(v3dot(a, a));
   return L > 1e-9f ? v3mul(a, 1.0f/L) : SFVec3f{0,0,1};
 }
-Mat4 lookAt(const SFVec3f &eye, const SFVec3f &center, const SFVec3f &up) {
-  SFVec3f f = v3norm(v3sub(center, eye));
-  SFVec3f s = v3norm(v3cross(f, up));
-  SFVec3f u = v3cross(s, f);
-  Mat4 m = Mat4::identity();
-  m.m[0]=s.x; m.m[4]=s.y; m.m[8]=s.z;   m.m[12]=-v3dot(s, eye);
-  m.m[1]=u.x; m.m[5]=u.y; m.m[9]=u.z;   m.m[13]=-v3dot(u, eye);
-  m.m[2]=-f.x; m.m[6]=-f.y; m.m[10]=-f.z; m.m[14]= v3dot(f, eye);
-  return m;
-}
-
 // Orthographic projection over [-r,r]^2 and [zNear,zFar] (GL clip-z [-1,1]).
 Mat4 orthographic(float r, float zNear, float zFar) {
   Mat4 m = Mat4::identity();
@@ -1975,20 +1966,12 @@ int main(int argc, char **argv) {
   auto boundsRevision = ctx.sceneTopologyRevision();
   Aabb sceneBounds = ctx.layerIndex().layerSet() ? Aabb{} : extractor.sceneWorldBounds();
   auto fitCamera = [&](ex::CameraDesc &camera) {
-    SFVec3f c = {(sceneBounds.min.x + sceneBounds.max.x) * 0.5f,
-                 (sceneBounds.min.y + sceneBounds.max.y) * 0.5f,
-                 (sceneBounds.min.z + sceneBounds.max.z) * 0.5f};
-    SFVec3f sz = sceneBounds.size();
-    float radius = 0.5f * std::hypot(sz.x, sz.y, sz.z);
-    float fov = camera.fieldOfView;
-    float dist = radius == 0 ? 1.0f : radius / std::sin((std::max)(0.1f, fov) * 0.5f) * 1.25f; // margin
     // Straight-on front for --front (matches NIST front view); otherwise a 3/4
     // angle that reveals depth for the default "no Viewpoint" framing.
-    SFVec3f dir = frontView ? SFVec3f{0.0f, 0.0f, 1.0f}
-                            : v3norm({0.45f, 0.35f, 1.0f}); // front, slightly up/right
-    SFVec3f eye = v3add(c, v3mul(dir, dist));
-    camera.viewMatrix = lookAt(eye, c, {0.0f, 1.0f, 0.0f});
+    const SFVec3f dir = frontView ? SFVec3f{0.0f, 0.0f, 1.0f} : SFVec3f{0.45f, 0.35f, 1.0f};
+    camera.viewMatrix = ex::fitCamera(sceneBounds, camera.fieldOfView, dir, 1.25f).viewMatrix;
   };
+
 
   // A 1x1 opaque-white texture bound to unit 0 whenever a draw has no real
   // texture. The lit shader statically samples uTexture (guarded at runtime by
@@ -2261,7 +2244,7 @@ int main(int argc, char **argv) {
           glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
           glUseProgram(bgProg);
           const Mat4 eyeToBackground = bg.orientation.inverse() * view.inverse();
-          const Mat4 proj = render::projection(camera, region.aspect);
+          const Mat4 proj = ex::projection(camera, region.aspect);
           glUniformMatrix4fv(uBgInvView, 1, GL_FALSE, eyeToBackground.m.data());
           glUniform1f(uBgInvP0, camera.ortho ? 0.0f : 1.0f / proj.m[0]);
           glUniform1f(uBgInvP5, camera.ortho ? 0.0f : 1.0f / proj.m[5]);
@@ -2830,7 +2813,7 @@ int main(int argc, char **argv) {
         // view/proj uniforms (and re-glUseProgram) when the path actually changes.
         GLuint boundProg = 0;
         ex::ViewportRegion currentRegion = region;
-        Mat4 proj = render::projection(camera, region.aspect);
+        Mat4 proj = ex::projection(camera, region.aspect);
 
         // Per-program dispatch selector.
         //   unlit  — topology!=Triangles or !hasNormals OR model==Unlit.
@@ -2851,7 +2834,7 @@ int main(int argc, char **argv) {
           if (currentRegion != itemRegion) {
             currentRegion = itemRegion;
             setRegion(currentRegion);
-            proj = render::projection(camera, currentRegion.aspect);
+            proj = ex::projection(camera, currentRegion.aspect);
             boundProg = 0; // re-upload the projection even when the shader stays the same.
           }
           auto mit = gpuMeshes.find(it.geometry);
@@ -3421,7 +3404,7 @@ int main(int argc, char **argv) {
           glActiveTexture(GL_TEXTURE0 + x3d::poc::VolumeGl::kMaxTextures);
           glBindTexture(GL_TEXTURE_2D, volumeDepthTex);
           glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, 0, 0, w, h, 0);
-          const Mat4 volumeProj = render::projection(camera, region.aspect);
+          const Mat4 volumeProj = ex::projection(camera, region.aspect);
           const Mat4 invViewProj = (volumeProj * view).inverse();
           std::vector<ex::LightDesc> lights = pass.lights;
           if (pass.layer.headlight) {
@@ -3537,7 +3520,7 @@ int main(int argc, char **argv) {
         if (!splatItems.empty() && splatProg) {
           // Splats project onto the pass's region (the layer viewport).
           setRegion(region);
-          const Mat4 splatProj = render::projection(camera, region.aspect);
+          const Mat4 splatProj = ex::projection(camera, region.aspect);
           const auto splats =
               ex::projectSplats(splatItems, view, splatProj, region.width, region.height);
           std::vector<float> data;
@@ -3671,7 +3654,7 @@ int main(int argc, char **argv) {
           fitCamera(camera);
           if (frontView) camera.ortho = false;
         }
-        render::fitClipPlanes(camera, sceneBounds);
+        ex::fitClipPlanes(camera, sceneBounds);
       }
     }
 

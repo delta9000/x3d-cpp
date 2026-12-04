@@ -310,7 +310,7 @@ TEST_CASE("camera projection preserves small displaced ortho extents and large c
   rt::extract::CameraDesc camera;
   camera.ortho = true;
   camera.orthoFieldOfView = {2e-8f, -1e-8f, 4e-8f, 1e-8f};
-  const auto p = layers::projection(camera, 2);
+  const auto p = x3d::runtime::extract::projection(camera, 2);
   CHECK(p.m[0] == doctest::Approx(5e7));
   CHECK(p.m[5] == doctest::Approx(1e8));
   CHECK(p.m[12] == doctest::Approx(-1.5));
@@ -318,7 +318,7 @@ TEST_CASE("camera projection preserves small displaced ortho extents and large c
   camera.fieldOfView = 1.57079632679f;
   camera.nearPlane = 1e20f;
   camera.farPlane = 2e20f;
-  const auto portrait = layers::projection(camera, 0.5f);
+  const auto portrait = x3d::runtime::extract::projection(camera, 0.5f);
   CHECK(portrait.m[0] == doctest::Approx(1));
   CHECK(portrait.m[5] == doctest::Approx(0.5));
   CHECK(portrait.m[14] == doctest::Approx(-4e20));
@@ -346,7 +346,7 @@ TEST_CASE("line and point footprints stay in their composed viewport") {
   frame.clear({0, 0, 0});
   cr::Rasterizer raster(frame, {3, 1, 6, 6, 1});
   const auto identity = cr::glsl::mat4::identity();
-  const cr::glsl::mat4 projection(x3d::examples::perspective(1.5f, 1, 1, 10));
+  const cr::glsl::mat4 projection(x3d::runtime::extract::perspective(1.5f, 1, 1, 10));
   std::vector<cr::Vertex> vertices(2);
   vertices[0].pos = {0, 0, 2}; // behind the eye
   vertices[1].pos = {0, 0, -3};

@@ -95,8 +95,10 @@ Mat4    viewMatrix()              const; // world->camera; effective = worldOf·
 SFVec3f cameraWorldPosition()    const; // camera-to-world origin
 SFVec3f cameraWorldUp()          const; // +Y of the camera frame in world space
 Mat4    viewMatrix(const X3DNode *layer) const; // that layer's camera; also cameraWorldPosition/Up(layer)
-CameraDesc cameraOf(const X3DNode *layer) const; // view matrix, fieldOfView or ortho extents, and
-                                                 // positive nearDistance/farDistance as near/farPlane (§23.3.1)
+CameraDesc cameraOf(const X3DNode *layer) const; // view matrix, fieldOfView or ortho extents, and clip
+                                                 // planes: nearDistance/farDistance (§23.3.1), else the
+                                                 // NavigationInfo avatarSize[0]/2 and visibilityLimit (§23.4.4)
+std::vector<ViewpointDesc> viewpoints(const X3DNode *layer); // the layer's viewpoints, document order
 
 const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
 void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off);

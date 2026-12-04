@@ -150,9 +150,9 @@ EXPLORE orbits like EXAMINE, with the modifiers selecting the other gestures:
   `Viewpoint.viewAll` field does this when the viewpoint binds with the field
   TRUE and when the field changes from FALSE to TRUE; changing it to FALSE does
   nothing. `viewAll()` on the system does it on request.
-- The near and far clip distances stay with the host: `nearDistance` and
-  `farDistance` when positive, otherwise `avatarSize[0] / 2` and
-  `visibilityLimit` (`examples/LayerRender.hpp` `applyClipDistances`).
+- The near and far clip distances are on `CameraDesc` (`cameraOf`):
+  `nearDistance` and `farDistance` when positive, otherwise `avatarSize[0] / 2`
+  and `visibilityLimit` ([extract](extract.md#camera-data)).
 
 ### FLY flight algorithm
 

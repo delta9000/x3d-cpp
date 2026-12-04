@@ -5,7 +5,7 @@
 //   2) A bound Fog's color/fogType/visibilityRange are surfaced verbatim.
 //   3) visibilityRange is in the Fog node's local frame: a world Transform
 //      scale multiplies it (uniform scale exact).
-//   4) delta()/fullSnapshot() flag fogChanged for a caching consumer.
+//   4) fullSnapshot() flags fogChanged; delta() flags it only when the fog changed.
 #include "GeoFrame.hpp"
 #include "SceneExtractor.hpp"
 
@@ -73,7 +73,7 @@ TEST_CASE("scene extractor fog: visibilityRange scales with the Transform") {
   CHECK((feq(fog.visibilityRange, 20.0f))); // 10 * world scale 2.
 }
 
-TEST_CASE("scene extractor fog: fogChanged is surfaced by both delta channels") {
+TEST_CASE("scene extractor fog: fogChanged is set only when the fog changed") {
   auto fogNode = createX3DNode("Fog");
   Scene scene;
   scene.addRootNode(fogNode);
@@ -83,8 +83,17 @@ TEST_CASE("scene extractor fog: fogChanged is surfaced by both delta channels") 
   auto full = ex.fullSnapshot();
   CHECK((full.fogChanged));
   ctx.tick(0.0);
-  auto delta = ex.delta();
-  CHECK((delta.fogChanged));
+  CHECK_FALSE((ex.delta().fogChanged));
+  REQUIRE((ctx.writeField(fogNode.get(), "visibilityRange", std::any(SFFloat(30.0f))) ==
+           FieldWriteResult::Ok));
+  ctx.tick(0.1);
+  CHECK((ex.delta().fogChanged));
+  ctx.tick(0.2);
+  CHECK_FALSE((ex.delta().fogChanged));
+
+  // fog() flags against the previous fog() call.
+  CHECK((ex.fog().fogChanged));
+  CHECK_FALSE((ex.fog().fogChanged));
 }
 
 // §24.4.3: LocalFog is bound-independent and scoped to its

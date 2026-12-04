@@ -104,8 +104,7 @@ int main(int argc, char **argv) {
   if (usingFit) {
     cam = x3d2svg::fitCamera(bounds, fov);
   } else {
-    cam.useMatrix = true;
-    cam.view = ex.camera().viewMatrix;
+        cam.view = ex.camera().viewMatrix;
     cam.fov = fov;
   }
 

@@ -108,6 +108,14 @@ public:
     return it == stacks_.end() ? nullptr : it->second.top();
   }
 
+  // Every enrolled node of `category` in `layer` (null = layer 0), in
+  // document order.
+  const std::vector<X3DNode *> &enrolled(const std::string &category, const X3DNode *layer) const {
+    static const std::vector<X3DNode *> kNone;
+    auto it = enrolled_.find(Key{layer, category});
+    return it == enrolled_.end() ? kNone : it->second;
+  }
+
   // §7.2.2 r9 / §23.3.1 r9: a deleted bound node behaves as set_bind FALSE
   // pop it from its stack so the next entry becomes bound (isBound/bindTime).
   void removeNode(X3DNode *node) {
