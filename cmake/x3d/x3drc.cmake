@@ -43,24 +43,27 @@ if(X3D_CPP_BUILD_X3DRC)
         # External Script hosts (prototype): a real JVM runs the Script programs.
         find_package(Java 17 COMPONENTS Development Runtime)
         if(Java_FOUND)
-            set(_x3drc_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java")
-            file(GLOB _x3drc_host_java CONFIGURE_DEPENDS "${_x3drc}/java/x3drc/script/*.java")
-            file(GLOB _x3drc_test_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/*.java")
+            set(_x3drc_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/host")
+            set(_x3drc_scene_classes "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/scene")
+            file(GLOB_RECURSE _x3drc_host_java CONFIGURE_DEPENDS
+                "${_x3drc}/java/*.java" "${_x3drc}/tests/java/host/*.java")
+            file(GLOB_RECURSE _x3drc_scene_java CONFIGURE_DEPENDS "${_x3drc}/tests/java/scene/*.java")
             add_custom_command(
-                OUTPUT "${_x3drc_classes}/stamp"
-                COMMAND "${CMAKE_COMMAND}" -E make_directory "${_x3drc_classes}"
+                OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/stamp"
+                COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_x3drc_classes}" "${_x3drc_scene_classes}"
                 COMMAND "${Java_JAVAC_EXECUTABLE}" -d "${_x3drc_classes}" ${_x3drc_host_java}
-                COMMAND "${Java_JAVAC_EXECUTABLE}" -cp "${_x3drc_classes}" -d "${_x3drc_classes}" ${_x3drc_test_java}
-                COMMAND "${CMAKE_COMMAND}" -E touch "${_x3drc_classes}/stamp"
-                DEPENDS ${_x3drc_host_java} ${_x3drc_test_java}
+                COMMAND "${Java_JAVAC_EXECUTABLE}" -cp "${_x3drc_classes}" -d "${_x3drc_scene_classes}" ${_x3drc_scene_java}
+                COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/stamp"
+                DEPENDS ${_x3drc_host_java} ${_x3drc_scene_java}
                 COMMENT "Compiling the Java script host and test scripts")
-            add_custom_target(x3drc_java_classes DEPENDS "${_x3drc_classes}/stamp")
+            add_custom_target(x3drc_java_classes DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/x3drc-java/stamp")
             add_executable(x3drc_script_host_test "${_x3drc}/tests/script_host_test.cpp")
             add_dependencies(x3drc_script_host_test x3drc_java_classes)
             target_link_libraries(x3drc_script_host_test PRIVATE x3drc x3d_cpp::sdk x3d_doctest_main)
             target_compile_definitions(x3drc_script_host_test PRIVATE
                 X3DRC_JAVA="${Java_JAVA_EXECUTABLE}"
-                X3DRC_SCRIPT_CLASSPATH="${_x3drc_classes}")
+                X3DRC_SCRIPT_CLASSPATH="${_x3drc_classes}"
+                X3DRC_SCENE_CLASSES="${_x3drc_scene_classes}")
             add_test(NAME x3drc_script_host_test COMMAND x3drc_script_host_test)
             set_tests_properties(x3drc_script_host_test PROPERTIES TIMEOUT 300)
         endif()

@@ -12,20 +12,21 @@ related:
 
 # External Script hosts
 
-A Script node whose program is Java (`url "java:Name"` or `"Name.class"`) needs a JVM. Linking
-one into the runtime would make every host carry it, so the program runs in a separate process
-and the runtime talks to it over the X3DRC wire. This page explains how that works without
-breaking Script timing, what the prototype in `adapters/x3drc` proves, and what is left before
-it is part of X3DRC.
+A Script node whose program is Java (`url "Spinner.class"`) needs a JVM. Linking one into the
+runtime would make every host carry it, so the program runs in a separate process and the
+runtime talks to it over the X3DRC wire. This page explains how that works without breaking
+Script timing, what the prototype in `adapters/x3drc` proves, and what is left before it is part
+of X3DRC.
 
 Status: prototype. The code is `ProxyScriptEngine` (`adapters/x3drc/include/x3drc/script_host.hpp`)
-and a minimal Java host (`adapters/x3drc/java/`), tested by `x3drc_script_host_test`. None of it
-is in the X3DRC 0.1 contract.
+and a Java host (`adapters/x3drc/java/`) that runs Script classes written against a subset of
+`org.web3d.x3d.sai`. `x3drc_script_host_test` tests both against a real JVM. None of it is in the
+X3DRC 0.1 contract.
 
 ## Why a plain X3DRC client is not enough
 
 An X3DRC 0.1 client sees a Script's input in an `events.frame` after the tick settles, and its
-`update.submit` is applied at the start of a later tick. A Script written that way breaks three
+`update.submit` is applied at the start of a later tick. A Script written that way breaks these
 rules of ISO/IEC 19775-1 §29.2:
 
 | Rule | What a 0.1 client does instead |
@@ -48,7 +49,7 @@ sequenceDiagram
   participant H as Java host
   C->>P: invoke(set_in, value, t)
   P->>H: script.invoke {field, value, time: t}
-  H->>P: sai.getField {at: "Probe", field}
+  H->>P: sai.getField {call, at: "$n-4-1", field}
   P->>C: SaiContext::getField (live value)
   P-->>H: {value}
   H-->>P: {outputs: [{field: "out", value}]}
@@ -58,13 +59,31 @@ sequenceDiagram
 
 | Piece | Behaviour |
 |---|---|
-| Start | The engine starts the host on the first `load` (argv from `ScriptHostOptions::command`) over a socket pair on the child's stdin and stdout. The host sends `session.hello` first, as any X3DRC client. |
-| Framing, values, addresses | X3DRC 0.1: one JSON-RPC 2.0 message per line, the strict value codec over `FieldValue`, the address grammar resolved with `findByPath`. |
-| Outputs | The reply's `outputs` are posted in order through `SaiContext::setField(self, …)`, so they enter the current cascade at the request's timestamp. |
-| Nested calls | While a request is outstanding the host may send `sai.*` requests. They run against that Script's `SaiContext` at once, so a read sees the cascade as it is and a self-write is an event at the current timestamp. The directOutput gate applies unchanged. |
-| Re-entrancy | Both sides serve requests while they wait for a response. A nested call that triggers another engine call (a write to a Script's `url`, say) nests instead of deadlocking. |
-| Hooks | `script.load` returns the hooks the program implements. The engine skips `initialize`, `prepareEvents`, `eventsProcessed` and `shutdown` calls the program does not have, so a plain handler costs one round trip per event. |
-| Host stdout | The Java host keeps stdout for the wire and points `System.out` at stderr, so a Script's `println` cannot corrupt the stream. |
+| Start | The engine starts the host on the first `load` (argv from `ScriptHostOptions::command`) over a socket pair on the child's stdin and stdout. The child inherits stderr and no other descriptor. The host sends `session.hello` with `want: ["script.host"]` first. |
+| Framing, values, addresses | X3DRC 0.1: one JSON-RPC 2.0 message per line, the strict value codec over `FieldValue`, the address grammar. Node values travel as `{"$ref": "n-<slot>-<generation>"}`, from the runtime's `NodeId`. |
+| Code | For a `.class` url the runtime fetches the bytes through the `ScriptSystem`'s asset resolver and sends them in `script.load`. The host defines the class in a loader of its own for that Script; every other class it needs comes back through `sai.loadClass`, resolved next to the Script's url by the same resolver. The host checks that the class implements `X3DScriptImplementation` before any of its code runs. `java:Name` names a class on the host's own classpath. |
+| Outputs | The host keeps one output per field, the last value written, in first-write order. The runtime posts them through `SaiContext::setField(self, …)`, so they enter the current cascade at the request's timestamp. A Script reads its own fields locally, so it sees its own writes. |
+| Self-writes | The runtime accepts writes to the Script's own outputOnly and inputOutput author fields only, as in-process script code can; never `directOutput`, `url`, `load` or `mustEvaluate`. |
+| Nested calls | While a request is outstanding the host may send `sai.*` requests naming that request (`call`) and its script. They run against that Script's `SaiContext` at once, so a read sees the cascade as it is. The directOutput gate applies. A request that names any other call gets `not_in_callback`. |
+| Re-entrancy | Both sides serve requests while they wait for a response, so a nested write that changes another Script's `url` (shutdown, load and initialize inside the outer call) nests instead of deadlocking. Engine calls nest at most `maxCallDepth` (16) deep. |
+| Hooks | `script.load` returns the hooks to call: `initialize` and `eventsProcessed` always (the Java interface has no optional methods), `prepareEvents` when the class implements `X3DPerFrameObserverScript`. `script.shutdown` always goes to the host, which drops the instance. |
+| Threads | The host serves everything on one thread. A Browser or field call from any other thread, or outside an event, throws `InvalidOperationTimingException`. |
+| Host stdout | The Java host keeps stdout for the wire and points `System.out` at stderr. |
+
+## Java API
+
+The host implements this subset of `org.web3d.x3d.sai`, with the names and signatures of the
+Xj3D javadoc of that package. Constants in `X3DFieldTypes` have this host's own numbers.
+
+| Area | Present | Missing |
+|---|---|---|
+| Lifecycle | `X3DScriptImplementation` (`setBrowser`, `setFields`, `initialize`, `eventsProcessed`, `shutdown`), `X3DPerFrameObserverScript.prepareEvents` | — |
+| Events | `X3DField.addX3DEventListener`, `X3DFieldEventListener.readableFieldChanged`, `X3DFieldEvent` (`getSource`, `getTime`, `getData`) | Listeners on other nodes' fields (`NotSupportedException`) |
+| Fields | SF and MF Bool, Int32, Float, Double, Time, String, Node; SFVec2f/3f/4f, SFVec2d/3d/4d, SFColor, SFColorRGBA, SFRotation; MFVec2f/3f, MFVec2d/3d, MFColor, MFColorRGBA, MFRotation; `X3DFieldDefinition` | SFImage, MFImage, matrices, quaternions, MFVec4f/4d (a plain `X3DField`) |
+| Nodes | `X3DNode.getField`, `getNodeName`; `X3DScriptNode` for the Script itself | Abstract node interfaces (`X3DGroupingNode`, …) |
+| Browser | `getName`, `getVersion`, `getDescription`, `setDescription`, `print`, `println`, `getExecutionContext` | `getCurrentSpeed` and `getCurrentFrameRate` return 0; scene creation, `loadURL`, `replaceWorld`, viewpoints |
+| Execution context | `getNamedNode`, `addRoute`, `removeRoute` | Root nodes, PROTOs, `createNode` |
+| Exceptions | `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `NotSupportedException` | — |
 
 ## Wire
 
@@ -72,76 +91,88 @@ All of these are additions to X3DRC; none are in 0.1.
 
 | Direction | Message | Params | Result |
 |---|---|---|---|
-| host → runtime | `session.hello` | 0.1 hello plus `want: ["script.host"]`, `scriptHost: {languages}` | 0.1 hello result with `role: "scriptHost"`, `granted: ["script.host"]` |
-| runtime → host | `script.load` | `script`, `language`, `source`, `url`, `directOutput`, `mustEvaluate`, `fields: [{name, type, access, value?}]` | `{hooks}` |
+| host → runtime | `session.hello` | 0.1 hello with `want: ["script.host"]`, `scriptHost: {languages}` | 0.1 hello result with `role: "scriptHost"`, `granted: ["script.host"]` |
+| runtime → host | `script.load` | `script`, `language`, `url`, `directOutput`, `mustEvaluate`, `browser: {name, version}`, `fields: [{name, type, access, value?}]`, and one of `classBytes` (base64), `className`, `source` | `{hooks}` |
 | runtime → host | `script.initialize`, `script.prepareEvents`, `script.eventsProcessed` | `script`, `time` | `{outputs: [{field, value}]}` |
 | runtime → host | `script.invoke` | `script`, `field`, `value`, `time` | `{outputs}` |
-| runtime → host | `script.shutdown` | `script` | `{outputs}` (ignored) |
+| runtime → host | `script.shutdown` | `script`, `time` on a url change | `{outputs}`, posted on a url change |
 | runtime → host | `script.fieldChanged` (notification) | `script`, `field`, `value` | — |
-| host → runtime | `sai.getField` | `script`, `at`, `field` | `{type, value}` |
-| host → runtime | `sai.setField` | `script`, `at`, `field`, `value` | `{}` |
-| host → runtime | `sai.addRoute`, `sai.deleteRoute` | `script`, `from: {at, field}`, `to: {at, field}` | `{}` |
-| host → runtime | `sai.print` | `script`, `message` | `{}` |
+| host → runtime | `sai.getNode` | `script`, `call`, `at` | `{node, type}` |
+| host → runtime | `sai.fieldInfo` | `script`, `call`, `at`, `field` | `{name, type, access}` |
+| host → runtime | `sai.getField` | `script`, `call`, `at`, `field` | `{type, value}` |
+| host → runtime | `sai.setField` | `script`, `call`, `at`, `field`, `value` | `{}` |
+| host → runtime | `sai.addRoute`, `sai.deleteRoute` | `script`, `call`, `from: {at, field}`, `to: {at, field}` | `{}` |
+| host → runtime | `sai.print` | `script`, `call`, `message` | `{}` |
+| host → runtime | `sai.loadClass` | `script`, `call`, `path` (relative to the Script's url, `[A-Za-z0-9_$./]`, ending `.class`) | `{bytes}` (base64) |
 
-`at` is an X3DRC node address or `"$self"`. Script ids are `s-1`, `s-2`, … per engine.
+`at` is `"$self"`, a node handle `"$n-…"`, or a DEF name in the root scene. Inline-qualified
+names are refused. Script ids are `s-1`, `s-2`, … per engine.
 
 | Code | `data.kind` | When |
 |---|---|---|
-| -32012 | `denied` | directOutput FALSE and a write to another node or a route edit |
-| -32013 | `not_found` | Unknown node, field or script |
-| -32015 | `invalid_value` | The value does not decode as the field's type |
-| -32017 | `access` | A node-valued field, or a read of an inputOnly field |
-| -32025 | `not_in_callback` | A `sai.*` request for a script the runtime is not waiting on |
+| -32012 | `denied` | directOutput FALSE and a write to another node or a route edit; an Inline-qualified name |
+| -32013 | `not_found` | Unknown node, field, script or class |
+| -32014 | `stale_handle` | A node handle or reference that no longer names a live node |
+| -32015 | `invalid_value` | The value does not decode as the field's type (non-finite numbers included) |
+| -32016 | `type_mismatch` | A ROUTE between fields of different types |
+| -32017 | `access` | A write to one of the Script's own fields other than its outputs |
+| -32022 | `resource_limit` | More than `maxNestedPerCall` nested requests in one call |
+| -32025 | `not_in_callback` | A `sai.*` request whose `call` is not waiting, or names another script |
 | -32030 | `script_error` | The program threw; the runtime logs it and the cascade goes on |
 
 ## Failure modes
 
 | Failure | Result |
 |---|---|
-| The program throws | Error response; logged; the script stays loaded and gets later events |
-| No reply within `callBudget()` (default 2 s) | The host is killed, its scripts go inert, the cascade goes on. A late reply cannot be applied: the cascade it answered has finished. |
-| The host exits or crashes | End of input; the exit status is logged; its scripts go inert |
+| The program throws | Error response; logged; the Script keeps getting events |
+| No reply within `callBudget()` (default 2 s) | That call fails and the cascade goes on. The host is busy: calls fail at once (the event is dropped, counted in `stats().dropped`) until its late reply arrives and is discarded. |
+| Busy for longer than `hangLimit` (default 10 s) | Killed, then restarted |
+| The host exits or crashes | Logged with the exit status. Restarted at the next timestamp, not inside the cascade it died in. |
+| Restart | A new process; every Script of the engine is loaded and initialized again, so their state is lost. At most `maxRestarts` (3) per `restartWindow` (60 s); then the host stays down and its Scripts are inert. |
+| The host stops reading | Writes are non-blocking with the call's deadline. A message that could not be sent whole kills the host. |
+| The host never stops sending | The call's deadline is checked after every message, and draining a busy host reads at most 1024 messages per call. |
 | A line over `maxMessageBytes` | Treated as a crash |
-| Malformed JSON | Parse-error response; the wait goes on |
-| `script.load` | Gets `startBudget` (default 15 s) for JVM start and class loading |
+| A line that is not JSON | Parse-error response; the call it arrived in fails; the host stays up |
+| `script.load` | Gets `startBudget` (default 15 s) for JVM start and class loading. It blocks the cascade when a url change loads a Script mid-tick. |
 
-One host process serves every Script of one engine, so a crash takes all of that engine's
-Scripts with it. One engine per Script isolates them at the cost of a JVM each.
+One host process serves every Script of one engine, so a crash restarts them all, and Scripts in
+one JVM are not isolated from each other. One engine per Script isolates them at the cost of a
+JVM each.
 
 ## What the smoke tests show
 
-`x3drc_script_host_test` runs a real JVM (OpenJDK 21) per world.
+`x3drc_script_host_test` (13 cases) runs a real JVM per world.
 
 | Test | Shows |
 |---|---|
-| Chain | `Source → Adder (JVM) → Doubler (JVM) → Sink` settles in one `tick(1.5)`: Sink holds `((1+1), 2, 3) × 2`, both Scripts saw `time = 1.5`, and Adder's `eventsProcessed` output landed in the same tick. |
-| Nested calls | A handler reads `Probe.translation` back and sees the value written earlier in the same cascade. With directOutput FALSE its other-node write and `addRoute` come back `denied` and a bad address `not_found`; with TRUE the write lands and the new ROUTE carries the next tick's event. `sai.print` reaches the Script's log. |
-| Hang | A handler that sleeps 30 s costs one 300 ms budget; the rest of the cascade runs, and the next tick takes under 50 ms. |
-| Crash | `Runtime.halt(3)` mid-event: the tick finishes in about 8 ms, the log says the host exited with status 3, later ticks are normal. |
+| Chain | `Source → Adder (JVM) → Doubler (JVM) → Sink` settles in one `tick(1.5)`, with mustEvaluate FALSE (deferred flush) and TRUE (invoked during ROUTE processing): Sink holds `((1+1), 2, 3) × 2`, both Scripts saw `time = 1.5`, and Adder's `eventsProcessed` output landed in the same tick. |
+| Nested calls | Both mustEvaluate modes. A handler reads `Probe.translation` and sees the value written earlier in the same cascade. With directOutput FALSE its write to another node and `addRoute` throw `InvalidWritableFieldException` and a missing node `InvalidFieldException`; with TRUE the write lands and the new ROUTE carries the next tick's event. Setting its own `directOutput` is refused either way. `println` reaches the Script's log. |
+| Outputs | Two writes to one output deliver one event with the last value; a NaN output is refused with a log line and the JVM, and another Script on it, carry on. |
+| Class loading | `pkg/Spinner.class`, which the host's classpath lacks, loads through the resolver, and its helper `util.Vec` and inner class arrive by `sai.loadClass`. `java:pkg.Spinner` does not load. A class that is not a Script is refused before its static initializer (which would halt the JVM) runs. |
+| Slow handler | A 600 ms handler with a 200 ms budget: the tick takes 200 ms, the next event is dropped at once, and once the late reply arrives the host answers again without a restart. |
+| Hung host | A 30 s handler with a 400 ms hangLimit: the host is killed, restarted and its Script reloaded on a later tick. |
+| Crash | `Runtime.halt(3)` mid-event: the tick finishes in about 8 ms with "exited with status 3" logged. The next timestamp restarts the host and the Script works again with fresh state; after `maxRestarts` the host stays down and events drop at once. |
+| Wire abuse | A nested write naming a finished call is refused; a non-JSON line fails only that call; a Browser call from another thread throws `InvalidOperationTimingException`; a host that floods requests and stops reading is killed within its budget. |
+| url change | `shutdown()` runs and its output lands. |
 | Latency | Below. |
 
-Latency, 5000 events after 2000 warm-up events, 4-core cloud container, stdio over a Unix
-socket pair:
+## Latency
 
-| Case | Round trip p50 | p99 | Mean | Whole tick |
-|---|---|---|---|---|
-| No Script (a plain ROUTE) | — | — | — | 35–50 µs |
-| Echo handler | 70–85 µs | 180–320 µs | ~95 µs | ~240 µs |
-| Echo handler plus one nested read | 135–195 µs | 320–540 µs | ~190 µs | 290–410 µs |
+Measured by the latency case in a Release build on a 4-core cloud container, JDK 21, 5000 ticks
+per row. One event per tick goes `Probe → Echo (JVM) → Sink`; the `reads` rows add nested
+`Probe.translation` reads inside the handler.
 
-So one external event costs about 0.1 ms and each nested call about the same again. A 60 Hz
-frame has room for roughly a hundred external Script events. The gap between the whole tick
-and baseline plus round trip (about 100 µs) is not yet accounted for.
+| Row | Invoke round trip mean | p50 | p99 | Round trips per tick | Whole tick |
+|---|---|---|---|---|---|
+| ROUTE instead of the Script | – | – | – | 0 | 4 µs |
+| Script loaded, no events | – | – | – | 0 | 4 µs |
+| 0 nested reads | 58 µs | 55 µs | 110 µs | 2 | 140 µs |
+| 1 nested read | 110 µs | 105 µs | 215 µs | 2 | 190 µs |
 
-## What is left before this is X3DRC
+Each event costs two round trips: `X3DScriptImplementation` always has `eventsProcessed`, so the
+Java host lists it in `hooks` and the runtime calls it after every event batch. A nested read costs about one more round trip. About 30 µs of each tick is spent outside
+the calls, in JSON encoding and decoding and the field writes. Single events above 1 ms (the
+max column, not shown) occur a few times per 5000 and come from scheduling and JVM pauses.
 
-| Item | Detail |
-|---|---|
-| Server integration | The server sends `script.*` on the session that was granted `script.host` and, while it waits, reads only that `Channel`; other sessions' messages queue until the cascade finishes. `Channel` already has the inbound queue and wakeup this needs. |
-| WebSocket | A host that connects in, instead of being started, over the existing listener. Who may register as a host is policy: it runs code with the Script's directOutput authority. |
-| Language selection | Which engine loads which url (`java:`, `.class`) belongs to the runtime's Script language selection. The test uses an asset resolver that hands `java:` urls over as the source. |
-| Node values | SFNode and MFNode travel as `null`. They need the per-session handles X3DRC already issues. |
-| Browser services | `createX3DFromString`, `loadURL`, `replaceWorld` and the other Browser calls beyond fields, routes and print. |
-| Restart | A killed or crashed host stays down. Restarting means reloading and re-initializing its Scripts, which loses their state. |
-| Java API | The host implements a small API shaped after ISO/IEC 19777-2 (`X3DScriptImplementation`, field listeners, `Browser`). Real Java Scripts expect `org.web3d.x3d.sai`, which would be generated from X3DUOM. |
-| Batching | One round trip per event. Handing the host every input of one Script at one timestamp in one request would cut it, where the spec allows (mustEvaluate FALSE). |
+In a dev (`-O0`) build the whole tick is 310 to 390 µs; the extra time is unoptimized runtime
+code, not the wire.

@@ -97,13 +97,6 @@ final class Json {
     if (v instanceof String) { quote(b, (String) v); return; }
     if (v instanceof Boolean) { b.append(v); return; }
     if (v instanceof Number) { number(b, ((Number) v).doubleValue()); return; }
-    if (v instanceof double[]) {
-      double[] a = (double[]) v;
-      b.append('[');
-      for (int k = 0; k < a.length; k++) { if (k > 0) b.append(','); number(b, a[k]); }
-      b.append(']');
-      return;
-    }
     if (v instanceof Map) {
       b.append('{');
       boolean first = true;
@@ -131,8 +124,12 @@ final class Json {
     throw new IllegalArgumentException("not a JSON value: " + v.getClass());
   }
 
+  /** As the runtime writes them: non-finite values as strings, -0 kept. */
   private static void number(StringBuilder b, double d) {
-    if (d == Math.rint(d) && Math.abs(d) < 1e15) b.append((long) d);
+    if (Double.isNaN(d)) b.append("\"NaN\"");
+    else if (Double.isInfinite(d)) b.append(d > 0 ? "\"Infinity\"" : "\"-Infinity\"");
+    else if (d == 0 && 1 / d < 0) b.append("-0");
+    else if (d == Math.rint(d) && Math.abs(d) < 1e15) b.append((long) d);
     else b.append(d);
   }
 
