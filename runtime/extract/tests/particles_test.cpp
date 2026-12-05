@@ -442,3 +442,19 @@ TEST_CASE("Particles: pick sensors and viewer collision see QUAD particles, not 
   CHECK_FALSE(sensor(*points)->getIsActive());
   CHECK_FALSE(points->context().collide(Ray{{0.1f, 0.1f, 0}, {0, 0, -1}}, 10.0f).hit);
 }
+
+TEST_CASE("Particles: an enormous wind speed keeps particle state finite") {
+  auto s = session("<ParticleSystem maxParticles='20' particleLifetime='5'>"
+                   "<PointEmitter containerField='emitter' speed='0' mass='0.01' surfaceArea='1' variation='0'/>"
+                   "<WindPhysicsModel containerField='physics' direction='1 0 0' speed='1e30' "
+                   "gustiness='0' turbulence='0.5'/></ParticleSystem>");
+  run(*s, 0.0, 0.5);
+  const auto &f = frameOf(*s);
+  REQUIRE(!f.empty());
+  for (std::size_t i = 0; i < f.size(); ++i) {
+    CHECK(std::isfinite(f.velocities[i].x));
+    CHECK(std::isfinite(f.velocities[i].y));
+    CHECK(std::isfinite(f.velocities[i].z));
+    CHECK(std::isfinite(f.positions[i].x));
+  }
+}

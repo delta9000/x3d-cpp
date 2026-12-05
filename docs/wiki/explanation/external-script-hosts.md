@@ -2,7 +2,7 @@
 title: External Script hosts
 summary: How a Script program can run in another process (a Java VM) and still take part in the event cascade, over the X3DRC wire.
 tags: [explanation, script, x3drc, java]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - tick-model.md
   - ../reference/x3drc.md
@@ -104,10 +104,11 @@ All of these are additions to X3DRC; none are in 0.1.
 | host → runtime | `sai.setField` | `script`, `call`, `at`, `field`, `value` | `{}` |
 | host → runtime | `sai.addRoute`, `sai.deleteRoute` | `script`, `call`, `from: {at, field}`, `to: {at, field}` | `{}` |
 | host → runtime | `sai.print` | `script`, `call`, `message` | `{}` |
-| host → runtime | `sai.loadClass` | `script`, `call`, `path` (relative to the Script's url, `[A-Za-z0-9_$./]`, ending `.class`) | `{bytes}` (base64) |
+| host → runtime | `sai.loadClass` | `script`, `call`, `path` (relative to the Script's url, `[A-Za-z0-9_$./]`, ending `.class`; `..` segments only at the start and never above the url's own directories) | `{bytes}` (base64), fetched as a Script asset |
 
-`at` is `"$self"`, a node handle `"$n-…"`, or a DEF name in the root scene. Inline-qualified
-names are refused. Script ids are `s-1`, `s-2`, … per engine.
+`at` is `"$self"`, a node handle `"$n-…"`, or a DEF name in the root scene. A Script may name
+only handles the runtime gave it (field values, events, `sai.getNode` results), in `at` and in
+`{"$ref"}` values; any other handle gets `stale_handle`. Inline-qualified names are refused. Script ids are `s-1`, `s-2`, … per engine.
 
 | Code | `data.kind` | When |
 |---|---|---|
@@ -142,7 +143,7 @@ JVM each.
 
 ## What the smoke tests show
 
-`x3drc_script_host_test` (14 cases, ctest label `java`) runs a real JVM per world. It is built only
+`x3drc_script_host_test` (15 cases, ctest label `java`) runs a real JVM per world. It is built only
 when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure
 error.
 

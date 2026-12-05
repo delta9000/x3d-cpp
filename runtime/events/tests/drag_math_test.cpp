@@ -252,3 +252,26 @@ TEST_CASE("drag math: cylinder") {
 
 } // namespace
 
+
+TEST_CASE("drag math: a singular frame or a plane behind the pointer is a miss") {
+  const Mat4 flat = Mat4::scale(SFVec3f{1, 1, 0});
+  Ray down;
+  down.origin = SFVec3f{4, 5, 10};
+  down.direction = SFVec3f{0, 0, -1};
+  const PlaneDragResult p = planeDrag(flat, SFVec3f{1, 2, 0}, down, SFVec3f{7, 8, 9},
+                                      SFVec2f{0, 0}, SFVec2f{-1, -1});
+  CHECK_FALSE(p.valid);
+  CHECK(veq(p.translation, SFVec3f{7, 8, 9}));
+  CHECK_FALSE(sphereDrag(flat, SFVec3f{0, 0, 1}, down, SFRotation{0, 0, 1, 0.5f}).valid);
+  const CylinderDragResult c = cylinderDrag(flat, SFVec3f{1, 0, 0}, SFVec3f{0, 0, -1}, down,
+                                            0.26f, 0.5f, 0, -1);
+  CHECK_FALSE(c.valid);
+  CHECK(feq(c.rotation.angle, 0.5f));
+
+  Ray up;
+  up.origin = SFVec3f{4, 5, 10};
+  up.direction = SFVec3f{0, 0, 1}; // the z=0 plane is behind the origin
+  const PlaneDragResult behind = planeDrag(Mat4::identity(), SFVec3f{1, 2, 0}, up,
+                                           SFVec3f{0, 0, 0}, SFVec2f{0, 0}, SFVec2f{-1, -1});
+  CHECK_FALSE(behind.valid);
+}

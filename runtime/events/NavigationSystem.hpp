@@ -127,6 +127,8 @@ public:
         geoScaled_ = false;
       }
       geoAvatarFactor_ = 1.0f;
+      // Gestures with no viewpoint to move are dropped, not saved for the next bind.
+      zoom_ = panX_ = panY_ = 0.0f;
       lastNow_ = now; haveTime_ = true; return;
     }
     NavigationInfo *nav = dynamic_cast<NavigationInfo *>(ctx.boundNavigationInfo());
@@ -393,7 +395,10 @@ private:
     const float d = vec3::length(arm);
     if (d < 1e-6f) return;
     const float nd = std::max(d * std::exp(-amount), 1e-5f);
-    commitEye(ctx, vp, vec3::add(C, vec3::scale(arm, nd / d)), effOri(ctx, vp));
+    const SFVec3f eye = vec3::add(C, vec3::scale(arm, nd / d));
+    // A zoom-out past float range leaves the eye where it is.
+    if (!std::isfinite(eye.x) || !std::isfinite(eye.y) || !std::isfinite(eye.z)) return;
+    commitEye(ctx, vp, eye, effOri(ctx, vp));
   }
 
   // Height of the view at the pivot, in viewpoint-local units: what a
@@ -826,6 +831,8 @@ private:
     } else {
       (void)ctx.writeField(vp, "centerOfRotation", std::any(centerLocal));
     }
+    // The new centre replaces any panned pivot.
+    panPivot_ = {0, 0, 0};
 
     // Begin transition from the current effective eye (offset-aware).
     lookat_.start = effPos(ctx, vp);

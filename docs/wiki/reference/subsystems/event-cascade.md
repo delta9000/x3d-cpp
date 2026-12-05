@@ -58,7 +58,7 @@ IndexedFaceSet `set_normalIndex`, `set_texCoordIndex`; the `set_index` of the
 four indexed triangle and quad sets; PolylineEmitter and VolumeEmitter
 `set_coordIndex`. Delivery of such an event writes the value to `xxx` and
 reports `xxx` to the field observer, so the mesh is rebuilt
-(`replaceInitialValue`).
+(`replaceInitialValue`). A host `writeField` to `set_xxx` does the same.
 
 ## Key files
 
@@ -94,6 +94,10 @@ class EventGraph {
 std::string resolveFieldAlias(const FieldTable &fields, const std::string &name);
 std::string resolveFieldAlias(const X3DNode *node, const std::string &name);
 // Resolves set_xxx / xxx_changed aliases to the base inputOutput field name.
+
+// X3DEventCascade.hpp — the same over generated then author (DynamicFieldStore) fields
+std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStore &store,
+                              const std::string &name);
 
 // X3DEventCascade.hpp — cascade engine
 class EventCascade {

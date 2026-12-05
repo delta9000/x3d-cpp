@@ -42,7 +42,7 @@ inline void require(bool condition, x3d_status status, const char *message) {
 void checkReadable(const core::FieldInfo &field);
 x3d_field_value wireValue(const runtime::FieldValue &value);
 x3d_field_value readValue(const core::FieldInfo &field, const core::X3DNode &node);
-runtime::FieldValue copyInput(core::X3DFieldType type, const x3d_value &value);
+runtime::FieldValue copyInput(const core::FieldInfo &field, const x3d_value &value);
 // The C tag of a field's type (SFNODE/MFNODE for node fields, 0 if unsupported).
 x3d_field_type typeTag(const core::FieldInfo &field);
 

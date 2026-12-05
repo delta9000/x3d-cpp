@@ -54,10 +54,17 @@ inline SphereDragResult sphereDrag(const Mat4 &sensorFrame,
   const SFVec3f p0_hat{p0Local.x / r, p0Local.y / r, p0Local.z / r};
 
   // Transform the world ray into sensor-local space.
-  const Mat4 inv = sensorFrame.inverse();
+  // A singular sensor frame (zero scale) has no virtual sphere to drag on.
+  const auto inv = sensorFrame.tryInverse();
+  if (!inv) {
+    out.valid = false;
+    out.trackPoint = p0Local;
+    out.rotation = offset;
+    return out;
+  }
   Ray local;
-  local.origin = inv.transformPoint(worldRay.origin);
-  local.direction = inv.transformDirection(worldRay.direction);
+  local.origin = inv->transformPoint(worldRay.origin);
+  local.direction = inv->transformDirection(worldRay.direction);
 
   auto hit = raySphere(local, r);
   if (!hit) {

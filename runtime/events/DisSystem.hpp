@@ -81,7 +81,11 @@ public:
   void setNetwork(std::shared_ptr<dis::Network> network) {
     network_ = std::move(network);
     endpoints_.clear();
-    for (auto &[node, s] : nodes_) s.channelOpen = false;
+    // The new network has not heard any entity: writers send CreateEntity again.
+    for (auto &[node, s] : nodes_) {
+      s.channelOpen = false;
+      s.created = false;
+    }
   }
   const std::shared_ptr<dis::Network> &network() const { return network_; }
 
@@ -145,7 +149,13 @@ public:
       if (!s.attached) continue; // created by a manager, not yet in the scene
       announceMode(node, s, ctx);
       if (s.kind == Kind::Manager) manage(node, s, now, ctx);
-      else if (s.mode == Mode::Reader) read(node, s, now, ctx);
+      else if (s.mode == Mode::Reader) {
+        if (s.created && s.kind == Kind::Espdu) { // was a writer: retire its entity
+          retire(*s.espdu(node), s, ctx);
+          s.created = false;
+        }
+        read(node, s, now, ctx);
+      }
       else if (s.mode == Mode::Writer) write(node, s, now, ctx);
       else if (s.created && s.kind == Kind::Espdu) {
         retire(*s.espdu(node), s, ctx); // left networkWriter
@@ -382,7 +392,9 @@ private:
       }
     }
     if (s.active && now - s.lastHeard > options_.entityTimeout) setActive(n, s, false, ctx);
-    if (s.kind == Kind::Espdu && s.state && now > s.lastDr) {
+    // Dead reckoning extrapolates a live entity; an inactive one (timed out or
+    // flagged deactivated) holds its last placement.
+    if (s.kind == Kind::Espdu && s.active && s.state && now > s.lastDr) {
       s.lastDr = now;
       auto &e = *s.espdu(n);
       placeEntity(e, frameOf(e, ctx), dis::deadReckon(*s.state, now - s.stateTime), ctx, n);
@@ -749,7 +761,9 @@ private:
     }
     b.angularVelocity = s.angularVelocity;
     b.marking = e.getMarking().substr(0, 11);
-    const auto count = static_cast<std::size_t>(std::max(0, e.getArticulationParameterCount()));
+    // The Entity State PDU's articulation count is an 8-bit field: an
+    // authored count past 255 cannot be sent and would size the vector.
+    const auto count = static_cast<std::size_t>(std::clamp(e.getArticulationParameterCount(), 0, 255));
     const auto &values = e.getArticulationParameterArray();
     const auto at = [](const MFInt32 &v, std::size_t i) { return i < v.size() ? v[i] : 0; };
     for (std::size_t i = 0; i < count; ++i)

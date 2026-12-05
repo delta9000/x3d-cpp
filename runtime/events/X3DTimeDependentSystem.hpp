@@ -22,6 +22,7 @@
 #include <any>
 #include <cmath>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace x3d::runtime {
 
@@ -47,14 +48,23 @@ public:
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
     if (auto *tdn = dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node)) {
-      if (!filterInstalled_) {
+      // §8.2.4.3's timing filter, once per context this system serves.
+      if (filteredContexts_.insert(&ctx).second) {
         ctx.addInputFilter(ctx.guardInputFilter(*this, [this, &ctx](const FieldAddress &addr, const std::any &value) {
           return acceptTimingInput(addr, value, ctx.now());
         }));
-        filterInstalled_ = true;
       }
       state_.emplace(tdn, State{});
     }
+  }
+
+  // An active node that leaves the scene reports isActive FALSE (and isPaused
+  // FALSE when paused) in the removal timestamp.
+  void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
+    auto *tdn = dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node);
+    if (!tdn) return;
+    if (auto it = state_.find(tdn); it != state_.end() && it->second.active)
+      deactivate(tdn, it->second, ctx);
   }
 
   void detach(X3DNode *node, X3DExecutionContext &) override {
@@ -456,7 +466,7 @@ private:
   }
 
   std::unordered_map<x3d::nodes::X3DTimeDependentNode *, State> state_;
-  bool filterInstalled_ = false;
+  std::unordered_set<const X3DExecutionContext *> filteredContexts_;
 };
 
 } // namespace x3d::runtime

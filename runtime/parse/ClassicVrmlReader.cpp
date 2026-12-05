@@ -56,7 +56,8 @@ runtime::X3DDocument ClassicVrmlReader::readDocument(const std::string &text) {
   vrml97Dialect_ = encoding() == Encoding::VRML97 && (parts.empty() || parts[0] != "#X3D");
   onHeaderLine(parts, doc);
 
-  VrmlTokenizer tok(src, /*firstLineIsHeader=*/true);
+  // Only a `#` line is a header; headerless content starts on its first line.
+  VrmlTokenizer tok(src, /*firstLineIsHeader=*/!header.empty() && header.front() == '#');
   parseHeaderStatements(tok, doc);
   parseSceneBody(tok, doc.scene, /*inProto=*/false);
 
@@ -123,8 +124,10 @@ void ClassicVrmlReader::parseHeaderLine(const std::vector<std::string> &parts,
     if (!ver.empty()) {
       // Clamp a sub-3.0 (legacy/VRML) major up to the 3.0 floor; leave >= 3.0
       // (incl. future versions we have no manifest for) untouched.
-      int major = 3; // no leading integer major: treat as the 3.0 floor
-      std::from_chars(ver.data(), ver.data() + ver.size(), major);
+      // A token with no leading integer major (`#X3D Vbeta`) declares nothing.
+      int major = 0;
+      if (std::from_chars(ver.data(), ver.data() + ver.size(), major).ec != std::errc{})
+        return;
       doc.version = (major < 3) ? std::string("3.0") : ver;
       doc.versionDeclared = major >= 3;
     }
@@ -745,6 +748,9 @@ bool ClassicVrmlReader::applyEnumField(VrmlTokenizer &tok, X3DNode &node,
     if (tok.peek().isPunct(']'))
       tok.next();
   } else {
+    // A missing value must not eat the node's closing brace.
+    if (tok.atEnd() || tok.peek().isPunct('}') || tok.peek().isPunct(']'))
+      return false;
     wire = tok.next().text;
   }
   return build::applyField(node, f.x3dName, wire);

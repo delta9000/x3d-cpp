@@ -81,6 +81,12 @@ TOOLS: list[dict] = [
 ]
 
 
+def _strings(value: Any) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ValueError("fields must be an array of strings")
+    return value
+
+
 class Adapter:
     def __init__(self, client: Client):
         self.client = client
@@ -91,16 +97,28 @@ class Adapter:
             return c.query(**{k: v for k, v in args.items()
                               if k in ("name", "type", "exported", "exposed", "cursor", "limit")})
         if name == "x3d_describe":
-            return c.describe(args["at"])
+            return c.describe(str(args["at"]))
         if name == "x3d_read":
-            return c.read(list(args["fields"]))
+            return c.read(_strings(args["fields"]))
         if name == "x3d_write":
-            return c.submit(list(args["ops"])).wait(timeout=30)
+            ops = args["ops"]
+            if not isinstance(ops, list) or not all(isinstance(op, dict) for op in ops):
+                raise ValueError("ops must be an array of objects")
+            return c.submit(ops).wait(timeout=30)
         if name == "x3d_watch":
-            sub = c.subscribe(list(args["fields"]), policy=args.get("policy", "latest"), initial=True)
-            time.sleep(min(float(args.get("seconds", 1)), 30.0))
-            changes = sub.drain()
-            c.unsubscribe(sub)
+            seconds = float(args.get("seconds", 1))
+            if not 0 <= seconds <= 30:
+                raise ValueError("seconds must be between 0 and 30")
+            sub = c.subscribe(_strings(args["fields"]), policy=str(args.get("policy", "latest")),
+                              initial=True)
+            try:
+                time.sleep(seconds)
+                changes = sub.drain()
+            finally:
+                try:
+                    c.unsubscribe(sub)
+                except (RpcError, ConnectionClosed, TimeoutError):
+                    pass
             return {"initial": sub.initial, "changes": changes, "lost": sub.lost,
                     "overflow": sub.overflows}
         if name == "x3d_status":
@@ -125,17 +143,26 @@ class Adapter:
             return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}}
         if method == "tools/call":
             p = msg.get("params") or {}
+            name, args = (p.get("name", ""), p.get("arguments") or {}) if isinstance(p, dict) else ("", None)
+            if not isinstance(name, str) or not isinstance(args, dict):
+                return {"jsonrpc": "2.0", "id": mid,
+                        "error": {"code": -32602, "message": "params need a tool name and an arguments object"}}
             try:
-                out = self.call_tool(p.get("name", ""), p.get("arguments") or {})
+                out = self.call_tool(name, args)
                 text, is_error = json.dumps(out, separators=(",", ":")), False
             except KeyError as e:
                 return {"jsonrpc": "2.0", "id": mid,
                         "error": {"code": -32602, "message": f"unknown tool or argument {e}"}}
+            except (TypeError, ValueError) as e:
+                return {"jsonrpc": "2.0", "id": mid,
+                        "error": {"code": -32602, "message": f"invalid arguments: {e}"}}
             except RpcError as e:
                 text, is_error = json.dumps({"error": {"code": e.code, "kind": e.kind,
                                                        "message": e.message, "data": e.data}}), True
             except (ConnectionClosed, TimeoutError) as e:
                 text, is_error = json.dumps({"error": {"kind": "unavailable", "message": str(e)}}), True
+            except Exception as e:  # one failing tool call never ends the server
+                text, is_error = json.dumps({"error": {"kind": "internal", "message": repr(e)}}), True
             return {"jsonrpc": "2.0", "id": mid,
                     "result": {"content": [{"type": "text", "text": text}], "isError": is_error}}
         return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"unknown method {method}"}}
@@ -151,8 +178,14 @@ def serve(adapter: Adapter, stdin=sys.stdin, stdout=sys.stdout) -> None:
         except ValueError:
             reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
         else:
-            reply = adapter.handle(msg) if isinstance(msg, dict) else {
-                "jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
+            if not isinstance(msg, dict):
+                reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
+            else:
+                try:
+                    reply = adapter.handle(msg)
+                except Exception as e:  # keep serving the next request
+                    reply = {"jsonrpc": "2.0", "id": msg.get("id"),
+                             "error": {"code": -32603, "message": f"internal error: {e!r}"}}
         if reply is not None:
             stdout.write(json.dumps(reply, separators=(",", ":")) + "\n")
             stdout.flush()

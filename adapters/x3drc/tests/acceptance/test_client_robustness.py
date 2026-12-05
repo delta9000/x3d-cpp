@@ -1,0 +1,229 @@
+"""Client and MCP adapter behaviour that needs no server: handshake checks,
+timeouts, disconnects, bounded queues and malformed tool arguments."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import io
+import json
+import queue
+import socket
+import threading
+import time
+import unittest
+
+from x3drc.client import (Client, ConnectionClosed, Submission, WebSocketTransport, Writer,
+                          _WS_GUID)
+from x3drc.mcp import Adapter, serve
+
+
+class FakeTransport:
+    """Answers requests from a script; `drop()` ends the connection."""
+
+    def __init__(self, answer=None):
+        self.inbox: "queue.Queue[str | None]" = queue.Queue()
+        self.answer = answer or (lambda msg: None)
+        self.close_code = None
+
+    def send(self, text: str) -> None:
+        reply = self.answer(json.loads(text))
+        if reply is not None:
+            self.inbox.put(json.dumps(reply))
+
+    def push(self, msg: dict) -> None:
+        self.inbox.put(json.dumps(msg))
+
+    def drop(self) -> None:
+        self.inbox.put(None)
+
+    def receive(self) -> str:
+        text = self.inbox.get()
+        if text is None:
+            raise ConnectionClosed(1006, "dropped")
+        return text
+
+    def close(self) -> None:
+        self.drop()
+
+
+def submit_answer(msg):
+    if msg["method"] == "update.submit":
+        return {"jsonrpc": "2.0", "id": msg["id"], "result": {"submission": "s-1"}}
+    if msg["method"] in ("events.subscribe",):
+        return {"jsonrpc": "2.0", "id": msg["id"], "result": {"subscription": "sub-1", "tick": 0}}
+    if msg["method"] == "events.unsubscribe":
+        return {"jsonrpc": "2.0", "id": msg["id"], "result": {}}
+    return None  # never answered
+
+
+class ClientRobustness(unittest.TestCase):
+    def test_wait_wakes_when_the_connection_drops(self):
+        t = FakeTransport(submit_answer)
+        c = Client(t, hello=False)
+        sub = c.submit([{"op": "set", "at": "A#x", "value": 1}])
+        threading.Timer(0.1, t.drop).start()
+        start = time.monotonic()
+        with self.assertRaises(ConnectionClosed):
+            sub.wait(timeout=10)
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_unanswered_request_raises_timeout_error(self):
+        c = Client(FakeTransport(), hello=False)
+        with self.assertRaises(TimeoutError):
+            c.call("scene.read", {"fields": []}, timeout=0.05)
+        self.assertEqual(c._pending, {})
+
+    def test_finished_submissions_are_not_kept(self):
+        t = FakeTransport(submit_answer)
+        c = Client(t, hello=False)
+        sub = c.submit([{"op": "set", "at": "A#x", "value": 1}])
+        t.push({"jsonrpc": "2.0", "method": "update.status",
+                "params": {"submission": "s-1", "state": "processed"}})
+        sub.wait(timeout=5)
+        self.assertEqual(c._submissions, {})
+
+    def test_notifications_are_bounded(self):
+        t = FakeTransport()
+        c = Client(t, hello=False, max_notifications=10)
+        for i in range(50):
+            t.push({"jsonrpc": "2.0", "method": "x.note", "params": {"i": i}})
+        t.drop()
+        c._reader.join(5)
+        self.assertEqual(c.notifications.qsize(), 10)
+        self.assertEqual(c.notifications.get_nowait()["params"]["i"], 40)
+
+
+class TimingOutClient:
+    closed = False
+
+    def __init__(self):
+        self.fail = True
+        self.ops = []
+
+    def submit(self, ops):
+        self.ops.append(ops)
+        if self.fail:
+            raise TimeoutError("no response")
+        sub = Submission(self, "s-ok")
+        sub._update({"submission": sub.id, "state": "processed"})
+        return sub
+
+
+class WriterTimeouts(unittest.TestCase):
+    def test_a_timed_out_batch_is_kept_for_the_next_write(self):
+        client = TimingOutClient()
+        w = Writer(client)
+        w.write("A#x", 1)
+        self.assertIsInstance(w.errors[0], TimeoutError)
+        self.assertEqual(w.pending, {"A#x": 1})
+        client.fail = False
+        w.write("B#y", 2)
+        w.wait_idle()
+        self.assertEqual(client.ops[-1], [{"op": "set", "at": "A#x", "value": 1},
+                                          {"op": "set", "at": "B#y", "value": 2}])
+
+
+def fake_upgrade_server(family, host, respond):
+    """One connection: reads the upgrade request, answers with `respond(request, key)`."""
+    srv = socket.socket(family, socket.SOCK_STREAM)
+    srv.bind((host, 0))
+    srv.listen(1)
+    seen = {}
+
+    def run():
+        conn, _ = srv.accept()
+        data = b""
+        while b"\r\n\r\n" not in data:
+            data += conn.recv(4096)
+        request = data.decode()
+        seen["request"] = request
+        key = next(line.split(":", 1)[1].strip() for line in request.split("\r\n")
+                   if line.lower().startswith("sec-websocket-key:"))
+        conn.sendall(respond(request, key).encode())
+        time.sleep(0.2)
+        conn.close()
+        srv.close()
+
+    threading.Thread(target=run, daemon=True).start()
+    return srv.getsockname()[1], seen
+
+
+def accept_of(key):
+    return base64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest()).decode()
+
+
+def upgrade(accept, protocol="x3drc.0"):
+    lines = ["HTTP/1.1 101 Switching Protocols", "Upgrade: websocket", "Connection: Upgrade",
+             f"Sec-WebSocket-Accept: {accept}"]
+    if protocol:
+        lines.append(f"Sec-WebSocket-Protocol: {protocol}")
+    return "\r\n".join(lines) + "\r\n\r\n"
+
+
+class Handshake(unittest.TestCase):
+    def test_a_wrong_accept_key_is_refused(self):
+        port, _ = fake_upgrade_server(socket.AF_INET, "127.0.0.1", lambda r, k: upgrade("bm90IGl0"))
+        with self.assertRaisesRegex(ConnectionClosed, "Sec-WebSocket-Accept"):
+            WebSocketTransport(f"ws://127.0.0.1:{port}/x3drc")
+
+    def test_a_missing_subprotocol_is_refused(self):
+        port, _ = fake_upgrade_server(socket.AF_INET, "127.0.0.1",
+                                      lambda r, k: upgrade(accept_of(k), protocol=None))
+        with self.assertRaisesRegex(ConnectionClosed, "subprotocol"):
+            WebSocketTransport(f"ws://127.0.0.1:{port}/x3drc")
+
+    def test_a_correct_answer_is_accepted(self):
+        port, _ = fake_upgrade_server(socket.AF_INET, "127.0.0.1", lambda r, k: upgrade(accept_of(k)))
+        t = WebSocketTransport(f"ws://127.0.0.1:{port}/x3drc")
+        self.assertEqual(t.subprotocol, "x3drc.0")
+        t.sock.close()
+
+    @unittest.skipUnless(socket.has_ipv6, "no IPv6")
+    def test_ipv6_literal_host_header_is_bracketed(self):
+        try:
+            port, seen = fake_upgrade_server(socket.AF_INET6, "::1", lambda r, k: upgrade(accept_of(k)))
+        except OSError:
+            self.skipTest("::1 is unavailable")
+        t = WebSocketTransport(f"ws://[::1]:{port}/x3drc")
+        t.sock.close()
+        self.assertIn(f"Host: [::1]:{port}\r\n", seen["request"])
+
+    def test_other_schemes_are_rejected(self):
+        with self.assertRaises(ValueError):
+            WebSocketTransport("http://127.0.0.1:1/x3drc")
+
+
+class McpRobustness(unittest.TestCase):
+    def run_lines(self, client, lines):
+        out = io.StringIO()
+        serve(Adapter(client), io.StringIO("".join(json.dumps(m) + "\n" for m in lines)), out)
+        return [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def test_malformed_arguments_and_timeouts_do_not_end_the_server(self):
+        c = Client(FakeTransport(submit_answer), hello=False)
+        call = lambda i, name, args: {"jsonrpc": "2.0", "id": i, "method": "tools/call",
+                                      "params": {"name": name, "arguments": args}}
+        replies = self.run_lines(c, [
+            call(1, "x3d_watch", {"fields": "A#x"}),
+            call(2, "x3d_watch", {"fields": ["A#x"], "seconds": "soon"}),
+            call(3, "x3d_read", {"fields": [1, 2]}),
+            call(4, "x3d_write", {"ops": "set"}),
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": ["x"]},
+            {"jsonrpc": "2.0", "id": 6, "method": "ping"},
+        ])
+        self.assertEqual([r["id"] for r in replies], [1, 2, 3, 4, 5, 6])
+        for r in replies[:5]:
+            self.assertEqual(r["error"]["code"], -32602, r)
+        self.assertEqual(replies[5]["result"], {})
+
+    def test_a_request_timeout_is_a_tool_error(self):
+        c = Client(FakeTransport(), hello=False)
+        c.call = lambda *a, **k: (_ for _ in ()).throw(TimeoutError("slow"))
+        replies = self.run_lines(c, [{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "x3d_status", "arguments": {}}}])
+        self.assertTrue(replies[0]["result"]["isError"])
+
+
+if __name__ == "__main__":
+    unittest.main()

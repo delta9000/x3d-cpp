@@ -2,7 +2,7 @@
 title: X3DRC server
 summary: The X3DRC 0.1 server adapter — a component the host ticks, its WebSocket and stdio transports, the x3drc-serve tool, the Python client, the MCP adapter and the browser console.
 tags: [subsystem, x3drc, protocol, control, websocket, mcp]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - ../x3drc.md
   - ../../how-to/x3drc-embed-the-server.md
@@ -89,16 +89,17 @@ the tick settles. A host exception in a tick with no submission is rethrown to t
 | Admission | Runs on receipt in `service()`: composes ops per field into candidates and checks everything a whole write decides. |
 | Preflight | Runs at the submission's tick before any write: node identity, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
 | Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
-| Back-pressure | Frames are the only lossy messages. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`; a non-lossy message over the hard cap closes with 4008. Inbound, each channel holds at most `maxInboundBytes` of received, unserviced messages; over it the connection closes with 4008. |
-| WebSocket | Loopback unless `allowRemote`; checks Host, path, upgrade headers, Origin, subprotocol and bearer token in that order. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. |
-| stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. |
+| Back-pressure | Frames are the only lossy messages. A frame is built within the soft cap (past it, `every` changes drop and `latest` values become `resource_limit` errors), so a frame that waits always goes out once the queue drains. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`; a non-lossy message over the hard cap closes with 4008. Inbound, each channel holds at most `maxInboundBytes` of received, unserviced messages; over it the connection closes with 4008. |
+| WebSocket | Loopback unless `allowRemote`; checks Host, path, upgrade headers, Origin, subprotocol and bearer token in that order. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. |
+| stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. The writer waits for POLLOUT (or shutdown) before each write of at most `PIPE_BUF` bytes, so a blocking stdout whose reader stopped never holds shutdown. |
+| Script hosts | A Script names only node handles it was given; `sai.loadClass` fetches as `AssetKind::Script` and never climbs above the Script url's directories. |
 
 ## How it is tested
 
 | Test | Covers |
 |---|---|
-| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure, 4008 (outgoing and inbound), liveness, faults, capture cost |
-| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths) and stdio, the Python client, the MCP adapter and the console page |
+| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure (including a frame larger than the soft cap), 4008 (outgoing and inbound), stdio shutdown against a stalled reader, liveness, faults, capture cost |
+| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths, fragment floods and the pending-upgrade cap) and stdio, the Python client (handshake checks, timeouts, disconnects), the MCP adapter (malformed arguments) and the console page |
 | `uv run pytest tests/test_x3drc_registry.py` | The registry, the wire reference and the server dispatch name the same methods and notifications |
 | `x3d_extract_tests` (`control_primitives_test.cpp`) | The runtime primitives the server uses |
 
