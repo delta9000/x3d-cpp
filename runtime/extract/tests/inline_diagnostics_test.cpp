@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -278,4 +279,40 @@ TEST_CASE("ResourceRequest: candidates are asked in authored order with provenan
   adapted(base);
   CHECK(gotBase == "memory://cave/textures");
   CHECK(!resourceResolverFrom(AssetResolver{}));
+}
+
+namespace {
+// A gzip member holding `text` in one stored (uncompressed) DEFLATE block.
+std::string storedGzip(const std::string &text) {
+  std::uint32_t crc = 0xFFFFFFFFu;
+  for (unsigned char c : text) {
+    crc ^= c;
+    for (int k = 0; k < 8; ++k) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
+  }
+  crc ^= 0xFFFFFFFFu;
+  std::string out = {'\x1f', '\x8b', '\x08', '\0', '\0', '\0', '\0', '\0', '\0', '\xff'};
+  const auto len = static_cast<std::uint16_t>(text.size());
+  out += '\x01';
+  out += static_cast<char>(len & 0xFF);
+  out += static_cast<char>(len >> 8);
+  out += static_cast<char>(~len & 0xFF);
+  out += static_cast<char>((~len >> 8) & 0xFF);
+  out += text;
+  for (std::uint32_t v : {crc, static_cast<std::uint32_t>(text.size())})
+    for (int b = 0; b < 4; ++b) out += static_cast<char>((v >> (8 * b)) & 0xFF);
+  return out;
+}
+} // namespace
+
+TEST_CASE("Inline: a gzip-compressed fetched document is inflated") {
+  const auto loaders = codec::assetResolversFrom(memory({
+      {"memory://gz/child.x3dz", storedGzip(document("<Shape><Box/></Shape>"))}}));
+  auto doc = codec::parseDocument(document("<Inline url='&quot;child.x3dz&quot;'/>"),
+                                  codec::Encoding::XML, "memory://gz", loaders.proto,
+                                  loaders.inlineScene);
+  CHECK_FALSE(contains(doc.inlineWarnings, "child.x3dz", ""));
+  bool box = false;
+  for (const auto &[node, base] : doc.scene.nodeBaseUrls)
+    if (auto n = node.lock(); n && n->nodeTypeName() == "Box") box = true;
+  CHECK(box);
 }

@@ -2,6 +2,7 @@
 // Core diagnostics and scene loading behavior.
 
 #include "X3DCodecs.hpp"
+#include "JsonLite.hpp"
 #include "X3DParse.hpp"
 #include "X3DRuntime.hpp"
 #include "X3DExecutionContext.hpp"
@@ -12,6 +13,7 @@
 #include "x3d/nodes/Viewpoint.hpp"
 
 #include <any>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <string>
@@ -733,4 +735,56 @@ TEST_CASE("proto_peer_timesensor_remains_active") {
   ctx.tick(0.1);
   CHECK(control->X3DTimeDependentNode::getIsActive());
   CHECK(peer->X3DTimeDependentNode::getIsActive());
+}
+
+// ADR-0033 below the top level: a PROTO body that declares its own
+// built-in-named PROTO, and instances of that name in the body and in a
+// fieldValue, all get the built-in.
+TEST_CASE("proto_shadow_nested_declarations_and_instances") {
+  const char *xml =
+      "<X3D version='4.0'><Scene>"
+      "<ProtoDeclare name='Outer'><ProtoBody>"
+      "<ProtoDeclare name='Box'><ProtoBody><Sphere/></ProtoBody></ProtoDeclare>"
+      "<Shape><ProtoInstance name='Box' containerField='geometry'/></Shape>"
+      "</ProtoBody></ProtoDeclare>"
+      "<ProtoInstance name='Outer'/>"
+      "</Scene></X3D>";
+  auto doc = codec::parseDocument(xml);
+  CHECK(hasBuiltinShadow(doc, "Box"));
+  CHECK(sceneHasType(doc.scene, "Box"));
+  CHECK_FALSE(sceneHasType(doc.scene, "Sphere"));
+}
+
+TEST_CASE("ClassicVRML without a header keeps its first line") {
+  auto doc = codec::parseDocument("Shape { geometry Box { } }\nGroup { }\n",
+                                  codec::Encoding::ClassicVRML);
+  CHECK(doc.scene.rootNodes.size() == 2);
+  CHECK(sceneHasType(doc.scene, "Box"));
+}
+
+TEST_CASE("ClassicVRML: an unparseable header version declares nothing") {
+  auto doc = codec::parseDocument("#X3D Vbeta utf8\nGroup { }\n", codec::Encoding::ClassicVRML);
+  CHECK_FALSE(doc.versionDeclared);
+  CHECK(doc.version != "beta");
+}
+
+TEST_CASE("ClassicVRML: an enum field with no value does not eat the closing brace") {
+  auto doc = codec::parseDocument("#X3D V4.0 utf8\nFog { fogType }\nGroup { }\n",
+                                  codec::Encoding::ClassicVRML);
+  CHECK(doc.scene.rootNodes.size() == 2);
+}
+
+TEST_CASE("JSON numbers past double range overflow or underflow instead of failing") {
+  CHECK(std::isinf(x3d::json::parseComplete("1e400")->number));
+  CHECK(x3d::json::parseComplete("-1e400")->number < 0);
+  CHECK(x3d::json::parseComplete("1e-400")->number == 0.0);
+  CHECK(x3d::json::parseComplete("0.5")->number == 0.5);
+  CHECK_THROWS(x3d::json::parseComplete("1.e5"));
+  // The magnitude, not the exponent's sign, decides: 1 followed by 400 zeros
+  // times 10^-1 is 1e399; 400 zeros after the point then 1, times 10, is 1e-400.
+  CHECK(std::isinf(x3d::json::parseComplete("1" + std::string(400, '0') + "e-1")->number));
+  CHECK(x3d::json::parseComplete("0." + std::string(400, '0') + "1e+1")->number == 0.0);
+  CHECK(std::isinf(x3d::json::parseComplete("1" + std::string(400, '0'))->number));
+  CHECK(x3d::json::parseComplete("0." + std::string(400, '0') + "1")->number == 0.0);
+  CHECK(std::isinf(x3d::json::parseComplete("12.5e99999999999999999999")->number));
 }
