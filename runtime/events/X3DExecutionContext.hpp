@@ -684,6 +684,8 @@ public:
   /// matrix or the transform index changes (a no-op tick leaves it unchanged).
   /// A cheap cache key for transform-derived consumer state (e.g. a pick index).
   std::uint64_t transformRevision() const { return transforms_.revision(); }
+  /// Bumped only when the transform hierarchy changes, not when a matrix does.
+  std::uint64_t transformStructureRevision() const { return transforms_.structureRevision(); }
   /// Pull surface: scene root nodes captured at buildSceneGraph — the walk roots
   /// for view-dependent active-path reachability.
   const std::vector<const X3DNode *> &sceneRoots() const {

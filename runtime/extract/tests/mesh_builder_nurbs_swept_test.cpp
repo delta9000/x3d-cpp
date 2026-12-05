@@ -53,6 +53,13 @@ TEST_CASE("nurbs_swept_circle_along_line_is_cylinder") {
   CHECK(mesh.hasNormals);
   CHECK(mesh.solid == true);
   CHECK(!mesh.positions.empty());
+  const Aabb bounds = localGeometryBounds(swept.get(), geo::builtinProjection());
+  REQUIRE_FALSE(bounds.empty);
+  for (const auto& p : mesh.positions) {
+    CHECK(p.x >= bounds.min.x - 1e-4f);
+    CHECK(p.x <= bounds.max.x + 1e-4f);
+    CHECK(p.z <= bounds.max.z + 1e-4f);
+  }
   for (const auto& p : mesh.positions) {
     CHECK(std::fabs(std::sqrt(p.x * p.x + p.y * p.y) - 2.0f) < 1e-3f); // radius 2
     CHECK(p.z >= -1e-4f);

@@ -179,3 +179,23 @@ TEST_CASE("inline expand: reflected field reads never throw") {
   CHECK(enumToken(*app, "noSuchField", "dflt") == "dflt");
   CHECK(enumToken(*app, "material", "dflt") == "dflt"); // SFNode, not an enum
 }
+
+TEST_CASE("inline expand: the Group keeps the Inline's bounding box") {
+  Scene parent;
+  auto inl = X3DNodeFactory::create("Inline");
+  findField(*inl, "url")->set(*inl, std::any(std::vector<std::string>{"child"}));
+  findField(*inl, "bboxSize")->set(*inl, std::any(SFVec3f{2, 3, 4}));
+  findField(*inl, "bboxCenter")->set(*inl, std::any(SFVec3f{1, 0, 0}));
+  auto a = X3DNodeFactory::create("Transform");
+  findField(*a, "children")->set(*a, std::any(std::vector<std::shared_ptr<X3DNode>>{inl}));
+  parent.addRootNode(a);
+  InlineResolver resolver = [&](const std::vector<std::string> &, const std::string &) {
+    return makeChildScene();
+  };
+  std::vector<InlineWarning> warnings;
+  expandInlines(parent, resolver, "", warnings);
+  X3DNode *ga = firstChildOfType(*a, "Group");
+  REQUIRE(ga != nullptr);
+  CHECK(std::any_cast<SFVec3f>(findField(*ga, "bboxSize")->get(*ga)) == SFVec3f{2, 3, 4});
+  CHECK(std::any_cast<SFVec3f>(findField(*ga, "bboxCenter")->get(*ga)) == SFVec3f{1, 0, 0});
+}

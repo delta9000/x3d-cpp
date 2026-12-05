@@ -93,3 +93,11 @@ TEST_CASE("mat4 inverse: Ray pointAt") {
   Ray ray{{0,0,0},{0,0,-1}};
   CHECK((feq(ray.pointAt(5).z, -5)));
 }
+
+TEST_CASE("mat4: a plane has no image through a singular frame") {
+  const SFVec4f plane{0, 1, 0, 0};
+  CHECK_FALSE(tryTransformPlane(Mat4::scale({1, 0, 1}), plane).has_value());
+  const auto moved = tryTransformPlane(Mat4::translation({0, 2, 0}), plane);
+  REQUIRE(moved.has_value());
+  CHECK(feq(moved->w, -2.0f)); // y >= 2 after the frame moves up by 2
+}

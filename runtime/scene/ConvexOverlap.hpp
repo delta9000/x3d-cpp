@@ -230,6 +230,17 @@ inline bool tetrahedron(std::array<SFVec3f, 4> &s, int &n, SFVec3f &d) {
 /// True when the two volumes overlap or touch (GJK on A − B).
 inline bool intersects(const Volume &a, const Volume &b) {
   if (a.empty() || b.empty()) return false;
+  // Non-finite input has no meaningful overlap; on NaN every test below is
+  // false, and the loop would run out of iterations.
+  const auto finite = [](const Volume &v) {
+    for (const float x : v.world.m)
+      if (!std::isfinite(x)) return false;
+    for (const SFVec3f &p : v.points)
+      if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) return false;
+    return std::isfinite(v.radius) && std::isfinite(v.height) && std::isfinite(v.half.x) &&
+           std::isfinite(v.half.y) && std::isfinite(v.half.z);
+  };
+  if (!finite(a) || !finite(b)) return false;
   auto support = [&](const SFVec3f &dir) {
     return vec3::sub(a.support(dir), b.support(detail::neg(dir)));
   };
@@ -266,7 +277,10 @@ inline bool intersects(const Volume &a, const Volume &b) {
     }
     if (enclosed) return true;
   }
-  return true; // did not separate within the iteration budget: touching
+  // Out of iterations (the simplex is cycling at the boundary): report a touch
+  // unless the last search direction separates.
+  const float dl = vec3::length(d);
+  return dl < 1e-12f || vec3::dot(support(d), d) >= -tol * dl;
 }
 
 /// True when world point `p` lies in the volume (boundary included).

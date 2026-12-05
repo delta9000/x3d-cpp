@@ -29,7 +29,9 @@ X3DRC control protocol all call it.
 | `sdk::loadFile(path)`, `sdk::loadDocument(text, encoding)` | `parseFile` and `parseDocument` returning a `LoadResult` instead of throwing |
 
 The profile and `coordIndex` checks visit each node once, however many USEs
-reach it, so a node shared through USE is reported once.
+reach it, so a node shared through USE is reported once. The `coordIndex` check
+also covers nodes of expanded PROTO bodies kept beside the scene
+(`protoPeerNodes`).
 
 `fittingProfile` and `profileShortfalls` are in `ProfileFit.cpp`, part of the
 authoring runtime library. `validate` is in `Validate.cpp`, part of the runtime

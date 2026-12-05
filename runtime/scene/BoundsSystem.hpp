@@ -142,7 +142,8 @@ private:
   bool childrenChanged(const X3DNode &n) const {
     std::unordered_set<const X3DNode *> now;
     bool expired = false;
-    forEachChildNode(n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    forEachChildNode(n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+      if (reportsOnly(f)) return;
       now.insert(c.get());
       auto it = lifetime_.find(c.get());
       if (it == lifetime_.end() || it->second.expired()) expired = true;
@@ -175,7 +176,8 @@ private:
       children_[parent].push_back(n);
     if (depth >= kMaxNestingDepth || !indexed_.insert(n).second) return;
     lifetime_[n] = node;
-    forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+    forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
+      if (reportsOnly(f)) return;
       index(c, n, depth + 1);
     });
   }

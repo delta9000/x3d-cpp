@@ -134,14 +134,23 @@ struct Mat4 {
 // ClipPlane equation from its local frame to world (extraction) or eye (render).
 // Column-major inverse `inv`: inv^T component i is the inverse's column i, i.e.
 // (inv^T p)_i = sum_j a[i*4 + j] * p_j.
-inline SFVec4f transformPlane(const Mat4 &m, const SFVec4f &p) {
-  const Mat4 inv = m.inverse();
+inline SFVec4f transformPlaneBy(const Mat4 &inv, const SFVec4f &p) {
   const float *a = inv.m.data();
   return SFVec4f{
       a[0] * p.x + a[1] * p.y + a[2] * p.z + a[3] * p.w,
       a[4] * p.x + a[5] * p.y + a[6] * p.z + a[7] * p.w,
       a[8] * p.x + a[9] * p.y + a[10] * p.z + a[11] * p.w,
       a[12] * p.x + a[13] * p.y + a[14] * p.z + a[15] * p.w};
+}
+// `m` must be invertible (a view matrix); a singular `m` uses the identity.
+inline SFVec4f transformPlane(const Mat4 &m, const SFVec4f &p) {
+  return transformPlaneBy(m.inverse(), p);
+}
+// A singular frame (zero scale) has no plane image: nothing.
+inline std::optional<SFVec4f> tryTransformPlane(const Mat4 &m, const SFVec4f &p) {
+  const auto inv = m.tryInverse();
+  if (!inv) return std::nullopt;
+  return transformPlaneBy(*inv, p);
 }
 // (ISO/IEC 19775-1 Transform). Applied to a column vector right-to-left.
 inline Mat4 transformMatrix(const SFVec3f &translation, const SFRotation &rotation,

@@ -2125,8 +2125,9 @@ private:
     if (geombounds::getField<bool>(*n, "enabled", true)) {
       const SFVec4f local =
           geombounds::getField<SFVec4f>(*n, "plane", {0, 1, 0, 0});
-      activeClips_.push_back(
-          ClipPlaneDesc{transformPlane(worldM, local), n});
+      // A ClipPlane under a singular (zero-scale) frame clips nothing.
+      if (const auto world = tryTransformPlane(worldM, local))
+        activeClips_.push_back(ClipPlaneDesc{*world, n});
     }
     return true;
   }

@@ -106,6 +106,13 @@ template <class Fn> void forEachChildNode(const x3d::nodes::X3DNode &n, Fn &&fn)
   }
 }
 
+/// True for an outputOnly node field that reports nodes placed elsewhere (a
+/// pick sensor's pickedGeometry) rather than containing them. GeoLOD's
+/// outputOnly `children` does contain its displayed tiles, so it is excluded.
+inline bool reportsOnly(const x3d::core::FieldInfo &f) {
+  return f.access == x3d::core::AccessType::OutputOnly && f.x3dName != "children";
+}
+
 /// An SFEnum/MFEnum field's X3D token string(s) via FieldInfo::getEnumString,
 /// which keeps callers decoupled from the generated enum-class types. `dflt` if
 /// the field is absent, is not an enum, or its token string is empty.

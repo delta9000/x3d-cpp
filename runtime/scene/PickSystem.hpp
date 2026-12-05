@@ -212,7 +212,7 @@ public:
       if (!allowed(c.p->path)) continue;
       ++lastCandidateTests_;
       evaluate(worldRay, c.p->node, c.wm, c.wb, c.p->path, cameraPos, cameraUp, best,
-               c.order, bestOrder);
+               c.order, bestOrder, frames);
     }
     best.budgetExceeded = budgetTripped_;
     if (best.hit) best.layer = layering::layerOfPath(best.path);
@@ -641,34 +641,54 @@ private:
 
   // §10.4.3/§23.4.3: picking follows the active transformation path (ADR-0034).
   // Check live selection so Switch and camera-driven LOD changes do not require
-  // rebuilding the geometry-placement index.
+  // rebuilding the geometry-placement index. Only an LOD needs the world frame
+  // (its distance is measured in its own frame, through §36 layout frames as
+  // ViewDependentSystem does), so the walk accumulates matrices only up to the
+  // last LOD on the path and reads children by reference.
   bool pathActive(const extract::PathKey &path, const SFVec3f &cameraPos,
-                  const SFVec3f &cameraUp) const {
+                  const SFVec3f &cameraUp, const layout::FrameSource *frames = nullptr) const {
+    std::size_t lastLod = 0;
+    bool anyLod = false;
+    for (std::size_t i = 0; i + 1 < path.size(); ++i)
+      if (dynamic_cast<const x3d::nodes::LOD *>(path[i]) != nullptr) {
+        lastLod = i;
+        anyLod = true;
+      }
+    std::optional<layout::FrameWalker> walker;
+    if (anyLod && std::any_of(path.begin(), path.begin() + static_cast<std::ptrdiff_t>(lastLod + 1),
+                              [](const X3DNode *n) { return layout::isLayoutFrame(n); })) {
+      const X3DNode *layer = layering::layerOfPath(path);
+      walker.emplace(frames && frames->camera ? frames->camera(layer) : extract::CameraDesc{},
+                     frames ? frames->surface : layout::Surface{});
+    }
     Mat4 world = Mat4::identity();
     for (std::size_t i = 0; i + 1 < path.size(); ++i) {
       const X3DNode *n = path[i];
-      if (TransformSystem::isTransform(n))
+      const bool needWorld = anyLod && i <= lastLod;
+      if (needWorld && TransformSystem::isTransform(n))
         world = world * TransformSystem::localMatrix(n, geoProjection());
-      const std::string type = n->nodeTypeName();
-      if (type == "Switch" || type == "LOD") {
-        const auto kids = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
-            *n, "children", {});
-        int selected = geombounds::getField<int>(*n, "whichChoice", -1);
-        if (type == "LOD") {
-          if (kids.empty()) return false;
-          const SFVec3f center = geombounds::getField<SFVec3f>(*n, "center", {0, 0, 0});
-          const SFVec3f eye = world.inverse().transformPoint(cameraPos);
-          const float dx = eye.x - center.x, dy = eye.y - center.y, dz = eye.z - center.z;
-          const float distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-          selected = lodSelectLevel(*n, distance);
-          selected = std::min(selected, static_cast<int>(kids.size()) - 1);
-        }
+      if (const auto *sw = dynamic_cast<const x3d::nodes::Switch *>(n)) {
+        const MFNode &kids = sw->getChildren();
+        const int selected = sw->getWhichChoice();
         if (selected < 0 || selected >= static_cast<int>(kids.size()) ||
-            kids[selected].get() != path[i + 1]) return false;
+            kids[static_cast<std::size_t>(selected)].get() != path[i + 1]) return false;
+      } else if (const auto *lod = dynamic_cast<const x3d::nodes::LOD *>(n)) {
+        const MFNode &kids = lod->getChildren();
+        if (kids.empty()) return false;
+        const SFVec3f eye = world.inverse().transformPoint(cameraPos);
+        const SFVec3f center = lod->getCenter();
+        const float dx = eye.x - center.x, dy = eye.y - center.y, dz = eye.z - center.z;
+        int selected = lodSelectLevel(*n, std::sqrt(dx * dx + dy * dy + dz * dz));
+        selected = std::min(selected, static_cast<int>(kids.size()) - 1);
+        if (selected < 0 || kids[static_cast<std::size_t>(selected)].get() != path[i + 1])
+          return false;
       }
-      if (type == "Billboard") {
-        const SFVec3f axis = geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0});
-        world = world * billboardLocalMatrix(world, cameraPos, cameraUp, axis);
+      if (needWorld) {
+        if (dynamic_cast<const x3d::nodes::Billboard *>(n) != nullptr) {
+          const SFVec3f axis = geombounds::getField<SFVec3f>(*n, "axisOfRotation", {0, 1, 0});
+          world = world * billboardLocalMatrix(world, cameraPos, cameraUp, axis);
+        }
+        if (walker) world = walker->enter(*n, world, path[i + 1]);
       }
     }
     return true;
@@ -679,12 +699,13 @@ private:
   void evaluate(const Ray &worldRay, X3DNode *shape, const Mat4 &worldM,
                 const Aabb &worldAabb, const extract::PathKey &path,
                 const SFVec3f &cameraPos, const SFVec3f &cameraUp,
-                PickResult &best, std::size_t order, std::size_t &bestOrder) const {
+                PickResult &best, std::size_t order, std::size_t &bestOrder,
+                const layout::FrameSource *frames = nullptr) const {
     // The ray/AABB test is the cheap reject; the path checks walk the whole
     // ancestor chain. Every test must pass, so their order changes nothing but
     // cost (a CAVE pointer picks thousands of placements every frame).
     if (!rayAabb(worldRay, worldAabb)) return;
-    if (!pathActive(path, cameraPos, cameraUp)) return;
+    if (!pathActive(path, cameraPos, cameraUp, frames)) return;
     // Layer.pickable is inputOutput: inspect the retained path on every pick so
     // toggling it takes effect without invalidating the geometry placement cache.
     for (const X3DNode *n : path)
