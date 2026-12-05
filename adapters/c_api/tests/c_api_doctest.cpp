@@ -546,3 +546,81 @@ TEST_CASE("C API validation reports the document checks and profile exceedance")
   CHECK((seen & (1u << X3D_DIAGNOSTIC_UNUSED_PROTO)) != 0);
   CHECK((seen & (1u << X3D_DIAGNOSTIC_DEF_NAME)) != 0);
 }
+
+TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-map faces") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Viewpoint description='A'/>
+    <Viewpoint DEF='B' description='B' position='0 0 5'/>
+    <TextureBackground>
+      <ComposedCubeMapTexture containerField='frontTexture'>
+        <ImageTexture containerField='frontTexture' url='"f.png"'/>
+        <ImageTexture containerField='backTexture' url='"b.png"'/>
+      </ComposedCubeMapTexture>
+    </TextureBackground>
+    <Shape><Appearance DEF='App'/><Text DEF='Text'><FontStyle DEF='Font'/></Text></Shape>
+  </Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+
+  // The bound viewpoint's index needs no earlier viewpoint enumeration.
+  x3d_navigation_data nav{};
+  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(nav.bound_viewpoint == 0);
+  REQUIRE(x3d_session_bind_viewpoint(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 1) == X3D_OK);
+  REQUIRE(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(nav.bound_viewpoint == 1);
+
+  // SFEnum and MFEnum writes; unknown tokens and type mismatches are rejected.
+  const x3d_node *app = nullptr, *font = nullptr;
+  REQUIRE(x3d_session_find_def(session, "App", &app) == X3D_OK);
+  REQUIRE(x3d_session_find_def(session, "Font", &font) == X3D_OK);
+  const x3d_string blend = {"BLEND", 5}, bogus = {"BOGUS", 5};
+  const x3d_string justify[] = {{"MIDDLE", 6}, {"BEGIN", 5}};
+  const x3d_value sfEnum = {X3D_SFENUM, 1, &blend};
+  const x3d_value unknown = {X3D_SFENUM, 1, &bogus};
+  const x3d_value asString = {X3D_SFSTRING, 1, &blend};
+  const x3d_value twoTokens = {X3D_SFENUM, 2, justify};
+  const x3d_value mfEnum = {X3D_MFENUM, 2, justify};
+  CHECK(x3d_session_set_field(session, app, "alphaMode", &unknown) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_set_field(session, app, "alphaMode", &asString) == X3D_ERR_TYPE);
+  CHECK(x3d_session_set_field(session, app, "alphaMode", &twoTokens) == X3D_ERR_ARGUMENT);
+  REQUIRE(x3d_session_set_field(session, app, "alphaMode", &sfEnum) == X3D_OK);
+  REQUIRE(x3d_session_post_event(session, font, "justify", &mfEnum) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 2) == X3D_OK);
+  x3d_field_value *stored = nullptr;
+  x3d_value view{};
+  REQUIRE(x3d_session_get_field(session, app, "alphaMode", &stored) == X3D_OK);
+  REQUIRE(x3d_field_value_view(stored, &view) == X3D_OK);
+  REQUIRE(view.count == 1);
+  const auto *token = static_cast<const x3d_string *>(view.data);
+  CHECK(std::string(token->data, token->size) == "BLEND");
+  x3d_field_value_free(stored);
+  REQUIRE(x3d_session_get_field(session, font, "justify", &stored) == X3D_OK);
+  REQUIRE(x3d_field_value_view(stored, &view) == X3D_OK);
+  REQUIRE(view.count == 2);
+  token = static_cast<const x3d_string *>(view.data);
+  CHECK(std::string(token[0].data, token[0].size) == "MIDDLE");
+  CHECK(std::string(token[1].data, token[1].size) == "BEGIN");
+  x3d_field_value_free(stored);
+
+  // A TextureBackground face authored as a ComposedCubeMapTexture.
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  x3d_environment *env = nullptr;
+  REQUIRE(x3d_session_environment(session, &env) == X3D_OK);
+  x3d_texture_data face{};
+  REQUIRE(x3d_environment_face(env, 0, &face) == X3D_OK);
+  CHECK(face.source == X3D_TEXTURE_CUBE);
+  CHECK(face.stage_count == 6);
+  CHECK(x3d_environment_face(env, 1, &face) == X3D_ERR_NOT_FOUND);
+  x3d_environment_free(env);
+  REQUIRE(x3d_session_destroy(session) == X3D_OK);
+}

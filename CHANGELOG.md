@@ -510,6 +510,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **C ABI exports and SOVERSION (ABI change).** `libx3d_c` exports only the
+  functions `x3d_c.h` declares, from an explicit list in
+  `adapters/c_api/x3d_c.map` (the macOS export list is derived from it). The
+  internal Duktape hooks `x3d_duktape_date_now_ms` and
+  `x3d_duk_exec_timeout_check` are no longer exported. The shared library's
+  `SOVERSION` and ELF symbol version now follow `X3D_C_API_VERSION`:
+  `libx3d_c.so.2` with version node `X3D_C_2` (was `libx3d_c.so.1`, `X3D_C_1`).
+  Hosts linked against the old soname must relink.
+
 - **Per-event field lookups no longer copy the field table.** Dirty
   classification, `postEvent` type checks, `postOutputEvent`, ROUTE delivery
   and Script SAI field access used `effectiveFields()`, which copies the
@@ -611,6 +620,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   installed imported-target set.
 
 ### Fixed
+
+- **C API enum writes, viewpoint indices and cube-map Background faces.**
+  `x3d_session_set_field` and `x3d_session_post_event` accept `X3D_SFENUM` and
+  `X3D_MFENUM` values (unknown tokens fail with `X3D_ERR_ARGUMENT`); they were
+  rejected as unsupported. `x3d_navigation_data::bound_viewpoint` was -1
+  unless a viewpoint enumeration call came first, and indexed calls used the
+  last enumeration while the count walked the scene again; every viewpoint
+  call now walks the current scene. `x3d_session_environment` dropped
+  TextureBackground faces authored as cube-map textures.
 
 - **MSVC conversion warnings.** Generated `float` defaults (SFFloat, MFFloat
   and the single-precision vector, colour and rotation types) are written as

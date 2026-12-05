@@ -130,8 +130,8 @@ return `X3D_ERR_UNSUPPORTED`. Input calls apply on the next tick.
 | `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move` | Navigation gestures. See [Navigation](subsystems/system-navigation.md#exposed-interface). |
 | `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
 | `x3d_session_set_nav_mode` | Overrides `NavigationInfo.type`; `X3D_NAV_SCENE` restores it. |
-| `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index. |
-| `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The scene's viewpoints in document order: node, description, type name and whether it is bound. |
+| `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index in the viewpoint list. |
+| `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The scene's viewpoints in document order: node, description, type name and whether it is bound. Every viewpoint call walks the current scene, so an index always names the same viewpoint in all of them. |
 | `x3d_session_bind_viewpoint` | Queues `set_bind` TRUE on a viewpoint by index. |
 
 An Anchor whose url is a fragment binds that viewpoint in the runtime. Any
@@ -236,7 +236,7 @@ the element type and required alignment of the array at `x3d_value.data`.
 | SF/MFQuaternion | `double` | 4 in x, y, z, w order |
 | SF/MFMatrix3f, Matrix4f | `float` | 9 or 16 in row-major order |
 | SF/MFMatrix3d, Matrix4d | `double` | 9 or 16 in row-major order |
-| SF/MFEnum | `x3d_string` | 1 per token, read and listen only |
+| SF/MFEnum | `x3d_string` | 1 per token; a write with a token the field does not define fails with `X3D_ERR_ARGUMENT` |
 
 SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
 The C adapter attaches no audio or physics backend; it attaches a script engine
@@ -307,6 +307,9 @@ the adapter.
 | `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
-the linked library's ABI major. Major 2 added fields to `x3d_texture_data`,
+the linked library's ABI major, and the shared library's `SOVERSION`
+(`libx3d_c.so.2`) and ELF symbol version (`X3D_C_2`) are the same number. The
+shared library exports exactly the functions the header declares, listed in
+`adapters/c_api/x3d_c.map`. Major 2 added fields to `x3d_texture_data`,
 `x3d_material_data` and `x3d_session_options`, and the resource handler. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).
