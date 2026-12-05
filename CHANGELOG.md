@@ -510,6 +510,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Packed geometry is shared across placements.** `Geometry::packed` is now a
+  `PackedMeshRef` (`shared_ptr<const PackedMesh>`, non-null on packed items),
+  so USE'd external geometry holds one payload like `RenderItem::mesh`. Read
+  it as `item.geometry_ext.packed->…`.
+- **Extrusion `ccw=FALSE` reverses the normals, not the winding.** It now
+  matches the composed sets and ElevationGrid: vertex order is kept,
+  `MeshData::ccw` says which winding is front, and generated normals point out
+  of the front face. Before, the winding swap and `MeshData::ccw` cancelled
+  out and the normals disagreed with the triangles.
 - **C ABI exports and SOVERSION (ABI change).** `libx3d_c` exports only the
   functions `x3d_c.h` declares, from an explicit list in
   `adapters/c_api/x3d_c.map` (the macOS export list is derived from it). The
@@ -637,6 +646,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Extraction on hostile input.** Grid size estimates saturate instead of
+  wrapping past `maxMeshVertices`; fan, strip and line counts are clamped to
+  the coordinates; ear clipping, the Extrusion spine check, the NURBS trim
+  sweep, texture container nesting (`refOf`), MultiTextureCoordinate nesting
+  and volume ray marching are bounded; `sampleVolume` and the `CameraFit.hpp`
+  helpers accept non-finite coordinates and out-of-range fields of view.
+- **SceneExtractor state.** `sceneWorldBounds()` includes packed items; a
+  reused item id no longer keeps a previous placement's packed payload,
+  volume, particles or skin; skin-change lookups no longer grow maps on every
+  tick; skin bindings and camera/fog/background hand-out state for nodes that
+  left the scene are dropped at each full walk.
+- **glTF export.** Numbers are written independently of `LC_NUMERIC`, and
+  sampler wrap modes follow a `TextureProperties` node (including
+  `MIRRORED_REPEAT`).
 - **X3DRC policy, limits and transports.** The denylist below admin now
   covers the Background `*Url` fields, `load` on url-bearing nodes (Inline)
   and ProgramShader. When several policy rules bound one field, a write must

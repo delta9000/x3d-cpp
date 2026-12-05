@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -38,14 +39,15 @@ namespace {
 // glTF constants.
 constexpr int kFloat = 5126, kUint32 = 5125;
 constexpr int kArrayBuffer = 34962, kElementArrayBuffer = 34963;
-constexpr int kRepeat = 10497, kClampToEdge = 33071;
+constexpr int kRepeat = 10497, kMirroredRepeat = 33648, kClampToEdge = 33071;
 constexpr float kMinRange = 1e-6f; // glTF light range must be positive
 
 std::string num(double v) {
   if (!std::isfinite(v) || v == 0.0) v = 0.0; // also folds -0 to 0
+  // to_chars ignores LC_NUMERIC; snprintf would emit ',' under some locales.
   char buf[40];
-  std::snprintf(buf, sizeof buf, "%.9g", v);
-  return buf;
+  const auto res = std::to_chars(buf, buf + sizeof buf, v, std::chars_format::general, 9);
+  return std::string(buf, res.ptr);
 }
 
 std::string quote(const std::string &s) {
@@ -2501,10 +2503,15 @@ private:
       ++report_.droppedTextures;
       return {};
     }
+    // glTF has REPEAT, MIRRORED_REPEAT and CLAMP_TO_EDGE; the X3D clamp modes
+    // all map to CLAMP_TO_EDGE.
+    const auto wrap = [](bool repeat, BoundaryMode mode) {
+      return !repeat ? kClampToEdge : mode == BoundaryMode::MirroredRepeat ? kMirroredRepeat : kRepeat;
+    };
     const int sampler = intern(
         samplers_,
-        "{\"wrapS\":" + std::to_string(ref.repeatS ? kRepeat : kClampToEdge) +
-            ",\"wrapT\":" + std::to_string(ref.repeatT ? kRepeat : kClampToEdge) +
+        "{\"wrapS\":" + std::to_string(wrap(ref.repeatS, ref.extSampler.boundaryModeS)) +
+            ",\"wrapT\":" + std::to_string(wrap(ref.repeatT, ref.extSampler.boundaryModeT)) +
             "}");
     const int texture =
         intern(textures_, "{\"sampler\":" + std::to_string(sampler) +

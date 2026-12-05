@@ -36,8 +36,11 @@ inline AlphaMode alphaModeFromToken(const std::string &t) {
 inline SamplerParams samplerOf(const std::shared_ptr<X3DNode> &texNode) {
   SamplerParams s;
   if (!texNode) return s;
-  s.repeatS = geombounds::getField<bool>(*texNode, "repeatS", true);
-  s.repeatT = geombounds::getField<bool>(*texNode, "repeatT", true);
+  // §18.4.9: a TextureProperties node's boundary modes govern and the texture's
+  // own repeatS/T are ignored; extendedSamplerOf back-derives the bools.
+  const ExtendedSamplerParams ext = extendedSamplerOf(texNode);
+  s.repeatS = ext.repeatS;
+  s.repeatT = ext.repeatT;
   if (auto tp = geombounds::getNode(*texNode, "textureProperties")) {
     s.generateMipmaps =
         geombounds::getField<bool>(*tp, "generateMipMaps", true);
@@ -56,21 +59,55 @@ inline SFString mappingOf(const X3DNode &materialNode, const char *textureFieldN
   return geombounds::getField<SFString>(materialNode, mappingName.c_str(), SFString{});
 }
 
+namespace material_detail {
+// Texture containers (cube faces, MultiTexture stages, 3D slices) nest only a
+// few levels in valid content. A DEF/USE cycle or a shared-subtree fan-out must
+// not recurse without bound, so one refOf() call stops descending past
+// kMaxTextureNesting levels or kMaxTextureRefs resolved nodes; the refs beyond
+// either limit come back empty.
+inline constexpr int kMaxTextureNesting = 8;
+inline constexpr int kMaxTextureRefs = 4096;
+struct RefBudget {
+  int depth = 0;
+  int refs = 0;
+};
+} // namespace material_detail
+
+inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slot slot,
+                        material_detail::RefBudget &budget);
+
 // Resolve one texture node into a TextureRef for the given slot, recursively
 // retaining cube faces and MultiTexture stages.
 inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
                         TextureRef::Slot slot) {
+  material_detail::RefBudget budget;
+  return refOf(texNode, slot, budget);
+}
+
+inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slot slot,
+                        material_detail::RefBudget &budget) {
   TextureRef ref;
   ref.slot = slot;
   if (!texNode) return ref;
+  if (budget.depth >= material_detail::kMaxTextureNesting ||
+      budget.refs >= material_detail::kMaxTextureRefs)
+    return ref;
+  ++budget.refs;
+  struct Nest {
+    int &depth;
+    explicit Nest(int &d) : depth(d) { ++depth; }
+    ~Nest() { --depth; }
+    Nest(const Nest &) = delete;
+    Nest &operator=(const Nest &) = delete;
+  } nest(budget.depth);
   ref.sourceNode = texNode;
   const std::string t = texNode->nodeTypeName();
-  ref.sampler = samplerOf(texNode);
-  ref.repeatS = ref.sampler.repeatS;
-  ref.repeatT = ref.sampler.repeatT;
   // full §18.4.9 sampler descriptor (TextureProperties
   // boundary/filter/mipmap/anisotropy) co-located with the legacy sampler read.
   ref.extSampler = extendedSamplerOf(texNode);
+  ref.sampler = samplerOf(texNode);
+  ref.repeatS = ref.sampler.repeatS;
+  ref.repeatT = ref.sampler.repeatT;
 
   if (t == "PixelTexture") {
     ref.source = TextureRef::Source::Inline;
@@ -85,7 +122,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
     ref.source = TextureRef::Source::Cube;
     for (const char *face : {"frontTexture", "backTexture", "leftTexture", "rightTexture",
                              "topTexture", "bottomTexture"})
-      ref.cubeFaces.push_back(refOf(geombounds::getNode(*texNode, face), slot));
+      ref.cubeFaces.push_back(refOf(geombounds::getNode(*texNode, face), slot, budget));
   } else if (t == "GeneratedCubeMapTexture") {
     // §34.4.2: rendered at run time by the consumer (TextureRef::generatedCube).
     ref.source = TextureRef::Source::Cube;
@@ -120,7 +157,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
     ref.source = TextureRef::Source::Tex3D;
     ref.repeatR = geombounds::getField<bool>(*texNode, "repeatR", true);
     for (const auto &slice : geombounds::getField<MFNode>(*texNode, "texture", {}))
-      ref.tex3dSlices.push_back(refOf(slice, slot));
+      ref.tex3dSlices.push_back(refOf(slice, slot, budget));
     ref.tex3d.depth = static_cast<uint32_t>(ref.tex3dSlices.size());
   } else if (t == "ImageTexture3D") {
     // §33.4.2: a volume file (DDS, NRRD) the TextureResolver decodes into
@@ -139,7 +176,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode,
     const auto alpha = geombounds::getField<float>(*texNode, "alpha", 1.0f);
     for (std::size_t i = 0; i < kids.size(); ++i) {
       if (!kids[i]) continue;
-      TextureRef stage = refOf(kids[i], slot);
+      TextureRef stage = refOf(kids[i], slot, budget);
       stage.channel = static_cast<int>(i);
       // §18.4.3: missing stage entries use the specified defaults.
       stage.multiMode = i < modes.size() ? modes[i] : "MODULATE";

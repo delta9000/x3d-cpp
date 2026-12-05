@@ -161,6 +161,11 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
     return {};
   for (const Loop &loop : contours)
     addLoop(edges, loop, false);
+  // The sweep is quadratic in edges and crossings; refuse inputs past the
+  // documented limits instead of running without bound.
+  if (edges.size() > kMaxTriangulationEdges || columns > kMaxTriangulationGrid ||
+      rows > kMaxTriangulationGrid)
+    return {};
 
   for (int j = 1; j < rows; ++j) {
     const double y = std::lerp(min.y, max.y, double(j) / rows);
@@ -180,6 +185,7 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
   // two edges exchange order, including at clipping and grid intersections.
   std::sort(edges.begin(), edges.end(),
             [](const Edge &a, const Edge &b) { return a.left.x < b.left.x; });
+  std::size_t crossings = 0;
   for (std::size_t i = 0; i < edges.size(); ++i) {
     const Edge &a = edges[i];
     const double right = std::min(max.x, a.right.x);
@@ -198,6 +204,8 @@ Triangulation triangulate(const Loop &boundary, std::span<const Loop> contours,
             std::abs(a.yAt(hi) - a.yAt(lo)) < std::abs(b.yAt(hi) - b.yAt(lo))
                 ? a
                 : b;
+        if (++crossings > kMaxTriangulationCrossings)
+          return {};
         events.push_back(
             {x, Crossing{i, j, static_cast<double>(flatter.yAt(x))}});
       }

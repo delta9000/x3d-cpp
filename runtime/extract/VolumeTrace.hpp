@@ -343,16 +343,17 @@ private:
     float t0 = 0, t1 = 0;
     if (!rayBox(p, l, t0, t1)) return 1.0f;
     t1 = std::min(t1, lightDistance(L, p));
-    const float h = step_ * 2;
+    const March m = march(0, t1, step_ * 2);
     float trans = 1.0f;
-    for (float t = h; t < t1 && trans > 0.005f; t += h) {
+    for (int i = 1; i < m.count && trans > 0.005f; ++i) {
+      const float t = static_cast<float>(i) * m.step;
       const SFVec3f q = add(p, mul(l, t));
       const SFVec3f stp = volumeTexCoord(d_, q);
       const Rgba voxel = sample(*voxels_, stp);
       Rgba c = voxel;
       if (density_) opacityMap(*density_, voxel, c);
       else defaultOpacityMap(voxel, c);
-      trans *= std::pow(1.0f - clamp01(c.a), h / refStep_);
+      trans *= std::pow(1.0f - clamp01(c.a), m.step / refStep_);
     }
     return trans;
   }
@@ -586,7 +587,9 @@ private:
 
   SFColorRGBA project(const VolumeStyle &s, float t0, float t1, int /*segment*/) const {
     Projected pr;
-    for (float t = t0 + step_ / 2; t < t1; t += step_) projectSample(s, pr, at(t).voxel);
+    const March m = march(t0, t1, step_);
+    for (int i = 0; i < m.count && m.at(t0, i + 0.5f) < t1; ++i)
+      projectSample(s, pr, at(m.at(t0, i + 0.5f)).voxel);
     const Rgba r = projectResult(s, pr);
     return {clamp01(r.r), clamp01(r.g), clamp01(r.b), clamp01(r.a)};
   }
@@ -596,8 +599,9 @@ private:
     std::map<int, Projected> projected; // segment id -> projection (Segmented)
     static const VolumeStyle kDefault{};
     const bool segmented = d_.kind == VolumeDesc::Kind::Segmented;
-    for (float t = t0 + step_ / 2; t < t1 && acc.a < 0.995f; t += step_) {
-      const Point pt = at(t);
+    const March m = march(t0, t1, step_);
+    for (int i = 0; i < m.count && m.at(t0, i + 0.5f) < t1 && acc.a < 0.995f; ++i) {
+      const Point pt = at(m.at(t0, i + 0.5f));
       const VolumeStyle *style = &d_.styles.front();
       if (segmented) {
         const int id = segmentAt(pt.stp);
@@ -612,7 +616,7 @@ private:
       density_ = densityStyle(style);
       Rgba c = pt.voxel;
       apply(style->enabled ? *style : kDefault, pt, c); // a disabled style is absent
-      over(acc, c, 1.0f - std::pow(1.0f - clamp01(c.a), step_ / refStep_));
+      over(acc, c, 1.0f - std::pow(1.0f - clamp01(c.a), m.step / refStep_));
     }
     for (const auto &[id, pr] : projected) {
       const Rgba r = projectResult(*d_.segmentStyle(id), pr);
@@ -632,8 +636,9 @@ private:
       float value;
     };
     std::vector<Crossing> hits;
-    for (float t = t0 + step_; acc.a < 0.995f; t += step_) {
-      const float tc = std::min(t, t1);
+    const March m = march(t0, t1, step_);
+    for (int i = 1; i <= std::max(1, m.count) && acc.a < 0.995f; ++i) {
+      const float tc = std::min(m.at(t0, static_cast<float>(i)), t1);
       const float cur = scalar(volumeTexCoord(d_, add(origin_, mul(dir_, tc))));
       hits.clear();
       for (float v : values)
@@ -665,6 +670,32 @@ private:
   const Volume3D *voxels_;
   SFVec3f spacing_{1, 1, 1};
   float refStep_ = 1, step_ = 1;
+
+  // A ray segment's sample spacing and count. The volume's dimensions and
+  // voxel counts are untrusted: a step below the float spacing of t would
+  // never advance, and a huge extent would sample without bound. Index the
+  // samples instead of accumulating t, and widen the step so a segment takes
+  // at most kMaxRaySamples samples.
+  static constexpr int kMaxRaySamples = 1 << 16;
+  struct March {
+    float step = 1;
+    int count = 0;
+    float at(float t0, float i) const { return t0 + i * step; }
+  };
+  static March march(float t0, float t1, float step) {
+    March m;
+    const float span = t1 - t0;
+    if (!(span > 0) || !std::isfinite(span) || !(step > 0) || !std::isfinite(step)) return m;
+    const float n = std::ceil(span / step);
+    if (!(n <= static_cast<float>(kMaxRaySamples))) {
+      m.step = span / static_cast<float>(kMaxRaySamples);
+      m.count = kMaxRaySamples;
+    } else {
+      m.step = step;
+      m.count = static_cast<int>(n);
+    }
+    return m;
+  }
   Mat4 inverse_ = Mat4::identity();
   SFVec3f origin_{0, 0, 0}, dir_{0, 0, -1}, view_{0, 0, 1};
   const VolumeStyle *density_ = nullptr;

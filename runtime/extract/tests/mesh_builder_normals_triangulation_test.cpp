@@ -80,7 +80,7 @@ TEST_CASE("mesh builder normals triangulation: ccw reverses the generated normal
   MeshData mF = buildLocalMesh(gF.get(), geo::builtinProjection());
 
   CHECK((mT.hasNormals && mF.hasNormals));
-  CHECK((mT.normals.size() == mF.normals.size() && !mT.normals.empty()));
+  REQUIRE((mT.normals.size() == mF.normals.size() && !mT.normals.empty()));
   // ccw=TRUE => +Z (right-hand rule on CCW winding).
   CHECK((vecEq(mT.normals[0], SFVec3f{0, 0, 1})));
   // ccw=FALSE => generated normal reversed => -Z, opposite ccw=TRUE.

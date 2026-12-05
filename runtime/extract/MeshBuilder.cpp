@@ -94,11 +94,22 @@ earClipPolygon(const std::vector<SFVec3f> &poly) {
   for (int i = 0; i < n; ++i)
     rem[i] = i;
 
+  // Ear clipping is O(n^2)..O(n^3) in the ring size, and the ring comes from
+  // untrusted coordIndex/crossSection data. Spend at most kEarClipWork corner
+  // and containment tests per polygon; past that, fan the remaining ring.
+  constexpr std::size_t kEarClipWork = std::size_t{1} << 22;
+  std::size_t work = 0;
   int guard = 0;
   while (static_cast<int>(rem.size()) > 3 && guard++ < 4 * n) {
     bool clipped = false;
     const int m = static_cast<int>(rem.size());
+    if (work > kEarClipWork) {
+      for (int k = 1; k + 1 < m; ++k)
+        tris.push_back({rem[0], rem[k], rem[k + 1]});
+      return tris;
+    }
     for (int i = 0; i < m; ++i) {
+      work += static_cast<std::size_t>(m);
       const int ia = rem[(i + m - 1) % m], ib = rem[i], ic = rem[(i + 1) % m];
       const P2 &a = pp[ia], &b = pp[ib], &c = pp[ic];
       // Convex corner w.r.t. CCW orientation (cross >= 0). Skip reflex.
@@ -272,13 +283,20 @@ bool resolveGridTexCoords(MeshData &m, const std::vector<SFVec2f> &point) {
   return true;
 }
 
+// §18.4.4: MultiTextureCoordinate.texCoord holds single texture coordinate
+// nodes. A nested MultiTextureCoordinate (possibly a DEF/USE cycle) is not one,
+// so it is skipped rather than recursed into.
+static bool isMultiTexCoord(const X3DNode *n) {
+  return n && n->nodeTypeName() == "MultiTextureCoordinate";
+}
+
 std::vector<SFVec2f> texturePoints2D(const X3DNode &tc) {
   using namespace ::x3d::runtime::geombounds;
   const std::string type = tc.nodeTypeName();
   if (type == "MultiTextureCoordinate") {
     const auto children = getField<MFNode>(tc, "texCoord", {});
     for (const auto &child : children) {
-      if (!child)
+      if (!child || isMultiTexCoord(child.get()))
         continue;
       auto points = texturePoints2D(*child);
       if (!points.empty())
@@ -315,7 +333,7 @@ std::vector<SFVec3f> texturePoints3D(const X3DNode &tc) {
   const std::string type = tc.nodeTypeName();
   if (type == "MultiTextureCoordinate") {
     for (const auto &child : getField<MFNode>(tc, "texCoord", {})) {
-      if (!child || texturePoints2D(*child).empty()) continue;
+      if (!child || isMultiTexCoord(child.get()) || texturePoints2D(*child).empty()) continue;
       return texturePoints3D(*child);
     }
     return {};
@@ -341,7 +359,8 @@ std::vector<std::vector<SFVec2f>> texturePointSets2D(const X3DNode &tc) {
   const auto children = getField<MFNode>(tc, "texCoord", {});
   out.reserve(children.size());
   for (const auto &child : children)
-    out.push_back(child ? texturePoints2D(*child) : std::vector<SFVec2f>{});
+    out.push_back(child && !isMultiTexCoord(child.get()) ? texturePoints2D(*child)
+                                                         : std::vector<SFVec2f>{});
   return out;
 }
 
@@ -705,22 +724,11 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   // (ADR-0031, §13.3.5.4.5): fewer than 2 distinct
   // (coincident-collapsed) spine points => nothing is rendered. The element
   // count guard above (ns<2) does not catch a spine of repeated coincident
-  // points, which has no defined SCP plane.
-  {
-    int distinct = 0;
-    for (int i = 0; i < ns; ++i) {
-      bool dup = false;
-      for (int k = 0; k < i; ++k)
-        if (coincident3(spine[i], spine[k])) {
-          dup = true;
-          break;
-        }
-      if (!dup)
-        ++distinct;
-    }
-    if (distinct < 2)
-      return;
-  }
+  // points, which has no defined SCP plane. Two distinct points exist iff some
+  // point differs from the first (linear; the spine is untrusted input).
+  if (std::none_of(spine.begin() + 1, spine.end(),
+                   [&](const SFVec3f &p) { return !coincident3(p, spine[0]); }))
+    return;
 
   // SF-or-MF clamp-to-last picker.
   const auto pickScale = [&](int i) -> SFVec2f {
@@ -947,20 +955,16 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
   const auto lid = [&](int i, int k) {
     return static_cast<std::uint32_t>(i * nc + k);
   };
-  // Emit a flat-normal triangle (a,b,c) honoring ccw (swap b/c when !ccw),
-  // retaining the lattice id of each source (section,crossSectionVertex) and,
-  // when genTexCoords, the per-corner UV (ua,ub,uc) parallel to positions. The
-  // ccw swap reorders b/c, the lattice ids and the UVs in lockstep.
+  // Emit a flat-normal triangle (a,b,c), retaining the lattice id of each
+  // source (section,crossSectionVertex) and, when genTexCoords, the per-corner
+  // UV (ua,ub,uc) parallel to positions. As for the other generated geometry,
+  // ccw=FALSE keeps the vertex order (MeshData::ccw tells the renderer which
+  // winding is front) and reverses the generated normal (§13.3.5).
   const auto emit = [&](int ia, int ka, int ib, int kb, int ic, int kc,
                         SFVec2f ua, SFVec2f ub, SFVec2f uc) {
-    SFVec3f a = verts[lid(ia, ka)], b = verts[lid(ib, kb)],
-            c = verts[lid(ic, kc)];
-    std::uint32_t la = lid(ia, ka), lb = lid(ib, kb), lc = lid(ic, kc);
-    if (!ccw) {
-      std::swap(b, c);
-      std::swap(lb, lc);
-      std::swap(ub, uc);
-    }
+    const SFVec3f a = verts[lid(ia, ka)], b = verts[lid(ib, kb)],
+                  c = verts[lid(ic, kc)];
+    const std::uint32_t la = lid(ia, ka), lb = lid(ib, kb), lc = lid(ic, kc);
     auto base = static_cast<std::uint32_t>(m.positions.size());
     m.positions.push_back(a);
     m.positions.push_back(b);
@@ -971,8 +975,9 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
     m.latticeIndex.push_back(la);
     m.latticeIndex.push_back(lb);
     m.latticeIndex.push_back(lc);
-    const SFVec3f n =
-        faceNormal(verts[lid(ia, ka)], verts[lid(ib, kb)], verts[lid(ic, kc)]);
+    SFVec3f n = faceNormal(a, b, c);
+    if (!ccw)
+      n = SFVec3f{-n.x, -n.y, -n.z};
     m.normals.push_back(n);
     m.normals.push_back(n);
     m.normals.push_back(n);
@@ -997,8 +1002,8 @@ void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
 
   // Caps: fan over the closed cross-section at the first/last spine point.
   // - The cap winding is the spec's: beginCap faces -Y (toward the spine
-  // start), endCap faces +Y. We fan v0,vk,vk+1 over the cross-section; ccw is
-  // honored by emit(). beginCap uses reversed order so its outward face opposes
+  // start), endCap faces +Y. We fan v0,vk,vk+1 over the cross-section; ccw=FALSE
+  // flips the normal in emit(). beginCap uses reversed order so its outward face opposes
   // endCap. Cap UVs use the cross-section's own 2D coords normalized to the
   // bbox.
   const int capCount = csClosed ? nc - 1 : nc; // skip duplicate closing vertex.
@@ -1746,8 +1751,12 @@ namespace {
 // from its fields before tessellation; 0 for every other type.
 std::size_t estimatedPositions(const X3DNode &geom) {
   const auto t = geom.nodeTypeName();
+  // Saturates instead of wrapping, so a huge grid cannot slip under the cap.
+  constexpr std::size_t kMax = std::numeric_limits<std::size_t>::max();
   const auto cells = [](std::size_t a, std::size_t b) {
-    return a < 2 || b < 2 ? std::size_t{0} : (a - 1) * (b - 1) * 6;
+    if (a < 2 || b < 2) return std::size_t{0};
+    if (a - 1 > kMax / 6 / (b - 1)) return kMax;
+    return (a - 1) * (b - 1) * 6;
   };
   if (t == "ElevationGrid" || t == "GeoElevationGrid")
     return cells(static_cast<std::size_t>(std::max(0, geombounds::getField<int>(geom, "xDimension", 0))),
@@ -1756,7 +1765,8 @@ std::size_t estimatedPositions(const X3DNode &geom) {
     const auto spine = geombounds::getField<std::vector<SFVec3f>>(geom, "spine", {}).size();
     const auto section =
         geombounds::getField<std::vector<SFVec2f>>(geom, "crossSection", {}).size();
-    return cells(spine, section) + 2 * section * 3; // sides plus both caps
+    const std::size_t sides = cells(spine, section), caps = 2 * section * 3;
+    return sides > kMax - caps ? kMax : sides + caps; // sides plus both caps
   }
   return 0;
 }
@@ -2133,6 +2143,21 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   const auto ok = [&](int i) {
     return i >= 0 && i < static_cast<int>(pts.size());
   };
+  // fanCount / stripCount / vertexCount partition the implicit coord run.
+  // Counts are untrusted: clamp each to the points left and stop at the end of
+  // the run, so the running offset cannot overflow and a huge count cannot
+  // spin. A negative count contributes no vertices.
+  const auto forEachRun = [&](const std::vector<int> &counts, auto &&fn) {
+    const auto n = static_cast<long long>(pts.size());
+    long long v0 = 0;
+    int faceNo = 0;
+    for (int c : counts) {
+      if (v0 >= n) break;
+      const long long run = std::min<long long>(std::max(c, 0), n - v0);
+      fn(static_cast<int>(v0), static_cast<int>(run), faceNo++);
+      v0 += run;
+    }
+  };
 
   // source-index adjacency: when no Normal is authored, record per emitted
   // corner the coord index it came from, so a creaseAngle post-pass can fuse
@@ -2205,9 +2230,9 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       // generated face normal. Per rendering.md §11.4.x / geometry3D.md
       // §13.3.x, ccw=FALSE reverses the direction of the generated normal. We
       // negate here (rather than swapping the winding) so the index/position
-      // order stays the authored order; the Extrusion path achieves the same
-      // net normal by swapping b/c. mesh.ccw is still reported verbatim, and
-      // authored Normal nodes (the branch above) are never flipped.
+      // order stays the authored order, as ElevationGrid and Extrusion do.
+      // mesh.ccw is still reported verbatim, and authored Normal nodes (the
+      // branch above) are never flipped.
       SFVec3f n = faceNormal(pa, pb, pc);
       if (!mesh.ccw)
         n = SFVec3f{-n.x, -n.y, -n.z};
@@ -2411,31 +2436,25 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   } else if (t == "TriangleFanSet") {
     const auto counts =
         geombounds::getField<std::vector<int>>(*geom, "fanCount", {});
-    int v0 = 0, faceNo = 0;
-    for (int c : counts) {
+    // One color/normal per fan, not per triangle.
+    forEachRun(counts, [&](int v0, int c, int faceNo) {
       for (int k = 1; k + 1 < c; ++k)
-        if (ok(v0) && ok(v0 + k) && ok(v0 + k + 1))
-          addTriangle(Corner{v0, v0, faceNo}, Corner{v0 + k, v0 + k, faceNo},
-                      Corner{v0 + k + 1, v0 + k + 1, faceNo});
-      v0 += c;
-      ++faceNo; // One color/normal per fan, not per triangle.
-    }
+        addTriangle(Corner{v0, v0, faceNo}, Corner{v0 + k, v0 + k, faceNo},
+                    Corner{v0 + k + 1, v0 + k + 1, faceNo});
+    });
   } else if (t == "TriangleStripSet") {
     const auto counts =
         geombounds::getField<std::vector<int>>(*geom, "stripCount", {});
-    int v0 = 0, faceNo = 0;
-    for (int c : counts) {
+    // One color/normal per strip, not per triangle.
+    forEachRun(counts, [&](int v0, int c, int faceNo) {
       for (int k = 0; k + 2 < c; ++k) {
         int ai = v0 + k, bi = v0 + k + 1, di = v0 + k + 2;
         if (k & 1)
           std::swap(bi, di); // winding flip on odd triangles.
-        if (ok(ai) && ok(bi) && ok(di))
-          addTriangle(Corner{ai, ai, faceNo}, Corner{bi, bi, faceNo},
-                      Corner{di, di, faceNo});
+        addTriangle(Corner{ai, ai, faceNo}, Corner{bi, bi, faceNo},
+                    Corner{di, di, faceNo});
       }
-      v0 += c;
-      ++faceNo; // One color/normal per strip, not per triangle.
-    }
+    });
   } else if (t == "QuadSet") {
     int faceNo = 0;
     for (std::size_t i = 0; i + 3 < pts.size(); i += 4, ++faceNo) {
@@ -2508,18 +2527,12 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
       mesh.topology = Topology::Lines;
       const auto counts =
           geombounds::getField<std::vector<int>>(*geom, "vertexCount", {});
-      int v0 = 0, faceNo = 0;
-      for (int c : counts) {
+      forEachRun(counts, [&](int v0, int c, int faceNo) {
         for (int k = 0; k + 1 < c; ++k) {
-          int ai = v0 + k, bi = v0 + k + 1;
-          if (ok(ai) && ok(bi)) {
-            emitVertex(Corner{ai, ai, faceNo});
-            emitVertex(Corner{bi, bi, faceNo});
-          }
+          emitVertex(Corner{v0 + k, v0 + k, faceNo});
+          emitVertex(Corner{v0 + k + 1, v0 + k + 1, faceNo});
         }
-        v0 += c;
-        ++faceNo;
-      }
+      });
     } else { // PointSet
       // The whole coord `point` array is one 0..N-1 run of GL_POINTS. Color is
       // per-vertex by coord index (PointSet has no colorIndex/colorPerVertex).

@@ -28,6 +28,9 @@ throws `ParseResourceLimitError` naming `maxBytes`. `GltfWriteOptions::budget`
 (`x3d::Budget`) is checked per item, light and camera; a set cancel flag or a
 passed deadline throws `OperationCancelled` (ADR-0099).
 
+JSON numbers are written with `std::to_chars` (9 significant digits), so the
+output does not depend on the process's `LC_NUMERIC` locale.
+
 ## Static scene
 
 | X3D side | glTF side |
@@ -43,7 +46,7 @@ passed deadline throws `OperationCancelled` (ADR-0099).
 | `UnlitMaterial`, no material, lines/points without normals | `KHR_materials_unlit` with the emissive colour |
 | `transparency` | base colour alpha with `alphaMode` BLEND; `AlphaMode::Mask` → MASK with its cutoff |
 | `solid=FALSE` or a two-sided material | `doubleSided` |
-| Textures in the base colour/diffuse, normal, emissive, occlusion and metallic-roughness slots | The matching glTF texture property. On an unlit surface (an `Appearance` with a texture and no `Material`, or `UnlitMaterial.emissiveTexture`) the emissive texture is the `baseColorTexture`, since `KHR_materials_unlit` shows the base colour. `repeatS/T` → sampler wrap |
+| Textures in the base colour/diffuse, normal, emissive, occlusion and metallic-roughness slots | The matching glTF texture property. On an unlit surface (an `Appearance` with a texture and no `Material`, or `UnlitMaterial.emissiveTexture`) the emissive texture is the `baseColorTexture`, since `KHR_materials_unlit` shows the base colour. Sampler wrap from the boundary modes (§18.4.9): `REPEAT` and `MIRRORED_REPEAT` keep their glTF values, the clamp modes become `CLAMP_TO_EDGE` |
 | Texture images | The writer embeds the first PNG or JPEG that the host image reader can open in URL order. The CLI resolves files relative to the source document, confined to the input file's directory ([CLI](cli-suite.md)). PixelTexture and host-decoded 2D images can be embedded as PNG. When the resolver has selected pixels from a fallback list, those pixels take precedence. With no usable bytes, the first PNG or JPEG URL becomes an external image URI. Identical embedded images share one buffer view |
 | DirectionalLight, PointLight, SpotLight (`extractor.lights()`) | `KHR_lights_punctual` lights, each on a node with the world location and a rotation aiming −Z along the world direction. `radius` → `range`; `beamWidth`/`cutOffAngle` → inner/outer cone, with inner pulled inside outer |
 | Viewpoint, OrthoViewpoint, GeoViewpoint | Cameras on nodes carrying the viewpoint's authored world pose, the bound one first in `cameras`. `description` (else DEF) → name, `nearDistance`/`farDistance` → `znear`/`zfar` where available. GeoViewpoint uses the geographic tangent frame defined by `geoSystem` and `geoOrigin`. Import restores it as a Cartesian Viewpoint |

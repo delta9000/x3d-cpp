@@ -5,6 +5,7 @@
 
 #include "doctest/doctest.h"
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -1498,4 +1499,43 @@ TEST_CASE("glb: GaussianSplats become KHR_gaussian_splatting point primitives") 
   CHECK(opacity[0][0] == doctest::Approx(0.5f));
   const auto color = morphAttribute(g, 0, -1, "COLOR_0");
   CHECK(color[1][0] == doctest::Approx(0.5f + 0.2820948f));
+}
+
+TEST_CASE("glb: TextureProperties boundary modes govern the sampler wrap") {
+  // §18.4.9: with a TextureProperties node the texture's repeatS/T are ignored.
+  const Glb g = exportScene(
+      "<Shape><Appearance><Material/>"
+      "  <ImageTexture url='\"wood.png\"' repeatS='true' repeatT='false'>"
+      "    <TextureProperties boundaryModeS='CLAMP_TO_EDGE' boundaryModeT='MIRRORED_REPEAT'/>"
+      "  </ImageTexture>"
+      "</Appearance><Box/></Shape>");
+  CHECK(has(g.json, "\"samplers\":[{\"wrapS\":33071,\"wrapT\":33648}"));
+}
+
+TEST_CASE("glb: numbers are written with '.' whatever LC_NUMERIC is") {
+  // snprintf follows LC_NUMERIC; a comma-decimal locale must not reach JSON.
+  // Only the write runs under that locale (parsing is not under test here).
+  const std::string text = "<X3D profile='Full' version='4.0'><Scene><Shape><Appearance>"
+                           "<PhysicalMaterial metallic='0.25' roughness='0.5'/></Appearance><Box/>"
+                           "</Shape></Scene></X3D>";
+  sdk::X3DDocument doc = sdk::parseDocument(text, sdk::Encoding::XML);
+  sdk::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  sdk::SceneExtractor ex(ctx, doc.scene);
+  const auto frame = ex.fullSnapshot();
+
+  const char *previous = std::setlocale(LC_NUMERIC, nullptr);
+  const std::string saved = previous ? previous : "C";
+  const char *comma = nullptr;
+  for (const char *name : {"de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "fr_FR.utf8", "de_DE"})
+    if ((comma = std::setlocale(LC_NUMERIC, name))) break;
+  if (!comma) MESSAGE("no comma-decimal locale installed; checking under the C locale");
+  const std::string glb = sdk::writeGlb(ex, frame.added);
+  std::setlocale(LC_NUMERIC, saved.c_str());
+
+  REQUIRE(glb.size() >= 20);
+  const std::string json = glb.substr(20, u32(glb, 12));
+  CHECK(has(json, "\"metallicFactor\":0.25,\"roughnessFactor\":0.5"));
+  CHECK(x3d::json::parse(json));
 }

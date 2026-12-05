@@ -145,7 +145,21 @@ std::size_t tooLarge = ex.droppedForSize();
 - `RenderDelta::truncated` is set when any of those walks hit its cap or a
   geometry was dropped for `MeshBuildOptions::maxMeshVertices` (default
   64,000,000 positions; ElevationGrid, GeoElevationGrid and Extrusion are
-  checked from their fields before tessellation, others after it).
+  checked from their fields before tessellation, others after it). The
+  field-based estimate saturates, so grid dimensions whose product would wrap
+  `size_t` are still over the cap.
+- Other per-input bounds, each taken without throwing:
+
+  | Input | Bound |
+  |---|---|
+  | `fanCount`, `stripCount`, `vertexCount` | Each run is clamped to the coordinates left; a negative count adds none |
+  | Non-convex face or Extrusion cap (`earClipPolygon`) | About 4M containment tests per polygon, then the remaining ring is fanned |
+  | Extrusion spine | The "fewer than two distinct points" check is one pass |
+  | Texture containers (`refOf`: MultiTexture, cube faces, ComposedTexture3D) | 8 nesting levels and 4,096 refs per slot; refs past either come back empty |
+  | MultiTextureCoordinate inside a MultiTextureCoordinate | Skipped (§18.4.4 allows only single texture coordinate nodes) |
+  | NURBS trim triangulation | See [Extract geometry](extract-geometry.md#patch-and-trim-fields) |
+  | Volume ray marching | See [Extract volume](extract-volume.md) |
+  | `fieldOfView` outside (0, π) in `CameraFit.hpp` | `usableFov` substitutes the default 0.7854 |
 - `MeshBuildOptions::budget` (`x3d::Budget`) is checked on every node visit;
   a set cancel flag or a passed deadline throws `OperationCancelled` from
   `fullSnapshot()`/`delta()`. Call `fullSnapshot()` afterwards to re-baseline
@@ -272,8 +286,9 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - `worldTransform` (`Mat4`) — re-accumulated fresh per path, never from `TransformSystem::world_`.
 - `geometry` (`GeomId`) — `{node*, contentVersion}`; equal GeomIds share identical GPU geometry. `contentVersion` is opaque: baked/deformed variants of the same node receive distinct values, as do revised payloads. It is not a field-write counter. Full baselines reset the namespace.
 - `geometry_ext` (`Geometry`) selects the mesh representation. Test
-  `item.geometry_ext.is_packed()` first. If true, use `item.geometry_ext.packed`.
-  Otherwise, use `item.mesh`.
+  `item.geometry_ext.is_packed()` first. If true, use `item.geometry_ext.packed`
+  (`PackedMeshRef` = `shared_ptr<const PackedMesh>`, non-null; every placement
+  of one external geometry node shares it). Otherwise, use `item.mesh`.
 - `material` (`MaterialDesc`) — full Phong/Physical/Unlit descriptor with textures.
 - `mesh` (`MeshRef` = `shared_ptr<const MeshData>`) holds the immutable
   local-frame AoS mesh, shared across placements of one `GeomId`. A packed
