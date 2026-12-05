@@ -9,8 +9,10 @@
 #include "x3d/sdk.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -73,6 +75,9 @@ struct x3d_session {
   std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
   std::vector<std::weak_ptr<sdk::X3DNode>> viewpoints; // last viewpoint walk
   std::string viewpointDescription, viewpointType, targetDescription, nodeType, fieldName;
+  // Views handed out by x3d_session_rendered_texture.
+  runtime::extract::RenderedTextureDesc renderedTexture;
+  std::vector<x3d_string> renderedTextureUrls;
   x3d_anchor_handler anchorHandler = nullptr;
   void *anchorUser = nullptr;
   // Destroy the native observer before its captured session state.
@@ -103,6 +108,12 @@ struct TextureCopy {
   uint64_t target = 0;
   std::string multiMode;
   std::vector<TextureCopy> stages;
+  runtime::extract::ExtendedSamplerParams sampler;
+  bool hasTexCoordGen = false;
+  x3d_tex_coord_gen_mode texCoordGenMode = X3D_TEXGEN_SPHERE;
+  std::vector<float> texCoordGenParameter;
+  std::array<float, 9> generatedTransform{1, 0, 0, 0, 1, 0, 0, 0, 1};
+  std::array<float, 16> texture3DMatrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 };
 } // namespace x3d::c_api
 
@@ -128,6 +139,39 @@ struct x3d_environment {
 
 struct x3d_delta {
   sdk::RenderDelta changes;
+};
+
+struct x3d_projectors {
+  const x3d_session *session = nullptr;
+  std::vector<runtime::extract::ProjectorDesc> list;
+  std::vector<x3d::c_api::TextureCopy> textures;
+};
+
+struct x3d_environment_lights {
+  const x3d_session *session = nullptr;
+  std::vector<runtime::extract::EnvironmentLightDesc> list;
+  std::vector<std::optional<x3d::c_api::TextureCopy>> diffuse, specular;
+};
+
+struct x3d_particles {
+  x3d_particle_type type = X3D_PARTICLE_QUAD;
+  std::size_t count = 0;
+  std::vector<float> positions, velocities, sizes, ages, lifetimes, colors, texcoords;
+};
+
+struct x3d_volume {
+  x3d_volume_data data{};
+  std::vector<float> surfaceValues;
+  std::vector<uint8_t> segmentEnabled;
+  std::vector<x3d::c_api::TextureCopy> textures;
+  std::vector<x3d_volume_style_data> styles;
+};
+
+struct x3d_splats {
+  std::size_t count = 0;
+  std::vector<float> scales, rotations, opacities, sh;
+  int32_t shDegree = 0;
+  bool linearColor = false;
 };
 
 namespace {
@@ -446,6 +490,15 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   t.repeatS = ref.repeatS;
   t.repeatT = ref.repeatT;
   t.multiMode = ref.multiMode;
+  t.sampler = ref.extSampler;
+  t.hasTexCoordGen = ref.hasTexCoordGen;
+  if (ref.hasTexCoordGen) {
+    t.texCoordGenMode = static_cast<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode) + 1;
+    t.texCoordGenParameter = ref.texCoordGen.parameter;
+    t.generatedTransform = runtime::extract::makeTextureTransform3x3(ref.generatedTransform);
+  }
+  for (int r = 0; r < 4; ++r)
+    for (int c = 0; c < 4; ++c) t.texture3DMatrix[r * 4 + c] = ref.texture3DMatrix.matrix[r][c];
   const auto copyStages = [&](const std::vector<Ref> &stages) {
     for (const auto &stage : stages) t.stages.push_back(copyTexture(stage));
   };
@@ -556,8 +609,36 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   out.target = t.target;
   out.stage_count = t.stages.size();
   out.multi_mode = t.multiMode.c_str();
+  const auto &sm = t.sampler;
+  out.repeat_r = sm.repeatR;
+  // The SDK enums are in header order, starting at 0.
+  out.boundary_mode[0] = static_cast<x3d_boundary_mode>(sm.boundaryModeS) + 1;
+  out.boundary_mode[1] = static_cast<x3d_boundary_mode>(sm.boundaryModeT) + 1;
+  out.boundary_mode[2] = static_cast<x3d_boundary_mode>(sm.boundaryModeR) + 1;
+  out.border_color[0] = sm.borderColor.r;
+  out.border_color[1] = sm.borderColor.g;
+  out.border_color[2] = sm.borderColor.b;
+  out.border_color[3] = sm.borderColor.a;
+  out.mag_filter = static_cast<x3d_mag_filter>(sm.magnificationFilter) + 1;
+  out.min_filter = static_cast<x3d_min_filter>(sm.minificationFilter) + 1;
+  out.generate_mipmaps = sm.generateMipmaps;
+  out.anisotropic_degree = sm.anisotropicDegree;
+  out.has_tex_coord_gen = t.hasTexCoordGen;
+  out.tex_coord_gen_mode = t.texCoordGenMode;
+  out.tex_coord_gen_parameter =
+      t.texCoordGenParameter.empty() ? nullptr : t.texCoordGenParameter.data();
+  out.tex_coord_gen_parameter_count = t.texCoordGenParameter.size();
+  std::copy(t.generatedTransform.begin(), t.generatedTransform.end(), out.generated_transform);
+  std::copy(t.texture3DMatrix.begin(), t.texture3DMatrix.end(), out.texture3d_matrix);
   return out;
 }
+
+// textureView maps the SDK sampler and generator enums by position.
+namespace ex = runtime::extract;
+static_assert(int(ex::BoundaryMode::MirroredRepeat) + 1 == X3D_BOUNDARY_MIRRORED_REPEAT);
+static_assert(int(ex::MagFilter::Nicest) + 1 == X3D_MAG_NICEST);
+static_assert(int(ex::MinFilter::Nicest) + 1 == X3D_MIN_NICEST);
+static_assert(int(ex::TexCoordGenMode::SphereReflectLocal) + 1 == X3D_TEXGEN_SPHERE_REFLECT_LOCAL);
 
 void copy3(float out[3], const x3d::core::SFColor &c) { out[0] = c.r; out[1] = c.g; out[2] = c.b; }
 void copy3(float out[3], const x3d::core::SFVec3f &v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
@@ -569,6 +650,185 @@ std::vector<float> flattenColors(const std::vector<x3d::core::SFColor> &colors) 
   return out;
 }
 
+void cameraData(const runtime::extract::CameraDesc &camera, x3d_camera_data &result) {
+  std::copy(camera.viewMatrix.m.begin(), camera.viewMatrix.m.end(), result.view);
+  result.field_of_view = camera.fieldOfView;
+  result.near_plane = camera.nearPlane;
+  result.far_plane = camera.farPlane;
+  result.ortho = camera.ortho;
+  const float defaults[4] = {-1, -1, 1, 1};
+  for (std::size_t i = 0; i < 4; ++i)
+    result.ortho_extent[i] =
+        i < camera.orthoFieldOfView.size() ? camera.orthoFieldOfView[i] : defaults[i];
+}
+
+std::unique_ptr<x3d_environment> makeEnvironment(const runtime::extract::BackgroundDesc &bg,
+                                                 const runtime::extract::FogDesc &fog,
+                                                 bool headlight) {
+  auto env = std::make_unique<x3d_environment>();
+  env->hasBackground = bg.node != nullptr;
+  env->skyColor = flattenColors(bg.skyColor);
+  env->skyAngle = bg.skyAngle;
+  env->groundColor = flattenColors(bg.groundColor);
+  env->groundAngle = bg.groundAngle;
+  env->transparency = bg.transparency;
+  env->orientation = bg.orientation;
+  for (const auto *face : {&bg.front, &bg.back, &bg.left, &bg.right, &bg.top, &bg.bottom}) {
+    const bool authored = !face->url.empty() || !face->multiStages.empty() ||
+                          face->source == runtime::extract::TextureRef::Source::Inline;
+    env->faces.push_back(authored ? std::optional(copyTexture(*face)) : std::nullopt);
+  }
+  env->fog = fog;
+  env->headlight = headlight;
+  return env;
+}
+
+x3d_fog_type fogType(runtime::extract::FogDesc::Type type) {
+  return type == runtime::extract::FogDesc::Type::Exponential ? X3D_FOG_EXPONENTIAL
+                                                              : X3D_FOG_LINEAR;
+}
+
+void copyViewport(float out[4], const runtime::extract::ViewportFractions &v) {
+  out[0] = v.left;
+  out[1] = v.right;
+  out[2] = v.bottom;
+  out[3] = v.top;
+}
+
+void copyMatrix(float out[16], const runtime::Mat4 &m) { std::copy(m.m.begin(), m.m.end(), out); }
+
+// A texture field that the scene left NULL: a URL ref with no url and no content.
+bool authoredTexture(const runtime::extract::TextureRef &ref) {
+  using Source = runtime::extract::TextureRef::Source;
+  return ref.source != Source::Url || !ref.url.empty() || ref.resolvedPixels.ready();
+}
+
+template <class Desc, class Applies>
+void indicesFor(const std::vector<Desc> &list, const x3d_session *owner, const x3d_session *pointer,
+                uint32_t id, uint32_t *indices, size_t capacity, size_t *count, Applies applies) {
+  auto &total = output(count);
+  require(indices || capacity == 0, X3D_ERR_ARGUMENT, "index buffer is null");
+  const auto &session = checkedSession(pointer);
+  require(owner == &session, X3D_ERR_ARGUMENT, "list belongs to another session");
+  const auto &item = checkedItem(session, id);
+  std::size_t n = 0;
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    if (!applies(list[i], item)) continue;
+    if (n < capacity) indices[n] = static_cast<uint32_t>(i);
+    ++n;
+  }
+  total = n;
+}
+
+x3d_volume_style_kind styleKind(runtime::extract::VolumeStyle::Kind kind) {
+  using K = runtime::extract::VolumeStyle::Kind;
+  switch (kind) {
+  case K::OpacityMap: return X3D_VOLUME_STYLE_OPACITY_MAP;
+  case K::BoundaryEnhancement: return X3D_VOLUME_STYLE_BOUNDARY_ENHANCEMENT;
+  case K::Cartoon: return X3D_VOLUME_STYLE_CARTOON;
+  case K::Composed: return X3D_VOLUME_STYLE_COMPOSED;
+  case K::EdgeEnhancement: return X3D_VOLUME_STYLE_EDGE_ENHANCEMENT;
+  case K::Projection: return X3D_VOLUME_STYLE_PROJECTION;
+  case K::SilhouetteEnhancement: return X3D_VOLUME_STYLE_SILHOUETTE_ENHANCEMENT;
+  case K::Shaded: return X3D_VOLUME_STYLE_SHADED;
+  case K::ToneMapped: return X3D_VOLUME_STYLE_TONE_MAPPED;
+  case K::Blended: return X3D_VOLUME_STYLE_BLENDED;
+  }
+  throw Error{X3D_ERR_INTERNAL, "unknown volume style"};
+}
+
+x3d_volume_weight weightOf(runtime::extract::VolumeStyle::WeightFunction w) {
+  using W = runtime::extract::VolumeStyle::WeightFunction;
+  switch (w) {
+  case W::Constant: return X3D_WEIGHT_CONSTANT;
+  case W::Alpha1: return X3D_WEIGHT_ALPHA1;
+  case W::Alpha2: return X3D_WEIGHT_ALPHA2;
+  case W::OneMinusAlpha1: return X3D_WEIGHT_ONE_MINUS_ALPHA1;
+  case W::OneMinusAlpha2: return X3D_WEIGHT_ONE_MINUS_ALPHA2;
+  case W::Table: return X3D_WEIGHT_TABLE;
+  }
+  throw Error{X3D_ERR_INTERNAL, "unknown weight function"};
+}
+
+void copy4(float out[4], const x3d::core::SFColorRGBA &c) {
+  out[0] = c.r;
+  out[1] = c.g;
+  out[2] = c.b;
+  out[3] = c.a;
+}
+
+// Appends `styles` as one contiguous run of the flat table, then each one's
+// children after it; returns the run's first index.
+std::size_t flattenStyles(const std::vector<runtime::extract::VolumeStyle> &styles,
+                          std::vector<x3d_volume_style_data> &flat) {
+  using S = runtime::extract::VolumeStyle;
+  const std::size_t first = flat.size();
+  flat.resize(first + styles.size());
+  for (std::size_t i = 0; i < styles.size(); ++i) {
+    const S &s = styles[i];
+    x3d_volume_style_data d{};
+    d.kind = styleKind(s.kind);
+    d.enabled = s.enabled;
+    d.surface_normals = s.surfaceNormals;
+    d.transfer_function = s.transferFunction;
+    d.retained_opacity = s.retainedOpacity;
+    d.boundary_opacity = s.boundaryOpacity;
+    d.opacity_factor = s.opacityFactor;
+    d.color_steps = s.colorSteps;
+    copy4(d.orthogonal_color, s.orthogonalColor);
+    copy4(d.parallel_color, s.parallelColor);
+    copy4(d.edge_color, s.edgeColor);
+    d.gradient_threshold = s.gradientThreshold;
+    d.projection_type = s.projectionType == S::ProjectionType::Min       ? X3D_PROJECTION_MIN
+                        : s.projectionType == S::ProjectionType::Average ? X3D_PROJECTION_AVERAGE
+                                                                         : X3D_PROJECTION_MAX;
+    d.intensity_threshold = s.intensityThreshold;
+    d.silhouette_boundary_opacity = s.silhouetteBoundaryOpacity;
+    d.silhouette_retained_opacity = s.silhouetteRetainedOpacity;
+    d.silhouette_sharpness = s.silhouetteSharpness;
+    d.lighting = s.lighting;
+    d.shadows = s.shadows;
+    d.henyey_greenstein = s.henyeyGreenstein;
+    const runtime::extract::VolumeMaterial material = s.material.value_or(
+        runtime::extract::VolumeMaterial{});
+    d.has_material = s.material.has_value();
+    copy3(d.diffuse, material.diffuseColor);
+    copy3(d.specular, material.specularColor);
+    copy3(d.emissive, material.emissiveColor);
+    d.ambient_intensity = material.ambientIntensity;
+    d.shininess = material.shininess;
+    d.transparency = material.transparency;
+    copy4(d.cool_color, s.coolColor);
+    copy4(d.warm_color, s.warmColor);
+    d.voxels = s.voxels;
+    d.weight_constant1 = s.weightConstant1;
+    d.weight_constant2 = s.weightConstant2;
+    d.weight_function1 = weightOf(s.weightFunction1);
+    d.weight_function2 = weightOf(s.weightFunction2);
+    d.weight_transfer_function1 = s.weightTransferFunction1;
+    d.weight_transfer_function2 = s.weightTransferFunction2;
+    d.child_count = s.styles.size();
+    flat[first + i] = d;
+  }
+  for (std::size_t i = 0; i < styles.size(); ++i)
+    if (!styles[i].styles.empty()) {
+      const std::size_t children = flattenStyles(styles[i].styles, flat);
+      flat[first + i].first_child = children;
+    }
+  return first;
+}
+
+runtime::extract::LayerDesc layerAt(const x3d_session *pointer, size_t index) {
+  auto layers = checkedSession(pointer).runtime->extractor().layers();
+  require(index < layers.size(), X3D_ERR_NOT_FOUND, "no such layer");
+  return std::move(layers[index]);
+}
+runtime::extract::RenderedTextureDesc renderedTextureAt(const x3d_session &session,
+                                                        size_t index) {
+  auto list = session.runtime->extractor().renderedTextures();
+  require(index < list.size(), X3D_ERR_NOT_FOUND, "no such RenderedTexture");
+  return std::move(list[index]);
+}
 x3d_topology topology(sdk::Topology value) {
   switch (value) {
   case sdk::Topology::Triangles: return X3D_TRIANGLES;
@@ -726,8 +986,14 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     auto &result = output(out);
     auto &source = required(doc);
     required(source);
+    // Callers built against an older header pass a shorter struct.
+    constexpr std::size_t minimumSize =
+        offsetof(x3d_session_options, anchor_user) + sizeof(void *);
+    const auto has = [&](std::size_t offset, std::size_t size) {
+      return opts && opts->struct_size >= offset + size;
+    };
     if (opts)
-      require(opts->struct_size >= sizeof(x3d_session_options), X3D_ERR_ARGUMENT,
+      require(opts->struct_size >= minimumSize, X3D_ERR_ARGUMENT,
               "x3d_session_options.struct_size is too small");
     std::unique_ptr<x3d_doc> consumed(std::exchange(source, nullptr));
     auto session = std::make_unique<x3d_session>();
@@ -743,6 +1009,8 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
           notifyAnchor(*state, a);
         };
     }
+    if (has(offsetof(x3d_session_options, emit_collision_proxies), sizeof(uint8_t)))
+      options.meshOptions.emitCollisionProxies = opts->emit_collision_proxies != 0;
     session->runtime = sdk::RuntimeSession::create(std::move(consumed->document), std::move(options));
     result = session.release();
   });
@@ -1010,6 +1278,17 @@ x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out
     result.double_sided = d.doubleSided;
     result.has_back_material = material.back != nullptr;
     result.texture_count = material.textures.size();
+    result.line_applied = d.line.applied;
+    result.line_type = d.line.linetype;
+    result.linewidth_scale = d.line.linewidthScaleFactor;
+    copy3(result.point_attenuation, d.point.attenuation);
+    result.point_size_scale = d.point.pointSizeScaleFactor;
+    result.point_size_min = d.point.pointSizeMinValue;
+    result.point_size_max = d.point.pointSizeMaxValue;
+    result.filled = d.fill.filled;
+    result.hatched = d.fill.hatched;
+    copy3(result.hatch_color, d.fill.hatchColor);
+    result.hatch_style = d.fill.hatchStyle;
   });
 }
 
@@ -1048,16 +1327,7 @@ void x3d_material_free(x3d_material *material) { delete material; }
 x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out) {
   return boundary([&] {
     auto &result = output(out);
-    const auto camera = checkedSession(pointer).runtime->extractor().camera();
-    std::copy(camera.viewMatrix.m.begin(), camera.viewMatrix.m.end(), result.view);
-    result.field_of_view = camera.fieldOfView;
-    result.near_plane = camera.nearPlane;
-    result.far_plane = camera.farPlane;
-    result.ortho = camera.ortho;
-    const float defaults[4] = {-1, -1, 1, 1};
-    for (std::size_t i = 0; i < 4; ++i)
-      result.ortho_extent[i] = i < camera.orthoFieldOfView.size() ? camera.orthoFieldOfView[i]
-                                                                   : defaults[i];
+    cameraData(checkedSession(pointer).runtime->extractor().camera(), result);
   });
 }
 
@@ -1122,24 +1392,10 @@ x3d_status x3d_session_environment(const x3d_session *pointer, x3d_environment *
     auto &result = output(out);
     const auto &session = checkedSession(pointer);
     const auto &extractor = session.runtime->extractor();
-    auto env = std::make_unique<x3d_environment>();
-    const auto bg = extractor.background();
-    env->hasBackground = bg.node != nullptr;
-    env->skyColor = flattenColors(bg.skyColor);
-    env->skyAngle = bg.skyAngle;
-    env->groundColor = flattenColors(bg.groundColor);
-    env->groundAngle = bg.groundAngle;
-    env->transparency = bg.transparency;
-    env->orientation = bg.orientation;
-    for (const auto *face : {&bg.front, &bg.back, &bg.left, &bg.right, &bg.top, &bg.bottom}) {
-      const bool authored = !face->url.empty() || !face->multiStages.empty() ||
-                            face->source == runtime::extract::TextureRef::Source::Inline;
-      env->faces.push_back(authored ? std::optional(copyTexture(*face)) : std::nullopt);
-    }
-    env->fog = extractor.fog();
+    bool headlight = true;
     if (const auto *nav = session.runtime->context().boundNavigationInfo())
-      env->headlight = runtime::geombounds::getField<bool>(*nav, "headlight", true);
-    result = env.release();
+      headlight = runtime::geombounds::getField<bool>(*nav, "headlight", true);
+    result = makeEnvironment(extractor.background(), extractor.fog(), headlight).release();
   });
 }
 
@@ -1160,8 +1416,7 @@ x3d_status x3d_environment_view(const x3d_environment *pointer, x3d_environment_
     result.background_transparency = env.transparency;
     std::copy(env.orientation.m.begin(), env.orientation.m.end(), result.background_orientation);
     copy3(result.fog_color, env.fog.color);
-    result.fog_type = env.fog.fogType == runtime::extract::FogDesc::Type::Exponential
-                          ? X3D_FOG_EXPONENTIAL : X3D_FOG_LINEAR;
+    result.fog_type = fogType(env.fog.fogType);
     result.fog_visibility_range = env.fog.visibilityRange;
     result.headlight = env.headlight;
   });
@@ -1180,6 +1435,438 @@ x3d_status x3d_environment_face(const x3d_environment *pointer, size_t face,
 }
 
 void x3d_environment_free(x3d_environment *environment) { delete environment; }
+
+static_assert(X3D_MAX_CLIP_PLANES * 4 == sizeof(x3d_item_info::clip_planes) / sizeof(float));
+static_assert(X3D_MAX_CLIP_PLANES == runtime::extract::ClipPlaneList::kMaxClipPlanes);
+
+x3d_status x3d_session_item_info(const x3d_session *pointer, uint32_t id, x3d_item_info *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &item = checkedItem(checkedSession(pointer), id);
+    result = x3d_item_info{};
+    result.kind = item.particles ? X3D_ITEM_PARTICLES
+                  : item.volume  ? X3D_ITEM_VOLUME
+                  : item.mesh && item.mesh->splats ? X3D_ITEM_SPLATS
+                                                   : X3D_ITEM_MESH;
+    result.role = item.role == sdk::RenderItem::Role::CollisionProxy ? X3D_ITEM_COLLISION_PROXY
+                                                                    : X3D_ITEM_VISUAL;
+    result.layer = item.layer;
+    copyViewport(result.viewport, item.viewport);
+    result.cast_shadow = item.castShadow;
+    result.beyond_visibility_limit = item.beyondVisibilityLimit;
+    result.local_fog = item.localFog;
+    for (const auto &plane : item.clipPlanes) {
+      const auto &p = plane.planeWorld;
+      float *q = result.clip_planes + 4 * result.clip_plane_count++;
+      q[0] = p.x;
+      q[1] = p.y;
+      q[2] = p.z;
+      q[3] = p.w;
+    }
+  });
+}
+
+x3d_status x3d_session_local_fog_count(const x3d_session *pointer, size_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = checkedSession(pointer).runtime->extractor().snapshotLocalFogs().size();
+  });
+}
+
+x3d_status x3d_session_local_fog(const x3d_session *pointer, size_t index,
+                                 x3d_local_fog_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &fogs = checkedSession(pointer).runtime->extractor().snapshotLocalFogs();
+    require(index < fogs.size(), X3D_ERR_NOT_FOUND, "no such LocalFog");
+    copy3(result.color, fogs[index].color);
+    result.fog_type = fogType(fogs[index].fogType);
+    result.visibility_range = fogs[index].visibilityRange;
+  });
+}
+
+x3d_status x3d_session_layer_count(const x3d_session *pointer, size_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = checkedSession(pointer).runtime->extractor().layers().size();
+  });
+}
+
+x3d_status x3d_session_layer(const x3d_session *pointer, size_t index, x3d_layer_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto layer = layerAt(pointer, index);
+    result.ordinal = layer.ordinal;
+    copyViewport(result.viewport, layer.viewport);
+    result.pickable = layer.pickable;
+    result.active = layer.active;
+    result.headlight = layer.headlight;
+    cameraData(layer.camera, result.camera);
+  });
+}
+
+x3d_status x3d_session_layer_environment(const x3d_session *pointer, size_t index,
+                                         x3d_environment **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto layer = layerAt(pointer, index);
+    result = makeEnvironment(layer.background, layer.fog, layer.headlight).release();
+  });
+}
+
+x3d_status x3d_session_projectors(const x3d_session *pointer, x3d_projectors **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    auto projectors = std::make_unique<x3d_projectors>();
+    projectors->session = &session;
+    projectors->list = session.runtime->extractor().projectors();
+    for (const auto &p : projectors->list) projectors->textures.push_back(copyTexture(p.texture));
+    result = projectors.release();
+  });
+}
+
+x3d_status x3d_projectors_count(const x3d_projectors *projectors, size_t *out) {
+  return boundary([&] { output(out) = required(projectors).list.size(); });
+}
+
+x3d_status x3d_projectors_get(const x3d_projectors *pointer, size_t index,
+                              x3d_projector_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &list = required(pointer).list;
+    require(index < list.size(), X3D_ERR_NOT_FOUND, "no such projector");
+    const auto &p = list[index];
+    result = x3d_projector_data{};
+    result.type = p.type == runtime::extract::ProjectorDesc::Type::Parallel
+                      ? X3D_PROJECTOR_PARALLEL : X3D_PROJECTOR_PERSPECTIVE;
+    copy3(result.color, p.color);
+    result.intensity = p.intensity;
+    result.ambient_intensity = p.ambientIntensity;
+    result.shadows = p.shadows;
+    result.shadow_intensity = p.shadowIntensity;
+    copy3(result.location, p.worldLocation);
+    copy3(result.direction, p.worldDirection);
+    copy3(result.up, p.worldUp);
+    result.near_distance = p.nearDistance;
+    result.far_distance = p.farDistance;
+    result.aspect_ratio = p.aspectRatio;
+    result.field_of_view = p.fieldOfView;
+    result.parallel_field_of_view[0] = p.parallelFieldOfView.x;
+    result.parallel_field_of_view[1] = p.parallelFieldOfView.y;
+    result.parallel_field_of_view[2] = p.parallelFieldOfView.z;
+    result.parallel_field_of_view[3] = p.parallelFieldOfView.w;
+    copyMatrix(result.view, p.view);
+    copyMatrix(result.projection, p.projection);
+    result.global = p.global;
+  });
+}
+
+x3d_status x3d_projectors_texture(const x3d_projectors *pointer, size_t index,
+                                  x3d_texture_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &projectors = required(pointer);
+    require(index < projectors.textures.size(), X3D_ERR_NOT_FOUND, "no such projector");
+    result = textureView(projectors.textures[index]);
+  });
+}
+
+void x3d_projectors_free(x3d_projectors *projectors) { delete projectors; }
+
+x3d_status x3d_projectors_for_item(const x3d_projectors *pointer, const x3d_session *session,
+                                   uint32_t id, uint32_t *indices, size_t capacity,
+                                   size_t *count) {
+  return boundary([&] {
+    const auto &projectors = required(pointer);
+    indicesFor(projectors.list, projectors.session, session, id, indices, capacity, count,
+               runtime::extract::projectorApplies);
+  });
+}
+
+x3d_status x3d_session_environment_lights(const x3d_session *pointer,
+                                          x3d_environment_lights **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    auto lights = std::make_unique<x3d_environment_lights>();
+    lights->session = &session;
+    lights->list = session.runtime->extractor().environmentLights();
+    const auto texture = [](const runtime::extract::TextureRef &ref) {
+      return authoredTexture(ref) ? std::optional(copyTexture(ref)) : std::nullopt;
+    };
+    for (const auto &l : lights->list) {
+      lights->diffuse.push_back(texture(l.diffuseTexture));
+      lights->specular.push_back(texture(l.specularTexture));
+    }
+    result = lights.release();
+  });
+}
+
+x3d_status x3d_environment_lights_count(const x3d_environment_lights *lights, size_t *out) {
+  return boundary([&] { output(out) = required(lights).list.size(); });
+}
+
+x3d_status x3d_environment_lights_get(const x3d_environment_lights *pointer, size_t index,
+                                      x3d_environment_light_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &lights = required(pointer);
+    require(index < lights.list.size(), X3D_ERR_NOT_FOUND, "no such EnvironmentLight");
+    const auto &l = lights.list[index];
+    result = x3d_environment_light_data{};
+    copy3(result.color, l.color);
+    result.intensity = l.intensity;
+    result.ambient_intensity = l.ambientIntensity;
+    result.shadows = l.shadows;
+    result.shadow_intensity = l.shadowIntensity;
+    result.diffuse_coefficients = l.hasDiffuseCoefficients() ? l.diffuseCoefficients.data() : nullptr;
+    copy3(result.origin, l.worldOrigin);
+    copyMatrix(result.environment_to_world, l.environmentToWorld);
+    result.global = l.global;
+    result.has_diffuse_texture = lights.diffuse[index].has_value();
+    result.has_specular_texture = lights.specular[index].has_value();
+  });
+}
+
+x3d_status x3d_environment_lights_texture(const x3d_environment_lights *pointer, size_t index,
+                                          int which, x3d_texture_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &lights = required(pointer);
+    require(which == 0 || which == 1, X3D_ERR_ARGUMENT, "which must be 0 or 1");
+    require(index < lights.list.size(), X3D_ERR_NOT_FOUND, "no such EnvironmentLight");
+    const auto &texture = which == 0 ? lights.diffuse[index] : lights.specular[index];
+    require(texture.has_value(), X3D_ERR_NOT_FOUND, "texture is not authored");
+    result = textureView(*texture);
+  });
+}
+
+void x3d_environment_lights_free(x3d_environment_lights *lights) { delete lights; }
+
+x3d_status x3d_environment_lights_for_item(const x3d_environment_lights *pointer,
+                                           const x3d_session *session, uint32_t id,
+                                           uint32_t *indices, size_t capacity, size_t *count) {
+  return boundary([&] {
+    const auto &lights = required(pointer);
+    indicesFor(lights.list, lights.session, session, id, indices, capacity, count,
+               runtime::extract::environmentLightApplies);
+  });
+}
+
+x3d_status x3d_session_rendered_texture_count(const x3d_session *pointer, size_t *out) {
+  return boundary([&] {
+    output(out) = checkedSession(pointer).runtime->extractor().renderedTextures().size();
+  });
+}
+
+x3d_status x3d_session_rendered_texture(x3d_session *pointer, size_t index,
+                                        x3d_rendered_texture_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    session.renderedTexture = renderedTextureAt(session, index);
+    const auto &t = session.renderedTexture;
+    session.renderedTextureUrls.clear();
+    for (const auto &url : t.output.urls) session.renderedTextureUrls.push_back({url.data(), url.size()});
+    result = x3d_rendered_texture_data{};
+    result.target = reinterpret_cast<std::uintptr_t>(t.node);
+    result.width = static_cast<uint32_t>(std::max(0, t.width));
+    result.height = static_cast<uint32_t>(std::max(0, t.height));
+    result.color_depth = static_cast<uint32_t>(std::clamp(t.colorDepth, 1, 4));
+    result.depth_map = t.depthMap;
+    result.render = t.render;
+    result.headlight = t.headlight;
+    cameraData(t.camera, result.camera);
+    result.write = t.output.write;
+    result.urls = session.renderedTextureUrls.empty() ? nullptr : session.renderedTextureUrls.data();
+    result.url_count = session.renderedTextureUrls.size();
+    result.base_url = t.output.baseUrl.c_str();
+    result.frame = t.output.frame;
+  });
+}
+
+x3d_status x3d_session_rendered_texture_environment(const x3d_session *pointer, size_t index,
+                                                    x3d_environment **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto t = renderedTextureAt(checkedSession(pointer), index);
+    result = makeEnvironment(t.background, t.fog, t.headlight).release();
+  });
+}
+
+x3d_status x3d_session_item_particles(const x3d_session *pointer, uint32_t id,
+                                      x3d_particles **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    const auto &item = checkedItem(session, id);
+    require(item.particles.has_value(), X3D_ERR_ARGUMENT, "not a particle item");
+    auto particles = std::make_unique<x3d_particles>();
+    using G = runtime::extract::ParticleGeometry;
+    switch (item.particles->type) {
+    case G::Line: particles->type = X3D_PARTICLE_LINE; break;
+    case G::Point: particles->type = X3D_PARTICLE_POINT; break;
+    case G::Quad: particles->type = X3D_PARTICLE_QUAD; break;
+    case G::Sprite: particles->type = X3D_PARTICLE_SPRITE; break;
+    case G::Triangle: particles->type = X3D_PARTICLE_TRIANGLE; break;
+    case G::Geometry: particles->type = X3D_PARTICLE_GEOMETRY; break;
+    }
+    if (const auto *frame = session.runtime->extractor().particleFrame(id)) {
+      const std::size_t n = frame->size();
+      particles->count = n;
+      particles->positions = flatten(frame->positions);
+      if (frame->velocities.size() == n) particles->velocities = flatten(frame->velocities);
+      for (const auto &s : frame->sizes) particles->sizes.insert(particles->sizes.end(), {s.x, s.y});
+      particles->ages = frame->ages;
+      particles->lifetimes = frame->lifetimes;
+      if (frame->colors.size() == n)
+        for (const auto &c : frame->colors)
+          particles->colors.insert(particles->colors.end(), {c.r, c.g, c.b, c.a});
+      if (frame->texCoords.size() == n)
+        for (const auto &corners : frame->texCoords)
+          for (const auto &uv : corners) particles->texcoords.insert(particles->texcoords.end(), {uv.x, uv.y});
+      require(particles->sizes.size() == 2 * n && particles->ages.size() == n &&
+                  particles->lifetimes.size() == n && particles->velocities.size() == 3 * n,
+              X3D_ERR_INTERNAL, "particle arrays disagree in length");
+    }
+    result = particles.release();
+  });
+}
+
+x3d_status x3d_particles_view(const x3d_particles *pointer, x3d_particle_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &p = required(pointer);
+    const auto data = [](const std::vector<float> &v) { return v.empty() ? nullptr : v.data(); };
+    result.type = p.type;
+    result.count = p.count;
+    result.positions = data(p.positions);
+    result.velocities = data(p.velocities);
+    result.sizes = data(p.sizes);
+    result.ages = data(p.ages);
+    result.lifetimes = data(p.lifetimes);
+    result.colors = data(p.colors);
+    result.texcoords = data(p.texcoords);
+  });
+}
+
+void x3d_particles_free(x3d_particles *particles) { delete particles; }
+
+x3d_status x3d_session_item_particle_mesh(const x3d_session *pointer, uint32_t id,
+                                          const float camera_right[3], const float camera_up[3],
+                                          x3d_mesh **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &session = checkedSession(pointer);
+    const auto &item = checkedItem(session, id);
+    require(item.particles.has_value(), X3D_ERR_ARGUMENT, "not a particle item");
+    const x3d::core::SFVec3f right = camera_right
+        ? x3d::core::SFVec3f{camera_right[0], camera_right[1], camera_right[2]}
+        : x3d::core::SFVec3f{1, 0, 0};
+    const x3d::core::SFVec3f up = camera_up
+        ? x3d::core::SFVec3f{camera_up[0], camera_up[1], camera_up[2]}
+        : x3d::core::SFVec3f{0, 1, 0};
+    auto mesh = std::make_shared<const runtime::extract::MeshData>(
+        session.runtime->extractor().particleMesh(id, right, up));
+    result = copyMesh(std::move(mesh)).release();
+  });
+}
+
+x3d_status x3d_session_item_volume(const x3d_session *pointer, uint32_t id, x3d_volume **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &item = checkedItem(checkedSession(pointer), id);
+    require(item.volume != nullptr, X3D_ERR_ARGUMENT, "not a volume item");
+    const auto &v = *item.volume;
+    auto volume = std::make_unique<x3d_volume>();
+    using K = runtime::extract::VolumeDesc::Kind;
+    auto &d = volume->data;
+    d.kind = v.kind == K::IsoSurface ? X3D_VOLUME_ISO_SURFACE
+             : v.kind == K::Segmented ? X3D_VOLUME_SEGMENTED : X3D_VOLUME_DATA;
+    copy3(d.dimensions, v.dimensions);
+    d.voxels = v.voxels;
+    d.gradients = v.gradients;
+    d.segment_identifiers = v.segmentIdentifiers;
+    for (const auto &ref : v.textures) volume->textures.push_back(copyTexture(ref));
+    d.texture_count = volume->textures.size();
+    flattenStyles(v.styles, volume->styles);
+    d.style_count = v.styles.size();
+    d.total_style_count = volume->styles.size();
+    d.contour_step_size = v.contourStepSize;
+    d.surface_tolerance = v.surfaceTolerance;
+    volume->surfaceValues = v.surfaceValues;
+    volume->segmentEnabled.assign(v.segmentEnabled.begin(), v.segmentEnabled.end());
+    d.surface_values = volume->surfaceValues.empty() ? nullptr : volume->surfaceValues.data();
+    d.surface_value_count = volume->surfaceValues.size();
+    d.segment_enabled = volume->segmentEnabled.empty() ? nullptr : volume->segmentEnabled.data();
+    d.segment_enabled_count = volume->segmentEnabled.size();
+    result = volume.release();
+  });
+}
+
+x3d_status x3d_volume_view(const x3d_volume *volume, x3d_volume_data *out) {
+  return boundary([&] { output(out) = required(volume).data; });
+}
+
+x3d_status x3d_volume_texture(const x3d_volume *pointer, size_t index, x3d_texture_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &volume = required(pointer);
+    require(index < volume.textures.size(), X3D_ERR_NOT_FOUND, "no such volume texture");
+    result = textureView(volume.textures[index]);
+  });
+}
+
+x3d_status x3d_volume_style(const x3d_volume *pointer, size_t index, x3d_volume_style_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &volume = required(pointer);
+    require(index < volume.styles.size(), X3D_ERR_NOT_FOUND, "no such volume style");
+    result = volume.styles[index];
+  });
+}
+
+void x3d_volume_free(x3d_volume *volume) { delete volume; }
+
+x3d_status x3d_session_item_splats(const x3d_session *pointer, uint32_t id, x3d_splats **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &item = checkedItem(checkedSession(pointer), id);
+    require(item.mesh && item.mesh->splats.has_value(), X3D_ERR_ARGUMENT, "not a splat item");
+    const auto &s = *item.mesh->splats;
+    auto splats = std::make_unique<x3d_splats>();
+    const std::size_t n = s.count();
+    require(s.scales.size() == n && s.rotations.size() == n &&
+                s.sh.size() == n * s.coefficientsPerSplat(),
+            X3D_ERR_INTERNAL, "splat arrays disagree in length");
+    splats->count = n;
+    splats->scales = flatten(s.scales);
+    for (const auto &q : s.rotations) splats->rotations.insert(splats->rotations.end(), {q.x, q.y, q.z, q.w});
+    splats->opacities = s.opacities;
+    splats->sh = flatten(s.sh);
+    splats->shDegree = s.shDegree;
+    splats->linearColor = s.linearColor;
+    result = splats.release();
+  });
+}
+
+x3d_status x3d_splats_view(const x3d_splats *pointer, x3d_splat_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &s = required(pointer);
+    const auto data = [](const std::vector<float> &v) { return v.empty() ? nullptr : v.data(); };
+    result.count = s.count;
+    result.scales = data(s.scales);
+    result.rotations = data(s.rotations);
+    result.opacities = data(s.opacities);
+    result.sh_degree = s.shDegree;
+    result.sh = data(s.sh);
+    result.linear_color = s.linearColor;
+  });
+}
+
+void x3d_splats_free(x3d_splats *splats) { delete splats; }
 
 x3d_status x3d_session_set_pointer(x3d_session *pointer, const x3d_pointer *input) {
   return boundary([&] {

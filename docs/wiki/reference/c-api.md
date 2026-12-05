@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-03
+updated: 2026-12-04
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md
@@ -54,7 +54,7 @@ textures and Anchor activations, not a local directory.
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, and `anchor_handler` receives Anchor activations. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items. `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
@@ -139,6 +139,16 @@ host loads the url after the tick returns.
 | `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_get`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. |
 | `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
 | `x3d_session_environment`, `x3d_environment_view`, `x3d_environment_face`, `x3d_environment_free` | Copy the bound Background (colours, angles, transparency, orientation and panorama faces), Fog, and NavigationInfo headlight, or release the copy. |
+| `x3d_session_item_info` | A placement's kind (mesh, particles, volume, splats), role (visual or collision proxy), layer ordinal, viewport, `castShadow`, far-cull hint, LocalFog index, and up to six world clip planes. |
+| `x3d_session_local_fog_count`, `x3d_session_local_fog` | The enabled LocalFogs that `x3d_item_info.local_fog` indexes: colour, type and world visibility range. |
+| `x3d_session_layer_count`, `x3d_session_layer`, `x3d_session_layer_environment` | The layers to draw in LayerSet order: ordinal, viewport, pickable, active, headlight and camera, and each layer's own Background, Fog and headlight. |
+| `x3d_session_projectors`, `x3d_projectors_count`, `x3d_projectors_get`, `x3d_projectors_texture`, `x3d_projectors_for_item`, `x3d_projectors_free` | TextureProjector and TextureProjectorParallel in world space with their view and projection matrices and texture, and the ones that reach a placement. |
+| `x3d_session_environment_lights`, `x3d_environment_lights_count`, `x3d_environment_lights_get`, `x3d_environment_lights_texture`, `x3d_environment_lights_for_item`, `x3d_environment_lights_free` | EnvironmentLights: colour, intensities, 27 diffuse coefficients, origin, environment-to-world rotation and the diffuse and specular textures, and the ones that reach a placement. |
+| `x3d_session_rendered_texture_count`, `x3d_session_rendered_texture`, `x3d_session_rendered_texture_environment` | RenderedTextures: target key, size, colour depth, depth map, whether to draw this frame, camera, output urls and frame number, and the texture scene's Background, Fog and headlight. |
+| `x3d_session_item_particles`, `x3d_particles_view`, `x3d_particles_free` | A particle placement's live particles: position, velocity, size, age, lifetime, and ramp colour and texture coordinates. |
+| `x3d_session_item_particle_mesh` | The particles expanded to a mesh, with sprites facing the given camera axes. |
+| `x3d_session_item_volume`, `x3d_volume_view`, `x3d_volume_texture`, `x3d_volume_style`, `x3d_volume_free` | A volume placement's data node, textures and render styles; nested Composed and Blended styles follow in the same table. |
+| `x3d_session_item_splats`, `x3d_splats_view`, `x3d_splats_free` | A GaussianSplats placement's scales, rotations, opacities and spherical-harmonic coefficients, parallel to the mesh positions. |
 
 Read a delta after each tick. Apply removals first because an ID can occur in
 both `removed` and `added`. IDs may have gaps and can be reused on rebuild.
@@ -162,10 +172,20 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
 | `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages, or ImageTexture3D `urls`. |
 
-The C feed does not expose layers and viewports, the camera, Background and
-Fog of a RenderedTexture's own scene, LocalFog scopes, texture transforms
-applied outside the mesh, projectors, or particle and splat data. A host that
-needs them uses the C++ SDK.
+Draw each entry of the layer list with the items whose `x3d_item_info.layer`
+equals its ordinal, inside the item's `viewport`, clearing depth between
+layers. Items whose `x3d_session_item_render_target` is non-zero belong to a
+RenderedTexture and are drawn only into it. Collision proxies appear only when
+the session was created with `emit_collision_proxies`.
+
+`x3d_texture_data` also carries the sampler (boundary modes, border colour,
+filters, mipmaps, anisotropy), a TextureCoordinateGenerator mode with its
+parameters and the TextureTransform to apply after generation, and the 3D
+texture transform. `x3d_material_data` carries LineProperties,
+PointProperties and FillProperties.
+
+The C feed does not expose §31 shader programs or X3D 4.1 material extension
+nodes. A host that needs them uses the C++ SDK.
 
 The change flags have the following meanings.
 
@@ -212,7 +232,8 @@ document includes.
 | Session | Call every session function on the creating thread. Finish callbacks before destroying the session. |
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
-| Diagnostics, buffers, field values, meshes, deltas, materials, lights, environments | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
+| Diagnostics, buffers, field values, meshes, deltas, materials, lights, environments, projector and EnvironmentLight lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
+| RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function. |
 | Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
 
 Release functions accept NULL. Outputs that receive an owned result must
@@ -242,5 +263,6 @@ the adapter.
 | `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
-the linked library's ABI major. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+the linked library's ABI major. Major 2 added fields to `x3d_texture_data`,
+`x3d_material_data` and `x3d_session_options`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).
