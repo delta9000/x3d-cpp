@@ -2,7 +2,7 @@
 title: C API
 summary: Look up the C ABI functions, field representations, ownership rules, and status codes.
 tags: [reference, c-api, sdk]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - ../how-to/use-x3d-cpp-from-c.md
   - ../explanation/decisions/0089-c-api-abi.md

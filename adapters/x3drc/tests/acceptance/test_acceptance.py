@@ -188,6 +188,16 @@ class Handshake(AcceptanceBase):
         with self.server.connect() as c:  # the server is still up
             self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
 
+    def test_continuation_fragments_are_capped(self):
+        # Empty continuation frames add no bytes, so only a fragment cap ends them.
+        mask = b"\0\0\0\0"
+        t = WebSocketTransport(self.server.url)
+        t.sock.sendall(bytes([0x01, 0x81]) + mask + b"{" + (bytes([0x00, 0x80]) + mask) * 2000)
+        with self.assertRaises(ConnectionClosed) as closed:
+            t.receive()
+        self.assertEqual(closed.exception.code, 1009)
+        t.sock.close()
+
     def test_hello_timeout(self):
         c = Client.websocket(self.server.url, hello=False)
         self.assertTrue(wait_for(lambda: c.closed, timeout=8))
@@ -215,6 +225,29 @@ class Handshake(AcceptanceBase):
             with self.assertRaises(RpcError) as e:
                 c.call("update.submit", {"ops": [{"op": "set", "at": "Lamp#intensity", "value": 0.3, "mode": "x"}]})
             self.assertEqual(e.exception.code, -32602)
+
+
+class PendingUpgrades(unittest.TestCase):
+    def test_connections_past_the_pending_upgrade_cap_are_closed(self):
+        server = Server()
+        idle = []
+        try:
+            for _ in range(16):  # WebSocketOptions::maxPendingHandshakes
+                idle.append(socket.create_connection(("127.0.0.1", server.port), timeout=5))
+            time.sleep(0.2)
+            extra = socket.create_connection(("127.0.0.1", server.port), timeout=5)
+            self.assertEqual(extra.recv(1), b"")  # closed at once, not after the 5 s timeout
+            extra.close()
+            for s in idle:
+                s.close()
+            idle.clear()
+            time.sleep(0.2)
+            with server.connect() as c:
+                self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
+        finally:
+            for s in idle:
+                s.close()
+            server.stop()
 
 
 class Addressing(AcceptanceBase):

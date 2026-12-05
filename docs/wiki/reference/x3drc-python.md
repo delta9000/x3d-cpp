@@ -2,7 +2,7 @@
 title: X3DRC Python client and MCP adapter
 summary: API reference for the x3drc Python package — Client, Submission, Subscription, Writer, the transports and errors — and the x3drc.mcp tools.
 tags: [reference, x3drc, python, mcp, client]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - x3drc.md
   - ../how-to/x3drc-python-client.md
@@ -20,7 +20,8 @@ which also installs the `x3drc-mcp` command. Task guides:
 ## `Client`
 
 ```python
-Client(transport, *, token=None, name="x3drc-python", version="0.1", want=None, hello=True)
+Client(transport, *, token=None, name="x3drc-python", version="0.1", want=None, hello=True,
+       max_notifications=10000)
 Client.websocket(url, *, token=None, bearer=None, origin=None, fragment_size=None, **kw)
 Client.stdio(argv, *, stderr=None, **kw)
 ```
@@ -43,14 +44,14 @@ on exit.
 | `unsubscribe(sub)` | `events.unsubscribe` | `None` |
 | `close()` | `session.close`, then closes the transport | `None` |
 | `writer()` | | A `Writer` |
-| `call(method, params=None, timeout=10.0)` | any | The result; raises `RpcError` |
-| `request(method, params=None, timeout=10.0)` | any | The whole response message |
+| `call(method, params=None, timeout=10.0)` | any | The result; raises `RpcError`, or `TimeoutError` with no response in time |
+| `request(method, params=None, timeout=10.0)` | any | The whole response message; raises `TimeoutError` with no response in time |
 | `send_raw(text)` | | Sends text as is |
 
 | Attribute | Content |
 |---|---|
 | `session` | The hello result (`role`, `granted`, `x3d`, `clock`, `limits`, …) |
-| `notifications` | `queue.Queue` of every notification, and of error responses with `"id": null` |
+| `notifications` | `queue.Queue` of every notification, and of error responses with `"id": null`; past `max_notifications` the oldest is dropped |
 | `closed`, `close_code` | Whether the transport closed, and its WebSocket close code |
 
 ## `Submission`
@@ -61,7 +62,7 @@ on exit.
 | `state` | `accepted`, `submitted`, `processed`, `failed` or `cancelled` |
 | `statuses` | Every `update.status` received, in order |
 | `done`, `final` | Whether a terminal status arrived, and that status |
-| `wait(timeout=10.0)` | The terminal status; raises `TimeoutError`, or `ConnectionClosed` when the connection dropped first (the outcome is unknown) |
+| `wait(timeout=10.0)` | The terminal status; raises `TimeoutError`, or `ConnectionClosed` as soon as the connection drops first (the outcome is unknown) |
 | `on_done(fn)` | Calls `fn(submission)` at the terminal status, at once if already done |
 
 ## `Subscription`
@@ -85,19 +86,19 @@ writes to the same address before the next submission merge, the last value winn
 | `write(at, value)` | Queue a set, submitting at once if nothing is in flight |
 | `wait_idle(timeout=10.0)` | Block until nothing is pending or in flight; raises `TimeoutError` |
 | `results` | Terminal status of each submission |
-| `errors` | `RpcError`s from submissions refused at admission |
+| `errors` | `RpcError`s from submissions refused at admission, and `TimeoutError` or `ConnectionClosed` when `update.submit` got no answer; that batch returns to the pending writes (newer values win) and goes with the next `write` |
 
 ## Transports and errors
 
 | Name | Content |
 |---|---|
-| `WebSocketTransport(url, *, bearer, origin, fragment_size)` | RFC 6455 client, subprotocol `x3drc.0`, text messages, masking and fragmentation |
+| `WebSocketTransport(url, *, bearer, origin, fragment_size, ssl_context)` | RFC 6455 client, subprotocol `x3drc.0`, text messages, masking and fragmentation. `ws://` or `wss://` (through a TLS-terminating proxy; `ssl_context` defaults to the system trust store). Checks `Sec-WebSocket-Accept` and the chosen subprotocol; brackets an IPv6 literal in `Host` |
 | `StdioTransport(argv, *, stderr)` | Starts `argv` and exchanges one message per line |
 | `RpcError` | `code`, `message`, `data`, and `kind` (from `data.kind`) |
 | `ConnectionClosed` | `code` (WebSocket close code when known) and `reason` |
 | `PROTOCOL`, `SUBPROTOCOL` | `"0.1"`, `"x3drc.0"` |
 
-The client never retries a request or a submission.
+The client never retries a request or a submission; only `Writer` re-sends a batch that got no answer, with its next write.
 
 ## MCP adapter
 
@@ -129,4 +130,6 @@ An MCP server (protocol `2025-06-18`) on stdin and stdout, one message per line.
 
 A tool result is JSON text. An X3DRC error gives `isError: true` with
 `{"error": {code, kind, message, data}}`; a dropped connection or timeout gives kind
-`unavailable`. An unknown tool is a JSON-RPC error `-32602`.
+`unavailable`; any other failure inside a tool gives kind `internal`. An unknown tool or
+malformed arguments (wrong types, `seconds` outside 0 to 30) are a JSON-RPC error `-32602`.
+No request ends the adapter.

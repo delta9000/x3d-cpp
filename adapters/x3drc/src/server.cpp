@@ -17,8 +17,10 @@
 #include <algorithm>
 #include <atomic>
 #include <exception>
+#include <optional>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -109,17 +111,25 @@ bool isMF(x3d::core::X3DFieldType t) { return FieldValue(t).isMF(); }
 
 std::uint64_t key(NodeId id) { return (std::uint64_t(id.slot) << 32) | id.generation; }
 
-/// Writes not allowed below admin (design §10): url fields, code-bearing nodes
-/// and DIS network endpoints.
+/// Writes not allowed below admin (design §10): url fields (`url` and the
+/// Background `*Url` family), `load` on nodes that fetch a url, code-bearing
+/// nodes and DIS network endpoints.
 bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
-  static const std::set<std::string> code{"Script", "ShaderProgram", "ShaderPart", "PackagedShader",
-                                          "ComposedShader"};
+  static const std::set<std::string> code{"Script",         "ShaderProgram",  "ShaderPart",
+                                          "PackagedShader", "ComposedShader", "ProgramShader"};
   static const std::set<std::string> dis{"EspduTransform", "ReceiverPdu", "SignalPdu",
                                          "TransmitterPdu", "DISEntityManager"};
   static const std::set<std::string> endpoints{"address", "port", "multicastRelayHost",
                                                "multicastRelayPort", "networkMode"};
   const std::string type = node.nodeTypeName();
-  return field == "url" || code.count(type) || (dis.count(type) && endpoints.count(field));
+  const auto isUrl = [](std::string_view name) {
+    return name == "url" || (name.size() > 3 && name.ends_with("Url"));
+  };
+  if (isUrl(field) || code.count(type) || (dis.count(type) && endpoints.count(field))) return true;
+  if (field != "load") return false;
+  const auto fields = node.fields();
+  return std::any_of(fields.begin(), fields.end(),
+                     [&](const FieldInfo &f) { return isUrl(f.x3dName); });
 }
 
 // --- params helpers ----------------------------------------------------------
@@ -470,11 +480,18 @@ struct Server::Impl {
     return false;
   }
 
-  const std::pair<double, double> *policyRange(const X3DNode *node, const std::string &field) const {
+  /// The intersection of the ranges every matching rule sets for `field`.
+  std::optional<std::pair<double, double>> policyRange(const X3DNode *node,
+                                                        const std::string &field) const {
+    std::optional<std::pair<double, double>> range;
     for (const auto &r : rules)
       if (ruleMatches(r, node))
-        if (auto it = r.rule->ranges.find(field); it != r.rule->ranges.end()) return &it->second;
-    return nullptr;
+        if (auto it = r.rule->ranges.find(field); it != r.rule->ranges.end()) {
+          if (!range) range = it->second;
+          range->first = std::max(range->first, it->second.first);
+          range->second = std::min(range->second, it->second.second);
+        }
+    return range;
   }
 
   const std::string *policyLabel(const X3DNode *node, const std::string &field) const {
@@ -617,7 +634,7 @@ struct Server::Impl {
   /// Each numeric component of `v` must lie in the policy range.
   void checkPolicyRange(const X3DNode *node, const std::string &field, const FieldValue &v,
                         const std::string &base) const {
-    const auto *range = policyRange(node, field);
+    const auto range = policyRange(node, field);
     if (!range) return;
     auto fail = [&](std::size_t i, bool scalar) {
       throw invalidValue(field + " is outside [" + number(range->first) + "," + number(range->second) + "]")
@@ -1016,7 +1033,7 @@ struct Server::Impl {
         .flag("readable", readable)
         .flag("writable", writable);
     if (f.isEnum()) o.raw("tokens", tokens(f));
-    if (const auto *r = policyRange(node, f.x3dName))
+    if (const auto r = policyRange(node, f.x3dName))
       o.raw("range", Arr().raw(number(r->first)).raw(number(r->second)).done());
     if (const auto *l = policyLabel(node, f.x3dName)) o.str("label", *l);
     return o.done();
@@ -1049,17 +1066,27 @@ struct Server::Impl {
     if (list->array.size() > options.limits.maxSelectedFields)
       throw resourceLimit("maxSelectedFields", "too many fields in one read");
     Arr out;
+    // The whole reply stays within one message: a value that would carry it
+    // past the limit is reported per field instead.
+    const std::size_t budget = options.limits.maxMessageBytes - std::min<std::size_t>(
+                                                                   options.limits.maxMessageBytes, 256);
+    std::size_t used = 0;
     for (const auto &entry : list->array) {
+      std::string one;
       try {
         const Address a = parse(entry.get(), true, "a field");
         const auto t = resolveNode(s, a, entry->str);
         const auto f = resolveField(s, t.node, a.field);
         if (f.info.access == AccessType::InputOnly || !f.info.isReadable())
           throw accessError(f.name + " is inputOnly and holds no value");
-        out.raw(readOne(s, t.node, f.info));
+        one = readOne(s, t.node, f.info);
+        if (used + one.size() + 1 > budget)
+          throw resourceLimit("maxMessageBytes", "the read is larger than a message; read fewer fields");
       } catch (const Fail &f) {
-        out.raw(Obj().raw("error", f.json()).done());
+        one = Obj().raw("error", f.json()).done();
       }
+      used += one.size() + 1;
+      out.raw(std::move(one));
     }
     return Obj()
         .str("world", kWorld)
@@ -1420,18 +1447,53 @@ struct Server::Impl {
     for (auto &[sid, sp] : sessions) {
       Session &s = *sp;
       if (s.ended || s.subs.empty()) continue;
+      // A frame never exceeds the soft cap on its own, so one that waits for
+      // the queue to drain is always sent once it has: past the budget,
+      // `every` changes drop with events.overflow and `latest` values are
+      // replaced by a resource_limit error (the client reads them instead).
+      const std::size_t budget = options.limits.softOutgoingBytes -
+                                 std::min<std::size_t>(options.limits.softOutgoingBytes, 256);
+      std::size_t used = 0;
+      const auto fits = [&](const std::string &c) {
+        if (used + c.size() + 1 > budget) return false;
+        used += c.size() + 1;
+        return true;
+      };
+      const auto markDropped = [&](Subscription &sub) {
+        if (!sub.dropped) sub.dropFrom = tick;
+        sub.dropped = true;
+        sub.dropTo = tick;
+      };
       Arr changes;
       std::set<std::string> everyInFrame;
+      bool cut = false;
       for (auto &[subId, c] : s.captured) {
-        changes.raw(c);
-        everyInFrame.insert(subId);
+        if (!cut && fits(c)) {
+          changes.raw(c);
+          everyInFrame.insert(subId);
+        } else {
+          cut = true;
+          if (auto it = s.subs.find(subId); it != s.subs.end()) markDropped(*it->second);
+        }
       }
       std::vector<Selection *> latest;
       for (auto &[id, sub] : s.subs) {
         if (sub->every) continue;
         for (auto &sel : sub->selections)
           if (sel.live && sel.dirty) {
-            changes.raw(change(s, *sub, sel, runtime::readFieldValue(*sel.node, sel.info)));
+            std::string c = change(s, *sub, sel, runtime::readFieldValue(*sel.node, sel.info));
+            if (!fits(c)) {
+              c = Obj()
+                      .str("sub", sub->id)
+                      .str("h", sel.handle)
+                      .str("field", sel.field)
+                      .raw("error", resourceLimit("softOutgoingBytes",
+                                                  "the value does not fit in a frame; read it")
+                                        .json())
+                      .done();
+              used += c.size() + 1;
+            }
+            changes.raw(c);
             sel.dirty = false;
             latest.push_back(&sel);
           }
@@ -1444,16 +1506,12 @@ struct Server::Impl {
       std::string frame = notification(
           "events.frame",
           Obj().str("world", kWorld).num("tick", tick).num("time", time).raw("changes", changes.done()).done());
-      if (s.channel->outgoingBytes() + frame.size() > options.limits.softOutgoingBytes) {
+      if (s.channel->outgoingBytes() > 0 &&
+          s.channel->outgoingBytes() + frame.size() > options.limits.softOutgoingBytes) {
         // Over the soft cap: latest selections coalesce into the next frame,
         // every subscriptions record the dropped range.
         for (Selection *sel : latest) sel->dirty = true;
-        for (const auto &subId : everyInFrame) {
-          auto &sub = *s.subs.at(subId);
-          if (!sub.dropped) sub.dropFrom = tick;
-          sub.dropped = true;
-          sub.dropTo = tick;
-        }
+        for (const auto &subId : everyInFrame) markDropped(*s.subs.at(subId));
         continue;
       }
       sendOverflow(s, frame.size());

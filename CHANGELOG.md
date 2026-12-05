@@ -621,6 +621,37 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **X3DRC policy, limits and transports.** The denylist below admin now
+  covers the Background `*Url` fields, `load` on url-bearing nodes (Inline)
+  and ProgramShader. When several policy rules bound one field, a write must
+  satisfy all of their ranges (the first match alone applied). A `scene.read`
+  reply stays within `maxMessageBytes` (fields past it get
+  `resource_limit`). An `events.frame` larger than the soft outgoing cap was
+  never sent and its selections stayed dirty forever; frames are now built
+  within the cap (`latest` values past it carry `resource_limit`, `every`
+  changes drop with `events.overflow`). The WebSocket listener caps
+  connections still in the HTTP upgrade (`maxPendingHandshakes`, 16) and the
+  frames of one message (`maxMessageFragments`, 1024; empty continuation
+  frames bypassed `maxMessageBytes`). The stdio writer no longer blocks in
+  `write` on a blocking stdout whose reader stopped, which hung shutdown.
+  `x3drc-serve --listen` rejects ports outside 0-65535 (they wrapped) and
+  `--limit` rejects signs and suffixes.
+- **External Script hosts.** A Script may name only node handles the runtime
+  gave it; a guessed `$n-<slot>-<gen>` reached any node in the context.
+  `sai.loadClass` fetches as `AssetKind::Script` (was `Inline`) and refuses
+  paths that climb above the Script url's directories. A Script retired by a
+  nested call during its load no longer leaves an empty slot behind. The Java
+  host reports inputOnly fields as unreadable and refuses JSON nested deeper
+  than 256 levels instead of dying with `StackOverflowError`.
+- **X3DRC Python client and MCP adapter.** The client accepts `wss://` URLs,
+  brackets IPv6 literals in `Host`, checks `Sec-WebSocket-Accept` and the
+  chosen subprotocol, raises `TimeoutError` (not `queue.Empty`) when a request
+  gets no answer, wakes `Submission.wait()` when the connection drops, guards
+  its request and subscription tables with its lock, bounds `notifications`
+  and stops tracking finished submissions. `Writer` keeps a batch whose
+  submit timed out instead of dropping it. Malformed tool arguments, request
+  timeouts and unexpected exceptions in the MCP adapter give error results
+  instead of ending the server.
 - **C API enum writes, viewpoint indices and cube-map Background faces.**
   `x3d_session_set_field` and `x3d_session_post_event` accept `X3D_SFENUM` and
   `X3D_MFENUM` values (unknown tokens fail with `X3D_ERR_ARGUMENT`); they were

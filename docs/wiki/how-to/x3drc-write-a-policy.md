@@ -2,7 +2,7 @@
 title: Write an X3DRC policy
 summary: Give clients tokens and roles, expose the nodes and fields they may see and write, bound values, and allow browser origins.
 tags: [how-to, x3drc, policy, security]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - ../reference/x3drc.md
   - x3drc-serve-a-scene.md
@@ -74,7 +74,8 @@ display name. Both show in `scene.describe`, and the browser console uses the la
  "labels": {"intensity": "Key light"}}
 ```
 
-A write outside a range fails at admission with `invalid_value` and changes nothing.
+A write outside a range fails at admission with `invalid_value` and changes nothing. When a
+`type` rule and an `at` rule both bound the same field, a write must satisfy both.
 
 ## 4. Allow browsers and host names
 

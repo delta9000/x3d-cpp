@@ -2,7 +2,7 @@
 title: x3drc-serve
 summary: Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes.
 tags: [reference, x3drc, cli, server]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - x3drc.md
   - subsystems/x3drc-server.md
@@ -27,7 +27,7 @@ At least one of `--listen` and `--stdio` is required.
 | Option | Default | Effect |
 |---|---|---|
 | `--policy FILE` | No tokens, nothing exposed | [Policy](x3drc.md#roles-and-policy) file (JSON) |
-| `--listen HOST:PORT` | Off | WebSocket at `ws://HOST:PORT/x3drc`. Port 0 picks a free port. `[::1]:PORT` for IPv6 |
+| `--listen HOST:PORT` | Off | WebSocket at `ws://HOST:PORT/x3drc`. Port 0 picks a free port; anything but 0 to 65535 is an error. `[::1]:PORT` for IPv6 |
 | `--allow-remote` | Off | Allow a non-loopback `--listen` host |
 | `--stdio` | Off | One session on stdin and stdout; the server exits when stdin closes |
 | `--stdio-role ROLE` | The policy's `stdio`, else `operator` | Role of the stdio session |
@@ -42,7 +42,8 @@ At least one of `--listen` and `--stdio` is required.
 
 ## Limits
 
-`--limit` accepts these names. Values are integers (bytes, counts or milliseconds).
+`--limit` accepts these names. Values are non-negative decimal integers (bytes, counts or
+milliseconds); a sign or a suffix is an error.
 
 | Name | Default | Wire name ([Limits](x3drc.md#limits)) |
 |---|---|---|

@@ -168,6 +168,7 @@ struct Conn {
   std::string in, out;
   std::shared_ptr<Channel> channel;
   std::string message; ///< fragments of the message being received
+  std::size_t fragments = 0; ///< frames of that message so far
   bool fragmented = false;
   bool closeAfterWrite = false;
   std::string peer;
@@ -294,6 +295,15 @@ struct WebSocketListener::Impl {
       socklen_t len = sizeof addr;
       int fd = ::accept4(listenFd, reinterpret_cast<sockaddr *>(&addr), &len, SOCK_CLOEXEC | SOCK_NONBLOCK);
       if (fd < 0) return;
+      // Accept and drop past the pending-upgrade cap: left in the backlog, the
+      // connection would keep the listening socket readable.
+      const auto pending = std::count_if(conns.begin(), conns.end(), [](const Conn &k) {
+        return k.state == Conn::State::Handshake;
+      });
+      if (static_cast<std::size_t>(pending) >= options.maxPendingHandshakes) {
+        ::close(fd);
+        continue;
+      }
       int one = 1;
       ::setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
       // Bound what the kernel holds for a slow reader, so the channel's
@@ -521,6 +531,10 @@ struct WebSocketListener::Impl {
           protocolClose(c, 1002, "continuation without a message");
           return true;
         }
+        if (++c.fragments > options.maxMessageFragments) {
+          protocolClose(c, 1009, "message has too many fragments");
+          return true;
+        }
         c.message += payload;
         break;
       case 0x1:
@@ -529,6 +543,7 @@ struct WebSocketListener::Impl {
           return true;
         }
         c.message = std::move(payload);
+        c.fragments = 1;
         c.fragmented = true;
         break;
       case 0x2:
