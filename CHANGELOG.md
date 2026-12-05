@@ -8,6 +8,13 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Scripts in sessions and the C ABI (ADR-0102).** `SessionOptions::scripts`
+  attaches a `ScriptSystem` that runs every Script node, including those in
+  Inlines loaded later, and fetches url entries through the session's
+  contextual asset resolver (`AssetKind::Script`, pending answers retried).
+  The C library embeds one engine chosen by `X3D_C_API_SCRIPT_ENGINE`;
+  `x3d_session_options.scripts` turns it on, `x3d_script_engine()` names it,
+  and the resource handler receives `X3D_RESOURCE_SCRIPT` requests.
 - **Asynchronous resource loading (ADR-0101).** An Inline or InlineGeometry
   whose asset resolver answers `Pending` stays unloaded, is listed in
   `Scene::pendingInlines` with no warning, and loads on the tick its bytes

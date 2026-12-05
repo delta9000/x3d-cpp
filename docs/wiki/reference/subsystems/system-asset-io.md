@@ -25,6 +25,8 @@ related:
 - The URL stays as authored. `baseUrl` is the source base of the requesting
   node, with the configured base as fallback when the node has no recorded
   provenance.
+- A session's `ScriptSystem` also uses it, with `AssetKind::Script`, unless
+  `SessionOptions::scripts.resolver` is set.
 - LoadSensor prefers this callback over the plain resolver, including for
   movie URLs it watches, and its Ready memo keys on base, URL, and asset kind.
 - `RuntimeSession` adapts the preferred byte callback for its external geometry
@@ -75,7 +77,8 @@ Render-time callers can receive `Pending` and retry later. Document loads
 treat it by kind: a pending Inline stays unloaded and a session asks again on a
 later tick ([Pending content](inline-expand.md#pending-content)); a pending
 EXTERNPROTO makes its Inline pending, or in the top-level document makes the
-load report `Status::Pending`. `Failed` tries the next URL. Do not
+load report `Status::Pending`; a pending Script url is offered again on a later
+tick. `Failed` tries the next URL. Do not
 turn a pending result into permission to use another resolver.
 
 `runtime/parse/AssetDocumentResolvers.hpp` composes paired Inline and

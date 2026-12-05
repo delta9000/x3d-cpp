@@ -37,6 +37,10 @@ is in `x3d/physics.hpp` (`sdk::JoltBackend`, `sdk::JoltOptions`,
 `sdk::makeJoltBackend`), linked through `x3d_cpp::physics_jolt`. See
 [Physics](physics.md#in-a-session).
 
+`sdk::ScriptOptions` (`SessionOptions::scripts`) attaches an
+`sdk::ScriptSystem` that runs the scene's Script nodes on the given engines. See
+[Scripts in a session](../runtime-session.md#scripts-in-a-session).
+
 `sdk::InteractionOptions` selects pointing sensors, Anchors and navigation.
 `sdk::InteractionTargets` is the result of the pick-based query described in
 [Host-owned navigation](system-pointing.md#host-owned-navigation).

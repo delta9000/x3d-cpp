@@ -15,6 +15,7 @@
 
 #include "AssetResolver.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
 #include "x3d/core/X3DReflection.hpp"
 #include "X3DSystem.hpp"
 
@@ -63,6 +64,21 @@ public:
         resolver_(resolver ? std::move(resolver)
                            : extract::makeNullAssetResolver()) {
     addEngine(std::move(engine));
+  }
+
+  /**
+   * @brief Fetch Script url entries with their source directory.
+   * @details Replaces the plain resolver for fetches. Each call gets the
+   *          authored entry, AssetKind::Script and the Script's document
+   *          directory: its non-empty Scene::nodeBaseUrls entry (a Script
+   *          loaded by an Inline), else `baseUrl`. `scene` is borrowed and must
+   *          outlive this system; null uses `baseUrl` for every Script.
+   */
+  void setResolverWithBase(extract::AssetResolverWithBase resolver,
+                           std::string baseUrl, const Scene *scene) {
+    resolverWithBase_ = std::move(resolver);
+    baseUrl_ = std::move(baseUrl);
+    scene_ = scene;
   }
 
   /**
@@ -503,7 +519,7 @@ private:
         }
         if (!fetchTried) {
           fetchTried = true;
-          const extract::AssetResult r = resolver_(u, extract::AssetKind::Inline);
+          const extract::AssetResult r = fetch(e.script, u);
           if (r.pending()) {
             e.pendingFetch = true;
             return false; // retry this same candidate on a later tick
@@ -628,6 +644,26 @@ private:
   std::string name_;
   std::string version_;
   extract::AssetResolver resolver_;
+  extract::AssetResolverWithBase resolverWithBase_;
+  std::string baseUrl_;
+  const Scene *scene_ = nullptr;
+
+  // The Script's own document directory: a non-empty Scene::nodeBaseUrls entry
+  // (a Script an Inline brought in), else the fallback base.
+  std::string baseFor(const X3DNode *script) const {
+    if (scene_)
+      for (const auto &[node, base] : scene_->nodeBaseUrls)
+        if (const auto owned = node.lock(); owned && owned.get() == script)
+          return base.empty() ? baseUrl_ : base;
+    return baseUrl_;
+  }
+
+  extract::AssetResult fetch(const X3DNode *script, const std::string &url) {
+    if (resolverWithBase_)
+      return resolverWithBase_(url, extract::AssetKind::Script,
+                               baseFor(script));
+    return resolver_(url, extract::AssetKind::Script);
+  }
   SaiContext::SceneFactory sceneFactory_;
   SaiContext::ResourceLimits resourceLimits_;
   std::vector<std::unique_ptr<Entry>> scripts_;

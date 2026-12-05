@@ -56,13 +56,13 @@ textures and Anchor activations, not a local directory.
 URL the runtime needs. `url` is fragment-free and resolved against the
 requesting document's base, which may be a URL. `kind` is
 `X3D_RESOURCE_INLINE`, `_EXTERNPROTO`, `_TEXTURE`, `_MOVIE`, `_AUDIO`,
-`_SHADER`, `_FONT` or `_EXTERNAL_GEOMETRY`.
+`_SHADER`, `_FONT`, `_EXTERNAL_GEOMETRY` or `_SCRIPT`.
 
 | Return | Effect |
 |---|---|
 | `X3D_RESOURCE_READY` | The adapter copies `size` bytes from `data` before the call returns. |
 | `X3D_RESOURCE_FAILED` | The next url candidate is tried. |
-| `X3D_RESOURCE_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory_with_resources` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
+| `X3D_RESOURCE_PENDING` | An Inline stays unloaded, with no diagnostic, and the session asks again on each later tick until the handler answers READY or FAILED. An EXTERNPROTO needed by an Inline makes that Inline pending. A Script url stays unloaded and is asked for again on later ticks. An EXTERNPROTO in the loaded document makes `x3d_doc_load_memory_with_resources` return `X3D_PENDING` with no document; `x3d_last_error` lists the pending urls. |
 
 A host that fetches asynchronously, such as a browser, starts the fetch on the
 first PENDING answer and keeps the bytes to answer later requests. On
@@ -75,7 +75,7 @@ the same handler to the document loader and the session. See
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, and `resource_handler` fetches Inline documents loaded at run time and LoadSensor resources. `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources and Script urls, and `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
@@ -239,11 +239,32 @@ the element type and required alignment of the array at `x3d_value.data`.
 | SF/MFEnum | `x3d_string` | 1 per token, read and listen only |
 
 SFNode, MFNode, SFImage, and MFImage are unavailable through the field API.
-The C adapter attaches no script
-engine, audio or physics backend. Interactive input is installed only by
+The C adapter attaches no audio or physics backend; it attaches a script engine
+only when `scripts` is set. Interactive input is installed only by
 `x3d_session_create_with_options`. It uses the
 SDK defaults for texture decoding and asset resolution outside local
 document includes.
+
+## Scripts
+
+The library embeds at most one script engine, chosen when it is built with the
+CMake cache variable `X3D_C_API_SCRIPT_ENGINE`:
+
+| Value | Engine |
+|---|---|
+| `AUTO` (default) | Duktape when `X3D_CPP_BUILD_SCRIPT` is on, else QuickJS when `X3D_CPP_BUILD_QUICKJS` is on, else none |
+| `ECMASCRIPT` | Duktape; requires `X3D_CPP_BUILD_SCRIPT` |
+| `QUICKJS` | QuickJS; requires `X3D_CPP_BUILD_QUICKJS` |
+| `NONE` | No engine |
+
+`x3d_script_engine()` returns `"ecmascript"`, `"quickjs"` or NULL. With
+`x3d_session_options.scripts` nonzero the session runs every Script node,
+including those in Inlines loaded later, and `Browser.createX3DFromString`
+parses with the SDK's string scene factory. External Script urls go to the
+`resource_handler` as `X3D_RESOURCE_SCRIPT`, or are read from the document's
+directory without a handler. Without an engine, `scripts` makes
+`x3d_session_create_with_options` return `X3D_ERR_UNSUPPORTED`. Engine and
+limits are in [Script execution](subsystems/system-script.md).
 
 ## Ownership and threading
 
@@ -279,7 +300,7 @@ the adapter.
 | `X3D_ERR_NOT_FOUND`, `X3D_ERR_DETACHED` | A name, index, or ID is missing, or a node handle's binding has detached. |
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
 | `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
-| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API. |
+| `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, or `scripts` was requested from a library built without an engine. |
 | `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, or destroy its own session, or a different thread attempted a session call. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
 | `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |

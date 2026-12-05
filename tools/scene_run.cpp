@@ -472,26 +472,22 @@ int main(int argc, char **argv) {
 #ifdef X3D_HAVE_PHYSICS
     options.physics.backend = std::make_shared<x3d::runtime::JoltBackend>();
 #endif
+#ifdef X3D_SIM_HAVE_SCRIPT
+    options.scripts.engines.push_back(
+        std::make_shared<x3d::runtime::EcmaScriptBackend>());
+    options.scripts.browserName = "x3d-scene-run";
+    options.scripts.browserVersion = "4.0";
+    options.scripts.resolver = x3d::runtime::io::file::makeFileResolver();
+    options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
+#endif
     session = sdk::RuntimeSession::create(x3d::codec::parseFile(argv[1]),
                                           std::move(options));
 #ifdef X3D_SIM_HAVE_SCRIPT
-    {
-      using namespace x3d::runtime;
-      auto &ctx = session->context();
-      auto &scene = const_cast<Scene &>(session->document().scene);
-      auto system = std::make_shared<ScriptSystem>(
-          std::make_shared<EcmaScriptBackend>(), "x3d-scene-run", "4.0",
-          io::file::makeFileResolver());
-      system->setSceneFactory(x3d::codec::makeStringSceneFactory());
-      detail::forEachNode(scene, [&](X3DNode *n) {
-        if (n && dynamic_cast<const x3d::nodes::Script *>(n)) {
-          system->attach(n, ctx);
-          ++scripts;
-        }
-      });
-      ctx.addScriptSystem(system);
-      scriptEngine = true;
-    }
+    scriptEngine = true;
+    sdk::forEachNode(session->scene(), [&](x3d::nodes::X3DNode *n) {
+      if (dynamic_cast<const x3d::nodes::Script *>(n))
+        ++scripts;
+    });
 #endif
 #ifdef X3D_HAVE_PHYSICS
     physics = true;

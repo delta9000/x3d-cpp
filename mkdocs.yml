@@ -285,3 +285,4 @@ nav:
           - "ADR-0099: Work budgets and caller cancellation": explanation/decisions/0099-parse-budgets-and-cancellation.md
           - "ADR-0100: Physics in the session": explanation/decisions/0100-physics-in-the-session.md
           - "ADR-0101: Pending Inline content": explanation/decisions/0101-pending-inline-content.md
+          - "ADR-0102: Scripts in sessions and the C ABI": explanation/decisions/0102-scripts-in-sessions.md

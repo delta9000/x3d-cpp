@@ -8,6 +8,12 @@
 #include "x3d/nodes/X3DViewpointNode.hpp"
 #include "x3d/sdk.hpp"
 #include "AssetDocumentResolvers.hpp"
+#include "io/file/FileResolver.hpp"
+#if defined(X3D_C_SCRIPT_QUICKJS)
+#include "QuickJsBackend.hpp"
+#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
+#include "EcmaScriptBackend.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -842,6 +848,16 @@ x3d_topology topology(sdk::Topology value) {
 } // namespace
 
 namespace {
+std::shared_ptr<runtime::ScriptEngine> makeScriptEngine() {
+#if defined(X3D_C_SCRIPT_QUICKJS)
+  return std::make_shared<runtime::QuickJsBackend>();
+#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
+  return std::make_shared<runtime::EcmaScriptBackend>();
+#else
+  return nullptr;
+#endif
+}
+
 runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user) {
   if (!handler) return nullptr;
   return [handler, user](const std::string &url, runtime::extract::AssetKind kind) {
@@ -856,6 +872,7 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     case K::Shader: k = X3D_RESOURCE_SHADER; break;
     case K::Font: k = X3D_RESOURCE_FONT; break;
     case K::ExternalGeometry: k = X3D_RESOURCE_EXTERNAL_GEOMETRY; break;
+    case K::Script: k = X3D_RESOURCE_SCRIPT; break;
     case K::Anchor: return runtime::extract::AssetResult::makeFailed(); // never fetched
     }
     const uint8_t *data = nullptr;
@@ -891,6 +908,16 @@ std::string baseDirectory(const char *base_dir) {
 extern "C" {
 
 uint32_t x3d_abi_version(void) { return X3D_C_API_VERSION; }
+
+const char *x3d_script_engine(void) {
+#if defined(X3D_C_SCRIPT_QUICKJS)
+  return "quickjs";
+#elif defined(X3D_C_SCRIPT_ECMASCRIPT)
+  return "ecmascript";
+#else
+  return nullptr;
+#endif
+}
 const char *x3d_last_error(void) { return lastError; }
 
 static void checkLoad(const sdk::LoadResult &loaded) {
@@ -1063,6 +1090,20 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
         opts->resource_handler) {
       options.assetResolver = assetResolverFor(opts->resource_handler, opts->resource_user);
       options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver).inlineScene;
+      // The handler gets urls resolved against the requesting document's base.
+      options.assetResolverWithBase = [resolver = options.assetResolver](
+                                          const std::string &url, runtime::extract::AssetKind kind,
+                                          const std::string &base) {
+        return resolver(x3d::codec::asset_document_detail::resolveUrl(url, base), kind);
+      };
+    }
+    if (has(offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
+      auto engine = makeScriptEngine();
+      require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
+      options.scripts.engines.push_back(std::move(engine));
+      options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
+      if (!options.assetResolverWithBase)
+        options.scripts.resolver = runtime::io::file::makeFileResolver(options.baseUrl);
     }
     session->runtime = sdk::RuntimeSession::create(std::move(consumed->document), std::move(options));
     result = session.release();
