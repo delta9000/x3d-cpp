@@ -28,7 +28,7 @@ server is described in [X3DRC server](subsystems/x3drc-server.md), the standalon
 | Item | Rule |
 |---|---|
 | Messages | JSON-RPC 2.0 requests, responses and notifications. Batches get `-32600` with `"id": null`. |
-| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` with 1009. |
+| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` with 1009, a frame length with the reserved top bit set with 1002. |
 | stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. |
 | Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Otherwise 403. |
 | Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
@@ -169,7 +169,7 @@ learns the outcome of a submission whose connection dropped before a terminal st
 | `latest` | The field's value at the end of the tick; several writes collapse to the last |
 | `every` | Each delivered write, in delivery order |
 | Ordering | The subscribe response precedes the first frame with the subscription; the `accepted` response precedes every status; no frame after the unsubscribe response carries the subscription; a tick's frame precedes its `processed` status |
-| Back-pressure | Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`. Responses and other notifications are never dropped: one that cannot be queued under the hard cap closes the connection with code 4008. |
+| Back-pressure | Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`. Responses and other notifications are never dropped: one that cannot be queued under the hard cap closes the connection with code 4008. A peer whose unserviced messages exceed `maxInboundBytes` is also closed with 4008. |
 | Faults | A faulted tick sends no frame; every selection ends with `events.lost {reason: "faulted"}`, queued submissions are cancelled, and later `update.submit` and `events.subscribe` get `faulted`. |
 
 ## Roles and policy

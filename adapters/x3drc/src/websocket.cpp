@@ -494,13 +494,19 @@ struct WebSocketListener::Impl {
         len = 0;
         for (int i = 0; i < 8; ++i) len = (len << 8) | std::uint8_t(c.in[2 + i]);
         pos = 10;
+        if (len >> 63) { // RFC 6455 §5.2: the most significant bit must be 0
+          protocolClose(c, 1002, "frame length out of range");
+          return true;
+        }
       }
       const bool control = opcode & 0x8;
       if (control && (len > 125 || !fin)) {
         protocolClose(c, 1002, "bad control frame");
         return true;
       }
-      if (!control && c.message.size() + len > options.maxMessageBytes) {
+      // Compare without adding: a 63-bit length would wrap message.size() + len,
+      // and pos + 4 + len below. message.size() never exceeds the limit here.
+      if (!control && len > options.maxMessageBytes - c.message.size()) {
         protocolClose(c, 1009, "message too big");
         return true;
       }
@@ -531,11 +537,14 @@ struct WebSocketListener::Impl {
       case 0x8: {
         int code = 1000;
         if (payload.size() >= 2) code = (std::uint8_t(payload[0]) << 8) | std::uint8_t(payload[1]);
-        protocolClose(c, code == 1005 || code == 1006 ? 1000 : code, "");
+        // Echo only codes a peer may send (RFC 6455 §7.4); anything else is a protocol error.
+        const bool sendable = (code >= 1000 && code <= 1003) || (code >= 1007 && code <= 1014) ||
+                              (code >= 3000 && code <= 4999);
+        protocolClose(c, payload.size() < 2 ? 1000 : sendable ? code : 1002, "");
         return true;
       }
-      case 0x9:
-        c.out += frame(0xA, payload);
+      case 0x9: // a peer that pings without reading gets no more pongs once its output is backed up
+        if (c.out.size() < kWriteWindow) c.out += frame(0xA, payload);
         continue;
       case 0xA:
         continue;

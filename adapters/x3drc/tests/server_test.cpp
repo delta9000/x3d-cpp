@@ -87,6 +87,29 @@ TEST_CASE("x3drc handshake: pre-hello limits and timeout") {
   CHECK(code == 4001);
 }
 
+TEST_CASE("x3drc inbound queue: a peer that outruns service() is closed with 4008") {
+  rc::Limits l;
+  l.maxInboundBytes = 1000;
+  Harness h(l);
+  Client fast(h), calm(h);
+  const std::string ping = R"({"jsonrpc":"2.0","id":1,"method":"session.ping"})";
+  for (int i = 0; i < 100; ++i) fast.ch->receive(ping); // nothing services in between
+  calm.ch->receive(ping);
+  h.server->service();
+  int code = 0;
+  std::string reason;
+  CHECK(fast.ch->closeRequested(code, reason));
+  CHECK(code == 4008);
+  CHECK_FALSE(calm.ch->closeRequested(code, reason));
+  // Serviced queues start empty again: the same traffic in small bursts is fine.
+  Client steady(h);
+  for (int i = 0; i < 100; ++i) {
+    steady.ch->receive(ping);
+    h.server->service();
+  }
+  CHECK_FALSE(steady.ch->closeRequested(code, reason));
+}
+
 TEST_CASE("x3drc stdio and bearer sessions take their preauthorized role") {
   Harness h;
   rc::ChannelInfo info;
