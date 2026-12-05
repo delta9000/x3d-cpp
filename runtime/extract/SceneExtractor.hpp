@@ -831,7 +831,9 @@ public:
     std::map<std::vector<std::uint32_t>, std::uint32_t> index;
     for (RenderItemId id = 0; id < items_.size(); ++id) {
       if (!liveIds_.count(id)) continue;
-      std::vector<std::uint32_t> set(items_[id].lights.begin(), items_[id].lights.end());
+      std::vector<std::uint32_t> set;
+      set.reserve(items_[id].lights.size());
+      for (std::size_t li : items_[id].lights) set.push_back(static_cast<std::uint32_t>(li));
       auto [it, inserted] =
           index.try_emplace(std::move(set), static_cast<std::uint32_t>(frame->sets.size()));
       if (inserted) frame->sets.push_back(it->first);

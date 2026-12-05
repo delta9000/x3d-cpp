@@ -605,7 +605,7 @@ void ClassicVrmlReader::parseNodeBody(
     // Otherwise the leading token is a field name. Apply the dialect rename
     // (identity for ClassicVRML; e.g. VRML97 LOD.level -> children) before
     // looking it up in the reflection table.
-    int fieldLine = t.line;
+    const std::size_t fieldLine = t.line;
     std::string rawName = expectWord(tok, "field name");
     std::string name = mapFieldName(nodeType, rawName);
     std::string_view canonicalName = canonicalInputFieldName(

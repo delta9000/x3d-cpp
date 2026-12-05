@@ -33,13 +33,13 @@ public:
 
   static SFVec3f getDefaultAxis() { return SFVec3f{0, 1, 0}; }
 
-  static SFFloat getDefaultMaxAngle() { return 3.141592653; }
+  static SFFloat getDefaultMaxAngle() { return 3.141592653f; }
 
-  static SFFloat getDefaultMinAngle() { return -3.141592653; }
+  static SFFloat getDefaultMinAngle() { return -3.141592653f; }
 
   static SFFloat getDefaultStopBounce() { return 0; }
 
-  static SFFloat getDefaultStopErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultStopErrorCorrection() { return 0.8f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -216,13 +216,13 @@ private:
 
   SFVec3f _body2AnchorPoint{};
 
-  SFFloat _maxAngle{3.141592653};
+  SFFloat _maxAngle{3.141592653f};
 
-  SFFloat _minAngle{-3.141592653};
+  SFFloat _minAngle{-3.141592653f};
 
   SFFloat _stopBounce{0};
 
-  SFFloat _stopErrorCorrection{0.8};
+  SFFloat _stopErrorCorrection{0.8f};
 };
 
 } // namespace x3d::nodes

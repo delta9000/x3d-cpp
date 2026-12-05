@@ -34,9 +34,9 @@ public:
 
   static SFNode getDefaultVoxels() { return nullptr; }
 
-  static SFFloat getDefaultWeightConstant1() { return 0.5; }
+  static SFFloat getDefaultWeightConstant1() { return 0.5f; }
 
-  static SFFloat getDefaultWeightConstant2() { return 0.5; }
+  static SFFloat getDefaultWeightConstant2() { return 0.5f; }
 
   static SFString getDefaultWeightFunction1() { return "CONSTANT"; }
 
@@ -326,9 +326,9 @@ private:
 
   SFNode _voxels{nullptr};
 
-  SFFloat _weightConstant1{0.5};
+  SFFloat _weightConstant1{0.5f};
 
-  SFFloat _weightConstant2{0.5};
+  SFFloat _weightConstant2{0.5f};
 
   SFString _weightFunction1{"CONSTANT"};
 

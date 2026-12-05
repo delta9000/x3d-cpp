@@ -38,7 +38,7 @@ public:
 
   static SFBool getDefaultLoop() { return false; }
 
-  static SFFloat getDefaultPitch() { return 1.0; }
+  static SFFloat getDefaultPitch() { return 1.0f; }
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesAudioClip";
@@ -114,7 +114,7 @@ private:
 
   SFBool _loop{false};
 
-  SFFloat _pitch{1.0};
+  SFFloat _pitch{1.0f};
 };
 
 } // namespace x3d::nodes

@@ -30,7 +30,7 @@ public:
 
   static SFNode getDefaultFontStyle() { return nullptr; }
 
-  static SFFloat getDefaultMaxExtent() { return 0.0; }
+  static SFFloat getDefaultMaxExtent() { return 0.0f; }
 
   static SFBool getDefaultSolid() { return false; }
 
@@ -254,7 +254,7 @@ private:
 
   MFVec2f _lineBounds{};
 
-  SFFloat _maxExtent{0.0};
+  SFFloat _maxExtent{0.0f};
 
   SFVec3f _origin{};
 

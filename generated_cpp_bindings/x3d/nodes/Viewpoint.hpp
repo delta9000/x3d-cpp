@@ -34,7 +34,7 @@ public:
 
   static SFVec3f getDefaultCenterOfRotation() { return SFVec3f{0, 0, 0}; }
 
-  static SFFloat getDefaultFieldOfView() { return 0.7854; }
+  static SFFloat getDefaultFieldOfView() { return 0.7854f; }
 
   static SFVec3f getDefaultPosition() { return SFVec3f{0, 0, 10}; }
 
@@ -115,7 +115,7 @@ public:
 private:
   SFVec3f _centerOfRotation{SFVec3f{0, 0, 0}};
 
-  SFFloat _fieldOfView{0.7854};
+  SFFloat _fieldOfView{0.7854f};
 
   SFVec3f _position{SFVec3f{0, 0, 10}};
 };

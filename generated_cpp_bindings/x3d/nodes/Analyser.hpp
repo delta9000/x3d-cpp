@@ -43,7 +43,7 @@ public:
 
   static SFFloat getDefaultMinDecibels() { return -100; }
 
-  static SFFloat getDefaultSmoothingTimeConstant() { return 0.8; }
+  static SFFloat getDefaultSmoothingTimeConstant() { return 0.8f; }
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesAudioGraph";
@@ -289,7 +289,7 @@ private:
 
   SFFloat _minDecibels{-100};
 
-  SFFloat _smoothingTimeConstant{0.8};
+  SFFloat _smoothingTimeConstant{0.8f};
 };
 
 } // namespace x3d::nodes

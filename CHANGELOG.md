@@ -605,6 +605,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **MSVC conversion warnings.** Generated `float` defaults (SFFloat, MFFloat
+  and the single-precision vector, colour and rotation types) are written as
+  `float` literals, and the Layout frame and MFDouble-to-MFFloat helpers
+  convert explicitly, removing about 900 truncation warnings from a Windows
+  build.
 - **XML child slots.** A metadata child without `containerField` fills
   `metadata` (its `value` default applies only under MetadataSet), and a child
   with no matching slot never lands in `IS` or `metadata`, so a Shape under

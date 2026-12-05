@@ -42,13 +42,13 @@ public:
 
   static SFVec2f getDefaultFrictionCoefficients() { return SFVec2f{0, 0}; }
 
-  static SFFloat getDefaultMinBounceSpeed() { return 0.1; }
+  static SFFloat getDefaultMinBounceSpeed() { return 0.1f; }
 
   static SFVec2f getDefaultSlipFactors() { return SFVec2f{0, 0}; }
 
-  static SFFloat getDefaultSoftnessConstantForceMix() { return 0.0001; }
+  static SFFloat getDefaultSoftnessConstantForceMix() { return 0.0001f; }
 
-  static SFFloat getDefaultSoftnessErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultSoftnessErrorCorrection() { return 0.8f; }
 
   static SFVec2f getDefaultSurfaceSpeed() { return SFVec2f{0, 0}; }
 
@@ -432,13 +432,13 @@ private:
 
   SFVec2f _frictionCoefficients{SFVec2f{0, 0}};
 
-  SFFloat _minBounceSpeed{0.1};
+  SFFloat _minBounceSpeed{0.1f};
 
   SFVec2f _slipFactors{SFVec2f{0, 0}};
 
-  SFFloat _softnessConstantForceMix{0.0001};
+  SFFloat _softnessConstantForceMix{0.0001f};
 
-  SFFloat _softnessErrorCorrection{0.8};
+  SFFloat _softnessErrorCorrection{0.8f};
 
   SFVec2f _surfaceSpeed{SFVec2f{0, 0}};
 };

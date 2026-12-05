@@ -38,21 +38,21 @@ public:
 
   static SFFloat getDefaultDesiredAngularVelocity2() { return 0; }
 
-  static SFFloat getDefaultMaxAngle1() { return 3.141592653; }
+  static SFFloat getDefaultMaxAngle1() { return 3.141592653f; }
 
   static SFFloat getDefaultMaxTorque1() { return 0; }
 
   static SFFloat getDefaultMaxTorque2() { return 0; }
 
-  static SFFloat getDefaultMinAngle1() { return -3.141592653; }
+  static SFFloat getDefaultMinAngle1() { return -3.141592653f; }
 
   static SFFloat getDefaultStop1Bounce() { return 0; }
 
-  static SFFloat getDefaultStop1ConstantForceMix() { return 0.001; }
+  static SFFloat getDefaultStop1ConstantForceMix() { return 0.001f; }
 
-  static SFFloat getDefaultStop1ErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultStop1ErrorCorrection() { return 0.8f; }
 
-  static SFFloat getDefaultSuspensionErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultSuspensionErrorCorrection() { return 0.8f; }
 
   static SFFloat getDefaultSuspensionForce() { return 0; }
 
@@ -431,21 +431,21 @@ private:
 
   SFFloat _hinge2AngleRate{};
 
-  SFFloat _maxAngle1{3.141592653};
+  SFFloat _maxAngle1{3.141592653f};
 
   SFFloat _maxTorque1{0};
 
   SFFloat _maxTorque2{0};
 
-  SFFloat _minAngle1{-3.141592653};
+  SFFloat _minAngle1{-3.141592653f};
 
   SFFloat _stop1Bounce{0};
 
-  SFFloat _stop1ConstantForceMix{0.001};
+  SFFloat _stop1ConstantForceMix{0.001f};
 
-  SFFloat _stop1ErrorCorrection{0.8};
+  SFFloat _stop1ErrorCorrection{0.8f};
 
-  SFFloat _suspensionErrorCorrection{0.8};
+  SFFloat _suspensionErrorCorrection{0.8f};
 
   SFFloat _suspensionForce{0};
 };

@@ -30,27 +30,29 @@ public:
 
   ~TwoSidedMaterial() = default;
 
-  static SFFloat getDefaultAmbientIntensity() { return 0.2; }
+  static SFFloat getDefaultAmbientIntensity() { return 0.2f; }
 
-  static SFFloat getDefaultBackAmbientIntensity() { return 0.2; }
+  static SFFloat getDefaultBackAmbientIntensity() { return 0.2f; }
 
-  static SFColor getDefaultBackDiffuseColor() { return SFColor{0.8, 0.8, 0.8}; }
+  static SFColor getDefaultBackDiffuseColor() {
+    return SFColor{0.8f, 0.8f, 0.8f};
+  }
 
   static SFColor getDefaultBackEmissiveColor() { return SFColor{0, 0, 0}; }
 
-  static SFFloat getDefaultBackShininess() { return 0.2; }
+  static SFFloat getDefaultBackShininess() { return 0.2f; }
 
   static SFColor getDefaultBackSpecularColor() { return SFColor{0, 0, 0}; }
 
   static SFFloat getDefaultBackTransparency() { return 0; }
 
-  static SFColor getDefaultDiffuseColor() { return SFColor{0.8, 0.8, 0.8}; }
+  static SFColor getDefaultDiffuseColor() { return SFColor{0.8f, 0.8f, 0.8f}; }
 
   static SFColor getDefaultEmissiveColor() { return SFColor{0, 0, 0}; }
 
   static SFBool getDefaultSeparateBackColor() { return false; }
 
-  static SFFloat getDefaultShininess() { return 0.2; }
+  static SFFloat getDefaultShininess() { return 0.2f; }
 
   static SFColor getDefaultSpecularColor() { return SFColor{0, 0, 0}; }
 
@@ -718,27 +720,27 @@ private:
       throw std::out_of_range("transparency above maximum of 1");
   }
 
-  SFFloat _ambientIntensity{0.2};
+  SFFloat _ambientIntensity{0.2f};
 
-  SFFloat _backAmbientIntensity{0.2};
+  SFFloat _backAmbientIntensity{0.2f};
 
-  SFColor _backDiffuseColor{SFColor{0.8, 0.8, 0.8}};
+  SFColor _backDiffuseColor{SFColor{0.8f, 0.8f, 0.8f}};
 
   SFColor _backEmissiveColor{SFColor{0, 0, 0}};
 
-  SFFloat _backShininess{0.2};
+  SFFloat _backShininess{0.2f};
 
   SFColor _backSpecularColor{SFColor{0, 0, 0}};
 
   SFFloat _backTransparency{0};
 
-  SFColor _diffuseColor{SFColor{0.8, 0.8, 0.8}};
+  SFColor _diffuseColor{SFColor{0.8f, 0.8f, 0.8f}};
 
   SFColor _emissiveColor{SFColor{0, 0, 0}};
 
   SFBool _separateBackColor{false};
 
-  SFFloat _shininess{0.2};
+  SFFloat _shininess{0.2f};
 
   SFColor _specularColor{SFColor{0, 0, 0}};
 

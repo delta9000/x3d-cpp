@@ -186,16 +186,19 @@ public:
     const float wpx = pixelWidth(), hpx = pixelHeight();
     if (wpx <= 0 || hpx <= 0) return 0;
     if (camera_.ortho) {
-      return 2.0 * extract::orthoExtents(camera_, wpx / hpx).halfHeight / hpx;
+      return static_cast<float>(2.0 * extract::orthoExtents(camera_, wpx / hpx).halfHeight /
+                                hpx);
     }
     const float span = 2.0f * std::max(depth, 1e-6f) * std::tan(camera_.fieldOfView * 0.5f);
     return span / std::min(wpx, hpx); // the shorter side spans fieldOfView
   }
   float pixelWidth() const {
-    return extract::viewportRegion(viewport_, surface_.width, surface_.height).width;
+    return static_cast<float>(
+        extract::viewportRegion(viewport_, surface_.width, surface_.height).width);
   }
   float pixelHeight() const {
-    return extract::viewportRegion(viewport_, surface_.width, surface_.height).height;
+    return static_cast<float>(
+        extract::viewportRegion(viewport_, surface_.width, surface_.height).height);
   }
 
 private:

@@ -28,7 +28,7 @@ public:
 
   ~HAnimDisplacer() = default;
 
-  static SFFloat getDefaultWeight() { return 0.0; }
+  static SFFloat getDefaultWeight() { return 0.0f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -150,7 +150,7 @@ private:
 
   SFString _name{};
 
-  SFFloat _weight{0.0};
+  SFFloat _weight{0.0f};
 };
 
 } // namespace x3d::nodes

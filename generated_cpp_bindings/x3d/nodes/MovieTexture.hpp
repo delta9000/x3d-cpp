@@ -48,9 +48,9 @@ public:
 
   static SFBool getDefaultLoop() { return false; }
 
-  static SFFloat getDefaultPitch() { return 1.0; }
+  static SFFloat getDefaultPitch() { return 1.0f; }
 
-  static SFFloat getDefaultSpeed() { return 1.0; }
+  static SFFloat getDefaultSpeed() { return 1.0f; }
 
   static SFNode getDefaultTextureProperties() { return nullptr; }
 
@@ -217,9 +217,9 @@ private:
 
   SFBool _loop{false};
 
-  SFFloat _pitch{1.0};
+  SFFloat _pitch{1.0f};
 
-  SFFloat _speed{1.0};
+  SFFloat _speed{1.0f};
 
   SFNode _textureProperties{nullptr};
 
