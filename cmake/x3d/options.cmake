@@ -11,6 +11,10 @@ if(X3D_CPP_BUILD_TESTS)
     target_include_directories(x3d_doctest_main PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/test_support")
     target_compile_features(x3d_doctest_main PUBLIC cxx_std_20)
+    # doctest's forward declarations of std::tuple and friends are a C5285
+    # warning on current MSVC; including the real headers avoids them.
+    target_compile_definitions(x3d_doctest_main PUBLIC
+        $<$<CXX_COMPILER_ID:MSVC>:DOCTEST_CONFIG_USE_STD_HEADERS>)
 endif()
 
 # Isolate header failures to one translation unit; the dev preset skips this

@@ -88,9 +88,6 @@ SFVec3f v3sub(const SFVec3f &a, const SFVec3f &b) { return {a.x-b.x, a.y-b.y, a.
 SFVec3f v3add(const SFVec3f &a, const SFVec3f &b) { return {a.x+b.x, a.y+b.y, a.z+b.z}; }
 SFVec3f v3mul(const SFVec3f &a, float s) { return {a.x*s, a.y*s, a.z*s}; }
 float v3dot(const SFVec3f &a, const SFVec3f &b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
-SFVec3f v3cross(const SFVec3f &a, const SFVec3f &b) {
-  return {a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x};
-}
 SFVec3f v3norm(const SFVec3f &a) {
   float L = std::sqrt(v3dot(a, a));
   return L > 1e-9f ? v3mul(a, 1.0f/L) : SFVec3f{0,0,1};
