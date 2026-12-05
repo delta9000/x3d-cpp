@@ -922,11 +922,13 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f,
 std::vector<std::string> JsonWriter::jsonChildGroups(
     const std::vector<std::pair<std::string, std::shared_ptr<X3DNode>>> &kids, int depth) {
   std::vector<std::pair<std::string, std::vector<std::shared_ptr<X3DNode>>>> groups;
-  for (const auto &[slot, child] : kids) {
+  for (const auto &kid : kids) {
+    // A named reference, not a structured binding: clang 14 cannot capture bindings.
+    const std::string &slot = kid.first;
     auto group = std::find_if(groups.begin(), groups.end(),
                               [&](const auto &g) { return g.first == slot; });
     if (group == groups.end()) group = groups.insert(groups.end(), {slot, {}});
-    group->second.push_back(child);
+    group->second.push_back(kid.second);
   }
   std::vector<std::string> members;
   for (const auto &[slot, nodes] : groups) {

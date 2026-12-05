@@ -217,7 +217,10 @@ TEST_CASE("an unknown node in a PROTO body expands with its IS values") {
       if (!group || group->getChildren().empty()) return nullptr;
       return std::dynamic_pointer_cast<UnknownNode>(group->getChildren()[0]);
     };
-    for (const auto &[def, level] : {std::pair{"A", "0.75"}, std::pair{"B", "0.25"}}) {
+    for (const auto &entry : {std::pair{"A", "0.75"}, std::pair{"B", "0.25"}}) {
+      // Named, not structured bindings: CAPTURE is a lambda, and clang 14 cannot capture bindings.
+      const char *def = entry.first;
+      const char *level = entry.second;
       CAPTURE(def);
       auto l = light(def);
       REQUIRE(l);
