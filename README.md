@@ -92,7 +92,7 @@ auto changes = session->delta();          // apply only what changed
 | See what is covered | [SDK capabilities](docs/wiki/reference/capabilities.md) |
 | Render headless, convert assets, run the examples | [Examples](docs/wiki/reference/examples/index.md) |
 | Embed the runtime in a C program | [Use x3d-cpp from C](docs/wiki/how-to/use-x3d-cpp-from-c.md) |
-| Control a running scene from another process | [Control a scene with X3DRC](docs/wiki/how-to/control-a-scene-with-x3drc.md) |
+| Control a running scene from another process | [Watch and change a running scene](docs/wiki/tutorials/x3drc-first-session.md) |
 | Regenerate the bindings | [Generator](docs/wiki/reference/subsystems/generator.md) and [Regenerate the golden bindings](docs/wiki/how-to/regenerate-goldens.md) |
 | Contribute | [CONTRIBUTING.md](CONTRIBUTING.md) |
 

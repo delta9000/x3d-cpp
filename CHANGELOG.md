@@ -461,6 +461,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **X3DRC documentation.** X3DRC now has a tutorial (watch and change a running
+  scene), how-to guides for serving a scene, writing a policy, the Python
+  client, MCP agents, the browser console and embedding the server, reference
+  pages for `x3drc-serve` and the Python client and MCP adapter, and an
+  explanation page (Why X3DRC). `how-to/control-a-scene-with-x3drc.md` is split
+  into those pages.
 - **LayerSet ordinals follow §35.4.2.** Ordinal 1 is now the first
   `LayerSet.layers` entry and 0 the content outside the LayerSet, which renders
   only when `order` lists 0 (the default `order` `[0]` shows only that content).

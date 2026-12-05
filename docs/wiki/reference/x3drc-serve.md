@@ -1,0 +1,95 @@
+---
+title: x3drc-serve
+summary: Command-line reference for x3drc-serve, the standalone X3DRC server: options, limits, signals, Script engines, output and exit codes.
+tags: [reference, x3drc, cli, server]
+updated: 2026-12-04
+related:
+  - x3drc.md
+  - subsystems/x3drc-server.md
+  - ../how-to/x3drc-serve-a-scene.md
+---
+
+# x3drc-serve
+
+```text
+x3drc-serve SCENE [options]
+```
+
+Loads `SCENE`, ticks it at a fixed rate on one thread, and serves [X3DRC 0.1](x3drc.md) over
+WebSocket, stdio or both. Source: `adapters/x3drc/tools/x3drc_serve.cpp`; built as
+`build/x3drc-serve` by the `x3drc_serve` target when `X3D_CPP_BUILD_X3DRC` is on.
+Task guide: [Serve a scene over X3DRC](../how-to/x3drc-serve-a-scene.md).
+
+## Options
+
+At least one of `--listen` and `--stdio` is required.
+
+| Option | Default | Effect |
+|---|---|---|
+| `--policy FILE` | No tokens, nothing exposed | [Policy](x3drc.md#roles-and-policy) file (JSON) |
+| `--listen HOST:PORT` | Off | WebSocket at `ws://HOST:PORT/x3drc`. Port 0 picks a free port. `[::1]:PORT` for IPv6 |
+| `--allow-remote` | Off | Allow a non-loopback `--listen` host |
+| `--stdio` | Off | One session on stdin and stdout; the server exits when stdin closes |
+| `--stdio-role ROLE` | The policy's `stdio`, else `operator` | Role of the stdio session |
+| `--rate HZ` | 60 | Ticks per second, above 0 and at most 1000 |
+| `--paused` | Off | Start with the clock stopped |
+| `--audit FILE` | Off | Append the audit log to `FILE`; `-` writes it to stderr with an `x3drc ` prefix |
+| `--console FILE` | Off | Serve `FILE` at `http://HOST:PORT/` and allow its origin |
+| `--java` | Off | Add the Java Script engine ([Run Java Scripts](../how-to/run-java-scripts.md)); needs a build with a JDK 17+ |
+| `--java-classpath CP` | Empty | Classes and jars for `java:` url entries, `:`-separated; implies `--java` |
+| `--limit NAME=VALUE` | See below | Override one server limit; repeatable |
+| `--help`, `-h` | | Print usage and exit 2 |
+
+## Limits
+
+`--limit` accepts these names. Values are integers (bytes, counts or milliseconds).
+
+| Name | Default | Wire name ([Limits](x3drc.md#limits)) |
+|---|---|---|
+| `maxMessageBytes` | 1048576 | `maxMessageBytes` |
+| `maxQueuedSubmits` | 16 | `maxQueuedSubmits` |
+| `maxQueuedSubmitBytes` | 4194304 | `maxQueuedSubmitBytes` |
+| `maxOps` | 1024 | `maxOps` |
+| `maxSelectedFields` | 512 | `maxSelectedFields` |
+| `maxSessions` | 16 | sessions per server |
+| `softOutgoingBytes` | 4194304 | outgoing queue, soft |
+| `hardOutgoingBytes` | 16777216 | outgoing queue, hard |
+| `preHelloBytes` | 65536 | bytes before hello |
+| `helloTimeoutMs` | 5000 | time before hello |
+| `queryPageMax` | 500 | `queryPageMax` |
+
+## Clock
+
+| Behaviour | Detail |
+|---|---|
+| Scene time | Starts at 0 and advances with the wall clock only while the server is not paused |
+| Tick schedule | One tick per period; a late tick does not trigger catch-up ticks |
+| `SIGUSR1` | Toggles pause |
+| `SIGINT`, `SIGTERM` | Stop after the current iteration; exit 0 |
+| A tick that throws | Prints `the world faulted: …` to stderr; the server keeps serving reads |
+
+## Scripts
+
+| Build | Engines |
+|---|---|
+| With the ECMAScript backend | Duktape for ECMAScript url entries |
+| With a JDK, under `--java` | Also the Java engine, which reads Script url files under the scene's directory |
+
+Each Script runs on the engine that loads the first usable entry of its url
+([Engine selection](subsystems/system-script.md#engine-selection)). Relative urls resolve
+against the scene's directory.
+
+## Output
+
+| Stream | Content |
+|---|---|
+| stderr | `listening on ws://HOST:PORT/x3drc`, `console at http://HOST:PORT/`, errors, Java host messages, and the audit log under `--audit -` |
+| stdout | Under `--stdio`, the protocol; otherwise nothing |
+
+## Exit codes
+
+| Code | When |
+|---|---|
+| 0 | Stopped by a signal, or stdin closed under `--stdio` |
+| 1 | The scene failed to load, or a transport could not start (for example the port is in use) |
+| 2 | Bad options, a policy error, an unreadable `--console` or `--audit` file, or `--java` in a build without the Java host |

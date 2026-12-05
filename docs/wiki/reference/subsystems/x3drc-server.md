@@ -5,7 +5,10 @@ tags: [subsystem, x3drc, protocol, control, websocket, mcp]
 updated: 2026-12-04
 related:
   - ../x3drc.md
-  - ../../how-to/control-a-scene-with-x3drc.md
+  - ../../how-to/x3drc-embed-the-server.md
+  - ../x3drc-serve.md
+  - ../x3drc-python.md
+  - ../../explanation/x3drc.md
   - ../../explanation/decisions/0094-x3drc-control-protocol.md
   - execution-context.md
   - event-cascade.md
@@ -103,4 +106,9 @@ the tick settles. A host exception in a tick with no submission is rethrown to t
 
 - [ADR-0094: External control through the X3DRC wire protocol](../../explanation/decisions/0094-x3drc-control-protocol.md)
 - [X3DRC 0.1 wire protocol](../x3drc.md)
+- [x3drc-serve](../x3drc-serve.md)
+- [X3DRC Python client and MCP adapter](../x3drc-python.md)
+- [Embed the X3DRC server](../../how-to/x3drc-embed-the-server.md)
+- [Why X3DRC](../../explanation/x3drc.md)
 - [Execution context](execution-context.md)
+- [Event cascade](event-cascade.md)
