@@ -176,6 +176,10 @@ public:
   // §12.4.8 PointProperties: size = (A + B·d + C·d²)·scale clamped to
   // [min,max], d = eye distance. Defaults (scale 1, atten (1,0,0), min=max=1)
   // give the historic single pixel.
+  // Lines and points: Blend tests depth without writing it and blends their
+  // colour into the framebuffer, as transparent triangles do.
+  void setPrimitiveBlend(BlendMode blend) { primitiveBlend_ = blend; }
+
   void drawPoints(const std::vector<Vertex> &verts,
                   const std::vector<std::uint32_t> &indices,
                   const glsl::mat4 &model, const glsl::mat4 &view,
@@ -231,10 +235,16 @@ private:
     for (int py = y0; py < y1; ++py)
       for (int px = x0; px < x1; ++px)
         if (depth < fb_.depth(px, py)) {
+          if (primitiveBlend_ == BlendMode::Blend) {
+            fb_.blendColor(px, py, color); // as for triangles: no depth write
+            continue;
+          }
           fb_.setDepth(px, py, depth);
           fb_.setColor(px, py, color);
         }
   }
+
+  BlendMode primitiveBlend_ = BlendMode::Opaque;
 
   struct ClipVertex {
     glsl::vec4 clip{0, 0, 0, 1};

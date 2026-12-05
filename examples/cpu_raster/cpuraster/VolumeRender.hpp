@@ -83,7 +83,10 @@ void drawVolumes(Framebuffer &fb, const std::vector<const Item *> &items,
         if (cw <= 1e-6f) { behind = true; break; }
         const SFVec3f ndc = viewProj.transformPoint(w);
         for (int a = 0; a < 2; ++a) {
-          const float v = (a == 0 ? ndc.x : ndc.y) / cw;
+          // Clamp before the float->int conversion below: a corner just in front of
+          // the eye plane yields NDC far outside int range.
+          float v = (a == 0 ? ndc.x : ndc.y) / cw;
+          v = std::isfinite(v) ? std::clamp(v, -2.0f, 2.0f) : (v > 0 ? 2.0f : -2.0f);
           lo[a] = std::min(lo[a], v);
           hi[a] = std::max(hi[a], v);
         }

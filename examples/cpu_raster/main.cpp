@@ -109,6 +109,12 @@ int main(int argc, char **argv) {
     else if (!a.empty() && a[0] != '-') scenePath = a;
   }
 
+  constexpr int kMaxImageSide = 16384;
+  if (width < 1 || height < 1 || width > kMaxImageSide || height > kMaxImageSide) {
+    std::fprintf(stderr, "[cpu-raster] -w/-H must be in 1..%d\n", kMaxImageSide);
+    return 1;
+  }
+
   if (!genTexDir.empty()) return genTextures(genTexDir);
   if (scenePath.empty())
     scenePath = std::string(X3D_CPURASTER_ASSET_DIR) + "/raster_smoke.x3d";
@@ -237,7 +243,14 @@ int main(int argc, char **argv) {
       return 1;
     }
     if (framesDir.back() == '/') framesDir.pop_back(); // avoid "dir//frame_..."
-    const int nFrames = static_cast<int>(std::lround(duration * fps));
+    constexpr double kMaxFrames = 100000.0;
+    const double frameCount = duration * fps;
+    if (!std::isfinite(frameCount) || frameCount > kMaxFrames) {
+      std::fprintf(stderr, "[cpu-raster] --animate: duration*fps must be finite and at most %.0f\n",
+                   kMaxFrames);
+      return 1;
+    }
+    const int nFrames = static_cast<int>(std::lround(frameCount));
     if (nFrames == 0) {
       std::fprintf(stderr, "[cpu-raster] --animate: duration*fps rounds to 0 "
                            "frames; nothing to render\n");

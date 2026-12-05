@@ -24,5 +24,6 @@ int main() {
 
   std::ofstream out("hello.x3d");
   out << x3d::authoring::XmlWriter{}.writeDocument(scene.document());
-  return out.good() ? 0 : 1;
+  out.close(); // flush now so a failed final write is reported
+  return out ? 0 : 1;
 }

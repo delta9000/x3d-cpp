@@ -57,13 +57,14 @@ static void test_smoke_scene_projects() {
   const std::string scene = std::string(X3D2SVG_ASSET_DIR) + "/smoke.x3d";
   auto session = sdk::RuntimeSession::create(sdk::parseFile(scene));
   auto &ex = session->extractor();
-  session->fullSnapshot();
+  LiveItems live;
+  applyDelta(live, session->fullSnapshot());
   session->tick(0.0);
-  session->delta();
+  applyDelta(live, session->delta());
 
   CHECK(session->context().boundViewpoint() != nullptr,
         "smoke: scene should bind its Viewpoint");
-  long items = session->fullSnapshot().added.size();
+  long items = static_cast<long>(live.size());
   CHECK(items == 3, "smoke: expected 3 render items (box, sphere, cone)");
 
   Camera cam;
@@ -71,7 +72,7 @@ static void test_smoke_scene_projects() {
   cam.fov = ex.camera().fieldOfView;
 
   const int W = 400, H = 300;
-  auto facets = collect(ex, cam, W, H);
+  auto facets = collect(ex, live, cam, W, H);
   CHECK(facets.size() > 50, "smoke: bound-viewpoint render should produce facets");
 
   int inView = 0;
@@ -87,7 +88,7 @@ static void test_smoke_scene_projects() {
 
   // A forced fit also renders (and exercises the fit path on real geometry).
   Camera fit = fitCamera(ex.sceneWorldBounds(), cam.fov);
-  CHECK(!collect(ex, fit, W, H).empty(), "smoke: view-all fit should also render");
+  CHECK(!collect(ex, live, fit, W, H).empty(), "smoke: view-all fit should also render");
 }
 
 static void test_lines_do_not_project_as_facets() {
@@ -102,10 +103,11 @@ static void test_lines_do_not_project_as_facets() {
       </Scene>
     </X3D>)", sdk::Encoding::XML));
   auto &ex = session->extractor();
-  const auto snapshot = ex.fullSnapshot();
-  CHECK(snapshot.added.size() == 1, "lines: expected one extracted mesh");
+  LiveItems live;
+  applyDelta(live, ex.fullSnapshot());
+  CHECK(live.size() == 1, "lines: expected one extracted mesh");
   Camera cam = fitCamera(ex.sceneWorldBounds(), 0.7854);
-  CHECK(collect(ex, cam, 400, 300).empty(), "lines: must not produce SVG facets");
+  CHECK(collect(ex, live, cam, 400, 300).empty(), "lines: must not produce SVG facets");
 }
 
 // The SVG writer emits well-formed, non-empty output.
@@ -122,12 +124,25 @@ static void test_svg_emission() {
   CHECK(s.find("#a05028") != std::string::npos, "svg: shaded fill colour present");
 }
 
+// Animated frames switch with discrete opacity keys, so neighbours never blend.
+static void test_smil_frames_are_discrete() {
+  std::ostringstream first, middle;
+  emitGroup(first, {}, 0, 4, 2.0);
+  emitGroup(middle, {}, 2, 4, 2.0);
+  CHECK(first.str().find("calcMode='discrete'") != std::string::npos, "smil: discrete calcMode");
+  CHECK(first.str().find("values='1;0' keyTimes='0;0.25'") != std::string::npos,
+        "smil: frame 0 is on from the start of the loop");
+  CHECK(middle.str().find("values='0;1;0' keyTimes='0;0.5;0.75'") != std::string::npos,
+        "smil: frame 2 is on for its own slot only");
+}
+
 int main() {
   test_fit_centres_target();
   test_fit_preserves_distance();
   test_smoke_scene_projects();
   test_lines_do_not_project_as_facets();
   test_svg_emission();
+  test_smil_frames_are_discrete();
   if (failures == 0) std::printf("x3d2svg project_test: ALL PASS\n");
   return failures == 0 ? 0 : 1;
 }

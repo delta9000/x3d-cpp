@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -283,8 +282,16 @@ private:
     // Path state bits: transformed ancestor, inside a LayerSet layer.
     enum : unsigned { Transformed = 1, Layered = 2 };
     std::unordered_set<const X3DNode *> seen[4], warnedTransform, warnedLayer;
-    std::function<void(const X3DNode *, unsigned)> walk = [&](const X3DNode *node, unsigned state) {
-      if (!node || !seen[state].insert(node).second) return;
+    // Iterative pre-order walk: a hostile scene can nest grouping nodes deeper
+    // than the native stack allows.
+    std::vector<std::pair<const X3DNode *, unsigned>> stack;
+    std::vector<const X3DNode *> kids;
+    for (auto r = scene_.rootNodes.rbegin(); r != scene_.rootNodes.rend(); ++r)
+      stack.emplace_back(r->get(), 0u);
+    while (!stack.empty()) {
+      const auto [node, state] = stack.back();
+      stack.pop_back();
+      if (!node || !seen[state].insert(node).second) continue;
       if (anchors.count(node)) {
         if ((state & Transformed) && warnedTransform.insert(node).second)
           placementWarnings_.push_back({node, "RoomGroup '" + node->getDEF() +
@@ -300,11 +307,12 @@ private:
           type == "LayoutGroup" || type == "LayoutLayer")
         below |= Transformed;
       if (type == "LayerSet") below |= Layered;
+      kids.clear();
       forEachChildNode(*node, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &child) {
-        if (placesChild(type, field.x3dName)) walk(child.get(), below);
+        if (placesChild(type, field.x3dName)) kids.push_back(child.get());
       });
-    };
-    for (const auto &root : scene_.rootNodes) walk(root.get(), 0);
+      for (auto k = kids.rbegin(); k != kids.rend(); ++k) stack.emplace_back(*k, below);
+    }
   }
 
   const Scene &scene_; // Must outlive the system, like other scene-backed Systems.

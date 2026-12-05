@@ -718,8 +718,14 @@ private:
   // Resolve an expression to a modifiable storage slot (Ident only; swizzle/index
   // handled in evalAssign by read-modify-write).
   Value *lvalue(const ExprP &e) {
-    if (e->k == Expr::K::Ident) return find(e->name);
+    if (e->k == Expr::K::Ident) return find(storageName(e->name));
     return nullptr;
+  }
+
+  // gl_FragColor is an alias of the FragColor output for reads and writes.
+  static const std::string &storageName(const std::string &name) {
+    static const std::string fragColor = "FragColor";
+    return name == "gl_FragColor" ? fragColor : name;
   }
 
   Value evalAssign(const ExprP &e) {
@@ -727,8 +733,9 @@ private:
     // Plain ident target.
     if (e->a->k == Expr::K::Ident) {
       Value rhs = eval(e->b);
-      Value *cur = find(e->a->name);
-      if (!cur) { defineGlobal(e->a->name, applyAssign(op, Value{}, rhs, true)); return *find(e->a->name); }
+      const std::string &name = storageName(e->a->name);
+      Value *cur = find(name);
+      if (!cur) { defineGlobal(name, applyAssign(op, Value{}, rhs, true)); return *find(name); }
       *cur = applyAssign(op, *cur, rhs, false);
       return *cur;
     }
@@ -738,12 +745,14 @@ private:
       if (!base) throw GlslError("swizzle assign requires an lvalue base");
       Value rhs = eval(e->b);
       const std::string &sw = e->a->name;
-      // rhs.f[i] and base->f[idx] must stay within what each value holds.
-      if (sw.size() > 4 || (sw.size() > 1 && rhs.comps() < static_cast<int>(sw.size())))
+      // rhs.f[i] and base->f[idx] must stay within what each value holds. A
+      // scalar right-hand side applies to every component (v.xy *= 2.0).
+      const bool splat = rhs.comps() <= 1;
+      if (sw.size() > 4 || (!splat && rhs.comps() < static_cast<int>(sw.size())))
         throw GlslError("bad swizzle assignment ." + sw);
       for (std::size_t i = 0; i < sw.size(); ++i) {
         int idx = swiz(sw[i]); if (idx < 0 || idx >= std::max(1, base->comps())) throw GlslError("bad swizzle ." + sw);
-        float r = (sw.size() == 1) ? rhs.f[0] : rhs.f[i];
+        float r = splat ? rhs.f[0] : rhs.f[i];
         base->f[idx] = applyScalarAssign(op, base->f[idx], r);
       }
       return *base;
@@ -777,13 +786,22 @@ private:
     return evalBinary(std::string(1, op[0]), cur, rhs); // += -> +, etc.
   }
 
+  static bool sameValue(const Value &A, const Value &B) {
+    const int n = std::max(1, A.comps());
+    if (n != std::max(1, B.comps())) return false;
+    for (int i = 0; i < n; ++i)
+      if (A.f[i] != B.f[i]) return false;
+    return true;
+  }
+
   // Binary ops with GLSL scalar/vector/matrix broadcast.
   Value evalBinary(const std::string &op, Value A, Value B) {
     // logical / comparison first.
     if (op == "&&") return Value::boolean(A.asBool() && B.asBool());
     if (op == "||") return Value::boolean(A.asBool() || B.asBool());
-    if (op == "==") return Value::boolean(A.scalar() == B.scalar());
-    if (op == "!=") return Value::boolean(A.scalar() != B.scalar());
+    // == and != compare whole values (GLSL §5.9); < and friends are scalar-only.
+    if (op == "==") return Value::boolean(sameValue(A, B));
+    if (op == "!=") return Value::boolean(!sameValue(A, B));
     if (op == "<")  return Value::boolean(A.scalar() <  B.scalar());
     if (op == ">")  return Value::boolean(A.scalar() >  B.scalar());
     if (op == "<=") return Value::boolean(A.scalar() <= B.scalar());
