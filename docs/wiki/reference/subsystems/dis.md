@@ -31,7 +31,7 @@ implements that network with open-dis-cpp and asio.
 | `runtime/dis/DisMath.hpp` | §28.3.3 axis change, DIS Euler angles, IEEE 1278.1 dead reckoning (`deadReckon`) |
 | `runtime/events/DisSystem.hpp` | `DisSystem` and `installDis` |
 | `runtime/events/X3DSceneBridge.cpp` | `attachDis`, called by `attachStandardRuntime` |
-| `runtime/events/RuntimeSession.hpp` | `SessionOptions::disNetwork` |
+| `runtime/extract/RuntimeSession.hpp` | `SessionOptions::disNetwork` |
 | `runtime/scene/TransformSystem.hpp` | `EspduTransform` as a transform, with the geocentric frame of `geoCoords` |
 | `runtime/io/dis/UdpDisNetwork.hpp` | Optional backend: `makeUdpDisNetwork`, `encodePdu`, `decodePdu` |
 
