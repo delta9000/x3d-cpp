@@ -12,8 +12,11 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <stdexcept>
+#include <string_view>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -500,6 +503,31 @@ inline FieldTable effectiveFields(const X3DNode &node,
   table.insert(table.end(), std::make_move_iterator(author.begin()),
                std::make_move_iterator(author.end()));
   return table;
+}
+
+/**
+ * Returns the first field, in effectiveFields() order, for which `match` is true,
+ * or nothing. Unlike effectiveFields() it reads the generated table in place and
+ * copies only the matching entry, so per-event lookups do not copy every field.
+ */
+template <class Match>
+  requires std::is_invocable_r_v<bool, Match &, const FieldInfo &>
+std::optional<FieldInfo> findEffectiveField(const X3DNode &node,
+                                            const DynamicFieldStore &store,
+                                            Match &&match) {
+  for (const FieldInfo &info : node.fields())
+    if (match(info)) return info;
+  for (FieldInfo &info : store.authorFields(node))
+    if (match(info)) return std::move(info);
+  return std::nullopt;
+}
+
+/** findEffectiveField() for the field named `name`. */
+inline std::optional<FieldInfo> findEffectiveField(const X3DNode &node,
+                                                   const DynamicFieldStore &store,
+                                                   std::string_view name) {
+  return findEffectiveField(node, store,
+                            [name](const FieldInfo &info) { return info.x3dName == name; });
 }
 
 } // namespace x3d::runtime

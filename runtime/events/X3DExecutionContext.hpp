@@ -399,8 +399,10 @@ public:
   std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const {
     if (!node) return std::nullopt;
     const std::string canonical = resolveFieldAlias(node, field);
-    for (const auto &info : effectiveFields(*node, *authorFields_))
-      if (info.x3dName == canonical || info.x3dName == field) return info.type;
+    const auto info = findEffectiveField(*node, *authorFields_, [&](const FieldInfo &f) {
+      return f.x3dName == canonical || f.x3dName == field;
+    });
+    if (info) return info->type;
     return std::nullopt;
   }
 
@@ -1595,14 +1597,12 @@ private:
     // Every node-valued field participates in the scene indexes, not just
     // grouping children. Shape.geometry and geometry.coord replacements can
     // release their old node immediately and must refresh both indexes.
-    for (const auto &f : effectiveFields(*a.node, *authorFields_))
-      if (f.x3dName == a.field &&
-          (f.type == X3DFieldType::SFNode || f.type == X3DFieldType::MFNode)) {
-        flags |= DirtyChildren;
-        nodeReferencesChanged = true;
-        markSceneTopologyChanged();
-        break;
-      }
+    if (const auto f = findEffectiveField(*a.node, *authorFields_, a.field);
+        f && (f->type == X3DFieldType::SFNode || f->type == X3DFieldType::MFNode)) {
+      flags |= DirtyChildren;
+      nodeReferencesChanged = true;
+      markSceneTopologyChanged();
+    }
     // Switch selection changes preserve node references and the transform
     // index. A PROTO/Script field that happens to be named whichChoice is an
     // ordinary field write and keeps DirtyField.
