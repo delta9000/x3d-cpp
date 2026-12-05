@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **UNIT statements cover every dimensional field (REQ-UNIT).** The length,
+  angle, mass and force map covers every authorable field of the built-in
+  nodes, including mixed fields and `-1` sentinels. The XML, canonical XML,
+  JSON and ClassicVRML writers convert values back to the document's UNITs
+  instead of throwing after normalization.
+
 - **Unknown nodes survive every encoding (READ-UNKNOWN-NODE-PASSTHROUGH).**
   The ClassicVRML and JSON readers keep a node type the bindings do not know
   as `runtime::UnknownNode`, like the XML reader, and all three writers

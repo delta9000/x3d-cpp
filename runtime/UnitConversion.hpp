@@ -7,11 +7,15 @@
 #include "x3d/core/X3Dtypes.hpp"
 
 #include <any>
+#include <cctype>
 #include <cmath>
 #include <functional>
+#include <optional>
+#include <string>
 #include <type_traits>
 #include <string_view>
 #include <unordered_set>
+#include <vector>
 
 namespace x3d::runtime {
 namespace unit_detail {
@@ -74,6 +78,8 @@ inline Dimension dimension(std::string_view node, std::string_view field) {
     {"SplinePositionInterpolator SplinePositionInterpolator2D", "keyVelocity", {1}},
     {"PositionChaser PositionDamper PositionChaser2D PositionDamper2D CoordinateChaser CoordinateDamper", "initialDestination initialValue", {1}},
     {"OrientationChaser OrientationDamper", "initialDestination initialValue", {0,1}},
+    {"PositionDamper PositionDamper2D CoordinateDamper", "tolerance", {1}},
+    {"OrientationDamper", "tolerance", {0,1}},
     {"ProximitySensor VisibilitySensor TransformSensor", "center size", {1}},
     {"LOD", "center range", {1}},
     {"PlaneSensor", "minPosition maxPosition offset", {1}},
@@ -93,6 +99,57 @@ inline Dimension dimension(std::string_view node, std::string_view field) {
     {"BallJoint SingleAxisHingeJoint DoubleAxisHingeJoint UniversalJoint", "anchorPoint", {1}},
     {"SingleAxisHingeJoint", "minAngle maxAngle", {0,1}},
     {"SliderJoint", "minSeparation maxSeparation", {1}},
+    {"SliderJoint", "sliderForce", {0,0,0,1}},
+    {"DoubleAxisHingeJoint", "minAngle1 maxAngle1 desiredAngularVelocity1 desiredAngularVelocity2", {0,1}},
+    {"DoubleAxisHingeJoint", "maxTorque1 maxTorque2", {1,0,0,1}},
+    {"DoubleAxisHingeJoint", "suspensionForce", {0,0,0,1}},
+    {"MotorJoint", "axis1Angle axis2Angle axis3Angle", {0,1}},
+    {"MotorJoint", "axis1Torque axis2Torque axis3Torque", {1,0,0,1}},
+    {"RigidBody RigidBodyCollection", "disableLinearSpeed", {1}},
+    {"RigidBody RigidBodyCollection", "disableAngularSpeed", {0,1}},
+    {"RigidBodyCollection", "maxCorrectionSpeed", {1}},
+    {"CollisionCollection Contact", "minBounceSpeed surfaceSpeed", {1}},
+    {"Contact", "position depth", {1}},
+    {"ForcePhysicsModel", "force", {0,0,0,1}},
+    {"WindPhysicsModel", "speed", {1}},
+    {"ConeEmitter ExplosionEmitter PointEmitter PolylineEmitter SurfaceEmitter VolumeEmitter", "speed", {1}},
+    {"ConeEmitter ExplosionEmitter PointEmitter", "position", {1}},
+    {"ConeEmitter", "angle", {0,1}},
+    {"ConeEmitter ExplosionEmitter PointEmitter PolylineEmitter SurfaceEmitter VolumeEmitter", "mass", {0,0,1}},
+    {"ConeEmitter ExplosionEmitter PointEmitter PolylineEmitter SurfaceEmitter VolumeEmitter", "surfaceArea", {2}},
+    {"ParticleSystem", "particleSize", {1}},
+    {"HAnimSegment", "centerOfMass", {1}},
+    {"HAnimSegment", "mass", {0,0,1}},
+    {"HAnimSegment", "momentsOfInertia", {2,0,1}},
+    {"EnvironmentLight", "origin", {1}},
+    {"EnvironmentLight", "rotation", {0,1}},
+    {"TextureProjector TextureProjectorParallel", "location nearDistance farDistance", {1}},
+    {"TextureProjector", "fieldOfView", {0,1}},
+    {"TextureProjectorParallel", "fieldOfView", {1}},
+    {"TextureTransform3D", "rotation", {0,1}},
+    {"FontStyle", "size", {1}},
+    {"Text", "length maxExtent", {1}},
+    {"Sound", "location minBack minFront maxBack maxFront", {1}},
+    {"SpatialSound", "location maxDistance referenceDistance", {1}},
+    {"SpatialSound", "coneInnerAngle coneOuterAngle", {0,1}},
+    {"ListenerPointSource", "position interauralDistance", {1}},
+    {"ListenerPointSource", "orientation", {0,1}},
+    {"ViewpointGroup", "center size", {1}},
+    {"VolumeData IsoSurfaceVolumeData SegmentedVolumeData", "dimensions", {1}},
+    {"GaussianSplats", "positions scales", {1}},
+    {"EspduTransform", "translation center linearVelocity linearAcceleration firingRange", {1}},
+    {"EspduTransform", "detonationLocation detonationRelativeLocation munitionStartPoint munitionEndPoint", {1}},
+    {"EspduTransform", "rotation scaleOrientation", {0,1}},
+    {"TransmitterPdu", "antennaLocation relativeAntennaLocation", {1}},
+    // Geospatial coordinates (geoCoords, geoCenter, GeoCoordinate.point, the
+    // GeoElevationGrid grid) are in their geoSystem's units, not UNIT's.
+    {"GeoTransform", "translation", {1}},
+    {"GeoTransform GeoViewpoint", "rotation scaleOrientation orientation", {0,1}},
+    {"GeoViewpoint", "nearDistance farDistance", {1}},
+    {"GeoViewpoint", "fieldOfView", {0,1}},
+    {"GeoProximitySensor", "center size", {1}},
+    {"GeoLOD", "range", {1}},
+    {"GeoElevationGrid", "creaseAngle", {0,1}},
   };
   for (const auto &entry : entries)
     if (includes(entry.nodes, node) && includes(entry.fields, field))
@@ -103,7 +160,80 @@ inline Dimension dimension(std::string_view node, std::string_view field) {
 // Light attenuation mixes dimensions per component (constant, 1/length,
 // 1/length^2), so it is converted by its own rule rather than one factor.
 inline bool isAttenuation(std::string_view node, std::string_view field) {
-  return field == "attenuation" && (node == "PointLight" || node == "SpotLight");
+  return field == "attenuation" &&
+         (node == "PointLight" || node == "SpotLight" || node == "PointProperties");
+}
+
+// A plane (a, b, c, d) with a unit normal: only the offset d is a length.
+inline bool isPlane(std::string_view node, std::string_view field) {
+  return node == "ClipPlane" && field == "plane";
+}
+
+// Float lists where only some elements are lengths, chosen by another field.
+// `lengths[i]` marks element i; a periodic mask repeats every lengths.size().
+struct LengthMask {
+  std::vector<bool> lengths;
+  bool periodic = false;
+};
+
+inline std::vector<std::string> words(std::string_view text) {
+  std::vector<std::string> out;
+  std::string word;
+  for (char c : text) {
+    if (c == ',' || std::isspace(static_cast<unsigned char>(c))) {
+      if (!word.empty()) out.push_back(std::move(word));
+      word.clear();
+    } else {
+      word += c;
+    }
+  }
+  if (!word.empty()) out.push_back(std::move(word));
+  return out;
+}
+
+inline std::optional<LengthMask> lengthMask(const X3DNode &node, const FieldInfo &field) {
+  const auto type = node.nodeTypeName();
+  // TextureCoordinateGenerator.parameter in SPHERE-REFLECT-LOCAL mode: an
+  // index of refraction then an eye point in local coordinates.
+  if (type == "TextureCoordinateGenerator" && field.x3dName == "parameter") {
+    const auto *mode = findField(node, "mode");
+    if (!mode || !mode->getEnumString) return std::nullopt;
+    const auto token = mode->getEnumString(node); // 4.x spelling; 3.x uses '-'
+    if (token != "SPHERE_REFLECT_LOCAL" && token != "SPHERE-REFLECT-LOCAL") return std::nullopt;
+    return LengthMask{{false, true, true, true}};
+  }
+  // Layout.offset/size: a component is a length when its unit is WORLD; one
+  // unit value applies to both components (ISO/IEC 19775-1, 36.4.1).
+  if (type == "Layout" && (field.x3dName == "offset" || field.x3dName == "size")) {
+    const auto *unitsField = findField(node, field.x3dName == "offset" ? "offsetUnits" : "sizeUnits");
+    if (!unitsField || !unitsField->getEnumString) return std::nullopt;
+    const auto units = words(unitsField->getEnumString(node)); // MFEnum tokens
+    if (units.empty()) return std::nullopt;
+    LengthMask mask{{units[0] == "WORLD", units[units.size() > 1 ? 1 : 0] == "WORLD"}};
+    if (!mask.lengths[0] && !mask.lengths[1]) return std::nullopt;
+    return mask;
+  }
+  // HAnimMotion.values: each frame holds one value per channel; position
+  // channels are lengths, rotation channels are HAnim degrees, not UNIT angles.
+  if (type == "HAnimMotion" && field.x3dName == "values") {
+    const auto *channels = findField(node, "channels");
+    if (!channels || !channels->get) return std::nullopt;
+    const std::any held = channels->get(node);
+    const auto *text = std::any_cast<std::string>(&held);
+    if (!text) return std::nullopt;
+    LengthMask mask{{}, true};
+    bool any = false;
+    for (const auto &word : words(*text)) {
+      if (!word.empty() && (std::isdigit(static_cast<unsigned char>(word[0])) || word[0] == '+'))
+        continue; // a group's channel count
+      const bool length = word.size() == 9 && word.ends_with("position");
+      mask.lengths.push_back(length);
+      any = any || length;
+    }
+    if (!any) return std::nullopt;
+    return mask;
+  }
+  return std::nullopt;
 }
 
 inline double factor(const std::vector<Unit> &units, Dimension d) {
@@ -142,6 +272,56 @@ template<class T> inline bool convert(std::any &value, double f) {
   return false;
 }
 
+/// Scale `value` (field `field` of `node`) from authoring to runtime units
+/// under `units`, or back with `inverse`. Returns false and leaves `value`
+/// alone when the field has no dimension, the factor is 1, or the value is the
+/// bboxSize "not specified" sentinel.
+inline bool rescale(const X3DNode &node, const FieldInfo &field, std::any &value,
+                    const std::vector<Unit> &units, bool inverse) {
+  const auto type = node.nodeTypeName();
+  const bool attenuation = isAttenuation(type, field.x3dName);
+  const bool plane = isPlane(type, field.x3dName);
+  const auto mask = lengthMask(node, field);
+  const auto d = attenuation || plane || mask ? Dimension{1} : dimension(type, field.x3dName);
+  if (d.length == 0 && d.angle == 0 && d.mass == 0 && d.force == 0) return false;
+  double f = factor(units, d);
+  if (f == 1) return false;
+  if (inverse) f = 1 / f;
+  if (attenuation) {
+    // 1 / (a0 + a1 r + a2 r^2): a1 is per length, a2 per length squared.
+    auto *v = std::any_cast<SFVec3f>(&value);
+    if (!v) return false;
+    v->y = static_cast<float>(v->y / f);
+    v->z = static_cast<float>(v->z / (f * f));
+    return true;
+  }
+  if (plane) {
+    auto *v = std::any_cast<SFVec4f>(&value);
+    if (!v) return false;
+    v->w = static_cast<float>(v->w * f);
+    return true;
+  }
+  if (mask) {
+    auto *v = std::any_cast<std::vector<float>>(&value);
+    const auto n = mask->lengths.size();
+    if (!v || n == 0) return false;
+    for (std::size_t i = 0; i < v->size() && (mask->periodic || i < n); ++i)
+      if (mask->lengths[i % n]) (*v)[i] = static_cast<float>((*v)[i] * f);
+    return true;
+  }
+  if (auto *tolerance = std::any_cast<float>(&value);
+      tolerance && field.x3dName == "tolerance" && *tolerance < 0)
+    return false; // damper "browser chooses" sentinel
+  if (auto *box = std::any_cast<SFVec3f>(&value);
+      box && field.x3dName == "bboxSize" && box->x == -1 && box->y == -1 && box->z == -1)
+    return false; // "not specified" sentinel, not a length
+  return convert<float>(value, f) || convert<double>(value, f) ||
+         convert<SFVec2f>(value, f) || convert<SFVec2d>(value, f) ||
+         convert<SFVec3f>(value, f) || convert<SFVec3d>(value, f) ||
+         convert<SFVec4f>(value, f) || convert<SFVec4d>(value, f) ||
+         convert<SFRotation>(value, f) || convert<SFMatrix3f>(value, f);
+}
+
 inline void normalize(Scene &scene, std::unordered_set<const X3DNode *> &seen) {
   // Child nodes are also spliced into the parent. Visit their own source first
   // so the shared-node guard prevents applying the parent's factor afterwards.
@@ -154,39 +334,16 @@ inline void normalize(Scene &scene, std::unordered_set<const X3DNode *> &seen) {
       if (!field.isNode() && field.get && field.set &&
           scene.authoredScalarFields.contains(node, field.x3dName) &&
           !scene.normalizedUnitFields.contains(node, field.x3dName)) {
-        const bool attenuation = isAttenuation(node->nodeTypeName(), field.x3dName);
-        const auto d = attenuation ? Dimension{1}
-                                   : dimension(node->nodeTypeName(), field.x3dName);
-        if (d.length == 0 && d.angle == 0 && d.mass == 0 && d.force == 0)
-          continue;
         auto source = scene.unitFieldSources.find(node);
         const auto *units = &scene.sourceUnits;
         if (source != scene.unitFieldSources.end()) {
           auto entry = source->second.find(field.x3dName);
           if (entry != source->second.end()) units = &entry->second;
         }
-        const double f = factor(*units, d);
-        if (f != 1) {
-          auto value = field.get(*node);
-          if (attenuation) {
-            // 1 / (a0 + a1 r + a2 r^2): a1 is per length, a2 per length squared.
-            if (auto *v = std::any_cast<SFVec3f>(&value)) {
-              v->y = static_cast<float>(v->y / f);
-              v->z = static_cast<float>(v->z / (f * f));
-              field.set(*node, value);
-              *scene.hasNormalizedUnitValues = true;
-            }
-          } else if (auto *box = std::any_cast<SFVec3f>(&value);
-                     box && field.x3dName == "bboxSize" &&
-                     box->x == -1 && box->y == -1 && box->z == -1) {
-            // "not specified" sentinel, not a length.
-          } else if (convert<float>(value, f) || convert<double>(value, f) ||
-                     convert<SFVec2f>(value, f) || convert<SFVec2d>(value, f) ||
-                     convert<SFVec3f>(value, f) || convert<SFVec3d>(value, f) ||
-                     convert<SFRotation>(value, f) || convert<SFMatrix3f>(value, f)) {
-            field.set(*node, value);
-            *scene.hasNormalizedUnitValues = true;
-          }
+        auto value = field.get(*node);
+        if (rescale(*node, field, value, *units, false)) {
+          field.set(*node, value);
+          *scene.hasNormalizedUnitValues = true;
         }
         scene.normalizedUnitFields.record(node, field.x3dName);
       }
@@ -201,8 +358,8 @@ inline void normalize(Scene &scene, std::unordered_set<const X3DNode *> &seen) {
 // Entering runtime mutates explicitly authored dimensional fields to initial
 // units. Built-in defaults remain unchanged. Custom PROTO interfaces are
 // converted at known dimensional IS targets, independently for each target.
-// Subsequent field writes/event payloads are already runtime units.
-// Serialize a parsed document before entering runtime to retain authored units.
+// Subsequent field writes/event payloads are already runtime units. Writers
+// convert dimensional values back to the document's UNITs (UnitSerialization.hpp).
 inline void normalizeRuntimeUnits(Scene &scene) {
   std::unordered_set<const X3DNode *> seen;
   unit_detail::normalize(scene, seen);

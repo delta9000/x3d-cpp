@@ -83,13 +83,13 @@ void VrmlWriter::writeInterfaceValue(std::ostringstream &os,
 }
 
 std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
-  requireUnnormalizedUnits(doc.scene);
   seen_.clear();
   defaults_.clear();
   scene_ = &doc.scene;
   opaque_ = &doc.scene.opaqueChildren;
   unitDefaults_ = authoredUnitDefaults(doc.scene.authoredScalarFields,
                                        doc.head.units);
+  units_ = &doc.head.units;
   authorFields_ = doc.scene.authorFields.get();
   version_ = doc.version;
   std::ostringstream os;
@@ -630,6 +630,10 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
       continue;
     if (skipNodeField(*node, f.x3dName))
       continue;
+    if (auto authored = authoringValue(scene_, units_, *node, f)) {
+      value = std::move(*authored);
+      text = formatValue(valueType, value);
+    }
     if (options_.significantDigits && !f.isEnum())
       text = formatValue(valueType, value, options_);
     if (vrml97_) requireVrml97Literal(valueType, text);

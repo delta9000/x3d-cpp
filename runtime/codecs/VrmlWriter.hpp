@@ -19,6 +19,7 @@ class X3DNode;
 } // namespace x3d::nodes
 
 namespace x3d::runtime {
+struct Unit;
 struct ExternProtoDeclaration;
 struct IsConnection;
 struct ProtoDeclaration;
@@ -85,6 +86,8 @@ private:
   // PROTO body's ProtoDeclaration::opaqueChildren.
   const std::unordered_map<const X3DNode *, std::vector<std::shared_ptr<X3DNode>>> *opaque_ = nullptr;
   const runtime::AuthoredScalarFields *unitDefaults_ = nullptr;
+  // Document units: dimensional values are written back in them (REQ-UNIT).
+  const std::vector<runtime::Unit> *units_ = nullptr;
   // Declared document version: enum tokens are written in its spelling.
   std::string version_;
   const runtime::DynamicFieldStore *authorFields_ = nullptr;

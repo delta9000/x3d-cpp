@@ -89,20 +89,25 @@ constructor. The type is available through `x3d/sdk.hpp` and `x3d/authoring.hpp`
 |---|---|---|---|
 | `significantDigits` (`x3d convert --precision N`) | Unset, shortest round-trip formatting | SF and MF forms of Float, Double, Vec2f/3f/4f, Vec2d/3d/4d, Rotation, Color, ColorRGBA, Matrix3f/4f, and Matrix3d/4d. An integer from 1 to 17 caps the significant digits in each component. Values already within the cap keep their spelling. | Time, integers, booleans, strings, enums, images, quaternions, UNIT conversion factors, and all canonical XML output. |
 
-## UNIT normalization safety
+## UNIT output after normalization
 
 - Parsed documents retain authored UNIT declarations and values for round-trip
   serialization.
-- Runtime entry converts authored dimensional fields in place.
-- Until conversion-aware output can also reconcile PROTO interfaces and
-  canonical built-in defaults, document writers (and XML scene output) throw
-  if nonidentity UNIT normalization has occurred.
-- Serialize before runtime entry, or reparse the source into an independent
-  document.
-- A shallow Scene/document copy shares nodes and is not an independent
-  authoring snapshot.
-- Identity conversions and untouched built-in defaults do not trigger this
-  guard.
+- Runtime entry (`normalizeRuntimeUnits`) converts authored dimensional fields
+  in place and sets `Scene::hasNormalizedUnitValues`.
+- After that, every document writer (XML, canonical XML, JSON, ClassicVRML)
+  and XML scene output divides each dimensional value by the document's UNIT
+  factors (`authoringValue` in `runtime/codecs/UnitSerialization.hpp`), so the
+  output carries the same UNIT header and values in authoring units. The
+  dimension rules are the ones normalization uses (`unit_detail::rescale`).
+- Default elision compares the runtime value, because an omitted field reads
+  back as the canonical default. Authored defaults under nonidentity units are
+  kept (`authoredUnitDefaults`).
+- Values that are not normalized are written as stored: PROTO declaration
+  bodies, PROTO interface defaults and the `fieldValue`s of re-emitted
+  ProtoInstances, and an Inline's expanded content (the Inline is written by
+  its `url`).
+- Writers read the scene and never mutate it.
 - Node-only writer APIs lack Scene provenance and do not provide this
   document-level protection.
 

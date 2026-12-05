@@ -6,6 +6,7 @@
 
 #include "WriterOptions.hpp"
 
+#include <any>
 #include <iosfwd>
 #include <memory>
 #include <string>
@@ -18,6 +19,7 @@ class X3DNode;
 } // namespace x3d::nodes
 
 namespace x3d::runtime {
+struct Unit;
 struct ExternProtoDeclaration;
 struct Head;
 struct IsConnection;
@@ -57,6 +59,8 @@ private:
   // PROTO body's ProtoDeclaration::opaqueChildren.
   const std::unordered_map<const X3DNode *, std::vector<std::shared_ptr<X3DNode>>> *opaque_ = nullptr;
   const runtime::AuthoredScalarFields *unitDefaults_ = nullptr;
+  // Document units: dimensional values are written back in them (REQ-UNIT).
+  const std::vector<runtime::Unit> *units_ = nullptr;
   // Declared document version: enum tokens are written in its spelling.
   std::string version_;
   const runtime::DynamicFieldStore *authorFields_ = nullptr;
@@ -128,8 +132,10 @@ private:
 
   /// Format a value field as a JSON value (scalar, string, or array). Returns
   /// "" for an unsupported type; empty multi-fields produce [].
+  /// `value`, when given, replaces the node's own value (a non-enum field).
   std::string jsonValue(const X3DNode &node, const FieldInfo &f,
-                        const WriterOptions &options = {});
+                        const WriterOptions &options = {},
+                        const std::any *value = nullptr);
 
   /// Emit one node child field as a "-field": [ children ] member, or "" if the
   /// field holds no node.
