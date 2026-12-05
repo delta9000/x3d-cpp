@@ -162,7 +162,11 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
  *          `message` is the reason; `document` is meaningful only when ok().
  */
 struct LoadResult {
-  enum class Status : std::uint8_t { Ok, IoError, ParseError, LimitExceeded, Cancelled };
+  /// Pending: an EXTERNPROTO in the document has bytes still on their way
+  /// (Scene::pendingExternProtos, also in the message). The document is the
+  /// partial result; load again once the asset resolver has the bytes.
+  enum class Status : std::uint8_t { Ok, IoError, ParseError, LimitExceeded, Cancelled,
+                                     Pending };
   Status status = Status::Ok;
   std::string message;
   runtime::X3DDocument document;
@@ -170,7 +174,7 @@ struct LoadResult {
   explicit operator bool() const { return ok(); }
 };
 
-/// "ok", "io-error", "parse-error", "limit-exceeded" or "cancelled".
+/// "ok", "io-error", "parse-error", "limit-exceeded", "cancelled" or "pending".
 const char *loadStatusName(LoadResult::Status status);
 
 /// parseFile, reporting failure in the result instead of throwing (except
@@ -181,6 +185,12 @@ LoadResult loadFile(const std::string &path, const std::string &confineRoot = ""
 /// parseDocument with the default loaders, reporting failure in the result.
 LoadResult loadDocument(const std::string &text, Encoding hint = Encoding::Unknown,
                         const std::string &baseUrl = "", const ParseLimits &limits = {});
+
+/// parseDocument with the given loaders, reporting failure in the result.
+LoadResult loadDocument(const std::string &text, Encoding hint, const std::string &baseUrl,
+                        const ProtoDeclarationResolver &resolver,
+                        const runtime::InlineResolver &inlineResolver,
+                        const ParseLimits &limits = {});
 
 } // namespace x3d::codec
 

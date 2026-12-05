@@ -281,13 +281,17 @@ inline void wireProtoImports(Scene &scene) {
 
 } // namespace inline_detail
 
-/// Expand every load=TRUE Inline and X3D 4.1 InlineGeometry in `scene`.
-/// Lenient: failures become warnings.
+/// Expand every load=TRUE Inline and X3D 4.1 InlineGeometry in `scene`, or
+/// only those `select` accepts when it is set.
+/// Lenient: failures become warnings. A loader that throws InlinePendingError
+/// leaves its node unexpanded and listed in Scene::pendingInlines, with no
+/// warning; a later call loads it.
 inline void expandInlines(Scene &scene, const InlineResolver &resolver,
                           const std::string &baseUrl,
                           std::vector<InlineWarning> &warnings,
                           const std::function<void(X3DNode *,
-                              const std::shared_ptr<X3DNode> &)> &onExpanded = {}) {
+                              const std::shared_ptr<X3DNode> &)> &onExpanded = {},
+                          const std::function<bool(const X3DNode *)> &select = {}) {
   using namespace inline_detail;
 
   // Collect (parent, inlineNode) pairs first, so we don't mutate fields mid-walk.
@@ -323,7 +327,11 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
 
   auto expandOne = [&](const std::shared_ptr<X3DNode> &inl,
                        X3DNode *parent /* null => scene root */) {
-    if (!readLoad(*inl)) return; // load=FALSE: leave node un-expanded (Tier 3)
+    if (select && !select(inl.get())) return;
+    if (!readLoad(*inl)) { // load=FALSE: leave node un-expanded (Tier 3)
+      scene.pendingInlines.erase(inl.get());
+      return;
+    }
     std::vector<std::string> urls = readUrl(*inl);
     const auto origin = scene.nodeBaseUrls.find(inl);
     const auto retained = scene.deferredInlineResolvers.find(inl);
@@ -347,11 +355,16 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
     parse_meter::chargeInlineLoad();
     try {
       child = load(urls, sourceBase);
+    } catch (const InlinePendingError &) {
+      scene.pendingInlines.insert(inl.get());
+      return;
     } catch (const InlineCycleError &error) {
+      scene.pendingInlines.erase(inl.get());
       warnings.push_back({InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
                           typed(extract::ResourceDiagnostic::Reason::Cycle, error.url())});
       return;
     }
+    scene.pendingInlines.erase(inl.get());
     if (!child) {
       warnings.push_back({InlineWarning::Kind::UnresolvedUrl, inl->getDEF(),
                           urls.empty() ? "no url" : urls.front(),
@@ -381,6 +394,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
     scene.nodeBaseUrls.insert(child->nodeBaseUrls.begin(), child->nodeBaseUrls.end());
     scene.deferredInlineResolvers.insert(child->deferredInlineResolvers.begin(),
                                         child->deferredInlineResolvers.end());
+    scene.pendingInlines.insert(child->pendingInlines.begin(), child->pendingInlines.end());
     for (const auto &[nestedGroup, nestedInline] : child->expandedInlines)
       scene.expandedInlines[nestedGroup] = nestedInline;
     for (const auto &[nestedInline, nestedScene] : child->expandedInlineScenes)
@@ -404,7 +418,11 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
   // X3D 4.1 InlineGeometry: the selected geometry node of the loaded scene
   // takes the InlineGeometry's slot; the original is kept for the writers.
   auto expandGeometry = [&](const std::shared_ptr<X3DNode> &ig, X3DNode *parent) {
-    if (!readLoad(*ig)) return;
+    if (select && !select(ig.get())) return;
+    if (!readLoad(*ig)) {
+      scene.pendingInlines.erase(ig.get());
+      return;
+    }
     const std::vector<std::string> urls = readUrl(*ig);
     const auto origin = scene.nodeBaseUrls.find(ig);
     const auto retained = scene.deferredInlineResolvers.find(ig);
@@ -434,6 +452,10 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
       parse_meter::chargeInlineLoad();
       try {
         loaded = load({candidate}, sourceBase);
+      } catch (const InlinePendingError &) {
+        // The first candidate that is Ready or Pending wins: wait for it.
+        scene.pendingInlines.insert(ig.get());
+        return;
       } catch (const InlineCycleError &error) {
         warn(InlineWarning::Kind::Cycle, extract::ResourceDiagnostic::Reason::Cycle,
              error.url(), error.what());
@@ -451,6 +473,7 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
       geometry = std::move(selected);
       break;
     }
+    scene.pendingInlines.erase(ig.get());
     if (!child) {
       warn(InlineWarning::Kind::UnresolvedUrl, extract::ResourceDiagnostic::Reason::Unresolved,
            "", urls.empty() ? "no url" : urls.front());

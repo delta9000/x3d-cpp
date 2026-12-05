@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-03
+updated: 2026-12-04
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -99,7 +99,7 @@ units. Parsing retains authored units; runtime entry normalizes mapped authored 
 
 | File / directory | Role |
 |---|---|
-| `runtime/InlineResolver.hpp` | The `InlineResolver` loader typedef and `InlineCycleError`, kept apart so the parse and bridge headers can name them without the expansion engine |
+| `runtime/InlineResolver.hpp` | The `InlineResolver` loader typedef, `InlineCycleError` and `InlinePendingError`, kept apart so the parse and bridge headers can name them without the expansion engine |
 | `runtime/InlineExpand.hpp` | Entry point `expandInlines()`, helpers `readUrl`/`readLoad`/`makeGroup`/`hoistChildRoutes`/`replaceInParent` (all in `inline_detail` namespace), and `wireInlineImports()` — the §9.2 cross-Inline escape hatch |
 | `runtime/X3DImportExport.hpp` | Data-only structs `Import` and `Export`; stored in `Scene` and consumed by `wireInlineImports()` |
 | `runtime/parse/X3DParse.hpp` | `parseDocument` — calls `expandInlines()` immediately after the PROTO pass, then `wireInlineImports()`, then re-runs `resolveRoutes`; provides `localFileInlineResolver` (the default, file-relative, cycle-guarded resolver) |
@@ -128,15 +128,18 @@ namespace x3d::runtime {
 using InlineResolver = std::function<std::shared_ptr<Scene>(
     const std::vector<std::string> &urls, const std::string &baseUrl)>;
 
-/// Expand every load=TRUE Inline in `scene`.
-/// Failures are lenient: unresolvable/cyclic Inlines emit into `warnings`
-/// and the Inline node remains un-expanded (round-trips normally).
+/// Expand every load=TRUE Inline in `scene` (only those `select` accepts,
+/// when set). Failures are lenient: unresolvable/cyclic Inlines emit into
+/// `warnings` and the Inline node remains un-expanded (round-trips normally).
+/// A loader that throws InlinePendingError leaves the node un-expanded in
+/// Scene::pendingInlines, with no warning.
 void expandInlines(Scene &scene,
                    const InlineResolver &resolver,
                    const std::string &baseUrl,
                    std::vector<InlineWarning> &warnings,
                    const std::function<void(X3DNode *,
-                       const std::shared_ptr<X3DNode> &)> &onExpanded = {});
+                       const std::shared_ptr<X3DNode> &)> &onExpanded = {},
+                   const std::function<bool(const X3DNode *)> &select = {});
 
 } // namespace x3d::runtime
 ```
@@ -145,7 +148,8 @@ void expandInlines(Scene &scene,
 
 `InlineWarning::Kind` has `UnresolvedUrl`, `LoadError`, `Cycle` and
 `SourceWarning` values. `expandInlines` converts `InlineCycleError` to a `Cycle`
-warning; other resolver exceptions propagate. Direct callers of an asset
+warning and `InlinePendingError` to an entry in `Scene::pendingInlines`; other
+resolver exceptions propagate. Direct callers of an asset
 loader's Inline callback must handle its cycle exception themselves.
 
 ### Seam points
@@ -161,7 +165,24 @@ loader's Inline callback must handle its cycle exception themselves.
   fallback does not replace retained callbacks. Nodes without retained state
   use the supplied fallback. `InlineRuntimeSystem` attempts a deferred URL
   once per value; `load=FALSE` unloads an expanded subtree and a changed `url`
-  replaces it. See [session options](../runtime-session.md#sessionoptions).
+  replaces it.
+
+### Pending content
+
+A host that fetches asynchronously answers `Pending` until a URL's bytes
+arrive ([ADR-0101](../../explanation/decisions/0101-pending-inline-content.md)).
+
+| Where | What a pending Inline does |
+|---|---|
+| Asset loader (`assetResolversFrom`) | Throws `InlinePendingError` for the Inline, or for an Inline whose document names a pending EXTERNPROTO |
+| `expandInlines` | Leaves the Inline or InlineGeometry un-expanded, adds it to `Scene::pendingInlines`, records no warning |
+| Fetched child document | Its pending nested Inlines stay pending after the splice, with their retained loader |
+| `InlineRuntimeSystem` | Asks again once per tick until the loader returns content (spliced that tick) or fails (one warning); `load=FALSE` drops the request |
+| GeoLOD tiles | Retry each update while a tile is not loaded |
+| LoadSensor | A watched Inline whose nested content is pending stays loading; it becomes loaded or failed when that content does |
+
+The host keeps a pending URL's bytes once they arrive and answers the next
+request from them. See [session options](../runtime-session.md#sessionoptions).
 
 - Retained-loader lifetime — Inline expansion transfers retained callbacks
   alongside source base URLs when splicing child scenes. Their captures can

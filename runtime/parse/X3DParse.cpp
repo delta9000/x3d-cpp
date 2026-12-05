@@ -574,6 +574,12 @@ template <class Parse> LoadResult load(Parse &&parse) {
   LoadResult result;
   try {
     result.document = parse();
+    const auto &pending = result.document.scene.pendingExternProtos;
+    if (!pending.empty()) {
+      result.status = LoadResult::Status::Pending;
+      result.message = "EXTERNPROTO declarations pending:";
+      for (const auto &url : pending) result.message += " " + url;
+    }
   } catch (const FileReadError &e) {
     result = {LoadResult::Status::IoError, e.what(), {}};
   } catch (const OperationCancelled &e) {
@@ -599,6 +605,7 @@ const char *loadStatusName(LoadResult::Status status) {
   case LoadResult::Status::ParseError: return "parse-error";
   case LoadResult::Status::LimitExceeded: return "limit-exceeded";
   case LoadResult::Status::Cancelled: return "cancelled";
+  case LoadResult::Status::Pending: return "pending";
   }
   return "parse-error";
 }
@@ -613,6 +620,15 @@ LoadResult loadDocument(const std::string &text, Encoding hint, const std::strin
   return load([&] {
     return parseDocument(text, hint, baseUrl, localFileProtoResolver, localFileInlineResolver,
                          "", limits);
+  });
+}
+
+LoadResult loadDocument(const std::string &text, Encoding hint, const std::string &baseUrl,
+                        const ProtoDeclarationResolver &resolver,
+                        const runtime::InlineResolver &inlineResolver,
+                        const ParseLimits &limits) {
+  return load([&] {
+    return parseDocument(text, hint, baseUrl, resolver, inlineResolver, "", limits);
   });
 }
 

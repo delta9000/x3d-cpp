@@ -32,6 +32,20 @@ private:
   std::string url_;
 };
 
+// A loader whose bytes are still on their way (an AssetResolver answered
+// Pending). The Inline stays unexpanded and is listed in Scene::pendingInlines;
+// a session asks again on a later tick. Not a failure: no warning is recorded.
+class InlinePendingError : public std::runtime_error {
+public:
+  explicit InlinePendingError(std::string url)
+      : std::runtime_error("Inline content pending: " + url), url_(std::move(url)) {}
+  /// The candidate whose bytes are pending.
+  const std::string &url() const { return url_; }
+
+private:
+  std::string url_;
+};
+
 } // namespace x3d::runtime
 
 #endif

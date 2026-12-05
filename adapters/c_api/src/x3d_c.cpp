@@ -7,6 +7,7 @@
 #include "x3d/nodes/NavigationInfo.hpp"
 #include "x3d/nodes/X3DViewpointNode.hpp"
 #include "x3d/sdk.hpp"
+#include "AssetDocumentResolvers.hpp"
 
 #include <algorithm>
 #include <array>
@@ -841,6 +842,37 @@ x3d_topology topology(sdk::Topology value) {
 } // namespace
 
 namespace {
+runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, void *user) {
+  if (!handler) return nullptr;
+  return [handler, user](const std::string &url, runtime::extract::AssetKind kind) {
+    using K = runtime::extract::AssetKind;
+    x3d_resource_kind k = X3D_RESOURCE_INLINE;
+    switch (kind) {
+    case K::Inline: k = X3D_RESOURCE_INLINE; break;
+    case K::ExternProto: k = X3D_RESOURCE_EXTERNPROTO; break;
+    case K::Texture: k = X3D_RESOURCE_TEXTURE; break;
+    case K::Movie: k = X3D_RESOURCE_MOVIE; break;
+    case K::Audio: k = X3D_RESOURCE_AUDIO; break;
+    case K::Shader: k = X3D_RESOURCE_SHADER; break;
+    case K::Font: k = X3D_RESOURCE_FONT; break;
+    case K::ExternalGeometry: k = X3D_RESOURCE_EXTERNAL_GEOMETRY; break;
+    case K::Anchor: return runtime::extract::AssetResult::makeFailed(); // never fetched
+    }
+    const uint8_t *data = nullptr;
+    size_t size = 0;
+    switch (handler(user, url.c_str(), k, &data, &size)) {
+    case X3D_RESOURCE_READY:
+      if (!data && size) return runtime::extract::AssetResult::makeFailed();
+      return runtime::extract::AssetResult::makeReady(
+          std::vector<std::uint8_t>(data, data + size));
+    case X3D_RESOURCE_PENDING: return runtime::extract::AssetResult::makePending();
+    default: return runtime::extract::AssetResult::makeFailed();
+    }
+  };
+}
+} // namespace
+
+namespace {
 // A base given as a URL (a page in a browser) is kept as written; a filesystem base is made
 // absolute. Hosts without a working directory (wasm without a filesystem) get an empty base.
 std::string baseDirectory(const char *base_dir) {
@@ -869,6 +901,7 @@ static void checkLoad(const sdk::LoadResult &loaded) {
   case Status::LimitExceeded:
   case Status::Cancelled: // the C API passes no Budget, so this is not reached
     throw OwnedError{X3D_ERR_LIMIT, loaded.message};
+  case Status::Pending: throw OwnedError{X3D_PENDING, loaded.message};
   case Status::ParseError: break;
   }
   throw OwnedError{X3D_ERR_PARSE, loaded.message};
@@ -888,6 +921,14 @@ x3d_status x3d_doc_load_file(const char *path, x3d_doc **out) {
 
 x3d_status x3d_doc_load_memory(const char *data, size_t size, x3d_encoding encoding,
                                const char *base_dir, x3d_doc **out) {
+  return x3d_doc_load_memory_with_resources(data, size, encoding, base_dir, nullptr, nullptr,
+                                            out);
+}
+
+x3d_status x3d_doc_load_memory_with_resources(const char *data, size_t size,
+                                              x3d_encoding encoding, const char *base_dir,
+                                              x3d_resource_handler handler, void *user,
+                                              x3d_doc **out) {
   return boundary([&] {
     auto &result = output(out);
     require(data && size, X3D_ERR_ARGUMENT, "document bytes are empty");
@@ -895,7 +936,14 @@ x3d_status x3d_doc_load_memory(const char *data, size_t size, x3d_encoding encod
     require(size <= x3d::codec::ParseLimits{}.maxInputBytes, X3D_ERR_LIMIT,
             "document exceeds the input byte limit");
     auto base = baseDirectory(base_dir);
-    auto loaded = sdk::loadDocument(std::string(data, size), hint, base);
+    sdk::LoadResult loaded;
+    if (handler) {
+      const auto loaders = x3d::codec::assetResolversFrom(assetResolverFor(handler, user));
+      loaded = sdk::loadDocument(std::string(data, size), hint, base, loaders.proto,
+                                 loaders.inlineScene);
+    } else {
+      loaded = sdk::loadDocument(std::string(data, size), hint, base);
+    }
     checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base)};
   });
@@ -1011,6 +1059,11 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     }
     if (has(offsetof(x3d_session_options, emit_collision_proxies), sizeof(uint8_t)))
       options.meshOptions.emitCollisionProxies = opts->emit_collision_proxies != 0;
+    if (has(offsetof(x3d_session_options, resource_user), sizeof(void *)) &&
+        opts->resource_handler) {
+      options.assetResolver = assetResolverFor(opts->resource_handler, opts->resource_user);
+      options.inlineResolver = x3d::codec::assetResolversFrom(options.assetResolver).inlineScene;
+    }
     session->runtime = sdk::RuntimeSession::create(std::move(consumed->document), std::move(options));
     result = session.release();
   });

@@ -86,7 +86,11 @@ Start slow I/O in a background load and have the callback return `Pending`
 until the result is available. Call `delta()` after each tick to retry
 pending extraction resources and collect changes through `updatedMaterial`,
 `updatedGeometry`, or `added`. Drive `LoadSensor` byte retries with
-`tick()`. Answer parse-time Inline and EXTERNPROTO requests synchronously.
+`tick()`. An Inline document may return `Pending` too: the Inline stays
+unloaded and the session asks again on each tick until it gets the bytes. A
+`Pending` EXTERNPROTO in the document being loaded makes `loadDocument` return
+`LoadResult::Status::Pending`; load again once the bytes arrive. See
+[ADR-0101](../explanation/decisions/0101-pending-inline-content.md).
 
 ## Prepare the backend example
 

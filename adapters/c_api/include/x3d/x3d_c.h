@@ -41,7 +41,8 @@ enum {
   X3D_ERR_MEMORY = 12,
   X3D_ERR_INTERNAL = 13,
   X3D_ERR_SESSION_FAILED = 14,
-  X3D_ERR_IO = 15            /* the file could not be opened or read */
+  X3D_ERR_IO = 15,           /* the file could not be opened or read */
+  X3D_PENDING = 16           /* resource bytes are still on their way: load again later */
 };
 
 typedef struct x3d_doc x3d_doc;
@@ -70,11 +71,42 @@ typedef struct x3d_buffer {
   size_t size;  /* Bytes excluding the terminator. */
 } x3d_buffer;
 
+/* Bytes for a URL the runtime needs: an Inline or EXTERNPROTO document, or
+ * another resource. `url` is fragment-free and resolved against the
+ * requesting document's base. Return READY with *data and *size (copied
+ * before the call returns), FAILED to try the next candidate, or PENDING
+ * while the host is still fetching: a pending Inline stays unloaded and the
+ * runtime asks again on a later tick, and a pending EXTERNPROTO in the loaded
+ * document makes the load return X3D_PENDING. Answer the same url quickly
+ * from a cache once its bytes arrive. Called on the session's thread. */
+typedef uint32_t x3d_resource_kind;
+enum {
+  X3D_RESOURCE_INLINE = 1, X3D_RESOURCE_EXTERNPROTO = 2, X3D_RESOURCE_TEXTURE = 3,
+  X3D_RESOURCE_MOVIE = 4, X3D_RESOURCE_AUDIO = 5, X3D_RESOURCE_SHADER = 6,
+  X3D_RESOURCE_FONT = 7, X3D_RESOURCE_EXTERNAL_GEOMETRY = 8
+};
+typedef uint32_t x3d_resource_status;
+enum { X3D_RESOURCE_READY = 1, X3D_RESOURCE_PENDING = 2, X3D_RESOURCE_FAILED = 3 };
+typedef x3d_resource_status (*x3d_resource_handler)(void *user, const char *url,
+                                                    x3d_resource_kind kind,
+                                                    const uint8_t **data, size_t *size);
+
 X3D_C_API x3d_status x3d_doc_load_file(const char *path, x3d_doc **out);
 /* Exact byte count. A NULL or empty base_dir uses the current directory at load time. */
 X3D_C_API x3d_status x3d_doc_load_memory(const char *data, size_t size,
                                         x3d_encoding encoding, const char *base_dir,
                                         x3d_doc **out);
+/* x3d_doc_load_memory with every Inline and EXTERNPROTO document fetched
+ * through `handler` instead of the local file system. A pending Inline loads
+ * once a session made from the document gets its bytes; give the session the
+ * same handler. A pending EXTERNPROTO returns X3D_PENDING with no document
+ * (x3d_last_error lists the urls): call again once their bytes arrive. NULL
+ * handler behaves as x3d_doc_load_memory. */
+X3D_C_API x3d_status x3d_doc_load_memory_with_resources(const char *data, size_t size,
+                                                       x3d_encoding encoding,
+                                                       const char *base_dir,
+                                                       x3d_resource_handler handler,
+                                                       void *user, x3d_doc **out);
 X3D_C_API void x3d_doc_free(x3d_doc *doc);
 /* AUTO is an input encoding. Use a specific encoding for output. */
 X3D_C_API x3d_status x3d_doc_write(const x3d_doc *doc, x3d_encoding encoding,
@@ -793,6 +825,11 @@ typedef struct x3d_session_options {
   /* Emit §37 collision geometry (RigidBodyCollection, CollisionCollection,
    * CollisionSensor.collider) as X3D_ITEM_COLLISION_PROXY items. */
   uint8_t emit_collision_proxies;
+  /* Fetches Inline documents loaded at run time (load TRUE, a new url, or
+   * content that was pending) and LoadSensor resources. NULL: Inlines load
+   * from the document's directory on the local file system. */
+  x3d_resource_handler resource_handler;
+  void *resource_user;
 } x3d_session_options;
 /* x3d_session_create with options. NULL options behave as x3d_session_create. */
 X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,

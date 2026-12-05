@@ -247,8 +247,9 @@ using x3d::runtime::extract::projectSplats;       ///< sorted screen-space splat
 using x3d::runtime::extract::MeshBuildOptions;
 
 // Asset resolution (ADR-0023):
-//   render-time may return Pending (retry next frame); parse-time (Inline/
-//   ExternProto) must return Ready/Failed synchronously.
+//   render-time may return Pending (retry next frame). A Pending Inline loads
+//   on a later session tick; a Pending top-level EXTERNPROTO makes the load
+//   report LoadResult::Status::Pending (ADR-0101).
 // [EXPERIMENTAL] Optional render-time source-base context (ADR-0063).
 using x3d::runtime::extract::AssetResolverWithBase;
 using x3d::runtime::extract::AssetResolver;
