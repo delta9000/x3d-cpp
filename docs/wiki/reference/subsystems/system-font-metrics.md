@@ -66,7 +66,7 @@ the face index in a collection) instead of file paths:
 |---|---|
 | `makeStbttFaceMetrics(FontFaces)` | Metrics as above. A key's style picks the family's face with that style, else its PLAIN face, else its first face. The first face per (family, style) wins. |
 | `makeStbttFaceAtlas(FontFaces, emPx)` | The atlas bake with the same face choice. |
-| `stbttFacesOf(bytes)` | One face per font in a file (several for a collection), named by its typographic family (name ID 16, else 1), with the style its `head.macStyle` bits give. Empty when the bytes are not a font. |
+| `stbttFacesOf(bytes)` | One face per font in a file (several for a collection), named by its typographic family (name ID 16, else 1), with the style its `head.macStyle` bits give. Empty when the bytes are not a font, and a face is skipped when its table directory or 54-byte `head` table lies past the end of the bytes (stb_truetype does not check either). |
 
 ## FontLibrary (X3D 4.1)
 

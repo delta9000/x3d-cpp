@@ -335,3 +335,28 @@ TEST_CASE("texture_volume_dds_and_nrrd") {
     CHECK((r(detachedPath).failed()));
   }
 }
+
+TEST_CASE("texture_hostile_headers_fail_fast") {
+  // A 4x4 BGRA DDS claiming 2^32 - 1 mip levels: a 4x4 chain has 3.
+  auto mips = ddsHeader(4, 4, nullptr, 0);
+  put32(mips, 28, 0xFFFFFFFFu);
+  mips.resize(mips.size() + 4 * 4 * 4, 0x80);
+  const std::string mipsPath = writeTemp("mips.dds", mips);
+  auto fullChain = ddsHeader(4, 4, nullptr, 0);
+  put32(fullChain, 28, 3);
+  fullChain.resize(fullChain.size() + (16 + 4 + 1) * 4, 0x80);
+  const std::string fullChainPath = writeTemp("full_chain.dds", fullChain);
+
+  // An ascii NRRD whose header asks for 4096 x 4096 x 16 values (2^28) with a
+  // few bytes of data: rejected without reserving gigabytes.
+  const std::string header = "NRRD0004\ntype: float\ndimension: 3\nsizes: 4096 4096 16\n"
+                             "encoding: ascii\n\n1 2 3\n";
+  const std::string nrrdPath =
+      writeTemp("huge_ascii.nrrd", std::vector<std::uint8_t>(header.begin(), header.end()));
+
+  for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+    CHECK((r(mipsPath).failed()));
+    CHECK((r(fullChainPath).ready()));
+    CHECK((r(nrrdPath).failed()));
+  }
+}

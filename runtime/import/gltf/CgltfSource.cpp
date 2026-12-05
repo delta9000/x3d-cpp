@@ -161,6 +161,10 @@ TextureFilter filterOf(cgltf_int f) {
   }
 }
 
+/// TEXCOORD_n sets read per primitive. glTF sets no limit; a file's n (a
+/// header-driven int, possibly negative) sizes vectors, so it is bounded.
+constexpr int kMaxTexcoordSets = 32;
+
 /// A texture coordinate source: TEXCOORD_n, optionally transformed.
 struct UvSpec {
   int texcoord = 0;
@@ -200,7 +204,7 @@ public:
       for (cgltf_size p = 0; p < d_->meshes[m].primitives_count; ++p)
         for (cgltf_size a = 0; a < d_->meshes[m].primitives[p].attributes_count; ++a) {
           const auto &at = d_->meshes[m].primitives[p].attributes[a];
-          if (at.type == cgltf_attribute_type_texcoord)
+          if (at.type == cgltf_attribute_type_texcoord && at.index >= 0 && at.index < kMaxTexcoordSets)
             texcoordSets_ = std::max(texcoordSets_, static_cast<int>(at.index) + 1);
         }
     readMaterials();
@@ -290,6 +294,11 @@ private:
       spec.rotation = tt.rotation;
       spec.scale[0] = tt.scale[0];
       spec.scale[1] = tt.scale[1];
+    }
+    if (spec.texcoord < 0 || spec.texcoord >= kMaxTexcoordSets) {
+      s_.warnings.push_back("glTF material " + std::to_string(materialIndex) + ": texCoord " +
+                            std::to_string(spec.texcoord) + " is out of range; TEXCOORD_0 is used");
+      spec.texcoord = 0;
     }
     auto &list = materialUvs_[materialIndex];
     int set = -1;
@@ -526,6 +535,12 @@ private:
             case cgltf_attribute_type_position: readVec3(at.data, mesh.positions); break;
             case cgltf_attribute_type_normal: readVec3(at.data, mesh.normals); break;
             case cgltf_attribute_type_texcoord: {
+              if (at.index < 0 || at.index >= kMaxTexcoordSets) {
+                s_.warnings.push_back("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
+                                      " is past TEXCOORD_" + std::to_string(kMaxTexcoordSets - 1) +
+                                      " and is not read");
+                break;
+              }
               const auto f = floats(at.data);
               if (static_cast<int>(raw.size()) <= at.index) raw.resize(static_cast<std::size_t>(at.index) + 1);
               auto &uv = raw[static_cast<std::size_t>(at.index)];

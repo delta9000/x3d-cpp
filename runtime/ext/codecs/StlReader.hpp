@@ -36,10 +36,11 @@
 namespace x3d::runtime::ext {
 
 // parseStlBinary — core implementation.
-// Returns an empty PackedMesh on malformed/truncated input (never throws).
+// Returns an empty PackedMesh on malformed/truncated input or when the
+// buffers cannot be allocated (never throws).
 
 inline x3d::runtime::extract::PackedMesh
-parseStlBinary(const std::uint8_t* data, std::size_t len) noexcept {
+parseStlBinary(const std::uint8_t* data, std::size_t len) noexcept try {
     using namespace x3d::runtime::extract;
 
     // Empty mesh sentinel — returned on any malformed input.
@@ -60,6 +61,9 @@ parseStlBinary(const std::uint8_t* data, std::size_t len) noexcept {
     // Zero triangles → produce a valid-but-empty PackedMesh.
     if (N == 0) return empty_result;
 
+    // N <= (len - 84) / 50, so N * 3 fits in 32 bits for any buffer under ~71 GB;
+    // check rather than assume.
+    if (N > UINT32_MAX / 3u) return empty_result;
     const uint32_t vertex_count = N * 3u;
 
     // Allocate attribute byte buffers.
@@ -142,6 +146,8 @@ parseStlBinary(const std::uint8_t* data, std::size_t len) noexcept {
     }
 
     return mesh;
+} catch (...) { // bad_alloc: the buffers are about 72x the triangle count in bytes
+    return {};
 }
 
 // Convenience overload: accepts an owned byte vector (common in tests / loaders).

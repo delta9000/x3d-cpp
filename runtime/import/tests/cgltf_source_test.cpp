@@ -466,3 +466,23 @@ TEST_CASE("cgltf: KHR_gaussian_splatting round-trips as an X3D 4.1 GaussianSplat
   CHECK(g->getSphericalHarmonicsDegree1Coef2()[1].x == doctest::Approx(6.0f));
   CHECK(g->getSphericalHarmonicsDegree2Coef0().empty());
 }
+
+TEST_CASE("cgltf: out-of-range TEXCOORD_n and texCoord indices are reported, not allocated") {
+  Buffer b;
+  std::string json = triangleGltf(
+      b, ",\"material\":0",
+      ",\"images\":[{\"uri\":\"tex.png\"}],\"textures\":[{\"source\":0}],"
+      "\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0,\"texCoord\":2000000000}}}]");
+  const std::string from = "\"TEXCOORD_0\":1";
+  json.replace(json.find(from), from.size(), from + ",\"TEXCOORD_2000000000\":1");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("texcoord_range.gltf", json));
+  REQUIRE(s.meshes.size() == 1);
+  CHECK(s.meshes[0].uvSets.size() == 1);
+  REQUIRE(s.materials[0].textures.baseColor);
+  CHECK(s.materials[0].textures.baseColor->uvSet == 0);
+  int reported = 0;
+  for (const auto &w : s.warnings)
+    if (w.find("TEXCOORD_2000000000") != std::string::npos || w.find("texCoord 2000000000") != std::string::npos)
+      ++reported;
+  CHECK(reported == 2);
+}

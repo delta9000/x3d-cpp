@@ -217,7 +217,9 @@ decodeNrrd(const std::uint8_t *bytes, std::size_t n) {
     data = inflated;
   } else if (encoding == "ascii" || encoding == "text" || encoding == "txt") {
     std::istringstream in{std::string(data)};
-    values.reserve(static_cast<std::size_t>(count));
+    // Each value takes at least two characters ("0 "), so the text bounds the
+    // reserve, not the header's sizes (up to 2^30 doubles from a tiny file).
+    values.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(count, data.size() / 2 + 1)));
     double v = 0;
     while (values.size() < count && in >> v) values.push_back(v);
     if (values.size() < count) return std::nullopt;

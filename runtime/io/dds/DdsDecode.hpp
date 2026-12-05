@@ -26,6 +26,7 @@
 #include "TextureResolver.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -121,6 +122,9 @@ decodeDds(const std::uint8_t *b, std::size_t n) {
   const std::uint32_t masks[4] = {u32(b + 92), u32(b + 96), u32(b + 100), u32(b + 104)};
   const std::uint32_t caps2 = u32(b + 112);
   if (width == 0 || height == 0 || width > 16384 || height > 16384) return std::nullopt;
+  // A full chain has bit_width(max(w, h)) levels; a header claiming more
+  // (up to 2^32) would otherwise spin the sizing loop below.
+  if (mipCount > std::bit_width(std::max(width, height))) return std::nullopt;
   if (u32(b + 24) > 4096) return std::nullopt;
   // A volume texture (§33.4.2 ImageTexture3D) stores its depth slices one
   // after another in the top mip level.

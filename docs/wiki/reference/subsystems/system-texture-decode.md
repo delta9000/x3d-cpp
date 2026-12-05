@@ -42,7 +42,8 @@ uncompressed channel masks or BC1/BC2/BC3 compression. Cube layers use X3D
 order: front, back, left, right, top, bottom; a face absent from a partial
 cube decodes as opaque white. A volume (the `DDSCAPS2_VOLUME` flag or a DX10
 3D dimension, depth at most 4096) decodes to `TexturePixels::depth` slices,
-slice 0 first. Unsupported arrays and truncated data fail.
+slice 0 first. Unsupported arrays, truncated data and a mip count above a
+full chain (`bit_width(max(width, height))` levels) fail.
 
 ## NRRD volumes
 
@@ -58,6 +59,10 @@ decoding to `TexturePixels` with `depth` slices.
 | `dimension` / `sizes` | 2 to 4; a fourth axis, or a first axis whose `kinds` is a colour or vector kind, holds 1 to 4 channels |
 | `byte skip`, `line skip` | yes |
 | `data file` (detached header), bzip2 | rejected (Failed) |
+
+Sizes are at most 4096 per axis and 2^28 texels. Storage grows with the data
+that is present, not with `sizes`: an ascii file shorter than its header
+claims fails without reserving the header's count.
 
 Unsigned 8-bit samples are used as is; other types are scaled from their
 minimum-maximum range to 0-255. One channel is grey, two grey and alpha,
