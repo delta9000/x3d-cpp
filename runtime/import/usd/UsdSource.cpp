@@ -975,7 +975,10 @@ private:
           const float a = pt->rotationDeg * kPi / 180.0f, c = std::cos(a), s = std::sin(a);
           for (auto *m : users) {
             if (m->uvSets.size() <= static_cast<std::size_t>(set)) m->uvSets.resize(static_cast<std::size_t>(set) + 1);
-            if (m->uvSets[static_cast<std::size_t>(src)].empty()) continue;
+            // A mesh can lack the set the texture reads (st1 on a mesh with one set).
+            if (static_cast<std::size_t>(src) >= m->uvSets.size() ||
+                m->uvSets[static_cast<std::size_t>(src)].empty())
+              continue;
             const auto &in = m->uvSets[static_cast<std::size_t>(src)];
             std::vector<Vec2> outSet;
             outSet.reserve(in.size());

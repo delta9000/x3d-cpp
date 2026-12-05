@@ -47,6 +47,19 @@ inline void expand(const std::uint8_t *p, std::uint32_t nc, std::uint8_t *out) {
   }
 }
 
+/// width * height * depth, or nullopt when it exceeds `limit` (checked one
+/// factor at a time, so a huge header cannot wrap size_t).
+inline std::optional<std::size_t> texelCount(std::uint32_t width, std::uint32_t height,
+                                             std::uint32_t depth, std::size_t limit) {
+  std::size_t n = 1;
+  for (const std::uint32_t f : {width, height, depth}) {
+    if (f == 0) return std::size_t{0};
+    if (n > limit / f) return std::nullopt;
+    n *= f;
+  }
+  return n;
+}
+
 /// One 2D slice of a ComposedTexture3D as RGBA8 (nullopt when not decoded).
 inline std::optional<TexturePixels> sliceOf(const TextureRef &slice) {
   if (slice.source == TextureRef::Source::Inline) {
@@ -64,8 +77,12 @@ inline std::optional<TexturePixels> sliceOf(const TextureRef &slice) {
       expand(img.data.data() + i * nc, static_cast<std::uint32_t>(nc), p.rgba.data() + i * 4);
     return p;
   }
-  if (slice.resolvedPixels.ready() && !slice.resolvedPixels.pixels->rgba.empty())
-    return *slice.resolvedPixels.pixels;
+  if (slice.resolvedPixels.ready() && !slice.resolvedPixels.pixels->rgba.empty()) {
+    const TexturePixels &p = *slice.resolvedPixels.pixels;
+    const auto n = texelCount(p.width, p.height, 1, p.rgba.size() / 4);
+    if (!n || *n == 0) return std::nullopt; // buffer shorter than its size claims
+    return p;
+  }
   return std::nullopt;
 }
 
@@ -106,9 +123,13 @@ inline std::optional<Volume3D> volumeOf(const TextureRef &ref) {
   }
   if (!ref.tex3d.texels.empty()) { // PixelTexture3D
     const Texture3DDesc &d = ref.tex3d;
-    const std::size_t n = static_cast<std::size_t>(d.width) * d.height * d.depth;
-    if (n == 0 || d.numComponents < 1 || d.texels.size() < n * d.numComponents)
-      return std::nullopt;
+    // The header sizes come from the file: bound the texel count by the data
+    // actually present before multiplying by the component count.
+    if (d.numComponents < 1 || d.numComponents > 4) return std::nullopt;
+    const auto count = detail_texture3d::texelCount(d.width, d.height, d.depth,
+                                                    d.texels.size() / d.numComponents);
+    if (!count || *count == 0) return std::nullopt;
+    const std::size_t n = *count;
     v.width = d.width;
     v.height = d.height;
     v.depth = d.depth;
@@ -120,8 +141,9 @@ inline std::optional<Volume3D> volumeOf(const TextureRef &ref) {
   }
   if (ref.resolvedPixels.ready()) { // ImageTexture3D
     const TexturePixels &p = *ref.resolvedPixels.pixels;
-    const std::size_t n = static_cast<std::size_t>(p.width) * p.height * p.depth;
-    if (n == 0 || p.rgba.size() < n * 4) return std::nullopt;
+    const auto count = detail_texture3d::texelCount(p.width, p.height, p.depth, p.rgba.size() / 4);
+    if (!count || *count == 0) return std::nullopt;
+    const std::size_t n = *count;
     v.width = p.width;
     v.height = p.height;
     v.depth = p.depth;

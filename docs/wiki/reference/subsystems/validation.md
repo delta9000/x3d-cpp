@@ -28,6 +28,9 @@ X3DRC control protocol all call it.
 | `sdk::isValidDefName(name)` | Whether a name is an XML Name |
 | `sdk::loadFile(path)`, `sdk::loadDocument(text, encoding)` | `parseFile` and `parseDocument` returning a `LoadResult` instead of throwing |
 
+The profile and `coordIndex` checks visit each node once, however many USEs
+reach it, so a node shared through USE is reported once.
+
 `fittingProfile` and `profileShortfalls` are in `ProfileFit.cpp`, part of the
 authoring runtime library. `validate` is in `Validate.cpp`, part of the runtime
 library because the ROUTE check uses the scene bridge.

@@ -312,6 +312,11 @@ Vec toMF(JSContext *c, JSValueConst arr, ToElem toElem) {
     JsValue len(c, JS_GetPropertyStr(c, arr, "length"));
     JS_ToUint32(c, &n, len.get());
   }
+  if (n > ScriptEngine::kMaxMFLength) {
+    JS_ThrowRangeError(c, "MF value has %u elements; the limit is %u", n,
+                       ScriptEngine::kMaxMFLength);
+    return out;
+  }
   out.reserve(n);
   for (uint32_t i = 0; i < n; ++i) {
     JsValue elem(c, JS_GetPropertyUint32(c, arr, i));
@@ -386,6 +391,10 @@ SFImage toSFImage(JSContext *c, JSValueConst obj) {
     {
       JsValue len(c, JS_GetPropertyStr(c, arr.get(), "length"));
       JS_ToUint32(c, &n, len.get());
+    }
+    if (std::min<std::size_t>(n, pixels) > ScriptEngine::kMaxMFLength) {
+      JS_ThrowRangeError(c, "SFImage has more than %u pixels", ScriptEngine::kMaxMFLength);
+      return img;
     }
     for (uint32_t p = 0; p < n && p < pixels; ++p) {
       JsValue cell(c, JS_GetPropertyUint32(c, arr.get(), p));

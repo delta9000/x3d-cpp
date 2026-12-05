@@ -150,3 +150,14 @@ TEST_CASE("usd: a USDZ archive keeps its texture's original bytes") {
   CHECK(e.bytes[1] == 0xD8);
   CHECK(e.width == 0);
 }
+
+TEST_CASE("usd: a transformed texture on a uv set the mesh lacks is skipped") {
+  // The material reads st1 through a UsdTransform2d; the mesh has no uv sets.
+  // Baking read uvSets[1] of a one-element vector.
+  const imp::ImportScene s = imp::UsdSource{}.load(fixture("uv_set_missing.usda"));
+  REQUIRE(s.materials.size() == 1);
+  REQUIRE(s.materials[0].textures.baseColor);
+  CHECK(s.materials[0].textures.baseColor->uvSet == 0); // the derived (baked) set
+  REQUIRE(s.meshes.size() == 1);
+  for (const auto &set : s.meshes[0].uvSets) CHECK(set.empty());
+}

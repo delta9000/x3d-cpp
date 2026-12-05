@@ -347,6 +347,11 @@ TEST_CASE("texture_hostile_headers_fail_fast") {
   fullChain.resize(fullChain.size() + (16 + 4 + 1) * 4, 0x80);
   const std::string fullChainPath = writeTemp("full_chain.dds", fullChain);
 
+  // A header-only cube claiming six 16384x16384 faces: rejected before the
+  // six-layer result (6 GiB) is allocated.
+  const std::string hugeCubePath =
+      writeTemp("huge_cube.dds", ddsHeader(16384, 16384, nullptr, 0x200 | 0xFC00));
+
   // An ascii NRRD whose header asks for 4096 x 4096 x 16 values (2^28) with a
   // few bytes of data: rejected without reserving gigabytes.
   const std::string header = "NRRD0004\ntype: float\ndimension: 3\nsizes: 4096 4096 16\n"
@@ -358,5 +363,6 @@ TEST_CASE("texture_hostile_headers_fail_fast") {
     CHECK((r(mipsPath).failed()));
     CHECK((r(fullChainPath).ready()));
     CHECK((r(nrrdPath).failed()));
+    CHECK((r(hugeCubePath).failed()));
   }
 }

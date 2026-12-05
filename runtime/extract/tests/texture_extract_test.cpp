@@ -475,6 +475,12 @@ TEST_CASE("texture extract: 3D textures") {
     CHECK((d.width == 100000 && d.texels.empty()));
     const auto e = pixelTexture3DDesc(std::vector<int>{1, 2147483647, 2147483647, 2147483647, 7});
     CHECK((e.texels.size() == 1 && e.texels[0] == 7));
+    // 2^21 cubed RGBA voxels: n * 4 wrapped size_t to 0, so the old size check
+    // passed and the expand loop wrote through an empty buffer. Now no volume.
+    TextureRef wrap;
+    wrap.source = TextureRef::Source::Tex3D;
+    wrap.tex3d = pixelTexture3DDesc(std::vector<int>{4, 1 << 21, 1 << 21, 1 << 21, 7});
+    CHECK_FALSE(volumeOf(wrap));
   }
 
   // ComposedTexture3D: depth = number of 2D slice nodes; reuses the 2D path.

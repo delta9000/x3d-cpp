@@ -1,0 +1,57 @@
+#usda 1.0
+(
+    defaultPrim = "World"
+    upAxis = "Y"
+)
+
+# A triangle with no uv primvar whose material reads st1 through a
+# UsdTransform2d. Baking the transform must skip the mesh, not read uv set 1.
+def Xform "World"
+{
+    def Mesh "Tri" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+        rel material:binding = </World/Mat>
+    }
+
+    def Material "Mat"
+    {
+        token outputs:surface.connect = </World/Mat/Surface.outputs:surface>
+
+        def Shader "Surface"
+        {
+            uniform token info:id = "UsdPreviewSurface"
+            color3f inputs:diffuseColor.connect = </World/Mat/Tex.outputs:rgb>
+            token outputs:surface
+        }
+
+        def Shader "Tex"
+        {
+            uniform token info:id = "UsdUVTexture"
+            asset inputs:file = @tex.png@
+            float2 inputs:st.connect = </World/Mat/Xf.outputs:result>
+            float3 outputs:rgb
+        }
+
+        def Shader "Xf"
+        {
+            uniform token info:id = "UsdTransform2d"
+            float2 inputs:in.connect = </World/Mat/Reader.outputs:result>
+            float2 inputs:scale = (2, 2)
+            float inputs:rotation = 0
+            float2 inputs:translation = (0, 0)
+            float2 outputs:result
+        }
+
+        def Shader "Reader"
+        {
+            uniform token info:id = "UsdPrimvarReader_float2"
+            token inputs:varname = "st1"
+            float2 outputs:result
+        }
+    }
+}

@@ -826,7 +826,13 @@ private:
   Value evalCall(const ExprP &e) {
     const std::string &name = e->name;
 
-    // Constructors / casts.
+    // Constructors / casts. Arity is checked here: shader source is untrusted.
+    auto one = [&] {
+      if (e->args.size() != 1) throw GlslError("'" + name + "' expects 1 argument");
+    };
+    if (name == "float" || name == "int" || name == "bool" || name == "dFdx" ||
+        name == "dFdy" || name == "fwidth")
+      one();
     if (name == "float") return Value::flt(eval(e->args[0]).scalar());
     if (name == "int")   return Value::integer((int)eval(e->args[0]).scalar());
     if (name == "bool")  return Value::boolean(eval(e->args[0]).asBool());
@@ -906,7 +912,24 @@ private:
   }
 
   // Returns true and sets `out` if `name` is a known builtin.
+  static int builtinArity(const std::string &name) {
+    static const std::unordered_map<std::string, int> arity = {
+        {"abs", 1}, {"floor", 1}, {"ceil", 1}, {"fract", 1}, {"sqrt", 1}, {"sin", 1},
+        {"cos", 1}, {"tan", 1}, {"exp", 1}, {"log", 1}, {"sign", 1}, {"radians", 1},
+        {"degrees", 1}, {"length", 1}, {"normalize", 1}, {"dot", 2}, {"distance", 2},
+        {"cross", 2}, {"reflect", 2}, {"pow", 2}, {"mod", 2}, {"min", 2}, {"max", 2},
+        {"step", 2}, {"clamp", 3}, {"mix", 3}, {"smoothstep", 3}, {"texture", 2},
+        {"texture2D", 2}};
+    auto it = arity.find(name);
+    return it == arity.end() ? -1 : it->second;
+  }
+
   bool callBuiltin(const std::string &name, std::vector<Value> &a, Value &out) {
+    const int n = builtinArity(name);
+    if (n < 0) return false;
+    if (static_cast<int>(a.size()) != n)
+      throw GlslError("'" + name + "' expects " + std::to_string(n) + " argument" +
+                      (n == 1 ? "" : "s"));
     auto unary = [&](float (*fn)(float)) {
       Value r = a[0]; for (int i = 0; i < r.comps(); ++i) r.f[i] = fn(r.f[i]); out = r;
     };

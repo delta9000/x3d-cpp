@@ -27,6 +27,7 @@
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 namespace x3d::runtime {
 
@@ -57,25 +58,30 @@ const std::unordered_map<std::string, std::pair<std::string, int>> &nodeComponen
   return kTable;
 }
 
+// Visits every node reachable from the roots once. A USE-shared node is not
+// re-walked per use: a doubling DAG of USEs would make that exponential. The
+// walk keeps its own stack, so graph depth does not reach the native stack.
 template <class Visit> void walk(const Scene &scene, Visit &&visit) {
-  std::unordered_set<const X3DNode *> onPath;
-  auto step = [&](auto &&self, const X3DNode &node) -> void {
-    if (!onPath.insert(&node).second) return;
-    visit(node);
-    for (const core::FieldInfo &f : node.fields()) {
+  std::unordered_set<const X3DNode *> seen;
+  std::vector<const X3DNode *> stack;
+  for (const auto &root : scene.rootNodes)
+    if (root) stack.push_back(root.get());
+  while (!stack.empty()) {
+    const X3DNode *node = stack.back();
+    stack.pop_back();
+    if (!seen.insert(node).second) continue;
+    visit(*node);
+    for (const core::FieldInfo &f : node->fields()) {
       if (!f.isNode() || !f.isReadable() || !f.get) continue;
-      std::any v = f.get(node);
+      std::any v = f.get(*node);
       if (f.type == core::X3DFieldType::SFNode) {
-        if (auto child = std::any_cast<std::shared_ptr<X3DNode>>(v)) self(self, *child);
+        if (auto child = std::any_cast<std::shared_ptr<X3DNode>>(v)) stack.push_back(child.get());
       } else {
         for (const auto &child : std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(v))
-          if (child) self(self, *child);
+          if (child) stack.push_back(child.get());
       }
     }
-    onPath.erase(&node);
-  };
-  for (const auto &root : scene.rootNodes)
-    if (root) step(step, *root);
+  }
 }
 
 /// Per component: the highest level used and the node types using it.

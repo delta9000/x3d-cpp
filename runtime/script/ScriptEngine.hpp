@@ -103,6 +103,13 @@ public:
   void setCallBudget(std::chrono::milliseconds budget) { callBudget_ = budget; }
   std::chrono::milliseconds callBudget() const { return callBudget_; }
 
+  /// Most elements a script value converts to one MF field value (or pixels to
+  /// one SFImage). A script controls an array's `length` without allocating
+  /// (`a.length = 4e9`, or a plain `{length: 4e9}`), and the converted field
+  /// lives on the native heap, outside the script's memory cap. A longer value
+  /// raises a RangeError in the script instead of converting.
+  static constexpr std::uint32_t kMaxMFLength = std::uint32_t{1} << 22;
+
   /// Default cap on a script's heap, in bytes.
   static constexpr std::size_t kDefaultMemoryLimit = std::size_t{256} << 20;
 

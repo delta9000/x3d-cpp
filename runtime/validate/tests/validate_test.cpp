@@ -229,3 +229,21 @@ TEST_CASE("loads report IO, parse and limit failures without throwing") {
   REQUIRE(ok);
   CHECK(ok.document.scene.defs.count("T") == 1);
 }
+
+TEST_CASE("a doubling USE DAG is validated once per node") {
+  // 64 Groups, each holding the previous one twice: 2^64 paths to the Shape.
+  // The profile and coordIndex walks visit each node once, so this finishes,
+  // and the shared IndexedFaceSet's missing coordIndex is reported once.
+  std::string xml = R"(<X3D version="4.0" profile="Interchange"><Scene>)"
+                    R"(<Group DEF="G0"><Shape><IndexedFaceSet>)"
+                    R"(<Coordinate point="0 0 0 1 0 0 0 1 0"/></IndexedFaceSet></Shape></Group>)";
+  for (int i = 1; i <= 64; ++i)
+    xml += "<Group DEF=\"G" + std::to_string(i) + "\"><Group USE=\"G" + std::to_string(i - 1) +
+           "\"/><Group USE=\"G" + std::to_string(i - 1) + "\"/></Group>";
+  xml += "</Scene></X3D>";
+  const auto doc = parse(xml.c_str());
+  CHECK(only(doc, Category::IfsCoordIndex).size() == 1);
+  const auto report = sdk::validate(doc);
+  REQUIRE(report.profileFit);
+  CHECK((*report.profileFit == sdk::Profile::Interchange));
+}
