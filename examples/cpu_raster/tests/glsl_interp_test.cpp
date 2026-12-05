@@ -280,6 +280,46 @@ int main() {
     CHECK(disc);
   }
 
+  // Untrusted shader source: out-of-range indices and swizzles are runtime
+  // errors (the fragment draws the fallback), never reads or writes past the
+  // value's storage.
+  for (const char *body : {"vec4 v = vec4(1.0); v[99] = 2.0; FragColor = v;",
+                           "vec4 v = vec4(1.0); v[-1] = 2.0; FragColor = v;",
+                           "vec2 v = vec2(1.0); FragColor = vec4(v[2]);",
+                           "vec2 v = vec2(1.0); v.z = 1.0; FragColor = vec4(v, 0.0, 1.0);",
+                           "vec4 v = vec4(1.0); v.xy = 3.0; FragColor = v;",
+                           "mat3 m = mat3(1.0); FragColor = vec4(m[7], 1.0);"}) {
+    const std::size_t before = interpreterRuntimeErrors;
+    g::vec4 o = run(std::string("void main(){ ") + body + " }", f, disc);
+    (void)o;
+    CHECK(interpreterRuntimeErrors == before + 1);
+  }
+
+  // Unbounded recursion in a user function and deep nesting stop with an error
+  // instead of exhausting the native stack.
+  {
+    const std::size_t before = interpreterRuntimeErrors;
+    run("float down(float x){ return down(x + 1.0); }"
+        " void main(){ FragColor = vec4(down(0.0)); }", f, disc);
+    CHECK(interpreterRuntimeErrors == before + 1);
+  }
+  for (const std::string &expr : {std::string(100000, '(') + "1.0" + std::string(100000, ')'),
+                                  [] { std::string e = "1.0"; for (int i = 0; i < 100000; ++i) e += "+1.0"; return e; }(),
+                                  std::string(100000, '-') + "1.0"}) {
+    InterpretedProgram prog;
+    std::string err;
+    CHECK(!prog.compile("void main(){ FragColor = vec4(" + expr + "); }", &err));
+    CHECK(err.find("nested too deeply") != std::string::npos);
+  }
+  {
+    std::string blocks = "void main(){ ";
+    for (int i = 0; i < 100000; ++i) blocks += "{ ";
+    InterpretedProgram prog;
+    std::string err;
+    CHECK(!prog.compile(blocks, &err));
+    CHECK(err.find("nested too deeply") != std::string::npos);
+  }
+
   if (failures) { std::fprintf(stderr, "glsl_interp_test: %d failure(s)\n", failures); return 1; }
   std::printf("glsl_interp_test: OK\n");
   return 0;
