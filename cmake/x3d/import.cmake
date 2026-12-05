@@ -26,10 +26,13 @@ if(X3D_CPP_BUILD_USD)
     include(FetchContent)
     FetchContent_Declare(tinyusdz
         GIT_REPOSITORY https://github.com/lighttransport/tinyusdz.git
-        GIT_TAG 11a2d361a9b6a0c4bf8918027233858d80ed17c5)
+        GIT_TAG 11a2d361a9b6a0c4bf8918027233858d80ed17c5
+        # No CMakeLists.txt there: MakeAvailable only populates, so the patch
+        # below applies before tinyusdz is added.
+        SOURCE_SUBDIR x3d-populate-only)
     FetchContent_GetProperties(tinyusdz)
     if(NOT tinyusdz_POPULATED)
-        FetchContent_Populate(tinyusdz)
+        FetchContent_MakeAvailable(tinyusdz)
         # The vendored patch adds USD composition (references, payloads,
         # inherits, variants) on top of the pinned commit, reads the full
         # UsdLuxLightAPI inputs (color, intensity, exposure, ...) on every

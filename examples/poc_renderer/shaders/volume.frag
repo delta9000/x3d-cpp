@@ -79,9 +79,11 @@ vec4 tex(int i, vec3 c) {
 }
 ivec3 texSize(int i) { return i >= 0 && i < MAX_TEX ? uTexSize[i] : ivec3(0); }
 
-vec3 gOrigin, gDir, gView, gSpacing;
-float gStep, gRefStep;
-int gDensity;  // style index of the shadow-opacity OpacityMap, -1 = ramp
+// Set at the top of main(); initialized so the GLSL compiler can see they are
+// never read uninitialized from the helper functions.
+vec3 gOrigin = vec3(0.0), gDir = vec3(0.0), gView = vec3(0.0), gSpacing = vec3(1.0);
+float gStep = 1.0, gRefStep = 1.0;
+int gDensity = -1;  // style index of the shadow-opacity OpacityMap, -1 = ramp
 
 vec3 stpOf(vec3 p) { return p / uDims + 0.5; }
 float scalarAt(vec3 stp) { return tex(uVoxels, stp).r; }
