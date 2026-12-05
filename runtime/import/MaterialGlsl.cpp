@@ -1,7 +1,10 @@
 #include "MaterialGlsl.hpp"
 #include "usd_preview_surface_embed.hpp" // generated from shaders/usd_preview_surface.frag
 
+#include <cmath>
 #include <iomanip>
+#include <limits>
+#include <locale>
 #include <map>
 #include <regex>
 #include <sstream>
@@ -11,14 +14,15 @@ namespace {
 
 // Formats a float as a GLSL literal that always carries a decimal point
 // (GLSL requires this to distinguish a float literal from an int literal).
+// GLSL has no NaN or infinity literal: NaN bakes as 0.0 and +-inf as +-FLT_MAX.
 std::string glslFloat(float v) {
+  if (std::isnan(v)) v = 0.0f;
+  else if (std::isinf(v)) v = v > 0 ? std::numeric_limits<float>::max() : std::numeric_limits<float>::lowest();
   std::ostringstream oss;
+  oss.imbue(std::locale::classic());
   oss << std::setprecision(9) << v;
   std::string s = oss.str();
-  if (s.find('.') == std::string::npos && s.find('e') == std::string::npos &&
-      s.find("inf") == std::string::npos && s.find("nan") == std::string::npos) {
-    s += ".0";
-  }
+  if (s.find('.') == std::string::npos && s.find('e') == std::string::npos) s += ".0";
   return s;
 }
 

@@ -40,6 +40,11 @@ struct TexturePlanOptions {
   std::string assetsRoot = ".";
   /// Directory of the source model; external texture paths resolve against it.
   std::string modelDir;
+  /// External texture paths are relative to `modelDir` and must resolve (after
+  /// `..` and symlinks) inside this directory; empty means `modelDir` (ADR-0038
+  /// confinement, as for Inline). An absolute path or one outside the root is
+  /// reported in TexturePlanReport::failed and not read.
+  std::string textureRoot;
   /// Directory of the output document; urls are made relative to it.
   std::string documentDir = ".";
   /// Decode and re-encode PNG and JPEG images as PNG too (default: copy them).

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -44,13 +45,15 @@ bool isBlockedV4(std::uint32_t a /* host byte order */) {
 // Classifies the IPv4 address embedded in the low 4 bytes of either an
 // IPv4-mapped (::ffff:a.b.c.d), IPv4-compatible (::a.b.c.d) or NAT64
 // (64:ff9b::/96) IPv6 address.
-bool isBlockedEmbeddedV4(const unsigned char *b) {
-  const std::uint32_t v4 = (static_cast<std::uint32_t>(b[12]) << 24) |
-                           (static_cast<std::uint32_t>(b[13]) << 16) |
-                           (static_cast<std::uint32_t>(b[14]) << 8) |
-                           static_cast<std::uint32_t>(b[15]);
+bool isBlockedV4At(const unsigned char *b, std::size_t at, bool inverted = false) {
+  std::uint32_t v4 = (static_cast<std::uint32_t>(b[at]) << 24) |
+                     (static_cast<std::uint32_t>(b[at + 1]) << 16) |
+                     (static_cast<std::uint32_t>(b[at + 2]) << 8) |
+                     static_cast<std::uint32_t>(b[at + 3]);
+  if (inverted) v4 = ~v4; // Teredo stores the client address bit-inverted
   return isBlockedV4(v4);
 }
+bool isBlockedEmbeddedV4(const unsigned char *b) { return isBlockedV4At(b, 12); }
 
 bool isBlockedV6(const unsigned char *b) {
   static const unsigned char kZero[16] = {};
@@ -69,6 +72,20 @@ bool isBlockedV6(const unsigned char *b) {
   if (std::memcmp(b, kZero, 12) == 0) {  // ::a.b.c.d IPv4-compatible (deprecated,
     return isBlockedEmbeddedV4(b);       // but still routable) — classify as IPv4
   }
+  // ::ffff:0:a.b.c.d IPv4-translated (RFC 2765).
+  if (std::memcmp(b, kZero, 8) == 0 && b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 &&
+      b[11] == 0)
+    return isBlockedEmbeddedV4(b);
+  // 64:ff9b:1::/48 local-use NAT64 (RFC 8215): the IPv4 sits in the low 32 bits.
+  static const unsigned char kNat64Local[6] = {0x00, 0x64, 0xFF, 0x9B, 0x00, 0x01};
+  if (std::memcmp(b, kNat64Local, 6) == 0) return isBlockedEmbeddedV4(b);
+  // 2002::/16 6to4: the IPv4 is bytes 2..5.
+  if (b[0] == 0x20 && b[1] == 0x02) return isBlockedV4At(b, 2);
+  // 2001:0::/32 Teredo: server IPv4 in bytes 4..7, client IPv4 inverted in 12..15.
+  if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0 && b[3] == 0)
+    return isBlockedV4At(b, 4) || isBlockedV4At(b, 12, true);
+  if (b[0] == 0xFE && (b[1] & 0xC0) == 0xC0) return true;  // fec0::/10 site-local
+  if (b[0] == 0xFF) return true;                             // ff00::/8 multicast
   return false;
 }
 
@@ -118,6 +135,10 @@ std::size_t writeCb(char *ptr, std::size_t size, std::size_t nmemb,
 
 static x3d::runtime::extract::AssetResolver
 makeResolver(HttpResolverOptions options, bool ftp) {
+  // curl_easy_init would run curl_global_init lazily, which is not
+  // thread-safe on older libcurl; run it once when the first adapter is made.
+  static std::once_flag globalInit;
+  std::call_once(globalInit, [] { curl_global_init(CURL_GLOBAL_DEFAULT); });
   return [options, ftp](const std::string &url,
                         x3d::runtime::extract::AssetKind /*kind*/)
              -> x3d::runtime::extract::AssetResult {
@@ -184,9 +205,8 @@ makeResolver(HttpResolverOptions options, bool ftp) {
     if (http_code < 200 || http_code >= 300) {
       return x3d::runtime::extract::AssetResult::makeFailed();
     }
-    if (sink.bytes.empty()) {
-      return x3d::runtime::extract::AssetResult::makeFailed();
-    }
+    // A 2xx with an empty body is an empty resource, not a failure; the
+    // caller decides whether empty bytes are usable.
     return x3d::runtime::extract::AssetResult::makeReady(
         std::move(sink.bytes));
   };

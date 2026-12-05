@@ -1208,6 +1208,8 @@ int cmdImport(const std::vector<std::string> &args) {
         "                      (.x3d XML, .x3dv ClassicVRML, .json JSON)\n"
         "  -f xml|vrml|json    output encoding (needed when writing to stdout)\n"
         "  --assets-dir <dir>  where assets/ goes (default: the output's directory)\n"
+        "  --texture-root <dir> read external textures only inside <dir>\n"
+        "                      (default: the model's directory)\n"
         "  --no-textures       write no images and no ImageTexture nodes\n"
         "  --recompress        re-encode PNG and JPEG images as PNG too\n"
         "  --profile <p>       auto (default: the smallest profile that fits),\n"
@@ -1264,6 +1266,8 @@ int cmdImport(const std::vector<std::string> &args) {
             if (!value(fmtFlag)) return 1;
         } else if (a == "--assets-dir") {
             if (!value(assetsDir)) return 1;
+        } else if (a == "--texture-root") {
+            if (!value(opts.textureRoot)) return 1;
         } else if (a == "--no-textures") {
             opts.textures = false;
         } else if (a == "--recompress") {

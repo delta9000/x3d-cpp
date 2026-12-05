@@ -26,6 +26,7 @@
 #include "x3d/core/X3Denums.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstring>
@@ -122,22 +123,39 @@ bool supportedRequired(const std::string &ext) {
   return kSupported.count(ext) > 0;
 }
 
-/// Minimal base64 decode for data: URIs.
+/// Base64 decode for data: URIs (RFC 4648 §4, and the §5 URL-safe alphabet).
+/// Whitespace is skipped; any other character outside the alphabet, data after
+/// the '=' padding, or a dangling 6-bit group fails with an empty result.
 std::vector<std::uint8_t> b64decode(const char *s) {
-  static const std::string T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  auto digit = [](char c) -> int {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+' || c == '-') return 62;
+    if (c == '/' || c == '_') return 63;
+    return -1;
+  };
   std::vector<std::uint8_t> out;
-  int val = 0, bits = -8;
+  std::uint32_t val = 0;
+  int bits = 0, groups = 0;
+  bool padded = false;
   for (; *s; ++s) {
-    if (*s == '=') break;
-    const auto p = T.find(*s);
-    if (p == std::string::npos) continue;
-    val = (val << 6) + static_cast<int>(p);
+    if (std::isspace(static_cast<unsigned char>(*s))) continue;
+    if (*s == '=') {
+      padded = true;
+      continue;
+    }
+    const int d = digit(*s);
+    if (d < 0 || padded) return {};
+    val = ((val << 6) | static_cast<std::uint32_t>(d)) & 0xFFFFFFu;
     bits += 6;
-    if (bits >= 0) {
-      out.push_back(static_cast<std::uint8_t>((val >> bits) & 0xFF));
+    ++groups;
+    if (bits >= 8) {
       bits -= 8;
+      out.push_back(static_cast<std::uint8_t>((val >> bits) & 0xFF));
     }
   }
+  if (groups % 4 == 1) return {}; // 6 bits cannot end a byte
   return out;
 }
 
@@ -237,7 +255,12 @@ private:
     if (img->uri && std::strncmp(img->uri, "data:", 5) == 0) {
       const std::string uri = img->uri;
       if (const auto comma = uri.find(','); comma != std::string::npos) {
-        if (uri.find(";base64") < comma) bytes = b64decode(uri.c_str() + comma + 1);
+        if (uri.find(";base64") < comma) {
+          bytes = b64decode(uri.c_str() + comma + 1);
+          if (bytes.empty())
+            s_.warnings.push_back("glTF image " + std::to_string(indexOf(d_->images, img)) +
+                                  ": data URI is not valid base64; image dropped");
+        }
         const std::string head = uri.substr(5, comma - 5);
         ext = head.find("jpeg") != std::string::npos ? "jpg"
               : head.find("png") != std::string::npos ? "png"
@@ -541,6 +564,11 @@ private:
                                       " and is not read");
                 break;
               }
+              if (comp != 2) {
+                s_.warnings.push_back("glTF mesh " + meshName + ": " + (at.name ? at.name : "TEXCOORD") +
+                                      " is not VEC2 and is not read");
+                break;
+              }
               const auto f = floats(at.data);
               if (static_cast<int>(raw.size()) <= at.index) raw.resize(static_cast<std::size_t>(at.index) + 1);
               auto &uv = raw[static_cast<std::size_t>(at.index)];
@@ -548,7 +576,11 @@ private:
               break;
             }
             case cgltf_attribute_type_color:
-              if (at.index == 0) {
+              if (at.index == 0 && comp != 3 && comp != 4) {
+                // §3.7.2.1: COLOR_0 is VEC3 or VEC4.
+                s_.warnings.push_back("glTF mesh " + meshName + ": COLOR_0 has " + std::to_string(comp) +
+                                      " components (VEC3 or VEC4 expected) and is not read");
+              } else if (at.index == 0) {
                 const auto f = floats(at.data);
                 mesh.colorsHaveAlpha = comp == 4;
                 for (std::size_t k = 0; k + comp - 1 < f.size(); k += comp)

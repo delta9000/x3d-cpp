@@ -20,6 +20,7 @@
 #include "TextureResolver.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <cstdint>
 #include <cstring>
@@ -268,6 +269,7 @@ decodeNrrd(const std::uint8_t *bytes, std::size_t n) {
     hi = std::numeric_limits<double>::lowest();
     for (std::uint64_t i = 0; i < count; ++i) {
       const double v = sample(i);
+      if (!std::isfinite(v)) continue; // NaN/inf samples do not set the range
       lo = std::min(lo, v);
       hi = std::max(hi, v);
     }
@@ -275,7 +277,8 @@ decodeNrrd(const std::uint8_t *bytes, std::size_t n) {
   const double span = hi > lo ? hi - lo : 1.0;
   auto to8 = [&](double v) {
     const double t = (v - lo) / span * 255.0 + 0.5;
-    return static_cast<std::uint8_t>(std::clamp(t, 0.0, 255.0));
+    if (!(t > 0.0)) return std::uint8_t{0}; // also NaN: no defined cast
+    return static_cast<std::uint8_t>(std::min(t, 255.0));
   };
 
   x3d::runtime::extract::TexturePixels out;

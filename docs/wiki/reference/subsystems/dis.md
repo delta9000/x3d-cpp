@@ -133,6 +133,7 @@ open-dis-cpp, UDP sockets via standalone asio. Both stay private to
 | `rtpHeaderExpected` | Sends carry a 12-byte RTP header. Received datagrams with an RTP header (CSRCs and extension included, `rtpHeaderLength`) are unwrapped and flagged either way. |
 | Port sharing | `SO_REUSEADDR`; on BSD and macOS also `SO_REUSEPORT`, which Linux does not need and would use to split unicast datagrams between sockets. |
 | Addresses | A numeric address is used directly; a host name resolves once when the endpoint opens. |
+| Send errors | Treated as a lost datagram (UDP is best effort); nothing is reported. |
 
 `decodePdu` rejects datagrams shorter than the lengths they declare, PDU types
 the DIS nodes do not read, and anything open-dis fails to unmarshal; it zeroes

@@ -1,10 +1,13 @@
 // TexturePlan.cpp — writes imported textures under <assetsRoot>/assets/.
 #include "TexturePlan.hpp"
 
+#include "PathConfine.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -117,11 +120,19 @@ void collectRefs(const TextureSlots &slots, std::vector<const TextureRef *> &out
     if (f->has_value()) out.push_back(&**f);
 }
 
-/// Encodes RGBA8 texels (top row first) as PNG.
+/// Encodes RGBA8 texels (top row first; bottom row first when `bottomUp`) as
+/// PNG. Rows are flipped here, not with stb's process-wide flip flag.
 std::vector<std::uint8_t> encodePng(std::uint32_t w, std::uint32_t h,
                                     const std::uint8_t *rgba, bool bottomUp) {
   std::vector<std::uint8_t> out;
-  stbi_flip_vertically_on_write(bottomUp ? 1 : 0);
+  std::vector<std::uint8_t> flipped;
+  if (bottomUp) {
+    const std::size_t row = static_cast<std::size_t>(w) * 4;
+    flipped.resize(row * h);
+    for (std::uint32_t y = 0; y < h; ++y)
+      std::memcpy(flipped.data() + row * y, rgba + row * (h - 1 - y), row);
+    rgba = flipped.data();
+  }
   stbi_write_png_to_func(
       [](void *ctx, void *data, int size) {
         auto *v = static_cast<std::vector<std::uint8_t> *>(ctx);
@@ -129,7 +140,6 @@ std::vector<std::uint8_t> encodePng(std::uint32_t w, std::uint32_t h,
         v->insert(v->end(), p, p + size);
       },
       &out, static_cast<int>(w), static_cast<int>(h), 4, rgba, static_cast<int>(w) * 4);
-  stbi_flip_vertically_on_write(0);
   return out;
 }
 
@@ -175,8 +185,15 @@ TexturePlan planTextures(const ImportScene &scene, const TexturePlanOptions &opt
     std::optional<fs::path> sourcePath; // decodable in place
     std::uint32_t rawW = 0, rawH = 0;
     if (ref.externalPath) {
-      fs::path p = fs::path(uriDecode(*ref.externalPath));
-      if (p.is_relative() && !opts.modelDir.empty()) p = fs::path(opts.modelDir) / p;
+      // ADR-0038 confinement: relative to the model, inside the texture root.
+      const auto confined = x3d::codec::confineLocalIncludePath(
+          uriDecode(*ref.externalPath), opts.modelDir,
+          opts.textureRoot.empty() ? opts.modelDir : opts.textureRoot);
+      if (!confined) {
+        rep.failed.push_back(*ref.externalPath + ": absolute or outside the texture root");
+        continue;
+      }
+      const fs::path p = *confined;
       if (!readFile(p, bytes)) {
         rep.missing.push_back(*ref.externalPath);
         continue;

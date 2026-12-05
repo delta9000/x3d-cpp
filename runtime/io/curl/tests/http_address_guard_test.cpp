@@ -37,3 +37,32 @@ TEST_CASE("addresses just outside the blocked ranges are allowed") {
                                 0xC611FFFFu, 0xC6140000u, 0x08080808u})
     REQUIRE((!isBlockedV4(address)));
 }
+
+TEST_CASE("translated, local NAT64, 6to4 and Teredo IPv6 forms apply the IPv4 policy") {
+  using namespace x3d::runtime::io::curl;
+  const std::uint32_t loopback = 0x7F000001u, publicV4 = 0x08080808u;
+  auto put = [](unsigned char *b, std::size_t at, std::uint32_t v4) {
+    for (int i = 0; i < 4; ++i) b[at + i] = static_cast<unsigned char>(v4 >> (24 - 8 * i));
+  };
+  for (const std::uint32_t v4 : {loopback, publicV4}) {
+    const bool blocked = v4 == loopback;
+    unsigned char translated[16] = {};
+    translated[8] = translated[9] = 0xFF;
+    put(translated, 12, v4);
+    CHECK(isBlockedV6(translated) == blocked);
+    unsigned char localNat64[16] = {0x00, 0x64, 0xFF, 0x9B, 0x00, 0x01};
+    put(localNat64, 12, v4);
+    CHECK(isBlockedV6(localNat64) == blocked);
+    unsigned char sixToFour[16] = {0x20, 0x02};
+    put(sixToFour, 2, v4);
+    CHECK(isBlockedV6(sixToFour) == blocked);
+    unsigned char teredo[16] = {0x20, 0x01, 0x00, 0x00};
+    put(teredo, 4, publicV4);
+    put(teredo, 12, ~v4);
+    CHECK(isBlockedV6(teredo) == blocked);
+  }
+  unsigned char multicast[16] = {0xFF, 0x02};
+  CHECK(isBlockedV6(multicast));
+  unsigned char siteLocal[16] = {0xFE, 0xC0};
+  CHECK(isBlockedV6(siteLocal));
+}
