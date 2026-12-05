@@ -25,6 +25,8 @@
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DVolumeDataNode.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -155,12 +157,28 @@ struct VolumeDesc {
   /// IsoSurfaceVolumeData: the iso values drawn, ascending, within [0, 1]
   /// (texture data is normalised). One value with a non-zero contourStepSize
   /// adds every value + k * step in range; more than one value ignores the step.
+  /// A step that would give more than kMaxIsoValues surfaces is ignored.
+  static constexpr std::size_t kMaxIsoValues = 256;
   std::vector<float> isoValues() const {
     std::vector<float> out;
     if (surfaceValues.size() == 1 && contourStepSize != 0.0f) {
-      const float base = surfaceValues[0], step = std::abs(contourStepSize);
-      for (float v = base; v >= 0.0f; v -= step) out.insert(out.begin(), v);
-      for (float v = base + step; v <= 1.0f; v += step) out.push_back(v);
+      const float base = surfaceValues[0];
+      const double step = std::abs(double(contourStepSize));
+      // k is counted, not accumulated: a step under base's ulp, or a base far
+      // outside [0, 1], must not loop without end.
+      const double kLo = std::ceil((0.0 - base) / step), kHi = std::floor((1.0 - base) / step);
+      const bool stepped = std::isfinite(base) && std::isfinite(step) && kHi >= kLo &&
+                           kHi - kLo < double(kMaxIsoValues);
+      if (stepped) {
+        const auto n = static_cast<std::size_t>(kHi - kLo);
+        for (std::size_t i = 0; i <= n; ++i) { // an integer count: ++k on a huge double is a no-op
+          const double k = kLo + double(i);
+          const float v = k == 0 ? base : static_cast<float>(base + k * step);
+          if (v >= 0.0f && v <= 1.0f) out.push_back(v);
+        }
+      } else if (base >= 0.0f && base <= 1.0f) {
+        out.push_back(base);
+      }
       if (base > 1.0f) out.push_back(base);
     } else {
       out = surfaceValues;

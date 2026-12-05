@@ -44,7 +44,7 @@ The extension firewall isolates opt-in foreign geometry under `runtime/ext/`. Co
 | `runtime/ext/CaveInputSystem.hpp` | Owner-thread frame submission, sensor behavior, and RoomGroup placement and input warnings |
 | `runtime/ext/protos/cave-fallbacks.x3d` | Portable inactive sensor PROTOs and identity RoomGroup fallback; distribute this file with your scene |
 | `runtime/ext/ExternalGeometryResolver.hpp` | `makeExternalGeometryResolver()` supplies the binary STL callback for `MeshBuildOptions::externalGeometryResolverWithContext` |
-| `runtime/ext/codecs/StlReader.hpp` | Binary STL codec: `parseStlBinary(data, len)` and `parseStlBinary(vector)` — reads the 84 + N×50 byte layout, produces a non-indexed `PackedMesh` (Position + Normal, `Topology::Triangles`, `ccw=true`, `solid=true`) |
+| `runtime/ext/codecs/StlReader.hpp` | Binary STL codec: `parseStlBinary(data, len)` and `parseStlBinary(vector)` — reads the 84 + N×50 byte layout, produces a non-indexed `PackedMesh` (Position + Normal, `Topology::Triangles`, `ccw=true`, `solid=true`); truncated input or a failed allocation gives an empty mesh (`noexcept`) |
 | `include/x3d/ext.hpp` | Opt-in embedder façade for native extension registration, ExternalGeometry, and CAVE input |
 | `runtime/ext/tests/` | Ext-gated registration, geometry, and CAVE tests (see "How it is tested") |
 

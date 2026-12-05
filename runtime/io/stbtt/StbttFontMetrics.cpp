@@ -113,8 +113,19 @@ const MemoryFace* chooseStyle(const std::vector<std::shared_ptr<MemoryFace>>& fa
 
 bool initFace(const FontFace& face, stbtt_fontinfo& info) {
   if (!face.bytes || face.bytes->empty()) return false;
-  const int off = stbtt_GetFontOffsetForIndex(face.bytes->data(), face.index);
-  return off >= 0 && stbtt_InitFont(&info, face.bytes->data(), off) && unitsPerEm(info) != 0;
+  const auto& b = *face.bytes;
+  const std::size_t n = b.size();
+  // stb_truetype trusts the file's offsets. Check what it and this file read
+  // directly: the table directory, then the 54-byte 'head' table (unitsPerEm
+  // at 18, macStyle at 44).
+  if (n < 12) return false;
+  const int off = stbtt_GetFontOffsetForIndex(b.data(), face.index);
+  if (off < 0 || static_cast<std::size_t>(off) + 12 > n) return false;
+  const std::size_t tables = (std::size_t(b[std::size_t(off) + 4]) << 8) | b[std::size_t(off) + 5];
+  if (std::size_t(off) + 12 + 16 * tables > n) return false;
+  if (!stbtt_InitFont(&info, b.data(), off)) return false;
+  if (info.head <= 0 || static_cast<std::size_t>(info.head) + 54 > n) return false;
+  return unitsPerEm(info) != 0;
 }
 
 // A name-table string (UTF-16BE for Windows/Unicode platforms, single-byte for
@@ -197,8 +208,11 @@ x3d::runtime::extract::FontMetrics makeStbttFaceMetrics(FontFaces faces) {
 
 FontFaces stbttFacesOf(std::shared_ptr<const std::vector<unsigned char>> bytes) {
   FontFaces out;
-  if (!bytes || bytes->empty()) return out;
-  const int count = (std::max)(1, stbtt_GetNumberOfFonts(bytes->data()));
+  if (!bytes || bytes->size() < 12) return out;
+  // A collection's count comes from the file: each face's offset is a 4-byte
+  // entry from byte 12, so the entries that fit bound it.
+  const int count = static_cast<int>((std::min)(
+      static_cast<std::size_t>((std::max)(1, stbtt_GetNumberOfFonts(bytes->data()))), (bytes->size() - 12) / 4));
   for (int i = 0; i < count; ++i) {
     FontFace face;
     face.bytes = bytes;

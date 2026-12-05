@@ -8,6 +8,7 @@
 
 #include <any>
 #include <cmath>
+#include <limits>
 #include <string>
 
 using namespace x3d::runtime;
@@ -355,6 +356,29 @@ TEST_CASE("Volume: iso values and style selection follow §41.4.7") {
   d.surfaceValues = {0.8f, 0.2f};
   CHECK(d.isoValues().front() == doctest::Approx(0.2f));
   CHECK(d.isoStyleFor(0.2f)->colorSteps == 11); // authored order
+}
+
+TEST_CASE("Volume: authored iso steps cannot hang or flood isoValues") {
+  VolumeDesc d;
+  d.kind = VolumeDesc::Kind::IsoSurface;
+  d.surfaceValues = {0.5f};
+  d.contourStepSize = 1e-9f; // below the ulp of 0.5: accumulation would stall
+  REQUIRE(d.isoValues().size() == 1);
+  CHECK(d.isoValues()[0] == 0.5f);
+  d.surfaceValues = {1e30f};
+  d.contourStepSize = 0.25f; // far outside [0, 1]
+  const auto far = d.isoValues();
+  REQUIRE_FALSE(far.empty());
+  CHECK(far.size() <= 2); // at most 0 (1e30 is a multiple of 0.25) and the authored value
+  CHECK(far.back() == 1e30f);
+  d.surfaceValues = {1.5f};
+  d.contourStepSize = 0.25f;
+  const auto above = d.isoValues(); // 0 0.25 0.5 0.75 1 and the authored 1.5
+  REQUIRE(above.size() == 6);
+  CHECK(above.front() == 0.0f);
+  CHECK(above.back() == 1.5f);
+  d.surfaceValues = {std::numeric_limits<float>::quiet_NaN()};
+  CHECK(d.isoValues().empty());
 }
 
 TEST_CASE("Volume: SegmentedVolumeData styles and enables segments by id") {

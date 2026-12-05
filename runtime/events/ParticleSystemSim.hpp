@@ -14,6 +14,8 @@
 //     surfaceArea, the speed varied once per step by gustiness and the
 //     direction per particle by turbulence; massless particles feel neither.
 //   - colorKey and texCoordKey are particle ages in seconds.
+//   - maxParticles above kMaxParticlesPerSystem (2^20) acts as that cap, so an
+//     authored 2000000000 cannot allocate tens of GB in one tick.
 #ifndef X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 #define X3D_RUNTIME_PARTICLE_SYSTEM_SIM_HPP
 
@@ -54,6 +56,9 @@
 #include <vector>
 
 namespace x3d::runtime {
+
+/// The most live particles one ParticleSystem holds, whatever its maxParticles.
+inline constexpr std::int32_t kMaxParticlesPerSystem = 1 << 20;
 
 class ParticleSystemSim : public System {
 public:
@@ -483,7 +488,8 @@ private:
     s.last = now;
 
     // Generation.
-    const auto maxParticles = static_cast<std::size_t>(std::max(0, ps.getMaxParticles()));
+    const auto maxParticles =
+        static_cast<std::size_t>(std::clamp(ps.getMaxParticles(), 0, kMaxParticlesPerSystem));
     if (emitter && ps.getCreateParticles() && emitter->getOn()) {
       if (dynamic_cast<const x3d::nodes::ExplosionEmitter *>(emitter)) {
         if (!s.exploded) {
