@@ -3,6 +3,7 @@
 // to the wrapper so constructor lookups cannot recover the wall clock.
 // Reflect.construct preserves subclass prototypes. Explicit constructor
 // arguments, Date.parse, Date.UTC, and prototype methods keep native behavior.
+// Date() called as a function ignores its arguments, as the native one does.
 // Duktape uses DUK_USE_DATE_GET_NOW instead of this shim.
 #ifndef X3D_RUNTIME_DETERMINISTIC_DATE_HPP
 #define X3D_RUNTIME_DETERMINISTIC_DATE_HPP
@@ -22,10 +23,9 @@ inline constexpr const char *kDeterministicDateShim = R"JS(
   var RealDate = Date;
   var nowMs = __x3d_clock_ms;
   function X3DDate(a, b, c, d, e, f, g) {
-    if (new.target === undefined) {
-      if (arguments.length === 0) return new RealDate(nowMs()).toString();
-      return RealDate.apply(null, arguments);
-    }
+    // Called as a function, Date ignores its arguments and returns the current
+    // time as a string (ECMA-262 21.4.2.1), so it must read the injected clock.
+    if (new.target === undefined) return new RealDate(nowMs()).toString();
     var args = [];
     for (var i = 0; i < arguments.length; i++) args.push(arguments[i]);
     if (args.length === 0) args.push(nowMs());

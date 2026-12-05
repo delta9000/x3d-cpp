@@ -11,6 +11,7 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <any>
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -387,3 +388,34 @@ TEST_CASE("native SAI resource budgets") {
 }
 
 } // namespace
+
+// A script's own inputOutput write comes back as an event that must not run
+// set_<field>; an external write that overtakes it still must.
+TEST_CASE("self-post matching uses the written value") {
+  X3DExecutionContext ctx;
+  Script script;
+  SaiContext sai(ctx, script, "x3d-cpp-gen", "test");
+  ctx.authorFields().addAuthorField(
+      script, AuthorFieldDecl{"v", X3DFieldType::SFFloat, AccessType::InputOutput, {}});
+  sai.setField(&script, "v", std::any(SFFloat(1.0f)));
+  CHECK_MESSAGE(!sai.takeSelfPost("v", X3DFieldType::SFFloat, std::any(SFFloat(2.0f))),
+                "an external value is not the script's own write");
+  CHECK(sai.takeSelfPost("v", X3DFieldType::SFFloat, std::any(SFFloat(1.0f))));
+  CHECK_MESSAGE(!sai.takeSelfPost("v", X3DFieldType::SFFloat, std::any(SFFloat(1.0f))),
+                "each write matches once");
+
+  // A NaN write matches its own NaN event.
+  sai.setField(&script, "v", std::any(SFFloat(std::nanf(""))));
+  CHECK(sai.takeSelfPost("v", X3DFieldType::SFFloat, std::any(SFFloat(std::nanf("")))));
+  ctx.authorFields().erase(script);
+}
+
+// Retirement must not throw out of backend callbacks that run inside JS frames.
+TEST_CASE("active() reports retirement without throwing") {
+  auto ctx = std::make_unique<X3DExecutionContext>();
+  Script script;
+  auto sai = std::make_unique<SaiContext>(*ctx, script, "x3d-cpp-gen", "test");
+  CHECK(sai->active());
+  ctx.reset();
+  CHECK_FALSE(sai->active());
+}
