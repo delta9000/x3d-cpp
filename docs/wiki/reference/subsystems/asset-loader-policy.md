@@ -28,6 +28,9 @@ byte loading is in [Asset IO](system-asset-io.md).
   relative roots), so documents fetched at directory URLs resolve their nested
   references against that same directory.
 - It performs no filesystem or network I/O itself.
+- A gzip body is inflated before its encoding is sniffed, under the same
+  `kMaxDecompressedBytes` ceiling as `parseFile`. A failing candidate is
+  skipped, but an out-of-memory error propagates.
 - Within one top-level parse each URL is fetched once: later Inline or
   EXTERNPROTO uses of it reparse the cached bytes, and every load still counts
   against `ParseLimits::maxInlineLoads` ([Parsing](parse-readers.md)).

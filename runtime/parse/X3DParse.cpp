@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cctype>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <stdexcept>
 #include <unordered_map>
@@ -299,6 +300,77 @@ void quarantineBuiltinShadowingProtos(runtime::X3DDocument &doc) {
       inst.builtinFallback = true;
     }
   }
+
+  // The same policy one level down and below: a PROTO body can declare its own
+  // PROTOs, and instances sit in bodies and in node fieldValues, bound to their
+  // declaration at read time. Every built-in-named declaration was dropped, so
+  // an instance with a built-in name and a bound declaration falls back.
+  std::unordered_set<const runtime::ProtoDeclaration *> visitedDecls;
+  std::unordered_set<const x3d::nodes::X3DNode *> visitedNodes;
+  auto shadows = [&](const runtime::ProtoBodyStatement &st) {
+    using Kind = runtime::ProtoBodyStatement::Kind;
+    const bool proto = st.kind == Kind::Proto && st.proto && isBuiltin(st.proto->name);
+    const bool ext =
+        st.kind == Kind::ExternProto && st.externProto && isBuiltin(st.externProto->name);
+    if (proto || ext) {
+      const std::string &name = proto ? st.proto->name : st.externProto->name;
+      doc.protoWarnings.push_back(
+          {runtime::ProtoWarning::Kind::BuiltinShadow, name,
+           std::string(proto ? "PROTO '" : "EXTERNPROTO '") + name +
+               "' shadows a built-in node type; declaration ignored"});
+    }
+    return proto || ext;
+  };
+  std::function<void(const std::shared_ptr<runtime::ProtoDeclaration> &)> visitDecl;
+  std::function<void(runtime::ProtoInstance &)> visitInst;
+  std::function<void(const std::shared_ptr<x3d::nodes::X3DNode> &)> visitNode;
+  visitNode = [&](const std::shared_ptr<x3d::nodes::X3DNode> &node) {
+    if (!node || !visitedNodes.insert(node.get()).second) return;
+    if (auto wrapper = std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(node))
+      visitInst(wrapper->instance);
+    for (const auto &field : node->fields()) {
+      if (!field.isReadable() || !field.isNode() || !field.get) continue;
+      auto value = field.get(*node);
+      if (field.type == core::X3DFieldType::SFNode) {
+        if (auto child = std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(value))
+          visitNode(child);
+      } else {
+        for (const auto &child :
+             std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(value))
+          visitNode(child);
+      }
+    }
+  };
+  visitInst = [&](runtime::ProtoInstance &inst) {
+    if (isBuiltin(inst.name) && (inst.declaration || inst.externDeclaration)) {
+      inst.declaration.reset();
+      inst.externDeclaration.reset();
+      inst.builtinFallback = true;
+    }
+    visitDecl(inst.declaration);
+    for (auto &value : inst.fieldValues)
+      for (const auto &node : value.nodeValue) visitNode(node);
+  };
+  visitDecl = [&](const std::shared_ptr<runtime::ProtoDeclaration> &decl) {
+    if (!decl || !visitedDecls.insert(decl.get()).second) return;
+    for (const auto &field : decl->interface)
+      for (const auto &node : field.nodeDefault) visitNode(node);
+    for (const auto &node : decl->body.nodes) visitNode(node);
+    auto &statements = decl->body.statements;
+    statements.erase(std::remove_if(statements.begin(), statements.end(), shadows),
+                     statements.end());
+    for (auto &[parent, list] : decl->body.nodeStatements)
+      list.erase(std::remove_if(list.begin(), list.end(), shadows), list.end());
+    for (const auto &st : statements)
+      if (st.kind == runtime::ProtoBodyStatement::Kind::Proto) visitDecl(st.proto);
+    for (const auto &[parent, list] : decl->body.nodeStatements)
+      for (const auto &st : list)
+        if (st.kind == runtime::ProtoBodyStatement::Kind::Proto) visitDecl(st.proto);
+    for (auto &nested : decl->body.nestedInstances) visitInst(nested);
+  };
+  for (const auto &decl : decls) visitDecl(decl);
+  for (runtime::ProtoInstance &inst : doc.scene.protoInstances) visitInst(inst);
+  for (const auto &root : doc.scene.rootNodes) visitNode(root);
 }
 
 } // namespace

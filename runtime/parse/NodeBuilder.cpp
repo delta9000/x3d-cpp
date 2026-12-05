@@ -283,9 +283,10 @@ std::string collectFieldValue(VrmlTokenizer &tok, X3DFieldType type) {
     // the atEnd/punct guards stop early on truncated pixel runs. The 2^20
     // per-axis cap keeps w*h from overflowing on hostile headers.
     constexpr long kMaxAxis = 1L << 20;
-    const long pixels =
-        (w > 0 && h > 0 && w <= kMaxAxis && h <= kMaxAxis) ? w * h : 0;
-    for (long p = 0; p < pixels && !tok.atEnd() && !tok.peek().isPunct('}') &&
+    const long long pixels = (w > 0 && h > 0 && w <= kMaxAxis && h <= kMaxAxis)
+                                 ? static_cast<long long>(w) * h // 2^40 fits; long may be 32-bit
+                                 : 0;
+    for (long long p = 0; p < pixels && !tok.atEnd() && !tok.peek().isPunct('}') &&
                      !tok.peek().isPunct(']');
          ++p) {
       out += ' ';

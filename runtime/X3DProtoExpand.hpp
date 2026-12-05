@@ -165,6 +165,10 @@ expandInstance(ProtoInstance &inst, Scene &scene,
                ExpandGuard &guard, std::vector<ProtoWarning> &warnings,
                proto_detail::ExpandContext *context = nullptr);
 
+inline std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
+                                                   std::vector<ProtoWarning> &warnings,
+                                                   AuthoredScalarFields *authored);
+
 namespace proto_detail {
 
 // Caller-owned ordinary nodes keep their identity. Replace only successful
@@ -257,6 +261,9 @@ expandInstance(ProtoInstance &inst, Scene &scene,
                const std::string &baseUrl,
                ExpandGuard &guard, std::vector<ProtoWarning> &warnings,
                proto_detail::ExpandContext *context) {
+  // An instance of a quarantined built-in-shadowing PROTO, at any nesting
+  // (scene, body, or node fieldValue), becomes the built-in (ADR-0033).
+  if (inst.builtinFallback) return instantiateBuiltin(inst, warnings, &scene.authoredScalarFields);
   proto_detail::ExpandContext localContext;
   if (!context) context = &localContext;
   parse_meter::chargeProtoInstance();
@@ -680,6 +687,14 @@ expandInstance(ProtoInstance &inst, Scene &scene,
     }
     if (!nestedPrimary) continue;
     nestedPrimaries[index] = nestedPrimary;
+    if (nested.builtinFallback) { // a plain built-in, written back as such
+      if (auto origParent = nested.parent.lock()) {
+        auto pit = cloneMap.find(origParent.get());
+        if (pit != cloneMap.end() && pit->second)
+          proto_detail::attachToParent(pit->second, nested.parentField, nestedPrimary);
+      }
+      continue;
+    }
     nestedInterfaces[index] = captureInterface(nested, nestedPrimary);
     if (auto origParent = nested.parent.lock()) {
       // Case A: nested under a real body node — splice into that node's clone.
@@ -711,7 +726,8 @@ expandInstance(ProtoInstance &inst, Scene &scene,
   for (std::size_t index = 0; index < nestedInstances.size(); ++index) {
     if (!nestedPrimaries[index] || nestedInstances[index].DEF.empty()) continue;
     localDefs[nestedInstances[index].DEF] =
-        {nestedPrimaries[index], &*nestedInterfaces[index]};
+        {nestedPrimaries[index],
+         nestedInterfaces[index] ? &*nestedInterfaces[index] : nullptr};
   }
   struct RouteEndpoint {
     std::vector<ProtoRedirect> targets;
@@ -1009,7 +1025,7 @@ expandInstance(ProtoInstance &inst, Scene &scene,
 /// becomes the built-in node, its fieldValues applied to same-named fields.
 inline std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
                                                    std::vector<ProtoWarning> &warnings,
-                                                   AuthoredScalarFields *authored = nullptr) {
+                                                   AuthoredScalarFields *authored) {
   auto node = x3d::nodes::X3DNodeFactory::create(inst.name);
   if (!node) return nullptr;
   parse_meter::chargeNode();
