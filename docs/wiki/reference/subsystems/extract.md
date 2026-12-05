@@ -160,6 +160,12 @@ std::size_t tooLarge = ex.droppedForSize();
   scene, outputOnly node fields (a pick sensor's `pickedGeometry`) and a pick
   sensor's `pickTarget`; a ParticleSystem is one item and its emitter,
   physics and template are not walked.
+- §37 collision geometry under a RigidBodyCollection or a CollisionSensor's
+  `collider` is not walked (§37.4.11). With
+  `MeshBuildOptions::emitCollisionProxies` it is, and those items carry
+  `role == RenderItem::Role::CollisionProxy`; every other item is
+  `Role::Visual`, including a CollidableShape placed in the transformation
+  hierarchy (§37.4.3).
 
 `RenderDelta` is the single authoritative change channel:
 
@@ -291,6 +297,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 - `volume` (`shared_ptr<const VolumeDesc>`) — set only on a VolumeData, IsoSurfaceVolumeData or SegmentedVolumeData placement, whose `mesh` is the box of its dimensions: the data kind, resolved textures and render style tree ([Volume rendering](extract-volume.md)).
 - `particles` (`optional<ParticleDesc>`) — set only on a ParticleSystem placement: the system node and its `geometryType`. The live particles are read each frame with `particleFrame(id)` or `particleMesh(id, cameraRight, cameraUp)`; `mesh` is the `geometry` template for GEOMETRY and empty otherwise ([Particle systems](particles.md)).
 - `renderedTexture` — the RenderedTexture whose `children` hold this placement (its path starts with that node), or null for the main scene. Draw these only into that texture ([Textures](extract-textures.md), RenderedTexture).
+- `role` — `Visual`, or `CollisionProxy` for §37 collision geometry emitted with `MeshBuildOptions::emitCollisionProxies`.
 - `castShadow` — `X3DShapeNode.castShadow` (X3D default `true`); whether this shape occludes light. The extractor carries this flag; the CPU consumer applies it in triangle shadow queries and the GL PoC in its per-light depth maps (`shaders/shadow.glsl`, `shadow_gl_test.py`). The shadow-visibility query (technique-defined per §17) is a consumer/seam concern (see [ADR-0028](../../explanation/decisions/0028-shadow-visibility-seam.md)).
 
 ### Seam points

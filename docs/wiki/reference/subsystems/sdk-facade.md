@@ -31,6 +31,12 @@ Low-level `X3DExecutionContext` and
 `SceneExtractor` remain available. See [Execution context](execution-context.md)
 and [extraction](extract.md) for lifetime, mutation, and delta contracts.
 
+`sdk::PhysicsOptions` (`SessionOptions::physics`) attaches §37 physics, and
+`sdk::PhysicsSystem::bodyState` returns an `sdk::BodyState`. The Jolt engine
+is in `x3d/physics.hpp` (`sdk::JoltBackend`, `sdk::JoltOptions`,
+`sdk::makeJoltBackend`), linked through `x3d_cpp::physics_jolt`. See
+[Physics](physics.md#in-a-session).
+
 `sdk::InteractionOptions` selects pointing sensors, Anchors and navigation.
 `sdk::InteractionTargets` is the result of the pick-based query described in
 [Host-owned navigation](system-pointing.md#host-owned-navigation).
@@ -47,6 +53,7 @@ Applications supply resource policy through these interfaces:
 | FontMetrics | [Glyph metrics](system-font-metrics.md) |
 | `textGlyphRequests`, `textGlyphRequest` | [Glyph preparation](extract-text.md#glyph-preparation) |
 | ScriptEngine | [Script execution](system-script.md) |
+| PhysicsBackend | [Rigid-body physics](physics.md) |
 | GeoProjection | [Context-owned geospatial conversion](geospatial.md) |
 | AudioBackend | [Sound](sound.md) |
 | MovieDecoder | [Movie frames](extract-textures.md#movie-frame-decoding) |

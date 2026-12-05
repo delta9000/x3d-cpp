@@ -2,10 +2,11 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-12-03
+updated: 2026-12-04
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
+  - ../../explanation/decisions/0100-physics-in-the-session.md
   - ../../explanation/decisions/0001-ext-firewall.md
   - cli-suite.md
 ---
@@ -23,23 +24,85 @@ The implementation is split at the engine boundary.
 | Source | Role |
 |---|---|
 | `runtime/physics/PhysicsBackend.hpp` | World, body, shape, constraint, and solver contracts |
-| `runtime/physics/PhysicsSystem.hpp` | Node enrollment, parameter mapping, stepping, and pose events |
+| `runtime/physics/PhysicsSystem.hpp` | Node enrollment, parameter mapping, stepping, pose events, body state, `attachPhysics` |
 | `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/jolt/JoltBackend.cpp` | Jolt implementation |
-| `cmake/x3d/backends.cmake` | Optional backend build |
+| `include/x3d/physics.hpp` | Facade for `x3d_cpp::physics_jolt`: `JoltBackend`, `JoltOptions`, `makeJoltBackend` |
+| `cmake/x3d/backends.cmake` | Optional backend build and install |
 
-## Backend configuration
+## In a session
 
-Enable `X3D_CPP_BUILD_PHYSICS` to fetch and build Jolt. Jolt dependencies stay
-private to `x3d_physics_jolt`; the default SDK build does not fetch it.
-`tools/x3d-cli/sim_runtime.hpp` attaches the Jolt-backed system when linked.
+Set `SessionOptions::physics` and `RuntimeSession::create` attaches the system;
+`RuntimeSession::physics()` returns it, or null when there is no backend or no
+RigidBodyCollection.
 
-Jolt defaults to a single-threaded job system. Passing a nonzero worker count
-selects a thread pool; deterministic comparisons require a fixed count.
-World capacity is 1024 bodies with bounded contact storage, and one collision
-substep is used per frame. Fast bodies can tunnel. Jolt's own per-body damping
-is zeroed; the only damping is the autoDamp force.
+```cpp
+#include "x3d/physics.hpp" // link x3d_cpp::physics_jolt
+sdk::SessionOptions options;
+options.physics.backend = sdk::makeJoltBackend();
+auto session = sdk::RuntimeSession::create(sdk::parseFile("scene.x3d"), std::move(options));
+```
+
+| `PhysicsOptions` field | Default | Meaning |
+|---|---|---|
+| `backend` | null | The engine; null attaches nothing |
+| `fixedStep` | 1/60 s | Length of every integrator step |
+| `maxSubsteps` | 16 | Most steps one tick takes; time past them is dropped |
+| `maxFrame` | 0.25 s | Longest elapsed time one tick integrates |
+
+`attachPhysics(scene, ctx, options)` is the attach step the session runs, for
+hosts that build their own context (the `x3d sim` CLI uses it). It offers the
+system every CollisionSensor, then every RigidBodyCollection, and adds it after
+the standard runtime. `SessionOptions::systems` attaches host Systems after
+physics and interaction.
+
+## Stepping and time
+
+Each tick integrates the time since the previous tick in steps of exactly
+`fixedStep`; the remainder carries to the next tick. The first tick only
+records the time. A tick whose time does not reach a full step takes none and
+posts nothing. Elapsed time above `maxFrame` is clamped, so a paused host does
+not queue a burst, and steps past `maxSubsteps` are dropped.
+`lastSubstepCount()` reports the steps the last tick took. A tick at the same
+timestamp, or an earlier one, does not step.
+
+With the single-threaded Jolt job system, the same scene, options and tick
+timestamps give the same body states on every run and host. A worker pool is
+deterministic only for a fixed worker count.
+
+## Body state and kinematic bodies
+
+`PhysicsSystem::bodyState(body)` returns the engine's current position,
+orientation, linear and angular velocity, and `awake` (false while §37
+autoDisable sleeping holds the body), or `std::nullopt` for a body that is not
+simulated. The same values reach the node as output events after each step.
+
+A host or ROUTE write to the `position` or `orientation` of a `fixed TRUE`
+RigidBody makes it kinematic: over the next tick's steps the engine moves it to
+the written pose with the velocity that gets it there, so dynamic bodies it
+touches get a contact response (a raised platform lifts what rests on it). It
+stops at that pose until the next write. `PhysicsBackend::setKinematicTarget`
+is the seam call; a backend without kinematic bodies places the body there. A
+write to a dynamic body's pose still places it for the next step (§37.4.10).
+
+## Jolt backend
+
+Enable `X3D_CPP_BUILD_PHYSICS` to fetch and build Jolt. The build installs
+`x3d_cpp::physics_jolt` with the static Jolt archive, `JoltBackend.hpp` and
+`x3d/physics.hpp`; Jolt's headers stay private to the backend. The default SDK
+build does not fetch Jolt.
+
+| `JoltOptions` field | Default | Meaning |
+|---|---|---|
+| `workerThreads` | 0 | 0: single-threaded, host-independent job system; N: a pool of N workers |
+| `maxBodiesPerWorld` | 1024 | Bodies, body pairs and contact constraints per RigidBodyCollection |
+| `tempAllocatorBytes` | 0 | Per-step scratch memory; 0 sizes it at 10 KiB per body, at least 10 MiB |
+
+A body past `maxBodiesPerWorld` is not added; `droppedBodyCount()` counts it
+with the bodies whose geometry is unsupported. One collision step is used per
+integrator step, so fast bodies can tunnel. Jolt's own per-body damping is
+zeroed; the only damping is the autoDamp force.
 
 ## Node mapping
 
@@ -115,8 +178,10 @@ body receives translation and rotation equal to the body pose composed with its
 recorded offset; TransformSystem treats CollidableShape and CollidableOffset as
 translation and rotation frames, so a collidable placed in the scene draws
 where its body is. The extractor does not walk a RigidBodyCollection, whose
-children are not renderable (§37.4.11). Authored ROUTEs can still drive other
-transforms from the body's outputs.
+children are not renderable (§37.4.11), or a CollisionSensor's collider; with
+`MeshBuildOptions::emitCollisionProxies` it emits that geometry as
+`RenderItem::Role::CollisionProxy` items (see [Extract](extract.md)). Authored
+ROUTEs can still drive other transforms from the body's outputs.
 `ContactReporter` resolves engine contacts to native nodes and emits
 CollisionSensor contacts, intersections, and isActive. Reports are read-only;
 contacts are not fed back to the solver (§37.4.5).

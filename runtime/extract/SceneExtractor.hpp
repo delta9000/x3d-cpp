@@ -34,6 +34,8 @@
 #include "ViewDependentSystem.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/Contour2D.hpp"
+#include "x3d/nodes/CollisionCollection.hpp"
+#include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DInterfaceRegistry.hpp"
 #include "x3d/nodes/GaussianSplats.hpp"
@@ -149,6 +151,14 @@ struct RenderItem {
   // these; the consumer draws them into that texture (renderedTextures()).
   // Paths of such placements start with the RenderedTexture node.
   const X3DNode *renderedTexture = nullptr;
+
+  // What the placement is for. §37 collision geometry reached through a
+  // RigidBodyCollection or a CollisionSensor's collider is not part of the
+  // visual scene: it is emitted only with MeshBuildOptions::emitCollisionProxies,
+  // as CollisionProxy. A CollidableShape placed in the transformation
+  // hierarchy draws as Visual (§37.4.3).
+  enum class Role { Visual, CollisionProxy };
+  Role role = Role::Visual;
 };
 
 // §42 texture projector scope (ADR-0061): a global projector lights every
@@ -2341,9 +2351,14 @@ private:
           (t == "MetadataSet" && f.x3dName == "value")) return;
       // §23.4.2: Collision.proxy is collision-only geometry — never rendered.
       if (t == "Collision" && f.x3dName == "proxy") return;
-      // §37.4.11: a RigidBodyCollection and its children are not renderable;
-      // a collidable is drawn where the transformation hierarchy places it.
-      if (t == "RigidBodyCollection") return;
+      // §37.4.11: a RigidBodyCollection and its children are not renderable,
+      // nor is a CollisionSensor's collision space; a collidable is drawn
+      // where the transformation hierarchy places it. With
+      // emitCollisionProxies the collision geometry is emitted as proxies.
+      if (t == "RigidBodyCollection" || t == "CollisionCollection" ||
+          (t == "CollisionSensor" && f.x3dName == "collider")) {
+        if (!meshOptions_.emitCollisionProxies) return;
+      }
       // An outputOnly node field (a pick sensor's pickedGeometry) reports
       // nodes placed elsewhere.
       if (f.access == x3d::core::AccessType::OutputOnly) return;
@@ -2418,6 +2433,7 @@ private:
                                                shape, "geometryType", "QUAD"))};
     rec.beyondVisibilityLimit = beyond;
     rec.castShadow = castShadow;
+    rec.role = roleAlong(path);
     assignLayerScope(rec, path);
 
     // attach the enabled ClipPlanes in scope at this placement.
@@ -2452,6 +2468,16 @@ private:
     return std::make_shared<const VolumeDesc>(std::move(*desc));
   }
 
+  // §37: a placement under a RigidBodyCollection or CollisionCollection is
+  // collision geometry (walked only with emitCollisionProxies).
+  static RenderItem::Role roleAlong(const PathKey &path) {
+    for (const X3DNode *n : path)
+      if (n && (dynamic_cast<const x3d::nodes::RigidBodyCollection *>(n) ||
+                dynamic_cast<const x3d::nodes::CollisionCollection *>(n)))
+        return RenderItem::Role::CollisionProxy;
+    return RenderItem::Role::Visual;
+  }
+
   // Publish a validated packed payload with the same placement state as emit().
   RenderItemId emitPacked(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
                           const X3DNode *geom, PackedMesh packed, RenderDelta &delta) {
@@ -2483,6 +2509,7 @@ private:
     rec.geometry_ext.packed = std::move(packed);
     rec.beyondVisibilityLimit = isBeyondVisibilityLimit(worldM, visibility_, path);
     rec.castShadow = castShadow;
+    rec.role = roleAlong(path);
     assignLayerScope(rec, path);
     // attach the enabled ClipPlanes in scope at this placement.
     items_[id].clipPlanes = ClipPlaneList{};

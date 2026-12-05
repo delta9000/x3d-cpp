@@ -25,6 +25,9 @@ set(_public
 if(EXPECT_C_API)
     list(APPEND _public x3d_cpp::c_api x3d_cpp::c_api_static)
 endif()
+if(EXPECT_PHYSICS)
+    list(APPEND _public x3d_cpp::physics_jolt)
+endif()
 
 # Required for the export set to resolve. Restructurable; not promised.
 set(_implementation
@@ -75,6 +78,13 @@ if(EXPECT_C_API)
             X3D_C_TEST_MAIN X3D_C_TEST_FIXTURES="${_tests}/fixtures")
         target_link_libraries(${_adapter}_host PRIVATE x3d_cpp::${_adapter})
     endforeach()
+endif()
+
+if(EXPECT_PHYSICS)
+    # A session simulates a falling body through the installed Jolt backend.
+    add_executable(physics_host "${CMAKE_CURRENT_LIST_DIR}/physics_host.cpp")
+    target_compile_features(physics_host PRIVATE cxx_std_20)
+    target_link_libraries(physics_host PRIVATE x3d_cpp::physics_jolt)
 endif()
 
 message(STATUS "installed target contract OK")

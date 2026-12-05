@@ -10,8 +10,6 @@
 #include "ViewpointBindSystem.hpp"
 #include "X3DParse.hpp"
 #include "X3DScene.hpp"
-#include "x3d/nodes/CollisionSensor.hpp"
-#include "x3d/nodes/RigidBodyCollection.hpp"
 #include "x3d/nodes/Script.hpp"
 
 #include "ScriptEngine.hpp"
@@ -20,9 +18,9 @@
 #  include "EcmaScriptBackend.hpp"
 #endif
 
+#include "PhysicsSystem.hpp"
 #ifdef X3D_HAVE_PHYSICS
 #  include "JoltBackend.hpp"
-#  include "PhysicsSystem.hpp"
 #endif
 
 #include <memory>
@@ -37,29 +35,12 @@ struct RuntimeWiring {
   std::size_t scriptsEnrolled = 0;  ///< Script nodes offered to the engine.
 };
 
-/// §37: with physics enabled, enroll CollisionSensors before RigidBodyCollections so
-/// contact reporting is ready for the first update. Otherwise this is a no-op.
+/// §37: with the Jolt backend linked, attach physics the way RuntimeSession
+/// does for SessionOptions::physics. Otherwise this is a no-op.
 inline void attachPhysics(x3d::runtime::Scene &scene,
                           x3d::runtime::X3DExecutionContext &ctx) {
 #ifdef X3D_HAVE_PHYSICS
-  using namespace x3d::runtime;
-  // Avoid adding a physics tick system when no RigidBodyCollection is present.
-  std::vector<X3DNode *> collections;
-  std::vector<X3DNode *> sensors;
-  detail::forEachNode(scene, [&](X3DNode *n) {
-    if (!n) return;
-    if (dynamic_cast<const x3d::nodes::RigidBodyCollection *>(n) != nullptr) collections.push_back(n);
-    else if (dynamic_cast<const x3d::nodes::CollisionSensor *>(n) != nullptr) sensors.push_back(n);
-  });
-  if (!collections.empty()) {
-    auto backend = std::make_shared<JoltBackend>();
-    auto physics = std::make_shared<PhysicsSystem>(backend);
-    // Enroll CollisionSensors first so the reporter is ready before the first
-    // update() drains contacts (attach order: sensors then collections).
-    for (X3DNode *n : sensors) physics->attach(n, ctx);
-    for (X3DNode *n : collections) physics->attach(n, ctx);
-    ctx.addSystem(physics);
-  }
+  x3d::runtime::attachPhysics(scene, ctx, {std::make_shared<x3d::runtime::JoltBackend>()});
 #else
   (void)scene;
   (void)ctx;

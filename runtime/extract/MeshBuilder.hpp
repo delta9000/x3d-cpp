@@ -58,6 +58,12 @@ struct MeshBuildOptions {
   // cap builds nothing and is reported (MeshData::droppedForSize).
   std::size_t maxMeshVertices = 64'000'000;
 
+  // §37 collision geometry under a RigidBodyCollection or a CollisionSensor's
+  // collider is not rendered. True emits it as RenderItem::Role::CollisionProxy
+  // items (a physics debug view); collidables placed in the transformation
+  // hierarchy are visual either way.
+  bool emitCollisionProxies = false;
+
   // Caller cancel flag and deadline, checked on every node visit of
   // fullSnapshot()/delta(); a stop throws OperationCancelled (ADR-0099).
   Budget budget;

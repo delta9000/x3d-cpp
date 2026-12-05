@@ -7,6 +7,7 @@
 #include "PhysicsBackend.hpp"
 
 #include "X3DExecutionContext.hpp"
+#include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/Box.hpp"
@@ -24,10 +25,13 @@
 
 #include <algorithm>
 #include <any>
+#include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -38,6 +42,30 @@ namespace x3d::runtime {
 using namespace x3d::core;
 namespace xn = x3d::nodes;
 
+/// The engine and the fixed-step clock of a PhysicsSystem
+/// (SessionOptions::physics).
+struct PhysicsOptions {
+  /// The engine. Null: no physics is attached.
+  std::shared_ptr<PhysicsBackend> backend;
+  /// The integrator step in seconds. Each tick integrates the elapsed time in
+  /// steps of exactly this length; the remainder carries to the next tick.
+  double fixedStep = 1.0 / 60.0;
+  /// The most steps one tick takes; time beyond them is dropped.
+  int maxSubsteps = 16;
+  /// The longest elapsed time one tick integrates (a paused or stalled host
+  /// does not queue a burst of steps).
+  double maxFrame = 0.25;
+};
+
+/// A rigid body's state as the engine holds it now.
+struct BodyState {
+  SFVec3f position{0, 0, 0};
+  SFRotation orientation{0, 0, 1, 0};
+  SFVec3f linearVelocity{0, 0, 0};
+  SFVec3f angularVelocity{0, 0, 0};
+  bool awake = true; ///< false while the engine has put the body to sleep
+};
+
 /** Inert without a backend. */
 class PhysicsSystem : public System {
 public:
@@ -47,7 +75,16 @@ public:
    *        it and so the System retains it for the worlds' lifetime.
    */
   explicit PhysicsSystem(std::shared_ptr<PhysicsBackend> backend)
-      : backend_(std::move(backend)) {
+      : PhysicsSystem(PhysicsOptions{std::move(backend)}) {}
+
+  /// Construct with an engine and a step clock. Throws std::invalid_argument
+  /// for fixedStep <= 0, maxSubsteps < 1 or maxFrame < 0.
+  explicit PhysicsSystem(PhysicsOptions options)
+      : backend_(std::move(options.backend)), fixedStep_(options.fixedStep),
+        maxSubsteps_(options.maxSubsteps), maxFrame_(options.maxFrame) {
+    if (!(fixedStep_ > 0.0) || maxSubsteps_ < 1 || !(maxFrame_ >= 0.0))
+      throw std::invalid_argument("PhysicsOptions: fixedStep must be > 0, maxSubsteps >= 1 "
+                                  "and maxFrame >= 0");
     if (backend_) joints_ = std::make_unique<JointDriver>(*backend_);
   }
 
@@ -121,14 +158,23 @@ public:
           world, shape, mp, body->getFixed(), body->getPosition(),
           body->getOrientation(), body->getLinearVelocity(),
           body->getAngularVelocity());
-      if (handle == kInvalidBodyHandle) continue;
+      if (handle == kInvalidBodyHandle) {
+        // The engine refused it (its world is full).
+        ++droppedBodies_;
+        std::cerr << "[PhysicsSystem] the physics engine did not accept a RigidBody "
+                     "(world capacity reached?); excluding body from simulation "
+                     "(droppedBodyCount="
+                  << droppedBodies_ << ")\n";
+        continue;
+      }
       // §37 useGlobalGravity: FALSE -> the body ignores the collection's gravity.
       backend_->setGravityFactor(world, handle,
                                  body->getUseGlobalGravity() ? 1.0f : 0.0f);
       // §37 autoDisable: FALSE (the default) -> the body never sleeps.
       backend_->setBodyAllowSleeping(world, handle, body->getAutoDisable());
       Mapped mapped{body, world, handle, body->getPosition(), body->getOrientation(),
-                    body->getLinearVelocity(), body->getAngularVelocity(), {}};
+                    body->getLinearVelocity(), body->getAngularVelocity(), {},
+                    body->getFixed(), std::nullopt, false};
       for (const auto &g : body->getGeometry())
         if (auto *c = dynamic_cast<xn::X3DNBodyCollidableNode *>(g.get()))
           mapped.collidables.push_back(Placed{c, c->getTranslation(), c->getRotation()});
@@ -235,18 +281,31 @@ public:
     lastNow_ = now;
     haveStepped_ = true;
     steppedAt_ = now;
+    lastSubsteps_ = 0;
     if (dt <= 0.0) return;  // no time elapsed yet (first frame) -> nothing to do
     // Bound a huge first/paused frame so the accumulator can't explode.
-    if (dt > kMaxFrame) dt = kMaxFrame;
+    if (dt > maxFrame_) dt = maxFrame_;
 
-    // Fixed-timestep substepping: integrate the elapsed dt in kFixedStep chunks
+    // Fixed-timestep substepping: integrate the elapsed dt in fixedStep_ chunks
     // (plus the leftover from prior frames). This makes the result independent of
     // the caller's fps and keeps it deterministic — the integrator always sees
     // the same fixed dt regardless of frame cadence. Each distinct world is
     // stepped the same number of substeps.
     accumulator_ += dt;
+    int planned = 0;
+    for (double left = accumulator_; left >= fixedStep_ && planned < maxSubsteps_; left -= fixedStep_)
+      ++planned;
+    // A host-moved fixed body reaches its new pose over this tick's steps.
+    if (planned > 0)
+      for (auto &m : bodies_)
+        if (m.target) {
+          backend_->setKinematicTarget(m.world, m.handle, m.target->first, m.target->second,
+                                       planned * fixedStep_);
+          m.target.reset();
+          m.kinematicMoving = true;
+        }
     int substeps = 0;
-    while (accumulator_ >= kFixedStep && substeps < kMaxSubsteps) {
+    while (accumulator_ >= fixedStep_ && substeps < maxSubsteps_) {
       // §37: forces/torques are applied every frame (continuously, until the
       // author resets them). Re-apply before each substep — engines clear
       // accumulated forces after each integration.
@@ -257,13 +316,17 @@ public:
       WorldHandle lastWorld = kInvalidWorldHandle;
       for (const auto &m : bodies_) {
         if (m.world != lastWorld) {
-          backend_->step(m.world, kFixedStep);
+          backend_->step(m.world, fixedStep_);
           lastWorld = m.world;
         }
       }
-      accumulator_ -= kFixedStep;
+      accumulator_ -= fixedStep_;
       ++substeps;
     }
+    // Steps past maxSubsteps are dropped, not queued for the next tick.
+    if (substeps == maxSubsteps_ && accumulator_ >= fixedStep_)
+      accumulator_ = std::fmod(accumulator_, fixedStep_);
+    lastSubsteps_ = substeps;
     if (substeps == 0) return;  // not enough time accumulated to take a step yet
 
     // Write back each body's integrated pose and changed velocities: they
@@ -301,6 +364,12 @@ public:
           ctx.postEvent(c.node, "rotation", std::any(turn));
       }
     }
+    // A kinematic body stops at its target until the host moves it again.
+    for (auto &m : bodies_)
+      if (m.kinematicMoving) {
+        backend_->setBodyVelocity(m.world, m.handle, SFVec3f{0, 0, 0}, SFVec3f{0, 0, 0});
+        m.kinematicMoving = false;
+      }
     // §37 joint outputs (forceOutput) from the integrated poses.
     joints_->postOutputs(ctx);
 
@@ -354,18 +423,33 @@ public:
   std::size_t jointCount() const { return joints_ ? joints_->jointCount() : 0; }
 
   /**
-   * @brief Whether the enrolled body at `index` is awake (observable sleeping).
-   * @details Exposes the backend's §37 autoDisable sleeping state so a consumer
-   *          (or test) can tell a resting body that is asleep from one that keeps
-   *          integrating. Out-of-range -> true.
+   * @brief The engine's current state of an enrolled body: pose, velocities
+   *        and whether it is awake (§37 autoDisable sleeping).
+   * @return std::nullopt when `body` is not simulated (not in an enabled
+   *         RigidBodyCollection, disabled, or dropped).
    */
-  bool isBodyActive(std::size_t index) const {
-    if (!backend_ || index >= bodies_.size()) return true;
-    const Mapped &m = bodies_[index];
-    return backend_->isBodyActive(m.world, m.handle);
+  std::optional<BodyState> bodyState(const xn::RigidBody &body) const {
+    if (!backend_) return std::nullopt;
+    for (const Mapped &m : bodies_) {
+      if (m.body != &body) continue;
+      BodyState state;
+      backend_->getBodyTransform(m.world, m.handle, state.position, state.orientation);
+      backend_->getBodyVelocity(m.world, m.handle, state.linearVelocity, state.angularVelocity);
+      state.awake = backend_->isBodyActive(m.world, m.handle);
+      return state;
+    }
+    return std::nullopt;
   }
 
-  /** Count bodies skipped because their collision geometry is unsupported. */
+  /// The step clock this system was built with.
+  double fixedStep() const { return fixedStep_; }
+  int maxSubsteps() const { return maxSubsteps_; }
+  double maxFrame() const { return maxFrame_; }
+  /// Integrator steps the last tick took (0 when it took none).
+  int lastSubstepCount() const { return lastSubsteps_; }
+
+  /** Count bodies skipped: unsupported collision geometry, or the engine
+   *  refused them (world capacity). */
   std::size_t droppedBodyCount() const { return droppedBodies_; }
 
   /** Count contacts skipped because a body has no enrolled scene node. */
@@ -390,6 +474,10 @@ private:
     SFVec3f lin{0, 0, 0};
     SFVec3f ang{0, 0, 0};
     std::vector<Placed> collidables; // the body's geometry and authored offsets
+    bool fixed = false;
+    // A host pose write on a fixed body, applied kinematically on the next step.
+    std::optional<std::pair<SFVec3f, SFRotation>> target;
+    bool kinematicMoving = false; // carrying a kinematic velocity this tick
   };
 
   static bool same(const SFVec3f &a, const SFVec3f &b) {
@@ -414,7 +502,10 @@ private:
       if (pose && (!same(m.body->getPosition(), m.pos) || !same(m.body->getOrientation(), m.ori))) {
         m.pos = m.body->getPosition();
         m.ori = m.body->getOrientation();
-        backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
+        // A fixed body moves kinematically, so what it touches responds; a
+        // dynamic body is placed there for the next step.
+        if (m.fixed) m.target.emplace(m.pos, m.ori);
+        else backend_->setBodyTransform(m.world, m.handle, m.pos, m.ori);
       }
       if (velocity && (!same(m.body->getLinearVelocity(), m.lin) ||
                        !same(m.body->getAngularVelocity(), m.ang))) {
@@ -426,13 +517,6 @@ private:
     }
   }
 
-  /// The fixed integrator timestep (deterministic, fps-independent).
-  static constexpr double kFixedStep = 1.0 / 60.0;
-  /// Cap on one frame's elapsed dt so a long/paused frame can't explode the
-  /// accumulator (it would otherwise queue a huge burst of substeps).
-  static constexpr double kMaxFrame = 0.25;
-  /// Hard cap on substeps per frame (belt-and-braces with kMaxFrame).
-  static constexpr int kMaxSubsteps = 16;
 
   /** §37.4.10 forces/torques persist until reset. Reapply them before each substep. */
   void applyBodyForces(const Mapped &m) {
@@ -541,6 +625,10 @@ private:
   }
 
   std::shared_ptr<PhysicsBackend> backend_;
+  double fixedStep_;   // PhysicsOptions::fixedStep
+  int maxSubsteps_;    // PhysicsOptions::maxSubsteps
+  double maxFrame_;    // PhysicsOptions::maxFrame
+  int lastSubsteps_ = 0;
   bool writeListener_ = false;
   std::unique_ptr<JointDriver> joints_; // §37 joints of every enrolled collection
   std::vector<Mapped> bodies_;
@@ -548,7 +636,7 @@ private:
   std::size_t droppedBodies_ = 0;  // excluded for unsupported collidable geometry
   bool haveLast_ = false;
   double lastNow_ = 0.0;
-  double accumulator_ = 0.0;  // leftover sub-kFixedStep time carried to next frame
+  double accumulator_ = 0.0;  // leftover sub-fixedStep time carried to next frame
   // Once-per-timestamp step guard (mirrors ScriptSystem's prepareEvents guard).
   bool haveStepped_ = false;
   double steppedAt_ = 0.0;
@@ -565,6 +653,27 @@ private:
   ContactReporter reporter_;
   std::size_t unmappedContacts_ = 0;  // contacts whose body wasn't enrolled
 };
+
+/// §37: attach a PhysicsSystem for every enabled RigidBodyCollection in
+/// `scene` (CollisionSensors first, so contact reporting is ready for the first
+/// step) and add it to `ctx`. Returns null, attaching nothing, when
+/// `options.backend` is null or the scene has no RigidBodyCollection.
+/// RuntimeSession calls this for SessionOptions::physics.
+inline std::shared_ptr<PhysicsSystem> attachPhysics(Scene &scene, X3DExecutionContext &ctx,
+                                                    PhysicsOptions options) {
+  if (!options.backend) return nullptr;
+  std::vector<X3DNode *> collections, sensors;
+  detail::forEachNode(scene, [&](X3DNode *n) {
+    if (dynamic_cast<const xn::RigidBodyCollection *>(n)) collections.push_back(n);
+    else if (dynamic_cast<const xn::CollisionSensor *>(n)) sensors.push_back(n);
+  });
+  if (collections.empty()) return nullptr;
+  auto physics = std::make_shared<PhysicsSystem>(std::move(options));
+  for (X3DNode *n : sensors) physics->attach(n, ctx);
+  for (X3DNode *n : collections) physics->attach(n, ctx);
+  ctx.addSystem(physics);
+  return physics;
+}
 
 } // namespace x3d::runtime
 

@@ -63,10 +63,21 @@ fi
 # IO-free gate — kept in sync with _x3d_runtime_backend_excludes in cmake/x3d/install.cmake:
 # the SDK ships seam interfaces + core, never a concrete/reference backend.
 backends="$(find "$prefix/include/x3d_cpp" \( \
-    -type d \( -name miniaudio -o -name dsp -o -name io -o -name physics \
+    -type d \( -name miniaudio -o -name dsp -o -name io -o -name jolt \
                 -o -name gltf -o -name assimp -o -name usd -o -name shaders \) \
     -o -type f -name 'RecordingBackend.hpp' \
   \) -print)"
+# The Jolt backend ships only with x3d_cpp::physics_jolt (cmake/x3d/backends.cmake).
+physics_enabled=OFF
+if grep -q '^X3D_CPP_BUILD_PHYSICS:BOOL=ON$' "$build_dir/CMakeCache.txt"; then
+  physics_enabled=ON
+  backends="$(printf '%s\n' "$backends" | grep -vxF "$prefix/include/x3d_cpp/physics/jolt" || true)"
+  [ "$(ls "$prefix/include/x3d_cpp/physics/jolt")" = JoltBackend.hpp ] || {
+    echo "unexpected files under include/x3d_cpp/physics/jolt" >&2; exit 1; }
+  test -f "$prefix/include/x3d_cpp/x3d/physics.hpp"
+else
+  test ! -e "$prefix/include/x3d_cpp/x3d/physics.hpp"
+fi
 if [ -n "$backends" ]; then
   echo "installed include tree contains reference/IO backends (SDK must be IO-free):" >&2
   echo "$backends" >&2
@@ -146,7 +157,11 @@ trap 'mv -f "$prefix.hidden" "$prefix" 2>/dev/null || true' EXIT
 echo "Checking relocated installed targets ..."
 cmake -S "$targets_src" -B "$work_dir/installed-targets" -G "$generator" \
   -Ux3d_cpp_DIR -DCMAKE_PREFIX_PATH="$moved" \
-  -DEXPECT_C_API="$c_api_enabled" >/dev/null
+  -DEXPECT_C_API="$c_api_enabled" -DEXPECT_PHYSICS="$physics_enabled" >/dev/null
+if [ "$physics_enabled" = ON ]; then
+  cmake --build "$work_dir/installed-targets" --target physics_host
+  "$work_dir/installed-targets/physics_host"
+fi
 if [ "$c_api_enabled" = ON ]; then
   cmake --build "$work_dir/installed-targets"
   "$work_dir/installed-targets/c_api_host"

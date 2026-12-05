@@ -16,7 +16,7 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 | Aggregate | Runs |
 |---|---|
 | `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions and the authoring footprint |
-| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
+| `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests, the installed `x3d_cpp::physics_jolt` consumer and the scene suite with physics), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
 
 ## Generated bindings
 

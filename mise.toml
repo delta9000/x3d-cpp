@@ -252,8 +252,17 @@ description = "Run Python tests (including golden drift), conformance and doc-co
 depends = ["test", "conformance-gate", "doc-ctest-gate", "build", "build-ci", "build-ext", "cli-gate-regression", "authoring-footprint"]
 
 [tasks.ci-all]
-description = "Run ci plus the sanitizer suite, CPU/OpenGL example gates and the Java Script host test (needs JDK 17+)."
-depends = ["ci", "build-san", "build-import", "validate-examples", "build-java"]
+description = "Run ci plus the sanitizer suite, the Jolt physics build, CPU/OpenGL example gates and the Java Script host test (needs JDK 17+)."
+depends = ["ci", "build-san", "build-import", "build-physics", "validate-examples", "build-java"]
+
+[tasks.build-physics]
+description = "Fetch Jolt, build the physics backend, run its tests, the installed x3d_cpp::physics_jolt consumer and the scene suite with physics."
+run = """
+cmake -S . -B build-phys -G Ninja -DX3D_CPP_BUILD_PHYSICS=ON
+cmake --build build-phys --target x3d_physics_jolt_test x3d_physics_system_test x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
+ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke'
+uv run python scripts/scene_suite.py check --runner build-phys/x3d_scene_run
+"""
 
 [tasks.doc-ctest-gate]
 description = "Doc ctest-command gate: every `ctest -R x3d_*` in docs/wiki must match a real add_test(NAME …) target (doctest case names are not ctest targets)."

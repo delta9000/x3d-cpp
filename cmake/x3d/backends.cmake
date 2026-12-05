@@ -52,12 +52,27 @@ if(X3D_CPP_BUILD_PHYSICS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBackend.cpp")
     # Keep Jolt architecture flags private: leaking -mfma changes rounding in
     # unrelated code. The static archive still links transitively.
-    target_link_libraries(x3d_physics_jolt PUBLIC x3d_cpp::x3d_cpp)
+    add_library(x3d_cpp::physics_jolt ALIAS x3d_physics_jolt)
+    set_target_properties(x3d_physics_jolt PROPERTIES EXPORT_NAME physics_jolt)
+    target_link_libraries(x3d_physics_jolt PUBLIC x3d_cpp::sdk)
     target_link_libraries(x3d_physics_jolt PRIVATE Jolt)
     target_include_directories(x3d_physics_jolt PUBLIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt")
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/physics/jolt>")
     target_compile_definitions(x3d_physics_jolt PUBLIC X3D_HAVE_PHYSICS=1)
+    # x3d_cpp::physics_jolt installs with the static Jolt archive it links
+    # (Jolt's own headers stay private to JoltBackend.cpp), JoltBackend.hpp
+    # and the x3d/physics.hpp facade. install.cmake keeps physics/jolt out of
+    # the generic runtime install.
+    install(TARGETS x3d_physics_jolt Jolt
+        EXPORT x3d_cppTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBackend.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/physics/jolt")
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/include/x3d/physics.hpp"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/x3d")
     # Jolt headers are warning-noisy; silence them on this TU only.
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_physics_jolt PRIVATE -w)
@@ -79,6 +94,13 @@ if(X3D_CPP_BUILD_PHYSICS)
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/physics_system_test.cpp")
         target_link_libraries(x3d_physics_system_test PRIVATE x3d_physics_jolt x3d_doctest_main)
         add_test(NAME x3d_physics_system COMMAND x3d_physics_system_test)
+
+        # (d) §37 through RuntimeSession: SessionOptions::physics, body state,
+        #     kinematic bodies, world capacity, step clock.
+        add_executable(x3d_physics_session_test
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/tests/physics_session_test.cpp")
+        target_link_libraries(x3d_physics_session_test PRIVATE x3d_physics_jolt x3d_doctest_main)
+        add_test(NAME x3d_physics_session COMMAND x3d_physics_session_test)
 
         # (c) §37 compound joints, motors, stops and joint outputs on Jolt.
         add_executable(x3d_physics_joint_engine_test

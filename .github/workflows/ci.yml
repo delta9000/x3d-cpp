@@ -241,6 +241,32 @@ jobs:
       - name: Swap-test (built-in vs PROJ)
         run: ctest --test-dir build --output-on-failure -R x3d_proj_geo_swap -V
 
+  physics:
+    name: Jolt physics backend, installed consumer and physics scenes
+    needs: changes
+    if: needs.changes.outputs.cpp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - name: Install compiler
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ mold
+      - name: Set up uv
+        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+        with:
+          version: "0.10.4"   # keep in sync with mise.toml [tools]
+      - name: Configure (Jolt backend ON)
+        run: cmake -S . -B build-phys -G Ninja -DX3D_CPP_BUILD_PHYSICS=ON
+      - name: Build physics tests, scene runner and installed libraries
+        run: >-
+          cmake --build build-phys -j4 --target x3d_physics_jolt_test x3d_physics_system_test
+          x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run
+          x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
+      - name: Physics tests and installed consumer
+        run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke'
+      - name: Scene suite with physics
+        run: uv run python scripts/scene_suite.py check --runner build-phys/x3d_scene_run
+
   # Build the example consumers and exercise real GL under software rendering.
   # See scripts/validate-examples.sh.
   examples-gate:

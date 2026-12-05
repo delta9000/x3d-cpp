@@ -78,6 +78,8 @@ The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 | `pointingSensors` (`bool`) | `false` | Compatibility flag that enables pointing-device sensors |
 | `anchorActivationHandler` (`AnchorActivationHandler`) | Empty | Receives the activation with authored fields and URL provenance when the Anchor system hands it to the host |
 | `anchorHandler` (`runtime::AnchorSystem::AnchorHandler`) | Empty | Compatibility callback taking `(anchor, url, parameter)` |
+| `physics` (`PhysicsOptions`) | No backend | With a `backend`, attaches §37 physics after the standard runtime with the given `fixedStep`, `maxSubsteps` and `maxFrame`; `physics()` returns the system. See [Physics](subsystems/physics.md#in-a-session) |
+| `systems` (`std::vector<std::shared_ptr<runtime::System>>`) | Empty | Host Systems attached last, in vector order: each is offered every scene node, then added to the context. Null entries are skipped |
 
 ### Extraction and coordinates
 
@@ -119,8 +121,10 @@ The `runtime::` qualifications on this page mean `x3d::runtime`. See the
   does not replace retained policies. See [Inline expansion](subsystems/inline-expand.md#seam-points).
 - Parsing happens before `create`. Session resolvers do not control earlier
   `parseFile` or `parseDocument` reads. See [Supply resources through the seams](../how-to/supply-resources.md).
-- Script, physics and audio backends require separate wiring; no
-  `SessionOptions` member installs them.
+- Attachment order is: standard runtime, physics, interaction systems, then
+  `systems`. Systems tick in that order.
+- Script and audio backends require separate wiring; no `SessionOptions`
+  member installs them.
 
 ### Anchor activation
 
@@ -154,6 +158,7 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
 | `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction, including `routesAdded` and `rejected`; not a live route inventory |
 | `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless the session selected SDK navigation at construction |
+| `physics() const` | `const std::shared_ptr<runtime::PhysicsSystem> &` | Null unless `SessionOptions::physics` had a backend and the scene has a RigidBodyCollection. `physics()->bodyState(body)` reads a body's pose, velocities and sleeping |
 | `pointingSensors(const PickResult &) const` | `std::vector<X3DNode *>` | Enabled sensors at a current pick's lowest applicable scope; a geometric query that does not require installed sensor systems or alter pointer/grab state |
 | `interactionTargets(const PickResult &) const` | `InteractionTargets` | The current pick's sensor and Anchor candidates for the installed interaction systems. See [Host-owned navigation](subsystems/system-pointing.md#host-owned-navigation) |
 | `anchorDiagnostics() const` | `const std::vector<runtime::extract::ResourceDiagnostic> &` | Reports accumulated by this session for missed in-scene Anchor viewpoint URLs, in attempt order. Empty when there are no misses or Anchor activation is disabled |

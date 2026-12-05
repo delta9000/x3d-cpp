@@ -545,9 +545,13 @@
   nodes: [RigidBodyCollection]
   clause: "37"
   severity: low
-  status: deferred
-  summary: "1024 body/pair/contact cap per world (overflow now WARNS, no longer a silent drop — 97d8a5c); raising the value needs a larger temp allocator. A single collision substep per Update can still let fast bodies tunnel."
-  note: Co-size the TempAllocator with the cap to raise it; raise the collision substep count for high-velocity scenes.
+  status: fixed
+  summary: "Jolt worlds were capped at 1024 bodies with a fixed 10 MB temp allocator, a body over the cap was refused with only a stderr line, and the 1/60 s step could not be shortened against tunnelling."
+  note: >-
+    JoltOptions::maxBodiesPerWorld sets the body, pair and contact capacity, and the temp allocator scales
+    with it. A refused body counts in PhysicsSystem::droppedBodyCount(). PhysicsOptions::fixedStep shortens
+    the integrator step (one collision step each) for fast bodies. Tests: physics_session_test.cpp
+    (capacity, fixedStep).
 - id: CONF-RBP-DETERMINISM
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection]
@@ -3773,6 +3777,20 @@
     draws its placement. The extractor does not walk a RigidBodyCollection (37.4.11). Tests:
     tests/scenes/RigidBodyPhysics/collidable-shape, collidable-offset, rigid-body-collection and
     routed-pose-precedes-physics-rendering.
+
+- id: RBP-COLLISION-SPACE-RENDER
+  nodes: [CollisionSensor, CollisionCollection, CollidableShape]
+  component: RigidBodyPhysics
+  clause: "37.4.3, 37.4.4, 37.4.5, 37.4.11"
+  severity: major
+  status: fixed
+  summary: "The collidables listed in a CollisionSensor's CollisionCollection were rendered, so every collision mesh shared with a body drew a second time."
+  note: >-
+    The extractor does not walk a CollisionSensor's collider or a CollisionCollection, as it does not walk a
+    RigidBodyCollection. MeshBuildOptions::emitCollisionProxies emits that geometry as
+    RenderItem::Role::CollisionProxy items; a CollidableShape placed in the transformation hierarchy stays
+    visual (37.4.3). Test: runtime_session_test.cpp "collision geometry is not rendered unless proxies are
+    asked for".
 
 - id: SENSOR-REMOVAL-DEACTIVATES
   nodes: [ProximitySensor, TransformSensor, VisibilitySensor]

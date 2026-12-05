@@ -33,7 +33,8 @@ set(_x3d_runtime_backend_excludes
     PATTERN "gltf" EXCLUDE                   # import backends: private sources
     PATTERN "assimp" EXCLUDE
     PATTERN "usd" EXCLUDE
-    PATTERN "shaders" EXCLUDE)
+    PATTERN "shaders" EXCLUDE
+    PATTERN "jolt" EXCLUDE)                  # installed with x3d_cpp::physics_jolt, backends.cmake
 
 # The curated façade header (include/x3d/sdk.hpp) installs preserving its x3d/
 # subdir so installed consumers `#include "x3d/sdk.hpp"`.
@@ -42,7 +43,8 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
     FILES_MATCHING
         PATTERN "*.hpp"
         ${_x3d_install_excludes}
-        PATTERN "ext.hpp" EXCLUDE)
+        PATTERN "ext.hpp" EXCLUDE
+        PATTERN "physics.hpp" EXCLUDE)
 
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/generated_cpp_bindings/x3d/"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/x3d"
@@ -55,7 +57,7 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/generated_cpp_bindings/x3d/"
 # to its matching include/x3d_cpp/<sub>/, mirroring the install-interface include
 # dirs above. Both are driven by the same X3D_CPP_RUNTIME_PUBLIC_SUBDIRS list, so
 # the include path and the shipped headers stay in lockstep — and the internal
-# backends (io/physics, plus nested reference backends) are never installed here.
+# backends (io, physics/jolt, plus nested reference backends) are never installed here.
 # ext has separate opt-in install rules in ext.cmake.
 file(GLOB _x3d_runtime_root_headers CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/*.hpp")
