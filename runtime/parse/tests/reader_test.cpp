@@ -287,7 +287,7 @@ TEST_CASE("lenient read fixes") {
     CHECK_MESSAGE((plain.scene.rootNodes.size() == doc.scene.rootNodes.size()), "BOM: with/without BOM produce the same root count");
   }
 
-  // An inner same-kind quote extends the value to the last quote before tag close.
+  // An inner same-kind quote extends the value to the next quote that closes it.
   {
     const std::string xml =
         "<X3D profile='Interchange'><head>"
@@ -317,6 +317,17 @@ TEST_CASE("lenient read fixes") {
     runtime::X3DDocument okDoc = codec::parseDocument(ok, Encoding::XML);
     CHECK_MESSAGE((okDoc.head.meta.size() == 1 &&
               okDoc.head.meta[0].content == "plain text"), "attr-recovery: well-formed value is unchanged (no false trigger)");
+
+    // The recovery stops at the first quote that closes the value, so a
+    // following attribute is still read as its own attribute.
+    const std::string next =
+        "<X3D profile='Interchange'><head>"
+        "<meta content='it's' name='description' />"
+        "</head><Scene/></X3D>";
+    runtime::X3DDocument nextDoc = codec::parseDocument(next, Encoding::XML);
+    CHECK_MESSAGE((nextDoc.head.meta.size() == 1 && nextDoc.head.meta[0].content == "it's" &&
+                   nextDoc.head.meta[0].name == "description"),
+                  "attr-recovery: a following attribute is not swallowed");
   }
 
   // A child without containerField must not call an inputOnly sink's missing getter.

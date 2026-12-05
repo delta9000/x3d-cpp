@@ -106,6 +106,7 @@ XmlGraphBuilder::writeNodeElement(const std::shared_ptr<X3DNode> &node,
     if (il != scene_->expandedInlines.end())
       return writeNodeElement(il->second, containerOverride);
   }
+  const WriteNodeGuard guard(writeState_, *node, seen_);
 
   // Re-emit a captured instance, retaining DEF/USE identity even after its
   // template node has been materialized into a concrete primary.
@@ -418,7 +419,9 @@ std::unique_ptr<xml::Element> XmlGraphBuilder::writeProtoInstanceElement(
       }
     } else if (fv.value.has_value()) {
       if (const runtime::ProtoField *pf = src.interfaceField(fv.name))
-        fe->setAttr("value", formatEmittedValue(pf->type, fv.value));
+        fe->setAttr("value", formatEmittedValue(pf->type, typedFieldValue(pf->type, fv.value)));
+      else if (const auto *text = std::any_cast<std::string>(&fv.value))
+        fe->setAttr("value", *text); // undeclared: the authored text as read
     }
   }
   if (!src.isConnections.empty()) {

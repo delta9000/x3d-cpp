@@ -275,9 +275,14 @@ void JsonWriter::writeJsonProtoInstance(std::ostringstream &os,
       // or just { "@name": <name> } if the type is unknown.
       const runtime::ProtoField *pf = src.interfaceField(fv.name);
       if (pf) {
-        std::string valStr = formatValue(pf->type, fv.value, options_);
+        std::string valStr =
+            formatValue(pf->type, typedFieldValue(pf->type, fv.value), options_);
         fvElements.push_back("{ \"@name\": " + jstr(fv.name) +
                              ", \"@value\": " + jstr(valStr) + " }");
+      } else if (const auto *text = std::any_cast<std::string>(&fv.value)) {
+        // Undeclared: the authored text as read.
+        fvElements.push_back("{ \"@name\": " + jstr(fv.name) +
+                             ", \"@value\": " + jstr(*text) + " }");
       } else {
         fvElements.push_back("{ \"@name\": " + jstr(fv.name) + " }");
       }
@@ -551,6 +556,8 @@ void JsonWriter::writeNode(std::ostringstream &os,
       return;
     }
   }
+  if (!node) return;
+  const WriteNodeGuard guard(writeState_, *node, seen_);
 
   // Re-emit a captured instance with DEF/USE identity after materialization.
   const runtime::ProtoInstance *source = nullptr;

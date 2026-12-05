@@ -2,6 +2,7 @@
 #ifndef X3D_XML_GRAPH_BUILDER_HPP
 #define X3D_XML_GRAPH_BUILDER_HPP
 
+#include "WriteNodeGuard.hpp"
 #include "WriterOptions.hpp"
 
 #include <any>
@@ -64,6 +65,7 @@ public:
 private:
   XmlGraphPolicy policy_;
   std::unordered_set<const nodes::X3DNode *> seen_;
+  WriteNodeState writeState_; // cycle and depth guard, see WriteNodeGuard.hpp
   std::unordered_map<std::string, std::shared_ptr<nodes::X3DNode>> defaults_;
   const runtime::Scene *scene_ = nullptr;
   // Parked unknown-type children: the document's Scene::opaqueChildren, or a

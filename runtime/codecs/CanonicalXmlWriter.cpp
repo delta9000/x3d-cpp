@@ -3,6 +3,7 @@
 #include "FieldValueIO.hpp"
 #include "X3DRuntime.hpp"
 #include "XmlGraphBuilder.hpp"
+#include "VersionHeader.hpp"
 #include "XmlLite.hpp"
 
 #include <array>
@@ -23,10 +24,10 @@ std::string CanonicalXmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   // X3DC14N <X3D> attrs (sorted alphabetically, so profile < version <
   // xmlns:xsd < xsd:noNamespaceSchemaLocation):
   root->setAttr("profile", doc.profileName());
-  root->setAttr("version", doc.version);
+  const std::string version = headerVersion(doc.version);
+  root->setAttr("version", version);
   root->setAttr("xmlns:xsd", "http://www.w3.org/2001/XMLSchema-instance");
-  root->setAttr("xsd:noNamespaceSchemaLocation",
-                x3dSchemaLocation(doc.version));
+  root->setAttr("xsd:noNamespaceSchemaLocation", x3dSchemaLocation(version));
 
   // <head>
   if (!doc.head.empty()) {
@@ -63,7 +64,7 @@ std::string CanonicalXmlWriter::writeDocument(const runtime::X3DDocument &doc) {
 
   std::ostringstream os;
   os << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
-  os << x3dDoctype(doc.version) << "\n";
+  os << x3dDoctype(version) << "\n";
   graph.orderAttributes(*root);
   renderCanonical(*root, os, 0);
   return os.str();
@@ -123,7 +124,10 @@ std::string canonEscape(const std::string &s) {
       out += "&#xD;";
       break;
     default:
-      out += c;
+      if (xml::isXmlIllegalControl(c))
+        out += xml::kXmlReplacementChar; // XML 1.0 cannot carry other C0 controls
+      else
+        out += c;
       break;
     }
   }

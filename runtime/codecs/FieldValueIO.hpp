@@ -130,6 +130,16 @@ std::string formatValue(X3DFieldType type, const std::any &v,
 
 std::any parseValue(X3DFieldType type, const std::string &s);
 
+// A PROTO instance's scalar fieldValue boxed as the interface field's type.
+// A reader that met the instance without its declaration kept the attribute
+// text (a std::string); that text is parsed as `type` here.
+inline std::any typedFieldValue(X3DFieldType type, const std::any &v) {
+  if (type != X3DFieldType::SFString)
+    if (const auto *text = std::any_cast<std::string>(&v))
+      return parseValue(type, *text);
+  return v;
+}
+
 // checkValueSyntax: report why `s` is not a well-formed value of `type`, or
 //   nullopt when it is. Checks numeric/boolean token syntax and tuple arity
 //   (an SFVec3f needs exactly 3 numbers; an MFVec3f a multiple of 3). Strings,

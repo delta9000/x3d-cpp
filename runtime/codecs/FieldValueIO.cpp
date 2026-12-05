@@ -1352,12 +1352,13 @@ FieldValueParse parseFieldValue(X3DFieldType type, std::string_view text) {
     std::vector<SFImage> images;
     std::string error;
     std::size_t i = 0;
+    if (type == T::MFImage && tokens.empty()) // an empty MFImage holds no images
+      return {FieldValue::of(type, std::move(images)), {}};
     do {
       auto img = strictImage(tokens, i, images.size() + 1, error);
       if (!img) return fail(error);
       images.push_back(std::move(*img));
     } while (type == T::MFImage && i < tokens.size());
-    if (type == T::MFImage && tokens.empty()) images.clear();
     if (i < tokens.size())
       return fail(std::to_string(tokens.size() - i) + " extra numbers after the image");
     if (type == T::SFImage) return {FieldValue::of(type, std::move(images.front())), {}};

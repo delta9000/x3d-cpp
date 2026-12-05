@@ -325,7 +325,7 @@ bool VrmlWriter::writeVrmlProtoInstance(std::ostringstream &os,
     } else if (pf && fv.value.has_value()) {
       pad(os, depth + 1);
       os << fv.name;
-      writeInterfaceValue(os, pf->type, fv.value);
+      writeInterfaceValue(os, pf->type, typedFieldValue(pf->type, fv.value));
       os << "\n";
     }
   }
@@ -507,6 +507,7 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
   if (vrml97_ && !vrml97_->openNodes.insert(node.get()).second)
     throw std::runtime_error("cyclic VRML97 node graph at " + node->nodeTypeName());
   const Visit visit{vrml97_, node.get()};
+  const WriteNodeGuard guard(writeState_, *node, seen_);
   // Inline round-trip: if this node is the synthetic Group of an expanded
   // <Inline>, re-emit the original Inline node and do not descend into the
   // Group's child content (which the reader will re-fetch on load).

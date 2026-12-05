@@ -786,3 +786,55 @@ TEST_CASE("UNIT identity scopes still elide authored factory defaults") {
     CHECK_FALSE(contains(output, "size"));
   }
 }
+
+TEST_CASE("XML writers replace C0 controls XML 1.0 cannot carry") {
+  // A ClassicVRML string can hold a control character; XML 1.0 forbids it even
+  // as a character reference, so the XML writers write U+FFFD instead.
+  runtime::X3DDocument doc;
+  doc.version = "4.0";
+  auto info = std::make_shared<WorldInfo>();
+  info->setTitle(std::string("a\x01" "b\x1F" "c\td"));
+  doc.scene.rootNodes.push_back(info);
+  for (const std::string &out : {codec::XmlWriter().writeDocument(doc),
+                                 codec::CanonicalXmlWriter().writeDocument(doc)}) {
+    CHECK_FALSE(contains(out, "\x01"));
+    CHECK_FALSE(contains(out, "\x1F"));
+    CHECK(contains(out, "a\xEF\xBF\xBD" "b\xEF\xBF\xBD" "c&#x9;d"));
+    const auto back = codec::XmlReader().readDocument(out);
+    REQUIRE(findNode<WorldInfo>(back.scene));
+  }
+  CHECK(x3d::xml::cdataEscape(std::string("x\x02y")) == "x\xEF\xBF\xBDy");
+}
+
+TEST_CASE("writers refuse a DEF-less node cycle instead of recursing") {
+  // An API-built graph can contain itself. With no DEF there is no USE to end
+  // the recursion, so every writer throws rather than overflowing the stack.
+  runtime::X3DDocument doc;
+  doc.version = "4.0";
+  auto outer = std::make_shared<Transform>();
+  auto inner = std::make_shared<Transform>();
+  outer->setChildren({inner});
+  inner->setChildren({outer});
+  doc.scene.rootNodes.push_back(outer);
+  CHECK_THROWS(codec::XmlWriter().writeDocument(doc));
+  CHECK_THROWS(codec::CanonicalXmlWriter().writeDocument(doc));
+  CHECK_THROWS(codec::JsonWriter().writeDocument(doc));
+  CHECK_THROWS(codec::VrmlWriter().writeDocument(doc));
+  inner->setChildren({}); // break the cycle so the nodes are freed
+
+  // A DEF'd ancestor still ends the cycle with a USE, as before.
+  outer->setDEF("Outer");
+  inner->setChildren({outer});
+  CHECK(contains(codec::XmlWriter().writeDocument(doc), "USE=\"Outer\""));
+  inner->setChildren({});
+}
+
+TEST_CASE("an undeclared PROTO instance keeps its fieldValue text") {
+  // The reader keeps a fieldValue it cannot type as its attribute text; the
+  // XML and JSON writers write that text back instead of dropping it.
+  const auto doc = codec::XmlReader().readDocument(
+      "<X3D version='4.0'><Scene><ProtoInstance name='Missing'>"
+      "<fieldValue name='size' value='1 2 3'/></ProtoInstance></Scene></X3D>");
+  CHECK(contains(codec::XmlWriter().writeDocument(doc), "value=\"1 2 3\""));
+  CHECK(contains(codec::JsonWriter().writeDocument(doc), "\"@value\": \"1 2 3\""));
+}
