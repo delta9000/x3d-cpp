@@ -55,10 +55,10 @@ the scene content listed below.
 
 | Content | glTF | Assimp | USD |
 |---|---|---|---|
-| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances; Z-up and `metersPerUnit` wrapped in a `stage` root |
-| Geometry | triangles, strips, fans, lines, points; positions, normals, `TEXCOORD_0` to `TEXCOORD_31` (a larger n, or a material `texCoord` past it, is reported and not read), `COLOR_0`; `KHR_gaussian_splatting` points | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
+| Hierarchy | all scene roots; TRS or matrix; `EXT_mesh_gpu_instancing` | node tree; FBX pivots collapsed, FBX axes and units applied | every root prim; PointInstancer instances (each copies its prototype's nodes, up to 2²⁰ scene nodes; meshes are shared); Z-up and `metersPerUnit` wrapped in a `stage` root |
+| Geometry | triangles, strips, fans, lines, points; positions, normals, `TEXCOORD_0` to `TEXCOORD_31` (a larger n, a material `texCoord` past it, or a set that is not VEC2 is reported and not read), `COLOR_0` (VEC3 or VEC4; another width is reported and not read); `KHR_gaussian_splatting` points | triangulated faces, lines, points; all UV sets; colour set 0; smooth normals generated when missing | triangulated meshes; every primvar UV set; `displayColor` and `displayOpacity`; GeomSubsets split by material |
 | Materials | metallic-roughness, unlit, `KHR_materials_*` (emissive_strength, ior, clearcoat, transmission factor, pbrSpecularGlossiness) | Phong, PBR and unlit, glTF alpha mode | UsdPreviewSurface (both workflows, ior, clearcoat, opacityThreshold); `displayColor` materials |
-| Textures | external, GLB buffer view, data URI; samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs (a mesh lacking the uv set the texture reads gets none) |
+| Textures | external, GLB buffer view, base64 data URI (standard or URL-safe alphabet; malformed data is reported and the image dropped); samplers; `KHR_texture_transform` baked into UVs | external and embedded (compressed or raw BGRA) | external and USDZ-packed; wrap modes; UsdTransform2d baked into UVs (a mesh lacking the uv set the texture reads gets none) |
 | Cameras | perspective, orthographic | perspective, orthographic | GeomCamera, perspective and orthographic |
 | Lights | `KHR_lights_punctual` | directional, point, spot; area as point | Distant; Sphere (spot with ShapingAPI cone); Rect and Disk as hemispherical spots; Cylinder as point |
 | Environment | [X3D environment extras](gltf-export.md#environment-extras) for Background, TextureBackground and Fog, including LocalFog scope | — | — |
@@ -73,7 +73,10 @@ meshopt, BasisU, WebP, material variants, `KHR_materials_specular`, `sheen`,
 `volume`, `iridescence`, `anisotropy`, ...), for a transmission texture (only the
 factor is read), and for files with several scenes. Assimp warns for
 height, opacity, displacement and reflection maps. USD warns for texture
-scale/bias and channel layouts it cannot map, and drops DomeLight.
+scale/bias and channel layouts it cannot map, and drops DomeLight. Assimp
+walks the node tree with an explicit stack, so any depth is read; USD stops
+at `kMaxNestingDepth` (1000) levels, where the emitter cuts anyway. Assimp keeps its synthetic
+root node when a camera, light, animation channel or skin targets it.
 
 ## X3D mapping
 
@@ -141,13 +144,16 @@ frame counts or row widths. Each nonblank motion row contains one complete frame
 | Node or joint matrix with shear | approximated by translation, rotation and scale |
 | Singular inverse bind matrix | rest pose used |
 | Joint bound differently by two skins | first binding used |
+| Skins with no shared joint whose joints have the same common ancestor | emitted as one humanoid |
 | Skinned mesh without weights; skinned points | left in the bind pose |
 | Weight channel on a node without morph targets; channel with no X3D target | dropped |
 
 Values X3D materials cannot hold (ior, clearcoat, the specular workflow,
 opacityMode) stay in `ImportResult::scene`. `materialGlsl(material)` returns
 the canonical `runtime/import/shaders/usd_preview_surface.frag` with that
-material's values baked in as constants (`--emit-glsl`). See
+material's values baked in as constants (`--emit-glsl`). GLSL has no NaN or
+infinity literal, so a NaN parameter bakes as `0.0` and an infinite one as
+±`FLT_MAX`. See
 [ADR-0043](../../explanation/decisions/0043-usd-material-portable-glsl-seam.md).
 
 ## HAnim import
@@ -184,7 +190,11 @@ relative to the output document. PNG and JPEG bytes are copied unchanged
 unless `recompress` is set. Raw embedded pixels (Assimp) are written as PNG.
 Other images are decoded with `ImportOptions::decoder` (for example the stb
 `TextureResolver`) and written as PNG; with no decoder they are copied as they
-are and listed in `TexturePlanReport::notWebSafe`. `textures = false`
+are and listed in `TexturePlanReport::notWebSafe`. External texture paths
+are confined like Inline urls ([ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md)):
+an absolute path, or one that resolves (after `..` and symlinks) outside
+`ImportOptions::textureRoot` (by default the model's directory), is not read
+and is listed in `TexturePlanReport::failed`. `textures = false`
 (`--no-textures`) writes no images and no `ImageTexture` nodes.
 
 ## CLI
@@ -199,6 +209,7 @@ x3d import --list-backends
 | `-o <output>` | Output file; the encoding follows the extension (`.x3d`, `.x3dv`, `.json`). Missing directories are created |
 | `-f xml\|vrml\|json` | Output encoding, needed for stdout |
 | `--assets-dir <dir>` | Where `assets/` goes (default: the output's directory) |
+| `--texture-root <dir>` | Read external texture files only inside `<dir>` (default: the model's directory) |
 | `--no-textures`, `--recompress` | As above |
 | `--profile auto\|interchange\|interactive\|immersive\|full` | `auto` (default) picks the smallest of these that fits and warns when none does |
 | `--backend <name>` | Force a backend |

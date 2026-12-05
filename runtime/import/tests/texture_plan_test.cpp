@@ -156,3 +156,41 @@ TEST_CASE("texture plan: a format browsers cannot show is reported without a dec
   CHECK(rep.notWebSafe.size() == 1);
   CHECK(imp::urlForRef(plan, *m.textures.baseColor).find(".tga") != std::string::npos);
 }
+
+TEST_CASE("texture plan: external paths outside the texture root are not read") {
+  const fs::path out = freshDir("confine");
+  const fs::path model = out / "model";
+  fs::create_directories(model / "textures");
+  for (const fs::path &p : {out / "secret.png", model / "textures" / "ok.png"}) {
+    std::ofstream f(p, std::ios::binary);
+    const auto png = tinyPng();
+    f.write(reinterpret_cast<const char *>(png.data()), static_cast<std::streamsize>(png.size()));
+  }
+  imp::ImportScene s;
+  imp::ImportMaterial m;
+  m.textures.baseColor = imp::TextureRef{};
+  m.textures.baseColor->externalPath = "textures/../textures/ok.png";
+  m.textures.normal = imp::TextureRef{};
+  m.textures.normal->externalPath = "../secret.png";
+  m.textures.emissive = imp::TextureRef{};
+  m.textures.emissive->externalPath = (out / "secret.png").string();
+  s.materials.push_back(m);
+  imp::TexturePlanOptions o;
+  o.assetsRoot = (out / "site").string();
+  o.documentDir = (out / "site").string();
+  o.modelDir = model.string();
+  imp::TexturePlanReport rep;
+  imp::TexturePlan plan = imp::planTextures(s, o, &rep);
+  CHECK_FALSE(imp::urlForRef(plan, *m.textures.baseColor).empty());
+  CHECK(imp::urlForRef(plan, *m.textures.normal).empty());
+  CHECK(imp::urlForRef(plan, *m.textures.emissive).empty());
+  CHECK(rep.failed.size() == 2);
+
+  // A wider root lets the relative escape through; an absolute path never is.
+  o.textureRoot = out.string();
+  rep = {};
+  plan = imp::planTextures(s, o, &rep);
+  CHECK_FALSE(imp::urlForRef(plan, *m.textures.normal).empty());
+  CHECK(imp::urlForRef(plan, *m.textures.emissive).empty());
+  CHECK(rep.failed.size() == 1);
+}

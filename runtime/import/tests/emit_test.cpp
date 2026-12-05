@@ -707,3 +707,26 @@ TEST_CASE("emit: a hierarchy deeper than kMaxNestingDepth is cut and reported") 
   CHECK(rep.transforms == x3d::kMaxNestingDepth);
   CHECK(std::ranges::any_of(rep.warnings, [](const std::string &w) { return has(w, "dropped"); }));
 }
+
+TEST_CASE("emit: two skins with disjoint joints under one ancestor share one humanoid") {
+  // Rig holds four joints: skin A uses 1 and 2, skin B uses 3 and 4. Both
+  // sets have Rig as their common ancestor; neither skin may be dropped.
+  imp::ImportScene s;
+  s.nodes.resize(5);
+  s.nodes[0].name = "Rig";
+  s.nodes[0].childIndices = {1, 2, 3, 4};
+  for (int i = 1; i <= 4; ++i) s.nodes[static_cast<std::size_t>(i)].name = "j" + std::to_string(i);
+  s.roots = {0};
+  s.skins.push_back({"A", {1, 2}, {}, -1, std::nullopt});
+  s.skins.push_back({"B", {3, 4}, {}, -1, std::nullopt});
+  imp::EmitReport rep;
+  auto document = imp::emitDocument(s, {}, &rep);
+  CHECK(rep.humanoids == 1);
+  CHECK(rep.joints == 4);
+  CHECK(std::any_of(rep.warnings.begin(), rep.warnings.end(),
+                    [](const std::string &w) { return has(w, "emitted as one humanoid"); }));
+  REQUIRE(document.scene.rootNodes.size() == 1);
+  const auto human = std::dynamic_pointer_cast<x3d::nodes::HAnimHumanoid>(document.scene.rootNodes.front());
+  REQUIRE(human);
+  CHECK(human->getJoints().size() == 4);
+}

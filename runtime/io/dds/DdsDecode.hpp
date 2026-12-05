@@ -125,9 +125,9 @@ decodeDds(const std::uint8_t *b, std::size_t n) {
   // A full chain has bit_width(max(w, h)) levels; a header claiming more
   // (up to 2^32) would otherwise spin the sizing loop below.
   if (mipCount > std::bit_width(std::max(width, height))) return std::nullopt;
-  if (u32(b + 24) > 4096) return std::nullopt;
   // A volume texture (§33.4.2 ImageTexture3D) stores its depth slices one
-  // after another in the top mip level.
+  // after another in the top mip level. dwDepth is read only for volumes (a 2D
+  // file may leave garbage there); the volume path caps it at 4096.
   bool volume = (caps2 & 0x200000u) != 0;
   std::uint32_t depth = volume ? std::max<std::uint32_t>(1, u32(b + 24)) : 1;
 

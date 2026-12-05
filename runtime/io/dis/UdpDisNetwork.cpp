@@ -632,6 +632,9 @@ public:
       }
       payload.insert(payload.begin(), h.begin(), h.end());
     }
+    // DIS over UDP is best effort (IEEE 1278.2): a failed send (full buffer,
+    // unreachable host) is treated as a lost datagram, which peers already
+    // tolerate through heartbeats and dead reckoning.
     asio::error_code ec;
     socket_.send_to(asio::buffer(payload), dest_, 0, ec);
   }

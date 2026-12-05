@@ -1384,6 +1384,29 @@ private:
         if (!fresh) uf[static_cast<std::size_t>(find(static_cast<int>(i)))] = find(it->second);
       }
     }
+    // A humanoid is emitted at its joints' common ancestor, and one node holds
+    // one humanoid: union sets whose ancestors coincide (both skins then share
+    // one HAnimHumanoid) rather than drop one of them.
+    {
+      std::map<int, int> ancestor; // union-find root -> common ancestor of its joints
+      for (std::size_t i = 0; i < ns; ++i) {
+        if (uf[i] < 0) continue;
+        const int r = find(static_cast<int>(i));
+        auto [it, fresh] = ancestor.emplace(r, s_.skins[i].joints.front());
+        for (int j : s_.skins[i].joints)
+          if (it->second >= 0) it->second = lca(it->second, j);
+      }
+      std::map<int, int> setAt; // ancestor node -> first union-find root there
+      for (const auto &[r, node] : ancestor) {
+        if (node < 0) continue;
+        auto [it, fresh] = setAt.emplace(node, r);
+        if (!fresh) {
+          uf[static_cast<std::size_t>(find(r))] = find(it->second);
+          rep_.warnings.push_back("skins with no shared joint have the same common ancestor (node " +
+                                  std::to_string(node) + "); they are emitted as one humanoid");
+        }
+      }
+    }
     std::map<int, int> groupOfRoot;
     for (std::size_t i = 0; i < ns; ++i) {
       if (uf[i] < 0) continue;

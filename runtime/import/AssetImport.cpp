@@ -41,6 +41,7 @@ ImportResult importScene(ImportScene scene, const std::string &modelDir,
     TexturePlanOptions t;
     t.assetsRoot = opts.assetsRoot.empty() ? docDir : opts.assetsRoot;
     t.modelDir = modelDir;
+    t.textureRoot = opts.textureRoot;
     t.documentDir = docDir;
     t.recompress = opts.recompress;
     t.decoder = opts.decoder;

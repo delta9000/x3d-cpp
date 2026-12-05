@@ -35,6 +35,9 @@ struct ImportOptions {
   std::string outputPath;
   /// Textures go to <assetsRoot>/assets/; empty means the output directory.
   std::string assetsRoot;
+  /// External texture files are read only inside this directory; empty means
+  /// the model's directory (TexturePlanOptions::textureRoot).
+  std::string textureRoot;
   /// Write texture images and reference them. false: no ImageTexture nodes.
   bool textures = true;
   /// Re-encode PNG and JPEG images as PNG too (needs `decoder`).

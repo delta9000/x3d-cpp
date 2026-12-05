@@ -6,7 +6,9 @@
 #include "doctest/doctest.h"
 
 #include <cstdint>
+#include <cstring>
 #include <fstream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -333,6 +335,39 @@ TEST_CASE("texture_volume_dds_and_nrrd") {
     CHECK((voxel(*c.pixels, 0, 0, 1) == std::vector<int>{255, 128, 0, 255}));
 
     CHECK((r(detachedPath).failed()));
+  }
+}
+
+TEST_CASE("texture_nonfinite_nrrd_and_2d_dds_depth") {
+  // Raw little-endian floats 0, NaN, 1, +inf: the range comes from the finite
+  // samples only, NaN maps to 0 and +inf saturates to 255.
+  const std::string head = "NRRD0004\ntype: float\ndimension: 3\nsizes: 4 1 1\n"
+                           "endian: little\nencoding: raw\n\n";
+  std::vector<std::uint8_t> nrrd(head.begin(), head.end());
+  for (float f : {0.0f, std::numeric_limits<float>::quiet_NaN(), 1.0f,
+                  std::numeric_limits<float>::infinity()}) {
+    std::uint8_t b[4];
+    std::memcpy(b, &f, 4);
+    nrrd.insert(nrrd.end(), b, b + 4);
+  }
+  const std::string nrrdPath = writeTemp("nonfinite.nrrd", nrrd);
+
+  // A 2D BGRA DDS whose unused dwDepth holds garbage: still a 1x1 texture.
+  auto flat = ddsHeader(1, 1, nullptr, 0);
+  put32(flat, 24, 0xDEADBEEFu);
+  flat.insert(flat.end(), {0, 0, 255, 255});
+  const std::string flatPath = writeTemp("garbage_depth.dds", flat);
+
+  for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+    const TexturePixelResult n = r(nrrdPath);
+    REQUIRE((n.ready()));
+    const auto& px = n.pixels->rgba;
+    CHECK((px[0] == 0 && px[4] == 0 && px[8] == 255 && px[12] == 255));
+
+    const TexturePixelResult d = r(flatPath);
+    REQUIRE((d.ready()));
+    CHECK((d.pixels->width == 1 && d.pixels->depth <= 1));
+    CHECK((texel(*d.pixels, 0, 0, 0) == std::vector<int>{255, 0, 0, 255}));
   }
 }
 

@@ -61,20 +61,26 @@ public:
     for (unsigned i = 0; i < s_.mNumMaterials; ++i) out_.materials.push_back(material(*s_.mMaterials[i]));
     for (unsigned i = 0; i < s_.mNumMeshes; ++i) out_.meshes.push_back(mesh(*s_.mMeshes[i]));
     embedded();
-    if (s_.mRootNode) {
-      const int root = walk(*s_.mRootNode);
-      const ImportNode &r = out_.nodes[static_cast<std::size_t>(root)];
-      const bool identity = r.localTransform.m == Mat4{}.m;
-      // Assimp always adds one root; skip it when it carries nothing.
-      if (identity && r.meshIndices.empty() && r.camera < 0 && r.light < 0 && !animated_.count(root))
-        out_.roots = r.childIndices;
-      else
-        out_.roots = {root};
-    }
+    if (s_.mRootNode) walk(*s_.mRootNode);
     cameras();
     lights();
     skins();
     animations();
+    if (s_.mRootNode) {
+      // Assimp always adds one root (node 0); skip it when it carries nothing.
+      // Decided last: cameras, lights, skins and animations may all target it.
+      const ImportNode &r = out_.nodes.front();
+      const bool identity = r.localTransform.m == Mat4{}.m;
+      bool joint = false;
+      for (const ImportSkin &sk : out_.skins)
+        joint = joint || sk.skeleton == 0 ||
+                std::find(sk.joints.begin(), sk.joints.end(), 0) != sk.joints.end();
+      if (identity && r.meshIndices.empty() && r.camera < 0 && r.light < 0 && !animated_.count(0) &&
+          !joint)
+        out_.roots = r.childIndices;
+      else
+        out_.roots = {0};
+    }
   }
 
 private:
@@ -335,21 +341,23 @@ private:
 
   // ---- nodes -------------------------------------------------------------
 
-  int walk(const aiNode &n) {
-    const int me = static_cast<int>(out_.nodes.size());
-    out_.nodes.emplace_back();
-    {
+  /// Pre-order walk with an explicit stack: a hostile file can nest nodes
+  /// deeper than the call stack allows.
+  void walk(const aiNode &root) {
+    std::vector<std::pair<const aiNode *, int>> stack{{&root, -1}}; // node, parent
+    while (!stack.empty()) {
+      const auto [n, parent] = stack.back();
+      stack.pop_back();
+      const int me = static_cast<int>(out_.nodes.size());
+      out_.nodes.emplace_back();
       ImportNode &ir = out_.nodes.back();
-      ir.name = n.mName.C_Str();
-      ir.localTransform = toMat4(n.mTransformation);
-      for (unsigned i = 0; i < n.mNumMeshes; ++i) ir.meshIndices.push_back(static_cast<int>(n.mMeshes[i]));
+      ir.name = n->mName.C_Str();
+      ir.localTransform = toMat4(n->mTransformation);
+      for (unsigned i = 0; i < n->mNumMeshes; ++i) ir.meshIndices.push_back(static_cast<int>(n->mMeshes[i]));
+      nodeByName_.emplace(n->mName.C_Str(), me);
+      if (parent >= 0) out_.nodes[static_cast<std::size_t>(parent)].childIndices.push_back(me);
+      for (unsigned i = n->mNumChildren; i-- > 0;) stack.emplace_back(n->mChildren[i], me);
     }
-    nodeByName_.emplace(n.mName.C_Str(), me);
-    for (unsigned i = 0; i < n.mNumChildren; ++i) {
-      const int c = walk(*n.mChildren[i]);
-      out_.nodes[static_cast<std::size_t>(me)].childIndices.push_back(c);
-    }
-    return me;
   }
 
   // ---- cameras and lights ------------------------------------------------

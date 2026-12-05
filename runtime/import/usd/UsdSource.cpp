@@ -7,6 +7,8 @@
 // time-sampled xformOps, PointInstancers, the stage's up axis and units.
 #include "UsdSource.hpp"
 
+#include "RecursionLimits.hpp"
+
 #include "composition.hh"
 #include "io-util.hh"
 #include "prim-types.hh"
@@ -148,7 +150,9 @@ struct InstanceSet {
 };
 
 // Tydra has no PointInstancer support; resolve each instancer from the Stage.
-void collectInstancers(const tu::Prim &prim, const std::string &parentPath, std::map<std::string, InstanceSet> &out) {
+void collectInstancers(const tu::Prim &prim, const std::string &parentPath, std::map<std::string, InstanceSet> &out,
+                       std::size_t depth = 0) {
+  if (depth >= x3d::kMaxNestingDepth) return; // the emitter drops these levels too
   const std::string absPath = parentPath + "/" + prim.element_name();
   if (const auto *pi = prim.as<tu::PointInstancer>()) {
     std::vector<tu::value::point3f> positions;
@@ -186,7 +190,7 @@ void collectInstancers(const tu::Prim &prim, const std::string &parentPath, std:
     }
     if (!set.transforms.empty()) out[absPath] = std::move(set);
   }
-  for (const auto &child : prim.children()) collectInstancers(child, absPath, out);
+  for (const auto &child : prim.children()) collectInstancers(child, absPath, out, depth + 1);
 }
 
 template <class T> T attr(const tu::TypedAttributeWithFallback<tu::Animatable<T>> &a, T fallback) {
@@ -247,6 +251,10 @@ private:
   std::map<std::string, int> nodeByPath_;
   /// Raw-timecode channels; finishAnimation() converts times to seconds.
   std::vector<AnimationChannel> channels_;
+
+  /// ImportScene is a tree, so each PointInstancer instance copies its
+  /// prototype's nodes (meshes are shared). Instancing stops at this many nodes.
+  static constexpr std::size_t kMaxInstancedNodes = std::size_t{1} << 20;
 
   void warn(const std::string &w) {
     if (std::find(out_.warnings.begin(), out_.warnings.end(), w) == out_.warnings.end())
@@ -579,7 +587,13 @@ private:
     return p;
   }
 
-  int flatten(const ty::Node &un) {
+  /// Prim hierarchy levels past kMaxNestingDepth are dropped (the emitter
+  /// would drop them too), which also bounds this recursion. -1: dropped.
+  int flatten(const ty::Node &un, std::size_t depth = 0) {
+    if (depth >= x3d::kMaxNestingDepth) {
+      warn("USD hierarchy levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
+      return -1;
+    }
     ImportNode n;
     n.name = un.prim_name;
     n.localTransform = toMat4(un.local_matrix);
@@ -612,18 +626,23 @@ private:
       if (isPrototype) {
         for (std::size_t i = 0; i < inst->transforms.size(); ++i) {
           if (inst->prototypePaths[i] != child.abs_path) continue;
+          if (out_.nodes.size() >= kMaxInstancedNodes) {
+            warn("PointInstancer '" + un.prim_name + "': instances past " +
+                 std::to_string(kMaxInstancedNodes) + " scene nodes dropped");
+            break;
+          }
           ImportNode in;
           in.name = child.prim_name + "_" + std::to_string(i);
           in.localTransform = inst->transforms[i];
           const int instIdx = static_cast<int>(out_.nodes.size());
           out_.nodes.push_back(in);
-          const int protoIdx = flatten(child);
+          const int protoIdx = flatten(child, depth + 1);
           out_.nodes[static_cast<std::size_t>(instIdx)].childIndices = {protoIdx};
           children.push_back(instIdx);
         }
         continue; // a prototype is drawn only through its instances
       }
-      children.push_back(flatten(child));
+      if (const int c = flatten(child, depth + 1); c >= 0) children.push_back(c);
     }
     out_.nodes[static_cast<std::size_t>(idx)].childIndices = children;
     return idx;
@@ -739,7 +758,12 @@ private:
 
   // ---- skeletons ---------------------------------------------------------
 
-  int addJoint(const ty::SkelNode &j, int parent, std::vector<int> &byId, std::map<std::string, int> &byName) {
+  int addJoint(const ty::SkelNode &j, int parent, std::vector<int> &byId, std::map<std::string, int> &byName,
+               std::size_t depth = 0) {
+    if (depth >= x3d::kMaxNestingDepth) {
+      warn("USD skeleton levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
+      return -1;
+    }
     ImportNode n;
     n.name = j.joint_name.empty() ? j.joint_path : j.joint_name;
     if (auto slash = n.name.find_last_of('/'); slash != std::string::npos) n.name = n.name.substr(slash + 1);
@@ -754,7 +778,7 @@ private:
     }
     byName[j.joint_path] = idx;
     byName[j.joint_name] = idx;
-    for (const auto &c : j.children) addJoint(c, idx, byId, byName);
+    for (const auto &c : j.children) addJoint(c, idx, byId, byName, depth + 1);
     return idx;
   }
 
@@ -820,9 +844,10 @@ private:
     }
   }
 
-  static void collect(const ty::SkelNode &j, std::vector<const ty::SkelNode *> &flat) {
+  static void collect(const ty::SkelNode &j, std::vector<const ty::SkelNode *> &flat, std::size_t depth = 0) {
+    if (depth >= x3d::kMaxNestingDepth) return; // addJoint stopped here too
     if (j.joint_id >= 0 && static_cast<std::size_t>(j.joint_id) < flat.size()) flat[static_cast<std::size_t>(j.joint_id)] = &j;
-    for (const auto &c : j.children) collect(c, flat);
+    for (const auto &c : j.children) collect(c, flat, depth + 1);
   }
 
   template <class T, class Push>
