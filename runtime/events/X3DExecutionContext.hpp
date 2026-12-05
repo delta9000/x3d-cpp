@@ -199,13 +199,13 @@ public:
    */
   void addRoute(const FieldAddress &from, const FieldAddress &to) {
     if (cascade_.removed_.count(from.node) || cascade_.removed_.count(to.node)) return;
-    graph_.addRoute(from, to);
+    graph_.addRoute(canonical(from), canonical(to));
   }
 
   /** @brief Remove a ROUTE (dynamic SAI deleteRoute, §4.3.7). No-op if absent.
    */
   void removeRoute(const FieldAddress &from, const FieldAddress &to) {
-    graph_.removeRoute(from, to);
+    graph_.removeRoute(canonical(from), canonical(to));
   }
 
   /**
@@ -398,7 +398,7 @@ public:
   /// included), or nothing when the node has no such field.
   std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const {
     if (!node) return std::nullopt;
-    const std::string canonical = resolveFieldAlias(node, field);
+    const std::string canonical = resolveFieldAlias(node, *authorFields_, field);
     const auto info = findEffectiveField(*node, *authorFields_, [&](const FieldInfo &f) {
       return f.x3dName == canonical || f.x3dName == field;
     });
@@ -485,6 +485,9 @@ public:
         }
       }
       onFieldWritten(address, std::move(retained), value);
+      // As a routed delivery does: set_spine replaces spine, and so on.
+      if (!(info->isEnum() && std::any_cast<std::string>(&value)))
+        cascade_.replaceInitialValue(address, *info, value);
       return FieldWriteResult::Ok;
     }
     address.field = resolveFieldAlias(authorFields, field);
@@ -915,7 +918,7 @@ public:
   /// removeListener or when `node` is detached.
   ListenerId observe(const X3DNode *node, std::string_view field, FieldListener l) {
     if (!node || !l) throw std::invalid_argument("observe needs a node and a callback");
-    const std::string canonical = resolveFieldAlias(node, std::string(field));
+    const std::string canonical = resolveFieldAlias(node, *authorFields_, std::string(field));
     bool found = false;
     for (const auto &info : effectiveFields(*node, *authorFields_)) {
       if (info.x3dName != canonical) continue;
@@ -1011,6 +1014,11 @@ public:
   const std::unordered_set<const X3DNode *> &sceneNodes() const { return sceneNodes_; }
 
 private:
+  /// The endpoint with its field alias resolved over generated and author fields.
+  FieldAddress canonical(const FieldAddress &a) const {
+    return FieldAddress{a.node, resolveFieldAlias(a.node, *authorFields_, a.field)};
+  }
+
   // Copy-on-write: a dispatch in progress holds a snapshot (a second
   // reference), and only then does a registration copy the list. Otherwise
   // it is changed in place, so registering n listeners costs O(n), not O(n^2).
@@ -1479,7 +1487,28 @@ private:
     pendingDirty_.removeNodes(unattached);
   }
 
+  // An SFNode/MFNode write made while removal events drain (a beforeDetach
+  // handler or a ROUTE it fires) asks for another pass instead of re-entering:
+  // the outer walk would otherwise report the same removals twice and then
+  // overwrite the inner pass's sceneNodes_ with its own stale walk.
   void synchronizeSceneNodes() {
+    if (synchronizingScene_) { resyncScene_ = true; return; }
+    synchronizingScene_ = true;
+    struct Reset {
+      bool &flag;
+      ~Reset() { flag = false; }
+    } reset{synchronizingScene_};
+    // Each pass reports only nodes that left since the previous one; a scene
+    // that keeps rewiring itself from its own removal events stops here and
+    // is caught up by the next structural write or scene build.
+    for (int pass = 0; pass < kMaxSceneSyncPasses; ++pass) {
+      resyncScene_ = false;
+      synchronizeSceneNodesOnce();
+      if (!resyncScene_) return;
+    }
+  }
+
+  void synchronizeSceneNodesOnce() {
     // A destroyed node's ROUTEs go before any new node can reuse its address.
     purgeParkedRoutes();
     std::unordered_set<const X3DNode *> reachable;
@@ -1659,6 +1688,9 @@ private:
   std::vector<std::shared_ptr<X3DNode>> retainedNodes_;
   std::unordered_set<const X3DNode *> sceneNodes_;
   NodeRefs nodeRefs_;      // owning references of sceneNodes_, from the last walk
+  static constexpr int kMaxSceneSyncPasses = 64;
+  bool synchronizingScene_ = false;
+  bool resyncScene_ = false;
   NodeRefs parkedRoutes_;  // removed nodes whose ROUTEs stay until they die
   std::unordered_set<const X3DNode *> pendingDetach_;
   std::vector<std::any> retainedNodeValues_;

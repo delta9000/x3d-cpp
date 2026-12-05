@@ -27,6 +27,20 @@ namespace x3d::runtime {
 
 using namespace x3d::core;
 
+/// resolveFieldAlias() over the node's effective fields: the generated table
+/// first, then its author fields, so `set_xxx` / `xxx_changed` also name an
+/// inputOutput field added through the DynamicFieldStore (§4.4.2.2).
+inline std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStore &store,
+                                     const std::string &name) {
+  if (!node) return name;
+  const FieldTable &fields = node->fields();
+  for (const auto &f : fields)
+    if (f.x3dName == name) return name;
+  if (std::string base = resolveFieldAlias(fields, name); base != name) return base;
+  const std::vector<FieldInfo> author = store.authorFields(*node);
+  return author.empty() ? name : resolveFieldAlias(author, name);
+}
+
 /**
  * @brief Drives a single logical timestamp over an EventGraph.
  * @details ISO/IEC 19775-1 §4.4.8.3 limits OUTPUT events and ROUTEs, not
@@ -220,7 +234,7 @@ public:
       // posted as `set_translation` and a ROUTE to `translation` share the
       // same per-field entry. §4.4.2.2 alias resolution.
       FieldAddress norm{d.target.node,
-                        resolveFieldAlias(d.target.node, d.target.field)};
+                        resolveFieldAlias(d.target.node, *authorFields_, d.target.field)};
 
       if (d.origin != Origin::Output && d.origin != Origin::Staged &&
           !acceptsInput(norm, d.value))

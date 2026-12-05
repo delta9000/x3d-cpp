@@ -18,6 +18,7 @@
 #include "X3DSceneBridge.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
+#include "x3d/nodes/Extrusion.hpp"
 #include "x3d/nodes/IntegerTrigger.hpp"
 #include "x3d/nodes/KeySensor.hpp"
 #include "x3d/nodes/LoadSensor.hpp"
@@ -29,6 +30,7 @@
 #include <any>
 #include <cmath>
 #include <memory>
+#include <map>
 #include <new>
 #include <string>
 #include <vector>
@@ -528,4 +530,73 @@ TEST_CASE("a key device sensor attached twice is driven once") {
   ctx.pushKeyCharacter("a", false);
   ctx.tick(0.2);
   CHECK(s1->getEnteredText() == "a");
+}
+
+namespace {
+// Removes `next` from `holder` while the removal of `first` is being reported.
+struct RewiringSystem : System {
+  X3DNode *holder = nullptr;
+  X3DNode *first = nullptr;
+  std::shared_ptr<X3DNode> next;
+  std::map<const X3DNode *, int> reported;
+  void attach(X3DNode *, X3DExecutionContext &) override {}
+  void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
+    ++reported[node];
+    if (node == first && next)
+      (void)ctx.writeField(holder, "removeChildren", std::any(MFNode{next}));
+  }
+};
+} // namespace
+
+TEST_CASE("a node write made while a removal is reported neither re-reports nor resurrects") {
+  auto holder = createX3DNode("Group");
+  auto a = createX3DNode("Group");
+  auto b = createX3DNode("Group");
+  addChild(holder, a);
+  addChild(holder, b);
+  Scene scene;
+  scene.rootNodes = {holder};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  auto sys = std::make_shared<RewiringSystem>();
+  sys->holder = holder.get();
+  sys->first = a.get();
+  sys->next = b;
+  ctx.addSystem(sys);
+  REQUIRE(ctx.writeField(holder.get(), "removeChildren", std::any(MFNode{a})) ==
+          FieldWriteResult::Ok);
+  CHECK(sys->reported[a.get()] == 1);
+  CHECK(sys->reported[b.get()] == 1);
+  CHECK_FALSE(ctx.sceneNodes().count(a.get()));
+  CHECK_FALSE(ctx.sceneNodes().count(b.get()));
+  CHECK(ctx.sceneNodes().count(holder.get()));
+}
+
+TEST_CASE("a host write to set_spine replaces spine as a routed one does") {
+  auto ex = std::make_shared<Extrusion>();
+  X3DExecutionContext ctx;
+  const MFVec3f spine{SFVec3f{0, 0, 0}, SFVec3f{0, 2, 0}};
+  REQUIRE(ctx.writeField(ex.get(), "set_spine", std::any(spine)) == FieldWriteResult::Ok);
+  CHECK(ex->getSpine() == spine);
+}
+
+TEST_CASE("a ROUTE names an author inputOutput field by its set_ and _changed aliases") {
+  auto src = createX3DNode("Transform");
+  auto dst = createX3DNode("Transform");
+  X3DExecutionContext ctx;
+  AuthorFieldDecl d;
+  d.x3dName = "value";
+  d.type = X3DFieldType::SFVec3f;
+  d.access = AccessType::InputOutput;
+  d.initialValue = std::any(SFVec3f{0, 0, 0});
+  ctx.authorFields().addAuthorField(src, d);
+  ctx.authorFields().addAuthorField(dst, d);
+  ctx.addRoute({src.get(), "value_changed"}, {dst.get(), "set_value"});
+  CHECK(ctx.postEvent(src.get(), "set_value", std::any(SFVec3f{1, 2, 3})) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  const auto got = std::any_cast<SFVec3f>(ctx.authorFields().getValue(*dst, "value"));
+  CHECK(got.x == 1.0f);
+  CHECK(got.z == 3.0f);
+  ctx.removeRoute({src.get(), "value_changed"}, {dst.get(), "set_value"});
+  CHECK(ctx.graph().routeCount() == 0);
 }
