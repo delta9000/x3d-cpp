@@ -17,9 +17,20 @@
 #include <algorithm>
 #include <any>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 namespace x3d::codec {
+
+namespace {
+// JSON has no literal for a nonfinite number (RFC 8259 §6); formatValue spells
+// one "inf" or "nan", which would make the document unparseable.
+std::string requireJsonNumber(std::string token, X3DFieldType type) {
+  if (token.find("inf") != std::string::npos || token.find("nan") != std::string::npos)
+    throw std::runtime_error("nonfinite JSON " + std::string(fieldTypeName(type)) + " value");
+  return token;
+}
+} // namespace
 using x3d::nodes::X3DNodeFactory;
 
 std::string JsonWriter::writeDocument(const runtime::X3DDocument &doc) {
@@ -892,7 +903,7 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f,
   case X3DFieldType::SFFloat:
   case X3DFieldType::SFDouble:
   case X3DFieldType::SFTime:
-    return formatValue(f.type, v, options);
+    return requireJsonNumber(formatValue(f.type, v, options), f.type);
   case X3DFieldType::SFString:
     return jstr(std::any_cast<std::string>(v));
   case X3DFieldType::MFString: {
@@ -912,7 +923,7 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f,
     auto toks = tokenize(wire);
     std::string out = "[";
     for (std::size_t i = 0; i < toks.size(); ++i)
-      out += (i ? "," : "") + toks[i];
+      out += (i ? "," : "") + requireJsonNumber(toks[i], f.type);
     out += "]";
     return out;
   }

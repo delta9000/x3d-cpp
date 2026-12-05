@@ -743,3 +743,26 @@ PROTO Palette [ initializeOnly MFColorRGBA rgba [] initializeOnly MFVec3d points
   CHECK((omitted == std::set<std::string>{"Palette.rgba", "Palette.points",
                                           "ColorRGBA.color", "CoordinateDouble.point"}));
 }
+
+TEST_CASE("JSON and canonical XML writers reject nonfinite values; large finite floats format") {
+  auto source = sdk::parseDocument("#X3D V4.0 utf8\nPROFILE Full\nDEF P Coordinate {}\nDEF M Material {}");
+  const auto p = source.scene.resolve("P");
+  const auto m = source.scene.resolve("M");
+  REQUIRE(p);
+  REQUIRE(m);
+  // 1e30 is an ordinary SFFloat; the canonical integer fast path cast it to
+  // long long (undefined) before checking its magnitude.
+  runtime::findField(*p, "point")->set(*p, core::MFVec3f{{1e30f, 0, 0}});
+  const std::string canon = sdk::CanonicalXmlWriter{}.writeDocument(source);
+  INFO(canon);
+  CHECK(canon.find("point='1e+30 0 0'") != std::string::npos);
+  for (const float bad : {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()}) {
+    runtime::findField(*p, "point")->set(*p, core::MFVec3f{{0, bad, 1}});
+    CHECK_THROWS_WITH_AS(sdk::JsonWriter{}.writeDocument(source), "nonfinite JSON MFVec3f value", std::runtime_error);
+    CHECK_THROWS_WITH_AS(sdk::CanonicalXmlWriter{}.writeDocument(source),
+                         "nonfinite SFFloat value has no canonical X3D literal", std::runtime_error);
+  }
+  runtime::findField(*p, "point")->set(*p, core::MFVec3f{});
+  runtime::findField(*m, "shininess")->set(*m, core::SFFloat{std::numeric_limits<float>::infinity()});
+  CHECK_THROWS_WITH_AS(sdk::JsonWriter{}.writeDocument(source), "nonfinite JSON SFFloat value", std::runtime_error);
+}

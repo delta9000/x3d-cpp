@@ -372,15 +372,18 @@ private:
 
   // One grabbed pointer motion: dispatch to the matching pure drag math and
   // emit trackPoint_changed + the sensor's <value>_changed. On an invalid
-  // result (bearing parallel/missed the virtual geometry) we hold the last
-  // valid value (spec-allowed, §20.4.x) — the drag math already returns the
-  // held value, so we still emit it for a continuous output stream.
+  // result (bearing parallel to or missing the virtual geometry; §20.4 leaves
+  // it to the browser) nothing is emitted and the last valid value is held.
+  // The drag math returns the offset field on a miss, which is not the held
+  // value: posting it would snap the output back and, with autoOffset, make
+  // deactivation store it.
   void emitDragMotion(X3DExecutionContext &ctx, ActiveSensor &a, const Ray &ray) {
     X3DNode *s = a.node;
     if (auto *p = dynamic_cast<x3d::nodes::PlaneSensor *>(s)) {
       PlaneDragResult res =
           planeDrag(a.dragFrame, a.dragP0Local, ray, p->getOffset(),
                     p->getMinPosition(), p->getMaxPosition());
+      if (!res.valid) return;
       ctx.postEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
       ctx.postEvent(s, "translation_changed",
                     std::any(SFVec3f{res.translation}));
@@ -388,6 +391,7 @@ private:
     } else if (auto *sp = dynamic_cast<x3d::nodes::SphereSensor *>(s)) {
       SphereDragResult res =
           sphereDrag(a.dragFrame, a.dragP0Local, ray, sp->getOffset());
+      if (!res.valid) return;
       ctx.postEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
       ctx.postEvent(s, "rotation_changed", std::any(SFRotation{res.rotation}));
       a.lastRotation = res.rotation;
@@ -396,6 +400,7 @@ private:
           cylinderDrag(a.dragFrame, a.dragP0Local, a.dragBearingDirLocal, ray,
                        c->getDiskAngle(), c->getOffset(), c->getMinAngle(),
                        c->getMaxAngle());
+      if (!res.valid) return;
       ctx.postEvent(s, "trackPoint_changed", std::any(SFVec3f{res.trackPoint}));
       ctx.postEvent(s, "rotation_changed", std::any(SFRotation{res.rotation}));
       a.lastAngle = res.rotation.angle;

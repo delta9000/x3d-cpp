@@ -89,6 +89,10 @@ constructor. The type is available through `x3d/sdk.hpp` and `x3d/authoring.hpp`
 |---|---|---|---|
 | `significantDigits` (`x3d convert --precision N`) | Unset, shortest round-trip formatting | SF and MF forms of Float, Double, Vec2f/3f/4f, Vec2d/3d/4d, Rotation, Color, ColorRGBA, Matrix3f/4f, and Matrix3d/4d. An integer from 1 to 17 caps the significant digits in each component. Values already within the cap keep their spelling. | Time, integers, booleans, strings, enums, images, quaternions, UNIT conversion factors, and all canonical XML output. |
 
+Nonfinite numbers (infinity, NaN) have no literal in the VRML97 grammar, in
+JSON, or in canonical XML. `Vrml97Writer`, `JsonWriter` and `CanonicalXmlWriter`
+throw `std::runtime_error` naming the field type when a value holds one.
+
 ## UNIT output after normalization
 
 - Parsed documents retain authored UNIT declarations and values for round-trip
