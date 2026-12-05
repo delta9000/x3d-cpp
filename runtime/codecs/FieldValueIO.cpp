@@ -1,4 +1,5 @@
 #include "FieldValueIO.hpp"
+#include "ResourceBudget.hpp"
 #include "WriterOptions.hpp"
 
 #include <algorithm>
@@ -699,7 +700,24 @@ std::string formatValue(X3DFieldType type, const std::any &v,
   return out;
 }
 
+namespace {
+// Field elements for ParseLimits::maxFieldElements: characters of a string
+// value, otherwise whitespace- or comma-separated tokens.
+std::size_t fieldElements(X3DFieldType type, const std::string &s) {
+  if (type == X3DFieldType::SFString || type == X3DFieldType::MFString) return s.size();
+  std::size_t tokens = 0;
+  bool inToken = false;
+  for (const char c : s) {
+    const bool separator = c == ',' || std::isspace(static_cast<unsigned char>(c));
+    if (!separator && !inToken) ++tokens;
+    inToken = !separator;
+  }
+  return tokens;
+}
+} // namespace
+
 std::any parseValue(X3DFieldType type, const std::string &s) {
+  if (parse_meter::active()) parse_meter::checkFieldElements(fieldElements(type, s));
   switch (type) {
   case X3DFieldType::SFBool:
     return std::any(SFBool(s == "true" || s == "TRUE" || s == "1"));

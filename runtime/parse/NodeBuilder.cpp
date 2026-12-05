@@ -1,4 +1,5 @@
 #include "NodeBuilder.hpp"
+#include "../ResourceBudget.hpp"
 
 #include "FieldValueIO.hpp"
 #include "OpenNodeScope.hpp"
@@ -21,7 +22,9 @@ const FieldInfo *findField(const FieldTable &table, std::string_view name) {
 }
 
 std::shared_ptr<x3d::nodes::X3DNode> beginNode(std::string_view typeName) {
-  return x3d::nodes::X3DNodeFactory::create(std::string(typeName));
+  auto node = x3d::nodes::X3DNodeFactory::create(std::string(typeName));
+  if (node) parse_meter::chargeNode();
+  return node;
 }
 
 bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,

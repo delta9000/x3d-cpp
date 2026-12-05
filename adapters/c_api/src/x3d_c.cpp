@@ -606,7 +606,9 @@ static void checkLoad(const sdk::LoadResult &loaded) {
   switch (loaded.status) {
   case Status::Ok: return;
   case Status::IoError: throw OwnedError{X3D_ERR_IO, loaded.message};
-  case Status::LimitExceeded: throw OwnedError{X3D_ERR_LIMIT, loaded.message};
+  case Status::LimitExceeded:
+  case Status::Cancelled: // the C API passes no Budget, so this is not reached
+    throw OwnedError{X3D_ERR_LIMIT, loaded.message};
   case Status::ParseError: break;
   }
   throw OwnedError{X3D_ERR_PARSE, loaded.message};

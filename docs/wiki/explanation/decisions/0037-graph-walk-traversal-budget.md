@@ -13,7 +13,9 @@ related:
 
 ## Status
 
-Accepted — 2026-06-26
+Accepted — 2026-06-26. Amended by
+[ADR-0099](0099-parse-budgets-and-cancellation.md): light collection, LocalFog
+collection and the geometry walk each get their own budget.
 
 ## Context
 
@@ -57,7 +59,7 @@ read paths; a throw would surprise an embedder mid-frame).
 
 2. **The per-path emitters take the budget.** `SceneExtractor` owns one
    `WalkBudget` per `fullSnapshot()` / `delta()` — cap overridable via
-   `MeshBuildOptions.maxWalkVisits` — and **shares it** across light collection
+   `MeshBuildOptions.maxWalkVisits` — across light collection
    (`LightSystem::collect(scene, budget)`) and the geometry walk, exposing
    `bool budgetExceeded() const` (mirrors the existing `skippedGeometryCounts()`
    pull accessor). `PickSystem::pickClosest` owns a `WalkBudget` (cap via a new

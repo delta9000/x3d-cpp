@@ -1,6 +1,7 @@
 // Exercise the public SDK through one include and the x3d::sdk namespace.
 #include "x3d/sdk.hpp"
 
+#include <type_traits>
 #include <iostream>
 #include <string>
 
@@ -34,6 +35,14 @@ int main() {
   // Load through the façade (parseDocument + Encoding live in x3d::sdk).
   sdk::X3DDocument doc =
       sdk::parseDocument(kScene, sdk::Encoding::XML);
+  // Parse budgets are part of the facade (ADR-0099).
+  sdk::ParseLimits tight;
+  tight.maxNodes = 1;
+  const sdk::LoadResult limited = sdk::loadDocument(kScene, sdk::Encoding::XML, "", tight);
+  check(limited.status == sdk::LoadResult::Status::LimitExceeded, "maxNodes limit reported");
+  check(std::is_base_of_v<sdk::ParseResourceLimitError, sdk::OperationCancelled>,
+        "cancellation is a resource-limit error");
+  check(!sdk::Budget{}.active(), "an empty Budget never stops");
   check(doc.version == "4.0", "version parsed");
   check(doc.profile == sdk::Profile::Interchange, "profile parsed");
   check(!doc.scene.rootNodes.empty(), "scene has roots");

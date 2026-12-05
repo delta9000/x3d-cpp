@@ -87,6 +87,12 @@ struct SessionOptions {
   std::shared_ptr<dis::Network> disNetwork;
   /// §28 DIS settings: entity timeout, exercise ID written and filtered, limits.
   DisOptions disOptions;
+
+  /// Caller cancel flag and deadline (ADR-0099). create() checks it before and
+  /// between the scene builds and runtime attachment, and tick() before the
+  /// tick changes anything; a stop throws OperationCancelled. It also governs
+  /// the extractor when `meshOptions.budget` is empty.
+  Budget budget;
 };
 
 class RuntimeSession {
@@ -129,6 +135,7 @@ public:
   void tick(double now, X3DExecutionContext::TickTimings *timings,
             const std::vector<X3DExecutionContext::RetainedInput> &ingress,
             std::vector<X3DExecutionContext::IngressOutcome> *outcomes) {
+    budget_.check("RuntimeSession::tick");
     ctx_.tick(now, timings, ingress, outcomes);
     auto &pending = doc_.scene.pendingInlineWarnings;
     doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
@@ -239,14 +246,18 @@ private:
       // reference). Declaration order below fixes this; do not reorder.
       : doc_(std::move(doc)),
         ctx_(doc_.scene.authorFields, std::move(options.geoProjection), options.meshOptions.nurbsWeightMode),
-        extractor_(ctx_, doc_.scene, options.meshOptions,
+        extractor_(ctx_, doc_.scene, withBudget(options.meshOptions, options.budget),
                    std::move(options.textureResolver),
                    std::move(options.textureResolverWithBase), options.baseUrl,
                    options.assetResolverWithBase
                        ? extract::resourceResolverFrom(options.assetResolverWithBase)
                        : extract::resourceResolverFrom(options.assetResolver)) {
+    budget_ = options.budget;
+    budget_.check("RuntimeSession::create");
     ctx_.buildSceneGraph(doc_.scene);
+    budget_.check("RuntimeSession::create");
     bridge_ = ctx_.buildFrom(doc_.scene);
+    budget_.check("RuntimeSession::create");
     // Systems are attached after both builds and before any tick(), which is the
     // one ordering here that is real: attachStandardRuntime walks the scene the
     // buildSceneGraph pass just sanitized, and a System added after the first
@@ -273,7 +284,14 @@ private:
                              std::move(options.baseUrl));
   }
 
+  static extract::MeshBuildOptions withBudget(extract::MeshBuildOptions mesh,
+                                              const Budget &budget) {
+    if (!mesh.budget.active()) mesh.budget = budget;
+    return mesh;
+  }
+
   X3DDocument doc_;
+  Budget budget_; // SessionOptions::budget
   X3DExecutionContext ctx_;
   BridgeResult bridge_;
   std::shared_ptr<NavigationSystem> nav_;

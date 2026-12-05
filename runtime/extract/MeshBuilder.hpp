@@ -53,6 +53,15 @@ struct MeshBuildOptions {
   // (and check SceneExtractor::budgetExceeded() to detect truncation).
   std::size_t maxWalkVisits = kMaxGraphWalkVisits;
 
+  // Ceiling on emitted positions per geometry. Grids and Extrusions are
+  // checked before tessellation, every other geometry after it; one over the
+  // cap builds nothing and is reported (MeshData::droppedForSize).
+  std::size_t maxMeshVertices = 64'000'000;
+
+  // Caller cancel flag and deadline, checked on every node visit of
+  // fullSnapshot()/delta(); a stop throws OperationCancelled (ADR-0099).
+  Budget budget;
+
   // The HAnimSegment or HAnimSite (X3D 4.1) enclosing the geometry being
   // built, or null. When the geometry's coord is that node's coord, its
   // displacers are applied to the points (§26.3.1; ADR-0055). Set per build by

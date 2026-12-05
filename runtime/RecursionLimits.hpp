@@ -6,7 +6,10 @@
 #ifndef X3D_RECURSION_LIMITS_HPP
 #define X3D_RECURSION_LIMITS_HPP
 
+#include <atomic>
+#include <chrono>
 #include <cstddef>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -17,6 +20,37 @@ namespace x3d {
 class ParseResourceLimitError : public std::runtime_error {
 public:
   using std::runtime_error::runtime_error;
+};
+
+/// A cancel flag or an expired deadline stopped the operation. It derives from
+/// ParseResourceLimitError so every lenient path that already re-throws
+/// resource exhaustion (Inline and EXTERNPROTO resolution) re-throws it too;
+/// catch OperationCancelled first to tell the two apart.
+class OperationCancelled : public ParseResourceLimitError {
+public:
+  using ParseResourceLimitError::ParseResourceLimitError;
+};
+
+/// Caller-owned stop conditions. Both are optional; an empty Budget never
+/// stops anything. The flag is read with relaxed loads and may be set from any
+/// thread; the deadline is read on the steady clock.
+struct Budget {
+  std::optional<std::chrono::steady_clock::time_point> deadline;
+  const std::atomic<bool> *cancel = nullptr;
+
+  bool active() const { return deadline.has_value() || cancel != nullptr; }
+  bool stopped() const {
+    return (cancel && cancel->load(std::memory_order_relaxed)) ||
+           (deadline && std::chrono::steady_clock::now() >= *deadline);
+  }
+  /// Throw OperationCancelled naming `where` when the budget is stopped.
+  void check(const char *where) const {
+    if (!active()) return;
+    if (cancel && cancel->load(std::memory_order_relaxed))
+      throw OperationCancelled(std::string(where) + ": cancelled");
+    if (deadline && std::chrono::steady_clock::now() >= *deadline)
+      throw OperationCancelled(std::string(where) + ": deadline passed");
+  }
 };
 
 inline constexpr std::size_t kMaxNestingDepth = 1000;
@@ -62,12 +96,18 @@ inline constexpr std::size_t kMaxGraphWalkVisits = 1'000'000;
 // signal, matching the extractor's existing read-path contract). Per-path
 // emission is intentional for USE-instancing, so this is a policy ceiling, not a
 // memoization (which would wrongly collapse legitimate instancing).
+//
+// A caller Budget (cancel flag, deadline) is checked on every visit and throws
+// OperationCancelled; unlike the visit cap it does not return a partial result.
 struct WalkBudget {
   std::size_t remaining = 0;
   bool tripped = false;
+  const Budget *stop = nullptr;
   WalkBudget() = default;
-  explicit WalkBudget(std::size_t cap) : remaining(cap) {}
+  explicit WalkBudget(std::size_t cap, const Budget *budget = nullptr)
+      : remaining(cap), stop(budget && budget->active() ? budget : nullptr) {}
   bool spend() {
+    if (stop) stop->check("walk");
     if (remaining == 0) {
       tripped = true;
       return false;

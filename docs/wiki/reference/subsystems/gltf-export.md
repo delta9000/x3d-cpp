@@ -20,6 +20,14 @@ entry is `x3d extract -o out.glb` ([CLI suite](cli-suite.md)).
   and animation routes from the scene graph.
 - `x3d extract in.x3d -o out.glb` is the CLI form.
 
+## Limits
+
+`GltfWriteOptions::maxBytes` (0, no cap, by default) caps the GLB: the binary
+chunk is checked after each item and the finished file once, and going over
+throws `ParseResourceLimitError` naming `maxBytes`. `GltfWriteOptions::budget`
+(`x3d::Budget`) is checked per item, light and camera; a set cancel flag or a
+passed deadline throws `OperationCancelled` (ADR-0099).
+
 ## Static scene
 
 | X3D side | glTF side |

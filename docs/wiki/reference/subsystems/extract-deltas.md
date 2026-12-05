@@ -102,7 +102,7 @@ Selection deltas are decided in
   persistent across this boundary.
 - The snapshot resets caches and content versions.
 - The full walk uses the existing traversal budget and may report a partial
-  view through `budgetExceeded()`.
+  view through `budgetExceeded()` and `RenderDelta::truncated`.
 - It intentionally costs O(visited scene paths) plus mesh/material extraction,
   including unchanged placements, on structural ticks.
 - Scalar geometry/material/TRS ticks retain the incremental and shared-mesh
