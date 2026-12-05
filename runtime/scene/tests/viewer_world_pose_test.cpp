@@ -210,3 +210,18 @@ TEST_CASE("viewer_world_pose_rejects_non_finite_and_non_rigid_matrices") {
   CHECK(stored.m[14] == doctest::Approx(3));
 }
 } // namespace
+
+TEST_CASE("bind transition skips an unknown transitionType token") {
+  auto doc = sdk::parseDocument(R"(<X3D><Scene>
+    <NavigationInfo transitionTime='2' transitionType='"FANCY" "TELEPORT"'/>
+    <Viewpoint position='0 0 10'/>
+    <Viewpoint position='0 0 110'/>
+  </Scene></X3D>)", sdk::Encoding::XML);
+  sdk::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  attachViewpointBind(ctx);
+  ctx.tick(0);
+  ctx.postEvent(doc.scene.rootNodes[2].get(), "set_bind", std::any(SFBool{true}));
+  ctx.tick(1);
+  CHECK(ctx.cameraWorldPosition().z == doctest::Approx(110)); // TELEPORT: no transition
+}

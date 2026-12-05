@@ -24,8 +24,12 @@ public:
   ~KeyDeviceSensorSystem() override { retireCallbacksBeforeDestruction(); }
 
   void attach(X3DNode *node, X3DExecutionContext &ctx) override {
-    if (auto *k = dynamic_cast<x3d::nodes::KeySensor *>(node)) keySensors_.push_back(k);
-    else if (auto *s = dynamic_cast<x3d::nodes::StringSensor *>(node)) stringSensors_.push_back(s);
+    // attach can run twice for a node (a context re-attach); enroll it once.
+    const auto enroll = [](auto &list, auto *sensor) {
+      if (std::find(list.begin(), list.end(), sensor) == list.end()) list.push_back(sensor);
+    };
+    if (auto *k = dynamic_cast<x3d::nodes::KeySensor *>(node)) enroll(keySensors_, k);
+    else if (auto *s = dynamic_cast<x3d::nodes::StringSensor *>(node)) enroll(stringSensors_, s);
     else return;
     // §21.2: "Only one key device sensor may be active at a time"; when one is
     // enabled, "any other key device sensor which may be active will be sent

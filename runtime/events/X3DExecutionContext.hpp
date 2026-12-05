@@ -1436,14 +1436,19 @@ private:
     }
   }
 
-  // Drop the kept ROUTEs of removed nodes that have since been destroyed.
+  // Drop the kept ROUTEs and the removed mark of removed nodes that have since
+  // been destroyed, so neither grows with every removal and a node built at a
+  // dead node's address starts clean.
   void purgeParkedRoutes() {
     std::unordered_set<const X3DNode *> dead;
     for (const auto &[node, ref] : parkedRoutes_)
       if (ref.expired()) dead.insert(node);
     if (dead.empty()) return;
     graph_.removeNodes(dead);
-    for (const X3DNode *n : dead) parkedRoutes_.erase(n);
+    for (const X3DNode *n : dead) {
+      parkedRoutes_.erase(n);
+      cascade_.removed_.erase(n);
+    }
   }
 
   void attachNode(X3DNode *node) {

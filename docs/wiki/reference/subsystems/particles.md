@@ -81,7 +81,7 @@ Every emitter's `speed`, `mass` and `surfaceArea` are scaled per particle by
 | Physics model | Effect each sub-step |
 |---|---|
 | ForcePhysicsModel | Acceleration `force / mass` |
-| WindPhysicsModel | Gust speed `speed · (1 + gustiness · U(−1, 1))` once per step; pressure `0.64615 · speed²` times the particle's `surfaceArea`, divided by `mass`; direction per particle is `direction` plus a random unit vector scaled by `turbulence`; the velocity component along the wind is capped at the gust speed |
+| WindPhysicsModel | Gust speed `speed · (1 + gustiness · U(−1, 1))` once per step; pressure `0.64615 · speed²` times the particle's `surfaceArea`, divided by `mass`; direction per particle is `direction` plus a random unit vector scaled by `turbulence`; one step adds at most twice the gust speed, and the velocity component along the wind is capped at the gust speed |
 | BoundedPhysicsModel | Particles reflect off the triangles of `geometry` |
 
 Massless particles (`mass` 0) feel neither force nor wind. VolumeEmitter keeps

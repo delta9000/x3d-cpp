@@ -472,3 +472,60 @@ TEST_CASE("structural removal detaches a subtree before its last owner is releas
     ctx.tick(2);
   }
 }
+
+TEST_CASE("a destroyed removed node's address accepts events for a new node") {
+  alignas(IntegerTrigger) unsigned char storage[sizeof(IntegerTrigger)];
+  auto construct = [&] {
+    return std::shared_ptr<IntegerTrigger>(new (storage) IntegerTrigger,
+        [](IntegerTrigger *p) { p->~IntegerTrigger(); });
+  };
+  auto node = construct();
+  auto holder = createX3DNode("Group");
+  addChild(holder, node);
+  Scene scene;
+  scene.rootNodes = {holder};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  ctx.postEvent(holder.get(), "removeChildren", MFNode{node});
+  ctx.tick(1);
+  CHECK(ctx.postEvent(node.get(), "integerKey", SFInt32{1}) == FieldWriteResult::DetachedNode);
+  node.reset();
+  ctx.tick(2); // the dead node's bookkeeping is purged
+  auto fresh = construct(); // same address, never inserted into the scene
+  CHECK(ctx.postEvent(fresh.get(), "integerKey", SFInt32{4}) == FieldWriteResult::Ok);
+}
+
+TEST_CASE("an active TimeSensor removed from the scene reports isActive FALSE") {
+  auto ts = std::make_shared<TimeSensor>();
+  ts->setCycleInterval(10.0);
+  ts->setLoop(true);
+  auto holder = createX3DNode("Group");
+  addChild(holder, ts);
+  Scene scene;
+  scene.rootNodes = {holder};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  auto sys = std::make_shared<TimeSensorSystem>();
+  ctx.addSystem(sys);
+  sys->attach(ts.get(), ctx);
+  ctx.tick(0.0);
+  ctx.tick(1.0);
+  REQUIRE(ts->X3DTimeDependentNode::getIsActive());
+  ctx.postEvent(holder.get(), "removeChildren", MFNode{ts});
+  ctx.tick(2.0);
+  CHECK_FALSE(ts->X3DTimeDependentNode::getIsActive());
+}
+
+TEST_CASE("a key device sensor attached twice is driven once") {
+  auto s1 = std::make_shared<StringSensor>();
+  X3DExecutionContext ctx;
+  auto sys = std::make_shared<KeyDeviceSensorSystem>();
+  ctx.addSystem(sys);
+  sys->attach(s1.get(), ctx);
+  sys->attach(s1.get(), ctx);
+  ctx.pushKeyCharacter("a", true);
+  ctx.tick(0.1);
+  ctx.pushKeyCharacter("a", false);
+  ctx.tick(0.2);
+  CHECK(s1->getEnteredText() == "a");
+}

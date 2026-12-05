@@ -70,9 +70,12 @@ TEST_CASE("Followers activate before animating unequal initial values") {
     CHECK(node.getIsActive());
     ctx.tick(0.0);
     REQUIRE(events == std::vector<std::string>{"isActive"});
+    system.update(0.0, ctx); // the transition starts at the first update
     system.update(0.1, ctx);
     ctx.tick(0.1);
-    CHECK(events == std::vector<std::string>{"isActive", "value_changed"});
+    REQUIRE(events.size() >= 2);
+    CHECK(events.front() == "isActive");
+    CHECK(events.back() == "value_changed");
     CHECK(node.getValue_changed() > 7.f);
     CHECK(node.getValue_changed() < 9.f);
   };
@@ -131,6 +134,7 @@ TEST_CASE("follower conformance: damper") {
   DamperSystem<ScalarDamper, float> dsys;
   dsys.attach(sd.get(), ctx);
   sd->onSet_destination(1.0f);            // begin transition to 1
+  dsys.update(0.0, ctx);                  // the transition starts here
   // tick at dt=0.3 once: out ~ 0.6321
   dsys.update(0.3, ctx);
   CHECK_MESSAGE((feq(sd->getValue_changed(), 0.6321f, 5e-3f)), ("damper order1 reaches ~63.2% at t=tau"));
@@ -405,3 +409,50 @@ TEST_CASE("follower conformance: wiring") {
   CHECK_MESSAGE((lit), ("a PositionDamper attached via makeFollowerSystems behaves (was inert)"));
 }
 
+
+TEST_CASE("Followers start at the first tick whatever the clock origin") {
+  constexpr double t0 = 1.7e9; // an epoch-seconds host clock
+  SUBCASE("Damper") {
+    X3DExecutionContext ctx;
+    ScalarDamper node;
+    node.setOrderUnchecked(1);
+    node.setTauUnchecked(0.3);
+    node.setInitialValueUnchecked(0.f);
+    node.setInitialDestinationUnchecked(1.f);
+    DamperSystem<ScalarDamper, float> system;
+    system.attach(&node, ctx);
+    system.update(t0, ctx);
+    CHECK(node.getValue_changed() < 0.01f);
+    CHECK(node.getIsActive());
+  }
+  SUBCASE("Chaser") {
+    X3DExecutionContext ctx;
+    ScalarChaser node;
+    node.setDurationUnchecked(1.0);
+    node.setInitialValueUnchecked(0.f);
+    node.setInitialDestinationUnchecked(1.f);
+    ChaserSystem<ScalarChaser, float> system;
+    system.attach(&node, ctx);
+    system.update(t0, ctx);
+    CHECK(node.getValue_changed() < 0.01f);
+    system.update(t0 + 0.5, ctx);
+    CHECK(feq(node.getValue_changed(), 0.5f, 1e-3f));
+  }
+}
+
+TEST_CASE("Chaser bounds its overlapping transitions") {
+  X3DExecutionContext ctx;
+  ScalarChaser node;
+  node.setDurationUnchecked(1.0e6);
+  ChaserSystem<ScalarChaser, float> system;
+  system.attach(&node, ctx);
+  system.update(0.0, ctx);
+  for (int i = 1; i <= 5000; ++i) {
+    node.onSet_destination(static_cast<float>(i));
+    system.update(i * 0.001, ctx);
+  }
+  // The oldest transitions completed early; the output stays finite and in range.
+  CHECK(std::isfinite(node.getValue_changed()));
+  CHECK(node.getValue_changed() <= 5000.f);
+  CHECK(node.getValue_changed() > 0.f);
+}

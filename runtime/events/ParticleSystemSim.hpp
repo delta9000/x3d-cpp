@@ -152,7 +152,7 @@ public:
       return nullptr;
     if (!s.pickMesh) {
       const extract::MeshData *geometry = nullptr;
-      if (s.frame.type == G::Geometry) geometry = cachedMesh(ps->getGeometry().get());
+      if (s.frame.type == G::Geometry) geometry = cachedMesh(ps->getGeometry());
       s.pickMesh = std::make_shared<const extract::MeshData>(
           extract::particleMesh(s.frame, {}, geometry));
     }
@@ -162,7 +162,7 @@ public:
   /** @brief The local mesh of a GEOMETRY system's `geometry`, or null. */
   const extract::MeshData *particleGeometry(const X3DNode *system) const {
     const auto *ps = dynamic_cast<const x3d::nodes::ParticleSystem *>(system);
-    return ps ? cachedMesh(ps->getGeometry().get()) : nullptr;
+    return ps ? cachedMesh(ps->getGeometry()) : nullptr;
   }
 
   std::size_t systemCount() const { return states_.size(); }
@@ -232,12 +232,21 @@ private:
                      vec3::add(vec3::scale(u, sinT * std::cos(phi)), vec3::scale(v, sinT * std::sin(phi))));
   }
 
-  const extract::MeshData *cachedMesh(const X3DNode *geometry) const {
+  // Keyed by address and checked against the owner, so a node built at a
+  // freed node's address never reads the old node's mesh.
+  template <class NodePtr>
+  const extract::MeshData *cachedMesh(const NodePtr &geometry) const {
     if (!geometry || !projection_) return nullptr;
-    auto it = meshes_.find(geometry);
+    const X3DNode *key = geometry.get();
+    auto it = meshes_.find(key);
+    if (it != meshes_.end() && it->second.owner.lock().get() != key) {
+      meshes_.erase(it);
+      it = meshes_.end();
+    }
     if (it == meshes_.end())
-      it = meshes_.emplace(geometry, extract::buildLocalMesh(geometry, *projection_)).first;
-    return it->second.indices.empty() ? nullptr : &it->second;
+      it = meshes_.emplace(key, CachedMesh{std::weak_ptr<const X3DNode>(geometry),
+                                           extract::buildLocalMesh(key, *projection_)}).first;
+    return it->second.mesh.indices.empty() ? nullptr : &it->second.mesh;
   }
 
   // A synthetic IndexedLineSet / IndexedFaceSet over an emitter's coord, so the
@@ -347,7 +356,7 @@ private:
       s.direction = directionOr(rng, l->getDirection());
     } else if (auto *sf = dynamic_cast<const x3d::nodes::SurfaceEmitter *>(&e)) {
       // The surface normal; a non-solid surface emits from a random side.
-      if (const auto *mesh = cachedMesh(sf->getSurface().get())) {
+      if (const auto *mesh = cachedMesh(sf->getSurface())) {
         if (auto at = onSurface(rng, *mesh)) {
           s = *at;
           if (!mesh->solid && uniform(rng, 0.0f, 1.0f) < 0.5f) s.direction = vec3::scale(s.direction, -1.0f);
@@ -453,7 +462,10 @@ private:
               vec3::add(wind.direction, vec3::scale(randomUnit(s.rng), wind.turbulence)));
           const float along = vec3::dot(p.velocity, wind.direction);
           if (along < wind.speed) {
-            p.velocity = vec3::add(p.velocity, vec3::scale(dir, wind.pressure * p.surfaceArea * h / p.mass));
+            // The wind cannot push a particle past its own speed in one step;
+            // the bound also keeps an enormous pressure finite.
+            const float dv = std::min(wind.pressure * p.surfaceArea * h / p.mass, 2.0f * wind.speed);
+            p.velocity = vec3::add(p.velocity, vec3::scale(dir, dv));
             const float over = vec3::dot(p.velocity, wind.direction) - wind.speed;
             if (over > 0.0f) p.velocity = vec3::sub(p.velocity, vec3::scale(wind.direction, over));
           }
@@ -516,13 +528,16 @@ private:
         Wind gust;
         gust.direction = vec3::normalizeOrZero(w->getDirection());
         if (vec3::dot(gust.direction, gust.direction) == 0.0f) gust.direction = {1, 0, 0};
-        gust.speed = std::max(0.0f, varied(s.rng, w->getSpeed(), w->getGustiness()));
+        // Speed is bounded so that 2 * speed stays finite; speed^2 may overflow
+        // to inf, which the per-step bound in integrate() absorbs.
+        const float speed = varied(s.rng, w->getSpeed(), w->getGustiness());
+        gust.speed = speed > 0.0f ? std::min(speed, std::numeric_limits<float>::max() / 4.0f) : 0.0f;
         gust.pressure = gust.speed > 0.0f ? std::pow(10.0f, 2.0f * std::log10(gust.speed)) * 0.64615f : 0.0f;
         gust.turbulence = std::clamp(w->getTurbulence(), 0.0f, 1.0f);
         winds.push_back(gust);
       } else if (auto *b = dynamic_cast<const x3d::nodes::BoundedPhysicsModel *>(model.get());
                  b && b->getEnabled()) {
-        if (const auto *mesh = cachedMesh(b->getGeometry().get());
+        if (const auto *mesh = cachedMesh(b->getGeometry());
             mesh && mesh->topology == extract::Topology::Triangles)
           bounds.push_back(mesh);
       }
@@ -606,7 +621,11 @@ private:
   std::uint32_t order_ = 0;
   const geo::GeoProjection *projection_ = nullptr;
   std::unordered_map<x3d::nodes::ParticleSystem *, State> states_;
-  mutable std::unordered_map<const X3DNode *, extract::MeshData> meshes_;
+  struct CachedMesh {
+    std::weak_ptr<const X3DNode> owner;
+    extract::MeshData mesh;
+  };
+  mutable std::unordered_map<const X3DNode *, CachedMesh> meshes_;
   mutable std::unordered_map<const X3DNode *, EmitterMesh> emitterMeshes_;
 };
 

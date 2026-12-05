@@ -388,3 +388,16 @@ TEST_CASE("interpolator conformance: spline closed is ignored per 19.2.3") {
   CHECK(hermiteSpline<float>(key3, values3, {}, true, false, 0.25f) ==
         doctest::Approx(hermiteSpline<float>(key3, values3, {}, false, false, 0.25f)));
 }
+
+TEST_CASE("interpolator conformance: a closed spline wraps key times by the loop period") {
+  using x3d::runtime::hermiteSpline;
+  // Closed loop with uneven keys. §19.2.4 scales the seam tangents by
+  // d = (t_1 - t_0) + (t_{N-1} - t_{N-2}) = 0.7: T0_0 = T_0 * 2 * 0.6 / 0.7 with
+  // T_0 = (v_1 - v_{N-2}) / 2 = 1, and T1_1 = T_1 * F-_1 = -0.5 * 1.5.
+  const MFFloat key{0.0f, 0.1f, 0.4f, 1.0f};
+  const std::vector<float> values{0.0f, 1.0f, -1.0f, 0.0f};
+  const float t00 = 1.0f * 2.0f * 0.6f / 0.7f, t11 = -0.5f * 1.5f;
+  const float expected = 0.5f * 0.0f + 0.5f * 1.0f + 0.125f * t00 - 0.125f * t11;
+  CHECK(hermiteSpline<float>(key, values, {}, true, false, 0.05f) ==
+        doctest::Approx(expected).epsilon(1e-4));
+}

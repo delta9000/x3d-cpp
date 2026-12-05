@@ -18,6 +18,8 @@
 #include <string>
 #include <deque>
 #include <functional>
+#include <memory>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -354,10 +356,14 @@ private:
                                 const std::string &tokens) {
     if (!field.setEnumString || !field.getEnumString) return false;
 
-    // The codec setter skips unknown choices. Round-trip through a fresh
+    // The codec setter skips unknown choices. Round-trip through a scratch
     // generated node to detect them without touching live storage or firing
-    // callbacks. MF tokens may use any separator accepted by the codec.
-    auto scratch = x3d::nodes::createX3DNode(node.nodeTypeName());
+    // callbacks. MF tokens may use any separator accepted by the codec. One
+    // scratch node per type is kept, so a routed enum delivery does not
+    // allocate a node.
+    thread_local std::unordered_map<std::string, std::shared_ptr<X3DNode>> scratchByType;
+    auto &scratch = scratchByType[node.nodeTypeName()];
+    if (!scratch) scratch = x3d::nodes::createX3DNode(node.nodeTypeName());
     if (!scratch) return false;
     const auto *scratchField = findField(*scratch, field.x3dName);
     if (!scratchField || scratchField->type != field.type ||
