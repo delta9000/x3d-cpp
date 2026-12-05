@@ -10,6 +10,7 @@
 #include <cmath>
 #include <locale>
 #include <sstream>
+#include <stdexcept>
 
 namespace x3d::codec {
 
@@ -130,9 +131,11 @@ std::string canonEscape(const std::string &s) {
 }
 
 std::string canonFmtFloat(float v) {
-  // Integer fast-path (no decimal needed).
-  if (v == static_cast<float>(static_cast<long long>(v)) &&
-      std::fabs(v) < 1e15f) {
+  if (!std::isfinite(v))
+    throw std::runtime_error("nonfinite SFFloat value has no canonical X3D literal");
+  // Integer fast-path (no decimal needed). The magnitude test comes first: the
+  // cast is undefined for values outside long long's range.
+  if (std::fabs(v) < 1e15f && v == static_cast<float>(static_cast<long long>(v))) {
     return std::to_string(static_cast<long long>(v));
   }
   // Shortest representation via to_chars general (Ryu/Dragonfly algo).
@@ -151,6 +154,8 @@ std::string canonFmtFloat(float v) {
 }
 
 std::string canonFmtDouble(double v) {
+  if (!std::isfinite(v))
+    throw std::runtime_error("nonfinite double value has no canonical X3D literal");
   // Always use to_chars for doubles (no integer fast-path).
   // This ensures `0.0` is emitted as `0.0` to match X3DJSAIL.
   std::array<char, 32> buf{};

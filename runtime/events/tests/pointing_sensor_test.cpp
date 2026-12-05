@@ -12,6 +12,7 @@
 #include "x3d/nodes/IndexedFaceSet.hpp"
 #include "x3d/nodes/PlaneSensor.hpp"
 #include "x3d/nodes/Shape.hpp"
+#include "x3d/nodes/SphereSensor.hpp"
 #include "x3d/nodes/Switch.hpp"
 #include "x3d/nodes/TextureCoordinate.hpp"
 #include "x3d/nodes/TouchSensor.hpp"
@@ -468,6 +469,34 @@ TEST_CASE("pointing sensor: planesensor drag and auto offset") {
   SFVec3f off = sensor->getOffset();
   CHECK_MESSAGE((feq(off.x, 0.5f) && feq(off.y, 0) && feq(off.z, 0)), ("(8) autoOffset wrote offset == last translation_changed (0.5,0,0)"));
 }
+TEST_CASE("pointing sensor: a drag that leaves the virtual sphere holds its last rotation") {
+  auto group = std::make_shared<Group>();
+  auto sensor = std::make_shared<SphereSensor>();
+  addChild(group, sensor);
+  addChild(group, boxShape()); // grab at (0,0,1): virtual sphere radius 1
+  Scene scene; scene.addRootNode(group);
+  Rig r; r.build(scene);
+
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  r.ctx.tick(1.0);
+  r.ctx.setPointerButton(true);
+  r.ctx.tick(2.0);
+  REQUIRE(sensor->getIsActive());
+  r.ctx.setPointer(Ray{{0.5f, 0, 10}, {0, 0, -1}}); // on the sphere: rotates about +Y
+  r.ctx.tick(3.0);
+  const SFRotation held = sensor->getRotation_changed();
+  REQUIRE(held.angle > 0.1f);
+  // Off the silhouette: the bearing misses the sphere. The output keeps the
+  // last valid rotation rather than snapping back to the offset.
+  r.ctx.setPointer(Ray{{5, 0, 10}, {0, 0, -1}});
+  r.ctx.tick(4.0);
+  CHECK(feq(sensor->getRotation_changed().angle, held.angle));
+  r.ctx.setPointerButton(false);
+  r.ctx.tick(5.0);
+  CHECK(feq(sensor->getOffset().angle, held.angle)); // autoOffset stores the held value
+}
+
 // (9) PlaneSensor offset accumulation + min/max clamp. With offset=(1,0,0) and
 //     minPosition=(0,0) maxPosition=(2,0) (Y locked at 0): a drag of +0.5 in X
 //     gives unclamped X = 0.5 + 1.0 = 1.5 (within [0,2]); Y locked to 0.
