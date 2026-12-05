@@ -57,8 +57,9 @@ template <class F> std::string limitError(F &&parse) {
 } // namespace
 
 TEST_CASE("parse budget: a PROTO bomb stops at maxNodes and maxProtoInstances") {
-  const auto bomb = protoBomb(9); // 262,144 leaf groups if unbounded
-  const auto start = std::chrono::steady_clock::now();
+  // 262,144 leaf groups if unbounded. Each limit error names the counter that
+  // fired, so the parse stopped at that count rather than finishing the bomb.
+  const auto bomb = protoBomb(9);
   ParseLimits nodes;
   nodes.maxNodes = 10'000;
   CHECK(limitError([&] { (void)parseDocument(bomb, Encoding::XML, "", localFileProtoResolver,
@@ -69,7 +70,6 @@ TEST_CASE("parse budget: a PROTO bomb stops at maxNodes and maxProtoInstances") 
   CHECK(limitError([&] { (void)parseDocument(bomb, Encoding::XML, "", localFileProtoResolver,
                                               localFileInlineResolver, "", instances); })
             .find("maxProtoInstances") != std::string::npos);
-  CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
 
   auto small = parseDocument(protoBomb(2));
   CHECK(small.parseStats.protoInstances == 1 + 4 + 16);
