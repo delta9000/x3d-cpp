@@ -13,6 +13,7 @@
 #include <memory>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace x3d::runtime {
 
@@ -195,16 +196,22 @@ void coordIndexCheck(const X3DNode &node, Category category, const char *type, D
           " point(s) but empty coordIndex — coordIndex is required when coord is set");
 }
 
-void walkCoordIndex(const X3DNode &node, Diagnostics &out,
-                    std::unordered_set<const X3DNode *> &onPath) {
-  if (!onPath.insert(&node).second) return;
-  const std::string type = node.nodeTypeName();
-  if (type == "IndexedFaceSet")
-    coordIndexCheck<x3d::nodes::IndexedFaceSet>(node, Category::IfsCoordIndex, "IndexedFaceSet", out);
-  else if (type == "IndexedLineSet")
-    coordIndexCheck<x3d::nodes::IndexedLineSet>(node, Category::IlsCoordIndex, "IndexedLineSet", out);
-  forEachChild(node, [&](const auto &child) { walkCoordIndex(*child, out, onPath); });
-  onPath.erase(&node);
+// Checks each indexed geometry node once, however many USEs reach it, with an
+// explicit stack (a doubling DAG of USEs made the per-use walk exponential).
+void walkCoordIndex(const X3DNode &root, Diagnostics &out,
+                    std::unordered_set<const X3DNode *> &seen) {
+  std::vector<const X3DNode *> stack{&root};
+  while (!stack.empty()) {
+    const X3DNode *node = stack.back();
+    stack.pop_back();
+    if (!seen.insert(node).second) continue;
+    const std::string type = node->nodeTypeName();
+    if (type == "IndexedFaceSet")
+      coordIndexCheck<x3d::nodes::IndexedFaceSet>(*node, Category::IfsCoordIndex, "IndexedFaceSet", out);
+    else if (type == "IndexedLineSet")
+      coordIndexCheck<x3d::nodes::IndexedLineSet>(*node, Category::IlsCoordIndex, "IndexedLineSet", out);
+    forEachChild(*node, [&](const auto &child) { stack.push_back(child.get()); });
+  }
 }
 
 // X3D 4.0 requires coordIndex when coord is set; in older versions an empty
@@ -212,9 +219,9 @@ void walkCoordIndex(const X3DNode &node, Diagnostics &out,
 // empty array, so older files cannot be told apart and are not checked.
 void indexedGeometry(const X3DDocument &doc, Diagnostics &out) {
   if (doc.version.empty() || doc.version < "4.0") return;
-  std::unordered_set<const X3DNode *> onPath;
+  std::unordered_set<const X3DNode *> seen;
   for (const auto &root : doc.scene.rootNodes)
-    if (root) walkCoordIndex(*root, out, onPath);
+    if (root) walkCoordIndex(*root, out, seen);
 }
 
 // --- routes ---------------------------------------------------------------------

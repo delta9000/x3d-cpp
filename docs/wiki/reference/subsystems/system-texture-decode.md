@@ -43,7 +43,9 @@ order: front, back, left, right, top, bottom; a face absent from a partial
 cube decodes as opaque white. A volume (the `DDSCAPS2_VOLUME` flag or a DX10
 3D dimension, depth at most 4096) decodes to `TexturePixels::depth` slices,
 slice 0 first. Unsupported arrays, truncated data and a mip count above a
-full chain (`bit_width(max(width, height))` levels) fail.
+full chain (`bit_width(max(width, height))` levels) fail. A cube fails before
+its six-layer result is allocated unless every present face's top level is in
+the file.
 
 ## NRRD volumes
 

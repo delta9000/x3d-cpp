@@ -13,6 +13,7 @@
 #include "scene_test_helpers.hpp"
 #include <cmath>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;
@@ -64,6 +65,18 @@ TEST_CASE("geom2d_arc2d") {
   Aabb db = localGeometryBounds(d.get(), geo::builtinProjection());
   CHECK(!db.empty);
   CHECK((feq(db.min.x, -1) && feq(db.min.y, -1) && feq(db.max.x, 1) && feq(db.max.y, 1)));
+
+  // Untrusted angles far outside [-2π, 2π]: adding 2π to -6e38 (or -inf) never
+  // made progress, so building the sweep hung. It now ends with a sweep in [0, 2π].
+  for (const auto &[a0, a1] : {std::pair{3e38f, -3e38f}, std::pair{1e20f, 0.0f},
+                               std::pair{0.0f, -1e30f}}) {
+    const float sweep = geombounds::geom2DArcSweep(a0, a1);
+    CHECK((sweep >= 0.0f && sweep <= 2.0f * geombounds::kGeom2DPi));
+    auto h = createX3DNode("ArcClose2D");
+    setF(h, "startAngle", std::any(a0));
+    setF(h, "endAngle", std::any(a1));
+    CHECK(!buildLocalMesh(h.get(), geo::builtinProjection()).positions.empty());
+  }
 }
 
 TEST_CASE("geom2d_circle2d") {

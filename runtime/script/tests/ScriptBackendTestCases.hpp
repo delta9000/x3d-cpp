@@ -583,6 +583,15 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
          "function go(v, t) {"
          "  out = new Proxy([1, 2, 3], { get: function (o, k) {"
          "    if (k === 'length') return 3; throw new Error('boom'); } }); }"},
+        // A forged length costs the script nothing but would size a native
+        // vector of billions of elements: refused, not converted.
+        {"array-like with a huge length", X3DFieldType::MFVec3f,
+         "function go(v, t) { out = { length: 4000000000 }; }"},
+        {"sparse array with a huge length", X3DFieldType::MFFloat,
+         "function go(v, t) { var a = []; a.length = 4000000000; out = a; }"},
+        {"SFImage with a huge pixel array", X3DFieldType::SFImage,
+         "function go(v, t) {"
+         "  out = { x: 65536, y: 65536, comp: 4, array: { length: 4000000000 } }; }"},
     };
     for (const HostileCase &c : cases) {
       X3DExecutionContext ctx;

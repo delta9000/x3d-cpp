@@ -288,7 +288,14 @@ int main() {
                            "vec2 v = vec2(1.0); FragColor = vec4(v[2]);",
                            "vec2 v = vec2(1.0); v.z = 1.0; FragColor = vec4(v, 0.0, 1.0);",
                            "vec4 v = vec4(1.0); v.xy = 3.0; FragColor = v;",
-                           "mat3 m = mat3(1.0); FragColor = vec4(m[7], 1.0);"}) {
+                           "mat3 m = mat3(1.0); FragColor = vec4(m[7], 1.0);",
+                           // Wrong argument counts for casts, derivatives and builtins.
+                           "FragColor = vec4(float());",
+                           "FragColor = vec4(dFdx());",
+                           "FragColor = vec4(clamp(1.0));",
+                           "FragColor = vec4(mix(0.0, 1.0));",
+                           "FragColor = vec4(smoothstep(0.0), 1.0, 1.0, 1.0);",
+                           "FragColor = texture(1.0);"}) {
     const std::size_t before = interpreterRuntimeErrors;
     g::vec4 o = run(std::string("void main(){ ") + body + " }", f, disc);
     (void)o;

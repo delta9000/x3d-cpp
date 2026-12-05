@@ -164,6 +164,11 @@ inline float geom2DArcSweep(float startAngle, float endAngle) {
   const float twoPi = 2.0f * kGeom2DPi;
   if (startAngle == endAngle) return twoPi;
   float sweep = endAngle - startAngle;
+  // The angles are untrusted SFFloats: a nonfinite difference draws the full
+  // circle, and one beyond -2π is reduced first, since adding 2π to a float
+  // whose ULP exceeds 2π never makes progress.
+  if (!std::isfinite(sweep)) return twoPi;
+  if (sweep < -twoPi) sweep = std::fmod(sweep, twoPi);
   if (sweep < 0.0f) {
     sweep += twoPi;
     while (sweep < 0.0f) sweep += twoPi;

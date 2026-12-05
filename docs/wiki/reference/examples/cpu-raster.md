@@ -109,6 +109,7 @@ Shader source is untrusted, so the interpreter checks what it reads from it:
 |---|---|
 | Vector and matrix indices, swizzle components, swizzle assignment widths | Runtime `GlslError` |
 | Indexed writes to arrays (only uniforms are arrays) | Runtime `GlslError` |
+| Argument counts of casts (`float`, `int`, `bool`), derivatives and builtins | Runtime `GlslError` |
 | Parse nesting (blocks, parentheses, unary and binary chains, postfix chains) over `kMaxGlslDepth` (256) | Compile failure |
 | Evaluation nesting (expressions, statements, user-function calls including recursion) over 256 | Runtime `GlslError` |
 | 50,000,000 statements per fragment, 100,000 iterations per loop | Runtime `GlslError` |

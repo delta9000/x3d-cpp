@@ -439,6 +439,9 @@ Vec toMF(duk_context *c, duk_idx_t arrIdx, ToElem toElem) {
   duk_get_prop_string(c, a, "length");
   duk_uarridx_t n = duk_is_number(c, -1) ? (duk_uarridx_t)duk_get_uint(c, -1) : 0;
   duk_pop(c);
+  if (n > ScriptEngine::kMaxMFLength)
+    (void)duk_range_error(c, "MF value has %lu elements; the limit is %lu", (unsigned long)n,
+                    (unsigned long)ScriptEngine::kMaxMFLength);
   out.reserve(n);
   for (duk_uarridx_t i = 0; i < n; ++i) {
     duk_get_prop_index(c, a, i);
@@ -519,6 +522,9 @@ SFImage toSFImage(duk_context *c, duk_idx_t idx) {
     duk_uarridx_t n =
         duk_is_number(c, -1) ? (duk_uarridx_t)duk_get_uint(c, -1) : 0;
     duk_pop(c);
+    if (std::min<std::size_t>(n, pixels) > ScriptEngine::kMaxMFLength)
+      (void)duk_range_error(c, "SFImage has more than %lu pixels",
+                      (unsigned long)ScriptEngine::kMaxMFLength);
     for (duk_uarridx_t p = 0; p < n && p < pixels; ++p) {
       duk_get_prop_index(c, arr, p);
       unsigned long packed = static_cast<unsigned long>(duk_get_uint(c, -1));
