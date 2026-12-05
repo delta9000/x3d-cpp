@@ -613,14 +613,18 @@ TEST_CASE("node contained interleaved field test") {
       std::weak_ptr<x3d::nodes::X3DNode>(jsonBody.nodes.front()));
   REQUIRE((jsonSequence != jsonBody.nodeStatements.end()));
   REQUIRE((jsonSequence->second.size() == 4));
-  bool rejected = false;
-  try {
-    (void)x3d::codec::VrmlWriter().writeDocument(original);
-  } catch (const std::runtime_error &e) {
-    rejected = std::string(e.what()).find("cannot currently preserve") !=
-               std::string::npos;
-  }
-  REQUIRE((rejected));
+  // Classic hoists the inner declaration out of the children list. The first
+  // instance names the outer Choice, so the inner one is written renamed.
+  const auto classic = x3d::codec::VrmlWriter().writeDocument(original);
+  REQUIRE((classic.find("PROTO Choice_2") != std::string::npos));
+  auto fromClassic = x3d::codec::parseDocument(classic, x3d::codec::Encoding::ClassicVRML);
+  const auto &classicBody = fromClassic.scene.protoDeclarations[1]->body;
+  REQUIRE((classicBody.nestedInstances.size() == 2));
+  REQUIRE((classicBody.nestedInstances[0].declaration ==
+         fromClassic.scene.protoDeclarations[0]));
+  REQUIRE((classicBody.nestedInstances[1].declaration));
+  REQUIRE((classicBody.nestedInstances[1].declaration->body.nodes.front()->nodeTypeName() ==
+         "Transform"));
 }
 
 // Classic declarations cannot occur inside an MFNode list. A literal prefix
@@ -655,7 +659,7 @@ TEST_CASE("literal prefix declaration round trip test") {
   }
 }
 
-TEST_CASE("descendant prototype hoist guard test") {
+TEST_CASE("descendant prototype hoist rename test") {
   auto doc = x3d::codec::parseDocument(R"(<X3D version='4.0'><Scene>
 <ProtoDeclare name='Leaf'><ProtoBody><Shape/></ProtoBody></ProtoDeclare>
 <ProtoDeclare name='Wrap'><ProtoBody><Group>
@@ -663,13 +667,66 @@ TEST_CASE("descendant prototype hoist guard test") {
 <ProtoDeclare name='Leaf'><ProtoBody><Transform/></ProtoBody></ProtoDeclare>
 <ProtoInstance name='Leaf'/>
 </Group></ProtoBody></ProtoDeclare></Scene></X3D>)");
-  bool rejected = false;
-  try {
-    (void)x3d::codec::VrmlWriter().writeDocument(doc);
-  } catch (const std::runtime_error &e) {
-    rejected = std::string(e.what()).find("cannot currently preserve") != std::string::npos;
+  // Hoisting the inner Leaf would rebind the descendant, so it is renamed.
+  auto parsed = x3d::codec::parseDocument(x3d::codec::VrmlWriter().writeDocument(doc),
+                                          x3d::codec::Encoding::ClassicVRML);
+  const auto &body = parsed.scene.protoDeclarations.at(1)->body;
+  REQUIRE((body.nestedInstances.size() == 2));
+  int outer = 0, inner = 0;
+  for (const auto &instance : body.nestedInstances) {
+    REQUIRE((instance.declaration));
+    const auto type = instance.declaration->body.nodes.front()->nodeTypeName();
+    if (instance.declaration == parsed.scene.protoDeclarations[0]) {
+      REQUIRE((type == "Shape"));
+      REQUIRE((instance.parent.lock() != body.nodes.front())); // the descendant
+      ++outer;
+    } else {
+      REQUIRE((type == "Transform"));
+      REQUIRE((instance.parent.lock() == body.nodes.front()));
+      ++inner;
+    }
   }
-  REQUIRE((rejected)); // Hoisting would rebind the descendant to Transform.
+  REQUIRE((outer == 1 && inner == 1));
+}
+
+// Repeated field groups split by another field, a declaration and instances
+// (ClassicVRML and JSON can name each field once per node).
+TEST_CASE("interleaved field groups with declarations round trip test") {
+  auto doc = x3d::codec::parseDocument(R"(<X3D version='4.0'><Scene>
+<ProtoDeclare name='Leaf'><ProtoBody><Shape/></ProtoBody></ProtoDeclare>
+<ProtoDeclare name='Wrap'><ProtoBody><Group>
+<ProtoInstance name='Leaf'/>
+<MetadataString containerField='metadata' DEF='Note' value='"n"'/>
+<ProtoDeclare name='Leaf'><ProtoBody><Transform/></ProtoBody></ProtoDeclare>
+<ExternProtoDeclare name='Far' url='"missing.x3d#Far"'/>
+<ProtoInstance name='Leaf'/><Group DEF='Tail'/>
+</Group></ProtoBody></ProtoDeclare><ProtoInstance name='Wrap'/></Scene></X3D>)");
+  const struct {
+    x3d::codec::Encoding encoding;
+    std::string text;
+  } outputs[] = {
+      {x3d::codec::Encoding::ClassicVRML, x3d::codec::VrmlWriter().writeDocument(doc)},
+      {x3d::codec::Encoding::JSON, x3d::codec::JsonWriter().writeDocument(doc)},
+  };
+  for (const auto &output : outputs) {
+    INFO(output.text);
+    auto parsed = x3d::codec::parseDocument(output.text, output.encoding);
+    REQUIRE((parsed.protoWarnings.empty()));
+    const auto &body = parsed.scene.protoDeclarations.at(1)->body;
+    REQUIRE((body.nestedInstances.size() == 2));
+    REQUIRE((body.nestedInstances[0].declaration == parsed.scene.protoDeclarations[0]));
+    REQUIRE((body.nestedInstances[1].declaration));
+    REQUIRE((body.nestedInstances[1].declaration->body.nodes.front()->nodeTypeName() ==
+           "Transform"));
+    auto group = std::dynamic_pointer_cast<x3d::nodes::Group>(body.nodes.at(0));
+    REQUIRE((group && group->getMetadata() && group->getMetadata()->getDEF() == "Note"));
+    // The expanded Wrap keeps child order: outer Leaf, inner Leaf, Tail.
+    auto wrap = std::dynamic_pointer_cast<x3d::nodes::Group>(parsed.scene.rootNodes.at(0));
+    REQUIRE((wrap && wrap->getChildren().size() == 3));
+    REQUIRE((wrap->getChildren()[0]->nodeTypeName() == "Shape"));
+    REQUIRE((wrap->getChildren()[1]->nodeTypeName() == "Transform"));
+    REQUIRE((wrap->getChildren()[2]->getDEF() == "Tail"));
+  }
 }
 
 TEST_CASE("node contained mutation test") {
@@ -737,20 +794,18 @@ TEST_CASE("node contained reorder test") {
   }
 }
 
-TEST_CASE("repeated node field json guard test") {
+TEST_CASE("repeated node field json round trip test") {
   const char *xml =
       "<X3D version='4.0'><Scene><ProtoDeclare name='P'><ProtoBody><Group>"
       "<Group/><MetadataString containerField='metadata'/>"
       "<Group/></Group></ProtoBody></ProtoDeclare></Scene></X3D>";
   auto doc = x3d::codec::parseDocument(xml);
-  bool rejected = false;
-  try {
-    (void)x3d::codec::JsonWriter().writeDocument(doc);
-  } catch (const std::runtime_error &e) {
-    rejected = std::string(e.what()).find("cannot currently preserve") !=
-               std::string::npos;
-  }
-  REQUIRE((rejected));
+  auto parsed = x3d::codec::parseDocument(x3d::codec::JsonWriter().writeDocument(doc),
+                                          x3d::codec::Encoding::JSON);
+  auto group = std::dynamic_pointer_cast<x3d::nodes::Group>(
+      parsed.scene.protoDeclarations.at(0)->body.nodes.at(0));
+  REQUIRE((group && group->getChildren().size() == 2));
+  REQUIRE((group->getMetadata() && group->getMetadata()->nodeTypeName() == "MetadataString"));
 }
 
 TEST_CASE("interface default contained proto test") {

@@ -2898,19 +2898,21 @@
   component: Core
   clause: "4.4.4.4"
   severity: major
-  status: open
+  status: fixed
   summary: "Some cross-encoding declaration orders remain unsupported."
   note: >-
-    Remaining: Classic repeated field groups with intervening other fields or prefixes
-    containing prototype instances/declarations (including descendants/default templates
-    and author fields), and JSON repeated slot groups. They still fail explicitly; supporting them needs binding-aware scope
-    rewriting and cross-field ordering. Classic now moves intervening local/extern
-    declarations before an ordinary node prefix of the same field, preserving child order,
-    expansion and DEF/USE identity (literalPrefixDeclarationRoundTripTest). The declaration
-    ledger is not mutated. Direct body order and XML/canonical XML node-child order already
-    round-trip. Existing nodeContainedInterleavedFieldTest retains the shadowing rejection;
-    repeatedNodeFieldJsonGuardTest retains the JSON duplicate-slot guard. JSON checks
-    establish repository compatibility, not ISO encoding conformance.
+    ClassicVRML and JSON writers group each PROTO body node's statements by field
+    (runtime/codecs/BodyStatementOrder.hpp): Classic moves declarations that split a
+    field before its assignment, JSON keeps them in the field's array, and repeated
+    field groups with other fields between them merge. A moved declaration that a
+    jumped statement could name (directly, in descendants, field values, interface
+    defaults or nested declaration bodies) is written under a fresh name and its
+    resolved instances follow it, so lexical binding is unchanged. The former explicit
+    rejections are now round trips: node contained interleaved field test, descendant
+    prototype hoist rename test, interleaved field groups with declarations round trip
+    test and repeated node field json round trip test (proto_front_door_test.cpp), plus
+    literalPrefixDeclarationRoundTripTest. JSON checks establish repository
+    compatibility, not ISO encoding conformance.
 
 - id: PROTO-WRITE-DEF-SCOPE
   interfaces: [X3DPrototypeInstance]
