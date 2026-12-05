@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - scene-suite.md
 ---
@@ -17,6 +17,26 @@ Local aggregates and GitHub jobs do not select every optional configuration.
 |---|---|
 | `mise run ci` | Python tests and golden drift, the conformance view check, the doc CTest check, the dev and CI builds with their CTest labels, the ext build, corpus regressions and the authoring footprint |
 | `mise run ci-all` | `ci` plus the sanitizer suite, `build-import` (Assimp and USD import backends), `build-physics` (Jolt backend tests, the installed `x3d_cpp::physics_jolt` consumer and the scene suite with physics), `validate-examples` and `build-java` (the Java Script host test; needs JDK 17+) |
+
+## GitHub jobs
+
+`.github/workflows/ci.yml` runs on pull requests, on pushes to `main`, nightly
+(07:17 UTC) and on manual dispatch. The C++ jobs run only when the change
+classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
+`main`, nightly and dispatch runs select every class.
+
+| Job | Pull request | Push to `main` | Nightly and dispatch |
+|---|---|---|---|
+| `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
+| `cpp`, `ext`, `import`, `cpp-fuzz`, `proj-swap`, `physics`, `examples-gate` | yes | yes | yes |
+| `cpp-san` (ASan + UBSan behavior suite) | no | yes | yes |
+| `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | yes | yes |
+| `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | yes |
+
+A new push to a pull request cancels that pull request's older run. Runs on
+`main`, nightly and dispatch runs are never cancelled, so every merge gets a
+sanitizer run. Run `mise run build-san` locally before pushing a change with
+memory-safety risk.
 
 ## Generated bindings
 

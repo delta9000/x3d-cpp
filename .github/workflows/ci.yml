@@ -9,14 +9,20 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # Nightly: the sanitizer, the baseline compiler matrix and the macOS/MSVC
+  # smoke on main.
+  schedule:
+    - cron: "17 7 * * *"
 
 permissions:
   contents: read
 
-# Cancel superseded runs for the same workflow and ref.
+# A new push to a PR cancels that PR's older run. Every other run (each merge
+# to main, nightly, dispatch) gets its own group, so none is cancelled or
+# dropped from the pending queue.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Manual dispatch requests every class; Python checks always run.
@@ -167,10 +173,13 @@ jobs:
         run: ctest --preset import -j "$(nproc)"
 
   # The san preset instruments executed behavior tests in a separate build tree.
+  # It is the longest job (about 45 min, mostly compiling), so it runs after
+  # each merge to main, nightly and on dispatch, not on pull requests.
+  # `mise run build-san` runs it locally before a risky push.
   cpp-san:
     name: C++ sanitizer gate (ASan + UBSan)
     needs: changes
-    if: needs.changes.outputs.cpp == 'true'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.cpp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -299,7 +308,8 @@ jobs:
       - name: Build both examples + headless probes + Xvfb GL smoke
         run: scripts/validate-examples.sh
 
-  # Exploratory macOS/MSVC smoke; failures do not block merges.
+  # Exploratory macOS/MSVC smoke after each merge to main, nightly and on
+  # dispatch; failures do not block merges.
   cross-platform-smoke:
     name: Cross-platform smoke (${{ matrix.os }}, exploratory)
     needs: changes
@@ -339,10 +349,10 @@ jobs:
           ctest --preset dev -R "x3d_events_tests|x3d_fileresolver_test" --output-on-failure
 
   # Heavy baseline matrix — pins oldest supported (GCC 11 / Clang 14) + current
-  # compilers. Manual only (the 4× build is too heavy for every PR push).
+  # compilers. Nightly and on dispatch (the 4× build is too heavy for every PR push).
   cpp-matrix:
     name: C++ baseline matrix (${{ matrix.name }})
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
