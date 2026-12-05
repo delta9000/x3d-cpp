@@ -171,19 +171,13 @@ def parse_node(node_element, field_type_mapping: dict, xs_types: dict,
 
 
 def parse_x3d_model(uom_file: str, field_type_mapping: dict, xs_types: dict):
+    """Parse the UOM's node types. Raises OSError for a missing file,
+    etree.ParseError for a malformed one, and ValueError when a node names a
+    base type the model does not define."""
     all_skipped = []
-    try:
-        tree = etree.parse(uom_file)
-    except (etree.ParseError, IOError) as e:
-        print(f"Failed to parse XML file {uom_file}: {e}")
-        return {}, all_skipped
-
-    try:
-        root = tree.getroot()
-        nodes = {}
-    except Exception as e:
-        print(f"Failed to process XML tree: {e}")
-        return {}, all_skipped
+    tree = etree.parse(uom_file)
+    root = tree.getroot()
+    nodes = {}
 
     # Three node categories, one shared parse path. Mixin object types have no
     # primary base; abstract and concrete nodes differ only by is_abstract.
@@ -205,6 +199,13 @@ def parse_x3d_model(uom_file: str, field_type_mapping: dict, xs_types: dict):
         nodes[node_element.get('name')] = node
         all_skipped.extend(skipped)
 
+    # Field types are checked against the type tables; base types are checked
+    # here, so a typo in the UOM cannot emit a class deriving from nothing.
+    for node in nodes.values():
+        for base in ([node.base_type] if node.base_type else []) + list(node.additional_base_types or []):
+            if base not in nodes:
+                raise ValueError(f"{uom_file}: node {node.name} names unknown base type {base!r}")
+
     return nodes, all_skipped
 
 
@@ -212,15 +213,11 @@ def parse_enum_definitions(uom_file: str):
     """Parse all BOUNDED SimpleType enumerations from the UOM spec.
 
     Returns a dict keyed by SimpleType name -> ``EnumDef``. Open vocabularies
-    are excluded (they stay scalar). Returns ``{}`` on any parse failure.
+    are excluded (they stay scalar). A missing or malformed file raises, as in
+    parse_x3d_model.
     """
     from x3d_cpp_gen.model.enums import parse_enum_defs
-    try:
-        tree = etree.parse(uom_file)
-    except (etree.ParseError, IOError) as e:
-        print(f"Failed to parse XML file {uom_file}: {e}")
-        return {}
-    return parse_enum_defs(tree.getroot())
+    return parse_enum_defs(etree.parse(uom_file).getroot())
 
 def build_dependency_graph(nodes: Dict[str, X3DNode]) -> Dict[str, List[str]]:
     """Build an ordered inheritance dependency graph.

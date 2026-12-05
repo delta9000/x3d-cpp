@@ -811,7 +811,7 @@ void MotorJoint::accept(NodeVisitor &visitor) const {
 
 void MotorJoint::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesEnabledAxes(getEnabledAxes(), nodeTypeName(), "", out);
+  checkRangesEnabledAxes(getEnabledAxes(), nodeTypeName(), getDEF(), out);
 }
 
 void MotorJoint::checkRangesEnabledAxes(const SFInt32 &value,

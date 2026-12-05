@@ -7,14 +7,18 @@
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Material.hpp"
+#include "x3d/nodes/FontStyle.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
+#include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/TextureProjectorParallel.hpp"
 #include "x3d/nodes/GeoCoordinate.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "X3DParse.hpp"
 
+#include <algorithm>
 #include <any>
+#include <stdexcept>
 #include <memory>
 #include <string>
 #include <vector>
@@ -218,4 +222,56 @@ TEST_CASE("geoSystem validation accepts spec tokens on every geospatial node") {
   CHECK(hasWarning(*geo));
   geo->setGeoSystemUnchecked({"UTM"});
   CHECK(hasWarning(*geo));
+}
+
+TEST_CASE("range warnings: exclusive UOM bounds are checked and name the DEF") {
+  // Sphere.radius is (0,inf); Viewpoint.fieldOfView is (0,3.1416).
+  const std::string xml =
+      "<X3D profile='Immersive' version='4.0'><Scene>"
+      "<Shape><Sphere DEF='Ball' radius='0'/></Shape>"
+      "<Viewpoint fieldOfView='3.1416'/>"
+      "</Scene></X3D>";
+  const auto doc = x3d::codec::parseDocument(xml);
+  std::vector<std::string> messages;
+  for (const auto &d : doc.rangeWarnings) messages.push_back(d.message());
+  CHECK(std::find(messages.begin(), messages.end(),
+                  "Sphere DEF Ball.radius: radius not above exclusive minimum of 0") !=
+        messages.end());
+  CHECK(std::find(messages.begin(), messages.end(),
+                  "Viewpoint.fieldOfView: fieldOfView not below exclusive maximum of 3.1416") !=
+        messages.end());
+
+  // The typed setter enforces the same bounds; the reflection write keeps the
+  // authored value.
+  auto vp = createX3DNode("Viewpoint");
+  auto &typed = dynamic_cast<Viewpoint &>(*vp);
+  CHECK_THROWS_AS(typed.setFieldOfView(0.0f), std::out_of_range);
+  CHECK_NOTHROW(typed.setFieldOfView(0.5f));
+  CHECK_NOTHROW(typed.setFieldOfViewUnchecked(0.0f));
+  CHECK(typed.getFieldOfView() == 0.0f);
+
+  const std::string inRange =
+      "<X3D profile='Immersive' version='4.0'><Scene>"
+      "<Shape><Sphere radius='0.001'/></Shape><Viewpoint fieldOfView='3.14'/>"
+      "</Scene></X3D>";
+  CHECK(x3d::codec::parseDocument(inRange).rangeWarnings.empty());
+}
+
+TEST_CASE("range warnings: FontStyle justify round-trips token by token") {
+  const auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Immersive' version='4.0'><Scene><Shape><Text>"
+      "<FontStyle DEF='F' justify='\"MIDDLE\" \"BEGIN\"'/>"
+      "</Text></Shape></Scene></X3D>");
+  auto fs = doc.scene.defs.at("F");
+  const std::vector<JustifyChoices> want{JustifyChoices::MIDDLE, JustifyChoices::BEGIN};
+  CHECK(dynamic_cast<FontStyle &>(*fs).getJustify() == want);
+  const FieldInfo *justify = nullptr;
+  for (const auto &f : fs->fields())
+    if (f.x3dName == "justify") justify = &f;
+  REQUIRE(justify);
+  const std::string tokens = justify->getEnumString(*fs);
+  CHECK(tokens == "MIDDLE BEGIN");
+  justify->setEnumString(*fs, "END");
+  justify->setEnumString(*fs, tokens);
+  CHECK(dynamic_cast<FontStyle &>(*fs).getJustify() == want);
 }

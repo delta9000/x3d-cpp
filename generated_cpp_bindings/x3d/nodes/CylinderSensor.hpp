@@ -107,7 +107,18 @@ public:
    * @details clamps rotation_changed events within range of min/max values
    * Hint: if minAngle > maxAngle, rotation is not clamped.
    */
-  void setMaxAngle(const SFFloat &value) { _maxAngle = value; }
+  void setMaxAngle(const SFFloat &value) {
+
+    validateMaxAngle(value);
+
+    _maxAngle = value;
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setMaxAngle() for range validation.
+   */
+  void setMaxAngleUnchecked(const SFFloat &value) { _maxAngle = value; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -121,7 +132,18 @@ public:
    * @details clamps rotation_changed events within range of min/max values
    * Hint: if minAngle > maxAngle, rotation is not clamped.
    */
-  void setMinAngle(const SFFloat &value) { _minAngle = value; }
+  void setMinAngle(const SFFloat &value) {
+
+    validateMinAngle(value);
+
+    _minAngle = value;
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setMinAngle() for range validation.
+   */
+  void setMinAngleUnchecked(const SFFloat &value) { _minAngle = value; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -182,6 +204,24 @@ protected:
                                    const std::string &defName,
                                    std::vector<RangeDiagnostic> &out);
 
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesMaxAngle(const SFFloat &value,
+                                  const std::string &nodeType,
+                                  const std::string &defName,
+                                  std::vector<RangeDiagnostic> &out);
+
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesMinAngle(const SFFloat &value,
+                                  const std::string &nodeType,
+                                  const std::string &defName,
+                                  std::vector<RangeDiagnostic> &out);
+
 private:
   static void validateDiskAngle(const SFFloat &value) {
 
@@ -189,6 +229,24 @@ private:
       throw std::out_of_range("diskAngle below minimum of 0");
     if (value > 1.5708f)
       throw std::out_of_range("diskAngle above maximum of 1.5708");
+  }
+
+  static void validateMaxAngle(const SFFloat &value) {
+
+    if (value <= -6.2832f)
+      throw std::out_of_range(
+          "maxAngle not above exclusive minimum of -6.2832");
+    if (value >= 6.2832f)
+      throw std::out_of_range("maxAngle not below exclusive maximum of 6.2832");
+  }
+
+  static void validateMinAngle(const SFFloat &value) {
+
+    if (value <= -6.2832f)
+      throw std::out_of_range(
+          "minAngle not above exclusive minimum of -6.2832");
+    if (value >= 6.2832f)
+      throw std::out_of_range("minAngle not below exclusive maximum of 6.2832");
   }
 
   SFRotation _axisRotation{SFRotation{0, 0, 1, 0}};

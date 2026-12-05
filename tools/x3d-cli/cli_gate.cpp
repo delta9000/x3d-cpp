@@ -52,10 +52,9 @@ static std::vector<GoldenVerdict> loadVerdicts(const std::string &tsvPath) {
     std::ifstream f(tsvPath);
     if (!f) throw std::runtime_error("cannot open verdicts TSV: " + tsvPath);
     std::string line;
-    bool header = true;
     while (std::getline(f, line)) {
-        if (header) { header = false; continue; }
-        if (line.empty()) continue;
+        // Skip comments and the column header (writeBaseline emits both).
+        if (line.empty() || line[0] == '#' || line == "check_key\tresult") continue;
         // tab-separated: relpath \t verdict \t note
         std::vector<std::string> cols;
         std::string cur;
@@ -402,7 +401,7 @@ static void writeReport(const std::string &outPath,
 
 // Baseline PASS/FAIL state (regression gate)
 //
-// Key format: "validate\t<relpath>" or "convert\t<relpath>:<from>-><to>"
+// Key format: "validate:<relpath>" or "convert:<relpath>:<from>-><to>"
 // Value: "PASS" or "FAIL"
 using BaselineMap = std::unordered_map<std::string, std::string>;
 
@@ -411,10 +410,9 @@ static BaselineMap loadBaseline(const std::string &path) {
     std::ifstream f(path);
     if (!f) return out; // empty → no baseline loaded
     std::string line;
-    bool header = true;
     while (std::getline(f, line)) {
-        if (header) { header = false; continue; }
-        if (line.empty()) continue;
+        // Skip comments and the column header (writeBaseline emits both).
+        if (line.empty() || line[0] == '#' || line == "check_key\tresult") continue;
         auto tab = line.find('\t');
         if (tab == std::string::npos) continue;
         std::string key = line.substr(0, tab);

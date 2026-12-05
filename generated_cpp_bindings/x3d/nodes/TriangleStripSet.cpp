@@ -505,7 +505,7 @@ void TriangleStripSet::accept(NodeVisitor &visitor) const {
 
 void TriangleStripSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesStripCount(getStripCount(), nodeTypeName(), "", out);
+  checkRangesStripCount(getStripCount(), nodeTypeName(), getDEF(), out);
 }
 
 void TriangleStripSet::checkRangesStripCount(

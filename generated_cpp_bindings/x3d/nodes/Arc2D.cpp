@@ -254,6 +254,51 @@ void Arc2D::accept(NodeVisitor &visitor) const {
   visitor.leave(*this);
 }
 
+void Arc2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesEndAngle(getEndAngle(), nodeTypeName(), getDEF(), out);
+
+  checkRangesRadius(getRadius(), nodeTypeName(), getDEF(), out);
+
+  checkRangesStartAngle(getStartAngle(), nodeTypeName(), getDEF(), out);
+}
+
+void Arc2D::checkRangesEndAngle(const SFFloat &value,
+                                const std::string &nodeType,
+                                const std::string &defName,
+                                std::vector<RangeDiagnostic> &out) {
+  if (value <= -6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "endAngle",
+                        "endAngle not above exclusive minimum of -6.2832"});
+  if (value >= 6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "endAngle",
+                        "endAngle not below exclusive maximum of 6.2832"});
+}
+
+void Arc2D::checkRangesRadius(const SFFloat &value, const std::string &nodeType,
+                              const std::string &defName,
+                              std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
+                                  "radius not above exclusive minimum of 0"});
+}
+
+void Arc2D::checkRangesStartAngle(const SFFloat &value,
+                                  const std::string &nodeType,
+                                  const std::string &defName,
+                                  std::vector<RangeDiagnostic> &out) {
+  if (value <= -6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "startAngle",
+                        "startAngle not above exclusive minimum of -6.2832"});
+  if (value >= 6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "startAngle",
+                        "startAngle not below exclusive maximum of 6.2832"});
+}
+
 namespace factory_detail {
 std::shared_ptr<X3DNode> createArc2D() { return std::make_shared<Arc2D>(); }
 } // namespace factory_detail

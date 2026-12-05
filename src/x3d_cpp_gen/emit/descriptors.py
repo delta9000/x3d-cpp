@@ -250,7 +250,9 @@ def _cmp_literal(bound: str, x3d_type: X3DType) -> str:
 
 
 def _render_constraints(name: str, x3d_type: X3DType,
-                        lo: Optional[str], hi: Optional[str]) -> str:
+                        lo: Optional[str], hi: Optional[str],
+                        lo_ex: Optional[str] = None,
+                        hi_ex: Optional[str] = None) -> str:
     """Render the C++ body of validate<Name>() for a constrained field.
 
     Mirrors the original Jinja constraint ladder exactly (component-wise checks
@@ -270,6 +272,14 @@ def _render_constraints(name: str, x3d_type: X3DType,
             out.append(
                 f'if ({target} > {_cmp_literal(hi, x3d_type)}) throw std::out_of_range('
                 f'"{label} above maximum of {hi}");')
+        if lo_ex is not None:
+            out.append(
+                f'if ({target} <= {_cmp_literal(lo_ex, x3d_type)}) throw std::out_of_range('
+                f'"{label} not above exclusive minimum of {lo_ex}");')
+        if hi_ex is not None:
+            out.append(
+                f'if ({target} >= {_cmp_literal(hi_ex, x3d_type)}) throw std::out_of_range('
+                f'"{label} not below exclusive maximum of {hi_ex}");')
         return "\n".join(out)
 
     def body(prefix: str) -> str:
@@ -289,7 +299,9 @@ def _render_constraints(name: str, x3d_type: X3DType,
 
 
 def _render_range_collect(name: str, x3d_type: X3DType,
-                          lo: Optional[str], hi: Optional[str]) -> str:
+                          lo: Optional[str], hi: Optional[str],
+                          lo_ex: Optional[str] = None,
+                          hi_ex: Optional[str] = None) -> str:
     """Render the C++ body of checkRanges<Name>(): the same bound ladder as
     _render_constraints, but APPENDING a RangeDiagnostic per violation instead of
     throwing. `nodeType` and `defName` are symbols the generated static receives
@@ -308,6 +320,12 @@ def _render_range_collect(name: str, x3d_type: X3DType,
         if hi is not None:
             out.append(f'if ({target} > {_cmp_literal(hi, x3d_type)}) '
                        f'{push(f"{label} above maximum of {hi}")}')
+        if lo_ex is not None:
+            out.append(f'if ({target} <= {_cmp_literal(lo_ex, x3d_type)}) '
+                       f'{push(f"{label} not above exclusive minimum of {lo_ex}")}')
+        if hi_ex is not None:
+            out.append(f'if ({target} >= {_cmp_literal(hi_ex, x3d_type)}) '
+                       f'{push(f"{label} not below exclusive maximum of {hi_ex}")}')
         return "\n".join(out)
 
     def body(prefix: str) -> str:
@@ -355,17 +373,19 @@ def build_descriptor(field, enum_defs: Optional[Dict] = None) -> FieldDescriptor
     )
 
     # Constraint resolution: a color type always clamps to [0,1]; otherwise use
-    # the spec-declared inclusive bounds.
+    # the spec-declared inclusive and exclusive bounds (e.g. Sphere.radius > 0).
     is_color = x3d_type in _COLOR_TYPES
     lo = field.min_inclusive
     hi = field.max_inclusive
+    lo_ex = getattr(field, "min_exclusive", None)
+    hi_ex = getattr(field, "max_exclusive", None)
     if is_color:
         lo, hi = "0", "1"
+        lo_ex = hi_ex = None
     has_bounds = (
         x3d_type is not None
-        and (field.min_inclusive is not None
-             or field.max_inclusive is not None
-             or is_color)
+        and (lo is not None or hi is not None
+             or lo_ex is not None or hi_ex is not None)
     )
     # Throwing validation (validate<Name>() called from the public setter)
     # only makes sense where a public typed setter exists to protect:
@@ -381,11 +401,11 @@ def build_descriptor(field, enum_defs: Optional[Dict] = None) -> FieldDescriptor
         access in ("inputOutput", "initializeOnly") and has_bounds
     )
     constraint_checks = (
-        _render_constraints(field.name, x3d_type, lo, hi)
+        _render_constraints(field.name, x3d_type, lo, hi, lo_ex, hi_ex)
         if wants_throwing_validation else None
     )
     range_collect_body = (
-        _render_range_collect(field.name, x3d_type, lo, hi)
+        _render_range_collect(field.name, x3d_type, lo, hi, lo_ex, hi_ex)
         if wants_range_diagnostics else None
     )
 

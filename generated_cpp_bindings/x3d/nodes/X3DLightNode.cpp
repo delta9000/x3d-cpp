@@ -335,13 +335,15 @@ void X3DLightNode::accept(NodeVisitor &visitor) const {
 
 void X3DLightNode::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAmbientIntensity(getAmbientIntensity(), nodeTypeName(), "", out);
+  checkRangesAmbientIntensity(getAmbientIntensity(), nodeTypeName(), getDEF(),
+                              out);
 
-  checkRangesColor(getColor(), nodeTypeName(), "", out);
+  checkRangesColor(getColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesIntensity(getIntensity(), nodeTypeName(), "", out);
+  checkRangesIntensity(getIntensity(), nodeTypeName(), getDEF(), out);
 
-  checkRangesShadowIntensity(getShadowIntensity(), nodeTypeName(), "", out);
+  checkRangesShadowIntensity(getShadowIntensity(), nodeTypeName(), getDEF(),
+                             out);
 }
 
 void X3DLightNode::checkRangesAmbientIntensity(

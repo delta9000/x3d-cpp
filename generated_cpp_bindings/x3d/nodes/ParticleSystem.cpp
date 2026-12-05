@@ -708,17 +708,19 @@ void ParticleSystem::accept(NodeVisitor &visitor) const {
 
 void ParticleSystem::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesColorKey(getColorKey(), nodeTypeName(), "", out);
+  checkRangesColorKey(getColorKey(), nodeTypeName(), getDEF(), out);
 
-  checkRangesLifetimeVariation(getLifetimeVariation(), nodeTypeName(), "", out);
+  checkRangesLifetimeVariation(getLifetimeVariation(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesMaxParticles(getMaxParticles(), nodeTypeName(), "", out);
+  checkRangesMaxParticles(getMaxParticles(), nodeTypeName(), getDEF(), out);
 
-  checkRangesParticleLifetime(getParticleLifetime(), nodeTypeName(), "", out);
+  checkRangesParticleLifetime(getParticleLifetime(), nodeTypeName(), getDEF(),
+                              out);
 
-  checkRangesParticleSize(getParticleSize(), nodeTypeName(), "", out);
+  checkRangesParticleSize(getParticleSize(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTexCoordKey(getTexCoordKey(), nodeTypeName(), "", out);
+  checkRangesTexCoordKey(getTexCoordKey(), nodeTypeName(), getDEF(), out);
 }
 
 void ParticleSystem::checkRangesColorKey(const MFFloat &value,

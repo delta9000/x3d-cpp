@@ -143,8 +143,17 @@ def parse_recognized_geometry(text: str) -> set[str]:
 
 
 # Findings (judgments) — schema validation
+# Keys a finding may carry (findings.yaml header); any other key would be
+# dropped silently from every generated view.
+FINDING_KEYS = {"id", "interfaces", "nodes", "component", "clause", "severity",
+                "status", "commit", "summary", "note", "behaves"}
+
+
 def validate_finding(f: dict) -> list[str]:
     errs = []
+    unknown = sorted(set(f) - FINDING_KEYS)
+    if unknown:
+        errs.append(f"unknown key(s) {unknown} (want {sorted(FINDING_KEYS)})")
     for req in ("id", "summary"):
         if not f.get(req):
             errs.append(f"missing '{req}'")
@@ -158,6 +167,26 @@ def validate_finding(f: dict) -> list[str]:
     if bo is not None and bo not in BEHAVES_OVERRIDES:
         errs.append(f"bad behaves override {bo!r} (want {sorted(BEHAVES_OVERRIDES)})")
     return errs
+
+
+def findings_schema_errors(findings: list[dict]) -> dict[str, list[str]]:
+    """Schema errors per finding (keyed by id, or #index), including ids that
+    repeat an earlier finding's id."""
+    errors: dict[str, list[str]] = {}
+    seen_ids: set[str] = set()
+    for i, f in enumerate(findings):
+        errs = validate_finding(f)
+        fid = f.get("id")
+        if fid and fid in seen_ids:
+            errs.append(f"duplicate id {fid!r} (ids are stable keys)")
+        if fid:
+            seen_ids.add(fid)
+        if errs:
+            key = fid or f"#{i}"
+            if key in errors:
+                key = f"{key}#{i}"
+            errors[key] = errs
+    return errors
 
 
 def load_findings(path: pathlib.Path) -> list[dict]:
@@ -283,11 +312,7 @@ def build_model(repo: pathlib.Path) -> dict:
 
     # 5/6. findings + profiles
     findings = load_findings(conf_dir / "findings.yaml")
-    finding_errors: dict[str, list[str]] = {}
-    for i, f in enumerate(findings):
-        errs = validate_finding(f)
-        if errs:
-            finding_errors[f.get("id") or f"#{i}"] = errs
+    finding_errors = findings_schema_errors(findings)
     profiles_doc = yaml.safe_load(_read(conf_dir / "profiles.yaml")) if (conf_dir / "profiles.yaml").exists() else {}
     profiles = profiles_doc.get("profiles", {}) if isinstance(profiles_doc, dict) else {}
 

@@ -20,13 +20,15 @@ def read_ppm_p6(path):
         data = f.read()
     if not data.startswith(b"P6"):
         raise ValueError(f"{path}: not a binary P6 PPM")
-    # Parse header: magic, width, height, maxval — whitespace-separated, then one
-    # whitespace byte before the pixel block. Skip '#' comment lines defensively.
+    # Header: magic, width, height, maxval (whitespace-separated, '#' comments
+    # allowed), then one whitespace byte before the pixel block.
     tokens = []
     i = 2
     while len(tokens) < 3:
         while i < len(data) and data[i:i + 1].isspace():
             i += 1
+        if i >= len(data):
+            raise ValueError(f"{path}: truncated PPM header")
         if data[i:i + 1] == b"#":
             while i < len(data) and data[i:i + 1] not in (b"\n", b"\r"):
                 i += 1
@@ -34,8 +36,13 @@ def read_ppm_p6(path):
         start = i
         while i < len(data) and not data[i:i + 1].isspace():
             i += 1
-        tokens.append(data[start:i])
+        tok = data[start:i]
+        if not tok.isdigit():
+            raise ValueError(f"{path}: bad PPM header token {tok!r}")
+        tokens.append(tok)
     w, h, maxval = (int(t) for t in tokens)
+    if w <= 0 or h <= 0:
+        raise ValueError(f"{path}: bad PPM size {w}x{h}")
     if maxval != 255:
         raise ValueError(f"{path}: only 8-bit PPM supported (maxval={maxval})")
     i += 1  # single whitespace separator after maxval

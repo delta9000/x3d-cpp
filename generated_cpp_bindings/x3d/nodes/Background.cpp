@@ -525,19 +525,19 @@ void Background::accept(NodeVisitor &visitor) const {
 void Background::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DBackgroundNode::checkRangesGroundAngle(X3DBackgroundNode::getGroundAngle(),
-                                            nodeTypeName(), "", out);
+                                            nodeTypeName(), getDEF(), out);
 
   X3DBackgroundNode::checkRangesGroundColor(X3DBackgroundNode::getGroundColor(),
-                                            nodeTypeName(), "", out);
+                                            nodeTypeName(), getDEF(), out);
 
   X3DBackgroundNode::checkRangesSkyAngle(X3DBackgroundNode::getSkyAngle(),
-                                         nodeTypeName(), "", out);
+                                         nodeTypeName(), getDEF(), out);
 
   X3DBackgroundNode::checkRangesSkyColor(X3DBackgroundNode::getSkyColor(),
-                                         nodeTypeName(), "", out);
+                                         nodeTypeName(), getDEF(), out);
 
   X3DBackgroundNode::checkRangesTransparency(
-      X3DBackgroundNode::getTransparency(), nodeTypeName(), "", out);
+      X3DBackgroundNode::getTransparency(), nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

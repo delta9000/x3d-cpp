@@ -148,7 +148,18 @@ public:
    * @details Nominal height (in local coordinate system) of text glyphs, also
    * sets default spacing between adjacent lines of text.
    */
-  void setSize(const SFFloat &value) { _size = value; }
+  void setSize(const SFFloat &value) {
+
+    validateSize(value);
+
+    _size = value;
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setSize() for range validation.
+   */
+  void setSizeUnchecked(const SFFloat &value) { _size = value; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -227,12 +238,26 @@ protected:
    * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
    *        component. Used by validateRanges() to surface lenient-read values.
    */
+  static void checkRangesSize(const SFFloat &value, const std::string &nodeType,
+                              const std::string &defName,
+                              std::vector<RangeDiagnostic> &out);
+
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
   static void checkRangesSpacing(const SFFloat &value,
                                  const std::string &nodeType,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out);
 
 private:
+  static void validateSize(const SFFloat &value) {
+
+    if (value <= 0.0f)
+      throw std::out_of_range("size not above exclusive minimum of 0");
+  }
+
   static void validateSpacing(const SFFloat &value) {
 
     if (value < 0.0f)

@@ -131,7 +131,8 @@ const FieldTable &IsoSurfaceVolumeData::fields() const {
 
         [](X3DNode &n, const std::any &v) {
           dynamic_cast<IsoSurfaceVolumeData &>(n)
-              .X3DVolumeDataNode::setDimensions(std::any_cast<SFVec3f>(v));
+              .X3DVolumeDataNode::setDimensionsUnchecked(
+                  std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -485,7 +486,11 @@ void IsoSurfaceVolumeData::accept(NodeVisitor &visitor) const {
 void IsoSurfaceVolumeData::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesSurfaceTolerance(getSurfaceTolerance(), nodeTypeName(), "", out);
+  X3DVolumeDataNode::checkRangesDimensions(X3DVolumeDataNode::getDimensions(),
+                                           nodeTypeName(), getDEF(), out);
+
+  checkRangesSurfaceTolerance(getSurfaceTolerance(), nodeTypeName(), getDEF(),
+                              out);
 }
 
 void IsoSurfaceVolumeData::checkRangesSurfaceTolerance(

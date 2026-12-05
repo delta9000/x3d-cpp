@@ -92,9 +92,25 @@ public:
    * Access: inputOutput.
    * @details
    */
-  void setDimensions(const SFVec3f &value) { _dimensions = value; }
+  void setDimensions(const SFVec3f &value) {
 
-  void setDimensions(SFVec3f &&value) { _dimensions = std::move(value); }
+    validateDimensions(value);
+
+    _dimensions = value;
+  }
+
+  void setDimensions(SFVec3f &&value) {
+
+    validateDimensions(value);
+
+    _dimensions = std::move(value);
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setDimensions() for range validation.
+   */
+  void setDimensionsUnchecked(const SFVec3f &value) { _dimensions = value; }
 
   /**
    * SFBool; access: inputOutput. Borrows the stored value.
@@ -127,7 +143,31 @@ public:
 
   void accept(NodeVisitor &visitor) const override;
 
+  void validateRanges(std::vector<RangeDiagnostic> &out) const override;
+
+protected:
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesDimensions(const SFVec3f &value,
+                                    const std::string &nodeType,
+                                    const std::string &defName,
+                                    std::vector<RangeDiagnostic> &out);
+
 private:
+  static void validateDimensions(const SFVec3f &value) {
+
+    if (value.x <= 0.0f)
+      throw std::out_of_range("dimensions.x not above exclusive minimum of 0");
+
+    if (value.y <= 0.0f)
+      throw std::out_of_range("dimensions.y not above exclusive minimum of 0");
+
+    if (value.z <= 0.0f)
+      throw std::out_of_range("dimensions.z not above exclusive minimum of 0");
+  }
+
   SFVec3f _bboxCenter{SFVec3f{0, 0, 0}};
 
   SFBool _bboxDisplay{false};

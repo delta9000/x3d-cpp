@@ -98,7 +98,7 @@ const FieldTable &X3DVolumeDataNode::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DVolumeDataNode &>(n).setDimensions(
+          dynamic_cast<X3DVolumeDataNode &>(n).setDimensionsUnchecked(
               std::any_cast<SFVec3f>(v));
         },
 
@@ -318,6 +318,31 @@ void X3DVolumeDataNode::accept(NodeVisitor &visitor) const {
     return;
   }
   visitor.leave(*this);
+}
+
+void X3DVolumeDataNode::validateRanges(
+    std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesDimensions(getDimensions(), nodeTypeName(), getDEF(), out);
+}
+
+void X3DVolumeDataNode::checkRangesDimensions(
+    const SFVec3f &value, const std::string &nodeType,
+    const std::string &defName, std::vector<RangeDiagnostic> &out) {
+  if (value.x <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "dimensions",
+                        "dimensions.x not above exclusive minimum of 0"});
+
+  if (value.y <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "dimensions",
+                        "dimensions.y not above exclusive minimum of 0"});
+
+  if (value.z <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "dimensions",
+                        "dimensions.z not above exclusive minimum of 0"});
 }
 
 } // namespace x3d::nodes

@@ -501,7 +501,7 @@ void TriangleFanSet::accept(NodeVisitor &visitor) const {
 
 void TriangleFanSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesFanCount(getFanCount(), nodeTypeName(), "", out);
+  checkRangesFanCount(getFanCount(), nodeTypeName(), getDEF(), out);
 }
 
 void TriangleFanSet::checkRangesFanCount(const MFInt32 &value,

@@ -436,20 +436,20 @@ void PointLight::accept(NodeVisitor &visitor) const {
 void PointLight::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DLightNode::checkRangesAmbientIntensity(X3DLightNode::getAmbientIntensity(),
-                                            nodeTypeName(), "", out);
+                                            nodeTypeName(), getDEF(), out);
 
-  checkRangesAttenuation(getAttenuation(), nodeTypeName(), "", out);
+  checkRangesAttenuation(getAttenuation(), nodeTypeName(), getDEF(), out);
 
-  X3DLightNode::checkRangesColor(X3DLightNode::getColor(), nodeTypeName(), "",
-                                 out);
+  X3DLightNode::checkRangesColor(X3DLightNode::getColor(), nodeTypeName(),
+                                 getDEF(), out);
 
   X3DLightNode::checkRangesIntensity(X3DLightNode::getIntensity(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 
-  checkRangesRadius(getRadius(), nodeTypeName(), "", out);
+  checkRangesRadius(getRadius(), nodeTypeName(), getDEF(), out);
 
   X3DLightNode::checkRangesShadowIntensity(X3DLightNode::getShadowIntensity(),
-                                           nodeTypeName(), "", out);
+                                           nodeTypeName(), getDEF(), out);
 }
 
 void PointLight::checkRangesAttenuation(const SFVec3f &value,

@@ -92,5 +92,5 @@ def test_validator_failure_surfaces(tmp_path, monkeypatch):
         raise RuntimeError("validator failure")
 
     monkeypatch.setattr("x3d_cpp_gen.conformance.report.validate_document", broken_validator)
-    with pytest.raises(RuntimeError, match="validator failure"):
+    with pytest.raises(RuntimeError, match="clean.x3d: validator failure"):
         build_report(root)

@@ -290,6 +290,31 @@ void Cone::accept(NodeVisitor &visitor) const {
   visitor.leave(*this);
 }
 
+void Cone::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesBottomRadius(getBottomRadius(), nodeTypeName(), getDEF(), out);
+
+  checkRangesHeight(getHeight(), nodeTypeName(), getDEF(), out);
+}
+
+void Cone::checkRangesBottomRadius(const SFFloat &value,
+                                   const std::string &nodeType,
+                                   const std::string &defName,
+                                   std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "bottomRadius",
+                        "bottomRadius not above exclusive minimum of 0"});
+}
+
+void Cone::checkRangesHeight(const SFFloat &value, const std::string &nodeType,
+                             const std::string &defName,
+                             std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "height",
+                                  "height not above exclusive minimum of 0"});
+}
+
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCone() { return std::make_shared<Cone>(); }
 } // namespace factory_detail

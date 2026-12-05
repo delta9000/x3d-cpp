@@ -123,7 +123,7 @@ const FieldTable &GeoViewpoint::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<GeoViewpoint &>(n).setFieldOfView(
+          dynamic_cast<GeoViewpoint &>(n).setFieldOfViewUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -608,7 +608,23 @@ void GeoViewpoint::accept(NodeVisitor &visitor) const {
 
 void GeoViewpoint::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesSpeedFactor(getSpeedFactor(), nodeTypeName(), "", out);
+  checkRangesFieldOfView(getFieldOfView(), nodeTypeName(), getDEF(), out);
+
+  checkRangesSpeedFactor(getSpeedFactor(), nodeTypeName(), getDEF(), out);
+}
+
+void GeoViewpoint::checkRangesFieldOfView(const SFFloat &value,
+                                          const std::string &nodeType,
+                                          const std::string &defName,
+                                          std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "fieldOfView",
+                        "fieldOfView not above exclusive minimum of 0"});
+  if (value >= 3.1416f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "fieldOfView",
+                        "fieldOfView not below exclusive maximum of 3.1416"});
 }
 
 void GeoViewpoint::checkRangesSpeedFactor(const SFFloat &value,

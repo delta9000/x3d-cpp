@@ -448,7 +448,7 @@ void TransformSensor::accept(NodeVisitor &visitor) const {
 void TransformSensor::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DEnvironmentalSensorNode::checkRangesSize(
-      X3DEnvironmentalSensorNode::getSize(), nodeTypeName(), "", out);
+      X3DEnvironmentalSensorNode::getSize(), nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

@@ -324,6 +324,31 @@ void Cylinder::accept(NodeVisitor &visitor) const {
   visitor.leave(*this);
 }
 
+void Cylinder::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesHeight(getHeight(), nodeTypeName(), getDEF(), out);
+
+  checkRangesRadius(getRadius(), nodeTypeName(), getDEF(), out);
+}
+
+void Cylinder::checkRangesHeight(const SFFloat &value,
+                                 const std::string &nodeType,
+                                 const std::string &defName,
+                                 std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "height",
+                                  "height not above exclusive minimum of 0"});
+}
+
+void Cylinder::checkRangesRadius(const SFFloat &value,
+                                 const std::string &nodeType,
+                                 const std::string &defName,
+                                 std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
+                                  "radius not above exclusive minimum of 0"});
+}
+
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCylinder() {
   return std::make_shared<Cylinder>();

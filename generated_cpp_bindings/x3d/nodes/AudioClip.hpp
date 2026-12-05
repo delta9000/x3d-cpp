@@ -86,7 +86,18 @@ public:
    * Access: inputOutput.
    * @details Multiplier for the rate at which sampled sound is played.
    */
-  void setPitch(const SFFloat &value) { _pitch = value; }
+  void setPitch(const SFFloat &value) {
+
+    validatePitch(value);
+
+    _pitch = value;
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setPitch() for range validation.
+   */
+  void setPitchUnchecked(const SFFloat &value) { _pitch = value; }
 
   std::string nodeTypeName() const override;
 
@@ -109,7 +120,23 @@ public:
 
   void validateRanges(std::vector<RangeDiagnostic> &out) const override;
 
+protected:
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesPitch(const SFFloat &value,
+                               const std::string &nodeType,
+                               const std::string &defName,
+                               std::vector<RangeDiagnostic> &out);
+
 private:
+  static void validatePitch(const SFFloat &value) {
+
+    if (value <= 0.0f)
+      throw std::out_of_range("pitch not above exclusive minimum of 0");
+  }
+
   SFTime _duration_changed{};
 
   SFBool _loop{false};

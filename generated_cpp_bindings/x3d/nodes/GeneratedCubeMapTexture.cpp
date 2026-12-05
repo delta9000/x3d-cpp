@@ -316,6 +316,20 @@ void GeneratedCubeMapTexture::accept(NodeVisitor &visitor) const {
   visitor.leave(*this);
 }
 
+void GeneratedCubeMapTexture::validateRanges(
+    std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesSize(getSize(), nodeTypeName(), getDEF(), out);
+}
+
+void GeneratedCubeMapTexture::checkRangesSize(
+    const SFInt32 &value, const std::string &nodeType,
+    const std::string &defName, std::vector<RangeDiagnostic> &out) {
+  if (value <= 0)
+    out.push_back(RangeDiagnostic{nodeType, defName, "size",
+                                  "size not above exclusive minimum of 0"});
+}
+
 namespace factory_detail {
 std::shared_ptr<X3DNode> createGeneratedCubeMapTexture() {
   return std::make_shared<GeneratedCubeMapTexture>();

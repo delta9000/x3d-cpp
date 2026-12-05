@@ -5,6 +5,7 @@ from typing import Dict
 from x3d_cpp_gen.parser import X3DNode
 from x3d_cpp_gen.backends.cpp_header import CppHeaderBackend, TEMPLATES_DIR
 
+from x3d_cpp_gen.emit.naming import cpp_comment
 from x3d_cpp_gen.emit.naming import cpp_str as _cpp_str  # noqa: F401
 from x3d_cpp_gen.emit.defaults import (  # noqa: F401
     tokenize_mfstring, cpp_string_literal,
@@ -218,7 +219,7 @@ def gen_enums_header(enum_defs) -> str:
     for name in sorted(enum_defs):
         ed = enum_defs[name]
         if ed.description:
-            lines.append(f"// {ed.cpp_name}: {ed.description}")
+            lines.append(f"// {ed.cpp_name}: {cpp_comment(ed.description)}")
         lines.append(f"enum class {ed.cpp_name} {{")
         for m in ed.members:
             lines.append(f"    {m.cpp_name},  // \"{m.value}\"")

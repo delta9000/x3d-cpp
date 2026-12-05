@@ -527,7 +527,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `SOVERSION` and ELF symbol version now follow `X3D_C_API_VERSION`:
   `libx3d_c.so.2` with version node `X3D_C_2` (was `libx3d_c.so.1`, `X3D_C_1`).
   Hosts linked against the old soname must relink.
-
+- **Exclusive UOM bounds are enforced (generated bindings).** The 55
+  `minExclusive`/`maxExclusive` bounds (e.g. `Sphere.radius > 0`,
+  `Viewpoint.fieldOfView` in (0, 3.1416), `X3DVolumeDataNode.dimensions > 0`)
+  now produce range diagnostics, and the typed public setters of those
+  `inputOutput` fields throw `std::out_of_range`; reflection writes keep the
+  authored value through `set<Name>Unchecked()`. Range diagnostics carry the
+  node's DEF name.
+- **`JustifyChoices` holds tokens.** The combined members (`MIDDLE_BEGIN`,
+  `BEGIN_BEGIN`, ...) are gone; a justify value is a vector of `BEGIN`,
+  `FIRST`, `MIDDLE` and `END`, so it round-trips through `getEnumString`.
+  `from_string("H-Anim")` gives `ComponentNameChoices::H_ANIM`.
+- **x3d CLI.** `extract --glb` embeds only texture files inside the input
+  file's directory (ADR-0038) and at most 256 MiB; `extract` STL skips line
+  and point meshes, drops a triangle with a bad index whole, and transforms
+  normals by the inverse transpose. `sim` rejects non-finite `--fps` and
+  `--duration` and runs at most 1,000,000 ticks. `validate --json` escapes
+  control characters.
 - **Per-event field lookups no longer copy the field table.** Dirty
   classification, `postEvent` type checks, `postOutputEvent`, ROUTE delivery
   and Script SAI field access used `effectiveFields()`, which copies the

@@ -368,7 +368,8 @@ const FieldTable &HAnimJoint::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimJoint &>(n).setScale(std::any_cast<SFVec3f>(v));
+          dynamic_cast<HAnimJoint &>(n).setScaleUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -681,9 +682,28 @@ void HAnimJoint::accept(NodeVisitor &visitor) const {
 
 void HAnimJoint::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesSkinCoordIndex(getSkinCoordIndex(), nodeTypeName(), "", out);
+  checkRangesScale(getScale(), nodeTypeName(), getDEF(), out);
 
-  checkRangesStiffness(getStiffness(), nodeTypeName(), "", out);
+  checkRangesSkinCoordIndex(getSkinCoordIndex(), nodeTypeName(), getDEF(), out);
+
+  checkRangesStiffness(getStiffness(), nodeTypeName(), getDEF(), out);
+}
+
+void HAnimJoint::checkRangesScale(const SFVec3f &value,
+                                  const std::string &nodeType,
+                                  const std::string &defName,
+                                  std::vector<RangeDiagnostic> &out) {
+  if (value.x <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
+                                  "scale.x not above exclusive minimum of 0"});
+
+  if (value.y <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
+                                  "scale.y not above exclusive minimum of 0"});
+
+  if (value.z <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
+                                  "scale.z not above exclusive minimum of 0"});
 }
 
 void HAnimJoint::checkRangesSkinCoordIndex(const MFInt32 &value,

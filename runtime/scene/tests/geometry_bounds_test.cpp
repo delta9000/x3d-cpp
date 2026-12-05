@@ -140,7 +140,7 @@ TEST_CASE("text_bounds_fontmetrics") {
   setF(text, "string", std::any(std::vector<std::string>{"W0", "WW"}));
   auto fstyle = createX3DNode("FontStyle");
   setF(fstyle, "justify",
-       std::any(std::vector<JustifyChoices>{JustifyChoices::MIDDLE_MIDDLE}));
+       std::any(std::vector<JustifyChoices>{JustifyChoices::MIDDLE, JustifyChoices::MIDDLE}));
   setF(text, "fontStyle", std::any(std::shared_ptr<X3DNode>(fstyle)));
 
   const FontMetrics fm = fakeMetrics();
@@ -206,8 +206,8 @@ TEST_CASE("Text uses font ascent and descent for layout, outputs and advance-cel
   // the minor axis is [-0.875, 2.125] from its baseline, and the baseline
   // pitch is 1.5. The major extent is 3 and the minor extent is 4.5.
   const auto minOnAxis = [](JustifyChoices justify, bool increasing, float extent) {
-    if (justify == JustifyChoices::MIDDLE_MIDDLE) return -extent / 2.0f;
-    return (justify == JustifyChoices::BEGIN_BEGIN) == increasing ? 0.0f : -extent;
+    if (justify == JustifyChoices::MIDDLE) return -extent / 2.0f;
+    return (justify == JustifyChoices::BEGIN) == increasing ? 0.0f : -extent;
   };
   for (const bool horizontal : {true, false}) {
     setF(font, "horizontal", horizontal);
@@ -215,14 +215,14 @@ TEST_CASE("Text uses font ascent and descent for layout, outputs and advance-cel
       setF(font, "leftToRight", leftToRight);
       for (const bool topToBottom : {true, false}) {
         setF(font, "topToBottom", topToBottom);
-        for (const auto justify : {JustifyChoices::BEGIN_BEGIN,
-                                  JustifyChoices::MIDDLE_MIDDLE,
-                                  JustifyChoices::END_END}) {
+        for (const auto justify : {JustifyChoices::BEGIN,
+                                  JustifyChoices::MIDDLE,
+                                  JustifyChoices::END}) {
           CAPTURE(horizontal);
           CAPTURE(leftToRight);
           CAPTURE(topToBottom);
           CAPTURE(static_cast<int>(justify));
-          setF(font, "justify", std::vector<JustifyChoices>{justify});
+          setF(font, "justify", std::vector<JustifyChoices>{justify, justify});
 
           const bool majorIncreasing = horizontal ? leftToRight : !topToBottom;
           const bool minorIncreasing = horizontal ? !topToBottom : leftToRight;

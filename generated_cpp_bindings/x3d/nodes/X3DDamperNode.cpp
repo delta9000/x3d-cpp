@@ -293,9 +293,9 @@ void X3DDamperNode::accept(NodeVisitor &visitor) const {
 
 void X3DDamperNode::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesOrder(getOrder(), nodeTypeName(), "", out);
+  checkRangesOrder(getOrder(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTau(getTau(), nodeTypeName(), "", out);
+  checkRangesTau(getTau(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DDamperNode::checkRangesOrder(const SFInt32 &value,

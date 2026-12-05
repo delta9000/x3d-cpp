@@ -586,20 +586,20 @@ void X3DTextureProjectorNode::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
   X3DLightNode::checkRangesAmbientIntensity(X3DLightNode::getAmbientIntensity(),
-                                            nodeTypeName(), "", out);
+                                            nodeTypeName(), getDEF(), out);
 
-  X3DLightNode::checkRangesColor(X3DLightNode::getColor(), nodeTypeName(), "",
-                                 out);
+  X3DLightNode::checkRangesColor(X3DLightNode::getColor(), nodeTypeName(),
+                                 getDEF(), out);
 
-  checkRangesFarDistance(getFarDistance(), nodeTypeName(), "", out);
+  checkRangesFarDistance(getFarDistance(), nodeTypeName(), getDEF(), out);
 
   X3DLightNode::checkRangesIntensity(X3DLightNode::getIntensity(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 
-  checkRangesNearDistance(getNearDistance(), nodeTypeName(), "", out);
+  checkRangesNearDistance(getNearDistance(), nodeTypeName(), getDEF(), out);
 
   X3DLightNode::checkRangesShadowIntensity(X3DLightNode::getShadowIntensity(),
-                                           nodeTypeName(), "", out);
+                                           nodeTypeName(), getDEF(), out);
 }
 
 void X3DTextureProjectorNode::checkRangesFarDistance(

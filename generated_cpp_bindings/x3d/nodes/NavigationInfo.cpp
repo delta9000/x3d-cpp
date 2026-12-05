@@ -456,13 +456,14 @@ void NavigationInfo::accept(NodeVisitor &visitor) const {
 
 void NavigationInfo::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAvatarSize(getAvatarSize(), nodeTypeName(), "", out);
+  checkRangesAvatarSize(getAvatarSize(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSpeed(getSpeed(), nodeTypeName(), "", out);
+  checkRangesSpeed(getSpeed(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTransitionTime(getTransitionTime(), nodeTypeName(), "", out);
+  checkRangesTransitionTime(getTransitionTime(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVisibilityLimit(getVisibilityLimit(), nodeTypeName(), "", out);
+  checkRangesVisibilityLimit(getVisibilityLimit(), nodeTypeName(), getDEF(),
+                             out);
 }
 
 void NavigationInfo::checkRangesAvatarSize(const MFFloat &value,

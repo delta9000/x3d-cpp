@@ -634,19 +634,20 @@ void SpatialSound::accept(NodeVisitor &visitor) const {
 
 void SpatialSound::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesConeInnerAngle(getConeInnerAngle(), nodeTypeName(), "", out);
+  checkRangesConeInnerAngle(getConeInnerAngle(), nodeTypeName(), getDEF(), out);
 
-  checkRangesConeOuterAngle(getConeOuterAngle(), nodeTypeName(), "", out);
+  checkRangesConeOuterAngle(getConeOuterAngle(), nodeTypeName(), getDEF(), out);
 
-  checkRangesIntensity(getIntensity(), nodeTypeName(), "", out);
+  checkRangesIntensity(getIntensity(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMaxDistance(getMaxDistance(), nodeTypeName(), "", out);
+  checkRangesMaxDistance(getMaxDistance(), nodeTypeName(), getDEF(), out);
 
-  checkRangesPriority(getPriority(), nodeTypeName(), "", out);
+  checkRangesPriority(getPriority(), nodeTypeName(), getDEF(), out);
 
-  checkRangesReferenceDistance(getReferenceDistance(), nodeTypeName(), "", out);
+  checkRangesReferenceDistance(getReferenceDistance(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesRolloffFactor(getRolloffFactor(), nodeTypeName(), "", out);
+  checkRangesRolloffFactor(getRolloffFactor(), nodeTypeName(), getDEF(), out);
 }
 
 void SpatialSound::checkRangesConeInnerAngle(

@@ -378,12 +378,12 @@ void UnlitMaterial::accept(NodeVisitor &visitor) const {
 
 void UnlitMaterial::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), "", out);
+  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), getDEF(), out);
 
   X3DOneSidedMaterialNode::checkRangesNormalScale(
-      X3DOneSidedMaterialNode::getNormalScale(), nodeTypeName(), "", out);
+      X3DOneSidedMaterialNode::getNormalScale(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTransparency(getTransparency(), nodeTypeName(), "", out);
+  checkRangesTransparency(getTransparency(), nodeTypeName(), getDEF(), out);
 }
 
 void UnlitMaterial::checkRangesEmissiveColor(

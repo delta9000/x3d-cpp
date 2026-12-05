@@ -739,22 +739,24 @@ void Material::accept(NodeVisitor &visitor) const {
 
 void Material::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAmbientIntensity(getAmbientIntensity(), nodeTypeName(), "", out);
+  checkRangesAmbientIntensity(getAmbientIntensity(), nodeTypeName(), getDEF(),
+                              out);
 
-  checkRangesDiffuseColor(getDiffuseColor(), nodeTypeName(), "", out);
+  checkRangesDiffuseColor(getDiffuseColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), "", out);
+  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), getDEF(), out);
 
   X3DOneSidedMaterialNode::checkRangesNormalScale(
-      X3DOneSidedMaterialNode::getNormalScale(), nodeTypeName(), "", out);
+      X3DOneSidedMaterialNode::getNormalScale(), nodeTypeName(), getDEF(), out);
 
-  checkRangesOcclusionStrength(getOcclusionStrength(), nodeTypeName(), "", out);
+  checkRangesOcclusionStrength(getOcclusionStrength(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesShininess(getShininess(), nodeTypeName(), "", out);
+  checkRangesShininess(getShininess(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSpecularColor(getSpecularColor(), nodeTypeName(), "", out);
+  checkRangesSpecularColor(getSpecularColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTransparency(getTransparency(), nodeTypeName(), "", out);
+  checkRangesTransparency(getTransparency(), nodeTypeName(), getDEF(), out);
 }
 
 void Material::checkRangesAmbientIntensity(const SFFloat &value,

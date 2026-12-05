@@ -320,11 +320,13 @@ void BoundaryEnhancementVolumeStyle::accept(NodeVisitor &visitor) const {
 void BoundaryEnhancementVolumeStyle::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesBoundaryOpacity(getBoundaryOpacity(), nodeTypeName(), "", out);
+  checkRangesBoundaryOpacity(getBoundaryOpacity(), nodeTypeName(), getDEF(),
+                             out);
 
-  checkRangesOpacityFactor(getOpacityFactor(), nodeTypeName(), "", out);
+  checkRangesOpacityFactor(getOpacityFactor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesRetainedOpacity(getRetainedOpacity(), nodeTypeName(), "", out);
+  checkRangesRetainedOpacity(getRetainedOpacity(), nodeTypeName(), getDEF(),
+                             out);
 }
 
 void BoundaryEnhancementVolumeStyle::checkRangesBoundaryOpacity(

@@ -635,20 +635,21 @@ void PhysicalMaterial::accept(NodeVisitor &visitor) const {
 
 void PhysicalMaterial::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesBaseColor(getBaseColor(), nodeTypeName(), "", out);
+  checkRangesBaseColor(getBaseColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), "", out);
+  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMetallic(getMetallic(), nodeTypeName(), "", out);
+  checkRangesMetallic(getMetallic(), nodeTypeName(), getDEF(), out);
 
   X3DOneSidedMaterialNode::checkRangesNormalScale(
-      X3DOneSidedMaterialNode::getNormalScale(), nodeTypeName(), "", out);
+      X3DOneSidedMaterialNode::getNormalScale(), nodeTypeName(), getDEF(), out);
 
-  checkRangesOcclusionStrength(getOcclusionStrength(), nodeTypeName(), "", out);
+  checkRangesOcclusionStrength(getOcclusionStrength(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesRoughness(getRoughness(), nodeTypeName(), "", out);
+  checkRangesRoughness(getRoughness(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTransparency(getTransparency(), nodeTypeName(), "", out);
+  checkRangesTransparency(getTransparency(), nodeTypeName(), getDEF(), out);
 }
 
 void PhysicalMaterial::checkRangesBaseColor(const SFColor &value,

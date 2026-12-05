@@ -482,7 +482,8 @@ void AudioDestination::accept(NodeVisitor &visitor) const {
 
 void AudioDestination::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesMaxChannelCount(getMaxChannelCount(), nodeTypeName(), "", out);
+  checkRangesMaxChannelCount(getMaxChannelCount(), nodeTypeName(), getDEF(),
+                             out);
 }
 
 void AudioDestination::checkRangesMaxChannelCount(

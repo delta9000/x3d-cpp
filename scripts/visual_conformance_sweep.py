@@ -76,12 +76,20 @@ def front_ref(scene: Path) -> str | None:
 
 
 def fetch_ref(scene: Path, root: Path, img: str, timeout: float) -> Path | None:
-    """Fetch+cache the reference image next to the scene in the corpus tree."""
-    rel = scene.parent.relative_to(root)
-    dest = root / rel / img
+    """Fetch+cache the reference image next to the scene in the corpus tree.
+
+    The image name comes from the scene's metadata, so it is untrusted: a name
+    that resolves outside the corpus tree (``..``, an absolute path) is refused,
+    as fetch_textures does.
+    """
+    dest = (scene.parent / img).resolve()
+    try:
+        relposix = dest.relative_to(root.resolve()).as_posix()
+    except ValueError:
+        return None  # don't write outside the corpus tree
     if dest.exists() and dest.stat().st_size > 0:
         return dest
-    url = f"{URL_BASE}/{rel.as_posix()}/{img}"
+    url = f"{URL_BASE}/{relposix}"
     try:
         with urllib.request.urlopen(url, timeout=timeout) as r:
             data = r.read()
@@ -91,6 +99,24 @@ def fetch_ref(scene: Path, root: Path, img: str, timeout: float) -> Path | None:
         return dest
     except Exception:
         return None
+
+
+def load_done(out_path: Path) -> dict[str, dict]:
+    """Scored records from a previous run, keyed by scene. A line that is not a
+    complete JSON record (an interrupted write) is dropped, and the file is
+    rewritten with the good records so new appends start on a fresh line."""
+    done: dict[str, dict] = {}
+    for line in out_path.read_text(errors="replace").splitlines():
+        if not line.strip():
+            continue
+        try:
+            r = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(r, dict) and isinstance(r.get("scene"), str):
+            done[r["scene"]] = r
+    out_path.write_text("".join(json.dumps(r) + "\n" for r in done.values()))
+    return done
 
 
 def fetch_textures(scene: Path, root: Path, timeout: float) -> None:
@@ -257,13 +283,8 @@ def main() -> int:
     base = root / a.section if a.section else root
     scenes = sorted(base.rglob("*.x3d"))
 
-    done: dict[str, dict] = {}
     out_path = Path(a.out)
-    if out_path.exists() and not a.redo:
-        for line in out_path.read_text().splitlines():
-            if line.strip():
-                r = json.loads(line)
-                done[r["scene"]] = r
+    done = load_done(out_path) if out_path.exists() and not a.redo else {}
     todo = [s for s in scenes if s.relative_to(root).as_posix() not in done]
     if a.limit:
         todo = todo[:a.limit]

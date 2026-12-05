@@ -204,44 +204,51 @@ private:
 
     std::unordered_map<std::string, int> typeCounter;
     std::unordered_set<const X3DNode *> seen;
-    std::function<void(const std::shared_ptr<X3DNode> &)> rec =
-        [&](const std::shared_ptr<X3DNode> &owned) {
-          const X3DNode *n = owned.get();
-          if (!n || !seen.insert(n).second) return;
-          NodeRec r;
-          r.node = n;
-          r.keep = owned;
-          auto dIt = defOf.find(n);
-          if (dIt != defOf.end()) {
-            r.name = dIt->second;
-          } else {
-            const std::string ty = n->nodeTypeName();
-            r.name = ty + "#" + std::to_string(typeCounter[ty]++);
+    // Iterative pre-order walk (an explicit stack, so a deep scene graph cannot
+    // overflow the native stack); children are pushed in reverse so they pop
+    // in document order, and `seen` is checked on pop as a recursive walk would.
+    std::vector<std::shared_ptr<X3DNode>> stack;
+    std::vector<std::shared_ptr<X3DNode>> kids;
+    auto rec = [&](const std::shared_ptr<X3DNode> &start) {
+      stack.push_back(start);
+      while (!stack.empty()) {
+        std::shared_ptr<X3DNode> owned = std::move(stack.back());
+        stack.pop_back();
+        const X3DNode *n = owned.get();
+        if (!n || !seen.insert(n).second) continue;
+        NodeRec r;
+        r.node = n;
+        r.keep = owned;
+        auto dIt = defOf.find(n);
+        if (dIt != defOf.end()) {
+          r.name = dIt->second;
+        } else {
+          const std::string ty = n->nodeTypeName();
+          r.name = ty + "#" + std::to_string(typeCounter[ty]++);
+        }
+        nodes_.push_back(std::move(r));
+        const auto fields = authorFields_
+                                ? x3d::runtime::effectiveFields(*n, *authorFields_)
+                                : n->fields();
+        kids.clear();
+        for (const auto &f : fields) {
+          if (!f.get) continue;
+          if (f.type == X3DFieldType::SFNode) {
+            // Pointer-form any_cast: a type mismatch is skipped, not thrown.
+            std::any v = f.get(*n);
+            const auto *p = std::any_cast<std::shared_ptr<X3DNode>>(&v);
+            if (p && *p) kids.push_back(*p);
+          } else if (f.type == X3DFieldType::MFNode) {
+            std::any v = f.get(*n);
+            const auto *p = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&v);
+            if (p)
+              for (const auto &c : *p)
+                if (c) kids.push_back(c);
           }
-          nodes_.push_back(std::move(r));
-          const auto fields = authorFields_
-                                  ? x3d::runtime::effectiveFields(*n, *authorFields_)
-                                  : n->fields();
-          for (const auto &f : fields) {
-            if (!f.get) continue;
-            if (f.type == X3DFieldType::SFNode) {
-              // Use pointer-form any_cast: returns nullptr on type mismatch
-              // instead of throwing, so a malformed/unexpected field is silently
-              // skipped rather than crashing the tracer.
-              std::any v = f.get(*n);
-              const auto *p =
-                  std::any_cast<std::shared_ptr<X3DNode>>(&v);
-              if (p && *p) rec(*p);
-            } else if (f.type == X3DFieldType::MFNode) {
-              std::any v = f.get(*n);
-              const auto *p =
-                  std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(&v);
-              if (p)
-                for (const auto &c : *p)
-                  if (c) rec(c);
-            }
-          }
-        };
+        }
+        stack.insert(stack.end(), kids.rbegin(), kids.rend());
+      }
+    };
     for (const auto &root : scene.rootNodes) rec(root);
     // A DEF'd node the roots no longer reach is still addressable: an Inline
     // that loaded is replaced in the graph by a Group, and its fields go on

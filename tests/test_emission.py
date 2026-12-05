@@ -126,7 +126,7 @@ def test_node_emits_checkranges_and_validateranges(rendered):
     assert "void validateRanges(std::vector<RangeDiagnostic>& out) const override" in src
 
     # validateRanges passes nodeTypeName() as the concrete type argument.
-    assert 'nodeTypeName(), "", out' in src_c
+    assert "nodeTypeName(), getDEF(), out" in src_c
     # The checker accepts the concrete node type as a parameter.
     assert 'const std::string nodeType = "Material"' not in src_c
     assert "const std::string& nodeType" in src
@@ -150,8 +150,9 @@ def test_validateranges_covers_inherited_mixin_fields(rendered):
             or "X3DFogObject::checkRangesVisibilityRange" in src_c)
     # Fog itself has no own constrained fields, so no bare protected: on Fog.
     # The protected: lives on X3DFogObject (where the statics are defined).
-    # Fog's validateRanges passes nodeTypeName() so diagnostics say "Fog".
-    assert 'nodeTypeName(), "", out' in src_c
+    # Fog's validateRanges passes nodeTypeName() and getDEF() so diagnostics
+    # name the node type and its DEF.
+    assert "nodeTypeName(), getDEF(), out" in src_c
 
 
 def test_unconstrained_node_has_no_bare_protected(rendered):

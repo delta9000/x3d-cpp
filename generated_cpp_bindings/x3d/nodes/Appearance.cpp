@@ -466,7 +466,7 @@ void Appearance::accept(NodeVisitor &visitor) const {
 
 void Appearance::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAlphaCutoff(getAlphaCutoff(), nodeTypeName(), "", out);
+  checkRangesAlphaCutoff(getAlphaCutoff(), nodeTypeName(), getDEF(), out);
 }
 
 void Appearance::checkRangesAlphaCutoff(const SFFloat &value,

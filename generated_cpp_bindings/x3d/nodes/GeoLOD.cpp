@@ -564,7 +564,7 @@ void GeoLOD::accept(NodeVisitor &visitor) const {
 
 void GeoLOD::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesRange(getRange(), nodeTypeName(), "", out);
+  checkRangesRange(getRange(), nodeTypeName(), getDEF(), out);
 }
 
 void GeoLOD::checkRangesRange(const SFFloat &value, const std::string &nodeType,

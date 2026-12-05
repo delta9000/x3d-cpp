@@ -1422,11 +1422,11 @@ void TransmitterPdu::accept(NodeVisitor &visitor) const {
 
 void TransmitterPdu::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesFrequency(getFrequency(), nodeTypeName(), "", out);
+  checkRangesFrequency(getFrequency(), nodeTypeName(), getDEF(), out);
 
-  checkRangesReadInterval(getReadInterval(), nodeTypeName(), "", out);
+  checkRangesReadInterval(getReadInterval(), nodeTypeName(), getDEF(), out);
 
-  checkRangesWriteInterval(getWriteInterval(), nodeTypeName(), "", out);
+  checkRangesWriteInterval(getWriteInterval(), nodeTypeName(), getDEF(), out);
 }
 
 void TransmitterPdu::checkRangesFrequency(const SFInt32 &value,

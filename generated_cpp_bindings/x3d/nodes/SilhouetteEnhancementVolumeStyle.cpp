@@ -351,13 +351,13 @@ void SilhouetteEnhancementVolumeStyle::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
   checkRangesSilhouetteBoundaryOpacity(getSilhouetteBoundaryOpacity(),
-                                       nodeTypeName(), "", out);
+                                       nodeTypeName(), getDEF(), out);
 
   checkRangesSilhouetteRetainedOpacity(getSilhouetteRetainedOpacity(),
-                                       nodeTypeName(), "", out);
+                                       nodeTypeName(), getDEF(), out);
 
-  checkRangesSilhouetteSharpness(getSilhouetteSharpness(), nodeTypeName(), "",
-                                 out);
+  checkRangesSilhouetteSharpness(getSilhouetteSharpness(), nodeTypeName(),
+                                 getDEF(), out);
 }
 
 void SilhouetteEnhancementVolumeStyle::checkRangesSilhouetteBoundaryOpacity(

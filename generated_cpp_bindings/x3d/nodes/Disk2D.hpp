@@ -108,6 +108,15 @@ protected:
                                      const std::string &defName,
                                      std::vector<RangeDiagnostic> &out);
 
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesOuterRadius(const SFFloat &value,
+                                     const std::string &nodeType,
+                                     const std::string &defName,
+                                     std::vector<RangeDiagnostic> &out);
+
 private:
   SFFloat _innerRadius{0};
 

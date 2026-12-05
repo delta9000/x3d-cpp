@@ -45,6 +45,20 @@ def pascal(s: str) -> str:
     return (s[:1].upper() + s[1:]) if s else s
 
 
+def cpp_comment(s: str) -> str:
+    """Make spec text safe inside a C++ comment (block or line).
+
+    A ``*/`` would close a block comment early and a ``/*`` nests (-Wcomment);
+    a newline would end a line comment and a trailing backslash would splice
+    the next line into it. Other text is kept as is.
+    """
+    if s is None:
+        return ""
+    text = s.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    text = text.replace("*/", "* /").replace("/*", "/ *")
+    return text.rstrip("\\")
+
+
 def cpp_str(s: str) -> str:
     """Escape a Python string into the body of a C++ double-quoted literal.
 

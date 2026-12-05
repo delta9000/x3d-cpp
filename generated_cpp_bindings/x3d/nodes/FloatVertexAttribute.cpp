@@ -284,7 +284,7 @@ void FloatVertexAttribute::accept(NodeVisitor &visitor) const {
 void FloatVertexAttribute::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesNumComponents(getNumComponents(), nodeTypeName(), "", out);
+  checkRangesNumComponents(getNumComponents(), nodeTypeName(), getDEF(), out);
 }
 
 void FloatVertexAttribute::checkRangesNumComponents(

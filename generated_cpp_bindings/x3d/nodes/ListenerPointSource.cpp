@@ -584,8 +584,8 @@ void ListenerPointSource::accept(NodeVisitor &visitor) const {
 void ListenerPointSource::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesInterauralDistance(getInterauralDistance(), nodeTypeName(), "",
-                                out);
+  checkRangesInterauralDistance(getInterauralDistance(), nodeTypeName(),
+                                getDEF(), out);
 }
 
 void ListenerPointSource::checkRangesInterauralDistance(

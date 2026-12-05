@@ -438,7 +438,8 @@ const FieldTable &MovieTexture::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<MovieTexture &>(n).setPitch(std::any_cast<SFFloat>(v));
+          dynamic_cast<MovieTexture &>(n).setPitchUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -805,10 +806,21 @@ void MovieTexture::accept(NodeVisitor &visitor) const {
 void MovieTexture::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DUrlObject::checkRangesAutoRefresh(X3DUrlObject::getAutoRefresh(),
-                                       nodeTypeName(), "", out);
+                                       nodeTypeName(), getDEF(), out);
 
   X3DUrlObject::checkRangesAutoRefreshTimeLimit(
-      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), "", out);
+      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), getDEF(), out);
+
+  checkRangesPitch(getPitch(), nodeTypeName(), getDEF(), out);
+}
+
+void MovieTexture::checkRangesPitch(const SFFloat &value,
+                                    const std::string &nodeType,
+                                    const std::string &defName,
+                                    std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "pitch",
+                                  "pitch not above exclusive minimum of 0"});
 }
 
 namespace factory_detail {

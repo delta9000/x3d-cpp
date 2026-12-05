@@ -299,12 +299,14 @@ void PointProperties::accept(NodeVisitor &visitor) const {
 
 void PointProperties::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesPointSizeMaxValue(getPointSizeMaxValue(), nodeTypeName(), "", out);
+  checkRangesPointSizeMaxValue(getPointSizeMaxValue(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesPointSizeMinValue(getPointSizeMinValue(), nodeTypeName(), "", out);
+  checkRangesPointSizeMinValue(getPointSizeMinValue(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesPointSizeScaleFactor(getPointSizeScaleFactor(), nodeTypeName(), "",
-                                  out);
+  checkRangesPointSizeScaleFactor(getPointSizeScaleFactor(), nodeTypeName(),
+                                  getDEF(), out);
 }
 
 void PointProperties::checkRangesPointSizeMaxValue(

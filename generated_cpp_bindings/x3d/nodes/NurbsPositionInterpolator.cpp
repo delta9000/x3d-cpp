@@ -352,7 +352,7 @@ void NurbsPositionInterpolator::accept(NodeVisitor &visitor) const {
 void NurbsPositionInterpolator::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesOrder(getOrder(), nodeTypeName(), "", out);
+  checkRangesOrder(getOrder(), nodeTypeName(), getDEF(), out);
 }
 
 void NurbsPositionInterpolator::checkRangesOrder(

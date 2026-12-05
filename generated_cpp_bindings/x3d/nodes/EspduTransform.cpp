@@ -2444,9 +2444,9 @@ void EspduTransform::accept(NodeVisitor &visitor) const {
 
 void EspduTransform::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesReadInterval(getReadInterval(), nodeTypeName(), "", out);
+  checkRangesReadInterval(getReadInterval(), nodeTypeName(), getDEF(), out);
 
-  checkRangesWriteInterval(getWriteInterval(), nodeTypeName(), "", out);
+  checkRangesWriteInterval(getWriteInterval(), nodeTypeName(), getDEF(), out);
 }
 
 void EspduTransform::checkRangesReadInterval(

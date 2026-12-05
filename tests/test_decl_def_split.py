@@ -33,7 +33,9 @@ def test_factory_source_declares_per_node_creators_and_defines_registry():
 
 
 
-def test_node_header_declares_fields_without_inline_body(generated_tree):
+def test_node_header_declares_fields_without_inline_body(generated_tree, pinned_clang_format):
+    # The spelling checks below are of formatted output, so they need the tree
+    # formatted by the pinned clang-format (skip locally, fail on CI otherwise).
     out = generated_tree
     box_h = (out / "x3d" / "nodes" / "Box.hpp").read_text()
     box_c = (out / "x3d" / "nodes" / "Box.cpp").read_text()

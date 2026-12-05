@@ -412,11 +412,11 @@ void TexCoordDamper2D::accept(NodeVisitor &visitor) const {
 
 void TexCoordDamper2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  X3DDamperNode::checkRangesOrder(X3DDamperNode::getOrder(), nodeTypeName(), "",
-                                  out);
+  X3DDamperNode::checkRangesOrder(X3DDamperNode::getOrder(), nodeTypeName(),
+                                  getDEF(), out);
 
-  X3DDamperNode::checkRangesTau(X3DDamperNode::getTau(), nodeTypeName(), "",
-                                out);
+  X3DDamperNode::checkRangesTau(X3DDamperNode::getTau(), nodeTypeName(),
+                                getDEF(), out);
 }
 
 namespace factory_detail {

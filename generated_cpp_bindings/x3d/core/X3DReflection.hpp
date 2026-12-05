@@ -152,7 +152,14 @@ private:
  *          concrete type is the field's C++ type (e.g. SFVec3f, std::string,
  *          std::vector<std::shared_ptr<X3DNode>>). Switch on `type` to know
  *          how to interpret it. `get` is empty for write-only (inputOnly)
- *          fields; `set` is empty for non-inputOutput (read-only) fields.
+ *          fields. In generated tables `set` is the runtime write path for
+ *          every access type: inputOutput and initializeOnly store the value
+ *          (constrained fields without the range check), inputOnly delivers
+ *          it to the node's event handler, and outputOnly emits it (the
+ *          node's output, not an author write); it is empty only where no
+ *          such path exists. Author fields (DynamicFieldStore) have `set` for
+ *          inputOnly and inputOutput only. Use `access` to decide whether a
+ *          caller may write a field.
  *          `view` reads the same value without boxing or copying it; it is
  *          null where `get` is empty and for fields with no stored member
  *          (e.g. synthesized author fields), so fall back to `get` there.
@@ -165,7 +172,7 @@ struct FieldInfo {
     std::string containerField;
     // Reads the field's value from a node, boxed in std::any (empty fn if none).
     FieldAccessor<std::any(const X3DNode&)> get;
-    // Writes a boxed value back into a node (empty fn if the field is read-only).
+    // Writes a boxed value into a node: stores, delivers or emits it by `access`.
     FieldAccessor<void(X3DNode&, const std::any&)> set;
     // For SFEnum/MFEnum fields ONLY: token-string access so a node-agnostic
     // codec can read/write the enum value without knowing its concrete

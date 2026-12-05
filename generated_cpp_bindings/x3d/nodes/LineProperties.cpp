@@ -271,7 +271,7 @@ void LineProperties::accept(NodeVisitor &visitor) const {
 
 void LineProperties::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesLinetype(getLinetype(), nodeTypeName(), "", out);
+  checkRangesLinetype(getLinetype(), nodeTypeName(), getDEF(), out);
 }
 
 void LineProperties::checkRangesLinetype(const SFInt32 &value,

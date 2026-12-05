@@ -203,7 +203,7 @@ const FieldTable &NurbsSet::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsSet &>(n).setTessellationScale(
+          dynamic_cast<NurbsSet &>(n).setTessellationScaleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -370,6 +370,22 @@ void NurbsSet::accept(NodeVisitor &visitor) const {
     return;
   }
   visitor.leave(*this);
+}
+
+void NurbsSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesTessellationScale(getTessellationScale(), nodeTypeName(), getDEF(),
+                               out);
+}
+
+void NurbsSet::checkRangesTessellationScale(const SFFloat &value,
+                                            const std::string &nodeType,
+                                            const std::string &defName,
+                                            std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "tessellationScale",
+                        "tessellationScale not above exclusive minimum of 0"});
 }
 
 namespace factory_detail {

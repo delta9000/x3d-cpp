@@ -102,6 +102,15 @@ def test_evidence_comes_from_cmake_and_doctest(tmp_path):
     assert "beta_test" in evidence
 
 
+def test_evidence_skips_build_trees(tmp_path):
+    for tree in ("build", "build-ci", "build-san"):
+        (tmp_path / tree).mkdir()
+        (tmp_path / tree / "t.cmake").write_text(f"add_test(NAME x3d_{tree.replace('-', '_')} COMMAND x)\n")
+    (tmp_path / "cmake").mkdir()
+    (tmp_path / "cmake" / "t.cmake").write_text("add_test(NAME x3d_real COMMAND x)\n")
+    assert css.collect_evidence(tmp_path) == {"x3d_real"}
+
+
 # real register
 def test_real_register_is_clean():
     assert css.run(REPO) == [], "docs/conformance/sai-services.yaml is invalid"

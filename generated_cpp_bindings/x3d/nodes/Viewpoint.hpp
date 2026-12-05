@@ -77,7 +77,18 @@ public:
    * @details Preferred minimum viewing angle from this viewpoint in radians,
    * providing minimum height or minimum width (whichever is smaller).
    */
-  void setFieldOfView(const SFFloat &value) { _fieldOfView = value; }
+  void setFieldOfView(const SFFloat &value) {
+
+    validateFieldOfView(value);
+
+    _fieldOfView = value;
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setFieldOfView() for range validation.
+   */
+  void setFieldOfViewUnchecked(const SFFloat &value) { _fieldOfView = value; }
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.
@@ -112,7 +123,28 @@ public:
 
   void accept(NodeVisitor &visitor) const override;
 
+  void validateRanges(std::vector<RangeDiagnostic> &out) const override;
+
+protected:
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesFieldOfView(const SFFloat &value,
+                                     const std::string &nodeType,
+                                     const std::string &defName,
+                                     std::vector<RangeDiagnostic> &out);
+
 private:
+  static void validateFieldOfView(const SFFloat &value) {
+
+    if (value <= 0.0f)
+      throw std::out_of_range("fieldOfView not above exclusive minimum of 0");
+    if (value >= 3.1416f)
+      throw std::out_of_range(
+          "fieldOfView not below exclusive maximum of 3.1416");
+  }
+
   SFVec3f _centerOfRotation{SFVec3f{0, 0, 0}};
 
   SFFloat _fieldOfView{0.7854f};

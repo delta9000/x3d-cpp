@@ -543,13 +543,15 @@ void TextureProperties::accept(NodeVisitor &visitor) const {
 void TextureProperties::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAnisotropicDegree(getAnisotropicDegree(), nodeTypeName(), "", out);
+  checkRangesAnisotropicDegree(getAnisotropicDegree(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesBorderColor(getBorderColor(), nodeTypeName(), "", out);
+  checkRangesBorderColor(getBorderColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesBorderWidth(getBorderWidth(), nodeTypeName(), "", out);
+  checkRangesBorderWidth(getBorderWidth(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTexturePriority(getTexturePriority(), nodeTypeName(), "", out);
+  checkRangesTexturePriority(getTexturePriority(), nodeTypeName(), getDEF(),
+                             out);
 }
 
 void TextureProperties::checkRangesAnisotropicDegree(

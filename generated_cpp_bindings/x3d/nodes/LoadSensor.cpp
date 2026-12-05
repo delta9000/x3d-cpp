@@ -381,7 +381,7 @@ void LoadSensor::accept(NodeVisitor &visitor) const {
 
 void LoadSensor::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesTimeOut(getTimeOut(), nodeTypeName(), "", out);
+  checkRangesTimeOut(getTimeOut(), nodeTypeName(), getDEF(), out);
 }
 
 void LoadSensor::checkRangesTimeOut(const SFTime &value,

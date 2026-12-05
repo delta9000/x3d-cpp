@@ -201,7 +201,9 @@ void setBindTransform(Node &node, const RtMat4 &matrix) {
     node.setScaleOrientation(axes);
   }
   node.setRotation(rotation);
-  node.setScale({trs.scale.x, trs.scale.y, trs.scale.z});
+  // H-Anim scale is (0,inf); a mirrored source bind keeps its negative axis
+  // as authored data (a range warning on validation), not an import failure.
+  node.setScaleUnchecked({trs.scale.x, trs.scale.y, trs.scale.z});
   node.setTranslation({trs.translation.x, trs.translation.y, trs.translation.z});
 }
 
@@ -1717,7 +1719,7 @@ private:
       if (frame.empty()) {
         h->setTranslation(vec3(t.translation));
         h->setRotation(rotationOf(t.rotation));
-        h->setScale(vec3(t.scale));
+        h->setScaleUnchecked(vec3(t.scale));
         nodeOut_[static_cast<std::size_t>(g.root)] = h;
       } else {
         sourcePlacement = std::make_shared<Transform>();
@@ -1752,7 +1754,7 @@ private:
     for (const auto &t : frame) {
       auto site = std::make_shared<HAnimSite>();
       site->setRotation(rotationOf(t.rotation));
-      site->setScale(vec3(t.scale));
+      site->setScaleUnchecked(vec3(t.scale));
       site->setChildren(std::move(skeleton));
       const auto name = names_.make(hname + "_Basis", "Basis");
       site->setName(name + "_pt");

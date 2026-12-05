@@ -29,7 +29,15 @@ The top-level CMake build produces `build/x3d`.
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
 
 Extraction uses the geometry supported by [MeshBuilder](extract.md). Line and
-point items do not become STL triangles.
+point items do not become STL triangles; `extract` counts them in its skipped
+notes. A triangle with an out-of-range index is dropped whole. STL facet normals
+average the authored normals after the inverse-transpose of the world transform,
+or use the geometric normal when there are none.
+
+`extract --glb` embeds a texture file only under the local-file rules of
+[ADR-0038](../../explanation/decisions/0038-local-resolver-path-confinement.md): a relative url,
+resolved against its document, inside the input file's directory, and at most
+256 MiB. Any other texture stays an external url.
 Canonical output is described in [canonical XML](canonical-xml.md).
 
 ## Convert
@@ -86,7 +94,8 @@ X3DJSAIL baseline is refreshed against them.
 
 ## Simulation
 
-`--fps` selects the step rate. `--ticks` or `--duration` selects the run length.
+`--fps` selects the step rate (finite, above 0). `--ticks` or `--duration`
+selects the run length, at most 1,000,000 ticks.
 `--move 'a -> b over Ds'` drives head position. `--watch DEF.field` restricts
 field tracing, and `--json` selects structured output. `--java` and
 `--java-classpath CP` add the external Java Script engine in builds with X3DRC
@@ -112,7 +121,10 @@ X3DJSAIL fixtures and checks conversion round trips.
 fixtures exist, compares canonical output with X3DJSAIL.
 
 The regression mode rejects a previously passing baseline row that now fails.
-Canonical idempotence is required independently of differential baselines.
+Canonical idempotence is required independently of differential baselines; a
+subset file that is present but cannot be canonicalized fails it. Both gates
+read a baseline's `#` comment lines and `check_key<TAB>result` header as metadata,
+so a header-only baseline counts as empty.
 Run `mise tasks` for the gate and fixture-generation tasks in
 [the task definitions](https://github.com/delta9000/x3d-cpp/blob/main/mise.toml).
 

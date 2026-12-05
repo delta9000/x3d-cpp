@@ -331,13 +331,13 @@ void X3DParticleEmitterNode::accept(NodeVisitor &visitor) const {
 void X3DParticleEmitterNode::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesMass(getMass(), nodeTypeName(), "", out);
+  checkRangesMass(getMass(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSpeed(getSpeed(), nodeTypeName(), "", out);
+  checkRangesSpeed(getSpeed(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSurfaceArea(getSurfaceArea(), nodeTypeName(), "", out);
+  checkRangesSurfaceArea(getSurfaceArea(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVariation(getVariation(), nodeTypeName(), "", out);
+  checkRangesVariation(getVariation(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DParticleEmitterNode::checkRangesMass(

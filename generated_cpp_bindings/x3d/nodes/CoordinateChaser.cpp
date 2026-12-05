@@ -363,7 +363,7 @@ void CoordinateChaser::accept(NodeVisitor &visitor) const {
 void CoordinateChaser::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DChaserNode::checkRangesDuration(X3DChaserNode::getDuration(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

@@ -56,25 +56,30 @@ echo "Corpus dir: ${CORPUS_DIR}"
 echo "Source:     ${LIVE}"
 echo
 
+# Private scratch files (mktemp: unique name, mode 0600), removed on any exit.
+SCRATCH=$(mktemp -d)
+trap 'rm -rf "${SCRATCH}"' EXIT
+FETCH_LOG="${SCRATCH}/fetch.log"
+DEPS_LIST="${SCRATCH}/deps.txt"
+
 echo "== Fetching curated subset (${SUBSET##*/}) =="
 mapfile -t want < <(sed "s#^${PREFIX}##" "${SUBSET}" | grep -vE '^\s*$')
-printf '%s\n' "${want[@]}" | xargs -P "${JOBS}" -I{} bash -c 'fetch_one "$@"' _ {} > /tmp/.x3d_corpus_fetch.$$ 2>&1
-subset_got=$(grep -c '^GOT'  /tmp/.x3d_corpus_fetch.$$ || true)
-subset_miss=$(grep -c '^MISS' /tmp/.x3d_corpus_fetch.$$ || true)
+printf '%s\n' "${want[@]}" | xargs -P "${JOBS}" -I{} bash -c 'fetch_one "$@"' _ {} > "${FETCH_LOG}" 2>&1
+subset_got=$(grep -c '^GOT'  "${FETCH_LOG}" || true)
+subset_miss=$(grep -c '^MISS' "${FETCH_LOG}" || true)
 echo "  subset: ${subset_got} fetched, ${subset_miss} unavailable upstream"
 if [[ "${subset_miss}" -gt 0 ]]; then
   echo "  (these are absent from the live archive — typically pruned upstream since the"
   echo "   subset was committed; the gates tolerate a few missing subset entries):"
-  grep '^MISS' /tmp/.x3d_corpus_fetch.$$ | sed 's/^MISS /    - /'
+  grep '^MISS' "${FETCH_LOG}" | sed 's/^MISS /    - /'
 fi
-rm -f /tmp/.x3d_corpus_fetch.$$
 echo
 
 # subset.txt lists files to TEST; validating them needs the scenes they pull in
 # via Inline url / EXTERNPROTO url (the latter carry a "#ProtoName" fragment).
 echo "== Resolving Inline/EXTERNPROTO dependency closure =="
 for pass in $(seq 1 8); do
-  python3 - "${EXROOT}" <<'PY' > /tmp/.x3d_corpus_deps.$$
+  python3 - "${EXROOT}" <<'PY' > "${DEPS_LIST}"
 import os, sys, re, posixpath
 exroot = sys.argv[1]
 refs = set()
@@ -101,11 +106,10 @@ for dp, _, fs in os.walk(exroot):
                 refs.add(norm)
 print('\n'.join(sorted(refs)))
 PY
-  got=$(grep -vE '^\s*$' /tmp/.x3d_corpus_deps.$$ | xargs -P "${JOBS}" -I{} bash -c 'fetch_one "$@"' _ {} | grep -c '^GOT' || true)
+  got=$(grep -vE '^\s*$' "${DEPS_LIST}" | xargs -P "${JOBS}" -I{} bash -c 'fetch_one "$@"' _ {} | grep -c '^GOT' || true)
   echo "  pass ${pass}: ${got} dependency file(s) fetched"
   [[ "${got}" -eq 0 ]] && break
 done
-rm -f /tmp/.x3d_corpus_deps.$$
 echo
 
 scene_count=$(find "${EXROOT}" -type f \( -name '*.x3d' -o -name '*.x3dv' -o -name '*.wrl' -o -name '*.json' \) | wc -l)

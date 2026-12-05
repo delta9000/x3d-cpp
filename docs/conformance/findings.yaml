@@ -250,7 +250,7 @@
   severity: critical
   status: closed
   summary: TransformSensor has no System — node inert (no isActive/position/orientation_changed).
-  resolution: "Fixed — ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed relative to center in the sensor's local frame. ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it — required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end)."
+  note: "Fixed — ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed relative to center in the sensor's local frame. ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it — required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end)."
 - id: ENV-02
   nodes: [GeoProximitySensor]
   clause: "25.3.8"
@@ -1040,8 +1040,7 @@
   severity: minor
   status: closed
   summary: Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
-  note: Needs push-vs-pop signaling from BindingSystem to distinguish rule 5.1 (reset) from 6.3 (restore stored offset). Per-node offset persists; only the reset-on-rebind path differs. CAVE doesn't exercise viewpoint stacks.
-  resolution: "Fixed in 1d995c7 — BindTransition side-channel (None/Push/Pop) from BindingSystem to ViewpointBindSystem; Pop branch in onBind preserves the stored offset instead of resetting. 3 tests in viewpoint_bind_test.cpp."
+  note: "Fixed in 1d995c7 — BindTransition side-channel (None/Push/Pop) from BindingSystem to ViewpointBindSystem; Pop branch in onBind preserves the stored offset instead of resetting. 3 tests in viewpoint_bind_test.cpp."
 - id: BIND-UNBOUND-ORIGIN
   nodes: [Viewpoint]
   interfaces: [X3DViewpointNode]
@@ -1056,8 +1055,7 @@
   severity: low
   status: closed
   summary: LOOKAT framing distance mixes a world-space radius with a local-frame eye placement, so a non-uniformly-scaled ancestor Transform mis-sizes the framed object.
-  note: Pre-existing; compute the framing distance in the same (local) frame as the placement, or scale by the ancestor factor.
-  resolution: "Fixed in af673bf — X3DExecutionContext::worldBounds now composes ancestor transforms via PickSystem::worldOf (was returning local AABB for non-Transform nodes). Test (6) in navigation_test.cpp asserts scaled framing distance."
+  note: "Fixed in af673bf — X3DExecutionContext::worldBounds now composes ancestor transforms via PickSystem::worldOf (was returning local AABB for non-Transform nodes). Test (6) in navigation_test.cpp asserts scaled framing distance."
 - id: NAV-SMALL-ROTATION
   interfaces: [X3DViewpointNode]
   clause: "ISO/IEC 19775-1 §23.2.3"
@@ -1071,8 +1069,7 @@
   severity: low
   status: closed
   summary: FLY accumulates orientation incrementally (yaw-about-world-up + pitch-about-local-right), so a long mixed drag can introduce gradual horizon roll.
-  note: Pre-existing (unchanged by the offset model). Re-level to world-up each step (decompose to yaw/pitch) if a consumer needs roll-free fly.
-  resolution: "Fixed in 509631d — FLY orientation held as flyYaw_/flyPitch_ scalars; q = Rpitch*Ryaw reconstructed each step (roll-free by construction). Pitch clamped to ±(π/2−ε). Re-decomposes on mode/vp switch. 4 tests in navigation_test.cpp."
+  note: "Fixed in 509631d — FLY orientation held as flyYaw_/flyPitch_ scalars; q = Rpitch*Ryaw reconstructed each step (roll-free by construction). Pitch clamped to ±(π/2−ε). Re-decomposes on mode/vp switch. 4 tests in navigation_test.cpp."
 - id: PROTO-IS-001
   interfaces: [X3DPrototypeInstance]
   nodes: [ProtoInstance]
@@ -1080,7 +1077,7 @@
   severity: major
   status: fixed
   summary: Nested ProtoInstance `MFNode` overrides did not propagate through inner `IS/connect`; inner proto defaulted its own field value.
-  resolution: "Fixed by capturing `ProtoInstance`-local `IS/connect` mappings in readers and applying them during recursive expansion before nested `expandInstance` (runtime/X3DProtoExpand.hpp). Verified with nested proto regression tests in proto_expand_test.cpp and xml_proto_capture_test.cpp."
+  note: "Fixed by capturing `ProtoInstance`-local `IS/connect` mappings in readers and applying them during recursive expansion before nested `expandInstance` (runtime/X3DProtoExpand.hpp). Verified with nested proto regression tests in proto_expand_test.cpp and xml_proto_capture_test.cpp."
 
 # ═══ EXTRACTION ═══════════════════════════════════════════════════════════════
 # Whether extracted render data matches the specification, as distinct from
@@ -3690,7 +3687,7 @@
     getFieldDefinitions, toVRMLString, toXMLString). Tests: ecmascript/quickjs
     backend "node fields" cases.
 
-- id: FOL-6
+- id: FOL-10
   interfaces: [X3DFollowerNode]
   component: Followers
   clause: "39.3.3"

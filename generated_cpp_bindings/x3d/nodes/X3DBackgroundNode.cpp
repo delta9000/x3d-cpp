@@ -391,15 +391,15 @@ void X3DBackgroundNode::accept(NodeVisitor &visitor) const {
 void X3DBackgroundNode::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesGroundAngle(getGroundAngle(), nodeTypeName(), "", out);
+  checkRangesGroundAngle(getGroundAngle(), nodeTypeName(), getDEF(), out);
 
-  checkRangesGroundColor(getGroundColor(), nodeTypeName(), "", out);
+  checkRangesGroundColor(getGroundColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSkyAngle(getSkyAngle(), nodeTypeName(), "", out);
+  checkRangesSkyAngle(getSkyAngle(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSkyColor(getSkyColor(), nodeTypeName(), "", out);
+  checkRangesSkyColor(getSkyColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTransparency(getTransparency(), nodeTypeName(), "", out);
+  checkRangesTransparency(getTransparency(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DBackgroundNode::checkRangesGroundAngle(

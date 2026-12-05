@@ -357,9 +357,9 @@ void MultiTexture::accept(NodeVisitor &visitor) const {
 
 void MultiTexture::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAlpha(getAlpha(), nodeTypeName(), "", out);
+  checkRangesAlpha(getAlpha(), nodeTypeName(), getDEF(), out);
 
-  checkRangesColor(getColor(), nodeTypeName(), "", out);
+  checkRangesColor(getColor(), nodeTypeName(), getDEF(), out);
 }
 
 void MultiTexture::checkRangesAlpha(const SFFloat &value,

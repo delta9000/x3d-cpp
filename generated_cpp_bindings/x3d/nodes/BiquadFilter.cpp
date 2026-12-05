@@ -702,12 +702,12 @@ void BiquadFilter::accept(NodeVisitor &visitor) const {
 
 void BiquadFilter::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesFrequency(getFrequency(), nodeTypeName(), "", out);
+  checkRangesFrequency(getFrequency(), nodeTypeName(), getDEF(), out);
 
-  checkRangesQualityFactor(getQualityFactor(), nodeTypeName(), "", out);
+  checkRangesQualityFactor(getQualityFactor(), nodeTypeName(), getDEF(), out);
 
   X3DSoundProcessingNode::checkRangesTailTime(
-      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), "", out);
+      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), getDEF(), out);
 }
 
 void BiquadFilter::checkRangesFrequency(const SFFloat &value,

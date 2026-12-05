@@ -196,9 +196,25 @@ public:
    * @details Non-uniform x-y-z scale of child coordinate system, adjusted by
    * center and scaleOrientation.
    */
-  void setScale(const SFVec3f &value) { _scale = value; }
+  void setScale(const SFVec3f &value) {
 
-  void setScale(SFVec3f &&value) { _scale = std::move(value); }
+    validateScale(value);
+
+    _scale = value;
+  }
+
+  void setScale(SFVec3f &&value) {
+
+    validateScale(value);
+
+    _scale = std::move(value);
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setScale() for range validation.
+   */
+  void setScaleUnchecked(const SFVec3f &value) { _scale = value; }
 
   /**
    * SFRotation; access: inputOutput. Borrows the stored value.
@@ -363,6 +379,15 @@ protected:
    * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
    *        component. Used by validateRanges() to surface lenient-read values.
    */
+  static void checkRangesScale(const SFVec3f &value,
+                               const std::string &nodeType,
+                               const std::string &defName,
+                               std::vector<RangeDiagnostic> &out);
+
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
   static void checkRangesSkinCoordIndex(const MFInt32 &value,
                                         const std::string &nodeType,
                                         const std::string &defName,
@@ -378,6 +403,18 @@ protected:
                                    std::vector<RangeDiagnostic> &out);
 
 private:
+  static void validateScale(const SFVec3f &value) {
+
+    if (value.x <= 0.0f)
+      throw std::out_of_range("scale.x not above exclusive minimum of 0");
+
+    if (value.y <= 0.0f)
+      throw std::out_of_range("scale.y not above exclusive minimum of 0");
+
+    if (value.z <= 0.0f)
+      throw std::out_of_range("scale.z not above exclusive minimum of 0");
+  }
+
   static void validateSkinCoordIndex(const MFInt32 &value) {
 
     for (const auto &v : value) {

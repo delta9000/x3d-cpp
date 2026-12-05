@@ -639,10 +639,10 @@ void Convolver::accept(NodeVisitor &visitor) const {
 
 void Convolver::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesBuffer(getBuffer(), nodeTypeName(), "", out);
+  checkRangesBuffer(getBuffer(), nodeTypeName(), getDEF(), out);
 
   X3DSoundProcessingNode::checkRangesTailTime(
-      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), "", out);
+      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), getDEF(), out);
 }
 
 void Convolver::checkRangesBuffer(const MFFloat &value,

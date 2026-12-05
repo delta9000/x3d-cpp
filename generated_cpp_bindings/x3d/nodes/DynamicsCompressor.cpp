@@ -754,18 +754,18 @@ void DynamicsCompressor::accept(NodeVisitor &visitor) const {
 void DynamicsCompressor::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAttack(getAttack(), nodeTypeName(), "", out);
+  checkRangesAttack(getAttack(), nodeTypeName(), getDEF(), out);
 
-  checkRangesKnee(getKnee(), nodeTypeName(), "", out);
+  checkRangesKnee(getKnee(), nodeTypeName(), getDEF(), out);
 
-  checkRangesRatio(getRatio(), nodeTypeName(), "", out);
+  checkRangesRatio(getRatio(), nodeTypeName(), getDEF(), out);
 
-  checkRangesRelease(getRelease(), nodeTypeName(), "", out);
+  checkRangesRelease(getRelease(), nodeTypeName(), getDEF(), out);
 
   X3DSoundProcessingNode::checkRangesTailTime(
-      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), "", out);
+      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), getDEF(), out);
 
-  checkRangesThreshold(getThreshold(), nodeTypeName(), "", out);
+  checkRangesThreshold(getThreshold(), nodeTypeName(), getDEF(), out);
 }
 
 void DynamicsCompressor::checkRangesAttack(const SFTime &value,

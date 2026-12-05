@@ -291,9 +291,9 @@ void FillProperties::accept(NodeVisitor &visitor) const {
 
 void FillProperties::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesHatchColor(getHatchColor(), nodeTypeName(), "", out);
+  checkRangesHatchColor(getHatchColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesHatchStyle(getHatchStyle(), nodeTypeName(), "", out);
+  checkRangesHatchStyle(getHatchStyle(), nodeTypeName(), getDEF(), out);
 }
 
 void FillProperties::checkRangesHatchColor(const SFColor &value,

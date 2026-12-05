@@ -345,10 +345,10 @@ void FontLibrary::accept(NodeVisitor &visitor) const {
 void FontLibrary::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DUrlObject::checkRangesAutoRefresh(X3DUrlObject::getAutoRefresh(),
-                                       nodeTypeName(), "", out);
+                                       nodeTypeName(), getDEF(), out);
 
   X3DUrlObject::checkRangesAutoRefreshTimeLimit(
-      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), "", out);
+      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

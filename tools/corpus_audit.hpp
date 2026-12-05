@@ -4,6 +4,8 @@
 #define X3D_TOOLS_CORPUS_AUDIT_HPP
 
 #include "x3d/sdk.hpp"
+#include "InlineResolver.hpp"   // InlinePendingError, InlineCycleError
+#include "X3DProtoResolver.hpp" // ProtoPendingError
 
 #include <algorithm>
 #include <cmath>
@@ -415,14 +417,17 @@ struct EncDef {
   sdk::Encoding hint;       // reparse hint.
 };
 
-// classifyThrow — bucket a reparse exception so a clustering phase can separate
-// expected unresolved-external throws (Inline / EXTERNPROTO url) from genuine
-// "we emitted unparseable output" defects.
-inline bool isExpectedExternalThrow(const std::string &what) {
-  auto has = [&](const char *s) { return what.find(s) != std::string::npos; };
-  return has("EXTERNPROTO") || has("ExternProto") || has("externproto") ||
-         has("Inline") || has("inline") || has("resolve") || has("url") ||
-         has("URL") || has("cannot open") || has("not found") || has("http");
+// isExpectedExternalThrow — bucket a reparse exception so a clustering phase
+// can separate expected unresolved-external throws from genuine "we emitted
+// unparseable output" defects. Classified by exception type, not by message
+// text: the reader reports an Inline or EXTERNPROTO it could not resolve only
+// as InlinePendingError, InlineCycleError or ProtoPendingError (unresolved urls
+// are otherwise lenient warnings), and any other throw is a defect even when
+// its message happens to mention a url.
+inline bool isExpectedExternalThrow(const std::exception &e) {
+  return dynamic_cast<const x3d::runtime::InlinePendingError *>(&e) != nullptr ||
+         dynamic_cast<const x3d::runtime::InlineCycleError *>(&e) != nullptr ||
+         dynamic_cast<const x3d::codec::ProtoPendingError *>(&e) != nullptr;
 }
 
 // auditRoundTrip — run check-family B on ONE parsed document. For each of the
@@ -459,7 +464,7 @@ inline void auditRoundTrip(sdk::X3DDocument &doc, const std::string &file,
       doc1 = sdk::parseDocument(text, e.hint);
     } catch (const std::exception &ex) {
       const std::string what = ex.what();
-      const bool expected = isExpectedExternalThrow(what);
+      const bool expected = isExpectedExternalThrow(ex);
       out.push_back(makeFinding(
           file, expected ? "reparse-throw-external" : "reparse-throw", e.key, "",
           std::string("parseDocument threw: ") + what));

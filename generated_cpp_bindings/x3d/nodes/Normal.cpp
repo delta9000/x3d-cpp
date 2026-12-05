@@ -210,7 +210,7 @@ void Normal::accept(NodeVisitor &visitor) const {
 
 void Normal::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesVector(getVector(), nodeTypeName(), "", out);
+  checkRangesVector(getVector(), nodeTypeName(), getDEF(), out);
 }
 
 void Normal::checkRangesVector(const MFVec3f &value,

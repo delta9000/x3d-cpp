@@ -421,10 +421,10 @@ void HAnimPose::accept(NodeVisitor &visitor) const {
 
 void HAnimPose::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesLoa(getLoa(), nodeTypeName(), "", out);
+  checkRangesLoa(getLoa(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTransitionDuration(getTransitionDuration(), nodeTypeName(), "",
-                                out);
+  checkRangesTransitionDuration(getTransitionDuration(), nodeTypeName(),
+                                getDEF(), out);
 }
 
 void HAnimPose::checkRangesLoa(const SFInt32 &value,

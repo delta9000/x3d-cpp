@@ -260,9 +260,9 @@ void LayerSet::accept(NodeVisitor &visitor) const {
 
 void LayerSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesActiveLayer(getActiveLayer(), nodeTypeName(), "", out);
+  checkRangesActiveLayer(getActiveLayer(), nodeTypeName(), getDEF(), out);
 
-  checkRangesOrder(getOrder(), nodeTypeName(), "", out);
+  checkRangesOrder(getOrder(), nodeTypeName(), getDEF(), out);
 }
 
 void LayerSet::checkRangesActiveLayer(const SFInt32 &value,

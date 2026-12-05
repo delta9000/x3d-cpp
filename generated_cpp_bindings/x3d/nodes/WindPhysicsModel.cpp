@@ -323,11 +323,11 @@ void WindPhysicsModel::accept(NodeVisitor &visitor) const {
 
 void WindPhysicsModel::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesGustiness(getGustiness(), nodeTypeName(), "", out);
+  checkRangesGustiness(getGustiness(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSpeed(getSpeed(), nodeTypeName(), "", out);
+  checkRangesSpeed(getSpeed(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTurbulence(getTurbulence(), nodeTypeName(), "", out);
+  checkRangesTurbulence(getTurbulence(), nodeTypeName(), getDEF(), out);
 }
 
 void WindPhysicsModel::checkRangesGustiness(const SFFloat &value,

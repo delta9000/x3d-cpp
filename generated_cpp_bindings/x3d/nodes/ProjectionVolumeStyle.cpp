@@ -295,8 +295,8 @@ void ProjectionVolumeStyle::accept(NodeVisitor &visitor) const {
 void ProjectionVolumeStyle::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesIntensityThreshold(getIntensityThreshold(), nodeTypeName(), "",
-                                out);
+  checkRangesIntensityThreshold(getIntensityThreshold(), nodeTypeName(),
+                                getDEF(), out);
 }
 
 void ProjectionVolumeStyle::checkRangesIntensityThreshold(

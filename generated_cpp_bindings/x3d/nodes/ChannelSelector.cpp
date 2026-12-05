@@ -426,7 +426,8 @@ void ChannelSelector::accept(NodeVisitor &visitor) const {
 
 void ChannelSelector::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesChannelSelection(getChannelSelection(), nodeTypeName(), "", out);
+  checkRangesChannelSelection(getChannelSelection(), nodeTypeName(), getDEF(),
+                              out);
 }
 
 void ChannelSelector::checkRangesChannelSelection(

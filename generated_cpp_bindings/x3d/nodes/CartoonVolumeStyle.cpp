@@ -331,11 +331,12 @@ void CartoonVolumeStyle::accept(NodeVisitor &visitor) const {
 void CartoonVolumeStyle::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesColorSteps(getColorSteps(), nodeTypeName(), "", out);
+  checkRangesColorSteps(getColorSteps(), nodeTypeName(), getDEF(), out);
 
-  checkRangesOrthogonalColor(getOrthogonalColor(), nodeTypeName(), "", out);
+  checkRangesOrthogonalColor(getOrthogonalColor(), nodeTypeName(), getDEF(),
+                             out);
 
-  checkRangesParallelColor(getParallelColor(), nodeTypeName(), "", out);
+  checkRangesParallelColor(getParallelColor(), nodeTypeName(), getDEF(), out);
 }
 
 void CartoonVolumeStyle::checkRangesColorSteps(

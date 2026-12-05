@@ -518,7 +518,7 @@ void IndexedQuadSet::accept(NodeVisitor &visitor) const {
 
 void IndexedQuadSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesIndex(getIndex(), nodeTypeName(), "", out);
+  checkRangesIndex(getIndex(), nodeTypeName(), getDEF(), out);
 }
 
 void IndexedQuadSet::checkRangesIndex(const MFInt32 &value,

@@ -349,13 +349,13 @@ void AcousticProperties::accept(NodeVisitor &visitor) const {
 void AcousticProperties::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAbsorption(getAbsorption(), nodeTypeName(), "", out);
+  checkRangesAbsorption(getAbsorption(), nodeTypeName(), getDEF(), out);
 
-  checkRangesDiffuse(getDiffuse(), nodeTypeName(), "", out);
+  checkRangesDiffuse(getDiffuse(), nodeTypeName(), getDEF(), out);
 
-  checkRangesRefraction(getRefraction(), nodeTypeName(), "", out);
+  checkRangesRefraction(getRefraction(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSpecular(getSpecular(), nodeTypeName(), "", out);
+  checkRangesSpecular(getSpecular(), nodeTypeName(), getDEF(), out);
 }
 
 void AcousticProperties::checkRangesAbsorption(

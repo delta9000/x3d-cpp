@@ -310,9 +310,10 @@ void EdgeEnhancementVolumeStyle::accept(NodeVisitor &visitor) const {
 void EdgeEnhancementVolumeStyle::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesEdgeColor(getEdgeColor(), nodeTypeName(), "", out);
+  checkRangesEdgeColor(getEdgeColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesGradientThreshold(getGradientThreshold(), nodeTypeName(), "", out);
+  checkRangesGradientThreshold(getGradientThreshold(), nodeTypeName(), getDEF(),
+                               out);
 }
 
 void EdgeEnhancementVolumeStyle::checkRangesEdgeColor(

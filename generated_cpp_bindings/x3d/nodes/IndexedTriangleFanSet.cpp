@@ -530,7 +530,7 @@ void IndexedTriangleFanSet::accept(NodeVisitor &visitor) const {
 void IndexedTriangleFanSet::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesIndex(getIndex(), nodeTypeName(), "", out);
+  checkRangesIndex(getIndex(), nodeTypeName(), getDEF(), out);
 }
 
 void IndexedTriangleFanSet::checkRangesIndex(

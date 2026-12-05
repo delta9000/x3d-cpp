@@ -563,11 +563,15 @@ void ElevationGrid::accept(NodeVisitor &visitor) const {
 
 void ElevationGrid::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesCreaseAngle(getCreaseAngle(), nodeTypeName(), "", out);
+  checkRangesCreaseAngle(getCreaseAngle(), nodeTypeName(), getDEF(), out);
 
-  checkRangesXDimension(getXDimension(), nodeTypeName(), "", out);
+  checkRangesXDimension(getXDimension(), nodeTypeName(), getDEF(), out);
 
-  checkRangesZDimension(getZDimension(), nodeTypeName(), "", out);
+  checkRangesXSpacing(getXSpacing(), nodeTypeName(), getDEF(), out);
+
+  checkRangesZDimension(getZDimension(), nodeTypeName(), getDEF(), out);
+
+  checkRangesZSpacing(getZSpacing(), nodeTypeName(), getDEF(), out);
 }
 
 void ElevationGrid::checkRangesCreaseAngle(const SFFloat &value,
@@ -588,6 +592,15 @@ void ElevationGrid::checkRangesXDimension(const SFInt32 &value,
                                   "xDimension below minimum of 0"});
 }
 
+void ElevationGrid::checkRangesXSpacing(const SFFloat &value,
+                                        const std::string &nodeType,
+                                        const std::string &defName,
+                                        std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "xSpacing",
+                                  "xSpacing not above exclusive minimum of 0"});
+}
+
 void ElevationGrid::checkRangesZDimension(const SFInt32 &value,
                                           const std::string &nodeType,
                                           const std::string &defName,
@@ -595,6 +608,15 @@ void ElevationGrid::checkRangesZDimension(const SFInt32 &value,
   if (value < 0)
     out.push_back(RangeDiagnostic{nodeType, defName, "zDimension",
                                   "zDimension below minimum of 0"});
+}
+
+void ElevationGrid::checkRangesZSpacing(const SFFloat &value,
+                                        const std::string &nodeType,
+                                        const std::string &defName,
+                                        std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "zSpacing",
+                                  "zSpacing not above exclusive minimum of 0"});
 }
 
 namespace factory_detail {

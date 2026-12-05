@@ -462,17 +462,17 @@ void Sound::accept(NodeVisitor &visitor) const {
 
 void Sound::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesIntensity(getIntensity(), nodeTypeName(), "", out);
+  checkRangesIntensity(getIntensity(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMaxBack(getMaxBack(), nodeTypeName(), "", out);
+  checkRangesMaxBack(getMaxBack(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMaxFront(getMaxFront(), nodeTypeName(), "", out);
+  checkRangesMaxFront(getMaxFront(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMinBack(getMinBack(), nodeTypeName(), "", out);
+  checkRangesMinBack(getMinBack(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMinFront(getMinFront(), nodeTypeName(), "", out);
+  checkRangesMinFront(getMinFront(), nodeTypeName(), getDEF(), out);
 
-  checkRangesPriority(getPriority(), nodeTypeName(), "", out);
+  checkRangesPriority(getPriority(), nodeTypeName(), getDEF(), out);
 }
 
 void Sound::checkRangesIntensity(const SFFloat &value,

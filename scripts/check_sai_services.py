@@ -35,14 +35,20 @@ ADD_TEST_RE = re.compile(r'add_test\(NAME\s+"?([A-Za-z0-9_.\-]+)"?')
 TEST_CASE_RE = re.compile(r'TEST_CASE\(\s*"((?:[^"\\]|\\.)*)"')
 
 # Source trees scanned for evidence. generated_cpp_bindings is skipped: its
-# TEST_CASEs (if any) are generated, not hand-authored evidence.
+# TEST_CASEs (if any) are generated, not hand-authored evidence. Build trees
+# (build/ and the preset trees build-ci/, build-san/, ...) hold copies and
+# generated CMake files, not evidence.
 _SCAN_SKIP = {".git", "build", "generated_cpp_bindings", "node_modules", ".venv"}
+
+
+def _skipped(part: str) -> bool:
+    return part in _SCAN_SKIP or part.startswith("build-")
 
 
 def _walk(repo: pathlib.Path, suffixes: tuple[str, ...]) -> list[pathlib.Path]:
     out = []
     for p in repo.rglob("*"):
-        if any(part in _SCAN_SKIP for part in p.parts):
+        if any(_skipped(part) for part in p.relative_to(repo).parts):
             continue
         if p.suffix in suffixes and p.is_file():
             out.append(p)
