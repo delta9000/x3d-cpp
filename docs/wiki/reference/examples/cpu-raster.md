@@ -103,6 +103,16 @@ Runtime `GlslError` failures keep the material fallback, log once per draw, and
 increment the thread-local `interpreterRuntimeErrors` count per failed fragment.
 Other exceptions propagate to the host.
 
+Shader source is untrusted, so the interpreter checks what it reads from it:
+
+| Limit | Failure |
+|---|---|
+| Vector and matrix indices, swizzle components, swizzle assignment widths | Runtime `GlslError` |
+| Indexed writes to arrays (only uniforms are arrays) | Runtime `GlslError` |
+| Parse nesting (blocks, parentheses, unary and binary chains, postfix chains) over `kMaxGlslDepth` (256) | Compile failure |
+| Evaluation nesting (expressions, statements, user-function calls including recursion) over 256 | Runtime `GlslError` |
+| 50,000,000 statements per fragment, 100,000 iterations per loop | Runtime `GlslError` |
+
 `dFdx`/`dFdy` are exact for the two varyings the rasterizer precomputes
 derivatives for (`vPosEye`, `vTexCoord`); any other argument yields zero.
 

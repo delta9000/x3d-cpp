@@ -36,6 +36,7 @@
 #include "Texture.hpp"
 #include "glsl.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -88,6 +89,21 @@ struct Value {
 // Propagate control flow without exceptions in the per-fragment loop.
 enum class Flow : std::uint8_t { Normal, Return, Break, Continue, Discard };
 struct GlslError : std::runtime_error { using std::runtime_error::runtime_error; };
+
+// Shader source is untrusted (--frag files, ShaderPart urls). Nesting in the
+// parser and in evaluation (expressions, blocks, user-function calls) recurses
+// on the native stack, so both are capped; the step cap bounds time, not depth.
+inline constexpr int kMaxGlslDepth = 256;
+struct GlslDepth {
+  int &depth;
+  GlslDepth(int &d, const char *what) : depth(d) {
+    if (depth >= kMaxGlslDepth) throw GlslError(std::string(what) + " nested too deeply");
+    ++depth;
+  }
+  ~GlslDepth() { --depth; }
+  GlslDepth(const GlslDepth &) = delete;
+  GlslDepth &operator=(const GlslDepth &) = delete;
+};
 inline thread_local std::size_t interpreterRuntimeErrors = 0;
 
 // AST
@@ -313,6 +329,7 @@ private:
   }
 
   StmtP parseStmt() {
+    const GlslDepth guard(depth_, "statements");
     if (isPunct("{")) { next(); auto s = std::make_shared<Stmt>(); s->k = Stmt::K::Block; s->body = parseBlockBody(); return s; }
     if (isId("if")) return parseIf();
     if (isId("for")) return parseFor();
@@ -369,6 +386,7 @@ private:
   ExprP parseExpr() { return parseAssign(); }
 
   ExprP parseAssign() {
+    const GlslDepth guard(depth_, "expression");
     ExprP lhs = parseCond();
     if (isPunct("=") || isPunct("+=") || isPunct("-=") || isPunct("*=") || isPunct("/=")) {
       std::string op = next().s;
@@ -401,10 +419,14 @@ private:
 
   ExprP parseBinary(int minPrec) {
     ExprP lhs = parseUnary();
+    // A chain a + b + c ... builds a left-deep tree without recursing here, but
+    // evaluating and destroying it recurses once per operator.
+    int chain = 0;
     while (peek().t == Token::T::Punct) {
       std::string op = peek().s;
       int p = prec(op);
       if (p < 0 || p < minPrec) break;
+      if (++chain + depth_ > kMaxGlslDepth) throw GlslError("expression nested too deeply");
       next();
       ExprP rhs = parseBinary(p + 1);
       auto e = std::make_shared<Expr>(); e->k = Expr::K::Binary; e->name = op;
@@ -414,6 +436,7 @@ private:
   }
 
   ExprP parseUnary() {
+    const GlslDepth guard(depth_, "expression");
     if (isPunct("-") || isPunct("!") || isPunct("+")) {
       std::string op = next().s;
       auto e = std::make_shared<Expr>(); e->k = Expr::K::Unary; e->name = op;
@@ -429,7 +452,9 @@ private:
 
   ExprP parsePostfix() {
     ExprP e = parsePrimary();
+    int chain = 0; // a.x.x... and a[0][0]... nest the same way
     while (true) {
+      if (++chain + depth_ > kMaxGlslDepth) throw GlslError("expression nested too deeply");
       if (isPunct(".")) {
         next(); std::string sw = expectId();
         auto m = std::make_shared<Expr>(); m->k = Expr::K::Member; m->name = sw; m->a = e; e = m;
@@ -470,6 +495,7 @@ private:
 
   const std::vector<Token> &t_;
   std::size_t i_ = 0;
+  int depth_ = 0; // parse nesting, against kMaxGlslDepth
 };
 
 // Interpreter
@@ -522,6 +548,7 @@ public:
   // statement execution
   Flow exec(const StmtP &s) {
     if (++steps_ > kStepCap) throw GlslError("step limit exceeded (runaway shader)");
+    const GlslDepth guard(depth_, "statements or calls");
     switch (s->k) {
       case Stmt::K::Expr:
         eval(s->expr);
@@ -582,6 +609,7 @@ public:
 
   // expression evaluation
   Value eval(const ExprP &e) {
+    const GlslDepth guard(depth_, "expressions or calls"); // recursive user functions too
     switch (e->k) {
       case Expr::K::Num: return e->isInt ? Value::integer((int)e->num) : Value::flt((float)e->num);
       case Expr::K::Bool: return Value::boolean(e->boolVal);
@@ -599,9 +627,20 @@ public:
           if (!base.arr || i < 0 || i >= (int)base.arr->size()) throw GlslError("array index out of range");
           return (*base.arr)[i];
         }
-        if (base.isVec() || base.t == VT::Float) return Value::flt(base.f[i]);
-        if (base.t == VT::Mat3) return Value::v3({base.f[i*3], base.f[i*3+1], base.f[i*3+2]});
-        if (base.t == VT::Mat4) return Value::v4({base.f[i*4], base.f[i*4+1], base.f[i*4+2], base.f[i*4+3]});
+        // The index comes from the shader: check it against what the value
+        // holds, not just the 16-float store.
+        if (base.isVec() || base.t == VT::Float) {
+          if (i < 0 || i >= base.comps()) throw GlslError("vector index out of range");
+          return Value::flt(base.f[i]);
+        }
+        if (base.t == VT::Mat3) {
+          if (i < 0 || i >= 3) throw GlslError("matrix column out of range");
+          return Value::v3({base.f[i*3], base.f[i*3+1], base.f[i*3+2]});
+        }
+        if (base.t == VT::Mat4) {
+          if (i < 0 || i >= 4) throw GlslError("matrix column out of range");
+          return Value::v4({base.f[i*4], base.f[i*4+1], base.f[i*4+2], base.f[i*4+3]});
+        }
         throw GlslError("cannot index this value");
       }
       case Expr::K::Unary: return evalUnary(e);
@@ -647,13 +686,13 @@ private:
   }
   Value evalSwizzle(const Value &base, const std::string &sw) {
     if (sw.size() == 1) {
-      int i = swiz(sw[0]); if (i < 0) throw GlslError("bad swizzle ." + sw);
+      int i = swiz(sw[0]); if (i < 0 || i >= std::max(1, base.comps())) throw GlslError("bad swizzle ." + sw);
       return Value::flt(base.f[i]);
     }
     Value r; r.t = sw.size() == 2 ? VT::Vec2 : (sw.size() == 3 ? VT::Vec3 : VT::Vec4);
     if (sw.size() > 4) throw GlslError("bad swizzle ." + sw);
     for (std::size_t i = 0; i < sw.size(); ++i) {
-      int idx = swiz(sw[i]); if (idx < 0) throw GlslError("bad swizzle ." + sw);
+      int idx = swiz(sw[i]); if (idx < 0 || idx >= std::max(1, base.comps())) throw GlslError("bad swizzle ." + sw);
       r.f[i] = base.f[idx];
     }
     return r;
@@ -699,8 +738,11 @@ private:
       if (!base) throw GlslError("swizzle assign requires an lvalue base");
       Value rhs = eval(e->b);
       const std::string &sw = e->a->name;
+      // rhs.f[i] and base->f[idx] must stay within what each value holds.
+      if (sw.size() > 4 || (sw.size() > 1 && rhs.comps() < static_cast<int>(sw.size())))
+        throw GlslError("bad swizzle assignment ." + sw);
       for (std::size_t i = 0; i < sw.size(); ++i) {
-        int idx = swiz(sw[i]); if (idx < 0) throw GlslError("bad swizzle ." + sw);
+        int idx = swiz(sw[i]); if (idx < 0 || idx >= std::max(1, base->comps())) throw GlslError("bad swizzle ." + sw);
         float r = (sw.size() == 1) ? rhs.f[0] : rhs.f[i];
         base->f[idx] = applyScalarAssign(op, base->f[idx], r);
       }
@@ -712,6 +754,10 @@ private:
       if (!base) throw GlslError("index assign requires an lvalue base");
       int i = (int)eval(e->a->b).scalar();
       Value rhs = eval(e->b);
+      // Arrays here are only uniforms (read-only in GLSL, and shared by every
+      // fragment), so only vectors take an indexed write.
+      if (!(base->isVec() || base->t == VT::Float) || i < 0 || i >= base->comps())
+        throw GlslError("vector index out of range");
       base->f[i] = applyScalarAssign(op, base->f[i], rhs.f[0]);
       return *base;
     }
@@ -954,6 +1000,7 @@ private:
 
   const std::unordered_map<std::string, Function> &funcs_;
   long steps_ = 0;
+  int depth_ = 0; // evaluation nesting, against kMaxGlslDepth
   Value retVal_;      // return value of the innermost Return.
   bool discarded_ = false; // a discard inside a called-from-expression function.
 };
