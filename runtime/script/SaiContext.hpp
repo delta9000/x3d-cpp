@@ -359,14 +359,10 @@ private:
                                   fromField + "' -> '" + toField + "'");
   }
 
-  // Include static and author fields. Return a copy because effectiveFields()
-  // builds a temporary table; a pointer into it would dangle. nullopt if absent.
+  // Include static and author fields. nullopt if absent.
   std::optional<FieldInfo> findField(const X3DNode &node,
                                             const std::string &name) const {
-    for (FieldInfo &info : effectiveFields(node, ctx_.authorFields())) {
-      if (info.x3dName == name) return std::move(info);
-    }
-    return std::nullopt;
+    return findEffectiveField(node, ctx_.authorFields(), name);
   }
 
   X3DExecutionContext &ctx_;

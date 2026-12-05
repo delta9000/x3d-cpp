@@ -96,6 +96,9 @@ BridgeResult X3DExecutionContext::buildFrom(Scene &scene); // defined in X3DScen
 // runtime/events/DynamicField.hpp — effective field lookup
 namespace x3d::runtime {
 FieldTable effectiveFields(const X3DNode &node, const DynamicFieldStore &store);
+// One field without copying the generated table; nullopt when absent:
+std::optional<FieldInfo> findEffectiveField(const X3DNode &node, const DynamicFieldStore &store,
+                                            std::string_view name);
 // Owners: *scene.authorFields, *declaration.authorFields, ctx.authorFields()
 } // namespace x3d::runtime
 ```

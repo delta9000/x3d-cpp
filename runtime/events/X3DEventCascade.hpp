@@ -148,14 +148,10 @@ public:
   /// endpoints throw invalid_argument; value types follow postEvent's contract.
   void postOutputEvent(X3DNode *node, const std::string &field, std::any value) {
     if (node) {
-      for (const auto &info : effectiveFields(*node, *authorFields_)) {
-        if (info.x3dName != field) continue;
-        if (info.access == AccessType::OutputOnly && info.set) {
-          pending_.push_back(
-              Delivery{FieldAddress{node, field}, std::move(value), Origin::Output});
-          return;
-        }
-        break;
+      const auto info = findEffectiveField(*node, *authorFields_, field);
+      if (info && info->access == AccessType::OutputOnly && info->set) {
+        pending_.push_back(Delivery{FieldAddress{node, field}, std::move(value), Origin::Output});
+        return;
       }
     }
     throw std::invalid_argument("postOutputEvent requires a writable outputOnly field");
@@ -376,9 +372,8 @@ private:
 
   bool isInputOnly(const FieldAddress &addr) const {
     if (!addr.node) return false;
-    for (const auto &info : effectiveFields(*addr.node, *authorFields_))
-      if (info.x3dName == addr.field) return info.access == AccessType::InputOnly;
-    return false;
+    const auto info = findEffectiveField(*addr.node, *authorFields_, addr.field);
+    return info && info->access == AccessType::InputOnly;
   }
 
   // An inputOnly set_xxx beside an initializeOnly xxx of the same type replaces
