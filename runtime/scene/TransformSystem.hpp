@@ -9,6 +9,7 @@
 #include "DirtyTracker.hpp"
 #include "HAnimJointLimits.hpp"
 #include "Mat4.hpp"
+#include "RecursionLimits.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "X3DScene.hpp"
 
@@ -310,8 +311,10 @@ private:
   }
 
   // DFS the scene graph over node-typed fields; index Transforms + seed worlds.
+  // Descent stops at kMaxNestingDepth, like the extractor's walk, so a deep
+  // graph (Inline chains, embedder-built scenes) cannot exhaust the stack.
   void walk(const std::shared_ptr<X3DNode> &node, const X3DNode *parentNode,
-            const X3DNode *parentTransform) {
+            const X3DNode *parentTransform, std::size_t depth = 0) {
     const X3DNode *n = node.get();
     lifetime_[n] = node;
     const X3DNode *nextParent = parentTransform;
@@ -331,9 +334,9 @@ private:
     // re-walk its subtree per path (multiplicative explosion / hang). world_ stays the
     // documented per-node (first-path) approximation; the extractor re-accumulates
     // per-path itself, so the render path is unaffected.
-    if (!walked_.insert(n).second) return;
+    if (depth >= kMaxNestingDepth || !walked_.insert(n).second) return;
     forEachSpatialChild(*n, [&](const std::shared_ptr<X3DNode> &c) {
-      walk(c, n, nextParent);
+      walk(c, n, nextParent, depth + 1);
     });
   }
 

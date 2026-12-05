@@ -113,45 +113,61 @@ inline void validateSpecial(const x3d::nodes::X3DNode &node,
   }
 }
 
-/// Depth-first range-diagnostic walk guarded against graph cycles. `onPath`
-/// holds the nodes on the current recursion stack: a child already on the path
-/// is a USE referencing an ancestor (a true cycle) and is skipped, so the walk
-/// terminates. A node not on the current path is still descended each time it is
-/// reached, preserving the per-usage-site semantics for shared (DAG) subtrees.
-inline void collect(const x3d::nodes::X3DNode &node, std::vector<x3d::core::RangeDiagnostic> &out,
-                    std::unordered_set<const x3d::nodes::X3DNode *> &onPath) {
-  if (!onPath.insert(&node).second)
-    return; // cycle: node is an ancestor of itself on this path
-  node.validateRanges(out);
-  validateSpecial(node, out);
-  for (const x3d::core::FieldInfo &f : node.fields()) {
-    if (!f.isNode() || !f.isReadable())
-      continue;
-    std::any v = f.get(node);
-    if (f.type == x3d::core::X3DFieldType::SFNode) {
-      auto child = std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(v);
-      if (child)
-        collect(*child, out, onPath);
-    } else { // MFNode
-      auto vec = std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(v);
-      for (const auto &child : vec)
-        if (child)
-          collect(*child, out, onPath);
+/// Range diagnostics carry no path, so each node is checked once however many
+/// USE sites reach it. The walk is iterative and visit-once: a USE of an
+/// ancestor (a cycle) or of a shared subtree (a DAG that doubles per level)
+/// costs nothing extra, and deep chains do not grow the native stack.
+inline void collect(const x3d::nodes::X3DNode &root, std::vector<x3d::core::RangeDiagnostic> &out,
+                    std::unordered_set<const x3d::nodes::X3DNode *> &seen) {
+  if (!seen.insert(&root).second)
+    return;
+  std::vector<const x3d::nodes::X3DNode *> stack{&root};
+  std::vector<const x3d::nodes::X3DNode *> children;
+  while (!stack.empty()) {
+    const x3d::nodes::X3DNode &node = *stack.back();
+    stack.pop_back();
+    node.validateRanges(out);
+    validateSpecial(node, out);
+    children.clear();
+    for (const x3d::core::FieldInfo &f : node.fields()) {
+      if (!f.isNode() || !f.isReadable())
+        continue;
+      std::any v = f.get(node);
+      if (f.type == x3d::core::X3DFieldType::SFNode) {
+        if (auto child = std::any_cast<std::shared_ptr<x3d::nodes::X3DNode>>(v))
+          children.push_back(child.get());
+      } else { // MFNode
+        for (const auto &child : std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(v))
+          if (child)
+            children.push_back(child.get());
+      }
     }
+    // Reverse onto the stack so diagnostics come out in depth-first field order.
+    // The scene keeps every node alive, so the raw pointers stay valid.
+    for (auto it = children.rbegin(); it != children.rend(); ++it)
+      if (seen.insert(*it).second)
+        stack.push_back(*it);
   }
-  onPath.erase(&node);
 }
 
 } // namespace range_detail
 
-/// Append every node's range diagnostics, depth-first over SFNode/MFNode
-/// fields. A DEF/USE-shared node is visited once per reference, so its
-/// diagnostics repeat per usage site; a cyclic graph (USE of an ancestor) is
-/// walked without infinite recursion (see range_detail::collect).
+/// Append every node's range diagnostics, over SFNode/MFNode fields. A
+/// DEF/USE-shared node is checked once, and a cyclic graph (USE of an
+/// ancestor) terminates (see range_detail::collect).
 inline void collectRangeWarnings(const x3d::nodes::X3DNode &node,
                                  std::vector<x3d::core::RangeDiagnostic> &out) {
-  std::unordered_set<const x3d::nodes::X3DNode *> onPath;
-  range_detail::collect(node, out, onPath);
+  std::unordered_set<const x3d::nodes::X3DNode *> seen;
+  range_detail::collect(node, out, seen);
+}
+
+/// Every root's diagnostics, each node checked once across all roots.
+inline void collectRangeWarnings(const std::vector<std::shared_ptr<x3d::nodes::X3DNode>> &roots,
+                                 std::vector<x3d::core::RangeDiagnostic> &out) {
+  std::unordered_set<const x3d::nodes::X3DNode *> seen;
+  for (const auto &root : roots)
+    if (root)
+      range_detail::collect(*root, out, seen);
 }
 
 /// Convenience overload returning a fresh vector.

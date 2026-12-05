@@ -5,6 +5,7 @@
 #include "Interpolation.hpp" // quatFromRotation
 #include "LocalFogSystem.hpp"
 #include "Mat4.hpp"
+#include "RecursionLimits.hpp"
 #include "SceneBuilder.hpp"
 
 #include "x3d/nodes/Appearance.hpp"
@@ -502,6 +503,22 @@ private:
 
   bool validNode(int i) const { return i >= 0 && static_cast<std::size_t>(i) < s_.nodes.size(); }
   void clamped(const std::string &what) { ++clampCounts_[what]; }
+
+  // ImportScene is public input: a hierarchy deeper than kMaxNestingDepth is
+  // cut there (reported) instead of recursing until the stack runs out.
+  std::size_t depth_ = 0;
+  struct DepthScope {
+    std::size_t &depth;
+    explicit DepthScope(std::size_t &d) : depth(d) { ++depth; }
+    ~DepthScope() { --depth; }
+    DepthScope(const DepthScope &) = delete;
+    DepthScope &operator=(const DepthScope &) = delete;
+  };
+  bool tooDeep() {
+    if (depth_ < x3d::kMaxNestingDepth) return false;
+    clamped("hierarchy levels past " + std::to_string(x3d::kMaxNestingDepth) + " dropped");
+    return true;
+  }
 
   void flushWarnings() {
     for (const auto &[what, n] : clampCounts_)
@@ -1294,6 +1311,8 @@ private:
   }
 
   NodePtr emitNode(int node) {
+    if (tooDeep()) return nullptr;
+    const DepthScope scope(depth_);
     if (static_cast<std::size_t>(node) < groupAtNode_.size() &&
         groupAtNode_[static_cast<std::size_t>(node)] >= 0)
       return emitHumanoid(groupAtNode_[static_cast<std::size_t>(node)]);
@@ -1536,6 +1555,8 @@ private:
 
   NodePtr emitSkeletonNode(SkinGroup &g, int node, MFNode &jointList, MFNode &segments,
                            MFNode &sites, RtMat4 parentBind = RtMat4::identity()) {
+    if (tooDeep()) return nullptr;
+    const DepthScope scope(depth_);
     const Trs t = trsOf(node);
     const bool isJoint = !g.hanim || g.joints.count(node);
     const std::string def = defFor(node, isJoint ? "Joint" : "Site");
@@ -1599,9 +1620,9 @@ private:
     ownContent(node, rigid);
     for (int c : s_.nodes[static_cast<std::size_t>(node)].childIndices) {
       if (!validNode(c) || parent_[static_cast<std::size_t>(c)] != node) continue;
-      if (g.skeleton.count(c))
-        children.push_back(emitSkeletonNode(g, c, jointList, segments, sites, worldBind));
-      else if (NodePtr n = emitNode(c))
+      if (g.skeleton.count(c)) {
+        if (NodePtr n = emitSkeletonNode(g, c, jointList, segments, sites, worldBind)) children.push_back(n);
+      } else if (NodePtr n = emitNode(c))
         rigid.push_back(n);
     }
     if (isJoint && !rigid.empty()) {
@@ -1659,13 +1680,13 @@ private:
         }
       hname = names_.make(skinName, "Humanoid");
       if (g.rootIsJoint) {
-        skeleton.push_back(emitSkeletonNode(g, g.root, jointList, segments, sites));
+        if (NodePtr n = emitSkeletonNode(g, g.root, jointList, segments, sites)) skeleton.push_back(n);
       } else {
         // Joints in several top-level trees: each tree holding joints joins
         // the skeleton.
         for (int r : roots_)
           if (validNode(r) && g.skeleton.count(r))
-            skeleton.push_back(emitSkeletonNode(g, r, jointList, segments, sites));
+            if (NodePtr n = emitSkeletonNode(g, r, jointList, segments, sites)) skeleton.push_back(n);
       }
     } else {
       const Trs t = trsOf(g.root);
@@ -1689,9 +1710,9 @@ private:
       ownContent(g.root, rigid);
       for (int c : s_.nodes[static_cast<std::size_t>(g.root)].childIndices) {
         if (!validNode(c) || parent_[static_cast<std::size_t>(c)] != g.root) continue;
-        if (g.skeleton.count(c))
-          skeleton.push_back(emitSkeletonNode(g, c, jointList, segments, sites));
-        else if (NodePtr n = emitNode(c))
+        if (g.skeleton.count(c)) {
+          if (NodePtr n = emitSkeletonNode(g, c, jointList, segments, sites)) skeleton.push_back(n);
+        } else if (NodePtr n = emitNode(c))
           rigid.push_back(n);
       }
       if (!rigid.empty()) {

@@ -694,3 +694,16 @@ TEST_CASE("emit: transmission becomes blended PhysicalMaterial transparency") {
   CHECK(has(xml, "alphaMode=\"BLEND\""));
   CHECK(rep.warnings.size() == 1);
 }
+
+TEST_CASE("emit: a hierarchy deeper than kMaxNestingDepth is cut and reported") {
+  // ImportScene is public input; a 100000-deep chain must not exhaust the stack.
+  imp::ImportScene s;
+  constexpr int kDepth = 100000;
+  s.nodes.resize(kDepth);
+  for (int i = 0; i + 1 < kDepth; ++i) s.nodes[static_cast<std::size_t>(i)].childIndices = {i + 1};
+  s.roots = {0};
+  imp::EmitReport rep;
+  const auto doc = imp::emitDocument(s, {}, &rep);
+  CHECK(rep.transforms == x3d::kMaxNestingDepth);
+  CHECK(std::ranges::any_of(rep.warnings, [](const std::string &w) { return has(w, "dropped"); }));
+}

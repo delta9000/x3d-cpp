@@ -187,9 +187,9 @@ TEST_CASE("range validate audit: A -> B -> A cycle terminates") {
 }
 
 // A -> B and A -> C, where B and C share a child D. D is reached via two distinct
-// paths and both visits happen (path-based semantics, matching CycleBreaker's onStack
-// contract).
-TEST_CASE("range validate audit: USE/DEF diamond visits the shared child per usage site") {
+// paths but checked once: diagnostics carry no path, so a second visit would only
+// repeat them (and a doubling DAG would make the walk exponential).
+TEST_CASE("range validate audit: USE/DEF diamond checks the shared child once") {
   auto shared = std::make_shared<Material>();
   SFColor bad{1.5f, 0.0f, 0.0f};
   shared->setSpecularColorUnchecked(bad); // OOR
@@ -207,11 +207,8 @@ TEST_CASE("range validate audit: USE/DEF diamond visits the shared child per usa
   frt->set(*root, std::any(rtk));
   std::vector<RangeDiagnostic> ds;
   collectRangeWarnings(*root, ds);
-  // Shared Material's specularColor must produce findings twice — once
-  // per usage path. This is the path-based contract shared with
-  // CycleBreaker (visited per use site; only true back-edges are skipped).
   int n = countDiagnostic(ds, "Material", "specularColor");
-  CHECK((n == 2));
+  CHECK((n == 1));
 }
 
 // MFColor per-element counting — N elements with OOR components

@@ -52,6 +52,22 @@ TEST_CASE("vrml_reader_depth_counter_resets_after_a_rejected_parse") {
   CHECK_NOTHROW((void)reader.readDocument(nestedVrml(1000)));
 }
 
+static std::string nestedProtos(int depth) {
+  std::string s = "#X3D V3.0 utf8\n";
+  for (int i = 0; i < depth; ++i) s += "PROTO P" + std::to_string(i) + " [ ] { ";
+  s += "Group { }";
+  for (int i = 0; i < depth; ++i) s += " }";
+  return s;
+}
+
+TEST_CASE("vrml_rejects_pathological_proto_nesting") {
+  // PROTO bodies recurse through parseSceneBody, not parseNode; they count
+  // against the same cap instead of exhausting the native stack.
+  CHECK_THROWS_WITH_AS((void)x3d::codec::parseDocument(nestedProtos(50000)),
+                       doctest::Contains("nesting too deep"), std::runtime_error);
+  CHECK_NOTHROW((void)x3d::codec::parseDocument(nestedProtos(50)));
+}
+
 TEST_CASE("json_document_rejects_trailing_content") {
   const std::string document = R"({"X3D":{"Scene":{}}})";
   x3d::codec::JsonReader reader;

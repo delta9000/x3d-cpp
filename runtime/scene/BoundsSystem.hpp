@@ -168,14 +168,15 @@ private:
   // Record every distinct parent edge, but recurse each shared subtree once.
   // Weak identities keep the tables non-owning and let propagation recognize
   // nodes destroyed by a field replacement without reading the old object.
-  void index(const std::shared_ptr<X3DNode> &node, const X3DNode *parent) {
+  // Descent stops at kMaxNestingDepth, as TransformSystem::walk does.
+  void index(const std::shared_ptr<X3DNode> &node, const X3DNode *parent, std::size_t depth = 0) {
     const X3DNode *n = node.get();
     if (parent && parents_[n].insert(parent).second)
       children_[parent].push_back(n);
-    if (!indexed_.insert(n).second) return;
+    if (depth >= kMaxNestingDepth || !indexed_.insert(n).second) return;
     lifetime_[n] = node;
     forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      index(c, n);
+      index(c, n, depth + 1);
     });
   }
 

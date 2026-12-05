@@ -2,11 +2,13 @@
 #include "InlineExpand.hpp"
 #include "X3DScene.hpp"
 #include "scene/CycleBreaker.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/sdk.hpp"
 #include <memory>
 #include <string>
+#include <vector>
 
 // The readers drop a USE of an enclosing node (READ-CYCLIC-USE), so a parsed
 // file cannot carry the self-referential shape any more.
@@ -38,4 +40,20 @@ TEST_CASE("an Inline containment cycle terminates") {
 
   // This test builds no execution context, so break the cycle before leaving.
   CHECK(breakContainmentCycles(scene) == 1);
+}
+
+TEST_CASE("breakContainmentCycles walks a deep chain without recursing") {
+  // 100000 nested Groups with a back-edge from the deepest to the root: the
+  // load-time cycle breaker runs before any depth-guarded walker.
+  constexpr int kDepth = 100000;
+  std::vector<std::shared_ptr<x3d::nodes::Group>> chain(kDepth);
+  for (auto &g : chain) g = std::make_shared<x3d::nodes::Group>();
+  for (int i = 0; i + 1 < kDepth; ++i) chain[i]->setChildren({chain[i + 1]});
+  chain.back()->setChildren({chain.front()});
+  x3d::runtime::Scene scene;
+  scene.rootNodes.push_back(chain.front());
+  CHECK(x3d::runtime::breakContainmentCycles(scene) == 1);
+  CHECK(chain.back()->getChildren().empty());
+  CHECK(chain.front()->getChildren().size() == 1);
+  for (auto &g : chain) g->setChildren({}); // unlink so destruction does not recurse
 }
