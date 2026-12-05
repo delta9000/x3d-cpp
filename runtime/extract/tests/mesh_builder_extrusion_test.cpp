@@ -77,8 +77,9 @@ TEST_CASE("mesh builder extrusion: counts, caps and winding") {
     CHECK((dot(nBegin, nEnd) < 0.0f));
   }
 
-  // 3. ccw=false flips winding
-  SUBCASE("ccw=false flips winding") {
+  // 3. ccw=false keeps the vertex order and reverses the generated normals
+  // (§13.3.5), like the composed sets; MeshData::ccw carries the front winding.
+  SUBCASE("ccw=false reverses the normals and keeps the winding") {
     auto g1 = createX3DNode("Extrusion");
     setF(g1, "crossSection", std::any(unitSquare));
     setF(g1, "spine", std::any(MFVec3f{{0, 0, 0}, {0, 1, 0}}));
@@ -91,10 +92,17 @@ TEST_CASE("mesh builder extrusion: counts, caps and winding") {
     MeshData mcw = buildLocalMesh(g2.get(), geo::builtinProjection());
 
     CHECK((mc.indices.size() == mcw.indices.size()));
-    // Every triangle's geometric normal sign should invert between the two.
+    CHECK(mc.ccw);
+    CHECK_FALSE(mcw.ccw);
+    REQUIRE((mc.normals.size() == mcw.normals.size()));
     for (std::size_t t = 0; t < mc.indices.size(); t += 3) {
-      SFVec3f na = triGeoNormal(mc, t);
-      SFVec3f nb = triGeoNormal(mcw, t);
+      // Same winding: the geometric normals agree.
+      CHECK((dot(triGeoNormal(mc, t), triGeoNormal(mcw, t)) >= 0.0f));
+      // The stored normal points away from the front face: along the winding
+      // normal for ccw=TRUE, against it for ccw=FALSE.
+      CHECK((dot(mc.normals[mc.indices[t]], triGeoNormal(mc, t)) >= 0.0f));
+      CHECK((dot(mcw.normals[mcw.indices[t]], triGeoNormal(mcw, t)) <= 0.0f));
+      const SFVec3f na = mc.normals[mc.indices[t]], nb = mcw.normals[mcw.indices[t]];
       CHECK((dot(na, nb) < 1e-3f)); // opposite (or both ~0 for degenerate).
     }
   }

@@ -163,7 +163,15 @@ inline std::array<float, 4> sampleVolume(const Volume3D &v, float s, float t, fl
   if (v.empty()) return {1, 1, 1, 1};
   const std::uint32_t dims[3] = {v.width, v.height, v.depth};
   const bool rep[3] = {repeatS, repeatT, repeatR};
-  const float c[3] = {s, t, r};
+  // Texel indices are cast to long: reduce each coordinate first, so a NaN,
+  // infinite or huge one cannot overflow the cast. A repeating axis keeps its
+  // fractional part (same texel modulo the size); a clamped axis only needs
+  // [-1, 2]; a non-finite coordinate samples 0.
+  const auto reduce = [&](float x, int axis) {
+    if (!std::isfinite(x)) return 0.0f;
+    return rep[axis] ? x - std::floor(x) : std::clamp(x, -1.0f, 2.0f);
+  };
+  const float c[3] = {reduce(s, 0), reduce(t, 1), reduce(r, 2)};
   auto wrap = [&](long i, int axis) -> std::uint32_t {
     const long n = static_cast<long>(dims[axis]);
     if (rep[axis]) return static_cast<std::uint32_t>(((i % n) + n) % n);

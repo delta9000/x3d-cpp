@@ -81,6 +81,8 @@ volume-local ray and returns its colour with straight alpha.
 volume (`LightDesc`) and the sample spacing. The ray samples once per voxel
 spacing, applies the style chain to every sample and composites front to back
 with opacity corrected for the step: `α = 1 − (1 − Og)^(step / spacing)`.
+A ray segment takes at most 65,536 samples: a longer one widens its step to
+fit, and the opacity correction uses the widened step.
 
 | Data node | Per ray |
 |---|---|

@@ -197,12 +197,17 @@ inline const MeshRef &emptyMeshRef() {
   return kEmpty;
 }
 
+// An immutable packed payload, shared by every placement of one geometry node
+// like MeshRef.
+using PackedMeshRef = std::shared_ptr<const PackedMesh>;
+
 // Use RenderItem::geometry_ext.is_packed() to select the packed payload here
 // or the shared RenderItem::mesh AoS payload.
 struct Geometry {
   enum class Kind { AoS, Packed };
   Kind kind = Kind::AoS;
-  PackedMesh packed; // populated when kind == Packed (binary geometry resolver).
+  // Non-null when kind == Packed (binary geometry resolver); null otherwise.
+  PackedMeshRef packed;
   bool is_packed() const { return kind == Kind::Packed; }
 };
 

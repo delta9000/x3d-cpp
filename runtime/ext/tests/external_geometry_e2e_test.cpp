@@ -130,7 +130,7 @@ TEST_CASE("ExternalGeometry through SceneExtractor") {
         const RenderItem& item = ex.item(snap.added[0]);
         REQUIRE((item.geometry_ext.is_packed() && "geometry_ext.kind must be Packed"));
 
-        const PackedMesh& m = item.geometry_ext.packed;
+        const PackedMesh& m = *item.geometry_ext.packed;
         REQUIRE((m.vertex_count == expectedVerts && "vertex_count must be N*3"));
 
         // Known position: triangle 0 vertex 0 = (1,2,3).

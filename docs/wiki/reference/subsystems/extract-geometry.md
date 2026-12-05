@@ -38,7 +38,7 @@ Geometry types handled:
 - Attribute resolution (T3): authored `Normal`/`Color`/`ColorRGBA`/`TextureCoordinate` resolved per corner; flat normals generated when no `Normal` is authored; `creaseAngle` smooth-normal post-pass
 - X3D 4.1 `Tangent` on composed geometry: `MeshData::tangents` (xyz plus the bitangent sign in `w`, parallel to `positions`, `hasTangents`). Tangent values take the order and count of `Normal` values (§11.4.13), so they are picked with `normalIndex` and `normalPerVertex`. If any corner has no tangent, the stream is dropped. Tangents are never generated, and they are not changed by `ccw` or `creaseAngle`
 - Analytic primitives (T4): `Box`, `Sphere`, `Cone`, `Cylinder` — parametric tessellation driven by `MeshBuildOptions` density knobs
-- Extrusion: SCP-frame sweep with `beginCap`/`endCap`, implicit TC3 texcoords. Caps use the IndexedFaceSet ear clipper when `convex=FALSE`. Underdetermined (2-distinct-point / straight) spines use the ADR-0031 local-axis rule (Z = normalize(modelZ − (modelZ·Y)Y), fallback modelX; X = Y×Z) and <2 distinct spine points render nothing (§13.3.5.4.5); EXTRUSION-SCP
+- Extrusion: SCP-frame sweep with `beginCap`/`endCap`, implicit TC3 texcoords. Caps use the IndexedFaceSet ear clipper when `convex=FALSE`. `ccw=FALSE` keeps the vertex order and reverses the generated normals, as for the other generated geometry (`MeshData::ccw` says which winding is front). Underdetermined (2-distinct-point / straight) spines use the ADR-0031 local-axis rule (Z = normalize(modelZ − (modelZ·Y)Y), fallback modelX; X = Y×Z) and <2 distinct spine points render nothing (§13.3.5.4.5); EXTRUSION-SCP
 - Line/point topology: `IndexedLineSet`, `LineSet`, `PointSet` — `MeshData.topology = Lines/Points`, `solid=false`. Authored `Normal` values follow expanded vertices and enable lighting (§11.2.2.5). Without normals, consumers use `MaterialDesc::unlitGeometryRGBA()` or vertex colors; the fallback uses emissiveColor.
 - Fog depths (§24.4.3): a `FogCoordinate` in `fogCoord` (composed, line and point sets, `ElevationGrid`) fills `MeshData::fogDepths`, parallel to `positions`: each corner takes the depth of its Coordinate point (`sourceCoordIndex`) or grid vertex (`latticeIndex`), a short list repeats its last depth, and depths clamp to [0,1]. Both reference renderers blend a fragment by its interpolated depth toward the applicable fog colour instead of the distance-derived interpolant.
 - Custom vertex attributes (§31.4.2): `MeshData::vertexAttributes` carries named, fixed-width `FloatVertexAttribute`, `Matrix3VertexAttribute`, and `Matrix4VertexAttribute` streams. Their vertex-major values follow emitted positions through composed-geometry expansion and indexed coordinate lookup.
@@ -169,6 +169,10 @@ The patch fields and contour orientation rules are defined in [X3D 4.0 §27.2.5 
 polyline boundary, oriented contours, and optional grid dimensions. It returns
 indexed counterclockwise triangles with shared vertices along subdivided edges.
 A fully clipped patch produces an empty mesh and a ray through it misses.
+The sweep is quadratic, so more than `kMaxTriangulationEdges` (8,192) boundary
+and contour edges, a grid axis above 1,024, or more than
+`kMaxTriangulationCrossings` (65,536) edge crossings returns an empty
+triangulation, and the trimmed surface draws nothing.
 See [ADR-0088](../../explanation/decisions/0088-nurbs-trim-triangulation.md).
 
 ## Related

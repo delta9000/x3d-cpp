@@ -4,6 +4,7 @@
 
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
+#include <algorithm>
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
@@ -29,7 +30,9 @@ static void attachTexCoord(const std::shared_ptr<X3DNode> &g,
 
 // True iff some expanded corner whose position equals p carries texcoord (s,t).
 static bool hasUvAt(const MeshData &m, const SFVec3f &p, float s, float t) {
-  for (std::size_t i = 0; i < m.positions.size(); ++i)
+  // A texcoord stream shorter than positions has no UV for the later corners.
+  const std::size_t n = std::min(m.positions.size(), m.texcoords.size());
+  for (std::size_t i = 0; i < n; ++i)
     if (feq(m.positions[i].x, p.x) && feq(m.positions[i].y, p.y) &&
         feq(m.positions[i].z, p.z) && feq(m.texcoords[i].x, s) &&
         feq(m.texcoords[i].y, t))

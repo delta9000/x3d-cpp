@@ -103,6 +103,8 @@ SFVec3f faceNormal(const SFVec3f &a, const SFVec3f &b, const SFVec3f &c);
 // Ear-clip non-convex polygons in their Newell-normal projection plane.
 // Returned triples are local indices into `poly`, counterclockwise relative to
 // that normal. The caller maps these to source corners before emission.
+// Work is capped (about 4M containment tests per polygon); a ring that
+// exhausts it has its remaining corners fanned.
 std::vector<std::array<int, 3>>
 earClipPolygon(const std::vector<SFVec3f> &poly);
 
@@ -429,12 +431,13 @@ SFVec3f rotateAxisAngle(const SFVec3f &v, const SFVec3f &axis, float angle);
 //
 // Side walls are quad bands between consecutive sections (2 tris each, flat
 // normals before crease-angle smoothing). beginCap/endCap are fans over the
-// (closed) cross-section at the first/last spine point. Winding honors ccw.
+// (closed) cross-section at the first/last spine point. ccw=FALSE reverses the normals, not the winding.
 //
 // A (section, crossSectionVertex) -> expanded-vertex lattice
 // map is retained on MeshData.latticeIndex (lid = section*csCount + csVertex),
 // so smoothing can recover adjacency without re-indexing. <2 spine
-// points => empty.
+// points => empty. convex=FALSE triangulates the caps as general polygons
+// instead of fans.
 //
 // genTexCoords enables implicit texture-coordinate generation.
 // Extrusion has no authored TextureCoordinate field — texcoords are implicit-
@@ -442,13 +445,14 @@ SFVec3f rotateAxisAngle(const SFVec3f &v, const SFVec3f &axis, float angle);
 // S = accumulated cross-section chord length / perimeter, T = accumulated spine
 // length / total spine length. begin/end caps: the cross-section's own 2D
 // coords normalized to the cross-section bbox. Emitted per expanded corner,
-// parallel to positions (and reordered in lockstep with the ccw winding swap).
+// parallel to positions. ccw=FALSE keeps the vertex order and reverses the
+// generated normals, as for the other generated geometry.
 
 void tessellateExtrusion(MeshData &m, const std::vector<SFVec2f> &crossSection,
                          const std::vector<SFVec3f> &spine,
                          const std::vector<SFRotation> &orientation,
                          const std::vector<SFVec2f> &scale, bool beginCap,
-                         bool endCap, bool ccw, float creaseAngle = 0.0f,
+                         bool endCap, bool convex, bool ccw, float creaseAngle = 0.0f,
                          bool genTexCoords = false);
 
 } // namespace mesh_detail
