@@ -136,27 +136,41 @@ inline runtime::Aabb layerBounds(const ex::SceneExtractor &extractor,
   for (auto id : pass.items) {
     const auto &item = extractor.item(id);
     runtime::Aabb local;
-    for (const auto &p : item.mesh->positions)
-      local.expand(p);
-    bounds.unionWith(local.transformed(item.worldTransform));
+    // Packed (binary resolver) items carry an empty AoS mesh; their payload
+    // records its local bounds.
+    if (item.geometry_ext.is_packed() && item.geometry_ext.packed)
+      local = item.geometry_ext.packed->bounds;
+    else
+      for (const auto &p : item.mesh->positions)
+        local.expand(p);
+    if (!local.empty) bounds.unionWith(local.transformed(item.worldTransform));
   }
   return bounds;
 }
 
+// Render-target sides a scene may request (RenderedTexture width/height,
+// GeneratedCubeMapTexture size) are clamped to [1, this]: the SDK passes the
+// authored value through, and an example renderer must not allocate from it.
+inline constexpr int kMaxRenderTargetSide = 4096;
+
+inline int renderTargetSide(int authored) { return std::clamp(authored, 1, kMaxRenderTargetSide); }
+
 // One pass that draws the scene of a RenderedTexture into its own target:
 // that scene's items, lights and projectors, Background, Fog and headlight,
-// seen by its camera with clip planes fitted to the scene.
-inline LayerPass renderedTexturePass(ex::SceneExtractor &extractor,
-                                     const ex::RenderedTextureDesc &texture) {
+// seen by its camera with clip planes fitted to the scene. `isLive` is the
+// same live-item predicate planLayers takes.
+template <typename IsLive>
+LayerPass renderedTexturePass(ex::SceneExtractor &extractor,
+                              const ex::RenderedTextureDesc &texture, IsLive isLive) {
   LayerPass pass;
   pass.layer.camera = texture.camera;
   pass.layer.background = texture.background;
   pass.layer.fog = texture.fog;
   pass.layer.headlight = texture.headlight;
-  const int width = std::max(1, texture.width), height = std::max(1, texture.height);
+  const int width = renderTargetSide(texture.width), height = renderTargetSide(texture.height);
   pass.region = {0, 0, width, height, static_cast<float>(width) / static_cast<float>(height)};
   for (ex::RenderItemId id = 0; id < extractor.itemCount(); ++id)
-    if (extractor.item(id).renderedTexture == texture.node) pass.items.push_back(id);
+    if (isLive(id) && extractor.item(id).renderedTexture == texture.node) pass.items.push_back(id);
   pass.lights = extractor.lights(texture.node);
   for (auto &projector : extractor.projectors())
     if (runtime::rendered::sceneOfPath(projector.scopePath) == texture.node)

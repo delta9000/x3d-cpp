@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstdio>
 #include <ostream>
+#include <set>
 #include <vector>
 
 namespace x3d2svg {
@@ -67,12 +68,20 @@ struct Facet {
 
 // Project + flat-shade every triangle of the current tick through `cam`. Sorted
 // far-to-near so a plain painter's paint order resolves occlusion.
-inline std::vector<Facet> collect(sdk::SceneExtractor &ex, const Camera &cam,
-                                  int W, int H) {
+// The live item set a host keeps from fullSnapshot()/delta(): add `added`,
+// drop `removed`. Ordered so facet output is deterministic.
+using LiveItems = std::set<sdk::RenderItemId>;
+inline void applyDelta(LiveItems &live, const sdk::RenderDelta &d) {
+  for (sdk::RenderItemId id : d.removed) live.erase(id);
+  live.insert(d.added.begin(), d.added.end());
+}
+
+inline std::vector<Facet> collect(const sdk::SceneExtractor &ex, const LiveItems &live,
+                                  const Camera &cam, int W, int H) {
   const double fpix = (std::min(W, H) / 2.0) / std::tan(cam.fov / 2.0);
   const double nearP = 0.02;
   std::vector<Facet> facets;
-  for (sdk::RenderItemId id : ex.fullSnapshot().added) {
+  for (sdk::RenderItemId id : live) {
     const auto &it = ex.item(id);
     if (it.renderedTexture) continue;          // drawn into a texture, not here
     const auto &mesh = *it.mesh;               // never null by contract
@@ -119,8 +128,14 @@ inline void emitGroup(std::ostream &svg, const std::vector<Facet> &facets, int f
   if (frames > 1) {
     const double dur = frames / fps;
     const double on = f / (double)frames, off = (f + 1) / (double)frames;
-    svg << "<animate attributeName='opacity' values='0;1;1;0' keyTimes='0;" << on
-        << ";" << off << ";1' dur='" << dur << "s' repeatCount='indefinite'/>";
+    // Discrete: the frame is fully on during [on, off) and off elsewhere, so
+    // neighbouring frames never cross-fade.
+    svg << "<animate attributeName='opacity' calcMode='discrete' ";
+    if (f == 0)
+      svg << "values='1;0' keyTimes='0;" << off << "'";
+    else
+      svg << "values='0;1;0' keyTimes='0;" << on << ";" << off << "'";
+    svg << " dur='" << dur << "s' repeatCount='indefinite'/>";
   }
   svg << "\n";
   for (const auto &fc : facets) {

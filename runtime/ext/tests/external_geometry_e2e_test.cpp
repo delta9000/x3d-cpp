@@ -299,3 +299,23 @@ TEST_CASE("The contextual STL resolver identifies why its candidates refused") {
     CHECK(result.diagnostic.url == url);
     CHECK(result.diagnostic.sourceUrl == request.baseUrl);
 }
+
+TEST_CASE("The STL cache keys meshes by base url as well as the authored url") {
+    const auto stlBytes = makeTwoTriangleStl();
+    ExternalGeometry node;
+    node.setUrl({"model.stl"});
+    x3d::runtime::ext::external_geometry_detail::Cache cache;
+    std::vector<std::string> fetchedBases;
+    const ResourceResolver fetch = [&](const ResourceRequest& candidate) -> AssetResult {
+        fetchedBases.push_back(candidate.baseUrl);
+        return AssetResult::makeReady(stlBytes);
+    };
+    using x3d::runtime::ext::external_geometry_detail::resolveStl;
+    REQUIRE(resolveStl({&node, "scenes/a", fetch}, &cache).ready());
+    REQUIRE(resolveStl({&node, "scenes/a", fetch}, &cache).ready());
+    REQUIRE(resolveStl({&node, "scenes/b", fetch}, &cache).ready());
+    // The second request under scenes/a hits the cache; scenes/b names another file.
+    REQUIRE(fetchedBases.size() == 2);
+    CHECK(fetchedBases[0] == "scenes/a");
+    CHECK(fetchedBases[1] == "scenes/b");
+}

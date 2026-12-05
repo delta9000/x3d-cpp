@@ -14,6 +14,7 @@
 // plane are culled rather than clipped.
 #include "x3d2svg.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -74,7 +75,7 @@ int main(int argc, char **argv) {
            return usage(argv[0], 2); }
   }
   if (o.in.empty()) return usage(argv[0], 2);
-  if (o.W < 1 || o.H < 1 || o.fps <= 0) {
+  if (o.W < 1 || o.H < 1 || !std::isfinite(o.fps) || !(o.fps > 0)) {
     std::fprintf(stderr, "bad dimensions or fps\n");
     return 2;
   }
@@ -87,9 +88,10 @@ int main(int argc, char **argv) {
     return 1;
   }
   auto &ex = session->extractor();
-  session->fullSnapshot();
+  x3d2svg::LiveItems live;
+  x3d2svg::applyDelta(live, session->fullSnapshot());
   session->tick(0.0);
-  session->delta();
+  x3d2svg::applyDelta(live, session->delta());
 
   // Resolve the camera. Respect a bound Viewpoint by default; synthesize a
   // view-all fit when none is bound OR --fit forces it. Safety net: if the
@@ -108,18 +110,18 @@ int main(int argc, char **argv) {
     cam.fov = fov;
   }
 
-  std::vector<x3d2svg::Facet> frame0 = x3d2svg::collect(ex, cam, o.W, o.H);
+  std::vector<x3d2svg::Facet> frame0 = x3d2svg::collect(ex, live, cam, o.W, o.H);
   bool autoFit = false;
   if (frame0.empty() && !usingFit && !bounds.empty) {
     cam = x3d2svg::fitCamera(bounds, fov);
     usingFit = true;
     autoFit = true;
-    frame0 = x3d2svg::collect(ex, cam, o.W, o.H);
+    frame0 = x3d2svg::collect(ex, live, cam, o.W, o.H);
   }
   const char *camName = usingFit ? "view-all-fit" : "bound-viewpoint";
 
   if (o.headless) {
-    long long items = session->fullSnapshot().added.size();
+    long long items = static_cast<long long>(live.size());
     std::printf("x3d2svg headless: render_items=%lld facets=%zu camera=%s%s\n",
                 items, frame0.size(), camName, autoFit ? " (auto-fallback)" : "");
     return frame0.empty() ? 1 : 0;
@@ -131,8 +133,8 @@ int main(int argc, char **argv) {
   x3d2svg::emitGroup(svg, frame0, 0, o.frames, o.fps);
   for (int f = 1; f < o.frames; ++f) {
     session->tick(f / o.fps);
-    session->delta();
-    std::vector<x3d2svg::Facet> facets = x3d2svg::collect(ex, cam, o.W, o.H);
+    x3d2svg::applyDelta(live, session->delta());
+    std::vector<x3d2svg::Facet> facets = x3d2svg::collect(ex, live, cam, o.W, o.H);
     totalFacets += (long long)facets.size();
     x3d2svg::emitGroup(svg, facets, f, o.frames, o.fps);
   }
@@ -141,6 +143,8 @@ int main(int argc, char **argv) {
   std::ofstream ofs(o.out);
   if (!ofs) { std::fprintf(stderr, "x3d2svg: cannot write %s\n", o.out.c_str()); return 1; }
   ofs << svg.str();
+  ofs.close();
+  if (!ofs) { std::fprintf(stderr, "x3d2svg: write failed for %s\n", o.out.c_str()); return 1; }
   std::printf("x3d2svg: %s -> %s  (%dx%d, %d frame(s), %lld facets, camera=%s%s)\n",
               o.in.c_str(), o.out.c_str(), o.W, o.H, o.frames, totalFacets, camName,
               autoFit ? " auto-fallback" : "");

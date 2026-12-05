@@ -620,6 +620,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     const FragmentShader linePointShader = mesh.hasNormals
         ? makeMaterialShader(it.material, itemLights, mesh.hasColors, false, fog)
         : FragmentShader{};
+    raster.setPrimitiveBlend(blend);
     if (mesh.topology == ex::Topology::Lines) {
       // §12.4.6 LineProperties.linewidthScaleFactor (0/absent => default width).
       const float w = it.material.line.applied && it.material.line.linewidthScaleFactor > 0.0f
@@ -734,7 +735,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
     const GeneratedCubeCache &cubesSoFar = opt.generatedCubes ? *opt.generatedCubes : noCubes;
     for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
       if (!d.render) continue;
-      const auto pass = examples::renderedTexturePass(extractor, d);
+      const auto pass = examples::renderedTexturePass(extractor, d, [](ex::RenderItemId) { return true; });
       Framebuffer image(pass.region.width, pass.region.height);
       for (int y = 0; y < image.height(); ++y)
         for (int x = 0; x < image.width(); ++x) image.setColor(x, y, glsl::vec4{0, 0, 0, 0});
@@ -770,7 +771,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
         bool known = false;
         for (const auto &p : pending) known = known || p.node == g.node;
         if (!known)
-          pending.push_back({g.node, g.size,
+          pending.push_back({g.node, examples::renderTargetSide(g.size),
                              rt::Mat4::translation(L.worldOrigin) * L.environmentToWorld, &pass});
       }
     for (ex::RenderItemId id : pass.items) {
@@ -780,7 +781,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
         if (!g.node || g.update == "NONE") return;
         for (const auto &p : pending)
           if (p.node == g.node) return;
-        pending.push_back({g.node, g.size, it.worldTransform, &pass});
+        pending.push_back({g.node, examples::renderTargetSide(g.size), it.worldTransform, &pass});
       });
     }
   }
