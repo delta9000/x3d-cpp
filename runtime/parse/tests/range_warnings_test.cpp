@@ -156,6 +156,34 @@ TEST_CASE("range warnings: a cyclic node graph terminates") {
     childrenSet->set(*g, std::any(std::vector<std::shared_ptr<X3DNode>>{}));
 }
 
+TEST_CASE("range warnings: a doubling USE DAG is walked once per node") {
+  // 64 Groups, each holding the next one twice (as sibling USEs do): 2^64
+  // paths to the leaf Shape. Its one bad value is reported once.
+  auto mat = std::make_shared<Material>();
+  SFColor bad;
+  bad.r = 1.5f;
+  bad.g = 0.0f;
+  bad.b = 0.0f;
+  mat->setSpecularColorUnchecked(bad);
+  auto app = std::make_shared<Appearance>();
+  app->setMaterial(mat);
+  auto shape = std::make_shared<Shape>();
+  shape->setAppearance(app);
+  std::shared_ptr<X3DNode> next = shape;
+  for (int i = 0; i < 64; ++i) {
+    auto g = std::make_shared<Group>();
+    g->setChildren({next, next});
+    next = g;
+  }
+  const auto all = collectRangeWarnings(*next);
+  REQUIRE((all.size() == 1));
+  CHECK((all[0].fieldName == "specularColor"));
+  // Across roots too: a node USEd from two roots is reported once.
+  std::vector<RangeDiagnostic> roots;
+  collectRangeWarnings(std::vector<std::shared_ptr<X3DNode>>{shape, next}, roots);
+  CHECK((roots.size() == 1));
+}
+
 TEST_CASE("geoSystem validation accepts spec tokens on every geospatial node") {
   const std::vector<std::string> names = {
       "GeoCoordinate", "GeoElevationGrid", "GeoLOD", "GeoLocation", "GeoOrigin",

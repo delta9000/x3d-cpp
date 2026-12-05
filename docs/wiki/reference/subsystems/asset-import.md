@@ -79,6 +79,8 @@ scale/bias and channel layouts it cannot map, and drops DomeLight.
 
 `emitDocument()` (`ImportEmit.cpp`) builds this graph. Every node DEF follows
 the source name, made valid and unique by `NameAllocator` ([Authoring](authoring.md)).
+A hierarchy deeper than `kMaxNestingDepth` (1000) levels is cut there, with a
+warning in the report.
 
 | ImportScene | X3D |
 |---|---|

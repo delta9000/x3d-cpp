@@ -32,7 +32,8 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   caps nesting depth against a shared ceiling (`runtime/RecursionLimits.hpp`,
   `x3d::kMaxNestingDepth` = 1000): the XML tokenizer
   (`parseElement`↔`parseContent`), JSON (`parseValue`↔`parseArray`/
-  `parseObject`), and ClassicVRML/VRML97 (`parseNode`↔`parseNodeBody`) throw
+  `parseObject`), and ClassicVRML/VRML97 (`parseNode`↔`parseNodeBody`, and PROTO bodies through
+  `parseProto`↔`parseSceneBody`, which share the node count) throw
   `std::runtime_error` past the cap instead of overrunning the native stack
   (SEC-1).
 - Independently, `SFImage`/`PixelTexture` pixel parsing clamps `numComponents`

@@ -382,9 +382,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   runtime::applyVersionDefaults(doc);
   // Surface out-of-range values the lenient readers kept (structured channel;
   // parseFile flows through here, so this is the single collection site).
-  for (const auto &root : doc.scene.rootNodes)
-    if (root)
-      collectRangeWarnings(*root, doc.rangeWarnings);
+  collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings);
   // Expand captured PROTO/EXTERNPROTO instances after range-warning collection,
   // splicing primaries into their parent slots. Local PROTOs always expand;
   // EXTERN instances resolve through `resolver` (default: sibling-file lookup).

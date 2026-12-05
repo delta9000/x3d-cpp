@@ -855,6 +855,9 @@ void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
 
 std::shared_ptr<runtime::ProtoDeclaration>
 ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
+  // PROTO bodies nest through parseSceneBody, not parseNode, so they count
+  // against the same depth as nodes.
+  NestingGuard guard(depth_, "ClassicVRML PROTO");
   struct CaptureScope {
     bool &flag;
     bool previous;
