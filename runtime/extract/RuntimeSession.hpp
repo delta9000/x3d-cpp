@@ -16,6 +16,7 @@
 #include "NodePath.hpp"
 #include "PhysicsSystem.hpp"
 #include "SceneExtractor.hpp"
+#include "ScriptSystem.hpp"
 #include "TextureResolver.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
@@ -30,6 +31,26 @@
 #include <vector>
 
 namespace x3d::runtime {
+
+/// §29 Script execution for a session. With at least one engine, create()
+/// attaches one ScriptSystem that runs every Script in the scene, and those a
+/// later Inline brings in.
+struct ScriptOptions {
+  /// Language engines in the order each Script url entry is offered to them
+  /// (ScriptSystem::addEngine). Empty: Scripts do not run.
+  std::vector<std::shared_ptr<ScriptEngine>> engines;
+  /// Browser.getName() and getVersion().
+  std::string browserName = "x3d-cpp";
+  std::string browserVersion = "4.1";
+  /// Fetches Script url entries (AssetKind::Script) with the authored entry.
+  /// Null uses SessionOptions::assetResolverWithBase with the Script's document
+  /// directory (Scene::nodeBaseUrls, else baseUrl), else assetResolver. A
+  /// Pending answer retries on later ticks.
+  extract::AssetResolver resolver;
+  /// Parser behind Browser.createX3DFromString / createVrmlFromString, usually
+  /// codec::makeStringSceneFactory(). Null: those calls throw.
+  SaiContext::SceneFactory sceneFactory;
+};
 
 struct SessionOptions {
   /// One constructor-fixed backend for transforms, geometry, camera and events.
@@ -104,6 +125,9 @@ struct SessionOptions {
   /// of the scene (System::attach) and then added to the context, so it ticks
   /// after the standard runtime, physics and interaction systems.
   std::vector<std::shared_ptr<System>> systems;
+
+  /// §29 Script execution. No engine: Scripts stay inert (scripts() is null).
+  ScriptOptions scripts;
 };
 
 class RuntimeSession {
@@ -221,6 +245,9 @@ public:
   /// physics()->bodyState(body).
   const std::shared_ptr<PhysicsSystem> &physics() const { return physics_; }
 
+  /// The ScriptSystem SessionOptions::scripts attached, or null (no engine).
+  const std::shared_ptr<ScriptSystem> &scripts() const { return scripts_; }
+
   /// The SDK NavigationSystem selected at construction, or a null handle.
   const std::shared_ptr<NavigationSystem> &navigation() const { return nav_; }
 
@@ -269,6 +296,14 @@ private:
                        ? extract::resourceResolverFrom(options.assetResolverWithBase)
                        : extract::resourceResolverFrom(options.assetResolver)) {
     budget_ = options.budget;
+    // The standard runtime and interaction take these by move; Scripts fetch
+    // through the same host callbacks.
+    extract::AssetResolver scriptResolver =
+        options.scripts.resolver ? std::move(options.scripts.resolver)
+                                 : options.assetResolver;
+    extract::AssetResolverWithBase scriptResolverWithBase =
+        options.scripts.resolver ? nullptr : options.assetResolverWithBase;
+    const std::string scriptBase = options.baseUrl;
     budget_.check("RuntimeSession::create");
     ctx_.buildSceneGraph(doc_.scene);
     budget_.check("RuntimeSession::create");
@@ -304,6 +339,26 @@ private:
       detail::forEachNode(doc_.scene, [&](X3DNode *n) { system->attach(n, ctx_); });
       ctx_.addSystem(std::move(system));
     }
+    if (!options.scripts.engines.empty()) {
+      auto &so = options.scripts;
+      scripts_ = std::make_shared<ScriptSystem>(
+          so.engines.front(), std::move(so.browserName),
+          std::move(so.browserVersion), std::move(scriptResolver));
+      if (scriptResolverWithBase)
+        scripts_->setResolverWithBase(std::move(scriptResolverWithBase),
+                                      scriptBase, &doc_.scene);
+      for (std::size_t i = 1; i < so.engines.size(); ++i)
+        scripts_->addEngine(so.engines[i]);
+      if (so.sceneFactory)
+        scripts_->setSceneFactory(std::move(so.sceneFactory));
+      detail::forEachNode(doc_.scene, [&](X3DNode *n) {
+        if (dynamic_cast<const nodes::Script *>(n))
+          scripts_->attach(n, ctx_);
+      });
+      // Registered last but run first: addScriptSystem puts its §29.2.5
+      // prepareEvents ahead of every other System.
+      ctx_.addScriptSystem(scripts_);
+    }
   }
 
   static extract::MeshBuildOptions withBudget(extract::MeshBuildOptions mesh,
@@ -318,6 +373,7 @@ private:
   BridgeResult bridge_;
   std::shared_ptr<NavigationSystem> nav_;
   std::shared_ptr<PhysicsSystem> physics_;
+  std::shared_ptr<ScriptSystem> scripts_;
   extract::SceneExtractor extractor_; // Must stay last: borrows ctx_ and doc_.scene.
 };
 

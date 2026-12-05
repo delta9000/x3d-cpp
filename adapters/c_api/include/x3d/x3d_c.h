@@ -76,14 +76,16 @@ typedef struct x3d_buffer {
  * requesting document's base. Return READY with *data and *size (copied
  * before the call returns), FAILED to try the next candidate, or PENDING
  * while the host is still fetching: a pending Inline stays unloaded and the
- * runtime asks again on a later tick, and a pending EXTERNPROTO in the loaded
+ * runtime asks again on a later tick, a pending Script entry is asked again on
+ * a later tick, and a pending EXTERNPROTO in the loaded
  * document makes the load return X3D_PENDING. Answer the same url quickly
  * from a cache once its bytes arrive. Called on the session's thread. */
 typedef uint32_t x3d_resource_kind;
 enum {
   X3D_RESOURCE_INLINE = 1, X3D_RESOURCE_EXTERNPROTO = 2, X3D_RESOURCE_TEXTURE = 3,
   X3D_RESOURCE_MOVIE = 4, X3D_RESOURCE_AUDIO = 5, X3D_RESOURCE_SHADER = 6,
-  X3D_RESOURCE_FONT = 7, X3D_RESOURCE_EXTERNAL_GEOMETRY = 8
+  X3D_RESOURCE_FONT = 7, X3D_RESOURCE_EXTERNAL_GEOMETRY = 8,
+  X3D_RESOURCE_SCRIPT = 9
 };
 typedef uint32_t x3d_resource_status;
 enum { X3D_RESOURCE_READY = 1, X3D_RESOURCE_PENDING = 2, X3D_RESOURCE_FAILED = 3 };
@@ -830,7 +832,15 @@ typedef struct x3d_session_options {
    * from the document's directory on the local file system. */
   x3d_resource_handler resource_handler;
   void *resource_user;
+  /* Run Script nodes (§29) on the engine this library was built with (see
+   * x3d_script_engine). Script url entries are fetched through
+   * resource_handler (X3D_RESOURCE_SCRIPT), else from the document's directory.
+   * Without an engine the session fails with X3D_ERR_UNSUPPORTED. */
+  uint8_t scripts;
 } x3d_session_options;
+/* The Script engine linked into this library ("quickjs" or "ecmascript"), or
+ * NULL when Scripts cannot run. Static storage. */
+X3D_C_API const char *x3d_script_engine(void);
 /* x3d_session_create with options. NULL options behave as x3d_session_create. */
 X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,
                                                     const x3d_session_options *options,

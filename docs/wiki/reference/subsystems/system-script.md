@@ -59,6 +59,11 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `x3d_cpp::ecmascript` (Duktape; in-tree also `x3d_ecmascript_backend`) | `X3D_CPP_BUILD_SCRIPT` | ON | yes, with `EcmaScriptBackend.hpp` and the two Duktape headers it includes |
 | `x3d_quickjs` (QuickJS) | `X3D_CPP_BUILD_QUICKJS` | OFF | no; in-tree target only |
 
+A `RuntimeSession` attaches a `ScriptSystem` when
+[`SessionOptions::scripts`](../runtime-session.md#scripts-in-a-session) names an
+engine. The C ABI embeds one engine chosen at build time; see
+[C API](../c-api.md).
+
 An installed-package consumer links `x3d_cpp::ecmascript` for the bundled
 Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 `examples/embed_minimal` is the installed-package check.
@@ -70,6 +75,7 @@ Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 | Member | Contract |
 |---|---|
 | `ScriptSystem(engine, browserName, browserVersion, resolver = nullptr)` | `browserName` and `browserVersion` answer `Browser.getName()` and `getVersion()`. A null resolver becomes the IO-free null resolver |
+| `setResolverWithBase(resolver, baseUrl, scene)` | Fetches url entries through a contextual resolver instead: each request carries the Script's recorded source base from `scene`, else `baseUrl`. Takes precedence over the plain resolver |
 | `addEngine(engine)` | Registers a further language engine, before the first `attach`. See [Engine selection](#engine-selection) |
 | `engineFor(script)` | The engine running the script; null while it is not loaded |
 | `setSceneFactory(SaiContext::SceneFactory)` | Parser behind `Browser.createX3DFromString` and `createVrmlFromString` for every script, enrolled now or later. Without one those calls throw |
@@ -180,7 +186,7 @@ functions for unit tests.
 | Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed author values into globals before `initialize()` and read them back after every handler, posting changes as cascade events at the active timestamp. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
 | `Script.sourceCode` | Readers store CDATA, JSON source members and VRML body text here; `scriptSource()` prefers it over the url |
-| External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick, `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()` |
+| External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick, `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). Requests use `AssetKind::Script`. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()` |
 | `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit) |
 | Scene factory | `codec::makeStringSceneFactory()` (`runtime/parse/X3DParse.hpp`) is the SDK's parser-backed factory |
 | Node handles | Scripts hold table ids, never pointers. An id resolves to the node's owning `shared_ptr`; a dropped or unknown id resolves to null ([ADR-0048](../../explanation/decisions/0048-script-node-handles.md)) |
@@ -216,6 +222,7 @@ field on a pending exception.
 | `x3d_sai_context` | `SaiContext` field access, gates and route validation |
 | `x3d_ecmascript_backend` | Duktape marshalling, Browser object, field types, node fields, limits |
 | `x3d_script_author_runtime` | Author-field seeding, readback and routed outputs |
+| `x3d_session_scripts` | `SessionOptions::scripts`: inert without an engine, ROUTEs, the scene factory, pending fetches, and Scripts in a late Inline fetched against its base |
 | `x3d_ecmascript_corpus_smoke`, `x3d_script_corpus_e2e` | Corpus scripts through the full runtime |
 | `x3d_quickjs_backend` | QuickJS backend (`X3D_CPP_BUILD_QUICKJS`) |
 | `x3d_quickjs_swap` | The same scripts on both engines give the same traces ([ADR-0022](../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)) |

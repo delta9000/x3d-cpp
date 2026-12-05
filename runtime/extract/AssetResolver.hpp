@@ -31,6 +31,7 @@ enum class AssetKind {
   Shader,        // ShaderPart / ShaderProgram url — contract (A): Pending retries.
   Anchor,        // Anchor activation provenance. The SDK never fetches this kind.
   Font,          // FontLibrary url (X3D 4.1) — contract (A): Pending retries.
+  Script,        // Script url entry (§29.4.1) — Pending retries on a later tick.
 };
 
 // The lifecycle state of a resolve. On the render-time paths (contract A)

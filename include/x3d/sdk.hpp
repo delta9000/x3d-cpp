@@ -181,6 +181,7 @@ using x3d::runtime::Aabb;
 using x3d::runtime::RuntimeSession;
 using x3d::runtime::SessionOptions;
 using x3d::runtime::PhysicsOptions;  ///< SessionOptions::physics: engine and step clock
+using x3d::runtime::ScriptOptions;   ///< SessionOptions::scripts: engines, Browser identity, fetch, scene factory
 using x3d::runtime::PhysicsBackend;  ///< §37 engine seam (x3d/physics.hpp ships Jolt)
 using x3d::runtime::PhysicsSystem;   ///< RuntimeSession::physics()
 using x3d::runtime::BodyState;       ///< PhysicsSystem::bodyState()

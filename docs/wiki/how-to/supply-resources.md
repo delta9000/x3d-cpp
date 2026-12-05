@@ -29,7 +29,7 @@ programs with their own build instructions.
 | Handle external Anchor URLs | `SessionOptions::anchorActivationHandler`. See [Anchor activation](../reference/runtime-session.md#anchor-activation) | The SDK performs no external load |
 | Control Inline and EXTERNPROTO reads during parsing | Both `parseDocument` resolver callbacks | Local-file resolution |
 | Lay out `Text` with a real font | `SessionOptions::meshOptions.fontMetrics` | `makeMonospaceStub()`: fixed-pitch cells, advance 0.6 em |
-| Run `Script` nodes | `sdk::ScriptEngine`, wrapped in `sdk::ScriptSystem` | Scripts do not run |
+| Run `Script` nodes | `SessionOptions::scripts` with an `sdk::ScriptEngine` | Scripts do not run |
 | Use another geospatial projection | `SessionOptions::geoProjection` | Built-in ellipsoid conversion |
 
 ## Decode textures
@@ -181,8 +181,8 @@ adapter contract.
 
 First [prepare the backend example](#prepare-the-backend-example). Save the
 following program as `main.cpp`, replacing it if you already tried the font
-recipe. It uses the bundled Duktape backend, registers a script system, and
-explicitly enrolls the scene's Script nodes before the first tick:
+recipe. It gives the session the bundled Duktape backend, which runs every
+Script node in the scene:
 
 ```cpp
 #include "x3d/sdk.hpp"
@@ -200,14 +200,11 @@ int main() {
         function prepareEvents() { Browser.print("script tick\n"); }
       ]]></Script>
     </Scene></X3D>)");
-  auto session = sdk::RuntimeSession::create(std::move(doc));
-  auto engine = std::make_shared<x3d::runtime::EcmaScriptBackend>();
-  auto scripts = std::make_shared<sdk::ScriptSystem>(engine, "resource-host", "1");
-  auto &ctx = session->context();
-  ctx.addScriptSystem(scripts);
-  sdk::forEachNode(session->scene(), [&](sdk::X3DNode *node) {
-    scripts->attach(node, ctx);
-  });
+  sdk::SessionOptions options;
+  options.scripts.engines.push_back(std::make_shared<x3d::runtime::EcmaScriptBackend>());
+  options.scripts.browserName = "resource-host";
+  auto session = sdk::RuntimeSession::create(std::move(doc), std::move(options));
+  const auto &scripts = session->scripts();
   auto reporter = session->scene().resolve("Reporter");
   auto *script = dynamic_cast<x3d::nodes::Script *>(reporter.get());
   if (!script || scripts->handleFor(script) == sdk::kInvalidScriptHandle) {
@@ -236,10 +233,13 @@ script initialized
 script tick
 ```
 
-For external script URLs, pass an `AssetResolver` as the fourth
-`ScriptSystem` constructor argument. Call `setSceneFactory` (for
-`Browser.createX3DFromString`) and `setResourceLimits` before enrolling any
-script. Call budget, heap and quota defaults are in
+External script URLs are fetched through `options.scripts.resolver`, or the
+session's asset resolvers when it is null; set `options.scripts.sceneFactory`
+for `Browser.createX3DFromString`. All `ScriptOptions` members are in
+[Scripts in a session](../reference/runtime-session.md#scripts-in-a-session).
+A host that needs `setResourceLimits` builds its own `sdk::ScriptSystem`,
+calls it before enrolling any script, and registers it with
+`context().addScriptSystem`. Call budget, heap and quota defaults are in
 [Script execution](../reference/subsystems/system-script.md#limits);
 what script code can call is in the [Script ECMAScript API](../reference/script-api.md).
 
