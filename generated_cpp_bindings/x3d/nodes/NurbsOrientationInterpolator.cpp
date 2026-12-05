@@ -353,7 +353,7 @@ void NurbsOrientationInterpolator::accept(NodeVisitor &visitor) const {
 void NurbsOrientationInterpolator::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesOrder(getOrder(), nodeTypeName(), "", out);
+  checkRangesOrder(getOrder(), nodeTypeName(), getDEF(), out);
 }
 
 void NurbsOrientationInterpolator::checkRangesOrder(

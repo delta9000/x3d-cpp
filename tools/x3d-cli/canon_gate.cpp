@@ -15,7 +15,9 @@
 #include <iostream>
 #include <sstream>
 #include <string>
-#include <thread>
+#include <cerrno>
+#include <cstdlib>
+#include <unistd.h>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -83,15 +85,29 @@ static std::string canonicalizeViaProc(const std::string &path) {
     return result;
 }
 
-// Write content to a temp file; return path. Caller must remove it.
+// Write content to a new, uniquely named temp file (mkstemps: O_CREAT|O_EXCL,
+// mode 0600, so an existing file or symlink is never followed); return its
+// path. Caller must remove it.
 static std::string writeTempFile(const std::string &content, const std::string &suffix = ".x3d") {
-    std::string tmpl = "/tmp/canon_gate_XXXXXX" + suffix;
-    // Use mkstemp-style via C++ filesystem tmp path.
-    auto tp = fs::temp_directory_path() / ("canon_gate_" + std::to_string(std::hash<std::thread::id>{}(std::this_thread::get_id())) + suffix);
-    std::ofstream f(tp, std::ios::binary | std::ios::trunc);
-    if (!f) throw std::runtime_error("cannot write temp file: " + tp.string());
-    f << content;
-    return tp.string();
+    std::string tmpl = (fs::temp_directory_path() / "canon_gate_XXXXXX").string() + suffix;
+    const int fd = ::mkstemps(tmpl.data(), static_cast<int>(suffix.size()));
+    if (fd < 0) throw std::runtime_error("cannot create temp file: " + tmpl);
+    std::size_t done = 0;
+    while (done < content.size()) {
+        const ssize_t w = ::write(fd, content.data() + done, content.size() - done);
+        if (w < 0 && errno == EINTR) continue;
+        if (w <= 0) {
+            ::close(fd);
+            fs::remove(tmpl);
+            throw std::runtime_error("cannot write temp file: " + tmpl);
+        }
+        done += static_cast<std::size_t>(w);
+    }
+    if (::close(fd) != 0) {
+        fs::remove(tmpl);
+        throw std::runtime_error("cannot write temp file: " + tmpl);
+    }
+    return tmpl;
 }
 
 // Pass 1: canonicalize an original corpus file.
@@ -209,10 +225,8 @@ static std::vector<std::string> normalizeXml(const std::string &src,
         }
 
         // CDATA section: <![CDATA[ ... ]]>
-        if (i + 7 < n && src.substr(i, 7) == "![CDATA") {
-            std::size_t start = src.find("[[", i);
-            if (start == std::string::npos) { i = n; break; }
-            start += 2;
+        if (src.compare(i, 8, "![CDATA[") == 0) {
+            const std::size_t start = i + 8;
             std::size_t end = src.find("]]>", start);
             if (end == std::string::npos) end = n;
             // For CDATA (Script source), push each non-empty line as-is.
@@ -224,7 +238,7 @@ static std::vector<std::string> normalizeXml(const std::string &src,
                 while (!line.empty() && std::isspace((unsigned char)line.back())) line.pop_back();
                 if (!line.empty()) out.push_back("CDATA:" + line);
             }
-            i = (end == std::string::npos) ? n : end + 3;
+            i = (end == n) ? n : end + 3;
             continue;
         }
 
@@ -316,11 +330,13 @@ static std::pair<bool, std::string> tolerantDiff(const std::string &jsail,
         // Try numeric tolerance (handles ".005" vs "0.005", "45.000000" vs "45", etc.)
         if (numericClose(tj, to)) { ++jIdx; ++oIdx; continue; }
         // Tolerate MFString inner-quote differences: JSAIL keeps `"value"`, we strip quotes.
-        // Normalize by stripping surrounding double-quotes from both tokens.
+        // Values are split on whitespace, so `"a b"` arrives as `"a` and `b"`:
+        // strip a leading and a trailing double quote independently.
         auto stripDQ = [](const std::string &s) -> std::string {
-            if (s.size() >= 2 && s.front() == '"' && s.back() == '"')
-                return s.substr(1, s.size() - 2);
-            return s;
+            std::size_t b = 0, e = s.size();
+            if (b < e && s[b] == '"') ++b;
+            if (b < e && s[e - 1] == '"') --e;
+            return s.substr(b, e - b);
         };
         if (stripDQ(tj) == stripDQ(to)) { ++jIdx; ++oIdx; continue; }
         // Mismatch.
@@ -424,8 +440,11 @@ int main(int argc, char **argv) {
     // TIER 1: Idempotence
     std::cout << "=== TIER 1: Idempotence (canonicalize(canonicalize(x)) == canonicalize(x)) ===\n";
 
-    int t1total = 0, t1pass = 0, t1fail = 0, t1skip = 0;
+    // t1skip: subset file absent. t1error: present but canonicalize failed,
+    // which the gate counts as a failure (it cannot vouch for idempotence).
+    int t1total = 0, t1pass = 0, t1fail = 0, t1skip = 0, t1error = 0;
     std::vector<std::string> t1failures;
+    std::vector<std::string> t1errors;
 
     for (const auto &rel : subset) {
         const std::string abs = corpusRoot + "/" + rel;
@@ -445,19 +464,26 @@ int main(int argc, char **argv) {
                 t1failures.push_back(rel);
             }
         } catch (const std::exception &e) {
-            ++t1skip; // parse/IO error — not recorded in state (can't distinguish from missing file)
+            ++t1error;
+            t1errors.push_back(rel + ": " + e.what());
         }
     }
 
     double t1rate = t1total > 0 ? 100.0 * t1pass / t1total : 0.0;
     std::cout << "  Total: " << t1total << " | Pass: " << t1pass
-              << " | Fail: " << t1fail << " | Skip: " << t1skip << "\n";
+              << " | Fail: " << t1fail << " | Error: " << t1error
+              << " | Skip: " << t1skip << "\n";
     std::cout << "  TIER 1 idempotence rate: " << t1pass << "/" << t1total
               << " (" << static_cast<int>(t1rate + 0.5) << "%)\n";
     if (!t1failures.empty()) {
         std::cout << "  Idempotence failures (up to 5):\n";
         for (std::size_t i = 0; i < std::min(t1failures.size(), std::size_t(5)); ++i)
             std::cout << "    - " << t1failures[i] << "\n";
+    }
+    if (!t1errors.empty()) {
+        std::cout << "  Canonicalize errors (up to 5):\n";
+        for (std::size_t i = 0; i < std::min(t1errors.size(), std::size_t(5)); ++i)
+            std::cout << "    - " << t1errors[i] << "\n";
     }
     std::cout << "\n";
 
@@ -543,7 +569,9 @@ int main(int argc, char **argv) {
     std::cout << "=== SUMMARY ===\n";
     std::cout << "TIER 1 idempotence: " << t1pass << "/" << t1total
               << " (" << static_cast<int>(t1total > 0 ? 100.0 * t1pass / t1total + 0.5 : 0) << "%)"
-              << (t1fail > 0 ? " *** FAILURES ***" : " (OK)") << "\n";
+              << (t1fail > 0 ? " *** FAILURES ***" : "")
+              << (t1error > 0 ? " *** " + std::to_string(t1error) + " ERROR(S) ***" : "")
+              << (t1fail == 0 && t1error == 0 ? " (OK)" : "") << "\n";
     if (!goldensExist) {
         std::cout << "TIER 2/3: *** NOT RUN (0 checks) *** — no local canonical goldens; "
                      "coverage is T1-only. Enable: mise run canon-golden-gen\n";
@@ -565,7 +593,7 @@ int main(int argc, char **argv) {
         writeBaseline(baselinePath, currentState, t1pass, t1total, t2pass, t2total);
         std::cout << "Baseline written: " << baselinePath
                   << " (" << currentState.size() << " entries)\n";
-        return (t1fail > 0) ? 1 : 0; // still fail if T1 broken even in write mode
+        return (t1fail > 0 || t1error > 0) ? 1 : 0; // still fail if T1 broken even in write mode
     }
 
     // Gate mode: regression check
@@ -609,12 +637,17 @@ int main(int argc, char **argv) {
             for (const auto &r : t1failures)
                 std::cout << "  REGRESSION(T1): " << r << "\n";
         }
+        if (t1error > 0) {
+            std::cout << "FAIL — " << t1error << " corpus file(s) could not be canonicalized:\n";
+            for (const auto &r : t1errors)
+                std::cout << "  ERROR(T1): " << r << "\n";
+        }
         if (!regressions.empty()) {
             std::cout << "FAIL — " << regressions.size() << " regression(s) detected:\n";
             for (const auto &k : regressions)
                 std::cout << "  REGRESSION: " << k << "\n";
         }
-        if (t1fail == 0 && regressions.empty())
+        if (t1fail == 0 && t1error == 0 && regressions.empty())
             std::cout << "PASS — no regressions (Tier-1 100%; all baseline-PASS items still pass"
                       << (goldensExist ? "; tier-2/3 executed" : "; TIER-2/3 NOT RUN — T1-only coverage")
                       << ").\n";
@@ -627,9 +660,9 @@ int main(int argc, char **argv) {
             std::cout << "  -> Refresh baseline with: mise run cli-gate-baseline\n";
         }
 
-        return (t1fail > 0 || !regressions.empty()) ? 1 : 0;
+        return (t1fail > 0 || t1error > 0 || !regressions.empty()) ? 1 : 0;
     }
 
-    // Default informative mode: exit non-zero only if tier-1 fails.
-    return (t1fail > 0) ? 1 : 0;
+    // Default informative mode: exit non-zero only if tier-1 fails or errors.
+    return (t1fail > 0 || t1error > 0) ? 1 : 0;
 }

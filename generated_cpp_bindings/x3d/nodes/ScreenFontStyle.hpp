@@ -146,7 +146,18 @@ public:
    * Access: inputOutput.
    * @details pointSize field specifies the size of text in points.
    */
-  void setPointSize(const SFFloat &value) { _pointSize = value; }
+  void setPointSize(const SFFloat &value) {
+
+    validatePointSize(value);
+
+    _pointSize = value;
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setPointSize() for range validation.
+   */
+  void setPointSizeUnchecked(const SFFloat &value) { _pointSize = value; }
 
   /**
    * SFFloat; access: inputOutput. Borrows the stored value.
@@ -225,12 +236,27 @@ protected:
    * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
    *        component. Used by validateRanges() to surface lenient-read values.
    */
+  static void checkRangesPointSize(const SFFloat &value,
+                                   const std::string &nodeType,
+                                   const std::string &defName,
+                                   std::vector<RangeDiagnostic> &out);
+
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
   static void checkRangesSpacing(const SFFloat &value,
                                  const std::string &nodeType,
                                  const std::string &defName,
                                  std::vector<RangeDiagnostic> &out);
 
 private:
+  static void validatePointSize(const SFFloat &value) {
+
+    if (value <= 0.0f)
+      throw std::out_of_range("pointSize not above exclusive minimum of 0");
+  }
+
   static void validateSpacing(const SFFloat &value) {
 
     if (value < 0.0f)

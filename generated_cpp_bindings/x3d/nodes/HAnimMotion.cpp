@@ -210,7 +210,7 @@ const FieldTable &HAnimMotion::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimMotion &>(n).setFrameDuration(
+          dynamic_cast<HAnimMotion &>(n).setFrameDurationUnchecked(
               std::any_cast<SFTime>(v));
         },
 
@@ -622,13 +622,15 @@ void HAnimMotion::accept(NodeVisitor &visitor) const {
 
 void HAnimMotion::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesEndFrame(getEndFrame(), nodeTypeName(), "", out);
+  checkRangesEndFrame(getEndFrame(), nodeTypeName(), getDEF(), out);
 
-  checkRangesFrameIndex(getFrameIndex(), nodeTypeName(), "", out);
+  checkRangesFrameDuration(getFrameDuration(), nodeTypeName(), getDEF(), out);
 
-  checkRangesLoa(getLoa(), nodeTypeName(), "", out);
+  checkRangesFrameIndex(getFrameIndex(), nodeTypeName(), getDEF(), out);
 
-  checkRangesStartFrame(getStartFrame(), nodeTypeName(), "", out);
+  checkRangesLoa(getLoa(), nodeTypeName(), getDEF(), out);
+
+  checkRangesStartFrame(getStartFrame(), nodeTypeName(), getDEF(), out);
 }
 
 void HAnimMotion::checkRangesEndFrame(const SFInt32 &value,
@@ -638,6 +640,16 @@ void HAnimMotion::checkRangesEndFrame(const SFInt32 &value,
   if (value < 0)
     out.push_back(RangeDiagnostic{nodeType, defName, "endFrame",
                                   "endFrame below minimum of 0"});
+}
+
+void HAnimMotion::checkRangesFrameDuration(const SFTime &value,
+                                           const std::string &nodeType,
+                                           const std::string &defName,
+                                           std::vector<RangeDiagnostic> &out) {
+  if (value <= 0)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "frameDuration",
+                        "frameDuration not above exclusive minimum of 0"});
 }
 
 void HAnimMotion::checkRangesFrameIndex(const SFInt32 &value,

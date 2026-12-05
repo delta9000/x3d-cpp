@@ -522,30 +522,35 @@ void TwoSidedMaterial::accept(NodeVisitor &visitor) const {
 
 void TwoSidedMaterial::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAmbientIntensity(getAmbientIntensity(), nodeTypeName(), "", out);
+  checkRangesAmbientIntensity(getAmbientIntensity(), nodeTypeName(), getDEF(),
+                              out);
 
-  checkRangesBackAmbientIntensity(getBackAmbientIntensity(), nodeTypeName(), "",
-                                  out);
+  checkRangesBackAmbientIntensity(getBackAmbientIntensity(), nodeTypeName(),
+                                  getDEF(), out);
 
-  checkRangesBackDiffuseColor(getBackDiffuseColor(), nodeTypeName(), "", out);
+  checkRangesBackDiffuseColor(getBackDiffuseColor(), nodeTypeName(), getDEF(),
+                              out);
 
-  checkRangesBackEmissiveColor(getBackEmissiveColor(), nodeTypeName(), "", out);
+  checkRangesBackEmissiveColor(getBackEmissiveColor(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesBackShininess(getBackShininess(), nodeTypeName(), "", out);
+  checkRangesBackShininess(getBackShininess(), nodeTypeName(), getDEF(), out);
 
-  checkRangesBackSpecularColor(getBackSpecularColor(), nodeTypeName(), "", out);
+  checkRangesBackSpecularColor(getBackSpecularColor(), nodeTypeName(), getDEF(),
+                               out);
 
-  checkRangesBackTransparency(getBackTransparency(), nodeTypeName(), "", out);
+  checkRangesBackTransparency(getBackTransparency(), nodeTypeName(), getDEF(),
+                              out);
 
-  checkRangesDiffuseColor(getDiffuseColor(), nodeTypeName(), "", out);
+  checkRangesDiffuseColor(getDiffuseColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), "", out);
+  checkRangesEmissiveColor(getEmissiveColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesShininess(getShininess(), nodeTypeName(), "", out);
+  checkRangesShininess(getShininess(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSpecularColor(getSpecularColor(), nodeTypeName(), "", out);
+  checkRangesSpecularColor(getSpecularColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTransparency(getTransparency(), nodeTypeName(), "", out);
+  checkRangesTransparency(getTransparency(), nodeTypeName(), getDEF(), out);
 }
 
 void TwoSidedMaterial::checkRangesAmbientIntensity(

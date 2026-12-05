@@ -312,10 +312,10 @@ void X3DScriptNode::accept(NodeVisitor &visitor) const {
 
 void X3DScriptNode::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAutoRefresh(getAutoRefresh(), nodeTypeName(), "", out);
+  checkRangesAutoRefresh(getAutoRefresh(), nodeTypeName(), getDEF(), out);
 
-  checkRangesAutoRefreshTimeLimit(getAutoRefreshTimeLimit(), nodeTypeName(), "",
-                                  out);
+  checkRangesAutoRefreshTimeLimit(getAutoRefreshTimeLimit(), nodeTypeName(),
+                                  getDEF(), out);
 }
 
 void X3DScriptNode::checkRangesAutoRefresh(const SFTime &value,

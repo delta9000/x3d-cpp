@@ -131,6 +131,16 @@ public:
    */
   void setTessellationScale(const SFFloat &value) {
 
+    validateTessellationScale(value);
+
+    _tessellationScale = value;
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setTessellationScale() for range validation.
+   */
+  void setTessellationScaleUnchecked(const SFFloat &value) {
     _tessellationScale = value;
   }
 
@@ -153,7 +163,26 @@ public:
 
   void accept(NodeVisitor &visitor) const override;
 
+  void validateRanges(std::vector<RangeDiagnostic> &out) const override;
+
+protected:
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesTessellationScale(const SFFloat &value,
+                                           const std::string &nodeType,
+                                           const std::string &defName,
+                                           std::vector<RangeDiagnostic> &out);
+
 private:
+  static void validateTessellationScale(const SFFloat &value) {
+
+    if (value <= 0.0f)
+      throw std::out_of_range(
+          "tessellationScale not above exclusive minimum of 0");
+  }
+
   /**
    * Empty callbacks leave input events unhandled.
    */

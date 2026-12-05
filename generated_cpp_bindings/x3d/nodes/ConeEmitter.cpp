@@ -394,21 +394,21 @@ void ConeEmitter::accept(NodeVisitor &visitor) const {
 
 void ConeEmitter::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesAngle(getAngle(), nodeTypeName(), "", out);
+  checkRangesAngle(getAngle(), nodeTypeName(), getDEF(), out);
 
-  checkRangesDirection(getDirection(), nodeTypeName(), "", out);
+  checkRangesDirection(getDirection(), nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesMass(X3DParticleEmitterNode::getMass(),
-                                          nodeTypeName(), "", out);
+                                          nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesSpeed(X3DParticleEmitterNode::getSpeed(),
-                                           nodeTypeName(), "", out);
+                                           nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesSurfaceArea(
-      X3DParticleEmitterNode::getSurfaceArea(), nodeTypeName(), "", out);
+      X3DParticleEmitterNode::getSurfaceArea(), nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesVariation(
-      X3DParticleEmitterNode::getVariation(), nodeTypeName(), "", out);
+      X3DParticleEmitterNode::getVariation(), nodeTypeName(), getDEF(), out);
 }
 
 void ConeEmitter::checkRangesAngle(const SFFloat &value,

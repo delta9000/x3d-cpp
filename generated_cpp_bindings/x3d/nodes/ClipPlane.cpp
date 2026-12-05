@@ -237,7 +237,7 @@ void ClipPlane::accept(NodeVisitor &visitor) const {
 
 void ClipPlane::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesPlane(getPlane(), nodeTypeName(), "", out);
+  checkRangesPlane(getPlane(), nodeTypeName(), getDEF(), out);
 }
 
 void ClipPlane::checkRangesPlane(const SFVec4f &value,

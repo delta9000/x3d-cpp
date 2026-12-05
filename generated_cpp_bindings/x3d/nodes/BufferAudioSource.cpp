@@ -918,22 +918,23 @@ void BufferAudioSource::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
   X3DUrlObject::checkRangesAutoRefresh(X3DUrlObject::getAutoRefresh(),
-                                       nodeTypeName(), "", out);
+                                       nodeTypeName(), getDEF(), out);
 
   X3DUrlObject::checkRangesAutoRefreshTimeLimit(
-      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), "", out);
+      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), getDEF(), out);
 
-  checkRangesBuffer(getBuffer(), nodeTypeName(), "", out);
+  checkRangesBuffer(getBuffer(), nodeTypeName(), getDEF(), out);
 
-  checkRangesBufferDuration(getBufferDuration(), nodeTypeName(), "", out);
+  checkRangesBufferDuration(getBufferDuration(), nodeTypeName(), getDEF(), out);
 
-  checkRangesLoopEnd(getLoopEnd(), nodeTypeName(), "", out);
+  checkRangesLoopEnd(getLoopEnd(), nodeTypeName(), getDEF(), out);
 
-  checkRangesLoopStart(getLoopStart(), nodeTypeName(), "", out);
+  checkRangesLoopStart(getLoopStart(), nodeTypeName(), getDEF(), out);
 
-  checkRangesNumberOfChannels(getNumberOfChannels(), nodeTypeName(), "", out);
+  checkRangesNumberOfChannels(getNumberOfChannels(), nodeTypeName(), getDEF(),
+                              out);
 
-  checkRangesSampleRate(getSampleRate(), nodeTypeName(), "", out);
+  checkRangesSampleRate(getSampleRate(), nodeTypeName(), getDEF(), out);
 }
 
 void BufferAudioSource::checkRangesBuffer(const MFFloat &value,

@@ -215,7 +215,7 @@ void ColorRGBA::accept(NodeVisitor &visitor) const {
 
 void ColorRGBA::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesColor(getColor(), nodeTypeName(), "", out);
+  checkRangesColor(getColor(), nodeTypeName(), getDEF(), out);
 }
 
 void ColorRGBA::checkRangesColor(const MFColorRGBA &value,

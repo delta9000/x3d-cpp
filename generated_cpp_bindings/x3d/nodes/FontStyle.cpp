@@ -252,7 +252,8 @@ const FieldTable &FontStyle::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<FontStyle &>(n).setSize(std::any_cast<SFFloat>(v));
+          dynamic_cast<FontStyle &>(n).setSizeUnchecked(
+              std::any_cast<SFFloat>(v));
         },
 
         nullptr, nullptr
@@ -403,7 +404,18 @@ void FontStyle::accept(NodeVisitor &visitor) const {
 
 void FontStyle::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesSpacing(getSpacing(), nodeTypeName(), "", out);
+  checkRangesSize(getSize(), nodeTypeName(), getDEF(), out);
+
+  checkRangesSpacing(getSpacing(), nodeTypeName(), getDEF(), out);
+}
+
+void FontStyle::checkRangesSize(const SFFloat &value,
+                                const std::string &nodeType,
+                                const std::string &defName,
+                                std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "size",
+                                  "size not above exclusive minimum of 0"});
 }
 
 void FontStyle::checkRangesSpacing(const SFFloat &value,

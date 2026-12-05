@@ -194,9 +194,27 @@ public:
    * Access: inputOutput.
    * @details frameDuration specifies the duration of each frame in seconds.
    */
-  void setFrameDuration(const SFTime &value) { _frameDuration = value; }
+  void setFrameDuration(const SFTime &value) {
 
-  void setFrameDuration(SFTime &&value) { _frameDuration = std::move(value); }
+    validateFrameDuration(value);
+
+    _frameDuration = value;
+  }
+
+  void setFrameDuration(SFTime &&value) {
+
+    validateFrameDuration(value);
+
+    _frameDuration = std::move(value);
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setFrameDuration() for range validation.
+   */
+  void setFrameDurationUnchecked(const SFTime &value) {
+    _frameDuration = value;
+  }
 
   /**
    * SFInt32; access: inputOutput. Borrows the stored value.
@@ -418,6 +436,15 @@ protected:
    * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
    *        component. Used by validateRanges() to surface lenient-read values.
    */
+  static void checkRangesFrameDuration(const SFTime &value,
+                                       const std::string &nodeType,
+                                       const std::string &defName,
+                                       std::vector<RangeDiagnostic> &out);
+
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
   static void checkRangesFrameIndex(const SFInt32 &value,
                                     const std::string &nodeType,
                                     const std::string &defName,
@@ -445,6 +472,12 @@ private:
 
     if (value < 0)
       throw std::out_of_range("endFrame below minimum of 0");
+  }
+
+  static void validateFrameDuration(const SFTime &value) {
+
+    if (value <= 0)
+      throw std::out_of_range("frameDuration not above exclusive minimum of 0");
   }
 
   static void validateFrameIndex(const SFInt32 &value) {

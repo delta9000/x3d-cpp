@@ -416,21 +416,21 @@ void PolylineEmitter::accept(NodeVisitor &visitor) const {
 
 void PolylineEmitter::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesCoordIndex(getCoordIndex(), nodeTypeName(), "", out);
+  checkRangesCoordIndex(getCoordIndex(), nodeTypeName(), getDEF(), out);
 
-  checkRangesDirection(getDirection(), nodeTypeName(), "", out);
+  checkRangesDirection(getDirection(), nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesMass(X3DParticleEmitterNode::getMass(),
-                                          nodeTypeName(), "", out);
+                                          nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesSpeed(X3DParticleEmitterNode::getSpeed(),
-                                           nodeTypeName(), "", out);
+                                           nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesSurfaceArea(
-      X3DParticleEmitterNode::getSurfaceArea(), nodeTypeName(), "", out);
+      X3DParticleEmitterNode::getSurfaceArea(), nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesVariation(
-      X3DParticleEmitterNode::getVariation(), nodeTypeName(), "", out);
+      X3DParticleEmitterNode::getVariation(), nodeTypeName(), getDEF(), out);
 }
 
 void PolylineEmitter::checkRangesCoordIndex(const MFInt32 &value,

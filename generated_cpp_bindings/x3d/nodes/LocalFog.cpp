@@ -297,11 +297,11 @@ void LocalFog::accept(NodeVisitor &visitor) const {
 
 void LocalFog::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  X3DFogObject::checkRangesColor(X3DFogObject::getColor(), nodeTypeName(), "",
-                                 out);
+  X3DFogObject::checkRangesColor(X3DFogObject::getColor(), nodeTypeName(),
+                                 getDEF(), out);
 
   X3DFogObject::checkRangesVisibilityRange(X3DFogObject::getVisibilityRange(),
-                                           nodeTypeName(), "", out);
+                                           nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

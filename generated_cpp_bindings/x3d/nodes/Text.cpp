@@ -359,9 +359,9 @@ void Text::accept(NodeVisitor &visitor) const {
 
 void Text::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesLength(getLength(), nodeTypeName(), "", out);
+  checkRangesLength(getLength(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMaxExtent(getMaxExtent(), nodeTypeName(), "", out);
+  checkRangesMaxExtent(getMaxExtent(), nodeTypeName(), getDEF(), out);
 }
 
 void Text::checkRangesLength(const MFFloat &value, const std::string &nodeType,

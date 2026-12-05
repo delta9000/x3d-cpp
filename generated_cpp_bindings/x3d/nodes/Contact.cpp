@@ -584,18 +584,18 @@ void Contact::accept(NodeVisitor &visitor) const {
 
 void Contact::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesBounce(getBounce(), nodeTypeName(), "", out);
+  checkRangesBounce(getBounce(), nodeTypeName(), getDEF(), out);
 
-  checkRangesFrictionCoefficients(getFrictionCoefficients(), nodeTypeName(), "",
-                                  out);
+  checkRangesFrictionCoefficients(getFrictionCoefficients(), nodeTypeName(),
+                                  getDEF(), out);
 
-  checkRangesMinBounceSpeed(getMinBounceSpeed(), nodeTypeName(), "", out);
+  checkRangesMinBounceSpeed(getMinBounceSpeed(), nodeTypeName(), getDEF(), out);
 
   checkRangesSoftnessConstantForceMix(getSoftnessConstantForceMix(),
-                                      nodeTypeName(), "", out);
+                                      nodeTypeName(), getDEF(), out);
 
   checkRangesSoftnessErrorCorrection(getSoftnessErrorCorrection(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 }
 
 void Contact::checkRangesBounce(const SFFloat &value,

@@ -310,9 +310,9 @@ void ToneMappedVolumeStyle::accept(NodeVisitor &visitor) const {
 void ToneMappedVolumeStyle::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesCoolColor(getCoolColor(), nodeTypeName(), "", out);
+  checkRangesCoolColor(getCoolColor(), nodeTypeName(), getDEF(), out);
 
-  checkRangesWarmColor(getWarmColor(), nodeTypeName(), "", out);
+  checkRangesWarmColor(getWarmColor(), nodeTypeName(), getDEF(), out);
 }
 
 void ToneMappedVolumeStyle::checkRangesCoolColor(

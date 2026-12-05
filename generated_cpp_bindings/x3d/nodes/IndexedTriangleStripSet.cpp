@@ -530,7 +530,7 @@ void IndexedTriangleStripSet::accept(NodeVisitor &visitor) const {
 void IndexedTriangleStripSet::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesIndex(getIndex(), nodeTypeName(), "", out);
+  checkRangesIndex(getIndex(), nodeTypeName(), getDEF(), out);
 }
 
 void IndexedTriangleStripSet::checkRangesIndex(

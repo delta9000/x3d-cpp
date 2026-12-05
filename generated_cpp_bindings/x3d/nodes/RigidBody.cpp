@@ -827,7 +827,7 @@ void RigidBody::accept(NodeVisitor &visitor) const {
 
 void RigidBody::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesDisableTime(getDisableTime(), nodeTypeName(), "", out);
+  checkRangesDisableTime(getDisableTime(), nodeTypeName(), getDEF(), out);
 }
 
 void RigidBody::checkRangesDisableTime(const SFTime &value,

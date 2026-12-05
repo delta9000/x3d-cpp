@@ -118,7 +118,7 @@ void {{ class_name }}::validateRanges(std::vector<RangeDiagnostic>& /*out*/) con
 {% elif _constrained %}
 void {{ class_name }}::validateRanges(std::vector<RangeDiagnostic>& out) const {
     {% for field in _constrained %}
-    {{ field.range_checker_name }}({{ field.getter_call }}(), nodeTypeName(), "", out);
+    {{ field.range_checker_name }}({{ field.getter_call }}(), nodeTypeName(), getDEF(), out);
     {% endfor %}
 }
 {% endif %}

@@ -53,9 +53,10 @@ class CppHeaderBackend:
             loader=FileSystemLoader(self.templates_dir),
             extensions=['jinja2.ext.loopcontrols'],
         )
-        from x3d_cpp_gen.emit.naming import cpp_str
+        from x3d_cpp_gen.emit.naming import cpp_comment, cpp_str
         env.filters['pascal'] = pascal
         env.filters['cpp_str'] = cpp_str
+        env.filters['cpp_comment'] = cpp_comment
         self._template = env.get_template('class_template.hpp.jinja')
         self._source_template = env.get_template('class_template.cpp.jinja')
 
@@ -194,7 +195,8 @@ class CppHeaderBackend:
         independently, so the output is byte-identical to one serial batch.
 
         If clang-format is unavailable, print a warning and skip formatting for
-        the entire batch so generation can still complete.
+        the entire batch so generation can still complete. If it runs and
+        fails, raise RuntimeError.
         """
         if not clang_format or not output_files:
             return clang_format
@@ -218,10 +220,12 @@ class CppHeaderBackend:
             print(f"WARNING: '{clang_format}' not found; skipping formatting. "
                   f"Output will not match the clang-formatted golden baseline.")
             return None  # stop retrying for remaining files
-        for batch, result in zip(batches, results):
-            if result.returncode != 0:
-                print(f"WARNING: {clang_format} failed on {len(batch)} files "
-                      f"(exit {result.returncode}); batch formatting did not "
-                      f"complete successfully.\n"
-                      f"{result.stderr}")
+        failed = [(batch, result) for batch, result in zip(batches, results)
+                  if result.returncode != 0]
+        if failed:
+            # A half-formatted tree must not pass for generated output.
+            detail = "\n".join(f"exit {r.returncode} on {len(b)} files: {r.stderr.strip()}"
+                                for b, r in failed)
+            raise RuntimeError(f"{clang_format} failed; generated files are not "
+                               f"formatted:\n{detail}")
         return clang_format

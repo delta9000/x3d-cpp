@@ -342,7 +342,8 @@ const FieldTable &HAnimSite::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<HAnimSite &>(n).setScale(std::any_cast<SFVec3f>(v));
+          dynamic_cast<HAnimSite &>(n).setScaleUnchecked(
+              std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -556,6 +557,28 @@ void HAnimSite::accept(NodeVisitor &visitor) const {
     return;
   }
   visitor.leave(*this);
+}
+
+void HAnimSite::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesScale(getScale(), nodeTypeName(), getDEF(), out);
+}
+
+void HAnimSite::checkRangesScale(const SFVec3f &value,
+                                 const std::string &nodeType,
+                                 const std::string &defName,
+                                 std::vector<RangeDiagnostic> &out) {
+  if (value.x <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
+                                  "scale.x not above exclusive minimum of 0"});
+
+  if (value.y <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
+                                  "scale.y not above exclusive minimum of 0"});
+
+  if (value.z <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "scale",
+                                  "scale.z not above exclusive minimum of 0"});
 }
 
 namespace factory_detail {

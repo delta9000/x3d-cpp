@@ -190,7 +190,8 @@ const FieldTable &NurbsCurve2D::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsCurve2D &>(n).setWeight(std::any_cast<MFDouble>(v));
+          dynamic_cast<NurbsCurve2D &>(n).setWeightUnchecked(
+              std::any_cast<MFDouble>(v));
         },
 
         nullptr, nullptr
@@ -338,7 +339,9 @@ void NurbsCurve2D::accept(NodeVisitor &visitor) const {
 
 void NurbsCurve2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesOrder(getOrder(), nodeTypeName(), "", out);
+  checkRangesOrder(getOrder(), nodeTypeName(), getDEF(), out);
+
+  checkRangesWeight(getWeight(), nodeTypeName(), getDEF(), out);
 }
 
 void NurbsCurve2D::checkRangesOrder(const SFInt32 &value,
@@ -348,6 +351,18 @@ void NurbsCurve2D::checkRangesOrder(const SFInt32 &value,
   if (value < 2)
     out.push_back(RangeDiagnostic{nodeType, defName, "order",
                                   "order below minimum of 2"});
+}
+
+void NurbsCurve2D::checkRangesWeight(const MFDouble &value,
+                                     const std::string &nodeType,
+                                     const std::string &defName,
+                                     std::vector<RangeDiagnostic> &out) {
+  for (const auto &v : value) {
+
+    if (v <= 0)
+      out.push_back(RangeDiagnostic{nodeType, defName, "weight",
+                                    "weight not above exclusive minimum of 0"});
+  }
 }
 
 namespace factory_detail {

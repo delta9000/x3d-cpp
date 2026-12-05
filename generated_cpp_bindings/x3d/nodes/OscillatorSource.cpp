@@ -525,7 +525,7 @@ void OscillatorSource::accept(NodeVisitor &visitor) const {
 
 void OscillatorSource::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesFrequency(getFrequency(), nodeTypeName(), "", out);
+  checkRangesFrequency(getFrequency(), nodeTypeName(), getDEF(), out);
 }
 
 void OscillatorSource::checkRangesFrequency(const SFFloat &value,

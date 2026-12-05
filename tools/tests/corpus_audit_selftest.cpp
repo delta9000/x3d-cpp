@@ -8,7 +8,10 @@
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Transform.hpp"
 
+#include <algorithm>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 #include <memory>
 #include <string>
 
@@ -135,11 +138,32 @@ TEST_CASE("unparseable output is observable and not excused") {
     threw = true;
   }
   CHECK_MESSAGE((threw), "broken XML body throws on reparse (oracle can observe it)");
-  // And the throw is not classified as an expected external-resolution throw.
-  CHECK_MESSAGE((!audit::isExpectedExternalThrow("unexpected token at line 1")),
-                "a non-external parse error is classified as a real defect");
-  CHECK_MESSAGE((audit::isExpectedExternalThrow("could not resolve EXTERNPROTO url")),
-                "an external-resolution throw is classified as expected");
+  // Classification goes by exception type: a parse error whose text mentions
+  // a url or an Inline is still a defect.
+  CHECK_FALSE(audit::isExpectedExternalThrow(std::runtime_error("unexpected token at line 1")));
+  CHECK_FALSE(audit::isExpectedExternalThrow(
+      std::runtime_error("bad Inline url field: unterminated string; resolve failed")));
+  CHECK(audit::isExpectedExternalThrow(x3d::codec::ProtoPendingError("a.x3d#P")));
+  CHECK(audit::isExpectedExternalThrow(x3d::runtime::InlinePendingError("a.x3d")));
+  CHECK(audit::isExpectedExternalThrow(x3d::runtime::InlineCycleError("cycle", "a.x3d")));
+}
+
+TEST_CASE("a non-finite transform yields an invariant finding") {
+  sdk::X3DDocument doc = buildGoodDoc();
+  auto root = std::dynamic_pointer_cast<Transform>(doc.scene.rootNodes.front());
+  REQUIRE(root);
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  root->setTranslation(SFVec3f{nan, 0.0f, 0.0f});
+  std::vector<audit::Finding> findings;
+  audit::AuditOptions ao;
+  ao.invariantsOnly = true;
+  audit::auditDocument(doc, "synthetic/nan.x3d", ao, findings);
+  auto has = [&](const char *check) {
+    return std::any_of(findings.begin(), findings.end(),
+                       [&](const audit::Finding &f) { return f.check == check; });
+  };
+  CHECK(has("transform-finite"));
+  for (const auto &f : findings) CHECK(f.file == "synthetic/nan.x3d");
 }
 
 TEST_CASE("finding signatures bucket numbers but keep encodings apart") {

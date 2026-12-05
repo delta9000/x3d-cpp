@@ -12,6 +12,8 @@ import sys
 from importlib.resources import files
 from pathlib import Path
 
+from lxml import etree
+
 from x3d_cpp_gen.parser import (
     parse_x3d_model, build_dependency_graph, parse_enum_definitions,
 )
@@ -172,7 +174,11 @@ def main(argv=None) -> int:
     core_dir.mkdir(parents=True, exist_ok=True)
     nodes_dir.mkdir(parents=True, exist_ok=True)
 
-    nodes, skipped_fields = parse_x3d_model(str(spec), FIELD_TYPE_MAPPING, XS_TYPES)
+    try:
+        nodes, skipped_fields = parse_x3d_model(str(spec), FIELD_TYPE_MAPPING, XS_TYPES)
+    except (OSError, etree.ParseError, ValueError) as e:
+        print(f"ERROR: cannot read the UOM spec {spec}: {e}", file=sys.stderr)
+        return 1
     if skipped_fields and not args.allow_unsupported_fields:
         print(f"ERROR: {len(skipped_fields)} field(s) were skipped due to "
               f"unsupported types (this shrinks the generated API silently "

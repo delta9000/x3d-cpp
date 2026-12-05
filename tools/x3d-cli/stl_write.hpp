@@ -38,7 +38,9 @@ using namespace x3d::core;  // SFVec3f
 // positions  — flat array of world-space SFVec3f; must have size() % 3 == 0.
 //              Every 3 consecutive entries are v0, v1, v2 of one triangle.
 // normals    — optional per-vertex normals (same length as positions).
-//              If empty or shorter than positions, geometric normals are used.
+//              If empty or shorter than positions, geometric normals are used;
+//              a facet whose three normals sum to zero also uses its geometric
+//              normal.
 //
 // Returns the raw binary STL bytes as a std::string (may contain null bytes).
 // Throws std::invalid_argument if positions.size() % 3 != 0.
@@ -69,20 +71,23 @@ inline std::string writeStlBinary(const std::vector<SFVec3f> &positions,
         const SFVec3f &v1 = positions[t * 3 + 1];
         const SFVec3f &v2 = positions[t * 3 + 2];
 
-        // Compute (or use supplied) facet normal.
-        float nx, ny, nz;
+        // Facet normal: the average of the supplied per-vertex normals, or the
+        // geometric normal when none were supplied or they cancel out (a zero
+        // normal marks a corner that has none).
+        float nx = 0.0f, ny = 0.0f, nz = 0.0f;
+        bool haveNormal = false;
         if (hasNormals) {
-            // Average the three per-vertex normals to get one facet normal.
-            nx = (normals[t * 3 + 0].x + normals[t * 3 + 1].x + normals[t * 3 + 2].x) / 3.0f;
-            ny = (normals[t * 3 + 0].y + normals[t * 3 + 1].y + normals[t * 3 + 2].y) / 3.0f;
-            nz = (normals[t * 3 + 0].z + normals[t * 3 + 1].z + normals[t * 3 + 2].z) / 3.0f;
-            // Re-normalize to unit length.
+            nx = normals[t * 3 + 0].x + normals[t * 3 + 1].x + normals[t * 3 + 2].x;
+            ny = normals[t * 3 + 0].y + normals[t * 3 + 1].y + normals[t * 3 + 2].y;
+            nz = normals[t * 3 + 0].z + normals[t * 3 + 1].z + normals[t * 3 + 2].z;
             const float len2 = nx * nx + ny * ny + nz * nz;
-            if (len2 > 1e-12f) {
+            if (len2 > 1e-12f && std::isfinite(len2)) {
                 const float inv = 1.0f / std::sqrt(len2);
                 nx *= inv; ny *= inv; nz *= inv;
+                haveNormal = true;
             }
-        } else {
+        }
+        if (!haveNormal) {
             // Geometric normal: (v1-v0) × (v2-v0), normalized.
             const float ax = v1.x - v0.x, ay = v1.y - v0.y, az = v1.z - v0.z;
             const float bx = v2.x - v0.x, by = v2.y - v0.y, bz = v2.z - v0.z;
@@ -93,8 +98,10 @@ inline std::string writeStlBinary(const std::vector<SFVec3f> &positions,
             if (len2 > 1e-12f) {
                 const float inv = 1.0f / std::sqrt(len2);
                 nx *= inv; ny *= inv; nz *= inv;
+            } else {
+                // Degenerate (zero-area) triangle: (0,0,0) is valid STL.
+                nx = ny = nz = 0.0f;
             }
-            // If degenerate (zero-area triangle), normal stays (0,0,0) — valid STL.
         }
 
         // Write facet normal at rec[0..11].

@@ -24,6 +24,7 @@
 #pragma once
 
 #include "x3d/sdk.hpp"
+#include "RecursionLimits.hpp"
 
 #include <any>
 #include <cassert>
@@ -33,6 +34,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace x3d_cli {
@@ -397,14 +399,22 @@ bool anyEqual(X3DFieldType type, const std::any &a, const std::any &b,
 
 // node pair comparison
 
+// Traversal state: the 'a'-side nodes on the current path (cycle guard) and
+// the (a, b) pairs already proven equal, so a DEF shared by many USEs is
+// compared once (the walk stays linear in the DAG, not in its unfolding).
+struct EquivState {
+    std::unordered_set<const X3DNode *> onPath;
+    std::set<std::pair<const X3DNode *, const X3DNode *>> equal;
+};
+
 // Forward declaration.
 bool nodesEqual(const X3DNode *a, const X3DNode *b,
-                std::unordered_set<const X3DNode *> &visitedA,
+                EquivState &st,
                 std::string &why);
 
 bool nodeListsEqual(const std::vector<std::shared_ptr<X3DNode>> &la,
                     const std::vector<std::shared_ptr<X3DNode>> &lb,
-                    std::unordered_set<const X3DNode *> &visitedA,
+                    EquivState &st,
                     std::string &why) {
     if (la.size() != lb.size()) {
         why = "child count mismatch: " + std::to_string(la.size()) + " vs " +
@@ -413,7 +423,7 @@ bool nodeListsEqual(const std::vector<std::shared_ptr<X3DNode>> &la,
     }
     for (size_t i = 0; i < la.size(); ++i) {
         std::string childWhy;
-        if (!nodesEqual(la[i].get(), lb[i].get(), visitedA, childWhy)) {
+        if (!nodesEqual(la[i].get(), lb[i].get(), st, childWhy)) {
             why = "child[" + std::to_string(i) + "]: " + childWhy;
             return false;
         }
@@ -422,7 +432,7 @@ bool nodeListsEqual(const std::vector<std::shared_ptr<X3DNode>> &la,
 }
 
 bool nodesEqual(const X3DNode *a, const X3DNode *b,
-                std::unordered_set<const X3DNode *> &visitedA,
+                EquivState &st,
                 std::string &why) {
     if (a == nullptr && b == nullptr) return true;
     if (a == nullptr || b == nullptr) {
@@ -430,8 +440,14 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
         return false;
     }
 
+    if (st.equal.count({a, b})) return true;
+    if (st.onPath.size() >= x3d::kMaxNestingDepth) {
+        why = "node nesting deeper than " + std::to_string(x3d::kMaxNestingDepth);
+        return false;
+    }
+
     // Cycle guard on the 'a' side.
-    if (!visitedA.insert(a).second) {
+    if (!st.onPath.insert(a).second) {
         // Already visited in this path — a USE back-edge; treat as equal if b
         // also matches the DEF name.
         if (a->getDEF() == b->getDEF()) return true;
@@ -444,14 +460,14 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
     const std::string tb = b->nodeTypeName();
     if (ta != tb) {
         why = "nodeTypeName mismatch: " + ta + " vs " + tb;
-        visitedA.erase(a);
+        st.onPath.erase(a);
         return false;
     }
 
     // DEF name.
     if (a->getDEF() != b->getDEF()) {
         why = ta + ": DEF mismatch: \"" + a->getDEF() + "\" vs \"" + b->getDEF() + "\"";
-        visitedA.erase(a);
+        st.onPath.erase(a);
         return false;
     }
 
@@ -461,7 +477,7 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
     // Same reflection layout expected (both generated from the same binary).
     if (fa.size() != fb.size()) {
         why = ta + ": field count mismatch";
-        visitedA.erase(a);
+        st.onPath.erase(a);
         return false;
     }
 
@@ -484,7 +500,7 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
             std::string sb = fib.getEnumString ? fib.getEnumString(*b) : "";
             if (sa != sb) {
                 why = ta + "." + fia.x3dName + ": enum mismatch: \"" + sa + "\" vs \"" + sb + "\"";
-                visitedA.erase(a);
+                st.onPath.erase(a);
                 return false;
             }
             continue;
@@ -493,7 +509,7 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
         std::string fieldWhy;
         if (!anyEqual(fia.type, va, vb, fieldWhy)) {
             why = ta + "." + fia.x3dName + ": " + fieldWhy;
-            visitedA.erase(a);
+            st.onPath.erase(a);
             return false;
         }
     }
@@ -512,24 +528,25 @@ bool nodesEqual(const X3DNode *a, const X3DNode *b,
             auto ca = std::any_cast<std::shared_ptr<X3DNode>>(va);
             auto cb = std::any_cast<std::shared_ptr<X3DNode>>(vb);
             std::string childWhy;
-            if (!nodesEqual(ca.get(), cb.get(), visitedA, childWhy)) {
+            if (!nodesEqual(ca.get(), cb.get(), st, childWhy)) {
                 why = ta + "." + fia.x3dName + " (SFNode): " + childWhy;
-                visitedA.erase(a);
+                st.onPath.erase(a);
                 return false;
             }
         } else { // MFNode
             auto la = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(va);
             auto lb = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(vb);
             std::string childWhy;
-            if (!nodeListsEqual(la, lb, visitedA, childWhy)) {
+            if (!nodeListsEqual(la, lb, st, childWhy)) {
                 why = ta + "." + fia.x3dName + " (MFNode): " + childWhy;
-                visitedA.erase(a);
+                st.onPath.erase(a);
                 return false;
             }
         }
     }
 
-    visitedA.erase(a);
+    st.onPath.erase(a);
+    st.equal.insert({a, b});
     return true;
 }
 
@@ -559,11 +576,11 @@ inline bool sceneEquivalent(const x3d::sdk::Scene &a, const x3d::sdk::Scene &b,
     }
 
     // 2. Node tree (depth-first).
-    std::unordered_set<const X3DNode *> visited;
+    detail::EquivState state;
     for (size_t i = 0; i < a.rootNodes.size(); ++i) {
         std::string nodeWhy;
         if (!detail::nodesEqual(a.rootNodes[i].get(), b.rootNodes[i].get(),
-                                visited, nodeWhy)) {
+                                state, nodeWhy)) {
             why = "rootNodes[" + std::to_string(i) + "]: " + nodeWhy;
             return false;
         }

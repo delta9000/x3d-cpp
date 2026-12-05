@@ -100,8 +100,9 @@ const FieldTable &VolumeData::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<VolumeData &>(n).X3DVolumeDataNode::setDimensions(
-              std::any_cast<SFVec3f>(v));
+          dynamic_cast<VolumeData &>(n)
+              .X3DVolumeDataNode::setDimensionsUnchecked(
+                  std::any_cast<SFVec3f>(v));
         },
 
         nullptr, nullptr
@@ -363,6 +364,12 @@ void VolumeData::accept(NodeVisitor &visitor) const {
     return;
   }
   visitor.leave(*this);
+}
+
+void VolumeData::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  X3DVolumeDataNode::checkRangesDimensions(X3DVolumeDataNode::getDimensions(),
+                                           nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

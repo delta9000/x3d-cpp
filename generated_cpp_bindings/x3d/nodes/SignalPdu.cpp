@@ -974,9 +974,9 @@ void SignalPdu::accept(NodeVisitor &visitor) const {
 
 void SignalPdu::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesReadInterval(getReadInterval(), nodeTypeName(), "", out);
+  checkRangesReadInterval(getReadInterval(), nodeTypeName(), getDEF(), out);
 
-  checkRangesWriteInterval(getWriteInterval(), nodeTypeName(), "", out);
+  checkRangesWriteInterval(getWriteInterval(), nodeTypeName(), getDEF(), out);
 }
 
 void SignalPdu::checkRangesReadInterval(const SFTime &value,

@@ -122,7 +122,7 @@ const FieldTable &Viewpoint::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<Viewpoint &>(n).setFieldOfView(
+          dynamic_cast<Viewpoint &>(n).setFieldOfViewUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -526,6 +526,25 @@ void Viewpoint::accept(NodeVisitor &visitor) const {
     return;
   }
   visitor.leave(*this);
+}
+
+void Viewpoint::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesFieldOfView(getFieldOfView(), nodeTypeName(), getDEF(), out);
+}
+
+void Viewpoint::checkRangesFieldOfView(const SFFloat &value,
+                                       const std::string &nodeType,
+                                       const std::string &defName,
+                                       std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "fieldOfView",
+                        "fieldOfView not above exclusive minimum of 0"});
+  if (value >= 3.1416f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "fieldOfView",
+                        "fieldOfView not below exclusive maximum of 3.1416"});
 }
 
 namespace factory_detail {

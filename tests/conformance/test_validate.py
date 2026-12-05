@@ -148,3 +148,13 @@ def test_legal_containerfield_override_not_flagged():
 
 def test_containerfield_naming_no_parent_field_still_flagged():
     assert "CONTAINERFIELD_MISMATCH" in _codes(ILLEGAL_CONTAINERFIELD)
+
+
+def test_route_missing_field_is_a_finding_not_a_crash():
+    xml = """<X3D version='4.0'><Scene>
+  <TimeSensor DEF='C'/><Transform DEF='T'/>
+  <ROUTE fromNode='C' toNode='T' toField='set_translation'/>
+  <ROUTE fromNode='C' fromField='fraction_changed' toNode='T'/>
+</Scene></X3D>"""
+    fs = [f for f in validate_document(xml, M40) if f.code == "ROUTE_ENDPOINT_UNKNOWN"]
+    assert len(fs) == 2

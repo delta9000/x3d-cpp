@@ -14,11 +14,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
-{# UOM descriptions require comment escaping; cpp_str only escapes string literals. #}
+{# UOM descriptions go through cpp_comment: cpp_str only escapes string literals. #}
 /**
  * @class {{ class_name }}
- * @brief {{ class_description }}
- * @details {{ specification_url }}
+ * @brief {{ class_description | cpp_comment }}
+ * @details {{ specification_url | cpp_comment }}
  */
 class {{ class_name }}{% if virtual_bases %} : {% for base in virtual_bases %}{% if not loop.first %}, {% endif %}public virtual {{ base }}{% endfor %}{% endif %} {
 public:
@@ -81,7 +81,7 @@ public:
     {%- set getter_return = "const " ~ field.cpp_type ~ "&" %}
     /**
      * {{ field.cpp_type }}; access: {{ field.access_type }}. Borrows the stored value.
-     * @details {{ field.description }}
+     * @details {{ field.description | cpp_comment }}
      */
     {{ getter_return }} {{ field.getter_name }}() const {
         return {{ field.cpp_ident }};
@@ -92,7 +92,7 @@ public:
     {% if field.is_readonly %}
     /**
      * Access: {{ field.access_type }}. Runtime output write path.
-     * @details {{ field.description }}
+     * @details {{ field.description | cpp_comment }}
      */
     void {{ field.emitter_name }}(const {{ field.cpp_type }}& value) {
         {{ field.cpp_ident }} = value;
@@ -116,7 +116,7 @@ public:
     {% if field.is_event %}
     /**
      * {{ field.cpp_type }}; access: {{ field.access_type }}.
-     * @details {{ field.description }}
+     * @details {{ field.description | cpp_comment }}
      *          Dispatches to the handler registered via {{ field.handler_setter_name }}();
      *          a no-op if none is set.
      */
@@ -136,7 +136,7 @@ public:
     {% if field.is_settable %}
     /**
      * Access: {{ field.access_type }}.
-     * @details {{ field.description }}
+     * @details {{ field.description | cpp_comment }}
      */
     void {{ field.setter_name }}(const {{ field.cpp_type }}& value) {
         {% if field.has_constraints %}

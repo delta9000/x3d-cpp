@@ -309,7 +309,7 @@ void X3DEnvironmentalSensorNode::accept(NodeVisitor &visitor) const {
 void X3DEnvironmentalSensorNode::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesSize(getSize(), nodeTypeName(), "", out);
+  checkRangesSize(getSize(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DEnvironmentalSensorNode::checkRangesSize(

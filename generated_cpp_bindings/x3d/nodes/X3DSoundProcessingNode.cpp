@@ -581,7 +581,7 @@ void X3DSoundProcessingNode::accept(NodeVisitor &visitor) const {
 void X3DSoundProcessingNode::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesTailTime(getTailTime(), nodeTypeName(), "", out);
+  checkRangesTailTime(getTailTime(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DSoundProcessingNode::checkRangesTailTime(

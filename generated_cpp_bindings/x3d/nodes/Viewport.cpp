@@ -378,7 +378,7 @@ void Viewport::accept(NodeVisitor &visitor) const {
 
 void Viewport::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesClipBoundary(getClipBoundary(), nodeTypeName(), "", out);
+  checkRangesClipBoundary(getClipBoundary(), nodeTypeName(), getDEF(), out);
 }
 
 void Viewport::checkRangesClipBoundary(const MFFloat &value,

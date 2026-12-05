@@ -506,24 +506,24 @@ void DISEntityTypeMapping::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
   X3DUrlObject::checkRangesAutoRefresh(X3DUrlObject::getAutoRefresh(),
-                                       nodeTypeName(), "", out);
+                                       nodeTypeName(), getDEF(), out);
 
   X3DUrlObject::checkRangesAutoRefreshTimeLimit(
-      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), "", out);
+      X3DUrlObject::getAutoRefreshTimeLimit(), nodeTypeName(), getDEF(), out);
 
-  checkRangesCategory(getCategory(), nodeTypeName(), "", out);
+  checkRangesCategory(getCategory(), nodeTypeName(), getDEF(), out);
 
-  checkRangesCountry(getCountry(), nodeTypeName(), "", out);
+  checkRangesCountry(getCountry(), nodeTypeName(), getDEF(), out);
 
-  checkRangesDomain(getDomain(), nodeTypeName(), "", out);
+  checkRangesDomain(getDomain(), nodeTypeName(), getDEF(), out);
 
-  checkRangesExtra(getExtra(), nodeTypeName(), "", out);
+  checkRangesExtra(getExtra(), nodeTypeName(), getDEF(), out);
 
-  checkRangesKind(getKind(), nodeTypeName(), "", out);
+  checkRangesKind(getKind(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSpecific(getSpecific(), nodeTypeName(), "", out);
+  checkRangesSpecific(getSpecific(), nodeTypeName(), getDEF(), out);
 
-  checkRangesSubcategory(getSubcategory(), nodeTypeName(), "", out);
+  checkRangesSubcategory(getSubcategory(), nodeTypeName(), getDEF(), out);
 }
 
 void DISEntityTypeMapping::checkRangesCategory(

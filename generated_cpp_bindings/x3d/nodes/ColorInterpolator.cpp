@@ -295,7 +295,7 @@ void ColorInterpolator::accept(NodeVisitor &visitor) const {
 void ColorInterpolator::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesKeyValue(getKeyValue(), nodeTypeName(), "", out);
+  checkRangesKeyValue(getKeyValue(), nodeTypeName(), getDEF(), out);
 }
 
 void ColorInterpolator::checkRangesKeyValue(const MFColor &value,

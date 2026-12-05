@@ -217,7 +217,7 @@ void auditDocument(sdk::X3DDocument &doc, const std::string &file,
 
 The fingerprint compares: `itemCount`, a sorted multiset of per-item canonical tuples (topology | position count | index count | baseColor RGB (rounded to 1/256) | world translation (±1e-3) | scale magnitudes (±1e-3) | determinant (±1e-3)), plus structural counts (nodeCount, defCount, useCount, routeCount, protoCount). Rounding is the key mechanism: formatting/default-dropping/float-precision drift across encodings is expected and must not be flagged.
 
-Check families: `bounds-finite`, `bounds-nonempty`, `transform-finite`, `tick-determinism` (only on scenes without time-driver nodes), `reextract-stable`, `roundtrip` (one per encoding: xml/json/classicvrml), `reparse-throw`, `reparse-throw-external` (informational: Inline/EXTERNPROTO url), `write-throw`, `reextract-throw`.
+Check families: `bounds-finite`, `bounds-nonempty`, `transform-finite`, `tick-determinism` (only on scenes without time-driver nodes), `reextract-stable`, `roundtrip` (one per encoding: xml/json/classicvrml), `reparse-throw`, `reparse-throw-external` (informational: a pending or cyclic Inline or EXTERNPROTO, classified by exception type), `write-throw`, `reextract-throw`.
 
 ### Behavioral conformance view seam
 

@@ -431,9 +431,11 @@ void BlendedVolumeStyle::accept(NodeVisitor &visitor) const {
 void BlendedVolumeStyle::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesWeightConstant1(getWeightConstant1(), nodeTypeName(), "", out);
+  checkRangesWeightConstant1(getWeightConstant1(), nodeTypeName(), getDEF(),
+                             out);
 
-  checkRangesWeightConstant2(getWeightConstant2(), nodeTypeName(), "", out);
+  checkRangesWeightConstant2(getWeightConstant2(), nodeTypeName(), getDEF(),
+                             out);
 }
 
 void BlendedVolumeStyle::checkRangesWeightConstant1(

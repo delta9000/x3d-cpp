@@ -318,6 +318,52 @@ void ArcClose2D::accept(NodeVisitor &visitor) const {
   visitor.leave(*this);
 }
 
+void ArcClose2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesEndAngle(getEndAngle(), nodeTypeName(), getDEF(), out);
+
+  checkRangesRadius(getRadius(), nodeTypeName(), getDEF(), out);
+
+  checkRangesStartAngle(getStartAngle(), nodeTypeName(), getDEF(), out);
+}
+
+void ArcClose2D::checkRangesEndAngle(const SFFloat &value,
+                                     const std::string &nodeType,
+                                     const std::string &defName,
+                                     std::vector<RangeDiagnostic> &out) {
+  if (value <= -6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "endAngle",
+                        "endAngle not above exclusive minimum of -6.2832"});
+  if (value >= 6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "endAngle",
+                        "endAngle not below exclusive maximum of 6.2832"});
+}
+
+void ArcClose2D::checkRangesRadius(const SFFloat &value,
+                                   const std::string &nodeType,
+                                   const std::string &defName,
+                                   std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
+                                  "radius not above exclusive minimum of 0"});
+}
+
+void ArcClose2D::checkRangesStartAngle(const SFFloat &value,
+                                       const std::string &nodeType,
+                                       const std::string &defName,
+                                       std::vector<RangeDiagnostic> &out) {
+  if (value <= -6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "startAngle",
+                        "startAngle not above exclusive minimum of -6.2832"});
+  if (value >= 6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "startAngle",
+                        "startAngle not below exclusive maximum of 6.2832"});
+}
+
 namespace factory_detail {
 std::shared_ptr<X3DNode> createArcClose2D() {
   return std::make_shared<ArcClose2D>();

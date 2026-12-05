@@ -710,15 +710,16 @@ void Analyser::accept(NodeVisitor &visitor) const {
 
 void Analyser::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesFftSize(getFftSize(), nodeTypeName(), "", out);
+  checkRangesFftSize(getFftSize(), nodeTypeName(), getDEF(), out);
 
-  checkRangesFrequencyBinCount(getFrequencyBinCount(), nodeTypeName(), "", out);
+  checkRangesFrequencyBinCount(getFrequencyBinCount(), nodeTypeName(), getDEF(),
+                               out);
 
   checkRangesSmoothingTimeConstant(getSmoothingTimeConstant(), nodeTypeName(),
-                                   "", out);
+                                   getDEF(), out);
 
   X3DSoundProcessingNode::checkRangesTailTime(
-      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), "", out);
+      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), getDEF(), out);
 }
 
 void Analyser::checkRangesFftSize(const SFInt32 &value,

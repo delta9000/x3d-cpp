@@ -1373,6 +1373,7 @@
     {
       "findings": [
         "FOL-1",
+        "FOL-10",
         "FOL-2",
         "FOL-3",
         "FOL-4",
@@ -1396,11 +1397,11 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
             "FOL-5",
-            "FOL-6",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -1428,6 +1429,7 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
@@ -1460,11 +1462,11 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
             "FOL-5",
-            "FOL-6",
             "FOL-9",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -1493,6 +1495,7 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
@@ -1526,11 +1529,11 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
             "FOL-5",
-            "FOL-6",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -1558,6 +1561,7 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
@@ -1590,11 +1594,11 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
             "FOL-5",
-            "FOL-6",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -1622,11 +1626,11 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
             "FOL-5",
-            "FOL-6",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -1654,6 +1658,7 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
@@ -1686,6 +1691,7 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
@@ -1718,11 +1724,11 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
             "FOL-5",
-            "FOL-6",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -1750,6 +1756,7 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
@@ -1782,11 +1789,11 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
             "FOL-5",
-            "FOL-6",
             "FOL-9",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -1815,6 +1822,7 @@
           "extracts": "n/a",
           "findings": [
             "FOL-1",
+            "FOL-10",
             "FOL-2",
             "FOL-3",
             "FOL-4",
@@ -9382,7 +9390,7 @@
       "nodes": [
         "TransformSensor"
       ],
-      "resolution": "Fixed \u2014 ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed relative to center in the sensor's local frame. ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it \u2014 required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end).",
+      "note": "Fixed \u2014 ViewDependentSystem now enrolls TransformSensor in attach() and dispatches an updateTransform() branch each tick. Tracks targetObject's world AABB against a sensor-local box (center + size), fires isActive/enterTime/exitTime on boundary transitions, and while inside emits position_changed / orientation_changed relative to center in the sensor's local frame. ENV-04 change-gating (emit only on actual change) + ENV-07 disable-deactivates mirror ProximitySensor. 6 new tests in view_dependent_test.cpp (Enter, Exit, PositionChanged, ChangeGate, DisableFiresExit, NullTarget). Also added TransformSystem::worldTransformAny(n) + X3DExecutionContext passthrough + worldBounds routed through it \u2014 required so targetObject reachable via both a non-Transform reference AND a Transform ancestor still resolves through the Transform ancestor (the scene-graph walk-from-roots picks the wrong path). worldTransformAny reads localMatrix() live each call (mid-tick setF on translation reflects immediately, unlike the cached worldTransform which only refreshes via propagate() at tick end).",
       "severity": "critical",
       "status": "closed",
       "summary": "TransformSensor has no System \u2014 node inert (no isActive/position/orientation_changed)."
@@ -10512,8 +10520,7 @@
         "OrthoViewpoint",
         "GeoViewpoint"
       ],
-      "note": "Needs push-vs-pop signaling from BindingSystem to distinguish rule 5.1 (reset) from 6.3 (restore stored offset). Per-node offset persists; only the reset-on-rebind path differs. CAVE doesn't exercise viewpoint stacks.",
-      "resolution": "Fixed in 1d995c7 \u2014 BindTransition side-channel (None/Push/Pop) from BindingSystem to ViewpointBindSystem; Pop branch in onBind preserves the stored offset instead of resetting. 3 tests in viewpoint_bind_test.cpp.",
+      "note": "Fixed in 1d995c7 \u2014 BindTransition side-channel (None/Push/Pop) from BindingSystem to ViewpointBindSystem; Pop branch in onBind preserves the stored offset instead of resetting. 3 tests in viewpoint_bind_test.cpp.",
       "severity": "minor",
       "status": "closed",
       "summary": "Pop (unbind/delete) does not apply the \u00a723.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind."
@@ -10538,8 +10545,7 @@
       "nodes": [
         "Viewpoint"
       ],
-      "note": "Pre-existing; compute the framing distance in the same (local) frame as the placement, or scale by the ancestor factor.",
-      "resolution": "Fixed in af673bf \u2014 X3DExecutionContext::worldBounds now composes ancestor transforms via PickSystem::worldOf (was returning local AABB for non-Transform nodes). Test (6) in navigation_test.cpp asserts scaled framing distance.",
+      "note": "Fixed in af673bf \u2014 X3DExecutionContext::worldBounds now composes ancestor transforms via PickSystem::worldOf (was returning local AABB for non-Transform nodes). Test (6) in navigation_test.cpp asserts scaled framing distance.",
       "severity": "low",
       "status": "closed",
       "summary": "LOOKAT framing distance mixes a world-space radius with a local-frame eye placement, so a non-uniformly-scaled ancestor Transform mis-sizes the framed object."
@@ -10561,8 +10567,7 @@
       "interfaces": [
         "X3DViewpointNode"
       ],
-      "note": "Pre-existing (unchanged by the offset model). Re-level to world-up each step (decompose to yaw/pitch) if a consumer needs roll-free fly.",
-      "resolution": "Fixed in 509631d \u2014 FLY orientation held as flyYaw_/flyPitch_ scalars; q = Rpitch*Ryaw reconstructed each step (roll-free by construction). Pitch clamped to \u00b1(\u03c0/2\u2212\u03b5). Re-decomposes on mode/vp switch. 4 tests in navigation_test.cpp.",
+      "note": "Fixed in 509631d \u2014 FLY orientation held as flyYaw_/flyPitch_ scalars; q = Rpitch*Ryaw reconstructed each step (roll-free by construction). Pitch clamped to \u00b1(\u03c0/2\u2212\u03b5). Re-decomposes on mode/vp switch. 4 tests in navigation_test.cpp.",
       "severity": "low",
       "status": "closed",
       "summary": "FLY accumulates orientation incrementally (yaw-about-world-up + pitch-about-local-right), so a long mixed drag can introduce gradual horizon roll."
@@ -10576,7 +10581,7 @@
       "nodes": [
         "ProtoInstance"
       ],
-      "resolution": "Fixed by capturing `ProtoInstance`-local `IS/connect` mappings in readers and applying them during recursive expansion before nested `expandInstance` (runtime/X3DProtoExpand.hpp). Verified with nested proto regression tests in proto_expand_test.cpp and xml_proto_capture_test.cpp.",
+      "note": "Fixed by capturing `ProtoInstance`-local `IS/connect` mappings in readers and applying them during recursive expansion before nested `expandInstance` (runtime/X3DProtoExpand.hpp). Verified with nested proto regression tests in proto_expand_test.cpp and xml_proto_capture_test.cpp.",
       "severity": "major",
       "status": "fixed",
       "summary": "Nested ProtoInstance `MFNode` overrides did not propagate through inner `IS/connect`; inner proto defaulted its own field value."
@@ -14084,7 +14089,7 @@
     {
       "clause": "39.3.3",
       "component": "Followers",
-      "id": "FOL-6",
+      "id": "FOL-10",
       "interfaces": [
         "X3DFollowerNode"
       ],

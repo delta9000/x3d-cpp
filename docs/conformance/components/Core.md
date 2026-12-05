@@ -16,6 +16,7 @@ _Generated. Levels 1,2 · 8 nodes · profiles: Interchange, Interactive, Immersi
 ## Findings
 
 - **PROTO-IS-001** [major/FIXED] — §4.4.4: Nested ProtoInstance `MFNode` overrides did not propagate through inner `IS/connect`; inner proto defaulted its own field value.
+  - Fixed by capturing `ProtoInstance`-local `IS/connect` mappings in readers and applying them during recursive expansion before nested `expandInstance` (runtime/X3DProtoExpand.hpp). Verified with nested proto regression tests in proto_expand_test.cpp and xml_proto_capture_test.cpp.
 - **PROTO-SHADOW** [major/CLOSED] — §4.4.4: PROTO reusing a built-in node name silently shadows the built-in (proto table resolved before factory; no collision check at registration) - a security hazard per Mantis 1492.
   - core_diagnostics_test.cpp: Built-in node names quarantine shadowing prototype declarations and produce diagnostics.
 - **READ-NUMERIC-LEXEMES** [major/FIXED] — §ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4: Numeric field readers accept leading plus signs and signed hexadecimal integers.

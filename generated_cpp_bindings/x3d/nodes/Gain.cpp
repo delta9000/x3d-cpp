@@ -586,7 +586,7 @@ void Gain::accept(NodeVisitor &visitor) const {
 void Gain::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DSoundProcessingNode::checkRangesTailTime(
-      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), "", out);
+      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

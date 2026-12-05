@@ -356,12 +356,12 @@ void ColorChaser::accept(NodeVisitor &visitor) const {
 void ColorChaser::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DChaserNode::checkRangesDuration(X3DChaserNode::getDuration(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 
-  checkRangesInitialDestination(getInitialDestination(), nodeTypeName(), "",
-                                out);
+  checkRangesInitialDestination(getInitialDestination(), nodeTypeName(),
+                                getDEF(), out);
 
-  checkRangesInitialValue(getInitialValue(), nodeTypeName(), "", out);
+  checkRangesInitialValue(getInitialValue(), nodeTypeName(), getDEF(), out);
 }
 
 void ColorChaser::checkRangesInitialDestination(

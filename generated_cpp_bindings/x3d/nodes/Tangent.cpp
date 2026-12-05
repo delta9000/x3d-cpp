@@ -213,7 +213,7 @@ void Tangent::accept(NodeVisitor &visitor) const {
 
 void Tangent::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesVector(getVector(), nodeTypeName(), "", out);
+  checkRangesVector(getVector(), nodeTypeName(), getDEF(), out);
 }
 
 void Tangent::checkRangesVector(const MFVec4f &value,

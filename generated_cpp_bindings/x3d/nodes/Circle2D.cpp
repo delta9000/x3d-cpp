@@ -213,6 +213,20 @@ void Circle2D::accept(NodeVisitor &visitor) const {
   visitor.leave(*this);
 }
 
+void Circle2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
+
+  checkRangesRadius(getRadius(), nodeTypeName(), getDEF(), out);
+}
+
+void Circle2D::checkRangesRadius(const SFFloat &value,
+                                 const std::string &nodeType,
+                                 const std::string &defName,
+                                 std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(RangeDiagnostic{nodeType, defName, "radius",
+                                  "radius not above exclusive minimum of 0"});
+}
+
 namespace factory_detail {
 std::shared_ptr<X3DNode> createCircle2D() {
   return std::make_shared<Circle2D>();

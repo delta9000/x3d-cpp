@@ -249,7 +249,7 @@ const FieldTable &NurbsTextureCoordinate::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<NurbsTextureCoordinate &>(n).setWeight(
+          dynamic_cast<NurbsTextureCoordinate &>(n).setWeightUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -404,13 +404,15 @@ void NurbsTextureCoordinate::accept(NodeVisitor &visitor) const {
 void NurbsTextureCoordinate::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesUDimension(getUDimension(), nodeTypeName(), "", out);
+  checkRangesUDimension(getUDimension(), nodeTypeName(), getDEF(), out);
 
-  checkRangesUOrder(getUOrder(), nodeTypeName(), "", out);
+  checkRangesUOrder(getUOrder(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVDimension(getVDimension(), nodeTypeName(), "", out);
+  checkRangesVDimension(getVDimension(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVOrder(getVOrder(), nodeTypeName(), "", out);
+  checkRangesVOrder(getVOrder(), nodeTypeName(), getDEF(), out);
+
+  checkRangesWeight(getWeight(), nodeTypeName(), getDEF(), out);
 }
 
 void NurbsTextureCoordinate::checkRangesUDimension(
@@ -443,6 +445,17 @@ void NurbsTextureCoordinate::checkRangesVOrder(
   if (value < 2)
     out.push_back(RangeDiagnostic{nodeType, defName, "vOrder",
                                   "vOrder below minimum of 2"});
+}
+
+void NurbsTextureCoordinate::checkRangesWeight(
+    const MFDouble &value, const std::string &nodeType,
+    const std::string &defName, std::vector<RangeDiagnostic> &out) {
+  for (const auto &v : value) {
+
+    if (v <= 0)
+      out.push_back(RangeDiagnostic{nodeType, defName, "weight",
+                                    "weight not above exclusive minimum of 0"});
+  }
 }
 
 namespace factory_detail {

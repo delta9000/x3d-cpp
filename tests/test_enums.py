@@ -134,8 +134,10 @@ def test_mf_tuple_vocabulary_enumerates_tokens():
     assert enum_default_expr(ed, '"CENTER" "CENTER"') == (
         "std::vector<LayoutAlignChoices>{LayoutAlignChoices::CENTER, "
         "LayoutAlignChoices::CENTER}")
-    # A vocabulary with single-token values keeps its listed members.
-    assert [m.cpp_name for m in defs["justifyChoices"].members] == ["MIDDLE", "MIDDLE_BEGIN"]
+    # A vocabulary mixing single tokens and tuples (FontStyle justify) holds
+    # tokens too, so a reflected MFEnum value round-trips token by token.
+    assert [m.cpp_name for m in defs["justifyChoices"].members] == ["MIDDLE", "BEGIN"]
+    assert all('"' not in m.value.strip('"') for m in defs["justifyChoices"].members)
 
 
 @dataclass
@@ -279,6 +281,16 @@ def test_attach_legacy_tokens_matches_on_hyphens_underscores_and_case():
     assert attach_legacy_tokens(new, _defs("SPHERE-LOCAL"), (4, 0)) == [
         "modeChoices: SPHERE-LOCAL -> SPHERE_LOCAL"]
     assert new["modeChoices"].members[1].legacy == (("SPHERE-LOCAL", (4, 0)),)
+
+
+def test_attach_legacy_tokens_skips_spellings_still_in_the_vocabulary():
+    # 4.1 ComponentNameChoices lists both "HAnim" and "H-Anim"; the 4.0 "H-Anim"
+    # is its own member, not a legacy alias of HAnim.
+    new = _defs("HAnim", "H-Anim")
+    assert attach_legacy_tokens(new, _defs("H-Anim"), (4, 0)) == []
+    assert all(m.legacy == () for m in new["modeChoices"].members)
+    header = gen_enums_header(new)
+    assert header.count('if (token == "H-Anim")') == 1
 
 
 def test_enums_header_reads_both_spellings_and_writes_by_version():

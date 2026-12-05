@@ -1155,6 +1155,75 @@ if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/runtime/import/tests/fixtures/twobox.glb
     check "--no-textures writes no ImageTexture" "$?" "0"
 fi
 
+# Review-findings batch K: CLI hardening.
+# validate --json escapes control characters (here, in the file path).
+ctl_dir="$TD/ctl$(printf '\001')dir"
+mkdir -p "$ctl_dir"
+cp "$FIXTURE_XML" "$ctl_dir/s.x3d"
+"$CLI" validate "$ctl_dir/s.x3d" --json >"$TD/ctl.json" 2>/dev/null
+python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$TD/ctl.json" 2>/dev/null
+check "validate --json escapes control characters" "$?" "0"
+grep -q '\\u0001' "$TD/ctl.json"
+check "validate --json writes \\u0001 for 0x01" "$?" "0"
+
+# An empty argument is positional, not an option.
+ec=$("$CLI" validate "" >/dev/null 2>&1; echo $?)
+check "validate with an empty argument is a usage or IO error" "$([[ $ec == 1 || $ec == 2 ]] && echo y)" "y"
+ec=$("$CLI" convert "" >/dev/null 2>&1; echo $?)
+check "convert with an empty argument is a usage or IO error" "$([[ $ec == 1 || $ec == 2 ]] && echo y)" "y"
+
+# extract --glb never embeds a texture outside the input file's directory.
+mkdir -p "$TD/conf/in"
+printf '\x89PNG\r\n\x1a\nsecret-outside-payload' > "$TD/conf/secret.png"
+cat > "$TD/conf/in/up.x3d" <<X3D
+<X3D profile='Interchange' version='4.0'><Scene><Shape>
+<Appearance><ImageTexture url='"../secret.png" "file://$TD/conf/secret.png"'/></Appearance><Box/>
+</Shape></Scene></X3D>
+X3D
+"$CLI" extract "$TD/conf/in/up.x3d" -o "$TD/conf/up.glb" >/dev/null 2>&1
+check "extract of a scene with an escaping texture exits 0" "$?" "0"
+grep -q -a 'secret-outside-payload' "$TD/conf/up.glb"
+check "extract .glb does not embed a texture outside the input directory" "$?" "1"
+
+# extract STL: line sets are not triangle soup.
+cat > "$TD/lines.x3d" <<'X3D'
+<X3D profile='Interchange' version='4.0'><Scene><Shape>
+<IndexedLineSet coordIndex='0 1 2 0 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/></IndexedLineSet>
+</Shape></Scene></X3D>
+X3D
+"$CLI" extract "$TD/lines.x3d" -o "$TD/lines.stl" 2>"$TD/lines.log"
+check "extract of a line set exits 0" "$?" "0"
+check "extract of a line set writes no facets" \
+    "$(od -A n -j 80 -N 4 -t u4 "$TD/lines.stl" | tr -d ' ')" "0"
+grep -q "skipped geometry type 'line set'" "$TD/lines.log"
+check "extract reports the skipped line set" "$?" "0"
+
+# STL facet normals use the inverse-transpose under a non-uniform scale: a
+# plane with normal (1,1,0) scaled by (1,2,1) has normal (1,0.5,0)/|..|.
+cat > "$TD/scaled.x3d" <<'X3D'
+<X3D profile='Interchange' version='4.0'><Scene><Transform scale='1 2 1'><Shape>
+<IndexedFaceSet coordIndex='0 1 2 -1' normalPerVertex='false'>
+<Coordinate point='1 -1 0 -1 1 0 1 -1 1'/><Normal vector='0.7071068 0.7071068 0'/>
+</IndexedFaceSet></Shape></Transform></Scene></X3D>
+X3D
+"$CLI" extract "$TD/scaled.x3d" -o "$TD/scaled.stl" >/dev/null 2>&1
+check "extract of a scaled face exits 0" "$?" "0"
+check "STL facet normal follows the inverse-transpose" "$(python3 - "$TD/scaled.stl" <<'PY'
+import struct, sys
+b = open(sys.argv[1], 'rb').read()
+n = struct.unpack_from('<3f', b, 84)
+want = (0.894427, 0.447214, 0.0)
+print('ok' if all(abs(a - w) < 1e-4 for a, w in zip(n, want)) else n)
+PY
+)" "ok"
+
+# sim rejects non-finite and oversized run lengths.
+for bad in "--fps nan" "--fps inf" "--duration nan" "--duration inf" "--ticks 1000001" "--duration 1e300"; do
+    # shellcheck disable=SC2086
+    ec=$("$CLI" sim "$FIXTURE_XML" $bad >/dev/null 2>&1; echo $?)
+    check "sim $bad is a usage error" "$ec" "1"
+done
+
 echo ""
 if [[ "$failures" -gt 0 ]]; then
     echo "x3d_cli_test: $failures failure(s)"

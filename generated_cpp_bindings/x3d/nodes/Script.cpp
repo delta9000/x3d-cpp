@@ -404,10 +404,10 @@ void Script::accept(NodeVisitor &visitor) const {
 void Script::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DScriptNode::checkRangesAutoRefresh(X3DScriptNode::getAutoRefresh(),
-                                        nodeTypeName(), "", out);
+                                        nodeTypeName(), getDEF(), out);
 
   X3DScriptNode::checkRangesAutoRefreshTimeLimit(
-      X3DScriptNode::getAutoRefreshTimeLimit(), nodeTypeName(), "", out);
+      X3DScriptNode::getAutoRefreshTimeLimit(), nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

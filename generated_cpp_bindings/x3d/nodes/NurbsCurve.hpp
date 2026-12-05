@@ -126,9 +126,25 @@ public:
    * Access: inputOutput.
    * @details Vector assigning relative weight value to each control point.
    */
-  void setWeight(const MFDouble &value) { _weight = value; }
+  void setWeight(const MFDouble &value) {
 
-  void setWeight(MFDouble &&value) { _weight = std::move(value); }
+    validateWeight(value);
+
+    _weight = value;
+  }
+
+  void setWeight(MFDouble &&value) {
+
+    validateWeight(value);
+
+    _weight = std::move(value);
+  }
+
+  /**
+   * Preserves out-of-range authored values during reader ingest.
+   * Programmatic callers use setWeight() for range validation.
+   */
+  void setWeightUnchecked(const MFDouble &value) { _weight = value; }
 
   std::string nodeTypeName() const override;
 
@@ -161,7 +177,25 @@ protected:
                                const std::string &defName,
                                std::vector<RangeDiagnostic> &out);
 
+  /**
+   * @brief Non-throwing range check: appends a RangeDiagnostic per out-of-range
+   *        component. Used by validateRanges() to surface lenient-read values.
+   */
+  static void checkRangesWeight(const MFDouble &value,
+                                const std::string &nodeType,
+                                const std::string &defName,
+                                std::vector<RangeDiagnostic> &out);
+
 private:
+  static void validateWeight(const MFDouble &value) {
+
+    for (const auto &v : value) {
+
+      if (v <= 0)
+        throw std::out_of_range("weight not above exclusive minimum of 0");
+    }
+  }
+
   SFBool _closed{false};
 
   SFNode _controlPoint{nullptr};

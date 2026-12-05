@@ -208,7 +208,7 @@ void Color::accept(NodeVisitor &visitor) const {
 
 void Color::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesColor(getColor(), nodeTypeName(), "", out);
+  checkRangesColor(getColor(), nodeTypeName(), getDEF(), out);
 }
 
 void Color::checkRangesColor(const MFColor &value, const std::string &nodeType,

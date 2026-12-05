@@ -525,9 +525,10 @@ void HAnimSegment::accept(NodeVisitor &visitor) const {
 
 void HAnimSegment::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesMass(getMass(), nodeTypeName(), "", out);
+  checkRangesMass(getMass(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMomentsOfInertia(getMomentsOfInertia(), nodeTypeName(), "", out);
+  checkRangesMomentsOfInertia(getMomentsOfInertia(), nodeTypeName(), getDEF(),
+                              out);
 }
 
 void HAnimSegment::checkRangesMass(const SFFloat &value,

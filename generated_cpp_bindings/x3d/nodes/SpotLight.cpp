@@ -501,24 +501,24 @@ void SpotLight::accept(NodeVisitor &visitor) const {
 void SpotLight::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DLightNode::checkRangesAmbientIntensity(X3DLightNode::getAmbientIntensity(),
-                                            nodeTypeName(), "", out);
+                                            nodeTypeName(), getDEF(), out);
 
-  checkRangesAttenuation(getAttenuation(), nodeTypeName(), "", out);
+  checkRangesAttenuation(getAttenuation(), nodeTypeName(), getDEF(), out);
 
-  checkRangesBeamWidth(getBeamWidth(), nodeTypeName(), "", out);
+  checkRangesBeamWidth(getBeamWidth(), nodeTypeName(), getDEF(), out);
 
-  X3DLightNode::checkRangesColor(X3DLightNode::getColor(), nodeTypeName(), "",
-                                 out);
+  X3DLightNode::checkRangesColor(X3DLightNode::getColor(), nodeTypeName(),
+                                 getDEF(), out);
 
-  checkRangesCutOffAngle(getCutOffAngle(), nodeTypeName(), "", out);
+  checkRangesCutOffAngle(getCutOffAngle(), nodeTypeName(), getDEF(), out);
 
   X3DLightNode::checkRangesIntensity(X3DLightNode::getIntensity(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 
-  checkRangesRadius(getRadius(), nodeTypeName(), "", out);
+  checkRangesRadius(getRadius(), nodeTypeName(), getDEF(), out);
 
   X3DLightNode::checkRangesShadowIntensity(X3DLightNode::getShadowIntensity(),
-                                           nodeTypeName(), "", out);
+                                           nodeTypeName(), getDEF(), out);
 }
 
 void SpotLight::checkRangesAttenuation(const SFVec3f &value,
@@ -545,6 +545,10 @@ void SpotLight::checkRangesBeamWidth(const SFFloat &value,
   if (value > 1.570796f)
     out.push_back(RangeDiagnostic{nodeType, defName, "beamWidth",
                                   "beamWidth above maximum of 1.570796"});
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "beamWidth",
+                        "beamWidth not above exclusive minimum of 0"});
 }
 
 void SpotLight::checkRangesCutOffAngle(const SFFloat &value,
@@ -554,6 +558,10 @@ void SpotLight::checkRangesCutOffAngle(const SFFloat &value,
   if (value > 1.570796f)
     out.push_back(RangeDiagnostic{nodeType, defName, "cutOffAngle",
                                   "cutOffAngle above maximum of 1.570796"});
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "cutOffAngle",
+                        "cutOffAngle not above exclusive minimum of 0"});
 }
 
 void SpotLight::checkRangesRadius(const SFFloat &value,

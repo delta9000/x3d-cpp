@@ -221,7 +221,7 @@ void FogCoordinate::accept(NodeVisitor &visitor) const {
 
 void FogCoordinate::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesDepth(getDepth(), nodeTypeName(), "", out);
+  checkRangesDepth(getDepth(), nodeTypeName(), getDEF(), out);
 }
 
 void FogCoordinate::checkRangesDepth(const MFFloat &value,

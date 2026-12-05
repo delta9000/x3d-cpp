@@ -254,7 +254,9 @@ void Disk2D::accept(NodeVisitor &visitor) const {
 
 void Disk2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesInnerRadius(getInnerRadius(), nodeTypeName(), "", out);
+  checkRangesInnerRadius(getInnerRadius(), nodeTypeName(), getDEF(), out);
+
+  checkRangesOuterRadius(getOuterRadius(), nodeTypeName(), getDEF(), out);
 }
 
 void Disk2D::checkRangesInnerRadius(const SFFloat &value,
@@ -264,6 +266,16 @@ void Disk2D::checkRangesInnerRadius(const SFFloat &value,
   if (value < 0.0f)
     out.push_back(RangeDiagnostic{nodeType, defName, "innerRadius",
                                   "innerRadius below minimum of 0"});
+}
+
+void Disk2D::checkRangesOuterRadius(const SFFloat &value,
+                                    const std::string &nodeType,
+                                    const std::string &defName,
+                                    std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "outerRadius",
+                        "outerRadius not above exclusive minimum of 0"});
 }
 
 namespace factory_detail {

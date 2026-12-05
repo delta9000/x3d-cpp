@@ -264,7 +264,7 @@ const FieldTable &ScreenFontStyle::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<ScreenFontStyle &>(n).setPointSize(
+          dynamic_cast<ScreenFontStyle &>(n).setPointSizeUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -421,7 +421,19 @@ void ScreenFontStyle::accept(NodeVisitor &visitor) const {
 
 void ScreenFontStyle::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesSpacing(getSpacing(), nodeTypeName(), "", out);
+  checkRangesPointSize(getPointSize(), nodeTypeName(), getDEF(), out);
+
+  checkRangesSpacing(getSpacing(), nodeTypeName(), getDEF(), out);
+}
+
+void ScreenFontStyle::checkRangesPointSize(const SFFloat &value,
+                                           const std::string &nodeType,
+                                           const std::string &defName,
+                                           std::vector<RangeDiagnostic> &out) {
+  if (value <= 0.0f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "pointSize",
+                        "pointSize not above exclusive minimum of 0"});
 }
 
 void ScreenFontStyle::checkRangesSpacing(const SFFloat &value,

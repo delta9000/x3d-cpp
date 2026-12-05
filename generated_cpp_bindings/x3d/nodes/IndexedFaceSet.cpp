@@ -692,15 +692,15 @@ void IndexedFaceSet::accept(NodeVisitor &visitor) const {
 
 void IndexedFaceSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesColorIndex(getColorIndex(), nodeTypeName(), "", out);
+  checkRangesColorIndex(getColorIndex(), nodeTypeName(), getDEF(), out);
 
-  checkRangesCoordIndex(getCoordIndex(), nodeTypeName(), "", out);
+  checkRangesCoordIndex(getCoordIndex(), nodeTypeName(), getDEF(), out);
 
-  checkRangesCreaseAngle(getCreaseAngle(), nodeTypeName(), "", out);
+  checkRangesCreaseAngle(getCreaseAngle(), nodeTypeName(), getDEF(), out);
 
-  checkRangesNormalIndex(getNormalIndex(), nodeTypeName(), "", out);
+  checkRangesNormalIndex(getNormalIndex(), nodeTypeName(), getDEF(), out);
 
-  checkRangesTexCoordIndex(getTexCoordIndex(), nodeTypeName(), "", out);
+  checkRangesTexCoordIndex(getTexCoordIndex(), nodeTypeName(), getDEF(), out);
 }
 
 void IndexedFaceSet::checkRangesColorIndex(const MFInt32 &value,

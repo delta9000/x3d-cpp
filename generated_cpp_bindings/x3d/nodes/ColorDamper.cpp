@@ -404,16 +404,16 @@ void ColorDamper::accept(NodeVisitor &visitor) const {
 
 void ColorDamper::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesInitialDestination(getInitialDestination(), nodeTypeName(), "",
-                                out);
+  checkRangesInitialDestination(getInitialDestination(), nodeTypeName(),
+                                getDEF(), out);
 
-  checkRangesInitialValue(getInitialValue(), nodeTypeName(), "", out);
+  checkRangesInitialValue(getInitialValue(), nodeTypeName(), getDEF(), out);
 
-  X3DDamperNode::checkRangesOrder(X3DDamperNode::getOrder(), nodeTypeName(), "",
-                                  out);
+  X3DDamperNode::checkRangesOrder(X3DDamperNode::getOrder(), nodeTypeName(),
+                                  getDEF(), out);
 
-  X3DDamperNode::checkRangesTau(X3DDamperNode::getTau(), nodeTypeName(), "",
-                                out);
+  X3DDamperNode::checkRangesTau(X3DDamperNode::getTau(), nodeTypeName(),
+                                getDEF(), out);
 }
 
 void ColorDamper::checkRangesInitialDestination(

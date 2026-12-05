@@ -605,7 +605,7 @@ void TimeSensor::accept(NodeVisitor &visitor) const {
 
 void TimeSensor::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesCycleInterval(getCycleInterval(), nodeTypeName(), "", out);
+  checkRangesCycleInterval(getCycleInterval(), nodeTypeName(), getDEF(), out);
 }
 
 void TimeSensor::checkRangesCycleInterval(const SFTime &value,

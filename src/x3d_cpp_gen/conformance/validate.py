@@ -132,6 +132,10 @@ def validate_document(xml: str, manifest: Manifest) -> List[Finding]:
     for r in root.iter("{*}ROUTE"):
         fn, ff = r.get("fromNode"), r.get("fromField")
         tn, tf = r.get("toNode"), r.get("toField")
+        if not ff or not tf:
+            findings.append(Finding("ROUTE_ENDPOINT_UNKNOWN", ERROR, path_of(r),
+                                    f"ROUTE without fromField/toField ({fn}.{ff} -> {tn}.{tf})"))
+            continue
         ftype, ttype = defs.get(fn), defs.get(tn)
         if ftype is None or ttype is None:
             findings.append(Finding("ROUTE_ENDPOINT_UNKNOWN", ERROR, path_of(r),

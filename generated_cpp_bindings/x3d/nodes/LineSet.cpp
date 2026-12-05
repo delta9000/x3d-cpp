@@ -323,7 +323,7 @@ void LineSet::accept(NodeVisitor &visitor) const {
 
 void LineSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesVertexCount(getVertexCount(), nodeTypeName(), "", out);
+  checkRangesVertexCount(getVertexCount(), nodeTypeName(), getDEF(), out);
 }
 
 void LineSet::checkRangesVertexCount(const MFInt32 &value,

@@ -239,7 +239,7 @@ int cmdConvert(const std::vector<std::string> &args) {
             return 1;
         } else if (a == "--allow-lossy") {
             allowLossy = true;
-        } else if (a[0] == '-') {
+        } else if (!a.empty() && a[0] == '-') {
             std::cerr << "error: unknown option: " << a << "\n" << kUsage;
             return 1;
         } else if (inPath.empty()) {
@@ -366,7 +366,16 @@ std::string escapeString(const std::string &s) {
             case '\n': out += "\\n";  break;
             case '\r': out += "\\r";  break;
             case '\t': out += "\\t";  break;
-            default:   out += c;
+            default:
+                if (static_cast<unsigned char>(c) < 0x20) {
+                    // RFC 8259: every control character must be escaped.
+                    static const char *const kHex = "0123456789abcdef";
+                    out += "\\u00";
+                    out += kHex[(static_cast<unsigned char>(c) >> 4) & 0xF];
+                    out += kHex[static_cast<unsigned char>(c) & 0xF];
+                } else {
+                    out += c;
+                }
         }
     }
     out += '"';
@@ -460,7 +469,7 @@ int cmdValidate(const std::vector<std::string> &args) {
         const std::string &a = args[static_cast<size_t>(i)];
         if (a == "--json") {
             jsonMode = true;
-        } else if (a[0] == '-') {
+        } else if (!a.empty() && a[0] == '-') {
             std::cerr << "error: unknown option: " << a << "\n" << kUsage;
             return 1;
         } else if (inPath.empty()) {
@@ -529,6 +538,56 @@ int cmdValidate(const std::vector<std::string> &args) {
 }
 
 // cmdExtract
+
+// Largest texture file `x3d extract --glb` embeds (a larger one stays a url).
+constexpr std::uintmax_t kMaxEmbeddedImageBytes = 256u << 20;
+
+// Read a texture file for GLB embedding under the local-file rules (ADR-0038):
+// a relative url, resolved against its document, inside the input file's
+// directory, and no larger than kMaxEmbeddedImageBytes. Anything else answers
+// empty, which leaves the texture as a url reference.
+std::string readConfinedImage(const std::string &inPath, const std::string &url,
+                              const std::string &baseUrl) {
+    namespace fs = std::filesystem;
+    std::string path = url.substr(0, url.find_first_of("?#"));
+    if (path.rfind("file://", 0) == 0) path.erase(0, 7);
+    else if (path.find("://") != std::string::npos) return {};
+    std::string base = baseUrl.empty() ? inPath : baseUrl;
+    if (base.rfind("file://", 0) == 0) base.erase(0, 7);
+    if (base.find("://") != std::string::npos) return {};
+    std::error_code ec;
+    // A base url may name the document or its directory.
+    fs::path baseDir(base);
+    if (!fs::is_directory(baseDir, ec)) baseDir = baseDir.parent_path();
+    const fs::path root = fs::absolute(fs::path(inPath), ec).parent_path();
+    const auto file = x3d::codec::confineLocalIncludePath(path, baseDir.string(), root.string());
+    if (!file) return {};
+    const auto size = fs::file_size(*file, ec);
+    if (ec || size > kMaxEmbeddedImageBytes) return {};
+    std::ifstream in(*file, std::ios::binary);
+    if (!in) return {};
+    std::string bytes(static_cast<std::size_t>(size), '\0');
+    in.read(bytes.data(), static_cast<std::streamsize>(size));
+    if (in.gcount() != static_cast<std::streamsize>(size)) return {};
+    return bytes;
+}
+
+// Normals transform by the inverse transpose of the upper 3x3, so a
+// non-uniform scale keeps them perpendicular to the surface.
+sdk::Mat4 normalMatrix(const sdk::Mat4 &W) {
+    const sdk::Mat4 inv = W.inverse();
+    sdk::Mat4 n = sdk::Mat4::identity();
+    for (int c = 0; c < 3; ++c)
+        for (int r = 0; r < 3; ++r) n.m[static_cast<std::size_t>(c * 4 + r)] = inv.m[static_cast<std::size_t>(r * 4 + c)];
+    return n;
+}
+
+SFVec3f transformNormal(const sdk::Mat4 &N, const SFVec3f &n) {
+    SFVec3f d = N.transformDirection(n);
+    const float len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    if (!(len > 1e-20f) || !std::isfinite(len)) return SFVec3f{0.0f, 0.0f, 0.0f};
+    return SFVec3f{d.x / len, d.y / len, d.z / len};
+}
 
 int cmdExtract(const std::vector<std::string> &args) {
     // x3d extract <in> [-o out.stl|out.glb] [-f stl|glb]
@@ -663,23 +722,7 @@ int cmdExtract(const std::vector<std::string> &args) {
             sdk::GltfWriteOptions glbOptions;
             glbOptions.readImage = [&inPath](const std::string &url,
                                              const std::string &baseUrl) {
-                std::string path = url.substr(0, url.find_first_of("?#"));
-                if (path.rfind("file://", 0) == 0) path.erase(0, 7);
-                else if (path.find("://") != std::string::npos) return std::string();
-                std::string base = baseUrl.empty() ? inPath : baseUrl;
-                if (base.rfind("file://", 0) == 0) base.erase(0, 7);
-                if (base.find("://") != std::string::npos) return std::string();
-                std::filesystem::path file(path);
-                if (file.is_relative()) {
-                    // A base url may name the document or its directory.
-                    std::error_code ec;
-                    std::filesystem::path dir(base);
-                    if (!std::filesystem::is_directory(dir, ec)) dir = dir.parent_path();
-                    file = dir / file;
-                }
-                std::ifstream in(file, std::ios::binary);
-                if (!in) return std::string();
-                return std::string(std::istreambuf_iterator<char>(in), {});
+                return readConfinedImage(inPath, url, baseUrl);
             };
             glbBytes = sdk::writeGlb(ex, frame0.added, glbOptions, &glbReport);
         }
@@ -693,19 +736,29 @@ int cmdExtract(const std::vector<std::string> &args) {
             // MeshData uses expanded layout: indices are trivial 0..N-1 (or
             // explicitly listed); positions[indices[i]] is the i-th vertex.
             // Walk triangles via the index buffer (3 indices per triangle).
+            // STL holds triangles only; line and point meshes have no facets.
+            if (mesh.topology != sdk::Topology::Triangles) {
+                ++skipped[mesh.topology == sdk::Topology::Lines ? "line set" : "point set"];
+                continue;
+            }
+            const sdk::Mat4 N = normalMatrix(W);
             const std::size_t triCount = mesh.indices.size() / 3;
             for (std::size_t t = 0; t < triCount; ++t) {
+                const std::uint32_t *tri = &mesh.indices[t * 3];
+                // A malformed index drops the whole triangle, never one corner,
+                // so the following triangles keep their alignment.
+                if (tri[0] >= mesh.positions.size() || tri[1] >= mesh.positions.size() ||
+                    tri[2] >= mesh.positions.size())
+                    continue;
                 for (int v = 0; v < 3; ++v) {
-                    const std::uint32_t idx = mesh.indices[t * 3 + static_cast<std::size_t>(v)];
-                    if (idx >= mesh.positions.size()) continue; // guard malformed
-
-                    // Transform position to world space.
+                    const std::uint32_t idx = tri[v];
                     positions.push_back(W.transformPoint(mesh.positions[idx]));
-
-                    // Transform normal to world space (direction, w=0).
-                    if (mesh.hasNormals && idx < mesh.normals.size()) {
-                        normals.push_back(W.transformDirection(mesh.normals[idx]));
-                    }
+                    // One normal per corner keeps `normals` parallel to
+                    // `positions`; a zero normal makes the writer use the
+                    // facet's geometric normal.
+                    normals.push_back(mesh.hasNormals && idx < mesh.normals.size()
+                                          ? transformNormal(N, mesh.normals[idx])
+                                          : SFVec3f{0.0f, 0.0f, 0.0f});
                 }
             }
         }
@@ -934,6 +987,10 @@ bool validWatch(const std::string &w) {
 
 }  // namespace sim_cmd
 
+// Upper bound on simulated ticks (a day at the default 30 fps would be 2.6M);
+// keeps tick numbers inside int and the trace allocation bounded.
+constexpr long kMaxSimTicks = 1'000'000;
+
 int cmdSim(const std::vector<std::string> &args) {
     // x3d sim <in> [--fps F] [--ticks N | --duration D] [--move '...']
     //         [--watch DEF.field ...] [--json]
@@ -953,7 +1010,7 @@ int cmdSim(const std::vector<std::string> &args) {
         "\n"
         "  Options:\n"
         "    --fps F        ticks per second (default 30)\n"
-        "    --ticks N      number of ticks (default 60)\n"
+        "    --ticks N      number of ticks (default 60, at most 1000000)\n"
         "    --duration D   seconds to simulate => N = round(D * F) (overrides --ticks)\n"
         "    --watch S      restrict the trace to field spec 'Node.field' (repeatable)\n"
         "    --json         emit a machine trace: [{tick,t,changes:[{node,field,value}]}]\n"
@@ -998,17 +1055,20 @@ int cmdSim(const std::vector<std::string> &args) {
             if (!needArg("--fps")) return 1;
             try { fps = std::stod(args[static_cast<size_t>(++i)]); }
             catch (const std::exception &) { std::cerr << "error: --fps must be numeric\n"; return 1; }
-            if (fps <= 0) { std::cerr << "error: --fps must be > 0\n"; return 1; }
+            if (!std::isfinite(fps) || fps <= 0) { std::cerr << "error: --fps must be a finite number > 0\n"; return 1; }
         } else if (a == "--ticks") {
             if (!needArg("--ticks")) return 1;
             try { ticks = std::stol(args[static_cast<size_t>(++i)]); }
             catch (const std::exception &) { std::cerr << "error: --ticks must be an integer\n"; return 1; }
-            if (ticks < 0) { std::cerr << "error: --ticks must be >= 0\n"; return 1; }
+            if (ticks < 0 || ticks > kMaxSimTicks) {
+                std::cerr << "error: --ticks must be from 0 to " << kMaxSimTicks << "\n";
+                return 1;
+            }
         } else if (a == "--duration") {
             if (!needArg("--duration")) return 1;
             try { duration = std::stod(args[static_cast<size_t>(++i)]); }
             catch (const std::exception &) { std::cerr << "error: --duration must be numeric\n"; return 1; }
-            if (duration < 0) { std::cerr << "error: --duration must be >= 0\n"; return 1; }
+            if (!std::isfinite(duration) || duration < 0) { std::cerr << "error: --duration must be a finite number >= 0\n"; return 1; }
             ticksFromDuration = true;
         } else if (a == "--move") {
             if (!needArg("--move")) return 1;
@@ -1044,8 +1104,14 @@ int cmdSim(const std::vector<std::string> &args) {
             std::cerr << "warning: --watch '" << w
                       << "' has no '.'; expected 'Node.field'\n";
 
-    if (ticksFromDuration)
-        ticks = static_cast<long>(std::lround(duration * fps));
+    if (ticksFromDuration) {
+        const double n = std::round(duration * fps);
+        if (!(n <= static_cast<double>(kMaxSimTicks))) {
+            std::cerr << "error: --duration * --fps exceeds " << kMaxSimTicks << " ticks\n";
+            return 1;
+        }
+        ticks = static_cast<long>(n);
+    }
 
     // Parse the --move driver spec, if any.
     sim_cmd::MovePath move;
@@ -1119,7 +1185,6 @@ int cmdSim(const std::vector<std::string> &args) {
 
     // Tick loop
     std::vector<x3d::sim::TickTrace> traces;
-    traces.reserve(static_cast<size_t>(ticks) + 1);
     const double dt = 1.0 / fps;
 
     auto applyMove = [&](double t) {
@@ -1139,6 +1204,7 @@ int cmdSim(const std::vector<std::string> &args) {
     try {
         // Baseline at t=0 BEFORE the first tick so tick 0's deltas reflect what
         // the first tick produced (initial sensor activations, fraction=0, ...).
+        traces.reserve(static_cast<size_t>(ticks));
         applyMove(0.0);
         tracer->baseline();
         for (long k = 0; k < ticks; ++k) {

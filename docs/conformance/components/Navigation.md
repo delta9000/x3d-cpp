@@ -59,7 +59,7 @@ _Generated. Levels 1,2,3 · 7 nodes · profiles: Interchange, Interactive, Immer
 - **LOD-DELTA-1** [minor/FIXED] — §23.4.3: LOD active-level changes were invisible to the incremental delta() channel — the rendered level is computed from the camera, not a settable field, so it never reaches classifyDirty. Incremental consumers (the OpenGL PoC) stayed on the stale level while full-snapshot consumers (cpuraster, which re-extracts every frame) swapped.
   - scene_extractor_view_delta_test.cpp: LOD selection is evaluated per placement and Billboard motion preserves shared meshes.
 - **BIND-09** [minor/CLOSED] — §23.3.1: Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
-  - Needs push-vs-pop signaling from BindingSystem to distinguish rule 5.1 (reset) from 6.3 (restore stored offset). Per-node offset persists; only the reset-on-rebind path differs. CAVE doesn't exercise viewpoint stacks.
+  - Fixed in 1d995c7 — BindTransition side-channel (None/Push/Pop) from BindingSystem to ViewpointBindSystem; Pop branch in onBind preserves the stored offset instead of resetting. 3 tests in viewpoint_bind_test.cpp.
 - **NAV-SMALL-ROTATION** [minor/FIXED] — §ISO/IEC 19775-1 §23.2.3: Matrix-to-rotation conversion lost small camera rotations through an unnormalized quaternion.
   - rotationFromMatrix normalizes the Shepperd quaternion; mat4_test.cpp checks transformed basis vectors within 1e-6 for signed small-angle sweeps and ordinary rotations.
 - **FOV-TYPE** [minor/CLOSED] — §23.4.5, 42.4.2: fieldOfView is the same 4-tuple but typed MFFloat (OrthoViewpoint) vs SFVec4f (TextureProjectorParallel); OrthoViewpoint arity/ordering unvalidated.
@@ -71,7 +71,7 @@ _Generated. Levels 1,2,3 · 7 nodes · profiles: Interchange, Interactive, Immer
 - **NAV-VIEWPOINT-CLIP-DISTANCES** [minor/FIXED] — §23.3.1: The camera feed ignored the bound viewpoint's nearDistance and farDistance; positive values set the clipping planes.
   - X3DExecutionContext::cameraOf copies positive nearDistance and farDistance into CameraDesc nearPlane and farPlane. Tests: tests/scenes/Navigation/active-rebind-preserves-offset.
 - **NAV-LOOKAT-SCALE** [low/CLOSED] — §23.4.4: LOOKAT framing distance mixes a world-space radius with a local-frame eye placement, so a non-uniformly-scaled ancestor Transform mis-sizes the framed object.
-  - Pre-existing; compute the framing distance in the same (local) frame as the placement, or scale by the ancestor factor.
+  - Fixed in af673bf — X3DExecutionContext::worldBounds now composes ancestor transforms via PickSystem::worldOf (was returning local AABB for non-Transform nodes). Test (6) in navigation_test.cpp asserts scaled framing distance.
 - **NAV-FLY-ROLL** [low/CLOSED] — §23.4.4: FLY accumulates orientation incrementally (yaw-about-world-up + pitch-about-local-right), so a long mixed drag can introduce gradual horizon roll.
-  - Pre-existing (unchanged by the offset model). Re-level to world-up each step (decompose to yaw/pitch) if a consumer needs roll-free fly.
+  - Fixed in 509631d — FLY orientation held as flyYaw_/flyPitch_ scalars; q = Rpitch*Ryaw reconstructed each step (roll-free by construction). Pitch clamped to ±(π/2−ε). Re-decomposes on mode/vp switch. 4 tests in navigation_test.cpp.
 

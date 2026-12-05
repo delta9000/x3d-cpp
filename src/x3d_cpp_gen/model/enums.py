@@ -138,14 +138,16 @@ def parse_enum_defs(root) -> Dict[str, EnumDef]:
         members: List[EnumMember] = []
         seen: Dict[str, int] = {}
         raws = [e.get('value') for e in enum_elems if e.get('value') is not None]
-        # An MF vocabulary listed only as tuples ('"LEFT" "BOTTOM"', the Layout
+        # An MF vocabulary listed as tuples ('"LEFT" "BOTTOM"', the Layout
         # align/units/scaleMode choices) is a closed set of TOKENS: an MF value is
         # a token list, and the codec reads it token by token. Enumerate the
         # distinct tokens, so '"LEFT" "TOP"' parses as [LEFT, TOP].
-        if base_type.startswith("MF") and raws and all(_tuple_tokens(r) for r in raws):
+        # A vocabulary that mixes single tokens with tuples (FontStyle justify:
+        # '"MIDDLE"', '"MIDDLE" "BEGIN"', ...) is flattened the same way.
+        if base_type.startswith("MF") and raws and any(_tuple_tokens(r) for r in raws):
             flat: List[str] = []
             for r in raws:
-                for tok in _tuple_tokens(r):
+                for tok in _tuple_tokens(r) or [r.strip().strip('"')]:
                     if tok not in flat:
                         flat.append(tok)
             raws = [f'"{t}"' for t in flat]
@@ -192,11 +194,16 @@ def attach_legacy_tokens(defs: Dict[str, EnumDef], older: Dict[str, EnumDef],
             continue
         by_key = {_respell_key(m.value): m.value.strip().strip('"')
                   for m in old.members}
+        # A spelling the current vocabulary still lists as its own value (4.1
+        # ComponentNameChoices keeps "H-Anim" beside "HAnim") is not a legacy
+        # alias of another member: from_string must keep resolving it to its
+        # own member.
+        currents = {m.value.strip().strip('"') for m in ed.members}
         members = []
         for m in ed.members:
             current = m.value.strip().strip('"')
             prev = by_key.get(_respell_key(m.value))
-            if prev is not None and prev != current:
+            if prev is not None and prev != current and prev not in currents:
                 kept = tuple(x for x in m.legacy if x[0] != prev)
                 m = replace(m, legacy=kept + ((prev, older_version),))
                 applied.append(f"{name}: {prev} -> {current}")

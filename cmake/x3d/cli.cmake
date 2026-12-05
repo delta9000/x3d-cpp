@@ -169,6 +169,17 @@ target_include_directories(x3d_cli_gate PRIVATE
 target_link_libraries(x3d_cli_gate PRIVATE x3d_cpp::sdk)
 
 if(X3D_CPP_BUILD_TESTS)
+    add_executable(x3d_cli_gate_fixture
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/cli_gate.cpp")
+    target_include_directories(x3d_cli_gate_fixture PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli")
+    target_link_libraries(x3d_cli_gate_fixture PRIVATE x3d_cpp::sdk)
+    add_test(NAME x3d_cli_gate_test
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/cli_gate_test.sh"
+                "$<TARGET_FILE:x3d_cli>" "$<TARGET_FILE:x3d_cli_gate_fixture>")
+endif()
+
+if(X3D_CPP_BUILD_TESTS)
     add_executable(x3d_canonicalize_unit_test
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/canonicalize_unit_test.cpp")
     target_include_directories(x3d_canonicalize_unit_test PRIVATE

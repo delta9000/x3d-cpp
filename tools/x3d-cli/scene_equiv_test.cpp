@@ -153,3 +153,25 @@ TEST_CASE("sceneEquivalent against a parsed scene") {
         CHECK_MESSAGE((!eq), "extra ROUTE is not equivalent");
     }
 }
+
+// A chain of Groups that each USE the previous one twice unfolds to 2^N
+// subtrees; the comparison must stay linear in the DAG.
+TEST_CASE("USE-heavy DAG scenes compare in linear time") {
+    std::string x3d = "<X3D version='4.0' profile='Interchange'><Scene>"
+                      "<Group DEF='G0'><Shape><Box/></Shape></Group>";
+    constexpr int kLevels = 48;
+    for (int i = 1; i <= kLevels; ++i)
+        x3d += "<Group DEF='G" + std::to_string(i) + "'><Group USE='G" + std::to_string(i - 1) +
+               "'/><Group USE='G" + std::to_string(i - 1) + "'/></Group>";
+    x3d += "</Scene></X3D>";
+    sdk::X3DDocument a = sdk::parseDocument(x3d, x3d::codec::Encoding::XML);
+    sdk::X3DDocument b = sdk::parseDocument(x3d, x3d::codec::Encoding::XML);
+    std::string why;
+    CHECK(x3d_cli::sceneEquivalent(a.scene, b.scene, why));
+
+    // A difference at the bottom of the DAG is still found.
+    std::string changed = x3d;
+    changed.replace(changed.find("<Box/>"), 6, "<Box size='3 3 3'/>");
+    sdk::X3DDocument c = sdk::parseDocument(changed, x3d::codec::Encoding::XML);
+    CHECK_FALSE(x3d_cli::sceneEquivalent(a.scene, c.scene, why));
+}

@@ -142,6 +142,24 @@ def test_validate_finding_rejects_bad(mutate):
     assert cv.validate_finding(f) != []
 
 
+def test_validate_finding_rejects_unknown_key():
+    f = {"id": "X", "nodes": ["Box"], "severity": "minor", "status": "closed",
+         "summary": "s", "resolution": "dropped from every view"}
+    assert any("resolution" in e for e in cv.validate_finding(f))
+
+
+def test_duplicate_finding_ids_are_schema_errors():
+    f = {"id": "FOL-6", "nodes": ["Box"], "severity": "minor", "status": "open", "summary": "s"}
+    errs = cv.findings_schema_errors([dict(f), dict(f)])
+    assert any("duplicate id" in e for es in errs.values() for e in es)
+    assert cv.findings_schema_errors([dict(f), dict(f, id="FOL-7")]) == {}
+
+
+def test_real_findings_register_is_clean():
+    findings = cv.load_findings(REPO / "docs" / "conformance" / "findings.yaml")
+    assert cv.findings_schema_errors(findings) == {}
+
+
 # findings loading robustness
 def test_load_findings_rejects_non_list(tmp_path):
     bad = tmp_path / "findings.yaml"

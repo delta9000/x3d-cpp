@@ -358,7 +358,7 @@ void ScalarChaser::accept(NodeVisitor &visitor) const {
 void ScalarChaser::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DChaserNode::checkRangesDuration(X3DChaserNode::getDuration(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

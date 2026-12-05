@@ -6,6 +6,7 @@
 #include "sim_runtime.hpp"
 #include "sim_tracer.hpp"
 
+#include "x3d/nodes/Group.hpp"
 #include "x3d/nodes/Transform.hpp"
 
 #include <cmath>
@@ -122,3 +123,23 @@ TEST_CASE("interpolator mid-cycle") { testInterpolatorMidCycle(X3D_TEST_DATA_DIR
 TEST_CASE("proximity crossing") { testProximityCrossing(X3D_TEST_DATA_DIR); }
 
 TEST_CASE("determinism") { testDeterminism(X3D_TEST_DATA_DIR); }
+
+// buildNodeIndex walks with an explicit stack: a scene graph far deeper than
+// the native stack allows still indexes in document order.
+TEST_CASE("field tracer indexes a very deep scene graph") {
+  constexpr int kDepth = 200000;
+  std::vector<std::shared_ptr<x3d::nodes::Group>> chain;
+  chain.reserve(kDepth);
+  for (int i = 0; i < kDepth; ++i) chain.push_back(std::make_shared<x3d::nodes::Group>());
+  for (int i = 0; i + 1 < kDepth; ++i) chain[i]->setChildren({chain[i + 1]});
+  x3d::runtime::Scene scene;
+  scene.rootNodes.push_back(chain.front());
+  {
+    x3d::sim::FieldTracer tracer(scene, {});
+    CHECK(tracer.nodeNamed("Group#0") == chain.front().get());
+    CHECK(tracer.nodeNamed("Group#" + std::to_string(kDepth - 1)) == chain.back().get());
+  }
+  // Unlink top-down so destruction does not recurse through the chain.
+  scene.rootNodes.clear();
+  for (auto &g : chain) g->setChildren({});
+}

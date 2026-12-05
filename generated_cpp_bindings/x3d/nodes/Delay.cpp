@@ -633,12 +633,12 @@ void Delay::accept(NodeVisitor &visitor) const {
 
 void Delay::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesDelayTime(getDelayTime(), nodeTypeName(), "", out);
+  checkRangesDelayTime(getDelayTime(), nodeTypeName(), getDEF(), out);
 
-  checkRangesMaxDelayTime(getMaxDelayTime(), nodeTypeName(), "", out);
+  checkRangesMaxDelayTime(getMaxDelayTime(), nodeTypeName(), getDEF(), out);
 
   X3DSoundProcessingNode::checkRangesTailTime(
-      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), "", out);
+      X3DSoundProcessingNode::getTailTime(), nodeTypeName(), getDEF(), out);
 }
 
 void Delay::checkRangesDelayTime(const SFTime &value,

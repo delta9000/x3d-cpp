@@ -415,7 +415,7 @@ const FieldTable &NurbsPatchSurface::fields() const {
 
         [](X3DNode &n, const std::any &v) {
           dynamic_cast<NurbsPatchSurface &>(n)
-              .X3DNurbsSurfaceGeometryNode::setWeight(
+              .X3DNurbsSurfaceGeometryNode::setWeightUnchecked(
                   std::any_cast<MFDouble>(v));
         },
 
@@ -569,16 +569,21 @@ void NurbsPatchSurface::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
   X3DNurbsSurfaceGeometryNode::checkRangesUDimension(
-      X3DNurbsSurfaceGeometryNode::getUDimension(), nodeTypeName(), "", out);
+      X3DNurbsSurfaceGeometryNode::getUDimension(), nodeTypeName(), getDEF(),
+      out);
 
   X3DNurbsSurfaceGeometryNode::checkRangesUOrder(
-      X3DNurbsSurfaceGeometryNode::getUOrder(), nodeTypeName(), "", out);
+      X3DNurbsSurfaceGeometryNode::getUOrder(), nodeTypeName(), getDEF(), out);
 
   X3DNurbsSurfaceGeometryNode::checkRangesVDimension(
-      X3DNurbsSurfaceGeometryNode::getVDimension(), nodeTypeName(), "", out);
+      X3DNurbsSurfaceGeometryNode::getVDimension(), nodeTypeName(), getDEF(),
+      out);
 
   X3DNurbsSurfaceGeometryNode::checkRangesVOrder(
-      X3DNurbsSurfaceGeometryNode::getVOrder(), nodeTypeName(), "", out);
+      X3DNurbsSurfaceGeometryNode::getVOrder(), nodeTypeName(), getDEF(), out);
+
+  X3DNurbsSurfaceGeometryNode::checkRangesWeight(
+      X3DNurbsSurfaceGeometryNode::getWeight(), nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

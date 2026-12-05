@@ -492,7 +492,7 @@ void Extrusion::accept(NodeVisitor &visitor) const {
 
 void Extrusion::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesCreaseAngle(getCreaseAngle(), nodeTypeName(), "", out);
+  checkRangesCreaseAngle(getCreaseAngle(), nodeTypeName(), getDEF(), out);
 }
 
 void Extrusion::checkRangesCreaseAngle(const SFFloat &value,

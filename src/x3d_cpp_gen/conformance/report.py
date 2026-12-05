@@ -68,7 +68,12 @@ def build_report(corpus_root: str) -> Dict[str, Any]:
         if m is None:
             totals["skippedNoManifest"] += 1  # version with no committed manifest
             continue
-        findings = validate_document(xml, m)
+        # A validator crash is a validator defect: it fails the report rather
+        # than being counted, but names the document that triggered it.
+        try:
+            findings = validate_document(xml, m)
+        except Exception as e:
+            raise RuntimeError(f"validate_document failed on {p}: {e}") from e
 
         stamp_tally[res.stamp] += 1
         if res.declared:

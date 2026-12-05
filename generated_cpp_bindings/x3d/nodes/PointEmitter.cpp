@@ -373,16 +373,16 @@ void PointEmitter::accept(NodeVisitor &visitor) const {
 void PointEmitter::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DParticleEmitterNode::checkRangesMass(X3DParticleEmitterNode::getMass(),
-                                          nodeTypeName(), "", out);
+                                          nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesSpeed(X3DParticleEmitterNode::getSpeed(),
-                                           nodeTypeName(), "", out);
+                                           nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesSurfaceArea(
-      X3DParticleEmitterNode::getSurfaceArea(), nodeTypeName(), "", out);
+      X3DParticleEmitterNode::getSurfaceArea(), nodeTypeName(), getDEF(), out);
 
   X3DParticleEmitterNode::checkRangesVariation(
-      X3DParticleEmitterNode::getVariation(), nodeTypeName(), "", out);
+      X3DParticleEmitterNode::getVariation(), nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

@@ -418,9 +418,9 @@ void IndexedLineSet::accept(NodeVisitor &visitor) const {
 
 void IndexedLineSet::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesColorIndex(getColorIndex(), nodeTypeName(), "", out);
+  checkRangesColorIndex(getColorIndex(), nodeTypeName(), getDEF(), out);
 
-  checkRangesCoordIndex(getCoordIndex(), nodeTypeName(), "", out);
+  checkRangesCoordIndex(getCoordIndex(), nodeTypeName(), getDEF(), out);
 }
 
 void IndexedLineSet::checkRangesColorIndex(const MFInt32 &value,

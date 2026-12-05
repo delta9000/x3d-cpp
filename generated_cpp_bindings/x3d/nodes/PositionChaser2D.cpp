@@ -363,7 +363,7 @@ void PositionChaser2D::accept(NodeVisitor &visitor) const {
 void PositionChaser2D::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
   X3DChaserNode::checkRangesDuration(X3DChaserNode::getDuration(),
-                                     nodeTypeName(), "", out);
+                                     nodeTypeName(), getDEF(), out);
 }
 
 namespace factory_detail {

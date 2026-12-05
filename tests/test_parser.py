@@ -3,6 +3,7 @@
 from importlib.resources import files
 
 import pytest
+from lxml import etree
 
 from x3d_cpp_gen.parser import (
     X3DField,
@@ -112,10 +113,28 @@ def test_xs_nmtoken_type_is_mapped(capsys):
     assert skipped == []
 
 
-def test_missing_spec_returns_empty_dict(tmp_path):
-    nodes, skipped = parse_x3d_model(str(tmp_path / "nope.xml"), FIELD_TYPE_MAPPING, XS_TYPES)
-    assert nodes == {}
-    assert skipped == []
+def test_missing_spec_raises(tmp_path):
+    with pytest.raises(OSError):
+        parse_x3d_model(str(tmp_path / "nope.xml"), FIELD_TYPE_MAPPING, XS_TYPES)
+
+
+def test_unparseable_spec_raises(tmp_path):
+    bad = tmp_path / "bad.xml"
+    bad.write_text("<X3dUnifiedObjectModel><ConcreteNodes>")
+    with pytest.raises(etree.ParseError):
+        parse_x3d_model(str(bad), FIELD_TYPE_MAPPING, XS_TYPES)
+
+
+def test_unknown_base_type_raises(tmp_path):
+    spec = tmp_path / "spec.xml"
+    spec.write_text(
+        "<X3dUnifiedObjectModel><ConcreteNodes>"
+        "<ConcreteNode name='Frob'><InterfaceDefinition>"
+        "<Inheritance baseType='X3DNoSuchNode'/>"
+        "</InterfaceDefinition></ConcreteNode>"
+        "</ConcreteNodes></X3dUnifiedObjectModel>")
+    with pytest.raises(ValueError, match="X3DNoSuchNode"):
+        parse_x3d_model(str(spec), FIELD_TYPE_MAPPING, XS_TYPES)
 
 
 # The three node categories share one parse_node() path.

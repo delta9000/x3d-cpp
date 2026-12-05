@@ -539,15 +539,15 @@ void UniversalJoint::accept(NodeVisitor &visitor) const {
 
 void UniversalJoint::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesStop1Bounce(getStop1Bounce(), nodeTypeName(), "", out);
+  checkRangesStop1Bounce(getStop1Bounce(), nodeTypeName(), getDEF(), out);
 
-  checkRangesStop1ErrorCorrection(getStop1ErrorCorrection(), nodeTypeName(), "",
-                                  out);
+  checkRangesStop1ErrorCorrection(getStop1ErrorCorrection(), nodeTypeName(),
+                                  getDEF(), out);
 
-  checkRangesStop2Bounce(getStop2Bounce(), nodeTypeName(), "", out);
+  checkRangesStop2Bounce(getStop2Bounce(), nodeTypeName(), getDEF(), out);
 
-  checkRangesStop2ErrorCorrection(getStop2ErrorCorrection(), nodeTypeName(), "",
-                                  out);
+  checkRangesStop2ErrorCorrection(getStop2ErrorCorrection(), nodeTypeName(),
+                                  getDEF(), out);
 }
 
 void UniversalJoint::checkRangesStop1Bounce(const SFFloat &value,

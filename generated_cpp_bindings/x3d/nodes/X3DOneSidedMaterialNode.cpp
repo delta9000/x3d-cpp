@@ -286,7 +286,7 @@ void X3DOneSidedMaterialNode::accept(NodeVisitor &visitor) const {
 void X3DOneSidedMaterialNode::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesNormalScale(getNormalScale(), nodeTypeName(), "", out);
+  checkRangesNormalScale(getNormalScale(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DOneSidedMaterialNode::checkRangesNormalScale(

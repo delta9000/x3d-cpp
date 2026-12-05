@@ -476,13 +476,13 @@ void NurbsSurfaceInterpolator::accept(NodeVisitor &visitor) const {
 void NurbsSurfaceInterpolator::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesUDimension(getUDimension(), nodeTypeName(), "", out);
+  checkRangesUDimension(getUDimension(), nodeTypeName(), getDEF(), out);
 
-  checkRangesUOrder(getUOrder(), nodeTypeName(), "", out);
+  checkRangesUOrder(getUOrder(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVDimension(getVDimension(), nodeTypeName(), "", out);
+  checkRangesVDimension(getVDimension(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVOrder(getVOrder(), nodeTypeName(), "", out);
+  checkRangesVOrder(getVOrder(), nodeTypeName(), getDEF(), out);
 }
 
 void NurbsSurfaceInterpolator::checkRangesUDimension(

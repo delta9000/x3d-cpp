@@ -246,7 +246,7 @@ void X3DChaserNode::accept(NodeVisitor &visitor) const {
 
 void X3DChaserNode::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesDuration(getDuration(), nodeTypeName(), "", out);
+  checkRangesDuration(getDuration(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DChaserNode::checkRangesDuration(const SFTime &value,

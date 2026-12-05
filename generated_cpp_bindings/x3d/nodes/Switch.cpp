@@ -373,7 +373,7 @@ void Switch::accept(NodeVisitor &visitor) const {
 
 void Switch::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesWhichChoice(getWhichChoice(), nodeTypeName(), "", out);
+  checkRangesWhichChoice(getWhichChoice(), nodeTypeName(), getDEF(), out);
 }
 
 void Switch::checkRangesWhichChoice(const SFInt32 &value,

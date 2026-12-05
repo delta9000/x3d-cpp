@@ -404,7 +404,7 @@ const FieldTable &X3DNurbsSurfaceGeometryNode::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setWeight(
+          dynamic_cast<X3DNurbsSurfaceGeometryNode &>(n).setWeightUnchecked(
               std::any_cast<MFDouble>(v));
         },
 
@@ -560,13 +560,15 @@ void X3DNurbsSurfaceGeometryNode::accept(NodeVisitor &visitor) const {
 void X3DNurbsSurfaceGeometryNode::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesUDimension(getUDimension(), nodeTypeName(), "", out);
+  checkRangesUDimension(getUDimension(), nodeTypeName(), getDEF(), out);
 
-  checkRangesUOrder(getUOrder(), nodeTypeName(), "", out);
+  checkRangesUOrder(getUOrder(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVDimension(getVDimension(), nodeTypeName(), "", out);
+  checkRangesVDimension(getVDimension(), nodeTypeName(), getDEF(), out);
 
-  checkRangesVOrder(getVOrder(), nodeTypeName(), "", out);
+  checkRangesVOrder(getVOrder(), nodeTypeName(), getDEF(), out);
+
+  checkRangesWeight(getWeight(), nodeTypeName(), getDEF(), out);
 }
 
 void X3DNurbsSurfaceGeometryNode::checkRangesUDimension(
@@ -599,6 +601,17 @@ void X3DNurbsSurfaceGeometryNode::checkRangesVOrder(
   if (value < 2)
     out.push_back(RangeDiagnostic{nodeType, defName, "vOrder",
                                   "vOrder below minimum of 2"});
+}
+
+void X3DNurbsSurfaceGeometryNode::checkRangesWeight(
+    const MFDouble &value, const std::string &nodeType,
+    const std::string &defName, std::vector<RangeDiagnostic> &out) {
+  for (const auto &v : value) {
+
+    if (v <= 0)
+      out.push_back(RangeDiagnostic{nodeType, defName, "weight",
+                                    "weight not above exclusive minimum of 0"});
+  }
 }
 
 } // namespace x3d::nodes

@@ -526,7 +526,7 @@ void IndexedTriangleSet::accept(NodeVisitor &visitor) const {
 void IndexedTriangleSet::validateRanges(
     std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesIndex(getIndex(), nodeTypeName(), "", out);
+  checkRangesIndex(getIndex(), nodeTypeName(), getDEF(), out);
 }
 
 void IndexedTriangleSet::checkRangesIndex(const MFInt32 &value,

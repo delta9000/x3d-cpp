@@ -222,7 +222,7 @@ const FieldTable &CylinderSensor::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).setMaxAngle(
+          dynamic_cast<CylinderSensor &>(n).setMaxAngleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -271,7 +271,7 @@ const FieldTable &CylinderSensor::fields() const {
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<CylinderSensor &>(n).setMinAngle(
+          dynamic_cast<CylinderSensor &>(n).setMinAngleUnchecked(
               std::any_cast<SFFloat>(v));
         },
 
@@ -495,7 +495,11 @@ void CylinderSensor::accept(NodeVisitor &visitor) const {
 
 void CylinderSensor::validateRanges(std::vector<RangeDiagnostic> &out) const {
 
-  checkRangesDiskAngle(getDiskAngle(), nodeTypeName(), "", out);
+  checkRangesDiskAngle(getDiskAngle(), nodeTypeName(), getDEF(), out);
+
+  checkRangesMaxAngle(getMaxAngle(), nodeTypeName(), getDEF(), out);
+
+  checkRangesMinAngle(getMinAngle(), nodeTypeName(), getDEF(), out);
 }
 
 void CylinderSensor::checkRangesDiskAngle(const SFFloat &value,
@@ -508,6 +512,34 @@ void CylinderSensor::checkRangesDiskAngle(const SFFloat &value,
   if (value > 1.5708f)
     out.push_back(RangeDiagnostic{nodeType, defName, "diskAngle",
                                   "diskAngle above maximum of 1.5708"});
+}
+
+void CylinderSensor::checkRangesMaxAngle(const SFFloat &value,
+                                         const std::string &nodeType,
+                                         const std::string &defName,
+                                         std::vector<RangeDiagnostic> &out) {
+  if (value <= -6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "maxAngle",
+                        "maxAngle not above exclusive minimum of -6.2832"});
+  if (value >= 6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "maxAngle",
+                        "maxAngle not below exclusive maximum of 6.2832"});
+}
+
+void CylinderSensor::checkRangesMinAngle(const SFFloat &value,
+                                         const std::string &nodeType,
+                                         const std::string &defName,
+                                         std::vector<RangeDiagnostic> &out) {
+  if (value <= -6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "minAngle",
+                        "minAngle not above exclusive minimum of -6.2832"});
+  if (value >= 6.2832f)
+    out.push_back(
+        RangeDiagnostic{nodeType, defName, "minAngle",
+                        "minAngle not below exclusive maximum of 6.2832"});
 }
 
 namespace factory_detail {

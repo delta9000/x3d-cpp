@@ -201,25 +201,9 @@ enum class HanimVersionChoices {
 // JustifyChoices: justifyChoices are strictly allowed enumeration values for justify field in FontStyle and ScreenFontStyle nodes determining major and minor axis alignment (typically horizontal and vertical) of text layout. Note that intermediate commas and extraneous whitespace are disallowed by these strictly defined enumeration values. This list is bounded, no additional values are allowed.
 enum class JustifyChoices {
     MIDDLE,  // ""MIDDLE""
-    MIDDLE_BEGIN,  // ""MIDDLE" "BEGIN""
-    MIDDLE_END,  // ""MIDDLE" "END""
-    MIDDLE_FIRST,  // ""MIDDLE" "FIRST""
-    MIDDLE_MIDDLE,  // ""MIDDLE" "MIDDLE""
     BEGIN,  // ""BEGIN""
-    BEGIN_BEGIN,  // ""BEGIN" "BEGIN""
-    BEGIN_END,  // ""BEGIN" "END""
-    BEGIN_FIRST,  // ""BEGIN" "FIRST""
-    BEGIN_MIDDLE,  // ""BEGIN" "MIDDLE""
     END,  // ""END""
-    END_BEGIN,  // ""END" "BEGIN""
-    END_END,  // ""END" "END""
-    END_FIRST,  // ""END" "FIRST""
-    END_MIDDLE,  // ""END" "MIDDLE""
     FIRST,  // ""FIRST""
-    FIRST_BEGIN,  // ""FIRST" "BEGIN""
-    FIRST_END,  // ""FIRST" "END""
-    FIRST_FIRST,  // ""FIRST" "FIRST""
-    FIRST_MIDDLE,  // ""FIRST" "MIDDLE""
 };
 
 // LayoutAlignChoices: Permitted combinations of horizontal and vertical values for the align field in the Layout node. Note that intermediate commas and extraneous whitespace are disallowed by these strictly defined enumeration values. This list is bounded, no additional values are allowed.
@@ -588,7 +572,6 @@ inline bool from_string(const std::string& token, ComponentNameChoices& out) {
     if (token == "Geospatial") { out = ComponentNameChoices::GEOSPATIAL; return true; }
     if (token == "Grouping") { out = ComponentNameChoices::GROUPING; return true; }
     if (token == "HAnim") { out = ComponentNameChoices::HANIM; return true; }
-    if (token == "H-Anim") { out = ComponentNameChoices::HANIM; return true; }
     if (token == "H-Anim") { out = ComponentNameChoices::H_ANIM; return true; }
     if (token == "Interpolation") { out = ComponentNameChoices::INTERPOLATION; return true; }
     if (token == "KeyDeviceSensor") { out = ComponentNameChoices::KEYDEVICESENSOR; return true; }
@@ -795,50 +778,18 @@ inline bool from_string(const std::string& token, HanimVersionChoices& out) {
 inline std::string to_string(JustifyChoices value) {
     switch (value) {
     case JustifyChoices::MIDDLE: return "MIDDLE";
-    case JustifyChoices::MIDDLE_BEGIN: return "MIDDLE\" \"BEGIN";
-    case JustifyChoices::MIDDLE_END: return "MIDDLE\" \"END";
-    case JustifyChoices::MIDDLE_FIRST: return "MIDDLE\" \"FIRST";
-    case JustifyChoices::MIDDLE_MIDDLE: return "MIDDLE\" \"MIDDLE";
     case JustifyChoices::BEGIN: return "BEGIN";
-    case JustifyChoices::BEGIN_BEGIN: return "BEGIN\" \"BEGIN";
-    case JustifyChoices::BEGIN_END: return "BEGIN\" \"END";
-    case JustifyChoices::BEGIN_FIRST: return "BEGIN\" \"FIRST";
-    case JustifyChoices::BEGIN_MIDDLE: return "BEGIN\" \"MIDDLE";
     case JustifyChoices::END: return "END";
-    case JustifyChoices::END_BEGIN: return "END\" \"BEGIN";
-    case JustifyChoices::END_END: return "END\" \"END";
-    case JustifyChoices::END_FIRST: return "END\" \"FIRST";
-    case JustifyChoices::END_MIDDLE: return "END\" \"MIDDLE";
     case JustifyChoices::FIRST: return "FIRST";
-    case JustifyChoices::FIRST_BEGIN: return "FIRST\" \"BEGIN";
-    case JustifyChoices::FIRST_END: return "FIRST\" \"END";
-    case JustifyChoices::FIRST_FIRST: return "FIRST\" \"FIRST";
-    case JustifyChoices::FIRST_MIDDLE: return "FIRST\" \"MIDDLE";
     }
     return "";
 }
 
 inline bool from_string(const std::string& token, JustifyChoices& out) {
     if (token == "MIDDLE") { out = JustifyChoices::MIDDLE; return true; }
-    if (token == "MIDDLE\" \"BEGIN") { out = JustifyChoices::MIDDLE_BEGIN; return true; }
-    if (token == "MIDDLE\" \"END") { out = JustifyChoices::MIDDLE_END; return true; }
-    if (token == "MIDDLE\" \"FIRST") { out = JustifyChoices::MIDDLE_FIRST; return true; }
-    if (token == "MIDDLE\" \"MIDDLE") { out = JustifyChoices::MIDDLE_MIDDLE; return true; }
     if (token == "BEGIN") { out = JustifyChoices::BEGIN; return true; }
-    if (token == "BEGIN\" \"BEGIN") { out = JustifyChoices::BEGIN_BEGIN; return true; }
-    if (token == "BEGIN\" \"END") { out = JustifyChoices::BEGIN_END; return true; }
-    if (token == "BEGIN\" \"FIRST") { out = JustifyChoices::BEGIN_FIRST; return true; }
-    if (token == "BEGIN\" \"MIDDLE") { out = JustifyChoices::BEGIN_MIDDLE; return true; }
     if (token == "END") { out = JustifyChoices::END; return true; }
-    if (token == "END\" \"BEGIN") { out = JustifyChoices::END_BEGIN; return true; }
-    if (token == "END\" \"END") { out = JustifyChoices::END_END; return true; }
-    if (token == "END\" \"FIRST") { out = JustifyChoices::END_FIRST; return true; }
-    if (token == "END\" \"MIDDLE") { out = JustifyChoices::END_MIDDLE; return true; }
     if (token == "FIRST") { out = JustifyChoices::FIRST; return true; }
-    if (token == "FIRST\" \"BEGIN") { out = JustifyChoices::FIRST_BEGIN; return true; }
-    if (token == "FIRST\" \"END") { out = JustifyChoices::FIRST_END; return true; }
-    if (token == "FIRST\" \"FIRST") { out = JustifyChoices::FIRST_FIRST; return true; }
-    if (token == "FIRST\" \"MIDDLE") { out = JustifyChoices::FIRST_MIDDLE; return true; }
     return false;
 }
 
@@ -1238,7 +1189,7 @@ template <> struct EnumTokens<HanimVersionChoices> {
     static constexpr const char *values[] = {"2.0", "2.1"};
 };
 template <> struct EnumTokens<JustifyChoices> {
-    static constexpr const char *values[] = {"MIDDLE", "MIDDLE\" \"BEGIN", "MIDDLE\" \"END", "MIDDLE\" \"FIRST", "MIDDLE\" \"MIDDLE", "BEGIN", "BEGIN\" \"BEGIN", "BEGIN\" \"END", "BEGIN\" \"FIRST", "BEGIN\" \"MIDDLE", "END", "END\" \"BEGIN", "END\" \"END", "END\" \"FIRST", "END\" \"MIDDLE", "FIRST", "FIRST\" \"BEGIN", "FIRST\" \"END", "FIRST\" \"FIRST", "FIRST\" \"MIDDLE"};
+    static constexpr const char *values[] = {"MIDDLE", "BEGIN", "END", "FIRST"};
 };
 template <> struct EnumTokens<LayoutAlignChoices> {
     static constexpr const char *values[] = {"LEFT", "BOTTOM", "CENTER", "TOP", "RIGHT"};
@@ -1308,7 +1259,6 @@ inline constexpr EnumRespelling kEnumRespellings[] = {
     {"SPEED_2", "SPEED-2", 4, 0},
     {"SLIP_1", "SLIP-1", 4, 0},
     {"SLIP_2", "SLIP-2", 4, 0},
-    {"HAnim", "H-Anim", 4, 0},
     {"CAMERA_SPACE_NORMAL", "CAMERASPACENORMAL", 4, 0},
     {"CAMERA_SPACE_POSITION", "CAMERASPACEPOSITION", 4, 0},
     {"CAMERA_SPACE_REFLECTION_VECTOR", "CAMERASPACEREFLECTIONVECTOR", 4, 0},
