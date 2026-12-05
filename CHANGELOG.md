@@ -494,6 +494,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Per-event field lookups no longer copy the field table.** Dirty
+  classification, `postEvent` type checks, `postOutputEvent`, ROUTE delivery
+  and Script SAI field access used `effectiveFields()`, which copies the
+  node's whole generated `FieldTable` on every call. They now use the new
+  `findEffectiveField()`, which copies only the matching entry. A Release
+  tick of 200 TimeSensor, interpolator and Transform chains drops from about
+  1.4 ms to 1.05 ms.
+
 - **X3DRC documentation.** X3DRC now has a tutorial (watch and change a running
   scene), how-to guides for serving a scene, writing a policy, the Python
   client, MCP agents, the browser console and embedding the server, reference

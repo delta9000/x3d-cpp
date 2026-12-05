@@ -30,7 +30,7 @@ jobs:
       generator: ${{ steps.f.outputs.generator }}
       docs: ${{ steps.f.outputs.docs }}
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           fetch-depth: 0
       - id: f
@@ -53,13 +53,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install pinned clang-format (golden formatting is byte-exact)
-        uses: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac  # v2
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92  # v5.5.0
         with:
           install_args: clang-format
       - name: Set up uv
-        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86  # v5
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
           version: "0.10.4"   # keep in sync with mise.toml [tools]
           enable-cache: true
@@ -79,11 +79,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache + libcurl
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml g++ mold libcurl4-openssl-dev
       - name: ccache cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-behavior-${{ github.sha }}
@@ -120,11 +120,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold
       - name: ccache cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-ext-${{ github.sha }}
@@ -148,11 +148,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache + Assimp
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libassimp-dev
       - name: ccache cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-import-${{ github.sha }}
@@ -174,21 +174,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml g++ mold
       - name: ccache cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-san-${{ github.sha }}
           restore-keys: ccache-san-
+      # ASan + UBSan objects are about four times the size of the ci preset's
+      # (X3DParse.cpp: 25 MB vs 6 MB), so a 750M cache could not hold one build
+      # and every run recompiled nearly everything.
       - name: Bound ccache storage
-        run: ccache --max-size=750M
+        run: ccache --max-size=3G --zero-stats
       - name: Configure (ASan + UBSan via the `san` preset)
         run: cmake --preset san
       - name: Build (sanitized)
         run: cmake --build --preset san --target x3d_sanitizer_tests
+      - name: ccache statistics
+        run: ccache --show-stats
       - name: Test (behavior suite under ASan + UBSan)
         run: ctest --preset san -L behavior --output-on-failure -j "$(nproc)"
 
@@ -200,11 +205,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install Clang + cmake + ninja + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache clang
       - name: ccache cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-fuzz-${{ github.sha }}
@@ -231,7 +236,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler and PROJ
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache g++ mold libproj-dev
       - name: Configure (PROJ backend ON)
@@ -276,7 +281,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install build tools + GLFW build deps + headless GL (Xvfb + mesa)
         run: |
           sudo apt-get update
@@ -286,7 +291,7 @@ jobs:
             libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
             xvfb libgl1-mesa-dri mesa-utils libgl-dev
       - name: ccache cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-examples-${{ github.sha }}
@@ -307,7 +312,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       # macOS: native Apple Clang (arm64) + Ninja via Homebrew.
       - name: (macOS) Install Ninja
@@ -349,11 +354,11 @@ jobs:
           - { name: gcc-default,   os: ubuntu-latest, apt: g++,    cc: gcc,     cxx: g++ }
           - { name: clang-default, os: ubuntu-latest, apt: clang,  cc: clang,   cxx: clang++ }
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install compiler + cmake + ninja + ccache
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache python3-yaml ${{ matrix.apt }}
       - name: ccache cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830  # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ~/.cache/ccache
           key: ccache-${{ matrix.name }}-${{ github.sha }}
