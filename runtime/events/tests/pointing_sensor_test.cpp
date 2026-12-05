@@ -615,3 +615,28 @@ TEST_CASE("pointing sensors ignore geometry in an unchosen Switch branch") {
   r.ctx.tick(1.0);
   CHECK_FALSE(sensor->getIsOver());
 }
+
+TEST_CASE("removing an active PlaneSensor reports isActive FALSE and applies autoOffset") {
+  auto root = std::make_shared<Group>();
+  auto group = std::make_shared<Group>();
+  auto sensor = std::make_shared<PlaneSensor>();
+  addChild(group, sensor);
+  addChild(group, boxShape());
+  addChild(root, group);
+  Scene scene; scene.addRootNode(root);
+  Rig r; r.build(scene);
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  r.ctx.setPointerButton(true);
+  r.ctx.tick(1.0);
+  REQUIRE(sensor->getIsActive());
+  REQUIRE(sensor->getIsOver());
+  r.ctx.setPointer(Ray{{0.5f, 0, 10}, {0, 0, -1}});
+  r.ctx.tick(2.0);
+  REQUIRE(feq(sensor->getTranslation_changed().x, 0.5f));
+  r.ctx.postEvent(root.get(), "removeChildren", std::any(MFNode{group}));
+  r.ctx.tick(3.0);
+  CHECK_FALSE(sensor->getIsActive());
+  CHECK_FALSE(sensor->getIsOver());
+  CHECK(feq(sensor->getOffset().x, 0.5f));
+}

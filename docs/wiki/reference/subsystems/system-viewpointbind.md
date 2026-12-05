@@ -40,7 +40,8 @@ The subsystem realises this protocol and enforces three additional invariants re
   the stored offset is left in place.
 
 - Animated transitions: unless the governing `NavigationInfo` has
-  `transitionType[0] = TELEPORT` or `transitionTime = 0`, the effective camera
+  `TELEPORT` as its first recognised `transitionType` token (unknown tokens
+  are skipped) or `transitionTime = 0`, the effective camera
   animates from the old position/orientation to the new one over `transitionTime`
   seconds. Animated and instantaneous transitions both post `transitionComplete`
   to the NavigationInfo. A

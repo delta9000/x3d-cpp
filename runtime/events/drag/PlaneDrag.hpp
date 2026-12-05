@@ -33,7 +33,7 @@ namespace x3d::runtime {
 struct PlaneDragResult {
   SFVec3f trackPoint{0, 0, 0};  // unclamped plane intersection, sensor-local
   SFVec3f translation{0, 0, 0}; // clamped translation_changed, sensor-local
-  bool valid = true;            // false if the ray was parallel to the plane
+  bool valid = true;            // false if the bearing misses the plane
 };
 
 // Per-component clamp: min>max => unclamped; min==max => locked to min; else clamp.
@@ -54,7 +54,15 @@ inline PlaneDragResult planeDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local
                                  const SFVec2f &minPosition,
                                  const SFVec2f &maxPosition) {
   PlaneDragResult out;
-  const Mat4 inv = sensorFrame.inverse();
+  // A singular sensor frame (zero scale) has no tracking plane to drag on.
+  const auto invOpt = sensorFrame.tryInverse();
+  if (!invOpt) {
+    out.valid = false;
+    out.trackPoint = p0Local;
+    out.translation = offset;
+    return out;
+  }
+  const Mat4 &inv = *invOpt;
 
   const SFVec3f Os = inv.transformPoint(worldRay.origin);
   const SFVec3f Ds = inv.transformDirection(worldRay.direction);
@@ -71,6 +79,13 @@ inline PlaneDragResult planeDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local
   }
 
   const float t = (planeZ - Os.z) / Ds.z;
+  if (!(t >= 0.0f)) {
+    // The plane lies behind the pointer: the bearing does not reach it.
+    out.valid = false;
+    out.trackPoint = p0Local;
+    out.translation = offset;
+    return out;
+  }
   const SFVec3f Qs{Os.x + t * Ds.x, Os.y + t * Ds.y, Os.z + t * Ds.z};
   out.trackPoint = Qs; // unclamped
 

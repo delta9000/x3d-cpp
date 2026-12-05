@@ -276,6 +276,10 @@ TEST_CASE("DIS: an EspduTransform reader follows PDUs and dead-reckons between t
   CHECK(e.getIsActive());
   w.run(1.2);
   CHECK_FALSE(e.getIsActive());
+  // An inactive entity holds its last placement: no more dead reckoning.
+  const SFVec3f held = e.getTranslation();
+  w.run(1.0);
+  CHECK(near(e.getTranslation(), held));
 }
 
 TEST_CASE("DIS: a writer and a reader in one scene, and readInterval 0") {
@@ -586,4 +590,27 @@ TEST_CASE("DIS: rotating body-axis dead reckoning is accurate for a small turn")
     CHECK(out.location.x == doctest::Approx(112.5).epsilon(1e-4)); // 10*5 + 5*25/2
     CHECK(std::fabs(out.location.y) < 112.5 * 5 * w + 1e-6);       // the turn's sideways drift
   }
+}
+
+TEST_CASE("DIS: a writer that turns reader retires its entity") {
+  World w("<EspduTransform DEF='W' networkMode='networkWriter' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' writeInterval='0.5'/>");
+  w.run(0.1);
+  REQUIRE(w.sent<dis::CreateEntityPdu>().size() == 1);
+  REQUIRE(w.s->context().writeField(&w.def<x3d::nodes::EspduTransform>("W"), "networkMode",
+                                    std::any(x3d::core::NetworkModeChoices::NETWORKREADER)) == FieldWriteResult::Ok);
+  w.run(0.1);
+  const auto removed = w.sent<dis::RemoveEntityPdu>();
+  REQUIRE(removed.size() == 1);
+  CHECK(removed.front().receiving == dis::EntityId{1, 2, 3});
+}
+
+TEST_CASE("DIS: a writer sends at most 255 articulation parameters") {
+  World w("<EspduTransform DEF='W' networkMode='networkWriter' " + kNet +
+          " siteID='1' applicationID='2' entityID='3' writeInterval='0.5' "
+          "articulationParameterCount='100000'/>");
+  w.run(0.1);
+  const auto states = w.sent<dis::EntityStatePdu>();
+  REQUIRE_FALSE(states.empty());
+  CHECK(states.back().articulation.size() == 255);
 }

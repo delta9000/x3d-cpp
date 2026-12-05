@@ -70,11 +70,11 @@ static constexpr int NavigationSystem::kKeyRight   = 4; // RIGHT arrow / D
 The arrow keys travel in FLY and WALK, zoom (forward/back) and orbit
 (left/right) in EXAMINE and EXPLORE, and do nothing in LOOKAT and NONE.
 
-Gesture calls on the system accumulate until the next `update` consumes them:
+Gesture calls on the system accumulate until the next `update` consumes them; gestures that arrive while no viewpoint is bound are dropped:
 
 | Call | EXAMINE, EXPLORE, LOOKAT | FLY | WALK |
 |---|---|---|---|
-| `zoom(amount)` | Distance to the point of rotation shrinks by `exp(-amount)` | `amount × 10` seconds of forward travel at `speed` | Same as FLY, on the ground |
+| `zoom(amount)` | Distance to the point of rotation shrinks by `exp(-amount)`; a zoom-out past float range leaves the eye in place | `amount × 10` seconds of forward travel at `speed` | Same as FLY, on the ground |
 | `pan(dx, dy)` | Eye and pivot slide across the view, grabbing the world (normalized screen units) | Strafe and rise | Strafe and move forward |
 | `setMove(f, r, u)` | Forward zooms, right/up orbit (held until changed) | Travel in three axes, clamped with the keys | Horizontal travel; `u` ignored |
 | `viewAll()` | Frame the scene (below) | Same | Same |
@@ -111,7 +111,7 @@ struct HeadPose {
 
 - `X3DExecutionContext::worldBounds(node)` — returns the world-space `Aabb` of the picked node; LOOKAT uses the bbox center and half-diagonal to compute the framing standoff distance.
 
-- `X3DExecutionContext::writeField(vp, "centerOfRotation", …)` — LOOKAT writes `centerOfRotation` on the Viewpoint node (as a field event, not a bypass) so that subsequent EXAMINE sessions orbit the newly framed pivot (§23.4.4).
+- `X3DExecutionContext::writeField(vp, "centerOfRotation", …)` — LOOKAT writes `centerOfRotation` on the Viewpoint node (as a field event, not a bypass) so that subsequent EXAMINE sessions orbit the newly framed pivot (§23.4.4); the new centre replaces any panned pivot.
 
 - Mode resolution rule — `resolveNavigationMode(nav)` (`NavigationMode.hpp`) iterates `nav->getType()` and returns on the first recognized value (`NONE`, `EXAMINE`, `FLY`, `WALK`, `LOOKAT`, `EXPLORE`, `ANY`). `ANY` maps to `EXAMINE`; unrecognized values are skipped. An empty list or no bound `NavigationInfo` gives `EXAMINE`.
 

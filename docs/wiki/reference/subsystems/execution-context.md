@@ -105,7 +105,12 @@ TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the
   their systems detach. Removal is not deletion (§4.4.3): a removed node keeps
   its ROUTEs while something still owns it, and reinserting it reconnects them.
   Its ROUTEs go when it is destroyed, or when `detachNodes` is called for
-  deletion (Inline retirement).
+  deletion (Inline retirement). Events posted to a removed node that is still
+  alive are refused (`DetachedNode`); once it is destroyed, the next tick
+  forgets it, so a new node at its address accepts events.
+  A node-field write made while those removal events drain (a `beforeDetach`
+  handler, or a ROUTE it fires) does not re-enter the walk: it triggers another
+  pass after the current one, which reports only the nodes that newly left.
 - `retainNodes(nodes)` declares host-owned nodes as extra liveness roots, so
   they keep their fields, ROUTEs and attached systems while unreachable.
 - They are not render roots.

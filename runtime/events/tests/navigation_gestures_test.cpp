@@ -263,3 +263,26 @@ TEST_CASE("navigation gestures: EXAMINE arrow keys zoom and orbit") {
   CHECK(feq(dist(camPos(w->ctx), SFVec3f{0, 0, 0}), 5.0f, 1e-2f));
   CHECK(camPos(w->ctx).x > 1.0f); // orbited toward +x
 }
+
+TEST_CASE("navigation gestures: an EXAMINE zoom-out past float range keeps the eye") {
+  auto w = makeWorld({"EXAMINE"});
+  w->ctx.tick(0.0);
+  w->navSys->zoom(-1.0e30f);
+  w->ctx.tick(0.016);
+  CHECK(feq(camPos(w->ctx).z, 10.0f, 1e-3f));
+}
+
+TEST_CASE("navigation gestures: gestures with no bound viewpoint are dropped") {
+  auto w = makeWorld({"EXAMINE"});
+  w->ctx.tick(0.0);
+  w->ctx.postEvent(w->vp.get(), "set_bind", std::any(SFBool{false}));
+  w->ctx.tick(0.016);
+  REQUIRE(w->ctx.boundViewpoint() == nullptr);
+  w->navSys->zoom(std::log(2.0f));
+  w->ctx.tick(0.032);
+  w->ctx.postEvent(w->vp.get(), "set_bind", std::any(SFBool{true}));
+  w->ctx.tick(0.048);
+  w->ctx.tick(0.064);
+  REQUIRE(w->ctx.boundViewpoint() == w->vp.get());
+  CHECK(feq(camPos(w->ctx).z, 10.0f, 1e-3f));
+}

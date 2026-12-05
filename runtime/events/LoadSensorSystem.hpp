@@ -254,7 +254,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
         if (nested == detail_loadsensor::NestedLoad::Failed)
           setChildStatus(cs, c, ls, ChildStatus::Failed); // nested failed
         else if (nested == detail_loadsensor::NestedLoad::Pending)
-          cs.status = ChildStatus::Loading; // nested content still on its way
+          setChildStatus(cs, c, ls, ChildStatus::Loading); // nested content still on its way
         else if (pre || plan.vacuousReady)
           setChildStatus(cs, c, ls, ChildStatus::Ready);
         if (!pre && uo) {
@@ -330,7 +330,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
       const bool anchor = dynamic_cast<const x3d::nodes::Anchor *>(c) != nullptr;
       const bool load = uo && !anchor ? static_cast<bool>(uo->getLoad()) : true;
       if (!load) {
-        cs.status = ChildStatus::NotStarted; // load=`FALSE` holds the child idle
+        setChildStatus(cs, c, ls, ChildStatus::NotStarted); // load=`FALSE` holds the child idle
         continue;
       }
       MFString urls = uo ? uo->getUrl() : MFString{};
@@ -338,7 +338,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
         setChildStatus(cs, c, ls, ChildStatus::Ready); // R3: empty url is vacuous
         continue;
       }
-      cs.status = ChildStatus::Loading;
+      setChildStatus(cs, c, ls, ChildStatus::Loading);
       const extract::AssetKind kind = detail_loadsensor::kindForNode(c);
       std::string base = baseUrl_;
       if (resolverWithBase_ && scene_) {
@@ -358,7 +358,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
             if (ctx.boundViewpoint() == scene_->resolve(u.substr(1)).get())
               setChildStatus(cs, c, ls, ChildStatus::Ready);
             else
-              cs.status = ChildStatus::NotStarted;
+              setChildStatus(cs, c, ls, ChildStatus::NotStarted);
             break;
           }
         }
@@ -380,7 +380,7 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
           break;
         }
         if (r.pending()) {
-          cs.status = ChildStatus::Loading;
+          setChildStatus(cs, c, ls, ChildStatus::Loading);
           break;
         }
         ++cs.candidate; // Failed: advance to the next candidate.
