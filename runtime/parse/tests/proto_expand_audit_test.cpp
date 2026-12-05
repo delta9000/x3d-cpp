@@ -529,8 +529,9 @@ TEST_CASE("proto expand audit: a redirect rejects an inputOnly field as ROUTE so
 
   // And concretely: ctx.graph() has no source edge keyed on set_triggerTime.
   // The cloned BooleanTrigger is reachable via scene.protoRedirects[B].
-  X3DNode *bodyNode = scene.protoRedirects[primaryOf(scene, "B")]["trig"]
-                          [0].targetNode.get();
+  const auto &trigRedirects = scene.protoRedirects[primaryOf(scene, "B")]["trig"];
+  REQUIRE(!trigRedirects.empty());
+  X3DNode *bodyNode = trigRedirects[0].targetNode.get();
   auto broken = ctx.graph().sinks({bodyNode, "set_triggerTime"});
   CHECK_MESSAGE((broken.empty()), "inputOnly-as-source: no edge wired from set_triggerTime");
 }
@@ -673,8 +674,9 @@ TEST_CASE("proto expand audit: a valid redirect still wires") {
   CHECK_MESSAGE((r.rejected.empty()), "valid-redirect: no rejections");
 
   // Confirm the wired edge: TS.touchTime -> body.set_triggerTime.
-  X3DNode *bodyNode = scene.protoRedirects[primaryOf(scene, "B")]["trig"]
-                          [0].targetNode.get();
+  const auto &trigRedirects = scene.protoRedirects[primaryOf(scene, "B")]["trig"];
+  REQUIRE(!trigRedirects.empty());
+  X3DNode *bodyNode = trigRedirects[0].targetNode.get();
   auto sinks = ctx.graph().sinks({ts.get(), "touchTime"});
   bool wiredToBody = false;
   for (const auto &sink : sinks) {

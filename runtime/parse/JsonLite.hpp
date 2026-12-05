@@ -20,6 +20,8 @@
 #include "RecursionLimits.hpp"
 
 #include <cctype>
+#include <charconv>
+#include <limits>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -343,14 +345,25 @@ private:
     auto v = std::make_unique<Value>();
     v->type = Type::Number;
     v->numberLexeme = s_.substr(start, i_ - start);
-    try {
-      std::size_t consumed = 0;
-      v->number = std::stod(v->numberLexeme, &consumed);
-      if (consumed != v->numberLexeme.size())
-        fail("invalid number");
-    } catch (const std::invalid_argument &) {
-      fail("invalid number");
-    } catch (const std::out_of_range &) {
+    // from_chars, not stod: it ignores LC_NUMERIC. The grammar was checked
+    // above, so the only failure left is range: a magnitude past double
+    // overflows to infinity and one below it underflows to zero, as in
+    // strtod, instead of rejecting a valid JSON number.
+    const char *first = v->numberLexeme.data();
+    const char *last = first + v->numberLexeme.size();
+    const auto [ptr, ec] = std::from_chars(first, last, v->number);
+    if (ec == std::errc::result_out_of_range) {
+      const std::string &lex = v->numberLexeme;
+      const bool negative = lex.front() == '-';
+      const auto e = lex.find_first_of("eE");
+      // Underflow: a negative exponent, or no exponent and a zero integer part.
+      const bool tiny = e != std::string::npos
+                            ? lex[e + 1] == '-'
+                            : lex.compare(negative ? 1 : 0, 2, "0.") == 0;
+      v->number = tiny ? (negative ? -0.0 : 0.0)
+                         : (negative ? -std::numeric_limits<double>::infinity()
+                                     : std::numeric_limits<double>::infinity());
+    } else if (ec != std::errc{} || ptr != last) {
       fail("invalid number");
     }
     return v;

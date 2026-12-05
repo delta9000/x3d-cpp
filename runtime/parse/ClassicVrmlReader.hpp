@@ -234,7 +234,8 @@ private:
   // raw scalar where this (newer) model exposes an SFNode/MFNode field. Returns
   // true if it recognized and consumed such a non-node item (so the caller's
   // loop should `continue`); false if `peek()` begins a node and
-  // `parseNode` should run. Never throws.
+  // `parseNode` should run. A malformed embedded ROUTE, PROTO, EXTERNPROTO,
+  // IMPORT or EXPORT throws as it does at scene level.
   bool skipNonNodeListItem(
       VrmlTokenizer &tok, runtime::Scene &scene,
       runtime::ProtoBody *body = nullptr,

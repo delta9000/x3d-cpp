@@ -4,6 +4,7 @@
 
 #include "X3DParse.hpp"
 #include "../extract/AssetResolver.hpp"
+#include "Inflate.hpp"
 #include "InlineExpand.hpp" // inline_detail::isInlineLike
 #include "x3d/nodes/Inline.hpp"
 
@@ -12,6 +13,7 @@
 #include <exception>
 #include <functional>
 #include <memory>
+#include <new>
 #include <type_traits>
 #include <string>
 #include <utility>
@@ -266,6 +268,9 @@ std::shared_ptr<Result> resolveDocument(Context &context,
           if (auto *meter = parse_meter::active()) ++meter->counts.fileReads;
         }
       }
+      // A fetched .x3dz/.wrz (or any gzip body) is inflated as parseFile does,
+      // under the same decompressed-size ceiling.
+      if (isGzip(body)) body = inflateGzip(body, kMaxDecompressedBytes);
       const Encoding enc = context.policy.hint == Encoding::Unknown
           ? sniff(url, body) : context.policy.hint;
       if (enc == Encoding::Unknown) continue;
@@ -301,6 +306,8 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       throw;
     } catch (const runtime::InlinePendingError &) {
       throw;
+    } catch (const std::bad_alloc &) {
+      throw; // out of memory is not a bad candidate
     } catch (const std::exception &) {
       // Missing/unparseable candidates and backend failures remain lenient.
       if (context.pending) return pending(url);
