@@ -156,6 +156,11 @@ TEST_CASE("FieldValue: the strict codec names what is wrong; the lenient one sti
   CHECK_FALSE(parseFieldValue(X3DFieldType::SFEnum, "A B"));
   CHECK(parseFieldValue(X3DFieldType::MFString, "").value->get<std::vector<std::string>>()->empty());
   CHECK(parseFieldValue(X3DFieldType::MFString, R"([ "x", "y" ])"));
+  // An empty MFImage is a valid empty list (it failed as a truncated image).
+  auto noImages = parseFieldValue(X3DFieldType::MFImage, "");
+  REQUIRE_MESSAGE(noImages, noImages.error);
+  CHECK(noImages.value->get<MFImage>()->empty());
+  CHECK_FALSE(parseFieldValue(X3DFieldType::SFImage, ""));
 }
 
 TEST_CASE("FieldValue: MF tuples view as flat scalars aliasing storage") {

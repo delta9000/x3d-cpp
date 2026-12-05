@@ -15,6 +15,7 @@
 
 #include "RecursionLimits.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <iostream>
@@ -73,9 +74,21 @@ struct Element {
   }
 };
 
+/// U+FFFD, written in place of the C0 controls XML 1.0 cannot carry (§2.2
+/// Char excludes them even as character references). ClassicVRML strings and
+/// API-set values can hold them.
+inline constexpr const char *kXmlReplacementChar = "\xEF\xBF\xBD";
+
+/// Whether `c` is a C0 control other than tab, LF and CR.
+inline bool isXmlIllegalControl(char c) {
+  const auto u = static_cast<unsigned char>(c);
+  return u < 0x20 && u != '\t' && u != '\n' && u != '\r';
+}
+
 /// Escape a string for use as an XML attribute value. Tab, LF and CR become
 /// character references because attribute-value normalization (XML 1.0
-/// §3.3.3) turns the literal characters into spaces on reparse.
+/// §3.3.3) turns the literal characters into spaces on reparse. Other C0
+/// controls become U+FFFD.
 inline std::string escape(const std::string &s) {
   std::string out;
   out.reserve(s.size());
@@ -89,7 +102,10 @@ inline std::string escape(const std::string &s) {
     case '\t': out += "&#x9;"; break;
     case '\n': out += "&#xA;"; break;
     case '\r': out += "&#xD;"; break;
-    default: out += c; break;
+    default:
+      if (isXmlIllegalControl(c)) out += kXmlReplacementChar;
+      else out += c;
+      break;
     }
   }
   return out;
@@ -98,8 +114,19 @@ inline std::string escape(const std::string &s) {
 /// Make text safe for a CDATA body: a literal `]]>` would close the section
 /// early (silently truncating e.g. Script source), so split
 /// it across two sections: `]]` ends one, `>` starts the next. The reader
-/// concatenates consecutive CDATA sections, restoring the original text.
-inline std::string cdataEscape(const std::string &s) {
+/// concatenates consecutive CDATA sections, restoring the original text. C0
+/// controls other than tab, LF and CR become U+FFFD, as in escape().
+inline std::string cdataEscape(const std::string &text) {
+  std::string cleaned;
+  const bool dirty = std::any_of(text.begin(), text.end(), isXmlIllegalControl);
+  if (dirty) {
+    cleaned.reserve(text.size());
+    for (char c : text) {
+      if (isXmlIllegalControl(c)) cleaned += kXmlReplacementChar;
+      else cleaned += c;
+    }
+  }
+  const std::string &s = dirty ? cleaned : text;
   std::string out;
   out.reserve(s.size());
   std::size_t i = 0;
@@ -339,37 +366,37 @@ private:
       // closing quote is whitespace, '>', '/', or EOF. If instead it is some
       // other character, this quote almost certainly closed the value too early
       // and the *real* close is a later same-kind quote. Widen the value to the
-      // last same-kind quote that still lies before the start tag's '>' (and
-      // before any other tag), warn, and continue. This shape cannot occur in
+      // first later same-kind quote that is itself followed by a well-formed
+      // close and lies before the start tag's '>', warn, and continue. Taking
+      // the first such quote, not the last, keeps a following attribute
+      // (content='it's' title='x') out of the value. This shape cannot occur in
       // valid XML, so well-formed documents always take the unchanged path.
       {
-        std::size_t after = pos_ + 1;
-        char next = (after < src_.size()) ? src_[after] : '\0';
-        bool wellFormedClose =
-            (after >= src_.size()) || isSpace(next) || next == '>' ||
-            next == '/';
-        if (!wellFormedClose) {
+        auto closesWell = [&](std::size_t q) {
+          const std::size_t after = q + 1;
+          return after >= src_.size() || isSpace(src_[after]) || src_[after] == '>' ||
+                 src_[after] == '/';
+        };
+        if (!closesWell(pos_)) {
           // Find the start-tag close '>' that bounds this attribute list.
-          std::size_t tagEnd = src_.find('>', pos_);
-          // Scan for the last same-kind quote strictly before tagEnd.
-          std::size_t lastQuote = std::string::npos;
-          std::size_t scan = pos_;
-          while (scan < src_.size() && (tagEnd == std::string::npos ||
-                                        scan < tagEnd)) {
-            if (src_[scan] == quote)
-              lastQuote = scan;
-            ++scan;
-          }
-          if (lastQuote != std::string::npos && lastQuote > pos_) {
+          const std::size_t tagEnd = src_.find('>', pos_);
+          std::size_t close = std::string::npos;
+          for (std::size_t scan = pos_ + 1;
+               scan < src_.size() && (tagEnd == std::string::npos || scan < tagEnd); ++scan)
+            if (src_[scan] == quote && closesWell(scan)) {
+              close = scan;
+              break;
+            }
+          if (close != std::string::npos) {
             xmlLiteWarn("recovered attribute value for '" + key +
                         "' containing an inner " +
                         (quote == '\'' ? std::string("apostrophe")
                                        : std::string("quote")) +
-                        "; widened to the last quote before tag end");
-            pos_ = lastQuote;
+                        "; widened to the next quote that closes it");
+            pos_ = close;
           }
-          // else: no later same-kind quote before tag end — fall through and
-          // accept the original (narrow) value, matching prior behavior.
+          // else: no later same-kind quote closes it before tag end: accept
+          // the original (narrow) value, matching prior behavior.
         }
       }
       std::string raw;

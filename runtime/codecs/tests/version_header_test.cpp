@@ -26,6 +26,9 @@ TEST_CASE("version_header_test: helper floors and passes through") {
   CHECK(headerVersion("3.0") == "3.0");
   CHECK(headerVersion("4.0") == "4.0");
   CHECK(headerVersion("4.2") == "4.2");    // future >= 3.0 untouched
+  // Only the leading digits and dots: the version is untrusted input.
+  CHECK(headerVersion("4.0\" evil=\"1") == "4.0");
+  CHECK(headerVersion("4.0//EN\"><!ENTITY x") == "4.0");
 }
 
 TEST_CASE("version_header_test: all writers floor a hand-built sub-3.0 doc") {
@@ -43,7 +46,21 @@ TEST_CASE("version_header_test: all writers floor a hand-built sub-3.0 doc") {
 
     std::string json = codec::JsonWriter().writeDocument(doc);
     CHECK(has(json, "\"@version\": \"3.0\""));
+
+    std::string canon = codec::CanonicalXmlWriter().writeDocument(doc);
+    CHECK(has(canon, "version='3.0'"));
+    CHECK(has(canon, "DTD X3D 3.0//EN"));
   }
+}
+
+TEST_CASE("version_header_test: an injected version cannot reach the DOCTYPE") {
+  using namespace x3d;
+  runtime::X3DDocument doc;
+  doc.version = "4.0//EN\" \"x\"><!ENTITY boom \"y\"><!-- ";
+  const std::string canon = codec::CanonicalXmlWriter().writeDocument(doc);
+  CHECK_FALSE(has(canon, "ENTITY"));
+  CHECK(has(canon, "DTD X3D 4.0//EN"));
+  CHECK_FALSE(has(codec::XmlWriter().writeDocument(doc), "ENTITY"));
 }
 
 TEST_CASE("version_header_test: a normal 4.0 doc is unchanged") {

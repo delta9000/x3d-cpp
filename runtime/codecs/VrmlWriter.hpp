@@ -3,6 +3,7 @@
 #ifndef X3D_VRML_WRITER_HPP
 #define X3D_VRML_WRITER_HPP
 
+#include "WriteNodeGuard.hpp"
 #include "WriterOptions.hpp"
 
 #include <any>
@@ -81,6 +82,7 @@ private:
 
   WriterOptions options_;
   std::unordered_set<const X3DNode *> seen_;
+  WriteNodeState writeState_; // cycle and depth guard, see WriteNodeGuard.hpp
   std::unordered_map<std::string, std::shared_ptr<X3DNode>> defaults_;
   // Scene being written, for expandedSources lookup. Null for body writers.
   const runtime::Scene *scene_ = nullptr;

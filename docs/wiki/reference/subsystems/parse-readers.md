@@ -25,6 +25,10 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   injectable resolver seams.
 - Unknown node types and unknown field names are skipped gracefully
   (lenient-read policy); only unrecoverable malformation throws.
+- An XML attribute value with an inner same-kind quote (`content='it's'`) is
+  recovered with a warning: the value runs to the next same-kind quote that is
+  followed by whitespace, `>`, `/` or the end of input, so a following
+  attribute is still read as its own.
 
 ### Input-hardening (DoS guards)
 

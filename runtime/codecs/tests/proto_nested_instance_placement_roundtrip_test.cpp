@@ -20,21 +20,21 @@ static std::string checkCaseA(const runtime::Scene &scene,
   for (const auto &d : scene.protoDeclarations)
     if (d && d->name == declName)
       decl = d.get();
-  CHECK((decl && "declaration must round-trip"));
+  REQUIRE((decl && "declaration must round-trip"));
   const auto &body = decl->body;
   // The body must still have exactly one top-level node (the Group); the nested
   // instance must not have leaked into body.nodes nor become a Case-B child.
-  CHECK((body.nodes.size() == 1 && "Group body node must survive"));
+  REQUIRE((body.nodes.size() == 1 && "Group body node must survive"));
   const auto &group = body.nodes.front();
-  CHECK((group && "body node non-null"));
+  REQUIRE((group && "body node non-null"));
 
   const runtime::ProtoInstance *found = nullptr;
   for (const auto &ni : body.nestedInstances)
     if (ni.name == instName)
       found = &ni;
-  CHECK((found && "nested instance must round-trip into the body"));
+  REQUIRE((found && "nested instance must round-trip into the body"));
   auto parent = found->parent.lock();
-  CHECK((parent && "Case A: nested instance must carry a parent node"));
+  REQUIRE((parent && "Case A: nested instance must carry a parent node"));
   CHECK((parent.get() == group.get() &&
          "Case A: parent must be the Group body node, not null (Case B)"));
   return found->parentField;

@@ -214,7 +214,7 @@ in `FieldValueIO.hpp`; the readers keep `parseValue`.
 | Tuples | An SF value without exactly its arity; an MF value that is not a whole number of tuples (`"1 2"` for SFVec3f fails at component 3) |
 | SFBool | Anything but `true`, `false`, `TRUE`, `FALSE` |
 | MFString | An element that is not double-quoted, an unterminated quote, an escape other than `\"` and `\\` |
-| SFImage, MFImage | Pixel counts other than width × height, pixels wider than `numComponents` bytes, more than 4 components |
+| SFImage, MFImage | Pixel counts other than width × height, pixels wider than `numComponents` bytes, more than 4 components. Empty text is an empty MFImage and an error for SFImage |
 | SFEnum, MFEnum | Quoted tokens, or not exactly one SFEnum token. Whether a token is valid is checked where the field is known (`writeField`, retained ingress) |
 | SFNode, MFNode | Always: nodes have no text form |
 
@@ -225,6 +225,7 @@ in `FieldValueIO.hpp`; the readers keep `parseValue`.
 | Default elision | Writers compare reflected values with defaults for the output encoding. |
 | outputOnly fields | Never written (`isBound`, `bindTime`, `isActive`, `pickedGeometry`): runtime results, not authored content. Script and PROTO outputOnly declarations are still written. |
 | DEF/USE | The first occurrence of a named node carries its DEF. Later references to the same node use that name. |
+| Cycles and depth | A node met again inside its own body is written as a USE when it has a DEF; with none, the writer throws (`WriteNodeGuard.hpp`), as it does past `kMaxNestingDepth` nested nodes. The VRML97 writer throws on any cycle. |
 | Expanded prototypes and Inlines | Writers emit the captured instance or Inline, including its authored fields. |
 
 #### Unknown nodes
@@ -257,8 +258,8 @@ The XML, JSON, and ClassicVRML writers emit the document's `profile` from `X3DDo
   and insertion versus alphabetical attribute order.
 - Each serialization owns its builder state and default cache.
 - Document headers and renderers remain separate; canonical XML retains
-  `profileName()` and the unmodified version token, while ordinary XML uses
-  `profileToken()` and `headerVersion()`.
+  `profileName()`, while ordinary XML uses `profileToken()`. Both write
+  `headerVersion()`.
 
 ### Encoding-specific behaviors
 
@@ -268,11 +269,12 @@ XmlWriter:
 - Enum fields use the `FieldInfo::getEnumString` thunk, respelled for the declared version by `enumTokensForDocVersion` (`VersionHeader.hpp`): a document declaring 4.0 or earlier gets `SPHERE-LOCAL`, 4.1 gets `SPHERE_LOCAL`. The JSON and ClassicVRML writers do the same; a bare `writeScene`/`writeNode` uses the 4.1 spelling.
 - A `Script` node's inline source is emitted as a `<![CDATA[...]]>` text body rather than an attribute; author `<field>` declarations from the `DynamicFieldStore` are emitted as `<field>` child elements. A literal `]]>` in the source is split across consecutive CDATA sections (`xml::cdataEscape`; the reader concatenates them back — ENC-CDATA-SCRIPT).
 - ProtoBody re-emit uses a fresh `XmlGraphBuilder` with the same policy and isolated DEF/USE bookkeeping; `IS` connections are threaded via `bodyIsc_` so `<IS><connect>` blocks appear at any nesting depth inside the body.
-- Un-expanded `ProtoInstance`s that were not resolved (no graph node) are re-emitted from `scene.protoInstances` so they survive a round-trip.
+- Un-expanded `ProtoInstance`s that were not resolved (no graph node) are re-emitted from `scene.protoInstances` so they survive a round-trip. A `fieldValue` read without a declaration keeps its attribute text, which the XML and JSON writers write back; with a declaration, that text is parsed as the interface field's type (`typedFieldValue`).
+- C0 control characters other than tab, LF and CR, which XML 1.0 cannot carry even as character references, are written as U+FFFD in attribute values and CDATA (`xml::escape`, `xml::cdataEscape`, and the canonical writer's escaper).
 
 VrmlWriter:
 
-- Emits `#X3D V<version> utf8` header; sub-3.0 version tokens are floored to `3.0` (VP-2 conformance) by the shared `codec::headerVersion` (`VersionHeader.hpp`), which the XML and JSON writers also use for their `version` attribute.
+- Emits `#X3D V<version> utf8` header; sub-3.0 version tokens are floored to `3.0` (VP-2 conformance) by the shared `codec::headerVersion` (`VersionHeader.hpp`), which the XML, canonical XML and JSON writers also use for their `version` attribute, schema location and DOCTYPE. It keeps only the version's leading digits and dots, since the token is read verbatim from the input.
 - MF values are always bracketed with `[... ]` to satisfy the ClassicVRML grammar (ISO/IEC 19776-2 `mfValue ::= '['... ']'` — bare runs truncate on reparse).
 - `SFBool`/`MFBool` tokens are uppercased to `TRUE`/`FALSE` (VRML convention, not XML/JSON).
 - `SFString` values are double-quoted with `\"` / `\\` escaping; `MFString` self-quotes via `fmtMFString`.
