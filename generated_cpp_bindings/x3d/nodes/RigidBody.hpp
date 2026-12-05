@@ -30,7 +30,7 @@ public:
 
   ~RigidBody() = default;
 
-  static SFFloat getDefaultAngularDampingFactor() { return 0.001; }
+  static SFFloat getDefaultAngularDampingFactor() { return 0.001f; }
 
   static SFVec3f getDefaultAngularVelocity() { return SFVec3f{0, 0, 0}; }
 
@@ -56,7 +56,7 @@ public:
     return SFMatrix3f{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
   }
 
-  static SFFloat getDefaultLinearDampingFactor() { return 0.001; }
+  static SFFloat getDefaultLinearDampingFactor() { return 0.001f; }
 
   static SFVec3f getDefaultLinearVelocity() { return SFVec3f{0, 0, 0}; }
 
@@ -530,7 +530,7 @@ private:
       throw std::out_of_range("disableTime below minimum of 0");
   }
 
-  SFFloat _angularDampingFactor{0.001};
+  SFFloat _angularDampingFactor{0.001f};
 
   SFVec3f _angularVelocity{SFVec3f{0, 0, 0}};
 
@@ -558,7 +558,7 @@ private:
 
   SFMatrix3f _inertia{SFMatrix3f{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}};
 
-  SFFloat _linearDampingFactor{0.001};
+  SFFloat _linearDampingFactor{0.001f};
 
   SFVec3f _linearVelocity{SFVec3f{0, 0, 0}};
 

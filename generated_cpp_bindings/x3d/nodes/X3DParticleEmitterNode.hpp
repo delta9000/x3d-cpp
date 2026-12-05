@@ -34,7 +34,7 @@ public:
 
   static SFFloat getDefaultSurfaceArea() { return 0; }
 
-  static SFFloat getDefaultVariation() { return 0.25; }
+  static SFFloat getDefaultVariation() { return 0.25f; }
 
   /// Missing containerField defaults to "children".
   static std::string getDefaultContainerField() { return "children"; }
@@ -237,7 +237,7 @@ private:
 
   SFFloat _surfaceArea{0};
 
-  SFFloat _variation{0.25};
+  SFFloat _variation{0.25f};
 };
 
 } // namespace x3d::nodes

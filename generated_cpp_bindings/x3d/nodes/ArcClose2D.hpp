@@ -34,7 +34,7 @@ public:
     return ClosureTypeChoices::PIE;
   }
 
-  static SFFloat getDefaultEndAngle() { return 1.570796; }
+  static SFFloat getDefaultEndAngle() { return 1.570796f; }
 
   static SFFloat getDefaultRadius() { return 1; }
 
@@ -134,7 +134,7 @@ public:
 private:
   ClosureTypeChoices _closureType{ClosureTypeChoices::PIE};
 
-  SFFloat _endAngle{1.570796};
+  SFFloat _endAngle{1.570796f};
 
   SFFloat _radius{1};
 

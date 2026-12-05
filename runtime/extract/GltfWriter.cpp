@@ -1170,7 +1170,9 @@ public:
       if (wide) {
         v = view(joints.data(), joints.size() * sizeof(std::uint16_t), kArrayBuffer);
       } else {
-        std::vector<std::uint8_t> narrow(joints.begin(), joints.end());
+        std::vector<std::uint8_t> narrow;
+        narrow.reserve(joints.size());
+        for (std::uint16_t j : joints) narrow.push_back(static_cast<std::uint8_t>(j));
         v = view(narrow.data(), narrow.size(), kArrayBuffer);
       }
       accessors_.push_back("{\"bufferView\":" + std::to_string(v) +

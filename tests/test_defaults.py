@@ -217,7 +217,20 @@ def test_every_matrix_shaped_special_struct_has_a_struct_arity_entry():
 
 def test_sfint32_and_sffloat():
     assert default_expr_for(X3DType.SFInt32, "42") == "42"
-    assert default_expr_for(X3DType.SFFloat, "3.5") == "3.5"
+    assert default_expr_for(X3DType.SFFloat, "3.5") == "3.5f"
+    assert default_expr_for(X3DType.SFFloat, "1e-4") == "1e-4f"
+    assert default_expr_for(X3DType.SFFloat, "-1") == "-1"
+
+
+def test_float_struct_and_mf_literals_are_float():
+    # A bare 0.8 is a double; narrowing it into a float member warns on MSVC.
+    assert default_expr_for(X3DType.SFColor, "0.8 0.8 0.8") == "SFColor{0.8f, 0.8f, 0.8f}"
+    assert default_expr_for(X3DType.MFFloat, "0.25 1.6 0.75") == (
+        "std::vector<float>{0.25f, 1.6f, 0.75f}")
+    assert default_expr_for(X3DType.MFVec2f, "0.5 1") == (
+        "std::vector<SFVec2f>{SFVec2f{0.5f, 1}}")
+    # Double-precision types keep plain double literals.
+    assert default_expr_for(X3DType.SFVec3d, "0.5 0 0") == "SFVec3d{0.5, 0, 0}"
 
 
 def test_mfvec3f_multi_element():

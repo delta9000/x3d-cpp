@@ -32,7 +32,7 @@ public:
 
   static SFNode getDefaultAcousticProperties() { return nullptr; }
 
-  static SFFloat getDefaultAlphaCutoff() { return 0.5; }
+  static SFFloat getDefaultAlphaCutoff() { return 0.5f; }
 
   static AlphaModeChoices getDefaultAlphaMode() {
     return AlphaModeChoices::AUTO;
@@ -380,7 +380,7 @@ private:
 
   SFNode _acousticProperties{nullptr};
 
-  SFFloat _alphaCutoff{0.5};
+  SFFloat _alphaCutoff{0.5f};
 
   AlphaModeChoices _alphaMode{AlphaModeChoices::AUTO};
 

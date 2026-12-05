@@ -33,7 +33,7 @@ public:
 
   ~TextureProjector() = default;
 
-  static SFFloat getDefaultFieldOfView() { return 0.7854; }
+  static SFFloat getDefaultFieldOfView() { return 0.7854f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -108,7 +108,7 @@ private:
       throw std::out_of_range("fieldOfView above maximum of 3.1416");
   }
 
-  SFFloat _fieldOfView{0.7854};
+  SFFloat _fieldOfView{0.7854f};
 };
 
 } // namespace x3d::nodes

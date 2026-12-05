@@ -27,7 +27,7 @@ public:
 
   ~ForcePhysicsModel() = default;
 
-  static SFVec3f getDefaultForce() { return SFVec3f{0, -9.8, 0}; }
+  static SFVec3f getDefaultForce() { return SFVec3f{0, -9.8f, 0}; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -73,7 +73,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFVec3f _force{SFVec3f{0, -9.8, 0}};
+  SFVec3f _force{SFVec3f{0, -9.8f, 0}};
 };
 
 } // namespace x3d::nodes

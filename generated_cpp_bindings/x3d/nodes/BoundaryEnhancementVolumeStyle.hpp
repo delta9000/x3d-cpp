@@ -31,11 +31,11 @@ public:
 
   ~BoundaryEnhancementVolumeStyle() = default;
 
-  static SFFloat getDefaultBoundaryOpacity() { return 0.9; }
+  static SFFloat getDefaultBoundaryOpacity() { return 0.9f; }
 
   static SFFloat getDefaultOpacityFactor() { return 2; }
 
-  static SFFloat getDefaultRetainedOpacity() { return 0.2; }
+  static SFFloat getDefaultRetainedOpacity() { return 0.2f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -198,11 +198,11 @@ private:
       throw std::out_of_range("retainedOpacity above maximum of 1");
   }
 
-  SFFloat _boundaryOpacity{0.9};
+  SFFloat _boundaryOpacity{0.9f};
 
   SFFloat _opacityFactor{2};
 
-  SFFloat _retainedOpacity{0.2};
+  SFFloat _retainedOpacity{0.2f};
 };
 
 } // namespace x3d::nodes

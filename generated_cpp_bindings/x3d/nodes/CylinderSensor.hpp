@@ -36,7 +36,7 @@ public:
 
   static SFRotation getDefaultAxisRotation() { return SFRotation{0, 0, 1, 0}; }
 
-  static SFFloat getDefaultDiskAngle() { return 0.26179167; }
+  static SFFloat getDefaultDiskAngle() { return 0.26179167f; }
 
   static SFFloat getDefaultMaxAngle() { return -1; }
 
@@ -193,7 +193,7 @@ private:
 
   SFRotation _axisRotation{SFRotation{0, 0, 1, 0}};
 
-  SFFloat _diskAngle{0.26179167};
+  SFFloat _diskAngle{0.26179167f};
 
   SFFloat _maxAngle{-1};
 

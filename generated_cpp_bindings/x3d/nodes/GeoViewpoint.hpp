@@ -33,7 +33,7 @@ public:
 
   static SFVec3d getDefaultCenterOfRotation() { return SFVec3d{0, 0, 0}; }
 
-  static SFFloat getDefaultFieldOfView() { return 0.7854; }
+  static SFFloat getDefaultFieldOfView() { return 0.7854f; }
 
   static SFNode getDefaultGeoOrigin() { return nullptr; }
 
@@ -43,7 +43,7 @@ public:
 
   static SFVec3d getDefaultPosition() { return SFVec3d{0, 0, 100000}; }
 
-  static SFFloat getDefaultSpeedFactor() { return 1.0; }
+  static SFFloat getDefaultSpeedFactor() { return 1.0f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -180,7 +180,7 @@ protected:
 private:
   SFVec3d _centerOfRotation{SFVec3d{0, 0, 0}};
 
-  SFFloat _fieldOfView{0.7854};
+  SFFloat _fieldOfView{0.7854f};
 
   SFNode _geoOrigin{nullptr};
 
@@ -188,7 +188,7 @@ private:
 
   SFVec3d _position{SFVec3d{0, 0, 100000}};
 
-  SFFloat _speedFactor{1.0};
+  SFFloat _speedFactor{1.0f};
 };
 
 } // namespace x3d::nodes

@@ -79,7 +79,7 @@ def test_sfcolor_is_distinct_and_clamped():
     body = d.constraint_checks
     assert 'if (value.r < 0.0f) throw std::out_of_range("diffuseColor.r below minimum of 0");' in body
     assert 'if (value.b > 1.0f) throw std::out_of_range("diffuseColor.b above maximum of 1");' in body
-    assert d.default_init_expr == "SFColor{0.8, 0.8, 0.8}"
+    assert d.default_init_expr == "SFColor{0.8f, 0.8f, 0.8f}"
 
 
 def test_mf_constraint_uses_element_loop():

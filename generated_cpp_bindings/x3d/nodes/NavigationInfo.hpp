@@ -32,7 +32,7 @@ public:
   ~NavigationInfo() = default;
 
   static MFFloat getDefaultAvatarSize() {
-    return std::vector<float>{0.25, 1.6, 0.75};
+    return std::vector<float>{0.25f, 1.6f, 0.75f};
   }
 
   static SFBool getDefaultHeadlight() { return true; }
@@ -324,7 +324,7 @@ private:
       throw std::out_of_range("visibilityLimit below minimum of 0");
   }
 
-  MFFloat _avatarSize{std::vector<float>{0.25, 1.6, 0.75}};
+  MFFloat _avatarSize{std::vector<float>{0.25f, 1.6f, 0.75f}};
 
   SFBool _headlight{true};
 

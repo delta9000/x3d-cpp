@@ -29,7 +29,7 @@ public:
 
   ~Arc2D() = default;
 
-  static SFFloat getDefaultEndAngle() { return 1.570796; }
+  static SFFloat getDefaultEndAngle() { return 1.570796f; }
 
   static SFFloat getDefaultRadius() { return 1; }
 
@@ -98,7 +98,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFFloat _endAngle{1.570796};
+  SFFloat _endAngle{1.570796f};
 
   SFFloat _radius{1};
 

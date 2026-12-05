@@ -80,7 +80,7 @@ public:
 
   static SFInt32 getDefaultPort() { return 0; }
 
-  static SFFloat getDefaultPower() { return 0.0; }
+  static SFFloat getDefaultPower() { return 0.0f; }
 
   static SFInt32 getDefaultRadioEntityTypeCategory() { return 0; }
 
@@ -937,7 +937,7 @@ private:
 
   SFInt32 _port{0};
 
-  SFFloat _power{0.0};
+  SFFloat _power{0.0f};
 
   SFInt32 _radioEntityTypeCategory{0};
 

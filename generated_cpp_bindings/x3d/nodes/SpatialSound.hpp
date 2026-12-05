@@ -30,9 +30,9 @@ public:
 
   ~SpatialSound() = default;
 
-  static SFFloat getDefaultConeInnerAngle() { return 6.2832; }
+  static SFFloat getDefaultConeInnerAngle() { return 6.2832f; }
 
-  static SFFloat getDefaultConeOuterAngle() { return 6.2832; }
+  static SFFloat getDefaultConeOuterAngle() { return 6.2832f; }
 
   static SFFloat getDefaultConeOuterGain() { return 0; }
 
@@ -559,9 +559,9 @@ private:
 
   MFNode _children{};
 
-  SFFloat _coneInnerAngle{6.2832};
+  SFFloat _coneInnerAngle{6.2832f};
 
-  SFFloat _coneOuterAngle{6.2832};
+  SFFloat _coneOuterAngle{6.2832f};
 
   SFFloat _coneOuterGain{0};
 

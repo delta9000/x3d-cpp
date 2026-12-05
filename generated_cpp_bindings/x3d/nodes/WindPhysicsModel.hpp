@@ -29,9 +29,9 @@ public:
 
   static SFVec3f getDefaultDirection() { return SFVec3f{1, 0, 0}; }
 
-  static SFFloat getDefaultGustiness() { return 0.1; }
+  static SFFloat getDefaultGustiness() { return 0.1f; }
 
-  static SFFloat getDefaultSpeed() { return 0.1; }
+  static SFFloat getDefaultSpeed() { return 0.1f; }
 
   static SFFloat getDefaultTurbulence() { return 0; }
 
@@ -208,9 +208,9 @@ private:
 
   SFVec3f _direction{SFVec3f{1, 0, 0}};
 
-  SFFloat _gustiness{0.1};
+  SFFloat _gustiness{0.1f};
 
-  SFFloat _speed{0.1};
+  SFFloat _speed{0.1f};
 
   SFFloat _turbulence{0};
 };

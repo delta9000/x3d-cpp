@@ -34,7 +34,7 @@ TEST_CASE("mem safety audit: a rejected write keeps the typed value") {
 
   bool threw = false;
   try {
-    std::any_cast<SFFloat>(store.getValue(script, "value"));
+    (void)std::any_cast<SFFloat>(store.getValue(script, "value"));
   } catch (const std::bad_any_cast &) {
     threw = true;
   }
