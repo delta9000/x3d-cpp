@@ -96,8 +96,14 @@ struct StdioTransport::Impl {
     while (off < s.size()) {
       const ssize_t n = ::write(out, s.data() + off, s.size() - off);
       if (n < 0) {
-        if (errno == EINTR || errno == EAGAIN) continue;
-        return false;
+        if (errno == EINTR) continue;
+        if (errno != EAGAIN && errno != EWOULDBLOCK) return false;
+        // A non-blocking stdout with a full pipe: wait until it drains (or
+        // the transport stops) instead of spinning.
+        pollfd fds[2] = {{out, POLLOUT, 0}, {stopRead, POLLIN, 0}};
+        if (::poll(fds, 2, -1) < 0 && errno != EINTR) return false;
+        if (fds[1].revents) return false;
+        continue;
       }
       off += static_cast<std::size_t>(n);
     }

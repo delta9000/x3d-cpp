@@ -55,7 +55,7 @@ int usage() {
                "  --limit NAME=VALUE   override a limit (maxMessageBytes, maxQueuedSubmits,\n"
                "                       maxQueuedSubmitBytes, maxOps, maxSelectedFields, maxSessions,\n"
                "                       softOutgoingBytes, hardOutgoingBytes, preHelloBytes,\n"
-               "                       helloTimeoutMs, queryPageMax)\n";
+               "                       maxInboundBytes, helloTimeoutMs, queryPageMax)\n";
   return 2;
 }
 
@@ -142,6 +142,7 @@ int main(int argc, char **argv) {
     else if (name == "softOutgoingBytes") l.softOutgoingBytes = value;
     else if (name == "hardOutgoingBytes") l.hardOutgoingBytes = value;
     else if (name == "preHelloBytes") l.preHelloBytes = value;
+    else if (name == "maxInboundBytes") l.maxInboundBytes = value;
     else if (name == "helloTimeoutMs") l.helloTimeout = std::chrono::milliseconds(value);
     else if (name == "queryPageMax") l.queryPageMax = value;
     else {

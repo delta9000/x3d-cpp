@@ -89,7 +89,7 @@ the tick settles. A host exception in a tick with no submission is rethrown to t
 | Admission | Runs on receipt in `service()`: composes ops per field into candidates and checks everything a whole write decides. |
 | Preflight | Runs at the submission's tick before any write: node identity, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
 | Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
-| Back-pressure | Frames are the only lossy messages. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`; a non-lossy message over the hard cap closes with 4008. |
+| Back-pressure | Frames are the only lossy messages. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`; a non-lossy message over the hard cap closes with 4008. Inbound, each channel holds at most `maxInboundBytes` of received, unserviced messages; over it the connection closes with 4008. |
 | WebSocket | Loopback unless `allowRemote`; checks Host, path, upgrade headers, Origin, subprotocol and bearer token in that order. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. |
 | stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. |
 
@@ -97,8 +97,8 @@ the tick settles. A host exception in a tick with no submission is rethrown to t
 
 | Test | Covers |
 |---|---|
-| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure, 4008, liveness, faults, capture cost |
-| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket and stdio, the Python client, the MCP adapter and the console page |
+| `ctest --preset ci -R x3drc_server_test` | Codec and server over loopback channels: handshake, addressing, admission, security, describe, FIFO, composition and filtered outcomes, preflight after deletion, queue caps, reads, events, detach, back-pressure, 4008 (outgoing and inbound), liveness, faults, capture cost |
+| `ctest --preset ci -R x3drc_acceptance` | `adapters/x3drc/tests/acceptance/` (Python `unittest`): `x3drc-serve` over real WebSocket (including hostile frame lengths) and stdio, the Python client, the MCP adapter and the console page |
 | `uv run pytest tests/test_x3drc_registry.py` | The registry, the wire reference and the server dispatch name the same methods and notifications |
 | `x3d_extract_tests` (`control_primitives_test.cpp`) | The runtime primitives the server uses |
 

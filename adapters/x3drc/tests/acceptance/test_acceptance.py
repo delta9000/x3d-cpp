@@ -167,6 +167,27 @@ class Handshake(AcceptanceBase):
         self.assertTrue(wait_for(lambda: c.closed))
         self.assertEqual(c.close_code, 4001)
 
+    def test_oversized_frame_lengths_close_without_crashing(self):
+        # Before hello. A continuation length that wraps message size + length
+        # (and the buffer arithmetic after it) once a fragment is buffered, a
+        # length with the reserved top bit, and lengths over maxMessageBytes.
+        mask = b"\0\0\0\0"
+        first = bytes([0x01, 0x8A]) + mask + b"0123456789"  # unfinished text fragment
+        cases = [(first, 0x00, (1 << 64) - 10, 1002), (b"", 0x81, (1 << 64) - 1, 1002),
+                 (b"", 0x81, (1 << 63) - 1, 1009), (first, 0x80, (1 << 20) - 9, 1009)]
+        for prefix, b0, length, expected in cases:
+            with self.subTest(length=hex(length)):
+                t = WebSocketTransport(self.server.url)
+                # The first case stops after the length: the old arithmetic read past the buffer.
+                tail = b"" if prefix and b0 == 0x00 else mask + b"x" * 64
+                t.sock.sendall(prefix + bytes([b0, 0xFF]) + length.to_bytes(8, "big") + tail)
+                with self.assertRaises(ConnectionClosed) as closed:
+                    t.receive()
+                self.assertEqual(closed.exception.code, expected)
+                t.sock.close()
+        with self.server.connect() as c:  # the server is still up
+            self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
+
     def test_hello_timeout(self):
         c = Client.websocket(self.server.url, hello=False)
         self.assertTrue(wait_for(lambda: c.closed, timeout=8))

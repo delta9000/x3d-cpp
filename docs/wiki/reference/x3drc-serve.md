@@ -55,6 +55,7 @@ At least one of `--listen` and `--stdio` is required.
 | `softOutgoingBytes` | 4194304 | outgoing queue, soft |
 | `hardOutgoingBytes` | 16777216 | outgoing queue, hard |
 | `preHelloBytes` | 65536 | bytes before hello |
+| `maxInboundBytes` | 8388608 | received, not yet serviced |
 | `helloTimeoutMs` | 5000 | time before hello |
 | `queryPageMax` | 500 | `queryPageMax` |
 

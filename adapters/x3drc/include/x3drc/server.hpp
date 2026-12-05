@@ -64,6 +64,9 @@ struct Limits {
   std::size_t softOutgoingBytes = 4u << 20;
   std::size_t hardOutgoingBytes = 16u << 20;
   std::size_t preHelloBytes = 64u << 10;
+  /// Received messages not yet serviced, per connection; over it the
+  /// connection closes with 4008.
+  std::size_t maxInboundBytes = 8u << 20;
   std::chrono::milliseconds helloTimeout{5000};
   std::size_t queryPageMax = 500;
 };
@@ -108,7 +111,8 @@ public:
   bool popOutgoing(std::string &message);
   /// Set when the server ends the connection: the transport sends what is
   /// queued, then closes with `code` (WebSocket close codes; 4008 = an
-  /// unqueueable control message, 4001 = hello timeout or pre-hello limit).
+  /// unqueueable control message or a full inbound queue, 4001 = hello
+  /// timeout or pre-hello limit).
   bool closeRequested(int &code, std::string &reason) const;
   std::size_t outgoingBytes() const;
   /// Called (on any thread) when outgoing messages or a close are queued.
@@ -118,12 +122,12 @@ public:
 
 private:
   friend class Server;
-  Channel(std::uint64_t id, ChannelInfo info, std::shared_ptr<Wakeup> serverWake)
-      : id_(id), info_(std::move(info)), serverWake_(std::move(serverWake)) {}
+  Channel(std::uint64_t id, ChannelInfo info, std::shared_ptr<Wakeup> serverWake, std::size_t maxInboundBytes)
+      : id_(id), info_(std::move(info)), serverWake_(std::move(serverWake)), maxInBytes_(maxInboundBytes) {}
   enum class Push { Queued, OverSoft, Rejected };
   Push push(std::string message, bool lossy, const Limits &limits);
   void requestClose(int code, std::string reason);
-  bool takeInbound(std::vector<std::string> &out, bool &closed);
+  bool takeInbound(std::vector<std::string> &out, bool &closed, bool &overflowed);
 
   const std::uint64_t id_;
   const ChannelInfo info_;
@@ -131,6 +135,9 @@ private:
   mutable std::mutex mutex_;
   std::deque<std::string> inbound_, outbound_;
   std::size_t outBytes_ = 0;
+  const std::size_t maxInBytes_;
+  std::size_t inBytes_ = 0;
+  bool inOverflow_ = false; ///< inbound_ went over maxInBytes_; the rest is dropped
   bool peerClosed_ = false;
   bool closing_ = false;
   int closeCode_ = 1000;

@@ -198,8 +198,15 @@ void Wakeup::notify() {
 void Channel::receive(std::string message) {
   {
     std::lock_guard lock(mutex_);
-    if (closing_ || peerClosed_) return;
-    inbound_.push_back(std::move(message));
+    if (closing_ || peerClosed_ || inOverflow_) return;
+    // The transport threads run ahead of service(); a peer that sends faster
+    // than the host services it is cut off instead of queueing without bound.
+    if (message.size() > maxInBytes_ - inBytes_) {
+      inOverflow_ = true;
+    } else {
+      inBytes_ += message.size();
+      inbound_.push_back(std::move(message));
+    }
   }
   serverWake_->notify();
 }
@@ -268,11 +275,13 @@ void Channel::requestClose(int code, std::string reason) {
   if (wake) wake();
 }
 
-bool Channel::takeInbound(std::vector<std::string> &out, bool &closed) {
+bool Channel::takeInbound(std::vector<std::string> &out, bool &closed, bool &overflowed) {
   std::lock_guard lock(mutex_);
   out.assign(std::make_move_iterator(inbound_.begin()), std::make_move_iterator(inbound_.end()));
   inbound_.clear();
+  inBytes_ = 0;
   closed = peerClosed_;
+  overflowed = inOverflow_;
   return !out.empty();
 }
 
@@ -729,8 +738,13 @@ struct Server::Impl {
     for (auto &[id, sp] : sessions) {
       Session &s = *sp;
       if (s.ended) continue;
-      bool closed = false;
-      s.channel->takeInbound(inbound, closed);
+      bool closed = false, overflowed = false;
+      s.channel->takeInbound(inbound, closed, overflowed);
+      if (overflowed) {
+        audit("inbound_overflow " + who(s));
+        close(s, 4008, "inbound queue full");
+        continue;
+      }
       for (auto &m : inbound) {
         if (s.ended) break;
         handle(s, m);
@@ -1638,7 +1652,8 @@ std::shared_ptr<Channel> Server::open(ChannelInfo info) {
   std::lock_guard lock(impl_->openMutex);
   if (impl_->count >= impl_->options.limits.maxSessions) return nullptr;
   ++impl_->count;
-  auto ch = std::shared_ptr<Channel>(new Channel(impl_->nextChannel++, std::move(info), impl_->wake));
+  auto ch = std::shared_ptr<Channel>(new Channel(impl_->nextChannel++, std::move(info), impl_->wake,
+                                                 impl_->options.limits.maxInboundBytes));
   impl_->opening.push_back(ch);
   impl_->wake->notify();
   return ch;
