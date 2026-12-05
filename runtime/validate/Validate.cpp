@@ -222,6 +222,9 @@ void indexedGeometry(const X3DDocument &doc, Diagnostics &out) {
   std::unordered_set<const X3DNode *> seen;
   for (const auto &root : doc.scene.rootNodes)
     if (root) walkCoordIndex(*root, out, seen);
+  // Expanded PROTO bodies keep their non-primary nodes beside the scene.
+  for (const auto &peer : doc.scene.protoPeerNodes)
+    if (peer) walkCoordIndex(*peer, out, seen);
 }
 
 // --- routes ---------------------------------------------------------------------

@@ -156,7 +156,7 @@ public:
       for (const X3DNode *changed : ctx.dirtyTracker().changedNodes())
         if (ctx.dirtyTracker().flags(changed) & (DirtyChildren | DirtyActiveChild)) { structureDirty = true; break; }
       if (!sensorBelowValid_ || cachedCtx_ != &ctx ||
-          cachedTransformRevision_ != ctx.transformRevision() || structureDirty)
+          cachedStructureRevision_ != ctx.transformStructureRevision() || structureDirty)
         rebuildSensorBelow(ctx);
       collectActive(ctx);
     }
@@ -203,7 +203,8 @@ private:
         if (sensorBelow_.insert(parent).second) pending.push_back(parent);
     }
     cachedCtx_ = &ctx;
-    cachedTransformRevision_ = ctx.transformRevision();
+    // Only the hierarchy matters here: an animated transform keeps the cache.
+    cachedStructureRevision_ = ctx.transformStructureRevision();
     sensorBelowValid_ = true;
   }
 
@@ -391,6 +392,7 @@ private:
     const SFVec3f zAxis = {-f.x, -f.y, -f.z}; // camera looks down -Z, so +Z = -fwd
     SFVec3f xAxis = vec3::cross(up, zAxis);
     if (vec3::length(xAxis) < 1e-9f) xAxis = vec3::cross(SFVec3f{0, 1, 0}, zAxis);
+    if (vec3::length(xAxis) < 1e-9f) xAxis = vec3::cross(SFVec3f{0, 0, 1}, zAxis); // fwd along Y
     xAxis = vec3::normalizeOrZero(xAxis, 1e-9f);
     const SFVec3f yAxis = vec3::cross(zAxis, xAxis);
     Mat4 m = Mat4::identity();
@@ -537,7 +539,7 @@ private:
   // orientation_changed relative to center in the sensor's local frame.
   void updateTransform(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
-      deactivateIfActive(node, last, now, ctx); // disable deactivates
+      deactivateIfActive(node, last, now, ctx, false); // §22.4.1: disabling sends no exitTime
       return;
     }
     SFNode target = geombounds::getField<SFNode>(*node, "targetObject", nullptr);
@@ -641,7 +643,7 @@ private:
   extract::PathKey walkPath_;
   int layoutDepth_ = 0;
   const X3DExecutionContext *cachedCtx_ = nullptr;
-  std::uint64_t cachedTransformRevision_ = 0;
+  std::uint64_t cachedStructureRevision_ = 0;
   bool sensorBelowValid_ = false;
   bool budgetExceeded_ = false;
 };

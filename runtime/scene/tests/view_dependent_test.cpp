@@ -1195,3 +1195,23 @@ TEST_CASE("GeoProximitySensor geoCoord is in the sensor's local geo frame") {
   CHECK(std::fabs(reported.x) < 1e-3f);
 }
 
+
+TEST_CASE("view dependent: disabling an active TransformSensor sends no exitTime") {
+  auto target = createX3DNode("Shape");
+  auto box = createX3DNode("Box");
+  setF(target, "geometry", std::any(std::static_pointer_cast<X3DNode>(box)));
+  auto ts = createX3DNode("TransformSensor");
+  setF(ts, "size", std::any(SFVec3f{10, 10, 10}));
+  setF(ts, "targetObject", std::any(std::static_pointer_cast<X3DNode>(target)));
+  auto vp = createX3DNode("Viewpoint");
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(ts); scene.addRootNode(target);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  auto vds = std::make_shared<ViewDependentSystem>();
+  vds->attach(ts.get(), ctx); ctx.addSystem(vds);
+  ctx.tick(1.0);
+  REQUIRE(getF<SFBool>(ts, "isActive", SFBool{false}));
+  ctx.postEvent(ts.get(), "enabled", std::any(SFBool{false}));
+  ctx.tick(2.0);
+  CHECK_FALSE(getF<SFBool>(ts, "isActive", SFBool{true}));
+  CHECK(getF<SFTime>(ts, "exitTime", SFTime{-1}) < 0.5); // never set
+}

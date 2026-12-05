@@ -38,7 +38,7 @@ sensor or a target (by ROUTE, script or host write) is enough.
 | Rule | Behaviour |
 |---|---|
 | Placement | One scene walk per tick places every `pickTarget`; a DEF/USE target is tested at each place it appears. A target outside the scene graph is placed by the transform index |
-| Traversal | A Switch's chosen child, an LOD's `level_changed` level; not a RenderedTexture's scene |
+| Traversal | A Switch's chosen child, an LOD's `level_changed` level (distance measured through §36 layout frames, as ViewDependentSystem does); not a RenderedTexture's scene |
 | Nested sensors | A pick sensor inside a target is skipped with its own targets (§38.3.2) |
 | Inline | A hit inside an Inline reports the Inline (§38.2.3) |
 | ParticleSystem | Tested as its live QUAD, TRIANGLE or GEOMETRY particles from the previous tick and reported as the ParticleSystem; POINT, LINE and SPRITE particles cannot be picked (§40.2.5; see [Particle systems](particles.md)) |

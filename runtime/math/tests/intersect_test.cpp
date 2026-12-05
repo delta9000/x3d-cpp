@@ -93,3 +93,24 @@ TEST_CASE("intersect: ray against cone and cylinder") {
     CHECK((!rayCylinder(Ray{{0,0,10},{0,0,-1}}, 1.0f, 0.0f)));
   }
 }
+
+TEST_CASE("intersect: NaN in the ray or the box is a miss") {
+  const float nan = std::nanf("");
+  Aabb box = Aabb::fromCenterSize({0, 0, 0}, {2, 2, 2});
+  CHECK_FALSE(rayAabb(Ray{{0, 0, 10}, {nan, 0, -1}}, box));
+  CHECK_FALSE(rayAabb(Ray{{nan, 0, 10}, {0, 0, -1}}, box));
+  Aabb bad = box;
+  bad.max.x = nan;
+  CHECK_FALSE(rayAabb(Ray{{0, 0, 10}, {0, 0, -1}}, bad));
+}
+
+#include "ConvexOverlap.hpp"
+
+TEST_CASE("convex overlap: non-finite volumes do not overlap") {
+  using namespace x3d::runtime::convex;
+  const float nan = std::nanf("");
+  const Volume box = Volume::box({1, 1, 1}, Mat4::identity());
+  CHECK(intersects(box, Volume::box({1, 1, 1}, Mat4::translation({0.5f, 0, 0}))));
+  CHECK_FALSE(intersects(box, Volume::box({1, 1, 1}, Mat4::translation({5, 0, 0}))));
+  CHECK_FALSE(intersects(box, Volume::hull({{nan, 0, 0}, {1, 1, 1}, {0, 1, 0}}, Mat4::identity())));
+}

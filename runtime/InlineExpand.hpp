@@ -124,9 +124,10 @@ makeGroup(const std::vector<std::shared_ptr<X3DNode>> &content) {
 }
 
 // §9.4.2: an Inline is an X3DBoundedObject; the Group that stands in for it
-// takes its visible and bboxDisplay so the content shows as the Inline says.
+// takes its visible, bboxDisplay and author bounding box (bboxCenter,
+// bboxSize) so the content shows and bounds as the Inline says.
 inline void copyBoundedFields(const X3DNode &inl, X3DNode &group) {
-  for (const char *name : {"visible", "bboxDisplay"}) {
+  for (const char *name : {"visible", "bboxDisplay", "bboxCenter", "bboxSize"}) {
     const FieldInfo *from = findField(inl, name), *to = findField(group, name);
     if (from && from->get && to && to->set) to->set(group, from->get(inl));
   }
@@ -500,6 +501,23 @@ inline void expandInlines(Scene &scene, const InlineResolver &resolver,
     for (const auto &r : routes)
       if (subtree.count(r.from.get()) && subtree.count(r.to.get()))
         scene.resolvedInlineRoutes.push_back(r);
+    // The child's own load state for nodes inside the subtree comes along, as
+    // Inline expansion hoists it for the whole document: deferred PROTO
+    // routes, nested Inlines (expanded, pending, or with a retained resolver).
+    for (const auto &r : child->deferredProtoRoutes)
+      if (auto owner = r.owner.lock(); owner && subtree.count(owner.get()))
+        scene.deferredProtoRoutes.push_back(r);
+    for (const auto &[nestedGroup, nestedInline] : child->expandedInlines)
+      if (subtree.count(nestedGroup)) scene.expandedInlines[nestedGroup] = nestedInline;
+    for (const auto &[nestedInline, nestedScene] : child->expandedInlineScenes)
+      for (const auto &[nestedGroup, original] : child->expandedInlines)
+        if (original.get() == nestedInline && subtree.count(nestedGroup))
+          scene.expandedInlineScenes[nestedInline] = nestedScene;
+    for (const X3DNode *pending : child->pendingInlines)
+      if (subtree.count(pending)) scene.pendingInlines.insert(pending);
+    for (const auto &[weak, nestedResolver] : child->deferredInlineResolvers)
+      if (auto n = weak.lock(); n && subtree.count(n.get()))
+        scene.deferredInlineResolvers.emplace(weak, nestedResolver);
     scene.nodeBaseUrls.insert(child->nodeBaseUrls.begin(), child->nodeBaseUrls.end());
     scene.expandedInlines[geometry.get()] = ig;
     scene.expandedInlineScenes[ig.get()] = child;

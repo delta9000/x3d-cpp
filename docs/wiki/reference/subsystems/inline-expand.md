@@ -26,7 +26,7 @@ The subsystem owns four responsibilities:
 - URL resolution — try each candidate URL in order; first resolvable wins.
 - DEF isolation — the child scene's name scope never leaks into the parent (ISO 19775-1 §9.4.2). The sanctioned escape hatch — an explicit `<IMPORT inlineDEF='…' importedDEF='…' AS='…'/>` — is wired by `wireInlineImports()` (see below), which is the only way a child DEF becomes visible in the parent.
 - Route hoisting — the child's internal ROUTEs are pre-resolved against the child's own DEF scope and registered as concrete `resolvedInlineRoutes` so self-animating assets tick correctly.
-- Bounded-object fields — the synthetic `Group` takes the Inline's `visible` and `bboxDisplay` at expansion, and `InlineRuntimeSystem` forwards later writes to it, so a hidden Inline's content leaves the render feed (§9.4.2).
+- Bounded-object fields — the synthetic `Group` takes the Inline's `visible`, `bboxDisplay`, `bboxCenter` and `bboxSize` at expansion, and `InlineRuntimeSystem` forwards later writes to it, so a hidden Inline's content leaves the render feed (§9.4.2).
 - Writer round-trip — expanded Inlines are recorded in `Scene::expandedInlines` so all four writers re-emit the original `<Inline url='…'/>` rather than the synthetic `Group` subtree.
 
 This mirrors the EXTERNPROTO expansion machinery in `runtime/X3DProtoExpand.hpp` and uses the `expandedSources` writer redirect.
@@ -44,6 +44,7 @@ to the InlineGeometry, so writers emit the InlineGeometry.
 | Candidates | Each url is tried in order; the loader gets it without its fragment. |
 | Selection | `url#Name` selects the X3DGeometryNode the document DEFs as `Name`; without a fragment, the first X3DGeometryNode met depth-first from the document's roots. A candidate with no such node is skipped with a warning. |
 | `solid` | Written to the geometry's `solid`. |
+| Child state | ROUTEs, deferred PROTO routes and nested Inline state (expanded, pending, retained loaders) come along only for nodes inside the selected geometry's subtree. |
 | `smooth` | For a geometry without a Normal node: `creaseAngle` π (TRUE) or 0 (FALSE) and `normalPerVertex` to match, where the geometry has those fields. |
 | Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
 | Run time | `InlineRuntimeSystem` treats an InlineGeometry like an Inline: `load` FALSE puts the InlineGeometry back in the slot, a changed url loads again. |

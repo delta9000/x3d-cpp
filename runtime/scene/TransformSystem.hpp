@@ -300,10 +300,13 @@ private:
 
   // Section 26.3.2 indexes these objects for lookup. Only their skeleton
   // placement supplies a spatial parent (including after field replacement).
+  // reportsOnly fields (a pick sensor's pickedGeometry) name nodes placed
+  // elsewhere; they never contain them.
   template<class F>
   static void forEachSpatialChild(const X3DNode &node, F &&visit) {
     const bool humanoid = node.nodeTypeName() == "HAnimHumanoid";
     forEachChildNode(node, [&](const FieldInfo &field, const auto &child) {
+      if (reportsOnly(field)) return;
       if (humanoid && (field.x3dName == "joints" || field.x3dName == "segments" ||
                        field.x3dName == "sites" || field.x3dName == "viewpoints")) return;
       visit(child);
@@ -325,7 +328,7 @@ private:
       // Non-Transform node inherits the nearest ancestor Transform; used by
       // worldTransformAny() to compute the world matrix of any node without
       // needing to walk down from roots (which can find a non-Transform path).
-      nearestTransform_[n] = parentTransform;
+      nearestTransform_.try_emplace(n, parentTransform); // first path wins, as world_ does
     }
     // Record the direct-parent edge (all node types) for structural diffing; a
     // USE-shared node reached via several parents counts each distinct edge.

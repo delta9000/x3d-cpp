@@ -8,6 +8,7 @@
 #include "Ray.hpp"
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 
@@ -15,6 +16,12 @@ namespace x3d::runtime {
 
 inline std::optional<float> rayAabb(const Ray &ray, const Aabb &box) {
   if (box.empty) return std::nullopt;
+  // NaN in the ray or the box has no intersection (every comparison below
+  // would be false and fall through to a hit at the sentinel distance).
+  for (const float v : {ray.origin.x, ray.origin.y, ray.origin.z, ray.direction.x,
+                        ray.direction.y, ray.direction.z, box.min.x, box.min.y, box.min.z,
+                        box.max.x, box.max.y, box.max.z})
+    if (std::isnan(v)) return std::nullopt;
   const float o[3] = {ray.origin.x, ray.origin.y, ray.origin.z};
   const float d[3] = {ray.direction.x, ray.direction.y, ray.direction.z};
   const float lo[3] = {box.min.x, box.min.y, box.min.z};
