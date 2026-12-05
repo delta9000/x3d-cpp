@@ -163,6 +163,11 @@ struct MeshData {
   // X3D 4.1 GaussianSplats (Splats.hpp): present only on the point mesh of a
   // GaussianSplats placement, parallel to `positions` (the splat centres).
   std::optional<SplatData> splats;
+
+  // The geometry would exceed MeshBuildOptions::maxMeshVertices, so nothing
+  // was built. SceneExtractor counts it in droppedForSize() and marks the
+  // delta truncated.
+  bool droppedForSize = false;
 };
 
 // MeshRef — shared, immutable handle to one MeshData (ADR-0045).
@@ -1233,6 +1238,9 @@ struct RenderDelta {
   bool backgroundChanged = false; // exact: BackgroundDesc::revision moved
   bool fogChanged = false;
   bool lightsChanged = false; // actual rendered light-list change; snapshots initialize
+  // The walk stopped at MeshBuildOptions::maxWalkVisits or dropped geometry
+  // over maxMeshVertices: this delta is a partial view (ADR-0099).
+  bool truncated = false;
 };
 
 } // namespace x3d::runtime::extract

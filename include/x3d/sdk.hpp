@@ -74,6 +74,10 @@ using x3d::codec::loadFile;        ///< parseFile without exceptions
 using x3d::codec::loadDocument;    ///< parseDocument without exceptions
 using x3d::codec::loadStatusName;
 using x3d::codec::FileReadError;
+using x3d::codec::ParseLimits;     ///< input, depth, node, PROTO, Inline and field budgets
+using x3d::ParseResourceLimitError; ///< a ParseLimits limit was exceeded
+using x3d::Budget;                  ///< caller-owned deadline and cancel flag (ADR-0099)
+using x3d::OperationCancelled;      ///< a Budget stopped the operation
 using x3d::codec::Encoding;
 using x3d::codec::localFileProtoResolver; ///< default file-local EXTERNPROTO resolver (cycle-safe)
 using x3d::codec::ProtoDeclarationResolver;

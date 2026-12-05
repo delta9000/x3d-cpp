@@ -28,6 +28,9 @@ byte loading is in [Asset IO](system-asset-io.md).
   relative roots), so documents fetched at directory URLs resolve their nested
   references against that same directory.
 - It performs no filesystem or network I/O itself.
+- Within one top-level parse each URL is fetched once: later Inline or
+  EXTERNPROTO uses of it reparse the cached bytes, and every load still counts
+  against `ParseLimits::maxInlineLoads` ([Parsing](parse-readers.md)).
 
 ```cpp
 const auto loaders = x3d::codec::assetResolversFrom(myAssets);

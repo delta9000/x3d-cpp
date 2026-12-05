@@ -6,12 +6,14 @@
 #include "Encoding.hpp"
 #include "X3DProtoResolver.hpp"
 #include "X3DReader.hpp"
+#include "../ResourceBudget.hpp"
 
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace x3d::codec {
@@ -21,10 +23,23 @@ namespace x3d::codec {
 /// every attempted file read and memory document; gzip additionally charges its
 /// decoded bytes. Limits bound input work, not the resulting scene's heap size.
 /// Only the outermost call chooses limits; each independent call resets them.
-/// Exhaustion throws ParseResourceLimitError, never a recoverable URL warning.
+/// Exhaustion throws ParseResourceLimitError naming the limit, never a
+/// recoverable URL warning. A set cancel flag or a passed deadline in `budget`
+/// throws OperationCancelled (a ParseResourceLimitError) at the next charge.
+/// Work counts (`maxNodes`, `maxProtoInstances`, `maxInlineLoads`) cover every
+/// nested Inline and EXTERNPROTO document and PROTO expansion. ADR-0099.
 struct ParseLimits {
   std::size_t maxDocumentDepth = 64;
   std::size_t maxInputBytes = 256u * 1024u * 1024u;
+  /// Built-in nodes created: read, cloned by PROTO expansion, or Inline groups.
+  std::size_t maxNodes = 10'000'000;
+  /// PROTO instances expanded, nested body instances counted per expansion.
+  std::size_t maxProtoInstances = 1'000'000;
+  /// Inline and InlineGeometry loads attempted.
+  std::size_t maxInlineLoads = 10'000;
+  /// Largest field value: MF value tokens, or SF/MFString characters.
+  std::size_t maxFieldElements = 64u * 1024u * 1024u;
+  Budget budget;
 };
 
 /// Construct the reader for a known encoding, or null for Unknown.
@@ -33,6 +48,13 @@ std::unique_ptr<X3DReader> makeReader(Encoding enc);
 /// Remove one leading UTF-8 BOM in place, preserving all other bytes.
 /// Hosts that preprocess source before parsing can use the same normalization.
 void stripUtf8Bom(std::string &text);
+
+namespace detail {
+/// Raw bytes fetched during the parse running on this thread, by file path or
+/// "asset:" URL; null outside a parse. One top-level parse reads each source
+/// once and parses each use afresh (ADR-0099).
+std::unordered_map<std::string, std::string> *activeParseSources();
+} // namespace detail
 
 namespace detail {
 /// Confinement root for the default local resolvers (ADR-0038). The
@@ -135,11 +157,12 @@ runtime::X3DDocument parseFile(const std::string &path, const std::string &confi
 /**
  * @brief The outcome of loading a document without exceptions.
  * @details `status` says which stage failed: the file read (IoError), the
- *          readers (ParseError), or a ParseLimits budget (LimitExceeded).
+ *          readers (ParseError), a ParseLimits limit (LimitExceeded), or the
+ *          limits' Budget cancel flag or deadline (Cancelled).
  *          `message` is the reason; `document` is meaningful only when ok().
  */
 struct LoadResult {
-  enum class Status : std::uint8_t { Ok, IoError, ParseError, LimitExceeded };
+  enum class Status : std::uint8_t { Ok, IoError, ParseError, LimitExceeded, Cancelled };
   Status status = Status::Ok;
   std::string message;
   runtime::X3DDocument document;
@@ -147,7 +170,7 @@ struct LoadResult {
   explicit operator bool() const { return ok(); }
 };
 
-/// "ok", "io-error", "parse-error" or "limit-exceeded".
+/// "ok", "io-error", "parse-error", "limit-exceeded" or "cancelled".
 const char *loadStatusName(LoadResult::Status status);
 
 /// parseFile, reporting failure in the result instead of throwing (except

@@ -61,8 +61,27 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
 - Embedders needing remote/non-filesystem access supply their own resolver.
 - The front doors also share a synchronous per-thread parse session across
   nested resolver calls.
-- `ParseLimits` defaults to 64 documents of include depth (including the
-  top-level document) and 256 MiB of cumulative input.
+- `ParseLimits` bounds one top-level parse, nested documents and PROTO
+  expansion included (ADR-0099):
+
+  | Limit | Default | Counts |
+  |---|---|---|
+  | `maxDocumentDepth` | 64 | include depth, the top-level document included |
+  | `maxInputBytes` | 256 MiB | cumulative input bytes, every use of a cached file included |
+  | `maxNodes` | 10,000,000 | built-in nodes created by readers, PROTO clones and Inline groups |
+  | `maxProtoInstances` | 1,000,000 | PROTO instances expanded, nested ones per outer expansion |
+  | `maxInlineLoads` | 10,000 | Inline and InlineGeometry loads attempted |
+  | `maxFieldElements` | 64 Mi | tokens of one field value, or characters of a string value |
+  | `budget` | none | caller cancel flag and deadline (`x3d::Budget`, `runtime/ResourceBudget.hpp`) |
+
+- A set cancel flag or a passed deadline throws `x3d::OperationCancelled` (a
+  `ParseResourceLimitError`) at the next node, instance or Inline charge;
+  `loadFile`/`loadDocument` report it as `LoadResult::Status::Cancelled`.
+- One top-level parse reads each file once: the default Inline and
+  EXTERNPROTO resolvers reuse its bytes for every later use and parse each
+  use afresh, so every load gets its own nodes.
+- `X3DDocument::parseStats` holds the counts (`nodes`, `protoInstances`,
+  `inlineLoads`, `fileReads`).
 - File reads are checked before growing the buffer; gzip consumes both
   compressed and decoded bytes.
 - Failed URL candidates still consume their input allowance.

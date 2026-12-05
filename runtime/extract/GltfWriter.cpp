@@ -1364,6 +1364,9 @@ public:
     if (cameras_.size() == 1) firstCameraNode_ = index;
   }
 
+  /// Bytes of the binary chunk so far.
+  std::size_t binaryBytes() const { return bin_.size(); }
+
   std::string finish() {
     writeAnimations();
     if (cameras_.size() > 1 && (!fogScopes_.empty() || !animatedTargets_.empty() ||
@@ -2755,12 +2758,28 @@ std::string writeGlb(const std::vector<const RenderItem *> &items,
   writer.setAnimations(extras.animations);
   writer.prepareSkins(items);
   writer.setEnvironment(extras);
-  for (const RenderItem *item : items)
+  const auto overCap = [&](std::size_t bytes) {
+    if (options.maxBytes && bytes > options.maxBytes)
+      throw ParseResourceLimitError("glTF: maxBytes limit exceeded (" +
+                                    std::to_string(options.maxBytes) + ")");
+  };
+  for (const RenderItem *item : items) {
+    options.budget.check("writeGlb");
     if (item) writer.add(*item);
-  for (const LightDesc &light : extras.lights) writer.add(light);
-  for (const GltfCamera &camera : extras.cameras) writer.add(camera);
+    overCap(writer.binaryBytes());
+  }
+  for (const LightDesc &light : extras.lights) {
+    options.budget.check("writeGlb");
+    writer.add(light);
+  }
+  for (const GltfCamera &camera : extras.cameras) {
+    options.budget.check("writeGlb");
+    writer.add(camera);
+  }
   writer.addFogScopes(extras.localFogs);
-  return writer.finish();
+  std::string glb = writer.finish();
+  overCap(glb.size());
+  return glb;
 }
 
 GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
@@ -3319,6 +3338,7 @@ GltfSceneExtras gltfExtrasFrom(const SceneExtractor &extractor,
 std::string writeGlb(const SceneExtractor &extractor,
                      const std::vector<RenderItemId> &ids,
                      const GltfWriteOptions &options, GltfWriteReport *report) {
+  options.budget.check("writeGlb");
   std::vector<const RenderItem *> items;
   items.reserve(ids.size());
   // §18.4.7: a RenderedTexture's scene is drawn into the texture, which glTF

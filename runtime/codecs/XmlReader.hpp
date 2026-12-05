@@ -4,6 +4,7 @@
 #ifndef X3D_XML_READER_HPP
 #define X3D_XML_READER_HPP
 
+#include "ResourceBudget.hpp"
 #include "DynamicField.hpp"
 #include "FieldAliases.hpp"
 #include "FieldValueIO.hpp"
@@ -166,6 +167,7 @@ private:
     auto node = X3DNodeFactory::create(el.name);
     if (!node)
       return readUnknownNode(el, scene, currentProtoBody);
+    parse_meter::chargeNode();
 
     const FieldTable &table = node->fields();
 

@@ -282,3 +282,4 @@ nav:
           - "ADR-0096: Scene suite assertions come from the specification, recordings only detect change": explanation/decisions/0096-scene-suite-spec-assertions.md
           - "ADR-0097: One ScriptSystem picks a Script's engine per url entry": explanation/decisions/0097-script-engine-per-url-entry.md
           - "ADR-0098: Retire the sai/ SDK and its native provider": explanation/decisions/0098-retire-sai-sdk.md
+          - "ADR-0099: Work budgets and caller cancellation": explanation/decisions/0099-parse-budgets-and-cancellation.md

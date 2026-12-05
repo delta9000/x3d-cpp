@@ -1,4 +1,5 @@
 #include "UnitSerialization.hpp"
+#include "BodyStatementOrder.hpp"
 #include "JsonWriter.hpp"
 #include "JsonString.hpp"
 #include "OpaqueValue.hpp"
@@ -23,6 +24,7 @@ using x3d::nodes::X3DNodeFactory;
 
 std::string JsonWriter::writeDocument(const runtime::X3DDocument &doc) {
   seen_.clear();
+  aliases_->clear();
   defaults_.clear();
   scene_ = &doc.scene;
   opaque_ = &doc.scene.opaqueChildren;
@@ -231,7 +233,7 @@ void JsonWriter::writeJsonProtoInstance(std::ostringstream &os,
   os << "{ \"ProtoInstance\": {\n";
 
   std::vector<std::string> members;
-  members.push_back("\"@name\": " + jstr(src.name));
+  members.push_back("\"@name\": " + jstr(instanceName(aliases_.get(), src)));
   if (!src.DEF.empty())
     members.push_back("\"@DEF\": " + jstr(src.DEF));
   if (!src.containerField.empty() && src.containerField != "children")
@@ -343,6 +345,7 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
                                        int depth) {
   // Interface defaults and body nodes use one declaration-local DEF scope.
   JsonWriter bodyWriter(options_);
+  bodyWriter.aliases_ = aliases_;
   bodyWriter.version_ = version_;
   bodyWriter.bodyNested_ = &d.body.nestedInstances;
   bodyWriter.authorFields_ = d.authorFields.get();
@@ -357,7 +360,7 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
   os << "{ \"ProtoDeclare\": {\n";
 
   pad(os, depth + 1);
-  os << "\"@name\": " << jstr(d.name);
+  os << "\"@name\": " << jstr(declarationName(aliases_.get(), &d, d.name));
 
   if (!d.appinfo.empty()) {
     os << ",\n";
@@ -479,7 +482,7 @@ void JsonWriter::writeJsonExternProtoDeclare(
   pad(os, depth);
   os << "{ \"ExternProtoDeclare\": {\n";
   pad(os, depth + 1);
-  os << "\"@name\": " << jstr(d.name);
+  os << "\"@name\": " << jstr(declarationName(aliases_.get(), &d, d.name));
 
   if (!d.appinfo.empty()) {
     os << ",\n";
@@ -642,13 +645,15 @@ void JsonWriter::writeNode(std::ostringstream &os,
     const bool hasOrder = bodyOrder_ &&
         bodyOrder_->nodeStatements.contains(std::weak_ptr<X3DNode>(node));
     if (hasOrder) {
-      const auto entries = runtime::orderedNodeStatements(*bodyOrder_, node);
+      // JSON holds each "-field" key once per object.
+      const auto entries = groupStatementsByField(
+          *bodyOrder_, runtime::orderedNodeStatements(*bodyOrder_, node),
+          DeclarationPlacement::InsideField, *aliases_);
       struct Group {
         std::string slot;
         std::vector<const runtime::ProtoBodyStatement *> entries;
       };
       std::vector<Group> groups;
-      std::unordered_set<std::string> seenSlots;
       for (std::size_t i = 0; i < entries.size(); ++i) {
         const auto &entry = entries[i];
         std::string slot = entry.field;
@@ -663,13 +668,8 @@ void JsonWriter::writeNode(std::ostringstream &os,
             if (slot.empty()) slot = "children";
           }
         }
-        if (groups.empty() || groups.back().slot != slot) {
-          if (!seenSlots.insert(slot).second)
-            throw std::runtime_error(
-                "cannot currently preserve PROTO body child order in JSON "
-                "across repeated node field: " + slot);
+        if (groups.empty() || groups.back().slot != slot)
           groups.push_back({slot, {}});
-        }
         groups.back().entries.push_back(&entry);
       }
       for (const auto &group : groups) {

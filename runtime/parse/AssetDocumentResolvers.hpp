@@ -234,13 +234,29 @@ std::shared_ptr<Result> resolveDocument(Context &context,
     }
     ActiveGuard guard(context.active, url);
     try {
-      const auto result = context.policy.assets(url, kind);
-      if (result.pending()) {
-        context.pending = true; // hard failure also propagates through parent loads
-        return nullptr;
+      // One top-level parse fetches each URL once (ADR-0099).
+      auto *sources = detail::activeParseSources();
+      const std::string key = "asset:" + url;
+      std::string body;
+      bool cached = false;
+      if (sources)
+        if (const auto hit = sources->find(key); hit != sources->end()) {
+          body = hit->second;
+          cached = true;
+        }
+      if (!cached) {
+        const auto result = context.policy.assets(url, kind);
+        if (result.pending()) {
+          context.pending = true; // hard failure also propagates through parent loads
+          return nullptr;
+        }
+        if (!result.ready()) continue;
+        body.assign(result.bytes.begin(), result.bytes.end());
+        if (sources) {
+          sources->emplace(key, body);
+          if (auto *meter = parse_meter::active()) ++meter->counts.fileReads;
+        }
       }
-      if (!result.ready()) continue;
-      const std::string body(result.bytes.begin(), result.bytes.end());
       const Encoding enc = context.policy.hint == Encoding::Unknown
           ? sniff(url, body) : context.policy.hint;
       if (enc == Encoding::Unknown) continue;

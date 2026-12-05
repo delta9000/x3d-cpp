@@ -65,6 +65,9 @@ units. Parsing retains authored units; runtime entry normalizes mapped authored 
 - The paired asset loaders forward selected child documents' reader, range,
   PROTO, and Inline warnings into the parent's `inlineWarnings` (or
   `protoWarnings` for EXTERNPROTO), with source URLs in each detail.
+- During a parse each Inline and InlineGeometry load attempt counts against
+  `ParseLimits::maxInlineLoads`, and the default resolver reads each file
+  once per top-level parse ([Parsing](parse-readers.md)).
 - Runtime asset-loader cycle rejection becomes an Inline `Cycle` warning
   containing the normalized rejected URL and Inline DEF.
 - Candidate fallback still applies.

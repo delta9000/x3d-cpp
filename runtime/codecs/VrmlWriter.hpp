@@ -40,6 +40,8 @@ struct FieldInfo;
 } // namespace x3d::core
 
 namespace x3d::codec {
+/// Declarations written under another name (BodyStatementOrder.hpp).
+using DeclarationAliases = std::unordered_map<const void *, std::string>;
 using namespace x3d::core;
 using x3d::nodes::X3DNode;
 namespace vrml97 {
@@ -95,6 +97,9 @@ private:
   const std::vector<runtime::IsConnection> *bodyIsc_ = nullptr;
   vrml97::WriteScope *vrml97_ = nullptr;
   const runtime::ProtoBody *bodyOrder_ = nullptr;
+  // Body-local declarations written under a fresh name; shared with the
+  // declaration writers (BodyStatementOrder.hpp).
+  std::shared_ptr<DeclarationAliases> aliases_ = std::make_shared<DeclarationAliases>();
 
   static void pad(std::ostringstream &os, int depth);
 

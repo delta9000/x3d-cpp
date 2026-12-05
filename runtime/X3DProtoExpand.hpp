@@ -259,6 +259,7 @@ expandInstance(ProtoInstance &inst, Scene &scene,
                proto_detail::ExpandContext *context) {
   proto_detail::ExpandContext localContext;
   if (!context) context = &localContext;
+  parse_meter::chargeProtoInstance();
   if (guard.depth >= guard.maxDepth) {
     warnings.push_back(
         {ProtoWarning::Kind::RecursionLimit, inst.name, "max expansion depth"});
@@ -1003,6 +1004,7 @@ inline std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
                                                    AuthoredScalarFields *authored = nullptr) {
   auto node = x3d::nodes::X3DNodeFactory::create(inst.name);
   if (!node) return nullptr;
+  parse_meter::chargeNode();
   node->setDEF(inst.DEF);
   for (const ProtoFieldValue &fv : inst.fieldValues) {
     const FieldInfo *fi = nullptr;

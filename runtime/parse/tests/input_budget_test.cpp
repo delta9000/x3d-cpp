@@ -23,6 +23,12 @@ struct Files {
 std::string scene(const std::string &body) {
   return "<X3D><Scene>" + body + "</Scene></X3D>";
 }
+ParseLimits lim(std::size_t depth, std::size_t bytes) {
+  ParseLimits l;
+  l.maxDocumentDepth = depth;
+  l.maxInputBytes = bytes;
+  return l;
+}
 std::string inl(const std::string &name) { return "<Inline url='\"" + name + "\"'/>"; }
 std::string gzip(const std::string &payload) {
   std::string out("\x1f\x8b\x08\0\0\0\0\0\0\xff", 10);
@@ -42,11 +48,11 @@ std::string gzip(const std::string &payload) {
 TEST_CASE("input budget: exact memory byte boundary and reset") {
   const auto text = scene("<Group/>");
   CHECK_NOTHROW(parseDocument(text, Encoding::Unknown, "", localFileProtoResolver,
-                             localFileInlineResolver, "", {1, text.size()}));
+                             localFileInlineResolver, "", lim(1, text.size())));
   CHECK_THROWS_AS(parseDocument(text, Encoding::Unknown, "", localFileProtoResolver,
-      localFileInlineResolver, "", {1, text.size()-1}), x3d::ParseResourceLimitError);
+      localFileInlineResolver, "", lim(1, text.size()-1)), x3d::ParseResourceLimitError);
   CHECK_THROWS_AS(parseDocument(text, Encoding::Unknown, "", localFileProtoResolver,
-      localFileInlineResolver, "", {0, text.size()}), x3d::ParseResourceLimitError);
+      localFileInlineResolver, "", lim(0, text.size())), x3d::ParseResourceLimitError);
   CHECK_NOTHROW(parseDocument(text));
 }
 TEST_CASE("input budget: Inline depth boundary, fallback and reset") {
@@ -54,9 +60,9 @@ TEST_CASE("input budget: Inline depth boundary, fallback and reset") {
   f.put("c.x3d", scene("<Group/>"));
   f.put("b.x3d", scene(inl("c.x3d")));
   auto a = f.put("a.x3d", scene(inl("b.x3d")));
-  CHECK_NOTHROW(parseFile(a, "", {3, 10000}));
-  CHECK_THROWS_AS(parseFile(a, "", {2, 10000}), x3d::ParseResourceLimitError);
-  CHECK_NOTHROW(parseFile(a, "", {3, 10000}));
+  CHECK_NOTHROW(parseFile(a, "", lim(3, 10000)));
+  CHECK_THROWS_AS(parseFile(a, "", lim(2, 10000)), x3d::ParseResourceLimitError);
+  CHECK_NOTHROW(parseFile(a, "", lim(3, 10000)));
   auto fallback = f.put("fallback.x3d", scene("<Inline url='\"missing.x3d\" \"c.x3d\"'/>"));
   CHECK(parseFile(fallback).inlineWarnings.empty());
   const std::string bad = "not an X3D document";
@@ -64,8 +70,8 @@ TEST_CASE("input budget: Inline depth boundary, fallback and reset") {
   const auto fallbackText = scene("<Inline url='\"bad.x3d\" \"c.x3d\"'/>");
   auto malformed = f.put("fallback.x3d", fallbackText);
   const auto total = fallbackText.size() + bad.size() + scene("<Group/>").size();
-  CHECK(parseFile(malformed, "", {2, total}).inlineWarnings.empty());
-  CHECK_THROWS_AS(parseFile(malformed, "", {2, total-1}), x3d::ParseResourceLimitError);
+  CHECK(parseFile(malformed, "", lim(2, total)).inlineWarnings.empty());
+  CHECK_THROWS_AS(parseFile(malformed, "", lim(2, total-1)), x3d::ParseResourceLimitError);
 }
 TEST_CASE("input budget: cumulative siblings and raw file boundary") {
   Files f;
@@ -74,31 +80,31 @@ TEST_CASE("input budget: cumulative siblings and raw file boundary") {
   auto root = scene(inl("leaf.x3d") + inl("leaf.x3d"));
   auto path = f.put("root.x3d", root);
   const auto total = root.size() + 2 * leaf.size();
-  CHECK_NOTHROW(parseFile(path, "", {2, total}));
-  CHECK_THROWS_AS(parseFile(path, "", {2, total-1}), x3d::ParseResourceLimitError);
+  CHECK_NOTHROW(parseFile(path, "", lim(2, total)));
+  CHECK_THROWS_AS(parseFile(path, "", lim(2, total-1)), x3d::ParseResourceLimitError);
   auto leafPath = (f.dir / "leaf.x3d").string();
-  CHECK_NOTHROW(parseFile(leafPath, "", {1, leaf.size()}));
-  CHECK_THROWS_AS(parseFile(leafPath, "", {1, leaf.size()-1}), x3d::ParseResourceLimitError);
+  CHECK_NOTHROW(parseFile(leafPath, "", lim(1, leaf.size())));
+  CHECK_THROWS_AS(parseFile(leafPath, "", lim(1, leaf.size()-1)), x3d::ParseResourceLimitError);
 }
 TEST_CASE("input budget: mixed Inline and EXTERNPROTO share fatal depth limit") {
   Files f;
   f.put("c.x3d", "<X3D><Scene><ProtoDeclare name='P'><ProtoBody><Group/></ProtoBody></ProtoDeclare></Scene></X3D>");
   f.put("b.x3d", scene("<ExternProtoDeclare name='P' url='\"c.x3d#P\"'/><ProtoInstance name='P'/>"));
   auto a = f.put("a.x3d", scene(inl("b.x3d")));
-  CHECK_NOTHROW(parseFile(a, "", {3, 10000}));
-  CHECK_THROWS_AS(parseFile(a, "", {2, 10000}), x3d::ParseResourceLimitError);
+  CHECK_NOTHROW(parseFile(a, "", lim(3, 10000)));
+  CHECK_THROWS_AS(parseFile(a, "", lim(2, 10000)), x3d::ParseResourceLimitError);
 }
 TEST_CASE("input budget: gzip counts compressed and decoded bytes") {
   Files f;
   const auto text = scene("<Group/>");
   const auto packed = gzip(text);
   auto path = f.put("leaf.x3d.gz", packed);
-  CHECK_NOTHROW(parseFile(path, "", {1, packed.size()+text.size()}));
-  CHECK_THROWS_AS(parseFile(path, "", {1, packed.size()+text.size()-1}), x3d::ParseResourceLimitError);
-  CHECK_THROWS_AS(parseFile(path, "", {1, packed.size()}), x3d::ParseResourceLimitError);
+  CHECK_NOTHROW(parseFile(path, "", lim(1, packed.size()+text.size())));
+  CHECK_THROWS_AS(parseFile(path, "", lim(1, packed.size()+text.size()-1)), x3d::ParseResourceLimitError);
+  CHECK_THROWS_AS(parseFile(path, "", lim(1, packed.size())), x3d::ParseResourceLimitError);
   CHECK_THROWS_AS(inflateGzip(packed, 0), x3d::ParseResourceLimitError);
   auto root = f.put("root.x3d", scene(inl("leaf.x3d.gz")));
-  CHECK_THROWS_AS(parseFile(root, "", {2, std::filesystem::file_size(root)+packed.size()+text.size()-1}), x3d::ParseResourceLimitError);
+  CHECK_THROWS_AS(parseFile(root, "", lim(2, std::filesystem::file_size(root)+packed.size()+text.size()-1)), x3d::ParseResourceLimitError);
   CHECK_NOTHROW(parseFile(root));
 }
 
@@ -110,7 +116,7 @@ TEST_CASE("input budget: asset adapters cannot swallow shared exhaustion") {
   });
   auto root = scene(inl("leaf.x3d"));
   CHECK_THROWS_AS(parseDocument(root, Encoding::Unknown, "", pair.proto,
-      pair.inlineScene, "", {1, 10000}), x3d::ParseResourceLimitError);
+      pair.inlineScene, "", lim(1, 10000)), x3d::ParseResourceLimitError);
   CHECK_NOTHROW(parseDocument(root, Encoding::Unknown, "", pair.proto,
-      pair.inlineScene, "", {2, root.size()+leaf.size()}));
+      pair.inlineScene, "", lim(2, root.size()+leaf.size())));
 }

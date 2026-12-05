@@ -9,6 +9,7 @@
 #ifndef X3D_RUNTIME_DOCUMENT_HPP
 #define X3D_RUNTIME_DOCUMENT_HPP
 
+#include "ResourceBudget.hpp"
 #include "x3d/nodes/X3DNode.hpp" // generated base node (complete type)
 
 #include "X3DHeader.hpp"
@@ -117,6 +118,10 @@ public:
   // Reader-recovery diagnostics (unknown node element discarded, profile token
   // coerced), populated by the individual readers. Sibling of range/proto/inline.
   std::vector<ReaderWarning> readerWarnings;
+
+  // Work done by the parse that produced this document, nested Inline and
+  // EXTERNPROTO documents and PROTO expansion included (ParseLimits counts).
+  parse_meter::Counts parseStats;
 
   X3DDocument() = default;
 
