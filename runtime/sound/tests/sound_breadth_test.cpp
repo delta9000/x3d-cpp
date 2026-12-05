@@ -808,3 +808,53 @@ TEST_CASE("SpatialSound Doppler ignores jumps") {
     CHECK(strength(785) < 0.05);
   }
 }
+
+TEST_CASE("A disabled merger passes its input without gain; an inactive one is silent") {
+  BuiltinDspBackend dsp;
+  NodeParams constant;
+  constant.samples = {1};
+  constant.sampleRate = kRate;
+  const auto left = dsp.createNode(NodeKind::Buffer, constant);
+  dsp.setParam(left, Param::PlaybackState, 1);
+  NodeParams mp;
+  mp.gain = 0.25f;
+  const auto merger = dsp.createNode(NodeKind::ChannelMerger, mp);
+  dsp.connect(merger, left);
+  MFFloat out;
+  dsp.render(merger, 1, kRate, out);
+  CHECK(out == MFFloat{0.25f});
+  dsp.setParam(merger, Param::Enabled, 0);
+  dsp.render(merger, 1, kRate, out);
+  CHECK(out == MFFloat{1});
+  dsp.setParam(merger, Param::Enabled, 1);
+  dsp.setParam(merger, Param::PlaybackState, 0);
+  dsp.render(merger, 1, kRate, out);
+  CHECK(out == MFFloat{0});
+}
+
+TEST_CASE("A non-finite sample or parameter does not poison a BiquadFilter") {
+  BuiltinDspBackend dsp;
+  NodeParams bp;
+  bp.samples = {std::numeric_limits<float>::quiet_NaN(), 1, 1, 1, 1, 1, 1, 1};
+  bp.sampleRate = kRate;
+  const auto src = dsp.createNode(NodeKind::Buffer, bp);
+  dsp.setParam(src, Param::PlaybackState, 1);
+  NodeParams fp;
+  fp.frequency = 1000;
+  const auto filter = dsp.createNode(NodeKind::Biquad, fp);
+  dsp.connect(filter, src);
+  MFFloat out;
+  dsp.render(filter, 8, kRate, out);
+  REQUIRE(out.size() == 8);
+  CHECK(out[0] == 0.0f);
+  for (float s : out) CHECK(std::isfinite(s));
+  // The filter runs again on the following samples (the last one blends the
+  // looped NaN back in, so stop before it).
+  CHECK(out[1] > 0.0f);
+  CHECK(out[6] > out[1]);
+
+  // A NaN cutoff passes the input through.
+  dsp.setParam(filter, Param::Frequency, std::numeric_limits<float>::quiet_NaN());
+  dsp.render(filter, 8, kRate, out);
+  for (float s : out) CHECK((s == 1.0f || s == 0.0f));
+}

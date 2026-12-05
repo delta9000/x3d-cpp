@@ -117,6 +117,10 @@ damping, and sleeping through backend parameters. Each body's collidables are
 recorded with their authored translation and rotation, which are their offset
 from the body's centre (§37.3.1).
 
+Removing a RigidBodyCollection destroys its backend world (`destroyWorld`).
+Removing a RigidBody from a collection that stays removes it from the engine
+(`removeBody`), with any joint on it, so it no longer moves or collides.
+
 Joints are described under [Joints](#joints).
 
 Solver fields cross the seam only when different from their X3D defaults,

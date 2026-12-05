@@ -215,11 +215,13 @@ struct BiquadCoeffs {
 BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
                            double detuneCents, double sampleRate) {
   BiquadCoeffs c;
-  if (sampleRate <= 0.0) return c;
+  if (!(sampleRate > 0.0)) return c;
+  // Non-finite parameters pass the signal through rather than poison the state.
+  if (!std::isfinite(freqHz) || !std::isfinite(detuneCents) || !std::isfinite(q)) return c;
   double f0 = detuned(freqHz, detuneCents);
   // Clamp the cutoff into a sane open interval below Nyquist.
   double nyq = sampleRate * 0.5;
-  if (f0 < 1.0) f0 = 1.0;
+  if (!(f0 >= 1.0)) f0 = 1.0; // also 0 Hz times an infinite detune factor (NaN)
   if (f0 > nyq * 0.999) f0 = nyq * 0.999;
   if (q < 1e-4) q = 1e-4;
 
@@ -546,7 +548,7 @@ struct BuiltinDspBackend::Impl {
     return out;
   }
 
-  void mergeChannels(Node &n, AudioBlock &out, const Pull &pull) {
+  void mergeChannels(Node &n, AudioBlock &out, const Pull &pull, float gain) {
     const int ports = static_cast<int>(std::min<std::size_t>(n.inputs.size(), 2));
     const int width = mixWidth(n.params, std::max(1, ports));
     out.clear(pull.frames, std::max(width, ports));
@@ -557,7 +559,7 @@ struct BuiltinDspBackend::Impl {
         mono.clear(pull.frames, 1);
         mixInto(mono, *in, n.params.channelInterpretation);
         for (std::size_t frame = 0; frame < mono.samples.size(); ++frame)
-          out.samples[frame * out.channels + port] = mono.samples[frame] * n.params.gain;
+          out.samples[frame * out.channels + port] = mono.samples[frame] * gain;
       }
     }
     if (width < out.channels) {
@@ -679,9 +681,13 @@ struct BuiltinDspBackend::Impl {
     }
   }
 
+  static constexpr double kMaxDelaySeconds = 180.0;
+
   static void renderDelay(Voice &voice, const NodeParams &p, double sampleRate) {
-    // Delay duration is linearly interpolated between sample positions.
-    const double maxDelay = std::max(0.0, double(p.maxDelayTime)) * sampleRate;
+    // Delay duration is linearly interpolated between sample positions. Like
+    // Web Audio's DelayNode, maxDelayTime is capped below three minutes, which
+    // bounds the history a scene can make the backend allocate.
+    const double maxDelay = std::clamp(double(p.maxDelayTime), 0.0, kMaxDelaySeconds) * sampleRate;
     if (!(maxDelay < static_cast<double>(voice.history.ring.samples.max_size() /
                                          voice.block.channels)) || !std::isfinite(p.delayTime))
       return;
@@ -815,7 +821,10 @@ struct BuiltinDspBackend::Impl {
       renderPanner(n, voice, pull);
       return;
     case NodeKind::ChannelMerger:
-      mergeChannels(n, out, pull);
+      // As for the other processors: disabled passes the merged input through
+      // without gain; enabled but not active renders silence.
+      mergeChannels(n, out, pull, p.enabled ? p.gain : 1.0f);
+      if (p.enabled && n.timeState != 1) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
       return;
     default:
       out = sumInputs(n, pull);
@@ -870,7 +879,14 @@ struct BuiltinDspBackend::Impl {
       for (std::size_t i = 0; i < out.samples.size(); ++i) {
         auto &h = voice.biquad[i % out.channels];
         const double x = out.samples[i];
-        const double y = c.b0 * x + c.b1 * h.x1 + c.b2 * h.x2 - c.a1 * h.y1 - c.a2 * h.y2;
+        double y = c.b0 * x + c.b1 * h.x1 + c.b2 * h.x2 - c.a1 * h.y1 - c.a2 * h.y2;
+        if (!std::isfinite(y)) {
+          // One non-finite sample would otherwise stay in the feedback state
+          // forever: drop it and restart the filter from silence.
+          h = BiquadHistory{};
+          out.samples[i] = 0.0f;
+          continue;
+        }
         h.x2 = h.x1;
         h.x1 = x;
         h.y2 = h.y1;
@@ -881,6 +897,7 @@ struct BuiltinDspBackend::Impl {
     }
     case NodeKind::Delay:
       renderDelay(voice, p, pull.sampleRate);
+      applyGain(out, p.gain);
       break;
     case NodeKind::Compressor:
       renderCompressor(voice, p, pull.sampleRate);
@@ -1014,6 +1031,10 @@ void BuiltinDspBackend::setParam(NodeHandle node, Param param, float value) {
   case Param::DirectionY:        it->second.params.direction[1]        = value; break;
   case Param::DirectionZ:        it->second.params.direction[2]        = value; break;
   case Param::Intensity:         it->second.params.intensity           = value; break;
+  case Param::MinFront:          it->second.params.minFront            = value; break;
+  case Param::MinBack:           it->second.params.minBack             = value; break;
+  case Param::MaxFront:          it->second.params.maxFront            = value; break;
+  case Param::MaxBack:           it->second.params.maxBack             = value; break;
   case Param::PlaybackState: {
     const int st = value == 1.0f ? 1 : value == 2.0f ? 2 : 0;
     if (st == 0 && it->second.timeState != 0 && it->second.kind == NodeKind::Convolver)

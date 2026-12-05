@@ -252,9 +252,15 @@ public:
       world = it->second;
       worlds_.erase(it);
       if (joints_) joints_->detachWorld(world);
+      if (backend_) backend_->destroyWorld(world);
     }
     bodies_.erase(std::remove_if(bodies_.begin(), bodies_.end(), [&](const Mapped &m) {
-      return m.body == node || (world != kInvalidWorldHandle && m.world == world);
+      if (world != kInvalidWorldHandle && m.world == world) return true;
+      if (m.body != node) return false;
+      // The collection stays: take the body out of the engine too, so it no
+      // longer moves or collides (§37: only bodies in the scene are simulated).
+      if (backend_) backend_->removeBody(m.world, m.handle);
+      return true;
     }), bodies_.end());
     for (auto it = bodyRef_.begin(); it != bodyRef_.end();) {
       if (it->second.bodyNode.get() == node ||

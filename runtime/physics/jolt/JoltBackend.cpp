@@ -296,22 +296,29 @@ JoltBackend::JoltBackend(const JoltOptions &options) {
   impl_ = std::make_unique<Impl>(options);
 }
 
+// Remove every constraint, then remove and destroy every body (constraints
+// reference the bodies they join).
+static void clearWorld(JoltWorld &world) {
+  if (!world.physics) return;
+  for (Ref<Constraint> &c : world.constraints)
+    if (c != nullptr) world.physics->RemoveConstraint(c.GetPtr());
+  world.constraints.clear();
+  world.constraintDescs.clear();
+  BodyInterface &bi = world.physics->GetBodyInterface();
+  for (BodyID id : world.bodies) {
+    if (!id.IsInvalid()) {
+      bi.RemoveBody(id);
+      bi.DestroyBody(id);
+    }
+  }
+  world.bodies.clear();
+  world.bodyPtrs.clear();
+}
+
 JoltBackend::~JoltBackend() {
   // Remove every constraint, then remove + destroy every body, before the
   // worlds are torn down (constraints reference the bodies they join).
-  for (auto &[h, world] : impl_->worlds) {
-    if (!world.physics) continue;
-    for (Ref<Constraint> &c : world.constraints)
-      if (c != nullptr) world.physics->RemoveConstraint(c.GetPtr());
-    world.constraints.clear();
-    BodyInterface &bi = world.physics->GetBodyInterface();
-    for (BodyID id : world.bodies) {
-      if (!id.IsInvalid()) {
-        bi.RemoveBody(id);
-        bi.DestroyBody(id);
-      }
-    }
-  }
+  for (auto &[h, world] : impl_->worlds) clearWorld(world);
   impl_.reset();
   releaseJoltGlobals();
 }
@@ -342,6 +349,39 @@ WorldHandle JoltBackend::createWorld(const SFVec3f &gravity) {
   // bind it after the world and its bodies vector have stable addresses in the map.
   it->second.contacts->bodies = &it->second.bodies;
   return h;
+}
+
+void JoltBackend::destroyWorld(WorldHandle world) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  clearWorld(it->second);
+  impl_->worlds.erase(it);
+}
+
+void JoltBackend::removeBody(WorldHandle world, BodyHandle body) {
+  auto it = impl_->worlds.find(world);
+  if (it == impl_->worlds.end()) return;
+  JoltWorld &w = it->second;
+  if (body == kInvalidBodyHandle || body > w.bodies.size()) return;
+  const std::size_t i = static_cast<std::size_t>(body) - 1;
+  Body *ptr = w.bodyPtrs[i];
+  if (ptr == nullptr) return;
+  // A joint on the body goes with it; its handle stays allocated and empty.
+  for (Ref<Constraint> &c : w.constraints) {
+    // Every constraint createConstraint makes (point, hinge, slider, six-DOF)
+    // is a TwoBodyConstraint; Jolt is built without C++ RTTI.
+    auto *two = c != nullptr ? static_cast<TwoBodyConstraint *>(c.GetPtr()) : nullptr;
+    if (two && (two->GetBody1() == ptr || two->GetBody2() == ptr)) {
+      w.physics->RemoveConstraint(c.GetPtr());
+      c = nullptr;
+    }
+  }
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  bi.RemoveBody(w.bodies[i]);
+  bi.DestroyBody(w.bodies[i]);
+  // Handles are indices: the slot stays, invalid, so later handles keep their meaning.
+  w.bodies[i] = BodyID();
+  w.bodyPtrs[i] = nullptr;
 }
 
 BodyHandle JoltBackend::addBody(WorldHandle world, const ShapeDesc &shape,
@@ -676,6 +716,7 @@ bool JoltBackend::updateConstraint(WorldHandle world, ConstraintHandle handle,
       old.anchor != desc.anchor || old.axis != desc.axis || old.axis2 != desc.axis2)
     return false; // geometry changed: replaceConstraint
   Constraint *c = w.constraints[i].GetPtr();
+  if (c == nullptr) return false; // its body was removed
   switch (desc.kind) {
   case ConstraintDesc::Kind::Ball:
     break;
@@ -738,7 +779,7 @@ bool JoltBackend::replaceConstraint(WorldHandle world, ConstraintHandle handle,
   Ref<Constraint> c = createConstraint(*bodyA, bodyB ? *bodyB : Body::sFixedToWorld, desc);
   if (c == nullptr) return false;
   const std::size_t i = static_cast<std::size_t>(handle) - 1;
-  w.physics->RemoveConstraint(w.constraints[i].GetPtr());
+  if (w.constraints[i] != nullptr) w.physics->RemoveConstraint(w.constraints[i].GetPtr());
   w.physics->AddConstraint(c.GetPtr());
   w.constraints[i] = c;
   w.constraintDescs[i] = desc;

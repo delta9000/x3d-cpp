@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <utility>
 #include <vector>
 
 using namespace x3d::core;
@@ -55,6 +56,12 @@ public:
                          const SolverSettings &settings) override {
     solverCalls.push_back({world, settings});
   }
+  void destroyWorld(WorldHandle world) override { destroyed.push_back(world); }
+  void removeBody(WorldHandle world, BodyHandle body) override {
+    removed.emplace_back(world, body);
+  }
+  std::vector<WorldHandle> destroyed;
+  std::vector<std::pair<WorldHandle, BodyHandle>> removed;
 
 private:
   WorldHandle nextWorld_ = 0;
@@ -134,4 +141,22 @@ TEST_CASE("authored non-default solver values cross the seam verbatim") {
     CHECK_MESSAGE((std::fabs(s.maxCorrectionSpeed - 5.0f) < 1e-6f),
                   "authored maxCorrectionSpeed crosses the seam");
   }
+}
+
+TEST_CASE("§37 detaching a body removes it from the engine; detaching a collection destroys its world") {
+  auto backend = std::make_shared<RecordingBackend>();
+  PhysicsSystem physics(backend);
+  X3DExecutionContext ctx;
+  auto collection = makeCollection();
+  physics.attach(collection.get(), ctx);
+  REQUIRE(physics.bodyCount() == 1);
+  auto *body = collection->getBodies().front().get();
+  physics.detach(body, ctx);
+  CHECK(physics.bodyCount() == 0);
+  REQUIRE(backend->removed.size() == 1);
+  CHECK(backend->removed[0] == std::pair<WorldHandle, BodyHandle>{1, 1});
+  CHECK(backend->destroyed.empty());
+  physics.detach(collection.get(), ctx);
+  CHECK(backend->destroyed == std::vector<WorldHandle>{1});
+  CHECK(backend->removed.size() == 1); // the world goes whole; no per-body removal
 }
