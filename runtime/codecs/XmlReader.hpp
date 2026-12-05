@@ -308,14 +308,6 @@ private:
       if (dynamic_cast<const runtime::UnknownNode *>(child.get()) &&
           !hasNodeSlot(table, slot)) {
         scene.opaqueChildren[node.get()].push_back(child);
-        // PROTO-local side tables are not retained by ProtoDeclaration. Do
-        // not claim XML preservation for a child that will be lost with them.
-        if (currentProtoBody)
-          readerWarnings_.push_back(
-              {runtime::ReaderWarning::Kind::UnknownNode,
-               "unknown node element <" + childEl->name +
-                   "> under <" + el.name +
-                   "> inside PROTO discarded (opaque child slot not retained)"});
         continue;
       }
       if (!attachChild(*node, table, slot, childEl->name, child, &scene)) {
@@ -347,8 +339,8 @@ private:
     readerWarnings_.push_back(
         {runtime::ReaderWarning::Kind::UnknownNode,
          "unknown node element <" + el.name +
-             "> kept as opaque content (not interpreted; only the XML writers "
-             "re-emit its attributes and children)", true});
+             "> kept as opaque content (not interpreted; the XML, ClassicVRML and "
+             "JSON writers re-emit its attributes and children)", true});
     for (const auto &a : el.attributes) {
       if (a.first == "DEF")
         node->setDEF(a.second);
@@ -360,6 +352,11 @@ private:
     node->text = el.text;
     if (!node->getDEF().empty())
       scene.define(node->getDEF(), node);
+    // IS on an unknown node forwards the interface value as opaque content.
+    if (currentProtoBody)
+      collectIsConnections(el, node, *currentProtoBody);
+    // Author <field> declarations live in the author-field store, as on Script.
+    captureAuthorFieldDecls(el, node, scene, currentProtoBody);
     OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
     for (const auto &childEl : el.children) {
       if (childEl->name == "ROUTE") {
@@ -369,7 +366,31 @@ private:
         continue;
       }
       // Statements that need a typed parent cannot hang off an opaque node.
-      if (childEl->name == "field" || childEl->name == "IS" ||
+      if ((childEl->name == "IS" && currentProtoBody) || childEl->name == "field")
+        continue; // collected above
+      // A declaration is read into the scene; it is written at scene scope.
+      if (childEl->name == "ProtoDeclare" && !currentProtoBody) {
+        readProtoDeclare(*childEl, scene);
+        continue;
+      }
+      if (childEl->name == "ExternProtoDeclare" && !currentProtoBody) {
+        readExternProtoDeclare(*childEl, scene);
+        continue;
+      }
+      // An instance is placed as a child wrapper and expands in place.
+      if (childEl->name == "ProtoInstance" && !currentProtoBody &&
+          !capturingProtoFieldValue_ &&
+          !(childEl->attr("USE") && scene.resolve(*childEl->attr("USE")))) {
+        const std::string slot = childEl->attrOr("containerField", "");
+        readProtoInstance(*childEl, scene, node, slot, nullptr);
+        auto &inst = scene.protoInstances.back();
+        auto child = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
+        inst.placementTemplate = child;
+        if (!inst.DEF.empty()) scene.define(inst.DEF, child);
+        node->children.push_back({slot, child});
+        continue;
+      }
+      if (childEl->name == "IS" ||
           childEl->name == "ProtoInstance" || childEl->name == "ProtoDeclare" ||
           childEl->name == "ExternProtoDeclare") {
         readerWarnings_.push_back(
@@ -492,6 +513,7 @@ private:
     }
     decl->authorFields = std::move(local.authorFields);
     decl->authoredScalarFields = std::move(local.authoredScalarFields);
+    decl->opaqueChildren = std::move(local.opaqueChildren);
     scene.declareProto(decl);
     return decl;
   }

@@ -39,13 +39,27 @@ deepClone(const std::shared_ptr<x3d::nodes::X3DNode> &src,
   auto it = cloneMap.find(src.get());
   if (it != cloneMap.end()) return it->second;       // USE: same clone
 
-  std::shared_ptr<x3d::nodes::X3DNode> dst = x3d::nodes::X3DNodeFactory::create(src->nodeTypeName());
-  // A resolver may opt this declaration into extension cloning only.
-  if (!dst && context.createNode)
-    dst = context.createNode(src->nodeTypeName());
-  if (!dst) return nullptr;                            // unknown type: drop
-  cloneMap[src.get()] = dst;
-  dst->setDEF(src->getDEF());
+  // An unknown node type copies its opaque content; its children clone too.
+  std::shared_ptr<x3d::nodes::X3DNode> dst;
+  if (const auto *unknown = dynamic_cast<const UnknownNode *>(src.get())) {
+    auto copy = std::make_shared<UnknownNode>(unknown->typeName);
+    copy->containerField = unknown->containerField;
+    copy->attributes = unknown->attributes;
+    copy->text = unknown->text;
+    copy->setDEF(src->getDEF());
+    cloneMap[src.get()] = copy;
+    for (const auto &child : unknown->children)
+      copy->children.push_back({child.containerField, deepClone(child.node, cloneMap, context)});
+    dst = std::move(copy);
+  } else {
+    dst = x3d::nodes::X3DNodeFactory::create(src->nodeTypeName());
+    // A resolver may opt this declaration into extension cloning only.
+    if (!dst && context.createNode)
+      dst = context.createNode(src->nodeTypeName());
+    if (!dst) return nullptr;                            // no factory type: drop
+    cloneMap[src.get()] = dst;
+    dst->setDEF(src->getDEF());
+  }
 
   for (const FieldInfo &f : src->fields()) {
     if (!f.get || !f.set) continue;                    // event-only/read-only

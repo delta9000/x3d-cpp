@@ -6,8 +6,11 @@
 #include "ProtoNameMaps.hpp"
 #include "JsonLite.hpp"
 #include "NodeBuilder.hpp"
+#include "OpaqueValue.hpp"
 #include "OpenNodeScope.hpp"
 #include "x3d/nodes/Script.hpp"
+
+#include <optional>
 
 #include <cmath>
 #include <limits>
@@ -197,10 +200,11 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
 
   auto node = build::beginNode(typeName);
   if (!node) {
-    readerWarnings_.push_back(
-        {runtime::ReaderWarning::Kind::UnknownNode,
-         "unknown node '" + typeName + "' discarded"});
-    return nullptr; // unknown node type: skip
+    auto opaqueNode = readUnknownNode(typeName, *body, scene, currentProtoBody);
+    // IS on an unknown node forwards the interface value as opaque content.
+    if (currentProtoBody)
+      collectJsonIsConnections(wrapper, opaqueNode, *currentProtoBody);
+    return opaqueNode;
   }
 
   // Pass 1: value "@field" members (and @DEF).
@@ -247,6 +251,84 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
     attachChildren(*node, slot, *val, scene, node, currentProtoBody);
   }
 
+  return node;
+}
+
+std::shared_ptr<X3DNode>
+JsonReader::readUnknownNode(const std::string &typeName, const json::Value &body,
+                            runtime::Scene &scene, runtime::ProtoBody *currentProtoBody) {
+  readerWarnings_.push_back(
+      {runtime::ReaderWarning::Kind::UnknownNode,
+       "unknown node '" + typeName +
+           "' kept as opaque content (not interpreted; the XML, ClassicVRML and JSON "
+           "writers re-emit its fields and children)",
+       true});
+  auto node = std::make_shared<runtime::UnknownNode>(typeName);
+  const auto atom = [](const json::Value &v) -> std::optional<opaque::Atom> {
+    if (v.isString()) return opaque::Atom{v.str, true};
+    if (v.isNumber()) return opaque::Atom{v.numberLexeme, false};
+    if (v.isBool()) return opaque::Atom{v.boolean ? "true" : "false", false};
+    return std::nullopt;
+  };
+  for (const auto &kv : body.object) {
+    const std::string &key = kv.first;
+    const json::Value *val = kv.second.get();
+    if (key.size() < 2 || key[0] != '@' || !val) continue;
+    if (key == "@DEF") {
+      if (val->isString()) node->setDEF(val->str);
+      continue;
+    }
+    if (key == "@containerField") {
+      if (val->isString()) node->containerField = val->str;
+      continue;
+    }
+    opaque::Value value;
+    if (val->isArray()) {
+      value.list = true;
+      for (const auto &item : val->array)
+        if (item)
+          if (auto a = atom(*item)) value.atoms.push_back(std::move(*a));
+    } else if (auto a = atom(*val)) {
+      value.atoms.push_back(std::move(*a));
+    } else {
+      continue;
+    }
+    node->attributes.emplace_back(key.substr(1), opaque::toWire(value));
+  }
+  if (const json::Value *source = body.member("#sourceText")) {
+    if (source->isString()) node->text = source->str;
+    else if (source->isArray())
+      for (const auto &line : source->array)
+        if (line && line->isString()) node->text += (node->text.empty() ? "" : "\n") + line->str;
+  }
+  if (!node->getDEF().empty()) build::defineDef(scene, node->getDEF(), node);
+  OpenNodeScope open(node->getDEF().empty() ? nullptr : node.get());
+  // Author field declarations live in the author-field store, as on Script.
+  if (body.member("field"))
+    captureAuthorInterface(body, node, scene, currentProtoBody);
+  for (const auto &kv : body.object) {
+    const std::string &key = kv.first;
+    if (key.size() < 2 || !kv.second) continue;
+    if (key[0] == '-') {
+      const std::size_t instanceCount =
+          currentProtoBody ? currentProtoBody->nestedInstances.size() : 0;
+      attachChildren(*node, key.substr(1), *kv.second, scene, node, currentProtoBody);
+      // Inside a PROTO body an instance under an opaque node has no placement
+      // the body records; drop it with a warning rather than leave it unplaced.
+      if (currentProtoBody && currentProtoBody->nestedInstances.size() > instanceCount) {
+        currentProtoBody->nestedInstances.resize(instanceCount);
+        currentProtoBody->nodeStatements.erase(std::weak_ptr<X3DNode>(node));
+        readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownNode,
+                                   "prototype instance under unknown node '" + typeName +
+                                       "' inside a PROTO body discarded"});
+      }
+      continue;
+    }
+    if (key == "IS" && !currentProtoBody)
+      readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownNode,
+                                 "\"" + key + "\" inside unknown node '" + typeName +
+                                     "' discarded"});
+  }
   return node;
 }
 
@@ -424,6 +506,7 @@ JsonReader::readJsonProtoDeclare(const json::Value &obj,
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);
   decl->authoredScalarFields = std::move(local.authoredScalarFields);
+  decl->opaqueChildren = std::move(local.opaqueChildren);
   scene.declareProto(decl);
   return decl;
 }

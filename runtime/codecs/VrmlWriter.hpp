@@ -28,6 +28,7 @@ class ProtoInstance;
 class Scene;
 class AuthoredScalarFields;
 class DynamicFieldStore;
+class UnknownNode;
 class X3DDocument;
 } // namespace x3d::runtime
 
@@ -80,6 +81,9 @@ private:
   std::unordered_map<std::string, std::shared_ptr<X3DNode>> defaults_;
   // Scene being written, for expandedSources lookup. Null for body writers.
   const runtime::Scene *scene_ = nullptr;
+  // Parked unknown-type children: the document's Scene::opaqueChildren, or a
+  // PROTO body's ProtoDeclaration::opaqueChildren.
+  const std::unordered_map<const X3DNode *, std::vector<std::shared_ptr<X3DNode>>> *opaque_ = nullptr;
   const runtime::AuthoredScalarFields *unitDefaults_ = nullptr;
   // Declared document version: enum tokens are written in its spelling.
   std::string version_;
@@ -107,6 +111,14 @@ private:
 
   bool writeNode(std::ostringstream &os, const std::shared_ptr<X3DNode> &node,
                  int depth);
+
+  /// An unknown node type: its opaque values as Classic values, character
+  /// data as `sourceCode`, children grouped by field, then IS connections.
+  void writeUnknownNode(std::ostringstream &os, const std::shared_ptr<X3DNode> &node,
+                        const runtime::UnknownNode &unknown, int depth);
+  /// Unknown-type children parked beside `node` (Scene::opaqueChildren), each
+  /// under its own containerField.
+  void writeOpaqueChildren(std::ostringstream &os, const X3DNode &node, int depth);
 
   void writeRoute(std::ostringstream &os, const runtime::Route &route,
                   const char *indent);

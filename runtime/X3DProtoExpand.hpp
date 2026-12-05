@@ -3,6 +3,7 @@
 #define X3D_RUNTIME_PROTO_EXPAND_HPP
 
 #include "FieldRead.hpp"
+#include "FieldValueIO.hpp"
 #include "FieldTypeMatch.hpp"
 #include "DynamicField.hpp"
 #include "RecursionLimits.hpp"
@@ -135,6 +136,11 @@ inline bool resolveForwardedValue(const ProtoFieldValue *override_,
 inline void attachToParent(const std::shared_ptr<X3DNode> &parent,
                            const std::string &field,
                            const std::shared_ptr<X3DNode> &primary) {
+  if (auto *opaqueParent = dynamic_cast<UnknownNode *>(parent.get())) {
+    opaqueParent->children.push_back(
+        {field == primary->defaultContainerField() ? std::string() : field, primary});
+    return;
+  }
   std::string slot = field.empty() ? primary->defaultContainerField() : field;
   // A metadata node's "value" default applies only under a MetadataSet.
   if (field.empty() && slot == "value" && !findField(*parent, slot)) slot = "metadata";
@@ -214,6 +220,10 @@ inline std::shared_ptr<X3DNode> materializeCallerNode(
     }
   }
   if (!context.visitedCallerNodes.insert(source).second) return source;
+  if (auto *opaqueNode = dynamic_cast<UnknownNode *>(source.get()))
+    for (auto &child : opaqueNode->children)
+      child.node = materializeCallerNode(child.node, scene, resolver, baseUrl, guard,
+                                         warnings, context);
   for (const FieldInfo &field : source->fields()) {
     if (!field.get || !field.set) continue;
     if (field.type == X3DFieldType::SFNode) {
@@ -532,6 +542,15 @@ expandInstance(ProtoInstance &inst, Scene &scene,
     return true;
   };
 
+  // Unknown-type children parked beside a body node follow its clone.
+  for (const auto &[owner, kids] : decl->opaqueChildren) {
+    auto cit = cloneMap.find(owner);
+    if (cit == cloneMap.end() || !cit->second) continue;
+    auto &parked = scene.opaqueChildren[cit->second.get()];
+    for (const auto &kid : kids)
+      if (auto copy = cloneGraph(kid)) parked.push_back(std::move(copy));
+  }
+
   // Value-forward initializeOnly / inputOutput interface fields onto the
   // cloned body fields named by each IS connection.
   for (const IsConnection &is : decl->body.isConnections) {
@@ -549,6 +568,32 @@ expandInstance(ProtoInstance &inst, Scene &scene,
       continue; // event fields handled by redirects in a later task
     const auto fi =
         proto_detail::findIsBodyField(cloned, is.nodeField, pf->access, *scene.authorFields);
+    // An unknown node type without an author field of that name takes the
+    // forwarded value as opaque content: wire
+    // text in place of the field, or children for a node value.
+    if (auto *opaqueNode = fi ? nullptr : dynamic_cast<UnknownNode *>(&cloned)) {
+      const ProtoFieldValue *override_ = proto_detail::instanceValue(inst, pf->name);
+      ProtoFieldValue eff;
+      if (!proto_detail::resolveForwardedValue(override_, *pf, eff)) continue;
+      if (pf->type == X3DFieldType::SFNode || pf->type == X3DFieldType::MFNode) {
+        for (const auto &child : override_ ? eff.nodeValue : cloneNodes(eff.nodeValue))
+          if (child) opaqueNode->children.push_back({is.nodeField, child});
+        continue;
+      }
+      if (!eff.value.has_value()) continue;
+      std::string wire;
+      try {
+        wire = x3d::codec::formatValue(pf->type, eff.value);
+      } catch (const std::bad_any_cast &) {
+        continue;
+      }
+      auto &attrs = opaqueNode->attributes;
+      const auto found = std::find_if(attrs.begin(), attrs.end(),
+                                      [&](const auto &a) { return a.first == is.nodeField; });
+      if (found != attrs.end()) found->second = std::move(wire);
+      else attrs.emplace_back(is.nodeField, std::move(wire));
+      continue;
+    }
     if (!fi) continue;
     if (!isValidIsMapping(fi->access, pf->access) ||
         !isCompatibleIsType(*fi, *pf)) {

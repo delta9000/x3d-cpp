@@ -85,6 +85,27 @@ private:
             const std::shared_ptr<X3DNode> &parentNode = nullptr,
             const std::string &parentField = std::string());
 
+  // An unknown node type with a `{` body, kept as runtime::UnknownNode: field
+  // values become opaque attribute text (OpaqueValue.hpp), node values become
+  // its children, `field IS protoField` is recorded on `currentProtoBody`.
+  std::shared_ptr<X3DNode> parseUnknownNode(VrmlTokenizer &tok, runtime::Scene &scene,
+                                            const std::string &def,
+                                            const std::string &typeName,
+                                            runtime::ProtoBody *currentProtoBody);
+
+  // The value of field `field` on `parent` that has no reflected field: on an
+  // unknown node (`opaque` set) any value; on a known node only node values,
+  // where unknown-type nodes are parked through build::attachChild and other
+  // nodes are dropped with a warning.
+  void parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene &scene, X3DNode &parent,
+                             const std::string &field, runtime::UnknownNode *opaque,
+                             runtime::ProtoBody *currentProtoBody);
+
+  // `[DEF n] Type {` or `USE n` ahead (one node value), or `[` opening a list
+  // whose first item is one.
+  static bool startsNodeValue(VrmlTokenizer &tok);
+  static bool startsNodeList(VrmlTokenizer &tok);
+
   // Decode the first inline-scheme entry of a Script's `url` field and write
   // the decoded body into its `sourceCode` field — both reached via reflection.
   // No-op if the node lacks either field, the url has no inline entry, or

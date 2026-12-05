@@ -7,6 +7,7 @@
 #include "JsonLite.hpp"
 #include "ProtoNameMaps.hpp"
 #include "NodeBuilder.hpp"
+#include "OpaqueValue.hpp"
 #include "OpenNodeScope.hpp"
 #include "RecursionLimits.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -297,24 +298,22 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   }
 
   auto node = build::beginNode(rawTypeName);
+  if (!node && tok.peek().isPunct('{'))
+    return parseUnknownNode(tok, scene, def, rawTypeName, currentProtoBody);
   if (!node) {
-    // Unknown node type (a forward/undeclared EXTERNPROTO name used as a
-    // node, or an unknown type). If a `{` body follows, consume the
-    // balanced block and skip it. If no `{` follows (e.g. an EXTERNPROTO
-    // whose declaration is mid-file, or a malformed body), warn and return
-    // without consuming a block so the caller keeps going. If a value-shaped
-    // token follows, skip the value instead.
+    // Unknown node type with no `{` body (e.g. an EXTERNPROTO whose
+    // declaration is mid-file, or a malformed body): warn and return without
+    // consuming a block so the caller keeps going. If a value-shaped token
+    // follows, skip the value instead.
     warn("unknown node '" + rawTypeName + "' at line " +
          std::to_string(tok.peek().line) + " (skipped)");
     readerWarnings_.push_back(
         {runtime::ReaderWarning::Kind::UnknownNode,
          "unknown node '" + rawTypeName + "' at line " +
              std::to_string(tok.peek().line) + " discarded"});
-    if (tok.peek().isPunct('{'))
-      skipBalancedBraceBlock(tok);
-    else if (tok.peek().isPunct('[') ||
-             tok.peek().kind == VrmlToken::Kind::Number ||
-             tok.peek().kind == VrmlToken::Kind::String)
+    if (tok.peek().isPunct('[') ||
+        tok.peek().kind == VrmlToken::Kind::Number ||
+        tok.peek().kind == VrmlToken::Kind::String)
       skipFieldValue(tok);
     return nullptr;
   }
@@ -353,6 +352,174 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   if (rawTypeName == "Script")
     mirrorScriptSource(*node);
   return node;
+}
+
+bool ClassicVrmlReader::startsNodeValue(VrmlTokenizer &tok) {
+  const VrmlToken &t = tok.peek();
+  if (t.isWord("DEF") || t.isWord("USE")) return true;
+  return t.kind == VrmlToken::Kind::Identifier && !t.isString && tok.peek2().isPunct('{');
+}
+
+bool ClassicVrmlReader::startsNodeList(VrmlTokenizer &tok) {
+  if (!tok.peek().isPunct('[')) return false;
+  const VrmlToken &t = tok.peek2();
+  return t.kind == VrmlToken::Kind::Identifier && !t.isString && !t.isWord("TRUE") &&
+         !t.isWord("FALSE") && !t.isWord("NULL");
+}
+
+std::shared_ptr<X3DNode> ClassicVrmlReader::parseUnknownNode(
+    VrmlTokenizer &tok, runtime::Scene &scene, const std::string &def,
+    const std::string &typeName, runtime::ProtoBody *currentProtoBody) {
+  const std::string where = " at line " + std::to_string(tok.peek().line);
+  warn("unknown node '" + typeName + "'" + where + " (kept as opaque content)");
+  readerWarnings_.push_back(
+      {runtime::ReaderWarning::Kind::UnknownNode,
+       "unknown node '" + typeName + "'" + where +
+           " kept as opaque content (not interpreted; the XML, ClassicVRML and JSON "
+           "writers re-emit its fields and children)",
+       true});
+  auto node = std::make_shared<runtime::UnknownNode>(typeName);
+  if (!def.empty()) {
+    node->setDEF(def);
+    build::defineDef(scene, def, node);
+  }
+  OpenNodeScope open(def.empty() ? nullptr : node.get());
+  expectPunct(tok, '{', "node body open");
+  for (;;) {
+    const VrmlToken &t = tok.peek();
+    if (t.atEnd())
+      throw error(t, "unexpected EOF inside node body (missing '}')");
+    if (t.isPunct('}')) {
+      tok.next();
+      break;
+    }
+    if (t.isPunct(']')) {
+      warn("missing '}' closing " + typeName + " node body at line " +
+           std::to_string(t.line) + " — recovered (enclosing container will close)");
+      break;
+    }
+    if (t.isWord("ROUTE")) {
+      parseRoute(tok, scene);
+      continue;
+    }
+    // Author field declarations live in the author-field store, as on Script.
+    if (isAccessTypeWord(t.text) && !t.isString) {
+      consumeInterfaceDeclaration(tok, scene, node, currentProtoBody);
+      continue;
+    }
+    // A declaration outside a PROTO body is kept at scene scope; inside one it
+    // has no slot on an opaque node.
+    if (t.isWord("PROTO") || t.isWord("EXTERNPROTO")) {
+      if (currentProtoBody)
+        readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownNode,
+                                   "'" + t.text + "' statement inside unknown node '" +
+                                       typeName + "' at line " + std::to_string(t.line) +
+                                       " discarded"});
+      if (t.isWord("PROTO"))
+        parseProto(tok, scene);
+      else
+        parseExternProto(tok, scene);
+      continue;
+    }
+    const std::string name = expectWord(tok, "field name");
+    if (tok.peek().isWord("IS")) {
+      tok.next();
+      std::string protoField = expectWord(tok, "IS proto-field name");
+      if (currentProtoBody)
+        currentProtoBody->isConnections.push_back(
+            runtime::IsConnection{node, name, protoField});
+      continue;
+    }
+    parseOpaqueFieldValue(tok, scene, *node, name, node.get(), currentProtoBody);
+  }
+  return node;
+}
+
+void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene &scene,
+                                              X3DNode &parent, const std::string &field,
+                                              runtime::UnknownNode *opaque,
+                                              runtime::ProtoBody *currentProtoBody) {
+  // Inside a PROTO body an instance under an opaque node has no placement the
+  // body records; it is dropped with a warning rather than left unplaced.
+  const std::size_t instanceCount =
+      currentProtoBody ? currentProtoBody->nestedInstances.size() : 0;
+  const auto attach = [&](const std::shared_ptr<X3DNode> &child) {
+    if (currentProtoBody && currentProtoBody->nestedInstances.size() > instanceCount) {
+      readerWarnings_.push_back(
+          {runtime::ReaderWarning::Kind::UnknownNode,
+           "prototype instance in field '" + field + "' of " + parent.nodeTypeName() +
+               " inside a PROTO body discarded"});
+      currentProtoBody->nestedInstances.resize(instanceCount);
+    }
+    if (!child) return;
+    if (!opaque && !dynamic_cast<const runtime::UnknownNode *>(child.get())) {
+      warn("node '" + child->nodeTypeName() + "' in unknown field '" + field + "' on " +
+           parent.nodeTypeName() + " dropped");
+      return;
+    }
+    if (!build::attachChild(parent, field, child, &scene))
+      noteEnclosingUse(readerWarnings_, *child);
+  };
+  if (tok.peek().isWord("NULL")) {
+    tok.next();
+    return;
+  }
+  if (startsNodeValue(tok)) {
+    attach(parseNode(tok, scene, currentProtoBody, nullptr, field));
+    return;
+  }
+  if (startsNodeList(tok)) {
+    tok.next(); // '['
+    while (!tok.atEnd() && !tok.peek().isPunct(']')) {
+      if (tok.peek().isWord("NULL")) {
+        tok.next();
+        continue;
+      }
+      if (skipNonNodeListItem(tok, scene, currentProtoBody, nullptr))
+        continue;
+      attach(parseNode(tok, scene, currentProtoBody, nullptr, field));
+    }
+    expectPunct(tok, ']', "MFNode list close");
+    return;
+  }
+  if (!opaque) {
+    skipFieldValue(tok);
+    return;
+  }
+  // A value: a bracketed list, or a run of numbers, booleans and strings.
+  opaque::Value value;
+  const auto isAtom = [](const VrmlToken &t) {
+    return t.kind == VrmlToken::Kind::Number || t.kind == VrmlToken::Kind::String ||
+           t.isWord("TRUE") || t.isWord("FALSE");
+  };
+  if (tok.peek().isPunct('[')) {
+    tok.next();
+    value.list = true;
+    while (!tok.atEnd() && !tok.peek().isPunct(']')) {
+      const VrmlToken t = tok.next();
+      value.atoms.push_back({t.text, t.kind == VrmlToken::Kind::String});
+    }
+    expectPunct(tok, ']', "value list close");
+  } else {
+    while (isAtom(tok.peek())) {
+      const VrmlToken t = tok.next();
+      value.atoms.push_back({t.text, t.kind == VrmlToken::Kind::String});
+    }
+    if (value.atoms.empty()) {
+      warn("unreadable value for field '" + field + "' on unknown node '" +
+           opaque->typeName + "' at line " + std::to_string(tok.peek().line) + " (skipped)");
+      skipFieldValue(tok);
+      return;
+    }
+  }
+  // Character data (an XML CDATA body) travels as a sourceCode string, as it
+  // does for Script.
+  if (field == "sourceCode" && opaque->text.empty() && !value.list &&
+      value.atoms.size() == 1 && value.atoms[0].quoted) {
+    opaque->text = value.atoms[0].text;
+    return;
+  }
+  opaque->attributes.emplace_back(field, opaque::toWire(value));
 }
 
 void ClassicVrmlReader::mirrorScriptSource(X3DNode &node) {
@@ -458,6 +625,12 @@ void ClassicVrmlReader::parseNodeBody(
     }
 
     const FieldInfo *f = build::findField(table, canonicalName);
+    if (!f && (startsNodeValue(tok) || startsNodeList(tok))) {
+      // Unknown field holding nodes: an unknown-type node is kept beside the
+      // parent (Scene::opaqueChildren); anything else is dropped.
+      parseOpaqueFieldValue(tok, scene, node, rawName, nullptr, currentProtoBody);
+      continue;
+    }
     if (!f) {
       // Unknown field: skip its value (a node, a bracketed list, or a run).
       warn("unknown field '" + rawName + "' on " +
@@ -711,6 +884,7 @@ ClassicVrmlReader::parseProto(VrmlTokenizer &tok, runtime::Scene &scene) {
   decl->body.imports = std::move(local.imports);
   decl->authorFields = std::move(local.authorFields);
   decl->authoredScalarFields = std::move(local.authoredScalarFields);
+  decl->opaqueChildren = std::move(local.opaqueChildren);
   scene.declareProto(decl);
   return decl;
 }
@@ -869,7 +1043,8 @@ void ClassicVrmlReader::consumeInterfaceDeclaration(
 
   const auto nodeType = nodeShared->nodeTypeName();
   const bool captureAuthor = nodeType == "Script" || nodeType == "ComposedShader" ||
-                            nodeType == "PackagedShader" || nodeType == "ShaderProgram";
+                            nodeType == "PackagedShader" || nodeType == "ShaderProgram" ||
+                            dynamic_cast<const runtime::UnknownNode *>(nodeShared.get());
 
   // ISO/IEC 19776-2 A.3: an extensible field declaration can bind through IS
   // in place of a literal default.

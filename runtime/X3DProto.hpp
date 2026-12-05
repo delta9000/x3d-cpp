@@ -132,9 +132,11 @@ struct ReaderWarning {
   enum class Kind { UnknownNode, ProfileCoerced, Value, CyclicUse, Version };
   Kind kind;
   std::string detail;
-  // Unknown XML content is retained for XML writing only. Other recovery may
-  // discard data; consumers such as convert must not mistake it for lossless IO.
-  bool preservedForXml = false;
+  // Unknown-node content kept as runtime::UnknownNode, which the XML,
+  // ClassicVRML and JSON writers re-emit (VRML97 has no form for it). Other
+  // recovery may discard data; consumers such as convert must not mistake it
+  // for lossless IO.
+  bool preserved = false;
 };
 
 /**
@@ -270,6 +272,9 @@ struct ProtoDeclaration {
   // Body nodes may outlive their reader's temporary Scene (including an
   // EXTERN resolver's document). Carry their field-presence marks here.
   AuthoredScalarFields authoredScalarFields;
+  // Unknown-type body children parked beside a body node that has no field for
+  // them (Scene::opaqueChildren of the reader's temporary Scene).
+  std::unordered_map<const X3DNode *, std::vector<std::shared_ptr<X3DNode>>> opaqueChildren;
   // Source directory for deferred body/default URL resolution. nullopt is a
   // programmatic declaration; an engaged empty base is an in-memory source.
   std::optional<std::string> sourceBaseUrl;
@@ -425,8 +430,8 @@ public:
   std::string defaultContainerField() const override {
     return containerField.empty() ? std::string("children") : containerField;
   }
-  // No reflected fields, so generic walkers and the ClassicVRML and JSON
-  // writers see only the type name and DEF.
+  // No reflected fields: generic walkers see only the type name and DEF. The
+  // writers convert `attributes` per encoding (codecs/OpaqueValue.hpp).
   const FieldTable &fields() const override {
     static const FieldTable empty;
     return empty;

@@ -2,6 +2,7 @@
 #include "VrmlWriter.hpp"
 #include "Vrml97WriteScope.hpp"
 #include "JsonString.hpp"
+#include "OpaqueValue.hpp"
 #include "VrmlTokenizer.hpp"
 #include "X3DProtoFieldOrder.hpp"
 
@@ -86,6 +87,7 @@ std::string VrmlWriter::writeDocument(const runtime::X3DDocument &doc) {
   seen_.clear();
   defaults_.clear();
   scene_ = &doc.scene;
+  opaque_ = &doc.scene.opaqueChildren;
   unitDefaults_ = authoredUnitDefaults(doc.scene.authoredScalarFields,
                                        doc.head.units);
   authorFields_ = doc.scene.authorFields.get();
@@ -359,6 +361,7 @@ void VrmlWriter::writeVrmlProtoDeclare(std::ostringstream &out,
   }
   bodyWriter.version_ = version_;
   bodyWriter.authorFields_ = d.authorFields.get();
+  bodyWriter.opaque_ = &d.opaqueChildren;
   // Raw readers do not snapshot sourceUnits; inherit the document's need to
   // retain authored defaults as well as honoring declaration-local units.
   bodyWriter.unitDefaults_ = unitDefaults_ ? &d.authoredScalarFields
@@ -540,8 +543,13 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     os << "USE " << def;
     return true;
   }
-  if (vrml97_ && scene_) {
-    if (const auto it = scene_->opaqueChildren.find(node.get()); it != scene_->opaqueChildren.end())
+  if (const auto *unknown = dynamic_cast<const runtime::UnknownNode *>(node.get());
+      unknown && !vrml97_) {
+    writeUnknownNode(os, node, *unknown, depth);
+    return true;
+  }
+  if (vrml97_ && opaque_) {
+    if (const auto it = opaque_->find(node.get()); it != opaque_->end())
       for (const auto &child : it->second)
         if (child) vrml97_->diagnostics.droppedTree(*child);
   }
@@ -773,6 +781,9 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
     }
   }
 
+  if (!vrml97_)
+    writeOpaqueChildren(os, *node, depth + 1);
+
   // re-emit author (Script) field declarations captured by the reader
   // into the author-field store as `accessType FieldType name [default]` interface lines
   // inside the node body, so a re-parse recovers them (round-trip).
@@ -813,6 +824,77 @@ bool VrmlWriter::writeNode(std::ostringstream &os,
   if (depth == 0)
     os << "\n";
   return true;
+}
+
+void VrmlWriter::writeUnknownNode(std::ostringstream &os,
+                                  const std::shared_ptr<X3DNode> &node,
+                                  const runtime::UnknownNode &unknown, int depth) {
+  const std::string def = node->getDEF();
+  if (!def.empty()) {
+    os << "DEF " << def << " ";
+    seen_.insert(node.get());
+  }
+  os << unknown.typeName << " {\n";
+  for (const auto &[name, wire] : unknown.attributes) {
+    pad(os, depth + 1);
+    os << name << " " << opaque::toClassic(opaque::fromWire(wire)) << "\n";
+  }
+  if (!unknown.text.empty()) {
+    pad(os, depth + 1);
+    os << "sourceCode \"" << vrmlEscapeString(unknown.text) << "\"\n";
+  }
+  std::vector<std::pair<std::string, std::vector<std::shared_ptr<X3DNode>>>> groups;
+  for (const auto &child : unknown.children) {
+    if (!child.node) continue;
+    const std::string slot = child.containerField.empty()
+                                 ? child.node->defaultContainerField()
+                                 : child.containerField;
+    auto group = std::find_if(groups.begin(), groups.end(),
+                              [&](const auto &g) { return g.first == slot; });
+    if (group == groups.end()) group = groups.insert(groups.end(), {slot, {}});
+    group->second.push_back(child.node);
+  }
+  for (const auto &[slot, nodes] : groups) {
+    pad(os, depth + 1);
+    os << slot << " ";
+    if (nodes.size() == 1) {
+      writeNode(os, nodes.front(), depth + 1);
+    } else {
+      os << "[\n";
+      for (const auto &child : nodes) {
+        pad(os, depth + 2);
+        writeNode(os, child, depth + 2);
+        os << "\n";
+      }
+      pad(os, depth + 1);
+      os << "]";
+    }
+    os << "\n";
+  }
+  writeAuthorFields(os, *node, depth + 1);
+  if (bodyIsc_)
+    for (const auto &c : *bodyIsc_)
+      if (c.node.get() == node.get()) {
+        pad(os, depth + 1);
+        os << c.nodeField << " IS " << c.protoField << "\n";
+      }
+  pad(os, depth);
+  os << "}";
+  if (depth == 0)
+    os << "\n";
+}
+
+void VrmlWriter::writeOpaqueChildren(std::ostringstream &os, const X3DNode &node, int depth) {
+  if (!opaque_) return;
+  const auto found = opaque_->find(&node);
+  if (found == opaque_->end()) return;
+  for (const auto &child : found->second) {
+    if (!child) continue;
+    pad(os, depth);
+    os << child->defaultContainerField() << " ";
+    writeNode(os, child, depth);
+    os << "\n";
+  }
 }
 
 void VrmlWriter::writeAuthorFields(std::ostringstream &os, const X3DNode &node,

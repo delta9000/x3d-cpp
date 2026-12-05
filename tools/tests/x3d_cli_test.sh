@@ -1004,35 +1004,49 @@ check "Interchange still excludes MovieTexture" "$ec" "3"
 cat > "$TD/unknown.x3d" <<'XML'
 <X3D version="4.1"><Scene><VendorLight intensity="0.5"/></Scene></X3D>
 XML
-printf 'keep me' > "$TD/unknown.json"
 ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown.json" >/dev/null 2>&1; echo $?)
-check "lossy XML to JSON rejected" "$ec" "2"
-check "rejected conversion leaves output untouched" "$(cat "$TD/unknown.json")" "keep me"
-ec=$("$CLI" convert "$TD/unknown.x3d" -f vrml >/dev/null 2>&1; echo $?)
-check "lossy XML to Classic rejected" "$ec" "2"
-ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown-copy.x3d" >/dev/null 2>&1; echo $?)
-check "opaque XML to XML allowed" "$ec" "0"
+check "opaque XML to JSON allowed" "$ec" "0"
+grep -q '"@intensity": 0.5' "$TD/unknown.json"
+check "opaque JSON value retained" "$?" "0"
+ec=$("$CLI" convert "$TD/unknown.json" -o "$TD/unknown-back.x3dv" >/dev/null 2>&1; echo $?)
+check "opaque JSON to Classic allowed" "$ec" "0"
+grep -q 'intensity 0.5' "$TD/unknown-back.x3dv"
+check "opaque Classic value retained" "$?" "0"
+ec=$("$CLI" convert "$TD/unknown-back.x3dv" -o "$TD/unknown-copy.x3d" >/dev/null 2>&1; echo $?)
+check "opaque Classic to XML allowed" "$ec" "0"
 grep -q 'intensity="0.5"' "$TD/unknown-copy.x3d"
 check "opaque XML attributes retained" "$?" "0"
-ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown.json" --allow-lossy >/dev/null 2>&1; echo $?)
+printf 'keep me' > "$TD/unknown.wrl"
+ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown.wrl" >/dev/null 2>&1; echo $?)
+check "lossy XML to VRML97 rejected" "$ec" "2"
+check "rejected conversion leaves output untouched" "$(cat "$TD/unknown.wrl")" "keep me"
+ec=$("$CLI" convert "$TD/unknown.x3d" -o "$TD/unknown.wrl" --allow-lossy >/dev/null 2>&1; echo $?)
 check "explicit lossy opt-in accepted" "$ec" "0"
-ec=$("$CLI" convert "$TD/unknown.json" -f xml >/dev/null 2>&1; echo $?)
-check "discarded JSON unknown node rejected even for XML output" "$ec" "2"
 cat > "$TD/unknown-statements.x3d" <<'XML'
 <X3D version="4.1"><Scene><VendorLight><field name="foo" type="SFFloat" value="1"/></VendorLight></Scene></X3D>
 XML
-ec=$("$CLI" convert "$TD/unknown-statements.x3d" -f xml >/dev/null 2>&1; echo $?)
-check "discarded XML statement rejected" "$ec" "2"
+ec=$("$CLI" convert "$TD/unknown-statements.x3d" -f vrml >/dev/null 2>&1; echo $?)
+check "author field on an unknown node converts" "$ec" "0"
+"$CLI" convert "$TD/unknown-statements.x3d" -f vrml 2>/dev/null | grep -q 'inputOutput SFFloat foo 1'
+check "author field on an unknown node retained" "$?" "0"
 
 cat > "$TD/unknown-proto-child.x3d" <<'XML'
 <X3D version="4.1"><Scene><ProtoDeclare name="P"><ProtoBody><Shape><VendorLight intensity="0.5"/></Shape></ProtoBody></ProtoDeclare></Scene></X3D>
 XML
+ec=$("$CLI" convert "$TD/unknown-proto-child.x3d" -o "$TD/unknown-proto-copy.x3dv" >/dev/null 2>&1; echo $?)
+check "parked opaque child in a PROTO body converts" "$ec" "0"
+grep -q 'children VendorLight' "$TD/unknown-proto-copy.x3dv"
+check "parked opaque child in a PROTO body retained" "$?" "0"
+cat > "$TD/unknown-proto-instance.x3d" <<'XML'
+<X3D version="4.1"><Scene><ProtoDeclare name="Q"><ProtoBody><Group/></ProtoBody></ProtoDeclare>
+<ProtoDeclare name="P"><ProtoBody><VendorGroup><ProtoInstance name="Q"/></VendorGroup></ProtoBody></ProtoDeclare></Scene></X3D>
+XML
 printf 'keep proto output' > "$TD/unknown-proto-copy.x3d"
-ec=$("$CLI" convert "$TD/unknown-proto-child.x3d" -o "$TD/unknown-proto-copy.x3d" >/dev/null 2>&1; echo $?)
-check "discarded PROTO opaque child rejected even for XML output" "$ec" "2"
+ec=$("$CLI" convert "$TD/unknown-proto-instance.x3d" -o "$TD/unknown-proto-copy.x3d" >/dev/null 2>&1; echo $?)
+check "discarded PROTO instance under an opaque node rejected" "$ec" "2"
 check "rejected PROTO conversion leaves output untouched" "$(cat "$TD/unknown-proto-copy.x3d")" "keep proto output"
-ec=$("$CLI" convert "$TD/unknown-proto-child.x3d" -f xml --allow-lossy >/dev/null 2>&1; echo $?)
-check "discarded PROTO opaque child permits explicit lossy opt-in" "$ec" "0"
+ec=$("$CLI" convert "$TD/unknown-proto-instance.x3d" -f xml --allow-lossy >/dev/null 2>&1; echo $?)
+check "discarded PROTO instance permits explicit lossy opt-in" "$ec" "0"
 
 # X3D 4.1 nodes are typed (ADR-0077): every encoding keeps them, and a 4.0
 # label on 4.1 content is a validate error that names the needed version.

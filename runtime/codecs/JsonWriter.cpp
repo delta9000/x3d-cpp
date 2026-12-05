@@ -1,6 +1,7 @@
 #include "UnitSerialization.hpp"
 #include "JsonWriter.hpp"
 #include "JsonString.hpp"
+#include "OpaqueValue.hpp"
 #include "X3DProtoFieldOrder.hpp"
 
 #include "DynamicField.hpp"
@@ -25,6 +26,7 @@ std::string JsonWriter::writeDocument(const runtime::X3DDocument &doc) {
   seen_.clear();
   defaults_.clear();
   scene_ = &doc.scene;
+  opaque_ = &doc.scene.opaqueChildren;
   unitDefaults_ = authoredUnitDefaults(doc.scene.authoredScalarFields,
                                        doc.head.units);
   authorFields_ = doc.scene.authorFields.get();
@@ -344,6 +346,7 @@ void JsonWriter::writeJsonProtoDeclare(std::ostringstream &os,
   bodyWriter.version_ = version_;
   bodyWriter.bodyNested_ = &d.body.nestedInstances;
   bodyWriter.authorFields_ = d.authorFields.get();
+  bodyWriter.opaque_ = &d.opaqueChildren;
   // Raw readers do not snapshot sourceUnits; inherit the document's need to
   // retain authored defaults as well as honoring declaration-local units.
   bodyWriter.unitDefaults_ = unitDefaults_ ? &d.authoredScalarFields
@@ -568,6 +571,43 @@ void JsonWriter::writeNode(std::ostringstream &os,
 
   if (seen_.count(node.get())) {
     members.push_back(std::string("\"@USE\": ") + jstr(def));
+  } else if (const auto *unknown = dynamic_cast<const runtime::UnknownNode *>(node.get())) {
+    // An unknown node type: opaque values, children by field, character data
+    // as "#sourceText" lines (as for Script), and IS connections.
+    if (!def.empty()) {
+      members.push_back(std::string("\"@DEF\": ") + jstr(def));
+      seen_.insert(node.get());
+    }
+    for (const auto &[name, wire] : unknown->attributes)
+      members.push_back(jstr("@" + name) + ": " +
+                        opaque::toJson(opaque::fromWire(wire), [](const std::string &t) {
+                          return jstr(t);
+                        }));
+    std::vector<std::pair<std::string, std::shared_ptr<X3DNode>>> kids;
+    for (const auto &child : unknown->children)
+      if (child.node)
+        kids.emplace_back(child.containerField.empty() ? child.node->defaultContainerField()
+                                                       : child.containerField,
+                          child.node);
+    for (std::string &m : jsonChildGroups(kids, depth + 1))
+      members.push_back(std::move(m));
+    if (!unknown->text.empty()) {
+      std::string lines = "\"#sourceText\": [";
+      std::size_t start = 0;
+      for (bool first = true;; first = false) {
+        const auto end = unknown->text.find('\n', start);
+        lines += (first ? "" : ", ") + jstr(unknown->text.substr(start, end - start));
+        if (end == std::string::npos) break;
+        start = end + 1;
+      }
+      members.push_back(lines + "]");
+    }
+    std::string fieldsMember = jsonAuthorFields(*node);
+    if (!fieldsMember.empty())
+      members.push_back(std::move(fieldsMember));
+    std::string is = jsonIsBlock(node);
+    if (!is.empty())
+      members.push_back(std::move(is));
   } else {
     if (!def.empty()) {
       members.push_back(std::string("\"@DEF\": ") + jstr(def));
@@ -663,6 +703,16 @@ void JsonWriter::writeNode(std::ostringstream &os,
         if (!cf->isReadable()) continue;
         std::string child = jsonNodeField(node, *cf, depth + 1);
         if (!child.empty()) members.push_back(child);
+      }
+    }
+    // Unknown-type children parked beside this node, under their own fields.
+    if (opaque_) {
+      if (const auto found = opaque_->find(node.get()); found != opaque_->end()) {
+        std::vector<std::pair<std::string, std::shared_ptr<X3DNode>>> kids;
+        for (const auto &child : found->second)
+          if (child) kids.emplace_back(child->defaultContainerField(), child);
+        for (std::string &m : jsonChildGroups(kids, depth + 1))
+          members.push_back(std::move(m));
       }
     }
     // Author fields use declarations (ISO/IEC 19775-1, 29.4.1 and Clause 31).
@@ -864,6 +914,31 @@ std::string JsonWriter::jsonValue(const X3DNode &node, const FieldInfo &f,
     return out;
   }
   }
+}
+
+std::vector<std::string> JsonWriter::jsonChildGroups(
+    const std::vector<std::pair<std::string, std::shared_ptr<X3DNode>>> &kids, int depth) {
+  std::vector<std::pair<std::string, std::vector<std::shared_ptr<X3DNode>>>> groups;
+  for (const auto &[slot, child] : kids) {
+    auto group = std::find_if(groups.begin(), groups.end(),
+                              [&](const auto &g) { return g.first == slot; });
+    if (group == groups.end()) group = groups.insert(groups.end(), {slot, {}});
+    group->second.push_back(child);
+  }
+  std::vector<std::string> members;
+  for (const auto &[slot, nodes] : groups) {
+    std::ostringstream os;
+    os << jstr("-" + slot) << ": [\n";
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+      if (i) os << ",\n";
+      writeNode(os, nodes[i], depth + 1);
+    }
+    os << "\n";
+    pad(os, depth);
+    os << "]";
+    members.push_back(os.str());
+  }
+  return members;
 }
 
 std::string JsonWriter::jsonNodeField(const std::shared_ptr<X3DNode> &node,
