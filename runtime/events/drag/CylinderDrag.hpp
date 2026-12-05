@@ -67,9 +67,16 @@ cylinderDrag(const Mat4 &sensorFrame, const SFVec3f &p0Local,
   CylinderDragResult out;
   out.mode = cylinderModeFor(bearingDirLocal, diskAngle);
 
-  const Mat4 inv = sensorFrame.inverse();
-  const SFVec3f O = inv.transformPoint(worldRay.origin);
-  const SFVec3f D = inv.transformDirection(worldRay.direction);
+  // A singular sensor frame (zero scale) has no virtual cylinder to drag on.
+  const auto inv = sensorFrame.tryInverse();
+  if (!inv) {
+    out.valid = false;
+    out.trackPoint = p0Local;
+    out.rotation = SFRotation{0, 1, 0, offset};
+    return out;
+  }
+  const SFVec3f O = inv->transformPoint(worldRay.origin);
+  const SFVec3f D = inv->transformDirection(worldRay.direction);
 
   // zero/reference vector: p0 projected onto XZ. Guard r=0 degenerate.
   const float refLen = std::sqrt(p0Local.x * p0Local.x + p0Local.z * p0Local.z);

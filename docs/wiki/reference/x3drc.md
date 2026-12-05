@@ -2,7 +2,7 @@
 title: X3DRC 0.1 wire protocol
 summary: Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits.
 tags: [reference, x3drc, protocol, json-rpc, control]
-updated: 2026-12-04
+updated: 2026-12-05
 related:
   - subsystems/x3drc-server.md
   - x3drc-serve.md
@@ -28,7 +28,7 @@ server is described in [X3DRC server](subsystems/x3drc-server.md), the standalon
 | Item | Rule |
 |---|---|
 | Messages | JSON-RPC 2.0 requests, responses and notifications. Batches get `-32600` with `"id": null`. |
-| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` with 1009, a frame length with the reserved top bit set with 1002. |
+| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` or over 1024 frames with 1009, a frame length with the reserved top bit set with 1002. At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. |
 | stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. |
 | Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Otherwise 403. |
 | Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
@@ -169,6 +169,7 @@ learns the outcome of a submission whose connection dropped before a terminal st
 | `latest` | The field's value at the end of the tick; several writes collapse to the last |
 | `every` | Each delivered write, in delivery order |
 | Ordering | The subscribe response precedes the first frame with the subscription; the `accepted` response precedes every status; no frame after the unsubscribe response carries the subscription; a tick's frame precedes its `processed` status |
+| Frame size | A frame never exceeds the soft cap by itself. Past it, `every` changes drop with `events.overflow` and a `latest` change carries `error` `resource_limit` (`data.limit` `softOutgoingBytes`) in place of its value; read the field instead. |
 | Back-pressure | Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`. Responses and other notifications are never dropped: one that cannot be queued under the hard cap closes the connection with code 4008. A peer whose unserviced messages exceed `maxInboundBytes` is also closed with 4008. |
 | Faults | A faulted tick sends no frame; every selection ends with `events.lost {reason: "faulted"}`, queued submissions are cancelled, and later `update.submit` and `events.subscribe` get `faulted`. |
 
@@ -181,8 +182,10 @@ learns the outcome of a submission whose connection dropped before a terminal st
 | `editor` | The whole graph | Any inputOutput field |
 | `admin` | The whole graph | Also the denylist |
 
-The **denylist** keeps these below `admin`: every `url` field; every field of Script,
-ShaderProgram, ShaderPart, PackagedShader and ComposedShader; `address`, `port`,
+The **denylist** keeps these below `admin`: every `url` field and every field whose name ends
+in `Url` (the Background `frontUrl` … `bottomUrl`); `load` on a node that has such a field
+(Inline); every field of Script, ShaderProgram, ShaderPart, PackagedShader, ComposedShader and
+ProgramShader; `address`, `port`,
 `multicastRelayHost`, `multicastRelayPort` and `networkMode` of EspduTransform, ReceiverPdu,
 SignalPdu, TransmitterPdu and DISEntityManager. Exposing a field grants its authored
 behaviour: a write may run ROUTEs, Scripts and Systems that change other state.
@@ -204,7 +207,9 @@ The policy file is JSON; unknown members are errors.
 ```
 
 An `expose` rule names one node (`at`, a DEF name or root path) or every node of a `type`,
-and lists fields (`"*"` for all). A `ranges` entry bounds each numeric component of writes.
+and lists fields (`"*"` for all). A `ranges` entry bounds each numeric component of writes;
+when several matching rules bound one field, a write must lie in every range (their
+intersection, which `scene.describe` reports).
 
 ## Errors
 
@@ -237,6 +242,7 @@ Submission errors carry `data.op`, the index of the failing op; subscription err
 | `maxQueuedSubmitBytes` | per session | 4 MiB |
 | `maxOps` | per submission | 1024 |
 | `maxSelectedFields` | per session, and per read | 512 |
+| `scene.read` reply | per read: a field whose value would carry the reply past `maxMessageBytes` gets `resource_limit` | `maxMessageBytes` |
 | sessions | per server | 16 |
 | outgoing queue | per session | 4 MiB soft, 16 MiB hard |
 | before hello | per connection | 64 KiB, 5 s |

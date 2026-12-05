@@ -710,7 +710,7 @@ void JsonReader::readJsonProtoInstance(const json::Value &obj,
           (nodeTyped || !fv.member("@value")) && kids && kids->isArray()) {
         for (const auto &c : kids->array)
           if (c && c->isObject())
-            pushNodeValue(pv.nodeValue, readNode(*c, scene), readerWarnings_);
+            pushNodeValue(pv.nodeValue, readNode(*c, scene, body), readerWarnings_);
       }
       if (pv.nodeValue.empty()) {
         if (const json::Value *v = fv.member("@value")) {

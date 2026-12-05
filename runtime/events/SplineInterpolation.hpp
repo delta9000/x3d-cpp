@@ -124,10 +124,14 @@ T hermiteSpline(const MFFloat &key, const std::vector<T> &keyValue,
     return base;
   };
 
-  // Key time with closed wrap (t_{-1}=t_{N-2}, t_N=t_1 per §19.2.4).
+  // Key time with closed wrap, shifted by one loop period P = t_{N-1} - t_0
+  // so that the neighbour intervals stay positive: t_{-1} = t_{N-2} - P and
+  // t_N = t_1 + P. That gives §19.2.4's closed-curve denominators
+  // (t_1 - t_0) + (t_{N-1} - t_{N-2}) at the first and last keys.
   auto tt = [&](long j) -> float {
-    if (j < 0) return key[N - 2];
-    if (j >= (long)N) return key[1];
+    const float period = key[N - 1] - key[0];
+    if (j < 0) return key[N - 2] - period;
+    if (j >= (long)N) return key[1] + period;
     return key[(std::size_t)j];
   };
   auto fplus = [&](long j) -> float {

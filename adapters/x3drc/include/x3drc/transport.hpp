@@ -23,6 +23,11 @@ struct WebSocketOptions {
   /// the listener speaks plain ws:// only.
   bool allowRemote = false;
   std::size_t maxMessageBytes = 1u << 20;
+  /// Frames one message may span; past it the connection closes with 1009.
+  std::size_t maxMessageFragments = 1024;
+  /// Connections still in the HTTP upgrade; a connection accepted past it is
+  /// closed at once. Server Limits::maxSessions bounds upgraded ones.
+  std::size_t maxPendingHandshakes = 16;
   std::chrono::milliseconds handshakeTimeout{5000};
   /// When set, a plain GET of "/" returns this HTML page (the browser
   /// console), and its own origin (http:// plus an allowed Host) may upgrade.

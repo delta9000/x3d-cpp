@@ -7,18 +7,23 @@
 
 The client never retries update.submit on its own: when a connection drops,
 a submission without a terminal status has an unknown outcome
-(Submission.state stays "accepted" or "submitted"). Writer.write() coalesces
-changes: while one submission is in flight, later writes merge into the next.
+(Submission.state stays "accepted" or "submitted") and Submission.wait()
+raises ConnectionClosed. Writer.write() coalesces changes: while one
+submission is in flight, later writes merge into the next; a batch whose
+update.submit got no answer goes back into the pending writes and is sent
+with the next write() (its failure is in Writer.errors).
 """
 
 from __future__ import annotations
 
 import base64
+import hashlib
 import itertools
 import json
 import os
 import queue
 import socket
+import ssl
 import subprocess
 import threading
 import time
@@ -28,6 +33,7 @@ from typing import Any, Callable, Iterable
 PROTOCOL = "0.1"
 SUBPROTOCOL = "x3drc.0"
 TERMINAL = ("processed", "failed", "cancelled")
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 
 class RpcError(Exception):
@@ -54,21 +60,32 @@ class ConnectionClosed(Exception):
 
 
 class WebSocketTransport:
-    """A minimal RFC 6455 client: text messages, masking, fragmentation."""
+    """A minimal RFC 6455 client: text messages, masking, fragmentation.
+    wss:// URLs (a TLS-terminating proxy in front of the server) use `ssl_context`,
+    by default the system trust store."""
 
     def __init__(self, url: str, *, bearer: str | None = None, origin: str | None = None,
                  host_header: str | None = None, subprotocols: Iterable[str] = (SUBPROTOCOL,),
-                 fragment_size: int | None = None, timeout: float = 10.0):
+                 fragment_size: int | None = None, timeout: float = 10.0,
+                 ssl_context: ssl.SSLContext | None = None):
         u = urllib.parse.urlparse(url)
-        if u.scheme != "ws":
-            raise ValueError("ws:// URLs only; put TLS in a proxy in front of the server")
+        if u.scheme not in ("ws", "wss") or not u.hostname:
+            raise ValueError("a ws:// or wss:// URL with a host is required")
+        secure = u.scheme == "wss"
+        port = u.port or (443 if secure else 80)
         self.fragment_size = fragment_size
         self.close_code: int | None = None
         self.close_reason = ""
-        self.sock = socket.create_connection((u.hostname, u.port or 80), timeout=timeout)
-        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        sock = socket.create_connection((u.hostname, port), timeout=timeout)
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        if secure:
+            context = ssl_context or ssl.create_default_context()
+            sock = context.wrap_socket(sock, server_hostname=u.hostname)
+        self.sock = sock
         key = base64.b64encode(os.urandom(16)).decode()
-        host = host_header or f"{u.hostname}:{u.port or 80}"
+        # An IPv6 literal goes in brackets (RFC 7230 §5.4, RFC 3986 §3.2.2).
+        hostname = f"[{u.hostname}]" if ":" in u.hostname else u.hostname
+        host = host_header or (hostname if u.port is None else f"{hostname}:{port}")
         lines = [f"GET {u.path or '/'} HTTP/1.1", f"Host: {host}", "Upgrade: websocket",
                  "Connection: Upgrade", f"Sec-WebSocket-Key: {key}", "Sec-WebSocket-Version: 13"]
         protocols = list(subprotocols)
@@ -86,10 +103,23 @@ class WebSocketTransport:
                 raise ConnectionClosed(None, "closed during the handshake")
             head += chunk
         head, self.buffer = head.split(b"\r\n\r\n", 1)
-        status = head.split(b"\r\n", 1)[0].decode()
-        self.status = int(status.split()[1])
+        status_line, *header_lines = head.decode("latin-1").split("\r\n")
+        self.status = int(status_line.split()[1])
         if self.status != 101:
-            raise ConnectionClosed(None, f"upgrade refused: {status}")
+            self.sock.close()
+            raise ConnectionClosed(None, f"upgrade refused: {status_line}")
+        headers: dict[str, str] = {}
+        for line in header_lines:
+            name, _, value = line.partition(":")
+            headers[name.strip().lower()] = value.strip()
+        expected = base64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest()).decode()
+        self.subprotocol = headers.get("sec-websocket-protocol") or None
+        if headers.get("sec-websocket-accept") != expected:
+            self.sock.close()
+            raise ConnectionClosed(None, "the upgrade answer has a wrong Sec-WebSocket-Accept")
+        if self.subprotocol not in (protocols or [None]):
+            self.sock.close()
+            raise ConnectionClosed(None, f"the server chose subprotocol {self.subprotocol!r}")
         self.sock.settimeout(None)
         self.send_lock = threading.Lock()
 
@@ -213,6 +243,7 @@ class Submission:
         self.state = "accepted"
         self.statuses: list[dict] = []
         self._done = threading.Event()
+        self._wake = threading.Event()  # terminal status or connection lost
         self._callbacks: list[Callable[["Submission"], None]] = []
 
     @property
@@ -226,7 +257,8 @@ class Submission:
     def wait(self, timeout: float | None = 10.0) -> dict:
         """The terminal status. Raises TimeoutError, or ConnectionClosed when
         the connection dropped first (the outcome is then unknown)."""
-        if not self._done.wait(timeout):
+        self._wake.wait(timeout)
+        if not self._done.is_set():
             if self.client.closed:
                 raise ConnectionClosed(None, f"{self.id} outcome unknown")
             raise TimeoutError(f"{self.id} is still {self.state}")
@@ -242,6 +274,7 @@ class Submission:
         self.statuses.append(status)
         if self.state in TERMINAL:
             self._done.set()
+            self._wake.set()
             for fn in self._callbacks:
                 fn(self)
 
@@ -276,7 +309,8 @@ class Subscription:
 
 class Client:
     def __init__(self, transport, *, token: str | None = None, name: str = "x3drc-python",
-                 version: str = "0.1", want: Iterable[str] | None = None, hello: bool = True):
+                 version: str = "0.1", want: Iterable[str] | None = None, hello: bool = True,
+                 max_notifications: int = 10000):
         self.transport = transport
         self.closed = False
         self.close_code: int | None = None
@@ -286,7 +320,9 @@ class Client:
         self._submissions: dict[str, Submission] = {}
         self._early: dict[str, list[dict]] = {}
         self._subs: dict[str, Subscription] = {}
-        self.notifications: "queue.Queue[dict]" = queue.Queue()
+        # Every notification, newest kept: past max_notifications the oldest
+        # is dropped, so a client that never reads this queue stays bounded.
+        self.notifications: "queue.Queue[dict]" = queue.Queue(maxsize=max_notifications)
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
         self.session: dict | None = None
@@ -315,22 +351,41 @@ class Client:
         try:
             while True:
                 msg = json.loads(self.transport.receive())
+                if not isinstance(msg, dict):
+                    continue
                 if "id" in msg and "method" not in msg:
-                    q = self._pending.get(msg["id"])
+                    with self._lock:
+                        q = self._pending.get(msg["id"])
                     if q is not None:
                         q.put(msg)
                     else:
                         # An error with "id": null (parse error, batch, oversized
                         # message) answers no request this client can name.
-                        self.notifications.put(msg)
+                        self._post(msg)
                     continue
                 self._notify(msg)
         except (ConnectionClosed, OSError, ValueError) as e:
             self.close_code = getattr(e, "code", None) or getattr(self.transport, "close_code", None)
         finally:
-            self.closed = True
-            for q in list(self._pending.values()):
+            with self._lock:
+                self.closed = True
+                pending = list(self._pending.values())
+                waiting = list(self._submissions.values())
+            for q in pending:
                 q.put({"error": {"code": -1, "message": "connection closed"}})
+            for sub in waiting:
+                sub._wake.set()
+
+    def _post(self, msg: dict) -> None:
+        while True:
+            try:
+                self.notifications.put_nowait(msg)
+                return
+            except queue.Full:
+                try:
+                    self.notifications.get_nowait()
+                except queue.Empty:
+                    pass
 
     def _notify(self, msg: dict) -> None:
         method, params = msg.get("method"), msg.get("params", {})
@@ -339,22 +394,23 @@ class Client:
                 sub = self._submissions.get(params["submission"])
                 if sub is None:
                     self._early.setdefault(params["submission"], []).append(params)
+                elif params.get("state") in TERMINAL:
+                    # Finished submissions are not tracked further.
+                    del self._submissions[sub.id]
             if sub is not None:
                 sub._update(params)
         elif method == "events.frame":
             for change in params.get("changes", []):
-                s = self._subs.get(change["sub"])
+                with self._lock:
+                    s = self._subs.get(change["sub"])
                 if s is not None:
                     s.changes.put(dict(change, tick=params["tick"], time=params["time"]))
-        elif method == "events.overflow":
-            s = self._subs.get(params["sub"])
+        elif method in ("events.overflow", "events.lost"):
+            with self._lock:
+                s = self._subs.get(params["sub"])
             if s is not None:
-                s.overflows.append(params)
-        elif method == "events.lost":
-            s = self._subs.get(params["sub"])
-            if s is not None:
-                s.lost.append(params)
-        self.notifications.put(msg)
+                (s.overflows if method == "events.overflow" else s.lost).append(params)
+        self._post(msg)
 
     def send_raw(self, text: str) -> None:
         self.transport.send(text)
@@ -363,15 +419,22 @@ class Client:
         """The full response message for one request."""
         rid = next(self._ids)
         q: "queue.Queue[dict]" = queue.Queue()
-        self._pending[rid] = q
+        with self._lock:
+            if self.closed:
+                raise ConnectionClosed(self.close_code, "connection closed")
+            self._pending[rid] = q
         try:
             msg = {"jsonrpc": "2.0", "id": rid, "method": method}
             if params is not None:
                 msg["params"] = params
             self.transport.send(json.dumps(msg, separators=(",", ":"), allow_nan=False))
-            return q.get(timeout=timeout)
+            try:
+                return q.get(timeout=timeout)
+            except queue.Empty:
+                raise TimeoutError(f"no response to {method} within {timeout} s") from None
         finally:
-            self._pending.pop(rid, None)
+            with self._lock:
+                self._pending.pop(rid, None)
 
     def call(self, method: str, params: dict | None = None, timeout: float = 10.0) -> Any:
         """The result of one request; raises RpcError for an error response."""
@@ -417,8 +480,11 @@ class Client:
         result = self.call("update.submit", {"ops": ops})
         sub = Submission(self, result["submission"])
         with self._lock:
-            self._submissions[sub.id] = sub
             early = self._early.pop(sub.id, [])
+            if not any(st.get("state") in TERMINAL for st in early):
+                self._submissions[sub.id] = sub
+            if self.closed:
+                sub._wake.set()
         for status in early:
             sub._update(status)
         return sub
@@ -427,13 +493,15 @@ class Client:
         result = self.call("events.subscribe", {"select": [{"at": a} for a in select],
                                                 "policy": policy, "initial": initial})
         s = Subscription(self, result)
-        self._subs[s.id] = s
+        with self._lock:
+            self._subs[s.id] = s
         return s
 
     def unsubscribe(self, sub: Subscription | str) -> None:
         sid = sub if isinstance(sub, str) else sub.id
         self.call("events.unsubscribe", {"subscription": sid})
-        self._subs.pop(sid, None)
+        with self._lock:
+            self._subs.pop(sid, None)
 
     def close(self) -> None:
         if not self.closed:
@@ -472,13 +540,21 @@ class Writer:
     def _flush_locked(self) -> None:
         if not self.pending or self.client.closed:
             return
-        ops = [{"op": "set", "at": at, "value": v} for at, v in self.pending.items()]
+        batch = self.pending
+        ops = [{"op": "set", "at": at, "value": v} for at, v in batch.items()]
         self.pending = {}
         try:
             self.inflight = self.client.submit(ops)
         except RpcError as e:
             self.errors.append(e)
             self.inflight = None
+            return
+        except (TimeoutError, ConnectionClosed, OSError) as e:
+            # No answer: the writes go back to pending (newer ones win) for the
+            # next write() to retry, and the failure is recorded.
+            self.errors.append(e)
+            self.inflight = None
+            self.pending = {**batch, **self.pending}
             return
         self.inflight.on_done(self._done)
 

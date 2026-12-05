@@ -98,6 +98,18 @@ public:
       ++sensorCount_;
   }
 
+  // §22.4.3: a removed sensor that is active reports isActive FALSE (and a
+  // drag sensor's autoOffset applies, as on release); a removed sensor under
+  // the pointer reports isOver FALSE.
+  void beforeDetach(X3DNode *node, X3DExecutionContext &ctx) override {
+    for (const ActiveSensor &a : active_) {
+      if (a.node != node) continue;
+      emitActive(ctx, node, false);
+      if (!isTouchSensor(node)) emitDragDeactivate(ctx, a);
+    }
+    if (contains(over_, node)) setOver(ctx, node, false);
+  }
+
   void detach(X3DNode *node, X3DExecutionContext &) override {
     if (isPointingSensor(node) && sensorCount_) --sensorCount_;
     erase(over_, node);

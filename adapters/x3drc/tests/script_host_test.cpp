@@ -8,6 +8,7 @@
 #include <x3d/sdk.hpp>
 
 #include <EcmaScriptBackend.hpp>
+#include <x3d/nodes/Group.hpp>
 #include <FieldRead.hpp>
 #include <io/file/FileResolver.hpp>
 #include <ScriptSystem.hpp>
@@ -239,6 +240,29 @@ TEST_CASE("class files come through the runtime's resolver, and only Scripts are
   w.rt->tick(3.0); // prepareEvents ran for three timestamps; Vec and Spinner$Scale were fetched
   CHECK(near(w.translation("Sink"), 3, 6, 9));
   CHECK(w.engine->stats().nested >= 2);
+}
+
+TEST_CASE("a Script names only nodes it was given, and loads classes only from its own tree") {
+  const std::string fields = kVecIO +
+                             // The scene root (one ".."), then above it, then a name before "..".
+                             field("paths", "SFString", "inputOutput",
+                                   "../Bump.class ../../Bump.class util/../../Bump.class") +
+                             field("status", "SFString", "inputOutput", "-");
+  World w("<Transform DEF='Source'/><Group DEF='G'><Transform translation='5 0 0'/></Group>" +
+          script("F", "pkg/Forger.class", fields) + route("Source", "translation_changed", "F", "set_in"));
+  REQUIRE(w.engineOf("F") == "java");
+  auto group = std::dynamic_pointer_cast<nodes::Group>(w.rt->scene().defs.at("G"));
+  REQUIRE(group);
+  const runtime::NodeId hidden = w.rt->context().idOf(group->getChildren().at(0));
+  REQUIRE(hidden);
+  REQUIRE(hidden.slot < (1u << 24));
+  REQUIRE(hidden.generation < (1u << 24));
+  w.rt->tick(1.0);
+  // The Script builds the handle n-<slot>-<generation> from the event's x and y.
+  w.set("Source", SFVec3f{float(hidden.slot), float(hidden.generation), 0});
+  w.rt->tick(2.0);
+  CHECK(w.scriptField<SFString>("F", "status") == "InvalidNodeException loaded InvalidFieldException InvalidFieldException");
+  CHECK(w.engine->hostAlive());
 }
 
 TEST_CASE("each Script runs on the engine that loads the first usable url entry") {

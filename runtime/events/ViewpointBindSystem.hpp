@@ -87,10 +87,13 @@ private:
 
   static bool isTeleport(X3DNode *nav) {
     if (!nav) return false;
-    // transitionType is an open MFString vocabulary — match the token.
+    // transitionType is an open MFString vocabulary: the first recognised
+    // token wins and unknown tokens are skipped (as NavigationSystem does).
     for (const auto &tt : geombounds::getField<std::vector<std::string>>(
-             *nav, "transitionType", {}))
-      return tt == "TELEPORT"; // first wins
+             *nav, "transitionType", {})) {
+      if (tt == "TELEPORT") return true;
+      if (tt == "LINEAR" || tt == "ANIMATE") return false;
+    }
     return false;
   }
 

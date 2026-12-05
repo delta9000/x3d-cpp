@@ -142,6 +142,6 @@ std::optional<FieldInfo> findEffectiveField(const X3DNode &node, const DynamicFi
 - [ADR-0014: Dynamic Field Foundation](../../explanation/decisions/0014-dynamic-field-foundation.md)
 - [Event Cascade subsystem](event-cascade.md)
 
-- ISO/IEC 19775-1 §4.4.2.2 — inputOutput field aliases (`set_xxx`, `xxx_changed`) implemented by `resolveFieldAlias`.
+- ISO/IEC 19775-1 §4.4.2.2 — inputOutput field aliases (`set_xxx`, `xxx_changed`) implemented by `resolveFieldAlias`. `X3DExecutionContext::addRoute`/`removeRoute` and cascade delivery resolve them over author fields too, so a ROUTE can name a Script or `addAuthorField` inputOutput field by either alias.
 - ISO/IEC 19775-1 §4.3.7 — dynamic `addRoute`/`deleteRoute` via the Script/SAI interface.
 - ISO/IEC 19775-1 §4.4.8.2 — no implicit field-type coercion across a ROUTE (wire-type match enforced by `buildRoutes`).

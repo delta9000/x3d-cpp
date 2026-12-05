@@ -3,7 +3,9 @@
 #include "x3d/core/X3Dtypes.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 
+#include <algorithm>
 #include <limits>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -161,7 +163,33 @@ x3d_field_value readValue(const FieldInfo &field, const X3DNode &node) {
   return wireValue(*value);
 }
 
-runtime::FieldValue copyInput(X3DFieldType type, const x3d_value &value) {
+runtime::FieldValue copyInput(const FieldInfo &field, const x3d_value &value) {
+  const auto type = field.type;
+  if (field.isEnum()) {
+    const bool multi = type == X3DFieldType::MFEnum;
+    require(value.type == (multi ? X3D_MFENUM : X3D_SFENUM), X3D_ERR_TYPE,
+            "value type does not match the field");
+    require(multi || value.count == 1, X3D_ERR_ARGUMENT, "SF values require one element");
+    require(value.data || value.count == 0, X3D_ERR_ARGUMENT, "null field data");
+    require(value.count <= std::numeric_limits<ptrdiff_t>::max() / sizeof(x3d_string),
+            X3D_ERR_LIMIT, "field input exceeds the array size limit");
+    require(!value.count || reinterpret_cast<uintptr_t>(value.data) % alignof(x3d_string) == 0,
+            X3D_ERR_ARGUMENT, "field data is misaligned for its type");
+    const auto *data = static_cast<const x3d_string *>(value.data);
+    std::vector<std::string> tokens;
+    tokens.reserve(value.count);
+    for (size_t i = 0; i < value.count; ++i) {
+      auto token = copyString(data[i]);
+      // Unknown tokens would be dropped silently by the node's enum setter.
+      require(field.enumTokens.empty() ||
+                  std::ranges::find(field.enumTokens, std::string_view(token)) !=
+                      field.enumTokens.end(),
+              X3D_ERR_ARGUMENT, "token is not one of the field's enum values");
+      tokens.push_back(std::move(token));
+    }
+    if (multi) return runtime::FieldValue::of(type, std::move(tokens));
+    return runtime::FieldValue::of(type, std::move(tokens.front()));
+  }
   return dispatch(type, [&]<class Native, class Wire, size_t Width, bool Multi>(
       x3d_field_type tag) -> runtime::FieldValue {
     require(value.type == tag, X3D_ERR_TYPE, "value type does not match the field");

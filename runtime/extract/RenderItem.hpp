@@ -1022,18 +1022,19 @@ struct BackgroundDesc {
   // (a url entry, inline pixels, or a resolved cube ref). Faces are displayed
   // as authored (no sRGB decode) per ADR-0027.
   TextureRef front, back, left, right, top, bottom;
+  // Whether one face carries content (see above).
+  static bool authoredFace(const TextureRef &r) {
+    if (r.source == TextureRef::Source::Multi) {
+      for (const auto &stage : r.multiStages)
+        if (!stage.url.empty() || stage.source == TextureRef::Source::Inline ||
+            !stage.cubeFaces.empty()) return true;
+    }
+    return !r.url.empty() || r.source == TextureRef::Source::Inline ||
+           !r.cubeFaces.empty();
+  }
   bool hasPanorama() const {
-    auto any = [](const TextureRef &r) {
-      if (r.source == TextureRef::Source::Multi) {
-        for (const auto &stage : r.multiStages)
-          if (!stage.url.empty() || stage.source == TextureRef::Source::Inline ||
-              !stage.cubeFaces.empty()) return true;
-      }
-      return !r.url.empty() || r.source == TextureRef::Source::Inline ||
-             !r.cubeFaces.empty();
-    };
-    return any(front) || any(back) || any(left) || any(right) || any(top) ||
-           any(bottom);
+    return authoredFace(front) || authoredFace(back) || authoredFace(left) ||
+           authoredFace(right) || authoredFace(top) || authoredFace(bottom);
   }
 
   // X3DBackgroundNode gradient transparency: 0 = opaque, 1 = transparent.

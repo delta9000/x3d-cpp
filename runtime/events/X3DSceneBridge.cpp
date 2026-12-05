@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <optional>
 #include <unordered_set>
+#include <vector>
 
 namespace x3d::runtime {
 
@@ -240,16 +241,26 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
 namespace detail {
 
 void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f) {
+  // Pre-order, each node once, with an explicit stack so that a deep authored
+  // nesting cannot exhaust the call stack.
   std::unordered_set<const X3DNode *> seen;
-  std::function<void(X3DNode *)> rec = [&](X3DNode *n) {
-    if (!n || !seen.insert(n).second) return;
-    f(n);
-    forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-      rec(c.get());
-    });
+  std::vector<X3DNode *> stack, children;
+  auto walk = [&](X3DNode *root) {
+    stack.push_back(root);
+    while (!stack.empty()) {
+      X3DNode *n = stack.back();
+      stack.pop_back();
+      if (!n || !seen.insert(n).second) continue;
+      f(n);
+      children.clear();
+      forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
+        children.push_back(c.get());
+      });
+      stack.insert(stack.end(), children.rbegin(), children.rend());
+    }
   };
-  for (const auto &r : scene.rootNodes) rec(r.get());
-  for (const auto &p : scene.protoPeerNodes) rec(p.get());
+  for (const auto &r : scene.rootNodes) walk(r.get());
+  for (const auto &p : scene.protoPeerNodes) walk(p.get());
 }
 
 } // namespace detail

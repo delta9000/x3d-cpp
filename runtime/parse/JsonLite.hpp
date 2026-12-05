@@ -20,6 +20,8 @@
 #include "RecursionLimits.hpp"
 
 #include <cctype>
+#include <charconv>
+#include <limits>
 #include <cstdint>
 #include <memory>
 #include <stdexcept>
@@ -343,14 +345,50 @@ private:
     auto v = std::make_unique<Value>();
     v->type = Type::Number;
     v->numberLexeme = s_.substr(start, i_ - start);
-    try {
-      std::size_t consumed = 0;
-      v->number = std::stod(v->numberLexeme, &consumed);
-      if (consumed != v->numberLexeme.size())
-        fail("invalid number");
-    } catch (const std::invalid_argument &) {
-      fail("invalid number");
-    } catch (const std::out_of_range &) {
+    // from_chars, not stod: it ignores LC_NUMERIC. The grammar was checked
+    // above, so the only failure left is range: a magnitude past double
+    // overflows to infinity and one below it underflows to zero, as in
+    // strtod, instead of rejecting a valid JSON number.
+    const char *first = v->numberLexeme.data();
+    const char *last = first + v->numberLexeme.size();
+    const auto [ptr, ec] = std::from_chars(first, last, v->number);
+    if (ec == std::errc::result_out_of_range) {
+      const std::string &lex = v->numberLexeme;
+      const bool negative = lex.front() == '-';
+      // Underflow or overflow follows the decimal order of magnitude: where
+      // the first non-zero digit sits relative to the point, plus the
+      // exponent (saturated; past double's range either way).
+      const auto e = lex.find_first_of("eE");
+      const std::size_t mantEnd = e == std::string::npos ? lex.size() : e;
+      long long intDigits = 0, leadingFractionZeros = 0;
+      bool found = false, seenPoint = false;
+      for (std::size_t k = negative ? 1 : 0; k < mantEnd; ++k) {
+        const char c = lex[k];
+        if (c == '.') {
+          seenPoint = true;
+        } else if (!seenPoint) {
+          if (intDigits > 0 || c != '0') ++intDigits;
+        } else if (!found && intDigits == 0) {
+          if (c == '0') ++leadingFractionZeros;
+          else found = true;
+        }
+      }
+      found = found || intDigits > 0;
+      const long long order = intDigits > 0 ? intDigits - 1 : -(leadingFractionZeros + 1);
+      long long exponent = 0;
+      if (e != std::string::npos) {
+        std::size_t k = e + 1;
+        const bool negExp = lex[k] == '-';
+        if (lex[k] == '+' || lex[k] == '-') ++k;
+        for (; k < lex.size(); ++k)
+          exponent = std::min<long long>(exponent * 10 + (lex[k] - '0'), 1'000'000);
+        if (negExp) exponent = -exponent;
+      }
+      const bool tiny = !found || order + exponent < 0;
+      v->number = tiny ? (negative ? -0.0 : 0.0)
+                         : (negative ? -std::numeric_limits<double>::infinity()
+                                     : std::numeric_limits<double>::infinity());
+    } else if (ec != std::errc{} || ptr != last) {
       fail("invalid number");
     }
     return v;

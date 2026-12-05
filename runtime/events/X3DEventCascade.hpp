@@ -18,12 +18,28 @@
 #include <string>
 #include <deque>
 #include <functional>
+#include <memory>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 namespace x3d::runtime {
 
 using namespace x3d::core;
+
+/// resolveFieldAlias() over the node's effective fields: the generated table
+/// first, then its author fields, so `set_xxx` / `xxx_changed` also name an
+/// inputOutput field added through the DynamicFieldStore (§4.4.2.2).
+inline std::string resolveFieldAlias(const X3DNode *node, const DynamicFieldStore &store,
+                                     const std::string &name) {
+  if (!node) return name;
+  const FieldTable &fields = node->fields();
+  for (const auto &f : fields)
+    if (f.x3dName == name) return name;
+  if (std::string base = resolveFieldAlias(fields, name); base != name) return base;
+  const std::vector<FieldInfo> author = store.authorFields(*node);
+  return author.empty() ? name : resolveFieldAlias(author, name);
+}
 
 /**
  * @brief Drives a single logical timestamp over an EventGraph.
@@ -218,7 +234,7 @@ public:
       // posted as `set_translation` and a ROUTE to `translation` share the
       // same per-field entry. §4.4.2.2 alias resolution.
       FieldAddress norm{d.target.node,
-                        resolveFieldAlias(d.target.node, d.target.field)};
+                        resolveFieldAlias(d.target.node, *authorFields_, d.target.field)};
 
       if (d.origin != Origin::Output && d.origin != Origin::Staged &&
           !acceptsInput(norm, d.value))
@@ -354,10 +370,14 @@ private:
                                 const std::string &tokens) {
     if (!field.setEnumString || !field.getEnumString) return false;
 
-    // The codec setter skips unknown choices. Round-trip through a fresh
+    // The codec setter skips unknown choices. Round-trip through a scratch
     // generated node to detect them without touching live storage or firing
-    // callbacks. MF tokens may use any separator accepted by the codec.
-    auto scratch = x3d::nodes::createX3DNode(node.nodeTypeName());
+    // callbacks. MF tokens may use any separator accepted by the codec. One
+    // scratch node per type is kept, so a routed enum delivery does not
+    // allocate a node.
+    thread_local std::unordered_map<std::string, std::shared_ptr<X3DNode>> scratchByType;
+    auto &scratch = scratchByType[node.nodeTypeName()];
+    if (!scratch) scratch = x3d::nodes::createX3DNode(node.nodeTypeName());
     if (!scratch) return false;
     const auto *scratchField = findField(*scratch, field.x3dName);
     if (!scratchField || scratchField->type != field.type ||

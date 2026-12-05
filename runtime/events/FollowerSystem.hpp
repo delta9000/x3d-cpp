@@ -112,8 +112,9 @@ public:
         e->lastTick = now;
         continue;
       }
-      // On the first tick, treat as if the follower started at t=0 (lastTick=0).
-      double dt = (e->lastTick < 0) ? now : (now - e->lastTick);
+      // The transition starts at the first tick that sees it, whatever the
+      // host's clock origin (an epoch-based clock would otherwise snap it).
+      double dt = (e->lastTick < 0) ? 0.0 : (now - e->lastTick);
       e->lastTick = now;
       NodeT *d = e->node;
       int order = std::clamp(d->getOrder(), 0, 5); // the field range is [0,5]
@@ -193,6 +194,19 @@ class ChaserSystem : public System {
     double lastTick = -1.0;
   };
   std::vector<std::unique_ptr<Entry>> entries_;
+  static constexpr double kUnstarted = -1.0; // tap queued before the first tick
+  // Overlapping transitions kept per Chaser. Past this, the oldest transition
+  // completes early, so a long duration under a fast destination stream costs
+  // bounded work per tick.
+  static constexpr std::size_t kMaxTaps = 1024;
+
+  static void pushTap(Entry &e, typename Entry::Tap tap) {
+    e.taps.push_back(std::move(tap));
+    while (e.taps.size() > kMaxTaps) {
+      e.baseline = e.taps.front().destination;
+      e.taps.erase(e.taps.begin());
+    }
+  }
 
 public:
   ~ChaserSystem() override { retireCallbacksBeforeDestruction(); }
@@ -209,7 +223,7 @@ public:
       ValueT start = FollowerArith<ValueT>::reshapeLike(e->baseline, e->destination);
       // Represent the initial change as a tap from initialValue to initialDestination.
       Delta delta = Arith::delta(start, e->destination);
-      e->taps.push_back({delta, e->destination, 0.0});
+      e->taps.push_back({delta, e->destination, kUnstarted});
     }
     e->active = initiallyActive;
     Entry *ep = e.get();
@@ -228,7 +242,7 @@ public:
       ValueT previous = Arith::reshapeLike(ep->destination, v);
       ValueT next = FollowerArith<ValueT>::reshapeLike(v, v);
       Delta delta = Arith::delta(previous, next);
-      ep->taps.push_back({delta, next, (ep->lastTick < 0) ? 0.0 : ep->lastTick});
+      pushTap(*ep, {delta, next, (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
       ep->destination = v;
       if (!ep->active && !ep->restart) {
         ep->active = true;
@@ -252,7 +266,7 @@ public:
       const bool moves = Arith::dist(start, ep->destination) > 0.0f;
       if (moves)
         ep->taps.push_back({Arith::delta(start, ep->destination), ep->destination,
-                            (ep->lastTick < 0) ? 0.0 : ep->lastTick});
+                            (ep->lastTick < 0) ? kUnstarted : ep->lastTick});
       ep->restart = false;
       if (wasActive) {
         ep->active = false;
@@ -286,6 +300,9 @@ public:
         ctx.postEvent(c, "isActive", std::any(SFBool{true}));
       }
       e->lastTick = now;
+      // Taps queued before the first tick start now, whatever the clock origin.
+      for (auto &tap : e->taps)
+        if (tap.startTime == kUnstarted) tap.startTime = now;
       double D = c->getDuration();
       ValueT out = e->baseline;
       while (!e->taps.empty() && (D <= 0.0 || now >= e->taps.front().startTime + D)) {
