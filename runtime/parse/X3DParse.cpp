@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <functional>
 #include <fstream>
+#include <new>
 #include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
@@ -307,6 +308,14 @@ void quarantineBuiltinShadowingProtos(runtime::X3DDocument &doc) {
   // an instance with a built-in name and a bound declaration falls back.
   std::unordered_set<const runtime::ProtoDeclaration *> visitedDecls;
   std::unordered_set<const x3d::nodes::X3DNode *> visitedNodes;
+  // The readers already cap nesting; this bounds the mutual recursion below
+  // (node -> instance -> declaration -> node) on its own, stopping descent.
+  std::size_t depth = 0;
+  struct Level {
+    std::size_t &d;
+    explicit Level(std::size_t &v) : d(v) { ++d; }
+    ~Level() { --d; }
+  };
   auto shadows = [&](const runtime::ProtoBodyStatement &st) {
     using Kind = runtime::ProtoBodyStatement::Kind;
     const bool proto = st.kind == Kind::Proto && st.proto && isBuiltin(st.proto->name);
@@ -325,7 +334,8 @@ void quarantineBuiltinShadowingProtos(runtime::X3DDocument &doc) {
   std::function<void(runtime::ProtoInstance &)> visitInst;
   std::function<void(const std::shared_ptr<x3d::nodes::X3DNode> &)> visitNode;
   visitNode = [&](const std::shared_ptr<x3d::nodes::X3DNode> &node) {
-    if (!node || !visitedNodes.insert(node.get()).second) return;
+    if (!node || depth >= kMaxNestingDepth || !visitedNodes.insert(node.get()).second) return;
+    const Level level(depth);
     if (auto wrapper = std::dynamic_pointer_cast<runtime::ProtoInstanceTemplate>(node))
       visitInst(wrapper->instance);
     for (const auto &field : node->fields()) {
@@ -352,7 +362,8 @@ void quarantineBuiltinShadowingProtos(runtime::X3DDocument &doc) {
       for (const auto &node : value.nodeValue) visitNode(node);
   };
   visitDecl = [&](const std::shared_ptr<runtime::ProtoDeclaration> &decl) {
-    if (!decl || !visitedDecls.insert(decl.get()).second) return;
+    if (!decl || depth >= kMaxNestingDepth || !visitedDecls.insert(decl.get()).second) return;
+    const Level level(depth);
     for (const auto &field : decl->interface)
       for (const auto &node : field.nodeDefault) visitNode(node);
     for (const auto &node : decl->body.nodes) visitNode(node);
@@ -513,6 +524,8 @@ localFileProtoResolver(const std::vector<std::string> &urls,
         found = sub.scene.protoDeclarations.front();
     } catch (const ParseResourceLimitError &) {
       throw;
+    } catch (const std::bad_alloc &) {
+      throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &) {
       // lenient: fall through to the next candidate url
     }
@@ -549,6 +562,8 @@ loadLocalInline(const std::vector<std::string> &urls, const std::string &baseUrl
       result = std::make_shared<runtime::Scene>(std::move(sub.scene));
     } catch (const ParseResourceLimitError &) {
       throw;
+    } catch (const std::bad_alloc &) {
+      throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &) {
       // lenient: try the next candidate url
     }

@@ -18,6 +18,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <new>
 #include <optional>
 #include <set>
 #include <string>
@@ -654,6 +655,8 @@ expandInstance(ProtoInstance &inst, Scene &scene,
       }
     } catch (const ParseResourceLimitError &) {
       throw;
+    } catch (const std::bad_alloc &) {
+      throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &) {
       warnings.push_back(
           {ProtoWarning::Kind::InterfaceMismatch, inst.name, is.protoField});
@@ -1056,6 +1059,8 @@ inline std::shared_ptr<X3DNode> instantiateBuiltin(const ProtoInstance &inst,
       }
     } catch (const ParseResourceLimitError &) {
       throw;
+    } catch (const std::bad_alloc &) {
+      throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &) {
       warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name, fv.name});
     }
@@ -1122,6 +1127,8 @@ inline void expandScene(Scene &scene,
       }
     } catch (const ParseResourceLimitError &) {
       throw;
+    } catch (const std::bad_alloc &) {
+      throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &e) {
       if (placementTemplate) {
         context.callerResults[placementTemplate] = placementTemplate;
@@ -1139,6 +1146,8 @@ inline void expandScene(Scene &scene,
           node, scene, resolver, baseUrl, rootGuard, warnings, context);
     } catch (const ParseResourceLimitError &) {
       throw;
+    } catch (const std::bad_alloc &) {
+      throw; // out of memory is fatal, not a lenient candidate failure
     } catch (const std::exception &e) {
       warnings.push_back({ProtoWarning::Kind::InterfaceMismatch,
                           node ? node->nodeTypeName() : std::string{}, e.what()});

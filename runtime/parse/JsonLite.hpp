@@ -355,11 +355,36 @@ private:
     if (ec == std::errc::result_out_of_range) {
       const std::string &lex = v->numberLexeme;
       const bool negative = lex.front() == '-';
+      // Underflow or overflow follows the decimal order of magnitude: where
+      // the first non-zero digit sits relative to the point, plus the
+      // exponent (saturated; past double's range either way).
       const auto e = lex.find_first_of("eE");
-      // Underflow: a negative exponent, or no exponent and a zero integer part.
-      const bool tiny = e != std::string::npos
-                            ? lex[e + 1] == '-'
-                            : lex.compare(negative ? 1 : 0, 2, "0.") == 0;
+      const std::size_t mantEnd = e == std::string::npos ? lex.size() : e;
+      long long intDigits = 0, leadingFractionZeros = 0;
+      bool found = false, seenPoint = false;
+      for (std::size_t k = negative ? 1 : 0; k < mantEnd; ++k) {
+        const char c = lex[k];
+        if (c == '.') {
+          seenPoint = true;
+        } else if (!seenPoint) {
+          if (intDigits > 0 || c != '0') ++intDigits;
+        } else if (!found && intDigits == 0) {
+          if (c == '0') ++leadingFractionZeros;
+          else found = true;
+        }
+      }
+      found = found || intDigits > 0;
+      const long long order = intDigits > 0 ? intDigits - 1 : -(leadingFractionZeros + 1);
+      long long exponent = 0;
+      if (e != std::string::npos) {
+        std::size_t k = e + 1;
+        const bool negExp = lex[k] == '-';
+        if (lex[k] == '+' || lex[k] == '-') ++k;
+        for (; k < lex.size(); ++k)
+          exponent = std::min<long long>(exponent * 10 + (lex[k] - '0'), 1'000'000);
+        if (negExp) exponent = -exponent;
+      }
+      const bool tiny = !found || order + exponent < 0;
       v->number = tiny ? (negative ? -0.0 : 0.0)
                          : (negative ? -std::numeric_limits<double>::infinity()
                                      : std::numeric_limits<double>::infinity());

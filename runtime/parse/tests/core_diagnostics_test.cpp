@@ -780,4 +780,11 @@ TEST_CASE("JSON numbers past double range overflow or underflow instead of faili
   CHECK(x3d::json::parseComplete("1e-400")->number == 0.0);
   CHECK(x3d::json::parseComplete("0.5")->number == 0.5);
   CHECK_THROWS(x3d::json::parseComplete("1.e5"));
+  // The magnitude, not the exponent's sign, decides: 1 followed by 400 zeros
+  // times 10^-1 is 1e399; 400 zeros after the point then 1, times 10, is 1e-400.
+  CHECK(std::isinf(x3d::json::parseComplete("1" + std::string(400, '0') + "e-1")->number));
+  CHECK(x3d::json::parseComplete("0." + std::string(400, '0') + "1e+1")->number == 0.0);
+  CHECK(std::isinf(x3d::json::parseComplete("1" + std::string(400, '0'))->number));
+  CHECK(x3d::json::parseComplete("0." + std::string(400, '0') + "1")->number == 0.0);
+  CHECK(std::isinf(x3d::json::parseComplete("12.5e99999999999999999999")->number));
 }
