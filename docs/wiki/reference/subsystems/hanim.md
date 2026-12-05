@@ -175,6 +175,8 @@ The shared `item.mesh` carries each expanded corner's `sourceCoordIndex` and
   `RenderDelta::updatedSkinPose`.
 - Pose-only changes retain the geometry ID, mesh, and binding, so a GPU
   consumer uploads only the palette.
+- A negative or non-finite `skinCoordWeight` is reported as a binding
+  diagnostic and its influence is left out.
 - Binding edits recompile the binding: the humanoid's skin or binding fields,
   a joint's `skinCoordIndex`, `skinCoordWeight`, `center`, or
   `scaleOrientation`, a Joint-displacer's `coordIndex` or `displacements`, or

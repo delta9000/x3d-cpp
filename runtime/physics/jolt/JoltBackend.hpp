@@ -54,6 +54,8 @@ public:
   JoltBackend &operator=(const JoltBackend &) = delete;
 
   WorldHandle createWorld(const SFVec3f &gravity) override;
+  void destroyWorld(WorldHandle world) override;
+  void removeBody(WorldHandle world, BodyHandle body) override;
   BodyHandle addBody(WorldHandle world, const ShapeDesc &shape,
                      const MassProperties &mass, bool fixed, const SFVec3f &pos,
                      const SFRotation &ori, const SFVec3f &linVel,

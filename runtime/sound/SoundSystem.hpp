@@ -982,7 +982,8 @@ private:
   // decoded rate is posted as sampleRate when none is authored, so the
   // lifecycle knows the duration.
   ClipLoad loadBufferUrl(x3d::nodes::BufferAudioSource *bas, NodeHandle &out) {
-    if (!resolver_ || !decoder_) return ClipLoad::Failed;
+    // A host may wire the resolver or decoder after the scene loads: wait.
+    if (!resolver_ || !decoder_) return ClipLoad::Pending;
     if (!bas->getLoad()) return ClipLoad::Pending;
     bool pending = false;
     for (const std::string &url : bas->getUrl()) {
@@ -1004,7 +1005,8 @@ private:
   // creates the Buffer node (its PCM crosses the seam here, once) and posts
   // duration_changed; Pending means retry next tick.
   ClipLoad loadClip(x3d::nodes::AudioClip *clip, NodeHandle &out) {
-    if (!resolver_ || !decoder_) return ClipLoad::Failed;
+    // A host may wire the resolver or decoder after the scene loads: wait.
+    if (!resolver_ || !decoder_) return ClipLoad::Pending;
     bool pending = false;
     for (const std::string &url : clip->getUrl()) {
       const extract::AssetResult r = resolver_(url, extract::AssetKind::Audio);
@@ -1027,7 +1029,7 @@ private:
   }
 
   ClipLoad loadMovieAudio(x3d::nodes::MovieTexture *movie, NodeHandle &out) {
-    if (!resolver_ || !movieAudioDecoder_) return ClipLoad::Failed;
+    if (!resolver_ || !movieAudioDecoder_) return ClipLoad::Pending;
     if (!movie->getLoad()) return ClipLoad::Pending;
     for (const std::string &url : movie->getUrl()) {
       const extract::AssetResult r = resolver_(url, extract::AssetKind::Movie);
@@ -1125,6 +1127,11 @@ private:
     backend_->setParam(h, Param::DirectionY, p.direction[1]);
     backend_->setParam(h, Param::DirectionZ, p.direction[2]);
     backend_->setParam(h, Param::Intensity, p.intensity);
+    // §16.4.17: minFront..maxBack are inputOutput, so routes may animate them.
+    backend_->setParam(h, Param::MinFront, p.minFront);
+    backend_->setParam(h, Param::MinBack, p.minBack);
+    backend_->setParam(h, Param::MaxFront, p.maxFront);
+    backend_->setParam(h, Param::MaxBack, p.maxBack);
     backend_->setParam(h, Param::PositionX, p.sourcePosition[0]);
     backend_->setParam(h, Param::PositionY, p.sourcePosition[1]);
     backend_->setParam(h, Param::PositionZ, p.sourcePosition[2]);

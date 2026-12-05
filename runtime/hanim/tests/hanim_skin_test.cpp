@@ -202,6 +202,20 @@ TEST_CASE("bad input diagnostics and weighted skeleton-only joints") {
   CHECK(b.diagnostics.size()>=2);
 }
 
+TEST_CASE("a negative skin weight is reported and left out") {
+  auto c=std::make_shared<Coordinate>(); c->setPoint({{1,0,0}});
+  auto a=std::make_shared<HAnimJoint>(), b2=std::make_shared<HAnimJoint>();
+  a->setSkinCoordIndex({0}); a->setSkinCoordWeight({-1});
+  b2->setSkinCoordIndex({0}); b2->setSkinCoordWeight({1});
+  auto h=humanoid(c,{a,b2});
+  h->setSkeleton({a,b2});
+  auto b=compileBinding(*h, x3d::runtime::geo::builtinProjection());
+  REQUIRE(b.influences.size()==1);
+  CHECK(b.influences[0].joint==1);
+  CHECK(near(b.influences[0].weight,1.0f));
+  CHECK(b.diagnostics.size()==1);
+}
+
 TEST_CASE("optional archive skin smoke and timing") {
   const char *root=std::getenv("X3D_ARCHIVE_DIR");
   if (!root) { MESSAGE("X3D_ARCHIVE_DIR unset; archive smoke skipped"); return; }

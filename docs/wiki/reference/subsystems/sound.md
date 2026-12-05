@@ -52,8 +52,8 @@ snapshot reads on each built-in backend instance.
 | Node | Built-in behavior |
 |---|---|
 | `Gain` | Multiplies the input by `gain`. |
-| `BiquadFilter` | Applies low-pass, high-pass, band-pass, notch, or all-pass filtering. Lowshelf, highshelf, and peaking use a flat response. |
-| `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`. |
+| `BiquadFilter` | Applies low-pass, high-pass, band-pass, notch, or all-pass filtering. Lowshelf, highshelf, and peaking use a flat response: X3D has no dB gain field, and Web Audio's default 0 dB gain is flat too. Non-finite `frequency`, `detune` or `qualityFactor` pass the input through; a non-finite output sample renders as 0 and restarts the filter state. |
+| `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`, then applies `gain`. As in Web Audio, `maxDelayTime` is capped at 180 s. |
 | `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The next tick publishes the last rendered gain reduction in dB. |
 | `WaveShaper` | Looks up each sample in `curve` by linear interpolation and applies `gain`. An empty curve passes through. All `oversample` values use the `NONE` behavior. |
 | `Analyser` | Measures the input and passes it through with the processing `gain`. |
@@ -100,7 +100,7 @@ Analyser has no fields for the four arrays. The host reads them through
 
 | Node | Built-in behavior |
 |---|---|
-| `ChannelMerger` | Mixes each of the first two `children` to mono and places it in the corresponding channel. Empty child slots contribute silence. |
+| `ChannelMerger` | Mixes each of the first two `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it merges without `gain`; enabled but inactive, it renders silence. |
 | `ChannelSplitter` | Exposes the mixed channels separately. Each of the first two `outputs` receives the mono channel at its index. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. |
 | `ChannelSelector` | Emits the zero-based `channelSelection` as mono after mixing the inputs. A missing channel emits silence. |
 
@@ -142,8 +142,9 @@ outer angle. Setting `spatialize` to false centres the output.
 
 `SpatialSound.enableHRTF` is unsupported. The classic `Sound` node uses its
 layer's viewer pose and the directional inner/outer ellipsoids defined by
-`minFront`, `minBack`, `maxFront`, and `maxBack`. It applies `intensity` and
-centers the signal when `spatialize` is false.
+`minFront`, `minBack`, `maxFront`, and `maxBack`, read each tick so routes can
+animate them. It applies `intensity` and centers the signal when `spatialize`
+is false.
 
 ## Sources
 
@@ -156,7 +157,8 @@ centers the signal when `spatialize` is false.
 | `MicrophoneSource` | Plays the host input opened for `mediaDeviceID`, scaled by `gain`, while enabled and active. |
 | `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses activation `speed`. The host supplies the movie duration separately through `reportMovieDuration`. |
 
-A missing audio decoder leaves the associated file sources silent.
+A missing resolver or audio decoder leaves the associated file sources silent
+and pending: they load once the host sets them.
 `io::wav::makeWavDecoder()` decodes WAV PCM or float samples and downmixes to
 mono. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
 program streams.

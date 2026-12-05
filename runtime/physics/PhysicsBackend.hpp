@@ -183,6 +183,20 @@ public:
   virtual WorldHandle createWorld(const SFVec3f &gravity) = 0;
 
   /**
+   * @brief Destroy a world with its bodies and constraints; its handles become
+   *        invalid. Called when the RigidBodyCollection leaves the scene. A
+   *        backend that keeps worlds until its own destruction may ignore it.
+   */
+  virtual void destroyWorld(WorldHandle /*world*/) {}
+
+  /**
+   * @brief Remove one body, and any constraint attached to it, from its world.
+   *        Called when a RigidBody leaves the scene while its collection stays,
+   *        so the body no longer moves or collides. Default: ignored.
+   */
+  virtual void removeBody(WorldHandle /*world*/, BodyHandle /*body*/) {}
+
+  /**
    * @brief Add one rigid body to a world.
    * @param world The world the body belongs to.
    * @param shape The collision/mass shape (Box, Sphere, or Cylinder).

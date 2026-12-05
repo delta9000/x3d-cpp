@@ -184,8 +184,11 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
       if (ids[k]<0 || size_t(ids[k])>=perVertex.size()) {
         b.diagnostics.push_back("skinCoordIndex out of range"); continue;
       }
-      if (weights[k]<0 || !std::isfinite(weights[k]))
-        b.diagnostics.push_back("invalid skinCoordWeight");
+      if (weights[k]<0 || !std::isfinite(weights[k])) {
+        // Reported and left out: a negative or non-finite weight would
+        // normalize into an influence outside [0,1].
+        b.diagnostics.push_back("invalid skinCoordWeight"); continue;
+      }
       perVertex[ids[k]].push_back({std::uint32_t(j),weights[k]});
     }
     for (const auto &n : joint->getDisplacers()) {

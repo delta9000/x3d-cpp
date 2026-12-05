@@ -274,7 +274,9 @@ enum class Param {
   ChannelCount, ChannelCountMode, ChannelInterpretation, ChannelSelection,
   DopplerEnabled, SourceVelocityX, SourceVelocityY, SourceVelocityZ,
   ListenerVelocityX, ListenerVelocityY, ListenerVelocityZ, DistanceModel,
-  ReferenceDistance, MaxDistance, RolloffFactor, ConeInnerAngle, ConeOuterAngle, ConeOuterGain
+  ReferenceDistance, MaxDistance, RolloffFactor, ConeInnerAngle, ConeOuterAngle, ConeOuterGain,
+  // Ellipsoid Panner extents (§16.4.17 Sound minFront..maxBack), in world units.
+  MinFront, MinBack, MaxFront, MaxBack
 };
 
 /**

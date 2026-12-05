@@ -156,3 +156,24 @@ TEST_CASE("enabled=false passes the input through") {
   std::fprintf(stderr, "[dsp] enabled=false passthrough peak at %zu\n",
                peakIndex(out));
 }
+
+TEST_CASE("Delay applies gain and caps maxDelayTime like Web Audio") {
+  auto dsp = std::make_shared<BuiltinDspBackend>();
+  NodeParams bp;
+  bp.samples.assign(1024, 0.0f);
+  bp.samples[0] = 1.0f;
+  bp.sampleRate = kSR;
+  NodeHandle hBuf = dsp->createNode(NodeKind::Buffer, bp);
+  dsp->setParam(hBuf, Param::PlaybackState, 1.0f);
+  NodeParams dp;
+  dp.delayTime = 0.001f;   // 48 samples
+  dp.maxDelayTime = 1e9f;  // would be a 4.8e13-sample ring without the cap
+  dp.gain = 0.5f;
+  NodeHandle hDelay = dsp->createNode(NodeKind::Delay, dp);
+  dsp->connect(hDelay, hBuf);
+  std::vector<float> out;
+  dsp->render(hDelay, 256, kSR, out);
+  REQUIRE(out.size() == 256);
+  CHECK(peakIndex(out) == 48);
+  CHECK(out[48] == doctest::Approx(0.5f));
+}
