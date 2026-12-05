@@ -29,7 +29,9 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   a header version with no leading integer (`#X3D Vbeta`) leaves the version
   undeclared, and an enum field with no value before `}` is skipped.
 - JSON numbers are read with `std::from_chars` (independent of `LC_NUMERIC`); a
-  magnitude past `double` overflows to infinity and one below it to zero.
+  magnitude past `double` overflows to infinity and one below it to zero. The
+  magnitude is the decimal order of the first non-zero digit plus the exponent,
+  so `1000…0e-1` with 400 zeros overflows.
 - An XML attribute value with an inner same-kind quote (`content='it's'`) is
   recovered with a warning: the value runs to the next same-kind quote that is
   followed by whitespace, `>`, `/` or the end of input, so a following
@@ -177,7 +179,7 @@ accepted; trailing garbage or another JSON value throws. The regression case
     - Runtime conversion is described by `runtime/UnitConversion.hpp`.
     - Writers convert normalized values back to the document's units ([Codecs writers](codecs-writers.md#unit-output-after-normalization)).
 
-- PROTO built-in-shadow quarantine — after `readDocument`, `parseDocument()` runs `quarantineBuiltinShadowingProtos` (`runtime/parse/X3DParse.cpp`): any `ProtoDeclare`/`ExternProtoDeclare` whose name is a built-in (`X3DNodeFactory::registry()`) is dropped and recorded as `ProtoWarning{Kind::BuiltinShadow}`, so the built-in keeps precedence (ADR-0033, `PROTO-SHADOW`). The same holds for declarations nested in PROTO bodies, and every instance of such a name (top level, in a body, or in a node fieldValue) becomes the built-in. Applies uniformly across all four encodings from the single front door; lenient by default.
+- PROTO built-in-shadow quarantine — after `readDocument`, `parseDocument()` runs `quarantineBuiltinShadowingProtos` (`runtime/parse/X3DParse.cpp`): any `ProtoDeclare`/`ExternProtoDeclare` whose name is a built-in (`X3DNodeFactory::registry()`) is dropped and recorded as `ProtoWarning{Kind::BuiltinShadow}`, so the built-in keeps precedence (ADR-0033, `PROTO-SHADOW`). The same holds for declarations nested in PROTO bodies, and every instance of such a name (top level, in a body, or in a node fieldValue) becomes the built-in. The walk stops descending past `kMaxNestingDepth` levels. Applies uniformly across all four encodings from the single front door; lenient by default.
 
 - Reflection / field population — all readers set fields through the `FieldInfo` thunks exposed by `node.fields()` (the reflection `FieldTable`). `build::applyField` routes enum fields through `setEnumString` (which accepts both the 4.0 and the 4.1 spelling of a respelled token, such as `SPHERE-LOCAL`/`SPHERE_LOCAL`; the read-back check compares with `canonicalEnumTokens`) and everything else through `FieldValueIO::parseValue + set`. The `outputOnly`/`inputOnly` access guards in `applyField` skip read-only fields during parse.
 

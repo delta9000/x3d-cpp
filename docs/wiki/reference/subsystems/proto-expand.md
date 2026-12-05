@@ -33,6 +33,7 @@ PROTO/EXTERNPROTO expansion is the post-parse pass that turns structural prototy
   `ProtoDeclarationResolver` callback; local PROTOs expand without any I/O.
   The pass is lenient: every failure becomes a `ProtoWarning` collected in
   `X3DDocument::protoWarnings`, never an exception that aborts the parse.
+  Resource limits and out-of-memory errors are the exceptions: they propagate.
 
 The boundary owned by this subsystem is: from collected `Scene::protoInstances` (structural, reader-produced) to expanded primary nodes in the scene graph with `Scene::resolvedProtoRoutes`, `Scene::protoRedirects`, and `Scene::expandedSources` populated.
 
