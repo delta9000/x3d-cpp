@@ -284,3 +284,4 @@ nav:
           - "ADR-0098: Retire the sai/ SDK and its native provider": explanation/decisions/0098-retire-sai-sdk.md
           - "ADR-0099: Work budgets and caller cancellation": explanation/decisions/0099-parse-budgets-and-cancellation.md
           - "ADR-0100: Physics in the session": explanation/decisions/0100-physics-in-the-session.md
+          - "ADR-0101: Pending Inline content": explanation/decisions/0101-pending-inline-content.md

@@ -2,7 +2,7 @@
 title: LoadSensor
 summary: LoadSensor as a live X3DNetworkSensorNode — a time-driven System that observes each sensor's watched X3DUrlObject children through the AssetResolver seam and emits isActive/isLoaded/loadTime/progress per §9.4.3.
 tags: [subsystem, loadsensor, networking, asset-resolver, sensors]
-updated: 2026-12-03
+updated: 2026-12-04
 related:
   - ../../explanation/architecture.md
   - system-asset-io.md
@@ -87,9 +87,11 @@ Each watched, non-pre-seeded child runs
 - R7 — first-evaluation-all-Ready emits the success burst with no `isActive`
   pulse.
 - R8 — an Inline counts as loaded only when it and every nested
-  sub-Inline it asks to load (`load` TRUE and a non-empty `url`) have loaded. Parse-time expansion
+  sub-Inline it asks to load (`load` TRUE and a non-empty `url`) have loaded. Expansion
   replaces each loaded Inline with a Group, so an `Inline` node still inside an
-  expanded child's content is a sub-Inline that failed: the child is `Failed`.
+  expanded child's content is a sub-Inline that is pending or failed. A pending
+  one (`Scene::pendingInlines`) keeps the child `Loading` and is checked again
+  each tick; a failed one makes the child `Failed`.
 
 For an Anchor with a same-scene `#Viewpoint` URL, readiness waits until that
 Viewpoint is bound (§9.4.3). Anchor's `load` field has no effect (§9.4.1).
@@ -152,8 +154,8 @@ attachLoadSensors(Scene&, X3DExecutionContext&,
 - `extract::AssetResolver` — the byte oracle (`(url, kind) → Ready/Pending/
   Failed`). Injected by the app/embedder; the default is the IO-free
   `makeNullAssetResolver()` stub (Failed), since the SDK ships no concrete backend.
-  LoadSensor is its first SDK-side caller; `Pending` is honored so a future
-  async/HTTP backend drops in unchanged.
+  LoadSensor is its first SDK-side caller; `Pending` is honored, so an
+  asynchronous host backend drops in unchanged.
 - `setChildLoadPolicy` — headed embedders override per-child watch/vacuous/kind
   rulings; combined with a `Pending`-returning resolver, this expresses
   spec-literal Anchor cases (b)/(c) (see the findings register for the default deviation).

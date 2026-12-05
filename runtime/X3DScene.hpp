@@ -13,6 +13,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace x3d::nodes { class X3DNode; }
@@ -81,6 +82,14 @@ public:
   // it replaced. Writers consult this to re-emit <Inline url=.../> rather than
   // the spliced content (see expandedSources).
   std::unordered_map<X3DNode *, std::shared_ptr<X3DNode>> expandedInlines;
+
+  // Inline and InlineGeometry nodes whose loader answered pending
+  // (InlinePendingError): still loading, not failed. InlineRuntimeSystem asks
+  // again each tick and LoadSensor reports them as loading.
+  std::unordered_set<const X3DNode *> pendingInlines;
+  /// EXTERNPROTO candidate URLs whose bytes were pending during expansion, in
+  /// first-seen order. Their instances stay unexpanded; see ProtoPendingError.
+  std::vector<std::string> pendingExternProtos;
 
   // Internal ROUTEs of expanded Inlines, pre-resolved against the child scene's
   // own DEF scope (never registered in this scene's `defs`). The bridge

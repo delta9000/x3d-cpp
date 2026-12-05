@@ -2,7 +2,7 @@
 title: Asset resolution
 summary: AssetResolver carries URL bytes and status through a host callback, with local-file and libcurl HTTP/FTP implementations.
 tags: [subsystem, seam, asset-resolver, io, libcurl, file, ftp]
-updated: 2026-12-02
+updated: 2026-12-04
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -71,10 +71,12 @@ geometry refusals carry one. Anchor viewpoint misses appear in the session's
 
 ## Invocation contracts
 
-Render-time callers can receive `Pending` and retry later. Synchronous
-parse-time callers require an immediate result: `Failed` tries the next URL,
-while `Pending` aborts the recursive load. Do not turn a pending result into
-permission to use another resolver.
+Render-time callers can receive `Pending` and retry later. Document loads
+treat it by kind: a pending Inline stays unloaded and a session asks again on a
+later tick ([Pending content](inline-expand.md#pending-content)); a pending
+EXTERNPROTO makes its Inline pending, or in the top-level document makes the
+load report `Status::Pending`. `Failed` tries the next URL. Do not
+turn a pending result into permission to use another resolver.
 
 `runtime/parse/AssetDocumentResolvers.hpp` composes paired Inline and
 EXTERNPROTO loaders. The pair preserves resolver policy and fetched-source

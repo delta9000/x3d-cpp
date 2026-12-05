@@ -147,6 +147,7 @@ struct Context {
   const Policy &policy;
   std::vector<std::string> active;
   bool pending = false;
+  std::string pendingUrl; // the first candidate that answered Pending
 };
 
 struct ActiveGuard {
@@ -219,7 +220,18 @@ template <typename Result, typename Select>
 std::shared_ptr<Result> resolveDocument(Context &context,
     const std::vector<std::string> &urls, const std::string &baseDir,
     runtime::extract::AssetKind kind, Select select) {
-  if (context.pending || context.active.size() >= kMaxNestingDepth) return nullptr;
+  const bool isInline = kind == runtime::extract::AssetKind::Inline;
+  // An Inline whose bytes (or whose document's EXTERNPROTO bytes) are still on
+  // their way is pending, not failed: the runtime asks for it again. Pending
+  // EXTERNPROTO declarations still stop the whole recursive load.
+  const auto pending = [&](const std::string &url) -> std::shared_ptr<Result> {
+    if (isInline) throw runtime::InlinePendingError(url);
+    if (!context.pending) context.pendingUrl = url;
+    context.pending = true;
+    return nullptr;
+  };
+  if (context.pending) return isInline ? pending(urls.empty() ? "" : urls.front()) : nullptr;
+  if (context.active.size() >= kMaxNestingDepth) return nullptr;
   std::string cycleUrl;
   for (const auto &raw : urls) {
     const auto hash = raw.find('#');
@@ -246,10 +258,7 @@ std::shared_ptr<Result> resolveDocument(Context &context,
         }
       if (!cached) {
         const auto result = context.policy.assets(url, kind);
-        if (result.pending()) {
-          context.pending = true; // hard failure also propagates through parent loads
-          return nullptr;
-        }
+        if (result.pending()) return pending(url);
         if (!result.ready()) continue;
         body.assign(result.bytes.begin(), result.bytes.end());
         if (sources) {
@@ -263,7 +272,7 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       const auto nested = nestedResolvers(context);
       auto doc = parseDocument(body, enc, documentBaseDir(url),
                                nested.proto, nested.inlineScene);
-      if (context.pending) return nullptr;
+      if (context.pending) return pending(url);
       // EXTERNPROTO: only the selected declaration carries the document's
       // warnings (attached after selection below); its siblings are unused.
       std::vector<runtime::ProtoWarning> protoSource;
@@ -290,9 +299,11 @@ std::shared_ptr<Result> resolveDocument(Context &context,
       }
     } catch (const ParseResourceLimitError &) {
       throw;
+    } catch (const runtime::InlinePendingError &) {
+      throw;
     } catch (const std::exception &) {
       // Missing/unparseable candidates and backend failures remain lenient.
-      if (context.pending) return nullptr;
+      if (context.pending) return pending(url);
     }
   }
   if (!cycleUrl.empty() && kind == runtime::extract::AssetKind::Inline)
@@ -328,11 +339,13 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
   if (!policy.assets) policy.assets = runtime::extract::makeNullAssetResolver();
   return {
       [policy, active](const auto &urls, const auto &base) {
-        Context context{policy, active, false};
-        return nestedResolvers(context).proto(urls, base);
+        Context context{policy, active, false, {}};
+        auto declaration = nestedResolvers(context).proto(urls, base);
+        if (context.pending) throw ProtoPendingError(context.pendingUrl);
+        return declaration;
       },
       [policy, active](const auto &urls, const auto &base) {
-        Context context{policy, active, false};
+        Context context{policy, active, false, {}};
         return resolveInline(context, urls, base);
       }};
 }
@@ -341,7 +354,10 @@ inline AssetDocumentResolvers makeResolvers(Policy policy,
 
 /// Build both parse-time loaders from one synchronous asset policy. URLs sent
 /// to the backend are fragment-free and resolved against the source directory.
-/// Failed candidates are skipped; Pending stops the entire recursive load.
+/// Failed candidates are skipped. A Pending Inline throws InlinePendingError
+/// (the Inline loads later). A Pending EXTERNPROTO makes the Inline that
+/// needs it pending; in the top-level document it throws ProtoPendingError
+/// (the load reports Status::Pending).
 /// The policy is used for every nested Inline/EXTERNPROTO, with no I/O fallback.
 inline AssetDocumentResolvers assetResolversFrom(
     runtime::extract::AssetResolver resolver, Encoding hint,

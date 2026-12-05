@@ -128,12 +128,12 @@ TEST_CASE("asset proto resolver: protoResolverFrom") {
     CHECK(r({"ftp://mem/x.x3d", "http://mem/missing.x3d"}, "") == nullptr);
   }
 
-  SUBCASE("Pending is a hard error at parse time -> null, later urls untouched") {
+  SUBCASE("Pending throws ProtoPendingError, later urls untouched") {
     std::vector<std::string> calls;
     ProtoDeclarationResolver r = protoResolverFrom(
         inMemory(docs, {"http://mem/slow.x3d"}, &calls));
-    CHECK(r({"http://mem/slow.x3d", "http://mem/protos.x3d#Beta"}, "") ==
-          nullptr);
+    CHECK_THROWS_AS(r({"http://mem/slow.x3d", "http://mem/protos.x3d#Beta"}, ""),
+                    ProtoPendingError);
     // Stopped at the Pending candidate; never reached the resolvable one.
     CHECK(calls == std::vector<std::string>{"http://mem/slow.x3d"});
   }

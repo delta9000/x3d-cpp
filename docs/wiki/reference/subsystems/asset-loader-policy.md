@@ -2,7 +2,7 @@
 title: Asset loader policy
 summary: How recursive Inline and EXTERNPROTO loading is confined, bounded and reported at parse time.
 tags: [subsystem, parse, security, inline, externproto]
-updated: 2026-12-02
+updated: 2026-12-04
 related:
   - parse-readers.md
   - system-asset-io.md
@@ -50,9 +50,17 @@ auto doc = x3d::codec::parseDocument(text, encoding, sourceDirectory,
   the helper as well as the top-level parser, or use the paired factory.
 - No global or thread-local loader policy is installed.
 - Failed/unparseable candidates remain lenient and try the next URL.
-- A Pending asset result aborts the entire active recursive asset load,
-  including parent candidate lists; the parser records its ordinary unresolved
-  Inline/EXTERNPROTO warning.
+- A Pending Inline document throws `InlinePendingError`: that Inline stays
+  pending (no warning) and a session asks again on a later tick, while its
+  parent document still loads. An Inline whose document names a pending
+  EXTERNPROTO is pending the same way.
+  [Pending content](inline-expand.md#pending-content)
+- A Pending EXTERNPROTO document aborts the entire active recursive asset
+  load, including parent candidate lists. Inside an Inline that makes the
+  Inline pending. In the top-level document the proto loader throws
+  `ProtoPendingError`: the instance stays unexpanded with no warning, its URL
+  goes in `Scene::pendingExternProtos`, and `loadDocument` reports
+  `Status::Pending` so the host loads again once the bytes arrive.
 - Backend exceptions are treated as failed candidates.
 - Cross-kind cycles share an explicit active-URL stack; independent top-level
   calls start clean.
@@ -73,7 +81,7 @@ auto doc = x3d::codec::parseDocument(text, encoding, sourceDirectory,
 - It wraps the asset-backed PROTO resolver at every parse boundary and also
   wraps the returned top-level `.proto` callback.
 - The decorator must delegate to its supplied callback to retain the loader's
-  confinement, Pending propagation, and cycle checks.
+  confinement, Pending handling, and cycle checks.
 - Its base callback borrows synchronous invocation state: don't retain it
   outside the invocation.
 - The factory retains the decorator by value; its captures must outlive use of

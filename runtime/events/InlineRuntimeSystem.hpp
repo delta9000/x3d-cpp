@@ -11,6 +11,7 @@
 #include "x3d/nodes/GeoLOD.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -50,6 +51,7 @@ public:
     if (!seen_.erase(node)) return;
     inlines_.erase(std::remove(inlines_.begin(), inlines_.end(), node), inlines_.end());
     attempted_.erase(node);
+    scene_.pendingInlines.erase(node);
   }
 
   void update(double, X3DExecutionContext &ctx) override {
@@ -79,17 +81,26 @@ public:
         if (w && h && *w != *h) ctx.postEvent(entry.group.get(), name, std::any(*w));
       }
 
-    bool needsExpansion = false;
+    // Inlines to (re)load this pass: new or changed urls, and, once per tick,
+    // those whose content was pending.
+    const bool poll = ctx.tickGeneration() != lastPoll_;
+    lastPoll_ = ctx.tickGeneration();
+    std::unordered_set<const X3DNode *> due;
     for (X3DNode *n : inlines_) {
       if (loaded_.count(n)) continue;
-      if (!inline_detail::readLoad(*n)) { attempted_.erase(n); continue; }
+      if (!inline_detail::readLoad(*n)) {
+        attempted_.erase(n);
+        scene_.pendingInlines.erase(n);
+        continue;
+      }
       const auto url = inline_detail::readUrl(*n);
-      if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url)
+      if (auto it = attempted_.find(n); it != attempted_.end() && it->second == url &&
+          !(poll && scene_.pendingInlines.count(n)))
         continue;
       attempted_[n] = url;
-      needsExpansion = true;
+      due.insert(n);
     }
-    if (!needsExpansion) return;
+    if (due.empty()) return;
 
     struct Splice { X3DNode *parent; std::shared_ptr<X3DNode> group; };
     std::vector<Splice> splices;
@@ -102,7 +113,8 @@ public:
     expandInlines(scene_, resolver_, baseUrl_, scene_.pendingInlineWarnings,
                   [&](X3DNode *parent, const std::shared_ptr<X3DNode> &group) {
                     splices.push_back({parent, group});
-                  });
+                  },
+                  [&](const X3DNode *n) { return due.count(n) > 0; });
     if (splices.empty()) return;
 
     wireInlineImports(scene_);
@@ -406,6 +418,7 @@ private:
   std::vector<X3DNode *> inlines_;
   std::unordered_set<X3DNode *> seen_;
   std::unordered_map<X3DNode *, MFString> attempted_;
+  std::uint64_t lastPoll_ = ~std::uint64_t{0}; // tick of the last pending poll
   std::unordered_map<X3DNode *, Loaded> loaded_;
   std::unordered_map<X3DNode *, GeoLodState> geoLods_;
 };

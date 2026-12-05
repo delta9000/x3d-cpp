@@ -139,7 +139,7 @@ Both `expandScene` and `expandInstance` are inline, header-only functions in `ru
 
 - `protoResolverFrom` adapter — `runtime/parse/AssetProtoResolver.hpp` adapts the renderer-agnostic [`AssetResolver`](system-asset-io.md) seam into a `ProtoDeclarationResolver`, so an embedder can plug a routed http/s3 backend into parse-time expansion.
     - `protoResolverFrom(AssetResolver, Encoding hint = Unknown)` walks each url in order, strips a `#ProtoName` fragment, fetches the document bytes (`AssetKind::ExternProto`), sniffs the encoding, parses with `parseDocument`, and returns the named declaration (fragment) or the document's first.
-    - `Failed` skips to the next candidate; `Pending` is a hard error at this parse-time call site (contract B) and yields null; it never throws.
+    - `Failed` skips to the next candidate. `Pending` throws `ProtoPendingError`; `expandInstance` catches it, leaves the instance unexpanded with no warning and adds the URL to `Scene::pendingExternProtos`. `loadDocument` then reports `LoadResult::Status::Pending`. A pending declaration needed inside an Inline makes that Inline pending instead ([Pending content](inline-expand.md#pending-content)).
     - `urn:` resolves only when the injected resolver owns that scheme (e.g. a `makeSchemeRouter` with a `"urn"` entry).
     - Like the default resolver, it keeps a `thread_local` set of urls currently being resolved, so a self- or mutually-referencing EXTERNPROTO terminates (a re-entered url resolves to null) instead of recursing without bound.
 

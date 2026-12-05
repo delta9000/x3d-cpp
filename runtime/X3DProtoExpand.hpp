@@ -270,8 +270,16 @@ expandInstance(ProtoInstance &inst, Scene &scene,
     // An EXTERN always consults the supplied resolver for this expansion
     // attempt, even when a prior attempt retained its selected declaration.
     inst.declaration.reset();
-    decl = resolver(inst.externDeclaration->url,
-                    inst.externDeclaration->sourceBaseUrl.value_or(baseUrl));
+    try {
+      decl = resolver(inst.externDeclaration->url,
+                      inst.externDeclaration->sourceBaseUrl.value_or(baseUrl));
+    } catch (const x3d::codec::ProtoPendingError &pending) {
+      // Not yet, not failed: the instance stays unexpanded with no warning.
+      auto &urls = scene.pendingExternProtos;
+      if (std::find(urls.begin(), urls.end(), pending.url()) == urls.end())
+        urls.push_back(pending.url());
+      return nullptr;
+    }
     if (!decl) {
       extract::ResourceDiagnostic typed;
       typed.reason = extract::ResourceDiagnostic::Reason::Unresolved;

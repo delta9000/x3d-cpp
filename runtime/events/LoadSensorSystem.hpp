@@ -39,23 +39,29 @@ using namespace x3d::core;
 
 namespace detail_loadsensor {
 // an Inline counts as loaded only once it and every nested sub-Inline
-// it asks to load have loaded. Parse-time expansion replaces each loaded Inline
-// with a Group, so an Inline node still present (load `TRUE`, url not empty)
-// in an expanded child's content is a sub-Inline that failed to load.
-inline bool hasUnloadedInline(const X3DNode &n, std::size_t depth = 0) {
-  if (depth >= kMaxNestingDepth) return false;
-  bool found = false;
+// it asks to load have loaded. Expansion replaces each loaded Inline with a
+// Group, so an Inline node still present (load `TRUE`, url not empty) in an
+// expanded child's content is a sub-Inline that is still pending
+// (Scene::pendingInlines) or failed to load. A failure decides the result.
+enum class NestedLoad { Loaded, Pending, Failed };
+inline NestedLoad nestedInlineState(const X3DNode &n, const Scene *scene,
+                                    std::size_t depth = 0) {
+  if (depth >= kMaxNestingDepth) return NestedLoad::Loaded;
+  NestedLoad state = NestedLoad::Loaded;
   forEachChildNode(n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &c) {
-    if (found) return;
+    if (state == NestedLoad::Failed) return;
     if (dynamic_cast<const x3d::nodes::Inline *>(c.get()) != nullptr) {
       auto *uo = dynamic_cast<const x3d::nodes::X3DUrlObject *>(c.get());
       // An empty url names nothing to load, so it cannot have failed.
-      if (!uo || (uo->getLoad() && !uo->getUrl().empty())) found = true;
+      if (uo && (!uo->getLoad() || uo->getUrl().empty())) return;
+      state = scene && scene->pendingInlines.count(c.get()) ? NestedLoad::Pending
+                                                            : NestedLoad::Failed;
       return;
     }
-    found = hasUnloadedInline(*c, depth + 1);
+    const NestedLoad inner = nestedInlineState(*c, scene, depth + 1);
+    if (inner != NestedLoad::Loaded) state = inner;
   });
-  return found;
+  return state;
 }
 // Embedded schemes carry their bytes in the URL string itself, so they resolve
 // Ready without any resolver call.
@@ -243,8 +249,12 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
       const bool anchor = dynamic_cast<const x3d::nodes::Anchor *>(c) != nullptr;
       if (inserted) {
         cs.preseeded = pre;
-        if (pre && detail_loadsensor::hasUnloadedInline(*c))
+        const auto nested = pre ? detail_loadsensor::nestedInlineState(*c, scene_)
+                                : detail_loadsensor::NestedLoad::Loaded;
+        if (nested == detail_loadsensor::NestedLoad::Failed)
           setChildStatus(cs, c, ls, ChildStatus::Failed); // nested failed
+        else if (nested == detail_loadsensor::NestedLoad::Pending)
+          cs.status = ChildStatus::Loading; // nested content still on its way
         else if (pre || plan.vacuousReady)
           setChildStatus(cs, c, ls, ChildStatus::Ready);
         if (!pre && uo) {
@@ -302,6 +312,17 @@ inline void LoadSensorSystem::update(double now, X3DExecutionContext &ctx) {
     // 4. Poll each still-loading child: at most one resolver call per child.
     for (X3DNode *c : watched) {
       ChildState &cs = st.children[c];
+      if (cs.preseeded && cs.status == ChildStatus::Loading) {
+        switch (detail_loadsensor::nestedInlineState(*c, scene_)) {
+        case detail_loadsensor::NestedLoad::Loaded:
+          setChildStatus(cs, c, ls, ChildStatus::Ready);
+          break;
+        case detail_loadsensor::NestedLoad::Failed:
+          setChildStatus(cs, c, ls, ChildStatus::Failed);
+          break;
+        case detail_loadsensor::NestedLoad::Pending: break;
+        }
+      }
       if (cs.preseeded || cs.status == ChildStatus::Ready ||
           cs.status == ChildStatus::Failed)
         continue;
