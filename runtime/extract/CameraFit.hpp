@@ -17,19 +17,28 @@
 
 namespace x3d::runtime::extract {
 
+/// `fov` if it is a usable field of view, else the X3D default 0.7854 (π/4).
+/// §23.4.5 bounds fieldOfView to (0, π); content is untrusted, and an angle
+/// outside that range gives an infinite, NaN or inverted projection.
+inline float usableFov(float fov) {
+  constexpr float kPi = 3.14159265358979f;
+  return fov > 0.0f && fov < kPi ? fov : 0.7854f;
+}
+
 /// The vertical angle of `camera.fieldOfView` for a viewport of width/height
 /// `aspect`. X3D's fieldOfView spans the shorter side (§23.4.5): it is the
 /// vertical angle when the viewport is wider than tall, and is widened for a
 /// tall viewport.
 inline float verticalFov(const CameraDesc &camera, float aspect) {
-  if (!(aspect > 0.0f) || aspect >= 1.0f) return camera.fieldOfView;
-  return 2.0f * std::atan(std::tan(0.5f * camera.fieldOfView) / aspect);
+  const float fov = usableFov(camera.fieldOfView);
+  if (!(aspect > 0.0f) || aspect >= 1.0f) return fov;
+  return 2.0f * std::atan(std::tan(0.5f * fov) / aspect);
 }
 
 /// Perspective projection (GL clip space, z in [-1, 1]) whose `minFov` spans
 /// the shorter viewport side.
 inline Mat4 perspective(float minFov, float aspect, float near, float far) {
-  const double cot = 1.0 / std::tan(0.5 * minFov);
+  const double cot = 1.0 / std::tan(0.5 * usableFov(minFov));
   const double span = static_cast<double>(far) - near;
   Mat4 proj{};
   proj.m[0] = static_cast<float>(cot / std::max(1.0f, aspect));
@@ -90,6 +99,7 @@ inline void fitClipPlanes(CameraDesc &camera, const Aabb &bounds) {
 inline CameraDesc fitCamera(const Aabb &bounds, float fov, SFVec3f direction = {0, 0, 1},
                             float margin = 1.0f) {
   CameraDesc camera;
+  fov = usableFov(fov);
   camera.fieldOfView = fov;
   const SFVec3f center = bounds.empty ? SFVec3f{0, 0, 0} : bounds.center();
   const auto size = bounds.empty ? SFVec3f{0, 0, 0} : bounds.size();

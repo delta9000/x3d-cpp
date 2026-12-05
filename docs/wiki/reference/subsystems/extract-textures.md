@@ -102,7 +102,7 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 | Function | Result |
 |---|---|
 | `volumeOf(ref)` | The RGBA8 `Volume3D` (width x height x depth, x fastest) of a PixelTexture3D, ImageTexture3D or ComposedTexture3D ref; nullopt while a file or slice is pending, or when the texels present are fewer than the size claims (the count is checked before it can wrap). A slice of another size is sampled (nearest) to the first slice's size. |
-| `sampleVolume(v, s, t, r, repeatS, repeatT, repeatR, linear)` | Trilinear or nearest sample, each axis repeating or clamped. |
+| `sampleVolume(v, s, t, r, repeatS, repeatT, repeatR, linear)` | Trilinear or nearest sample, each axis repeating or clamped. A non-finite coordinate samples 0. |
 | `texture3DBoxDefault(textures)` | True when Appearance.texture is a 3D texture or a MultiTexture whose first stage is one (`TextureRef::appearanceTexture`, channel 0): the only case §33.2.4's 3D default applies. |
 | `texCoords3Of(mesh, boxDefault)` | `MeshData::texcoords3`; else with `boxDefault` the §33.2.4 default over the bounding box (S along x, T along y, R from front (+z) to back (-z), each in [0, 1]); else the 2D coordinates with r = 0. |
 | `applyTexture3DMatrix(ref, c)` | (s, t, r) after `texture3DMatrix`, dividing by a non-unit w. |
@@ -274,6 +274,9 @@ A RenderedTexture is drawn by the consumer from a separate scene, its
 - When a `TextureProperties` node is present it governs and the texture node's
   `repeatS`/`repeatT` are ignored (§18.4.9); otherwise the boundary modes
   derive from `repeatS`/`repeatT` (`Repeat` / `ClampToEdge` per §18.2.3).
+  The legacy `TextureRef::repeatS`/`repeatT` and `SamplerParams` follow the
+  same rule: with a `TextureProperties` node they are TRUE for `REPEAT` and
+  `MIRRORED_REPEAT`.
 - The CPU reference sampler (`examples/cpu_raster/cpuraster/Texture.hpp`)
   consumes this state and implements REPEAT, CLAMP, CLAMP_TO_EDGE,
   CLAMP_TO_BOUNDARY (using the extracted border color, default `0,0,0,0`) and

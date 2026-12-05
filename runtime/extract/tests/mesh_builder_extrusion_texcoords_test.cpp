@@ -152,7 +152,7 @@ TEST_CASE("mesh builder extrusion texcoords: side walls and caps") {
     }
   }
 
-  // 6. ccw=false keeps texcoords parallel + finite (winding swap)
+  // 6. ccw=false keeps texcoords parallel + finite
   SUBCASE("ccw=false keeps texcoords parallel and finite") {
     auto g = createX3DNode("Extrusion");
     setF(g, "crossSection", std::any(unitSquare));

@@ -93,10 +93,48 @@ TEST_CASE("external geom seam: a resolved PackedMesh is emitted as a packed item
   REQUIRE(snap.added.size() == 1);
   const RenderItem &item = ex.item(snap.added.front());
   REQUIRE(item.geometry_ext.is_packed());
-  CHECK(item.geometry_ext.packed.vertex_count == 3);
+  CHECK(item.geometry_ext.packed->vertex_count == 3);
   REQUIRE(item.mesh == emptyMeshRef());
   CHECK(item.mesh->positions.empty());
-  CHECK(ex.sceneWorldBounds().empty);
+  // Packed items count toward the scene bounds (read from the slab here).
+  const Aabb bounds = ex.sceneWorldBounds();
+  REQUIRE_FALSE(bounds.empty);
+  CHECK(bounds.min.x == 0.0f);
+  CHECK(bounds.max.x == 1.0f);
+  CHECK(bounds.max.y == 1.0f);
+}
+
+TEST_CASE("external geom seam: USE placements share one packed payload") {
+  auto root = createX3DNode("Group");
+  auto geom = createX3DNode("InlineGeometry");
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(geom)));
+  auto moved = createX3DNode("Transform");
+  setF(moved, "translation", std::any(SFVec3f{5, 0, 0}));
+  addChild(moved, shape);
+  addChild(root, shape);
+  addChild(root, moved);
+
+  Scene scene;
+  scene.addRootNode(root);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  MeshBuildOptions opts;
+  int resolves = 0;
+  opts.externalGeometryResolver = [&](const X3DNode *, AssetResolver) -> PackedMesh {
+    ++resolves;
+    return makeTrianglePacked();
+  };
+  extract::SceneExtractor ex(ctx, scene, opts);
+  auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 2);
+  const RenderItem &a = ex.item(snap.added[0]);
+  const RenderItem &b = ex.item(snap.added[1]);
+  REQUIRE((a.geometry_ext.is_packed() && b.geometry_ext.is_packed()));
+  CHECK(resolves == 1);
+  CHECK(a.geometry_ext.packed == b.geometry_ext.packed); // one allocation
+  // Bounds cover both placements, each with its own transform.
+  CHECK(ex.sceneWorldBounds().max.x == 6.0f);
 }
 
 TEST_CASE("external geom seam: session passes provenance on walk and pending retry") {
@@ -276,8 +314,8 @@ TEST_CASE("delta oracle: packed geometry field edits refresh payload and members
     REQUIRE(mirror.size() == full.added.size());
     if (!pending) {
       REQUIRE(mirror.size() == 1);
-      CHECK(mirror.begin()->second.geometry_ext.packed.attribute_data ==
-            oracle.item(full.added[0]).geometry_ext.packed.attribute_data);
+      CHECK(mirror.begin()->second.geometry_ext.packed->attribute_data ==
+            oracle.item(full.added[0]).geometry_ext.packed->attribute_data);
     }
   }
 }
@@ -299,7 +337,7 @@ TEST_CASE("delta oracle: pending packed completion retries without a field edit"
   ready = true; ctx.tick(1);
   auto d = ex.delta();
   REQUIRE(d.added.size() == 1);
-  const auto payload = ex.item(d.added[0]).geometry_ext.packed.attribute_data;
+  const auto payload = ex.item(d.added[0]).geometry_ext.packed->attribute_data;
   CHECK(calls == 2);
   ctx.tick(2);
   CHECK(ex.delta().updatedGeometry.empty());
@@ -307,7 +345,7 @@ TEST_CASE("delta oracle: pending packed completion retries without a field edit"
   SceneExtractor oracle(ctx, scene, options);
   auto full = oracle.fullSnapshot();
   REQUIRE(full.added.size() == 1);
-  CHECK(payload == oracle.item(full.added[0]).geometry_ext.packed.attribute_data);
+  CHECK(payload == oracle.item(full.added[0]).geometry_ext.packed->attribute_data);
 }
 
 TEST_CASE("external geom seam: Unsupported and Failed are counted and not retried") {

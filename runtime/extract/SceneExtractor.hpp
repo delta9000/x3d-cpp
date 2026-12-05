@@ -268,6 +268,14 @@ private:
       dormantGeometry_.clear();
       dormantOwners_.clear();
       textureMemo_.clear();
+      // Node-keyed state that outlives a walk must not survive its node: a new
+      // node allocated at a freed address would inherit it (ABA). zeroScaled_
+      // is refilled by this walk; skin bindings (which hold raw joint pointers)
+      // and hand-out state keep only entries for nodes still in the scene. A
+      // live humanoid's binding is dropped by syncSkinChanges when its joints
+      // change.
+      zeroScaled_.clear();
+      pruneDeadNodeKeys();
     } else if (textInvalidated_) {
       std::vector<const X3DNode *> texts;
       for (const auto &cached : rawMeshCache_)
@@ -1232,7 +1240,13 @@ public:
       const RenderItem &it = items_[id];
       if (it.renderedTexture) continue; // drawn into a texture, not the world
       Aabb local;
-      for (const SFVec3f &p : it.mesh->positions) local.expand(p);
+      if (it.geometry_ext.is_packed()) {
+        // A resolver may fill PackedMesh::bounds; otherwise read the slab.
+        const PackedMesh &packed = *it.geometry_ext.packed;
+        local = packed.bounds.empty ? PackedMeshView(packed).computeBounds() : packed.bounds;
+      } else {
+        for (const SFVec3f &p : it.mesh->positions) local.expand(p);
+      }
       if (!local.empty) out.unionWith(local.transformed(it.worldTransform));
     }
     return out;
@@ -1568,6 +1582,22 @@ private:
     }
   }
 
+  // Drop skin bindings and per-node hand-out state whose key left the scene;
+  // the next hand-out for that key reports changed. A null key (the root
+  // layer) is always kept. skinVersions_ stays: a counter carried over to a
+  // reused address only moves forward, which still reads as a change.
+  void pruneDeadNodeKeys() {
+    const auto &live = ctx_.sceneNodes();
+    auto prune = [&](auto &map) {
+      for (auto it = map.begin(); it != map.end();)
+        it = it->first && !live.count(it->first) ? map.erase(it) : std::next(it);
+    };
+    prune(skinBindings_);
+    prune(handedCameras_);
+    prune(handedFogs_);
+    prune(handedBackgrounds_);
+  }
+
   std::shared_ptr<const hanim::SkinBinding> skinBinding(const X3DNode *humanoid) {
     auto &binding = skinBindings_[humanoid];
     if (!binding) binding = std::make_shared<const hanim::SkinBinding>(
@@ -1629,7 +1659,8 @@ private:
     for (const X3DNode *node : dirty.changedNodes()) {
       const unsigned flags = dirty.flags(node);
       if (flags & (DirtyLocalTransform | DirtyField | DirtyChildren))
-        for (const X3DNode *humanoid : skinPoseDeps_[node]) changed.insert(humanoid);
+        if (auto it = skinPoseDeps_.find(node); it != skinPoseDeps_.end())
+          changed.insert(it->second.begin(), it->second.end());
       bool bindingChanged = flags & (DirtyField | DirtyChildren);
       if (auto frame = skinBindFrames_.find(node);
           frame != skinBindFrames_.end() && (flags & DirtyLocalTransform)) {
@@ -1648,10 +1679,11 @@ private:
         payload->second = std::move(current);
       }
       if (bindingChanged)
-        for (const X3DNode *humanoid : skinBindingDeps_[node]) {
-          skinBindings_.erase(humanoid);
-          changed.insert(humanoid);
-        }
+        if (auto it = skinBindingDeps_.find(node); it != skinBindingDeps_.end())
+          for (const X3DNode *humanoid : it->second) {
+            skinBindings_.erase(humanoid);
+            changed.insert(humanoid);
+          }
     }
     for (const X3DNode *humanoid : changed) ++skinVersions_[humanoid];
     return changed;
@@ -1944,10 +1976,17 @@ private:
                        RenderDelta &delta, LocalXfCache &localXf) {
     evictMeshCache(geom);
     const auto version = advanceGeometryVersion(geom);
+    // Resolved once per refresh and shared by every placement; null when the
+    // resolver answered with no usable mesh.
     std::optional<ExternalGeometryResult> external;
-    auto packedMesh = [&]() -> const PackedMesh & {
-      if (!external) external = resolveExternalGeometry(geom);
-      return external->mesh;
+    PackedMeshRef shared;
+    auto packedMesh = [&]() -> const PackedMeshRef & {
+      if (!external) {
+        external = resolveExternalGeometry(geom);
+        if (!external->mesh.empty())
+          shared = std::make_shared<const PackedMesh>(std::move(external->mesh));
+      }
+      return shared;
     };
     // Keep the source's placement scope. A Coordinate affects every use, but
     // an HAnimSegment or HAnimSite displacer only affects uses inside it.
@@ -1956,7 +1995,8 @@ private:
       rec.geometry.contentVersion = version;
       if (rec.geometry_ext.is_packed()) {
         rec.geometry_ext.packed = packedMesh();
-        if (rec.geometry_ext.packed.empty()) {
+        if (!rec.geometry_ext.packed) {
+          rec.geometry_ext.packed = std::make_shared<const PackedMesh>(); // stays non-null
           countGeometryRefusal(geom, external->status);
           if (liveIds_.count(id)) delta.removed.push_back(id);
         } else if (liveIds_.count(id)) {
@@ -2003,7 +2043,7 @@ private:
       bool recognized = false;
       MeshRef mesh = cachedRawMesh(geom, &recognized, displacingCoordOwner(geom, placement.path));
       const bool packed = !recognized && hasExternalGeometryResolver();
-      if (packed ? packedMesh().empty() : mesh->indices.empty()) {
+      if (packed ? !packedMesh() : mesh->indices.empty()) {
         if (packed) countGeometryRefusal(geom, external->status);
         return false;
       }
@@ -2146,7 +2186,9 @@ private:
       auto result = resolveExternalGeometry(geom);
       answer.status = result.status;
       if (result.ready()) {
-        answer.firstItem = emitPacked(shape, path, world, geom, std::move(result.mesh), delta);
+        answer.firstItem = emitPacked(shape, path, world, geom,
+                                      std::make_shared<const PackedMesh>(std::move(result.mesh)),
+                                      delta);
         return;
       }
     } else if (answer.status == ExternalGeometryStatus::Ready) {
@@ -2428,6 +2470,7 @@ private:
     rec.material = std::move(material);
     rec.shaderProgram = shaderFor(appearance.get());
     rec.mesh = std::move(mesh);
+    rec.geometry_ext = Geometry{}; // A reused id may have held a packed payload.
     rec.volume = volumeFor(shape);
     rec.particles.reset();
     if (dynamic_cast<const x3d::nodes::ParticleSystem *>(&shape))
@@ -2482,7 +2525,7 @@ private:
 
   // Publish a validated packed payload with the same placement state as emit().
   RenderItemId emitPacked(const X3DNode &shape, const PathKey &path, const Mat4 &worldM,
-                          const X3DNode *geom, PackedMesh packed, RenderDelta &delta) {
+                          const X3DNode *geom, PackedMeshRef packed, RenderDelta &delta) {
     auto appearance = geombounds::getNode(shape, "appearance");
     MaterialDesc material = materialOf(appearance ? appearance.get() : nullptr);
     const bool castShadow = geombounds::getField<bool>(shape, "castShadow", true);
@@ -2509,6 +2552,10 @@ private:
     rec.mesh = emptyMeshRef(); // Packed items retain the never-null AoS channel.
     rec.geometry_ext.kind = Geometry::Kind::Packed;
     rec.geometry_ext.packed = std::move(packed);
+    // A reused id may have held an AoS placement's volume / particle / skin state.
+    rec.volume.reset();
+    rec.particles.reset();
+    rec.skin.reset();
     rec.beyondVisibilityLimit = isBeyondVisibilityLimit(worldM, visibility_, path);
     rec.castShadow = castShadow;
     rec.role = roleAlong(path);

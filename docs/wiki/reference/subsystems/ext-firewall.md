@@ -176,7 +176,7 @@ X3D file
     resolve the authored STL candidate through the host callback
     parseStlBinary(bytes) → PackedMesh
          ▼  validate packed slab layout and indices
-  RenderItem { geometry_ext.kind = Packed, geometry_ext.packed = PackedMesh }
+  RenderItem { geometry_ext.kind = Packed, geometry_ext.packed = shared PackedMesh }
 ```
 
 ## Physical room and device input
