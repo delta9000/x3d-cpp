@@ -60,7 +60,7 @@ public:
 
   static SFTime getDefaultReadInterval() { return 0.1; }
 
-  static SFFloat getDefaultReceivedPower() { return 0.0; }
+  static SFFloat getDefaultReceivedPower() { return 0.0f; }
 
   static SFInt32 getDefaultReceiverState() { return 0; }
 
@@ -580,7 +580,7 @@ private:
 
   SFTime _readInterval{0.1};
 
-  SFFloat _receivedPower{0.0};
+  SFFloat _receivedPower{0.0f};
 
   SFInt32 _receiverState{0};
 

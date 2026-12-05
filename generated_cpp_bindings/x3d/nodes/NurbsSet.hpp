@@ -31,7 +31,7 @@ public:
 
   ~NurbsSet() = default;
 
-  static SFFloat getDefaultTessellationScale() { return 1.0; }
+  static SFFloat getDefaultTessellationScale() { return 1.0f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -166,7 +166,7 @@ private:
    */
   std::function<void(const MFNode &)> _onRemoveGeometryHandler{};
 
-  SFFloat _tessellationScale{1.0};
+  SFFloat _tessellationScale{1.0f};
 };
 
 } // namespace x3d::nodes

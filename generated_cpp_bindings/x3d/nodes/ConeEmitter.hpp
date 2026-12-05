@@ -28,7 +28,7 @@ public:
 
   ~ConeEmitter() = default;
 
-  static SFFloat getDefaultAngle() { return 0.7854; }
+  static SFFloat getDefaultAngle() { return 0.7854f; }
 
   static SFVec3f getDefaultDirection() { return SFVec3f{0, 1, 0}; }
 
@@ -178,7 +178,7 @@ private:
       throw std::out_of_range("direction.z above maximum of 1");
   }
 
-  SFFloat _angle{0.7854};
+  SFFloat _angle{0.7854f};
 
   SFVec3f _direction{SFVec3f{0, 1, 0}};
 

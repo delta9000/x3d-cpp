@@ -43,13 +43,13 @@ public:
 
   static SFString getDefaultGeometryType() { return "QUAD"; }
 
-  static SFFloat getDefaultLifetimeVariation() { return 0.25; }
+  static SFFloat getDefaultLifetimeVariation() { return 0.25f; }
 
   static SFInt32 getDefaultMaxParticles() { return 200; }
 
   static SFFloat getDefaultParticleLifetime() { return 5; }
 
-  static SFVec2f getDefaultParticleSize() { return SFVec2f{0.02, 0.02}; }
+  static SFVec2f getDefaultParticleSize() { return SFVec2f{0.02f, 0.02f}; }
 
   static SFNode getDefaultTexCoord() { return nullptr; }
 
@@ -474,13 +474,13 @@ private:
 
   SFBool _isActive{};
 
-  SFFloat _lifetimeVariation{0.25};
+  SFFloat _lifetimeVariation{0.25f};
 
   SFInt32 _maxParticles{200};
 
   SFFloat _particleLifetime{5};
 
-  SFVec2f _particleSize{SFVec2f{0.02, 0.02}};
+  SFVec2f _particleSize{SFVec2f{0.02f, 0.02f}};
 
   MFNode _physics{};
 

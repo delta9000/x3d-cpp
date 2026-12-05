@@ -35,7 +35,7 @@ public:
 
   static SFFloat getDefaultSilhouetteRetainedOpacity() { return 1; }
 
-  static SFFloat getDefaultSilhouetteSharpness() { return 0.5; }
+  static SFFloat getDefaultSilhouetteSharpness() { return 0.5f; }
 
   static SFNode getDefaultSurfaceNormals() { return nullptr; }
 
@@ -226,7 +226,7 @@ private:
 
   SFFloat _silhouetteRetainedOpacity{1};
 
-  SFFloat _silhouetteSharpness{0.5};
+  SFFloat _silhouetteSharpness{0.5f};
 
   SFNode _surfaceNormals{nullptr};
 };

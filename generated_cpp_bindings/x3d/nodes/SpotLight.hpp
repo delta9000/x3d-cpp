@@ -31,9 +31,9 @@ public:
 
   static SFVec3f getDefaultAttenuation() { return SFVec3f{1, 0, 0}; }
 
-  static SFFloat getDefaultBeamWidth() { return 0.589049; }
+  static SFFloat getDefaultBeamWidth() { return 0.589049f; }
 
-  static SFFloat getDefaultCutOffAngle() { return 1.570796; }
+  static SFFloat getDefaultCutOffAngle() { return 1.570796f; }
 
   static SFVec3f getDefaultDirection() { return SFVec3f{0, 0, -1}; }
 
@@ -291,9 +291,9 @@ private:
 
   SFVec3f _attenuation{SFVec3f{1, 0, 0}};
 
-  SFFloat _beamWidth{0.589049};
+  SFFloat _beamWidth{0.589049f};
 
-  SFFloat _cutOffAngle{1.570796};
+  SFFloat _cutOffAngle{1.570796f};
 
   SFVec3f _direction{SFVec3f{0, 0, -1}};
 

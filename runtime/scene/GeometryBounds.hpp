@@ -115,8 +115,11 @@ inline std::vector<float> getFloatsLenient(const X3DNode &n, const char *name) {
   std::vector<float> f;
   if (readField(n, name, f) == FieldRead::Ok) return f;
   std::vector<double> d;
-  if (readField(n, name, d) == FieldRead::Ok)
-    return std::vector<float>(d.begin(), d.end());
+  if (readField(n, name, d) == FieldRead::Ok) {
+    f.reserve(d.size());
+    for (double v : d) f.push_back(static_cast<float>(v));
+    return f;
+  }
   return {};
 }
 

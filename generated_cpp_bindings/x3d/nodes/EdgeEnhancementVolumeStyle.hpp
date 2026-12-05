@@ -33,7 +33,7 @@ public:
 
   static SFColorRGBA getDefaultEdgeColor() { return SFColorRGBA{0, 0, 0, 1}; }
 
-  static SFFloat getDefaultGradientThreshold() { return 0.4; }
+  static SFFloat getDefaultGradientThreshold() { return 0.4f; }
 
   static SFNode getDefaultSurfaceNormals() { return nullptr; }
 
@@ -200,7 +200,7 @@ private:
 
   SFColorRGBA _edgeColor{SFColorRGBA{0, 0, 0, 1}};
 
-  SFFloat _gradientThreshold{0.4};
+  SFFloat _gradientThreshold{0.4f};
 
   SFNode _surfaceNormals{nullptr};
 };

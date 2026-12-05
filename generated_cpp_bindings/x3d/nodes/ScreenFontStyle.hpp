@@ -40,9 +40,9 @@ public:
 
   static SFBool getDefaultLeftToRight() { return true; }
 
-  static SFFloat getDefaultPointSize() { return 12.0; }
+  static SFFloat getDefaultPointSize() { return 12.0f; }
 
-  static SFFloat getDefaultSpacing() { return 1.0; }
+  static SFFloat getDefaultSpacing() { return 1.0f; }
 
   static FontStyleChoices getDefaultStyle() { return FontStyleChoices::PLAIN; }
 
@@ -248,9 +248,9 @@ private:
 
   SFBool _leftToRight{true};
 
-  SFFloat _pointSize{12.0};
+  SFFloat _pointSize{12.0f};
 
-  SFFloat _spacing{1.0};
+  SFFloat _spacing{1.0f};
 
   FontStyleChoices _style{FontStyleChoices::PLAIN};
 

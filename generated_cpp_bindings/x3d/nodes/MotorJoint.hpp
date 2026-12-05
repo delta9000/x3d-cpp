@@ -52,15 +52,15 @@ public:
 
   static SFFloat getDefaultStop1Bounce() { return 0; }
 
-  static SFFloat getDefaultStop1ErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultStop1ErrorCorrection() { return 0.8f; }
 
   static SFFloat getDefaultStop2Bounce() { return 0; }
 
-  static SFFloat getDefaultStop2ErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultStop2ErrorCorrection() { return 0.8f; }
 
   static SFFloat getDefaultStop3Bounce() { return 0; }
 
-  static SFFloat getDefaultStop3ErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultStop3ErrorCorrection() { return 0.8f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -491,15 +491,15 @@ private:
 
   SFFloat _stop1Bounce{0};
 
-  SFFloat _stop1ErrorCorrection{0.8};
+  SFFloat _stop1ErrorCorrection{0.8f};
 
   SFFloat _stop2Bounce{0};
 
-  SFFloat _stop2ErrorCorrection{0.8};
+  SFFloat _stop2ErrorCorrection{0.8f};
 
   SFFloat _stop3Bounce{0};
 
-  SFFloat _stop3ErrorCorrection{0.8};
+  SFFloat _stop3ErrorCorrection{0.8f};
 };
 
 } // namespace x3d::nodes

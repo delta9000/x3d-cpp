@@ -32,11 +32,11 @@ public:
 
   ~Material() = default;
 
-  static SFFloat getDefaultAmbientIntensity() { return 0.2; }
+  static SFFloat getDefaultAmbientIntensity() { return 0.2f; }
 
   static SFNode getDefaultAmbientTexture() { return nullptr; }
 
-  static SFColor getDefaultDiffuseColor() { return SFColor{0.8, 0.8, 0.8}; }
+  static SFColor getDefaultDiffuseColor() { return SFColor{0.8f, 0.8f, 0.8f}; }
 
   static SFNode getDefaultDiffuseTexture() { return nullptr; }
 
@@ -50,7 +50,7 @@ public:
 
   static SFNode getDefaultOcclusionTexture() { return nullptr; }
 
-  static SFFloat getDefaultShininess() { return 0.2; }
+  static SFFloat getDefaultShininess() { return 0.2f; }
 
   static SFNode getDefaultShininessTexture() { return nullptr; }
 
@@ -762,13 +762,13 @@ private:
       throw std::out_of_range("transparency above maximum of 1");
   }
 
-  SFFloat _ambientIntensity{0.2};
+  SFFloat _ambientIntensity{0.2f};
 
   SFNode _ambientTexture{nullptr};
 
   SFString _ambientTextureMapping{};
 
-  SFColor _diffuseColor{SFColor{0.8, 0.8, 0.8}};
+  SFColor _diffuseColor{SFColor{0.8f, 0.8f, 0.8f}};
 
   SFNode _diffuseTexture{nullptr};
 
@@ -786,7 +786,7 @@ private:
 
   SFString _occlusionTextureMapping{};
 
-  SFFloat _shininess{0.2};
+  SFFloat _shininess{0.2f};
 
   SFNode _shininessTexture{nullptr};
 

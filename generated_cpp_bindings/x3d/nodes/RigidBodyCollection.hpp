@@ -35,7 +35,7 @@ public:
 
   static SFNode getDefaultCollider() { return nullptr; }
 
-  static SFFloat getDefaultConstantForceMix() { return 0.0001; }
+  static SFFloat getDefaultConstantForceMix() { return 0.0001f; }
 
   static SFFloat getDefaultContactSurfaceThickness() { return 0; }
 
@@ -47,9 +47,9 @@ public:
 
   static SFBool getDefaultEnabled() { return true; }
 
-  static SFFloat getDefaultErrorCorrection() { return 0.8; }
+  static SFFloat getDefaultErrorCorrection() { return 0.8f; }
 
-  static SFVec3f getDefaultGravity() { return SFVec3f{0, -9.8, 0}; }
+  static SFVec3f getDefaultGravity() { return SFVec3f{0, -9.8f, 0}; }
 
   static SFInt32 getDefaultIterations() { return 10; }
 
@@ -410,7 +410,7 @@ private:
 
   SFNode _collider{nullptr};
 
-  SFFloat _constantForceMix{0.0001};
+  SFFloat _constantForceMix{0.0001f};
 
   SFFloat _contactSurfaceThickness{0};
 
@@ -422,9 +422,9 @@ private:
 
   SFBool _enabled{true};
 
-  SFFloat _errorCorrection{0.8};
+  SFFloat _errorCorrection{0.8f};
 
-  SFVec3f _gravity{SFVec3f{0, -9.8, 0}};
+  SFVec3f _gravity{SFVec3f{0, -9.8f, 0}};
 
   SFInt32 _iterations{10};
 

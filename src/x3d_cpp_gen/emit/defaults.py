@@ -61,6 +61,27 @@ def _scalar_list(default: str):
     return [tok for tok in default.replace(",", " ").split() if tok]
 
 
+def _float_literal(tok: str) -> str:
+    """Spell a numeric token as a C++ ``float`` literal.
+
+    ``0.25`` becomes ``0.25f``: a bare ``0.25`` is a ``double``, and narrowing
+    it into a ``float`` member is a truncation warning on MSVC (C4305).
+    Integer tokens stay as they are; an integer constant converts exactly.
+    """
+    t = tok.strip()
+    if t.lower().endswith("f") or not any(c in t for c in ".eE"):
+        return t
+    try:
+        float(t)
+    except ValueError:
+        return t
+    return t + "f"
+
+
+def _float_list(default: str):
+    return [_float_literal(tok) for tok in _scalar_list(default)]
+
+
 # Struct SF* types -> (struct name, component count, is-float, row size).
 # Drives the brace initializer for fixed-arity vector/colour/rotation/matrix
 # defaults. The plain vector/colour/rotation structs are flat (e.g. ``float
@@ -162,7 +183,7 @@ def _chunk_braced(vals: List[str], size: int, *, pad_short: bool,
 
 
 def _struct_literal(struct: str, count: int, floaty: bool, row_size: int, d: str) -> str:
-    vals = _scalar_list(d)
+    vals = _float_list(d) if floaty else _scalar_list(d)
     zero = "0.0f" if floaty else "0.0"
     while len(vals) < count:  # arity guard: never read OOB
         vals.append(zero)
@@ -198,7 +219,7 @@ def default_expr_for(x3d_type: X3DType, default: Optional[str]) -> Optional[str]
     if x3d_type is X3DType.SFInt32:
         return str(d).strip() or "0"
     if x3d_type is X3DType.SFFloat:
-        return str(d).strip() or "0"
+        return _float_literal(str(d)) or "0"
     if x3d_type in (X3DType.SFDouble, X3DType.SFTime):
         return str(d).strip() or "0"
     if x3d_type in (X3DType.SFString, X3DType.XS_NMTOKEN):
@@ -216,7 +237,7 @@ def default_expr_for(x3d_type: X3DType, default: Optional[str]) -> Optional[str]
     if x3d_type is X3DType.MFInt32:
         return "std::vector<int>{" + ", ".join(_scalar_list(d)) + "}"
     if x3d_type is X3DType.MFFloat:
-        return "std::vector<float>{" + ", ".join(_scalar_list(d)) + "}"
+        return "std::vector<float>{" + ", ".join(_float_list(d)) + "}"
     if x3d_type in (X3DType.MFDouble, X3DType.MFTime):
         return "std::vector<double>{" + ", ".join(_scalar_list(d)) + "}"
     if x3d_type is X3DType.MFBool:
@@ -225,7 +246,7 @@ def default_expr_for(x3d_type: X3DType, default: Optional[str]) -> Optional[str]
         return "std::vector<bool>{" + ", ".join(vals) + "}"
     if x3d_type in _MF_STRUCT_ELEM:
         struct, count, floaty = _MF_STRUCT_ELEM[x3d_type]
-        vals = _scalar_list(d)
+        vals = _float_list(d) if floaty else _scalar_list(d)
         if len(vals) < count:
             return f"std::vector<{struct}>{{}}"
         # Chunk the flat scalar list into element-sized groups so a MULTI-element

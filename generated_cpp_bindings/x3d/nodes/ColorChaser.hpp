@@ -33,10 +33,10 @@ public:
   ~ColorChaser() = default;
 
   static SFColor getDefaultInitialDestination() {
-    return SFColor{0.8, 0.8, 0.8};
+    return SFColor{0.8f, 0.8f, 0.8f};
   }
 
-  static SFColor getDefaultInitialValue() { return SFColor{0.8, 0.8, 0.8}; }
+  static SFColor getDefaultInitialValue() { return SFColor{0.8f, 0.8f, 0.8f}; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -162,9 +162,9 @@ protected:
                                       std::vector<RangeDiagnostic> &out);
 
 private:
-  SFColor _initialDestination{SFColor{0.8, 0.8, 0.8}};
+  SFColor _initialDestination{SFColor{0.8f, 0.8f, 0.8f}};
 
-  SFColor _initialValue{SFColor{0.8, 0.8, 0.8}};
+  SFColor _initialValue{SFColor{0.8f, 0.8f, 0.8f}};
 
   /**
    * Empty callbacks leave input events unhandled.

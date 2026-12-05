@@ -48,11 +48,11 @@ public:
 
   static SFInt32 getDefaultXDimension() { return 0; }
 
-  static SFFloat getDefaultXSpacing() { return 1.0; }
+  static SFFloat getDefaultXSpacing() { return 1.0f; }
 
   static SFInt32 getDefaultZDimension() { return 0; }
 
-  static SFFloat getDefaultZSpacing() { return 1.0; }
+  static SFFloat getDefaultZSpacing() { return 1.0f; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -408,11 +408,11 @@ private:
 
   SFInt32 _xDimension{0};
 
-  SFFloat _xSpacing{1.0};
+  SFFloat _xSpacing{1.0f};
 
   SFInt32 _zDimension{0};
 
-  SFFloat _zSpacing{1.0};
+  SFFloat _zSpacing{1.0f};
 };
 
 } // namespace x3d::nodes
