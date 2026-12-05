@@ -1,0 +1,116 @@
+---
+title: Write an X3DRC policy
+summary: Give clients tokens and roles, expose the nodes and fields they may see and write, bound values, and allow browser origins.
+tags: [how-to, x3drc, policy, security]
+updated: 2026-12-04
+related:
+  - ../reference/x3drc.md
+  - x3drc-serve-a-scene.md
+  - ../explanation/x3drc.md
+---
+
+# Write an X3DRC policy
+
+The policy file decides who may connect, with which role, and what observers and operators
+see and write. The server reads it at start (`x3drc-serve --policy FILE`, or
+`Policy::load` in your own host). The full rules are in
+[Roles and policy](../reference/x3drc.md#roles-and-policy).
+
+## 1. Hand out tokens
+
+Map each secret to one role. A client sends its token in `session.hello` (or in a WebSocket
+`Authorization: Bearer` header); the role comes from the server, never from the client.
+
+```json
+{
+  "tokens": {
+    "kiosk-7f3a": "observer",
+    "console-91c2": "operator",
+    "author-0b5e": "editor"
+  }
+}
+```
+
+| Role | Sees | Writes |
+|---|---|---|
+| `observer` | Exposed fields | Nothing |
+| `operator` | Exposed fields | Exposed inputOutput fields |
+| `editor` | Every node | Any inputOutput field except the denylist |
+| `admin` | Every node | Also the denylist (`url` fields, Script and shader fields, DIS endpoints) |
+
+Give out the lowest role that does the job. An editor or admin token reaches the whole graph.
+
+## 2. Expose what observers and operators need
+
+Each `expose` rule names one node (`at`: a DEF name or a root path such as `/roots/2`) or every
+node of a `type`, and lists field names, or `"*"` for all of them.
+
+```json
+{
+  "expose": [
+    {"at": "Lamp", "fields": ["intensity", "color", "on"]},
+    {"type": "Transform", "fields": ["translation"]},
+    {"at": "Dashboard", "fields": ["*"]}
+  ]
+}
+```
+
+A `type` rule matches that node type exactly, not types derived from it. Name fields by their
+canonical name (`translation`, not `set_translation`). A node that no
+rule names does not exist for an observer or operator: queries skip it and addresses to it
+get `denied`.
+
+Exposing a field also grants what the scene does with it. A write to an exposed field runs
+the ROUTEs, Scripts and Systems behind it, which may change fields you did not expose.
+
+## 3. Bound and label values
+
+`ranges` bounds every numeric component of a write to that field; `labels` gives the field a
+display name. Both show in `scene.describe`, and the browser console uses the label.
+
+```json
+{"at": "Lamp", "fields": ["intensity", "color"],
+ "ranges": {"intensity": [0, 1], "color": [0, 1]},
+ "labels": {"intensity": "Key light"}}
+```
+
+A write outside a range fails at admission with `invalid_value` and changes nothing.
+
+## 4. Allow browsers and host names
+
+A WebSocket upgrade with an `Origin` header is refused unless the origin is listed. The
+console page that `x3drc-serve --console` serves is always allowed for its own origin.
+
+```json
+{
+  "origins": ["https://console.example.com"],
+  "hosts": ["scene.example.com", "localhost", "127.0.0.1"]
+}
+```
+
+`hosts` lists the `Host` names the server answers to. Without it, only `localhost`,
+`127.0.0.1`, `::1` and the bound address are accepted, which keeps DNS-rebinding pages out.
+Set it when a proxy or another name sits in front.
+
+## 5. Set the stdio role
+
+A stdio session has no token. `"stdio": "observer"` sets its role; `--stdio-role` on the
+command line overrides it. The default is `operator`.
+
+## Check the policy
+
+Start the server; a policy error stops it with the reason, for example
+`policy: expose[1] needs exactly one of at and type`. Unknown members are errors, so typos
+fail loudly. Then connect with each token and describe a node:
+
+```python
+from x3drc.client import Client
+with Client.websocket("ws://127.0.0.1:8765/x3drc", token="kiosk-7f3a") as c:
+    print(c.session["role"], [f["name"] for f in c.describe("Lamp")["fields"]])
+```
+
+## Related
+
+- [Roles and policy](../reference/x3drc.md#roles-and-policy)
+- [Serve a scene over X3DRC](x3drc-serve-a-scene.md)
+- [Why X3DRC: security model](../explanation/x3drc.md#security-model)

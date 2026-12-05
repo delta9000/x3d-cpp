@@ -6,7 +6,8 @@ updated: 2026-12-04
 related:
   - ../explanation/external-script-hosts.md
   - ../reference/subsystems/system-script.md
-  - control-a-scene-with-x3drc.md
+  - x3drc-serve-a-scene.md
+  - ../reference/x3drc-serve.md
 ---
 
 # Run Java Scripts

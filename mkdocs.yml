@@ -52,6 +52,7 @@ nav:
   - Tutorials:
       - Load, run and extract your first scene: tutorials/first-scene.md
       - Tour the x3d command line: tutorials/cli-tour.md
+      - Watch and change a running scene: tutorials/x3drc-first-session.md
   - How-to guides:
       - Embed the runtime:
           - Build and install the SDK: how-to/build-and-install.md
@@ -65,7 +66,13 @@ nav:
           - Convert a scene: how-to/convert-a-scene.md
           - Import a model: how-to/import-a-model.md
           - Measure tick phases: how-to/measure-tick-phases.md
-          - Control a scene with X3DRC: how-to/control-a-scene-with-x3drc.md
+      - Control a running scene (X3DRC):
+          - Serve a scene over X3DRC: how-to/x3drc-serve-a-scene.md
+          - Write an X3DRC policy: how-to/x3drc-write-a-policy.md
+          - Drive a scene from Python: how-to/x3drc-python-client.md
+          - Connect an MCP agent: how-to/x3drc-mcp-agent.md
+          - Use the browser console: how-to/x3drc-browser-console.md
+          - Embed the X3DRC server: how-to/x3drc-embed-the-server.md
           - Run Java Scripts: how-to/run-java-scripts.md
       - Work on x3d-cpp:
           - Verify a change: how-to/verify-a-change.md
@@ -83,7 +90,10 @@ nav:
           - Seam matrix: reference/seam-matrix.md
           - API stability: reference/api-stability.md
           - Script ECMAScript API: reference/script-api.md
+      - X3DRC:
           - X3DRC 0.1 wire protocol: reference/x3drc.md
+          - x3drc-serve: reference/x3drc-serve.md
+          - Python client and MCP adapter: reference/x3drc-python.md
       - Examples:
           - Overview: reference/examples/index.md
           - Headless CPU rasterizer: reference/examples/cpu-raster.md
@@ -170,6 +180,7 @@ nav:
       - Architecture: explanation/architecture.md
       - The tick model: explanation/tick-model.md
       - Seams, ports and backends: explanation/seams.md
+      - Why X3DRC: explanation/x3drc.md
       - External Script hosts: explanation/external-script-hosts.md
       - Decisions (ADRs):
           - ADR template: explanation/decisions/0000-template.md

@@ -22,7 +22,7 @@ Choose a starting point for your work:
 | Add the runtime to an existing application | [Integrate a native host](how-to/integrate-a-native-host.md) |
 | Look up session methods and option defaults | [RuntimeSession and SessionOptions](reference/runtime-session.md) |
 | Understand the runtime's layers | [Architecture](explanation/architecture.md) |
-| Control a running scene from another process | [Control a scene with X3DRC](how-to/control-a-scene-with-x3drc.md) |
+| Control a running scene from another process | [Watch and change a running scene](tutorials/x3drc-first-session.md) |
 
 Browse the sections below for learning tutorials, task guides, exact reference
 material and explanations of the design.
@@ -31,6 +31,7 @@ material and explanations of the design.
 
 - [Load, run and extract your first scene](tutorials/first-scene.md)
 - [Tour the x3d command line](tutorials/cli-tour.md)
+- [Watch and change a running scene](tutorials/x3drc-first-session.md)
 
 ## How-to guides
 
@@ -47,7 +48,16 @@ Embed the runtime:
 - [Convert a scene](how-to/convert-a-scene.md)
 - [Import a model](how-to/import-a-model.md)
 - [Measure tick phases](how-to/measure-tick-phases.md)
-- [Control a scene with X3DRC](how-to/control-a-scene-with-x3drc.md)
+
+Control a running scene (X3DRC):
+
+- [Serve a scene over X3DRC](how-to/x3drc-serve-a-scene.md)
+- [Write an X3DRC policy](how-to/x3drc-write-a-policy.md)
+- [Drive a scene from Python](how-to/x3drc-python-client.md)
+- [Connect an MCP agent](how-to/x3drc-mcp-agent.md)
+- [Use the browser console](how-to/x3drc-browser-console.md)
+- [Embed the X3DRC server](how-to/x3drc-embed-the-server.md)
+- [Run Java Scripts](how-to/run-java-scripts.md)
 
 Work on x3d-cpp:
 
@@ -72,6 +82,8 @@ Using the SDK:
 | [API stability](reference/api-stability.md) | What 0.x releases promise |
 | [Script ECMAScript API](reference/script-api.md) | What code in a Script node can call |
 | [X3DRC 0.1 wire protocol](reference/x3drc.md) | Controlling a running scene from another process |
+| [x3drc-serve](reference/x3drc-serve.md) | The standalone X3DRC server's options, limits and exit codes |
+| [X3DRC Python client and MCP adapter](reference/x3drc-python.md) | The `x3drc` package API and the agent tools |
 | [Examples](reference/examples/index.md) | Every example program and what it shows |
 
 Subsystem pages describe one part of the runtime each; the navigation groups
@@ -97,6 +109,8 @@ groups the findings by component.
 
 - [Architecture](explanation/architecture.md)
 - [The tick model](explanation/tick-model.md)
+- [Why X3DRC](explanation/x3drc.md)
+- [External Script hosts](explanation/external-script-hosts.md)
 - [C ABI design](explanation/decisions/0089-c-api-abi.md)
 - [Seams, ports and backends](explanation/seams.md)
 - [ADR-0087 · Analyser snapshots and Convolver impulse responses](explanation/decisions/0087-audio-analysis-and-convolution.md)
