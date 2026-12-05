@@ -5,7 +5,9 @@
 #include <poll.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
+#include <climits>
 #include <thread>
 
 namespace x3d::x3drc {
@@ -91,19 +93,28 @@ struct StdioTransport::Impl {
     writerWake->notify();
   }
 
+  // `out` belongs to the host and may be a blocking pipe (setting O_NONBLOCK
+  // on it would also change a stderr sharing the same open file). Wait for
+  // POLLOUT or the stop pipe before each write, and write at most PIPE_BUF
+  // bytes: a pipe that polls writable has that much room, so the write
+  // returns without blocking and a peer that stops reading cannot hang
+  // shutdown.
   bool writeAll(const std::string &s) {
     std::size_t off = 0;
     while (off < s.size()) {
-      const ssize_t n = ::write(out, s.data() + off, s.size() - off);
-      if (n < 0) {
+      pollfd fds[2] = {{out, POLLOUT, 0}, {stopRead, POLLIN, 0}};
+      if (::poll(fds, 2, -1) < 0) {
         if (errno == EINTR) continue;
-        if (errno != EAGAIN && errno != EWOULDBLOCK) return false;
-        // A non-blocking stdout with a full pipe: wait until it drains (or
-        // the transport stops) instead of spinning.
-        pollfd fds[2] = {{out, POLLOUT, 0}, {stopRead, POLLIN, 0}};
-        if (::poll(fds, 2, -1) < 0 && errno != EINTR) return false;
-        if (fds[1].revents) return false;
-        continue;
+        return false;
+      }
+      if (fds[1].revents) return false;
+      if (fds[0].revents & (POLLERR | POLLNVAL)) return false;
+      if (!(fds[0].revents & (POLLOUT | POLLHUP))) continue;
+      const std::size_t chunk = std::min<std::size_t>(s.size() - off, PIPE_BUF);
+      const ssize_t n = ::write(out, s.data() + off, chunk);
+      if (n < 0) {
+        if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) continue;
+        return false;
       }
       off += static_cast<std::size_t>(n);
     }

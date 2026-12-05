@@ -18,6 +18,7 @@
 #include <io/file/FileResolver.hpp>
 #endif
 
+#include <charconv>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
@@ -25,12 +26,24 @@
 #include <fstream>
 #include <iterator>
 #include <iostream>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace {
+
+/// A whole string of decimal digits (no sign, space or suffix), or nothing.
+std::optional<unsigned long long> decimal(std::string_view text) {
+  unsigned long long value = 0;
+  const auto *end = text.data() + text.size();
+  const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+  if (text.empty() || text.front() == '-' || ec != std::errc() || ptr != end) return std::nullopt;
+  return value;
+}
 
 volatile std::sig_atomic_t stopRequested = 0;
 volatile std::sig_atomic_t pauseToggles = 0;
@@ -125,13 +138,12 @@ int main(int argc, char **argv) {
     return 2;
   }
   for (const auto &[name, text] : limits) {
-    std::size_t value = 0;
-    try {
-      value = static_cast<std::size_t>(std::stoull(text));
-    } catch (const std::exception &) {
-      std::cerr << "x3drc-serve: --limit " << name << " needs a number\n";
+    const auto parsed = decimal(text);
+    if (!parsed || *parsed > std::numeric_limits<std::size_t>::max()) {
+      std::cerr << "x3drc-serve: --limit " << name << " needs a non-negative number\n";
       return 2;
     }
+    const auto value = static_cast<std::size_t>(*parsed);
     auto &l = options.limits;
     if (name == "maxMessageBytes") l.maxMessageBytes = value;
     else if (name == "maxQueuedSubmits") l.maxQueuedSubmits = value;
@@ -221,7 +233,9 @@ int main(int argc, char **argv) {
       wo.host = listen.substr(0, colon);
       if (wo.host.size() > 2 && wo.host.front() == '[' && wo.host.back() == ']')
         wo.host = wo.host.substr(1, wo.host.size() - 2);
-      wo.port = static_cast<std::uint16_t>(std::stoi(listen.substr(colon + 1)));
+      const auto port = decimal(std::string_view(listen).substr(colon + 1));
+      if (!port || *port > 65535) throw std::runtime_error("--listen port must be a number from 0 to 65535");
+      wo.port = static_cast<std::uint16_t>(*port);
       wo.allowRemote = allowRemote;
       wo.maxMessageBytes = options.limits.maxMessageBytes;
       wo.consolePage = consolePage;

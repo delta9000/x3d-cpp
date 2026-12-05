@@ -80,7 +80,6 @@ struct x3d_session {
   // Handles for nodes without a DEF name (viewpoints), one per identity. They
   // stay allocated until destroy so a host's stale pointer is never dangling.
   std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
-  std::vector<std::weak_ptr<sdk::X3DNode>> viewpoints; // last viewpoint walk
   std::string viewpointDescription, viewpointType, targetDescription, nodeType, fieldName;
   // Views handed out by x3d_session_rendered_texture.
   runtime::extract::RenderedTextureDesc renderedTexture;
@@ -352,15 +351,17 @@ runtime::NavigationSystem &navigationOf(const x3d_session &session) {
 
 void requireInteractive(const x3d_session &session) { (void)navigationOf(session); }
 
-// The scene's viewpoints in document order (each node once).
-void collectViewpoints(x3d_session &session) {
-  session.viewpoints.clear();
+// The scene's viewpoints in document order (each node once). Every call walks
+// the current scene, so indices from count, enumeration, binding and
+// x3d_navigation_data::bound_viewpoint always agree.
+std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &session) {
+  std::vector<std::shared_ptr<sdk::X3DNode>> viewpoints;
   std::unordered_set<const sdk::X3DNode *> seen;
   std::function<void(const std::shared_ptr<sdk::X3DNode> &)> walk =
       [&](const std::shared_ptr<sdk::X3DNode> &node) {
         if (!node || !seen.insert(node.get()).second) return;
         if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node.get()))
-          session.viewpoints.push_back(node);
+          viewpoints.push_back(node);
         runtime::forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) {
           walk(c);
         });
@@ -368,6 +369,7 @@ void collectViewpoints(x3d_session &session) {
   const auto &scene = session.runtime->scene();
   for (const auto &root : scene.rootNodes) walk(root);
   for (const auto &peer : scene.protoPeerNodes) walk(peer);
+  return viewpoints;
 }
 
 x3d_nav_mode navModeOf(runtime::NavigationMode mode) {
@@ -407,7 +409,7 @@ x3d_status queueInput(x3d_session *pointer, const x3d_node *handle, const char *
                 (field.access == AccessType::InputOutput ||
                  (event && field.access == AccessType::InputOnly)),
             X3D_ERR_NOT_WRITABLE, "field does not accept this kind of host input");
-    auto input = x3d::c_api::copyInput(field.type, required(value));
+    auto input = x3d::c_api::copyInput(field, required(value));
     session.pending.push_back({handle, std::move(field.x3dName), std::move(input)});
   });
 }
@@ -681,9 +683,8 @@ std::unique_ptr<x3d_environment> makeEnvironment(const runtime::extract::Backgro
   env->transparency = bg.transparency;
   env->orientation = bg.orientation;
   for (const auto *face : {&bg.front, &bg.back, &bg.left, &bg.right, &bg.top, &bg.bottom}) {
-    const bool authored = !face->url.empty() || !face->multiStages.empty() ||
-                          face->source == runtime::extract::TextureRef::Source::Inline;
-    env->faces.push_back(authored ? std::optional(copyTexture(*face)) : std::nullopt);
+    env->faces.push_back(runtime::extract::BackgroundDesc::authoredFace(*face)
+                             ? std::optional(copyTexture(*face)) : std::nullopt);
   }
   env->fog = fog;
   env->headlight = headlight;
@@ -2099,8 +2100,9 @@ x3d_status x3d_session_navigation(const x3d_session *pointer, x3d_navigation_dat
     if (const auto *vp = ctx.boundViewpoint()) {
       result.near_distance = runtime::geombounds::getField<float>(*vp, "nearDistance", -1.0f);
       result.far_distance = runtime::geombounds::getField<float>(*vp, "farDistance", -1.0f);
-      for (std::size_t i = 0; i < session.viewpoints.size(); ++i)
-        if (session.viewpoints[i].lock().get() == vp) result.bound_viewpoint = static_cast<int32_t>(i);
+      const auto viewpoints = viewpointsOf(session);
+      for (std::size_t i = 0; i < viewpoints.size(); ++i)
+        if (viewpoints[i].get() == vp) result.bound_viewpoint = static_cast<int32_t>(i);
     }
   });
 }
@@ -2109,8 +2111,7 @@ x3d_status x3d_session_viewpoint_count(x3d_session *pointer, size_t *out) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
-    collectViewpoints(session);
-    result = session.viewpoints.size();
+    result = viewpointsOf(session).size();
   });
 }
 
@@ -2118,10 +2119,9 @@ x3d_status x3d_session_viewpoint(x3d_session *pointer, size_t index, x3d_viewpoi
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
-    if (session.viewpoints.empty()) collectViewpoints(session);
-    require(index < session.viewpoints.size(), X3D_ERR_NOT_FOUND, "viewpoint index is out of range");
-    auto node = session.viewpoints[index].lock();
-    require(bool(node), X3D_ERR_DETACHED, "viewpoint was removed; count the viewpoints again");
+    const auto viewpoints = viewpointsOf(session);
+    require(index < viewpoints.size(), X3D_ERR_NOT_FOUND, "viewpoint index is out of range");
+    const auto &node = viewpoints[index];
     session.viewpointDescription =
         sdk::readField<x3d::core::SFString>(*node, "description").value_or("");
     session.viewpointType = std::string(node->nodeTypeName());
@@ -2134,10 +2134,9 @@ x3d_status x3d_session_viewpoint(x3d_session *pointer, size_t index, x3d_viewpoi
 x3d_status x3d_session_bind_viewpoint(x3d_session *pointer, size_t index) {
   return boundary([&] {
     auto &session = checkedSession(pointer);
-    if (session.viewpoints.empty()) collectViewpoints(session);
-    require(index < session.viewpoints.size(), X3D_ERR_NOT_FOUND, "viewpoint index is out of range");
-    auto node = session.viewpoints[index].lock();
-    require(bool(node), X3D_ERR_DETACHED, "viewpoint was removed; count the viewpoints again");
+    const auto viewpoints = viewpointsOf(session);
+    require(index < viewpoints.size(), X3D_ERR_NOT_FOUND, "viewpoint index is out of range");
+    const auto &node = viewpoints[index];
     session.pending.push_back({handleFor(session, node), "set_bind", runtime::FieldValue::of(x3d::core::X3DFieldType::SFBool, true)});
   });
 }

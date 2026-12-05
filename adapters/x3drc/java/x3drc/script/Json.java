@@ -7,8 +7,11 @@ import java.util.Map;
 
 /** Minimal JSON for the X3DRC wire: objects as LinkedHashMap, arrays as List, numbers as Double. */
 final class Json {
+  /** Nesting past this is refused instead of overflowing the stack. */
+  static final int MAX_DEPTH = 256;
   private final String s;
   private int i;
+  private int depth;
 
   private Json(String s) { this.s = s; }
 
@@ -27,8 +30,12 @@ final class Json {
   private Object value() {
     ws();
     char c = s.charAt(i);
-    if (c == '{') return object();
-    if (c == '[') return array();
+    if (c == '{' || c == '[') {
+      if (++depth > MAX_DEPTH) throw new IllegalArgumentException("JSON nested deeper than " + MAX_DEPTH);
+      Object v = c == '{' ? object() : array();
+      depth--;
+      return v;
+    }
     if (c == '"') return string();
     if (s.startsWith("true", i)) { i += 4; return Boolean.TRUE; }
     if (s.startsWith("false", i)) { i += 5; return Boolean.FALSE; }

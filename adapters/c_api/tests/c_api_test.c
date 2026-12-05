@@ -296,7 +296,7 @@ int x3d_c_test_runtime(void)
     const x3d_value none = {X3D_SFVEC3F, 1, NULL};
     const x3d_value input = {X3D_SFFLOAT, 1, &fraction};
     const x3d_value bad_bool = {X3D_SFBOOL, 1, &invalid_boolean};
-    const x3d_value token = {X3D_SFENUM, 1, &opaque};
+    const x3d_value token_as_string = {X3D_SFSTRING, 1, &opaque};
     struct callback_state callback;
     int second_calls = 0, output_calls = 0, cancelled_calls = 0;
     x3d_listener_id second, output_id;
@@ -325,12 +325,12 @@ int x3d_c_test_runtime(void)
     OK(x3d_session_find_def(session, "Box", &node));
     CHECK_C(x3d_session_post_event(session, node, "size", &translate) == X3D_ERR_NOT_WRITABLE);
     OK(x3d_session_find_def(session, "App", &node));
-    CHECK_C(x3d_session_set_field(session, node, "alphaMode", &token) == X3D_ERR_UNSUPPORTED);
     OK(x3d_session_get_field(session, node, "alphaMode", &stored));
     OK(x3d_field_value_view(stored, &view));
     CHECK_C(view.type == X3D_SFENUM && view.count == 1);
     CHECK_C(((const x3d_string *)view.data)->size == 4 &&
             memcmp(((const x3d_string *)view.data)->data, "AUTO", 4) == 0);
+    CHECK_C(x3d_session_set_field(session, node, "alphaMode", &token_as_string) == X3D_ERR_TYPE);
     x3d_field_value_free(stored);
     OK(x3d_session_find_def(session, "Font", &node));
     OK(x3d_session_get_field(session, node, "justify", &stored));

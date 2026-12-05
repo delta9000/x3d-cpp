@@ -65,7 +65,11 @@ final class Fields {
 
     @Override public String getFieldTypeString() { return type; }
 
-    @Override public boolean isReadable() { return access != X3DFieldTypes.INITIALIZE_ONLY || backing.local(); }
+    /** inputOnly fields hold no value; a Script reads its own initializeOnly fields only. */
+    @Override public boolean isReadable() {
+      if (access == X3DFieldTypes.INPUT_ONLY) return false;
+      return access != X3DFieldTypes.INITIALIZE_ONLY || backing.local();
+    }
 
     @Override public boolean isWritable() {
       return access == X3DFieldTypes.OUTPUT_ONLY || access == X3DFieldTypes.INPUT_OUTPUT;

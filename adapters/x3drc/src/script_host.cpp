@@ -23,6 +23,9 @@
 #include <map>
 #include <optional>
 #include <stdexcept>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
 
 #include <fcntl.h>
 #include <poll.h>
@@ -188,6 +191,15 @@ struct ProxyScriptEngine::Impl {
     /// Lifecycle hooks the program implements (script.load's `hooks`); the
     /// runtime skips calls to the others. Absent `hooks` means all of them.
     bool initialize = true, prepareEvents = true, eventsProcessed = true;
+    /// Node handles this Script was given (field values, events, getNode).
+    /// It may name only these: a handle is a guessable slot number, so an
+    /// unissued one would otherwise reach any node in the context.
+    mutable std::unordered_set<std::uint64_t> issued;
+    bool wasIssued(runtime::NodeId id) const { return issued.count(issueKey(id)) != 0; }
+    void issue(runtime::NodeId id) const { issued.insert(issueKey(id)); }
+    static std::uint64_t issueKey(runtime::NodeId id) {
+      return (std::uint64_t(id.slot) << 32) | id.generation;
+    }
   };
   std::map<ScriptHandle, Slot> scripts;
   ScriptHandle nextHandle = 1;
@@ -367,7 +379,10 @@ struct ProxyScriptEngine::Impl {
         scripts.erase(h);
         continue;
       }
-      if (scripts[h].initialize) lifecycle(h, "script.initialize", Obj().num("time", scripts[h].sai->currentTime()));
+      // Nested calls during the load may have retired this Script.
+      auto it = scripts.find(h);
+      if (it != scripts.end() && it->second.initialize)
+        lifecycle(h, "script.initialize", Obj().num("time", it->second.sai->currentTime()));
     }
     restarting = false;
     return running();
@@ -620,22 +635,24 @@ struct ProxyScriptEngine::Impl {
 
   // ---- values ----------------------------------------------------------------
 
-  std::string encodeNode(SaiContext &sai, const NodePtr &n) {
+  std::string encodeNode(const Slot &slot, const NodePtr &n) {
     if (!n) return "null";
-    const runtime::NodeId nid = sai.context().idOf(n);
-    return nid ? Obj().str("$ref", nodeHandle(nid)).done() : "null";
+    const runtime::NodeId nid = slot.sai->context().idOf(n);
+    if (!nid) return "null";
+    slot.issue(nid);
+    return Obj().str("$ref", nodeHandle(nid)).done();
   }
 
   /// The wire form of a boxed field value; node values as {"$ref": handle}.
-  std::optional<std::string> encodeAny(SaiContext &sai, core::X3DFieldType type, const std::any &v) {
+  std::optional<std::string> encodeAny(const Slot &slot, core::X3DFieldType type, const std::any &v) {
     if (type == core::X3DFieldType::SFNode) {
       const NodePtr *n = std::any_cast<NodePtr>(&v);
-      return n ? encodeNode(sai, *n) : std::string("null");
+      return n ? encodeNode(slot, *n) : std::string("null");
     }
     if (type == core::X3DFieldType::MFNode) {
       Arr a;
       if (const auto *ns = std::any_cast<std::vector<NodePtr>>(&v))
-        for (const NodePtr &n : *ns) a.raw(encodeNode(sai, n));
+        for (const NodePtr &n : *ns) a.raw(encodeNode(slot, n));
       return a.done();
     }
     auto fv = runtime::FieldValue::fromAny(type, v);
@@ -644,11 +661,11 @@ struct ProxyScriptEngine::Impl {
   }
 
   /// `null` or {"$ref": handle} to a live node, as a shared pointer.
-  std::optional<NodePtr> decodeNode(SaiContext &sai, const JsonValue &j, RpcError &err) {
+  std::optional<NodePtr> decodeNode(const Slot &slot, const JsonValue &j, RpcError &err) {
     if (j.isNull()) return NodePtr{};
     const JsonValue *ref = j.member("$ref");
     auto nid = ref && ref->isString() ? nodeIdOf(ref->str) : std::nullopt;
-    NodePtr n = nid ? sai.context().lockById(*nid) : NodePtr{};
+    NodePtr n = nid && slot.wasIssued(*nid) ? slot.sai->context().lockById(*nid) : NodePtr{};
     if (!n) {
       err = {-32014, "stale_handle", "not a live node reference"};
       return std::nullopt;
@@ -656,10 +673,10 @@ struct ProxyScriptEngine::Impl {
     return n;
   }
 
-  std::optional<std::any> decodeAny(SaiContext &sai, core::X3DFieldType type, const JsonValue &value,
+  std::optional<std::any> decodeAny(const Slot &slot, core::X3DFieldType type, const JsonValue &value,
                                     RpcError &err) {
     if (type == core::X3DFieldType::SFNode) {
-      auto n = decodeNode(sai, value, err);
+      auto n = decodeNode(slot, value, err);
       if (!n) return std::nullopt;
       return std::any(*n);
     }
@@ -670,7 +687,7 @@ struct ProxyScriptEngine::Impl {
       }
       std::vector<NodePtr> out;
       for (const auto &e : value.array) {
-        auto n = decodeNode(sai, *e, err);
+        auto n = decodeNode(slot, *e, err);
         if (!n) return std::nullopt;
         out.push_back(*n);
       }
@@ -705,7 +722,7 @@ struct ProxyScriptEngine::Impl {
         return false;
       }
     }
-    auto v = decodeAny(sai, info->type, value, err);
+    auto v = decodeAny(self, info->type, value, err);
     if (!v) return false;
     sai.setField(node, info->x3dName, std::move(*v));
     return true;
@@ -779,7 +796,7 @@ struct ProxyScriptEngine::Impl {
     nodes::X3DNode *n = nullptr;
     if (!addr->handle.empty()) {
       auto nid = nodeIdOf(addr->handle);
-      n = nid ? caller.sai->context().nodeById(*nid) : nullptr;
+      n = nid && caller.wasIssued(*nid) ? caller.sai->context().nodeById(*nid) : nullptr;
       if (!n) err = {-32014, "stale_handle", "no live node " + at->str};
       return n;
     }
@@ -839,6 +856,7 @@ struct ProxyScriptEngine::Impl {
         err = {-32013, "not_found", "node has no identity"};
         return {};
       }
+      caller->issue(nid);
       return Obj().str("node", nodeHandle(nid)).str("type", node->nodeTypeName()).done();
     }
     const std::string *field = str(params, "field", err);
@@ -871,7 +889,7 @@ struct ProxyScriptEngine::Impl {
     if (isValueType(info->type)) {
       if (auto fv = runtime::readFieldValue(*node, *info)) v = encodeValue(*fv);
     } else {
-      v = encodeAny(sai, info->type, info->get(*node));
+      v = encodeAny(*caller, info->type, info->get(*node));
     }
     if (!v) {
       err = {-32603, "", "unreadable value"};
@@ -881,36 +899,78 @@ struct ProxyScriptEngine::Impl {
   }
 
   /// A class file next to the Script's own, fetched through the runtime's
-  /// resolver. `path` is relative to the directory of the Script's url, as a
-  /// package path ("Helper.class", "../util/Vec.class").
+  /// resolver as a Script asset. `path` is relative to the directory of the
+  /// Script's url, as a package path ("Helper.class", "../util/Vec.class"):
+  /// leading ".." segments may climb only the directories of that url, so a
+  /// class never comes from outside the tree the Script itself came from.
   std::string loadClass(const Slot &caller, const JsonValue *params, RpcError &err) {
     const std::string *path = str(params, "path", err);
     if (!path) return {};
     const bool clean = path->size() > 6 && path->size() < 512 && path->ends_with(".class") &&
-                       path->find("//") == std::string::npos &&
                        std::all_of(path->begin(), path->end(), [](char c) {
                          return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '$' || c == '.' ||
                                 c == '/';
                        });
-    if (!clean || caller.classUrl.empty() || !options.resolver) {
+    std::optional<std::string> url;
+    if (clean && !caller.classUrl.empty() && options.resolver) url = classUrlFor(caller.classUrl, *path);
+    if (!url) {
       err = {-32013, "not_found", "no class " + *path};
       return {};
     }
-    const auto slash = caller.classUrl.find_last_of('/');
-    const std::string url =
-        (slash == std::string::npos ? std::string() : caller.classUrl.substr(0, slash + 1)) + *path;
-    const auto r = options.resolver(url, runtime::extract::AssetKind::Inline);
+    const auto r = options.resolver(*url, runtime::extract::AssetKind::Script);
     if (!r.ready()) {
-      err = {-32013, "not_found", "no class at " + url};
+      err = {-32013, "not_found", "no class at " + *url};
       return {};
     }
     return Obj().str("bytes", base64(std::string(r.bytes.begin(), r.bytes.end()))).done();
   }
 
+  /// `path` joined to the directory of `base`, or nothing when a segment is
+  /// empty or ".", a ".." follows a name, or the ".." segments climb above
+  /// the directories `base` names (never past its scheme and authority).
+  static std::optional<std::string> classUrlFor(const std::string &base, std::string_view path) {
+    std::string prefix;
+    std::string_view rest = base;
+    if (const auto scheme = rest.find("://"); scheme != std::string_view::npos) {
+      const auto root = rest.find('/', scheme + 3);
+      if (root == std::string_view::npos) return std::nullopt;
+      prefix = std::string(rest.substr(0, root + 1));
+      rest.remove_prefix(root + 1);
+    } else if (rest.starts_with('/')) {
+      prefix = "/";
+      rest.remove_prefix(1);
+    }
+    std::vector<std::string_view> dirs;
+    for (std::size_t slash; (slash = rest.find('/')) != std::string_view::npos; rest.remove_prefix(slash + 1))
+      dirs.push_back(rest.substr(0, slash));
+    bool named = false;
+    while (!path.empty()) {
+      const auto slash = path.find('/');
+      const std::string_view seg = path.substr(0, slash);
+      path = slash == std::string_view::npos ? std::string_view() : path.substr(slash + 1);
+      if (seg.empty() || seg == "." || (slash != std::string_view::npos && path.empty())) return std::nullopt;
+      if (seg == "..") {
+        if (named || dirs.empty()) return std::nullopt;
+        dirs.pop_back();
+      } else {
+        named = true;
+        dirs.push_back(seg);
+      }
+    }
+    std::string url = prefix;
+    for (std::size_t i = 0; i < dirs.size(); ++i) {
+      if (i) url += '/';
+      url += dirs[i];
+    }
+    return url;
+  }
+
   // ---- lifecycle -----------------------------------------------------------
 
   bool sendLoad(ScriptHandle h) {
-    Slot &slot = scripts[h];
+    auto found = scripts.find(h);
+    if (found == scripts.end()) return false;
+    Slot &slot = found->second;
     nodes::Script &node = *slot.node;
     SaiContext &sai = *slot.sai;
     Arr fields;
@@ -918,7 +978,7 @@ struct ProxyScriptEngine::Impl {
       Obj o;
       o.str("name", f.x3dName).str("type", wireTypeName(f.type)).str("access", accessName(f.access));
       if (f.access != core::AccessType::InputOnly && f.get)
-        if (auto v = encodeAny(sai, f.type, f.get(node))) o.raw("value", *v);
+        if (auto v = encodeAny(slot, f.type, f.get(node))) o.raw("value", *v);
       fields.raw(o.done());
     }
     Arr url;
@@ -948,13 +1008,15 @@ struct ProxyScriptEngine::Impl {
       params.str("source", slot.source);
     }
     Reply r = call(h, "script.load", std::move(params), options.startBudget);
-    if (!r.ok) return false;
+    // A nested call during the load may have retired this Script.
+    auto it = scripts.find(h);
+    if (!r.ok || it == scripts.end()) return false;
     if (const JsonValue *hooks = r.result ? r.result->member("hooks") : nullptr; hooks && hooks->isArray()) {
       auto has = [&](const char *name) {
         return std::any_of(hooks->array.begin(), hooks->array.end(),
                            [&](const auto &v) { return v->isString() && v->str == name; });
       };
-      Slot &s = scripts[h];
+      Slot &s = it->second;
       s.initialize = has("initialize");
       s.prepareEvents = has("prepareEvents");
       s.eventsProcessed = has("eventsProcessed");
@@ -1051,7 +1113,7 @@ void ProxyScriptEngine::invoke(ScriptHandle h, const std::string &eventName, con
                                core::X3DFieldType type, double timestamp) {
   auto it = impl_->scripts.find(h);
   if (it == impl_->scripts.end()) return;
-  auto v = impl_->encodeAny(*it->second.sai, type, value);
+  auto v = impl_->encodeAny(it->second, type, value);
   Obj params;
   params.str("field", eventName).num("time", timestamp).raw("value", v ? *v : "null");
   impl_->lifecycle(h, "script.invoke", std::move(params));
@@ -1067,7 +1129,7 @@ void ProxyScriptEngine::updateField(ScriptHandle h, const std::string &name, con
                                     core::X3DFieldType type) {
   auto it = impl_->scripts.find(h);
   if (it == impl_->scripts.end() || !impl_->running() || impl_->busy) return;
-  auto v = impl_->encodeAny(*it->second.sai, type, value);
+  auto v = impl_->encodeAny(it->second, type, value);
   if (!v) return;
   // A notification: ordered on the stream before the invoke that follows it.
   impl_->sendLine(Obj()
