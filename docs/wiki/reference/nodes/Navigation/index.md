@@ -18,5 +18,5 @@ Levels 1, 2, 3 · profiles: Interchange, Interactive, Immersive, Full. Status co
 | [LOD](LOD.md) | 2 | — | — | 2 | — |
 | [NavigationInfo](NavigationInfo.md) | 1 | — | ✓ | 4 | — |
 | [OrthoViewpoint](OrthoViewpoint.md) | 3 | — | ✓ | 1 | — |
-| [Viewpoint](Viewpoint.md) | 1 | — | ◑ | 9 | BIND-UNBOUND-ORIGIN |
+| [Viewpoint](Viewpoint.md) | 1 | — | ✓ | 9 | — |
 | [ViewpointGroup](ViewpointGroup.md) | 3 | — | — | 1 | — |

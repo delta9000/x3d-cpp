@@ -129,9 +129,12 @@ def apply_errata(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]
 
 Errata are applied on `load_manifest`; the committed JSON files remain byte-faithful to the UOM. The current records are listed on the generated [errata page](../errata.md).
 
-A `type` or `accessType` erratum also applies to the generator's parsed model
-(`apply_errata_model`, called by `x3d-cpp-gen` after `parse_x3d_model`), so
-the bindings carry the corrected field.
+A `type`, `accessType` or `default` erratum also applies to the generator's
+parsed model (`apply_errata_model`, called by `x3d-cpp-gen` after
+`parse_x3d_model`), so the bindings carry the corrected field. When a node's
+default for an inherited field differs from the declaring class's, the
+generated node constructor sets it and the node declares its own
+`getDefault<Name>()`.
 
 - `ERRATA` can only rewrite an attribute of a field that exists.
 - Fields the published standard defines but the vendored UOM omits go in

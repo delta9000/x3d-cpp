@@ -245,7 +245,7 @@ lists the layer's viewpoints.
 | `projection(cam, aspect)` | GL clip-space perspective or orthographic matrix (`CameraFit.hpp`) |
 | `lookAt(eye, target, up)` | World->camera matrix |
 | `fitClipPlanes(cam, bounds)` | Near and far that cover a world box |
-| `fitCamera(bounds, fov, direction, margin)` | A camera framing a world box from `direction`, for a scene with no bound Viewpoint. The runtime keeps its own unbound default (BIND-UNBOUND-ORIGIN) |
+| `fitCamera(bounds, fov, direction, margin)` | A camera framing a world box from `direction`, for a scene with no bound Viewpoint. The runtime's own unbound viewer stays at the Viewpoint default position (0 0 10) |
 
 ### Light frames
 

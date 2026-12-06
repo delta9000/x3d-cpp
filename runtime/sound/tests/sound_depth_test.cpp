@@ -31,6 +31,7 @@ struct SoundScene {
     scene.rootNodes = std::move(roots);
     ctx.buildSceneGraph(scene);
     attachStandardRuntime(scene, ctx);
+    ctx.setViewerWorldPose(Mat4::identity()); // listener at the origin facing -Z
     sound->setListener(listener);
     for (const auto &root : scene.rootNodes) sound->attach(root.get(), ctx);
     ctx.addSystem(sound);

@@ -85,7 +85,7 @@ TEST_CASE("viewer_world_pose_lifetime_and_authored_query") {
   empty.setViewerWorldPose(absolute);
   checkMatrix(empty.viewMatrix(), absolute.inverse());
   empty.clearViewerWorldPose();
-  checkMatrix(empty.viewMatrix(), sdk::Mat4::identity());
+  checkMatrix(empty.viewMatrix(), sdk::X3DExecutionContext::defaultViewerPose().inverse());
 }
 
 TEST_CASE("viewer_world_pose_preserves_relative_bind_transition") {

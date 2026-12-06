@@ -7346,7 +7346,7 @@
           ]
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "23.2.3; 23.3.1; 23.4.4; 7.2.2; 23.3.1, 23.4.7; ISO/IEC 19775-1 \u00a723.2.3; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 23.4.6; 9.4.3; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -16003,14 +16003,13 @@
       "interfaces": [
         "X3DViewpointNode"
       ],
-      "kind": "deviation",
       "nodes": [
         "Viewpoint"
       ],
-      "note": "Deliberate (ADR-0073): head tracking composes after the origin base; boundViewpoint() stays null and no node is created. Moving to (0 0 10) changed sound attenuation and GeoLOD fixtures that encode the origin contract, so it is deferred until those are migrated. Hosts that want spec framing bind an explicit Viewpoint or call setViewerWorldPose. Regression of the current behaviour: default_viewer_test.cpp.",
+      "note": "ADR-0106 (supersedes ADR-0073's origin base): X3DExecutionContext::defaultViewerPose() is the camera base without a bound Viewpoint; head tracking composes after it, boundViewpoint() stays null and no node is created. A SpatialSound without a ListenerPointSource listens from the same view (16.4.13). Tests: default_viewer_test.cpp, viewer_world_pose_test.cpp, sound_breadth_test.cpp (no-listener SpatialSound); recorded scene-suite baselines carry the camera at (0 0 10).",
       "severity": "minor",
-      "status": "deferred",
-      "summary": "With no bound Viewpoint the runtime viewer (camera and listener) sits at the world origin with identity orientation, not at the Viewpoint default position (0 0 10) a browser presents for a scene without one."
+      "status": "fixed",
+      "summary": "With no bound Viewpoint the runtime viewer (camera and listener) sits at the Viewpoint default position (0 0 10) looking down -Z."
     },
     {
       "clause": "23.4.4",
@@ -19666,14 +19665,13 @@
         "NurbsSet.bboxDisplay"
       ],
       "id": "NURBS-SET-BBOXDISPLAY",
-      "kind": "uom",
       "nodes": [
         "NurbsSet"
       ],
-      "note": "The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.3.1). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.",
+      "note": "The 4.1 UOM gives NurbsSet X3DBoundedObject's default FALSE (10.3.1); the ERRATA overlay (src/x3d_cpp_gen/conformance/errata.py) records the deviation and sets the default to TRUE in the loaded 4.1 manifest and the generated bindings (the NurbsSet constructor sets it). Tests: tests/conformance/test_errata.py and tests/scenes/NURBS/nurbs-set.",
       "severity": "minor",
-      "status": "open",
-      "summary": "NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE."
+      "status": "fixed",
+      "summary": "NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares."
     },
     {
       "clause": "35.4.2",
@@ -19781,10 +19779,10 @@
       "nodes": [
         "Text"
       ],
-      "note": "The extractor computes the three outputs when it lays the text out and stores them on the node; nothing is posted to the event cascade. Held by tests/scenes/Text/text and Text/font-replacement-redraw.",
+      "note": "TextSystem (runtime/events/TextSystem.hpp, attachStandardRuntime) lays each Text out with the session's FontMetrics when it attaches and when string, fontStyle, length, maxExtent or a field of its FontStyle changes, and posts all three outputs at that timestamp. A font change on the host (invalidateText, invalidateGlyphs, or a glyph that was still loading) lays it out again and posts the outputs that changed. Tests: text_extract_test \"TextSystem outputs\", tests/scenes/Text/text and Text/font-replacement-redraw.",
       "severity": "minor",
-      "status": "open",
-      "summary": "Text origin, lineBounds and textBounds are written to the fields without events, so a ROUTE from them never fires."
+      "status": "fixed",
+      "summary": "Text origin, lineBounds and textBounds are sent as events at the timestamp of each redraw, so ROUTEs from them run in the same tick."
     },
     {
       "clause": "4.4.2.2, 13.3.4, 13.3.5, 13.3.6",
@@ -20430,6 +20428,7 @@
       "Switch",
       "TexCoordChaser2D",
       "TexCoordDamper2D",
+      "Text",
       "TextureBackground",
       "TextureCoordinate",
       "TextureProjector",
@@ -20473,14 +20472,14 @@
     ]
   },
   "summary": {
-    "closed_count": 429,
+    "closed_count": 432,
     "component_count": 37,
-    "deferred_count": 3,
+    "deferred_count": 2,
     "finding_count": 441,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,
-      "minor": 10
+      "minor": 7
     }
   },
   "unresolved_findings": []

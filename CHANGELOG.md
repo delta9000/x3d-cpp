@@ -570,6 +570,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Unbound viewer at (0 0 10) (ADR-0106).** With no bound Viewpoint the
+  camera starts at the Viewpoint default position looking down −Z
+  (`X3DExecutionContext::defaultViewerPose()`, `viewerBasePose()`), and head
+  tracking composes after it. A `SpatialSound` without a `ListenerPointSource`
+  listens from the current view, as `Sound` does.
 - **`collectRangeWarnings` moved into `x3d::runtime`.** It was declared in the
   global namespace; `x3d::authoring` and `x3d::sdk` re-export it. Code that
   called it unqualified adds `x3d::runtime::` or a using-declaration.
@@ -719,6 +724,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Text outputs are events.** `TextSystem` (attached by
+  `attachStandardRuntime`) sends Text `origin`, `lineBounds` and `textBounds`
+  at the timestamp of each redraw, so ROUTEs from them run in the same tick;
+  extraction no longer writes them to the node. `extract::setTextOutputs` is
+  removed.
+- `NurbsSet.bboxDisplay` defaults to TRUE, as the §27.4.8 signature declares;
+  the 4.1 UOM's FALSE is recorded in the errata overlay, which can now
+  correct a field's default.
 - `x3d sim` rejects an `--fps` whose tick times overflow to infinity and
   non-finite `--move` coordinates or durations, so `--json` stays valid JSON;
   `x3d_scene_run` rejects non-finite `fps`, `t0`, action times and numbers.

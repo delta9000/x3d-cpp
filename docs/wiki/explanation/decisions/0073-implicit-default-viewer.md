@@ -12,8 +12,10 @@ related:
 
 ## Status
 
-Accepted. The origin-preserving revision is implemented; `default_viewer_test.cpp`
-covers it.
+Superseded in part by
+[ADR-0106](0106-unbound-viewer-default-pose.md): the unbound base is now the
+Viewpoint default pose (0 0 10), not the origin. Head tracking composing after
+the base, the absolute override, and creating no node still hold.
 
 ## Problem
 

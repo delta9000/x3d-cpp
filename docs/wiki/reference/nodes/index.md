@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 2 major, 10 minor (3 deferred) |
-| Fixed or closed findings | 429 |
+| Open or deferred findings | 2 major, 7 minor (2 deferred) |
+| Fixed or closed findings | 432 |
 
 ## Components
 
@@ -41,8 +41,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Layering](Layering/index.md) | 1 | 3 | 3 | — | — | 1 maj | Full |
 | [Layout](Layout/index.md) | 1,2 | 5 | 5 | — | — | — | Full |
 | [Lighting](Lighting/index.md) | 1,2 | 4 | 4 | — | — | — | Inter, Iact, Imm, Full |
-| [NURBS](NURBS/index.md) | 1,2,3,4 | 13 | 13 | 5/5 | — | 1 min | Full |
-| [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7 | — | 3✓ 1◑ | 1 min | Inter, Iact, Imm, Full |
+| [NURBS](NURBS/index.md) | 1,2,3,4 | 13 | 13 | 5/5 | — | — | Full |
+| [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7 | — | 4✓ | — | Inter, Iact, Imm, Full |
 | [Networking](Networking/index.md) | 2,3,4 | 4 | 4 | 0/1 | 1✓ | — | Iact, Imm, Full |
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 10 | — | — | — | Full |
 | [Picking](Picking/index.md) | 1,2,3 | 5 | 5 | — | 4✓ | 1 min | Full |
@@ -53,7 +53,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Shaders](Shaders/index.md) | 1 | 8 | 8 | — | — | — | Full |
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 10 | — | — | — | Inter, Iact, Imm, Full |
 | [Sound](Sound/index.md) | 1,2 | 21 | 21 | — | 9✓ 3◑ 1? | 1 min | Imm, Full |
-| [Text](Text/index.md) | 1,2 | 3 | 3 | 1/1 | — | 1 min | Imm, Full |
+| [Text](Text/index.md) | 1,2 | 3 | 3 | 1/1 | — | — | Imm, Full |
 | [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2 | — | — | 1 min | Full |
 | [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 11 | — | 1✓ | — | Inter, Iact, Imm, Full |
 | [Texturing3D](Texturing3D/index.md) | 1,2 | 7 | 7 | — | — | — | Full |

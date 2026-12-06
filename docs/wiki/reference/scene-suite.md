@@ -83,7 +83,7 @@ An input runs before the tick at its `at` time.
 | Form | Effect |
 |---|---|
 | `send: Node.field`, `value: V` | Posts an event. `V` uses XML attribute syntax. An SFNode or MFNode value is written as DEF names, `NULL` for no node. `set_x` and `x_changed` name an inputOutput field `x`. A send to an initializeOnly field is an error |
-| `viewer: {position: [x, y, z], orientation: [x, y, z, angle]}` | Sets the viewer pose relative to the bound Viewpoint |
+| `viewer: {position: [x, y, z], orientation: [x, y, z, angle]}` | Sets the viewer pose relative to the bound Viewpoint, or to the default viewer at (0 0 10) when none is bound |
 | `pointer: {origin: [x, y, z], direction: [x, y, z]}` | Puts the pointer on a world-space ray |
 | `pointer: away` | Takes the pointer out of the view |
 | `button: down` or `up` | Primary pointer button |

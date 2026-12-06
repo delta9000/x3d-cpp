@@ -1,4 +1,5 @@
-// Bind the §15 layout engine to glyph meshes and Text output fields.
+// Bind the §15 layout engine to glyph meshes (TextSystem.hpp sends the Text
+// output fields from the same layout).
 // Text meshes are two-sided (§15.2.1.2). Pending glyphs are retried each frame;
 // failed glyphs are skipped.
 #ifndef X3D_RUNTIME_EXTRACT_TEXT_EXTRACT_HPP
@@ -52,8 +53,8 @@ using geombounds::makeLayoutMetricsAdapter;
 // spans the scaled advance on the major axis and the line's descent to ascent
 // relative to its baseline on the minor axis.
 //
-// `outLayout` (optional) receives the TextLayoutResult so the caller can set the
-// Text node outputs without recomputing. `outGlyphs` receives the atlas and
+// `outLayout` (optional) receives the TextLayoutResult (TextSystem sends the
+// Text outputs from it). `outGlyphs` receives the atlas and
 // retry dependencies of the content glyphs.
 inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
                               TextLayoutResult *outLayout = nullptr,
@@ -207,36 +208,6 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   mesh.hasNormals = !mesh.normals.empty();
   mesh.hasColors = false;
   return mesh;
-}
-
-// setTextOutputs — write the layout result back onto the Text node's outputOnly
-// fields (textBounds: SFVec2f, lineBounds: MFVec2f, origin: SFVec3f) via the
-// reflection `set` lambdas the generated node exposes for its emit* outputs.
-// §15.4.2: these outputs are generated when length[] and maxExtent are default
-// and on redraws; we always populate them (a superset — harmless when set).
-// Returns the number of output fields successfully written.
-inline int setTextOutputs(X3DNode &textNode, const TextLayoutResult &layout) {
-  int written = 0;
-  const auto setField = [&](const char *name, const std::any &v) -> bool {
-    for (auto &f : textNode.fields())
-      if (f.x3dName == name && f.set) { f.set(textNode, v); return true; }
-    return false;
-  };
-
-  if (setField("textBounds",
-               std::any(SFVec2f{layout.textBoundsX, layout.textBoundsY})))
-    ++written;
-
-  MFVec2f lb;
-  lb.reserve(layout.lineBounds.size());
-  for (const auto &b : layout.lineBounds) lb.push_back(SFVec2f{b.width, b.height});
-  if (setField("lineBounds", std::any(lb))) ++written;
-
-  if (setField("origin", std::any(SFVec3f{layout.originX, layout.originY,
-                                          layout.originZ})))
-    ++written;
-
-  return written;
 }
 
 } // namespace x3d::runtime::extract

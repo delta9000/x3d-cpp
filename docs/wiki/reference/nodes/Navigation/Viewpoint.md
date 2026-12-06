@@ -20,7 +20,7 @@ Viewpoint provides a specific location and direction where the user may view the
 | Inherits | X3DViewpointNode |
 | containerField | `children` |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 9 |
 
 ## Fields
@@ -45,10 +45,9 @@ Viewpoint provides a specific location and direction where the user may view the
 
 ## Findings
 
-- **BIND-UNBOUND-ORIGIN** [minor/deferred · deviation] (23.3.1, 23.4.7): With no bound Viewpoint the runtime viewer (camera and listener) sits at the world origin with identity orientation, not at the Viewpoint default position (0 0 10) a browser presents for a scene without one.
-    - Deliberate (ADR-0073): head tracking composes after the origin base; boundViewpoint() stays null and no node is created. Moving to (0 0 10) changed sound attenuation and GeoLOD fixtures that encode the origin contract, so it is deferred until those are migrated. Hosts that want spec framing bind an explicit Viewpoint or call setViewerWorldPose. Regression of the current behaviour: default\_viewer\_test.cpp.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (24)"
+??? note "Fixed and closed findings (25)"
 
     - **BIND-01** [critical/closed] (23.2.3): Navigation writes back into authored position/orientation — corrupts authored values, breaks retainUserOffsets and ROUTE/Script readers (CAVE-critical).
     - **BIND-02** [critical/closed] (23.3.1): Viewpoint.navigationInfo field ignored — bound viewpoint never dispatches set\_bind to its NavigationInfo.
@@ -68,6 +67,7 @@ Viewpoint provides a specific location and direction where the user may view the
     - **AUD-NAV-2** [minor/closed] (23.4.4): TELEPORT (and zero-duration) transitions never emit transitionComplete.
     - **AUD-NET-3** [minor/closed] (9.4.3): LoadSensor counts an Anchor's target Viewpoint as loaded before it is bound.
     - **BIND-09** [minor/closed] (23.3.1): Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
+    - **BIND-UNBOUND-ORIGIN** [minor/fixed] (23.3.1, 23.4.7): With no bound Viewpoint the runtime viewer (camera and listener) sits at the Viewpoint default position (0 0 10) looking down -Z.
     - **EXTRACT-VISIBILITY-HINT-DELTA** [minor/fixed]: Optional RenderItem origin-distance visibility hints stayed stale after view, limit and placement changes.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NAV-SMALL-ROTATION** [minor/fixed] (ISO/IEC 19775-1 §23.2.3): Matrix-to-rotation conversion lost small camera rotations through an unnormalized quaternion.

@@ -246,13 +246,14 @@ TEST_CASE("Billboard light and projector frames follow the tracked view") {
   scene.addRootNode(billboard);
   X3DExecutionContext ctx;
   ctx.buildSceneGraph(scene);
-  ctx.setHeadPose({0, 0, 10}, {0, 1, 0, 0});
+  // Head poses are relative to the unbound viewer at (0 0 10): eye at (0 0 10).
+  ctx.setHeadPose({0, 0, 0}, {0, 1, 0, 0});
   ctx.tick(0.0);
   extract::SceneExtractor ex(ctx, scene);
   ex.fullSnapshot();
   REQUIRE(ex.lights().size() == 1);
   CHECK(ex.lights()[0].worldLocation.z == doctest::Approx(1));
-  ctx.setHeadPose({10, 0, 0}, {0, 1, 0, 0});
+  ctx.setHeadPose({10, 0, -10}, {0, 1, 0, 0}); // eye at (10 0 0)
   ctx.tick(0.1);
   auto delta = ex.delta();
   CHECK(delta.lightsChanged);

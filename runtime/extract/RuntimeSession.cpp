@@ -3,6 +3,7 @@
 
 #include "RuntimeSession.hpp"
 #include "InlineRuntimeSystem.hpp"
+#include "TextSystem.hpp"
 
 #include <algorithm>
 
@@ -110,6 +111,9 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
                           // this one drives the matching §31 events.
                           options.meshOptions.shaders,
                           std::move(options.assetResolverWithBase));
+  if (options.standardRuntime)
+    if (auto text = ctx_.findSystem<TextSystem>())
+      text->setFontMetrics(options.meshOptions.fontMetrics); // the extractor's layout
   if (options.standardRuntime)
     if (auto dis = ctx_.findSystem<DisSystem>()) {
       dis->setOptions(options.disOptions);

@@ -10,6 +10,7 @@
 #include "AnchorSystem.hpp"       // AnchorActivationHandler, AnchorSystem::AnchorHandler
 #include "AssetResolver.hpp"      // extract::AssetResolver, AssetResolverWithBase
 #include "InlineResolver.hpp"
+#include "FontMetrics.hpp"        // extract::FontMetrics
 #include "ShaderOptions.hpp"      // extract::ShaderOptions
 #include "X3DExecutionContext.hpp"
 #include "X3DScene.hpp"
@@ -28,6 +29,7 @@ namespace x3d::runtime {
 class LoadSensorSystem;
 class ShaderSystem;
 class TextureProjectorSystem;
+class TextSystem;
 class GeneratedCubeMapSystem;
 class RenderedTextureSystem;
 class ParticleSystemSim;
@@ -144,6 +146,15 @@ attachShaders(Scene &scene, X3DExecutionContext &ctx,
  */
 std::shared_ptr<TextureProjectorSystem>
 attachTextureProjectors(Scene &scene, X3DExecutionContext &ctx);
+
+/**
+ * @brief §15.4.2 Text outputs: origin, lineBounds and textBounds on each
+ *        redraw, laid out with `metrics` (pass the extractor's
+ *        MeshBuildOptions::fontMetrics; empty is the monospace stub the
+ *        extractor uses then). RuntimeSession sets its own.
+ */
+std::shared_ptr<TextSystem> attachText(Scene &scene, X3DExecutionContext &ctx,
+                                       extract::FontMetrics metrics = {});
 
 /**
  * @brief §34.4.2 GeneratedCubeMapTexture: reset `update` `NEXT_FRAME_ONLY` to

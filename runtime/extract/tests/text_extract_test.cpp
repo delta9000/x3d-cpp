@@ -1,6 +1,7 @@
 #include "TextExtract.hpp"
 
 #include "SceneExtractor.hpp"
+#include "X3DSceneBridge.hpp"
 #include "X3DDocument.hpp"
 #include "X3DExecutionContext.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
@@ -73,24 +74,58 @@ TEST_CASE("text extract: single line quads") {
   CHECK_MESSAGE((feq(layout.lineBounds[0].width, 1.8f)), "single: lineBounds width");
 }
 
-// Test 2: setTextOutputs writes the outputOnly fields onto the node.
-TEST_CASE("text extract: set outputs") {
-  auto text = makeText({"abc"});
-  TextLayoutResult layout;
-  (void)buildTextMesh(*text, makeMonospaceStub(), &layout);
-  int written = setTextOutputs(*text, layout);
-  CHECK_MESSAGE((written == 3), "outputs: textBounds+lineBounds+origin set");
+// Test 2: TextSystem sends origin, lineBounds and textBounds (§15.4.2) as
+// events at the timestamp of each redraw, so a listener (a ROUTE) sees them in
+// the same tick; a FontStyle edit is a redraw too.
+TEST_CASE("text extract: TextSystem outputs") {
+  auto fontStyle = createX3DNode("FontStyle");
+  auto text = makeText({"abc"}, fontStyle);
+  auto shape = createX3DNode("Shape");
+  setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(text)));
+  Scene scene;
+  scene.addRootNode(shape);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  attachText(scene, ctx);
+  std::vector<std::string> events;
+  ctx.addFieldWriteListener(text.get(), [&](const FieldAddress &a) {
+    if (a.node == text.get()) events.push_back(a.field);
+  });
 
+  ctx.tick(0.0);
   auto *tn = dynamic_cast<Text *>(text.get());
-  CHECK_MESSAGE((tn != nullptr), "outputs: dynamic_cast Text");
-  CHECK_MESSAGE((feq(tn->getTextBounds().x, 1.8f)), "outputs: textBounds.x");
-  CHECK_MESSAGE((feq(tn->getTextBounds().y, 1.0f)), "outputs: textBounds.y");
-  CHECK_MESSAGE((tn->getLineBounds().size() == 1), "outputs: lineBounds count");
-  CHECK_MESSAGE((feq(tn->getLineBounds()[0].x, 1.8f)), "outputs: lineBounds[0].x");
+  REQUIRE(tn != nullptr);
+  CHECK(std::count(events.begin(), events.end(), "textBounds") == 1);
+  CHECK(std::count(events.begin(), events.end(), "lineBounds") == 1);
+  CHECK(std::count(events.begin(), events.end(), "origin") == 1);
+  CHECK(feq(tn->getTextBounds().x, 1.8f));
+  CHECK(feq(tn->getTextBounds().y, 1.0f));
+  REQUIRE(tn->getLineBounds().size() == 1);
+  CHECK(feq(tn->getLineBounds()[0].x, 1.8f));
   // origin = upper-left of textBounds: X=0 (BEGIN/ltr), Y=ascender=0.8.
-  CHECK_MESSAGE((feq(tn->getOrigin().x, 0.0f)), "outputs: origin.x");
-  CHECK_MESSAGE((feq(tn->getOrigin().y, 0.8f)), "outputs: origin.y");
-  CHECK_MESSAGE((feq(tn->getOrigin().z, 0.0f)), "outputs: origin.z");
+  CHECK(feq(tn->getOrigin().x, 0.0f));
+  CHECK(feq(tn->getOrigin().y, 0.8f));
+  CHECK(feq(tn->getOrigin().z, 0.0f));
+
+  // Nothing changed: no events.
+  events.clear();
+  ctx.tick(0.1);
+  CHECK(events.empty());
+
+  // A string input redraws in the same tick.
+  events.clear();
+  ctx.postEvent(text.get(), "string", std::any(MFString{"abcdef", "x"}));
+  ctx.tick(0.2);
+  CHECK(std::count(events.begin(), events.end(), "textBounds") == 1);
+  CHECK(feq(tn->getTextBounds().x, 3.6f));
+  CHECK(tn->getLineBounds().size() == 2);
+
+  // A FontStyle edit redraws even when the bounds come out the same.
+  events.clear();
+  ctx.postEvent(fontStyle.get(), "justify", std::vector<JustifyChoices>{JustifyChoices::BEGIN});
+  ctx.tick(0.3);
+  CHECK(std::count(events.begin(), events.end(), "origin") == 1);
+  CHECK(std::count(events.begin(), events.end(), "textBounds") == 1);
 }
 
 // Test 3: two lines, FontStyle spacing=2 => line1 baseline at Y=-2.
@@ -133,12 +168,6 @@ TEST_CASE("text extract: scene extractor text") {
   CHECK_MESSAGE((item.mesh->positions.size() == 8), "scene: 2 glyphs => 8 positions");
   CHECK_MESSAGE((item.mesh->indices.size() == 12), "scene: 2 glyphs => 12 indices");
 
-  // The dispatch hook set the Text node outputs.
-  auto *tn = dynamic_cast<Text *>(text.get());
-  CHECK_MESSAGE((tn != nullptr), "scene: Text node");
-  // "hi" = 2 glyphs * 0.6 = 1.2 natural width.
-  CHECK_MESSAGE((feq(tn->getTextBounds().x, 1.2f)), "scene: textBounds.x set on node");
-  CHECK_MESSAGE((tn->getLineBounds().size() == 1), "scene: lineBounds set on node");
 }
 
 // Test 5: atlas-UV FontMetrics seam threads u0,v0,u1,v1 onto the glyph quads.
@@ -477,10 +506,6 @@ TEST_CASE("text atlas: conflicting glyphs suppress a mesh until the host reconci
   REQUIRE(id < suppressedLights->setOf.size());
   CHECK(suppressedLights->setOf[id] == LightFrame::kNoSet);
   CHECK(suppressedLights->revision > initialLights->revision);
-  const auto *typed = dynamic_cast<const Text *>(text.get());
-  REQUIRE(typed);
-  CHECK(typed->getTextBounds().x == doctest::Approx(1.0f));
-  CHECK(typed->getLineBounds().size() == 1);
 
   ctx.postEvent(light.get(), "on", true);
   ctx.tick(2);

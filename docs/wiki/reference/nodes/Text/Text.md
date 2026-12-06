@@ -29,20 +29,19 @@ Text is a 2D (flat) geometry node that can contain multiple lines of string valu
 |---|---|---|---|---|---|---|---|
 | `fontStyle` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
 | `length` | MFFloat | inputOutput |  | [0, ∞) | 3.0 | 1 |  |
-| `lineBounds` | MFVec2f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (open) |
+| `lineBounds` | MFVec2f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (fixed) |
 | `maxExtent` | SFFloat | inputOutput | `0.0` | [0, ∞) | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `origin` | SFVec3f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (open) |
+| `origin` | SFVec3f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (fixed) |
 | `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — |  |
 | `string` | MFString | inputOutput |  |  | 3.0 | 3 |  |
-| `textBounds` | SFVec2f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (open) |
+| `textBounds` | SFVec2f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (fixed) |
 
 ## Findings
 
-- **TEXT-BOUNDS-EVENTS** [minor/open] (15.4.2): Text origin, lineBounds and textBounds are written to the fields without events, so a ROUTE from them never fires.
-    - The extractor computes the three outputs when it lays the text out and stores them on the node; nothing is posted to the event cascade. Held by tests/scenes/Text/text and Text/font-replacement-redraw.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **DELTA-PENDING-RESOURCES** [major/fixed] (ISO/IEC 19775-1 15.4.2, 18.4.6): Pending textures and glyphs retry on later ticks and publish incremental completion.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -55,6 +54,7 @@ Text is a 2D (flat) geometry node that can contain multiple lines of string valu
     - **DELTA-TEXT-OUTPUTS** [minor/fixed] (ISO/IEC 19775-1 15.4.1, 15.4.2): Incremental Text rebuilds refresh textBounds, lineBounds, and origin outputs.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SEAM-TEXT-METRICS** [minor/closed] (15.4.2, 15.4.1): Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
+    - **TEXT-BOUNDS-EVENTS** [minor/fixed] (15.4.2): Text origin, lineBounds and textBounds are sent as events at the timestamp of each redraw, so ROUTEs from them run in the same tick.
     - **TXT-5** [minor/closed] (15.2.2.2): family[] MFString fallback not iterated — should skip unsupported families and fall back to the next entry via the FontMetrics seam.
 
 ## Scenes

@@ -112,8 +112,8 @@ cam = worldOf(vp) · T(position) · R(orientation) · offset.local · T(head.pos
 viewMatrix = cam⁻¹
 ```
 
-With no bound Viewpoint the formula starts from the identity, so head tracking
-composes at the world origin.
+With no bound Viewpoint the formula starts from `defaultViewerPose()`, the
+Viewpoint default position (0 0 10), and head tracking composes after it.
 
 An absolute host camera takes precedence over this formula:
 
@@ -139,7 +139,7 @@ Mat4 boundViewpointWorldPose() const;
 - Shared viewpoints use the first path.
 - See
   [ADR-0065](../../explanation/decisions/0065-absolute-viewer-world-pose.md)
-  and [ADR-0073](../../explanation/decisions/0073-implicit-default-viewer.md).
+  and [ADR-0106](../../explanation/decisions/0106-unbound-viewer-default-pose.md).
 
 Head-pose seam (called by the CAVE consumer per frame):
 

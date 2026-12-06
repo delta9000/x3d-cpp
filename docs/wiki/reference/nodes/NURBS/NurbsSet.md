@@ -29,7 +29,7 @@ NurbsSet collects a set of NurbsSurface nodes into a common group and treats Nur
 |---|---|---|---|---|---|---|---|
 | `addGeometry` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | 1 | NURBS-SET-BBOXDISPLAY (open, uom) |
+| `bboxDisplay` | SFBool | inputOutput | `true` |  | 4.0 | 1 | UOM erratum: default `false` → `true` ([errata](../../errata.md#uom-corrections)); NURBS-SET-BBOXDISPLAY (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `geometry` | MFNode | inputOutput |  |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
@@ -39,16 +39,16 @@ NurbsSet collects a set of NurbsSurface nodes into a common group and treats Nur
 
 ## Findings
 
-- **NURBS-SET-BBOXDISPLAY** [minor/open · uom] (27.4.8): NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE.
-    - The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.3.1). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (5)"
+??? note "Fixed and closed findings (6)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **NURBS-SET-BBOXDISPLAY** [minor/fixed] (27.4.8): NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares.
 
 ## Scenes
 

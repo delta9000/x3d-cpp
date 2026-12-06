@@ -25,6 +25,7 @@ Each overlay is guarded by the value it replaces, so it stops applying once a co
 | 3.0 | [Viewpoint](nodes/Navigation/Viewpoint.md), [GeoViewpoint](nodes/Geospatial/GeoViewpoint.md) `orientation` | accessType `initializeOnly` → `inputOutput` | X3D 3.0 UOM erratum: X3DViewpointNode.orientation declared initializeOnly but is inputOutput — the field is routable (animated viewpoints) and carries set\_orientation/orientation\_changed event aliases. | 3.1 |
 | 4.1 | [MovieTexture](nodes/Texturing/MovieTexture.md) `hasSound` | type `SFInt32` → `SFBool` | X3D 4.1 UOM erratum: MovieTexture.hasSound is declared SFInt32, but it is a yes/no output: the draft standard declares `SFBool [out] hasSound` and says it "indicates whether the movie file includes one or more audio tracks". | unresolved (UOM 2026-11-08) |
 | 4.1 | [HAnimPose](nodes/HAnim/HAnimPose.md) `set_fraction` | type `SFTime` → `SFFloat` | X3D 4.1 UOM erratum: HAnimPose.set\_fraction is declared SFTime, but it is a fraction in [0,1] (the UOM's own description) and the draft standard declares `SFFloat [in] set\_fraction`, so a TimeSensor's fraction\_changed could not be routed to it. | unresolved (UOM 2026-11-08) |
+| 4.1 | [NurbsSet](nodes/NURBS/NurbsSet.md) `bboxDisplay` | default `false` → `true` | X3D 4.1 UOM deviation: NurbsSet.bboxDisplay takes X3DBoundedObject's default FALSE (10.3.1), but the NurbsSet signature in the draft standard declares `SFBool [in,out] bboxDisplay TRUE`. The runtime follows the published NurbsSet signature. | unresolved (UOM 2026-11-08) |
 
 ## Fields the UOM omits
 
@@ -44,7 +45,6 @@ Each overlay is guarded by the value it replaces, so it stops applying once a co
 
 | Finding | Nodes | Clause | Summary |
 |---|---|---|---|
-| NURBS-SET-BBOXDISPLAY | [NurbsSet](nodes/NURBS/NurbsSet.md) | 27.4.8 | NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE. |
 | UOM-SND-1 | [WaveShaper](nodes/Sound/WaveShaper.md), [Sound](nodes/Sound/Sound.md), [StreamAudioSource](nodes/Sound/StreamAudioSource.md), [Delay](nodes/Sound/Delay.md), [StreamAudioDestination](nodes/Sound/StreamAudioDestination.md), [ChannelSplitter](nodes/Sound/ChannelSplitter.md), [ListenerPointSource](nodes/Sound/ListenerPointSource.md) | 16.4 | The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far. |
 | X41-UOM-DRAFT-DIFFS | [GaussianSplats](nodes/GaussianSplats/GaussianSplats.md), [InlineGeometry](nodes/Networking/InlineGeometry.md), [RenderedTexture](nodes/Texturing/RenderedTexture.md) | 43.3.1 | Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7). |
 
@@ -52,5 +52,4 @@ Each overlay is guarded by the value it replaces, so it stops applying once a co
 
 | Finding | Nodes | Clause | Summary |
 |---|---|---|---|
-| BIND-UNBOUND-ORIGIN | [Viewpoint](nodes/Navigation/Viewpoint.md) | 23.3.1, 23.4.7 | With no bound Viewpoint the runtime viewer (camera and listener) sits at the world origin with identity orientation, not at the Viewpoint default position (0 0 10) a browser presents for a scene without one. |
 | LAY-ORDINAL-BASE | [LayerSet](nodes/Layering/LayerSet.md), [Layer](nodes/Layering/Layer.md), [LayoutLayer](nodes/Layout/LayoutLayer.md) | 35.4.2 | Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry. |
