@@ -1,6 +1,8 @@
 // CPU implementation of the §31 author-shader path.
 // Execute the fragment stage through the GLSL interpreter; the vertex stage is
-// validated but the rasterizer supplies its own transform and varyings.
+// validated but the rasterizer supplies its own transform and varyings. The
+// CPU host runs no GEOMETRY or tessellation stage, so a program with one is
+// invalid here and selection moves on to the next shader (§31.2.2.3).
 // Compile each distinct source once and bind author fields as uniforms.
 #ifndef X3D_CPURASTER_AUTHOR_SHADER_HPP
 #define X3D_CPURASTER_AUTHOR_SHADER_HPP
@@ -31,6 +33,10 @@ inline x3d::runtime::extract::ShaderValidator interpreterShaderValidator() {
   return [verdicts](const ex::ShaderProgramDesc &p) -> ex::ShaderValidation {
     ex::ShaderValidation v = ex::structuralShaderValidation(p);
     if (!v.valid) return v;
+    for (const auto &stage : p.stages)
+      if (stage.stage != ex::ShaderStageDesc::Stage::Vertex &&
+          stage.stage != ex::ShaderStageDesc::Stage::Fragment)
+        return {false, "the CPU host runs only VERTEX and FRAGMENT stages"};
     const std::string &src = *author_detail::fragmentSource(p);
     if (auto it = verdicts->find(src); it != verdicts->end()) return it->second;
     InterpretedProgram prog;

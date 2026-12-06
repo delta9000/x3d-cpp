@@ -5,7 +5,8 @@
 // fragment-shader plug (Rasterizer::FragmentShader).
 //
 // supported subset (enough for real ComposedShader fragment shaders):
-//   types     : void float int bool vec2 vec3 vec4 mat3 mat4 sampler2D
+//   types     : void float int bool vec2 vec3 vec4 mat3 mat4; uniforms also
+//               sampler2D, samplerCube, sampler3D and int[] (SFImage)
 //   top-level : #..., precision, layout/in/out/uniform/varying decls (consumed),
 //               const + global var decls, function definitions.
 //   stmts     : decl(+init), assignment(= += -= *= /=), if/else, for, return,
@@ -16,7 +17,8 @@
 //               broadcast, comparisons, && || , ?:.
 //   builtins  : normalize dot cross length distance reflect mix clamp max min pow
 //               abs sqrt sin cos tan exp log floor ceil fract mod step smoothstep
-//               sign radians degrees texture/texture2D dFdx dFdy fwidth.
+//               sign radians degrees texture/texture2D/textureCube/texture3D
+//               dFdx dFdy fwidth.
 //
 // host convention: author fragment shaders read the same `in` varyings the PoC's
 // lit.vert emits — vPosEye, vNormalEye, vColor, vTexCoord (+ gl_FrontFacing) —
@@ -939,7 +941,7 @@ private:
         {"degrees", 1}, {"length", 1}, {"normalize", 1}, {"dot", 2}, {"distance", 2},
         {"cross", 2}, {"reflect", 2}, {"pow", 2}, {"mod", 2}, {"min", 2}, {"max", 2},
         {"step", 2}, {"clamp", 3}, {"mix", 3}, {"smoothstep", 3}, {"texture", 2},
-        {"texture2D", 2}};
+        {"texture2D", 2}, {"textureCube", 2}, {"texture3D", 2}};
     auto it = arity.find(name);
     return it == arity.end() ? -1 : it->second;
   }
@@ -981,10 +983,19 @@ private:
     if (name == "clamp")    { out = clampFn(a); return true; }
     if (name == "mix")      { out = mixFn(a); return true; }
     if (name == "smoothstep") { out = smoothstepFn(a); return true; }
-    if (name == "texture" || name == "texture2D") {
+    if (name == "texture" || name == "texture2D" || name == "textureCube" ||
+        name == "texture3D") {
+      // The sampler's texture decides the lookup (Annex I Table I.2): a cube
+      // map by a vec3 direction, a 3D texture at a vec3 (s, t, r), anything
+      // else at a vec2. A coordinate of the wrong size samples white, like
+      // an unbound sampler.
       const Texture *s = a[0].sampler;
-      glsl::vec2 uv = a[1].vec2v();
-      out = Value::v4(s ? s->sample(uv) : glsl::vec4{1,1,1,1});
+      const bool three = a[1].t == VT::Vec3;
+      glsl::vec4 texel{1, 1, 1, 1};
+      if (s && s->isCube()) { if (three) texel = s->sampleCube(a[1].vec3v()); }
+      else if (s && s->isVolume()) { if (three) texel = s->sample3D(a[1].vec3v()); }
+      else if (s && !three) texel = s->sample(a[1].vec2v());
+      out = Value::v4(texel);
       return true;
     }
     return false;
@@ -1193,7 +1204,8 @@ makeInterpretedShader(const InterpretedProgram &prog,
     for (const auto &f : *fields) {
       Value v = uniformValue(f.value);
       if (!f.textures.empty()) {
-        // SFNode -> sampler2D, MFNode -> sampler2D[].
+        // SFNode -> one sampler, MFNode -> a sampler array; texture() picks
+        // the 2D, cube or 3D lookup from each texture.
         auto arr = std::make_shared<std::vector<Value>>();
         for (const auto &ref : f.textures) {
           fieldTextures->push_back(Texture::fromRef(ref, /*srgb=*/true));

@@ -641,13 +641,16 @@ struct ShaderFieldBinding {
   AccessType access = AccessType::InputOutput;
   // MF fields with a GLSL array form (MFFloat, MFInt32, MFBool, MFVec*, MFColor*,
   // MFRotation, MFMatrix*, MFDouble, MFTime): one SF value per element, in the
-  // same form `value` uses. Empty for an empty MF field. MFString and MFImage
-  // have no GLSL form and stay empty.
+  // same form `value` uses. Empty for an empty MF field. SFImage and MFImage:
+  // the Annex I Table I.3 int[] (width, height, components, then one packed
+  // int per pixel; MFImage images one after another). MFString has no GLSL
+  // form and stays empty.
   std::vector<X3DFieldValue> elements;
   // SFNode/MFNode fields: one TextureRef per X3DTextureNode in the field, in
   // order (an SFNode texture gives one), resolved like material textures, for
-  // a host to bind to a sampler uniform or sampler array. Non-texture nodes are
-  // skipped.
+  // a host to bind to a sampler uniform or sampler array (Annex I Table I.2:
+  // Source::Tex3D to sampler3D, Source::Cube to samplerCube, others to
+  // sampler2D). Non-texture nodes are skipped.
   std::vector<TextureRef> textures;
   bool operator==(const ShaderFieldBinding &) const = default;
 };

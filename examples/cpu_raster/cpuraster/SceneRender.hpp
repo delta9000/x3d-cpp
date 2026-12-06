@@ -326,16 +326,23 @@ template <typename Refs, typename F> void forEachTextureRef(Refs &refs, F &&f) {
   }
 }
 
+// Each TextureRef an item draws with: its material's (back material
+// included) and its author shader fields'. `Item` is a const or mutable
+// RenderItem.
+template <typename Item, typename F> void forEachItemTextureRef(Item &it, F &&f) {
+  forEachTextureRef(it.material.textures, f);
+  if (it.material.backMaterial) forEachTextureRef(it.material.backMaterial->textures, f);
+  if (it.shaderProgram)
+    for (auto &field : it.shaderProgram->fields) forEachTextureRef(field.textures, f);
+}
+
 inline bool usesGeneratedCube(const rt::extract::RenderItem &it,
                               const void *node) {
   if (!node) return false;
   bool uses = false;
-  auto check = [&](const rt::extract::TextureRef &r) {
+  forEachItemTextureRef(it, [&](const rt::extract::TextureRef &r) {
     uses = uses || r.generatedCube.node == node;
-  };
-  forEachTextureRef(it.material.textures, check);
-  if (it.material.backMaterial)
-    forEachTextureRef(it.material.backMaterial->textures, check);
+  });
   return uses;
 }
 
@@ -520,9 +527,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     auto scan = [&](const ex::TextureRef &r) {
       generated = generated || r.generatedCube.node || r.rendered.node;
     };
-    forEachTextureRef(source->material.textures, scan);
-    if (source->material.backMaterial)
-      forEachTextureRef(source->material.backMaterial->textures, scan);
+    forEachItemTextureRef(*source, scan);
     if (generated) {
       if (usesGeneratedCube(*source, exclude)) return;
       withFaces = *source;
@@ -540,9 +545,7 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
                                ? ex::TexturePixelResult::makeFailed()
                                : ex::TexturePixelResult::makeReady(found->second);
       };
-      forEachTextureRef(withFaces.material.textures, patch);
-      if (withFaces.material.backMaterial)
-        forEachTextureRef(withFaces.material.backMaterial->textures, patch);
+      forEachItemTextureRef(withFaces, patch);
       source = &withFaces;
     }
     const ex::RenderItem &it = *source;
@@ -702,7 +705,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
                                const RenderOptions &opt) {
   namespace ex = rt::extract;
   using render_detail::DrawnTextures;
-  using render_detail::forEachTextureRef;
+  using render_detail::forEachItemTextureRef;
   using render_detail::renderView;
   using render_detail::renderedTexturePixels;
   using render_detail::v3norm;
@@ -781,7 +784,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
       }
     for (ex::RenderItemId id : pass.items) {
       const auto &it = extractor.item(id);
-      forEachTextureRef(it.material.textures, [&](const ex::TextureRef &r) {
+      forEachItemTextureRef(it, [&](const ex::TextureRef &r) {
         const auto &g = r.generatedCube;
         if (!g.node || g.update == "NONE") return;
         for (const auto &p : pending)

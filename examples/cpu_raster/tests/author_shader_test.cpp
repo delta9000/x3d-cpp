@@ -1,9 +1,11 @@
 // author_shader_test.cpp — observable output: a scene-authored
 // ComposedShader selected by the SDK (RenderItem::shaderProgram) runs in the
-// CPU reference host, its author <field> uniforms (SF values, MF arrays and
-// texture samplers) reach the pixels, a uniform
+// CPU reference host, its author <field> uniforms (SF values, MF arrays,
+// SFImage int arrays and 2D, cube and 3D texture samplers) reach the pixels,
+// a uniform
 // event changes the next frame, and a program the host cannot compile falls
-// through to the next shader or to the fixed-function material (§31.2.2.3).
+// through to the next shader or to the fixed-function material (§31.2.2.3),
+// as does one with a stage the host does not run (GEOMETRY, tessellation).
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 #include "cpuraster/AuthorShader.hpp"
@@ -49,7 +51,7 @@ struct Host {
   AuthorShaderCache cache;
   double now = 0;
 
-  explicit Host(const std::string &shaders) {
+  explicit Host(const std::string &shaders, const std::string &extra = "") {
     rt::SessionOptions options;
     options.meshOptions.shaders.validator = interpreterShaderValidator();
     session = rt::RuntimeSession::create(
@@ -57,7 +59,8 @@ struct Host {
             "<X3D profile='Full' version='4.0'><Scene><Viewpoint position='0 0 5'/>"
             "<NavigationInfo headlight='false'/>"
             "<Shape><Appearance><Material emissiveColor='0 0 1' diffuseColor='0 0 0'/>" +
-            shaders + "</Appearance><Box size='2 2 2'/></Shape></Scene></X3D>"),
+            shaders + "</Appearance><Box size='2 2 2'/></Shape>" + extra +
+            "</Scene></X3D>"),
         std::move(options));
     session->fullSnapshot();
     tick();
@@ -123,6 +126,64 @@ int main() {
                                    std::any(x3d::core::MFFloat{0, 0, 1}));
     h.tick();
     CHECK(near(h.center(), 1, 1, 0.25f));
+  }
+
+  // Annex I Table I.2: an environment texture reaches samplerCube with the
+  // Figure 34.1 faces (front -Z, back +Z, each upright from the centre), a 3D
+  // texture reaches sampler3D; Table I.3: SFImage reaches int[].
+  {
+    const std::string frag =
+        "uniform samplerCube uCube; uniform sampler3D uVolume; uniform int uImage[5];"
+        "void main(){ FragColor = vec4("
+        " texture(uCube, vec3(-0.5, 0.0, -1.0)).r * (1.0 - texture(uCube, vec3(0.5, 0.0, -1.0)).r),"
+        " texture(uVolume, vec3(0.25, 0.5, 0.75)).b * (1.0 - texture(uVolume, vec3(0.25, 0.5, 0.25)).g),"
+        " float(uImage[0]) / 4.0 + float(uImage[4] == 65280) * 0.25, 1.0); }";
+    const std::string fields =
+        "<field name='uCube' type='SFNode' accessType='inputOutput'><ComposedCubeMapTexture>"
+        "<PixelTexture containerField='frontTexture' image='2 1 3 0xFF0000 0x00FF00'/>"
+        "<PixelTexture containerField='backTexture' image='1 1 3 0x000000'/>"
+        "<PixelTexture containerField='leftTexture' image='1 1 3 0x000000'/>"
+        "<PixelTexture containerField='rightTexture' image='1 1 3 0x000000'/>"
+        "<PixelTexture containerField='topTexture' image='1 1 3 0x000000'/>"
+        "<PixelTexture containerField='bottomTexture' image='1 1 3 0x000000'/>"
+        "</ComposedCubeMapTexture></field>"
+        "<field name='uVolume' type='SFNode' accessType='inputOutput'>"
+        "<PixelTexture3D image='3 2 1 2 0xFF0000 0x00FF00 0x0000FF 0xFFFFFF'/></field>"
+        "<field name='uImage' type='SFImage' accessType='inputOutput'"
+        " value='2 1 3 0xFF0000 0x00FF00'/>";
+    Host h(composed("C", frag, fields));
+    CHECK(h.flag("C", "isSelected"));
+    CHECK(near(h.center(), 1, 1, 0.75f));
+  }
+
+  // A GeneratedCubeMapTexture used only by a shader field is still rendered
+  // (from the Shape, without it): the red wall lies along -Z.
+  {
+    const std::string frag =
+        "uniform samplerCube uCube;"
+        "void main(){ FragColor = vec4(texture(uCube, vec3(0.0, 0.0, -1.0)).r,"
+        " texture(uCube, vec3(0.0, 0.0, 1.0)).r, 0.0, 1.0); }";
+    Host h(composed("G", frag,
+                    "<field name='uCube' type='SFNode' accessType='inputOutput'>"
+                    "<GeneratedCubeMapTexture update='ALWAYS' size='8'/></field>"),
+           "<Transform translation='0 0 -20'><Shape><Appearance>"
+           "<Material emissiveColor='1 0 0' diffuseColor='0 0 0'/></Appearance>"
+           "<Box size='30 30 1'/></Shape></Transform>");
+    CHECK(near(h.center(), 1, 0, 0));
+  }
+
+  // GEOMETRY and tessellation parts: this host cannot run them, so the
+  // program is invalid and the next shader draws.
+  for (const char *stage : {"GEOMETRY", "TESS_CONTROL", "TESS_EVALUATION"}) {
+    Host h("<ComposedShader DEF='Staged' language='GLSL'>"
+           "<ShaderPart type='VERTEX'><![CDATA[" + std::string(kVert) + "]]></ShaderPart>"
+           "<ShaderPart type='" + stage + "'><![CDATA[void main(){}]]></ShaderPart>"
+           "<ShaderPart type='FRAGMENT'><![CDATA[void main(){ FragColor = vec4(1.0); }]]>"
+           "</ShaderPart></ComposedShader>" +
+           composed("Next", "void main(){ FragColor = vec4(0.0, 1.0, 1.0, 1.0); }"));
+    CHECK(!h.flag("Staged", "isValid"));
+    CHECK(h.flag("Next", "isSelected"));
+    CHECK(near(h.center(), 0, 1, 1));
   }
 
   // A program this host cannot compile is invalid: selection moves on.

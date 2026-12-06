@@ -445,4 +445,96 @@ TEST_CASE("A shader shared by two Appearances is selected once") {
   CHECK(h.events("S.isValid") == std::vector<bool>{true});
 }
 
+TEST_CASE("SFImage and MFImage author fields reach the descriptor as int arrays") {
+  // Annex I Table I.3: width, height, components, then one packed int per pixel.
+  Host h(shape("<ComposedShader DEF='S' language='GLSL'>"
+               "<field name='uImage' type='SFImage' accessType='inputOutput' "
+               "value='2 1 3 0xFF0000 0x00FF00'/>"
+               "<field name='uImages' type='MFImage' accessType='initializeOnly' "
+               "value='1 1 1 0x80 1 1 2 0x40FF'/>" +
+               part("VERTEX", kVert) + part("FRAGMENT", kFrag) + "</ComposedShader>"));
+  REQUIRE(h.item().shaderProgram.has_value());
+  const auto ints = [](const ex::ShaderFieldBinding &f) {
+    std::vector<int> out;
+    for (const auto &e : f.elements) {
+      CHECK(e.type == X3DFieldType::SFInt32);
+      out.push_back(std::get<int>(e.value));
+    }
+    return out;
+  };
+  CHECK(ints(*field(*h.item().shaderProgram, "uImage")) ==
+        std::vector<int>{2, 1, 3, 0xFF0000, 0x00FF00});
+  CHECK(ints(*field(*h.item().shaderProgram, "uImages")) ==
+        std::vector<int>{1, 1, 1, 0x80, 1, 1, 2, 0x40FF});
+
+  h.post("S", "uImage", std::any(SFImage{1, 1, 4, {1, 2, 3, 4}}));
+  CHECK(ints(*field(*h.item().shaderProgram, "uImage")) ==
+        std::vector<int>{1, 1, 4, 0x01020304});
+}
+
+TEST_CASE("Cube and 3D texture author fields keep their texture kind") {
+  Host h(shape("<ComposedShader DEF='S' language='GLSL'>"
+               "<field name='uCube' type='SFNode' accessType='inputOutput'>"
+               "<GeneratedCubeMapTexture update='ALWAYS'/></field>"
+               "<field name='uVolume' type='SFNode' accessType='inputOutput'>"
+               "<PixelTexture3D image='1 1 1 1 0xFF'/></field>" +
+               part("VERTEX", kVert) + part("FRAGMENT", kFrag) + "</ComposedShader>"));
+  REQUIRE(h.item().shaderProgram.has_value());
+  const auto *cube = field(*h.item().shaderProgram, "uCube");
+  REQUIRE(cube->textures.size() == 1);
+  CHECK(cube->textures[0].source == ex::TextureRef::Source::Cube);
+  CHECK(cube->textures[0].generatedCube.node != nullptr);
+  const auto *volume = field(*h.item().shaderProgram, "uVolume");
+  REQUIRE(volume->textures.size() == 1);
+  CHECK(volume->textures[0].source == ex::TextureRef::Source::Tex3D);
+}
+
+TEST_CASE("GEOMETRY and tessellation parts join the program's stages") {
+  Host h(shape("<ComposedShader DEF='S' language='GLSL'>" + part("VERTEX", kVert) +
+               part("TESS_CONTROL", "void main(){}") +
+               part("TESS_EVALUATION", "void main(){}") + part("GEOMETRY", "void main(){}") +
+               part("FRAGMENT", kFrag) + "</ComposedShader>"));
+  REQUIRE(h.item().shaderProgram.has_value());
+  using S = ex::ShaderStageDesc::Stage;
+  std::vector<S> stages;
+  for (const auto &stage : h.item().shaderProgram->stages) stages.push_back(stage.stage);
+  CHECK(stages == std::vector<S>{S::Vertex, S::TessControl, S::TessEval, S::Geometry,
+                                 S::Fragment});
+  CHECK(h.item().shaderProgram->isValid);
+}
+
+TEST_CASE("Node-valued author fields reach the descriptor from every encoding") {
+  const std::string classic =
+      "#X3D V4.0 utf8\nPROFILE Full\n"
+      "Shape { appearance Appearance { shaders ComposedShader { language \"GLSL\"\n"
+      "  inputOutput SFNode uTex PixelTexture { image 1 1 3 0xFF0000 }\n"
+      "  parts [ ShaderPart { type \"VERTEX\" url \"data:text/plain,void main(){}\" }\n"
+      "          ShaderPart { type \"FRAGMENT\" url \"data:text/plain,void main(){}\" } ]\n"
+      "} } geometry Box {} }\n";
+  const std::string json = R"({"X3D": {"@profile": "Full", "@version": "4.0", "Scene": {
+    "-children": [{"Shape": {"-appearance": {"Appearance": {"-shaders": [{"ComposedShader": {
+      "@language": "GLSL",
+      "field": [{"@name": "uTex", "@type": "SFNode", "@accessType": "inputOutput",
+                 "-children": [{"PixelTexture": {"@image": [1, 1, 3, 16711680]}}]}],
+      "-parts": [
+        {"ShaderPart": {"@type": "VERTEX", "@url": ["data:text/plain,void main(){}"]}},
+        {"ShaderPart": {"@type": "FRAGMENT", "@url": ["data:text/plain,void main(){}"]}}]
+    }}]}}, "-geometry": {"Box": {}}}}]}}})";
+  for (const auto &[text, encoding] :
+       {std::pair{classic, x3d::codec::Encoding::ClassicVRML},
+        std::pair{json, x3d::codec::Encoding::JSON}}) {
+    auto session = RuntimeSession::create(x3d::codec::parseDocument(text, encoding));
+    session->fullSnapshot();
+    session->tick(0.1);
+    session->delta();
+    REQUIRE(session->extractor().itemCount() == 1);
+    const auto &item = session->extractor().item(0);
+    REQUIRE(item.shaderProgram.has_value());
+    const auto *tex = field(*item.shaderProgram, "uTex");
+    REQUIRE(tex);
+    REQUIRE(tex->textures.size() == 1);
+    CHECK(tex->textures[0].source == ex::TextureRef::Source::Inline);
+  }
+}
+
 } // TEST_SUITE
