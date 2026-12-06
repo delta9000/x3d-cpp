@@ -2,7 +2,7 @@
 title: Shaders
 summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; cpu_raster and the GL PoC run the program."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-11-15
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - materials.md
@@ -32,7 +32,10 @@ This subsystem carries §31 programmable shaders from the scene graph to a rende
    Pending result marks the candidate `pending`. `load` FALSE skips the urls;
 4. valid according to `ShaderOptions::validator` — the host's compile check.
    The default, `structuralShaderValidation()`, wants one VERTEX and one FRAGMENT
-   part. The SDK cannot compile GLSL, so a host that can should supply its own.
+   part and at most one part of each other type (GEOMETRY, TESS_CONTROL,
+   TESS_EVALUATION). The SDK cannot compile GLSL, so a host that can should
+   supply its own, and a host that cannot run a stage should report the program
+   invalid so selection moves on.
 
 The result lists the candidates it evaluated (with each host error) and, when
 one wins, the assembled `ShaderProgramDesc`. With no winner the item keeps the
@@ -104,7 +107,8 @@ struct ShaderFieldBinding {
   X3DFieldType type;       // the declared X3D field type
   X3DFieldValue value;     // typed value from the DynamicFieldStore (SF fields)
   AccessType access;       // inputOutput / initializeOnly /...
-  std::vector<X3DFieldValue> elements; // MF fields: one SF value per array element
+  std::vector<X3DFieldValue> elements; // MF fields: one SF value per array element;
+                                       // SFImage/MFImage: int[] (Annex I Table I.3)
   std::vector<TextureRef> textures;    // SFNode/MFNode fields: the texture nodes, resolved
 };
 
@@ -127,17 +131,27 @@ A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind th
   a float `(x, y, z, w)`.
 - MF fields with a GLSL array form (numeric, vector, colour, rotation and
   matrix types) fill `elements`, one value per array element in the same form.
+- SFImage and MFImage fields fill `elements` with ints, the Annex I Table I.3
+  `int[]`: width, height, component count, then one int per pixel with its
+  components most significant first (`0xRRGGBB` for three); an MFImage lists
+  its images one after another.
+- SFString and MFString have no GLSL form (Table I.3) and stay empty.
 - SFNode/MFNode fields fill `textures` with their X3DTextureNodes (other nodes
   are skipped), resolved through the session `TextureResolver` like material
-  textures, for a `sampler2D` or `sampler2D[]` uniform.
+  textures. Annex I Table I.2 gives the sampler: an X3DTexture2DNode binds to
+  `sampler2D`, an X3DTexture3DNode (`TextureRef::Source::Tex3D`) to
+  `sampler3D` and an X3DEnvironmentTextureNode (`Source::Cube`, including a
+  GeneratedCubeMapTexture's `generatedCube`) to `samplerCube`; an MFNode field
+  is an array of them.
 - Nodes held by author fields are part of the appearance's dependency index,
   so a write to the field or an edit inside its texture refreshes the program
   on the next delta.
 - `buildBindingPlan()` matches an array uniform reported as `name[0]` to the
   field `name`.
-- Both reference hosts bind all of these.
-- Cube and 3D sampler uniforms, geometry/tessellation stages and node-valued
-  fields outside XML are open.
+- Author fields, node-valued ones included, are read from every encoding
+  (XML, Classic VRML, JSON) and written back by every writer.
+- Both reference hosts bind all of these; the stages each host runs are under
+  the PoC consumer and the CPU host below.
 
 ## ShaderUniformVocabulary
 
@@ -182,10 +196,24 @@ The PoC consumer in `examples/poc_renderer/main.cpp` demonstrates the four-progr
 
 | Condition | Program | Shader files |
 |---|---|---|
-| `item.shaderProgram` set and valid | author | compiled per program, cached by source (PATH 4); every SF author field is uploaded |
+| `item.shaderProgram` set and valid | author | every part linked (`linkAuthorProgram`), cached by stage and source; every author field is uploaded |
 | `topology != Triangles OR !hasNormals` | unlit | `unlit.vert` / `unlit.frag` |
 | `model == Physical` | PBR | `lit.vert` / `pbr.frag` |
 | `model == Phong` | Phong | `lit.vert` / `lit.frag` |
+
+The author program links VERTEX, FRAGMENT and any GEOMETRY, TESS_CONTROL and
+TESS_EVALUATION parts. Tessellation needs GL 4.0 or `ARB_tessellation_shader`;
+without it a program with those parts is invalid. A program with a
+TESS_EVALUATION part draws `GL_PATCHES` of the primitive's vertex count (3, 2
+or 1). Texture fields bind by the uniform's declared type: `sampler2D` to a 2D
+texture, `sampler3D` to the GL_TEXTURE_3D built for a §33 texture (with its
+repeatS/T/R), and `samplerCube` to a GL_TEXTURE_CUBE_MAP converted on the GPU
+from the PoC's six-layer cube (each GL face texel takes the Figure 34.1 face
+texel its direction pierces), so `texture(samplerCube, d)` and the built-in
+cube lookup agree. A GeneratedCubeMapTexture used only by a shader field is
+rendered like one in a material, and its cube map is converted again each
+frame. A texture of another kind than the sampler, or an unresolved one,
+samples white.
 
 `pbr.frag` implements a metallic-roughness analytic BRDF (Cook-Torrance NDF + Schlick Fresnel + Smith geometry, sRGB output), plus image-based light from X3D 4.1 EnvironmentLights (`shaders/env.glsl`, below).
 
@@ -231,7 +259,13 @@ This keeps the vocabulary includable in any header without dragging in the full 
   author fields as uniforms (`cpuraster/AuthorShader.hpp`).
 - Its `interpreterShaderValidator()` makes "the fragment stage compiles in the
   interpreter" the host's isValid check; the vertex stage is accepted but not
-  run (the rasterizer supplies the varyings).
+  run (the rasterizer supplies the varyings). The CPU host runs no GEOMETRY or
+  tessellation stage, so a program with one is invalid there and the next
+  shader draws.
+- `texture()` (also `texture2D`, `textureCube`, `texture3D`) samples by the
+  bound texture: a cube map at a vec3 direction, a 3D texture at a vec3
+  (s, t, r), a 2D texture at a vec2. SFImage fields arrive as int arrays, and
+  generated cube maps in shader fields are rendered like those in materials.
 - `--frag` still forces one fragment shader onto every item.
 - It binds the same `ShaderUniformVocabulary` names this seam defines, making
   the shader seam testable as a GPU-free golden-image harness

@@ -244,11 +244,44 @@ inline X3DFieldValue fieldValueOf(X3DFieldType type, const std::any &v) {
   return out;
 }
 
-// The elements of an MF field with a GLSL array form, each as fieldValueOf
-// reads the matching SF type. Other types give none.
+// An SFImage as the GLSL binding's int[] (ISO/IEC 19775-1 Annex I, Table
+// I.3): width, height, component count, then one int per pixel holding its
+// components most significant first (0xRRGGBB for three components), as the
+// X3D encodings write SFImage pixels.
+inline void appendImageInts(const SFImage &image, std::vector<X3DFieldValue> &out) {
+  const auto push = [&out](int v) { out.push_back(X3DFieldValue{X3DFieldType::SFInt32, v}); };
+  const int comps = image.numComponents;
+  push(image.width);
+  push(image.height);
+  push(comps);
+  if (comps < 1 || comps > 4 || image.width <= 0 || image.height <= 0) return;
+  const std::size_t pixels = static_cast<std::size_t>(image.width) *
+                             static_cast<std::size_t>(image.height);
+  if (image.data.size() / static_cast<std::size_t>(comps) < pixels) return;
+  out.reserve(out.size() + pixels);
+  for (std::size_t i = 0; i < pixels; ++i) {
+    std::uint32_t packed = 0;
+    for (int c = 0; c < comps; ++c)
+      packed = packed << 8 | image.data[i * static_cast<std::size_t>(comps) + c];
+    push(static_cast<int>(packed));
+  }
+}
+
+// The elements of a field with a GLSL array form: an MF field's values, each
+// as fieldValueOf reads the matching SF type, or an SFImage/MFImage as int[]
+// (MFImage images one after another). Other types give none.
 inline std::vector<X3DFieldValue> elementsOf(X3DFieldType type, const std::any &v) {
   std::vector<X3DFieldValue> out;
   using T = X3DFieldType;
+  if (type == T::SFImage) {
+    if (auto *p = std::any_cast<SFImage>(&v)) appendImageInts(*p, out);
+    return out;
+  }
+  if (type == T::MFImage) {
+    if (auto *p = std::any_cast<MFImage>(&v))
+      for (const SFImage &image : *p) appendImageInts(image, out);
+    return out;
+  }
   auto each = [&](auto tag, T sfType) {
     using MF = decltype(tag);
     if (auto *p = std::any_cast<MF>(&v))

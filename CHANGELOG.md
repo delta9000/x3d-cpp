@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Shader stages, samplers and image fields (Annex I).** The GL PoC links
+  GEOMETRY, TESS_CONTROL and TESS_EVALUATION parts and draws patches for a
+  tessellated program; the CPU host reports such programs invalid so the next
+  shader draws. Both hosts bind 3D texture fields to `sampler3D` and cube map
+  fields (generated ones included) to `samplerCube`. SFImage and MFImage
+  author fields reach `ShaderFieldBinding::elements` as int arrays.
 - **DICOM and .vol volume textures.** ImageTexture3D now loads every format
   §33.4.2 recommends. The stb and Wuffs texture resolvers and the GL PoC
   decode DICOM Part 10 files (uncompressed, deflated and RLE transfer
