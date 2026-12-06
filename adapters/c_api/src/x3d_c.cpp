@@ -86,8 +86,19 @@ struct x3d_session {
   std::vector<x3d_string> renderedTextureUrls;
   x3d_anchor_handler anchorHandler = nullptr;
   void *anchorUser = nullptr;
+  x3d_browser_handler browserHandler = nullptr;
+  void *browserUser = nullptr;
+  // How a replaceWorld document loads its Inline and EXTERNPROTO urls: the
+  // session's resource handler, else the local file system.
+  runtime::extract::AssetResolver worldAssets;
   // Destroy the native observer before its captured session state.
   std::unique_ptr<sdk::RuntimeSession> runtime;
+};
+
+// One replaceWorld request, valid during the browser handler.
+struct x3d_world {
+  const runtime::BrowserRequest *request;
+  const x3d_session *session;
 };
 
 struct x3d_mesh {
@@ -341,6 +352,24 @@ void notifyAnchor(x3d_session &session, const sdk::AnchorActivation &activation)
                                    parameters.size(), activation.baseUrl.c_str(),
                                    activation.description.c_str()};
   session.anchorHandler(session.anchorUser, &view);
+}
+
+void notifyBrowserRequest(x3d_session &session, const runtime::BrowserRequest &request) {
+  std::vector<x3d_string> urls, parameters;
+  for (const auto &url : request.url) urls.push_back({url.data(), url.size()});
+  for (const auto &p : request.parameter) parameters.push_back({p.data(), p.size()});
+  const x3d_node *script = nullptr;
+  if (request.script && !request.script->getDEF().empty())
+    if (auto node = session.runtime->scene().resolve(request.script->getDEF());
+        node.get() == request.script)
+      script = handleFor(session, node);
+  const bool replace = request.kind == runtime::BrowserRequest::Kind::ReplaceWorld;
+  const x3d_world world{&request, &session};
+  const x3d_browser_request view{
+      replace ? X3D_BROWSER_REPLACE_WORLD : X3D_BROWSER_LOAD_URL,
+      script, urls.data(), urls.size(), parameters.data(), parameters.size(),
+      request.baseUrl.c_str(), replace ? &world : nullptr};
+  session.browserHandler(session.browserUser, &view);
 }
 
 runtime::NavigationSystem &navigationOf(const x3d_session &session) {
@@ -1105,9 +1134,42 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
       options.scripts.sceneFactory = x3d::codec::makeStringSceneFactory();
       if (!options.assetResolverWithBase)
         options.scripts.resolver = runtime::io::file::makeFileResolver(options.baseUrl);
+      if (has(offsetof(x3d_session_options, world_url), sizeof(const char *)) &&
+          opts->world_url)
+        options.scripts.worldUrl = opts->world_url;
+      if (has(offsetof(x3d_session_options, browser_user), sizeof(void *)) &&
+          opts->browser_handler) {
+        session->browserHandler = opts->browser_handler;
+        session->browserUser = opts->browser_user;
+        session->worldAssets = options.assetResolver;
+        options.scripts.browserHandler = [state = session.get()](runtime::BrowserRequest r) {
+          notifyBrowserRequest(*state, r);
+        };
+      }
     }
     session->runtime = sdk::RuntimeSession::create(std::move(consumed->document), std::move(options));
     result = session.release();
+  });
+}
+
+x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &request = *required(world).request;
+    const auto &session = *world->session;
+    checkThread(session);
+    const auto &base = request.baseUrl;
+    auto document = [&] {
+      if (session.worldAssets) {
+        const auto loaders = x3d::codec::assetResolversFrom(session.worldAssets);
+        return x3d::codec::documentFromNodes(request.nodes, request.authorFields, base,
+                                             loaders.proto, loaders.inlineScene);
+      }
+      return x3d::codec::documentFromNodes(request.nodes, request.authorFields, base,
+                                           x3d::codec::localFileProtoResolver,
+                                           x3d::codec::makeLocalFileInlineResolver(base));
+    }();
+    result = new x3d_doc{std::move(document), base};
   });
 }
 

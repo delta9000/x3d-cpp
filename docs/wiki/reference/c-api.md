@@ -266,6 +266,28 @@ directory without a handler. Without an engine, `scripts` makes
 `x3d_session_create_with_options` return `X3D_ERR_UNSUPPORTED`. Engine and
 limits are in [Script execution](subsystems/system-script.md).
 
+Script world requests reach the host through two more options:
+
+| Option | Effect |
+|---|---|
+| `world_url` | Copied; answers `Browser.getWorldURL()`. NULL: empty |
+| `browser_handler`, `browser_user` | Called inside `x3d_session_tick`, once per `Browser.loadURL` or `replaceWorld`, in call order, after the tick's cascade. NULL: those calls throw in script code |
+
+| `x3d_browser_request` member | Meaning |
+|---|---|
+| `kind` | `X3D_BROWSER_LOAD_URL` or `X3D_BROWSER_REPLACE_WORLD` |
+| `script` | The calling Script's handle, NULL unless it has a DEF name |
+| `urls`, `parameters` | `LOAD_URL`: the url list in preference order and its parameters |
+| `base_url` | Directory of the document that authored the Script |
+| `world` | `REPLACE_WORLD`: pass to `x3d_world_document` during the callback. Else NULL |
+
+`x3d_world_document(world, &doc)` returns the requested nodes as a new
+document that shares no node with the session, keeping Script and PROTO
+interface field values; ROUTEs are not carried. Its Inline and EXTERNPROTO
+urls load through `resource_handler`, else the local file system, against
+`base_url`. Make the next session from it after the tick returns; the callback
+must not destroy the session it runs in.
+
 ## Ownership and threading
 
 | Object or view | Lifetime and threading |
@@ -276,6 +298,7 @@ limits are in [Script execution](subsystems/system-script.md).
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
 | Diagnostics, buffers, field values, meshes, deltas, materials, lights, environments, projector and EnvironmentLight lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
 | Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the loading or ticking thread. |
+| Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
 | RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function. |
 | Last-error text | Thread-local, up to 1,023 bytes plus a terminating NUL. Copy it before the next status-returning call completes on the same thread. |
 

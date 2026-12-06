@@ -82,6 +82,8 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
       for (std::size_t i = 1; i < engines.size(); ++i) scriptSys->addEngine(engines[i]);
       // Browser.createX3DFromString / createVrmlFromString parse through the SDK.
       scriptSys->setSceneFactory(x3d::codec::makeStringSceneFactory());
+      // Browser.currentScene; createX3DFromURL fetches through the resolver.
+      scriptSys->setScene(&scene);
       detail::forEachNode(scene, [&](X3DNode *n) {
         if (n && dynamic_cast<const x3d::nodes::Script *>(n) != nullptr) {
           scriptSys->attach(n, ctx);

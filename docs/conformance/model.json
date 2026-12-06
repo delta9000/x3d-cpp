@@ -14067,10 +14067,10 @@
       "nodes": [
         "Script"
       ],
-      "note": "createX3DFromString/createVrmlFromString go through SaiContext::SceneFactory (ScriptSystem::setSceneFactory, codec::makeStringSceneFactory) and return the root nodes as an MFNode that also answers to .rootNodes; it is not an X3DScene object. ROUTEs, IMPORT/EXPORT and Script author fields in the created text are dropped, and Inline/EXTERNPROTO urls in it are not fetched. A host that sets no factory gets a thrown error. Tests: ecmascript/quickjs backend \"create\" cases, x3d_parse_tests string_scene_factory_test. Source strings reach the factory with their explicit byte length, including embedded NULs; the default factory strips a UTF-8 BOM before encoding detection.",
+      "note": "Both engines expose one op table (runtime/script/BrowserServices.cpp) through a single native and an ES5 prelude. currentScene gives rootNodes, worldURL, getNamedNode, createNode, addRootNode, removeRootNode, addRoute and deleteRoute; root changes need directOutput and go through X3DExecutionContext::addRootNode/removeRootNode, so systems attach or detach the subtree and the render feed reports it. createX3DFromURL fetches with AssetKind::Inline through the session's resolver, retries Pending each tick, falls through Failed or unparsable entries and sends the roots to an MFNode input of the target. currentSpeed is the bound viewpoint's travel over the last tick interval. loadURL and replaceWorld are queued and handed to the host after the tick (ScriptOptions::browserHandler; C ABI browser_handler); the runtime never swaps a world mid-cascade. replaceWorld's nodes become the next world through codec::documentFromNodes, a write-and-reparse copy that shares no node with the running scene (ADR-0103). Without a handler both calls throw in script code. importDocument is not provided: it takes a W3C DOM Document, which this runtime has no binding for. Tests: x3d_browser_services (both engines), C API \"Browser.loadURL and replaceWorld reach the browser handler\".",
       "severity": "major",
-      "status": "open",
-      "summary": "The script `Browser` object is incomplete. Present: getName, getVersion, print/println, addRoute, deleteRoute, currentTime, currentFrameRate, createX3DFromString, createVrmlFromString. Missing: createX3DFromURL, loadURL, replaceWorld, currentScene, createNode, importDocument and the property forms (name, version, currentSpeed)."
+      "status": "fixed",
+      "summary": "The script `Browser` object lacked createX3DFromURL, loadURL, replaceWorld, currentScene, createNode and the name, version and currentSpeed properties."
     },
     {
       "clause": "29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object)",
@@ -14865,14 +14865,14 @@
     ]
   },
   "summary": {
-    "closed_count": 407,
+    "closed_count": 408,
     "component_count": 37,
     "deferred_count": 9,
     "finding_count": 430,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "low": 1,
-      "major": 4,
+      "major": 3,
       "minor": 18
     }
   },

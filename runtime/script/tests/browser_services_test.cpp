@@ -1,0 +1,321 @@
+// Script Browser services (ISO/IEC 19777-1 clause 6) under every linked
+// engine: the name/version/currentSpeed properties, currentScene,
+// createX3DFromURL, and loadURL/replaceWorld handed to the host.
+#include "EcmaScriptBackend.hpp"
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
+#include "doctest/doctest.h"
+#ifdef X3D_TEST_HAVE_QUICKJS
+#include "QuickJsBackend.hpp"
+#endif
+
+#include "x3d/nodes/Group.hpp"
+#include "x3d/nodes/Script.hpp"
+#include "x3d/nodes/Transform.hpp"
+#include "x3d/nodes/Viewpoint.hpp"
+#include "x3d/nodes/WorldInfo.hpp"
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace x3d;
+using namespace x3d::runtime;
+
+namespace {
+
+struct Engine {
+  const char *name;
+  std::function<std::shared_ptr<ScriptEngine>()> make;
+};
+
+const std::vector<Engine> &engines() {
+  static const std::vector<Engine> list = {
+      {"duktape", [] { return std::make_shared<EcmaScriptBackend>(); }},
+#ifdef X3D_TEST_HAVE_QUICKJS
+      {"quickjs", [] { return std::make_shared<QuickJsBackend>(); }},
+#endif
+  };
+  return list;
+}
+
+std::string scene(const std::string &body) {
+  return "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
+}
+
+// A Script whose initialize() runs `code`, with an SFString output `out`
+// routed to WorldInfo W's title and an SFVec3f output `v` routed to T.
+std::string probe(const std::string &code, const std::string &extra = "",
+                  bool directOutput = true) {
+  return "<WorldInfo DEF='W'/><Transform DEF='T'/>" + extra +
+         "<Script DEF='S' directOutput='" + (directOutput ? "true" : "false") +
+         "'><field name='out' type='SFString' accessType='outputOnly'/>"
+         "<field name='v' type='SFVec3f' accessType='outputOnly'/>"
+         "<field name='ticks' type='SFInt32' accessType='initializeOnly' value='0'/>"
+         "<![CDATA[ecmascript:" +
+         code +
+         "]]></Script>"
+         "<ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>"
+         "<ROUTE fromNode='S' fromField='v' toNode='T' toField='translation'/>";
+}
+
+struct Host {
+  std::map<std::string, std::string> files;
+  std::vector<BrowserRequest> requests;
+  extract::AssetResolverWithBase withBase() {
+    return [this](const std::string &url, extract::AssetKind, const std::string &base) {
+      const auto it = files.find(base + "/" + url);
+      if (it == files.end()) return extract::AssetResult::makePending();
+      return extract::AssetResult::makeReady({it->second.begin(), it->second.end()});
+    };
+  }
+};
+
+std::unique_ptr<RuntimeSession> start(const Engine &engine, const std::string &body,
+                                      Host *host = nullptr) {
+  SessionOptions options;
+  options.scripts.engines.push_back(engine.make());
+  options.scripts.sceneFactory = codec::makeStringSceneFactory();
+  options.scripts.browserName = "TestBrowser";
+  options.scripts.browserVersion = "9.1";
+  options.scripts.worldUrl = "http://example.test/world.x3d";
+  options.baseUrl = "http://example.test";
+  if (host) {
+    options.assetResolverWithBase = host->withBase();
+    options.scripts.browserHandler = [host](BrowserRequest r) {
+      host->requests.push_back(std::move(r));
+    };
+  }
+  return RuntimeSession::create(codec::parseDocument(scene(body)), options);
+}
+
+std::string title(RuntimeSession &session) {
+  auto *w = dynamic_cast<nodes::WorldInfo *>(session.scene().resolve("W").get());
+  REQUIRE(w);
+  return w->getTitle();
+}
+
+core::SFVec3f translation(RuntimeSession &session, const std::string &def = "T") {
+  auto *t = dynamic_cast<nodes::Transform *>(session.scene().resolve(def).get());
+  REQUIRE(t);
+  return t->getTranslation();
+}
+
+} // namespace
+
+TEST_CASE("browser services: name, version, worldURL and currentSpeed") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "function initialize() {"
+        " out = Browser.name + '|' + Browser.version + '|' + Browser.getWorldURL() + '|' +"
+        "  Browser.currentScene.worldURL;"
+        " v = new SFVec3f(Browser.currentSpeed, Browser.getCurrentSpeed(),"
+        "  typeof Browser.getCurrentFrameRate()); }"));
+    session->tick(0);
+    CHECK(title(*session) ==
+          "TestBrowser|9.1|http://example.test/world.x3d|http://example.test/world.x3d");
+    CHECK(translation(*session).x == 0);
+    CHECK(translation(*session).y == 0);
+  }
+}
+
+TEST_CASE("browser services: currentSpeed follows the viewer between ticks") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Viewpoint DEF='VP' position='0 0 0'/>" +
+        probe("function prepareEvents() { v = new SFVec3f(Browser.currentSpeed,"
+              " Browser.currentFrameRate, 0); }"));
+    session->tick(0);
+    session->tick(0.5);
+    CHECK(translation(*session).x == 0);
+    CHECK(translation(*session).y == doctest::Approx(2.0));
+    auto *vp = dynamic_cast<nodes::Viewpoint *>(session->scene().resolve("VP").get());
+    REQUIRE(vp);
+    vp->setPosition({3, 4, 0});
+    session->tick(1.0);
+    CHECK(translation(*session).x == doctest::Approx(10.0));
+  }
+}
+
+TEST_CASE("browser services: currentScene names, reads and writes nodes") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "function initialize() {"
+        " var s = Browser.currentScene;"
+        " s.getNamedNode('T').translation = new SFVec3f(s.rootNodes.length, 7, 0);"
+        " try { s.getNamedNode('Missing'); out = 'found'; }"
+        " catch (e) { out = 'missing'; } }"));
+    session->tick(0);
+    CHECK(title(*session) == "missing");
+    // WorldInfo, Transform and the Script itself.
+    CHECK(translation(*session).x == 3);
+    CHECK(translation(*session).y == 7);
+  }
+}
+
+TEST_CASE("browser services: createNode, addRootNode and removeRootNode change the "
+          "rendered scene") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "var made;"
+        "function initialize() {"
+        " var s = Browser.currentScene;"
+        " made = s.createNode('Shape'); made.geometry = s.createNode('Box');"
+        " try { s.createNode('NoSuchNode'); } catch (e) { out = 'unknown'; } }"
+        "function prepareEvents() {"
+        " ticks = ticks + 1;"
+        " if (ticks == 2) Browser.currentScene.addRootNode(made);"
+        " if (ticks == 3) Browser.currentScene.removeRootNode(made); }"));
+    const auto before = session->scene().rootNodes.size();
+    session->tick(0);
+    CHECK(title(*session) == "unknown");
+    CHECK(session->fullSnapshot().added.empty());
+    session->tick(0.1);
+    REQUIRE(session->scene().rootNodes.size() == before + 1);
+    const auto added = session->scene().rootNodes.back();
+    CHECK(added->nodeTypeName() == "Shape");
+    CHECK(session->idOf(added) != NodeId{});
+    CHECK(session->delta().added.size() == 1);
+    session->tick(0.2);
+    CHECK(session->scene().rootNodes.size() == before);
+    CHECK(session->delta().removed.size() == 1);
+  }
+}
+
+TEST_CASE("browser services: directOutput FALSE forbids scene changes") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+                         probe("function initialize() {"
+                               " var s = Browser.currentScene;"
+                               " var n = s.createNode('Group');"
+                               " try { s.addRootNode(n); out = 'added'; }"
+                               " catch (e) { out = 'refused'; } }",
+                               "", false));
+    const auto before = session->scene().rootNodes.size();
+    session->tick(0);
+    CHECK(title(*session) == "refused");
+    CHECK(session->scene().rootNodes.size() == before);
+  }
+}
+
+TEST_CASE("browser services: createX3DFromURL sends the roots once the fetch is ready") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    auto session = start(engine,
+                         probe("function initialize() {"
+                               " Browser.createX3DFromURL(new MFString('missing.x3d', 'kids.x3d'),"
+                               "  Browser.currentScene.getNamedNode('G'), 'children'); }",
+                               "<Group DEF='G'/>"),
+                         &host);
+    auto *g = dynamic_cast<nodes::Group *>(session->scene().resolve("G").get());
+    REQUIRE(g);
+    session->tick(0);
+    session->tick(0.1);
+    CHECK(g->getChildren().empty()); // both urls Pending
+    host.files["http://example.test/missing.x3d"] = "not a scene";
+    host.files["http://example.test/kids.x3d"] = scene("<Shape/><Transform/>");
+    session->tick(0.2);
+    REQUIRE(g->getChildren().size() == 2);
+    CHECK(g->getChildren()[0]->nodeTypeName() == "Shape");
+    auto *script = dynamic_cast<nodes::Script *>(session->scene().resolve("S").get());
+    REQUIRE(script);
+    CHECK(session->scripts()->saiFor(script)->log().find("missing.x3d") != std::string::npos);
+  }
+}
+
+TEST_CASE("browser services: createX3DFromURL rejects a field that is not an MFNode input") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    auto session = start(engine,
+                         probe("function initialize() {"
+                               " try { Browser.createX3DFromURL('a.x3d',"
+                               "  Browser.currentScene.getNamedNode('T'), 'translation');"
+                               "  out = 'sent'; } catch (e) { out = 'refused'; } }"),
+                         &host);
+    session->tick(0);
+    CHECK(title(*session) == "refused");
+  }
+}
+
+TEST_CASE("browser services: loadURL and replaceWorld reach the host after the tick") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    Host host;
+    auto session = start(engine,
+                         probe("function initialize() {"
+                               " Browser.loadURL('next.x3d', 'target=_self');"
+                               " var g = Browser.currentScene.createNode('Group');"
+                               " g.children = new MFNode(Browser.currentScene.getNamedNode('T'));"
+                               " Browser.replaceWorld(new MFNode(g)); }"),
+                         &host);
+    session->tick(0);
+    REQUIRE(host.requests.size() == 2);
+    const auto &load = host.requests[0];
+    CHECK(load.kind == BrowserRequest::Kind::LoadUrl);
+    CHECK(load.url == std::vector<std::string>{"next.x3d"});
+    CHECK(load.parameter == std::vector<std::string>{"target=_self"});
+    CHECK(load.baseUrl == "http://example.test");
+    CHECK(load.script == session->scene().resolve("S").get());
+
+    const auto &replace = host.requests[1];
+    CHECK(replace.kind == BrowserRequest::Kind::ReplaceWorld);
+    REQUIRE(replace.nodes.size() == 1);
+    CHECK(replace.nodes[0]->nodeTypeName() == "Group");
+
+    // The next world is a copy: it shares no node with the running one.
+    auto next = codec::documentFromNodes(replace.nodes, replace.authorFields, replace.baseUrl,
+                                         codec::localFileProtoResolver,
+                                         codec::localFileInlineResolver);
+    REQUIRE(next.scene.rootNodes.size() == 1);
+    auto *copy = dynamic_cast<nodes::Group *>(next.scene.rootNodes[0].get());
+    REQUIRE(copy);
+    CHECK(copy != replace.nodes[0].get());
+    REQUIRE(copy->getChildren().size() == 1);
+    CHECK(copy->getChildren()[0].get() != session->scene().resolve("T").get());
+    auto nextSession = RuntimeSession::create(std::move(next));
+    nextSession->tick(0);
+    CHECK(nextSession->scene().resolve("T") != nullptr);
+  }
+}
+
+TEST_CASE("browser services: without a handler loadURL and replaceWorld throw") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "function initialize() {"
+        " var r = '';"
+        " try { Browser.loadURL('next.x3d'); r += 'loaded'; } catch (e) { r += 'L'; }"
+        " try { Browser.replaceWorld(new MFNode()); r += 'replaced'; }"
+        " catch (e) { r += 'R'; }"
+        " out = r; }"));
+    session->tick(0);
+    CHECK(title(*session) == "LR");
+  }
+}
+
+TEST_CASE("browser services: documentFromNodes keeps Script author fields") {
+  const std::string text = scene(
+      "<Script DEF='S'><field name='k' type='SFInt32' accessType='initializeOnly' "
+      "value='42'/></Script>");
+  auto doc = codec::parseDocument(text);
+  auto copy = codec::documentFromNodes(doc.scene.rootNodes, doc.scene.authorFields, "",
+                                       codec::localFileProtoResolver,
+                                       codec::localFileInlineResolver);
+  REQUIRE(copy.scene.rootNodes.size() == 1);
+  CHECK(std::any_cast<core::SFInt32>(
+            copy.scene.authorFields->getValue(*copy.scene.rootNodes[0], "k")) == 42);
+  const auto empty = codec::documentFromNodes({nullptr}, doc.scene.authorFields, "",
+                                             codec::localFileProtoResolver,
+                                             codec::localFileInlineResolver);
+  CHECK(empty.scene.rootNodes.empty());
+}

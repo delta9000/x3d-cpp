@@ -1,6 +1,7 @@
 // Duktape ScriptEngine implementation. See ADR-0022.
 #include "EcmaScriptBackend.hpp"
 
+#include "BrowserServices.hpp"   // Browser services shared with QuickJS
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
 #include "DynamicField.hpp" // author-field store (S1 un-tabling, design §3.5)
 #include "SaiContext.hpp"   // post author outputs into the cascade
@@ -1062,6 +1063,40 @@ duk_ret_t browser_deleteRoute(duk_context *ctx) {
                  });
 }
 
+// Browser[browser::kNativeName](name, ...args): the shared service table
+// (BrowserServices.hpp). Arguments convert to the service's field types; the
+// error is raised after the C++ scope unwinds, as in routeOp.
+duk_ret_t browser_call(duk_context *ctx) {
+  SaiContext *sai = saiOf(ctx);
+  const duk_idx_t argc = duk_get_top(ctx);
+  const char *name = argc > 0 ? duk_safe_to_string(ctx, 0) : "";
+  const browser::Op *op = browser::findOp(name ? name : "");
+  char err[256] = {0};
+  bool pushed = false;
+  if (!sai || !op) {
+    std::snprintf(err, sizeof err, "no service '%s'", name ? name : "");
+  } else {
+    std::vector<std::any> args;
+    for (std::size_t i = 0; i < op->args.size(); ++i)
+      args.push_back(EcmaScriptBackend::toValue(ctx, static_cast<duk_idx_t>(i + 1), op->args[i]));
+    std::any result;
+    try {
+      result = op->call(*sai, args);
+    } catch (const std::bad_alloc &) {
+      throw;
+    } catch (const std::exception &e) {
+      std::snprintf(err, sizeof err, "%s", e.what());
+      if (!err[0]) std::snprintf(err, sizeof err, "failed");
+    }
+    if (!err[0] && op->result) {
+      EcmaScriptBackend::pushValue(ctx, result, *op->result);
+      pushed = true;
+    }
+  }
+  if (err[0]) return duk_error(ctx, DUK_ERR_ERROR, "%s: %s", op ? op->name : "Browser", err);
+  return pushed ? 1 : 0;
+}
+
 // Define one Browser method, stamping the SaiContext* on it so the C callback
 // can recover it (avoids depending on the private Entry layout).
 void defineBrowserMethod(duk_context *ctx, const char *name,
@@ -1121,6 +1156,7 @@ void EcmaScriptBackend::installBrowser(duk_context *ctx, Entry *entry) {
   defineBrowserMethod(ctx, "deleteRoute", browser_deleteRoute, 4, sai);
   defineBrowserMethod(ctx, "createX3DFromString", browser_createFromString, 1, sai);
   defineBrowserMethod(ctx, "createVrmlFromString", browser_createFromString, 1, sai);
+  defineBrowserMethod(ctx, browser::kNativeName, browser_call, DUK_VARARGS, sai);
 
   duk_put_prop_string(ctx, -2, "Browser");  // global.Browser = {...}
   duk_pop(ctx);                              // pop global object
@@ -1173,6 +1209,8 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       duk_insert(c, -2);
       duk_put_prop_string(c, -2, kStashProtosKey);
       duk_pop(c);
+      // Browser members built on the shared service table (clause 6).
+      duk_eval_string_noresult(c, browser::kBrowserPrelude);
       // outputOnly author fields become accessors that remember an assignment
       // (§29.2.4: an event is generated when the script assigns the field). A
       // plain global stays defined after its first assignment, so readback

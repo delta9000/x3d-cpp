@@ -121,6 +121,20 @@ runtime::X3DDocument parseDocument(
 std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &)>
 makeStringSceneFactory();
 
+/// The world SAI Browser.replaceWorld names (ISO/IEC 19777-1 clause 6):
+/// `roots` written as an XML document and read back, so the result shares no
+/// node with the scene they came from. `authorFields` is the store that holds
+/// the nodes' author-declared fields (their scene's Scene::authorFields), so
+/// Script and PROTO interface values carry over. ROUTEs do not: a node list
+/// carries none. Inline and EXTERNPROTO urls in the copy load through the
+/// given resolvers against `baseUrl`. An empty list (null entries are
+/// skipped) gives an empty scene. Throws whatever parseDocument throws.
+runtime::X3DDocument documentFromNodes(
+    const std::vector<std::shared_ptr<x3d::nodes::X3DNode>> &roots,
+    std::shared_ptr<runtime::DynamicFieldStore> authorFields,
+    const std::string &baseUrl, const ProtoDeclarationResolver &protoResolver,
+    const runtime::InlineResolver &inlineResolver, const ParseLimits &limits = {});
+
 /// The file named to parseFile could not be opened or read. Nested Inline and
 /// EXTERNPROTO reads report through their own warnings instead.
 class FileReadError : public std::runtime_error {

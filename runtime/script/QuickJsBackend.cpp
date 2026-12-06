@@ -9,6 +9,7 @@
 #include "QuickJsBackend.hpp"
 
 #include "DeterministicDate.hpp" // Date.now()/new Date() -> injected clock
+#include "BrowserServices.hpp"   // Browser services shared with Duktape
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
 #include "DynamicField.hpp" // author-field store (mirrors EcmaScriptBackend §3.5)
 #include "SaiContext.hpp"   // post author outputs into the cascade
@@ -1171,6 +1172,30 @@ JSValue browser_deleteRoute(JSContext *ctx, JSValueConst, int argc,
   return result;
 }
 
+// Browser[browser::kNativeName](name, ...args): the shared service table
+// (BrowserServices.hpp), with arguments converted to the service's field types.
+JSValue browser_call(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv) {
+  SaiContext *sai = saiOf(ctx);
+  const char *name = argc > 0 ? JS_ToCString(ctx, argv[0]) : nullptr;
+  const browser::Op *op = browser::findOp(name ? name : "");
+  if (name) JS_FreeCString(ctx, name);
+  if (!sai || !op) return JS_ThrowTypeError(ctx, "Browser: no such service");
+  std::vector<std::any> args;
+  for (std::size_t i = 0; i < op->args.size(); ++i) {
+    const int at = static_cast<int>(i) + 1;
+    args.push_back(toValue(ctx, at < argc ? argv[at] : JS_UNDEFINED, op->args[i]));
+    if (JS_HasException(ctx)) return JS_EXCEPTION;
+  }
+  try {
+    std::any result = op->call(*sai, args);
+    return op->result ? pushValue(ctx, result, *op->result) : JS_UNDEFINED;
+  } catch (const std::bad_alloc &) {
+    throw;
+  } catch (const std::exception &e) {
+    return JS_ThrowTypeError(ctx, "%s: %s", op->name, e.what());
+  }
+}
+
 // Define one Browser method. JS_SetPropertyStr consumes the function ref.
 void defineBrowserMethod(JSContext *ctx, JSValue browser, const char *name,
                          JSCFunction *fn, int nargs) {
@@ -1231,6 +1256,7 @@ void installBrowser(JSContext *ctx) {
                       browser_createFromString, 1);
   defineBrowserMethod(ctx, browser, "createVrmlFromString",
                       browser_createFromString, 1);
+  defineBrowserMethod(ctx, browser, browser::kNativeName, browser_call, 1);
 
   JS_SetPropertyStr(ctx, global.get(), "Browser", browser);  // consumes browser
 }
@@ -1308,6 +1334,16 @@ bool loadInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai,
   installBrowser(ctx);
   installDeterministicDate(ctx);
   if (!installFieldTypes(ctx)) return false;
+  // Browser members built on the shared service table (clause 6).
+  {
+    JsValue prelude(ctx, JS_Eval(ctx, browser::kBrowserPrelude,
+                                 std::strlen(browser::kBrowserPrelude), "<browser>",
+                                 JS_EVAL_TYPE_GLOBAL));
+    if (prelude.isException()) {
+      logException(ctx, "browser services");
+      return false;
+    }
+  }
   installOutputOnlyFields(ctx, scriptNode, sai);
   // Evaluate the source to define global functions (initialize/handlers/...).
   JsValue result(ctx, JS_Eval(ctx, source.c_str(), source.size(),

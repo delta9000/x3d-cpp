@@ -7,6 +7,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -168,5 +169,105 @@ TEST_CASE(
       "function initialize() { out = new SFVec3f(2, 0, 0); }";
   REQUIRE(x3d_session_tick(session, 0.1) == X3D_OK);
   CHECK(translationX(session, "B") == 2);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+namespace {
+struct WorldRequests {
+  std::vector<std::string> loads;
+  std::string loadBase;
+  bool scriptNamed = false;
+  x3d_doc *next = nullptr;
+  x3d_status worldStatus = X3D_OK;
+};
+
+void onBrowserRequest(void *user, const x3d_browser_request *request) {
+  auto &seen = *static_cast<WorldRequests *>(user);
+  seen.scriptNamed = request->script != nullptr;
+  if (request->kind == X3D_BROWSER_LOAD_URL) {
+    CHECK(request->world == nullptr);
+    for (size_t i = 0; i < request->url_count; ++i)
+      seen.loads.emplace_back(request->urls[i].data, request->urls[i].size);
+    seen.loadBase = request->base_url;
+  } else {
+    REQUIRE(request->kind == X3D_BROWSER_REPLACE_WORLD);
+    seen.worldStatus = x3d_world_document(request->world, &seen.next);
+  }
+}
+} // namespace
+
+TEST_CASE("C API: Browser.loadURL and replaceWorld reach the browser handler") {
+  if (!x3d_script_engine()) return;
+  Host host;
+  const std::string xml =
+      "<X3D profile='Full' version='4.0'><Scene>"
+      "<Transform DEF='A' translation='5 0 0'/>"
+      "<Script DEF='S' directOutput='true'><field name='w' type='SFString' "
+      "accessType='outputOnly'/>"
+      "<![CDATA[ecmascript: function initialize() {"
+      " w = Browser.getWorldURL();"
+      " Browser.loadURL(new MFString('next.x3d', 'other.x3d'), new MFString());"
+      " Browser.replaceWorld(new MFNode(Browser.currentScene.getNamedNode('A'))); }]]>"
+      "</Script></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory_with_resources(
+              xml.data(), xml.size(), X3D_ENCODING_XML,
+              "https://example.test/worlds", fetch, &host, &doc) == X3D_OK);
+  WorldRequests seen;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetch;
+  options.resource_user = &host;
+  options.scripts = 1;
+  options.browser_handler = onBrowserRequest;
+  options.browser_user = &seen;
+  options.world_url = "https://example.test/worlds/start.x3d";
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(seen.loads == std::vector<std::string>{"next.x3d", "other.x3d"});
+  CHECK(seen.loadBase == "https://example.test/worlds");
+  CHECK(seen.scriptNamed);
+  REQUIRE(seen.worldStatus == X3D_OK);
+  REQUIRE(seen.next != nullptr);
+
+  const x3d_node *script = nullptr;
+  REQUIRE(x3d_session_find_def(session, "S", &script) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, script, "w", &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  const auto *url = static_cast<const x3d_string *>(view.data);
+  CHECK(std::string(url->data, url->size) == "https://example.test/worlds/start.x3d");
+  x3d_field_value_free(value);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+
+  // The copy outlives the session it came from.
+  x3d_session *next = nullptr;
+  REQUIRE(x3d_session_create(&seen.next, &next) == X3D_OK);
+  REQUIRE(x3d_session_tick(next, 0) == X3D_OK);
+  CHECK(translationX(next, "A") == 5);
+  CHECK(x3d_session_destroy(next) == X3D_OK);
+}
+
+TEST_CASE("C API: without a browser handler loadURL throws in script code") {
+  if (!x3d_script_engine()) return;
+  const std::string xml =
+      "<X3D profile='Full' version='4.0'><Scene><Transform DEF='A'/>"
+      "<Script DEF='S'><field name='out' type='SFVec3f' accessType='outputOnly'/>"
+      "<![CDATA[ecmascript: function initialize() {"
+      " try { Browser.loadURL('next.x3d'); } catch (e) { out = new SFVec3f(3, 0, 0); } }]]>"
+      "</Script><ROUTE fromNode='S' fromField='out' toNode='A' toField='translation'/>"
+      "</Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml.data(), xml.size(), X3D_ENCODING_XML, nullptr, &doc) ==
+          X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.scripts = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  CHECK(translationX(session, "A") == 3);
   CHECK(x3d_session_destroy(session) == X3D_OK);
 }

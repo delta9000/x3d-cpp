@@ -11,6 +11,7 @@
 #include "X3DRangeValidate.hpp"
 #include "X3DVersionFit.hpp"
 #include "XmlReaderAdapter.hpp"
+#include "XmlWriter.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
 #include <algorithm>
@@ -756,6 +757,21 @@ makeStringSceneFactory() {
       throw std::runtime_error("createX3DFromString: the text contains no nodes");
     return roots;
   };
+}
+
+runtime::X3DDocument documentFromNodes(
+    const std::vector<std::shared_ptr<x3d::nodes::X3DNode>> &roots,
+    std::shared_ptr<runtime::DynamicFieldStore> authorFields,
+    const std::string &baseUrl, const ProtoDeclarationResolver &protoResolver,
+    const runtime::InlineResolver &inlineResolver, const ParseLimits &limits) {
+  runtime::X3DDocument source;
+  source.profile = runtime::Profile::Full;
+  if (authorFields) source.scene.authorFields = std::move(authorFields);
+  for (const auto &node : roots)
+    if (node) source.scene.rootNodes.push_back(node);
+  const std::string text = XmlWriter{}.writeDocument(source);
+  return parseDocument(text, Encoding::XML, baseUrl, protoResolver, inlineResolver, "",
+                       limits);
 }
 
 } // namespace x3d::codec

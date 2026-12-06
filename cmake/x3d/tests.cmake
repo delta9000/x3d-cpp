@@ -340,6 +340,16 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_ecmascript_backend x3d_doctest_main)
         add_test(NAME x3d_session_scripts COMMAND x3d_session_scripts)
 
+        add_executable(x3d_browser_services
+            "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/browser_services_test.cpp")
+        target_link_libraries(x3d_browser_services PRIVATE
+            x3d_ecmascript_backend x3d_doctest_main)
+        if(TARGET x3d_quickjs)
+            target_link_libraries(x3d_browser_services PRIVATE x3d_quickjs)
+            target_compile_definitions(x3d_browser_services PRIVATE X3D_TEST_HAVE_QUICKJS=1)
+        endif()
+        add_test(NAME x3d_browser_services COMMAND x3d_browser_services)
+
         # The data argument locates the ClassicVRML fixture; XML uses a corpus path.
         add_executable(x3d_script_corpus_e2e
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/script_corpus_e2e_test.cpp")
