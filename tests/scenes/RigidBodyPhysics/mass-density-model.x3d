@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection gravity="0 0 0">
+      <RigidBody DEF="Heavy" containerField="bodies" torques="0 1 0">
+        <Sphere containerField="massDensityModel" radius="2"/>
+      </RigidBody>
+      <RigidBody DEF="Light" containerField="bodies" position="5 0 0" torques="0 1 0">
+        <Box containerField="massDensityModel" size="1 1 1"/>
+      </RigidBody>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

@@ -62,6 +62,9 @@ if(X3D_CPP_BUILD_PHYSICS)
     set(TARGET_SAMPLES OFF)
     set(TARGET_VIEWER OFF)
     set(GENERATE_DEBUG_SYMBOLS OFF)
+    # The same scene and ticks give the same bodies on every compiler and
+    # host: no fused multiply-add, no float contraction in Jolt.
+    set(CROSS_PLATFORM_DETERMINISTIC ON)
     # Jolt's CMakeLists lives in Build/ (SOURCE_SUBDIR), and its target is "Jolt".
     FetchContent_Declare(JoltPhysics
         GIT_REPOSITORY https://github.com/jrouwe/JoltPhysics.git

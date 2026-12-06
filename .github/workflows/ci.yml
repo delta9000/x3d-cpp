@@ -317,10 +317,10 @@ jobs:
       - name: Build physics tests, scene runner and installed libraries
         run: >-
           cmake --build build-phys -j4 --target x3d_physics_jolt_test x3d_physics_system_test
-          x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run
+          x3d_physics_joint_engine_test x3d_physics_session_test x3d_scene_run x3d_cli
           x3d_cpp_runtime x3d_cpp_import x3d_ecmascript_backend
       - name: Physics tests and installed consumer
-        run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke'
+        run: ctest --test-dir build-phys --output-on-failure -R 'x3d_physics_(jolt|system|joint_engine|session)$|x3d_install_embed_smoke|x3d_cli_test$'
       - name: Scene suite with physics
         run: uv run python scripts/scene_suite.py check --runner build-phys/x3d_scene_run
 

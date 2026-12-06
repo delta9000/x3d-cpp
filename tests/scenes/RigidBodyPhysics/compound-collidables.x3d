@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection gravity="0 -9.8 0">
+      <RigidBody DEF="Floor" containerField="bodies" fixed="true" position="0 -0.5 0">
+        <CollidableShape containerField="geometry"><Shape containerField="shape"><Box size="40 1 40"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Bell" containerField="bodies" position="0 2 0">
+        <CollidableShape DEF="Left" containerField="geometry" translation="-1 0 0"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+        <CollidableShape DEF="Right" containerField="geometry" translation="1 0 0"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Lifted" containerField="bodies" position="6 4 0">
+        <CollidableOffset containerField="geometry" translation="0 1 0">
+          <CollidableShape containerField="collidable"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+        </CollidableOffset>
+      </RigidBody>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

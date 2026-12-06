@@ -2,7 +2,10 @@
 // kinematic bodies and world capacity.
 #include "doctest/doctest.h"
 #include "x3d/physics.hpp"
+#include "x3d/nodes/CollisionSensor.hpp"
+#include "x3d/nodes/Contact.hpp"
 
+#include <cmath>
 #include <string>
 
 using namespace x3d::runtime;
@@ -132,4 +135,179 @@ TEST_CASE("Physics session: fixedStep 1/240 takes four steps per 1/60 tick") {
   s->tick(0);
   s->tick(1.0 / 60);
   CHECK(s->physics()->lastSubstepCount() == 4);
+}
+
+namespace {
+
+std::string shape(const char *def, const char *geometry, const char *attrs = "") {
+  return std::string("<CollidableShape DEF='") + def + "' containerField='geometry' " + attrs +
+         "><Shape containerField='shape'>" + geometry + "</Shape></CollidableShape>";
+}
+
+std::unique_ptr<RuntimeSession> run(const std::string &scene, double seconds) {
+  auto s = session(scene, {sdk::makeJoltBackend()});
+  REQUIRE(s->physics());
+  s->tick(0);
+  const int ticks = static_cast<int>(seconds * 60.0 + 0.5);
+  for (int i = 1; i <= ticks; ++i) s->tick(i / 60.0);
+  return s;
+}
+
+SFVec3f positionOf(RuntimeSession &s, const char *def) {
+  auto state = s.physics()->bodyState(body(s, def));
+  REQUIRE(state);
+  return state->position;
+}
+
+// A 20 x 20 quad at y = 0 as an IndexedFaceSet.
+const char *kMeshFloor =
+    "<IndexedFaceSet coordIndex='0 1 2 3 -1'>"
+    "<Coordinate point='-10 0 -10 -10 0 10 10 0 10 10 0 -10'/></IndexedFaceSet>";
+
+} // namespace
+
+TEST_CASE("Physics session: a fixed IndexedFaceSet floor holds a falling ball") {
+  auto s = run("<RigidBodyCollection>"
+               "<RigidBody DEF='Floor' containerField='bodies' fixed='true'>" +
+                   shape("FloorShape", kMeshFloor) + "</RigidBody>"
+                   "<RigidBody DEF='Ball' containerField='bodies' position='0 3 0'>" +
+                   shape("BallShape", "<Sphere radius='0.5'/>") +
+                   "</RigidBody></RigidBodyCollection>",
+               3.0);
+  CHECK(s->physics()->droppedBodyCount() == 0);
+  CHECK(positionOf(*s, "Ball").y == doctest::Approx(0.5).epsilon(0.05));
+}
+
+TEST_CASE("Physics session: a Cone collides as a cone, not as its bounding box") {
+  // A small ball dropped near the rim of a fixed cone slides down its side to
+  // the floor; the cone's bounding box would hold it at the cone's top.
+  auto s = run("<RigidBodyCollection>" + ground() +
+                   "<RigidBody DEF='Peak' containerField='bodies' fixed='true' position='0 1 0'>" +
+                   shape("PeakShape", "<Cone bottomRadius='0.5' height='1'/>") +
+                   "</RigidBody>"
+                   "<RigidBody DEF='Ball' containerField='bodies' position='0.45 3 0'>" +
+                   shape("BallShape", "<Sphere radius='0.1'/>") +
+                   "</RigidBody></RigidBodyCollection>",
+               3.0);
+  CHECK(positionOf(*s, "Ball").y < 0.8f);
+}
+
+TEST_CASE("Physics session: CollidableOffset places its collidable off the body origin") {
+  // The sphere sits 1 m above the body origin, so the body comes to rest
+  // with its origin 0.5 m below the floor top (y = 0.5).
+  auto s = run("<RigidBodyCollection>" + ground() +
+                   "<RigidBody DEF='Body' containerField='bodies' position='0 4 0'>"
+                   "<CollidableOffset containerField='geometry' translation='0 1 0'>"
+                   "<CollidableShape DEF='Inner' containerField='collidable'>"
+                   "<Shape containerField='shape'><Sphere radius='0.5'/></Shape>"
+                   "</CollidableShape></CollidableOffset></RigidBody></RigidBodyCollection>",
+               3.0);
+  CHECK(std::fabs(positionOf(*s, "Body").y) < 0.05f);
+}
+
+TEST_CASE("Physics session: a body with two collidables collides on both and names each") {
+  // A dumbbell of two spheres rests level on the floor; each sphere's
+  // CollidableShape appears in a Contact.
+  auto s = session("<RigidBodyCollection>"
+                   "<RigidBody DEF='Floor' containerField='bodies' fixed='true' position='0 -0.5 0'>" +
+                       shape("FloorShape", "<Box size='20 1 20'/>") + "</RigidBody>"
+                       "<RigidBody DEF='Bell' containerField='bodies' position='0 2 0'>" +
+                       shape("Left", "<Sphere radius='0.5'/>", "translation='-1 0 0'") +
+                       shape("Right", "<Sphere radius='0.5'/>", "translation='1 0 0'") +
+                       "</RigidBody></RigidBodyCollection>"
+                       "<CollisionSensor DEF='Sensor'><CollisionCollection containerField='collider'>"
+                       "<CollidableShape USE='FloorShape'/><CollidableShape USE='Left'/>"
+                       "<CollidableShape USE='Right'/></CollisionCollection></CollisionSensor>",
+                   {sdk::makeJoltBackend()});
+  REQUIRE(s->physics());
+  auto *sensor = dynamic_cast<const x3d::nodes::CollisionSensor *>(s->scene().resolve("Sensor").get());
+  REQUIRE(sensor);
+  const auto *left = s->scene().resolve("Left").get();
+  const auto *right = s->scene().resolve("Right").get();
+  bool touchedLeft = false, touchedRight = false;
+  s->tick(0);
+  for (int i = 1; i <= 120; ++i) {
+    s->tick(i / 60.0);
+    for (const auto &n : sensor->getContacts()) {
+      auto *c = dynamic_cast<const x3d::nodes::Contact *>(n.get());
+      REQUIRE(c);
+      for (const auto *g : {c->getGeometry1().get(), c->getGeometry2().get()}) {
+        touchedLeft |= g == left;
+        touchedRight |= g == right;
+      }
+    }
+  }
+  CHECK(touchedLeft);
+  CHECK(touchedRight);
+  const SFVec3f p = positionOf(*s, "Bell");
+  CHECK(p.y == doctest::Approx(0.5).epsilon(0.05));
+  CHECK(std::fabs(p.x) < 0.05f);
+}
+
+TEST_CASE("Physics session: a body whose collidables are all disabled moves without colliding") {
+  auto s = run("<RigidBodyCollection>" + ground() +
+                   "<RigidBody DEF='Ghost' containerField='bodies' position='0 2 0'>" +
+                   shape("GhostShape", "<Box size='1 1 1'/>", "enabled='false'") +
+                   "</RigidBody></RigidBodyCollection>",
+               1.5);
+  CHECK(s->physics()->bodyCount() == 2);
+  CHECK(positionOf(*s, "Ghost").y < -2.0f);
+}
+
+TEST_CASE("Physics session: a line collidable has no surface and drops its body") {
+  auto s = session("<RigidBodyCollection>"
+                   "<RigidBody DEF='Wire' containerField='bodies'>" +
+                       shape("WireShape", "<LineSet vertexCount='2'><Coordinate point='0 0 0 1 0 0'/>"
+                                          "</LineSet>") +
+                       "</RigidBody></RigidBodyCollection>",
+                   {sdk::makeJoltBackend()});
+  REQUIRE(s->physics());
+  CHECK(s->physics()->bodyCount() == 0);
+  CHECK(s->physics()->droppedBodyCount() == 1);
+}
+
+TEST_CASE("Physics session: a body's own disable speeds and time put it to sleep") {
+  // Generous per-body speeds put a falling ball to sleep 0.2 s into its fall.
+  auto s = run("<RigidBodyCollection autoDisable='true'>"
+               "<RigidBody DEF='Ball' containerField='bodies' position='0 10 0' autoDisable='true' "
+               "disableLinearSpeed='100' disableAngularSpeed='100' disableTime='0.2'>" +
+                   shape("BallShape", "<Sphere radius='0.5'/>") +
+                   "</RigidBody></RigidBodyCollection>",
+               1.0);
+  const auto state = s->physics()->bodyState(body(*s, "Ball"));
+  REQUIRE(state);
+  CHECK_FALSE(state->awake);
+  CHECK(state->position.y > 9.0f);
+}
+
+TEST_CASE("Physics session: disableAngularSpeed keeps a spinning body awake") {
+  auto spinAwake = [](const char *angular) {
+    auto s = run(std::string("<RigidBodyCollection autoDisable='true' gravity='0 0 0'>"
+                             "<RigidBody DEF='Top' containerField='bodies' autoDisable='true' "
+                             "angularVelocity='0 1 0' disableLinearSpeed='1' disableTime='0.2' "
+                             "disableAngularSpeed='") +
+                     angular + "'>" + shape("TopShape", "<Sphere radius='0.5'/>") +
+                     "</RigidBody></RigidBodyCollection>",
+                 1.0);
+    return s->physics()->bodyState(body(*s, "Top"))->awake;
+  };
+  CHECK(spinAwake("0.5"));
+  CHECK_FALSE(spinAwake("2"));
+}
+
+TEST_CASE("Physics session: massDensityModel sets the inertia a torque turns") {
+  // A 1 kg body under a 1 N·m torque about Y for 1 s: its spin is torque /
+  // inertia. A 2 m sphere model gives I = 0.4·m·r² = 1.6; the 1 m box
+  // collision shape alone gives I = m(1+1)/12.
+  auto spin = [](const char *model) {
+    auto s = run(std::string("<RigidBodyCollection gravity='0 0 0'>"
+                             "<RigidBody DEF='B' containerField='bodies' torques='0 1 0'>") +
+                     model + shape("BShape", "<Box size='1 1 1'/>") +
+                     "</RigidBody></RigidBodyCollection>",
+                 1.0);
+    return s->physics()->bodyState(body(*s, "B"))->angularVelocity.y;
+  };
+  CHECK(spin("<Sphere containerField='massDensityModel' radius='2'/>") ==
+        doctest::Approx(1.0 / 1.6).epsilon(0.03));
+  CHECK(spin("") == doctest::Approx(6.0).epsilon(0.03));
 }

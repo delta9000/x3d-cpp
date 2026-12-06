@@ -6,6 +6,7 @@
 #include "x3d/core/X3Dtypes.hpp"  // SFVec3f, SFRotation — the runtime's own field types
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -36,11 +37,18 @@ inline constexpr BodyHandle kInvalidBodyHandle = 0;
 
 inline constexpr ConstraintHandle kInvalidConstraintHandle = 0;
 
+struct ShapePart;
+
 /**
- * @brief Collision primitive parameters; see docs/wiki/explanation/decisions/0019-physics-seam.md.
+ * @brief Collision shape parameters; see docs/wiki/explanation/decisions/0019-physics-seam.md.
+ * @details Box, Sphere and Cylinder are centred on the body's origin.
+ *          ConvexHull and TriangleMesh carry body-local points: a backend uses
+ *          the hull for a body that moves and the exact triangles for a fixed
+ *          one (a fixed body can still be driven kinematically). Compound holds
+ *          several shapes, each placed by its own offset from the body origin.
  */
 struct ShapeDesc {
-  enum class Kind { Box, Sphere, Cylinder };
+  enum class Kind { Box, Sphere, Cylinder, ConvexHull, TriangleMesh, Compound };
 
   Kind kind = Kind::Box;
   /** @brief Half-extents (x,y,z) when kind==Box. */
@@ -51,32 +59,59 @@ struct ShapeDesc {
   float cylinderRadius = 1.0f;
   /** @brief Half-height when kind==Cylinder. */
   float cylinderHalfHeight = 1.0f;
+  /** @brief ConvexHull: the points to wrap. TriangleMesh: the vertices. */
+  std::vector<SFVec3f> points;
+  /** @brief TriangleMesh: three indices into points per triangle. */
+  std::vector<std::uint32_t> triangles;
+  /** @brief Compound: the parts, in collidable order. A contact names the
+   *         part it touched (ContactPoint::partA/partB). */
+  std::vector<ShapePart> parts;
   /** @brief False for a body that moves but takes part in no collision
    *         (§37.4.10: a RigidBody whose geometry field is empty). */
   bool collides = true;
 
-  static ShapeDesc box(const SFVec3f &halfExtents) {
-    ShapeDesc d;
-    d.kind = Kind::Box;
-    d.boxHalfExtents = halfExtents;
-    return d;
-  }
-
-  static ShapeDesc sphere(float radius) {
-    ShapeDesc d;
-    d.kind = Kind::Sphere;
-    d.sphereRadius = radius;
-    return d;
-  }
-
-  static ShapeDesc cylinder(float radius, float halfHeight) {
-    ShapeDesc d;
-    d.kind = Kind::Cylinder;
-    d.cylinderRadius = radius;
-    d.cylinderHalfHeight = halfHeight;
-    return d;
-  }
+  static ShapeDesc box(const SFVec3f &halfExtents);
+  static ShapeDesc sphere(float radius);
+  static ShapeDesc cylinder(float radius, float halfHeight);
+  static ShapeDesc mesh(std::vector<SFVec3f> points, std::vector<std::uint32_t> triangles);
 };
+
+/** @brief One shape of a Compound, placed relative to the body origin. */
+struct ShapePart {
+  ShapeDesc shape;
+  SFVec3f translation{0, 0, 0};
+  SFRotation rotation{0, 0, 1, 0};
+};
+
+inline ShapeDesc ShapeDesc::box(const SFVec3f &halfExtents) {
+  ShapeDesc d;
+  d.kind = Kind::Box;
+  d.boxHalfExtents = halfExtents;
+  return d;
+}
+
+inline ShapeDesc ShapeDesc::sphere(float radius) {
+  ShapeDesc d;
+  d.kind = Kind::Sphere;
+  d.sphereRadius = radius;
+  return d;
+}
+
+inline ShapeDesc ShapeDesc::cylinder(float radius, float halfHeight) {
+  ShapeDesc d;
+  d.kind = Kind::Cylinder;
+  d.cylinderRadius = radius;
+  d.cylinderHalfHeight = halfHeight;
+  return d;
+}
+
+inline ShapeDesc ShapeDesc::mesh(std::vector<SFVec3f> points, std::vector<std::uint32_t> triangles) {
+  ShapeDesc d;
+  d.kind = Kind::TriangleMesh;
+  d.points = std::move(points);
+  d.triangles = std::move(triangles);
+  return d;
+}
 
 /**
  * @brief Joint parameters in world space.
@@ -111,6 +146,9 @@ struct ConstraintDesc {
   float stopBounce = 0.0f;
   /** @brief §37 stopErrorCorrection at the limits, in [0,1]. */
   float stopErrorCorrection = 0.8f;
+  /** @brief DoubleAxisHinge stop1ConstantForceMix: the stop's softness, as
+   *         ODE's constraint force mixing (0 = rigid). */
+  float stopConstantForceMix = 0.0f;
   /** @brief Motor target angular velocity about axis / axis2 (rad/s): the
    *         rate of bodyA relative to bodyB. Limits are measured the same way. */
   float motor1Velocity = 0.0f;
@@ -133,6 +171,9 @@ struct ConstraintDesc {
 struct ContactPoint {
   BodyHandle bodyA = kInvalidBodyHandle;
   BodyHandle bodyB = kInvalidBodyHandle;
+  /** @brief The Compound part of each body that touched; 0 otherwise. */
+  std::uint32_t partA = 0;
+  std::uint32_t partB = 0;
   SFVec3f position{0, 0, 0};
   SFVec3f normal{0, 1, 0};
   float depth = 0.0f;
@@ -166,6 +207,8 @@ struct SolverSettings {
   /** @brief §37 maxCorrectionSpeed (m/s, < 0 = no limit; -1 is the §37 default).
    *         < 0 sentinel → default. */
   float maxCorrectionSpeed = -1.0f;
+  /** @brief §37 preferAccuracy: spend more solver iterations per step. */
+  bool preferAccuracy = false;
 };
 
 /**
@@ -199,7 +242,7 @@ public:
   /**
    * @brief Add one rigid body to a world.
    * @param world The world the body belongs to.
-   * @param shape The collision/mass shape (Box, Sphere, or Cylinder).
+   * @param shape The collision and mass shape (see ShapeDesc).
    * @param mass Mass properties: mass in kilograms (fixed bodies ignore it);
    *             when overrideInertia=true the authored 3x3 inertia tensor is
    *             used verbatim (§37 RigidBody.inertia), otherwise the backend
@@ -253,37 +296,16 @@ public:
                                 float factor) = 0;
 
   /**
-   * @brief Set whether a single body may sleep (auto-disable on/off).
-   * @details Maps §37 RigidBody.autoDisable: FALSE (the default) → the body is
-   *          never put to sleep (it keeps integrating, even at rest); TRUE → the
-   *          backend's sleep rules may stop integrating it. Per-body (Jolt
-   *          supports it); the world-wide thresholds are set by
-   *          setSleepSettings(). Default: no-op (a backend without sleeping
-   *          ignores it).
+   * @brief Put a body to sleep (stop integrating it until a contact, joint
+   *        or impulse wakes it) or wake it.
+   * @details PhysicsSystem calls it for §37 auto-disable, whose speed and time
+   *          thresholds it tracks per body; a backend never puts a body to
+   *          sleep on its own. Default: ignored.
    */
-  virtual void setBodyAllowSleeping(WorldHandle world, BodyHandle body,
-                                    bool allow) {
+  virtual void setBodyActive(WorldHandle world, BodyHandle body, bool active) {
     (void)world;
     (void)body;
-    (void)allow;
-  }
-
-  /**
-   * @brief Set a world's sleep rules (collection auto-disable + thresholds).
-   * @details Maps §37 RigidBodyCollection.autoDisable / disableTime /
-   *          disableLinearSpeed. Jolt's sleep tuning is world-wide
-   *          (PhysicsSettings), not per-body, so a collection's values apply to
-   *          the whole world it owns. A negative threshold means "leave the
-   *          backend default", so the §37 defaults (0/0) keep Jolt's own values
-   *          (0.5 s / 0.03 m/s). Default: no-op.
-   */
-  virtual void setSleepSettings(WorldHandle world, bool allowSleeping,
-                                float timeBeforeSleep,
-                                float pointVelocityThreshold) {
-    (void)world;
-    (void)allowSleeping;
-    (void)timeBeforeSleep;
-    (void)pointVelocityThreshold;
+    (void)active;
   }
 
   /**

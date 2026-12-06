@@ -1,0 +1,28 @@
+title: DoubleAxisHingeJoint stop1Bounce decides how the axis1 stop returns motion
+component: RigidBodyPhysics
+spec:
+- §37.4.8 DoubleAxisHingeJoint
+covers:
+- DoubleAxisHingeJoint
+run:
+  fps: 10
+  duration: 1
+requires:
+- physics
+expect:
+- field: Hard.angularVelocity
+  at: 0.3
+  min: -0.05 -0.2 -0.05
+  max: 0.05 0.2 0.05
+  why: '§37.4.8: with stop1Bounce 0 the maxAngle1 stop absorbs the body''s spin.'
+- field: Bouncy.angularVelocity
+  at: 0.3
+  min: -0.05 -2.2 -0.05
+  max: 0.05 -1.6 0.05
+  why: '§37.4.8: with stop1Bounce 1 the maxAngle1 stop returns the spin at full speed, so the body
+    swings back towards minAngle1.'
+- field: HardStop.hinge1Angle
+  at: 1
+  min: 0.25
+  max: 0.35
+  why: '§37.4.8: the rigid stop holds hinge1Angle at maxAngle1.'

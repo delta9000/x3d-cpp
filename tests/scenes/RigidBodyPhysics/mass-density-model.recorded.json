@@ -1,0 +1,16 @@
+{
+  "routes": {"bound": 0, "rejected": 0},
+  "ticks": [
+    {"t": 0.1, "changes": [["Heavy.angularVelocity", "0 0.0625 0"], ["Heavy.orientation", "0 1 0 0.0035881996"], ["Light.angularVelocity", "0 0.6000001 0"], ["Light.orientation", "0 1 0 0.03499365"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Heavy.angularVelocity", "0 0.124999985 0"], ["Heavy.orientation", "0 1 0 0.013478756"], ["Light.angularVelocity", "0 1.2000002 0"], ["Light.orientation", "0 1 0 0.12999368"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Heavy.angularVelocity", "0 0.18750001 0"], ["Heavy.orientation", "0 1 0 0.02961278"], ["Light.angularVelocity", "0 1.8000003 0"], ["Light.orientation", "0 1 0 0.28499317"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Heavy.angularVelocity", "0 0.25000003 0"], ["Heavy.orientation", "0 1 0 0.052007437"], ["Light.angularVelocity", "0 2.3999999 0"], ["Light.orientation", "0 1 0 0.49999332"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Heavy.angularVelocity", "0 0.31249997 0"], ["Heavy.orientation", "0 1 0 0.08065319"], ["Light.angularVelocity", "0 2.9999993 0"], ["Light.orientation", "0 1 0 0.7749934"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Heavy.angularVelocity", "0 0.3749999 0"], ["Heavy.orientation", "0 1 0 0.115547895"], ["Light.angularVelocity", "0 3.5999987 0"], ["Light.orientation", "0 1 0 1.1099932"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Heavy.angularVelocity", "0 0.43749985 0"], ["Heavy.orientation", "0 1 0 0.15669394"], ["Light.angularVelocity", "0 4.1999984 0"], ["Light.orientation", "0 1 0 1.5049932"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.8, "changes": [["Heavy.angularVelocity", "0 0.4999998 0"], ["Heavy.orientation", "0 1 0 0.20408845"], ["Light.angularVelocity", "0 4.799998 0"], ["Light.orientation", "0 1 0 1.9599932"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Heavy.angularVelocity", "0 0.5624999 0"], ["Heavy.orientation", "0 1 0 0.25773454"], ["Light.angularVelocity", "0 5.399997 0"], ["Light.orientation", "0 1 0 2.4749932"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Heavy.angularVelocity", "0 0.625 0"], ["Heavy.orientation", "0 1 0 0.31763005"], ["Light.angularVelocity", "0 5.9999967 0"], ["Light.orientation", "0 1 0 3.049993"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

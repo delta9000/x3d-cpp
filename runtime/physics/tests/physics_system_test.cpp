@@ -216,11 +216,11 @@ TEST_CASE("enabled=FALSE keeps a body out of the simulation") {
                 "disabled RigidBody does not fall (not simulated)");
 }
 
-TEST_CASE("an unsupported mesh collidable is dropped observably") {
-  // a body whose collidable geometry is an unsupported mesh (IndexedFaceSet,
-  //     no analytic primitive) is excluded — but observably (droppedBodyCount),
-  //     not silently dropped. (Box/Sphere/Cylinder/Cone are supported.)
-  auto mesh = std::make_shared<IndexedFaceSet>();  // unsupported mesh shape
+TEST_CASE("a collidable with no surface drops its body observably") {
+  // a body whose only collidable geometry has no surface (an IndexedFaceSet
+  //     with no faces) is excluded — but observably (droppedBodyCount), not
+  //     silently dropped.
+  auto mesh = std::make_shared<IndexedFaceSet>();  // no faces
   auto cShape = std::make_shared<Shape>();
   cShape->setGeometry(std::static_pointer_cast<X3DNode>(mesh));
   auto cColl = std::make_shared<CollidableShape>();
@@ -241,7 +241,7 @@ TEST_CASE("an unsupported mesh collidable is dropped observably") {
   auto cBackend = std::make_shared<JoltBackend>();
   auto cPhysics = std::make_shared<PhysicsSystem>(cBackend);
   cPhysics->attach(cWorld.get(), cCtx);
-  CHECK_MESSAGE((cPhysics->bodyCount() == 0), "unsupported-geometry body not enrolled");
+  CHECK_MESSAGE((cPhysics->bodyCount() == 0), "surfaceless body not enrolled");
   CHECK_MESSAGE((cPhysics->droppedBodyCount() == 1), "dropped body is observable via droppedBodyCount(), not silent");
 }
 
@@ -378,8 +378,8 @@ TEST_CASE("autoDamp opposes velocity") {
 }
 
 TEST_CASE("Cylinder and Cone collidables enroll and fall") {
-  // Cylinder + Cone collidable geometry enroll (Cylinder exact, Cone
-  //     via an analytic AABB box) instead of being dropped — both fall.
+  // Cylinder + Cone collidable geometry enroll (Cylinder exact, Cone as
+  //     its tessellated hull) — both fall.
   auto cyl = std::make_shared<Cylinder>();
   cyl->setRadiusUnchecked(0.5f);
   cyl->setHeightUnchecked(2.0f);

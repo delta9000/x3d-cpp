@@ -287,3 +287,4 @@ nav:
           - "ADR-0101: Pending Inline content": explanation/decisions/0101-pending-inline-content.md
           - "ADR-0102: Scripts in sessions and the C ABI": explanation/decisions/0102-scripts-in-sessions.md
           - "ADR-0103: Script world requests go to the host": explanation/decisions/0103-script-world-requests.md
+          - "ADR-0104: Collision shapes come from rendered geometry; the system decides sleep": explanation/decisions/0104-collision-shapes-and-sleep.md

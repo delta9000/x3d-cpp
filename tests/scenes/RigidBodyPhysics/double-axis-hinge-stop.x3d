@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection gravity="0 0 0">
+      <RigidBody DEF="Hard" containerField="bodies" angularVelocity="0 2 0">
+        <Box containerField="massDensityModel" size="1 1 1"/>
+      </RigidBody>
+      <RigidBody DEF="Bouncy" containerField="bodies" position="3 0 0" angularVelocity="0 2 0">
+        <Box containerField="massDensityModel" size="1 1 1"/>
+      </RigidBody>
+      <DoubleAxisHingeJoint DEF="HardStop" containerField="joints" forceOutput="hinge1Angle" axis1="0 1 0" axis2="1 0 0" minAngle1="-0.3" maxAngle1="0.3" stop1Bounce="0">
+        <RigidBody USE="Hard" containerField="body1"/>
+      </DoubleAxisHingeJoint>
+      <DoubleAxisHingeJoint containerField="joints" anchorPoint="3 0 0" axis1="0 1 0" axis2="1 0 0" minAngle1="-0.3" maxAngle1="0.3" stop1Bounce="1">
+        <RigidBody USE="Bouncy" containerField="body1"/>
+      </DoubleAxisHingeJoint>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

@@ -1,0 +1,24 @@
+title: Polygonal collidable geometry collides as its surface
+component: RigidBodyPhysics
+spec:
+- §37.4.3 CollidableShape
+- §37.4.10 RigidBody
+covers:
+- RigidBody
+run:
+  fps: 10
+  duration: 3
+requires:
+- physics
+expect:
+- field: Ball.position
+  at: 3
+  min: -0.05 0.45 -0.05
+  max: 0.05 0.55 0.05
+  why: '§37.4.3: the IndexedFaceSet in the floor''s CollidableShape is its collision surface, so the
+    ball rests on it.'
+- field: Pebble.position
+  at: 3
+  max: 10 0.3 10
+  why: '§37.4.3: the cone itself is the collision surface, so a pebble dropped near its rim slides
+    down the side to the floor instead of resting on top.'
