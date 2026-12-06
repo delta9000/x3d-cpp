@@ -31,8 +31,9 @@
 #include <vector>
 
 namespace x3d::cpuraster {
-using namespace x3d::core;  // SFColor etc. (ADR-0039 namespaces)
-using namespace x3d::nodes; // X3DNode (ADR-0039 namespaces)
+using core::SFColor;
+using core::SFVec3f;
+using core::SFVec4f;  // SFColor etc. (ADR-0039 namespaces)
 
 namespace rt = x3d::runtime;
 
@@ -700,7 +701,11 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
                                rt::extract::SceneExtractor &extractor,
                                const RenderOptions &opt) {
   namespace ex = rt::extract;
-  using namespace render_detail;
+  using render_detail::DrawnTextures;
+  using render_detail::forEachTextureRef;
+  using render_detail::renderView;
+  using render_detail::renderedTexturePixels;
+  using render_detail::v3norm;
 
   Framebuffer fb(opt.width, opt.height);
   fb.fillColor(0, 0, fb.width(), fb.height(), opt.clearColor);

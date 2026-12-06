@@ -24,12 +24,12 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::nodes { class X3DNode; } // forward decl; descriptors key side-table identity by raw ptr.
 
 namespace x3d::runtime::extract {
 
-using namespace x3d::core;
 using x3d::nodes::X3DNode;
 
 // PathKey — the per-path identity of a renderable placement.

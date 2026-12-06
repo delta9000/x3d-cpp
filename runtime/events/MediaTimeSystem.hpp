@@ -29,10 +29,10 @@
 #include <cmath>
 #include <limits>
 #include <unordered_map>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 // §18.4.2: the consumer reports duration after loading media; the SDK does not open it.
 inline void reportMovieDuration(X3DExecutionContext &ctx, x3d::nodes::MovieTexture &movie,

@@ -23,6 +23,7 @@
 #include <iosfwd>
 #include <memory>
 #include <string>
+#include "CoreTypes.hpp"
 
 namespace x3d::nodes {
 class X3DNode;
@@ -43,7 +44,6 @@ struct Element;
 } // namespace x3d::xml
 
 namespace x3d::codec {
-using namespace x3d::core;
 using x3d::nodes::X3DNode;
 // X3DC14N attribute escaping (single-quote context):
 //   &amp; for &, &lt; for <, &gt; for >, &apos; for ' (the delimiter).

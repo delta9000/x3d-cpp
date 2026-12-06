@@ -48,10 +48,10 @@
 #include <algorithm>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Drives pointing-device sensors (TouchSensor + drag sensors) from the

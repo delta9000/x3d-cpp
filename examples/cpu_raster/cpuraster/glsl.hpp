@@ -12,7 +12,11 @@
 #include <cmath>
 
 namespace x3d::cpuraster::glsl {
-using namespace x3d::core;
+using core::SFColor;
+using core::SFColorRGBA;
+using core::SFVec2f;
+using core::SFVec3f;
+using core::SFVec4f;
 
 // Scalar helpers (GLSL-named so ports read 1:1). These also overload for the
 // vector types below via component-wise application.

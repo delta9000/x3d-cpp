@@ -27,9 +27,9 @@
 #include <tuple>
 #include <typeinfo>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 namespace geombounds {
 
 // Outcome of a reflection field read. Distinguishes an absent field
@@ -333,7 +333,19 @@ inline extract::FontMetricsCallback makeLayoutMetricsAdapter(
 inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
                                     const geo::GeoProjection &projection,
                                     const extract::FontMetrics *fm) {
-  using namespace geombounds;
+  using geombounds::geom2DArcSweep;
+  using geombounds::geom2DExpandArc;
+  using geombounds::getControlCurvePoints;
+  using geombounds::getField;
+  using geombounds::getFloatLenient;
+  using geombounds::getFloatsLenient;
+  using geombounds::getNode;
+  using geombounds::getPointsLenient;
+  using geombounds::hasField;
+  using geombounds::makeLayoutMetricsAdapter;
+  using geombounds::pointsBounds;
+  using geombounds::readFontStyleParams;
+  using geombounds::readTextParams;
   if (!geom) return {};
   const std::string t = geom->nodeTypeName();
 

@@ -53,12 +53,12 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief In-process SAI surface for one Script node's backend.

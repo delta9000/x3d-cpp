@@ -7,6 +7,8 @@
 #include <cstddef>
 
 using namespace script_backend_tests;
+using x3d::runtime::EcmaScriptBackend;
+namespace ecmascript = x3d::runtime::ecmascript;
 
 TEST_CASE("ecmascript backend: shared script-engine cases") {
   EcmaScriptBackend backend;

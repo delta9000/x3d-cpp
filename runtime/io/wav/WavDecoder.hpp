@@ -24,7 +24,8 @@ inline std::uint16_t le16(const std::uint8_t *p) {
 } // namespace detail
 
 inline DecodedAudio decodeWav(const std::vector<std::uint8_t> &b) {
-  using namespace detail;
+  using detail::le16;
+  using detail::le32;
   DecodedAudio out;
   if (b.size() < 12 || std::memcmp(b.data(), "RIFF", 4) != 0 ||
       std::memcmp(b.data() + 8, "WAVE", 4) != 0)

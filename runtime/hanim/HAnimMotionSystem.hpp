@@ -19,11 +19,14 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::hanim {
 
-using namespace x3d::core;
-using namespace x3d::nodes;
+using nodes::HAnimHumanoid;
+using nodes::HAnimJoint;
+using nodes::HAnimMotion;
+using nodes::X3DNode;
 
 class HAnimMotionSystem : public System {
   struct Quaternion {

@@ -140,7 +140,12 @@ inline std::vector<runtime::ProtoBodyStatement>
 groupStatementsByField(const runtime::ProtoBody &body,
                        const std::vector<runtime::ProtoBodyStatement> &statements,
                        DeclarationPlacement placement, DeclarationAliases &aliases) {
-  using namespace body_order;
+  using body_order::NameCollector;
+  using body_order::Statement;
+  using body_order::declarationKey;
+  using body_order::declaredName;
+  using body_order::isDeclaration;
+  using body_order::namesIn;
   std::vector<Statement> out;
   out.reserve(statements.size());
   std::unordered_set<std::string> taken; // filled on first rename

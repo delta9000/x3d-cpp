@@ -18,9 +18,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
-using namespace x3d::core;
 
 namespace texextract {
 
@@ -255,7 +255,10 @@ inline Texture3DDesc pixelTexture3DDesc(const std::vector<int> &image) {
 //     back-derived from the boundary modes so a legacy bool-only consumer still
 //     sees a sensible REPEAT vs non-REPEAT value.
 inline ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<x3d::nodes::X3DNode> &texNode) {
-  using namespace texextract;
+  using texextract::boundaryModeFromToken;
+  using texextract::enumToken;
+  using texextract::magFilterFromToken;
+  using texextract::minFilterFromToken;
   ExtendedSamplerParams s;
   if (!texNode) return s;
 
@@ -300,7 +303,8 @@ inline ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<x3d::nodes:
 // returned (default-Sphere) descriptor must be ignored.
 inline TexCoordGenDesc texCoordGenOf(const x3d::nodes::X3DNode *geom, bool *has,
                                      int channel = 0) {
-  using namespace texextract;
+  using texextract::enumToken;
+  using texextract::genModeFromToken;
   TexCoordGenDesc d;
   if (has) *has = false;
   if (!geom) return d;

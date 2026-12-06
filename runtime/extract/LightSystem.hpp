@@ -28,9 +28,9 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
-using namespace x3d::core;
 
 // What a light collection read, so a caller can tell when to collect again:
 // every node on a path to a light node (enabled or not) or to a Switch/LOD

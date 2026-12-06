@@ -28,10 +28,14 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
-using namespace x3d::nodes;
+using nodes::InterfaceId;
+using nodes::RenderedTexture;
+using nodes::X3DBindableNode;
+using nodes::X3DInterfaceRegistry;
+using nodes::X3DNode;
 
 class BindingSystem {
 public:

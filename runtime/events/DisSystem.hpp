@@ -402,7 +402,15 @@ private:
   }
 
   static bool applies(const dis::Pdu &pdu, const dis::EntityId &id, int radio, Kind kind) {
-    using namespace dis;
+    using dis::CollisionPdu;
+    using dis::CreateEntityPdu;
+    using dis::DetonationPdu;
+    using dis::EntityStatePdu;
+    using dis::FirePdu;
+    using dis::ReceiverPdu;
+    using dis::RemoveEntityPdu;
+    using dis::SignalPdu;
+    using dis::TransmitterPdu;
     return std::visit([&](const auto &b) -> bool {
       using T = std::decay_t<decltype(b)>;
       if constexpr (std::is_same_v<T, EntityStatePdu>) return kind == Kind::Espdu && b.entity == id;
@@ -489,7 +497,13 @@ private:
   }
 
   void apply(X3DNode *n, NodeState &s, const dis::Received &r, X3DExecutionContext &ctx) {
-    using namespace dis;
+    using dis::CollisionPdu;
+    using dis::DetonationPdu;
+    using dis::EntityStatePdu;
+    using dis::FirePdu;
+    using dis::ReceiverPdu;
+    using dis::SignalPdu;
+    using dis::TransmitterPdu;
     const double now = r.arrival;
     std::visit([&](const auto &b) {
       using T = std::decay_t<decltype(b)>;

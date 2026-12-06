@@ -49,10 +49,10 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
 
-using namespace x3d::core;
 
 /// One evaluated entry of an Appearance's shaders list.
 struct ShaderCandidate {

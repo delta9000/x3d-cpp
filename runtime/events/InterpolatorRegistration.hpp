@@ -29,9 +29,9 @@
 
 #include <memory>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 namespace xn = x3d::nodes;
 
 /// Build the full interpolator System set (single source of truth for the list).

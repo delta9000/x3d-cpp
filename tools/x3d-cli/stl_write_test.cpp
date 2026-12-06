@@ -22,6 +22,7 @@
 
 using namespace x3d::runtime::ext;
 using namespace x3d::runtime::extract; // PackedMesh, VertexAttrib, ComponentType
+using x3d::core::SFVec3f;
 
 // Helper: extract all float values for a given attribute from a PackedMesh.
 // Returns a flat array [v0.x, v0.y, v0.z, v1.x, ...].

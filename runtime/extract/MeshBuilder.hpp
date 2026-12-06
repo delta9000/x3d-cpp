@@ -21,9 +21,9 @@
 #include <functional>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
-using namespace x3d::core;
 using x3d::nodes::X3DNode;
 
 // Geographic geometry uses the caller's explicit backend in GeoNodes.hpp.

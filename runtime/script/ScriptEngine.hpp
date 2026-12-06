@@ -13,11 +13,11 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include "CoreTypes.hpp"
 
 namespace x3d::nodes { class X3DNode; }
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 class SaiContext;
 

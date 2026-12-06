@@ -22,6 +22,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
@@ -182,7 +183,6 @@ inline std::vector<std::string> splitTokens(const std::string &s) {
 
 inline FieldValue::FieldValue(core::X3DFieldType type) : type_(type) {
   using T = core::X3DFieldType;
-  using namespace core;
   auto identity3 = [](auto m) { for (int i = 0; i < 3; ++i) m.matrix[i][i] = 1; return m; };
   auto identity4 = [](auto m) { for (int i = 0; i < 4; ++i) m.matrix[i][i] = 1; return m; };
   switch (type) {

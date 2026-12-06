@@ -14,9 +14,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::codec {
-using namespace x3d::core;
 
 struct WriterOptions;
 

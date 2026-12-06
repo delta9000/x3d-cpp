@@ -36,10 +36,10 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 namespace xn = x3d::nodes;
 
 /// The engine and the fixed-step clock of a PhysicsSystem

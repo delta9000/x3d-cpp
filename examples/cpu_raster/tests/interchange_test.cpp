@@ -11,6 +11,7 @@
 #include <fstream>
 #include <sstream>
 using namespace x3d::cpuraster;
+using namespace x3d::core;
 namespace ex = x3d::runtime::extract;
 namespace rt = x3d::runtime;
 namespace g = x3d::cpuraster::glsl;

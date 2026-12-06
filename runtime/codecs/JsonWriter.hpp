@@ -14,6 +14,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::nodes {
 class X3DNode;
@@ -41,7 +42,6 @@ struct FieldInfo;
 namespace x3d::codec {
 /// Declarations written under another name (BodyStatementOrder.hpp).
 using DeclarationAliases = std::unordered_map<const void *, std::string>;
-using namespace x3d::core;
 using x3d::nodes::X3DNode;
 
 class JsonWriter {

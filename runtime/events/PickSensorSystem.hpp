@@ -52,10 +52,10 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Drives the X3D pick sensors (§38): Line, Point, Primitive and Volume

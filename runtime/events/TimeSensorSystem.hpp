@@ -18,10 +18,10 @@
 #include "x3d/nodes/TimeSensor.hpp"
 
 #include <cmath>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Full TimeSensor lifecycle as a time-driven System.

@@ -40,9 +40,9 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 // §35 layer selection for one pick. By default a pick tests every layer that is
 // listed in LayerSet.order and pickable, visible or not (§35.4.2). `restrict` limits

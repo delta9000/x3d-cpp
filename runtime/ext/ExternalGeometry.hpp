@@ -10,10 +10,10 @@
 #include <any>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::ext {
 
-using namespace x3d::core;
 
 /**
  * @class ExternalGeometry

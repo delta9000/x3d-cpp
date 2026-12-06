@@ -16,10 +16,10 @@
 #include <string_view>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 namespace unit_detail {
-using namespace x3d::core;
 
 struct Dimension { int length = 0, angle = 0, mass = 0, force = 0; };
 

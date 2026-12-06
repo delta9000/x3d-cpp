@@ -10,13 +10,13 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::json {
 struct Value;
 }
 
 namespace x3d::codec {
-using namespace x3d::core;
 
 class JsonReader : public X3DReader {
 public:

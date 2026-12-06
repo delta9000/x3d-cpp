@@ -7,10 +7,10 @@
 
 #include <cstdint>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Opaque physics-world handle. Zero is invalid; return it only to the

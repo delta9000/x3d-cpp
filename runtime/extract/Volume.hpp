@@ -31,6 +31,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
 
@@ -249,7 +250,6 @@ inline VolumeStyle::WeightFunction weightFunctionOf(const std::string &t) {
 inline VolumeStyle styleOf(VolumeDesc &d, const std::shared_ptr<X3DNode> &n, int depth = 0) {
   using geombounds::getField;
   using geombounds::getNode;
-  using namespace x3d::core;
   VolumeStyle s;
   if (!n) return s;
   s.node = n.get();
@@ -340,7 +340,6 @@ inline VolumeStyle styleOf(VolumeDesc &d, const std::shared_ptr<X3DNode> &n, int
 inline std::optional<VolumeDesc> volumeDescOf(const x3d::nodes::X3DNode &n) {
   using geombounds::getField;
   using geombounds::getNode;
-  using namespace x3d::core;
   if (!isVolumeData(&n)) return std::nullopt;
   VolumeDesc d;
   d.node = &n;

@@ -32,10 +32,10 @@
 #include <utility>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Drives x3d::nodes::Script-node lifecycle + event delivery through the cascade.

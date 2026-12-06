@@ -46,10 +46,14 @@ The generated types live in two namespaces, mirrored by two header subdirectorie
   include base is `generated_cpp_bindings/`).
 - The one cross-namespace seam is `x3d::core::SFNode =
   std::shared_ptr<x3d::nodes::X3DNode>`.
-- Consumers qualify asymmetrically: a `using namespace x3d::core;` for the
-  small vocabulary set (scoped, never global), but explicit `x3d::nodes::Foo`
-  (or a per-file `namespace xn = x3d::nodes;` alias in heavy dispatch files)
-  for node types — no blanket `using namespace x3d::nodes`.
+- Hand-written headers contain no `using namespace`. The runtime and codec
+  headers take the `x3d::core` names they use unqualified from
+  `runtime/CoreTypes.hpp`, an explicit list of using-declarations in
+  `x3d::runtime` and `x3d::codec`; a name added to `x3d::core` enters those
+  namespaces only when it is added there. Node types are named `x3d::nodes::Foo`,
+  through a per-file `namespace xn = x3d::nodes;` alias, or through
+  using-declarations for the specific classes a header needs. A `.cpp` file
+  or test may use `using namespace x3d::core;`.
 - `ctest x3d_namespace_taxonomy` pins this.
 
 ## Key files

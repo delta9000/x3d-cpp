@@ -19,9 +19,9 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 /**
  * @brief One contact resolved to scene nodes, ready to report.

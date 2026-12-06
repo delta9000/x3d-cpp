@@ -34,6 +34,7 @@
 namespace sdk = x3d::sdk;
 using namespace x3d::runtime::ext;
 using namespace x3d::runtime::extract;
+using x3d::core::SFVec3f;
 
 // compute_aabb — min/max over a flat position list (groups of 3 floats/vertex).
 struct AABB3 {

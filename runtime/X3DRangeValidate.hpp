@@ -40,7 +40,9 @@ inline void add(const x3d::nodes::X3DNode &node, const std::string &field,
 
 inline void validateSpecial(const x3d::nodes::X3DNode &node,
                             std::vector<x3d::core::RangeDiagnostic> &out) {
-  using namespace x3d;
+  namespace core = x3d::core;
+  namespace nodes = x3d::nodes;
+  namespace runtime = x3d::runtime;
   if (const auto *bg = dynamic_cast<const nodes::X3DBackgroundNode *>(&node)) {
     // §24.2.1: sky and ground angles must be non-decreasing.
     if (!std::is_sorted(bg->getSkyAngle().begin(), bg->getSkyAngle().end()))

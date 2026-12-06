@@ -26,10 +26,10 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 using x3d::nodes::X3DNodeFactory;
 
 namespace inline_detail {

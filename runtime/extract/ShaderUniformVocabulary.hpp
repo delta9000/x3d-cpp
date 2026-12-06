@@ -15,9 +15,9 @@
 #include "x3d/core/X3DReflection.hpp"
 #include <cstdint>
 #include <string_view>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract::vocab {
-using namespace x3d::core;
 
 enum class UniformSource : uint8_t {
   ModelViewMatrix, ProjectionMatrix, NormalMatrix, ModelViewProjectionMatrix,

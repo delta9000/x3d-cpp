@@ -1143,7 +1143,13 @@ seedUniforms(const x3d::runtime::extract::MaterialDesc &m,
 // their stored element order (the order glUniformMatrix*fv receives them);
 // strings and empty values have no GLSL form (Void).
 inline Value uniformValue(const x3d::runtime::extract::X3DFieldValue &v) {
-  using namespace x3d::core;
+  using core::SFColor;
+  using core::SFColorRGBA;
+  using core::SFMatrix3f;
+  using core::SFMatrix4f;
+  using core::SFVec2f;
+  using core::SFVec3f;
+  using core::SFVec4f;
   return std::visit(
       [](const auto &x) -> Value {
         using T = std::decay_t<decltype(x)>;

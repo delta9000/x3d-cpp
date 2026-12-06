@@ -21,10 +21,10 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include "CoreTypes.hpp"
 
 namespace x3d::codec {
 
-using namespace x3d::core;
 using x3d::nodes::X3DNodeFactory;
 
 /// Emit a non-fatal reader diagnostic. The XML path historically threw on any

@@ -20,10 +20,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 // Validate the boxed value against its declared X3D field type.
 inline bool anyMatchesFieldType(const std::any &value, X3DFieldType type) {

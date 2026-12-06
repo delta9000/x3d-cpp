@@ -31,9 +31,9 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 // Number of nodes in a node's `children` MFNode slot (0 if absent).
 inline std::size_t lodChildCount(const X3DNode &n) {

@@ -61,7 +61,9 @@ inline M3 mul(const M3 &a, const M3 &b) {
 inline std::vector<ProjectedSplat> projectSplats(const std::vector<const RenderItem *> &items,
                                                  const Mat4 &view, const Mat4 &projection,
                                                  int width, int height) {
-  using namespace splat_projection_detail;
+  using splat_projection_detail::M3;
+  using splat_projection_detail::mul;
+  using splat_projection_detail::upper3;
   struct Entry {
     float distance;
     std::size_t item, splat;

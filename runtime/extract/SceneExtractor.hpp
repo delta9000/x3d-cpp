@@ -71,10 +71,10 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
 
-using namespace x3d::core;
 
 // RenderItem — the per-path stored record. identity is the PathKey; geometry and
 // material are content/node-keyed and legitimately shared across placements.

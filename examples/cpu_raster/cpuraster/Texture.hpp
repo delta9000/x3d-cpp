@@ -36,7 +36,8 @@
 #include <vector>
 
 namespace x3d::cpuraster {
-using namespace x3d::core; // SFImage etc. (ADR-0039 moved core types into x3d::core)
+using core::SFImage;
+using core::SFVec3f; // SFImage etc. (ADR-0039 moved core types into x3d::core)
 namespace ex = x3d::runtime::extract;
 
 enum class CubeFace { Front, Back, Right, Left, Top, Bottom };

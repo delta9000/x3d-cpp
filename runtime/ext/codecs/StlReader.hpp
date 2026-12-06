@@ -41,7 +41,11 @@ namespace x3d::runtime::ext {
 
 inline x3d::runtime::extract::PackedMesh
 parseStlBinary(const std::uint8_t* data, std::size_t len) noexcept try {
-    using namespace x3d::runtime::extract;
+    using extract::ComponentType;
+    using extract::PackedMesh;
+    using extract::Topology;
+    using extract::VertexAttrib;
+    using extract::VertexBufferView;
 
     // Empty mesh sentinel — returned on any malformed input.
     PackedMesh empty_result;
