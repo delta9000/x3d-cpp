@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 2 major, 7 minor (2 deferred) |
-| Fixed or closed findings | 432 |
+| Open or deferred findings | 2 major, 6 minor (2 deferred) |
+| Fixed or closed findings | 433 |
 
 ## Components
 
@@ -45,7 +45,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7 | — | 4✓ | — | Inter, Iact, Imm, Full |
 | [Networking](Networking/index.md) | 2,3,4 | 4 | 4 | 0/1 | 1✓ | — | Iact, Imm, Full |
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 10 | — | — | — | Full |
-| [Picking](Picking/index.md) | 1,2,3 | 5 | 5 | — | 4✓ | 1 min | Full |
+| [Picking](Picking/index.md) | 1,2,3 | 5 | 5 | — | 4✓ | — | Full |
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4 | — | 4✓ | — | Iact, Imm, Full |
 | [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16 | 9/9 | — | — | Inter, Iact, Imm, Full |
 | [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14 | — | 1✓ | 1 min | Full |

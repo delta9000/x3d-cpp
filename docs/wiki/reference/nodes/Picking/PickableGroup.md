@@ -34,17 +34,16 @@ PickableGroup is a Grouping node that can contain most nodes.
 | `children` | MFNode | inputOutput |  |  | 3.2 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `objectType` | MFString | inputOutput | `"ALL"` |  | 3.2 | 1 | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
+| `objectType` | MFString | inputOutput | `"ALL"` |  | 3.2 | 1 | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)); UOM-PICKABLEGROUP-OBJECTTYPE (closed) |
 | `pickable` | SFBool | inputOutput | `true` |  | 3.2 | 2 |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.2 | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 
 ## Findings
 
-- **UOM-PICKABLEGROUP-OBJECTTYPE** [minor/open] (38.3.2 X3DPickableObject, 38.4.3 PickableGroup): The UOM lists PickableGroup.objectType as inherited from X3DPickableObject, whose UOM declaration lacks it, so the bindings have no objectType field and the writers drop an authored value.
-    - The same UOM inconsistency gave RenderedTexture no isActive; that one is a cited FIELD\_ADDITIONS record (an inherited field whose declaring type omits it becomes the node's own). PickableGroup.objectType needs the same record, but it exists since X3D 3.2 and the committed 3.x manifests come from UOMs with the same gap, so its `since` version has to be corrected with it.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -52,6 +51,7 @@ PickableGroup is a Grouping node that can contain most nodes.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **UOM-PICKABLEGROUP-OBJECTTYPE** [minor/closed `a088898`] (38.3.2 X3DPickableObject, 38.4.3 PickableGroup): The UOM lists PickableGroup.objectType as inherited from X3DPickableObject, whose UOM declaration lacks it; a FIELD\_ADDITIONS record gives the bindings the field.
 
 ## Scenes
 
