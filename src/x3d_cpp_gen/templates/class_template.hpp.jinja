@@ -23,7 +23,15 @@ namespace x3d::nodes {
  */
 class {{ class_name }}{% if virtual_bases %} : {% for base in virtual_bases %}{% if not loop.first %}, {% endif %}public virtual {{ base }}{% endfor %}{% endif %} {
 public:
+    {% if default_overrides %}
+    {{ class_name }}() {
+        {% for field in default_overrides %}
+        {{ field.reader_setter_call }}({{ field.default_init_expr }});
+        {% endfor %}
+    }
+    {% else %}
     {{ class_name }}() = default;
+    {% endif %}
 
     {% if is_abstract %}
     virtual ~{{ class_name }}() = default;
@@ -40,6 +48,12 @@ public:
     {% endif %}
     {% endfor %}
 
+    {% for field in default_overrides %}
+    static {{ field.cpp_type }} getDefault{{ field.name_pascal }}() {
+        return {{ field.default_init_expr }};
+    }
+
+    {% endfor %}
     {% if container_field %}
     static std::string getContainerFieldType() {
         return "{{ container_field.type | cpp_str }}";

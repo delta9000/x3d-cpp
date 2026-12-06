@@ -83,7 +83,8 @@ TEST_CASE("sound clip scene") {
     return url == "tone.wav" ? extract::AssetResult::makeReady(wav) : extract::AssetResult::makeFailed();
   });
   sys.setAudioDecoder(io::wav::makeWavDecoder());
-  X3DExecutionContext ctx;  // no Viewpoint: listener at the origin facing -Z
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity()); // listener at the origin facing -Z
   sys.attach(snd.get(), ctx);
   CHECK_MESSAGE((fetches == 2), "scene: url list tried in order until one loads");
   CHECK_MESSAGE((sys.destinationCount() == 1), "scene: Sound owns a stereo destination");
@@ -172,6 +173,7 @@ TEST_CASE("movie texture source lifecycle") {
     return audio;
   });
   X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity()); // listener at the origin facing -Z
   auto media = std::make_shared<MediaTimeSystem>();
   media->attach(movie.get(), ctx);
   ctx.addSystem(media);

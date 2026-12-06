@@ -122,3 +122,27 @@ def test_waveshaper_curve_added_to_the_generator_model_and_only_there():
     assert apply_field_additions_model("4.0", nodes) == []                  # second pass: no-op
     # another version's records never touch WaveShaper
     assert all(a["node"] != "WaveShaper" for a in apply_field_additions_model("4.1", nodes))
+
+
+def test_4_1_nurbsset_bboxdisplay_default_follows_27_4_8():
+    from x3d_cpp_gen.conformance.errata import apply_errata_model
+    from x3d_cpp_gen.generator import FIELD_TYPE_MAPPING, XS_TYPES
+    from x3d_cpp_gen.parser import parse_x3d_model
+
+    m = load_manifest("4.1")
+    assert m.nodes["NurbsSet"]["fields"]["bboxDisplay"]["default"] == "true"
+    assert m.nodes["Group"]["fields"]["bboxDisplay"]["default"] == "false"
+    nodes, _ = parse_x3d_model("src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.1.xml",
+                               FIELD_TYPE_MAPPING, XS_TYPES)
+    applied = apply_errata_model("4.1", nodes)
+    assert ("NurbsSet", "bboxDisplay") in [(a["node"], a["field"]) for a in applied]
+    field = next(f for f in nodes["NurbsSet"].fields if f.x3d_name == "bboxDisplay")
+    assert field.default == "true"
+    group = next(f for f in nodes["Group"].fields if f.x3d_name == "bboxDisplay")
+    assert group.default == "false"
+
+
+def test_generated_nurbsset_resets_the_inherited_bboxdisplay_default():
+    header = Path("generated_cpp_bindings/x3d/nodes/NurbsSet.hpp").read_text()
+    assert "NurbsSet() { X3DBoundedObject::setBboxDisplay(true); }" in header
+    assert "static SFBool getDefaultBboxDisplay() { return true; }" in header

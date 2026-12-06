@@ -2,6 +2,7 @@
 // Scene-to-RenderItem extraction.
 
 #include "SceneExtractor.hpp"
+#include "TextSystem.hpp"
 
 namespace x3d::runtime::extract {
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
@@ -30,11 +31,20 @@ SceneExtractor::SceneExtractor(const X3DExecutionContext &ctx, const Scene &scen
       baseUrl_(std::move(baseUrl)),
       resourceResolver_(resourceResolver
                             ? std::make_shared<ResourceResolver>(std::move(resourceResolver))
-                            : nullptr) {}
+                            : nullptr) {
+  // §15.4.2 outputs come from the layout this extractor draws.
+  if (auto *text = ctx_.findSystem<TextSystem>()) text->setFontMetrics(meshOptions_.fontMetrics);
+}
 
 void SceneExtractor::invalidateGlyphs(GlyphAtlasId atlas) {
   ++glyphAtlasRevisions_[atlas];
   invalidatedGlyphAtlases_.insert(atlas);
+  if (auto *text = ctx_.findSystem<TextSystem>()) text->invalidate();
+}
+
+void SceneExtractor::invalidateText() {
+  textInvalidated_ = true;
+  if (auto *text = ctx_.findSystem<TextSystem>()) text->invalidate();
 }
 
 RenderDelta SceneExtractor::snapshot(bool retainPaths) {
@@ -2253,9 +2263,8 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
     if (dynamic_cast<const x3d::nodes::Text *>(geom)) {
       TextLayoutResult layout;
       text_detail::GlyphDependencies glyphs;
+      // TextSystem sends the §15.4.2 layout outputs from the same layout.
       MeshData built = buildTextMesh(*geom, meshOptions_.fontMetrics, &layout, &glyphs);
-      // ISO/IEC 19775-1 §15.4.2: redraws publish the current layout outputs.
-      extract::setTextOutputs(*const_cast<X3DNode *>(geom), layout);
       if (!glyphs.atlases.empty())
         glyphAtlasDeps_.emplace(geom, std::move(glyphs.atlases));
       if (built.atlas) {

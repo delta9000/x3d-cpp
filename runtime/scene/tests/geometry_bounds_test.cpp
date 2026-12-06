@@ -196,7 +196,6 @@ TEST_CASE("Text uses font ascent and descent for layout, outputs and advance-cel
   };
   auto font = createX3DNode("FontStyle");
   auto text = createX3DNode("Text");
-  auto& typed = dynamic_cast<Text&>(*text);
   setF(font, "size", 2.0f);
   setF(font, "spacing", 0.75f);
   setF(text, "fontStyle", font);
@@ -236,13 +235,14 @@ TEST_CASE("Text uses font ascent and descent for layout, outputs and advance-cel
           TextLayoutResult layout;
           const auto mesh = buildTextMesh(*text, fm, &layout);
           REQUIRE(mesh.positions.size() == 12);
-          REQUIRE(setTextOutputs(*text, layout) == 3);
-          CHECK(typed.getTextBounds() == SFVec2f{width, height});
-          CHECK(typed.getOrigin() == SFVec3f{minX, minY + height, 0.0f});
-          const auto lines = typed.getLineBounds();
+          CHECK(SFVec2f{layout.textBoundsX, layout.textBoundsY} == SFVec2f{width, height});
+          CHECK(SFVec3f{layout.originX, layout.originY, layout.originZ}
+                == SFVec3f{minX, minY + height, 0.0f});
+          const auto &lines = layout.lineBounds;
           REQUIRE(lines.size() == 2);
-          CHECK(lines[0] == SFVec2f{3.0f, 3.0f});
-          CHECK(lines[1] == (horizontal ? SFVec2f{1.5f, 3.0f} : SFVec2f{3.0f, 1.5f}));
+          CHECK(SFVec2f{lines[0].width, lines[0].height} == SFVec2f{3.0f, 3.0f});
+          CHECK(SFVec2f{lines[1].width, lines[1].height}
+                == (horizontal ? SFVec2f{1.5f, 3.0f} : SFVec2f{3.0f, 1.5f}));
           const float firstMinorBaseline = minorIncreasing ? minorMin + 0.875f
                                                            : minorMin + 2.375f;
           for (std::size_t i = 0; i < lines.size(); ++i) {

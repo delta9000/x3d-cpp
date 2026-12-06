@@ -11,17 +11,18 @@ void sameMatrix(const Mat4 &actual, const Mat4 &expected) {
 }
 } // namespace
 
-TEST_CASE("Unbound viewer: origin is preserved and head tracking is effective") {
+TEST_CASE("Unbound viewer: the Viewpoint default pose, with effective head tracking") {
   auto implicit = RuntimeSession::create(x3d::codec::parseDocument(
       "<X3D profile='Full' version='4.0'><Scene/></X3D>"));
   auto authored = RuntimeSession::create(x3d::codec::parseDocument(
       "<X3D profile='Full' version='4.0'><Scene>"
-      "<Viewpoint position='0 0 0'/></Scene></X3D>"));
+      "<Viewpoint/></Scene></X3D>"));
   auto &ctx = implicit->context();
   CHECK(ctx.boundViewpoint() == nullptr);
   CHECK(implicit->scene().rootNodes.empty());
-  sameMatrix(ctx.viewMatrix(), Mat4::identity());
-  CHECK(ctx.cameraWorldPosition().z == doctest::Approx(0));
+  // §23.4.7: the viewer sits at the Viewpoint default position (0 0 10).
+  sameMatrix(ctx.viewMatrix(), Mat4::translation(SFVec3f{0, 0, 10}).inverse());
+  CHECK(ctx.cameraWorldPosition().z == doctest::Approx(10));
   sameMatrix(ctx.viewMatrix(), authored->context().viewMatrix());
   // The authored query still reports that no authored viewpoint is bound.
   sameMatrix(ctx.boundViewpointWorldPose(), Mat4::identity());
@@ -33,7 +34,7 @@ TEST_CASE("Unbound viewer: origin is preserved and head tracking is effective") 
   sameMatrix(ctx.viewMatrix(), authored->context().viewMatrix());
   CHECK(ctx.cameraWorldPosition().x == doctest::Approx(1));
   CHECK(ctx.cameraWorldPosition().y == doctest::Approx(2));
-  CHECK(ctx.cameraWorldPosition().z == doctest::Approx(-3));
+  CHECK(ctx.cameraWorldPosition().z == doctest::Approx(7));
   sameMatrix(implicit->extractor().camera().viewMatrix, ctx.viewMatrix());
 
   const auto worldPose = Mat4::translation(SFVec3f{20, 30, 40});
@@ -58,10 +59,11 @@ TEST_CASE("Unbound viewer: origin is preserved and head tracking is effective") 
   X3DExecutionContext empty;
   empty.setHeadPose(head, rotation);
   sameMatrix(empty.viewMatrix(),
-             (Mat4::translation(head) * Mat4::rotation(rotation)).inverse());
+             (Mat4::translation(SFVec3f{0, 0, 10}) * Mat4::translation(head) *
+              Mat4::rotation(rotation)).inverse());
 }
 
-TEST_CASE("Unbound viewer: head tracking changes LOD selection from the origin") {
+TEST_CASE("Unbound viewer: LOD selection starts at (0 0 10) and follows head tracking") {
   auto session = RuntimeSession::create(x3d::codec::parseDocument(R"(
     <X3D profile='Full' version='4.0'><Scene>
       <LOD range='5'>
@@ -72,11 +74,11 @@ TEST_CASE("Unbound viewer: head tracking changes LOD selection from the origin")
   auto initial = session->fullSnapshot();
   REQUIRE(initial.added.size() == 1);
   CHECK(session->extractor().item(initial.added.front()).geometry.node->nodeTypeName() ==
-        "Box");
-  session->context().setHeadPose({0, 0, 10}, {0, 0, 1, 0});
+        "Sphere");
+  session->context().setHeadPose({0, 0, -10}, {0, 0, 1, 0}); // back to the origin
   session->tick(0);
   auto changed = session->delta();
   REQUIRE(changed.added.size() == 1);
   CHECK(session->extractor().item(changed.added.front()).geometry.node->nodeTypeName() ==
-        "Sphere");
+        "Box");
 }

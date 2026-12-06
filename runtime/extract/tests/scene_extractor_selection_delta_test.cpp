@@ -271,7 +271,7 @@ TEST_CASE("light delta: lights outside the rendered walk still notify") {
       "<Group visible='false'><PointLight DEF='Hidden' global='true'/>"
       "  <LOD range='5'><Group/><PointLight DEF='Far' global='true'/></LOD></Group>"
       "<Collision><PointLight DEF='Proxy' global='true' containerField='proxy'/></Collision>"
-      "<Shape><Box/></Shape>"), x3d::codec::Encoding::XML);
+      "<Shape><Box/></Shape><Viewpoint position='0 0 0'/>"), x3d::codec::Encoding::XML);
   auto session = RuntimeSession::create(std::move(doc));
   session->fullSnapshot();
   auto &ctx = session->context();
@@ -306,6 +306,7 @@ TEST_CASE("selection delta: an LOD boundary crossing reuses the deselected level
   set(lod, "range", MFFloat{5}); set(lod, "children", MFNode{nearShape, farShape});
   Scene scene; scene.rootNodes = {lod};
   X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  ctx.setHeadPose({0, 0, -10}, {0, 1, 0, 0}); // from the unbound (0 0 10) to the origin
   SceneExtractor ex(ctx, scene);
   auto snap = ex.fullSnapshot();
   REQUIRE(snap.added.size() == 1);
@@ -314,7 +315,7 @@ TEST_CASE("selection delta: an LOD boundary crossing reuses the deselected level
   const auto nearMesh = ex.item(nearId).mesh;
   double now = 0;
   auto cross = [&](float x) {
-    ctx.setHeadPose({x, 0, 0}, {0, 1, 0, 0}); ctx.tick(++now);
+    ctx.setHeadPose({x, 0, -10}, {0, 1, 0, 0}); ctx.tick(++now);
     return ex.delta();
   };
   for (int i = 0; i < 3; ++i) {

@@ -19,6 +19,7 @@ using x3d::core::FieldTable;
 using x3d::core::MFNode;
 using x3d::core::NodeVisitor;
 using x3d::core::RangeDiagnostic;
+using x3d::core::SFBool;
 using x3d::core::SFFloat;
 using x3d::core::X3DVersion;
 
@@ -32,11 +33,13 @@ using x3d::core::X3DVersion;
  */
 class NurbsSet : public virtual X3DChildNode, public virtual X3DBoundedObject {
 public:
-  NurbsSet() = default;
+  NurbsSet() { X3DBoundedObject::setBboxDisplay(true); }
 
   ~NurbsSet() = default;
 
   static SFFloat getDefaultTessellationScale() { return 1.0f; }
+
+  static SFBool getDefaultBboxDisplay() { return true; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

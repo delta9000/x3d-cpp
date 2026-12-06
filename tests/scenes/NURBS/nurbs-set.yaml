@@ -27,7 +27,6 @@ expect:
     at: 0
     equals: true
     why: "§27.4: the NurbsSet interface declares bboxDisplay with default TRUE, and nothing in the file changes it"
-    finding: NURBS-SET-BBOXDISPLAY
   - field: Set.visible
     at: 0
     equals: true

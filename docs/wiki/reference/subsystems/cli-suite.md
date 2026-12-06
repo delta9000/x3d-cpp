@@ -110,8 +110,9 @@ X3DJSAIL baseline is refreshed against them.
 `--fps` selects the step rate (finite, above 0). `--ticks` or `--duration`
 selects the run length, at most 1,000,000 ticks. Every tick time must be
 finite, so an `--fps` small enough to overflow them is a usage error.
-`--move 'a -> b over Ds'` drives head position; its coordinates and duration
-must be finite. `--watch DEF.field` restricts field tracing; a spec that names
+`--move 'a -> b over Ds'` drives head position, relative to the bound
+Viewpoint or, with none bound, to the default viewer at (0 0 10); its
+coordinates and duration must be finite. `--watch DEF.field` restricts field tracing; a spec that names
 no traced field is a usage error. `--json` selects structured output. `--java` and
 `--java-classpath CP` add the external Java Script engine in builds with X3DRC
 and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)).

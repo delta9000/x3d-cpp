@@ -423,7 +423,9 @@ public:
   // (FontLibrary fonts arrived or were replaced): family resolution can change,
   // and Text that drew no glyph may now draw. invalidateGlyphs() covers only
   // Text bound to one atlas. Placed Text is reported in updatedGeometry.
-  void invalidateText() { textInvalidated_ = true; }
+  // Both also have an attached TextSystem lay Text out again and send the
+  // §15.4.2 outputs that changed.
+  void invalidateText();
 
   // §18.4.7 replaceImage FALSE: `url` with `frame` inserted before the file
   // extension ("shot.png", 3 -> "shot3.png"; no extension: appended).

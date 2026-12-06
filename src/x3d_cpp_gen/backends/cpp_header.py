@@ -122,6 +122,19 @@ class CppHeaderBackend:
             n.name: {_wire(f) for f in get_own_fields(n)} for n in nodes.values()
         }
 
+        own_defaults: Dict[str, Dict[str, str]] = {}
+
+        def _own_default(cls: str, wire: str) -> Optional[str]:
+            if cls not in own_defaults:
+                base = nodes.get(cls)
+                own_defaults[cls] = {
+                    d.x3d_name: d.default_init_expr
+                    for d in (build_descriptors(get_own_fields(base), self.enum_defs)
+                              if base else [])
+                    if d.has_default
+                }
+            return own_defaults[cls].get(wire)
+
         for node in nodes.values():
             descriptors = build_descriptors(get_own_fields(node), self.enum_defs)
             ancestors = self._ancestors(node.name, dependency_graph)
@@ -131,6 +144,15 @@ class CppHeaderBackend:
             )
             for d in reflection_descriptors:
                 d.since = self.floors.field(node.name, d.x3d_name)
+            # An inherited field whose default on this node differs from the
+            # declaring class's (the UOM's flattened entry, or an erratum on it)
+            # is reset by this node's constructor.
+            default_overrides = [
+                d for d in reflection_descriptors
+                if d.inherited_from and d.has_member and d.has_default
+                and not d.is_readonly
+                and _own_default(d.inherited_from, d.x3d_name) not in (None, d.default_init_expr)
+            ]
             since = self.floors.node(node.name)
             # Every base (primary + additional) is emitted 'public virtual' so a
             # base reachable via multiple paths (e.g. X3DNode in LayoutGroup)
@@ -153,6 +175,7 @@ class CppHeaderBackend:
                 class_name=node.name,
                 fields=descriptors,
                 reflection_fields=reflection_descriptors,
+                default_overrides=default_overrides,
                 is_root=is_root,
                 emit_reflection=emit_reflection,
                 virtual_bases=all_bases,

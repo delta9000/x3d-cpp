@@ -651,6 +651,18 @@ TEST_CASE("SpatialSound uses the selected listener pose, cone and distance param
     CHECK(rmsL(out) == doctest::Approx(0.2));
     CHECK(rmsR(out) < 1e-6);
   }
+  SUBCASE("without a ListenerPointSource the listener is the current view") {
+    source->setRolloffFactor(0);
+    SoundScene rig({source});
+    // §16.4.13: from the unbound viewer at (0 0 10) the source at (4 0 0) is
+    // to the right; from (8 0 0) it is to the left, behind its own cone.
+    CHECK(rmsR(rig.stereo(1)) > rmsL(rig.stereo(1)));
+    rig.ctx.setViewerWorldPose(Mat4::translation({8, 0, 0}));
+    rig.ctx.tick(1);
+    const auto out = rig.stereo(1);
+    CHECK(rmsL(out) == doctest::Approx(0.2));
+    CHECK(rmsR(out) < 1e-6);
+  }
   SUBCASE("spatialize false centres the attenuated signal") {
     source->setSpatializeUnchecked(false);
     SoundScene rig({source, listener}, listener.get());

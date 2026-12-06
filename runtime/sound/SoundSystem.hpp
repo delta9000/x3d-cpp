@@ -955,14 +955,17 @@ private:
     p.hrtf = ss->getEnableHRTF();
     p.interauralDistance = listener ? listener->getInterauralDistance() : 0.0f;
 
-    // Listener position (defaults to origin if no listener).
-    if (listener) {
-      const auto orientation = listener->getOrientation();
-      const auto rotation = std::hypot(orientation.x, orientation.y, orientation.z) > 1e-12
-          ? Mat4::rotation(orientation) : Mat4::identity();
-      const Mat4 pose = listener->getTrackCurrentView()
-          ? ctx.viewMatrix(ctx.layerOf(listener)).inverse()
-          : ctx.worldTransformAny(listener) * Mat4::translation(listener->getPosition()) * rotation;
+    // §16.4.13: without a ListenerPointSource the listener is the current view.
+    {
+      Mat4 pose = ctx.viewMatrix(ctx.layerOf(ss)).inverse();
+      if (listener) {
+        const auto orientation = listener->getOrientation();
+        const auto rotation = std::hypot(orientation.x, orientation.y, orientation.z) > 1e-12
+            ? Mat4::rotation(orientation) : Mat4::identity();
+        pose = listener->getTrackCurrentView()
+            ? ctx.viewMatrix(ctx.layerOf(listener)).inverse()
+            : ctx.worldTransformAny(listener) * Mat4::translation(listener->getPosition()) * rotation;
+      }
       const auto lpos = pose.transformPoint({0, 0, 0});
       p.listenerPosition[0] = lpos.x;
       p.listenerPosition[1] = lpos.y;
@@ -972,9 +975,6 @@ private:
       p.listenerForward[0] = forward.x; p.listenerForward[1] = forward.y; p.listenerForward[2] = forward.z;
       p.listenerUp[0] = up.x; p.listenerUp[1] = up.y; p.listenerUp[2] = up.z;
     }
-    // If no listener: listenerPosition defaults to (0,0,0),
-    // listenerForward to (0,0,-1), listenerUp to (0,1,0) — already the
-    // NodeParams defaults.
 
     return p;
   }
@@ -997,9 +997,11 @@ private:
   void pushSpatialSound(x3d::nodes::SpatialSound &node, NodeHandle handle,
                         double now, X3DExecutionContext &ctx) {
     const NodeParams p = buildPannerParams(&node, listener_, ctx);
+    // The view a tracking listener (or the default listener) follows.
     const x3d::nodes::X3DNode *view =
-        listener_ && listener_->getTrackCurrentView() ? ctx.boundViewpoint(ctx.layerOf(listener_))
-                                                      : nullptr;
+        !listener_ ? ctx.boundViewpoint(ctx.layerOf(&node))
+        : listener_->getTrackCurrentView() ? ctx.boundViewpoint(ctx.layerOf(listener_))
+                                           : nullptr;
     const PoseSample sample{now, ctx.tickGeneration(),
                             {p.sourcePosition[0], p.sourcePosition[1], p.sourcePosition[2]},
                             {p.listenerPosition[0], p.listenerPosition[1], p.listenerPosition[2]},

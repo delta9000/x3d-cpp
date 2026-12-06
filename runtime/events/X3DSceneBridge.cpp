@@ -23,6 +23,7 @@
 #include "PointingSensorSystem.hpp"
 #include "ShaderSystem.hpp"
 #include "SoundTimeSystem.hpp"
+#include "TextSystem.hpp"
 #include "TextureProjectorSystem.hpp"
 #include "TimeSensorSystem.hpp"
 #include "ViewDependentSystem.hpp"
@@ -371,6 +372,14 @@ attachTextureProjectors(Scene &scene, X3DExecutionContext &ctx) {
   return sys;
 }
 
+std::shared_ptr<TextSystem> attachText(Scene &scene, X3DExecutionContext &ctx,
+                                       extract::FontMetrics metrics) {
+  auto sys = std::make_shared<TextSystem>(std::move(metrics));
+  detail::forEachNode(scene, [&](X3DNode *n) { sys->attach(n, ctx); });
+  ctx.addSystem(sys);
+  return sys;
+}
+
 std::shared_ptr<GeneratedCubeMapSystem>
 attachGeneratedCubeMaps(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<GeneratedCubeMapSystem>();
@@ -438,6 +447,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   attachGeneratedCubeMaps(scene, ctx); // §34.4.2 `NEXT_FRAME_ONLY` reset
   attachRenderedTextures(scene, ctx);  // §18.4.7 capture schedule, isActive
   attachTextureProjectors(scene, ctx); // §42 aspectRatio
+  attachText(scene, ctx);              // §15.4.2 origin, lineBounds, textBounds
   attachParticleSystems(scene, ctx);   // §40 particle simulation
   attachDis(scene, ctx);               // §28 DIS (network via DisSystem::setNetwork)
   if (inlineResolver) {

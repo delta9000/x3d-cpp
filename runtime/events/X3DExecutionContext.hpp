@@ -824,8 +824,16 @@ public:
   /// World->camera (view) matrix of the navigation layer. An absolute host pose
   /// takes precedence; otherwise view = worldOf · authoredPose · navOffset ·
   /// headPose. Authored position/orientation stay pristine (§23.2.3). With no
-  /// bound Viewpoint, head tracking composes at the world origin.
+  /// bound Viewpoint, head tracking composes after defaultViewerPose().
   Mat4 viewMatrix() const;
+
+  /// The viewer of a layer with no bound Viewpoint: at the Viewpoint default
+  /// position (0 0 10) with the default orientation (§23.4.7), looking down -Z.
+  static Mat4 defaultViewerPose() { return Mat4::translation(SFVec3f{0, 0, 10}); }
+
+  /// Camera-to-world base of the navigation layer before head tracking: the
+  /// bound Viewpoint's world pose and navigation offset, or defaultViewerPose().
+  Mat4 viewerBasePose() const;
 
   /// Authored camera-to-world pose of the bound Viewpoint, or identity if none.
   /// Includes its ancestor frame (first path) and GeoViewpoint tangent frame;
@@ -852,7 +860,7 @@ public:
   /// host's tracking or navigation never reaches the view as scale or shear.
   static constexpr float kViewerPoseTolerance = 1e-3f;
   bool setViewerWorldPose(const Mat4 &pose);
-  /// Resume the bound Viewpoint (or world origin) + stored head pose.
+  /// Resume the bound Viewpoint (or the default viewer) + stored head pose.
   void clearViewerWorldPose() { viewerWorldPose_.reset(); }
 
   // Relative head tracking, composed after navigation when no world override is set.

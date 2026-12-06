@@ -85,6 +85,28 @@ ERRATA: List[Dict[str, Any]] = [
             "`SFFloat [in] set_fraction`."
         ),
     },
+    {
+        "version": "4.1",
+        "nodes": ["NurbsSet"],
+        "field": "bboxDisplay",
+        "attr": "default",
+        "from": "false",
+        "to": "true",
+        "type": "SFBool",
+        "reason": (
+            "X3D 4.1 UOM deviation: NurbsSet.bboxDisplay takes X3DBoundedObject's "
+            "default FALSE (10.3.1), but the NurbsSet signature in the draft standard "
+            "declares `SFBool [in,out] bboxDisplay TRUE`. The runtime follows the "
+            "published NurbsSet signature."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) NurbsSet bboxDisplay "
+            "default=false (inheritedFrom X3DBoundedObject) vs ISO/IEC 19775-1 v4.1 CD "
+            "§27.4.8 NurbsSet field table `SFBool [in,out] bboxDisplay TRUE`; every "
+            "other X3DBoundedObject signature declares FALSE."
+        ),
+    },
 ]
 
 
@@ -426,14 +448,15 @@ def apply_field_additions_model(version: str, nodes: Dict[str, Any]) -> List[Dic
 
 
 def apply_errata_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Apply this version's `type` / `accessType` errata to the generator's parsed
-    model (name -> X3DNode) IN PLACE, with the same guards as apply_errata.
+    """Apply this version's `type` / `accessType` / `default` errata to the
+    generator's parsed model (name -> X3DNode) IN PLACE, with the same guards as
+    apply_errata.
 
     The bindings then carry the corrected field while the vendored XML stays
     byte-faithful. Returns the corrections applied."""
     applied: List[Dict[str, Any]] = []
     for e in errata_for(version):
-        if e["attr"] not in ("type", "accessType"):
+        if e["attr"] not in ("type", "accessType", "default"):
             continue
         for node_name in e["nodes"]:
             node = nodes.get(node_name)

@@ -25,7 +25,7 @@ related:
 |---|---|
 | `SoundSystem(backend)` | Uses the supplied `AudioBackend`. A null backend leaves the system inert. |
 | `attach(node, ctx)` | Enrolls `AudioDestination`, `Sound`, and `SpatialSound` as render destinations, and `StreamAudioDestination` as a stream destination. It follows `children` upstream and shares handles for nodes referenced more than once. It also enrolls a standalone `ChannelSplitter` for its `outputs` connections. |
-| `setListener(listener)` | Supplies the `ListenerPointSource` for all `SpatialSound` nodes. With no registered listener, the listener sits at the origin facing −Z with +Y up. |
+| `setListener(listener)` | Supplies the `ListenerPointSource` for all `SpatialSound` nodes. With no registered listener, the listener is the current view of the SpatialSound's layer (§16.4.13), as for `Sound`. |
 | `update(now, ctx)` | Rewires nodes whose routing lists changed, reads scalar fields and changed impulse responses after [event cascade](event-cascade.md) delivery, samples spatial motion, and publishes changed scalar measurements from the last render. |
 | `detach(node, ctx)` | Removes the node and its connections from the built-in graph, including any splitter taps. |
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |

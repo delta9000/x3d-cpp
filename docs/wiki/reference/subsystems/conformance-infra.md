@@ -132,10 +132,14 @@ Errata are applied on `load_manifest`; the committed JSON files remain byte-fait
 | 3.0 | `Viewpoint`/`GeoViewpoint.orientation` | accessType `initializeOnly` → `inputOutput` | corrected in 3.1 |
 | 4.1 | `MovieTexture.hasSound` | type `SFInt32` → `SFBool` (the 4.1 draft's `SFBool [out] hasSound`) | still SFInt32 in the 2026-11-08 UOM |
 | 4.1 | `HAnimPose.set_fraction` | type `SFTime` → `SFFloat` (the 4.1 draft's `SFFloat [in] set_fraction`) | still SFTime in the 2026-11-08 UOM |
+| 4.1 | `NurbsSet.bboxDisplay` | default `false` → `true` (the §27.4.8 signature's `SFBool [in,out] bboxDisplay TRUE`; the UOM takes X3DBoundedObject's FALSE) | still false in the 2026-11-08 UOM |
 
-A `type` or `accessType` erratum also applies to the generator's parsed model
-(`apply_errata_model`, called by `x3d-cpp-gen` after `parse_x3d_model`), so
-the bindings carry the corrected field.
+A `type`, `accessType` or `default` erratum also applies to the generator's
+parsed model (`apply_errata_model`, called by `x3d-cpp-gen` after
+`parse_x3d_model`), so the bindings carry the corrected field. When a node's
+default for an inherited field differs from the declaring class's, the
+generated node constructor sets it and the node declares its own
+`getDefault<Name>()`.
 
 - `ERRATA` can only rewrite an attribute of a field that exists.
 - Fields the published standard defines but the vendored UOM omits go in
