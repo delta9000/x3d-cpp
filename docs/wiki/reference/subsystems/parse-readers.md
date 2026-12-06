@@ -252,7 +252,7 @@ leading UTF-8 BOM and preserves the rest of the source, including whitespace.
 | `runtime/X3DAuthoredScalarFields.hpp` | Weak node-identity field presence shared by scenes and PROTO declarations |
 | `runtime/parse/VrmlTokenizer.hpp` | Streaming VRML lexer with one-token (and two-token) lookahead; shared by `ClassicVrmlReader` and `Vrml97Reader` |
 | `runtime/parse/JsonLite.hpp` | Bundled minimal JSON parser used by `JsonReader` (`x3d::json::parseComplete`) |
-| `runtime/parse/Inflate.hpp` | In-memory gzip decompression (`inflateGzip`) using `tinfl.h` (bundled); called by `parseFile()` when gzip magic is detected |
+| `runtime/parse/Inflate.hpp` | In-memory gzip decompression (`inflateGzip`) and raw DEFLATE (`inflateRaw`, used by the DICOM deflated transfer syntax) using `tinfl.h` (bundled); `parseFile()` calls `inflateGzip` when gzip magic is detected |
 | `runtime/parse/X3DProtoResolver.hpp` | `ProtoDeclarationResolver` typedef (a `std::function`) + `noopProtoResolver`; the seam for EXTERNPROTO resolution |
 | `runtime/parse/tests/` | Per-encoding and per-feature unit tests (see How it is tested) |
 

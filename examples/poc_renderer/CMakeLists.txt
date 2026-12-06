@@ -94,12 +94,14 @@ endif()
 
 target_compile_features(x3d_poc_renderer PRIVATE cxx_std_20)
 
-# The std-only DDS and NRRD decoders (runtime/io/dds, runtime/io/nrrd) the
+# The std-only DDS, DICOM, NRRD and .vol decoders (runtime/io/*) the
 # TextureResolver backends share; the PoC's own texture resolver decodes DDS 2D,
-# cube-map and volume images and NRRD volumes with them.
+# cube-map and volume images and DICOM, NRRD and .vol volumes with them.
 target_include_directories(x3d_poc_renderer PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/dds"
-    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/nrrd")
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/dicom"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/nrrd"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../runtime/io/vol")
 
 # Surface the asset/shaders dir to the binary so it can find the bundled
 # hand-written triangle scene + GLSL without a working-directory dance.

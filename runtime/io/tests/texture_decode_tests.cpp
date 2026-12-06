@@ -401,3 +401,288 @@ TEST_CASE("texture_hostile_headers_fail_fast") {
     CHECK((r(hugeCubePath).failed()));
   }
 }
+
+// DICOM and .vol (§33.4.2): both backends route them to the shared std-only
+// decoders (runtime/io/dicom, runtime/io/vol). The files are built here.
+namespace {
+
+struct DicomWriter {
+  bool explicitVr = true;
+  bool bigEndian = false;
+  std::vector<std::uint8_t> out;
+
+  void u16(std::uint16_t v) {
+    if (bigEndian) out.insert(out.end(), {std::uint8_t(v >> 8), std::uint8_t(v)});
+    else out.insert(out.end(), {std::uint8_t(v), std::uint8_t(v >> 8)});
+  }
+  void u32(std::uint32_t v) {
+    if (bigEndian) { u16(std::uint16_t(v >> 16)); u16(std::uint16_t(v)); }
+    else { u16(std::uint16_t(v)); u16(std::uint16_t(v >> 16)); }
+  }
+  void element(std::uint16_t g, std::uint16_t e, const char* vr,
+               const std::vector<std::uint8_t>& value) {
+    u16(g);
+    u16(e);
+    const std::string v = vr;
+    if (explicitVr && g != 0xFFFE) {
+      out.insert(out.end(), v.begin(), v.end());
+      if (v == "OB" || v == "OW" || v == "SQ" || v == "UN") {
+        u16(0);
+        u32(static_cast<std::uint32_t>(value.size()));
+      } else {
+        u16(static_cast<std::uint16_t>(value.size()));
+      }
+    } else {
+      u32(static_cast<std::uint32_t>(value.size()));
+    }
+    out.insert(out.end(), value.begin(), value.end());
+  }
+  void us(std::uint16_t g, std::uint16_t e, std::uint16_t v) {
+    std::vector<std::uint8_t> b = bigEndian ? std::vector<std::uint8_t>{std::uint8_t(v >> 8), std::uint8_t(v)}
+                                            : std::vector<std::uint8_t>{std::uint8_t(v), std::uint8_t(v >> 8)};
+    element(g, e, "US", b);
+  }
+  void str(std::uint16_t g, std::uint16_t e, const char* vr, std::string s) {
+    if (s.size() % 2) s.push_back(' ');
+    element(g, e, vr, std::vector<std::uint8_t>(s.begin(), s.end()));
+  }
+  void image(std::uint16_t rows, std::uint16_t cols, const char* photometric, std::uint16_t samples,
+             std::uint16_t bits, std::uint16_t stored, bool isSigned) {
+    us(0x0028, 0x0002, samples);
+    str(0x0028, 0x0004, "CS", photometric);
+    us(0x0028, 0x0010, rows);
+    us(0x0028, 0x0011, cols);
+    us(0x0028, 0x0100, bits);
+    us(0x0028, 0x0101, stored);
+    us(0x0028, 0x0102, static_cast<std::uint16_t>(stored - 1));
+    us(0x0028, 0x0103, isSigned ? 1 : 0);
+  }
+};
+
+// Preamble, "DICM" and a file meta group naming the transfer syntax.
+std::vector<std::uint8_t> dicomFile(const std::string& transferSyntax,
+                                    const std::vector<std::uint8_t>& dataset) {
+  std::vector<std::uint8_t> b(128, 0);
+  b.insert(b.end(), {'D', 'I', 'C', 'M'});
+  DicomWriter meta;
+  std::string ts = transferSyntax;
+  if (ts.size() % 2) ts.push_back('\0');
+  meta.element(0x0002, 0x0010, "UI", std::vector<std::uint8_t>(ts.begin(), ts.end()));
+  b.insert(b.end(), meta.out.begin(), meta.out.end());
+  b.insert(b.end(), dataset.begin(), dataset.end());
+  return b;
+}
+
+std::vector<std::uint8_t> le16(std::initializer_list<int> values) {
+  std::vector<std::uint8_t> b;
+  for (int v : values) b.insert(b.end(), {std::uint8_t(v), std::uint8_t(v >> 8)});
+  return b;
+}
+
+std::vector<std::uint8_t> bytesOf(const std::string& s) { return {s.begin(), s.end()}; }
+
+}  // namespace
+
+TEST_CASE("texture_volume_dicom") {
+  constexpr const char* kExplicitLE = "1.2.840.10008.1.2.1";
+  // Explicit VR little endian, 16-bit MONOCHROME2, 2 columns x 2 rows x 2
+  // frames, no window: the volume range 0..700 maps to 0..255, and the first
+  // stored row is the top (y = 1).
+  DicomWriter mono;
+  mono.image(2, 2, "MONOCHROME2", 1, 16, 16, false);
+  mono.str(0x0028, 0x0008, "IS", "2");
+  mono.element(0x7FE0, 0x0010, "OW", le16({0, 100, 200, 300, 400, 500, 600, 700}));
+  const std::string monoPath = writeTemp("mono16.dcm", dicomFile(kExplicitLE, mono.out));
+
+  // Implicit VR, 8-bit MONOCHROME1 with a sequence to skip, rescale 2x - 10
+  // and window 100/101: 40 and 160 clip to the window ends.
+  DicomWriter windowed;
+  windowed.explicitVr = false;
+  windowed.element(0x0008, 0x1140, "SQ", {});  // empty defined-length sequence
+  windowed.image(1, 3, "MONOCHROME1", 1, 8, 8, false);
+  windowed.str(0x0028, 0x1050, "DS", "100\\50");
+  windowed.str(0x0028, 0x1051, "DS", "101");
+  windowed.str(0x0028, 0x1052, "DS", "-10");
+  windowed.str(0x0028, 0x1053, "DS", "2");
+  windowed.element(0x7FE0, 0x0010, "OW", {25, 55, 85, 0});
+  const std::string windowedPath =
+      writeTemp("windowed.dcm", dicomFile("1.2.840.10008.1.2", windowed.out));
+
+  // Explicit VR big endian, signed 12 bits in 16: -2048, 0, 2047.
+  DicomWriter be;
+  be.bigEndian = true;
+  be.image(1, 3, "MONOCHROME2", 1, 16, 12, true);
+  be.element(0x7FE0, 0x0010, "OW", {0x08, 0x00, 0x00, 0x00, 0x07, 0xFF});
+  const std::string bePath = writeTemp("be12.dcm", dicomFile("1.2.840.10008.1.2.2", be.out));
+
+  // RGB, colour-by-plane, one 2x1 frame: red then blue.
+  DicomWriter rgb;
+  rgb.image(1, 2, "RGB", 3, 8, 8, false);
+  rgb.us(0x0028, 0x0006, 1);
+  rgb.element(0x7FE0, 0x0010, "OB", {255, 0, 0, 0, 0, 255});
+  const std::string rgbPath = writeTemp("rgb.dcm", dicomFile(kExplicitLE, rgb.out));
+
+  // RLE Lossless, 16-bit, one 2x2 frame of 258, 513, 513, 513: a high-byte
+  // segment (a literal run: 1, then a replicate run of three 2s) and a
+  // low-byte segment (a literal run of 2, 1, 1, 1).
+  DicomWriter rle;
+  rle.image(2, 2, "MONOCHROME2", 1, 16, 16, false);
+  std::vector<std::uint8_t> frame(64, 0);
+  put32(frame, 0, 2);
+  put32(frame, 4, 64);
+  put32(frame, 8, 68);
+  frame.insert(frame.end(), {0, 1, 0xFE, 2});        // high bytes 1 2 2 2
+  frame.insert(frame.end(), {3, 2, 1, 1, 1});        // low bytes 2 1 1 1
+  frame.push_back(0);                                 // even length
+  DicomWriter items;
+  items.element(0xFFFE, 0xE000, "", {});        // empty Basic Offset Table
+  items.element(0xFFFE, 0xE000, "", frame);     // the frame
+  items.element(0xFFFE, 0xE0DD, "", {});        // sequence delimiter
+  rle.u16(0x7FE0);
+  rle.u16(0x0010);
+  rle.out.insert(rle.out.end(), {'O', 'B', 0, 0, 0xFF, 0xFF, 0xFF, 0xFF});
+  rle.out.insert(rle.out.end(), items.out.begin(), items.out.end());
+  const std::string rlePath = writeTemp("rle.dcm", dicomFile("1.2.840.10008.1.2.5", rle.out));
+
+  // Deflated explicit VR little endian: the 8-bit dataset in one stored block.
+  DicomWriter plain;
+  plain.image(1, 2, "MONOCHROME2", 1, 8, 8, false);
+  plain.element(0x7FE0, 0x0010, "OB", {0, 255});
+  std::vector<std::uint8_t> deflated = {0x01, std::uint8_t(plain.out.size()),
+                                        std::uint8_t(plain.out.size() >> 8),
+                                        std::uint8_t(~plain.out.size()),
+                                        std::uint8_t(~plain.out.size() >> 8)};
+  deflated.insert(deflated.end(), plain.out.begin(), plain.out.end());
+  const std::string deflatedPath =
+      writeTemp("deflated.dcm", dicomFile("1.2.840.10008.1.2.1.99", deflated));
+
+  const std::string jpegPath =
+      writeTemp("jpeg.dcm", dicomFile("1.2.840.10008.1.2.4.50", plain.out));
+  auto truncated = plain;
+  truncated.out.resize(truncated.out.size() - 1);
+  const std::string truncatedPath = writeTemp("truncated.dcm", dicomFile(kExplicitLE, truncated.out));
+  DicomWriter huge;
+  huge.image(4096, 4096, "MONOCHROME2", 1, 8, 8, false);
+  huge.str(0x0028, 0x0008, "IS", "4096");
+  huge.element(0x7FE0, 0x0010, "OB", {0, 0});
+  const std::string hugePath = writeTemp("huge.dcm", dicomFile(kExplicitLE, huge.out));
+
+  for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+    const TexturePixelResult m = r(monoPath);
+    REQUIRE((m.ready()));
+    CHECK((m.pixels->width == 2 && m.pixels->height == 2 && m.pixels->depth == 2));
+    CHECK((m.pixels->components == 1));
+    CHECK((texel(*m.pixels, 0, 0, 1) == std::vector<int>{0, 0, 0, 255}));
+    CHECK((texel(*m.pixels, 0, 1, 0) == std::vector<int>{109, 109, 109, 255}));
+    CHECK((texel(*m.pixels, 1, 1, 0) == std::vector<int>{255, 255, 255, 255}));
+
+    const TexturePixelResult w = r(windowedPath);
+    REQUIRE((w.ready()));
+    // 2*25-10 = 40 -> below the window -> 0, inverted 255; 100 -> 129,
+    // inverted 126; 160 -> above the window -> 255, inverted 0.
+    CHECK((texel(*w.pixels, 0, 0, 0)[0] == 255));
+    CHECK((texel(*w.pixels, 0, 1, 0)[0] == 126));
+    CHECK((texel(*w.pixels, 0, 2, 0)[0] == 0));
+
+    const TexturePixelResult b = r(bePath);
+    REQUIRE((b.ready()));
+    CHECK((texel(*b.pixels, 0, 0, 0)[0] == 0));
+    CHECK((texel(*b.pixels, 0, 1, 0)[0] == 128));
+    CHECK((texel(*b.pixels, 0, 2, 0)[0] == 255));
+
+    const TexturePixelResult c = r(rgbPath);
+    REQUIRE((c.ready()));
+    CHECK((c.pixels->components == 3));
+    CHECK((texel(*c.pixels, 0, 0, 0) == std::vector<int>{255, 0, 0, 255}));
+    CHECK((texel(*c.pixels, 0, 1, 0) == std::vector<int>{0, 0, 255, 255}));
+
+    const TexturePixelResult l = r(rlePath);
+    REQUIRE((l.ready()));
+    CHECK((texel(*l.pixels, 0, 0, 1)[0] == 0));    // 258, top row
+    CHECK((texel(*l.pixels, 0, 1, 1)[0] == 255));  // 513
+    CHECK((texel(*l.pixels, 0, 1, 0)[0] == 255));
+
+    const TexturePixelResult d = r(deflatedPath);
+    REQUIRE((d.ready()));
+    CHECK((texel(*d.pixels, 0, 0, 0)[0] == 0));
+    CHECK((texel(*d.pixels, 0, 1, 0)[0] == 255));
+
+    CHECK((r(jpegPath).failed()));
+    CHECK((r(truncatedPath).failed()));
+    CHECK((r(hugePath).failed()));
+  }
+}
+
+TEST_CASE("texture_volume_vol") {
+  // 8-bit little endian, 2x2x2, values 0..7 x 30 in x-fastest order.
+  auto u8 = bytesOf("a comment\n2 2 2\n1.0 1.0 1.0\n0 0 0\n8 1\n");
+  for (int i = 0; i < 8; ++i) u8.push_back(static_cast<std::uint8_t>(i * 30));
+  const std::string u8Path = writeTemp("u8.vol", u8);
+
+  // Signed shorts, big endian: -100, 0, 100 -> 0, 128, 255.
+  auto s16 = bytesOf("shorts\n3 1 1\n1 1 1\n-1.5 0 2\n16 0\n");
+  s16.insert(s16.end(), {0xFF, 0x9C, 0x00, 0x00, 0x00, 0x64});
+  const std::string s16Path = writeTemp("s16.vol", s16);
+
+  // Signed ints, little endian: 5, -5.
+  auto s32 = bytesOf("\n2 1 1\n1 1 1\n0 0 0\n32 1\n");
+  s32.insert(s32.end(), {5, 0, 0, 0, 0xFB, 0xFF, 0xFF, 0xFF});
+  const std::string s32Path = writeTemp("s32.vol", s32);
+
+  // One bit per cell, most significant first: 1 0 1 1.
+  auto bits = bytesOf("bits\n4 1 1\n1 1 1\n0 0 0\n1 0\n");
+  bits.push_back(0xB0);
+  const std::string bitsPath = writeTemp("bits.vol", bits);
+
+  // Nibbles: 0x0, 0xF, 0x5.
+  auto nibbles = bytesOf("nibbles\n3 1 1\n1 1 1\n0 0 0\n4 1\n");
+  nibbles.insert(nibbles.end(), {0x0F, 0x50});
+  const std::string nibblesPath = writeTemp("nibbles.vol", nibbles);
+
+  // Not .vol: a short data block, a zero size, an unknown type, and a PGM.
+  auto shortData = bytesOf("c\n2 2 2\n1 1 1\n0 0 0\n8 1\n");
+  shortData.insert(shortData.end(), 7, 0);
+  const std::string shortPath = writeTemp("short.vol", shortData);
+  auto zero = bytesOf("c\n2 0 2\n1 1 1\n0 0 0\n8 1\n");
+  zero.insert(zero.end(), 8, 0);
+  const std::string zeroPath = writeTemp("zero.vol", zero);
+  auto badType = bytesOf("c\n1 1 1\n1 1 1\n0 0 0\n12 1\n");
+  badType.insert(badType.end(), 4, 0);
+  const std::string badTypePath = writeTemp("badtype.vol", badType);
+
+  for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
+    const TexturePixelResult a = r(u8Path);
+    REQUIRE((a.ready()));
+    CHECK((a.pixels->width == 2 && a.pixels->height == 2 && a.pixels->depth == 2));
+    CHECK((a.pixels->components == 1));
+    CHECK((texel(*a.pixels, 0, 1, 0) == std::vector<int>{30, 30, 30, 255}));
+    CHECK((texel(*a.pixels, 1, 0, 1) == std::vector<int>{180, 180, 180, 255}));
+
+    const TexturePixelResult s = r(s16Path);
+    REQUIRE((s.ready()));
+    CHECK((texel(*s.pixels, 0, 0, 0)[0] == 0));
+    CHECK((texel(*s.pixels, 0, 1, 0)[0] == 128));
+    CHECK((texel(*s.pixels, 0, 2, 0)[0] == 255));
+
+    const TexturePixelResult i = r(s32Path);
+    REQUIRE((i.ready()));
+    CHECK((texel(*i.pixels, 0, 0, 0)[0] == 255));
+    CHECK((texel(*i.pixels, 0, 1, 0)[0] == 0));
+
+    const TexturePixelResult b = r(bitsPath);
+    REQUIRE((b.ready()));
+    CHECK((texel(*b.pixels, 0, 0, 0)[0] == 255));
+    CHECK((texel(*b.pixels, 0, 1, 0)[0] == 0));
+    CHECK((texel(*b.pixels, 0, 3, 0)[0] == 255));
+
+    const TexturePixelResult n = r(nibblesPath);
+    REQUIRE((n.ready()));
+    CHECK((texel(*n.pixels, 0, 0, 0)[0] == 0));
+    CHECK((texel(*n.pixels, 0, 1, 0)[0] == 255));
+    CHECK((texel(*n.pixels, 0, 2, 0)[0] == 85));
+
+    CHECK((r(shortPath).failed()));
+    CHECK((r(zeroPath).failed()));
+    CHECK((r(badTypePath).failed()));
+  }
+}

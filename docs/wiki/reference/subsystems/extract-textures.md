@@ -84,7 +84,7 @@ std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 - `ImageTexture3D` is a `Source::Tex3D` ref with a `url` (none when
   `load` is FALSE). `resolveTextureRefs()` resolves it like any url, and the
   `TextureResolver` decodes the file to a volume: `TexturePixels::depth`
-  slices stored one after another (DDS volumes and NRRD through the bundled
+  slices stored one after another (DDS, NRRD, DICOM and .vol volumes through the bundled
   decode backends, see [Image decoding](system-texture-decode.md)). It also
   resolves each `ComposedTexture3D` slice.
 - `TextureRef::texture3DMatrix` is the appearance's §33.4.4
