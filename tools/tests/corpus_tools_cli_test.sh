@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # tools/tests/corpus_tools_cli_test.sh
-# CLI regression test for corpus_sweep and corpus_audit.
+# CLI regression test for corpus_sweep, corpus_audit and runtime_tick_profile.
 # Verifies: graceful handling of bad numeric args (no abort), empty dirs,
 # missing positional args, and usage-text completeness.
 set -euo pipefail
 
 SWEEP="$1"
 AUDIT="$2"
+PROFILE="$3"
 TMPDIR=$(mktemp -d)
 trap 'rm -rf "$TMPDIR"' EXIT
 
@@ -46,10 +47,28 @@ check "audit limit overflow" "$(run "$AUDIT" /tmp/nonexistent --limit 9999999999
 check "sweep no args"             "$(run "$SWEEP")" "64"
 check "audit no args"             "$(run "$AUDIT")" "64"
 
+# 3b. Unknown flags, a second directory and a missing flag value are usage
+# errors, so a misspelt gate threshold cannot silently switch the gate off.
+check "sweep unknown flag"        "$(run "$SWEEP" /tmp/nonexistent --min-sucess-ratio 0.9)" "64"
+check "sweep second positional"   "$(run "$SWEEP" /tmp/nonexistent /tmp/other)"              "64"
+check "sweep missing value"       "$(run "$SWEEP" /tmp/nonexistent --min-success-ratio)"     "64"
+check "audit unknown flag"        "$(run "$AUDIT" /tmp/nonexistent --roundtrip-limt 5)"      "64"
+check "audit missing --out value" "$(run "$AUDIT" /tmp/nonexistent --out)"                   "64"
+
 # 4. Empty directories are handled gracefully (exit 0).
 mkdir -p "$TMPDIR/empty_sweep" "$TMPDIR/empty_audit"
 check "sweep empty dir"           "$(run "$SWEEP" "$TMPDIR/empty_sweep")"                    "0"
 check "audit empty dir"           "$(run "$AUDIT" "$TMPDIR/empty_audit" --out "$TMPDIR/out.jsonl")" "0"
+
+# 4b. The tick profiler names a bad tick count instead of a bare "stoi".
+msg=$("$PROFILE" /tmp/nonexistent.x3d abc 2>&1 >/dev/null; echo "ec=$?")
+if [[ "$msg" == *"N_TICKS must be a positive integer"*"ec=2" ]]; then
+    echo "ok: tick profile names a non-numeric N_TICKS"
+else
+    echo "FAIL: tick profile non-numeric N_TICKS: $msg"
+    ((failures++))
+fi
+check "tick profile overflow N_TICKS" "$(run "$PROFILE" /tmp/nonexistent.x3d 99999999999)" "2"
 
 # 5. Usage text for sweep must mention --trace.
 usage=$("$SWEEP" 2>&1 || true)

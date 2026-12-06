@@ -685,6 +685,27 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- `x3d sim` rejects an `--fps` whose tick times overflow to infinity and
+  non-finite `--move` coordinates or durations, so `--json` stays valid JSON;
+  `x3d_scene_run` rejects non-finite `fps`, `t0`, action times and numbers.
+- `x3d validate`, `extract` and `sim` exit 2 when writing to stdout fails.
+- `x3d sim --watch` with a spec that names no traced field is a usage error
+  instead of an empty trace.
+- `x3d extract`, `canonicalize` and `import` reject a second `-o`.
+- `x3d import -o model.wrl` is a usage error instead of writing X3D
+  ClassicVRML into a `.wrl` file, and a failed import no longer creates the
+  output directory.
+- `--help` and `-h` work anywhere among an `x3d` subcommand's arguments.
+- Human-readable `x3d validate` and `sim` output print scene control bytes as
+  `\xNN` instead of passing terminal escape sequences through.
+- `x3d validate --help` lists the `hanim` and `def` categories.
+- `x3d_corpus_sweep` and `x3d_corpus_audit` exit 64 on an unknown flag, a
+  missing flag value or a second directory instead of ignoring them.
+- `x3d_runtime_tick_profile` names a bad `N_TICKS` instead of printing `stoi`.
+- The native-host how-to and contract cover `setPointerPresent` and
+  `setSurface`; the import snippet includes `<fstream>`; the CMake target
+  table lists `ext`, `physics_jolt`, `node_headers` and `authoring_headers`.
+
 - **Extraction on hostile input.** Grid size estimates saturate instead of
   wrapping past `maxMeshVertices`; fan, strip and line counts are clamped to
   the coordinates; ear clipping, the Extrusion spine check, the NURBS trim

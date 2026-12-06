@@ -19,11 +19,19 @@ int main(int argc, char **argv) {
     std::cerr << "usage: x3d_runtime_tick_profile FILE N_TICKS\n";
     return 2;
   }
+  int ticks = 0;
   try {
     std::size_t used = 0;
-    const int ticks = std::stoi(argv[2], &used);
-    if (ticks < 1 || used != std::string(argv[2]).size())
-      throw std::invalid_argument("N_TICKS must be a positive integer");
+    ticks = std::stoi(argv[2], &used);
+    if (used != std::string(argv[2]).size()) ticks = 0;
+  } catch (const std::logic_error &) {
+    ticks = 0; // not a number, or out of int range
+  }
+  if (ticks < 1) {
+    std::cerr << "error: N_TICKS must be a positive integer, got '" << argv[2] << "'\n";
+    return 2;
+  }
+  try {
     std::cout << std::fixed << std::setprecision(3);
     auto start = Clock::now();
     auto document = sdk::parseFile(argv[1]);

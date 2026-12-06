@@ -120,6 +120,33 @@ void writeOutput(const std::string &out, const std::string &content) {
     }
 }
 
+// Scene text for a terminal: control bytes (C0, DEL) become \xNN so a hostile
+// DEF name or url cannot drive the terminal with escape sequences.
+std::string printable(std::string_view s) {
+    static const char *const kHex = "0123456789abcdef";
+    std::string out;
+    out.reserve(s.size());
+    for (const char c : s) {
+        const auto u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u == 0x7f) {
+            out += "\\x";
+            out += kHex[u >> 4];
+            out += kHex[u & 0xF];
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+// Flush stdout; false (with a message) when the write failed, so a command
+// whose report did not reach its reader exits 2 instead of 0.
+bool flushStdout() {
+    if (std::cout.flush()) return true;
+    std::cerr << "error: cannot write to stdout\n";
+    return false;
+}
+
 // Emit each range/proto warning to stderr (non-fatal).
 void surfaceWarnings(const sdk::X3DDocument &doc) {
     for (const auto &w : doc.readerWarnings)
@@ -138,8 +165,6 @@ OutFmt fmtFromExt(const std::string &e) {
     if (e == ".x3d")  return OutFmt::XML;
     if (e == ".x3dv") return OutFmt::ClassicVRML;
     if (e == ".json") return OutFmt::JSON;
-    // Legacy import alias. Convert selects the VRML97 writer for .wrl.
-    if (e == ".wrl")  return OutFmt::ClassicVRML;
     return OutFmt::Unknown;
 }
 
@@ -191,10 +216,6 @@ int cmdConvert(const std::vector<std::string> &args) {
         std::cerr << kUsage;
         return 1;
     }
-    if (args[0] == "--help" || args[0] == "-h") {
-        std::cout << kUsage;
-        return 0;
-    }
 
     std::string inPath;
     std::string outPath;
@@ -204,7 +225,10 @@ int cmdConvert(const std::vector<std::string> &args) {
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
         const std::string &a = args[static_cast<size_t>(i)];
-        if (a == "-o") {
+        if (a == "--help" || a == "-h") {
+            std::cout << kUsage;
+            return 0;
+        } else if (a == "-o") {
             if (i + 1 >= static_cast<int>(args.size())) {
                 std::cerr << "error: -o requires an argument\n" << kUsage;
                 return 1;
@@ -441,6 +465,10 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    unused-proto     a ProtoDeclare with no ProtoInstance\n"
         "    ifs-coord-index  an IndexedFaceSet with coordinates but no coordIndex\n"
         "    ils-coord-index  an IndexedLineSet with coordinates but no coordIndex\n"
+        "    hanim     an HAnimHumanoid with a nonstandard name (warning) or a\n"
+        "              broken skeleton: duplicate joint, invalid LOA, missing\n"
+        "              required joint, unexpected parent (error)\n"
+        "    def       a DEF name that is not an XML Name\n"
         "\n"
         "  The report also gives the profile fit (the smallest profile that covers\n"
         "  the scene) and the version fit (the lowest X3D version that does).\n"
@@ -457,17 +485,16 @@ int cmdValidate(const std::vector<std::string> &args) {
         std::cerr << kUsage;
         return 1;
     }
-    if (args[0] == "--help" || args[0] == "-h") {
-        std::cout << kUsage;
-        return 0;
-    }
 
     std::string inPath;
     bool jsonMode = false;
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
         const std::string &a = args[static_cast<size_t>(i)];
-        if (a == "--json") {
+        if (a == "--help" || a == "-h") {
+            std::cout << kUsage;
+            return 0;
+        } else if (a == "--json") {
             jsonMode = true;
         } else if (!a.empty() && a[0] == '-') {
             std::cerr << "error: unknown option: " << a << "\n" << kUsage;
@@ -509,9 +536,9 @@ int cmdValidate(const std::vector<std::string> &args) {
         std::cout << json_out::buildReport(inPath, valid, profileFitName,
                                            versionFitName, diags);
     } else {
-        // Human-readable.
-        std::cout << "file:          " << inPath << "\n";
-        std::cout << "declared:      " << declaredProfile << " " << doc.version << "\n";
+        // Human-readable. Scene-derived text goes through printable().
+        std::cout << "file:          " << printable(inPath) << "\n";
+        std::cout << "declared:      " << declaredProfile << " " << printable(doc.version) << "\n";
         std::cout << "profile fit:   " << profileFitName << "\n";
         std::cout << "version fit:   " << versionFitName << "\n";
         std::cout << "valid:         " << (valid ? "yes" : "no") << "\n";
@@ -527,13 +554,15 @@ int cmdValidate(const std::vector<std::string> &args) {
                     curCat = sdk::categoryName(d.category);
                     std::cout << "[" << curCat << "]\n";
                 }
-                std::cout << "  " << sdk::severityName(d.severity) << ": " << d.message << "\n";
+                std::cout << "  " << sdk::severityName(d.severity) << ": " << printable(d.message)
+                          << "\n";
             }
             std::cout << "\n";
             std::cout << "Total: " << diags.size() << " diagnostic(s)\n";
         }
     }
 
+    if (!flushStdout()) return 2;
     return exitCode;
 }
 
@@ -636,10 +665,6 @@ int cmdExtract(const std::vector<std::string> &args) {
         std::cerr << kUsage;
         return 1;
     }
-    if (args[0] == "--help" || args[0] == "-h") {
-        std::cout << kUsage;
-        return 0;
-    }
 
     std::string inPath;
     std::string outPath;
@@ -647,9 +672,16 @@ int cmdExtract(const std::vector<std::string> &args) {
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
         const std::string &a = args[static_cast<size_t>(i)];
-        if (a == "-o") {
+        if (a == "--help" || a == "-h") {
+            std::cout << kUsage;
+            return 0;
+        } else if (a == "-o") {
             if (i + 1 >= static_cast<int>(args.size())) {
                 std::cerr << "error: -o requires an argument\n" << kUsage;
+                return 1;
+            }
+            if (!outPath.empty()) {
+                std::cerr << "error: multiple output paths\n" << kUsage;
                 return 1;
             }
             outPath = args[static_cast<size_t>(++i)];
@@ -806,13 +838,14 @@ int cmdExtract(const std::vector<std::string> &args) {
     try {
         if (outPath.empty()) {
             std::cout.write(stlBytes.data(), static_cast<std::streamsize>(stlBytes.size()));
-            if (!std::cout)
+            if (!std::cout.flush())
                 throw std::runtime_error("write to stdout failed");
         } else {
             std::ofstream ofs(outPath, std::ios::binary | std::ios::trunc);
             if (!ofs)
                 throw std::runtime_error("cannot open output file: " + outPath);
             ofs.write(stlBytes.data(), static_cast<std::streamsize>(stlBytes.size()));
+            ofs.close();
             if (!ofs)
                 throw std::runtime_error("write to '" + outPath + "' failed");
         }
@@ -856,19 +889,22 @@ int cmdCanonicalize(const std::vector<std::string> &args) {
         std::cerr << kUsage;
         return 1;
     }
-    if (args[0] == "--help" || args[0] == "-h") {
-        std::cout << kUsage;
-        return 0;
-    }
 
     std::string inPath;
     std::string outPath;
 
     for (int i = 0; i < static_cast<int>(args.size()); ++i) {
         const std::string &a = args[static_cast<size_t>(i)];
-        if (a == "-o") {
+        if (a == "--help" || a == "-h") {
+            std::cout << kUsage;
+            return 0;
+        } else if (a == "-o") {
             if (i + 1 >= static_cast<int>(args.size())) {
                 std::cerr << "error: -o requires an argument\n" << kUsage;
+                return 1;
+            }
+            if (!outPath.empty()) {
+                std::cerr << "error: multiple output paths\n" << kUsage;
                 return 1;
             }
             outPath = args[static_cast<size_t>(++i)];
@@ -971,6 +1007,17 @@ bool parseMove(const std::string &spec, MovePath &out, std::string &err) {
     err = "non-numeric coordinate or duration";
     return false;
   }
+  const float coords[] = {out.from.x, out.from.y, out.from.z, out.to.x, out.to.y, out.to.z};
+  for (const float c : coords) {
+    if (!std::isfinite(c)) {
+      err = "coordinates must be finite";
+      return false;
+    }
+  }
+  if (!std::isfinite(out.durationSec) || out.durationSec < 0) {
+    err = "duration must be a finite number >= 0";
+    return false;
+  }
   out.active = true;
   return true;
 }
@@ -979,11 +1026,6 @@ bool parseMove(const std::string &spec, MovePath &out, std::string &err) {
 // same as json_out::escapeString — kept local to avoid coupling sim to that
 // validate-specific namespace).
 std::string jstr(const std::string &s) { return json_out::escapeString(s); }
-
-// Try to parse a watch spec "Node.field"; warns if it has no dot.
-bool validWatch(const std::string &w) {
-  return w.find('.') != std::string::npos;
-}
 
 }  // namespace sim_cmd
 
@@ -1012,7 +1054,8 @@ int cmdSim(const std::vector<std::string> &args) {
         "    --fps F        ticks per second (default 30)\n"
         "    --ticks N      number of ticks (default 60, at most 1000000)\n"
         "    --duration D   seconds to simulate => N = round(D * F) (overrides --ticks)\n"
-        "    --watch S      restrict the trace to field spec 'Node.field' (repeatable)\n"
+        "    --watch S      restrict the trace to field spec 'Node.field' (repeatable;\n"
+        "                   a spec that names no traced field is a usage error)\n"
         "    --json         emit a machine trace: [{tick,t,changes:[{node,field,value}]}]\n"
         "    --java         run Java Scripts (url \"X.class\" or \"java:pkg.X\") in a JVM\n"
         "                   (needs a build with X3DRC and a JDK; java from JAVA_HOME or PATH)\n"
@@ -1025,10 +1068,6 @@ int cmdSim(const std::vector<std::string> &args) {
     if (args.empty()) {
         std::cerr << kUsage;
         return 1;
-    }
-    if (args[0] == "--help" || args[0] == "-h") {
-        std::cout << kUsage;
-        return 0;
     }
 
     std::string inPath;
@@ -1051,7 +1090,10 @@ int cmdSim(const std::vector<std::string> &args) {
             }
             return true;
         };
-        if (a == "--fps") {
+        if (a == "--help" || a == "-h") {
+            std::cout << kUsage;
+            return 0;
+        } else if (a == "--fps") {
             if (!needArg("--fps")) return 1;
             try { fps = std::stod(args[static_cast<size_t>(++i)]); }
             catch (const std::exception &) { std::cerr << "error: --fps must be numeric\n"; return 1; }
@@ -1099,11 +1141,6 @@ int cmdSim(const std::vector<std::string> &args) {
         std::cerr << "error: missing input file\n" << kUsage;
         return 1;
     }
-    for (const auto &w : watch)
-        if (!sim_cmd::validWatch(w))
-            std::cerr << "warning: --watch '" << w
-                      << "' has no '.'; expected 'Node.field'\n";
-
     if (ticksFromDuration) {
         const double n = std::round(duration * fps);
         if (!(n <= static_cast<double>(kMaxSimTicks))) {
@@ -1111,6 +1148,14 @@ int cmdSim(const std::vector<std::string> &args) {
             return 1;
         }
         ticks = static_cast<long>(n);
+    }
+    // Every tick time k/fps must be finite: a tiny --fps overflows them to inf,
+    // which neither the runtime nor the JSON trace can carry.
+    const double dt = 1.0 / fps;
+    if (!std::isfinite(dt) ||
+        !std::isfinite(static_cast<double>(ticks > 0 ? ticks - 1 : 0) * dt)) {
+        std::cerr << "error: --fps is too small: tick times overflow\n";
+        return 1;
     }
 
     // Parse the --move driver spec, if any.
@@ -1185,7 +1230,6 @@ int cmdSim(const std::vector<std::string> &args) {
 
     // Tick loop
     std::vector<x3d::sim::TickTrace> traces;
-    const double dt = 1.0 / fps;
 
     auto applyMove = [&](double t) {
         if (!move.active) return;
@@ -1207,6 +1251,19 @@ int cmdSim(const std::vector<std::string> &args) {
         traces.reserve(static_cast<size_t>(ticks));
         applyMove(0.0);
         tracer->baseline();
+        // A --watch spec that names no traced field would print an empty trace.
+        if (!watch.empty()) {
+            std::set<std::string> traced;
+            for (const auto &v : tracer->values()) traced.insert(v.node + "." + v.field);
+            for (const auto &w : watch) {
+                if (!traced.count(w)) {
+                    std::cerr << "error: --watch '" << printable(w)
+                              << "' names no traced field; expected 'Node.field' with a DEF "
+                                 "name or '<Type>#<index>' id\n";
+                    return 1;
+                }
+            }
+        }
         for (long k = 0; k < ticks; ++k) {
             const double t = static_cast<double>(k) * dt;
             applyMove(t);
@@ -1243,18 +1300,19 @@ int cmdSim(const std::vector<std::string> &args) {
         s += "]\n";
         std::cout << s;
     } else {
+        // Scene-derived text goes through printable().
         for (const auto &tr : traces) {
             if (tr.changes.empty()) continue;
             char tbuf[32];
             std::snprintf(tbuf, sizeof(tbuf), "%.4f", tr.t);
             std::cout << "tick " << tr.tick << " (t=" << tbuf << "):\n";
             for (const auto &c : tr.changes)
-                std::cout << "  " << c.node << "." << c.field << " = " << c.value
-                          << "\n";
+                std::cout << "  " << printable(c.node) << "." << printable(c.field) << " = "
+                          << printable(c.value) << "\n";
         }
     }
 
-    return 0;
+    return flushStdout() ? 0 : 2;
 }
 
 // import
@@ -1299,10 +1357,6 @@ int cmdImport(const std::vector<std::string> &args) {
         std::cerr << kUsage;
         return 1;
     }
-    if (args[0] == "--help" || args[0] == "-h") {
-        std::cout << kUsage;
-        return 0;
-    }
     if (args[0] == "--list-backends") {
         for (const auto &b : registry.backends()) {
             std::cout << b.name << ":";
@@ -1326,7 +1380,14 @@ int cmdImport(const std::vector<std::string> &args) {
             return true;
         };
         std::string v;
-        if (a == "-o") {
+        if (a == "--help" || a == "-h") {
+            std::cout << kUsage;
+            return 0;
+        } else if (a == "-o") {
+            if (!outPath.empty()) {
+                std::cerr << "error: multiple output paths\n" << kUsage;
+                return 1;
+            }
             if (!value(outPath)) return 1;
         } else if (a == "-f") {
             if (!value(fmtFlag)) return 1;
@@ -1408,6 +1469,13 @@ int cmdImport(const std::vector<std::string> &args) {
         }
     } else if (!outPath.empty()) {
         fmt = fmtFromExt(ext(outPath));
+        if (ext(outPath) == ".wrl") {
+            // The import writers produce X3D; a .wrl file would hold an X3D
+            // ClassicVRML header that VRML97 readers reject.
+            std::cerr << "error: import writes X3D; use .x3d, .x3dv or .json, then "
+                         "'x3d convert' for VRML97 .wrl\n";
+            return 1;
+        }
         if (fmt == OutFmt::Unknown) {
             std::cerr << "error: cannot infer output format from extension '" << ext(outPath)
                       << "'; use -f xml|vrml|json\n";
@@ -1436,10 +1504,6 @@ int cmdImport(const std::vector<std::string> &args) {
 
     imp::ImportResult r;
     try {
-        if (!outPath.empty()) {
-            const fs::path parent = fs::path(outPath).parent_path();
-            if (!parent.empty()) fs::create_directories(parent);
-        }
         r = imp::importFile(inPath, opts, registry);
     } catch (const std::exception &e) {
         std::cerr << "error: import of '" << inPath << "' failed: " << e.what() << "\n";
@@ -1475,6 +1539,11 @@ int cmdImport(const std::vector<std::string> &args) {
             case OutFmt::ClassicVRML: output = sdk::VrmlWriter{}.writeDocument(r.document); break;
             case OutFmt::JSON: output = sdk::JsonWriter{}.writeDocument(r.document); break;
             default: return 2;
+        }
+        // The output directory is created only once the import succeeded.
+        if (!outPath.empty()) {
+            const fs::path parent = fs::path(outPath).parent_path();
+            if (!parent.empty()) fs::create_directories(parent);
         }
         writeOutput(outPath, output);
     } catch (const std::exception &e) {

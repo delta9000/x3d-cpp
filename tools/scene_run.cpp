@@ -85,13 +85,15 @@ Scenario readScenario(const std::string &path) {
     try {
       if (verb == "fps") {
         ls >> sc.fps;
-        if (!ls || sc.fps <= 0) scenarioError(line, "fps must be > 0");
+        // 1/fps must be finite too: a subnormal fps makes every tick time inf.
+        if (!ls || !(sc.fps > 0) || !std::isfinite(1.0 / sc.fps))
+          scenarioError(line, "fps must be a finite number > 0");
       } else if (verb == "ticks") {
         ls >> sc.ticks;
         if (!ls || sc.ticks < 0) scenarioError(line, "ticks must be >= 0");
       } else if (verb == "t0") {
         ls >> sc.t0;
-        if (!ls) scenarioError(line, "t0 must be a number");
+        if (!ls || !std::isfinite(sc.t0)) scenarioError(line, "t0 must be a finite number");
       } else if (verb == "frozen") {
         sc.frozen = true;
       } else if (verb == "watch") {
@@ -104,7 +106,7 @@ Scenario readScenario(const std::string &path) {
         Action a;
         a.line = line;
         ls >> a.t;
-        if (!ls) scenarioError(line, "at needs a time");
+        if (!ls || !std::isfinite(a.t)) scenarioError(line, "at needs a finite time");
         std::string word;
         while (ls >> word) {
           a.words.push_back(word);
@@ -123,6 +125,12 @@ Scenario readScenario(const std::string &path) {
     } catch (const std::exception &e) {
       scenarioError(line, e.what());
     }
+  }
+  // Every tick time t0 + k/fps must be finite, so the trace stays valid JSON.
+  const double last = sc.t0 + static_cast<double>(sc.ticks > 0 ? sc.ticks - 1 : 0) / sc.fps;
+  if (!std::isfinite(last)) {
+    std::cerr << "error: scenario: the last tick time is not finite\n";
+    std::exit(1);
   }
   std::stable_sort(sc.actions.begin(), sc.actions.end(),
                    [](const Action &a, const Action &b) { return a.t < b.t; });
@@ -436,11 +444,14 @@ std::vector<float> numbers(const Action &a, std::size_t count) {
     scenarioError(a.line, a.words[0] + " needs " + std::to_string(count) + " numbers");
   std::vector<float> out;
   for (std::size_t i = 1; i <= count; ++i) {
+    float v = 0;
     try {
-      out.push_back(std::stof(a.words[i]));
+      v = std::stof(a.words[i]);
     } catch (const std::exception &) {
       scenarioError(a.line, "not a number: '" + a.words[i] + "'");
     }
+    if (!std::isfinite(v)) scenarioError(a.line, "not a finite number: '" + a.words[i] + "'");
+    out.push_back(v);
   }
   return out;
 }

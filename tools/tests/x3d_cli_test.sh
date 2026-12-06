@@ -15,6 +15,7 @@ FIXTURES="$2"
 GOLDENS="${3:-}"
 PHYSICS="${4:-0}"   # 1 when x3d_cli was built with the Jolt physics backend
 REPO_ROOT="${5:-}"  # repo root, for the gallery/smoke scene profile gate
+SCENE_RUN="${6:-}"  # x3d_scene_run, for its scenario-validation checks
 TD=$(mktemp -d)
 trap 'rm -rf "$TD"' EXIT
 
@@ -1222,6 +1223,88 @@ for bad in "--fps nan" "--fps inf" "--duration nan" "--duration inf" "--ticks 10
     # shellcheck disable=SC2086
     ec=$("$CLI" sim "$FIXTURE_XML" $bad >/dev/null 2>&1; echo $?)
     check "sim $bad is a usage error" "$ec" "1"
+done
+
+# sim rejects tick times and --move numbers that are not finite, so the
+# runtime and the --json trace only ever see finite values.
+ec=$("$CLI" sim "$FIXTURE_XML" --fps 1e-307 --ticks 60 --json >/dev/null 2>&1; echo $?)
+check "sim --fps whose tick times overflow is a usage error" "$ec" "1"
+ec=$("$CLI" sim "$FIXTURE_XML" --fps 1e-310 --ticks 2 >/dev/null 2>&1; echo $?)
+check "sim subnormal --fps is a usage error" "$ec" "1"
+for bad in "nan 0 0 -> 0 0 0 over 1" "0 0 0 -> inf 0 0 over 1" "0 0 0 -> 1 0 0 over nan" "0 0 0 -> 1 0 0 over -1"; do
+    ec=$("$CLI" sim "$FIXTURE_XML" --ticks 2 --move "$bad" >/dev/null 2>&1; echo $?)
+    check "sim --move '$bad' is a usage error" "$ec" "1"
+done
+check "sim --json with a large finite --fps stays valid JSON" "$("$CLI" sim "$FIXTURE_XML" --fps 1e-300 --ticks 1 --json 2>/dev/null | python3 -c 'import json,sys; json.load(sys.stdin); print("ok")' 2>&1)" "ok"
+
+# x3d_scene_run rejects the same non-finite times.
+if [[ -n "$SCENE_RUN" ]]; then
+    for bad in "fps 1e-310" "t0 nan" "at inf feed" "at 0 viewer 0 0 nan 0 1 0 0"; do
+        printf '%s\nticks 2\n' "$bad" > "$TD/bad.sc"
+        ec=$("$SCENE_RUN" "$FIXTURE_XML" "$TD/bad.sc" >/dev/null 2>&1; echo $?)
+        check "scene_run scenario '$bad' is a scenario error" "$ec" "1"
+    done
+    printf 'fps 1e-300\nticks 1\n' > "$TD/ok.sc"
+    check "scene_run with a large finite tick stays valid JSON" "$("$SCENE_RUN" "$FIXTURE_XML" "$TD/ok.sc" 2>/dev/null | python3 -c 'import json,sys; json.load(sys.stdin); print("ok")' 2>&1)" "ok"
+fi
+
+# A failed write of the report to stdout exits 2, not 0 or a silent 3.
+if [[ -c /dev/full ]]; then
+    ec=$("$CLI" validate "$FIXTURES/validate-clean.x3d" --json >/dev/full 2>/dev/null; echo $?)
+    check "validate --json to a full stdout exits 2" "$ec" "2"
+    ec=$("$CLI" validate "$FIXTURES/validate-range-violation.x3d" >/dev/full 2>/dev/null; echo $?)
+    check "validate with issues to a full stdout exits 2" "$ec" "2"
+    ec=$("$CLI" extract "$FIXTURE_XML" >/dev/full 2>/dev/null; echo $?)
+    check "extract to a full stdout exits 2" "$ec" "2"
+    ec=$("$CLI" sim "$FIXTURE_XML" --ticks 2 --json >/dev/full 2>/dev/null; echo $?)
+    check "sim --json to a full stdout exits 2" "$ec" "2"
+fi
+
+# sim --watch with a spec that names no traced field is a usage error.
+ec=$("$CLI" sim "$FIXTURE_ANIM" --ticks 2 --watch Nope.x >/dev/null 2>&1; echo $?)
+check "sim --watch on an unknown node is a usage error" "$ec" "1"
+ec=$("$CLI" sim "$FIXTURE_ANIM" --ticks 2 --watch Mover.nope >/dev/null 2>&1; echo $?)
+check "sim --watch on an unknown field is a usage error" "$ec" "1"
+ec=$("$CLI" sim "$FIXTURE_ANIM" --ticks 2 --watch Mover >/dev/null 2>&1; echo $?)
+check "sim --watch without a field is a usage error" "$ec" "1"
+
+# A second -o is a usage error.
+ec=$("$CLI" extract "$FIXTURE_XML" -o "$TD/a.stl" -o "$TD/b.stl" >/dev/null 2>&1; echo $?)
+check "extract with two -o is a usage error" "$ec" "1"
+ec=$("$CLI" canonicalize "$FIXTURE_XML" -o "$TD/a.x3d" -o "$TD/b.x3d" >/dev/null 2>&1; echo $?)
+check "canonicalize with two -o is a usage error" "$ec" "1"
+ec=$("$CLI" import "$TD/none.glb" -o "$TD/a.x3d" -o "$TD/b.x3d" >/dev/null 2>&1; echo $?)
+check "import with two -o is a usage error" "$ec" "1"
+
+# import writes X3D only, and makes no output directory for a failed import.
+ec=$("$CLI" import "$TD/none.glb" -o "$TD/x.wrl" >/dev/null 2>&1; echo $?)
+check "import -o .wrl is a usage error" "$ec" "1"
+ec=$("$CLI" import "$TD/none.glb" -o "$TD/newdir/sub/x.x3d" >/dev/null 2>&1; echo $?)
+check "import of a missing model exits 2" "$ec" "2"
+check "a failed import creates no output directory" "$([[ -e "$TD/newdir" ]] && echo made || echo absent)" "absent"
+
+# --help works after other arguments too.
+for sub in convert validate extract canonicalize sim import; do
+    ec=$("$CLI" $sub "$FIXTURE_XML" --help >/dev/null 2>&1; echo $?)
+    check "$sub <in> --help exits 0" "$ec" "0"
+done
+
+# Human-readable validate output escapes control bytes from the scene.
+printf '<X3D profile="Interchange" version="4.0"><Scene><ROUTE fromNode="\033]0;pwned\007" fromField="a" toNode="Y" toField="b"/></Scene></X3D>' > "$TD/esc.x3d"
+"$CLI" validate "$TD/esc.x3d" > "$TD/esc.out" 2>/dev/null
+check "validate reports the hostile ROUTE" "$?" "3"
+check "validate output carries no raw ESC or BEL byte" "$(LC_ALL=C grep -c $'[\033\007]' "$TD/esc.out")" "0"
+check "validate output shows the escape as \\x1b" "$(grep -q 'x1b\]0;pwned\\x07' "$TD/esc.out" && echo shown)" "shown"
+
+# validate --help lists every diagnostic category.
+validate_help=$("$CLI" validate --help)
+for cat in value route range proto inline node use version profile dup-meta unused-proto ifs-coord-index ils-coord-index hanim def; do
+    if grep -qE "^    $cat " <<< "$validate_help"; then
+        echo "ok:   validate --help lists $cat"
+    else
+        echo "FAIL: validate --help omits $cat"
+        failures=$(( failures + 1 ))
+    fi
 done
 
 echo ""

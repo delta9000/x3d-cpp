@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, and sim commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -27,6 +27,15 @@ The top-level CMake build produces `build/x3d`.
 | `x3d import model.glb -o output.x3d` | Import glTF, BVH or a model from an optional backend as X3D. Model textures go to `assets/`. See [Mesh import](asset-import.md#cli) |
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
+
+Rules shared by every command:
+
+| Rule | Behavior |
+|---|---|
+| Help | `--help` or `-h` anywhere among a command's options prints its usage and exits 0 |
+| Output path | A second `-o` (or a second output path) is a usage error, exit 1 |
+| Write failure | A failed write to stdout or to the output file exits 2 with an error |
+| Terminal text | Human-readable `validate` and `sim` output print scene control bytes (C0, DEL) as `\xNN` |
 
 Extraction uses the geometry supported by [MeshBuilder](extract.md). Line and
 point items do not become STL triangles; `extract` counts them in its skipped
@@ -95,9 +104,11 @@ X3DJSAIL baseline is refreshed against them.
 ## Simulation
 
 `--fps` selects the step rate (finite, above 0). `--ticks` or `--duration`
-selects the run length, at most 1,000,000 ticks.
-`--move 'a -> b over Ds'` drives head position. `--watch DEF.field` restricts
-field tracing, and `--json` selects structured output. `--java` and
+selects the run length, at most 1,000,000 ticks. Every tick time must be
+finite, so an `--fps` small enough to overflow them is a usage error.
+`--move 'a -> b over Ds'` drives head position; its coordinates and duration
+must be finite. `--watch DEF.field` restricts field tracing; a spec that names
+no traced field is a usage error. `--json` selects structured output. `--java` and
 `--java-classpath CP` add the external Java Script engine in builds with X3DRC
 and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)).
 
@@ -111,7 +122,8 @@ not every occurrence of an event with an unchanged value.
 
 `tools/scene_run.cpp` (`x3d_scene_run`) reuses the tracer under a
 `RuntimeSession` and adds an event log, timed input and render-feed snapshots
-for the [scene suite](../scene-suite.md).
+for the [scene suite](../scene-suite.md). It rejects a scenario whose `fps`,
+`t0`, action times, action numbers or last tick time are not finite.
 
 ## Differential checks
 

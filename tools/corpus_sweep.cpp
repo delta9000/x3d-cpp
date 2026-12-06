@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -60,21 +61,24 @@ int main(int argc, char **argv) {
   std::vector<std::string> pos;
   for (int i = 1; i < argc; ++i) {
     std::string s = argv[i];
-    auto next = [&](double def) -> double {
-      return (i + 1 < argc) ? std::stod(argv[++i]) : def;
-    };
-    auto nextLong = [&](long def) -> long {
-      return (i + 1 < argc) ? std::stol(argv[++i]) : def;
+    // A flag's value is required; a missing one is a usage error.
+    auto value = [&]() -> std::string {
+      if (i + 1 >= argc) throw std::invalid_argument(s + " requires a value");
+      return argv[++i];
     };
     try {
-      if (s == "--limit") a.limit = nextLong(-1);
-      else if (s == "--min-success-ratio") a.minRatio = next(0.0);
+      if (s == "--limit") a.limit = std::stol(value());
+      else if (s == "--min-success-ratio") a.minRatio = std::stod(value());
       else if (s == "--strict") a.strict = true;
       else if (s == "--quiet") a.quiet = true;
       else if (s == "--trace") a.trace = true;
-      else if (s == "--list-errors") a.listErrors = static_cast<int>(nextLong(12));
+      else if (s == "--list-errors") a.listErrors = static_cast<int>(std::stol(value()));
+      // An unknown flag or a second directory would silently switch a gate off.
+      else if (!s.empty() && s[0] == '-') throw std::invalid_argument("unknown option " + s);
+      else if (!pos.empty()) throw std::invalid_argument("unexpected argument " + s);
       else pos.push_back(s);
-    } catch (const std::exception &) {
+    } catch (const std::exception &e) {
+      std::cerr << "error: " << e.what() << "\n";
       std::cerr << "usage: corpus_sweep <dir> [--limit N] [--min-success-ratio R]"
                    " [--strict] [--quiet] [--trace] [--list-errors K]\n";
       return 64;

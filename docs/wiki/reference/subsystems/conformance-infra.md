@@ -2,7 +2,7 @@
 title: Conformance infrastructure
 summary: Conformance validator, prose-anchor manifests, fidelity metrics, corpus audit/sweep, and the conformance view generator.
 tags: [subsystem, conformance, validator, corpus-audit, conformance-view]
-updated: 2026-06-20
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - cli-suite.md
@@ -50,6 +50,8 @@ The conformance infrastructure joins structural checks, generated-source checks,
   finiteness, tick determinism, re-extract stability) and round-trip fidelity
   (write → reparse → semantic fingerprint comparison across
   XML/JSON/ClassicVRML) to surface codec bugs without needing golden answers.
+- Both exit 64 on an unknown flag, a flag without its value, a malformed
+  number or a second directory, so a misspelt threshold cannot turn a gate off.
 
 ## Key files
 
@@ -230,7 +232,7 @@ The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and quer
 
 - UOM source — `extract_manifest(uom_file)` reads the ISO UOM XML through the existing `x3d_cpp_gen.parser.parse_x3d_model` pipeline; the conformance manifests share that parser rather than owning a separate one.
 - Generator bridge — `fidelity.check_defaults_materialize` calls `x3d_cpp_gen.emit.defaults.default_expr_for` to cross from UOM data to generator output.
-- x3d::sdk façade — `corpus_audit.hpp` and `corpus_sweep.cpp` depend only on `x3d/sdk.hpp`; no internal headers are used, ensuring these tools exercise the public embedder surface.
+- x3d::sdk façade — `corpus_sweep.cpp` depends only on `x3d/sdk.hpp`. `corpus_audit.hpp` also includes the internal `InlineResolver.hpp` and `X3DProtoResolver.hpp` for the `InlinePendingError`, `InlineCycleError` and `ProtoPendingError` types it classifies.
 - Prose mirror — `prose_anchors.py` reads an on-disk prose mirror at `$X3D_SPEC_PROSE_DIR` (when unset it falls back to a non-existent `_x3d_spec_prose_unset` placeholder, i.e. effectively disabled). The committed `prose_anchors.json` means the mirror is only needed for rebuilding.
 
 ## Related
