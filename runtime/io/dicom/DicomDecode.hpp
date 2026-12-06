@@ -278,7 +278,15 @@ inline double storedValue(std::uint32_t raw, const Image &img) {
 /// nullopt when the file is malformed or uses an unsupported feature.
 inline std::optional<x3d::runtime::extract::TexturePixels>
 decodeDicom(const std::uint8_t *bytes, std::size_t n) {
-  using namespace detail;
+  using detail::Element;
+  using detail::Image;
+  using detail::kUndefined;
+  using detail::Reader;
+  using detail::readDataset;
+  using detail::storedValue;
+  using detail::tag;
+  using detail::text;
+  using detail::unpackBits;
   if (!isDicom(bytes, n)) return std::nullopt;
   Image img;
 
