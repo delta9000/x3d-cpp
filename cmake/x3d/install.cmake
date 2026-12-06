@@ -32,6 +32,7 @@ set(_x3d_runtime_backend_excludes
     PATTERN "dsp" EXCLUDE                # reference built-in software DSP backend
     PATTERN "RecordingBackend.hpp" EXCLUDE   # op-recording test double (tests only)
     PATTERN "EcmaScriptBackend.hpp" EXCLUDE  # installed with its target, script-backend.cmake
+    PATTERN "EcmaScriptMarshal.hpp" EXCLUDE  # Duktape-facing, private to the backend
     PATTERN "QuickJsBackend.hpp" EXCLUDE     # x3d_quickjs is not an installed target
     PATTERN "bvh" EXCLUDE                    # BVH import source: private to x3d_cpp_import
     PATTERN "gltf" EXCLUDE                   # import backends: private sources
@@ -74,8 +75,8 @@ foreach(_sub IN LISTS X3D_CPP_RUNTIME_PUBLIC_SUBDIRS)
             PATTERN "*.hpp"
             # parse/tinfl.h (bundled public-domain DEFLATE decompressor, included
             # by parse/Inflate.hpp) is the only public non-.hpp header; allow *.h
-            # so it ships with parse/. Vendored *.h (e.g. script/vendor/duktape)
-            # is held out by the vendor EXCLUDE below.
+            # so it ships with parse/. Vendored *.h is held out by the vendor
+            # EXCLUDE below.
             PATTERN "*.h"
             ${_x3d_install_excludes}
             ${_x3d_runtime_backend_excludes})

@@ -329,7 +329,7 @@ if(X3D_CPP_BUILD_TESTS)
         add_executable(x3d_ecmascript_backend_test
             "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/tests/ecmascript_backend_test.cpp")
         target_link_libraries(x3d_ecmascript_backend_test PRIVATE
-            x3d_ecmascript_backend x3d_doctest_main)
+            x3d_ecmascript_backend x3d_duktape x3d_doctest_main)
         add_test(NAME x3d_ecmascript_backend COMMAND x3d_ecmascript_backend_test)
 
         add_executable(x3d_ecmascript_corpus_smoke_test
