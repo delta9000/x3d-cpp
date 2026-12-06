@@ -2,7 +2,7 @@
 title: Gate system
 summary: What the verification gates check and where their definitions live.
 tags: [reference, gates]
-updated: 2026-12-05
+updated: 2026-12-06
 related:
   - scene-suite.md
 ---
@@ -28,10 +28,16 @@ classifier (`scripts/classify_ci_changes.py`) reports C++ changes; pushes to
 | Job | Pull request | Push to `main` | Nightly and dispatch |
 |---|---|---|---|
 | `checks` (pytest, golden, conformance view, wiki build) | yes | yes | yes |
-| `cpp`, `ext`, `import`, `cpp-fuzz`, `proj-swap`, `physics`, `examples-gate` | yes | yes | yes |
+| `cpp`, `ext`, `import`, `cpp-fuzz`, `proj-swap`, `install-static`, `physics`, `examples-gate` | yes | yes | yes |
 | `cpp-san` (ASan + UBSan behavior suite) | no | yes | yes |
 | `cross-platform-smoke` (macOS, MSVC; does not fail the run) | no | yes | yes |
 | `cpp-matrix` (GCC 11, Clang 14, current GCC and Clang, `-Werror`) | no | no | yes |
+
+| Job | Also covers |
+|---|---|
+| `cpp` | Backend tests (texture decoders, QuickJS, libcurl, stbtt, DIS UDP, pl_mpeg `x3d_movie_tests`) and `x3d_c_api_exports` (the built `libx3d_c` exports exactly the header's functions) |
+| `install-static` | The installed-consumer smoke test against an all-static build (`X3D_CPP_SHARED_NODES=OFF`) |
+| `examples-gate` | Every `x3d_cpuraster_*` test, besides the renderer builds and GL smoke |
 
 A new push to a pull request cancels that pull request's older run. Runs on
 `main`, nightly and dispatch runs are never cancelled, so every merge gets a

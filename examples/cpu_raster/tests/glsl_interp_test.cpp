@@ -55,6 +55,19 @@ int main() {
     CHECK(!disc && near(o.x, 0.25f) && near(o.y, 0.5f) && near(o.z, 0.75f) && near(o.w, 1));
   }
 
+  // 1b. gl_FragColor writes reach the output; a compound swizzle assignment
+  // takes a scalar; == compares whole vectors.
+  {
+    g::vec4 o = run("void main(){ gl_FragColor = vec4(0.5, 0.25, 0.0, 1.0); }", f, disc);
+    CHECK(near(o.x, 0.5f) && near(o.y, 0.25f));
+    o = run("void main(){ vec4 v = vec4(1.0); v.xy *= 3.0; FragColor = v; }", f, disc);
+    CHECK(near(o.x, 3) && near(o.y, 3) && near(o.z, 1));
+    o = run("void main(){ vec2 a = vec2(1.0, 2.0); vec2 b = vec2(1.0, 3.0);"
+            " FragColor = vec4(a == b ? 1.0 : 0.0, a != b ? 1.0 : 0.0, 0.0, 1.0); }",
+            f, disc);
+    CHECK(near(o.x, 0) && near(o.y, 1));
+  }
+
   // 2. swizzle reorder + scalar splat constructor
   {
     g::vec4 o = run("void main(){ vec4 c = vec4(1.0,2.0,3.0,4.0);"

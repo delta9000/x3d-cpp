@@ -36,6 +36,17 @@ if(X3D_CPP_BUILD_TESTS)
         add_test(NAME x3d_c_api_test COMMAND x3d_c_api_test)
         add_test(NAME x3d_c_api_doctest COMMAND x3d_c_api_doctest)
         add_test(NAME x3d_c_header_test COMMAND x3d_c_header_test)
+        # The linked library exports exactly the header's functions (ELF only).
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_NM)
+            find_package(Python3 COMPONENTS Interpreter QUIET)
+            if(Python3_Interpreter_FOUND)
+                add_test(NAME x3d_c_api_exports
+                    COMMAND "${Python3_EXECUTABLE}"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/scripts/check_c_exports.py"
+                            --nm "${CMAKE_NM}" "$<TARGET_FILE:x3d_c>"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/adapters/c_api/include/x3d/x3d_c.h")
+            endif()
+        endif()
     endif()
 
     add_executable(x3d_structural_lifetime
