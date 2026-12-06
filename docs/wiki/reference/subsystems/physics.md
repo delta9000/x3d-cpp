@@ -68,9 +68,10 @@ not queue a burst, and steps past `maxSubsteps` are dropped.
 `lastSubstepCount()` reports the steps the last tick took. A tick at the same
 timestamp, or an earlier one, does not step.
 
-With the single-threaded Jolt job system, the same scene, options and tick
-timestamps give the same body states on every run and host. A worker pool is
-deterministic only for a fixed worker count.
+Jolt is built cross-platform deterministic (no fused multiply-add or float
+contraction). With the single-threaded Jolt job system, the same scene, options
+and tick timestamps give bit-identical body states on every run, compiler and
+host. A worker pool is deterministic only for a fixed worker count.
 
 ## Body state and kinematic bodies
 

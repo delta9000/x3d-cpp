@@ -20,7 +20,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   massDensityModel sets the inertia, and preferAccuracy doubles the solver
   steps. `PhysicsSystem::skippedCollidableCount()` counts collidables with no
   surface. `PhysicsBackend` gains `setBodyActive` and loses
-  `setBodyAllowSleeping` and `setSleepSettings`.
+  `setBodyAllowSleeping` and `setSleepSettings`. Jolt builds cross-platform
+  deterministic, so `x3d sim` physics traces match on every compiler.
 - **Script Browser services (ADR-0103).** `Browser.currentScene` (rootNodes,
   worldURL, getNamedNode, createNode, addRootNode, removeRootNode, addRoute,
   deleteRoute), `createX3DFromURL`/`createVrmlFromURL`, `getWorldURL`,
