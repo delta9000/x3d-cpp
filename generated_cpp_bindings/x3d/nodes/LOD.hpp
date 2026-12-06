@@ -17,7 +17,13 @@
 #include "x3d/nodes/X3DGroupingNode.hpp"
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::FieldTable;
+using x3d::core::MFFloat;
+using x3d::core::NodeVisitor;
+using x3d::core::SFBool;
+using x3d::core::SFInt32;
+using x3d::core::SFVec3f;
+using x3d::core::X3DVersion;
 
 /**
  * @class LOD

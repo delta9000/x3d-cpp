@@ -2,7 +2,7 @@
 title: "ADR-0039: Generated Bindings Live in x3d::core + x3d::nodes"
 summary: "The 685 generated binding types move out of the global namespace into two namespaces — x3d::core for the value/reflection vocabulary and x3d::nodes for the node classes — physically mirrored by x3d/core/ and x3d/nodes/ header subdirs (API-1 + API-2). A clean break, no compatibility shim; consumers qualify asymmetrically (a using-directive for the small core vocabulary, explicit x3d::nodes:: / a per-file alias for the 685 node types)."
 tags: [adr, api, namespace, generated, bindings, packaging, header-layout]
-updated: 2026-06-27
+updated: 2026-12-06
 related:
   - ../../reference/subsystems/generated-bindings.md
   - ../../reference/subsystems/generator.md
@@ -93,6 +93,15 @@ binding-hash golden was re-blessed; the *behavioral* goldens/conformance view di
   and the generator's own pytest suite (flat read paths + pre-namespace content assertions).
   These each failed a *different* CI gate after the C++ build was already green; the lesson is
   that a generated-code relocation's blast radius extends beyond CMake + C++ consumers.
+
+## Amendment (2026-12-06)
+
+Headers no longer use `using namespace x3d::core;`. Each generated node header
+declares exactly the core names its code uses (`using x3d::core::SFVec3f;`,
+emitted by `src/x3d_cpp_gen/emit/core_names.py`), and the hand-written runtime
+and codec headers take theirs from `runtime/CoreTypes.hpp`. A core name added by
+a later spec no longer enters `x3d::nodes`, `x3d::runtime` or `x3d::codec`
+unannounced. `.cpp` files and tests may still use the directive.
 
 ## Related
 

@@ -15,7 +15,13 @@
 #include "x3d/nodes/X3DLightNode.hpp"
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::FieldTable;
+using x3d::core::NodeVisitor;
+using x3d::core::RangeDiagnostic;
+using x3d::core::SFBool;
+using x3d::core::SFFloat;
+using x3d::core::SFVec3f;
+using x3d::core::X3DVersion;
 
 /**
  * @class SpotLight

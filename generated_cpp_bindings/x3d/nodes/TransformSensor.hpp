@@ -17,7 +17,14 @@
 #include "x3d/nodes/X3DEnvironmentalSensorNode.hpp"
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::FieldTable;
+using x3d::core::NodeVisitor;
+using x3d::core::RangeDiagnostic;
+using x3d::core::SFNode;
+using x3d::core::SFRotation;
+using x3d::core::SFTime;
+using x3d::core::SFVec3f;
+using x3d::core::X3DVersion;
 
 /**
  * @class TransformSensor
