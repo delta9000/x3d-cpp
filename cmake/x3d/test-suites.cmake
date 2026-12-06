@@ -73,7 +73,8 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_example_03_attach_behavior_tick
             x3d_corpus_sweep
             x3d_corpus_audit
-            x3d_corpus_audit_selftest)
+            x3d_corpus_audit_selftest
+            x3d_runtime_tick_profile)
     endif()
     if(TARGET x3d_ecmascript_backend)
         list(APPEND _x3d_behavior_targets

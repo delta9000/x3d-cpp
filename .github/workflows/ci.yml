@@ -168,7 +168,7 @@ jobs:
       - name: Configure (`import` preset)
         run: cmake --preset import
       - name: Build import tests + CLI
-        run: cmake --build --preset import --target x3d_import_tests x3d_import_assimp_test x3d_import_usd_test x3d_cli
+        run: cmake --build --preset import --target x3d_import_tests x3d_import_assimp_test x3d_import_usd_test x3d_cli x3d_scene_run
       - name: Test import suite
         run: ctest --preset import -j "$(nproc)"
 
