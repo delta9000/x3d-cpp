@@ -136,12 +136,21 @@ The `runtime::` qualifications on this page mean `x3d::runtime`. See the
 | `engines` (`std::vector<std::shared_ptr<runtime::ScriptEngine>>`) | Empty | Engines in preference order; the first becomes the `ScriptSystem`'s primary engine and the rest are added with `addEngine`. Empty leaves Script nodes inert |
 | `browserName`, `browserVersion` (`std::string`) | `"x3d-cpp"`, `"4.1"` | Answers to `Browser.getName()` and `getVersion()` |
 | `resolver` (`AssetResolver`) | Null | Fetches external Script url entries. Null uses `assetResolverWithBase` with each Script's source base, else `assetResolver`, else the IO-free null resolver |
-| `sceneFactory` (`SaiContext::SceneFactory`) | Empty | Parser behind `Browser.createX3DFromString`; `codec::makeStringSceneFactory()` is the SDK's |
+| `sceneFactory` (`SaiContext::SceneFactory`) | Empty | Parser behind `Browser.createX3DFromString` and `createX3DFromURL`; `codec::makeStringSceneFactory()` is the SDK's |
+| `worldUrl` (`std::string`) | Empty | Answers `Browser.getWorldURL()` |
+| `browserHandler` (`std::function<void(BrowserRequest)>`) | Null | Receives each `Browser.loadURL` and `replaceWorld` at the end of the tick that made it, in call order. Null: those calls throw in script code |
 
-Script fetches use `AssetKind::Script`. A `Pending` answer retries the entry on a
-later tick, so a host can answer asynchronously. Scripts that arrive in a later
+Script fetches use `AssetKind::Script`; `createX3DFromURL` documents use
+`AssetKind::Inline`. A `Pending` answer retries on a later tick, so a host can
+answer asynchronously. Scripts that arrive in a later
 Inline are attached when the Inline loads. Engine selection and limits are in
 [Script execution](subsystems/system-script.md).
+
+The session never replaces its own world. A host follows a `LoadUrl` request
+as it would an Anchor. For `ReplaceWorld` it makes the next session from
+`codec::documentFromNodes(request.nodes, request.authorFields,
+request.baseUrl, protoResolver, inlineResolver)`, a copy that shares no node
+with the running scene, after `tick` returns ([ADR-0103](../explanation/decisions/0103-script-world-requests.md)).
 
 ### Anchor activation
 

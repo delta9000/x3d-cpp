@@ -816,6 +816,32 @@ typedef struct x3d_anchor_activation {
 } x3d_anchor_activation;
 typedef void (*x3d_anchor_handler)(void *user, const x3d_anchor_activation *activation);
 
+/* A Script's Browser.loadURL or Browser.replaceWorld (ISO/IEC 19777-1
+ * clause 6). The runtime acts on neither: the host loads the url or makes the
+ * next session after the tick returns. Every view is valid only during the
+ * callback, which runs inside x3d_session_tick, once per call in call order. */
+typedef uint32_t x3d_browser_request_kind;
+enum { X3D_BROWSER_LOAD_URL = 1, X3D_BROWSER_REPLACE_WORLD = 2 };
+typedef struct x3d_world x3d_world;
+typedef struct x3d_browser_request {
+  x3d_browser_request_kind kind;
+  const x3d_node *script;      /* NULL unless the Script has a DEF name. */
+  const x3d_string *urls;      /* LOAD_URL: the url list in preference order. */
+  size_t url_count;
+  const x3d_string *parameters; /* LOAD_URL: e.g. "target=_blank" (as for Anchor). */
+  size_t parameter_count;
+  const char *base_url;        /* Directory of the document that authored the Script. */
+  const x3d_world *world;      /* REPLACE_WORLD: see x3d_world_document. Else NULL. */
+} x3d_browser_request;
+typedef void (*x3d_browser_handler)(void *user, const x3d_browser_request *request);
+/* The REPLACE_WORLD nodes as a new document that shares no node with the
+ * session: written as XML and read back, with the Scripts' and PROTO
+ * instances' author fields; ROUTEs are not carried. Its Inline and
+ * EXTERNPROTO urls load as the session's do (resource_handler, else the local
+ * file system) against base_url. Pass it to x3d_session_create_with_options
+ * after the tick. Only during the handler. */
+X3D_C_API x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out);
+
 typedef struct x3d_session_options {
   uint32_t struct_size;        /* sizeof(x3d_session_options) the caller was built with;
                                 * fields past it take their zero value. */
@@ -837,6 +863,12 @@ typedef struct x3d_session_options {
    * resource_handler (X3D_RESOURCE_SCRIPT), else from the document's directory.
    * Without an engine the session fails with X3D_ERR_UNSUPPORTED. */
   uint8_t scripts;
+  /* Receives Script Browser.loadURL and replaceWorld calls. NULL: those calls
+   * throw in script code. */
+  x3d_browser_handler browser_handler;
+  void *browser_user;
+  /* Browser.getWorldURL and currentScene.worldURL. NULL: empty. Copied. */
+  const char *world_url;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when Scripts cannot run. Static storage. */

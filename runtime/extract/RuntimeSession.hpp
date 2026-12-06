@@ -47,9 +47,17 @@ struct ScriptOptions {
   /// directory (Scene::nodeBaseUrls, else baseUrl), else assetResolver. A
   /// Pending answer retries on later ticks.
   extract::AssetResolver resolver;
-  /// Parser behind Browser.createX3DFromString / createVrmlFromString, usually
+  /// Parser behind Browser.createX3DFromString / createVrmlFromString,
+  /// createX3DFromURL and createVrmlFromURL, usually
   /// codec::makeStringSceneFactory(). Null: those calls throw.
   SaiContext::SceneFactory sceneFactory;
+  /// Browser.getWorldURL and currentScene.worldURL.
+  std::string worldUrl;
+  /// Receives each Browser.loadURL and replaceWorld after the tick that made
+  /// it, in call order. The runtime acts on neither; a host replaces the world
+  /// by building a new session (codec::documentFromNodes for replaceWorld).
+  /// Null: the calls throw in script code.
+  std::function<void(BrowserRequest)> browserHandler;
 };
 
 struct SessionOptions {
@@ -176,6 +184,8 @@ public:
     doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
                                pending.end());
     pending.clear();
+    if (scripts_ && browserHandler_)
+      for (auto &request : scripts_->takeBrowserRequests()) browserHandler_(std::move(request));
   }
 
   /// Every item, all in `added` — the frame-0 upload. Also re-baselines the
@@ -345,8 +355,11 @@ private:
           so.engines.front(), std::move(so.browserName),
           std::move(so.browserVersion), std::move(scriptResolver));
       if (scriptResolverWithBase)
-        scripts_->setResolverWithBase(std::move(scriptResolverWithBase),
-                                      scriptBase, &doc_.scene);
+        scripts_->setResolverWithBase(std::move(scriptResolverWithBase), scriptBase);
+      scripts_->setScene(&doc_.scene);
+      scripts_->setWorldUrl(std::move(so.worldUrl));
+      browserHandler_ = std::move(so.browserHandler);
+      scripts_->acceptBrowserRequests(bool(browserHandler_));
       for (std::size_t i = 1; i < so.engines.size(); ++i)
         scripts_->addEngine(so.engines[i]);
       if (so.sceneFactory)
@@ -374,6 +387,7 @@ private:
   std::shared_ptr<NavigationSystem> nav_;
   std::shared_ptr<PhysicsSystem> physics_;
   std::shared_ptr<ScriptSystem> scripts_;
+  std::function<void(BrowserRequest)> browserHandler_;
   extract::SceneExtractor extractor_; // Must stay last: borrows ctx_ and doc_.scene.
 };
 

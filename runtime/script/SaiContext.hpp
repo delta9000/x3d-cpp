@@ -30,6 +30,7 @@
 #ifndef X3D_RUNTIME_SAI_CONTEXT_HPP
 #define X3D_RUNTIME_SAI_CONTEXT_HPP
 
+#include "BrowserHooks.hpp"
 #include "DynamicField.hpp"
 #include "FieldValue.hpp"
 #include "FieldTypeMatch.hpp"
@@ -256,10 +257,21 @@ public:
     ++sceneCalls_;
     sceneSourceBytes_ += text.size();
     MFNode nodes = sceneFactory_(text);
+    retainCreated(nodes);
+    return nodes;
+  }
+
+  /**
+   * @brief Keep nodes the script created alive for its lifetime (see
+   *        createX3DFromString), charged to the created-root quota.
+   * @throws std::length_error when the quota cannot hold them; nothing is kept.
+   */
+  void retainCreated(const MFNode &nodes) {
+    requireActive();
     const auto count = static_cast<std::size_t>(std::count_if(
         nodes.begin(), nodes.end(), [](const auto &node) { return bool(node); }));
     if (count > limits_.createdRoots - createdNodes_.size())
-      throw std::length_error("SaiContext::createX3DFromString: created-root limit");
+      throw std::length_error("SaiContext: created-root limit");
     // Reserve first: allocation failure must not leave partially retained roots.
     const auto required = createdNodes_.size() + count;
     if (required > createdNodes_.capacity()) {
@@ -269,7 +281,17 @@ public:
     }
     for (const auto &node : nodes)
       if (node) createdNodes_.push_back(node);
-    return nodes;
+  }
+
+  /// Services that reach past this Script (currentScene, createX3DFromURL,
+  /// loadURL, replaceWorld, currentSpeed). ScriptSystem sets them; see
+  /// BrowserHooks.hpp.
+  void setBrowserHooks(BrowserHooks hooks) { hooks_ = std::move(hooks); }
+  const BrowserHooks &browserHooks() const { return hooks_; }
+
+  /// A write to a field of `node` would pass the directOutput gate.
+  bool mayWrite(const X3DNode *node) const {
+    return node == static_cast<const X3DNode *>(&script_) || script_.getDirectOutput();
   }
 
   // Browser info (§29.4.1; SAI Browser object).
@@ -435,6 +457,7 @@ private:
   std::string log_;
   NodeHandleTable nodeHandles_;
   SceneFactory sceneFactory_;
+  BrowserHooks hooks_;
   MFNode createdNodes_;  // roots made by createX3DFromString (see there)
   std::function<bool()> active_;
 };

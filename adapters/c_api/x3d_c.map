@@ -109,5 +109,6 @@ X3D_C_2 {
     x3d_volume_style;
     x3d_volume_texture;
     x3d_volume_view;
+    x3d_world_document;
   local: *;
 };

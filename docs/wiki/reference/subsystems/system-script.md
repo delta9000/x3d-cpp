@@ -75,7 +75,10 @@ Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 | Member | Contract |
 |---|---|
 | `ScriptSystem(engine, browserName, browserVersion, resolver = nullptr)` | `browserName` and `browserVersion` answer `Browser.getName()` and `getVersion()`. A null resolver becomes the IO-free null resolver |
-| `setResolverWithBase(resolver, baseUrl, scene)` | Fetches url entries through a contextual resolver instead: each request carries the Script's recorded source base from `scene`, else `baseUrl`. Takes precedence over the plain resolver |
+| `setResolverWithBase(resolver, baseUrl)` | Fetches url entries and `createX3DFromURL` documents through a contextual resolver instead: each request carries the Script's recorded source base (`Scene::nodeBaseUrls`, see `setScene`), else `baseUrl`. Takes precedence over the plain resolver |
+| `setScene(scene)` | The running scene: `Browser.currentScene`, and each Script's source base. Borrowed; null (the default) gives no `currentScene` |
+| `setWorldUrl(url)` | `Browser.getWorldURL()` and `currentScene.worldURL` |
+| `acceptBrowserRequests(accept)`, `takeBrowserRequests()` | Queue `Browser.loadURL` and `replaceWorld` as `BrowserRequest`s (`BrowserHooks.hpp`) for the host to take after the tick; until accepted those calls throw. At most `kMaxQueued` (256) wait per tick |
 | `addEngine(engine)` | Registers a further language engine, before the first `attach`. See [Engine selection](#engine-selection) |
 | `engineFor(script)` | The engine running the script; null while it is not loaded |
 | `setSceneFactory(SaiContext::SceneFactory)` | Parser behind `Browser.createX3DFromString` and `createVrmlFromString` for every script, enrolled now or later. Without one those calls throw |
@@ -120,7 +123,7 @@ three hooks:
 
 | Hook | Runs | Does |
 |---|---|---|
-| `update(now, ctx)` | Each tick, ahead of every other system | prepareEvents for every loaded script, once per tick, including a tick at the same time as the last (§29.2.5) |
+| `update(now, ctx)` | Each tick, ahead of every other system | Once per tick: measures `currentFrameRate` and `currentSpeed` from the tick interval and the viewer position, retries pending loads and `createX3DFromURL` fetches. Then prepareEvents for every loaded script, once per tick, including a tick at the same time as the last (§29.2.5) |
 | `runEventsProcessed(ctx)` | After the cascade drains | Flushes deferred inputs, then eventsProcessed at most once per script that received an event (§29.2.4). Repeats while a pass delivers events, so an event one script's eventsProcessed sends reaches a lazy script in the same tick |
 | `onAuthorInput(...)` | On each event that reaches a Script author field | `inputOnly`: runs the handler through `deliverInputEvent`. `inputOutput`: refreshes the script global through `ScriptEngine::updateField`, then runs `set_<field>` through `deliverInputEvent`. The script's own write to the field runs nothing |
 
@@ -137,9 +140,17 @@ handler would run twice.
 | `deleteRoute(...)` | Requires `directOutput`; rejects null nodes |
 | `fieldInfo(node, field)` | Field type for marshalling; resolves author fields and `set_`/`_changed` aliases |
 | `createX3DFromString(text)` | Forwards to the scene factory; keeps the created roots alive for the script's lifetime |
+| `retainCreated(nodes)` | Keeps nodes the script made (`createNode`) alive for its lifetime, charged to the created-root quota |
+| `browserHooks()`, `mayWrite(node)` | The scene, world url, speed, url-fetch and world-request hooks `ScriptSystem` set; whether a write to `node` passes the `directOutput` gate |
 | `getName()`, `getVersion()`, `currentTime()`, `currentFrameRate()`, `print(text)` | The `Browser` object's data |
 | `log()`, `logTruncated()` | Captured `print` output and whether it hit the log cap |
 | `nodeHandles()` | The script's `NodeHandleTable` |
+
+The `Browser` services beyond these (`currentScene`, `createNode`,
+`createX3DFromURL`, `loadURL`, `replaceWorld`, the property forms) are one op
+table, `runtime/script/BrowserServices.cpp`, that both engines expose through
+a single native and an ES5 prelude; the script-side surface is in
+[Script ECMAScript API](../script-api.md).
 
 A write or route call that `directOutput` forbids throws `std::logic_error`,
 the safest response to the "result is UNDEFINED" clause of §29.4.1.

@@ -10,6 +10,7 @@
 #ifndef X3D_RUNTIME_SCRIPT_SYSTEM_HPP
 #define X3D_RUNTIME_SCRIPT_SYSTEM_HPP
 
+#include "BrowserHooks.hpp"
 #include "SaiContext.hpp"
 #include "ScriptEngine.hpp"
 
@@ -26,6 +27,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <cmath>
+#include <iterator>
 #include <utility>
 #include <unordered_set>
 #include <vector>
@@ -69,17 +72,43 @@ public:
   /**
    * @brief Fetch Script url entries with their source directory.
    * @details Replaces the plain resolver for fetches. Each call gets the
-   *          authored entry, AssetKind::Script and the Script's document
-   *          directory: its non-empty Scene::nodeBaseUrls entry (a Script
-   *          loaded by an Inline), else `baseUrl`. `scene` is borrowed and must
-   *          outlive this system; null uses `baseUrl` for every Script.
+   *          authored entry, the asset kind (Script for a program, Inline for
+   *          createX3DFromURL) and the Script's document directory: its
+   *          non-empty Scene::nodeBaseUrls entry (a Script loaded by an
+   *          Inline; see setScene), else `baseUrl`.
    */
-  void setResolverWithBase(extract::AssetResolverWithBase resolver,
-                           std::string baseUrl, const Scene *scene) {
+  void setResolverWithBase(extract::AssetResolverWithBase resolver, std::string baseUrl) {
     resolverWithBase_ = std::move(resolver);
     baseUrl_ = std::move(baseUrl);
-    scene_ = scene;
   }
+
+  /**
+   * @brief The scene the Scripts run in: Browser.currentScene, and the source
+   *        directory of each Script for fetches and world requests.
+   * @details Borrowed; it must outlive this system. Null (the default): no
+   *          currentScene, and every Script's directory is the base url.
+   */
+  void setScene(Scene *scene) { scene_ = scene; }
+
+  /// Browser.getWorldURL and currentScene.worldURL. Empty by default.
+  void setWorldUrl(std::string url) { worldUrl_ = std::move(url); }
+
+  /// Accept Browser.loadURL and replaceWorld; until then they throw in
+  /// script code, since nothing would act on them.
+  void acceptBrowserRequests(bool accept = true) { acceptRequests_ = accept; }
+
+  /**
+   * @brief Browser.loadURL and replaceWorld calls made since the last call,
+   *        in call order (BrowserHooks.hpp).
+   * @details The runtime acts on neither: the host loads the url or builds the
+   *          next world, after the tick. RuntimeSession hands them to
+   *          ScriptOptions::browserHandler. At most kMaxQueued are kept; later
+   *          calls throw in script code.
+   */
+  std::vector<BrowserRequest> takeBrowserRequests() { return std::exchange(requests_, {}); }
+
+  /// Bound on queued world requests and on pending createX3DFromURL fetches.
+  static constexpr std::size_t kMaxQueued = 256;
 
   /**
    * @brief Register a further language engine.
@@ -164,6 +193,7 @@ public:
       scripts_.push_back(std::make_unique<Entry>(ctx, *script, name_, version_));
       scripts_.back()->sai.setSceneFactory(sceneFactory_);
       scripts_.back()->sai.setResourceLimits(resourceLimits_);
+      scripts_.back()->sai.setBrowserHooks(hooksFor(script));
       e = scripts_.back().get();
     }
     if (!urlListener_) {
@@ -208,8 +238,10 @@ public:
     const std::uint64_t gen = ctx.tickGeneration();
     if (lastUpdateGen_ != gen) {
       lastUpdateGen_ = gen;
+      measureFrame(now, ctx);
       retryPendingLoads(ctx);
       runAutoRefresh(now, ctx);
+      runUrlCreations();
     }
     runPrepareEvents(now, ctx);
   }
@@ -664,7 +696,105 @@ private:
   extract::AssetResolver resolver_;
   extract::AssetResolverWithBase resolverWithBase_;
   std::string baseUrl_;
-  const Scene *scene_ = nullptr;
+  Scene *scene_ = nullptr;
+  std::string worldUrl_;
+  std::vector<BrowserRequest> requests_;
+  bool acceptRequests_ = false;
+
+  // Browser.createX3DFromURL in flight: the next url entry to fetch, retried
+  // each tick while the resolver answers Pending.
+  struct UrlCreation {
+    x3d::nodes::Script *script;
+    std::vector<std::string> url;
+    std::weak_ptr<X3DNode> node;
+    std::string field;
+    std::size_t next = 0;
+  };
+  std::vector<UrlCreation> creations_;
+
+  // Browser.currentFrameRate / currentSpeed: the last frame's tick interval
+  // and viewer travel.
+  bool haveFrame_ = false;
+  double lastFrameTime_ = 0.0;
+  SFVec3f lastEye_{};
+  double speed_ = 0.0;
+
+  BrowserHooks hooksFor(x3d::nodes::Script *script) {
+    BrowserHooks h;
+    h.scene = [this] { return scene_; };
+    h.worldUrl = [this] { return worldUrl_; };
+    h.currentSpeed = [this] { return speed_; };
+    h.createFromUrl = [this, script](std::vector<std::string> url, SFNode node,
+                                     std::string field) {
+      if (creations_.size() >= kMaxQueued)
+        throw std::length_error("createX3DFromURL: too many fetches in flight");
+      creations_.push_back({script, std::move(url), node, std::move(field)});
+    };
+    h.request = [this, script](BrowserRequest r) {
+      if (!acceptRequests_)
+        throw std::logic_error("Browser: this host takes no loadURL or replaceWorld requests");
+      if (requests_.size() >= kMaxQueued)
+        throw std::length_error("Browser: too many world requests in one tick");
+      r.baseUrl = baseFor(script);
+      requests_.push_back(std::move(r));
+    };
+    return h;
+  }
+
+  void measureFrame(double now, X3DExecutionContext &ctx) {
+    if (scripts_.empty()) return;
+    const SFVec3f eye = ctx.cameraWorldPosition();
+    if (haveFrame_ && now > lastFrameTime_) {
+      const double dt = now - lastFrameTime_;
+      const double dx = eye.x - lastEye_.x, dy = eye.y - lastEye_.y, dz = eye.z - lastEye_.z;
+      speed_ = std::sqrt(dx * dx + dy * dy + dz * dz) / dt;
+      for (auto &up : scripts_) up->sai.setCurrentFrameRate(1.0 / dt);
+    }
+    haveFrame_ = true;
+    lastFrameTime_ = now;
+    lastEye_ = eye;
+  }
+
+  // Fetch each pending createX3DFromURL entry once per tick. Ready bytes are
+  // parsed with the scene factory and sent to node.field as the Script's own
+  // write (§29.4.1 gates); Failed or unparsable entries give way to the next
+  // url; the Script's log records a request that runs out of urls.
+  void runUrlCreations() {
+    IterationGuard guard(*this);  // a send may detach a Script; its Entry stays until the guard ends
+    std::vector<UrlCreation> keep;
+    for (auto &c : std::exchange(creations_, {})) {
+      Entry *e = entryFor(c.script);
+      const auto node = c.node.lock();
+      if (!e || !node) continue;
+      bool done = false, pending = false;
+      for (; c.next < c.url.size() && !done && !pending; ++c.next) {
+        const auto r = fetchDocument(c.script, c.url[c.next]);
+        if (r.pending()) { pending = true; break; }
+        if (!r.ready()) continue;
+        try {
+          MFNode nodes = e->sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()));
+          e->sai.setField(node.get(), c.field, std::move(nodes));
+          done = true;
+        } catch (const std::bad_alloc &) {
+          throw;
+        } catch (const std::exception &ex) {
+          e->sai.print(std::string("createX3DFromURL: ") + c.url[c.next] + ": " + ex.what() + "\n");
+        }
+      }
+      if (pending) keep.push_back(std::move(c));
+      else if (!done) e->sai.print("createX3DFromURL: no url could be loaded\n");
+    }
+    // A creation started during this pass waits for the next tick.
+    keep.insert(keep.end(), std::make_move_iterator(creations_.begin()),
+                std::make_move_iterator(creations_.end()));
+    creations_ = std::move(keep);
+  }
+
+  extract::AssetResult fetchDocument(const X3DNode *script, const std::string &url) {
+    if (resolverWithBase_)
+      return resolverWithBase_(url, extract::AssetKind::Inline, baseFor(script));
+    return resolver_(url, extract::AssetKind::Inline);
+  }
 
   // The Script's own document directory: a non-empty Scene::nodeBaseUrls entry
   // (a Script an Inline brought in), else the fallback base.

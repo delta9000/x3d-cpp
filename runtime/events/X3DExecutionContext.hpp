@@ -256,6 +256,31 @@ public:
     vpWorldValid_ = false;
   }
 
+  /// Make `node` a root of the running scene (SAI X3DScene.addRootNode). Its
+  /// subtree attaches to every System and the topology indices rebuild. False
+  /// for a null node or one that is already a root.
+  bool addRootNode(Scene &scene, std::shared_ptr<X3DNode> node) {
+    if (!node) return false;
+    for (const auto &root : scene.rootNodes)
+      if (root == node) return false;
+    scene.rootNodes.push_back(std::move(node));
+    rootNodesChanged(scene);
+    return true;
+  }
+
+  /// Remove `node` from the running scene's roots (SAI
+  /// X3DScene.removeRootNode). Nodes no longer reachable leave the scene as a
+  /// removeChildren would make them (§4.4.3: removal is not deletion). False
+  /// when `node` is not a root.
+  bool removeRootNode(Scene &scene, const X3DNode *node) {
+    const auto it = std::find_if(scene.rootNodes.begin(), scene.rootNodes.end(),
+                                 [&](const auto &root) { return root.get() == node; });
+    if (!node || it == scene.rootNodes.end()) return false;
+    scene.rootNodes.erase(it);
+    rootNodesChanged(scene);
+    return true;
+  }
+
   void attachNewSubtree(X3DNode *root) {
     std::unordered_set<const X3DNode *> seen;
     collectSubtreeNodes(root, seen);
@@ -1487,6 +1512,19 @@ private:
     for (const auto *node : pendingDirty_.changedNodes())
       if (!sceneNodes_.count(node)) unattached.insert(node);
     pendingDirty_.removeNodes(unattached);
+  }
+
+  void rootNodesChanged(Scene &scene) {
+    sceneRoots_.clear();
+    for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);
+    for (const auto &peer : scene.protoPeerNodes) sceneRoots_.push_back(peer);
+    synchronizeSceneNodes();
+    transforms_.buildIndex(scene);
+    bounds_.buildBounds(scene, transforms_);
+    layersValid_ = false;
+    pick_.build(scene);
+    vpWorldValid_ = false;
+    markSceneTopologyChanged();
   }
 
   // An SFNode/MFNode write made while removal events drain (a beforeDetach

@@ -8,6 +8,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Script Browser services (ADR-0103).** `Browser.currentScene` (rootNodes,
+  worldURL, getNamedNode, createNode, addRootNode, removeRootNode, addRoute,
+  deleteRoute), `createX3DFromURL`/`createVrmlFromURL`, `getWorldURL`,
+  `currentSpeed`, and the `name`, `version` and `currentSpeed` properties, on
+  Duktape and QuickJS. Root changes attach or detach the subtree on the spot
+  (`X3DExecutionContext::addRootNode`/`removeRootNode`). `loadURL` and
+  `replaceWorld` are handed to the host after the tick
+  (`ScriptOptions::browserHandler`, C `browser_handler`); the host builds the
+  next world with `codec::documentFromNodes` (C `x3d_world_document`), a copy
+  that shares no node with the running scene. `ScriptOptions::worldUrl` and C
+  `world_url` answer `getWorldURL`.
 - **Scripts in sessions and the C ABI (ADR-0102).** `SessionOptions::scripts`
   attaches a `ScriptSystem` that runs every Script node, including those in
   Inlines loaded later, and fetches url entries through the session's
@@ -510,6 +521,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **`ScriptSystem::setResolverWithBase(resolver, baseUrl)` drops its scene
+  argument.** Pass the scene with `ScriptSystem::setScene`, which also gives
+  Scripts `Browser.currentScene`.
 - **Packed geometry is shared across placements.** `Geometry::packed` is now a
   `PackedMeshRef` (`shared_ptr<const PackedMesh>`, non-null on packed items),
   so USE'd external geometry holds one payload like `RenderItem::mesh`. Read

@@ -81,6 +81,7 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_ecmascript_corpus_smoke_test
             x3d_script_author_runtime
             x3d_session_scripts
+            x3d_browser_services
             x3d_script_corpus_e2e)
     endif()
 
@@ -186,6 +187,7 @@ if(X3D_CPP_BUILD_TESTS)
             x3d_ecmascript_corpus_smoke
             x3d_script_author_runtime
             x3d_session_scripts
+            x3d_browser_services
             x3d_script_corpus_e2e)
     endif()
     if(NOT X3D_CPP_SAN)

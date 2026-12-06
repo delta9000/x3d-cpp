@@ -1,8 +1,8 @@
 ---
 title: Script ECMAScript API
-summary: What ECMAScript code in a Script node can use — the Browser object, field-type objects, node handles and field access, scene creation, the clock and output events.
+summary: What ECMAScript code in a Script node can use — the Browser object, currentScene, world requests, field-type objects, node handles and field access, scene creation, the clock and output events.
 tags: [reference, script, ecmascript]
-updated: 2026-11-15
+updated: 2026-12-05
 related:
   - subsystems/system-script.md
   - ../explanation/decisions/0029-directoutput-non-routable.md
@@ -20,16 +20,44 @@ side of these calls, and their limits, are in
 
 | Member | Behavior |
 |---|---|
-| `currentTime`, `currentFrameRate` | Read-only properties; `currentTime` is the execution context's clock |
-| `getName()`, `getVersion()` | The names the host gave `ScriptSystem` |
+| `name`, `version`, `getName()`, `getVersion()` | The names the host gave `ScriptSystem` |
+| `currentTime`, `currentFrameRate`, `getCurrentFrameRate()` | Read-only; `currentTime` is the execution context's clock, the frame rate is 1 / the last tick interval |
+| `currentSpeed`, `getCurrentSpeed()` | Bound viewpoint travel over the last tick interval, in m/s |
+| `getWorldURL()` | `ScriptOptions::worldUrl` (C ABI `world_url`); empty when unset |
 | `print(text)`, `println(text)` | Append to the script's captured log; `println` is an alias of `print` |
 | `addRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`; validated like a document ROUTE. A missing or null node throws (INVALID_NODE) |
 | `deleteRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput` |
 | `createX3DFromString(text)`, `createVrmlFromString(text)` | See [Scene creation](#scene-creation) |
+| `createX3DFromURL(url, node, field)`, `createVrmlFromURL` | See [Scene creation](#scene-creation) |
+| `loadURL(url, parameter)`, `replaceWorld(nodes)` | See [World requests](#world-requests) |
+| `currentScene` | See [currentScene](#currentscene) |
 
-Not provided (SCRIPT-BROWSER-SERVICES): `createX3DFromURL`, `loadURL`,
-`replaceWorld`, `currentScene`, `createNode`, `importDocument`, and the
-property forms `name`, `version` and `currentSpeed`.
+`url` and `parameter` take an MFString or a single string. Not provided:
+`importDocument`, which takes a W3C DOM `Document` this runtime has no binding
+for.
+
+## currentScene
+
+| Member | Behavior |
+|---|---|
+| `rootNodes` | MFNode of the running scene's roots, read at each access |
+| `worldURL` | As `Browser.getWorldURL()` |
+| `getNamedNode(name)` | The node with that DEF name; throws for an unknown name |
+| `createNode(type)` | A new node of a built-in type with default fields; throws for an unknown type. Kept alive for the script's lifetime, charged to the created-root quota |
+| `addRootNode(node)`, `removeRootNode(node)` | Require `directOutput`. The subtree attaches to, or detaches from, every runtime system on the spot and the render feed reports the change; a removed node is not deleted (§4.4.3) |
+| `addRoute`, `deleteRoute` | As on `Browser` |
+
+## World requests
+
+`loadURL` and `replaceWorld` never change the world in the middle of an event
+cascade. The call is queued and the host receives it after the tick, in call
+order (`ScriptOptions::browserHandler`, C ABI `browser_handler`). Without a
+handler both calls throw.
+
+| Call | The host receives |
+|---|---|
+| `loadURL(url, parameter)` | The url list in preference order, the parameters (`target=…`, as for Anchor) and the script's document directory |
+| `replaceWorld(nodes)` | The nodes (an MFNode, or an object with `.rootNodes` such as a `createX3DFromString` result) and the scene's author-field store. `codec::documentFromNodes` (C ABI `x3d_world_document`) turns them into a new document that shares no node with the running one, keeping Script and PROTO-interface field values; ROUTEs are not carried |
 
 ## Field-type objects
 
@@ -91,6 +119,15 @@ Not provided (SCRIPT-SFNODE-FIELD-ACCESS): the SFNode methods `getNodeName`,
 | Not carried over | ROUTEs, IMPORT/EXPORT statements and Script author fields in the text; Inline and EXTERNPROTO urls are not fetched |
 | No factory configured by the host | Throws |
 | Over the host's resource quota | Throws a catchable error |
+
+`createX3DFromURL(url, node, field)` fetches each url in turn through the
+host's resolver (`AssetKind::Inline`, against the script's document
+directory) and sends the parsed roots to `node.field`, which must be an MFNode
+`inputOnly` or `inputOutput` field. Sending to a node other than the script
+needs `directOutput`, checked at the call. A Pending answer is asked again on
+later ticks; a Failed or unparsable entry gives way to the next url and is
+noted in the script's log. At most `ScriptSystem::kMaxQueued` fetches are in
+flight; further calls throw.
 
 ## Clock
 
