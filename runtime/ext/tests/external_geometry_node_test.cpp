@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+using namespace x3d::core;
+
 TEST_CASE("construction and typed accessors") {
     using namespace x3d::runtime::ext;
 

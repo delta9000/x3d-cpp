@@ -7,10 +7,10 @@
 #define X3D_RUNTIME_HEAD_POSE_HPP
 
 #include "x3d/core/X3Dtypes.hpp"
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 struct HeadPose {
   SFVec3f position{0, 0, 0};

@@ -11,10 +11,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /// Resolve inputOutput field aliases per ISO/IEC 19775-1 §4.4.2.2.
 /// An inputOutput field named `xxx` can be referred to as `set_xxx` (input side)

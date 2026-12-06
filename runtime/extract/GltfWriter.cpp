@@ -34,6 +34,8 @@
 #include <unordered_set>
 
 namespace x3d::runtime::extract {
+using nodes::HAnimHumanoid;
+using nodes::HAnimJoint;
 namespace {
 
 // glTF constants.

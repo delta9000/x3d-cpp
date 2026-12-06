@@ -16,9 +16,9 @@
 #include <cstddef>
 #include <unordered_map>
 #include <unordered_set>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 /// §30.4.4 BooleanTrigger: any set_triggerTime -> triggerTrue=`TRUE` and, from
 /// X3D 4.1, triggerFalse=`FALSE`.

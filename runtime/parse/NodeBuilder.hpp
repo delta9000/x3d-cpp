@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::nodes {
 class X3DNode;
@@ -24,7 +25,6 @@ class VrmlTokenizer;
 }
 
 namespace x3d::codec::build {
-using namespace x3d::core;
 /// Find a field by its X3D name, or null if the node has no such field.
 const FieldInfo *findField(const FieldTable &table, std::string_view name);
 

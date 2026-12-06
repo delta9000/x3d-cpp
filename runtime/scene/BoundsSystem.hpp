@@ -21,9 +21,9 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 class BoundsSystem {
 public:

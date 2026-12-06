@@ -15,9 +15,9 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 /// Explicit services for one clone transaction. With no stores, cloning is
 /// generated-fields-only. Pass both stores to include author fields; their

@@ -46,9 +46,9 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 using x3d::nodes::NavigationInfo;
 
 /**

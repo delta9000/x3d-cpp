@@ -30,10 +30,10 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 class ShaderSystem : public System {
 public:

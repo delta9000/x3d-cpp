@@ -22,11 +22,50 @@
 
 namespace script_backend_tests {
 
-using namespace x3d;
-using namespace x3d::runtime;
-using namespace x3d::core;
-using namespace x3d::nodes;
-
+using x3d::runtime::AuthorFieldDecl;
+using x3d::runtime::FieldAddress;
+using x3d::runtime::SaiContext;
+using x3d::runtime::ScriptEngine;
+using x3d::runtime::ScriptHandle;
+using x3d::runtime::ScriptSystem;
+using x3d::runtime::X3DExecutionContext;
+using x3d::runtime::kInvalidScriptHandle;
+using x3d::nodes::ScalarInterpolator;
+using x3d::nodes::Script;
+using x3d::nodes::Transform;
+using x3d::core::AccessType;
+using x3d::core::MFColor;
+using x3d::core::MFFloat;
+using x3d::core::MFImage;
+using x3d::core::MFInt32;
+using x3d::core::MFMatrix3d;
+using x3d::core::MFMatrix3f;
+using x3d::core::MFMatrix4d;
+using x3d::core::MFMatrix4f;
+using x3d::core::MFNode;
+using x3d::core::MFString;
+using x3d::core::MFVec3f;
+using x3d::core::SFBool;
+using x3d::core::SFColor;
+using x3d::core::SFColorRGBA;
+using x3d::core::SFDouble;
+using x3d::core::SFFloat;
+using x3d::core::SFImage;
+using x3d::core::SFInt32;
+using x3d::core::SFMatrix3d;
+using x3d::core::SFMatrix3f;
+using x3d::core::SFMatrix4d;
+using x3d::core::SFMatrix4f;
+using x3d::core::SFNode;
+using x3d::core::SFRotation;
+using x3d::core::SFString;
+using x3d::core::SFTime;
+using x3d::core::SFVec2f;
+using x3d::core::SFVec3d;
+using x3d::core::SFVec3f;
+using x3d::core::SFVec4f;
+using x3d::core::X3DFieldType;
+using x3d::core::X3DNode;
 
 // Minimal wiring: a Script node + execution context + SAI surface per script.
 struct Fixture {

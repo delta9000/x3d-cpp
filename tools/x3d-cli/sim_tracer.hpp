@@ -19,7 +19,8 @@
 
 namespace x3d::sim {
 
-using namespace x3d::core;
+using core::FieldInfo;
+using core::X3DFieldType;
 using x3d::nodes::X3DNode;
 
 /// One traced field change in a tick.

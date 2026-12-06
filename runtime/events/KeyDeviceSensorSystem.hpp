@@ -15,9 +15,9 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 class KeyDeviceSensorSystem : public System {
 public:

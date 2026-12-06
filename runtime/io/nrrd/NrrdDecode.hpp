@@ -121,7 +121,13 @@ inline bool isColourKind(const std::string &k) {
 /// nullopt when the file is malformed or uses an unsupported feature.
 inline std::optional<x3d::runtime::extract::TexturePixels>
 decodeNrrd(const std::uint8_t *bytes, std::size_t n) {
-  using namespace detail;
+  using detail::Type;
+  using detail::isColourKind;
+  using detail::lower;
+  using detail::sampleAt;
+  using detail::sizeOf;
+  using detail::trim;
+  using detail::typeOf;
   if (!isNrrd(bytes, n)) return std::nullopt;
   const std::string_view all(reinterpret_cast<const char *>(bytes), n);
 

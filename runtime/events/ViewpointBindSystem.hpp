@@ -19,10 +19,10 @@
 #include "x3d/nodes/NavigationInfo.hpp" // NavigationTransitionTypeValues
 
 #include <memory>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 class ViewpointBindSystem {
 public:

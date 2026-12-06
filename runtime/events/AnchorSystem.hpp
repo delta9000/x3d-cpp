@@ -26,9 +26,9 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 /// The innermost Anchor on the pick path. Returns null if the pick has none.
 inline X3DNode *resolveAnchor(const PickResult &pick) {

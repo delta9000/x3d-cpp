@@ -39,7 +39,42 @@
 
 namespace x3d_cli {
 
-using namespace x3d::core;    // X3DFieldType, SFVec3f, SFBool, etc.
+using x3d::core::AccessType;
+using x3d::core::FieldInfo;
+using x3d::core::FieldTable;
+using x3d::core::MFBool;
+using x3d::core::MFColor;
+using x3d::core::MFColorRGBA;
+using x3d::core::MFDouble;
+using x3d::core::MFFloat;
+using x3d::core::MFInt32;
+using x3d::core::MFQuaternion;
+using x3d::core::MFRotation;
+using x3d::core::MFString;
+using x3d::core::MFTime;
+using x3d::core::MFVec2d;
+using x3d::core::MFVec2f;
+using x3d::core::MFVec3d;
+using x3d::core::MFVec3f;
+using x3d::core::MFVec4d;
+using x3d::core::MFVec4f;
+using x3d::core::SFBool;
+using x3d::core::SFColor;
+using x3d::core::SFColorRGBA;
+using x3d::core::SFDouble;
+using x3d::core::SFFloat;
+using x3d::core::SFInt32;
+using x3d::core::SFQuaternion;
+using x3d::core::SFRotation;
+using x3d::core::SFString;
+using x3d::core::SFTime;
+using x3d::core::SFVec2d;
+using x3d::core::SFVec2f;
+using x3d::core::SFVec3d;
+using x3d::core::SFVec3f;
+using x3d::core::SFVec4d;
+using x3d::core::SFVec4f;
+using x3d::core::X3DFieldType;    // X3DFieldType, SFVec3f, SFBool, etc.
 using x3d::nodes::X3DNode;   // complete node base
 
 namespace detail {

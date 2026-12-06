@@ -23,10 +23,10 @@
 #include <cmath>
 #include <unordered_map>
 #include <unordered_set>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Base System implementing the x3d::nodes::X3DTimeDependentNode clock lifecycle.

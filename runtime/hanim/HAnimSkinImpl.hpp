@@ -19,11 +19,20 @@
 #include <memory>
 #include <unordered_map>
 #include <unordered_set>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::hanim {
+using nodes::Coordinate;
+using nodes::CoordinateDouble;
+using nodes::HAnimDisplacer;
+using nodes::HAnimHumanoid;
+using nodes::HAnimJoint;
+using nodes::HAnimSegment;
+using nodes::HAnimSite;
+using nodes::Normal;
+using nodes::X3DNode;
+
 namespace detail {
-using namespace x3d::nodes;
-using namespace x3d::core;
 using Ptr = std::shared_ptr<X3DNode>;
 inline std::vector<Ptr> nodes(const X3DNode &n, const char *name) {
   for (const auto &f : n.fields())
@@ -102,7 +111,10 @@ inline SFVec3f deformCornerNormal(const SkinBinding &b,
 
 inline SkinBinding compileBinding(const X3DNode &humanoid,
                                    const geo::GeoProjection &projection) {
-  using namespace detail;
+  using detail::Ptr;
+  using detail::node;
+  using detail::nodes;
+  using detail::points;
   SkinBinding b;
   b.humanoid = &humanoid;
   auto *h = dynamic_cast<const HAnimHumanoid *>(&humanoid);
@@ -239,7 +251,8 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
 
 inline SkinPose evaluatePose(const SkinBinding &b,
                              const geo::GeoProjection &projection) {
-  using namespace detail;
+  using detail::Ptr;
+  using detail::nodes;
   SkinPose pose;
   std::unordered_map<const X3DNode *,Mat4> matrices;
   std::unordered_set<const X3DNode *> visited;
@@ -268,7 +281,8 @@ inline SkinPose evaluatePose(const SkinBinding &b,
 
 inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f> &positions,
                    std::vector<SFVec3f> *normals) {
-  using namespace detail;
+  using detail::normalByInverse;
+  using detail::unit;
   // Humanoid displacers reshape the bind mesh before skinning.
   std::vector<SFVec3f> source=b.bindPositions;
   for (size_t d=0;d<b.displacers.size() && d<pose.displacerWeight.size();++d) {
@@ -312,7 +326,6 @@ inline void deform(const SkinBinding &b,const SkinPose &pose,std::vector<SFVec3f
 
 inline bool displaceCoordOwnerPoints(const X3DNode &owner, const X3DNode &coordNode,
                                      std::vector<SFVec3f> &points) {
-  using namespace detail;
   const X3DNode *coord=nullptr;
   const MFNode *displacers=nullptr;
   if (auto *segment=dynamic_cast<const HAnimSegment *>(&owner)) {

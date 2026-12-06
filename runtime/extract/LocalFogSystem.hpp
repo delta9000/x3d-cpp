@@ -37,9 +37,9 @@
 #include <string>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
-using namespace x3d::core;
 
 class LocalFogSystem {
 public:

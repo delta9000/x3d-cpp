@@ -26,12 +26,12 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
 namespace joint_math {
 
-using namespace x3d::core;
 
 /** Unit quaternion (x, y, z, w). */
 struct Q {
@@ -178,7 +178,11 @@ public:
 
   /** Apply SliderJoint.sliderForce and MotorJoint torques for one substep. */
   void applyForces() {
-    using namespace joint_math;
+    using joint_math::V;
+    using joint_math::add;
+    using joint_math::len;
+    using joint_math::rotate;
+    using joint_math::scale;
     for (const Rec &rec : recs_) {
       if (auto *sj = dynamic_cast<x3d::nodes::SliderJoint *>(rec.node)) {
         const float f = sj->getSliderForce();
@@ -205,7 +209,17 @@ public:
 
   /** Post each joint's requested output fields that changed. */
   void postOutputs(X3DExecutionContext &ctx) {
-    using namespace joint_math;
+    using joint_math::Pose;
+    using joint_math::Q;
+    using joint_math::V;
+    using joint_math::add;
+    using joint_math::conj;
+    using joint_math::dot;
+    using joint_math::fromAxisAngle;
+    using joint_math::mul;
+    using joint_math::rotate;
+    using joint_math::sub;
+    using joint_math::twistAngle;
     for (Rec &rec : recs_) {
       if (!wantsAny(rec)) continue;
       const Pose b1 = currentPose(rec.h1, rec.world);
@@ -392,7 +406,13 @@ private:
 
   /** Take the joint frame from the joint's fields and the stored poses. */
   void captureFrame(Rec &rec) {
-    using namespace joint_math;
+    using joint_math::Q;
+    using joint_math::V;
+    using joint_math::conj;
+    using joint_math::rotate;
+    using joint_math::sub;
+    using joint_math::unit;
+    using joint_math::v;
     namespace xn = x3d::nodes;
     const Q inv1 = conj(rec.pose1.q), inv2 = conj(rec.pose2.q);
     V anchor, axis1, axis2;
@@ -427,7 +447,7 @@ private:
 
   /** Motor axis `i` in world space now (axes 1 and 2 ride body1, 3 rides body2). */
   joint_math::V motorAxisWorld(const Rec &rec, int i) const {
-    using namespace joint_math;
+    using joint_math::rotate;
     return rotate(currentQ(i < 2 ? rec.h1 : rec.h2, rec.world), rec.motorL[i]);
   }
   /** Motor axis `i` in world space for the given poses. */

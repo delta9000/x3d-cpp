@@ -5,8 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include "CoreTypes.hpp"
 namespace x3d::runtime {
-using namespace x3d::core;
 template <typename T> struct FollowerArith;
 
 template <> struct FollowerArith<float> {

@@ -21,10 +21,10 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
 
-using namespace x3d::core;
 
 namespace text_detail {
 using geombounds::utf8ToCodepoints;

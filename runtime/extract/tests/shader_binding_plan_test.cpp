@@ -7,6 +7,7 @@
 
 using namespace x3d::runtime::extract;
 using namespace x3d::runtime::extract::vocab;
+using x3d::core::X3DFieldType;
 
 TEST_CASE("shader binding plan: uniforms bind by vocabulary, author field or suggestion") {
   // Mock declared uniforms: modelViewMatrix (vocab), uModelViewMat (unrecognized,

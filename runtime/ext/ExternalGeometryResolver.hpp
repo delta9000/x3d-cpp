@@ -20,7 +20,14 @@
 namespace x3d::runtime::ext {
 namespace external_geometry_detail {
 
-using namespace x3d::runtime::extract;
+using extract::AssetKind;
+using extract::AssetResult;
+using extract::ExternalGeometryRequest;
+using extract::ExternalGeometryResult;
+using extract::PackedMesh;
+using extract::ResourceDiagnostic;
+using extract::ResourceRequest;
+using extract::resolveCandidates;
 
 struct Cache {
     std::mutex mutex;
@@ -136,7 +143,9 @@ makeExternalGeometryResolver() {
 inline std::function<x3d::runtime::extract::ExternalGeometryResult(
     const X3DNode*, x3d::runtime::extract::AssetResolver)>
 makeExternalGeometryResolver(x3d::runtime::extract::AssetResolver bytesResolver) {
-    using namespace x3d::runtime::extract;
+    using extract::AssetResolver;
+    using extract::ResourceRequest;
+    using extract::resourceResolverFrom;
     return [bytes = resourceResolverFrom(std::move(bytesResolver)),
             cache = std::make_shared<external_geometry_detail::Cache>()](
                const X3DNode* node, AssetResolver siteResolver) {

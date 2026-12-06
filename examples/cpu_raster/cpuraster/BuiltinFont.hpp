@@ -40,7 +40,9 @@ struct BuiltinFont {
 // fill (solid cell -> real glyph) differs. The 8x8 glyphs carry their own
 // left/right padding, so 0.6 advance yields readable inter-letter spacing.
 inline BuiltinFont makeBuiltinFont(float advanceEm = 0.6f) {
-  using namespace x3d::runtime::extract;
+  using runtime::extract::FontKey;
+  using runtime::extract::GlyphMetrics;
+  using runtime::extract::GlyphResult;
   constexpr int C = BuiltinFont::kCols, R = BuiltinFont::kRows, S = BuiltinFont::kCell;
   constexpr int W = BuiltinFont::kW, H = BuiltinFont::kH;
 

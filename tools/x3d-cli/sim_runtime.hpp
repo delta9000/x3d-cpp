@@ -63,7 +63,26 @@ struct RuntimeOptions {
 inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
                                        x3d::runtime::X3DExecutionContext &ctx,
                                        const RuntimeOptions &options = {}) {
-  using namespace x3d::runtime;
+  namespace detail = runtime::detail;
+  namespace io = runtime::io;
+#ifdef X3D_SIM_HAVE_SCRIPT
+  using runtime::EcmaScriptBackend;
+#endif
+  using nodes::X3DNode;
+  using runtime::ScriptEngine;
+  using runtime::ScriptSystem;
+  using runtime::TimeSensorSystem;
+  using runtime::attachEventUtilities;
+  using runtime::attachFollowers;
+  using runtime::attachGeneratedCubeMaps;
+  using runtime::attachInterpolators;
+  using runtime::attachKeyDeviceSensors;
+  using runtime::attachLoadSensors;
+  using runtime::attachRenderedTextures;
+  using runtime::attachShaders;
+  using runtime::attachTextureProjectors;
+  using runtime::attachViewDependent;
+  using runtime::attachViewpointBind;
   RuntimeWiring wiring;
 
   // §29.2.5: prepareEvents precedes sensors and cascade delivery.

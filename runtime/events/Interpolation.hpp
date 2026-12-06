@@ -17,10 +17,10 @@
 #include <cmath>
 #include <cstddef>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Bracketing indices and in-segment parameter for a fraction over key[].

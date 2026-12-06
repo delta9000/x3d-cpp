@@ -6,6 +6,7 @@
 #include <cstddef>
 
 using namespace script_backend_tests;
+using x3d::runtime::QuickJsBackend;
 
 TEST_CASE("quickjs backend: shared script-engine cases") {
   QuickJsBackend backend;

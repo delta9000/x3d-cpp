@@ -57,10 +57,10 @@
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /**
  * @brief Drives the §16 Sound audio graph through an abstract AudioBackend.
@@ -446,7 +446,7 @@ private:
       handle = createStream(node, sas->getGain(), sas->getEnabled());
     } else if (auto *mic = dynamic_cast<x3d::nodes::MicrophoneSource *>(node)) {
       handle = createStream(node, mic->getGain(), mic->getEnabled());
-    } else if (auto *ss = dynamic_cast<SpatialSound *>(node)) {
+    } else if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node)) {
       // SpatialSound as an audio-graph child (§16 allows nesting): insert a
       // Panner carrying the resolved positions. The SpatialSound's own
       // children (audio sources) feed into the Panner. positions cross the

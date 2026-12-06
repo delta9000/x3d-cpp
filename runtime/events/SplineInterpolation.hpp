@@ -26,10 +26,10 @@
 #include <cmath>
 #include <cstddef>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 // value-type vector ops for the spline value types
 inline float vadd(float a, float b) { return a + b; }

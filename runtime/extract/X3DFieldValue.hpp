@@ -15,9 +15,9 @@
 #include "x3d/core/X3DReflection.hpp"
 #include "x3d/core/X3Dtypes.hpp"
 #include <variant>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
-using namespace x3d::core;
 
 // Discriminated union covering the scalar + matrix SF field types used in
 // author-shader <field> declarations (ComposedShader, Script, etc.).

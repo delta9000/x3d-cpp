@@ -22,10 +22,10 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 /// resolveFieldAlias() over the node's effective fields: the generated table
 /// first, then its author fields, so `set_xxx` / `xxx_changed` also name an

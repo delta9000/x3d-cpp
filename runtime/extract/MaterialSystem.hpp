@@ -17,9 +17,9 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::extract {
-using namespace x3d::core;
 
 namespace matsys {
 
@@ -293,7 +293,9 @@ inline std::vector<TextureRef> texturesOf(const X3DNode *appearance);
 //   * UnlitMaterial    => Unlit.
 // alphaMode/alphaCutoff are read off the Appearance regardless of material type.
 inline MaterialDesc materialOf(const X3DNode *appearance) {
-  using namespace matsys;
+  using matsys::alphaModeFromToken;
+  using matsys::materialSlotTextures;
+  using matsys::sameTextureSlotSet;
   MaterialDesc m;
 
   if (!appearance) {
@@ -428,7 +430,8 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
 //   * only if no material slot is populated is the legacy Appearance.texture
 //     surfaced (as a BaseColor slot).
 inline std::vector<TextureRef> texturesOf(const X3DNode *appearance) {
-  using namespace matsys;
+  using matsys::appendSlot;
+  using matsys::materialSlotTextures;
   std::vector<TextureRef> out;
   if (!appearance) return out;
 

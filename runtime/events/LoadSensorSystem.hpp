@@ -32,10 +32,10 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
 
-using namespace x3d::core;
 
 namespace detail_loadsensor {
 // an Inline counts as loaded only once it and every nested sub-Inline

@@ -6,9 +6,9 @@
 
 #include <any>
 #include <string>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::ext {
-using namespace x3d::core;
 using x3d::nodes::X3DNode;
 
 namespace cave_detail {

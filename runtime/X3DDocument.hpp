@@ -18,9 +18,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime {
-using namespace x3d::core;
 
 /**
  * @brief X3D profile identifiers (the `profile` attribute of <X3D>).

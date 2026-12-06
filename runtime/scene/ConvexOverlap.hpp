@@ -16,10 +16,10 @@
 #include <array>
 #include <cmath>
 #include <vector>
+#include "CoreTypes.hpp"
 
 namespace x3d::runtime::convex {
 
-using namespace x3d::core;
 
 /// One convex volume. Primitive sizes follow §13.3: Box `half` extents, Sphere
 /// `radius`, Cylinder `radius`/`height` and Cone `radius` (bottomRadius) /
