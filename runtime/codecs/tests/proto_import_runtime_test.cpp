@@ -224,3 +224,93 @@ TEST_CASE("Enclosing Inline unload retires auxiliary ProtoBody Inline loads") {
     CHECK(doc.scene.resolvedInlineRoutes.size() == 1);
   }
 }
+
+namespace {
+InlineResolver linkLoader() {
+  return [](const auto &, const auto &) {
+    auto doc = x3d::codec::parseDocument(R"(<X3D><Scene>
+      <ProtoDeclare name='Link'><ProtoInterface>
+        <field accessType='inputOutput' name='rot' type='SFRotation' value='0 0 1 0'/>
+      </ProtoInterface><ProtoBody>
+        <Transform><IS><connect nodeField='rotation' protoField='rot'/></IS></Transform>
+      </ProtoBody></ProtoDeclare>
+      <ProtoInstance name='Link' DEF='J1'/><EXPORT localDEF='J1' AS='joint'/>
+    </Scene></X3D>)");
+    return std::make_shared<Scene>(std::move(doc.scene));
+  };
+}
+X3DDocument linkDocument(bool load) {
+  return x3d::codec::parseDocument(std::string(R"(<X3D><Scene>
+    <Inline DEF='I' url='"arm.x3d"' load=')") + (load ? "true" : "false") + R"('/>
+    <IMPORT inlineDEF='I' importedDEF='joint' AS='j'/>
+    <Transform DEF='Src'/>
+    <ROUTE fromNode='Src' fromField='rotation_changed' toNode='j' toField='rot'/>
+    <ROUTE fromNode='Src' fromField='rotation_changed' toNode='j' toField='nope'/>
+    </Scene></X3D>)", x3d::codec::Encoding::Unknown, "",
+    x3d::codec::localFileProtoResolver, linkLoader());
+}
+float jointAngle(Scene &scene) {
+  auto joint = std::dynamic_pointer_cast<x3d::nodes::Transform>(scene.resolve("j"));
+  return joint ? joint->getRotation().angle : -1.0f;
+}
+} // namespace
+
+TEST_CASE("A ROUTE reaches an IMPORTed PROTO instance's interface field") {
+  SUBCASE("Inline loaded while parsing") {
+    auto doc = linkDocument(true);
+    X3DExecutionContext ctx(doc.scene.authorFields);
+    ctx.buildSceneGraph(doc.scene);
+    const auto bridged = ctx.buildFrom(doc.scene);
+    CHECK(bridged.routesAdded == 1);
+    REQUIRE(bridged.rejected.size() == 1);
+    CHECK(bridged.rejected.front().index == 1);
+    ctx.postEvent(doc.scene.resolve("Src").get(), "rotation", SFRotation{0, 0, 1, 0.5f});
+    ctx.tick(0);
+    CHECK(jointAngle(doc.scene) == 0.5f);
+  }
+  SUBCASE("Inline loaded at run time") {
+    auto doc = linkDocument(false);
+    X3DExecutionContext ctx(doc.scene.authorFields);
+    ctx.buildSceneGraph(doc.scene);
+    const auto bridged = ctx.buildFrom(doc.scene);
+    CHECK(bridged.routesAdded == 0);
+    CHECK(bridged.rejected.empty());
+    auto inl = doc.scene.resolve("I");
+    auto runtime = std::make_shared<InlineRuntimeSystem>(doc.scene, linkLoader(), "");
+    runtime->attach(inl.get(), ctx);
+    ctx.addSystem(runtime);
+    ctx.postEvent(inl.get(), "load", true);
+    ctx.tick(0);
+    const auto late = runtime->takeLateRoutes();
+    CHECK(late.routesAdded == 1);
+    REQUIRE(late.rejected.size() == 1);
+    CHECK(late.rejected.front().index == 1);
+    ctx.postEvent(doc.scene.resolve("Src").get(), "rotation", SFRotation{0, 0, 1, 0.25f});
+    ctx.tick(1);
+    CHECK(jointAngle(doc.scene) == 0.25f);
+  }
+}
+
+TEST_CASE("Inline reload cycles do not grow the scene's per-node maps") {
+  auto doc = linkDocument(false);
+  X3DExecutionContext ctx(doc.scene.authorFields);
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  auto inl = doc.scene.resolve("I");
+  auto runtime = std::make_shared<InlineRuntimeSystem>(doc.scene, linkLoader(), "dir/");
+  runtime->attach(inl.get(), ctx);
+  ctx.addSystem(runtime);
+  std::size_t baseUrls = 0;
+  double t = 0;
+  for (int cycle = 0; cycle < 4; ++cycle) {
+    ctx.postEvent(inl.get(), "load", true);
+    ctx.tick(t += 1);
+    REQUIRE(doc.scene.resolve("j"));
+    if (cycle == 1) baseUrls = doc.scene.nodeBaseUrls.size();
+    if (cycle > 1) CHECK(doc.scene.nodeBaseUrls.size() == baseUrls);
+    ctx.postEvent(inl.get(), "load", false);
+    ctx.tick(t += 1);
+  }
+  CHECK(baseUrls > 0);
+  CHECK(doc.scene.nodeBaseUrls.size() < baseUrls);
+}

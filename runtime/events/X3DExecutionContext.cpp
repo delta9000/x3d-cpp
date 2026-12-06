@@ -2,6 +2,7 @@
 // Route graph, event cascade, active-node registry and clock.
 
 #include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
 
 namespace x3d::runtime {
 const char * fieldWriteResultName(FieldWriteResult r) {
@@ -56,12 +57,13 @@ bool X3DExecutionContext::retireCallbacks() noexcept {
 }
 
 void X3DExecutionContext::addRoute(const FieldAddress &from, const FieldAddress &to) {
-  if (cascade_.removed_.count(from.node) || cascade_.removed_.count(to.node)) return;
+  if (removedNode(from.node) || removedNode(to.node)) return;
   graph_.addRoute(canonical(from), canonical(to));
 }
 
 void X3DExecutionContext::buildSceneGraph(Scene &scene) {
   bindSceneAuthorFields(scene);
+  scene_ = &scene;
   normalizeRuntimeUnits(scene);
   cascade_.removed_.clear();
   // Sanitize first: sever any containment cycle (a node that is its own
@@ -174,9 +176,79 @@ void X3DExecutionContext::detachNodes(const std::unordered_set<const X3DNode *> 
   cascade_.removeNodes(nodes); // discard unbind events addressed to removed nodes
 }
 
+namespace {
+// True when `value` holds what the field's setter takes: its C++ storage type,
+// or token text for an enum field (the cascade checks the tokens). An empty
+// value is a re-read request.
+bool valueFitsField(const X3DNode &node, const FieldInfo &info, const std::any &value) {
+  if (!value.has_value()) return true; // a re-read: delivers the field as it stands
+  if (info.isEnum() && value.type() == typeid(std::string)) return true;
+  if (anyMatchesFieldType(value, info.type)) return true;
+  return info.get && info.get(node).type() == value.type();
+}
+
+// A value for an interface field: its declared type, or token text where the
+// body field may be an enum.
+bool interfaceAccepts(const X3DExecutionContext::ProtoInterfaceField &iface,
+                      const std::any &value) {
+  if (anyMatchesFieldType(value, iface.type)) return true;
+  return value.type() == typeid(std::string) &&
+         (iface.type == X3DFieldType::SFString || iface.type == X3DFieldType::MFString);
+}
+} // namespace
+
+auto X3DExecutionContext::protoInterfaceField(const X3DNode *node, const std::string &field,
+                                              bool asSource) const
+    -> std::optional<ProtoInterfaceField> {
+  if (!node || !scene_) return std::nullopt;
+  auto *key = const_cast<X3DNode *>(node);
+  const auto lookIn = [&](const Scene &scene) -> std::optional<ProtoInterfaceField> {
+    const auto source = scene.expandedSources.find(key);
+    if (source == scene.expandedSources.end()) return std::nullopt;
+    const ProtoInstance &instance = source->second;
+    if (!instance.declaration && !instance.externDeclaration) return std::nullopt;
+    const auto &fields = instance.externDeclaration ? instance.externDeclaration->interface
+                                                    : instance.declaration->interface;
+    const ProtoField *declared = findProtoRouteField(fields, field, asSource);
+    if (!declared) return std::nullopt;
+    const auto redirects = scene.protoRedirects.find(key);
+    if (redirects == scene.protoRedirects.end()) return std::nullopt;
+    const auto targets = redirects->second.find(declared->name);
+    if (targets == redirects->second.end()) return std::nullopt;
+    ProtoInterfaceField out{declared->name, declared->type, declared->access, {}};
+    for (const ProtoRedirect &target : targets->second)
+      if (target.targetNode) out.targets.push_back({target.targetNode.get(), target.targetField});
+    if (out.targets.empty()) return std::nullopt;
+    return out;
+  };
+  if (auto hit = lookIn(*scene_)) return hit;
+  // Instances inside an Inline keep their maps in the retained child scene.
+  for (const auto &[inl, child] : scene_->expandedInlineScenes)
+    if (child)
+      if (auto hit = lookIn(*child)) return hit;
+  return std::nullopt;
+}
+
 FieldWriteResult X3DExecutionContext::postEvent(X3DNode *node, const std::string &field, std::any value) {
   if (!node) return FieldWriteResult::NullNode;
-  if (cascade_.removed_.count(node)) return FieldWriteResult::DetachedNode;
+  if (removedNode(node)) return FieldWriteResult::DetachedNode;
+  // Check the value now: a wrong type queued here would throw out of the
+  // cascade at the next tick.
+  const std::string canonical = resolveFieldAlias(node, *authorFields_, field);
+  const auto info = findEffectiveField(*node, *authorFields_, [&](const FieldInfo &f) {
+    return f.x3dName == canonical || f.x3dName == field;
+  });
+  if (!info) {
+    const auto iface = protoInterfaceField(node, field, false);
+    if (!iface) return FieldWriteResult::UnknownField;
+    if (!interfaceAccepts(*iface, value)) return FieldWriteResult::TypeMismatch;
+    FieldWriteResult result = FieldWriteResult::Ok;
+    for (const FieldAddress &target : iface->targets)
+      if (auto r = postEvent(target.node, target.field, value); r != FieldWriteResult::Ok)
+        result = r;
+    return result;
+  }
+  if (!valueFitsField(*node, *info, value)) return FieldWriteResult::TypeMismatch;
   return cascade_.postEvent(node, field, std::move(value))
       ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
 }
@@ -188,6 +260,8 @@ std::optional<X3DFieldType> X3DExecutionContext::fieldType(const X3DNode *node, 
     return f.x3dName == canonical || f.x3dName == field;
   });
   if (info) return info->type;
+  for (const bool asSource : {false, true})
+    if (const auto iface = protoInterfaceField(node, field, asSource)) return iface->type;
   return std::nullopt;
 }
 
@@ -205,7 +279,7 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node, const std::strin
 }
 
 void X3DExecutionContext::postOutputEvent(X3DNode *node, const std::string &field, std::any value) {
-  if (cascade_.removed_.count(node)) return;
+  if (removedNode(node)) return;
   cascade_.postOutputEvent(node, field, std::move(value));
 }
 
@@ -214,7 +288,7 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node,
                                                  std::any value) {
   auto invocation = callbacks_.enter();
   if (!node) return FieldWriteResult::NullNode;
-  if (cascade_.removed_.count(node)) return FieldWriteResult::DetachedNode;
+  if (removedNode(node)) return FieldWriteResult::DetachedNode;
   FieldAddress address{node, field};
   const auto *info = findField(*node, field);
   FieldTable authorFields;
@@ -263,6 +337,16 @@ FieldWriteResult X3DExecutionContext::writeField(X3DNode *node,
     onFieldWritten(address, std::move(retained), value);
     return FieldWriteResult::Ok;
   }
+  // An IS-connected PROTO interface field writes its body fields.
+  if (const auto iface = protoInterfaceField(node, field, false)) {
+    if (iface->access == AccessType::OutputOnly) return FieldWriteResult::NotWritable;
+    if (!interfaceAccepts(*iface, value)) return FieldWriteResult::TypeMismatch;
+    FieldWriteResult result = FieldWriteResult::Ok;
+    for (const FieldAddress &target : iface->targets)
+      if (auto r = writeField(target.node, target.field, value); r != FieldWriteResult::Ok)
+        result = r;
+    return result;
+  }
   return FieldWriteResult::UnknownField;
 }
 
@@ -275,11 +359,40 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
                                const std::vector<RetainedInput> &ingress,
                                std::vector<IngressOutcome> *outcomes) {
   if (outcomes) outcomes->clear();
+  if (!std::isfinite(now)) throw std::invalid_argument("tick time must be finite");
+  // An IS-connected inputOutput PROTO interface field stages on its body
+  // fields. `owner` maps each staged input back to its batch index.
+  std::vector<RetainedInput> expanded;
+  std::vector<std::size_t> owner;
+  bool redirected = false;
+  for (std::size_t i = 0; i < ingress.size(); ++i) {
+    const auto &a = ingress[i].target;
+    if (a.node && !findField(*a.node, a.field))
+      if (auto iface = protoInterfaceField(a.node, a.field, false);
+          iface && iface->name == a.field && iface->access == AccessType::InputOutput) {
+        if (!redirected) {
+          expanded.assign(ingress.begin(), ingress.begin() + static_cast<std::ptrdiff_t>(i));
+          for (std::size_t j = 0; j < i; ++j) owner.push_back(j);
+          redirected = true;
+        }
+        for (const FieldAddress &target : iface->targets) {
+          expanded.push_back({target, ingress[i].value});
+          owner.push_back(i);
+        }
+        continue;
+      }
+    if (redirected) {
+      expanded.push_back(ingress[i]);
+      owner.push_back(i);
+    }
+  }
+  const std::vector<RetainedInput> &batch = redirected ? expanded : ingress;
   // Check before the re-entrancy guard and the tick counter: a rejected
   // batch is not an advance.
-  for (std::size_t i = 0; i < ingress.size(); ++i)
-    if (auto why = EventCascade::checkRetained(ingress[i]); !why.empty())
-      throw std::invalid_argument("retained ingress input " + std::to_string(i) + ": " + why);
+  for (std::size_t i = 0; i < batch.size(); ++i)
+    if (auto why = EventCascade::checkRetained(batch[i]); !why.empty())
+      throw std::invalid_argument("retained ingress input " +
+                                  std::to_string(redirected ? owner[i] : i) + ": " + why);
   auto invocation = callbacks_.enter();
   // Guard against re-entrant tick() (e.g. a System calling tick() from
   // update()).  A recursive tick would clobber the outer tick's timestamp
@@ -313,9 +426,16 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
   cascade_.beginTimestamp();            // open the tick's single timestamp
   for (const auto &s : systems_) s->beginTick(now, *this);
-  if (!ingress.empty()) {
-    auto staged = cascade_.stageRetained(ingress);
-    if (outcomes) *outcomes = std::move(staged);
+  if (!batch.empty()) {
+    auto staged = cascade_.stageRetained(batch);
+    if (outcomes && redirected) {
+      // One outcome per batch input: Applied when any of its body fields took it.
+      outcomes->assign(ingress.size(), IngressOutcome::Filtered);
+      for (std::size_t i = 0; i < staged.size(); ++i)
+        if (staged[i] == IngressOutcome::Applied) (*outcomes)[owner[i]] = IngressOutcome::Applied;
+    } else if (outcomes) {
+      *outcomes = std::move(staged);
+    }
     cascade_.process(/*freshTimestamp=*/false);
     flushDetachedNodes();
   }
@@ -340,6 +460,12 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   finishPhase(&TickTimings::transformsMs);
   bounds_.propagate(dirty_, transforms_); // dirtied geometry -> bounds
   finishPhase(&TickTimings::boundsMs);
+}
+
+void X3DExecutionContext::setHeadPose(const SFVec3f &pos, const SFRotation &ori) {
+  for (const float v : {pos.x, pos.y, pos.z, ori.x, ori.y, ori.z, ori.angle})
+    if (!std::isfinite(v)) throw std::invalid_argument("head pose must be finite");
+  head_.set(pos, ori);
 }
 
 void X3DExecutionContext::process() {
@@ -396,7 +522,15 @@ auto X3DExecutionContext::addNodeFieldWriteListener(const X3DNode *node, FieldLi
 
 auto X3DExecutionContext::observe(const X3DNode *node, std::string_view field, FieldListener l) -> ListenerId {
   if (!node || !l) throw std::invalid_argument("observe needs a node and a callback");
-  const std::string canonical = resolveFieldAlias(node, *authorFields_, std::string(field));
+  std::string canonical = resolveFieldAlias(node, *authorFields_, std::string(field));
+  // An IS-connected PROTO interface field is observed at its first body field.
+  if (!findEffectiveField(*node, *authorFields_, canonical))
+    if (const auto iface = protoInterfaceField(node, std::string(field), true)) {
+      if (iface->access != AccessType::InputOutput && iface->access != AccessType::OutputOnly)
+        throw std::invalid_argument("observe needs a readable field: " + iface->name);
+      node = iface->targets.front().node;
+      canonical = resolveFieldAlias(node, *authorFields_, iface->targets.front().field);
+    }
   bool found = false;
   for (const auto &info : effectiveFields(*node, *authorFields_)) {
     if (info.x3dName != canonical) continue;
@@ -733,16 +867,39 @@ void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &roo
   }
 }
 
+bool X3DExecutionContext::removedNode(const X3DNode *node) {
+  if (!cascade_.removed_.count(node)) return false;
+  // A new node at a destroyed parked node's address starts clean, even
+  // before the amortized purge reaches that entry.
+  if (auto parked = parkedRoutes_.find(node);
+      parked != parkedRoutes_.end() && parked->second.expired()) {
+    graph_.removeNodes({node});
+    parkedRoutes_.erase(parked);
+    cascade_.removed_.erase(node);
+    return false;
+  }
+  return true;
+}
+
 void X3DExecutionContext::purgeParkedRoutes() {
+  // Amortized past kParkedPurgeMin entries: scan once the parked set has
+  // doubled since the last scan, so a host that retains many removed nodes
+  // does not pay for them on every edit. removedNode() and attachNode() clear
+  // a destroyed entry whose address is reused before that.
+  if (parkedRoutes_.size() >= kParkedPurgeMin && parkedRoutes_.size() < parkedPurgeAt_) return;
   std::unordered_set<const X3DNode *> dead;
   for (const auto &[node, ref] : parkedRoutes_)
     if (ref.expired()) dead.insert(node);
-  if (dead.empty()) return;
+  if (dead.empty()) {
+    parkedPurgeAt_ = std::max<std::size_t>(kParkedPurgeMin, 2 * parkedRoutes_.size());
+    return;
+  }
   graph_.removeNodes(dead);
   for (const X3DNode *n : dead) {
     parkedRoutes_.erase(n);
     cascade_.removed_.erase(n);
   }
+  parkedPurgeAt_ = std::max<std::size_t>(kParkedPurgeMin, 2 * parkedRoutes_.size());
 }
 
 void X3DExecutionContext::attachNode(X3DNode *node) {

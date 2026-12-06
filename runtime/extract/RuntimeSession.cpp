@@ -2,6 +2,9 @@
 // Owns the document, execution context and extractor together.
 
 #include "RuntimeSession.hpp"
+#include "InlineRuntimeSystem.hpp"
+
+#include <algorithm>
 
 namespace x3d::runtime {
 std::unique_ptr<RuntimeSession> RuntimeSession::create(X3DDocument doc,
@@ -25,6 +28,16 @@ void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
                           std::vector<X3DExecutionContext::IngressOutcome> *outcomes) {
   budget_.check("RuntimeSession::tick");
   ctx_.tick(now, timings, ingress, outcomes);
+  if (auto *inlines = ctx_.findSystem<InlineRuntimeSystem>()) {
+    auto late = inlines->takeLateRoutes();
+    bridge_.routesAdded += late.routesAdded;
+    // A reloaded Inline binds the same ROUTE again: report each failure once.
+    for (auto &error : late.rejected)
+      if (std::none_of(bridge_.rejected.begin(), bridge_.rejected.end(), [&](const RouteError &e) {
+            return e.index == error.index && e.scope == error.scope && e.reason == error.reason;
+          }))
+        bridge_.rejected.push_back(std::move(error));
+  }
   auto &pending = doc_.scene.pendingInlineWarnings;
   doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
                              pending.end());

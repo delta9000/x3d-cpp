@@ -384,6 +384,55 @@ TEST_CASE("a removed node keeps its ROUTEs until it is destroyed") {
   CHECK(replacement->getIntegerKey() == -1); // its default, untouched
 }
 
+// Many host-retained removed nodes: the scan for destroyed ones is amortized,
+// yet a new node at a destroyed node's address still starts clean.
+TEST_CASE("many retained removed nodes: a destroyed one's ROUTEs still do not pass on") {
+  alignas(IntegerTrigger) unsigned char storage[sizeof(IntegerTrigger)];
+  auto construct = [&] {
+    return std::shared_ptr<IntegerTrigger>(new (storage) IntegerTrigger,
+        [](IntegerTrigger *p) { p->~IntegerTrigger(); });
+  };
+  auto source = std::make_shared<IntegerTrigger>();
+  source->setIntegerKey(7);
+  auto sink = construct();
+  auto holder = createX3DNode("Group");
+  auto pool = createX3DNode("Group");
+  std::vector<std::shared_ptr<X3DNode>> retained;
+  for (int i = 0; i < 200; ++i) {
+    retained.push_back(createX3DNode("Transform"));
+    addChild(pool, retained.back());
+  }
+  addChild(holder, sink);
+  Scene scene;
+  scene.rootNodes = {source, holder, pool};
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  auto system = std::make_shared<IntegerTriggerSystem>();
+  ctx.addSystem(system);
+  system->attach(source.get(), ctx);
+  system->attach(sink.get(), ctx);
+  ctx.addRoute({source.get(), "triggerValue"}, {sink.get(), "integerKey"});
+  // Park every pooled node; the host keeps them alive.
+  CHECK(ctx.writeField(pool.get(), "children", std::any(MFNode{})) == FieldWriteResult::Ok);
+  ctx.tick(1);
+  ctx.postEvent(holder.get(), "removeChildren", MFNode{sink});
+  ctx.tick(2);
+  std::weak_ptr<IntegerTrigger> weak = sink;
+  sink.reset();
+  REQUIRE(weak.expired());
+  ctx.tick(3);
+  CHECK(ctx.graph().routeCount() == 1); // not scanned yet: 201 parked < 2 * 200
+  auto replacement = construct();
+  CHECK(ctx.postEvent(replacement.get(), "integerKey", SFInt32{3}) == FieldWriteResult::Ok);
+  CHECK(ctx.graph().routeCount() == 0); // the reused address dropped it
+  ctx.postEvent(holder.get(), "addChildren", MFNode{replacement});
+  ctx.tick(4);
+  source->setIntegerKey(9);
+  ctx.postEvent(source.get(), "set_boolean", SFBool{true});
+  ctx.tick(5);
+  CHECK(replacement->getIntegerKey() == 3);
+}
+
 TEST_CASE("structural edits preserve shared nodes and attach newly reachable systems") {
   auto root = createX3DNode("Group");
   auto left = createX3DNode("Group");

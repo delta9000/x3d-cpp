@@ -195,6 +195,7 @@
         "ENC-NONFINITE-NUMBER",
         "ENC-UTF8-MALFORMED",
         "ENC-VRML-STRING",
+        "IMPORT-PROTO-ROUTE",
         "META-EXTENDED-ATTRIBUTES-WRITE",
         "PROTO-CHILD-ORDER",
         "PROTO-DIRECT-DEFAULT",
@@ -202,6 +203,7 @@
         "PROTO-INSTANCE-IS-WRITE",
         "PROTO-INTERFACE-STATE",
         "PROTO-IS-001",
+        "PROTO-IS-HOST",
         "PROTO-NESTED-ROUTE",
         "PROTO-NESTED-WRITE",
         "PROTO-NODE-INIT",
@@ -404,12 +406,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.4; 4.4.2.2, 4.4.8.2; 4.4.4.3; 4.4.3; 4.4.4.2; 4.4.4.3; 4.4.3; 4.4.4.4; 4.4.4.4; 4.4.3; 4.4.4.3; 4.4.4.2; 4.4.4.3; 4.4.4.4; 4.4.4.2; 4.4.4.3; 4.3.2; 4.4.4.3; 7.2.2; 4.4.4.3; 4.4.4.4; 4.4.8.2; 4.4.2.2; 4.4.4.2; 4.4.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "4.4.4; 4.4.2.2, 4.4.8.2; 4.4.4.3; 4.4.3; 4.4.4.2; 4.4.4.3; 4.4.3; 4.4.4.4; 4.4.4.4; 4.4.3; 4.4.4.3; 4.4.4.2; 4.4.4.3; 4.4.4.4; 4.4.4.2; 4.4.4.3; 4.3.2; 4.4.4.3; 7.2.2; 4.4.4.3; 4.4.4.4; 4.4.8.2; 4.4.2.2; 4.4.4.2; 4.4.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 4.4.4; 9.4.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "AUD-PROTO-1",
             "DIAG-NESTED-PROTO-USE",
+            "IMPORT-PROTO-ROUTE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-CHILD-ORDER",
             "PROTO-DIRECT-DEFAULT",
@@ -417,6 +420,7 @@
             "PROTO-INSTANCE-IS-WRITE",
             "PROTO-INTERFACE-STATE",
             "PROTO-IS-001",
+            "PROTO-IS-HOST",
             "PROTO-NESTED-ROUTE",
             "PROTO-NESTED-WRITE",
             "PROTO-NODE-INIT",
@@ -4778,6 +4782,7 @@
         "DELTA-PACKED-PAYLOAD",
         "IACC-4",
         "IMPORT-EXPORT-WIRE",
+        "IMPORT-PROTO-ROUTE",
         "INLINE-VISIBLE",
         "JSON-STATEMENT-PLACEMENT",
         "LOADSENSOR-EMPTY-NESTED-INLINE",
@@ -4846,7 +4851,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.4.2, 10.3.1",
+          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.4.2, 10.3.1; 4.4.4; 9.4.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4854,6 +4859,7 @@
             "AUD-NET-1",
             "AUD-NET-2",
             "IMPORT-EXPORT-WIRE",
+            "IMPORT-PROTO-ROUTE",
             "INLINE-VISIBLE",
             "JSON-STATEMENT-PLACEMENT",
             "LOADSENSOR-EMPTY-NESTED-INLINE",
@@ -8602,7 +8608,9 @@
         "TDN-6",
         "TDN-7",
         "TDN-8",
+        "TIME-NONLOOP-FRACTION",
         "TIME-ORIGIN-1",
+        "TIME-OUTPUT-ONCE",
         "V41-TIMESENSOR-CYCLE-OUTPUTS"
       ],
       "levels": [
@@ -8613,7 +8621,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2; 4.4.8.3; 8.4.1; 8.2.4.3; 8.4.1",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -8639,7 +8647,9 @@
             "TDN-6",
             "TDN-7",
             "TDN-8",
+            "TIME-NONLOOP-FRACTION",
             "TIME-ORIGIN-1",
+            "TIME-OUTPUT-ONCE",
             "V41-TIMESENSOR-CYCLE-OUTPUTS",
             "VALIDATE-ROUTES"
           ],
@@ -14686,6 +14696,61 @@
       "severity": "minor",
       "status": "fixed",
       "summary": "A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given."
+    },
+    {
+      "clause": "4.4.4",
+      "id": "PROTO-IS-HOST",
+      "interfaces": [
+        "X3DPrototypeInstance"
+      ],
+      "nodes": [
+        "ProtoInstance"
+      ],
+      "note": "X3DExecutionContext::protoInterfaceField resolves the instance's interface field through Scene::protoRedirects (also inside retained Inline scenes); each host call then acts on the IS-connected body fields. observe watches the first body field only. A field the primary node has itself wins over an interface field of the same name. Tests: proto_interface_state_test.cpp host access case, c_api_doctest.cpp IS-connected interface field case.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Host writeField, postEvent, fieldType, observe and retained ingress (and the C ABI field calls) could not reach an IS-connected PROTO interface field: UnknownField, a lost event, or a throw, while a ROUTE to the same field worked."
+    },
+    {
+      "clause": "4.4.4; 9.4.2",
+      "id": "IMPORT-PROTO-ROUTE",
+      "nodes": [
+        "IMPORT",
+        "Inline",
+        "ProtoInstance"
+      ],
+      "note": "buildRoutes looks the instance up in the Inline's retained scene; ROUTEs a runtime Inline load binds go through the same checks (detail::bridgeSceneRoutes) and a rejection reaches RuntimeSession::routes(). Tests: proto_import_runtime_test.cpp \"A ROUTE reaches an IMPORTed PROTO instance's interface field\".",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A ROUTE to an IMPORTed PROTO instance's interface field was rejected (Inline loaded while parsing) or silently dropped (Inline loaded at run time)."
+    },
+    {
+      "clause": "4.4.8.3; 8.4.1",
+      "id": "TIME-OUTPUT-ONCE",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "X3DTimeDependentSystem sends continuous outputs once per tickGeneration(); a sensor a ROUTE starts during the cascade still activates in the same tick. ROUTE fan-out was already once per edge. Test: timesensor_test.cpp \"continuous outputs once per tick across the settle loop\".",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "TimeSensor time, fraction_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system."
+    },
+    {
+      "clause": "8.2.4.3; 8.4.1",
+      "id": "TIME-NONLOOP-FRACTION",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "The continuous path wraps the fraction once a later cycle has begun; completion still ends the run at the boundary with fraction 1. Tests: timesensor_test.cpp \"loop false in a later cycle keeps the cycle fraction\", tests/scenes/Time/cancel-cycle-end-stop.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TimeSensor that received set_loop FALSE in its second or later cycle reported fraction_changed 1 for the rest of that cycle instead of the cycle fraction."
     }
   ],
   "meta": {
@@ -14935,10 +15000,10 @@
     ]
   },
   "summary": {
-    "closed_count": 421,
+    "closed_count": 425,
     "component_count": 37,
     "deferred_count": 4,
-    "finding_count": 435,
+    "finding_count": 439,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,

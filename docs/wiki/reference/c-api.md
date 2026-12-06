@@ -87,7 +87,11 @@ the same handler to the document loader and the session. See
 | `x3d_session_remove_field_listener` | Removes the registration identified by the ID. |
 
 Field functions accept generated and author-declared reflected names. For an
-expanded PROTO instance, field lookup uses the expanded primary node. Use
+expanded PROTO instance, field lookup uses the expanded primary node; a name
+the primary node lacks that is an IS-connected interface field of the instance
+is described with its declared name and access, read from its first body
+field, written to every body field, and reported to listeners under the
+interface name. Use
 `translation` for a Transform's `inputOutput` field, and `set_fraction`
 for a PositionInterpolator's actual `inputOnly` field. Input calls copy
 their data before returning. Delivery goes through the SDK cascade on the
@@ -106,7 +110,7 @@ by ID.
 | Function | Behavior |
 |---|---|
 | `x3d_session_node_type` | The node's X3D type name. |
-| `x3d_session_field_count`, `x3d_session_field_desc` | The node's fields by index: reflected fields, then author-declared Script and PROTO interface fields. |
+| `x3d_session_field_count`, `x3d_session_field_desc` | The node's fields by index: reflected fields, then author-declared Script fields and PROTO interface fields with no IS connection. IS-connected interface fields are not listed; `x3d_session_find_field` finds them by name. |
 | `x3d_session_find_field` | The description of one field by name. |
 
 `x3d_field_desc` gives the `name`, the `type` tag and the `access`

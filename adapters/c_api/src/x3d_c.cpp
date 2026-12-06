@@ -317,8 +317,36 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
   if (const auto *field = runtime::findField(node, name)) return *field;
-  for (auto &field : session.runtime->context().authorFields().authorFields(node))
+  auto &context = session.runtime->context();
+  for (auto &field : context.authorFields().authorFields(node))
     if (field.x3dName == name) return std::move(field);
+  // An IS-connected PROTO interface field: named and accessed as declared,
+  // with the first body field's storage. Writes and listeners go through the
+  // context, which resolves the interface field the same way.
+  if (auto iface = context.protoInterfaceField(&node, name)) {
+    const auto target = iface->targets.front();
+    auto body = runtime::findEffectiveField(*target.node, context.authorFields(), target.field);
+    if (body) {
+      FieldInfo field = std::move(*body);
+      field.x3dName = iface->name;
+      field.access = iface->access;
+      field.view = nullptr; // a borrowed view would read `node`, not the body node
+      if (field.get)
+        field.get = [get = field.get, at = target.node](const sdk::X3DNode &) { return get(*at); };
+      if (field.getEnumString)
+        field.getEnumString = [get = field.getEnumString, at = target.node](const sdk::X3DNode &) {
+          return get(*at);
+        };
+      if (field.set)
+        field.set = [set = field.set, at = target.node](sdk::X3DNode &, const std::any &v) {
+          set(*at, v);
+        };
+      if (field.setEnumString)
+        field.setEnumString = [set = field.setEnumString, at = target.node](
+                                  sdk::X3DNode &, const std::string &v) { set(*at, v); };
+      return field;
+    }
+  }
   throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
 }
 
@@ -1286,15 +1314,20 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
     x3d::c_api::checkReadable(info);
     // The listener follows the DEF binding: it stays quiet once the DEF names
     // another node, and the runtime removes it when the node is detached.
+    // A PROTO interface field is observed at its body field; report it under
+    // the instance and the interface name.
+    const bool own = runtime::findEffectiveField(*node, session.runtime->context().authorFields(),
+                                                 info.x3dName).has_value();
     result = session.runtime->context().observe(
         node.get(), info.x3dName,
-        [state = &session, handle, callback, user](const sdk::X3DExecutionContext::FieldEvent &e) {
-          if (!state->busy || resolve(*state, *handle).get() != e.node) return;
+        [state = &session, handle, callback, user, bound = node.get(),
+         name = own ? std::string{} : info.x3dName](const sdk::X3DExecutionContext::FieldEvent &e) {
+          if (!state->busy || resolve(*state, *handle).get() != bound) return;
           const auto value = e.fieldValue();
           if (!value) return;
           const auto payload = x3d::c_api::wireValue(*value);
           const auto view = payload.view();
-          const std::string field(e.field);
+          const std::string field = name.empty() ? std::string(e.field) : name;
           callback(user, handle, field.c_str(), &view);
         });
     session.listeners.insert(result);

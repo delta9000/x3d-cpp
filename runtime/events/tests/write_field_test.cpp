@@ -353,3 +353,26 @@ TEST_CASE("writeField: fieldWriteResultName round-trips every result for diagnos
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::TypeMismatch)) == "TypeMismatch");
   CHECK(std::string(fieldWriteResultName(FieldWriteResult::Filtered)) == "Filtered");
 }
+
+TEST_CASE("write field: postEvent checks the field and the value type when queued") {
+  X3DExecutionContext ctx;
+  auto T = createX3DNode("Transform");
+  CHECK(ctx.postEvent(T.get(), "translation", std::any(1.0f)) == FieldWriteResult::TypeMismatch);
+  CHECK(ctx.postEvent(T.get(), "set_translation", std::any(1.0)) == FieldWriteResult::TypeMismatch);
+  CHECK(ctx.postEvent(T.get(), "translatoin", std::any(SFVec3f{1, 0, 0})) ==
+        FieldWriteResult::UnknownField);
+  CHECK_NOTHROW(ctx.tick(1.0));
+  CHECK(getField<SFVec3f>(*T, "translation").x == 0.0f);
+  CHECK(ctx.postEvent(T.get(), "set_translation", std::any(SFVec3f{1, 0, 0})) ==
+        FieldWriteResult::Ok);
+  CHECK_NOTHROW(ctx.tick(2.0));
+  CHECK(getField<SFVec3f>(*T, "translation").x == 1.0f);
+
+  auto script = createX3DNode("Script");
+  ctx.authorFields().addAuthorField(script, {"go", X3DFieldType::SFFloat,
+                                             AccessType::InputOnly, {}});
+  CHECK(ctx.postEvent(script.get(), "go", std::any(std::string("x"))) ==
+        FieldWriteResult::TypeMismatch);
+  CHECK(ctx.postEvent(script.get(), "go", std::any(1.0f)) == FieldWriteResult::Ok);
+  CHECK_NOTHROW(ctx.tick(3.0));
+}

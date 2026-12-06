@@ -4247,3 +4247,53 @@
     JointDriver::wants and wantsAny: ALL anywhere updates every output, otherwise NONE or an empty list
     updates none. Tests: joint_driver_test.cpp, tests/scenes/RigidBodyPhysics/ball-joint and the other
     joint scenes.
+
+- id: PROTO-IS-HOST
+  interfaces: [X3DPrototypeInstance]
+  nodes: [ProtoInstance]
+  clause: "4.4.4"
+  severity: major
+  status: fixed
+  summary: "Host writeField, postEvent, fieldType, observe and retained ingress (and the C ABI field calls) could not reach an IS-connected PROTO interface field: UnknownField, a lost event, or a throw, while a ROUTE to the same field worked."
+  note: >-
+    X3DExecutionContext::protoInterfaceField resolves the instance's interface field through
+    Scene::protoRedirects (also inside retained Inline scenes); each host call then acts on the
+    IS-connected body fields. observe watches the first body field only. A field the primary node
+    has itself wins over an interface field of the same name. Tests: proto_interface_state_test.cpp
+    host access case, c_api_doctest.cpp IS-connected interface field case.
+
+- id: IMPORT-PROTO-ROUTE
+  nodes: [IMPORT, Inline, ProtoInstance]
+  clause: "4.4.4; 9.4.2"
+  severity: major
+  status: fixed
+  summary: "A ROUTE to an IMPORTed PROTO instance's interface field was rejected (Inline loaded while parsing) or silently dropped (Inline loaded at run time)."
+  note: >-
+    buildRoutes looks the instance up in the Inline's retained scene; ROUTEs a runtime Inline load
+    binds go through the same checks (detail::bridgeSceneRoutes) and a rejection reaches
+    RuntimeSession::routes(). Tests: proto_import_runtime_test.cpp "A ROUTE reaches an IMPORTed PROTO
+    instance's interface field".
+
+- id: TIME-OUTPUT-ONCE
+  interfaces: [X3DTimeDependentNode]
+  nodes: [TimeSensor]
+  clause: "4.4.8.3; 8.4.1"
+  severity: minor
+  status: fixed
+  summary: "TimeSensor time, fraction_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system."
+  note: >-
+    X3DTimeDependentSystem sends continuous outputs once per tickGeneration(); a sensor a ROUTE
+    starts during the cascade still activates in the same tick. ROUTE fan-out was already once per
+    edge. Test: timesensor_test.cpp "continuous outputs once per tick across the settle loop".
+
+- id: TIME-NONLOOP-FRACTION
+  interfaces: [X3DTimeDependentNode]
+  nodes: [TimeSensor]
+  clause: "8.2.4.3; 8.4.1"
+  severity: minor
+  status: fixed
+  summary: "A TimeSensor that received set_loop FALSE in its second or later cycle reported fraction_changed 1 for the rest of that cycle instead of the cycle fraction."
+  note: >-
+    The continuous path wraps the fraction once a later cycle has begun; completion still ends the run
+    at the boundary with fraction 1. Tests: timesensor_test.cpp "loop false in a later cycle keeps the
+    cycle fraction", tests/scenes/Time/cancel-cycle-end-stop.

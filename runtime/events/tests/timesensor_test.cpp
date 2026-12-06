@@ -20,6 +20,7 @@
 #include "TimeSensorSystem.hpp"
 #include "X3DExecutionContext.hpp"
 
+#include "x3d/nodes/Material.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 
 #include <cmath>
@@ -404,4 +405,57 @@ TEST_CASE("timesensor: 4.1 cycle completion outputs (single shot, stop)") {
   s.ctx.tick(5.0);
   CHECK(active(s.ts) == true);
   CHECK(s.ts->getCycleCount() == 0);
+}
+
+// §4.4.8.3: a tick re-runs Systems until its cascade settles. The continuous
+// outputs go out once per tick, to observers and ROUTEs alike, while a sensor a
+// ROUTE starts during that cascade still runs in the same tick.
+TEST_CASE("timesensor: continuous outputs once per tick across the settle loop") {
+  Rig r;
+  r.ts->setCycleInterval(4.0);
+  r.ts->setLoop(true);
+  auto second = std::make_shared<TimeSensor>();
+  second->setCycleInterval(4.0);
+  second->setStartTime(100.0);
+  r.sys->attach(second.get(), r.ctx);
+  auto sink = std::make_shared<Material>(); // ROUTE target
+  r.ctx.addRoute({r.ts.get(), "cycleTime"}, {second.get(), "startTime"});
+  r.ctx.addRoute({r.ts.get(), "fraction_changed"}, {sink.get(), "set_transparency"});
+  int fraction = 0, time = 0, elapsed = 0, secondFraction = 0, routed = 0;
+  r.ctx.observe(r.ts.get(), "fraction_changed", [&](const auto &) { ++fraction; });
+  r.ctx.observe(r.ts.get(), "time", [&](const auto &) { ++time; });
+  r.ctx.observe(r.ts.get(), "elapsedTime", [&](const auto &) { ++elapsed; });
+  r.ctx.observe(second.get(), "fraction_changed", [&](const auto &) { ++secondFraction; });
+  r.ctx.observe(sink.get(), "transparency", [&](const auto &) { ++routed; });
+  for (int i = 1; i <= 3; ++i) {
+    fraction = time = elapsed = secondFraction = routed = 0;
+    r.ctx.tick(i * 0.1);
+    CHECK(fraction == 1);
+    CHECK(time == 1);
+    CHECK(elapsed == 1);
+    CHECK(routed == 1);
+    CHECK(secondFraction == 1); // started by the ROUTE in tick 1, same tick
+  }
+  CHECK(active(r.ts));
+  CHECK(second->X3DTimeDependentNode::getIsActive());
+}
+
+// §8.2.4.3/§8.4.1: loop FALSE mid-run finishes the current (later) cycle; its
+// fraction stays the fractional part of the cycle count until the boundary.
+TEST_CASE("timesensor: loop false in a later cycle keeps the cycle fraction") {
+  Rig r;
+  r.ts->setCycleInterval(2.0);
+  r.ts->setLoop(true);
+  r.ctx.tick(0.0);
+  r.ctx.tick(2.5);
+  CHECK(deq(r.ts->getFraction_changed(), 0.25));
+  r.ts->setLoop(false);
+  r.ctx.tick(3.0);
+  CHECK(active(r.ts));
+  CHECK(deq(r.ts->getFraction_changed(), 0.5));
+  r.ctx.tick(3.5);
+  CHECK(deq(r.ts->getFraction_changed(), 0.75));
+  r.ctx.tick(4.25);
+  CHECK_FALSE(active(r.ts));
+  CHECK(deq(r.ts->getFraction_changed(), 1.0));
 }

@@ -11,13 +11,13 @@
     {"t": 2.25, "changes": [["Clock.elapsedTime", "1.75"], ["Clock.fraction_changed", "0.875"], ["Clock.time", "2.25"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 2.5, "changes": [["Clock.cycleComplete", "true"], ["Clock.cycleCompleteTime", "2.5"], ["Clock.cycleCount", "1"], ["Clock.cycleTime", "2.5"], ["Clock.elapsedTime", "2"], ["Clock.fraction_changed", "1"], ["Clock.time", "2.5"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 2.75, "changes": [["Clock.elapsedTime", "2.25"], ["Clock.fraction_changed", "0.125"], ["Clock.time", "2.75"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 3.0, "changes": [["Clock.elapsedTime", "2.5"], ["Clock.fraction_changed", "1"], ["Clock.loop", "false"], ["Clock.time", "3"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 3.25, "changes": [["Clock.elapsedTime", "2.75"], ["Clock.time", "3.25"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 3.5, "changes": [["Clock.elapsedTime", "3"], ["Clock.time", "3.5"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 3.75, "changes": [["Clock.elapsedTime", "3.25"], ["Clock.time", "3.75"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 4.0, "changes": [["Clock.elapsedTime", "3.5"], ["Clock.time", "4"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 4.25, "changes": [["Clock.elapsedTime", "3.75"], ["Clock.time", "4.25"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 4.5, "changes": [["Clock.cycleCompleteTime", "4.5"], ["Clock.cycleCount", "2"], ["Clock.elapsedTime", "4"], ["Clock.isActive", "false"], ["Clock.time", "4.5"]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 3.0, "changes": [["Clock.elapsedTime", "2.5"], ["Clock.fraction_changed", "0.25"], ["Clock.loop", "false"], ["Clock.time", "3"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 3.25, "changes": [["Clock.elapsedTime", "2.75"], ["Clock.fraction_changed", "0.375"], ["Clock.time", "3.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 3.5, "changes": [["Clock.elapsedTime", "3"], ["Clock.fraction_changed", "0.5"], ["Clock.time", "3.5"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 3.75, "changes": [["Clock.elapsedTime", "3.25"], ["Clock.fraction_changed", "0.625"], ["Clock.time", "3.75"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 4.0, "changes": [["Clock.elapsedTime", "3.5"], ["Clock.fraction_changed", "0.75"], ["Clock.time", "4"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 4.25, "changes": [["Clock.elapsedTime", "3.75"], ["Clock.fraction_changed", "0.875"], ["Clock.time", "4.25"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 4.5, "changes": [["Clock.cycleCompleteTime", "4.5"], ["Clock.cycleCount", "2"], ["Clock.elapsedTime", "4"], ["Clock.fraction_changed", "1"], ["Clock.isActive", "false"], ["Clock.time", "4.5"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }

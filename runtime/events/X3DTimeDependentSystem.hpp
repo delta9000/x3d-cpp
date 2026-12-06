@@ -21,6 +21,7 @@
 
 #include <any>
 #include <cmath>
+#include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
 #include "CoreTypes.hpp"
@@ -106,6 +107,9 @@ protected:
     // Index of the cycle whose start was last announced via cycleTime, so each
     // cycle boundary emits exactly one cycleTime pulse.
     long lastCycleAnnounced = -1;
+    // The tick whose continuous outputs were last sent. A tick re-runs update()
+    // until its cascade settles (§4.4.8.3); the outputs go out once per tick.
+    std::uint64_t outputsTick = ~std::uint64_t{0};
   };
 
   // timing reads (overridable for nodes that spell these differently)
@@ -348,10 +352,15 @@ private:
       emitCycleTime(node, st.cycleBase + cycleIndex * gCycle, ctx);
     }
 
-    // continuous outputs
+    // continuous outputs, once per tick
+    if (st.outputsTick == ctx.tickGeneration() && st.lastCycleTick == now) return;
+    st.outputsTick = ctx.tickGeneration();
+    // §8.4.1: the fraction is the fractional part of the cycle count. A node
+    // that had set_loop FALSE while looping finishes a later cycle, so it
+    // wraps like a looping one (completion above ends the run at the boundary).
     const double frac =
         fractionWithBoundary(cycleSinceStart, gCycle, startTime, now,
-                             readLoop(node));
+                             readLoop(node) || st.lastCycleAnnounced > 0);
     const double elapsed = now - st.timeBase;
     emit<SFTime>(ctx, node, "elapsedTime", static_cast<SFTime>(elapsed));
     emitCycleOutputs(node, frac, now, elapsed, ctx);

@@ -144,7 +144,7 @@ handler would run twice.
 | `retainCreated(nodes)` | Keeps nodes the script made (`createNode`) alive for its lifetime, charged to the created-root quota |
 | `browserHooks()`, `mayWrite(node)` | The scene, world url, speed, url-fetch and world-request hooks `ScriptSystem` set; whether a write to `node` passes the `directOutput` gate |
 | `getName()`, `getVersion()`, `currentTime()`, `currentFrameRate()`, `print(text)` | The `Browser` object's data |
-| `log()`, `logTruncated()` | Captured `print` output and whether it hit the log cap |
+| `log()`, `logTruncated()` | Captured `print` output and script errors, and whether they hit the log cap |
 | `nodeHandles()` | The script's `NodeHandleTable` |
 
 The `Browser` services beyond these (`currentScene`, `createNode`,
@@ -220,6 +220,13 @@ A zero call budget, memory limit or total memory limit disables it. A zero resou
 zero quota. Resource limits are per `SaiContext`, never reset between callbacks
 or reloads, and are separate from heap limits; they do not account for parser
 expansion, native graph sizes, field writes or route creation.
+
+Script errors (a throw in a handler, a syntax error at load, a call-budget
+interrupt, an out-of-memory error) go to the script's `SaiContext` log as one
+line, `<where> error: <message>`, in both engines; a host reads them with
+`RuntimeSession::scripts()->saiFor(script)->log()`. They share the `print`
+cap, so a handler that fails every tick stops adding to the log once it is
+full. Neither engine writes to stderr.
 
 Every Duktape entry runs under `duk_safe_call` with C++ exceptions, so a script
 error during marshalling (a throwing getter, `toJSON`, Proxy trap or global

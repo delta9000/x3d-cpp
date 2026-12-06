@@ -283,6 +283,23 @@ public:
   /// field's declared type (an SFDouble for an SFTime field) is TypeMismatch.
   FieldWriteResult postEvent(X3DNode *node, const std::string &field, const FieldValue &value);
 
+  /// A PROTO instance interface field that is IS-connected to body fields.
+  struct ProtoInterfaceField {
+    std::string name;                 ///< declared interface field name
+    X3DFieldType type;                ///< declared interface type
+    AccessType access;                ///< declared interface access
+    std::vector<FieldAddress> targets; ///< IS-connected body fields, in order
+  };
+  /// When `node` is the primary node of an expanded PROTO instance (in the
+  /// built scene or one of its Inlines) and `field` names one of the
+  /// instance's IS-connected interface fields, that field. `asSource` picks
+  /// which inputOutput alias (`set_x` or `x_changed`) also matches. Host
+  /// writeField, postEvent, fieldType, observe and retained ingress use this
+  /// for a field the primary node does not have itself.
+  std::optional<ProtoInterfaceField> protoInterfaceField(const X3DNode *node,
+                                                         const std::string &field,
+                                                         bool asSource = false) const;
+
   /// writeField with a typed value, checked against the declared type as
   /// postEvent(FieldValue) is.
   [[nodiscard]] FieldWriteResult writeField(X3DNode *node, const std::string &field,
@@ -327,6 +344,8 @@ public:
    *          reached-field bookkeeping is monotone and bounded by the finite
    *          set of fields; repeated inputOnly occurrences still deliver. Legacy
    *          seed producers are not covered by the generated-output cap.
+   *          A NaN or infinite `now` throws invalid_argument before anything
+   *          changes; the tick does not advance.
    */
   struct TickTimings {
     double systemsAndCascadeMs = 0;
@@ -830,7 +849,9 @@ public:
 
   // Relative head tracking, composed after navigation when no world override is set.
   // Writes remain stored while overridden and take effect when it is cleared.
-  void setHeadPose(const SFVec3f &pos, const SFRotation &ori) { head_.set(pos, ori); }
+  // Every component must be finite: a NaN or infinite one throws
+  // invalid_argument and leaves the stored pose unchanged.
+  void setHeadPose(const SFVec3f &pos, const SFRotation &ori);
   const HeadPose &headPose() const { return head_; }
 
   /// Viewer world-space position = camera-to-world translation.
@@ -865,6 +886,8 @@ private:
   // been destroyed, so neither grows with every removal and a node built at a
   // dead node's address starts clean.
   void purgeParkedRoutes();
+  // removed_ membership; clears a stale entry left at a destroyed node's address.
+  bool removedNode(const X3DNode *node);
 
   void attachNode(X3DNode *node);
 
@@ -898,6 +921,7 @@ private:
   const std::shared_ptr<const geo::GeoProjection> geoProjection_ = geo::builtinProjectionOwner();
   std::shared_ptr<DynamicFieldStore> authorFields_ = std::make_shared<DynamicFieldStore>();
   mutable bool authorOwnerFixed_ = false;
+  const Scene *scene_ = nullptr; // last built scene: PROTO interface lookups
   CallbackLifetime callbacks_; // revoked in destructor body before any members
   EventGraph graph_;
   EventCascade cascade_{graph_, authorFields_};
@@ -915,6 +939,8 @@ private:
   bool synchronizingScene_ = false;
   bool resyncScene_ = false;
   NodeRefs parkedRoutes_;  // removed nodes whose ROUTEs stay until they die
+  static constexpr std::size_t kParkedPurgeMin = 64;
+  std::size_t parkedPurgeAt_ = 0; // parkedRoutes_ size that triggers the next scan
   std::unordered_set<const X3DNode *> pendingDetach_;
   std::vector<std::any> retainedNodeValues_;
   std::uint64_t sceneTopologyRevision_ = 0;

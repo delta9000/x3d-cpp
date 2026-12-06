@@ -771,6 +771,33 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - `parseFieldValue` accepts double-quoted SFEnum/MFEnum tokens
   (`"LEFT" "TOP"`), the XML attribute form the readers accept.
 
+- A host reaches an IS-connected PROTO interface field on the instance's
+  primary node: `writeField`, `postEvent`, `fieldType`, `observe` and retained
+  ingress write, queue, type and observe its body fields, and the C ABI
+  `x3d_session_find_field`, `get_field`, `set_field`, `post_event` and
+  `add_field_listener` accept the interface field name.
+- `postEvent(node, field, std::any)` returns `TypeMismatch` for a value of the
+  wrong type and `UnknownField` for an unknown field, instead of `Ok` followed
+  by a `bad_any_cast` out of the next `tick()`.
+- TimeSensor `time`, `fraction_changed` and `elapsedTime` (and the other
+  time-dependent nodes' continuous outputs) reach observers once per tick
+  instead of twice.
+- A TimeSensor that gets `set_loop FALSE` in its second or later cycle reports
+  the cycle fraction until that cycle ends, instead of 1.
+- `X3DExecutionContext::tick` and `RuntimeSession::tick` reject a NaN or
+  infinite time, and `setHeadPose` rejects a non-finite pose, with
+  `std::invalid_argument`.
+- A ROUTE to an IMPORTed PROTO instance's interface field binds, whether its
+  Inline loaded while parsing or later at run time. A ROUTE that a runtime
+  Inline load binds gets the full ROUTE checks, and a rejected one is listed
+  in `RuntimeSession::routes()`.
+- Unloading a runtime Inline drops its nodes from `Scene::nodeBaseUrls`,
+  `deferredInlineResolvers` and `unitFieldSources`, so reload cycles no longer
+  grow them.
+- Structural edits no longer scan every removed node a host retains; the scan
+  for destroyed removed nodes runs, past 64 of them, when their number doubles.
+- Script errors (handler throws, load errors, interrupts, memory errors) go to
+  the Script's `SaiContext` log in both engines instead of stderr.
 - **Extraction on hostile input.** Grid size estimates saturate instead of
   wrapping past `maxMeshVertices`; fan, strip and line counts are clamped to
   the coordinates; ear clipping, the Extrusion spine check, the NURBS trim

@@ -16,7 +16,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
-#include <iostream>  // diagnostics
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -258,7 +257,8 @@ private:
 // Every engine entry therefore runs under duk_safe_call. Duktape is compiled
 // with DUK_USE_CPP_EXCEPTIONS (duk_config.h), so the error unwinds the C++
 // frames inside `fn` as an exception, with destructors run, and lands here.
-// On failure the error is logged, the value stack is restored to its entry
+// On failure the error goes to the script's SaiContext log (print output,
+// capped at its logBytes), the value stack is restored to its entry
 // height, and false is returned.
 
 template <typename Fn>
@@ -271,10 +271,9 @@ bool protectedRun(duk_context *ctx, const std::string &what, Fn fn) {
         return 0;
       },
       &fn, 0 /*nargs*/, 1 /*nrets: undefined, or the error*/);
-  if (rc != DUK_EXEC_SUCCESS) {
-    std::cerr << "[EcmaScriptBackend] " << what
-              << " error: " << duk_safe_to_string(ctx, -1) << "\n";
-  }
+  if (rc != DUK_EXEC_SUCCESS)
+    if (SaiContext *sai = stashedSai(ctx))
+      sai->print(what + " error: " + duk_safe_to_string(ctx, -1) + "\n");
   duk_pop(ctx);
   return rc == DUK_EXEC_SUCCESS;
 }
@@ -1322,8 +1321,7 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
       ScopedActiveSai active(&sai);
       // Length-delimited: a NUL inside the source must not truncate it.
       if (duk_peval_lstring(ctx, source.data(), source.size()) != 0) {
-        std::cerr << "[EcmaScriptBackend] eval error: "
-                  << duk_safe_to_string(ctx, -1) << "\n";
+        sai.print(std::string("eval error: ") + duk_safe_to_string(ctx, -1) + "\n");
       } else {
         ok = true;
       }
