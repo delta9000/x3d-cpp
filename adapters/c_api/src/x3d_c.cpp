@@ -482,6 +482,26 @@ std::vector<float> flattenN(const std::vector<V> &source, float (*get)(const V &
   return result;
 }
 
+/// The texture coordinate sets copyMesh keeps for `m`.
+std::size_t texcoordSetCount(const runtime::extract::MeshData &m) {
+  const std::size_t n = m.positions.size();
+  if (m.texcoordSets.empty()) return m.texcoords.size() == n && n ? 1 : 0;
+  return static_cast<std::size_t>(std::count_if(m.texcoordSets.begin(), m.texcoordSets.end(),
+                                                [n](const auto &set) { return set.size() == n; }));
+}
+
+/// Point every texture at a set the mesh has: a stage past the last set uses
+/// the last one (§18.4.3), as the SDK's own samplers do.
+void clampTexcoordSets(x3d_material &material, std::size_t sets) {
+  const uint32_t last = sets ? static_cast<uint32_t>(sets - 1) : 0;
+  std::function<void(x3d::c_api::TextureCopy &)> clamp = [&](x3d::c_api::TextureCopy &t) {
+    t.texcoordSet = std::min(t.texcoordSet, last);
+    for (auto &stage : t.stages) clamp(stage);
+  };
+  for (auto &t : material.textures) clamp(t);
+  if (material.back) clampTexcoordSets(*material.back, sets);
+}
+
 std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
   using namespace x3d::core;
   const auto &m = *source;
@@ -527,7 +547,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   t.texcoordSet = static_cast<uint32_t>(std::max(0, ref.channel));
   t.repeatS = ref.repeatS;
   t.repeatT = ref.repeatT;
-  t.multiMode = ref.multiMode;
+  if (ref.multiStage) t.multiMode = ref.multiMode; // "" for a texture that is not a MultiTexture stage
   t.sampler = ref.extSampler;
   t.hasTexCoordGen = ref.hasTexCoordGen;
   if (ref.hasTexCoordGen) {
@@ -1306,6 +1326,13 @@ x3d_status x3d_delta_view(const x3d_delta *delta, x3d_render_changes *out) {
   });
 }
 
+x3d_status x3d_delta_truncated(const x3d_delta *delta, uint8_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = required(delta).changes.truncated ? 1 : 0;
+  });
+}
+
 void x3d_delta_free(x3d_delta *delta) { delete delta; }
 
 x3d_status x3d_session_item_count(const x3d_session *pointer, size_t *out) {
@@ -1404,7 +1431,9 @@ x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
   return boundary([&] {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
-    result = copyMaterial(item.material).release();
+    auto material = copyMaterial(item.material);
+    clampTexcoordSets(*material, item.mesh ? texcoordSetCount(*item.mesh) : 0);
+    result = material.release();
   });
 }
 

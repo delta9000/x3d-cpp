@@ -68,6 +68,14 @@ class ClientRobustness(unittest.TestCase):
             sub.wait(timeout=10)
         self.assertLess(time.monotonic() - start, 5)
 
+    def test_a_request_cut_off_by_a_disconnect_raises_connection_closed(self):
+        t = FakeTransport()
+        c = Client(t, hello=False)
+        threading.Timer(0.1, t.drop).start()
+        with self.assertRaises(ConnectionClosed) as closed:
+            c.call("scene.read", {"fields": []}, timeout=10)
+        self.assertEqual(closed.exception.code, 1006)
+
     def test_unanswered_request_raises_timeout_error(self):
         c = Client(FakeTransport(), hello=False)
         with self.assertRaises(TimeoutError):
@@ -118,6 +126,42 @@ class WriterTimeouts(unittest.TestCase):
         self.assertIsInstance(w.errors[0], TimeoutError)
         self.assertEqual(w.pending, {"A#x": 1})
         client.fail = False
+        w.write("B#y", 2)
+        w.wait_idle()
+        self.assertEqual(client.ops[-1], [{"op": "set", "at": "A#x", "value": 1},
+                                          {"op": "set", "at": "B#y", "value": 2}])
+
+
+class DroppingClient:
+    """A Client whose connection drops while the submission waits for its answer."""
+    closed = False
+
+    def __init__(self):
+        self.ops = []
+
+    def submit(self, ops):
+        self.ops.append(ops)
+        if len(self.ops) == 1:
+            raise ConnectionClosed(1006, "dropped")
+        sub = Submission(self, "s-ok")
+        sub._update({"submission": sub.id, "state": "processed"})
+        return sub
+
+
+class WriterDisconnects(unittest.TestCase):
+    def test_a_batch_cut_off_by_a_disconnect_is_kept(self):
+        t = FakeTransport()
+        c = Client(t, hello=False)
+        threading.Timer(0.1, t.drop).start()
+        w = Writer(c)
+        w.write("A#x", 1)
+        self.assertIsInstance(w.errors[0], ConnectionClosed)
+        self.assertEqual(w.pending, {"A#x": 1})
+
+    def test_the_kept_batch_goes_out_with_the_next_write(self):
+        client = DroppingClient()
+        w = Writer(client)
+        w.write("A#x", 1)
         w.write("B#y", 2)
         w.wait_idle()
         self.assertEqual(client.ops[-1], [{"op": "set", "at": "A#x", "value": 1},
@@ -216,6 +260,29 @@ class McpRobustness(unittest.TestCase):
         for r in replies[:5]:
             self.assertEqual(r["error"]["code"], -32602, r)
         self.assertEqual(replies[5]["result"], {})
+
+    def test_argument_type_errors_are_invalid_params_before_any_wire_call(self):
+        sent = []
+        c = Client(FakeTransport(lambda msg: sent.append(msg)), hello=False)
+        call = lambda i, name, args: {"jsonrpc": "2.0", "id": i, "method": "tools/call",
+                                      "params": {"name": name, "arguments": args}}
+        replies = self.run_lines(c, [
+            call(1, "x3d_describe", {"at": 5}),
+            call(2, "x3d_watch", {"fields": ["A#x"], "seconds": "2"}),
+            call(3, "x3d_watch", {"fields": ["A#x"], "policy": 5}),
+            call(4, "x3d_watch", {"fields": ["A#x"], "seconds": 31}),
+            call(5, "x3d_query", {"limit": "3"}),
+            call(6, "x3d_query", {"exposed": 1}),
+            call(7, "x3d_query", {"nmae": "Lamp"}),
+            call(8, "x3d_write", {"ops": [{"op": "set"}]}),
+            call(9, "x3d_write", {"ops": [{"op": "move", "at": "A#x"}]}),
+            call(10, "x3d_describe", {}),
+            call(11, "x3d_nope", {}),
+        ])
+        self.assertEqual([r["id"] for r in replies], list(range(1, 12)))
+        for r in replies:
+            self.assertEqual(r.get("error", {}).get("code"), -32602, r)
+        self.assertEqual(sent, [])
 
     def test_a_request_timeout_is_a_tool_error(self):
         c = Client(FakeTransport(), hello=False)

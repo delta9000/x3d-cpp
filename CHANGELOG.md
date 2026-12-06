@@ -705,6 +705,38 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - The native-host how-to and contract cover `setPointerPresent` and
   `setSurface`; the import snippet includes `<fstream>`; the CMake target
   table lists `ext`, `physics_jolt`, `node_headers` and `authoring_headers`.
+- **X3DRC with `--console`.** A WebSocket upgrade without an `Origin` header is
+  accepted again, so the Python client and the MCP adapter connect to a server
+  that also serves the browser console.
+- **X3DRC strings.** A string value with a lone surrogate or bytes that are not
+  UTF-8 fails with `invalid_value`, a WebSocket text message that is not UTF-8
+  closes with 1007, and every message the server writes is valid UTF-8.
+- **X3DRC request ids.** A request whose `id` is not a string, number or null
+  is answered with `"id": null`.
+- **X3DRC field tables.** `scene.describe` no longer lists the XML encoding
+  attributes `DEF`, `USE`, `class`, `id`, `style` and `IS`, and they cannot be
+  addressed or written.
+- **X3DRC policy checks.** `hosts` match the `Host` header in any letter case.
+  The server refuses to start on an expose rule that names an unknown node
+  type, a node the scene does not hold, or a field the node does not have;
+  `x3drc-serve` reports it instead of aborting.
+- **X3DRC Java Scripts.** `scene.read` of a Java Script's outputOnly field
+  returns the value the Script last sent.
+- **`x3drc-serve --rate`.** The argument must be a number, with nothing after it, from
+  0.001 to 1000 ticks per second; `5x` and `1e-12` are refused.
+- **x3drc Python client.** A request cut off by a disconnect raises
+  `ConnectionClosed`, and `Writer` keeps that batch for the next write.
+- **x3drc MCP adapter.** `--serve` passes `--stdio-role` only when `--role` is
+  given, so a policy's `stdio` role applies. Tool arguments that do not match
+  the tool's input schema are a `-32602` error before any X3DRC request.
+- **C ABI render feed.** `x3d_delta_truncated` reports a delta cut short by the
+  walk or mesh-vertex budget (a new symbol in ABI 2). A texture's
+  `texcoord_set` never exceeds the mesh's `texcoord_set_count` (a MultiTexture
+  stage past the last set uses the last one), and `multi_mode` is `""` for a
+  texture that is not a MultiTexture stage. The header and reference now say
+  that a material's MultiTexture arrives as one texture per stage, which
+  interaction calls need `interactive`, and how long field-description names
+  last.
 
 - **Extraction on hostile input.** Grid size estimates saturate instead of
   wrapping past `maxMeshVertices`; fan, strip and line counts are clamped to

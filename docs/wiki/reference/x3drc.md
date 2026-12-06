@@ -27,10 +27,10 @@ server is described in [X3DRC server](subsystems/x3drc-server.md), the standalon
 
 | Item | Rule |
 |---|---|
-| Messages | JSON-RPC 2.0 requests, responses and notifications. Batches get `-32600` with `"id": null`. |
-| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` or over 1024 frames with 1009, a frame length with the reserved top bit set with 1002. At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. |
+| Messages | JSON-RPC 2.0 requests, responses and notifications. Batches, and requests whose `id` is not a string, number or `null`, get `-32600` with `"id": null`. Every message the server sends is valid UTF-8. |
+| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` or over 1024 frames with 1009, a frame length with the reserved top bit set with 1002, a message that is not valid UTF-8 with 1007. At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. |
 | stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. |
-| Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Otherwise 403. |
+| Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Names compare in any letter case. Otherwise 403. |
 | Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
 | Binding | Loopback by default; another interface needs an explicit opt-in and a TLS-terminating proxy, since the server speaks `ws://` only. |
 | Unknown members | Ignored, except in `update.submit` and its ops, where they fail with `-32602`. |
@@ -101,6 +101,7 @@ gives each field's type, so values carry no type tag.
 |---|---|
 | Integers | No fractional part, inside int32; `1.5` and `2147483648` fail. |
 | Floats | Any finite number; single-precision fields round to nearest, and a finite number beyond float range fails. |
+| Strings | Unicode scalar values only: a lone surrogate (`"\ud800"`) or bytes that are not UTF-8 fail. |
 | Non-finite | Never accepted. A stored non-finite component reads as `"NaN"`, `"Infinity"` or `"-Infinity"`. |
 | Output | The shortest form that round-trips the stored precision. |
 | Errors | `invalid_value` with `data.pointer`, a JSON Pointer into the op's `value` (`/3` is the fourth number). A specification range violation points at the whole value (`""`). |
@@ -110,7 +111,7 @@ gives each field's type, so values carry no type tag.
 | Method | Capability | Params | Result |
 |---|---|---|---|
 | `scene.query` | — | `name`, `type`, `exported`, `exposed`, `cursor`, `limit` (1 to `queryPageMax`, default 100) | `{nodes: [{h, path, type}], next}`; `next` is a cursor or `null` |
-| `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}` |
+| `scene.describe` | — | `at` (a node, or a node and field) | `{h, path, type, fields: [{name, type, access, readable, writable, tokens?, range?, label?}]}`; the XML encoding attributes `DEF`, `USE`, `class`, `id`, `style` and `IS` are not fields |
 | `scene.read` | `scene.read` | `fields`: addresses with fields | `{world, tick, time, fields: [{value} or {error}]}` |
 | `update.submit` | `update.submit` | `ops` | `{submission, state: "accepted"}` |
 | `events.subscribe` | `events.subscribe` | `select: [{at}]`, `policy` (`latest` or `every`), `initial` | `{subscription, world, tick, initial?: [{at, h, value or error}]}` |
@@ -207,7 +208,10 @@ The policy file is JSON; unknown members are errors.
 ```
 
 An `expose` rule names one node (`at`, a DEF name or root path) or every node of a `type`,
-and lists fields (`"*"` for all). A `ranges` entry bounds each numeric component of writes;
+and lists fields (`"*"` for all) by their canonical names (`intensity`, not `set_intensity`).
+The server refuses to start when a rule names a node type that does not exist, a node the
+scene does not hold (a node inside an Inline is not checked, since it may load later), or a
+field the selected nodes do not have. A `ranges` entry bounds each numeric component of writes;
 when several matching rules bound one field, a write must lie in every range (their
 intersection, which `scene.describe` reports).
 

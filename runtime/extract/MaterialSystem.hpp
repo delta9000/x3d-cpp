@@ -178,6 +178,7 @@ inline TextureRef refOf(const std::shared_ptr<X3DNode> &texNode, TextureRef::Slo
       if (!kids[i]) continue;
       TextureRef stage = refOf(kids[i], slot, budget);
       stage.channel = static_cast<int>(i);
+      stage.multiStage = true;
       // §18.4.3: missing stage entries use the specified defaults.
       stage.multiMode = i < modes.size() ? modes[i] : "MODULATE";
       stage.multiSource = i < sources.size() ? sources[i] : "";

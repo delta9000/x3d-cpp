@@ -115,7 +115,7 @@ to both faces in either consumer.
 
 - A material-borne texture slot (`Material.diffuseTexture`, `PhysicalMaterial.baseTexture`, etc.) wins.
 - only when no material slot is populated is `Appearance.texture` surfaced as `Slot::BaseColor`.
-- `MultiTexture` in any slot expands to one `TextureRef` per channel, each initially carrying its stage index in `channel`. Enrichment resolves named mapping labels to geometry UV channels while retaining authored stage order.
+- `MultiTexture` in any slot expands to one `TextureRef` per channel, each initially carrying its stage index in `channel`, `multiStage` set, and the stage's `multiMode`, `multiSource`, `multiFunction`, `multiColor` and `multiAlpha` (other refs keep their defaults with `multiStage` false). Enrichment resolves named mapping labels to geometry UV channels while retaining authored stage order.
 
 Each `TextureRef` carries `texCoordMapping` (the X3D v4 `xxxTextureMapping` field value, empty = UV set 0).  `mappingOf(materialNode, textureFieldName)` reads the mapping by constructing `fieldName + "Mapping"` and using the reflection layer — no generated-node dependency.
 

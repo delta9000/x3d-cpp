@@ -75,6 +75,17 @@ TEST_CASE("x3drc handshake: hello first, version, token, role, batches") {
   CHECK(code == 4003);
 }
 
+TEST_CASE("x3drc envelope: an id that is not a string or number is answered with null") {
+  Harness h;
+  Client c(h);
+  for (const char *id : {"{}", "[1]", "true"}) {
+    auto out = c.raw(std::string(R"({"jsonrpc":"2.0","id":)") + id + R"(,"method":"session.ping"})");
+    REQUIRE(out.size() == 1);
+    CHECK(errorCode(out[0]) == -32600);
+    CHECK(out[0]->member("id")->isNull());
+  }
+}
+
 TEST_CASE("x3drc handshake: pre-hello limits and timeout") {
   rc::Limits l;
   l.preHelloBytes = 100;
@@ -266,7 +277,7 @@ TEST_CASE("x3drc security: url families, url loads and ProgramShader are denied 
     <Shape><Appearance><ProgramShader DEF='Prog' language='Cg'/></Appearance></Shape>
     <Transform DEF='Plain'/>
   </Scene></X3D>)";
-  Harness h({}, scene);
+  Harness h({}, scene, R"({"tokens": {"ed": "editor", "adm": "admin"}})");
   Client ed(h), adm(h);
   ed.hello("ed");
   adm.hello("adm");
@@ -297,6 +308,58 @@ TEST_CASE("x3drc policy: every matching rule's range applies") {
   const auto &range = result(described)->member("fields")->array[0]->member("range")->array;
   CHECK(range[0]->number == 0.25);
   CHECK(range[1]->number == 1);
+}
+
+TEST_CASE("x3drc policy: a rule naming no type, node or field is refused") {
+  auto refused = [](const std::string &rule) {
+    try {
+      Harness h({}, kScene, (R"({"expose": [)" + rule + "]}").c_str());
+    } catch (const std::invalid_argument &e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+  CHECK(refused(R"({"at": "Lmap", "fields": ["intensity"]})").find("no such node") != std::string::npos);
+  CHECK(refused(R"({"type": "pointlight", "fields": ["on"]})").find("no such node type") != std::string::npos);
+  CHECK(refused(R"({"at": "Lamp", "fields": ["intensty"]})").find("no field intensty") != std::string::npos);
+  CHECK(refused(R"({"type": "PointLight", "fields": ["on"], "ranges": {"intensty": [0, 1]}})")
+            .find("no field intensty") != std::string::npos);
+  CHECK(refused(R"({"at": "Lamp", "fields": ["set_intensity"]})").find("name the field intensity") !=
+        std::string::npos);
+  // Encoding attributes are not fields.
+  CHECK(refused(R"({"at": "Lamp", "fields": ["DEF"]})").find("no field DEF") != std::string::npos);
+  // Matching rules, and a node inside an Inline that may load later, are accepted.
+  CHECK(refused(R"({"type": "Transform", "fields": ["*"]}, {"at": "Lamp", "fields": ["on"]})").empty());
+  CHECK(refused(R"({"at": "In::Lamp", "fields": ["on"]})").empty());
+}
+
+TEST_CASE("x3drc describe: encoding attributes are not fields") {
+  Harness h;
+  Client ed(h);
+  ed.hello("ed");
+  auto d = ed.call("scene.describe", R"({"at":"Lamp"})");
+  REQUIRE(result(d));
+  for (const auto &f : result(d)->member("fields")->array)
+    for (const char *attribute : {"DEF", "USE", "class", "id", "style", "IS"})
+      CHECK(f->member("name")->str != attribute);
+  CHECK(errorKind(ed.call("scene.describe", R"({"at":"Lamp#class"})")) == "not_found");
+  CHECK(errorKind(ed.call("update.submit", submitOne("Lamp#DEF", R"("Other")"))) == "not_found");
+}
+
+TEST_CASE("x3drc values: lone surrogates and invalid UTF-8 are invalid values") {
+  Harness h;
+  Client ed(h);
+  ed.hello("ed");
+  CHECK(errorKind(ed.call("update.submit", submitOne("Link#description", R"("ok\ud800")"))) ==
+        "invalid_value");
+  CHECK(errorKind(ed.call("update.submit", submitOne("Link#description", "\"ok\xED\xA0\x80\""))) ==
+        "invalid_value");
+  CHECK(errorKind(ed.call("update.submit", submitOne("Link#description", "\"\xC0\xAF\""))) ==
+        "invalid_value");
+  auto many = ed.call("update.submit", submitOne("Link#parameter", R"(["a","\udc00"])"));
+  CHECK(errorKind(many) == "invalid_value");
+  CHECK(str(error(many)->member("data"), "pointer").ends_with("/1"));
+  CHECK(result(ed.call("update.submit", submitOne("Link#description", R"("caf\u00e9 \ud83d\ude00")"))));
 }
 
 TEST_CASE("x3drc describe: exposed fields, ranges, labels and tokens") {

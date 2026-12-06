@@ -477,6 +477,74 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
   CHECK(checked == 2);
 }
 
+TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_set") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance>
+      <MultiTexture mode='"MODULATE" "ADD"'>
+        <ImageTexture url='"a.png"'/><ImageTexture url='"b.png"'/>
+      </MultiTexture></Appearance>
+      <IndexedFaceSet coordIndex='0 1 2 -1'><Coordinate point='0 0 0 1 0 0 0 1 0'/>
+        <TextureCoordinate point='0 0 1 0 0 1'/></IndexedFaceSet></Shape>
+    <Shape><Appearance><ImageTexture url='"plain.png"'/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  std::map<std::string, std::pair<std::string, uint32_t>> seen; // url -> (multi_mode, texcoord_set)
+  for (uint32_t id : s.items) {
+    x3d_mesh *mesh = nullptr;
+    REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
+    x3d_mesh_data md{};
+    REQUIRE(x3d_mesh_view(mesh, &md) == X3D_OK);
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
+    x3d_material_data m{};
+    REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+    for (size_t k = 0; k < m.texture_count; ++k) {
+      x3d_texture_data t{};
+      REQUIRE(x3d_material_texture(material, k, &t) == X3D_OK);
+      CHECK(t.source != X3D_TEXTURE_MULTI); // a material's MultiTexture arrives as its stages
+      REQUIRE(t.url_count == 1);
+      // Every texture names a set the mesh has.
+      const float *set = nullptr;
+      CHECK(x3d_mesh_texcoord_set(mesh, t.texcoord_set, &set) == X3D_OK);
+      seen[std::string(t.urls[0].data, t.urls[0].size)] = {t.multi_mode, t.texcoord_set};
+    }
+    x3d_material_free(material);
+    x3d_mesh_free(mesh);
+  }
+  REQUIRE(seen.size() == 3);
+  CHECK(seen["a.png"] == std::pair<std::string, uint32_t>{"MODULATE", 0});
+  // The second stage has no second coordinate set, so it samples the last one.
+  CHECK(seen["b.png"] == std::pair<std::string, uint32_t>{"ADD", 0});
+  CHECK(seen["plain.png"] == std::pair<std::string, uint32_t>{"", 0});
+}
+
+TEST_CASE("C feed: a delta cut short by the walk budget says so") {
+  // 10^7 placements of an empty Group: the walk stops at its visit budget.
+  std::string xml = "<X3D version='4.0'><Scene><Shape><Box/></Shape><Group DEF='G0'/>";
+  for (int k = 1; k <= 7; ++k) {
+    xml += "<Group DEF='G" + std::to_string(k) + "'>";
+    for (int j = 0; j < 10; ++j) xml += "<Group USE='G" + std::to_string(k - 1) + "'/>";
+    xml += "</Group>";
+  }
+  xml += "</Scene></X3D>";
+  const std::string small = "<X3D version='4.0'><Scene><Shape><Box/></Shape></Scene></X3D>";
+  for (const std::string *scene : {static_cast<const std::string *>(&xml), &small}) {
+    x3d_doc *doc = nullptr;
+    REQUIRE(x3d_doc_load_memory(scene->data(), scene->size(), X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+    x3d_session *session = nullptr;
+    REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+    x3d_delta *delta = nullptr;
+    REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK); // a partial view is still X3D_OK
+    uint8_t truncated = 7;
+    REQUIRE(x3d_delta_truncated(delta, &truncated) == X3D_OK);
+    CHECK(truncated == (scene == &xml ? 1 : 0));
+    x3d_delta_free(delta);
+    x3d_session_destroy(session);
+  }
+  uint8_t out = 0;
+  CHECK(x3d_delta_truncated(nullptr, &out) == X3D_ERR_ARGUMENT);
+}
+
 TEST_CASE("C feed: LineProperties, PointProperties and FillProperties") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <Shape><Appearance>

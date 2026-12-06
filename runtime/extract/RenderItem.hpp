@@ -305,6 +305,9 @@ struct TextureRef {
   // bounding-box 3D default only for an Appearance.texture 3D texture (or the
   // first stage of a MultiTexture there): see texture3DBoxDefault().
   bool appearanceTexture = false;
+  // True for a stage of a MultiTexture (§18.4.3), the only refs whose
+  // multiMode .. multiAlpha were authored; other refs keep the defaults.
+  bool multiStage = false;
   SFString multiMode = "MODULATE";
   SFString multiSource;
   SFString multiFunction;
@@ -585,7 +588,7 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
   return sameSource && slot == o.slot && source == o.source && url == o.url &&
          repeatS == o.repeatS && repeatT == o.repeatT && sampler == o.sampler &&
          inlinePixels == o.inlinePixels && channel == o.channel &&
-         appearanceTexture == o.appearanceTexture &&
+         appearanceTexture == o.appearanceTexture && multiStage == o.multiStage &&
          multiMode == o.multiMode && multiSource == o.multiSource &&
          multiFunction == o.multiFunction && multiColor == o.multiColor &&
          multiAlpha == o.multiAlpha && multiStages == o.multiStages &&

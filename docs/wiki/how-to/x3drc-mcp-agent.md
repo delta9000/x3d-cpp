@@ -31,8 +31,8 @@ Or put `adapters/x3drc/python` on `PYTHONPATH` and run `python -m x3drc.mcp`.
 | A file the adapter should serve itself | `x3drc-mcp --serve scene.x3d --policy policy.json --role operator` |
 
 `--serve` starts `x3drc-serve SCENE --stdio` as a child. It finds the binary through
-`--server-binary`, then `X3DRC_SERVE`, then `PATH`. `--role` (default `operator`) is the
-session's role; use `observer` for an agent that should only look.
+`--server-binary`, then `X3DRC_SERVE`, then `PATH`. `--role` is the session's role (default:
+the policy's `stdio` role, else `operator`); use `observer` for an agent that should only look.
 
 ## 3. Add it to the agent's MCP configuration
 

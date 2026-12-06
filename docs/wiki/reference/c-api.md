@@ -113,13 +113,19 @@ by ID.
 (`X3D_ACCESS_INITIALIZE_ONLY`, `_INPUT_ONLY`, `_OUTPUT_ONLY`,
 `_INPUT_OUTPUT`). SFNode and MFNode fields report `X3D_SFNODE` and
 `X3D_MFNODE`; their values stay unavailable through the field API. A type
-the C API cannot carry reports 0. The name and type strings last until the
-next call of the same function.
+the C API cannot carry reports 0. A field description's `name` lasts until the
+next `x3d_session_field_desc` or `x3d_session_find_field` call; the
+`x3d_session_node_type` string lasts until the next call of that function.
 
 ### Interaction
 
-These calls need a session created with `interactive` set. Without it they
-return `X3D_ERR_UNSUPPORTED`. Input calls apply on the next tick.
+Pointer, key and navigation input (`x3d_session_set_pointer`, the key calls,
+the navigation gestures, `x3d_session_set_nav_key` and
+`x3d_session_set_nav_mode`) need a session created with `interactive` set.
+Without it they return `X3D_ERR_UNSUPPORTED`. The queries and viewpoint calls
+work on any session: without `interactive`, `x3d_session_navigation` reports
+`X3D_NAV_NONE` and `x3d_session_pointer_target` reports no hit. Input calls
+apply on the next tick.
 
 | Function | Behavior |
 |---|---|
@@ -146,6 +152,7 @@ host loads the url after the tick returns.
 | `x3d_session_snapshot` | Starts a fresh baseline and returns all live placement IDs in `added`. |
 | `x3d_session_delta` | Returns changes from the latest tick. The first call returns a baseline. Repeated calls without a tick return an empty delta. |
 | `x3d_delta_view`, `x3d_delta_free` | Borrow the arrays and flags, or release the delta. |
+| `x3d_delta_truncated` | 1 when the walk behind the delta stopped at the graph-walk or mesh-vertex budget, so the delta is a partial view ([ADR-0099](../explanation/decisions/0099-parse-budgets-and-cancellation.md)); 0 otherwise. The delta still applies. |
 | `x3d_session_item_count` | Counts live placements in the last extraction. Before extraction, the count is zero. |
 | `x3d_session_item_transform` | Copies a placement's column-major world matrix to 16 caller-supplied floats. |
 | `x3d_session_item_mesh` | Acquires the placement's immutable local-space mesh. |
@@ -179,7 +186,7 @@ Use the live IDs from the snapshot and deltas for item lookup.
 |---|---|
 | `positions`, `normals` | 3 floats per vertex. `normals` is NULL when the geometry has none. |
 | `indices`, `topology`, `ccw`, `solid` | Triangle, line or point indices and the face rules. |
-| `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples. |
+| `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples: below `texcoord_set_count`, with a MultiTexture stage past the last set using the last one, or 0 when the mesh has none. |
 | `colors` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. |
 | `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |
 | `glyph_mesh` | 1 for Text glyph quads, whose texture coordinates locate glyphs in the host's atlas. |
@@ -188,7 +195,7 @@ Use the live IDs from the snapshot and deltas for item lookup.
 |---|---|
 | `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba` is set only when a texture resolver decoded the image; the adapter installs none. |
 | `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
-| `X3D_TEXTURE_MULTI` | One stage per MultiTexture stage, each with its `multi_mode`. |
+| `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage, each with its `multi_mode`. A material's MultiTexture arrives as one texture per stage, each with its own source, `multi_mode` and `texcoord_set`. `multi_mode` is `""` on every texture that is not a MultiTexture stage. |
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5; ImageCubeMapTexture as `urls`. |
 | `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
 | `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages, or ImageTexture3D `urls`. |

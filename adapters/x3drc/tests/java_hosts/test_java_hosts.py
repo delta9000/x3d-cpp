@@ -79,6 +79,19 @@ class JavaHosts(unittest.TestCase):
     def test_serve_runs_java_under_the_flag(self):
         self.assertEqual(self.serve("--java"), JAVA)
 
+    def test_serve_reads_a_java_scripts_output_field(self):
+        c = Client.stdio([SERVE, str(self.dir / "world.x3d"), "--stdio", "--stdio-role", "admin", "--rate", "100",
+                          "--java"])
+        try:
+            deadline = time.monotonic() + 30
+            value = None
+            while value is None and time.monotonic() < deadline:
+                value = c.read(["S#out"])["fields"][0].get("value")
+                time.sleep(0.05)
+            self.assertEqual(value, JAVA)
+        finally:
+            c.close()
+
     def test_serve_without_the_flag_falls_back(self):
         self.assertEqual(self.serve(), ECMASCRIPT)
 

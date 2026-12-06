@@ -44,7 +44,7 @@ on exit.
 | `unsubscribe(sub)` | `events.unsubscribe` | `None` |
 | `close()` | `session.close`, then closes the transport | `None` |
 | `writer()` | | A `Writer` |
-| `call(method, params=None, timeout=10.0)` | any | The result; raises `RpcError`, or `TimeoutError` with no response in time |
+| `call(method, params=None, timeout=10.0)` | any | The result; raises `RpcError`, `TimeoutError` with no response in time, or `ConnectionClosed` when the connection drops first |
 | `request(method, params=None, timeout=10.0)` | any | The whole response message; raises `TimeoutError` with no response in time |
 | `send_raw(text)` | | Sends text as is |
 
@@ -114,9 +114,9 @@ An MCP server (protocol `2025-06-18`) on stdin and stdout, one message per line.
 |---|---|---|
 | `--connect URL` | | Connect to a running server over WebSocket |
 | `--token TOKEN` | | Hello token for `--connect` |
-| `--serve SCENE` | | Start `x3drc-serve SCENE --stdio --stdio-role ROLE` as a child |
+| `--serve SCENE` | | Start `x3drc-serve SCENE --stdio` as a child, with `--stdio-role ROLE` when `--role` is given |
 | `--policy FILE` | | Passed to the child under `--serve` |
-| `--role ROLE` | `operator` | Stdio role under `--serve` |
+| `--role ROLE` | The policy's `stdio` role, else `operator` | Stdio role under `--serve` |
 | `--server-binary PATH` | `$X3DRC_SERVE`, else `x3drc-serve` on `PATH` | The server binary for `--serve` |
 
 | Tool | Arguments | Wire calls | Result |
@@ -130,6 +130,8 @@ An MCP server (protocol `2025-06-18`) on stdin and stdout, one message per line.
 
 A tool result is JSON text. An X3DRC error gives `isError: true` with
 `{"error": {code, kind, message, data}}`; a dropped connection or timeout gives kind
-`unavailable`; any other failure inside a tool gives kind `internal`. An unknown tool or
-malformed arguments (wrong types, `seconds` outside 0 to 30) are a JSON-RPC error `-32602`.
+`unavailable`; any other failure inside a tool gives kind `internal`. An unknown tool, or
+arguments that do not match the tool's `inputSchema` (a wrong type, a missing or unknown
+member, `seconds` outside 0 to 30, an `op` outside the enum), are a JSON-RPC error `-32602`,
+before any X3DRC request.
 No request ends the adapter.

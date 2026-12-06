@@ -4,7 +4,7 @@
     python -m x3drc.mcp --serve scene.x3d [--policy policy.json] [--role operator]
 
 With --serve the adapter starts `x3drc-serve SCENE --stdio` itself, with the
-operator role unless --role says otherwise. Writes go through update.submit and
+policy's stdio role (operator without one) unless --role says otherwise. Writes go through update.submit and
 the tool waits for the terminal status, so an agent sees applied, superseded,
 filtered or the failure. The adapter never retries a submission.
 """
@@ -28,7 +28,7 @@ TOOLS: list[dict] = [
         "name": "x3d_query",
         "description": "Find scene nodes by DEF name, node type or EXPORT. Returns handles "
                        "(n-…), paths and types. Use a handle as $n-… in other tools.",
-        "inputSchema": {"type": "object", "properties": {
+        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
             "name": {"type": "string", "description": "DEF or IMPORT AS name (Inline::Name)"},
             "type": {"type": "string", "description": "X3D node type, e.g. PointLight"},
             "exported": {"type": "boolean"},
@@ -40,13 +40,13 @@ TOOLS: list[dict] = [
         "name": "x3d_describe",
         "description": "List a node's fields: name, type, access, whether readable and "
                        "writable, enum tokens, allowed range and label.",
-        "inputSchema": {"type": "object", "required": ["at"], "properties": {
+        "inputSchema": {"type": "object", "required": ["at"], "additionalProperties": False, "properties": {
             "at": {"type": "string", "description": "node address: Name, $n-…, /roots/0"}}},
     },
     {
         "name": "x3d_read",
         "description": "Read field values at one tick boundary. Addresses are node#field.",
-        "inputSchema": {"type": "object", "required": ["fields"], "properties": {
+        "inputSchema": {"type": "object", "required": ["fields"], "additionalProperties": False, "properties": {
             "fields": {"type": "array", "items": {"type": "string"}}}},
     },
     {
@@ -55,7 +55,7 @@ TOOLS: list[dict] = [
                        "{at, value}, setIndex {at, index, value}, append {at, value}, "
                        "removeIndex {at, index}, clear {at}. Values use X3D JSON forms: "
                        "numbers, flat arrays for vectors and colors, strings for enums.",
-        "inputSchema": {"type": "object", "required": ["ops"], "properties": {
+        "inputSchema": {"type": "object", "required": ["ops"], "additionalProperties": False, "properties": {
             "ops": {"type": "array", "items": {"type": "object", "required": ["op", "at"],
                                                "properties": {
                                                    "op": {"enum": ["set", "setIndex", "append",
@@ -68,7 +68,7 @@ TOOLS: list[dict] = [
         "name": "x3d_watch",
         "description": "Subscribe to fields for a few seconds and return the changes seen, "
                        "with the initial values.",
-        "inputSchema": {"type": "object", "required": ["fields"], "properties": {
+        "inputSchema": {"type": "object", "required": ["fields"], "additionalProperties": False, "properties": {
             "fields": {"type": "array", "items": {"type": "string"}},
             "seconds": {"type": "number", "minimum": 0, "maximum": 30, "default": 1},
             "policy": {"enum": ["latest", "every"], "default": "latest"}}},
@@ -76,15 +76,45 @@ TOOLS: list[dict] = [
     {
         "name": "x3d_status",
         "description": "The world clock: tick, time and whether the host is ticking.",
-        "inputSchema": {"type": "object", "properties": {}},
+        "inputSchema": {"type": "object", "additionalProperties": False, "properties": {}},
     },
 ]
 
 
-def _strings(value: Any) -> list[str]:
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ValueError("fields must be an array of strings")
-    return value
+_TYPES = {
+    "object": lambda v: isinstance(v, dict),
+    "array": lambda v: isinstance(v, list),
+    "string": lambda v: isinstance(v, str),
+    "boolean": lambda v: isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+}
+
+
+def check_arguments(schema: dict, value: Any, where: str = "arguments") -> None:
+    """Raise ValueError when `value` does not match the subset of JSON Schema the tools use."""
+    kind = schema.get("type")
+    if kind and not _TYPES[kind](value):
+        raise ValueError(f"{where} must be {'an' if kind[0] in 'aeiou' else 'a'} {kind}")
+    if "enum" in schema and value not in schema["enum"]:
+        raise ValueError(f"{where} must be one of {', '.join(map(str, schema['enum']))}")
+    if "minimum" in schema and value < schema["minimum"]:
+        raise ValueError(f"{where} must be at least {schema['minimum']}")
+    if "maximum" in schema and value > schema["maximum"]:
+        raise ValueError(f"{where} must be at most {schema['maximum']}")
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        for key in schema.get("required", []):
+            if key not in value:
+                raise ValueError(f"{where}.{key} is required")
+        for key, member in value.items():
+            if key in props:
+                check_arguments(props[key], member, f"{where}.{key}")
+            elif schema.get("additionalProperties") is False:
+                raise ValueError(f"{where}: unknown member {key}")
+    if isinstance(value, list) and "items" in schema:
+        for i, item in enumerate(value):
+            check_arguments(schema["items"], item, f"{where}[{i}]")
 
 
 class Adapter:
@@ -92,25 +122,24 @@ class Adapter:
         self.client = client
 
     def call_tool(self, name: str, args: dict) -> Any:
+        """Run tool `name`. Unknown tools raise KeyError and arguments that do not
+        match the tool's inputSchema raise ValueError, both before any wire call."""
         c = self.client
+        schema = next((t["inputSchema"] for t in TOOLS if t["name"] == name), None)
+        if schema is None:
+            raise KeyError(name)
+        check_arguments(schema, args)
         if name == "x3d_query":
-            return c.query(**{k: v for k, v in args.items()
-                              if k in ("name", "type", "exported", "exposed", "cursor", "limit")})
+            return c.query(**args)
         if name == "x3d_describe":
-            return c.describe(str(args["at"]))
+            return c.describe(args["at"])
         if name == "x3d_read":
-            return c.read(_strings(args["fields"]))
+            return c.read(args["fields"])
         if name == "x3d_write":
-            ops = args["ops"]
-            if not isinstance(ops, list) or not all(isinstance(op, dict) for op in ops):
-                raise ValueError("ops must be an array of objects")
-            return c.submit(ops).wait(timeout=30)
+            return c.submit(args["ops"]).wait(timeout=30)
         if name == "x3d_watch":
             seconds = float(args.get("seconds", 1))
-            if not 0 <= seconds <= 30:
-                raise ValueError("seconds must be between 0 and 30")
-            sub = c.subscribe(_strings(args["fields"]), policy=str(args.get("policy", "latest")),
-                              initial=True)
+            sub = c.subscribe(args["fields"], policy=args.get("policy", "latest"), initial=True)
             try:
                 time.sleep(seconds)
                 changes = sub.drain()
@@ -198,14 +227,16 @@ def main(argv: list[str] | None = None) -> int:
     target.add_argument("--serve", metavar="SCENE", help="start x3drc-serve on SCENE over stdio")
     ap.add_argument("--token", help="X3DRC token (with --connect); its role comes from the server policy")
     ap.add_argument("--policy", help="policy file for --serve")
-    ap.add_argument("--role", default="operator", help="stdio role for --serve (default operator)")
+    ap.add_argument("--role", help="stdio role for --serve (default: the policy's stdio role, else operator)")
     ap.add_argument("--server-binary", default=os.environ.get("X3DRC_SERVE") or shutil.which("x3drc-serve")
                     or "x3drc-serve")
     args = ap.parse_args(argv)
     if args.connect:
         client = Client.websocket(args.connect, token=args.token, name="x3drc-mcp")
     else:
-        cmd = [args.server_binary, args.serve, "--stdio", "--stdio-role", args.role]
+        cmd = [args.server_binary, args.serve, "--stdio"]
+        if args.role:
+            cmd += ["--stdio-role", args.role]
         if args.policy:
             cmd += ["--policy", args.policy]
         client = Client.stdio(cmd, name="x3drc-mcp")

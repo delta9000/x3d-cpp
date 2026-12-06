@@ -97,7 +97,14 @@ int main(int argc, char **argv) {
         const auto r = next();
         stdioRole = rc::roleFromName(r);
         if (!stdioRole) throw std::runtime_error("unknown role " + r);
-      } else if (a == "--rate") rate = std::stod(next());
+      } else if (a == "--rate") {
+        // The whole argument is the number; the bounds keep the tick period
+        // within what the clock's duration type holds.
+        const auto text = next();
+        const auto r = std::from_chars(text.data(), text.data() + text.size(), rate);
+        if (r.ec != std::errc{} || r.ptr != text.data() + text.size() || !(rate >= 0.001 && rate <= 1000))
+          throw std::runtime_error("--rate takes ticks per second from 0.001 to 1000");
+      }
       else if (a == "--paused") paused = true;
       else if (a == "--audit") auditPath = next();
       else if (a == "--console") consolePath = next();
@@ -121,7 +128,7 @@ int main(int argc, char **argv) {
       return usage();
     }
   }
-  if (scenePath.empty() || (!stdio && listen.empty()) || !(rate > 0 && rate <= 1000)) return usage();
+  if (scenePath.empty() || (!stdio && listen.empty()) || !(rate >= 0.001 && rate <= 1000)) return usage();
 #ifndef X3DRC_HAVE_JAVA
   if (java) {
     std::cerr << "x3drc-serve: built without the Java Script host (needs a JDK 17+ at configure time)\n";
@@ -224,7 +231,15 @@ int main(int argc, char **argv) {
   }
 #endif
 
-  rc::Server server(*session, options);
+  // The server checks the policy's expose rules against the loaded scene.
+  std::unique_ptr<rc::Server> checked;
+  try {
+    checked = std::make_unique<rc::Server>(*session, options);
+  } catch (const std::exception &e) {
+    std::cerr << "x3drc-serve: " << e.what() << "\n";
+    return 2;
+  }
+  rc::Server &server = *checked;
   std::unique_ptr<rc::WebSocketListener> ws;
   std::unique_ptr<rc::StdioTransport> io;
   try {
