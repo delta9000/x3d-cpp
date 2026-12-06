@@ -80,18 +80,7 @@ enum class FieldWriteResult {
 /// Avoid toString: doctest stringifies via `toString(toString(x))`, so an
 /// overload of that name in this namespace breaks any consumer that combines
 /// `using namespace x3d::runtime` with doctest.
-inline const char *fieldWriteResultName(FieldWriteResult r) {
-  switch (r) {
-  case FieldWriteResult::Ok:           return "Ok";
-  case FieldWriteResult::NullNode:     return "NullNode";
-  case FieldWriteResult::DetachedNode: return "DetachedNode";
-  case FieldWriteResult::UnknownField: return "UnknownField";
-  case FieldWriteResult::NotWritable:  return "NotWritable";
-  case FieldWriteResult::TypeMismatch: return "TypeMismatch";
-  case FieldWriteResult::Filtered:     return "Filtered";
-  }
-  return "?";
-}
+const char *fieldWriteResultName(FieldWriteResult r);
 
 class Scene;
 struct BridgeResult;
@@ -124,12 +113,7 @@ public:
   /// Bind the scene field owner and resolve null to the built-in backend once.
   explicit X3DExecutionContext(std::shared_ptr<DynamicFieldStore> fields,
                                std::shared_ptr<const geo::GeoProjection> projection = {},
-                               PickSystem::NurbsWeightMode weightMode = PickSystem::NurbsWeightMode::Premultiplied)
-      : geoProjection_(projection ? std::move(projection) : geo::builtinProjectionOwner()),
-        authorFields_(std::move(fields)), authorOwnerFixed_(true),
-        cascade_(graph_, authorFields_), pick_(geoProjection_, weightMode) {
-    installFieldWriteObserver();
-  }
+                               PickSystem::NurbsWeightMode weightMode = PickSystem::NurbsWeightMode::Premultiplied);
 
   /// Immutable backend selection shared by all runtime paths in this context.
   const geo::GeoProjection &geoProjection() const { return *geoProjection_; }
@@ -137,23 +121,11 @@ public:
 
   /// A standalone context owns fresh fields. Access fixes that owner; a parsed
   /// Scene should be supplied at construction, or bound before first access.
-  DynamicFieldStore &authorFields() const {
-    authorOwnerFixed_ = true;
-    return *authorFields_;
-  }
+  DynamicFieldStore &authorFields() const;
 
   /// First scene build may bind an untouched default context. Later builds must
   /// use that same owner; silently replacing live author state is forbidden.
-  void bindSceneAuthorFields(const Scene &scene) {
-    if (!scene.authorFields) throw std::invalid_argument("null Scene author-field owner");
-    if (authorFields_ == scene.authorFields) { authorOwnerFixed_ = true; return; }
-    if (authorOwnerFixed_ || authorFields_->entryCount() != 0 ||
-        tickGeneration_ != 0 || !cascade_.pending_.empty())
-      throw std::logic_error("execution context already has another author-field owner");
-    authorFields_ = scene.authorFields;
-    cascade_.bindAuthorFields(authorFields_);
-    authorOwnerFixed_ = true;
-  }
+  void bindSceneAuthorFields(const Scene &scene);
   // The cascade, scene bindings and handlers refer to this exact address.
   X3DExecutionContext(const X3DExecutionContext &) = delete;
   X3DExecutionContext &operator=(const X3DExecutionContext &) = delete;
@@ -167,18 +139,7 @@ public:
   /// returns. All access is serial; concurrent destruction is not supported.
   /// Retire before destroying context-owned state, including on constructor
   /// unwinding. Node storage may survive; its retired runtime inputs are inert.
-  [[nodiscard]] bool retireCallbacks() noexcept {
-    if (!callbacks_.canRetire() || !bindings_.canRetireCallbacks()) return false;
-    {
-      auto invocation = callbacks_.enter();
-      flushDetachedNodes();
-      for (const auto &shutdown : scriptShutdown_) shutdown();
-      scriptShutdown_.clear();
-    }
-    (void)callbacks_.retire();
-    (void)bindings_.retireCallbacks();
-    return true;
-  }
+  [[nodiscard]] bool retireCallbacks() noexcept;
 
   auto callbackLease() const {
     return callbacks_.guardOr([] { return true; }, false);
@@ -197,10 +158,7 @@ public:
 
   /** @brief Register a ROUTE from a source field endpoint to a sink endpoint.
    */
-  void addRoute(const FieldAddress &from, const FieldAddress &to) {
-    if (cascade_.removed_.count(from.node) || cascade_.removed_.count(to.node)) return;
-    graph_.addRoute(canonical(from), canonical(to));
-  }
+  void addRoute(const FieldAddress &from, const FieldAddress &to);
 
   /** @brief Remove a ROUTE (dynamic SAI deleteRoute, §4.3.7). No-op if absent.
    */
@@ -220,94 +178,27 @@ public:
 
   /// Build the scene-graph layer for a parsed Scene: index the Transform
   /// hierarchy and route the cascade's field deliveries into the dirty tracker.
-  void buildSceneGraph(Scene &scene) {
-    bindSceneAuthorFields(scene);
-    normalizeRuntimeUnits(scene);
-    cascade_.removed_.clear();
-    // Sanitize first: sever any containment cycle (a node that is its own
-    // ancestor, e.g. from a malformed <X DEF='a' USE='a'/>) so the recursive
-    // walkers below (transform/bounds/binding/pick + later extract) traverse a
-    // DAG and cannot stack-overflow. No-op on well-formed scenes. See CycleBreaker.
-    breakContainmentCycles(scene);
-    captureSceneNodes(scene);
-    transforms_.buildIndex(scene);
-    bounds_.buildBounds(scene, transforms_);
-    layersValid_ = false;
-    bindings_.setLayerResolver([this](const X3DNode *n) { return layerOf(n); },
-                               [this] { return activeLayer(); });
-    bindings_.enrollScene(scene,
-        [this](X3DNode *n, const std::string &f, std::any v) { postEvent(n, f, std::move(v)); },
-        [this] { return now(); },
-        [this](BindTransition k) { lastVpTransition_ = k; });
-    bindings_.bindDefaults();
-    pick_.build(scene);
-    vpWorldValid_ = false;
-  }
+  void buildSceneGraph(Scene &scene);
 
   // Called after an Inline subtree is spliced into the live Scene.
-  void refreshSceneTopology(Scene &scene) {
-    bindSceneAuthorFields(scene);
-    normalizeRuntimeUnits(scene);
-    captureSceneNodes(scene);
-    transforms_.buildIndex(scene);
-    bounds_.buildBounds(scene, transforms_);
-    layersValid_ = false;
-    pick_.build(scene);
-    vpWorldValid_ = false;
-  }
+  void refreshSceneTopology(Scene &scene);
 
   /// Make `node` a root of the running scene (SAI X3DScene.addRootNode). Its
   /// subtree attaches to every System and the topology indices rebuild. False
   /// for a null node or one that is already a root.
-  bool addRootNode(Scene &scene, std::shared_ptr<X3DNode> node) {
-    if (!node) return false;
-    for (const auto &root : scene.rootNodes)
-      if (root == node) return false;
-    scene.rootNodes.push_back(std::move(node));
-    rootNodesChanged(scene);
-    return true;
-  }
+  bool addRootNode(Scene &scene, std::shared_ptr<X3DNode> node);
 
   /// Remove `node` from the running scene's roots (SAI
   /// X3DScene.removeRootNode). Nodes no longer reachable leave the scene as a
   /// removeChildren would make them (§4.4.3: removal is not deletion). False
   /// when `node` is not a root.
-  bool removeRootNode(Scene &scene, const X3DNode *node) {
-    const auto it = std::find_if(scene.rootNodes.begin(), scene.rootNodes.end(),
-                                 [&](const auto &root) { return root.get() == node; });
-    if (!node || it == scene.rootNodes.end()) return false;
-    scene.rootNodes.erase(it);
-    rootNodesChanged(scene);
-    return true;
-  }
+  bool removeRootNode(Scene &scene, const X3DNode *node);
 
-  void attachNewSubtree(X3DNode *root) {
-    std::unordered_set<const X3DNode *> seen;
-    collectSubtreeNodes(root, seen);
-    for (const auto *n : seen) attachNode(const_cast<X3DNode *>(n));
-  }
+  void attachNewSubtree(X3DNode *root);
 
   void collectSubtreeNodes(const X3DNode *root,
                            std::unordered_set<const X3DNode *> &nodes,
-                           std::size_t depth = 0) const {
-    if (!root || depth >= kMaxNestingDepth || !nodes.insert(root).second) return;
-    forEachChildNode(*root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
-      collectSubtreeNodes(child.get(), nodes, depth + 1);
-    });
-    for (const auto &field : authorFields_->authorFields(*root)) {
-      if (!field.get) continue;
-      if (field.type == X3DFieldType::SFNode) {
-        const auto value = field.get(*root);
-        if (const auto *child = std::any_cast<SFNode>(&value))
-          collectSubtreeNodes(child->get(), nodes, depth + 1);
-      } else if (field.type == X3DFieldType::MFNode) {
-        const auto value = field.get(*root);
-        if (const auto *children = std::any_cast<MFNode>(&value))
-          for (const auto &child : *children)
-            collectSubtreeNodes(child.get(), nodes, depth + 1);
-      }
-    }
-  }
+                           std::size_t depth = 0) const;
 
   /// Detach nodes from every index. `eraseAuthorFields` (the default) is for
   /// nodes that are going away and drops their ROUTEs. Without it the nodes
@@ -315,37 +206,7 @@ public:
   /// until it is destroyed, so reinserting it reconnects them (§4.4.3: removal
   /// is not deletion).
   void detachNodes(const std::unordered_set<const X3DNode *> &nodes,
-                   bool eraseAuthorFields = true) {
-    std::unordered_set<const X3DNode *> unrouted;
-    for (const X3DNode *n : nodes)
-      if (eraseAuthorFields || !parkedRoutes_.count(n)) {
-        unrouted.insert(n);
-        parkedRoutes_.erase(n);
-      }
-    graph_.removeNodes(unrouted);
-    cascade_.removeNodes(nodes);
-    dirty_.removeNodes(nodes);
-    pendingDirty_.removeNodes(nodes);
-    for (const X3DNode *n : nodes) {
-      auto *node = const_cast<X3DNode *>(n);
-      for (const auto &s : systems_) s->detach(node, *this);
-      if (!detachListeners_->empty()) {
-        const auto listeners = detachListeners_;
-        for (const auto &l : *listeners) l.fn(n);
-      }
-      // Per-node listeners capture `node` by raw pointer; they must not outlive
-      // it. detachNodes is the last gate before the caller drops the node's
-      // shared_ptr (e.g. InlineRuntimeSystem tile retirement).
-      removeFieldWriteListeners(n);
-      identity_.release(n);
-      bindings_.removeNode(node);
-      if (eraseAuthorFields) authorFields_->erase(*node);
-      sceneNodes_.erase(n);
-      pendingDetach_.erase(n);
-      offsets_.erase(node);
-    }
-    cascade_.removeNodes(nodes); // discard unbind events addressed to removed nodes
-  }
+                   bool eraseAuthorFields = true);
 
   // Structural field writes advance this automatically. Call explicitly after
   // direct root/PROTO-route edits that bypass writeField and cascade delivery.
@@ -412,50 +273,26 @@ public:
   /// Queue an external input or legacy seed. `Ok` reports queue admission.
   /// Generated enum token strings are checked here. Input filters run later,
   /// when the cascade delivers the occurrence.
-  FieldWriteResult postEvent(X3DNode *node, const std::string &field, std::any value) {
-    if (!node) return FieldWriteResult::NullNode;
-    if (cascade_.removed_.count(node)) return FieldWriteResult::DetachedNode;
-    return cascade_.postEvent(node, field, std::move(value))
-        ? FieldWriteResult::Ok : FieldWriteResult::TypeMismatch;
-  }
+  FieldWriteResult postEvent(X3DNode *node, const std::string &field, std::any value);
 
   /// The declared type of `field` on `node` (aliases resolved, author fields
   /// included), or nothing when the node has no such field.
-  std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const {
-    if (!node) return std::nullopt;
-    const std::string canonical = resolveFieldAlias(node, *authorFields_, field);
-    const auto info = findEffectiveField(*node, *authorFields_, [&](const FieldInfo &f) {
-      return f.x3dName == canonical || f.x3dName == field;
-    });
-    if (info) return info->type;
-    return std::nullopt;
-  }
+  std::optional<X3DFieldType> fieldType(const X3DNode *node, const std::string &field) const;
 
   /// postEvent with a typed value. A value whose type() differs from the
   /// field's declared type (an SFDouble for an SFTime field) is TypeMismatch.
-  FieldWriteResult postEvent(X3DNode *node, const std::string &field, const FieldValue &value) {
-    if (auto declared = fieldType(node, field); declared && *declared != value.type())
-      return FieldWriteResult::TypeMismatch;
-    return postEvent(node, field, value.toAny());
-  }
+  FieldWriteResult postEvent(X3DNode *node, const std::string &field, const FieldValue &value);
 
   /// writeField with a typed value, checked against the declared type as
   /// postEvent(FieldValue) is.
   [[nodiscard]] FieldWriteResult writeField(X3DNode *node, const std::string &field,
-                                            const FieldValue &value) {
-    if (auto declared = fieldType(node, field); declared && *declared != value.type())
-      return FieldWriteResult::TypeMismatch;
-    return writeField(node, field, value.toAny());
-  }
+                                            const FieldValue &value);
 
   /// Queue an outputOnly production for first-admitted, per-timestamp delivery.
   /// Producers must not call a node emitter/setter before this: the cascade
   /// owns admission and storage mutation together. Legacy postEvent producers
   /// are unchanged and are outside this scoped generated-output guarantee.
-  void postOutputEvent(X3DNode *node, const std::string &field, std::any value) {
-    if (cascade_.removed_.count(node)) return;
-    cascade_.postOutputEvent(node, field, std::move(value));
-  }
+  void postOutputEvent(X3DNode *node, const std::string &field, std::any value);
 
   void addInputFilter(std::function<bool(const FieldAddress &, const std::any &)> filter) {
     cascade_.addInputFilter(std::move(filter));
@@ -474,60 +311,7 @@ public:
    */
   [[nodiscard]] FieldWriteResult writeField(X3DNode *node,
                                             const std::string &field,
-                                            std::any value) {
-    auto invocation = callbacks_.enter();
-    if (!node) return FieldWriteResult::NullNode;
-    if (cascade_.removed_.count(node)) return FieldWriteResult::DetachedNode;
-    FieldAddress address{node, field};
-    const auto *info = findField(*node, field);
-    FieldTable authorFields;
-    if (!info) {
-      authorFields = authorFields_->authorFields(*node);
-      const auto named = [&](const FieldInfo &candidate) { return candidate.x3dName == field; };
-      if (std::none_of(authorFields.begin(), authorFields.end(), named)) {
-        address.field = resolveFieldAlias(node, field);
-        info = findField(*node, address.field);
-      }
-    }
-    if (info) {
-      if (info->access == AccessType::OutputOnly || !info->set)
-        return FieldWriteResult::NotWritable;
-      if (!cascade_.acceptsInput(address, value)) return FieldWriteResult::Filtered;
-      std::any retained = info->get && info->isNode() ? info->get(*node) : std::any{};
-      // add/remove MFNode inputs edit the stored list; retain what they drop.
-      if (info->access == AccessType::InputOnly && info->type == X3DFieldType::MFNode)
-        retained = cascade_.editNodeList(address, value, false);
-      if (const auto *tokens = std::any_cast<std::string>(&value); info->isEnum() && tokens) {
-        if (!EventCascade::acceptsEnumString(*node, *info, *tokens))
-          return FieldWriteResult::TypeMismatch;
-        info->setEnumString(*node, *tokens);
-      } else {
-        try {
-          info->set(*node, value);
-        } catch (const std::bad_any_cast &) {
-          // The generated setter casts before changing storage.
-          return FieldWriteResult::TypeMismatch;
-        }
-      }
-      onFieldWritten(address, std::move(retained), value);
-      // As a routed delivery does: set_spine replaces spine, and so on.
-      if (!(info->isEnum() && std::any_cast<std::string>(&value)))
-        cascade_.replaceInitialValue(address, *info, value);
-      return FieldWriteResult::Ok;
-    }
-    address.field = resolveFieldAlias(authorFields, field);
-    for (const auto &authored : authorFields) {
-      if (authored.x3dName != address.field) continue;
-      if (authored.access == AccessType::OutputOnly) return FieldWriteResult::NotWritable;
-      if (!cascade_.acceptsInput(address, value)) return FieldWriteResult::Filtered;
-      if (!anyMatchesFieldType(value, authored.type)) return FieldWriteResult::TypeMismatch;
-      std::any retained = authored.get && authored.isNode() ? authored.get(*node) : std::any{};
-      authorFields_->setValue(*node, address.field, value);
-      onFieldWritten(address, std::move(retained), value);
-      return FieldWriteResult::Ok;
-    }
-    return FieldWriteResult::UnknownField;
-  }
+                                            std::any value);
 
   /**
    * @brief Advance to time `now`: update active nodes, then drain the cascade.
@@ -569,92 +353,19 @@ public:
   void tick(double now, TickTimings *timings) { tick(now, timings, {}); }
 
   void tick(double now, TickTimings *timings,
-            const std::vector<RetainedInput> &ingress) {
-    tick(now, timings, ingress, nullptr);
-  }
+            const std::vector<RetainedInput> &ingress);
 
   /// As above; `outcomes`, when not null, receives one IngressOutcome per
   /// ingress input in batch order (Applied or Filtered by an input filter).
   void tick(double now, TickTimings *timings,
             const std::vector<RetainedInput> &ingress,
-            std::vector<IngressOutcome> *outcomes) {
-    if (outcomes) outcomes->clear();
-    // Check before the re-entrancy guard and the tick counter: a rejected
-    // batch is not an advance.
-    for (std::size_t i = 0; i < ingress.size(); ++i)
-      if (auto why = EventCascade::checkRetained(ingress[i]); !why.empty())
-        throw std::invalid_argument("retained ingress input " + std::to_string(i) + ": " + why);
-    auto invocation = callbacks_.enter();
-    // Guard against re-entrant tick() (e.g. a System calling tick() from
-    // update()).  A recursive tick would clobber the outer tick's timestamp
-    // state (now_, dirty_, produced_/fired_ guards) and consume pending
-    // events belonging to the outer tick.  Silent no-op is the safest
-    // recovery — callers that need nested evaluation should use process().
-    if (ticking_) return;
-    struct Guard {
-      bool &ref;
-      Guard(bool &r) : ref(r) { ref = true; }
-      ~Guard() { ref = false; }
-    } guard{ticking_};
-
-    // Count completed advances independently of simulation time, which may repeat.
-    // Increment after the re-entrancy guard so a nested no-op creates no advance.
-    ++tickGeneration_;
-
-    using Clock = std::chrono::steady_clock;
-    auto phaseStart = timings ? Clock::now() : Clock::time_point{};
-    if (timings) *timings = {};
-    const auto finishPhase = [&](double TickTimings::*phase) {
-      if (!timings) return;
-      const auto end = Clock::now();
-      timings->*phase = std::chrono::duration<double, std::milli>(end - phaseStart).count();
-      phaseStart = end;
-    };
-    now_ = now;
-    purgeParkedRoutes();                  // destroyed removed nodes lose ROUTEs
-    pointerConsumedBySensor_ = false;     // reset per-tick arbitration flag
-    dirty_.clear();                       // drop last tick's changed-set
-    std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
-    cascade_.beginTimestamp();            // open the tick's single timestamp
-    for (const auto &s : systems_) s->beginTick(now, *this);
-    if (!ingress.empty()) {
-      auto staged = cascade_.stageRetained(ingress);
-      if (outcomes) *outcomes = std::move(staged);
-      cascade_.process(/*freshTimestamp=*/false);
-      flushDetachedNodes();
-    }
-    // §4.4.8.3 re-evaluate systems + drain until quiescence.
-    std::size_t productions;
-    do {
-      for (const auto &s : systems_) {
-        s->update(now, *this);
-      }
-      productions = cascade_.process(/*freshTimestamp=*/false);
-      flushDetachedNodes();
-    } while (productions != 0);
-    finishPhase(&TickTimings::systemsAndCascadeMs);
-    // §29.2.4: Script eventsProcessed() runs after the batch drains. Each hook
-    // may post + drain further events (it calls process() internally).
-    for (const auto &hook : postCascade_) {
-      hook(*this);
-      flushDetachedNodes();
-    }
-    finishPhase(&TickTimings::postCascadeMs);
-    transforms_.propagate(dirty_);        // dirtied locals -> world transforms
-    finishPhase(&TickTimings::transformsMs);
-    bounds_.propagate(dirty_, transforms_); // dirtied geometry -> bounds
-    finishPhase(&TickTimings::boundsMs);
-  }
+            std::vector<IngressOutcome> *outcomes);
 
   /** @brief Drain pending events without advancing the clock.
    * Standalone outermost calls begin a fresh cascade. Calls inside tick (including
    * Script post-cascade hooks), or nested inside another drain, share its guards.
    */
-  void process() {
-    auto invocation = callbacks_.enter();
-    cascade_.process(/*freshTimestamp=*/!ticking_);
-    if (!ticking_) flushDetachedNodes();
-  }
+  void process();
 
   double now() const { return now_; }
 
@@ -732,17 +443,7 @@ public:
   /// §35 layers. Every node belongs to one layer: a LayerSet.layers entry, or
   /// layer 0 (null) for everything outside them. The index is rebuilt lazily
   /// after a topology change.
-  const layering::LayerIndex &layerIndex() const {
-    if (!layersValid_ || layersTopology_ != sceneTopologyRevision_) {
-      std::vector<const X3DNode *> roots;
-      for (const auto &weak : sceneRoots_)
-        if (auto root = weak.lock()) roots.push_back(root.get());
-      layers_.build(roots);
-      layersTopology_ = sceneTopologyRevision_;
-      layersValid_ = true;
-    }
-    return layers_;
-  }
+  const layering::LayerIndex &layerIndex() const;
   /// The layer `n` belongs to (null = layer 0).
   const X3DNode *layerOf(const X3DNode *n) const { return layerIndex().layerOf(n); }
   /// The navigation layer selected by LayerSet.activeLayer (null = layer 0).
@@ -808,11 +509,7 @@ public:
 
   /// True while EXPLORE is the active layer's navigation mode and Shift is
   /// held: the pointer belongs to navigation, not to sensors (§23.4.4).
-  bool pointerReservedForNavigation() const {
-    if (!(pointer_.modifiers & kModifierShift)) return false;
-    return resolveNavigationMode(dynamic_cast<const x3d::nodes::NavigationInfo *>(
-               boundNavigationInfo())) == NavigationMode::Explore;
-  }
+  bool pointerReservedForNavigation() const;
 
   /// Read-only access to the current pointer snapshot (for PointingSensorSystem).
   const PointerState &pointerState() const { return pointer_; }
@@ -884,19 +581,7 @@ public:
         : address(a), node(a.node), field(a.field), value(v), time(t), turn(n), author_(author) {}
 
   private:
-    void resolve() const {
-      if (resolved_) return;
-      resolved_ = true;
-      if (!node) return;
-      if ((info_ = findField(*node, field))) {
-        type_ = info_->type;
-        access_ = info_->access;
-        return;
-      }
-      if (author_)
-        for (const auto &f : author_->authorFields(*node))
-          if (f.x3dName == field) { type_ = f.type; access_ = f.access; return; }
-    }
+    void resolve() const;
     const DynamicFieldStore *author_;
     mutable bool resolved_ = false;
     mutable const FieldInfo *info_ = nullptr;
@@ -921,104 +606,32 @@ public:
    *        detached (detachNodes), so it can never outlive the node it
    *        captures a raw pointer to. Use for per-node listeners.
    */
-  ListenerId addFieldWriteListener(const X3DNode *owner, FieldListener l) {
-    const ListenerId id = nextListenerId_++;
-    writable(fieldWriteListeners_).push_back({id, owner, std::move(l)});
-    listenerIndex_[id] = {ListenerKind::Global, owner};
-    return id;
-  }
+  ListenerId addFieldWriteListener(const X3DNode *owner, FieldListener l);
   /// Called only for writes to `node` itself, and removed when `node` is
   /// detached. Dispatch looks the node up instead of offering the write to
   /// every listener, so a System that watches one field set per node (shaders
   /// per Appearance) costs nothing on unrelated writes.
-  ListenerId addNodeFieldWriteListener(const X3DNode *node, FieldListener l) {
-    const ListenerId id = nextListenerId_++;
-    writable(nodeFieldWriteListeners_)[node].push_back({id, std::move(l)});
-    listenerIndex_[id] = {ListenerKind::Node, node};
-    return id;
-  }
+  ListenerId addNodeFieldWriteListener(const X3DNode *node, FieldListener l);
   /// Called once per delivery to one readable field (inputOutput or
   /// outputOnly, author fields included) of `node`, by any path: cascade
   /// delivery, ROUTE, staged ingress, writeField or a generated output. Field
   /// aliases resolve to the canonical name. Throws invalid_argument for a null
   /// node, an unknown field or one that cannot be read. Removed with
   /// removeListener or when `node` is detached.
-  ListenerId observe(const X3DNode *node, std::string_view field, FieldListener l) {
-    if (!node || !l) throw std::invalid_argument("observe needs a node and a callback");
-    const std::string canonical = resolveFieldAlias(node, *authorFields_, std::string(field));
-    bool found = false;
-    for (const auto &info : effectiveFields(*node, *authorFields_)) {
-      if (info.x3dName != canonical) continue;
-      if ((info.access != AccessType::InputOutput && info.access != AccessType::OutputOnly) ||
-          !info.get)
-        throw std::invalid_argument("observe needs a readable field: " + canonical);
-      found = true;
-      break;
-    }
-    if (!found) throw std::invalid_argument("observe: unknown field " + canonical);
-    const ListenerId id = nextListenerId_++;
-    writable(fieldObservers_)[node].push_back({id, canonical, std::move(l)});
-    listenerIndex_[id] = {ListenerKind::Field, node};
-    return id;
-  }
+  ListenerId observe(const X3DNode *node, std::string_view field, FieldListener l);
   /// Remove exactly one registration. Safe from inside any callback, its own
   /// included: a removed listener is not called again, even for a write
   /// already being dispatched. False if the id is unknown or already removed
   /// (including by its node's detach).
-  bool removeListener(ListenerId id) {
-    auto it = listenerIndex_.find(id);
-    if (it == listenerIndex_.end()) return false;
-    const auto [kind, node] = it->second;
-    listenerIndex_.erase(it);
-    ++listenerRemovals_;
-    auto drop = [id](auto &v) {
-      v.erase(std::remove_if(v.begin(), v.end(), [id](const auto &e) { return e.id == id; }), v.end());
-    };
-    switch (kind) {
-    case ListenerKind::Global: drop(writable(fieldWriteListeners_)); break;
-    case ListenerKind::Node: {
-      auto &map = writable(nodeFieldWriteListeners_);
-      if (auto f = map.find(node); f != map.end()) { drop(f->second); if (f->second.empty()) map.erase(f); }
-      break;
-    }
-    case ListenerKind::Field: {
-      auto &map = writable(fieldObservers_);
-      if (auto f = map.find(node); f != map.end()) { drop(f->second); if (f->second.empty()) map.erase(f); }
-      break;
-    }
-    case ListenerKind::Detach: drop(writable(detachListeners_)); break;
-    }
-    return true;
-  }
+  bool removeListener(ListenerId id);
   /// Remove every listener tagged with or scoped to `owner` (no-op if none).
-  void removeFieldWriteListeners(const X3DNode *owner) {
-    ++listenerRemovals_;
-    auto owned = [owner](const GlobalListener &e) { return e.owner == owner; };
-    if (owner && std::any_of(fieldWriteListeners_->begin(), fieldWriteListeners_->end(), owned)) {
-      auto &list = writable(fieldWriteListeners_);
-      for (const auto &e : list) if (e.owner == owner) listenerIndex_.erase(e.id);
-      list.erase(std::remove_if(list.begin(), list.end(), owned), list.end());
-    }
-    if (auto f = nodeFieldWriteListeners_->find(owner); f != nodeFieldWriteListeners_->end()) {
-      for (const auto &e : f->second) listenerIndex_.erase(e.id);
-      writable(nodeFieldWriteListeners_).erase(owner);
-    }
-    if (auto f = fieldObservers_->find(owner); f != fieldObservers_->end()) {
-      for (const auto &e : f->second) listenerIndex_.erase(e.id);
-      writable(fieldObservers_).erase(owner);
-    }
-  }
+  void removeFieldWriteListeners(const X3DNode *owner);
 
   /// Called once for each node as detachNodes releases it, before its
   /// identity is released and its listeners removed. Remove with
   /// removeListener.
   using NodeDetachListener = std::function<void(const X3DNode *)>;
-  ListenerId addNodeDetachListener(NodeDetachListener fn) {
-    const ListenerId id = nextListenerId_++;
-    writable(detachListeners_).push_back({id, std::move(fn)});
-    listenerIndex_[id] = {ListenerKind::Detach, nullptr};
-    return id;
-  }
+  ListenerId addNodeDetachListener(NodeDetachListener fn);
 
   // --- Node identity -----------------------------------------------------------
 
@@ -1054,11 +667,7 @@ private:
     return *p;
   }
 
-  void installFieldWriteObserver() {
-    cascade_.observer_ = [this](const FieldAddress &a, std::any retained, const std::any &value) {
-      onFieldWritten(a, std::move(retained), value);
-    };
-  }
+  void installFieldWriteObserver();
 
 public:
   void setPointerConsumedBySensor(bool v) { pointerConsumedBySensor_ = v; }
@@ -1073,26 +682,10 @@ public:
   /// The first-path world frame of `node` (its own Transform included), with the
   /// §36 layout frames above it formed for its layer's camera. Equals worldOf()
   /// in a scene without screen-relative nodes.
-  Mat4 frameOf(const X3DNode *node) const {
-    if (!layerIndex().hasScreenNodes()) return worldOf(node);
-    std::vector<const X3DNode *> ancestors; // parent first
-    const Mat4 plain = pick_.worldOf(node, &ancestors);
-    if (!std::any_of(ancestors.begin(), ancestors.end(),
-                     [](const X3DNode *n) { return layout::isLayoutFrame(n); }))
-      return plain;
-    extract::PathKey path(ancestors.rbegin(), ancestors.rend());
-    path.push_back(node);
-    return layoutPathFrame(path, node);
-  }
+  Mat4 frameOf(const X3DNode *node) const;
   /// The world frame of the last node of `path` (its own Transform included),
   /// with layout frames above it.
-  Mat4 layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const {
-    const X3DNode *layer = layering::layerOfPath(path);
-    const layout::FrameSource frames = frameSource();
-    Mat4 m = pick_.liveWorld(path, cameraWorldPosition(layer), cameraWorldUp(layer), &frames);
-    if (TransformSystem::isTransform(node)) m = m * TransformSystem::localMatrix(node, geoProjection());
-    return m;
-  }
+  Mat4 layoutPathFrame(const extract::PathKey &path, const X3DNode *node) const;
 
   /// The world frame of `node` reached through `viaPath` (a pick path that passes
   /// through `node`'s parent): the frame of that occurrence, so a USE'd pointing
@@ -1100,20 +693,7 @@ public:
   /// picked (§20.2.1). Under a §36 layout frame (LayoutGroup, LayoutLayer,
   /// ScreenGroup) this is the screen-relative frame the geometry was picked in.
   /// A path not through the parent gives worldOf(node).
-  Mat4 worldOf(const X3DNode *node, const extract::PathKey &viaPath) const {
-    for (std::size_t i = viaPath.size(); i-- > 0;) {
-      bool parent = false;
-      forEachChildNode(*viaPath[i], [&](const x3d::core::FieldInfo &,
-                                        const std::shared_ptr<X3DNode> &c) {
-        parent = parent || c.get() == node;
-      });
-      if (!parent) continue;
-      extract::PathKey prefix(viaPath.begin(), viaPath.begin() + static_cast<std::ptrdiff_t>(i + 1));
-      prefix.push_back(node);
-      return layoutPathFrame(prefix, node);
-    }
-    return worldOf(node);
-  }
+  Mat4 worldOf(const X3DNode *node, const extract::PathKey &viaPath) const;
 
   /// Closest pick along a world-space ray (PickResult.hit == false on a miss).
   /// Threads the live viewer pose so geometry under a Billboard is picked in the
@@ -1149,47 +729,23 @@ public:
     if (n) dirty_.markDirty(n, DirtyBounds);
   }
 
-  PickResult pick(const Ray &worldRay) const {
-    pickCalls_.fetch_add(1, std::memory_order_relaxed);
-    const layout::FrameSource frames = frameSource();
-    return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(), cameraWorldUp(),
-                             x3d::kMaxGraphWalkVisits, &transforms_, PickLayer{}, &frames);
-  }
+  PickResult pick(const Ray &worldRay) const;
   /// Closest pick within one layer (null = layer 0), with that layer's viewer
   /// orienting its Billboards. Misses if the layer is not drawn or not pickable.
-  PickResult pick(const Ray &worldRay, const X3DNode *layer) const {
-    pickCalls_.fetch_add(1, std::memory_order_relaxed);
-    const layout::FrameSource frames = frameSource();
-    return pick_.pickClosest(worldRay, bounds_, cameraWorldPosition(layer),
-                             cameraWorldUp(layer), x3d::kMaxGraphWalkVisits, &transforms_,
-                             PickLayer{true, layer}, &frames);
-  }
+  PickResult pick(const Ray &worldRay, const X3DNode *layer) const;
   /// The pointer's pick (§35.2: layers are tried from the top down and the
   /// first layer with a hit wins). With per-layer rays (setPointerLayerRays) each
   /// layer is tested with its own ray; otherwise the single pointer ray is
   /// tested against every drawn, pickable layer.
-  PickResult pickPointer() const {
-    if (pointer_.layerRays.empty()) return pick(pointer_.ray);
-    for (auto it = pointer_.layerRays.rbegin(); it != pointer_.layerRays.rend(); ++it) {
-      PickResult hit = pickPointerLayer(*it);
-      if (hit.hit) return hit;
-    }
-    return {};
-  }
+  PickResult pickPointer() const;
 
-  PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const {
-    if (!(bearing.pickDistance > 0)) return {};
-    PickResult hit = pick(bearing.ray, bearing.layer);
-    return hit.distance <= bearing.pickDistance ? hit : PickResult{};
-  }
+  PickResult pickPointerLayer(const PointerState::LayerRay &bearing) const;
 
   /// Avatar collision query (ISO 19775-1 §23.4.2): the closest collidable hit of
   /// a world ray within maxDist; `groups` receives the enclosing enabled
   /// Collision nodes. See PickSystem::castCollidable for the traversal rules.
   PickResult collide(const Ray &worldRay, float maxDist,
-                     std::vector<X3DNode *> *groups = nullptr) const {
-    return pick_.castCollidable(worldRay, maxDist, groups);
-  }
+                     std::vector<X3DNode *> *groups = nullptr) const;
 
   /// §36.4.3: a LayoutLayer without a bound Viewpoint is seen through a default
   /// OrthoViewpoint (position 0 0 10, fieldOfView -1 -1 1 1), as X_ITE does.
@@ -1200,40 +756,12 @@ public:
 
   /// The camera of `layer` (null = layer 0): its view matrix and the projection
   /// parameters of its bound Viewpoint (an OrthoViewpoint is orthographic).
-  extract::CameraDesc cameraOf(const X3DNode *layer) const {
-    extract::CameraDesc cam;
-    cam.viewMatrix = viewMatrix(layer);
-    if (isUnboundLayoutLayer(layer)) {
-      cam.ortho = true;
-      cam.orthoFieldOfView = {-1, -1, 1, 1};
-    } else if (const X3DNode *vp = boundViewpoint(layer)) {
-      applyViewpointProjection(cam, vp, boundNavigationInfo(layer));
-    } else {
-      applyViewpointProjection(cam, nullptr, boundNavigationInfo(layer));
-    }
-    return cam;
-  }
+  extract::CameraDesc cameraOf(const X3DNode *layer) const;
 
   /// Every Viewpoint and OrthoViewpoint in `layer` (null = layer 0), in
   /// document order: its identity, description, authored world pose (without
   /// the user's navigation offset) and the camera it gives when bound.
-  std::vector<ViewpointDesc> viewpoints(const X3DNode *layer) {
-    std::vector<ViewpointDesc> out;
-    const X3DNode *nav = boundNavigationInfo(layer);
-    const X3DNode *bound = boundViewpoint(layer);
-    for (X3DNode *vp : bindings_.enrolled("Viewpoint", layer)) {
-      ViewpointDesc d;
-      d.id = idOf(vp);
-      d.node = vp;
-      d.description = geombounds::getField<std::string>(*vp, "description", {});
-      d.worldPose = pick_.worldOf(vp) * viewpointLocalPose(*vp);
-      d.camera.viewMatrix = d.worldPose.inverse();
-      applyViewpointProjection(d.camera, vp, nav);
-      d.bound = vp == bound;
-      out.push_back(std::move(d));
-    }
-    return out;
-  }
+  std::vector<ViewpointDesc> viewpoints(const X3DNode *layer);
   std::vector<ViewpointDesc> viewpoints() { return viewpoints(activeLayer()); }
 
   /// The projection parameters a camera takes from viewpoint `vp` (null: none
@@ -1242,32 +770,7 @@ public:
   /// the avatarSize collision radius and far the visibilityLimit (0: no limit,
   /// the default far plane stays). All in the viewpoint's coordinate system.
   static void applyViewpointProjection(extract::CameraDesc &cam, const X3DNode *vp,
-                                       const X3DNode *nav) {
-    float nearD = -1.0f, farD = -1.0f;
-    if (vp) {
-      if (vp->nodeTypeName() == "OrthoViewpoint") {
-        cam.ortho = true;
-        cam.orthoFieldOfView = layering::read<std::vector<float>>(*vp, "fieldOfView", {});
-      } else {
-        cam.fieldOfView = layering::read<float>(*vp, "fieldOfView", 0.7854f);
-      }
-      nearD = layering::read<float>(*vp, "nearDistance", -1.0f);
-      farD = layering::read<float>(*vp, "farDistance", -1.0f);
-    }
-    if (nav) {
-      if (!(nearD > 0.0f)) {
-        const auto avatar = layering::read<std::vector<float>>(*nav, "avatarSize", {});
-        if (!avatar.empty() && avatar.front() > 0.0f) nearD = 0.5f * avatar.front();
-      }
-      if (!(farD > 0.0f)) farD = layering::read<float>(*nav, "visibilityLimit", 0.0f);
-    }
-    if (nearD > 0.0f && std::isfinite(nearD)) cam.nearPlane = nearD;
-    if (farD > 0.0f && std::isfinite(farD)) {
-      cam.farPlane = farD;
-      cam.farLimited = true;
-      if (farD <= cam.nearPlane) cam.nearPlane = 0.5f * farD;
-    }
-  }
+                                       const X3DNode *nav);
 
   /// The drawing surface (§36 Layout PIXEL units, ScreenGroup, ScreenFontStyle).
   /// Hosts call this when the window size or pixel density changes.
@@ -1282,13 +785,7 @@ public:
   /// is viewMatrix(). Any other layer views from its own bound Viewpoint and that
   /// viewpoint's stored offset; host head tracking and the absolute viewer pose
   /// steer only the navigation layer, so a HUD layer stays fixed on screen.
-  Mat4 viewMatrix(const X3DNode *layer) const {
-    if (isUnboundLayoutLayer(layer)) return layoutLayerView();
-    if (layer == activeLayer()) return viewMatrix();
-    X3DNode *vp = boundViewpoint(layer);
-    if (!vp) return Mat4::identity();
-    return (pick_.worldOf(vp) * viewpointLocalPose(*vp) * viewpointOffset(vp).local).inverse();
-  }
+  Mat4 viewMatrix(const X3DNode *layer) const;
   /// Viewer position / up of `layer`, as cameraWorldPosition() / cameraWorldUp().
   SFVec3f cameraWorldPosition(const X3DNode *layer) const {
     return viewMatrix(layer).inverse().transformPoint(SFVec3f{0, 0, 0});
@@ -1301,59 +798,19 @@ public:
   /// takes precedence; otherwise view = worldOf · authoredPose · navOffset ·
   /// headPose. Authored position/orientation stay pristine (§23.2.3). With no
   /// bound Viewpoint, head tracking composes at the world origin.
-  Mat4 viewMatrix() const {
-    if (isUnboundLayoutLayer(activeLayer())) return layoutLayerView();
-    if (viewerWorldPose_) return viewerWorldPose_->inverse();
-    X3DNode *vp = boundViewpoint();
-    const Mat4 base = vp ? boundViewpointWorldPose() * viewpointOffset(vp).local
-                        : Mat4::identity();
-    const Mat4 cam = base *
-                     (Mat4::translation(head_.position) * Mat4::rotation(head_.orientation));
-    return cam.inverse();
-  }
+  Mat4 viewMatrix() const;
 
   /// Authored camera-to-world pose of the bound Viewpoint, or identity if none.
   /// Includes its ancestor frame (first path) and GeoViewpoint tangent frame;
   /// excludes navigation, head tracking, and the absolute host override.
-  Mat4 boundViewpointWorldPose() const {
-    X3DNode *vp = boundViewpoint();
-    if (!vp) return Mat4::identity();
-    const Mat4 pose = viewpointLocalPose(*vp);
-    // worldOf walks the scene to find the viewpoint's first path; camera
-    // queries come many times per tick (every pick, every Switch/LOD/Billboard
-    // consumer). Hold the result until one of its transform ancestors is written,
-    // the binding changes, or the topology does.
-    const std::uint64_t topology = sceneTopologyRevision();
-    if (!vpWorldValid_ || vpWorldNode_ != vp || vpWorldTopology_ != topology) {
-      vpWorld_ = pick_.worldOf(vp, &vpWorldAncestors_);
-      vpWorldNode_ = vp;
-      vpWorldTopology_ = topology;
-      vpWorldValid_ = true;
-    }
-    return vpWorld_ * pose;
-  }
+  Mat4 boundViewpointWorldPose() const;
 
   /// A viewpoint's authored pose in its parent frame: position + orientation,
   /// or the GeoViewpoint tangent frame (§25.3.11).
-  Mat4 viewpointLocalPose(const X3DNode &vp) const {
-    SFRotation ori = geombounds::getField<SFRotation>(vp, "orientation", {0,0,1,0});
-    Mat4 pose;
-    if (dynamic_cast<const x3d::nodes::GeoViewpoint *>(&vp) != nullptr) {
-      // §25.3.11: position is geographic; orientation is relative to local east/up/south.
-      if (!geo::tangentFrameOf(vp, geo::fieldOf<SFVec3d>(vp, "position", {0,0,0}), pose, geoProjection()))
-        pose = Mat4::identity();
-      return pose * Mat4::rotation(ori);
-    }
-    return Mat4::translation(geombounds::getVec3fLenient(vp, "position", {0,0,0})) *
-           Mat4::rotation(ori);
-  }
+  Mat4 viewpointLocalPose(const X3DNode &vp) const;
 
   // Per-viewpoint user offset (process-local; §23.3.1 relative viewing transform).
-  const ViewpointOffset &viewpointOffset(X3DNode *vp) const {
-    static const ViewpointOffset kIdentity{};
-    auto it = offsets_.find(vp);
-    return it == offsets_.end() ? kIdentity : it->second;
-  }
+  const ViewpointOffset &viewpointOffset(X3DNode *vp) const;
   void setViewpointOffset(X3DNode *vp, const ViewpointOffset &off) { offsets_[vp] = off; }
 
   /// Override the viewer with a rigid camera-to-world matrix in X3D world
@@ -1367,12 +824,7 @@ public:
   /// Accepted matrices are re-orthonormalized, so float drift accumulated by a
   /// host's tracking or navigation never reaches the view as scale or shear.
   static constexpr float kViewerPoseTolerance = 1e-3f;
-  bool setViewerWorldPose(const Mat4 &pose) {
-    auto rigid = rigidViewerPose(pose);
-    if (!rigid) return false;
-    viewerWorldPose_ = *rigid;
-    return true;
-  }
+  bool setViewerWorldPose(const Mat4 &pose);
   /// Resume the bound Viewpoint (or world origin) + stored head pose.
   void clearViewerWorldPose() { viewerWorldPose_.reset(); }
 
@@ -1392,57 +844,13 @@ public:
 
   /// The rigid pose setViewerWorldPose would store for `pose`, or nullopt when
   /// it rejects the matrix (see there).
-  static std::optional<Mat4> rigidViewerPose(const Mat4 &pose) {
-    for (float v : pose.m)
-      if (!std::isfinite(v)) return std::nullopt;
-    const float tol = kViewerPoseTolerance;
-    if (std::fabs(pose.m[3]) > tol || std::fabs(pose.m[7]) > tol ||
-        std::fabs(pose.m[11]) > tol || std::fabs(pose.m[15] - 1.0f) > tol)
-      return std::nullopt;
-    using V = std::array<double, 3>;
-    auto col = [&](int c) { return V{pose.m[c * 4], pose.m[c * 4 + 1], pose.m[c * 4 + 2]}; };
-    auto dot = [](const V &a, const V &b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
-    const V x = col(0), y = col(1), z = col(2);
-    for (const V &c : {x, y, z})
-      if (std::fabs(dot(c, c) - 1.0) > 2.0 * tol) return std::nullopt;
-    if (std::fabs(dot(x, y)) > tol || std::fabs(dot(y, z)) > tol ||
-        std::fabs(dot(x, z)) > tol)
-      return std::nullopt;
-    const V cr{x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2],
-               x[0] * y[1] - x[1] * y[0]};
-    if (dot(cr, z) <= 0.0) return std::nullopt; // reflection
-    // Gram-Schmidt: keep x's direction, then y's plane; z completes the frame.
-    auto norm = [&](V v) {
-      const double l = std::sqrt(dot(v, v));
-      return V{v[0] / l, v[1] / l, v[2] / l};
-    };
-    const V nx = norm(x);
-    const double d = dot(nx, y);
-    const V ny = norm(V{y[0] - d * nx[0], y[1] - d * nx[1], y[2] - d * nx[2]});
-    const V nz{nx[1] * ny[2] - nx[2] * ny[1], nx[2] * ny[0] - nx[0] * ny[2],
-               nx[0] * ny[1] - nx[1] * ny[0]};
-    Mat4 out = pose;
-    for (int r = 0; r < 3; ++r) {
-      out.m[r] = static_cast<float>(nx[r]);
-      out.m[4 + r] = static_cast<float>(ny[r]);
-      out.m[8 + r] = static_cast<float>(nz[r]);
-    }
-    out.m[3] = out.m[7] = out.m[11] = 0.0f;
-    out.m[15] = 1.0f;
-    return out;
-  }
+  static std::optional<Mat4> rigidViewerPose(const Mat4 &pose);
 
   /// Keep host-owned nodes live while they are unreachable from the scene
   /// roots: their fields, ROUTEs and attached systems keep working when a graph
   /// edit detaches them. They are not render roots. The caller attaches its own
   /// systems; this only records liveness.
-  void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes) {
-    for (const auto &node : nodes) {
-      if (!node) continue;
-      retainedNodes_.push_back(node);
-      collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
-    }
-  }
+  void retainNodes(const std::vector<std::shared_ptr<X3DNode>> &nodes);
 
 private:
   using NodeRefs = std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>>;
@@ -1451,265 +859,40 @@ private:
   // node that leaves the scene can be told apart from one that was destroyed.
   void collectSubtreeRefs(const std::shared_ptr<X3DNode> &root,
                           std::unordered_set<const X3DNode *> &nodes, NodeRefs &refs,
-                          std::size_t depth = 0) const {
-    if (!root || depth >= kMaxNestingDepth || !nodes.insert(root.get()).second) return;
-    refs[root.get()] = root;
-    forEachChildNode(*root, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
-      collectSubtreeRefs(child, nodes, refs, depth + 1);
-    });
-    for (const auto &field : authorFields_->authorFields(*root)) {
-      if (!field.get) continue;
-      if (field.type == X3DFieldType::SFNode) {
-        const auto value = field.get(*root);
-        if (const auto *child = std::any_cast<SFNode>(&value))
-          collectSubtreeRefs(*child, nodes, refs, depth + 1);
-      } else if (field.type == X3DFieldType::MFNode) {
-        const auto value = field.get(*root);
-        if (const auto *children = std::any_cast<MFNode>(&value))
-          for (const auto &child : *children) collectSubtreeRefs(child, nodes, refs, depth + 1);
-      }
-    }
-  }
+                          std::size_t depth = 0) const;
 
   // Drop the kept ROUTEs and the removed mark of removed nodes that have since
   // been destroyed, so neither grows with every removal and a node built at a
   // dead node's address starts clean.
-  void purgeParkedRoutes() {
-    std::unordered_set<const X3DNode *> dead;
-    for (const auto &[node, ref] : parkedRoutes_)
-      if (ref.expired()) dead.insert(node);
-    if (dead.empty()) return;
-    graph_.removeNodes(dead);
-    for (const X3DNode *n : dead) {
-      parkedRoutes_.erase(n);
-      cascade_.removed_.erase(n);
-    }
-  }
+  void purgeParkedRoutes();
 
-  void attachNode(X3DNode *node) {
-    if (auto parked = parkedRoutes_.find(node); parked != parkedRoutes_.end()) {
-      // A new node at a destroyed node's address must not inherit its ROUTEs.
-      if (parked->second.expired()) graph_.removeNodes({node});
-      parkedRoutes_.erase(parked);
-    }
-    cascade_.removed_.erase(node);
-    if (pendingDetach_.erase(node)) return;
-    for (const auto &system : systems_) system->attach(node, *this);
-    if (dynamic_cast<X3DBindableNode *>(node)) bindings_.enrollAdditional(node);
-  }
+  void attachNode(X3DNode *node);
 
-  void captureSceneNodes(const Scene &scene) {
-    sceneGraphBuilt_ = true;
-    sceneRoots_.clear();
-    for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);
-    for (const auto &peer : scene.protoPeerNodes) sceneRoots_.push_back(peer);
-    sceneNodes_.clear();
-    nodeRefs_.clear();
-    for (const auto &root : sceneRoots_)
-      if (const auto node = root.lock()) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
-    for (const auto &node : retainedNodes_) collectSubtreeRefs(node, sceneNodes_, nodeRefs_);
-    std::unordered_set<const X3DNode *> unattached;
-    for (const auto *node : pendingDirty_.changedNodes())
-      if (!sceneNodes_.count(node)) unattached.insert(node);
-    pendingDirty_.removeNodes(unattached);
-  }
+  void captureSceneNodes(const Scene &scene);
 
-  void rootNodesChanged(Scene &scene) {
-    sceneRoots_.clear();
-    for (const auto &root : scene.rootNodes) sceneRoots_.push_back(root);
-    for (const auto &peer : scene.protoPeerNodes) sceneRoots_.push_back(peer);
-    synchronizeSceneNodes();
-    transforms_.buildIndex(scene);
-    bounds_.buildBounds(scene, transforms_);
-    layersValid_ = false;
-    pick_.build(scene);
-    vpWorldValid_ = false;
-    markSceneTopologyChanged();
-  }
+  void rootNodesChanged(Scene &scene);
 
   // An SFNode/MFNode write made while removal events drain (a beforeDetach
   // handler or a ROUTE it fires) asks for another pass instead of re-entering:
   // the outer walk would otherwise report the same removals twice and then
   // overwrite the inner pass's sceneNodes_ with its own stale walk.
-  void synchronizeSceneNodes() {
-    if (synchronizingScene_) { resyncScene_ = true; return; }
-    synchronizingScene_ = true;
-    struct Reset {
-      bool &flag;
-      ~Reset() { flag = false; }
-    } reset{synchronizingScene_};
-    // Each pass reports only nodes that left since the previous one; a scene
-    // that keeps rewiring itself from its own removal events stops here and
-    // is caught up by the next structural write or scene build.
-    for (int pass = 0; pass < kMaxSceneSyncPasses; ++pass) {
-      resyncScene_ = false;
-      synchronizeSceneNodesOnce();
-      if (!resyncScene_) return;
-    }
-  }
+  void synchronizeSceneNodes();
 
-  void synchronizeSceneNodesOnce() {
-    // A destroyed node's ROUTEs go before any new node can reuse its address.
-    purgeParkedRoutes();
-    std::unordered_set<const X3DNode *> reachable;
-    NodeRefs refs;
-    for (const auto &root : sceneRoots_)
-      if (const auto node = root.lock()) collectSubtreeRefs(node, reachable, refs);
-    for (const auto &node : retainedNodes_) collectSubtreeRefs(node, reachable, refs);
-    std::unordered_set<const X3DNode *> removed;
-    for (const auto *node : sceneNodes_)
-      if (!reachable.count(node)) {
-        removed.insert(node);
-        // Keep its ROUTEs while something still owns it.
-        if (auto known = nodeRefs_.find(node); known != nodeRefs_.end())
-          parkedRoutes_[node] = known->second;
-      }
-    nodeRefs_ = std::move(refs);
-    // Systems report what the removal ends (§22.4.3) while the nodes and
-    // their ROUTEs are still live; the events drain in this timestamp.
-    if (!removed.empty()) {
-      for (const X3DNode *n : removed)
-        for (const auto &s : systems_) s->beforeDetach(const_cast<X3DNode *>(n), *this);
-      cascade_.process(/*freshTimestamp=*/!ticking_);
-    }
-    const auto previous = std::move(sceneNodes_);
-    sceneNodes_ = reachable;
-    if (ticking_ || cascade_.processDepth_ != 0) {
-      pendingDetach_.insert(removed.begin(), removed.end());
-      cascade_.removeNodes(removed);
-    } else {
-      detachNodes(removed, false);
-    }
-    for (const auto *node : reachable)
-      if (!previous.count(node) && sceneNodes_.count(node))
-        attachNode(const_cast<X3DNode *>(node));
-  }
+  void synchronizeSceneNodesOnce();
 
-  void flushDetachedNodes() {
-    if (cascade_.processDepth_ != 0) return;
-    while (!pendingDetach_.empty()) {
-      auto nodes = std::move(pendingDetach_);
-      pendingDetach_.clear();
-      auto retained = std::move(retainedNodeValues_);
-      retainedNodeValues_.clear();
-      detachNodes(nodes, false);
-    }
-    retainedNodeValues_.clear();
-  }
+  void flushDetachedNodes();
 
   /// Map a delivered field to dirty flags on its node.
   // A field was written (cascade delivery or writeField): feed dirty tracking,
   // then the Systems that react to inputOutput writes.
-  void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value) {
-    // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
-    if (retained.has_value() && (ticking_ || cascade_.processDepth_ != 0))
-      retainedNodeValues_.push_back(std::move(retained));
-    classifyDirty(a);
-    if (vpWorldValid_ && a.node && TransformSystem::isTransform(a.node) &&
-        std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
-      vpWorldValid_ = false;
-    if (a.node && (dynamic_cast<const x3d::nodes::X3DGeometryNode *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::X3DGeometricPropertyNode *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::X3DNurbsControlCurveNode *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::NurbsTextureCoordinate *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::Contour2D *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::GaussianSplats *>(a.node) != nullptr ||
-                   dynamic_cast<const x3d::nodes::X3DVolumeDataNode *>(a.node) != nullptr))
-      pick_.invalidateMeshes();
-    // Snapshots: a listener may add or remove listeners while it runs. The
-    // write is offered to the set registered before it, less any removed
-    // since (checked only once a removal has happened during this dispatch).
-    const auto listeners = fieldWriteListeners_;
-    const std::uint64_t removals = listenerRemovals_;
-    auto live = [&](ListenerId id) {
-      return listenerRemovals_ == removals || listenerIndex_.count(id) != 0;
-    };
-    const bool nodeLive = a.node && !cascade_.removed_.count(a.node);
-    std::shared_ptr<NodeFieldWriteListeners> nodes;
-    std::shared_ptr<FieldObserverMap> observers;
-    if (nodeLive && !nodeFieldWriteListeners_->empty()) nodes = nodeFieldWriteListeners_;
-    if (nodeLive && !fieldObservers_->empty()) observers = fieldObservers_;
-    if (listeners->empty() && !nodes && !observers) return;
-    const FieldEvent event(a, value, now_, tickGeneration_, authorFields_.get());
-    for (const auto &l : *listeners)
-      if ((!l.owner || !cascade_.removed_.count(l.owner)) && live(l.id)) l.fn(event);
-    if (nodes)
-      if (auto found = nodes->find(a.node); found != nodes->end())
-        for (const auto &l : found->second)
-          if (live(l.id)) l.fn(event);
-    if (observers)
-      if (auto found = observers->find(a.node); found != observers->end())
-        for (const auto &o : found->second)
-          if (o.field == a.field && live(o.id)) o.fn(event);
-  }
+  void onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value);
 
   // X3D 4.1 load reports (TextureOutputs.hpp): they describe the loaded
   // image and change nothing that is drawn, so they do not dirty the texture
   // (which would republish every material using it).
-  static bool isTextureLoadOutput(const FieldAddress &a) {
-    if (a.field != "width" && a.field != "height" && a.field != "colorDepth" &&
-        a.field != "depth" && a.field != "hasSound")
-      return false;
-    return dynamic_cast<const x3d::nodes::ImageTexture *>(a.node) != nullptr ||
-           dynamic_cast<const x3d::nodes::ImageTexture3D *>(a.node) != nullptr ||
-           dynamic_cast<const x3d::nodes::MovieTexture *>(a.node) != nullptr;
-  }
+  static bool isTextureLoadOutput(const FieldAddress &a);
 
-  void classifyDirty(const FieldAddress &a) {
-    if (!a.node || isTextureLoadOutput(a)) return;
-    // An unattached node can be edited immediately without its lifetime
-    // extending to the next scene tick.
-    if (!ticking_ && sceneGraphBuilt_ && !sceneNodes_.count(a.node)) return;
-    static const char *kTRS[] = {"translation", "rotation", "scale", "center",
-                                 "scaleOrientation"};
-    static const char *kChildren[] = {"children", "addChildren", "removeChildren"};
-    unsigned flags = DirtyField;
-    bool nodeReferencesChanged = false;
-    bool isTransformNode = TransformSystem::isTransform(a.node);
-    for (const char *f : kChildren)
-      if (a.field == f) { flags = DirtyChildren; nodeReferencesChanged = true; }
-    // Every node-valued field participates in the scene indexes, not just
-    // grouping children. Shape.geometry and geometry.coord replacements can
-    // release their old node immediately and must refresh both indexes.
-    if (const auto f = findEffectiveField(*a.node, *authorFields_, a.field);
-        f && (f->type == X3DFieldType::SFNode || f->type == X3DFieldType::MFNode)) {
-      flags |= DirtyChildren;
-      nodeReferencesChanged = true;
-      markSceneTopologyChanged();
-    }
-    // Switch selection changes preserve node references and the transform
-    // index. A PROTO/Script field that happens to be named whichChoice is an
-    // ordinary field write and keeps DirtyField.
-    if (a.field == "whichChoice" && dynamic_cast<const x3d::nodes::Switch *>(a.node) != nullptr)
-      flags = DirtyActiveChild;
-    // visible changes active traversal even when the hidden branch emitted no
-    // RenderItems, so it must invalidate the extraction baseline.
-    if (a.field == "visible") flags |= DirtyChildren;
-    // ISO/IEC 19775-1 §35.4.2: order selects the rendered Layer placements.
-    if (a.field == "order" && dynamic_cast<const x3d::nodes::LayerSet *>(a.node) != nullptr)
-      flags |= DirtyChildren;
-    if (isTransformNode)
-      for (const char *f : kTRS)
-        if (a.field == f) flags = DirtyLocalTransform;
-    if ((a.field == "llimit" || a.field == "ulimit" || a.field == "limitOrientation") &&
-        dynamic_cast<const x3d::nodes::HAnimJoint *>(a.node))
-      flags = DirtyLocalTransform;
-    if (isTransformNode && (a.field == "geoCoords" || a.field == "geoCenter"))
-      flags = DirtyLocalTransform; // §25.3.3 / §25.3.10 dynamic tangent anchors
-    // geoSystem selects the frame's spatial reference, so it changes the local
-    // matrix too; TransformSystem's cached local matrix refreshes only on this bit.
-    if (isTransformNode && a.field == "geoSystem") flags |= DirtyLocalTransform;
-
-    static const char *kBounds[] = {"size", "radius", "height", "bottomRadius",
-        "point", "coord", "controlPoint", "crossSection", "spine", "scale",
-        "geometry", "bboxSize", "string", "maxExtent"};
-    for (const char *f : kBounds)
-      if (a.field == f) { flags |= DirtyBounds; break; }
-    if (flags & DirtyChildren) flags |= DirtyBounds;
-    dirty_.markDirty(a.node, flags);
-    if (!ticking_) pendingDirty_.markDirty(a.node, flags);
-    if (nodeReferencesChanged) synchronizeSceneNodes();
-  }
+  void classifyDirty(const FieldAddress &a);
 
   // Declare before every dependent system so the owner also survives their teardown.
   const std::shared_ptr<const geo::GeoProjection> geoProjection_ = geo::builtinProjectionOwner();

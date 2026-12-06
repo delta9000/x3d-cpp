@@ -12,7 +12,7 @@ related:
 # RuntimeSession and SessionOptions
 
 Header: `x3d/sdk.hpp`; namespace: `x3d::sdk`; target: `x3d_cpp::sdk`.
-The definitions are in `runtime/extract/RuntimeSession.hpp`.
+The declarations are in `runtime/extract/RuntimeSession.hpp` and the definitions in `runtime/extract/RuntimeSession.cpp`.
 
 `RuntimeSession` owns a document, execution context and extractor together.
 It builds scene indices, resolves ROUTEs and attaches the configured systems

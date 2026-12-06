@@ -33,15 +33,15 @@ The old dated specs and plans are at
 | [scene-graph](subsystems/scene-graph.md) | `runtime/X3DScene.hpp`, `runtime/X3DDocument.hpp`, `runtime/X3DRuntime.hpp`, `runtime/scene/` |
 | [hanim](subsystems/hanim.md) | `runtime/hanim/`, `runtime/extract/SceneExtractor.hpp` |
 | [reflection](subsystems/reflection.md) | `src/x3d_cpp_gen/emit/` |
-| [execution-context](subsystems/execution-context.md) | `runtime/events/X3DExecutionContext.hpp`, `runtime/events/X3DSceneBridge.hpp` |
+| [execution-context](subsystems/execution-context.md) | `runtime/events/X3DExecutionContext.hpp`, `runtime/events/X3DExecutionContext.cpp`, `runtime/events/X3DSceneBridge.hpp` |
 | [activation-ownership](subsystems/activation-ownership.md) | `runtime/events/X3DExecutionContext.hpp` |
 | [dirty-bounds-transform](subsystems/dirty-bounds-transform.md) | `runtime/scene/` |
 | [codecs-writers](subsystems/codecs-writers.md) | `runtime/codecs/` |
 | [canonical-xml](subsystems/canonical-xml.md) | `runtime/codecs/CanonicalXmlWriter.hpp`, `runtime/codecs/CanonicalXmlWriter.cpp`, `runtime/codecs/XmlGraphBuilder.cpp` |
 | [parse-readers](subsystems/parse-readers.md) | `runtime/parse/`, `runtime/X3DAuthoredScalarFields.hpp` |
 | [asset-loader-policy](subsystems/asset-loader-policy.md) | `runtime/parse/` |
-| [proto-expand](subsystems/proto-expand.md) | `runtime/X3DProtoExpand.hpp`, `runtime/X3DProtoClone.hpp`, `runtime/X3DProto.hpp`, `runtime/parse/X3DProtoResolver.hpp` |
-| [inline-expand](subsystems/inline-expand.md) | `runtime/InlineExpand.hpp`, `runtime/events/InlineRuntimeSystem.hpp`, `runtime/X3DImportExport.hpp` |
+| [proto-expand](subsystems/proto-expand.md) | `runtime/X3DProtoExpand.hpp`, `runtime/X3DProtoExpand.cpp`, `runtime/X3DProtoClone.hpp`, `runtime/X3DProto.hpp`, `runtime/parse/X3DProtoResolver.hpp` |
+| [inline-expand](subsystems/inline-expand.md) | `runtime/InlineExpand.hpp`, `runtime/InlineExpand.cpp`, `runtime/events/InlineRuntimeSystem.hpp`, `runtime/X3DImportExport.hpp` |
 | [event-cascade](subsystems/event-cascade.md) | `runtime/events/X3DEventCascade.hpp`, `runtime/events/X3DEventGraph.hpp`, `runtime/events/X3DFieldAddress.hpp` |
 | [ROUTEs](subsystems/routes.md) | `runtime/X3DRoute.hpp`, `runtime/events/DynamicField.hpp` |
 | [system-time](subsystems/system-time.md) | `runtime/events/TimeSensorSystem.hpp`, `runtime/events/X3DTimeDependentSystem.hpp` |
@@ -60,7 +60,7 @@ The old dated specs and plans are at
 | [system-texture-decode](subsystems/system-texture-decode.md) | `runtime/extract/TextureResolver.hpp`, `runtime/extract/MultiFormatTextureResolver.hpp`, `runtime/io/stb/`, `runtime/io/wuffs/` |
 | [system-font-metrics](subsystems/system-font-metrics.md) | `runtime/extract/FontMetrics.hpp`, `runtime/io/stbtt/`, `runtime/io/tests/font_metrics_tests.cpp` |
 | [sensors](subsystems/sensors.md) | `runtime/events/X3DSystem.hpp` |
-| [extract](subsystems/extract.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/MeshBuilder.hpp`, `runtime/extract/PackedMesh.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/CameraFit.hpp` |
+| [extract](subsystems/extract.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/SceneExtractor.cpp`, `runtime/extract/MeshBuilder.hpp`, `runtime/extract/PackedMesh.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/extract/CameraFit.hpp` |
 | [extract-deltas](subsystems/extract-deltas.md) | `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp` |
 | [layout](subsystems/layout.md) | `runtime/scene/LayoutFrames.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/scene/PickSystem.hpp`, `runtime/events/X3DExecutionContext.hpp` |
 | [layering](subsystems/layering.md) | `runtime/scene/Layering.hpp`, `runtime/extract/SceneExtractor.hpp`, `runtime/extract/RenderItem.hpp`, `runtime/scene/BindingSystem.hpp`, `runtime/scene/PickSystem.hpp` |

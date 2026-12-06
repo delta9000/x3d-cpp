@@ -1,0 +1,149 @@
+// RuntimeSession.cpp — out-of-line definitions for RuntimeSession.hpp.
+// Owns the document, execution context and extractor together.
+
+#include "RuntimeSession.hpp"
+
+namespace x3d::runtime {
+std::unique_ptr<RuntimeSession> RuntimeSession::create(X3DDocument doc,
+                                                       SessionOptions options) {
+  return std::unique_ptr<RuntimeSession>(
+      new RuntimeSession(std::move(doc), std::move(options)));
+}
+
+void RuntimeSession::tick(double now,
+                          const std::vector<X3DExecutionContext::RetainedInput> &ingress) {
+  tick(now, nullptr, ingress);
+}
+
+void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
+                          const std::vector<X3DExecutionContext::RetainedInput> &ingress) {
+  tick(now, timings, ingress, nullptr);
+}
+
+void RuntimeSession::tick(double now, X3DExecutionContext::TickTimings *timings,
+                          const std::vector<X3DExecutionContext::RetainedInput> &ingress,
+                          std::vector<X3DExecutionContext::IngressOutcome> *outcomes) {
+  budget_.check("RuntimeSession::tick");
+  ctx_.tick(now, timings, ingress, outcomes);
+  auto &pending = doc_.scene.pendingInlineWarnings;
+  doc_.inlineWarnings.insert(doc_.inlineWarnings.end(), pending.begin(),
+                             pending.end());
+  pending.clear();
+  if (scripts_ && browserHandler_)
+    for (auto &request : scripts_->takeBrowserRequests()) browserHandler_(std::move(request));
+}
+
+extract::RenderDelta RuntimeSession::fullSnapshot() {
+  auto out = extractor_.fullSnapshot();
+  reportTextureLoads();
+  return out;
+}
+
+extract::RenderDelta RuntimeSession::delta() {
+  auto out = extractor_.delta();
+  reportTextureLoads();
+  return out;
+}
+
+std::span<const InlineWarning> RuntimeSession::newInlineWarnings(std::size_t &cursor) const {
+  const auto &all = doc_.inlineWarnings;
+  const std::size_t from = std::min(cursor, all.size());
+  cursor = all.size();
+  return {all.data() + from, all.size() - from};
+}
+
+const std::vector<extract::ResourceDiagnostic> & RuntimeSession::anchorDiagnostics() const {
+  if (const auto *anchors = ctx_.findSystem<AnchorSystem>())
+    return anchors->resourceDiagnostics();
+  static const std::vector<extract::ResourceDiagnostic> empty;
+  return empty;
+}
+
+RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
+    // Member order is the contract: doc_ first (ctx_ and extractor_ both refer
+    // into its scene), then ctx_, then extractor_ last (it captures both by
+    // reference). Declaration order below fixes this; do not reorder.
+  : doc_(std::move(doc)),
+      ctx_(doc_.scene.authorFields, std::move(options.geoProjection), options.meshOptions.nurbsWeightMode),
+      extractor_(ctx_, doc_.scene, withBudget(options.meshOptions, options.budget),
+                 std::move(options.textureResolver),
+                 std::move(options.textureResolverWithBase), options.baseUrl,
+                 options.assetResolverWithBase
+                     ? extract::resourceResolverFrom(options.assetResolverWithBase)
+                     : extract::resourceResolverFrom(options.assetResolver)) {
+  budget_ = options.budget;
+  // The standard runtime and interaction take these by move; Scripts fetch
+  // through the same host callbacks.
+  extract::AssetResolver scriptResolver =
+      options.scripts.resolver ? std::move(options.scripts.resolver)
+                               : options.assetResolver;
+  extract::AssetResolverWithBase scriptResolverWithBase =
+      options.scripts.resolver ? nullptr : options.assetResolverWithBase;
+  const std::string scriptBase = options.baseUrl;
+  budget_.check("RuntimeSession::create");
+  ctx_.buildSceneGraph(doc_.scene);
+  budget_.check("RuntimeSession::create");
+  bridge_ = ctx_.buildFrom(doc_.scene);
+  budget_.check("RuntimeSession::create");
+  // Systems are attached after both builds and before any tick(), which is the
+  // one ordering here that is real: attachStandardRuntime walks the scene the
+  // buildSceneGraph pass just sanitized, and a System added after the first
+  // tick() misses that tick's update.
+  if (options.standardRuntime)
+    attachStandardRuntime(doc_.scene, ctx_, std::move(options.assetResolver),
+                          std::move(options.inlineResolver),
+                          options.baseUrl,
+                          // The extractor's copy selects the bound program;
+                          // this one drives the matching §31 events.
+                          options.meshOptions.shaders,
+                          std::move(options.assetResolverWithBase));
+  if (options.standardRuntime)
+    if (auto dis = ctx_.findSystem<DisSystem>()) {
+      dis->setOptions(options.disOptions);
+      if (options.disNetwork) dis->setNetwork(std::move(options.disNetwork));
+    }
+  InteractionOptions interaction = options.interaction;
+  if (options.interactive) interaction = {true, true, true};
+  if (options.pointingSensors) interaction.pointingSensors = true;
+  auto handler = std::move(options.anchorActivationHandler);
+  if (!handler) handler = AnchorSystem::adaptAnchorHandler(std::move(options.anchorHandler));
+  physics_ = attachPhysics(doc_.scene, ctx_, std::move(options.physics));
+  nav_ = attachInteraction(doc_.scene, ctx_, interaction, std::move(handler),
+                           std::move(options.baseUrl));
+  for (auto &system : options.systems) {
+    if (!system) continue;
+    detail::forEachNode(doc_.scene, [&](X3DNode *n) { system->attach(n, ctx_); });
+    ctx_.addSystem(std::move(system));
+  }
+  if (!options.scripts.engines.empty()) {
+    auto &so = options.scripts;
+    scripts_ = std::make_shared<ScriptSystem>(
+        so.engines.front(), std::move(so.browserName),
+        std::move(so.browserVersion), std::move(scriptResolver));
+    if (scriptResolverWithBase)
+      scripts_->setResolverWithBase(std::move(scriptResolverWithBase), scriptBase);
+    scripts_->setScene(&doc_.scene);
+    scripts_->setWorldUrl(std::move(so.worldUrl));
+    browserHandler_ = std::move(so.browserHandler);
+    scripts_->acceptBrowserRequests(bool(browserHandler_));
+    for (std::size_t i = 1; i < so.engines.size(); ++i)
+      scripts_->addEngine(so.engines[i]);
+    if (so.sceneFactory)
+      scripts_->setSceneFactory(std::move(so.sceneFactory));
+    detail::forEachNode(doc_.scene, [&](X3DNode *n) {
+      if (dynamic_cast<const nodes::Script *>(n))
+        scripts_->attach(n, ctx_);
+    });
+    // Registered last but run first: addScriptSystem puts its §29.2.5
+    // prepareEvents ahead of every other System.
+    ctx_.addScriptSystem(scripts_);
+  }
+}
+
+extract::MeshBuildOptions RuntimeSession::withBudget(extract::MeshBuildOptions mesh,
+                                                     const Budget &budget) {
+  if (!mesh.budget.active()) mesh.budget = budget;
+  return mesh;
+}
+
+} // namespace x3d::runtime
