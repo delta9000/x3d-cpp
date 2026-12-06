@@ -2,18 +2,23 @@
 """Conformance view generator — the single zoom-out for X3D SDK conformance.
 
 Joins CODE FACTS (auto-derived, cannot rot) with JUDGMENTS (authored in
-docs/conformance/findings.yaml) into one machine model (model.json) and the
-human signaling layer (INDEX.md + components/*.md).
+docs/conformance/findings.yaml) into one machine model (docs/conformance/model.json)
+and the node reference (docs/wiki/reference/nodes/: one page per component and per
+node) plus the errata page (docs/wiki/reference/errata.md).
 
   facts    : node exists?  extracts?  has a System wired?  component/level/profile?
              -> derived from generated_cpp_bindings + X3DInterfaceRegistry + runtime/
-  judgments: behaves per ISO prose?  severity?  status?  clause?
+  fields   : type, access, default, range, since
+             -> the 4.1 UOM with the errata.py overlays applied (as the bindings)
+  evidence : which scenes cover a node and which fields they assert
+             -> tests/scenes/*.yaml
+  judgments: behaves per ISO prose?  severity?  status?  clause?  kind?  fields?
              -> docs/conformance/findings.yaml  (the one file you edit)
 
 Design: x3d-cpp@db23737:docs/superpowers/specs/2026-06-19-conformance-view-design.md
 
 CLI:
-  conformance_view.py generate           regenerate model.json + Markdown (in place)
+  conformance_view.py generate           regenerate model.json + the node reference (in place)
   conformance_view.py check              gate: validate + regen to temp + diff (CI)
 """
 from __future__ import annotations
@@ -23,7 +28,6 @@ import json
 import pathlib
 import re
 import sys
-import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Optional
@@ -67,6 +71,10 @@ DONE_STATUSES = {"fixed", "closed"}
 # detection is inconclusive; an open finding may assert inertness explicitly.
 BEHAVES_OVERRIDES = {"inert"}
 SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "low": 3}
+# Optional finding kind. Absent = a gap in the runtime. `deviation` = the runtime
+# departs from the standard on purpose; `uom` = the UOM and the standard text
+# disagree and the disagreement is not yet resolved by an errata.py overlay.
+KINDS = {"deviation", "uom"}
 
 GLYPH = {
     "yes": "✓",
@@ -146,7 +154,7 @@ def parse_recognized_geometry(text: str) -> set[str]:
 # Keys a finding may carry (findings.yaml header); any other key would be
 # dropped silently from every generated view.
 FINDING_KEYS = {"id", "interfaces", "nodes", "component", "clause", "severity",
-                "status", "commit", "summary", "note", "behaves"}
+                "status", "commit", "summary", "note", "behaves", "kind", "fields"}
 
 
 def validate_finding(f: dict) -> list[str]:
@@ -166,7 +174,33 @@ def validate_finding(f: dict) -> list[str]:
     bo = f.get("behaves")
     if bo is not None and bo not in BEHAVES_OVERRIDES:
         errs.append(f"bad behaves override {bo!r} (want {sorted(BEHAVES_OVERRIDES)})")
+    kind = f.get("kind")
+    if kind is not None and kind not in KINDS:
+        errs.append(f"bad kind {kind!r} (want {sorted(KINDS)})")
+    fields = f.get("fields")
+    if fields is not None:
+        if not isinstance(fields, list) or not all(
+                isinstance(x, str) and x.count(".") == 1 for x in fields):
+            errs.append("fields must be a list of 'Node.field' strings")
+        else:
+            outside = sorted(x for x in fields if x.split(".")[0] not in (f.get("nodes") or []))
+            if outside:
+                errs.append(f"fields name nodes the finding does not tag: {outside}")
     return errs
+
+
+def field_reference_errors(findings: list[dict], node_fields: dict[str, set[str]]) -> dict[str, list[str]]:
+    """`fields` entries that name no field of that node in the bindings model."""
+    errors: dict[str, list[str]] = {}
+    for f in findings:
+        for ref in f.get("fields") or []:
+            if not isinstance(ref, str) or ref.count(".") != 1:
+                continue  # reported by validate_finding
+            node, field = ref.split(".")
+            if field not in node_fields.get(node, set()):
+                errors.setdefault(f.get("id", "?"), []).append(
+                    f"fields: {ref} is not a field of {node}")
+    return errors
 
 
 def findings_schema_errors(findings: list[dict]) -> dict[str, list[str]]:
@@ -201,7 +235,8 @@ def load_findings(path: pathlib.Path) -> list[dict]:
 
 
 # Join / classification
-def classify_behaves(behavioral: bool, wired: bool, findings: list[dict]) -> str:
+def classify_behaves(behavioral: bool, wired: bool, findings: list[dict],
+                     scenes: int = 0) -> str:
     if not behavioral:
         return "n/a"
     open_f = [f for f in findings if f.get("status") in OPEN_STATUSES]
@@ -209,7 +244,11 @@ def classify_behaves(behavioral: bool, wired: bool, findings: list[dict]) -> str
     # authoritative even if the System heuristic detects a possible target.
     if any(f.get("behaves") == "inert" for f in open_f):
         return "inert"
-    return "partial" if wired and open_f else "unverified"
+    if wired and open_f:
+        return "partial"
+    # No open finding is not proof on its own; a wired node whose spec-derived
+    # scene assertions pass in CI is.
+    return "yes" if wired and scenes else "unverified"
 
 
 def node_profiles(component: Optional[str], level: Optional[int], profiles: dict,
@@ -245,6 +284,93 @@ def unresolved_findings(findings: list[dict], nodes: dict[str, NodeFact],
             continue
         out.append(f)
     return out
+
+
+# Scene-suite evidence (tests/scenes/)
+# Attributes, not fields: never listed on a node page.
+NON_FIELDS = {"DEF", "USE", "IS", "class", "id", "style"}
+
+
+def scene_field_refs(doc: dict) -> set[str]:
+    """`DEF.field` references a scene's expectations and inputs read or write."""
+    refs: set[str] = set()
+    for exp in doc.get("expect") or []:
+        if not isinstance(exp, dict):
+            continue
+        for key in ("field", "event"):
+            if isinstance(exp.get(key), str):
+                refs.add(exp[key])
+        if isinstance(exp.get("order"), list):
+            refs |= {r for r in exp["order"] if isinstance(r, str)}
+    for inp in doc.get("inputs") or []:
+        if isinstance(inp, dict) and isinstance(inp.get("send"), str):
+            refs.add(inp["send"])
+    return {r for r in refs if r.count(".") == 1}
+
+
+def field_of(ref_field: str, fields: set[str]) -> Optional[str]:
+    """Map an event name (set_x, x_changed) to the field it addresses."""
+    if ref_field in fields:
+        return ref_field
+    for name in (ref_field[4:] if ref_field.startswith("set_") else None,
+                 ref_field[:-8] if ref_field.endswith("_changed") else None):
+        if name and name in fields:
+            return name
+    return None
+
+
+def scene_coverage(repo: pathlib.Path, node_fields: dict[str, set[str]]) -> dict[str, dict]:
+    """Per node: the scenes that cover it and, per field, the scenes asserting it.
+
+    Read straight from the expectation files: `covers` names the nodes, and a
+    `DEF.field` reference resolves through the scene's DEF to a node type."""
+    out: dict[str, dict] = {}
+    scenes = repo / "tests" / "scenes"
+    for spec in sorted(scenes.rglob("*.yaml")):
+        scene = spec.with_suffix(".x3d")
+        if not scene.exists():
+            continue
+        doc = yaml.safe_load(spec.read_text()) or {}
+        if not isinstance(doc, dict):
+            continue
+        name = spec.relative_to(scenes).with_suffix("").as_posix()
+        entry = {"name": name, "title": str(doc.get("title", ""))}
+        for node in doc.get("covers") or []:
+            out.setdefault(node, {"scenes": [], "fields": {}})["scenes"].append(entry)
+        defs: dict[str, str] = {}
+        try:
+            for el in ET.parse(scene).getroot().iter():
+                if "DEF" in el.attrib:
+                    defs[el.attrib["DEF"]] = el.tag
+        except ET.ParseError:
+            continue  # scene_suite.py lint reports malformed scenes
+        for ref in scene_field_refs(doc):
+            def_name, ref_field = ref.split(".")
+            node = defs.get(def_name)
+            field = field_of(ref_field, node_fields.get(node, set())) if node else None
+            if field is None:
+                continue
+            fields = out.setdefault(node, {"scenes": [], "fields": {}})["fields"]
+            if name not in fields.setdefault(field, []):
+                fields[field].append(name)
+    return out
+
+
+# Field data (the 4.1 UOM with the errata.py overlays, as the bindings see it)
+UOM_VERSION = "4.1"
+
+
+def load_uom_model(repo: pathlib.Path):
+    """Parse the vendored UOM and apply the errata overlays exactly as
+    `x3d-cpp-gen` does. Returns (nodes, applied_additions, applied_errata)."""
+    from x3d_cpp_gen.conformance.errata import apply_errata_model, apply_field_additions_model
+    from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES
+    from x3d_cpp_gen.parser import parse_x3d_model
+    uom = repo / "src" / "x3d_cpp_gen" / "data" / f"X3dUnifiedObjectModel-{UOM_VERSION}.xml"
+    nodes, _ = parse_x3d_model(str(uom), FIELD_TYPE_MAPPING, XS_TYPES)
+    additions = apply_field_additions_model(UOM_VERSION, nodes)
+    errata = apply_errata_model(UOM_VERSION, nodes)
+    return nodes, additions, errata
 
 
 # Model builder
@@ -310,9 +436,15 @@ def build_model(repo: pathlib.Path) -> dict:
     )
     handled_geom = parse_recognized_geometry(mesh_builder_text)
 
-    # 5/6. findings + profiles
+    # 5/6. findings + profiles + fields + scenes
     findings = load_findings(conf_dir / "findings.yaml")
     finding_errors = findings_schema_errors(findings)
+    uom_nodes, _, _ = load_uom_model(repo)
+    node_fields = {name: {f.x3d_name or f.name for f in n.fields} - NON_FIELDS
+                   for name, n in uom_nodes.items() if not n.is_abstract}
+    for fid, errs in field_reference_errors(findings, node_fields).items():
+        finding_errors.setdefault(fid, []).extend(errs)
+    coverage = scene_coverage(repo, node_fields)
     profiles_doc = yaml.safe_load(_read(conf_dir / "profiles.yaml")) if (conf_dir / "profiles.yaml").exists() else {}
     profiles = profiles_doc.get("profiles", {}) if isinstance(profiles_doc, dict) else {}
 
@@ -325,8 +457,10 @@ def build_model(repo: pathlib.Path) -> dict:
         behavioral = is_behavioral(ifaces) or name in BEHAVIORAL_NODES
         geometry = "X3DGeometryNode" in ifaces
         node_findings = findings_for(nf, ifaces, findings)
+        cov = coverage.get(name, {"scenes": [], "fields": {}})
         extracts = ("n/a" if not geometry else ("yes" if name in handled_geom else "no"))
-        behaves = classify_behaves(behavioral, name in wired, node_findings)
+        behaves = classify_behaves(behavioral, name in wired, node_findings,
+                                   len(cov["scenes"]))
         comp = components.setdefault(nf.component, {
             "name": nf.component, "nodes": [], "levels": set(),
             "profiles": [], "findings": [],
@@ -341,6 +475,8 @@ def build_model(repo: pathlib.Path) -> dict:
                                       profiles_doc.get("node_inclusions", {})),
             "clause": _finding_clause(node_findings),
             "findings": sorted({f["id"] for f in node_findings if f.get("id")}),
+            "scenes": [sc["name"] for sc in cov["scenes"]],
+            "field_scenes": {k: sorted(v) for k, v in sorted(cov["fields"].items())},
         })
 
     # 8. attribute findings to components + finalize
@@ -414,49 +550,95 @@ def _finding_components(f: dict, nodes: dict[str, NodeFact], registry: dict) -> 
     return comps
 
 
-# Rendering (Markdown signaling layer)
-def _slug(comp: str) -> str:
-    return comp
+# Rendering (the node reference under docs/wiki/reference/)
+REPO_BLOB = "https://github.com/delta9000/x3d-cpp/blob/main"
+NODES_DIR = pathlib.Path("docs") / "wiki" / "reference" / "nodes"
+ERRATA_PAGE = pathlib.Path("docs") / "wiki" / "reference" / "errata.md"
+BEHAVES_TEXT = {
+    "yes": "Wired, covered by scenes, no open finding",
+    "partial": "Wired, with open findings",
+    "inert": "Inert (an open finding says so)",
+    "unverified": "No scene evidence yet",
+    "n/a": "Not an event-driven node",
+}
+EXTRACTS_TEXT = {"yes": "Extracted as geometry", "no": "Not extracted", "n/a": "Not a geometry node"}
+
+
+def _md(text) -> str:
+    """Escape text for a Markdown table cell or paragraph."""
+    text = " ".join(str(text or "").split())
+    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("|", "\\|").replace("*", "\\*").replace("_", "\\_"))
+
+
+def _frontmatter(title: str, summary: str, tags: list[str]) -> list[str]:
+    return ["---", f"title: {json.dumps(title)}", f"summary: {json.dumps(summary)}",
+            f"tags: [{', '.join(tags)}]", "related: []", "---", ""]
+
+
+def _generated_note(sources: str) -> str:
+    return (f"_Generated by `scripts/conformance_view.py` from {sources}. "
+            "Run `mise run conformance` after changing them; do not edit this page._")
+
+
+def _version(v) -> str:
+    return f"{v[0]}.{v[1]}"
+
+
+def _range(f) -> str:
+    lo = f"[{f.min_inclusive}" if f.min_inclusive is not None else (
+        f"({f.min_exclusive}" if f.min_exclusive is not None else "")
+    hi = f"{f.max_inclusive}]" if f.max_inclusive is not None else (
+        f"{f.max_exclusive})" if f.max_exclusive is not None else "")
+    if not lo and not hi:
+        return ""
+    return f"{lo or '(-∞'}, {hi or '∞)'}"
+
+
+def _default(f) -> str:
+    if f.default is None or f.default == "":
+        return ""
+    return f"`{' '.join(f.default.split())}`" if len(f.default) <= 60 else "`…`"
+
+
+def _finding_line(f: dict) -> str:
+    kind = f" · {f['kind']}" if f.get("kind") else ""
+    commit = f" `{f['commit']}`" if f.get("commit") else ""
+    clause = f" ({_md(f['clause'])})" if f.get("clause") else ""
+    return (f"- **{f['id']}** [{f.get('severity')}/{f.get('status', '?')}{kind}{commit}]"
+            f"{clause}: {_md(f.get('summary', ''))}")
+
+
+def _sorted_findings(findings: list[dict]) -> list[dict]:
+    return sorted(findings, key=lambda f: (SEVERITY_ORDER.get(f.get("severity"), 9), f.get("id", "")))
 
 
 def render_index(model: dict) -> str:
     s = model["summary"]
-    L = ["# X3D SDK — Conformance View", "",
-         "_Generated by `scripts/conformance_view.py` — do not edit. "
-         "Edit judgments in [`findings.yaml`](findings.yaml); facts are derived "
-         "from the bindings/registry/runtime._", ""]
-
-    # Bug picture
-    L += ["## Bug picture", ""]
+    nodes = [n for c in model["components"] for n in c["nodes"]]
+    covered = sum(1 for n in nodes if n["scenes"])
+    L = _frontmatter("Node reference",
+                     "Every X3D node: fields, defaults, conformance status, findings and scene coverage.",
+                     ["reference", "conformance", "nodes"])
+    L += ["# Node reference", "",
+          _generated_note("the X3D 4.1 UOM, `src/x3d_cpp_gen/conformance/errata.py`, "
+                          "`docs/conformance/findings.yaml` and `tests/scenes/`"), "",
+          "Each component page lists its nodes; each node page gives the field table "
+          "the bindings use, the node's findings and the scenes that test it. "
+          "Corrections to the UOM and deliberate departures from the standard are "
+          "collected on the [errata](../errata.md) page.", ""]
     sev = s["open_by_severity"]
-    if sev:
-        parts = [f"{sev[k]} {k}" for k in sorted(sev, key=lambda k: SEVERITY_ORDER.get(k, 9))]
-        L.append(f"- **Open/deferred gaps:** {', '.join(parts)} "
-                 f"({s['deferred_count']} deferred) · **closed:** {s['closed_count']}")
-    else:
-        L.append(f"- **Open gaps:** none · **closed:** {s['closed_count']}")
+    parts = [f"{sev[k]} {k}" for k in sorted(sev, key=lambda k: SEVERITY_ORDER.get(k, 9))]
+    L += ["| Measure | Value |", "|---|---|",
+          f"| Nodes | {len(nodes)} in {s['component_count']} components |",
+          f"| Nodes with a scene | {covered} |",
+          f"| Open or deferred findings | {', '.join(parts) or 'none'} ({s['deferred_count']} deferred) |",
+          f"| Fixed or closed findings | {s['closed_count']} |"]
     if s["inert_behavioral_nodes"]:
-        L.append(f"- **Inert behavioral nodes** (explicit open findings): "
-                 f"{', '.join(s['inert_behavioral_nodes'])}")
-    # worst offenders
-    worst = sorted(
-        [(c["name"], _open_findings(c, model)) for c in model["components"]],
-        key=lambda x: (-len(x[1]),), )
-    worst = [(n, fs) for n, fs in worst if fs][:6]
-    if worst:
-        L.append("- **Worst-offender components:** " + ", ".join(
-            f"{n} ({len(fs)})" for n, fs in worst))
-    if model["unresolved_findings"]:
-        ids = ", ".join(f.get("id", "?") for f in model["unresolved_findings"])
-        L.append(f"- ⚠️ **Stale findings** (reference unknown nodes/interfaces): {ids}")
-    if model["meta"]["finding_schema_errors"]:
-        L.append(f"- ⚠️ **Schema errors:** {model['meta']['finding_schema_errors']}")
-    L.append("")
-
-    # Matrix
-    L += ["## Components", "",
-          "| Component | Levels | Nodes | Extract | Behaves | Open gaps | Profiles |",
-          "|-----------|--------|-------|---------|---------|-----------|----------|"]
+        L.append(f"| Inert event-driven nodes | {', '.join(s['inert_behavioral_nodes'])} |")
+    L += ["", "## Components", "",
+          "| Component | Levels | Nodes | With a scene | Extract | Behaves | Open findings | Profiles |",
+          "|---|---|---|---|---|---|---|---|"]
     for c in model["components"]:
         geom = [n for n in c["nodes"] if n["geometry"]]
         beh = [n for n in c["nodes"] if n["behavioral"]]
@@ -466,44 +648,160 @@ def render_index(model: dict) -> str:
         opens = _open_findings(c, model)
         gaps = _sev_summary(opens) if opens else "—"
         profs = ", ".join(_abbrev(p) for p in c["profiles"]) or "—"
-        link = f"[{c['name']}](components/{_slug(c['name'])}.md)"
-        L.append(f"| {link} | {','.join(map(str, c['levels']))} | {len(c['nodes'])} "
-                 f"| {extract} | {behaves} | {gaps} | {profs} |")
-    L += ["",
-          "Legend: Extract = extractable/total geometry nodes · "
-          "Behaves = ◑ partial · ? unverified · ✗ inert (explicit finding) · "
-          "— n/a.", ""]
-    return "\n".join(L) + "\n"
+        with_scene = sum(1 for n in c["nodes"] if n["scenes"])
+        L.append(f"| [{c['name']}]({c['name']}/index.md) | {','.join(map(str, c['levels']))} "
+                 f"| {len(c['nodes'])} | {with_scene} | {extract} | {behaves} | {gaps} | {profs} |")
+    L += ["", "## Legend", "", "| Column | Meaning |", "|---|---|",
+          "| Extract | Geometry nodes the extractor turns into meshes, of all geometry nodes |",
+          "| Behaves | Event-driven nodes: ✓ wired, covered by scenes and no open finding · "
+          "◑ wired with open findings · ? no scene evidence yet · ✗ inert (explicit finding) |",
+          "| Open findings | Open and deferred findings by severity |",
+          "| Profiles | Inter = Interchange, Iact = Interactive, Imm = Immersive |", ""]
+    return "\n".join(L)
 
 
 def render_component(model: dict, comp: dict) -> str:
-    L = [f"# {comp['name']} — conformance", "",
-         f"_Generated. Levels {','.join(map(str, comp['levels']))} · "
-         f"{len(comp['nodes'])} nodes · profiles: "
-         f"{', '.join(comp['profiles']) or 'none'}._", "",
-         "| Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |",
-         "|------|-----|--------|---------|---------|----------|------------|"]
+    L = _frontmatter(f"{comp['name']} component",
+                     f"Nodes of the X3D {comp['name']} component and their conformance status.",
+                     ["reference", "conformance", "nodes"])
+    L += [f"# {comp['name']} component", "", _generated_note("the bindings, findings and scenes"), "",
+          f"Levels {', '.join(map(str, comp['levels']))} · profiles: "
+          f"{', '.join(comp['profiles']) or 'none'}. Status columns are explained in the "
+          "[node reference](../index.md#legend).", "",
+          "| Node | Level | Extract | Behaves | Scenes | Open findings |",
+          "|---|---|---|---|---|---|"]
+    by_id = {f.get("id"): f for f in model["findings"]}
     for n in comp["nodes"]:
-        fids = ", ".join(n["findings"]) or "—"
-        ifaces = ", ".join(i for i in n["interfaces"] if i != "X3DNode")
-        L.append(f"| {n['name']} | {n['level'] or ''} | {GLYPH['yes']} "
-                 f"| {GLYPH[n['extracts']]} | {GLYPH[n['behaves']]} | {fids} | {ifaces} |")
+        opens = [i for i in n["findings"] if by_id.get(i, {}).get("status") in OPEN_STATUSES]
+        L.append(f"| [{n['name']}]({n['name']}.md) | {n['level'] or ''} "
+                 f"| {GLYPH[n['extracts']]} | {GLYPH[n['behaves']]} | {len(n['scenes']) or '—'} "
+                 f"| {', '.join(opens) or '—'} |")
     L.append("")
-    comp_findings = [f for f in model["findings"] if f.get("id") in set(comp["findings"])]
-    if comp_findings:
-        L += ["## Findings", ""]
-        for f in sorted(comp_findings, key=lambda f: (
-                f.get("status") not in OPEN_STATUSES,
-                SEVERITY_ORDER.get(f.get("severity"), 9))):
-            tag = f.get("status", "?").upper()
-            commit = f" `{f['commit']}`" if f.get("commit") else ""
-            clause = f" — §{f['clause']}" if f.get("clause") else ""
-            L.append(f"- **{f['id']}** [{f.get('severity')}/{tag}{commit}]{clause}: "
-                     f"{f.get('summary', '')}")
+    return "\n".join(L)
+
+
+def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata) -> str:
+    name = n["name"]
+    by_id = {f.get("id"): f for f in model["findings"]}
+    node_findings = [by_id[i] for i in n["findings"] if i in by_id]
+    L = _frontmatter(name, f"Fields, status, findings and scene coverage of the X3D {name} node.",
+                     ["reference", "nodes", comp["name"].lower()])
+    L += [f"# {name}", "", _generated_note("the UOM, errata, findings and scenes"), ""]
+    if uom.class_description:
+        L += [_md(uom.class_description), ""]
+    bases = [b for b in [uom.base_type, *uom.additional_base_types] if b]
+    spec = f"[{name}]({uom.specification_url})" if uom.specification_url else "—"
+    L += ["| Property | Value |", "|---|---|",
+          f"| Component | [{comp['name']}](index.md), level {n['level'] or 1} |",
+          f"| Since | X3D {_version(floors.node(name))} |",
+          f"| Profiles | {', '.join(n['profiles']) or '—'} |",
+          f"| Specification | {spec} (4.1 draft) |",
+          f"| Inherits | {', '.join(bases) or '—'} |",
+          f"| containerField | `{uom.container_field.default}` |" if uom.container_field else
+          "| containerField | — |",
+          f"| Extraction | {EXTRACTS_TEXT[n['extracts']]} |",
+          f"| Behaviour | {GLYPH[n['behaves']]} {BEHAVES_TEXT[n['behaves']]} |",
+          f"| Scenes | {len(n['scenes'])} |", ""]
+
+    # field notes: overlays and findings that name the field
+    notes: dict[str, list[str]] = {}
+    for e in errata:
+        if e["node"] == name:
+            notes.setdefault(e["field"], []).append(
+                f"UOM erratum: {e['attr']} `{e['from']}` → `{e['to']}` ([errata](../../errata.md#uom-corrections))")
+    for a in additions:
+        if a["node"] == name:
+            notes.setdefault(a["field"], []).append(
+                "Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits))")
+    for f in node_findings:
+        for ref in f.get("fields") or []:
+            node, field = ref.split(".")
+            if node == name:
+                kind = f", {f['kind']}" if f.get("kind") else ""
+                notes.setdefault(field, []).append(f"{f['id']} ({f.get('status')}{kind})")
+    L += ["## Fields", "",
+          "| Field | Type | Access | Default | Range | Since | Scenes | Notes |",
+          "|---|---|---|---|---|---|---|---|"]
+    for fld in sorted(uom.fields, key=lambda f: (f.x3d_name or f.name).lower()):
+        fname = fld.x3d_name or fld.name
+        if fname in NON_FIELDS:
+            continue
+        scenes = len(n["field_scenes"].get(fname, []))
+        L.append(f"| `{fname}` | {fld.type} | {fld.accessType} | {_default(fld)} | {_md(_range(fld))} "
+                 f"| {_version(floors.field(name, fname))} | {scenes or '—'} "
+                 f"| {'; '.join(notes.get(fname, [])) } |")
+    L.append("")
+
+    opens = _sorted_findings([f for f in node_findings if f.get("status") in OPEN_STATUSES])
+    done = _sorted_findings([f for f in node_findings if f.get("status") not in OPEN_STATUSES])
+    L += ["## Findings", ""]
+    if opens:
+        for f in opens:
+            L.append(_finding_line(f))
             if f.get("note"):
-                L.append(f"  - {f['note']}")
+                L.append(f"    - {_md(f['note'])}")
+    else:
+        L.append("No open or deferred findings.")
+    L.append("")
+    if done:
+        L += [f'??? note "Fixed and closed findings ({len(done)})"', ""]
+        L += ["    " + _finding_line(f) for f in done]
         L.append("")
-    return "\n".join(L) + "\n"
+
+    L += ["## Scenes", ""]
+    if n["scenes"]:
+        for sc in n["scenes"]:
+            L.append(f"- [`{sc}`]({REPO_BLOB}/tests/scenes/{sc}.yaml)")
+    else:
+        L.append("No scene in `tests/scenes/` covers this node yet.")
+    L.append("")
+    return "\n".join(L)
+
+
+def render_errata(model: dict, erratum_records: list[dict], addition_records: list[dict]) -> str:
+    L = _frontmatter("Errata and deviations",
+                     "Where the bindings correct the X3D UOM, where the UOM and the standard still disagree, and where the runtime departs from the standard on purpose.",
+                     ["reference", "conformance", "errata"])
+    L += ["# Errata and deviations", "",
+          _generated_note("`src/x3d_cpp_gen/conformance/errata.py` and `docs/conformance/findings.yaml`"), "",
+          "| Section | Source | Effect |", "|---|---|---|",
+          "| [UOM corrections](#uom-corrections) | `ERRATA` in `errata.py` | The bindings use the corrected attribute |",
+          "| [Fields the UOM omits](#fields-the-uom-omits) | `FIELD_ADDITIONS` in `errata.py` | The bindings gain the field |",
+          "| [Unresolved UOM disagreements](#unresolved-uom-disagreements) | Findings with `kind: uom` | The bindings follow the UOM |",
+          "| [Deliberate deviations](#deliberate-deviations) | Findings with `kind: deviation` | The runtime departs from the standard |",
+          "",
+          "Each overlay is guarded by the value it replaces, so it stops applying once "
+          "a corrected UOM is vendored.", ""]
+
+    def node_links(names) -> str:
+        comp_of = {n["name"]: c["name"] for c in model["components"] for n in c["nodes"]}
+        return ", ".join(f"[{x}](nodes/{comp_of[x]}/{x}.md)" if x in comp_of else x for x in names)
+
+    L += ["## UOM corrections", "",
+          "| Version | Field | Correction | Reason | Upstream |", "|---|---|---|---|---|"]
+    for e in erratum_records:
+        L.append(f"| {e['version']} | {node_links(e['nodes'])} `{e['field']}` "
+                 f"| {e['attr']} `{e['from']}` → `{e['to']}` | {_md(e['reason'])} "
+                 f"| {_md(e.get('corrected_in', ''))} |")
+    L += ["", "## Fields the UOM omits", "",
+          "| Version | Field | Type | Source | Upstream |", "|---|---|---|---|---|"]
+    for a in addition_records:
+        L.append(f"| {a['version']} | {node_links(a['nodes'])} `{a['field']}` "
+                 f"| {a['type']} {a['accessType']} | [{_md(a['source'])}]({a['source_url']}) "
+                 f"| {_md(a.get('corrected_in', ''))} |")
+
+    def finding_table(kind: str) -> list[str]:
+        rows = [f for f in model["findings"]
+                if f.get("kind") == kind and f.get("status") in OPEN_STATUSES]
+        out = ["| Finding | Nodes | Clause | Summary |", "|---|---|---|---|"]
+        for f in sorted(rows, key=lambda f: f["id"]):
+            out.append(f"| {f['id']} | {node_links(f.get('nodes') or [])} "
+                       f"| {_md(f.get('clause', ''))} | {_md(f['summary'])} |")
+        return out if rows else ["None."]
+
+    L += ["", "## Unresolved UOM disagreements", "", *finding_table("uom"),
+          "", "## Deliberate deviations", "", *finding_table("deviation"), ""]
+    return "\n".join(L)
 
 
 def _open_findings(comp: dict, model: dict) -> list[dict]:
@@ -513,16 +811,11 @@ def _open_findings(comp: dict, model: dict) -> list[dict]:
 
 
 def _behaves_rollup(beh: list[dict]) -> str:
-    p = sum(1 for n in beh if n["behaves"] == "partial")
-    i = sum(1 for n in beh if n["behaves"] == "inert")
-    u = sum(1 for n in beh if n["behaves"] == "unverified")
     bits = []
-    if p:
-        bits.append(f"{p}◑")
-    if u:
-        bits.append(f"{u}?")
-    if i:
-        bits.append(f"{i}✗")
+    for key, glyph in (("yes", "✓"), ("partial", "◑"), ("unverified", "?"), ("inert", "✗")):
+        count = sum(1 for n in beh if n["behaves"] == key)
+        if count:
+            bits.append(f"{count}{glyph}")
     return " ".join(bits) or "—"
 
 
@@ -542,23 +835,39 @@ def _abbrev(p: str) -> str:
 
 
 # Output + CLI
-def write_outputs(repo: pathlib.Path, model: dict, out_dir: pathlib.Path) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "model.json").write_text(json.dumps(model, indent=2, sort_keys=True) + "\n")
-    (out_dir / "INDEX.md").write_text(render_index(model))
-    comp_dir = out_dir / "components"
-    comp_dir.mkdir(exist_ok=True)
-    # clear stale component files
-    for old in comp_dir.glob("*.md"):
-        old.unlink()
+def render_outputs(repo: pathlib.Path, model: dict) -> dict[pathlib.Path, str]:
+    """Every generated file, keyed by its path relative to the repo."""
+    from x3d_cpp_gen.conformance.errata import ERRATA, FIELD_ADDITIONS
+    from x3d_cpp_gen.emit.versions import VersionFloors
+    uom_nodes, additions, errata = load_uom_model(repo)
+    floors = VersionFloors(UOM_VERSION)
+    out = {
+        pathlib.Path("docs/conformance/model.json"): json.dumps(model, indent=2, sort_keys=True) + "\n",
+        NODES_DIR / "index.md": render_index(model),
+        ERRATA_PAGE: render_errata(model, ERRATA, FIELD_ADDITIONS),
+    }
     for comp in model["components"]:
-        (comp_dir / f"{_slug(comp['name'])}.md").write_text(render_component(model, comp))
+        out[NODES_DIR / comp["name"] / "index.md"] = render_component(model, comp)
+        for n in comp["nodes"]:
+            out[NODES_DIR / comp["name"] / f"{n['name']}.md"] = render_node(
+                model, comp, n, uom_nodes[n["name"]], floors, additions, errata)
+    return out
 
 
-def _gate_paths(out_dir: pathlib.Path) -> list[pathlib.Path]:
-    paths = [out_dir / "model.json", out_dir / "INDEX.md"]
-    paths += sorted((out_dir / "components").glob("*.md"))
-    return paths
+def write_outputs(repo: pathlib.Path, model: dict) -> None:
+    files = render_outputs(repo, model)
+    nodes_dir = repo / NODES_DIR
+    for old in sorted(nodes_dir.rglob("*.md")) if nodes_dir.exists() else []:
+        if old.relative_to(repo) not in files:
+            old.unlink()
+    for rel, text in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists() or path.read_text() != text:
+            path.write_text(text)
+    for d in sorted(nodes_dir.iterdir()) if nodes_dir.exists() else []:
+        if d.is_dir() and not any(d.iterdir()):
+            d.rmdir()
 
 
 def cmd_generate(repo: pathlib.Path) -> int:
@@ -568,7 +877,7 @@ def cmd_generate(repo: pathlib.Path) -> int:
         for fid, errs in model["meta"]["finding_schema_errors"].items():
             print(f"  {fid}: {errs}", file=sys.stderr)
         return 1
-    write_outputs(repo, model, repo / "docs" / "conformance")
+    write_outputs(repo, model)
     s = model["summary"]
     print(f"conformance: {s['component_count']} components, {model['meta']['node_count']} nodes, "
           f"{s['finding_count']} findings ({sum(s['open_by_severity'].values())} open, "
@@ -594,27 +903,24 @@ def cmd_check(repo: pathlib.Path) -> int:
             print(f"  {f.get('id')}: nodes={f.get('nodes')} interfaces={f.get('interfaces')}",
                   file=sys.stderr)
         return 1
-    committed = repo / "docs" / "conformance"
-    with tempfile.TemporaryDirectory() as tmp:
-        tmp_dir = pathlib.Path(tmp)
-        write_outputs(repo, model, tmp_dir)
-        drift = []
-        for rel in _gate_paths(tmp_dir):
-            relp = rel.relative_to(tmp_dir)
-            cpath = committed / relp
-            if not cpath.exists():
-                drift.append(f"MISSING in committed: docs/conformance/{relp}")
-            elif cpath.read_text() != rel.read_text():
-                drift.append(f"DRIFT: docs/conformance/{relp}")
-        for cpath in sorted((committed / "components").glob("*.md")):
-            if not (tmp_dir / "components" / cpath.name).exists():
-                drift.append(f"EXTRA (uncommitted-stale): docs/conformance/components/{cpath.name}")
+    files = render_outputs(repo, model)
+    drift = []
+    for rel, text in files.items():
+        cpath = repo / rel
+        if not cpath.exists():
+            drift.append(f"MISSING in committed: {rel.as_posix()}")
+        elif cpath.read_text() != text:
+            drift.append(f"DRIFT: {rel.as_posix()}")
+    nodes_dir = repo / NODES_DIR
+    for cpath in sorted(nodes_dir.rglob("*.md")) if nodes_dir.exists() else []:
+        if cpath.relative_to(repo) not in files:
+            drift.append(f"EXTRA (stale): {cpath.relative_to(repo).as_posix()}")
     if drift:
         print("CONFORMANCE DRIFT DETECTED:", file=sys.stderr)
         print("\n".join("  " + d for d in drift), file=sys.stderr)
         print("\nRegenerate and commit:\n  mise run conformance", file=sys.stderr)
         return 1
-    print("Conformance view OK: committed docs/conformance/ matches sources.")
+    print("Conformance view OK: model.json, the node reference and the errata page match their sources.")
     return 0
 
 

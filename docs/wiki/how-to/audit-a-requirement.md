@@ -2,7 +2,7 @@
 title: Audit a requirement
 summary: Record normative requirements, code evidence, and unresolved behavior.
 tags: [how-to, conformance]
-updated: 2026-12-02
+updated: 2026-12-06
 related: []
 ---
 
@@ -30,6 +30,12 @@ claim boundaries are in the [requirements audit](../reference/x3d4-requirements-
    summary, severity, status and at least one node or interface. Include the
    clause, the source evidence and the acceptance conditions. Write down any
    ambiguous interpretation. The file header defines the schema.
+   - List the affected fields as `fields: [Node.field]` so the node pages
+     show the finding on those field rows.
+   - Set `kind: deviation` when the runtime departs from the standard on
+     purpose, and `kind: uom` when the UOM and the standard disagree and no
+     overlay in `src/x3d_cpp_gen/conformance/errata.py` resolves it. Both
+     appear on the [errata page](../reference/errata.md).
 2. Regenerate the view and check it:
 
     ```sh
@@ -37,8 +43,9 @@ claim boundaries are in the [requirements audit](../reference/x3d4-requirements-
     mise run conformance-gate
     ```
 
-3. Review the register and the regenerated view together. Never edit
-   `INDEX.md`, `model.json` or `components/*.md` by hand.
+3. Review the register and the regenerated [node pages](../reference/nodes/index.md)
+   together. Never edit `model.json`, `docs/wiki/reference/nodes/` or
+   `docs/wiki/reference/errata.md` by hand.
 
 ## Close or defer a finding
 

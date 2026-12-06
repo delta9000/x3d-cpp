@@ -13,6 +13,10 @@
 #   clause:     ISO 19775-1 section(s)
 #   severity:   critical | major | minor | low
 #   status:     open | deferred | fixed | closed
+#   kind:       optional: deviation (the runtime departs from the standard on
+#               purpose) | uom (the UOM and the standard disagree and no
+#               errata.py overlay resolves it yet); absent = a runtime gap
+#   fields:     optional [Node.field, ...] the finding is about (tagged nodes only)
 #   commit:     optional commit (for fixed/closed)
 #   summary:    one line
 #   note:       optional closure plan / deferral reason
@@ -449,6 +453,8 @@
   clause: "16.4"
   severity: minor
   status: open
+  kind: uom
+  fields: [Sound.spatialize, Delay.tailTime, StreamAudioDestination.isActive, ChannelSplitter.children, ListenerPointSource.gain]
   summary: The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
   note: 'Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD_ADDITIONS overlay in src/x3d_cpp_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD_ADDITIONS with a citation and report it to Web3D.'
 - id: UOM-PICKABLEGROUP-OBJECTTYPE
@@ -570,6 +576,7 @@
   clause: "37"
   severity: minor
   status: deferred
+  fields: [RigidBodyCollection.constantForceMix]
   summary: "RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing."
   note: "The other solver fields cross the seam when off their §37 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted)."
 - id: CONF-RBP-CAP
@@ -3834,6 +3841,7 @@
   clause: "27.4.8"
   severity: minor
   status: fixed
+  fields: [NurbsSet.bboxDisplay]
   summary: "NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares."
   note: >-
     The 4.1 UOM gives NurbsSet X3DBoundedObject's default FALSE (10.3.1); the ERRATA overlay
@@ -3847,6 +3855,8 @@
   clause: "35.4.2"
   severity: major
   status: open
+  kind: deviation
+  fields: [LayerSet.order, LayerSet.activeLayer]
   summary: "Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry."
   note: >-
     ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft
@@ -3938,6 +3948,7 @@
   clause: "15.4.2"
   severity: minor
   status: fixed
+  fields: [Text.origin, Text.lineBounds, Text.textBounds]
   summary: "Text origin, lineBounds and textBounds are sent as events at the timestamp of each redraw, so ROUTEs from them run in the same tick."
   note: >-
     TextSystem (runtime/events/TextSystem.hpp, attachStandardRuntime) lays each Text out with the session's
@@ -4033,6 +4044,8 @@
   clause: "43.3.1"
   severity: minor
   status: open
+  kind: uom
+  fields: [GaussianSplats.castShadow, GaussianSplats.pointerEvents, InlineGeometry.smooth]
   summary: "Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7)."
   note: >-
     Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and

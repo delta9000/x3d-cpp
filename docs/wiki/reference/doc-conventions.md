@@ -2,7 +2,7 @@
 title: Documentation conventions
 summary: Choose a page's purpose, write for its reader, and follow the documentation build and review rules.
 tags: [reference, conventions, meta]
-updated: 2026-11-15
+updated: 2026-12-06
 related:
   - subsystems/_template.md
   - ../explanation/decisions/0000-template.md
@@ -55,7 +55,7 @@ When adding or revising a page:
 | READMEs under `examples/` and `adapters/` | What the directory is and one command | Short pointers into the tree |
 | READMEs under `examples/*/assets/` | Asset provenance, licensing and the recipe that regenerates the assets | Stay with the assets; how to run an example goes in `reference/examples/` |
 | `README.generator.md` | The PyPI package description for `x3d-cpp-gen` | Packaged metadata; keep self-contained |
-| `docs/conformance/` | The findings register and its generated view, and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; never hand-edit generated files |
+| `docs/conformance/` | The findings register, its generated `model.json`, and the Script SAI service register (`sai-services.yaml`) | Edit the YAML; never hand-edit generated files, including `reference/nodes/` and `reference/errata.md` in the tree |
 | `CHANGELOG.md` | Release notes | |
 
 The old dated specs and plans (`docs/superpowers/`, `docs/plans/`,
@@ -84,6 +84,9 @@ related:                    # paths relative to this file; may be []
 | `tags` | Lowercase and hyphenated; include the page kind (`tutorial`, `how-to`, `reference`, `explanation`, `adr`, `subsystem`) |
 | `updated` | The date the content changed, not the git date |
 | `related` | Pages a reader should also visit. Every entry also appears as an in-page link |
+
+Generated pages (`reference/nodes/` and `reference/errata.md`) carry no
+`updated` field; they change whenever their sources do.
 
 The theme does not display `related` metadata. Add the links to the page body
 so readers can follow them and the build can validate them.

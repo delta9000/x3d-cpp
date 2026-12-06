@@ -26,6 +26,10 @@ theme:
 plugins:
   - search
 
+# Per-component and per-node pages are reached from the node reference index.
+not_in_nav: |
+  /reference/nodes/*/
+
 validation:
   nav:
     omitted_files: warn
@@ -90,6 +94,9 @@ nav:
           - Seam matrix: reference/seam-matrix.md
           - API stability: reference/api-stability.md
           - Script ECMAScript API: reference/script-api.md
+      - X3D nodes:
+          - Node reference: reference/nodes/index.md
+          - Errata and deviations: reference/errata.md
       - X3DRC:
           - X3DRC 0.1 wire protocol: reference/x3drc.md
           - x3drc-serve: reference/x3drc-serve.md

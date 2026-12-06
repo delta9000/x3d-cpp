@@ -2,7 +2,7 @@
 title: Add a scene to the suite
 summary: Write a behaviour scene and its assertions from the specification, then run and settle it.
 tags: [how-to, testing, conformance, scene-suite]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../reference/scene-suite.md
   - ../reference/gates.md
@@ -19,7 +19,7 @@ A scene tests one clause of node behaviour. Format and comparators:
 
 Have the clause text open. Do this part without running the scene and without
 reading what the runtime does: its source, the subsystem pages, the ADRs,
-`docs/conformance/`, `CHANGELOG.md` or any `.recorded.json` file. An assertion
+`docs/conformance/`, the node reference, `CHANGELOG.md` or any `.recorded.json` file. An assertion
 written with the runtime's answer in view checks nothing.
 
 1. Pick the node and the clause. `uv run python scripts/scene_suite.py coverage -v`
@@ -67,7 +67,11 @@ uv run python scripts/scene_suite.py mutate --runner build/x3d_scene_run tests/s
 
 `INERT` names a scene whose assertions all hold with its ROUTEs removed, its
 inputs dropped and its clock frozen. Add an assertion that depends on the
-behaviour. Commit the `.x3d`, `.yaml` and `.recorded.json` together.
+behaviour.
+
+Run `mise run conformance` so the [node reference](../reference/nodes/index.md)
+counts the new scene and the fields it asserts. Commit the `.x3d`, `.yaml`,
+`.recorded.json` and the regenerated pages together.
 
 ## After an intentional behaviour change
 

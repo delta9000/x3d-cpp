@@ -8,6 +8,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Node reference and errata page.** `mise run conformance` now writes one
+  wiki page per X3D node and per component under `docs/wiki/reference/nodes/`:
+  the field table the bindings use (type, access, default, range, the version
+  that introduced the field), extraction and behaviour status, the node's
+  findings and the scenes that cover it, with the number of scenes asserting
+  each field. `docs/wiki/reference/errata.md` lists the UOM corrections, the
+  fields the UOM omits, unresolved UOM disagreements and deliberate
+  deviations. Findings take `kind: deviation | uom` and
+  `fields: [Node.field]`. A wired event-driven node with a scene and no open
+  finding now counts as verified (✓). The generated `docs/conformance/INDEX.md`,
+  `docs/conformance/components/` and the 4.0 baseline
+  `x3d4-requirements-nodes.csv` are removed.
 - **Shader stages, samplers and image fields (Annex I).** The GL PoC links
   GEOMETRY, TESS_CONTROL and TESS_EVALUATION parts and draws patches for a
   tessellated program; the CPU host reports such programs invalid so the next
