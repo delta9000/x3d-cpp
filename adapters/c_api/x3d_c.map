@@ -5,6 +5,7 @@ X3D_C_2 {
     x3d_abi_version;
     x3d_buffer_free;
     x3d_delta_free;
+    x3d_delta_truncated;
     x3d_delta_view;
     x3d_diagnostics_count;
     x3d_diagnostics_free;

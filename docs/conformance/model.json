@@ -185,12 +185,17 @@
         "AUD-PROTO-1",
         "DIAG-NESTED-PROTO-USE",
         "DIAG-PROFILE-COERCE",
+        "DIAG-UNKNOWN-FIELD",
         "DIAG-UNKNOWN-NODE",
         "ENC-C14N-ATTR",
         "ENC-JSON-CTRL",
         "ENC-JSON-UNIT",
         "ENC-MFSTRING-READ",
+        "ENC-NEGATIVE-ZERO",
+        "ENC-NONFINITE-NUMBER",
+        "ENC-UTF8-MALFORMED",
         "ENC-VRML-STRING",
+        "IMPORT-PROTO-ROUTE",
         "META-EXTENDED-ATTRIBUTES-WRITE",
         "PROTO-CHILD-ORDER",
         "PROTO-DIRECT-DEFAULT",
@@ -198,6 +203,7 @@
         "PROTO-INSTANCE-IS-WRITE",
         "PROTO-INTERFACE-STATE",
         "PROTO-IS-001",
+        "PROTO-IS-HOST",
         "PROTO-NESTED-ROUTE",
         "PROTO-NESTED-WRITE",
         "PROTO-NODE-INIT",
@@ -400,12 +406,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.4; 4.4.2.2, 4.4.8.2; 4.4.4.3; 4.4.3; 4.4.4.2; 4.4.4.3; 4.4.3; 4.4.4.4; 4.4.4.4; 4.4.3; 4.4.4.3; 4.4.4.2; 4.4.4.3; 4.4.4.4; 4.4.4.2; 4.4.4.3; 4.3.2; 4.4.4.3; 7.2.2; 4.4.4.3; 4.4.4.4; 4.4.8.2; 4.4.2.2; 4.4.4.2; 4.4.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
+          "clause": "4.4.4; 4.4.2.2, 4.4.8.2; 4.4.4.3; 4.4.3; 4.4.4.2; 4.4.4.3; 4.4.3; 4.4.4.4; 4.4.4.4; 4.4.3; 4.4.4.3; 4.4.4.2; 4.4.4.3; 4.4.4.4; 4.4.4.2; 4.4.4.3; 4.3.2; 4.4.4.3; 7.2.2; 4.4.4.3; 4.4.4.4; 4.4.8.2; 4.4.2.2; 4.4.4.2; 4.4.4.3; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 4.4.4; 9.4.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "AUD-PROTO-1",
             "DIAG-NESTED-PROTO-USE",
+            "IMPORT-PROTO-ROUTE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-CHILD-ORDER",
             "PROTO-DIRECT-DEFAULT",
@@ -413,6 +420,7 @@
             "PROTO-INSTANCE-IS-WRITE",
             "PROTO-INTERFACE-STATE",
             "PROTO-IS-001",
+            "PROTO-IS-HOST",
             "PROTO-NESTED-ROUTE",
             "PROTO-NESTED-WRITE",
             "PROTO-NODE-INIT",
@@ -441,13 +449,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19776-1 4.3.1; XML 1.0 2.11, 3.3.3; ISO 19776-3 (head/unit); 19775-1 7.2.5 UNIT; 4.4.2.2, 4.4.8.2; ISO 19776-1; 19775-1 7; 7.2.5.3 (profile); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19776-1 4.3; XML 1.0 3.3.3; ISO/IEC 19776-1 4.3; 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19776-1 4.3.1; XML 1.0 2.11, 3.3.3; ISO 19776-3 (head/unit); 19775-1 7.2.5 UNIT; ISO 19776-1; 19776-2; 19776-5; ISO 19776-1; RFC 8259; RFC 3629; 4.4.2.2, 4.4.8.2; ISO 19776-1; 19775-1 7; 7.2.5.3 (profile); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19776-1 4.3; XML 1.0 3.3.3; ISO/IEC 19776-1 4.3; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DIAG-PROFILE-COERCE",
+            "DIAG-UNKNOWN-FIELD",
             "DIAG-UNKNOWN-NODE",
             "ENC-JSON-UNIT",
+            "ENC-UTF8-MALFORMED",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -972,6 +982,7 @@
         "ENV-07",
         "ENV-08",
         "ENV-09",
+        "EXTRACT-TRANSFORMSENSOR-TARGET",
         "NESTED-SENSOR-LOD-WORLD",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -1029,11 +1040,12 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "22.4.2; 22.4, 22.4.3; 22.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a722.4.2; 22.4.2; 22.4, 22.4.3; 22.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "ENV-01",
+            "EXTRACT-TRANSFORMSENSOR-TARGET",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NESTED-SENSOR-LOD-WORLD",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -2869,11 +2881,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 5 (field types); ISO/IEC 19776-1 5, 19776-2 5; ISO/IEC 19775-1 4.4.3 (DEF/USE semantics); ISO/IEC 19775-1 4.4.8.2; 4.4.3, 4.4.8.2; 10.4.4",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 5.3; 19775-1 5.3.4; ISO 19776-1 5.3; 10.2.1; 4.4.2.2, 4.4.8.2; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 5 (field types); ISO/IEC 19776-1 5, 19776-2 5; ISO/IEC 19775-1 4.4.3 (DEF/USE semantics); ISO/IEC 19775-1 4.4.8.2; 4.4.3, 4.4.8.2; 10.4.4",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DELTA-HOST-WRITES",
+            "ENC-NEGATIVE-ZERO",
+            "ENC-NONFINITE-NUMBER",
             "ENC-VRML97-WRITE",
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "GRP-ADDCHILDREN",
@@ -4491,6 +4505,7 @@
         "JSON-EMPTY-NUMERIC-MF",
         "LOD-1",
         "LOD-DELTA-1",
+        "LOD-DISTANCE-RANGE",
         "NAV-FLY-ROLL",
         "NAV-LOOKAT-SCALE",
         "NAV-SMALL-ROTATION",
@@ -4573,7 +4588,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "23.4.3; 22.4, 22.4.3; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a723.4.3; 23.4.3; 22.4, 22.4.3; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4581,6 +4596,7 @@
             "GRP-ADDCHILDREN",
             "LOD-1",
             "LOD-DELTA-1",
+            "LOD-DISTANCE-RANGE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NESTED-SENSOR-LOD-WORLD",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -4770,6 +4786,7 @@
         "DELTA-PACKED-PAYLOAD",
         "IACC-4",
         "IMPORT-EXPORT-WIRE",
+        "IMPORT-PROTO-ROUTE",
         "INLINE-VISIBLE",
         "JSON-STATEMENT-PLACEMENT",
         "LOADSENSOR-EMPTY-NESTED-INLINE",
@@ -4838,7 +4855,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.4.2, 10.3.1",
+          "clause": "9.4.3; 9.4.2; 4.4.6; 4.4.2.2, 4.4.8.2; 9.2.5; 9.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4.2; 9.2 (host I/O policy and source-URL integration); 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1 9.2.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-2, A.2; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.4.2, 10.3.1; 4.4.4; 9.4.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4846,6 +4863,7 @@
             "AUD-NET-1",
             "AUD-NET-2",
             "IMPORT-EXPORT-WIRE",
+            "IMPORT-PROTO-ROUTE",
             "INLINE-VISIBLE",
             "JSON-STATEMENT-PLACEMENT",
             "LOADSENSOR-EMPTY-NESTED-INLINE",
@@ -6489,7 +6507,8 @@
         "SCRIPT-SFNODE-FIELD-ACCESS",
         "SCRIPT-SFNODE-REFERENCE",
         "SCRIPT-UNBOUNDED-MEMORY",
-        "SCRIPT-URL-EVENT-RELOAD"
+        "SCRIPT-URL-EVENT-RELOAD",
+        "SCRIPT-URL-INLINE-PREFERENCE"
       ],
       "levels": [
         1
@@ -6499,7 +6518,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6547,7 +6566,8 @@
             "SCRIPT-SFNODE-FIELD-ACCESS",
             "SCRIPT-SFNODE-REFERENCE",
             "SCRIPT-UNBOUNDED-MEMORY",
-            "SCRIPT-URL-EVENT-RELOAD"
+            "SCRIPT-URL-EVENT-RELOAD",
+            "SCRIPT-URL-INLINE-PREFERENCE"
           ],
           "geometry": false,
           "interfaces": [
@@ -8592,7 +8612,9 @@
         "TDN-6",
         "TDN-7",
         "TDN-8",
+        "TIME-NONLOOP-FRACTION",
         "TIME-ORIGIN-1",
+        "TIME-OUTPUT-ONCE",
         "V41-TIMESENSOR-CYCLE-OUTPUTS"
       ],
       "levels": [
@@ -8603,7 +8625,7 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; 8.2.4.4; 8.2.4.3; 8.2.4.3, 8.4.1; 8.4.1; 8.4.1, 8.2.4.4; 8.2.1; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; 4.4.2.2, 4.4.8.2; 8.2.2, 8.2.4.4; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8.2; ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551); 4.4.3, 4.4.8.2; 4.4.8.3; 8.4.1; 8.2.4.3; 8.4.1",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -8629,7 +8651,9 @@
             "TDN-6",
             "TDN-7",
             "TDN-8",
+            "TIME-NONLOOP-FRACTION",
             "TIME-ORIGIN-1",
+            "TIME-OUTPUT-ONCE",
             "V41-TIMESENSOR-CYCLE-OUTPUTS",
             "VALIDATE-ROUTES"
           ],
@@ -9078,6 +9102,28 @@
       "severity": "major",
       "status": "fixed",
       "summary": "Field writes from the native host between ticks reach the render feed."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 \u00a722.4.2",
+      "id": "EXTRACT-TRANSFORMSENSOR-TARGET",
+      "nodes": [
+        "TransformSensor"
+      ],
+      "note": "SceneExtractor's walk skips the targetObject field as it skips a pick sensor's pickTarget. Test: scene_extractor_delta_contract_test.cpp \"a TransformSensor's targetObject is not drawn again\".",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TransformSensor's targetObject is tracked, not rendered a second time under the sensor."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 \u00a723.4.3",
+      "id": "LOD-DISTANCE-RANGE",
+      "nodes": [
+        "LOD"
+      ],
+      "note": "lodDistance() in runtime/scene/LODSelection.hpp squares in double; the extractor, ViewDependentSystem and PickSystem share it. Test: view_dependent_test.cpp \"LOD distance past the float-square range selects by real distance\".",
+      "severity": "low",
+      "status": "fixed",
+      "summary": "LOD level selection stays correct for viewer distances whose float square overflows (past about 1.8e19)."
     },
     {
       "clause": "8.2.4.4",
@@ -12051,6 +12097,66 @@
       "summary": "X3D-JSON writer emits raw control chars (`\\\\b \\\\f`, any U+0000\u2013001F) which RFC 8259 forbids; reader passes a lone surrogate through as malformed UTF-8."
     },
     {
+      "clause": "ISO 19776-1; 19776-2; 19776-5",
+      "component": "Core",
+      "id": "DIAG-UNKNOWN-FIELD",
+      "nodes": [
+        "WorldInfo"
+      ],
+      "note": "Every reader records ReaderWarning{Kind::UnknownField}; ClassicVrmlReader/Vrml97Reader record each recovery as ReaderWarning{Kind::Syntax} (preserved when nothing was discarded). validate reports them as `field` and `syntax`; convert refuses the discarded ones without --allow-lossy. Tests: core_diagnostics_test.cpp (unknown field, syntax recoveries, unknown-node line).",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An unknown or misspelled field name (`translaton`) and every ClassicVRML/VRML97 syntax recovery were discarded with no diagnostic: `x3d validate` reported the file valid and `x3d convert` dropped the value without `--allow-lossy`."
+    },
+    {
+      "clause": "ISO 19776-1 5.3; 19775-1 5.3.4",
+      "component": "Core",
+      "id": "ENC-NONFINITE-NUMBER",
+      "nodes": [
+        "Transform"
+      ],
+      "note": "parseFloat/parseDouble read non-finite and out-of-range tokens as 0, checkValueSyntax reports a float-typed value beyond float range (so SceneBuilder::set rejects it), and writeGlb writes a node matrix with a non-finite cell as the identity with an affine bottom row. Tests: value_syntax_test.cpp, gltf_writer_test.cpp, authoring_builder_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "`inf`/`nan` tokens were diagnosed but stored, so GLB export wrote an all-zero matrix, the JSON and canonical writers threw and XML wrote `nan`; a float-typed `1e39` passed the syntax check and silently became 0."
+    },
+    {
+      "clause": "ISO 19776-1; RFC 8259; RFC 3629",
+      "component": "Core",
+      "id": "ENC-UTF8-MALFORMED",
+      "nodes": [
+        "WorldInfo"
+      ],
+      "note": "The writers' escapers replace each malformed byte with U+FFFD (codecs/Utf8.hpp), and parseDocument records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp, gltf_writer_test.cpp, core_diagnostics_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Malformed UTF-8 in DEF names and strings passed into XML, canonical XML, X3D-JSON and the GLB JSON chunk."
+    },
+    {
+      "clause": "ISO 19776-1 5.3",
+      "component": "Core",
+      "id": "ENC-NEGATIVE-ZERO",
+      "nodes": [
+        "Transform"
+      ],
+      "note": "fmtFloat/fmtDouble write `-0`. Test: fval_extended_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Negative zero was written as `0`, so a round trip changed the value's sign bit."
+    },
+    {
+      "clause": "29.2.8; 9.2.1",
+      "component": "Scripting",
+      "id": "SCRIPT-URL-INLINE-PREFERENCE",
+      "nodes": [
+        "Script"
+      ],
+      "note": "Only an inline body in the first url entry is copied. Test: core_diagnostics_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "The ClassicVRML and JSON readers copied the first `ecmascript:` url entry into Script.sourceCode even when an external entry came first, so after a conversion the inline fallback ran instead of the preferred script."
+    },
+    {
       "clause": "29.2; 4.4.8.3",
       "id": "SCRIPT-EVENTIN",
       "interfaces": [
@@ -14616,6 +14722,61 @@
       "severity": "minor",
       "status": "fixed",
       "summary": "A forceOutput list holding NONE with other field names still updated the named outputs; 37.3.3 ignores the other values when NONE is given."
+    },
+    {
+      "clause": "4.4.4",
+      "id": "PROTO-IS-HOST",
+      "interfaces": [
+        "X3DPrototypeInstance"
+      ],
+      "nodes": [
+        "ProtoInstance"
+      ],
+      "note": "X3DExecutionContext::protoInterfaceField resolves the instance's interface field through Scene::protoRedirects (also inside retained Inline scenes); each host call then acts on the IS-connected body fields. observe watches the first body field only. A field the primary node has itself wins over an interface field of the same name. Tests: proto_interface_state_test.cpp host access case, c_api_doctest.cpp IS-connected interface field case.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "Host writeField, postEvent, fieldType, observe and retained ingress (and the C ABI field calls) could not reach an IS-connected PROTO interface field: UnknownField, a lost event, or a throw, while a ROUTE to the same field worked."
+    },
+    {
+      "clause": "4.4.4; 9.4.2",
+      "id": "IMPORT-PROTO-ROUTE",
+      "nodes": [
+        "IMPORT",
+        "Inline",
+        "ProtoInstance"
+      ],
+      "note": "buildRoutes looks the instance up in the Inline's retained scene; ROUTEs a runtime Inline load binds go through the same checks (detail::bridgeSceneRoutes) and a rejection reaches RuntimeSession::routes(). Tests: proto_import_runtime_test.cpp \"A ROUTE reaches an IMPORTed PROTO instance's interface field\".",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A ROUTE to an IMPORTed PROTO instance's interface field was rejected (Inline loaded while parsing) or silently dropped (Inline loaded at run time)."
+    },
+    {
+      "clause": "4.4.8.3; 8.4.1",
+      "id": "TIME-OUTPUT-ONCE",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "X3DTimeDependentSystem sends continuous outputs once per tickGeneration(); a sensor a ROUTE starts during the cascade still activates in the same tick. ROUTE fan-out was already once per edge. Test: timesensor_test.cpp \"continuous outputs once per tick across the settle loop\".",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "TimeSensor time, fraction_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system."
+    },
+    {
+      "clause": "8.2.4.3; 8.4.1",
+      "id": "TIME-NONLOOP-FRACTION",
+      "interfaces": [
+        "X3DTimeDependentNode"
+      ],
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "The continuous path wraps the fraction once a later cycle has begun; completion still ends the run at the boundary with fraction 1. Tests: timesensor_test.cpp \"loop false in a later cycle keeps the cycle fraction\", tests/scenes/Time/cancel-cycle-end-stop.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TimeSensor that received set_loop FALSE in its second or later cycle reported fraction_changed 1 for the rest of that cycle instead of the cycle fraction."
     }
   ],
   "meta": {
@@ -14865,10 +15026,10 @@
     ]
   },
   "summary": {
-    "closed_count": 416,
+    "closed_count": 427,
     "component_count": 37,
     "deferred_count": 4,
-    "finding_count": 430,
+    "finding_count": 441,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,

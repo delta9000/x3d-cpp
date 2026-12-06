@@ -305,6 +305,9 @@ struct TextureRef {
   // bounding-box 3D default only for an Appearance.texture 3D texture (or the
   // first stage of a MultiTexture there): see texture3DBoxDefault().
   bool appearanceTexture = false;
+  // True for a stage of a MultiTexture (§18.4.3), the only refs whose
+  // multiMode .. multiAlpha were authored; other refs keep the defaults.
+  bool multiStage = false;
   SFString multiMode = "MODULATE";
   SFString multiSource;
   SFString multiFunction;
@@ -585,7 +588,7 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
   return sameSource && slot == o.slot && source == o.source && url == o.url &&
          repeatS == o.repeatS && repeatT == o.repeatT && sampler == o.sampler &&
          inlinePixels == o.inlinePixels && channel == o.channel &&
-         appearanceTexture == o.appearanceTexture &&
+         appearanceTexture == o.appearanceTexture && multiStage == o.multiStage &&
          multiMode == o.multiMode && multiSource == o.multiSource &&
          multiFunction == o.multiFunction && multiColor == o.multiColor &&
          multiAlpha == o.multiAlpha && multiStages == o.multiStages &&
@@ -1231,7 +1234,8 @@ struct ClipPlaneList {
 // Apply removed before added; the same dense ID may occur in both. Content-cache
 // entries whose last live placement is removed may be dropped (defer actual GPU
 // destruction according to host fences) or kept for reselection under the same
-// GeomId. A rebuild resets content versions.
+// GeomId. A rebuild moves every geometry to a new content version; a GeomId
+// never names two different payloads during one extractor's lifetime.
 struct RenderDelta {
   std::vector<RenderItemId> added;
   std::vector<RenderItemId> removed;
@@ -1242,7 +1246,7 @@ struct RenderDelta {
 
   bool cameraChanged = false;
   bool backgroundChanged = false; // exact: BackgroundDesc::revision moved
-  bool fogChanged = false;
+  bool fogChanged = false; // the bound Fog, or snapshotLocalFogs(), changed
   bool lightsChanged = false; // actual rendered light-list change; snapshots initialize
   // The walk stopped at MeshBuildOptions::maxWalkVisits or dropped geometry
   // over maxMeshVertices: this delta is a partial view (ADR-0099).

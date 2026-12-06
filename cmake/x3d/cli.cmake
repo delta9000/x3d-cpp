@@ -95,6 +95,7 @@ endif()
 # The 4th arg signals whether x3d_cli was built with the Jolt physics backend so
 # the harness runs (or skips) its §37 sim-physics assertions accordingly. The
 # 5th arg is the repo root, so the harness can locate the gallery/smoke scenes.
+# The 6th is x3d_scene_run, for its scenario-validation checks.
 if(TARGET x3d_physics_jolt)
     set(_x3d_cli_physics 1)
 else()
@@ -106,7 +107,8 @@ add_test(NAME x3d_cli_test
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/fixtures"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/x3d-cli/goldens"
             "${_x3d_cli_physics}"
-            "${CMAKE_CURRENT_SOURCE_DIR}")
+            "${CMAKE_CURRENT_SOURCE_DIR}"
+            "$<TARGET_FILE:x3d_scene_run>")
 
 # sim behavioral self-oracle (C++): the runtime actually interpolating
 # (translation.x ~= 5 at t~=0.5) + ProximitySensor enter/exit on a viewer path +

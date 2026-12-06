@@ -36,7 +36,8 @@ void Vrml97Reader::warn(const std::string &message) {
 void Vrml97Reader::onHeaderLine(const std::vector<std::string> &parts,
                                 runtime::X3DDocument &doc) {
   if (parts.empty() || parts[0].empty() || parts[0][0] != '#') {
-    warn("missing VRML header line; assuming VRML97 (#VRML V2.0 utf8)");
+    note(runtime::ReaderWarning::Kind::Syntax, "missing VRML header line; assuming VRML97 (#VRML V2.0 utf8)",
+         true);
     doc.profile = runtime::Profile::Immersive;
     doc.version = "3.0";
     return;
@@ -52,7 +53,8 @@ void Vrml97Reader::onHeaderLine(const std::vector<std::string> &parts,
   }
 
   if (magic != "#VRML") {
-    warn("unrecognized header '" + magic + "'; assuming VRML97");
+    note(runtime::ReaderWarning::Kind::Syntax, "unrecognized header '" + magic + "'; assuming VRML97",
+         true);
     doc.profile = runtime::Profile::Immersive;
     doc.version = "3.0";
     return;
@@ -64,11 +66,13 @@ void Vrml97Reader::onHeaderLine(const std::vector<std::string> &parts,
         "VRML 1.0 not supported (this reader handles VRML97 / V2.0)");
 
   if (version != "V2.0" && version != "v2.0")
-    warn("unexpected VRML version '" + version + "'; parsing as VRML97");
+    note(runtime::ReaderWarning::Kind::Syntax, "unexpected VRML version '" + version + "'; parsing as VRML97",
+         true);
 
   if (!charset.empty() && charset != "utf8" && charset != "UTF8" &&
       charset != "utf-8" && charset != "UTF-8")
-    warn("non-utf8 charset '" + charset + "'; parsing as UTF-8");
+    note(runtime::ReaderWarning::Kind::Syntax, "non-utf8 charset '" + charset + "'; parsing as UTF-8",
+         true);
 
   // VRML97 has no profile/component concept; it maps to the X3D Immersive
   // baseline.

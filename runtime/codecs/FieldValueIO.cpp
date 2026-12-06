@@ -59,6 +59,7 @@ bool isMF(X3DFieldType type) {
 }
 
 std::string fmtFloat(float v) {
+  if (v == 0.0f && std::signbit(v)) return "-0"; // keep the sign bit
   if (std::fabs(v) < 1e15f && v == static_cast<long long>(v)) {
     return std::to_string(static_cast<long long>(v));
   }
@@ -81,6 +82,7 @@ std::string fmtFloat(float v) {
 }
 
 std::string fmtDouble(double v) {
+  if (v == 0.0 && std::signbit(v)) return "-0";
   if (std::fabs(v) < 1e15 && v == static_cast<long long>(v)) {
     return std::to_string(static_cast<long long>(v));
   }
@@ -169,7 +171,8 @@ float parseFloat(const std::string &s) {
   }
   float v = 0.0f;
   auto [ptr, ec] = std::from_chars(begin, end, v);
-  if (ec != std::errc{})
+  // inf/nan tokens are not X3D numbers; checkValueSyntax reports them.
+  if (ec != std::errc{} || !std::isfinite(v))
     return 0.0f;
   return v;
 }
@@ -186,7 +189,7 @@ double parseDouble(const std::string &s) {
   }
   double v = 0.0;
   auto [ptr, ec] = std::from_chars(begin, end, v);
-  if (ec != std::errc{})
+  if (ec != std::errc{} || !std::isfinite(v))
     return 0.0;
   return v;
 }
@@ -1102,6 +1105,19 @@ Shape shapeOf(X3DFieldType type) {
   }
 }
 
+// Types stored as float: a token beyond float range cannot be kept.
+bool isFloatType(X3DFieldType t) {
+  using T = X3DFieldType;
+  switch (t) {
+  case T::SFFloat: case T::MFFloat: case T::SFVec2f: case T::MFVec2f: case T::SFVec3f:
+  case T::MFVec3f: case T::SFVec4f: case T::MFVec4f: case T::SFColor: case T::MFColor:
+  case T::SFColorRGBA: case T::MFColorRGBA: case T::SFRotation: case T::MFRotation:
+  case T::SFMatrix3f: case T::MFMatrix3f: case T::SFMatrix4f: case T::MFMatrix4f:
+    return true;
+  default: return false;
+  }
+}
+
 const char *kindName(TokenKind k) {
   switch (k) {
   case TokenKind::Int: return "an integer";
@@ -1124,6 +1140,9 @@ std::optional<std::string> checkValueSyntax(X3DFieldType type,
                                                     : isFloatToken(t);
     if (!ok)
       return "'" + std::string(t) + "' is not " + kindName(shape.kind);
+    if (isFloatType(type) &&
+        std::fabs(parseDouble(std::string(t))) > double(std::numeric_limits<float>::max()))
+      return "'" + std::string(t) + "' is outside float range";
   }
   const std::size_t n = tokens.size();
   if (!shape.multiple && n != shape.width)
@@ -1171,18 +1190,6 @@ std::string componentWord(std::size_t index, std::size_t width) {
   return width > 1 ? "component " + std::to_string(index % width + 1) + " of value " +
                          std::to_string(index / width + 1)
                    : "value " + std::to_string(index + 1);
-}
-
-bool isFloatType(X3DFieldType t) {
-  using T = X3DFieldType;
-  switch (t) {
-  case T::SFFloat: case T::MFFloat: case T::SFVec2f: case T::MFVec2f: case T::SFVec3f:
-  case T::MFVec3f: case T::SFVec4f: case T::MFVec4f: case T::SFColor: case T::MFColor:
-  case T::SFColorRGBA: case T::MFColorRGBA: case T::SFRotation: case T::MFRotation:
-  case T::SFMatrix3f: case T::MFMatrix3f: case T::SFMatrix4f: case T::MFMatrix4f:
-    return true;
-  default: return false;
-  }
 }
 
 // Numeric and boolean types: token syntax, range and arity.
@@ -1337,9 +1344,14 @@ FieldValueParse parseFieldValue(X3DFieldType type, std::string_view text) {
   }
   case T::SFEnum: case T::MFEnum: {
     auto tokens = tokenize(s);
-    for (std::size_t i = 0; i < tokens.size(); ++i)
-      if (tokens[i].find_first_of("\"'") != std::string::npos)
-        return fail("token " + std::to_string(i + 1) + " '" + tokens[i] + "' is quoted");
+    for (std::size_t i = 0; i < tokens.size(); ++i) {
+      // The XML attribute form may double-quote each token, as the readers accept.
+      std::string &t = tokens[i];
+      if (t.size() >= 2 && t.front() == '"' && t.back() == '"') t = t.substr(1, t.size() - 2);
+      if (t.empty() || t.find_first_of("\"'") != std::string::npos)
+        return fail("token " + std::to_string(i + 1) + " '" + tokens[i] +
+                    "' is not a bare or double-quoted token");
+    }
     if (type == T::SFEnum) {
       if (tokens.size() != 1)
         return fail("expected 1 token, got " + std::to_string(tokens.size()));

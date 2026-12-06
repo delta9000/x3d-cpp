@@ -2,6 +2,7 @@
 // Value-syntax diagnostics: checkValueSyntax() and the ReaderWarning::Kind::Value
 // records every reader leaves when a lenient read coerces a malformed value.
 #include "FieldValueIO.hpp"
+#include "X3DCodecs.hpp"
 #include "X3DParse.hpp"
 
 #include <algorithm>
@@ -125,4 +126,33 @@ TEST_CASE("value diagnostic scopes nest and restore") {
   CHECK(inner[0].field == "f");
   REQUIRE(outer.size() == 1);
   CHECK(outer[0].field == "g");
+}
+
+TEST_CASE("float-typed values beyond float range are reported, double-typed are not") {
+  auto problem = [](X3DFieldType t, const char *s) {
+    auto p = checkValueSyntax(t, s);
+    return p ? *p : std::string();
+  };
+  CHECK(problem(X3DFieldType::SFVec3f, "1e39 0 0") == "'1e39' is outside float range");
+  CHECK(problem(X3DFieldType::MFFloat, "1 -1e39") == "'-1e39' is outside float range");
+  CHECK(problem(X3DFieldType::SFDouble, "1e39").empty());
+  CHECK(problem(X3DFieldType::SFVec3d, "1e39 0 0").empty());
+}
+
+TEST_CASE("non-finite and out-of-range tokens read as 0, as the diagnostic says") {
+  using x3d::codec::parseDouble;
+  using x3d::codec::parseFloat;
+  for (const char *t : {"inf", "-inf", "nan", "NaN", "infinity", "1e39"})
+    CHECK(parseFloat(t) == 0.0f);
+  for (const char *t : {"inf", "-inf", "nan", "1e400"}) CHECK(parseDouble(t) == 0.0);
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D version="4.0"><Scene><Transform DEF="T" translation="1e39 -1e400 nan" scale="inf 1 1"/></Scene></X3D>)",
+      x3d::codec::Encoding::XML);
+  const auto w = valueWarnings(doc);
+  CHECK(anyContains(w, "'1e39' is outside float range"));
+  CHECK(anyContains(w, "'inf' is not a number"));
+  const auto xml = x3d::codec::XmlWriter{}.writeDocument(doc);
+  CHECK(xml.find("nan") == std::string::npos);
+  CHECK(xml.find("inf") == std::string::npos);
+  CHECK_NOTHROW(x3d::codec::JsonWriter{}.writeDocument(doc));
 }

@@ -819,8 +819,10 @@ private:
   mutable std::unordered_map<std::string, TexturePixelResult> textureMemo_;
   // ImageTexture surfaces resolved since the last takeTextureLoads(), and the
   // surface last queued per node (so a re-resolve of the same surface is not
-  // queued again). Raw pointers are identity keys only; TextureLoad holds the
-  // node weakly and the surface strongly.
+  // queued again). Raw node pointers are identity keys only; TextureLoad holds
+  // the node weakly and the surface strongly. ReportedLoad holds the surface
+  // weakly, so a new surface allocated at a freed one's address is not
+  // mistaken for it.
   mutable std::vector<TextureLoad> textureLoads_;
   // §18.4.7: the RenderedTextures found by the last walk (rendered::collect).
   std::vector<const X3DNode *> renderedTextureNodes_;
@@ -828,7 +830,7 @@ private:
   bool textInvalidated_ = false;
   struct ReportedLoad {
     std::weak_ptr<X3DNode> node;
-    const TexturePixels *pixels = nullptr;
+    std::weak_ptr<const TexturePixels> pixels;
   };
   mutable std::unordered_map<const X3DNode *, ReportedLoad> reportedLoads_;
   std::unordered_set<RenderItemId> pendingMaterials_;
@@ -880,8 +882,11 @@ private:
   // contentVersion is an opaque content identity, not a count of field writes.
   // Same-node baked/deformed variants must not alias in a GeomId-keyed host
   // cache. Caches retain the payloads for these pointer keys; owner eviction
-  // drops the pointer index but never reuses a version within this baseline.
+  // drops the pointer index and never reuses a version for the extractor's
+  // lifetime (full walks advance it; see geomVersions_).
   std::uint32_t advanceGeometryVersion(const X3DNode *geom);
+  // The current version, creating the entry at geomVersionFloor_.
+  std::uint32_t geometryVersion(const X3DNode *geom);
 
   std::uint32_t meshContentVersion(const X3DNode *geom, const MeshRef &mesh);
 
@@ -995,7 +1000,11 @@ private:
   // by a full snapshot, which also clears the mesh caches.
   std::unordered_set<const X3DNode *> dormantGeometry_;
   std::unordered_map<const X3DNode *, std::unordered_set<const X3DNode *>> dormantOwners_;
+  // Current GeomId::contentVersion per geometry node. Never reset: a full walk
+  // advances live entries; geomVersionFloor_ is the first version a new entry
+  // may take (above every version a pruned node held).
   std::unordered_map<const X3DNode *, std::uint32_t> geomVersions_;
+  std::uint32_t geomVersionFloor_ = 0;
   std::unordered_map<const X3DNode *,
                      std::unordered_map<const MeshData *, std::uint32_t>> meshContentVersions_;
   struct UnplacedGeometry {

@@ -78,6 +78,12 @@ void ClassicVrmlReader::onHeaderLine(const std::vector<std::string> & /*parts*/,
 
 void ClassicVrmlReader::warn(const std::string & /*message*/) {}
 
+void ClassicVrmlReader::note(runtime::ReaderWarning::Kind kind, const std::string &message,
+                             bool preserved) {
+  readerWarnings_.push_back({kind, message, preserved});
+  warn(message);
+}
+
 std::string_view ClassicVrmlReader::firstLine(std::string_view src) {
   if (src.size() >= 3 && static_cast<unsigned char>(src[0]) == 0xEF &&
       static_cast<unsigned char>(src[1]) == 0xBB &&
@@ -236,6 +242,7 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
     def = expectWord(tok, "DEF name");
   }
 
+  const std::size_t typeLine = tok.peek().line;
   std::string rawTypeName = expectWord(tok, "node type name");
 
   // Proto-vs-node: a declared (or extern) proto instantiates a ProtoInstance,
@@ -294,26 +301,25 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   //     files on their exact existing code path.
   if (def.empty() && tok.peek().kind == VrmlToken::Kind::Identifier &&
       !tok.peek().isPunct('{')) {
-    warn("ignored stray token '" + rawTypeName +
-         "' (known type name not followed by '{') at line " +
-         std::to_string(tok.peek().line));
+    note(runtime::ReaderWarning::Kind::Syntax, "ignored stray token '" + rawTypeName +
+         "' (type name not followed by '{') at line " +
+         std::to_string(typeLine));
     return nullptr;
   }
 
   auto node = build::beginNode(rawTypeName);
   if (!node && tok.peek().isPunct('{'))
-    return parseUnknownNode(tok, scene, def, rawTypeName, currentProtoBody);
+    return parseUnknownNode(tok, scene, def, rawTypeName, typeLine, currentProtoBody);
   if (!node) {
     // Unknown node type with no `{` body (e.g. an EXTERNPROTO whose
     // declaration is mid-file, or a malformed body): warn and return without
     // consuming a block so the caller keeps going. If a value-shaped token
     // follows, skip the value instead.
-    warn("unknown node '" + rawTypeName + "' at line " +
-         std::to_string(tok.peek().line) + " (skipped)");
-    readerWarnings_.push_back(
-        {runtime::ReaderWarning::Kind::UnknownNode,
-         "unknown node '" + rawTypeName + "' at line " +
-             std::to_string(tok.peek().line) + " discarded"});
+    warn("unknown node '" + rawTypeName + "' at line " + std::to_string(typeLine) +
+         " (skipped)");
+    readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownNode,
+                               "unknown node '" + rawTypeName + "' at line " +
+                                   std::to_string(typeLine) + " discarded"});
     if (tok.peek().isPunct('[') ||
         tok.peek().kind == VrmlToken::Kind::Number ||
         tok.peek().kind == VrmlToken::Kind::String)
@@ -344,9 +350,11 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   if (tok.peek().isPunct('}')) {
     tok.next();
   } else if (tok.peek().isPunct(']')) {
-    warn("missing '}' closing " + rawTypeName + " node body at line " +
-         std::to_string(tok.peek().line) +
-         " — recovered (enclosing container will close)");
+    note(runtime::ReaderWarning::Kind::Syntax,
+         "missing '}' closing " + rawTypeName + " node body at line " +
+             std::to_string(tok.peek().line) +
+             " — recovered (enclosing container will close)",
+         true);
   } else {
     expectPunct(tok, '}', "node body close");
   }
@@ -372,8 +380,8 @@ bool ClassicVrmlReader::startsNodeList(VrmlTokenizer &tok) {
 
 std::shared_ptr<X3DNode> ClassicVrmlReader::parseUnknownNode(
     VrmlTokenizer &tok, runtime::Scene &scene, const std::string &def,
-    const std::string &typeName, runtime::ProtoBody *currentProtoBody) {
-  const std::string where = " at line " + std::to_string(tok.peek().line);
+    const std::string &typeName, std::size_t typeLine, runtime::ProtoBody *currentProtoBody) {
+  const std::string where = " at line " + std::to_string(typeLine);
   warn("unknown node '" + typeName + "'" + where + " (kept as opaque content)");
   readerWarnings_.push_back(
       {runtime::ReaderWarning::Kind::UnknownNode,
@@ -397,8 +405,10 @@ std::shared_ptr<X3DNode> ClassicVrmlReader::parseUnknownNode(
       break;
     }
     if (t.isPunct(']')) {
-      warn("missing '}' closing " + typeName + " node body at line " +
-           std::to_string(t.line) + " — recovered (enclosing container will close)");
+      note(runtime::ReaderWarning::Kind::Syntax,
+           "missing '}' closing " + typeName + " node body at line " + std::to_string(t.line) +
+               " — recovered (enclosing container will close)",
+           true);
       break;
     }
     if (t.isWord("ROUTE")) {
@@ -456,8 +466,8 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
     }
     if (!child) return;
     if (!opaque && !dynamic_cast<const runtime::UnknownNode *>(child.get())) {
-      warn("node '" + child->nodeTypeName() + "' in unknown field '" + field + "' on " +
-           parent.nodeTypeName() + " dropped");
+      note(runtime::ReaderWarning::Kind::UnknownField, "node '" + child->nodeTypeName() + "' in unknown field '" +
+                                         field + "' on " + parent.nodeTypeName() + " dropped");
       return;
     }
     if (!build::attachChild(parent, field, child, &scene))
@@ -509,7 +519,7 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
       value.atoms.push_back({t.text, t.kind == VrmlToken::Kind::String});
     }
     if (value.atoms.empty()) {
-      warn("unreadable value for field '" + field + "' on unknown node '" +
+      note(runtime::ReaderWarning::Kind::Syntax, "unreadable value for field '" + field + "' on unknown node '" +
            opaque->typeName + "' at line " + std::to_string(tok.peek().line) + " (skipped)");
       skipFieldValue(tok);
       return;
@@ -569,10 +579,11 @@ void ClassicVrmlReader::parseNodeBody(
     // closer (parseNode's lenient body-close, or the MFNode list's ']'). Leave
     // the token unconsumed so that resync.
     if (t.isPunct(']')) {
-      warn("unexpected ']' inside " +
-           (nodeType.empty() ? node.nodeTypeName() : nodeType) +
-           " body at line " + std::to_string(t.line) +
-           " — treating node as closed (missing '}' / un-terminated array)");
+      note(runtime::ReaderWarning::Kind::Syntax,
+           "unexpected ']' inside " + (nodeType.empty() ? node.nodeTypeName() : nodeType) +
+               " body at line " + std::to_string(t.line) +
+               " — treating node as closed (missing '}' / un-terminated array)",
+           true);
       return;
     }
 
@@ -636,7 +647,7 @@ void ClassicVrmlReader::parseNodeBody(
     }
     if (!f) {
       // Unknown field: skip its value (a node, a bracketed list, or a run).
-      warn("unknown field '" + rawName + "' on " +
+      note(runtime::ReaderWarning::Kind::UnknownField, "unknown field '" + rawName + "' on " +
            (nodeType.empty() ? node.nodeTypeName() : nodeType) + " at line " +
            std::to_string(fieldLine) + " (skipped)");
       skipFieldValue(tok);
@@ -823,7 +834,7 @@ void ClassicVrmlReader::parseImport(VrmlTokenizer &tok, runtime::Scene &scene) {
   // into the IMPORT slot. Skip it balanced rather than aborting the document;
   // the structural IMPORT is still recorded.
   if (tok.peek().isPunct('{')) {
-    warn("unexpected '{' after IMPORT at line " +
+    note(runtime::ReaderWarning::Kind::Syntax, "unexpected '{' after IMPORT at line " +
          std::to_string(tok.peek().line) + " (skipped)");
     skipBalancedBraceBlock(tok);
   }
@@ -852,7 +863,7 @@ void ClassicVrmlReader::parseExport(VrmlTokenizer &tok, runtime::Scene &scene) {
     exp.as = expectWord(tok, "EXPORT AS name");
   }
   if (tok.peek().isPunct('{')) {
-    warn("unexpected '{' after EXPORT at line " +
+    note(runtime::ReaderWarning::Kind::Syntax, "unexpected '{' after EXPORT at line " +
          std::to_string(tok.peek().line) + " (skipped)");
     skipBalancedBraceBlock(tok);
   }
@@ -981,7 +992,7 @@ void ClassicVrmlReader::parseProtoInstance(VrmlTokenizer &tok,
     // not a word is skipped defensively.
     if (tok.peek().kind != VrmlToken::Kind::Identifier &&
         tok.peek().kind != VrmlToken::Kind::Number) {
-      warn("unexpected '" + tok.peek().text +
+      note(runtime::ReaderWarning::Kind::Syntax, "unexpected '" + tok.peek().text +
            "' in proto instance body at line " +
            std::to_string(tok.peek().line) + " (skipped)");
       tok.next();
@@ -1149,8 +1160,8 @@ bool ClassicVrmlReader::skipNonNodeListItem(
   // A stray closing `}` (malformed sibling) where a node is expected: consume
   // it and recover rather than aborting the document.
   if (t.isPunct('}')) {
-    warn("stray '}' in node list at line " + std::to_string(t.line) +
-         " (skipped)");
+    note(runtime::ReaderWarning::Kind::Syntax, "stray '}' in node list at line " + std::to_string(t.line) + " (skipped)",
+         true);
     tok.next();
     return true;
   }
@@ -1159,7 +1170,7 @@ bool ClassicVrmlReader::skipNonNodeListItem(
   // skip the value rather than mis-parsing it as a node.
   if (t.kind == VrmlToken::Kind::Number || t.kind == VrmlToken::Kind::String ||
       t.isPunct('[')) {
-    warn("non-node value in node list at line " + std::to_string(t.line) +
+    note(runtime::ReaderWarning::Kind::Syntax, "non-node value in node list at line " + std::to_string(t.line) +
          " (skipped)");
     skipFieldValue(tok);
     return true;
@@ -1236,8 +1247,12 @@ void ClassicVrmlReader::skipFieldValue(VrmlTokenizer &tok) {
   // We consume one token and, if the *next* is '{' (a node body), skip it.
   // Otherwise it was a scalar token and we are done.
   if (!t.atEnd()) {
+    const bool number = t.kind == VrmlToken::Kind::Number;
     tok.next(); // first value token (Type name, DEF, or a scalar)
-    if (tok.peek().isPunct('{'))
+    if (number) {
+      // A bare SF tuple (`1 2 3`) or MF run is one value.
+      while (tok.peek().kind == VrmlToken::Kind::Number) tok.next();
+    } else if (tok.peek().isPunct('{'))
       skipBalancedBraceBlock(tok);
     else if (tok.peek().isWord("DEF") || tok.peek().isWord("USE")) {
       // `DEF name Type { ... }` form after a leading DEF token was eaten.

@@ -132,6 +132,13 @@ bool deniedBelowAdmin(const X3DNode &node, const std::string &field) {
                      [&](const FieldInfo &f) { return isUrl(f.x3dName); });
 }
 
+/// Whether `name` is an XML encoding attribute that the generated field tables
+/// carry but that is not an X3D field (ISO/IEC 19776-1 §5.1).
+bool encodingAttribute(std::string_view name) {
+  return name == "DEF" || name == "USE" || name == "class" || name == "id" || name == "style" ||
+         name == "IS";
+}
+
 // --- params helpers ----------------------------------------------------------
 
 const JsonValue *member(const JsonValue &obj, const char *name) { return obj.member(name); }
@@ -177,9 +184,12 @@ std::pair<int, int> parseVersion(const std::string &s) {
   return {major, minor};
 }
 
+/// The id echoed in a response; null when absent or not a string or number
+/// (JSON-RPC 2.0 §5: the id of an invalid request is null).
 std::string idText(const JsonValue *id) {
-  if (!id || id->isNull()) return "null";
+  if (!id) return "null";
   if (id->isString()) return quote(id->str);
+  if (!id->isNumber()) return "null";
   return id->numberLexeme.empty() ? number(id->number) : id->numberLexeme;
 }
 
@@ -410,9 +420,51 @@ struct Server::Impl {
                                       "' must name a node by DEF name or root path");
         nr.path = a->path;
       }
+      checkRule(nr);
       rules.push_back(std::move(nr));
     }
     detachListener = ctx().addNodeDetachListener([this](const X3DNode *n) { onDetach(n); });
+  }
+
+  /// Reject an expose rule whose type, node or field names match nothing, so a
+  /// typo does not silently expose less than intended. A node inside an Inline
+  /// may load later and is not checked.
+  void checkRule(const NodeRule &nr) {
+    const ExposeRule &r = *nr.rule;
+    const std::string where =
+        r.at.empty() ? "policy expose type '" + r.type + "'" : "policy expose.at '" + r.at + "'";
+    std::vector<std::shared_ptr<X3DNode>> made;
+    std::vector<const X3DNode *> nodes;
+    if (!r.type.empty()) {
+      if (auto n = x3d::nodes::X3DNodeFactory::create(r.type)) {
+        nodes.push_back(n.get());
+        made.push_back(std::move(n));
+      }
+      runtime::detail::forEachNode(rt.scene(), [&](X3DNode *n) {
+        if (n->nodeTypeName() == r.type) nodes.push_back(n);
+      });
+      if (nodes.empty()) throw std::invalid_argument(where + ": no such node type");
+    } else if (const X3DNode *n = rt.findByPath(nr.path)) {
+      nodes.push_back(n);
+    } else if (nr.path.contexts.empty()) {
+      throw std::invalid_argument(where + ": no such node in the scene");
+    } else {
+      return;
+    }
+    auto check = [&](const std::string &name) {
+      if (name == "*") return;
+      for (const X3DNode *n : nodes)
+        for (const auto &f : fieldTable(*n))
+          if (f.x3dName == name) return;
+      const std::string canonical = runtime::resolveFieldAlias(fieldTable(*nodes.front()), name);
+      if (canonical != name)
+        throw std::invalid_argument(where + ": name the field " + canonical + ", not " + name);
+      throw std::invalid_argument(where + ": " + nodes.front()->nodeTypeName() + " has no field " +
+                                  name);
+    };
+    for (const auto &f : r.fields) check(f);
+    for (const auto &[f, range] : r.ranges) check(f);
+    for (const auto &[f, label] : r.labels) check(f);
   }
 
   ~Impl() {
@@ -540,8 +592,20 @@ struct Server::Impl {
     bool author = false;
   };
 
+  /// The node's X3D fields: the generated table without its encoding
+  /// attributes, then the author fields.
+  std::vector<FieldInfo> fieldTable(const X3DNode &node) {
+    auto table = runtime::effectiveFields(node, ctx().authorFields());
+    const std::size_t generated = node.fields().size();
+    std::size_t i = 0;
+    std::erase_if(table, [&](const FieldInfo &f) {
+      return i++ < generated && encodingAttribute(f.x3dName);
+    });
+    return table;
+  }
+
   FieldTarget resolveField(Session &s, X3DNode *node, const std::string &name) {
-    auto table = runtime::effectiveFields(*node, ctx().authorFields());
+    auto table = fieldTable(*node);
     const std::string canonical = runtime::resolveFieldAlias(table, name);
     for (auto &f : table) {
       if (f.x3dName != canonical) continue;
@@ -1047,7 +1111,7 @@ struct Server::Impl {
       auto f = resolveField(s, t.node, a.field);
       fields.raw(describeField(s, t.node, f.info));
     } else {
-      for (const auto &f : runtime::effectiveFields(*t.node, ctx().authorFields()))
+      for (const auto &f : fieldTable(*t.node))
         if (fieldExposed(s, t.node, f.x3dName)) fields.raw(describeField(s, t.node, f));
     }
     auto path = rt.pathOf(t.node);

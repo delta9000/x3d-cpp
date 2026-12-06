@@ -2,6 +2,8 @@
 // every connection. Messages may arrive in several frames; text only.
 #include "x3drc/transport.hpp"
 
+#include "json.hpp"
+
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
@@ -106,11 +108,11 @@ std::vector<std::string> commaList(const std::string &s) {
   return out;
 }
 
-/// The host name of a Host header, without the port ("[::1]:80" -> "::1").
+/// The host name of a Host header, lower-cased and without the port ("[::1]:80" -> "::1").
 std::string hostName(const std::string &host) {
   if (!host.empty() && host[0] == '[') {
     auto end = host.find(']');
-    return end == std::string::npos ? host : host.substr(1, end - 1);
+    return lower(end == std::string::npos ? host : host.substr(1, end - 1));
   }
   auto colon = host.find(':');
   return lower(colon == std::string::npos ? host : host.substr(0, colon));
@@ -401,8 +403,10 @@ struct WebSocketListener::Impl {
       auto value = trim(std::string_view(lines[i]).substr(colon + 1));
       h[name] = h.count(name) ? h[name] + ", " + value : value;
     }
+    // Host names compare case-insensitively (RFC 9110 §4.2.3).
     std::vector<std::string> hosts = policy.hosts;
-    if (hosts.empty()) hosts = {"localhost", "127.0.0.1", "::1", lower(options.host)};
+    if (hosts.empty()) hosts = {"localhost", "127.0.0.1", "::1", options.host};
+    for (auto &name : hosts) name = lower(name);
     const std::string host = hostName(h["host"]);
     if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) {
       refuse(c, 403, "Forbidden", "host not allowed");
@@ -433,9 +437,12 @@ struct WebSocketListener::Impl {
       refuse(c, 400, "Bad Request", "a WebSocket upgrade is required");
       return true;
     }
-    const bool ownOrigin = !options.consolePage.empty() && h["origin"] == "http://" + h["host"];
-    if (h.count("origin") && !ownOrigin &&
-        std::find(policy.origins.begin(), policy.origins.end(), h["origin"]) == policy.origins.end()) {
+    // No Origin header means a non-browser client; look it up without inserting it.
+    const auto origin = h.find("origin");
+    const bool ownOrigin = !options.consolePage.empty() && origin != h.end() &&
+                           origin->second == "http://" + h["host"];
+    if (origin != h.end() && !ownOrigin &&
+        std::find(policy.origins.begin(), policy.origins.end(), origin->second) == policy.origins.end()) {
       refuse(c, 403, "Forbidden", "origin not allowed");
       return true;
     }
@@ -568,6 +575,10 @@ struct WebSocketListener::Impl {
         return true;
       }
       if (fin && opcode <= 0x1) {
+        if (!validUtf8(c.message)) { // RFC 6455 §8.1: text must be UTF-8
+          protocolClose(c, 1007, "invalid UTF-8");
+          return true;
+        }
         c.fragmented = false;
         c.channel->receive(std::move(c.message));
         c.message.clear();

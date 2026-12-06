@@ -546,6 +546,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **`collectRangeWarnings` moved into `x3d::runtime`.** It was declared in the
+  global namespace; `x3d::authoring` and `x3d::sdk` re-export it. Code that
+  called it unqualified adds `x3d::runtime::` or a using-declaration.
+- **`ReaderWarning::Kind` gains `UnknownField` and `Syntax`, and
+  `DiagnosticCategory` gains `UnknownField` (`field`) and `Syntax`
+  (`syntax`).** Existing values keep their meaning; the C ABI reports both as
+  `X3D_DIAGNOSTIC_READER`.
+- **`sdk::findField` is exported**, so a host can read any field by name with
+  `sdk::readFieldValue(node, *sdk::findField(node, name))`.
+
 - **`ScriptSystem::setResolverWithBase(resolver, baseUrl)` drops its scene
   argument.** Pass the scene with `ScriptSystem::setScene`, which also gives
   Scripts `Browser.currentScene`.
@@ -685,6 +695,128 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- `x3d sim` rejects an `--fps` whose tick times overflow to infinity and
+  non-finite `--move` coordinates or durations, so `--json` stays valid JSON;
+  `x3d_scene_run` rejects non-finite `fps`, `t0`, action times and numbers.
+- `x3d validate`, `extract` and `sim` exit 2 when writing to stdout fails.
+- `x3d sim --watch` with a spec that names no traced field is a usage error
+  instead of an empty trace.
+- `x3d extract`, `canonicalize` and `import` reject a second `-o`.
+- `x3d import -o model.wrl` is a usage error instead of writing X3D
+  ClassicVRML into a `.wrl` file, and a failed import no longer creates the
+  output directory.
+- `--help` and `-h` work anywhere among an `x3d` subcommand's arguments.
+- Human-readable `x3d validate` and `sim` output print scene control bytes as
+  `\xNN` instead of passing terminal escape sequences through.
+- `x3d validate --help` lists the `hanim` and `def` categories.
+- `x3d_corpus_sweep` and `x3d_corpus_audit` exit 64 on an unknown flag, a
+  missing flag value or a second directory instead of ignoring them.
+- `x3d_runtime_tick_profile` names a bad `N_TICKS` instead of printing `stoi`.
+- The native-host how-to and contract cover `setPointerPresent` and
+  `setSurface`; the import snippet includes `<fstream>`; the CMake target
+  table lists `ext`, `physics_jolt`, `node_headers` and `authoring_headers`.
+- **X3DRC with `--console`.** A WebSocket upgrade without an `Origin` header is
+  accepted again, so the Python client and the MCP adapter connect to a server
+  that also serves the browser console.
+- **X3DRC strings.** A string value with a lone surrogate or bytes that are not
+  UTF-8 fails with `invalid_value`, a WebSocket text message that is not UTF-8
+  closes with 1007, and every message the server writes is valid UTF-8.
+- **X3DRC request ids.** A request whose `id` is not a string, number or null
+  is answered with `"id": null`.
+- **X3DRC field tables.** `scene.describe` no longer lists the XML encoding
+  attributes `DEF`, `USE`, `class`, `id`, `style` and `IS`, and they cannot be
+  addressed or written.
+- **X3DRC policy checks.** `hosts` match the `Host` header in any letter case.
+  The server refuses to start on an expose rule that names an unknown node
+  type, a node the scene does not hold, or a field the node does not have;
+  `x3drc-serve` reports it instead of aborting.
+- **X3DRC Java Scripts.** `scene.read` of a Java Script's outputOnly field
+  returns the value the Script last sent.
+- **`x3drc-serve --rate`.** The argument must be a number, with nothing after it, from
+  0.001 to 1000 ticks per second; `5x` and `1e-12` are refused.
+- **x3drc Python client.** A request cut off by a disconnect raises
+  `ConnectionClosed`, and `Writer` keeps that batch for the next write.
+- **x3drc MCP adapter.** `--serve` passes `--stdio-role` only when `--role` is
+  given, so a policy's `stdio` role applies. Tool arguments that do not match
+  the tool's input schema are a `-32602` error before any X3DRC request.
+- **C ABI render feed.** `x3d_delta_truncated` reports a delta cut short by the
+  walk or mesh-vertex budget (a new symbol in ABI 2). A texture's
+  `texcoord_set` never exceeds the mesh's `texcoord_set_count` (a MultiTexture
+  stage past the last set uses the last one), and `multi_mode` is `""` for a
+  texture that is not a MultiTexture stage. The header and reference now say
+  that a material's MultiTexture arrives as one texture per stage, which
+  interaction calls need `interactive`, and how long field-description names
+  last.
+- Unknown field names are reported by every reader as `field` diagnostics,
+  and ClassicVRML/VRML97 syntax recoveries as `syntax` diagnostics;
+  `x3d validate` no longer calls such a file valid, and `x3d convert` refuses
+  the discarded content without `--allow-lossy`.
+- A ClassicVRML unknown-node warning names the line of the node type, not the
+  line of the next token.
+- The ClassicVRML and JSON readers copy an inline `ecmascript:` url body into
+  `Script.sourceCode` only when it is the first url entry, so an inline
+  fallback no longer runs ahead of the preferred external script.
+- `inf`, `nan` and out-of-range number tokens read as 0, as the `value`
+  warning says; a float-typed value beyond float range is reported and
+  rejected by `SceneBuilder::set` and `parseFieldValue`. `writeGlb` never
+  writes a node matrix that does not decompose into TRS.
+- Malformed UTF-8 in names and strings is written as U+FFFD by the XML,
+  canonical XML, X3D-JSON and GLB writers, and reading such input records a
+  `value` warning.
+- `SceneBuilder::route` and `routeUnchecked` reject an endpoint that is not in
+  the builder's document (a detached node, or another builder's).
+- One bad IS mapping on an inputOutput PROTO field gives one
+  InterfaceMismatch warning, not two.
+- Negative zero is written as `-0` and reads back with its sign.
+- `parseFieldValue` accepts double-quoted SFEnum/MFEnum tokens
+  (`"LEFT" "TOP"`), the XML attribute form the readers accept.
+
+- A host reaches an IS-connected PROTO interface field on the instance's
+  primary node: `writeField`, `postEvent`, `fieldType`, `observe` and retained
+  ingress write, queue, type and observe its body fields, and the C ABI
+  `x3d_session_find_field`, `get_field`, `set_field`, `post_event` and
+  `add_field_listener` accept the interface field name.
+- `postEvent(node, field, std::any)` returns `TypeMismatch` for a value of the
+  wrong type and `UnknownField` for an unknown field, instead of `Ok` followed
+  by a `bad_any_cast` out of the next `tick()`.
+- TimeSensor `time`, `fraction_changed` and `elapsedTime` (and the other
+  time-dependent nodes' continuous outputs) reach observers once per tick
+  instead of twice.
+- A TimeSensor that gets `set_loop FALSE` in its second or later cycle reports
+  the cycle fraction until that cycle ends, instead of 1.
+- `X3DExecutionContext::tick` and `RuntimeSession::tick` reject a NaN or
+  infinite time, and `setHeadPose` rejects a non-finite pose, with
+  `std::invalid_argument`.
+- A ROUTE to an IMPORTed PROTO instance's interface field binds, whether its
+  Inline loaded while parsing or later at run time. A ROUTE that a runtime
+  Inline load binds gets the full ROUTE checks, and a rejected one is listed
+  in `RuntimeSession::routes()`.
+- Unloading a runtime Inline drops its nodes from `Scene::nodeBaseUrls`,
+  `deferredInlineResolvers` and `unitFieldSources`, so reload cycles no longer
+  grow them.
+- Structural edits no longer scan every removed node a host retains; the scan
+  for destroyed removed nodes runs, past 64 of them, when their number doubles.
+- Script errors (handler throws, load errors, interrupts, memory errors) go to
+  the Script's `SaiContext` log in both engines instead of stderr.
+- A `delta()` on a tick where a Switch or LOD selection changes reports
+  `cameraChanged`, `fogChanged` and `backgroundChanged` when those changed.
+- A structural replacement delta sets `cameraChanged`, `fogChanged` and
+  `backgroundChanged` only when the value changed since the previous delta.
+- A node listed twice under one parent (DEF and USE siblings, or a repeated
+  root) is one render item: `added` and `removed` name its ID once, and nested
+  repeats no longer multiply the geometry, light and LocalFog walks.
+- `GeomId` content versions never repeat for an extractor's lifetime; a full
+  baseline moves each geometry to a new version instead of restarting at 0.
+- A `delta()` taken after a skipped tick that changed the scene is a
+  replacement delta, so those edits reach the host and the extractor's own
+  records. `X3DExecutionContext::droppedDirtyGeneration()` reports the latest
+  tick whose changes were cleared unread.
+- A TransformSensor's `targetObject` is no longer emitted as an extra render
+  item.
+- LOD level selection computes the viewer distance in double precision, so
+  distances past about 1.8e19 no longer overflow and pick the wrong level.
+- An ImageTexture whose new surface is allocated at the freed address of its
+  previous one still sends `width`, `height` and `colorDepth`.
 - **Extraction on hostile input.** Grid size estimates saturate instead of
   wrapping past `maxMeshVertices`; fan, strip and line counts are clamped to
   the coordinates; ear clipping, the Extrusion spine check, the NURBS trim

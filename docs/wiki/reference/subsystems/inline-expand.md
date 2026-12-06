@@ -215,7 +215,7 @@ request from them. See [session options](../runtime-session.md#sessionoptions).
     - Call `hoistChildRoutes`: resolve the child's `routes` against the child's own `defs`, append concrete endpoints to `scene.resolvedInlineRoutes`. Also hoist any already-resolved `resolvedProtoRoutes` and `resolvedInlineRoutes` from nested expansions.
     - Record `scene.expandedInlines[group.get()] = inl` for writer round-trip.
     - Replace the Inline node in its parent slot (`replaceInParent`), or in `scene.rootNodes` for root-level Inlines.
-3. `load=FALSE` Inlines stay in place. With an injected resolver, `InlineRuntimeSystem` runs this same expansion pass after a later `load=TRUE` event, enrolls the new subtree with live systems, and connects child and IMPORT routes. On unload it removes routes, queued events, aliases and per-node system state before restoring the original Inline. The extractor diffs a fresh topology snapshot on load, unload and replacement, reporting removed and added RenderItems.
+3. `load=FALSE` Inlines stay in place. With an injected resolver, `InlineRuntimeSystem` runs this same expansion pass after a later `load=TRUE` event, enrolls the new subtree with live systems, and connects child and IMPORT routes. On unload it removes routes, queued events, aliases and per-node system state, and drops the unloaded nodes from the scene's PROTO maps and weak-keyed per-node maps (`nodeBaseUrls`, `deferredInlineResolvers`, `unitFieldSources`), before restoring the original Inline; reload cycles do not grow them. The extractor diffs a fresh topology snapshot on load, unload and replacement, reporting removed and added RenderItems.
 4. Child DEFs are never merged into `scene.defs`, enforcing ISO §9.4.2 DEF isolation.
 
 ## Related

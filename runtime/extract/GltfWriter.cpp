@@ -1,5 +1,6 @@
 // GltfWriter.cpp — see GltfWriter.hpp for what is and is not exported.
 #include "GltfWriter.hpp"
+#include "Utf8.hpp"
 
 #include "Interpolation.hpp"
 #include "NurbsInterpolatorSystem.hpp"
@@ -52,7 +53,12 @@ std::string num(double v) {
   return std::string(buf, res.ptr);
 }
 
-std::string quote(const std::string &s) {
+// A JSON string literal; malformed UTF-8 bytes become U+FFFD (the JSON chunk
+// must be UTF-8).
+std::string quote(const std::string &text) {
+  const bool malformed = codec::utf8::firstInvalid(text) != std::string::npos;
+  const std::string cleaned = malformed ? codec::utf8::sanitize(text) : std::string();
+  const std::string &s = malformed ? cleaned : text;
   std::string out = "\"";
   for (unsigned char c : s) {
     switch (c) {
@@ -691,9 +697,16 @@ Destination destinationOf(const X3DNode &to, const std::string &field) {
 }
 
 
+// glTF requires a node matrix that decomposes into TRS: finite cells and an
+// affine bottom row. The row is written as 0 0 0 1 (column-major cells 3, 7,
+// 11, 15), and a matrix with a non-finite cell is written as the identity.
 std::string matrixJson(const Mat4 &m) {
+  const bool finite = std::all_of(m.m.begin(), m.m.end(), [](float v) { return std::isfinite(v); });
+  Mat4 written = finite ? m : Mat4::identity();
+  written.m[3] = written.m[7] = written.m[11] = 0.0f;
+  written.m[15] = 1.0f;
   std::vector<std::string> cells;
-  for (float v : m.m) cells.push_back(num(v));
+  for (float v : written.m) cells.push_back(num(v));
   return "\"matrix\":[" + join(cells) + "]";
 }
 

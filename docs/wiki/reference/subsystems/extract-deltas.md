@@ -2,7 +2,7 @@
 title: Extraction delta contracts
 summary: "What each kind of scene change costs and reports through RenderDelta: update cost, content identity, selection, structural and scoped replacement, visibility hints and geometry liveness."
 tags: [subsystem, extract, render-delta]
-updated: 2026-12-02
+updated: 2026-12-06
 related:
   - extract.md
   - ../native-host-contract.md
@@ -38,12 +38,15 @@ Selection deltas are decided in
   texture transforms do not collapse different Segment positions.
 - Geometry invalidation evicts that owner's current payload lookup, then
   assigns fresh content identities.
-- Versions are never reused inside a baseline, even when only one Segment's
-  placement changes.
-- `fullSnapshot()` resets them under the existing host replacement/eviction
-  protocol.
-- Exhausting the uint32 identity space throws with a request to take a fresh
-  full snapshot rather than aliasing an old resource.
+- Versions are never reused for the extractor's lifetime, even when only one
+  Segment's placement changes.
+- A full baseline (`fullSnapshot()` or a replacement delta) rebuilds every mesh
+  and moves each geometry to a version it has not had before; it does not reset
+  the counter, so an old `GeomId` never names a different mesh.
+- A geometry node that leaves the scene drops its counter; any node later
+  allocated at that address starts above that node's last version.
+- Exhausting a node's uint32 identity space throws rather than aliasing an old
+  resource.
 - Consumer-cache and shared-Segment regressions verify actual mesh bytes, not
   just distinct CPU pointers.
 
@@ -57,6 +60,8 @@ Selection deltas are decided in
   placements retain their IDs and mesh references.
 - Dependencies are rebuilt for active paths, so nested selections and DEF/USE
   placements remain independent.
+- `cameraChanged`, `fogChanged` and `backgroundChanged` on a selection tick
+  compare against the previous delta, like any other tick.
 - Deselected geometry keeps its raw mesh cache as *dormant*, with its own
   source index: a `DirtyField` on the geometry or a direct source node evicts
   it and advances its content version, so later reactivation reads current
@@ -98,9 +103,12 @@ Selection deltas are decided in
 - Apply removals before additions; dense IDs can occur in both.
 - Release their live content-cache entries before accepting new records;
   actual GPU destruction remains fence-controlled by the consumer.
-- IDs, borrowed references and content-version counters must not be treated as
-  persistent across this boundary.
-- The snapshot resets caches and content versions.
+- IDs and borrowed references must not be treated as persistent across this
+  boundary.
+- The snapshot resets caches and moves every geometry to a new content version
+  (see [Geometry content identity](#geometry-content-identity)).
+- `cameraChanged`, `fogChanged`, `backgroundChanged` and `lightsChanged` compare
+  against the previous delta, as on an incremental tick.
 - The full walk uses the existing traversal budget and may report a partial
   view through `budgetExceeded()` and `RenderDelta::truncated`.
 - It intentionally costs O(visited scene paths) plus mesh/material extraction,
@@ -115,8 +123,23 @@ Selection deltas are decided in
 
 `fullSnapshot()` called directly is also authoritative replacement, but returns
 only `added`; the caller clears its previous state. `delta()` twice without a
-new tick is empty. Consumers must consume each tick or explicitly rebaseline;
-there is no retained history of missed ticks.
+new tick is empty. The extractor keeps no history of missed ticks: when a tick
+that changed the scene was cleared before any `delta()` or `fullSnapshot()`
+read it (`X3DExecutionContext::droppedDirtyGeneration()`), the next `delta()`
+is a replacement delta, so the host and the extractor's own records (`item()`,
+`sceneWorldBounds()`) are current again. Skipped ticks that changed nothing
+keep deltas incremental.
+
+## Placement identity
+
+- A placement is one distinct PathKey. A node listed twice under the same
+  parent (DEF and USE siblings, or a repeated root node) has one path, so it
+  is one placement: `added` and `removed` name each ID at most once.
+- The geometry, light and LocalFog walks enter such a repeated child once, so
+  nested repeats do not multiply the walk.
+- Repeats under different parents, or under distinct wrapper nodes, are
+  distinct paths and distinct placements (ADR-0015).
+- Regression: `runtime/extract/tests/scene_extractor_delta_contract_test.cpp`.
 
 ## Scoped render-state replacement contract
 
@@ -152,7 +175,7 @@ branch that has no emitted item or reverse item dependency yet.
   content on those ticks; it is a correctness fallback, not an
   O(changed-items) claim.
 - Replacement refreshes `snapshotLocalFogs()` and item indices together and
-  sets `fogChanged`.
+  sets `fogChanged` when that list (or the bound Fog) changed.
 - Consumers must not interpret a plain `updatedTransform` or `updatedMaterial`
   as permission to refresh unrelated clip or shadow descriptors.
 - `scene_extractor_state_delta_test.cpp` exercises posted events through

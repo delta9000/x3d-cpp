@@ -7,6 +7,9 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <any>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
 #include <memory>
 #include <string>
 #include <vector>
@@ -267,3 +270,22 @@ TEST_CASE("tick audit: standalone process resets timestamp") {
 
 } // namespace
 
+
+TEST_CASE("tick audit: a non-finite time or head pose is rejected") {
+  X3DExecutionContext ctx;
+  ctx.tick(1.0);
+  const auto generation = ctx.tickGeneration();
+  for (const double bad : {std::nan(""), std::numeric_limits<double>::infinity(),
+                           -std::numeric_limits<double>::infinity()}) {
+    CHECK_THROWS_AS(ctx.tick(bad), std::invalid_argument);
+    CHECK(ctx.tickGeneration() == generation);
+    CHECK(ctx.now() == 1.0);
+  }
+  ctx.setHeadPose({1, 2, 3}, {0, 1, 0, 0.5f});
+  const auto revision = ctx.headPose().revision;
+  CHECK_THROWS_AS(ctx.setHeadPose({std::nanf(""), 0, 0}, {0, 1, 0, 0}), std::invalid_argument);
+  CHECK_THROWS_AS(ctx.setHeadPose({0, 0, 0}, {0, 1, 0, std::numeric_limits<float>::infinity()}),
+                  std::invalid_argument);
+  CHECK(ctx.headPose().revision == revision);
+  CHECK(ctx.headPose().position.x == 1.0f);
+}

@@ -31,7 +31,7 @@ At least one of `--listen` and `--stdio` is required.
 | `--allow-remote` | Off | Allow a non-loopback `--listen` host |
 | `--stdio` | Off | One session on stdin and stdout; the server exits when stdin closes |
 | `--stdio-role ROLE` | The policy's `stdio`, else `operator` | Role of the stdio session |
-| `--rate HZ` | 60 | Ticks per second, above 0 and at most 1000 |
+| `--rate HZ` | 60 | Ticks per second, from 0.001 to 1000 |
 | `--paused` | Off | Start with the clock stopped |
 | `--audit FILE` | Off | Append the audit log to `FILE`; `-` writes it to stderr with an `x3drc ` prefix |
 | `--console FILE` | Off | Serve `FILE` at `http://HOST:PORT/` and allow its origin |

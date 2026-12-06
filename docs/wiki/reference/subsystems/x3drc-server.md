@@ -86,13 +86,16 @@ the tick settles. A host exception in a tick with no submission is rethrown to t
 | Area | Behaviour |
 |---|---|
 | Threads | One owner thread runs the server and the runtime. Each transport has its own IO thread; `Channel` members are mutex-guarded. |
+| Policy | `Server`'s constructor checks each expose rule against the loaded scene and throws `std::invalid_argument` for an unknown node type, an `at` the scene does not hold (outside an Inline context) or a field name the selected nodes do not have. |
+| Field tables | The generated tables without the XML encoding attributes (`DEF`, `USE`, `class`, `id`, `style`, `IS`), then the author fields. |
+| Text | `quote()` writes only well-formed UTF-8 (a byte that starts no valid sequence becomes U+FFFD); string values must be well-formed UTF-8 (`validUtf8`), so a lone surrogate escape fails as `invalid_value`. |
 | Admission | Runs on receipt in `service()`: composes ops per field into candidates and checks everything a whole write decides. |
 | Preflight | Runs at the submission's tick before any write: node identity, live index bounds, specification ranges (`validateRanges`) of the final candidate. |
 | Faults | A failure after writes started marks the world faulted: queued submissions are cancelled, selections end with `events.lost {reason: "faulted"}`, and later writes and subscriptions get `faulted`. |
 | Back-pressure | Frames are the only lossy messages. A frame is built within the soft cap (past it, `every` changes drop and `latest` values become `resource_limit` errors), so a frame that waits always goes out once the queue drains. Over the soft cap, `latest` selections coalesce and `every` frames drop with `events.overflow`; a non-lossy message over the hard cap closes with 4008. Inbound, each channel holds at most `maxInboundBytes` of received, unserviced messages; over it the connection closes with 4008. |
-| WebSocket | Loopback unless `allowRemote`; checks Host, path, upgrade headers, Origin, subprotocol and bearer token in that order. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. |
+| WebSocket | Loopback unless `allowRemote`; checks Host (any letter case), path, upgrade headers, Origin (only when the header is present), subprotocol and bearer token in that order; a text message that is not UTF-8 closes with 1007. `WebSocketOptions::maxPendingHandshakes` (16) bounds connections still in the upgrade, and `maxMessageFragments` (1024) the frames of one message. `--console` serves the console at `/` with a restrictive CSP and allows its own origin. |
 | stdio | A line over `maxMessageBytes` is answered with `resource_limit`, not read whole. The writer waits for POLLOUT (or shutdown) before each write of at most `PIPE_BUF` bytes, so a blocking stdout whose reader stopped never holds shutdown. |
-| Script hosts | A Script names only node handles it was given; `sai.loadClass` fetches as `AssetKind::Script` and never climbs above the Script url's directories. |
+| Script hosts | A Script's writes to its own fields are stored before they are posted, so reads of its outputOnly fields see the last value. A Script names only node handles it was given; `sai.loadClass` fetches as `AssetKind::Script` and never climbs above the Script url's directories. |
 
 ## How it is tested
 

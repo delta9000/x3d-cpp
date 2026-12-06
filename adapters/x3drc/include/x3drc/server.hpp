@@ -47,7 +47,7 @@ struct Policy {
   Role stdioRole = Role::Operator;    ///< the role of the stdio transport
   std::vector<ExposeRule> expose;
   std::vector<std::string> origins; ///< allowed WebSocket Origin values
-  std::vector<std::string> hosts;   ///< allowed Host names (without port)
+  std::vector<std::string> hosts;   ///< allowed Host names (without port; any letter case)
 
   /// Parse a policy file (JSON); throws std::runtime_error with the reason.
   static Policy parse(const std::string &json);
@@ -148,6 +148,9 @@ private:
 class Server {
 public:
   /// The session must outlive the server; both live on the owner thread.
+  /// Throws std::invalid_argument when an expose rule names a node type that
+  /// does not exist, a node the scene does not hold (outside an Inline), or a
+  /// field (or alias) the selected nodes do not have.
   Server(runtime::RuntimeSession &session, ServerOptions options);
   ~Server();
   Server(const Server &) = delete;

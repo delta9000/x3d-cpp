@@ -218,7 +218,8 @@ public:
   /// The ROUTE-resolution result from construction: how many ROUTEs bound, and
   /// each one that did not, with a reason. Worth checking once after create() —
   /// a scene whose ROUTEs were all rejected parses and renders fine, and simply
-  /// never animates.
+  /// never animates. A ROUTE to an IMPORTed node binds when its Inline loads;
+  /// tick() adds it here then (added or rejected, indexed into Scene::routes).
   const BridgeResult &routes() const { return bridge_; }
 
   /// The PhysicsSystem SessionOptions::physics attached, or null (no backend,

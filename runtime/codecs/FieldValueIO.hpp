@@ -39,7 +39,8 @@ std::vector<std::string> tokenize(const std::string &s);
 
 // Locale-independent numeric parsing. std::from_chars always uses '.' as the
 // decimal point (no locale involvement), unlike std::stof/std::stod which honor
-// the global C++ locale's numpunct facet.
+// the global C++ locale's numpunct facet. A token that is not a finite number
+// of the type (garbage, inf, nan, out of range) reads as 0.
 float parseFloat(const std::string &s);
 double parseDouble(const std::string &s);
 // UNIT factors must be complete positive numbers; ordinary node field parsing
@@ -141,11 +142,12 @@ inline std::any typedFieldValue(X3DFieldType type, const std::any &v) {
 }
 
 // checkValueSyntax: report why `s` is not a well-formed value of `type`, or
-//   nullopt when it is. Checks numeric/boolean token syntax and tuple arity
-//   (an SFVec3f needs exactly 3 numbers; an MFVec3f a multiple of 3). Strings,
-//   enums, nodes and images are not checked. parseValue stays lenient: it pads
-//   short tuples with 0, reads an unparsable number as 0 and drops a trailing
-//   partial MF tuple.
+//   nullopt when it is. Checks numeric/boolean token syntax (finite numbers;
+//   float-typed fields within float range) and tuple arity (an SFVec3f needs
+//   exactly 3 numbers; an MFVec3f a multiple of 3). Strings, enums, nodes and
+//   images are not checked. parseValue stays lenient: it pads short tuples
+//   with 0, reads an unparsable, non-finite or out-of-range number as 0 and
+//   drops a trailing partial MF tuple.
 std::optional<std::string> checkValueSyntax(X3DFieldType type,
                                             const std::string &s);
 
@@ -192,8 +194,9 @@ struct FieldValueParse {
 // arity and MF tuples a whole number of tuples; MFString elements must each be
 // double-quoted with only \" and \\ escapes; SFImage needs exactly
 // width*height pixels of at most numComponents bytes; enum tokens must be
-// non-empty and unquoted (whether a token is valid for a particular field is
-// checked where the field is known). Node types have no text form and fail.
+// non-empty, bare or each wrapped in one pair of double quotes (`LEFT TOP` or
+// `"LEFT" "TOP"`); whether a token is valid for a particular field is checked
+// where the field is known. Node types have no text form and fail.
 FieldValueParse parseFieldValue(X3DFieldType type, std::string_view text);
 
 // Attribute-form text for `value`, shortest round-trip floats; parseFieldValue

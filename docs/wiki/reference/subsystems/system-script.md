@@ -144,7 +144,7 @@ handler would run twice.
 | `retainCreated(nodes)` | Keeps nodes the script made (`createNode`) alive for its lifetime, charged to the created-root quota |
 | `browserHooks()`, `mayWrite(node)` | The scene, world url, speed, url-fetch and world-request hooks `ScriptSystem` set; whether a write to `node` passes the `directOutput` gate |
 | `getName()`, `getVersion()`, `currentTime()`, `currentFrameRate()`, `print(text)` | The `Browser` object's data |
-| `log()`, `logTruncated()` | Captured `print` output and whether it hit the log cap |
+| `log()`, `logTruncated()` | Captured `print` output and script errors, and whether they hit the log cap |
 | `nodeHandles()` | The script's `NodeHandleTable` |
 
 The `Browser` services beyond these (`currentScene`, `createNode`,
@@ -197,7 +197,7 @@ functions for unit tests.
 |---|---|
 | Author fields | Readers capture `<field>` declarations into `Scene::authorFields` ([ADR-0057](../../explanation/decisions/0057-scene-owned-author-fields.md)). `SaiContext` and both engines read and write through the context's store; there is no global store. Engines seed author values into globals before `initialize()` and read them back after every handler, posting changes as cascade events at the active timestamp. A field declared without a value (and every `outputOnly` field before its first assignment) reads as its type's default (`fieldTypeDefault`: `""`, `0`, `[]`, SFTime `-1`, SFRotation `0 0 1 0`, identity matrices, `null` SFNode); the default itself is never emitted as an event. An unassigned `outputOnly` global is compared with what that program last emitted, so a reloaded program does not re-send its defaults over values an earlier program emitted |
 | Node-valued author defaults | XML, JSON and ClassicVRML readers keep SFNode and MFNode defaults with DEF/USE identity; all writers emit them |
-| `Script.sourceCode` | Readers store CDATA, JSON source members and VRML body text here; `scriptSource()` prefers it over the url |
+| `Script.sourceCode` | Readers store CDATA, JSON source members and VRML body text here; `scriptSource()` prefers it over the url. ClassicVRML and JSON readers also copy an inline `ecmascript:`/`javascript:` url body here, but only when it is the first url entry, so an inline fallback never runs ahead of an external entry listed before it |
 | External url fetch | Url entries an engine fetches go through the `extract::AssetResolver` given to `ScriptSystem`, in preference order: `Ready` bytes go to the engines that accept them, `Pending` retries on a later tick, `Failed` or a program that fails to load tries the next entry ([Engine selection](#engine-selection)). Requests use `AssetKind::Script`. The default resolver does no I/O; `x3d sim` passes `io::file::makeFileResolver()` |
 | `autoRefresh` | A loaded script with `autoRefresh > 0` reloads and reinitializes on that interval (§29.2.3) until `autoRefreshTimeLimit` has passed since the load that opened the window (0 = no limit) |
 | Scene factory | `codec::makeStringSceneFactory()` (`runtime/parse/X3DParse.hpp`) is the SDK's parser-backed factory |
@@ -220,6 +220,13 @@ A zero call budget, memory limit or total memory limit disables it. A zero resou
 zero quota. Resource limits are per `SaiContext`, never reset between callbacks
 or reloads, and are separate from heap limits; they do not account for parser
 expansion, native graph sizes, field writes or route creation.
+
+Script errors (a throw in a handler, a syntax error at load, a call-budget
+interrupt, an out-of-memory error) go to the script's `SaiContext` log as one
+line, `<where> error: <message>`, in both engines; a host reads them with
+`RuntimeSession::scripts()->saiFor(script)->log()`. They share the `print`
+cap, so a handler that fails every tick stops adding to the log once it is
+full. Neither engine writes to stderr.
 
 Every Duktape entry runs under `duk_safe_call` with C++ exceptions, so a script
 error during marshalling (a throwing getter, `toJSON`, Proxy trap or global

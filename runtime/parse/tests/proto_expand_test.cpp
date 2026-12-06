@@ -1020,3 +1020,18 @@ TEST_CASE("failed nested instance leaves surrounding MFNode children in order") 
   REQUIRE(doc.protoWarnings.size() == 1);
   CHECK(doc.protoWarnings.front().kind == ProtoWarning::Kind::MissingDeclaration);
 }
+
+// An inputOutput IS mapping onto an initializeOnly body field is reported once,
+// not by both the value pass and the event-redirect pass.
+TEST_CASE("one bad inputOutput IS mapping gives one InterfaceMismatch") {
+  auto doc = x3d::codec::parseDocument(
+      R"(<X3D profile="Interchange" version="4.0"><Scene><ProtoDeclare name="Ball">)"
+      R"(<ProtoInterface><field accessType="inputOutput" name="r" type="SFFloat" value="1"/>)"
+      R"(</ProtoInterface><ProtoBody><Shape><Sphere><IS><connect nodeField="radius" protoField="r"/>)"
+      R"(</IS></Sphere></Shape></ProtoBody></ProtoDeclare><ProtoInstance name="Ball"/></Scene></X3D>)",
+      x3d::codec::Encoding::XML);
+  int mismatches = 0;
+  for (const auto &w : doc.protoWarnings)
+    if (w.kind == ProtoWarning::Kind::InterfaceMismatch) ++mismatches;
+  CHECK(mismatches == 1);
+}

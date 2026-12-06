@@ -34,9 +34,9 @@ CONSOLE = Path(__file__).parents[2] / "console" / "index.html"
 class Server:
     """x3drc-serve on a free loopback port."""
 
-    def __init__(self, *extra: str, paused: bool = False, limits: dict | None = None):
+    def __init__(self, *extra: str, paused: bool = False, limits: dict | None = None, policy: Path = POLICY):
         self.audit = tempfile.NamedTemporaryFile("r", suffix=".log", delete=False)
-        args = [SERVE, str(WORLD), "--policy", str(POLICY), "--listen", "127.0.0.1:0", "--rate", "100",
+        args = [SERVE, str(WORLD), "--policy", str(policy), "--listen", "127.0.0.1:0", "--rate", "100",
                 "--audit", self.audit.name, *extra]
         if paused:
             args.append("--paused")
@@ -187,6 +187,21 @@ class Handshake(AcceptanceBase):
                 t.sock.close()
         with self.server.connect() as c:  # the server is still up
             self.assertIn("value", c.read(["Lamp#intensity"])["fields"][0])
+
+    def test_invalid_utf8_text_closes_1007(self):
+        t = WebSocketTransport(self.server.url)
+        t.sock.sendall(t._frame(0x1, b'{"jsonrpc":"2.0","method":"x","params":{"s":"\xed\xa0\x80"}}'))
+        with self.assertRaises(ConnectionClosed) as closed:
+            t.receive()
+        self.assertEqual(closed.exception.code, 1007)
+        t.sock.close()
+
+    def test_an_invalid_id_is_answered_with_null(self):
+        with self.server.connect() as c:
+            c.send_raw(json.dumps({"jsonrpc": "2.0", "id": {"x": 1}, "method": "session.ping"}))
+            msg = c.notifications.get(timeout=5)
+            self.assertIsNone(msg["id"])
+            self.assertEqual(msg["error"]["code"], -32600)
 
     def test_continuation_fragments_are_capped(self):
         # Empty continuation frames add no bytes, so only a fragment cap ends them.
@@ -449,6 +464,24 @@ class Values(AcceptanceBase):
             self.assertEqual(e.exception.kind, "invalid_value")
 
 
+class Utf8(AcceptanceBase):
+    def test_a_lone_surrogate_is_refused_and_readers_stay_connected(self):
+        with self.server.connect("obs-token") as observer, self.server.connect("adm-token") as admin:
+            sub = observer.subscribe(["Link#description"])
+            for value in ("ok\ud800", ["ok", "\udc00"]):
+                at = "Link#description" if isinstance(value, str) else "Link#url"
+                with self.assertRaises(RpcError) as e:
+                    admin.submit([{"op": "set", "at": at, "value": value}])
+                self.assertEqual(e.exception.kind, "invalid_value")
+            self.assertEqual(admin.submit([{"op": "set", "at": "Link#description",
+                                            "value": "caf\u00e9 \U0001f600"}]).wait()["state"], "processed")
+            self.assertEqual(admin.read(["Link#description"])["fields"][0]["value"], "caf\u00e9 \U0001f600")
+            self.assertEqual(sub.next(timeout=5)["value"], "caf\u00e9 \U0001f600")
+            self.assertEqual(observer.ping()["world"], "w-1")
+            self.assertFalse(observer.closed)
+            observer.unsubscribe(sub)
+
+
 class Reads(AcceptanceBase):
     def test_one_boundary_with_per_field_errors(self):
         with self.server.connect() as c:
@@ -660,12 +693,58 @@ class Security(AcceptanceBase):
         self.assertEqual(raw_upgrade(port, {"Host": "127.0.0.1"}), 400)  # no x3drc.0
         self.assertEqual(raw_upgrade(port, {**base, "Host": "127.0.0.1"}, path="/other"), 404)
 
+    def test_encoding_attributes_are_not_fields(self):
+        with self.server.connect("ed-token") as c:
+            names = {f["name"] for f in c.describe("Lamp")["fields"]}
+            self.assertFalse(names & {"DEF", "USE", "class", "id", "style", "IS"}, names)
+            with self.assertRaises(RpcError) as e:
+                c.submit([{"op": "set", "at": "Lamp#DEF", "value": "Other"}])
+            self.assertEqual(e.exception.kind, "not_found")
+
     def test_audit_log(self):
         with self.server.connect() as c:
             c.submit([{"op": "set", "at": "Lamp#intensity", "value": 0.3}]).wait()
         lines = self.server.audit_lines()
         self.assertTrue(any(line.startswith("accepted ") and 'client="x3drc-python 0.1"' in line for line in lines))
         self.assertTrue(any(line.startswith("processed ") and "tick=" in line for line in lines))
+
+
+class PolicyChecks(unittest.TestCase):
+    def policy(self, text: str) -> Path:
+        f = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        f.write(text)
+        f.close()
+        self.addCleanup(os.unlink, f.name)
+        return Path(f.name)
+
+    def test_policy_hosts_match_in_any_letter_case(self):
+        srv = Server(policy=self.policy('{"hosts": ["LocalHost", "Scene.Example.com"]}'))
+        try:
+            base = {"Sec-WebSocket-Protocol": "x3drc.0"}
+            for host in ("localhost", "LOCALHOST:1", "scene.example.com", "SCENE.example.COM"):
+                self.assertEqual(raw_upgrade(srv.port, {**base, "Host": host}), 101, host)
+            self.assertEqual(raw_upgrade(srv.port, {**base, "Host": "127.0.0.1"}), 403)
+        finally:
+            srv.stop()
+
+    def test_expose_rules_that_match_nothing_are_refused(self):
+        for rule, message in (('{"at": "Lmap", "fields": ["intensity"]}', "no such node"),
+                              ('{"type": "pointlight", "fields": ["on"]}', "no such node type"),
+                              ('{"at": "Lamp", "fields": ["intensty"]}', "no field intensty"),
+                              ('{"at": "Lamp", "fields": ["set_intensity"]}', "name the field intensity")):
+            with self.subTest(rule=rule):
+                out = subprocess.run([SERVE, str(WORLD), "--policy", str(self.policy(f'{{"expose": [{rule}]}}')),
+                                      "--stdio"], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                     timeout=30)
+                self.assertEqual(out.returncode, 2, out.stderr)
+                self.assertIn(message, out.stderr)
+
+    def test_rate_takes_a_whole_number_in_range(self):
+        for rate in ("5x", "1e-12", "0", "nan", "2000"):
+            with self.subTest(rate=rate):
+                out = subprocess.run([SERVE, str(WORLD), "--stdio", "--rate", rate], stdin=subprocess.DEVNULL,
+                                     capture_output=True, text=True, timeout=30)
+                self.assertEqual(out.returncode, 2, out.stderr)
 
 
 class Stdio(unittest.TestCase):
@@ -727,6 +806,30 @@ class Mcp(unittest.TestCase):
             proc.wait(timeout=10)
 
 
+class McpRole(unittest.TestCase):
+    def initialize(self, *flags: str) -> str:
+        env = dict(os.environ, X3DRC_SERVE=SERVE)
+        proc = subprocess.Popen([sys.executable, "-m", "x3drc.mcp", "--serve", str(WORLD), *flags],
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env)
+        try:
+            proc.stdin.write(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "0"}}}) + "\n")
+            proc.stdin.flush()
+            return json.loads(proc.stdout.readline())["result"]["instructions"]
+        finally:
+            proc.stdin.close()
+            proc.wait(timeout=10)
+            proc.stdout.close()
+
+    def test_serve_keeps_the_policy_stdio_role(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            f.write('{"stdio": "observer"}')
+        self.addCleanup(os.unlink, f.name)
+        self.assertIn("as the observer role", self.initialize("--policy", f.name))
+        self.assertIn("as the editor role", self.initialize("--policy", f.name, "--role", "editor"))
+        self.assertIn("as the operator role", self.initialize())
+
+
 class Console(unittest.TestCase):
     def test_console_page_is_served_and_its_origin_upgrades(self):
         srv = Server("--console", str(CONSOLE))
@@ -741,6 +844,10 @@ class Console(unittest.TestCase):
             host = f"127.0.0.1:{srv.port}"
             self.assertEqual(raw_upgrade(srv.port, {"Host": host, "Origin": f"http://{host}",
                                                     "Sec-WebSocket-Protocol": "x3drc.0"}), 101)
+            # A client without an Origin header is not a browser and is not refused.
+            self.assertEqual(raw_upgrade(srv.port, {"Host": host, "Sec-WebSocket-Protocol": "x3drc.0"}), 101)
+            with srv.connect() as c:
+                self.assertEqual(c.ping()["world"], "w-1")
         finally:
             srv.stop()
 

@@ -239,6 +239,10 @@ X3D_C_API x3d_status x3d_session_snapshot(x3d_session *session, x3d_delta **out)
 X3D_C_API x3d_status x3d_session_delta(x3d_session *session, x3d_delta **out);
 /* Arrays remain valid until the delta is freed. */
 X3D_C_API x3d_status x3d_delta_view(const x3d_delta *delta, x3d_render_changes *out);
+/* *out is 1 when the walk that produced the delta stopped at a budget (graph
+ * walk visits or mesh vertices), so the delta is a partial view of the scene;
+ * 0 otherwise. A truncated delta still applies, and its status is X3D_OK. */
+X3D_C_API x3d_status x3d_delta_truncated(const x3d_delta *delta, uint8_t *out);
 X3D_C_API void x3d_delta_free(x3d_delta *delta);
 
 typedef uint32_t x3d_topology;
@@ -340,7 +344,10 @@ enum {
   X3D_TEXTURE_URL = 1,      /* ImageTexture: resolve urls against base_url. */
   X3D_TEXTURE_PIXELS = 2,   /* PixelTexture: RGBA8 pixels below. */
   X3D_TEXTURE_MOVIE = 3,    /* MovieTexture: urls. */
-  X3D_TEXTURE_MULTI = 4,    /* MultiTexture: x3d_material_texture_stage. */
+  X3D_TEXTURE_MULTI = 4,    /* MultiTexture outside a material (a Background face, a
+                             * projector): x3d_material_texture_stage. A material's
+                             * MultiTexture arrives as one texture per stage instead,
+                             * each with its own source, multi_mode and texcoord_set. */
   X3D_TEXTURE_CUBE = 5,     /* ComposedCubeMapTexture faces are stages 0-5
                              * (front, back, left, right, top, bottom);
                              * ImageCubeMapTexture has urls. */
@@ -380,7 +387,8 @@ typedef struct x3d_texture_data {
   const x3d_string *urls;     /* Ordered fallbacks. */
   size_t url_count;
   const char *base_url;       /* Directory or URL the urls are relative to. */
-  uint32_t texcoord_set;      /* Mesh texture coordinate set to sample. */
+  uint32_t texcoord_set;      /* Mesh texture coordinate set to sample: below the item mesh's
+                               * texcoord_set_count, or 0 when it has none. */
   uint8_t repeat_s, repeat_t;
   /* RGBA8 rows from the bottom, when the SDK holds pixels (PixelTexture, or
    * an image a texture resolver decoded); NULL otherwise. */
@@ -391,7 +399,8 @@ typedef struct x3d_texture_data {
    * x3d_session_item_render_target of the placements drawn into it. 0 otherwise. */
   uint64_t target;
   size_t stage_count;         /* MULTI stages, cube faces, or 3D slices. */
-  const char *multi_mode;     /* MultiTexture mode of this stage, or "". */
+  const char *multi_mode;     /* MultiTexture mode of this stage; "" for a texture that is
+                               * not a MultiTexture stage. */
   /* Sampling (§18.4.9 TextureProperties; repeatS/T/R without one). */
   uint8_t repeat_r;
   x3d_boundary_mode boundary_mode[3]; /* s, t, r */
@@ -846,7 +855,9 @@ typedef struct x3d_session_options {
   uint32_t struct_size;        /* sizeof(x3d_session_options) the caller was built with;
                                 * fields past it take their zero value. */
   /* Pointing-device sensors, Anchors, key-device sensors and SDK navigation.
-   * Without it, the pointer, key and navigation calls return ERR_UNSUPPORTED. */
+   * Without it, the pointer, key and navigation input calls return
+   * ERR_UNSUPPORTED; x3d_session_navigation (mode X3D_NAV_NONE),
+   * x3d_session_pointer_target (no hit) and the viewpoint calls still work. */
   uint8_t interactive;
   x3d_anchor_handler anchor_handler; /* NULL: external Anchor urls do nothing. */
   void *anchor_user;

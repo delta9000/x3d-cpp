@@ -9,11 +9,13 @@
 // no DTD validation) — only what is needed to round-trip the X3D-XML encoding
 // emitted by the writer in this project, and to read typical hand-authored .x3d.
 //
-// Header-only, namespace x3d::xml. No external dependencies.
+// Namespace x3d::xml. Header-only except the UTF-8 check the escapers use
+// (Utf8.cpp, in the authoring runtime library).
 #ifndef X3D_XML_LITE_HPP
 #define X3D_XML_LITE_HPP
 
 #include "RecursionLimits.hpp"
+#include "Utf8.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -88,8 +90,11 @@ inline bool isXmlIllegalControl(char c) {
 /// Escape a string for use as an XML attribute value. Tab, LF and CR become
 /// character references because attribute-value normalization (XML 1.0
 /// §3.3.3) turns the literal characters into spaces on reparse. Other C0
-/// controls become U+FFFD.
-inline std::string escape(const std::string &s) {
+/// controls, and each malformed UTF-8 byte, become U+FFFD.
+inline std::string escape(const std::string &text) {
+  const bool malformed = codec::utf8::firstInvalid(text) != std::string::npos;
+  const std::string cleaned = malformed ? codec::utf8::sanitize(text) : std::string();
+  const std::string &s = malformed ? cleaned : text;
   std::string out;
   out.reserve(s.size());
   for (char c : s) {
@@ -115,8 +120,12 @@ inline std::string escape(const std::string &s) {
 /// early (silently truncating e.g. Script source), so split
 /// it across two sections: `]]` ends one, `>` starts the next. The reader
 /// concatenates consecutive CDATA sections, restoring the original text. C0
-/// controls other than tab, LF and CR become U+FFFD, as in escape().
-inline std::string cdataEscape(const std::string &text) {
+/// controls other than tab, LF and CR, and malformed UTF-8 bytes, become
+/// U+FFFD, as in escape().
+inline std::string cdataEscape(const std::string &raw) {
+  const bool malformed = codec::utf8::firstInvalid(raw) != std::string::npos;
+  const std::string valid = malformed ? codec::utf8::sanitize(raw) : std::string();
+  const std::string &text = malformed ? valid : raw;
   std::string cleaned;
   const bool dirty = std::any_of(text.begin(), text.end(), isXmlIllegalControl);
   if (dirty) {

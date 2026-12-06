@@ -1,5 +1,6 @@
 // VRML97 reader (ISO/IEC 14772-1). Unknown node and field names are skipped
-// and reported in warnings. Strict mode promotes warnings to exceptions.
+// and reported in warnings() and X3DDocument.readerWarnings. Strict mode
+// promotes warnings to exceptions.
 // Unrecoverable syntax errors and unsupported headers always throw.
 
 #ifndef X3D_PARSE_VRML97_READER_HPP

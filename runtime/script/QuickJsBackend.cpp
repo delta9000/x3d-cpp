@@ -24,7 +24,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <iostream>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -72,13 +71,16 @@ private:
   JSValue v_ = JS_UNDEFINED;
 };
 
-// Drain and log a pending QuickJS exception (clears it). Used after any
-// JS_Eval / JS_Call that returned JS_EXCEPTION so the context stays clean.
+SaiContext *saiOf(JSContext *ctx);
+
+// Drain a pending QuickJS exception (clears it) into the script's SaiContext
+// log (print output, capped at its logBytes). Used after any JS_Eval / JS_Call
+// that returned JS_EXCEPTION so the context stays clean.
 void logException(JSContext *ctx, const char *where) {
   JsValue exc(ctx, JS_GetException(ctx));
   const char *str = JS_ToCString(ctx, exc.get());
-  std::cerr << "[QuickJsBackend] " << where << " error: "
-            << (str ? str : "<unprintable>") << "\n";
+  if (SaiContext *sai = saiOf(ctx))
+    sai->print(std::string(where) + " error: " + (str ? str : "<unprintable>") + "\n");
   if (str) JS_FreeCString(ctx, str);
 }
 

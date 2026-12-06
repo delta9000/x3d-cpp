@@ -606,3 +606,16 @@ TEST_CASE("fval extended: SFQuaternion and MFQuaternion wire") {
 
 } // namespace
 
+
+TEST_CASE("fval extended: negative zero keeps its sign through format and parse") {
+  CHECK(fmtFloat(-0.0f) == "-0");
+  CHECK(fmtDouble(-0.0) == "-0");
+  CHECK(fmtFloat(0.0f) == "0");
+  CHECK(std::signbit(parseFloat(fmtFloat(-0.0f))));
+  CHECK(std::signbit(parseDouble(fmtDouble(-0.0))));
+  const std::string wire = formatValue(core::X3DFieldType::SFVec3f, std::any(core::SFVec3f{-0.0f, 0.0f, 1.0f}));
+  CHECK(wire == "-0 0 1");
+  const auto back = std::any_cast<core::SFVec3f>(parseValue(core::X3DFieldType::SFVec3f, wire));
+  CHECK(std::signbit(back.x));
+  CHECK_FALSE(std::signbit(back.y));
+}

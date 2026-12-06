@@ -231,12 +231,15 @@ Decoded decodeValue(X3DFieldType type, const JsonValue &json) {
   case Kind::String:
     if (!s.multi) {
       if (!json.isString()) return fail("", "expected a string");
+      if (!validUtf8(json.str)) return fail("", "expected a string of Unicode scalar values");
       return ok(json.str);
     } else {
       if (!json.isArray()) return fail("", "expected an array of strings");
       std::vector<std::string> out;
       for (std::size_t i = 0; i < json.array.size(); ++i) {
         if (!json.array[i]->isString()) return fail(pointerToken(i), "expected a string");
+        if (!validUtf8(json.array[i]->str))
+          return fail(pointerToken(i), "expected a string of Unicode scalar values");
         out.push_back(json.array[i]->str);
       }
       return ok(std::move(out));

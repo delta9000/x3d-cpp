@@ -319,3 +319,23 @@ TEST_CASE("browser services: documentFromNodes keeps Script author fields") {
                                              codec::localFileInlineResolver);
   CHECK(empty.scene.rootNodes.empty());
 }
+
+TEST_CASE("script errors go to the Script's SaiContext log, not stderr") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe("function initialize() { throw new Error('boom'); }"));
+    auto *script = dynamic_cast<nodes::Script *>(session->scene().resolve("S").get());
+    REQUIRE(script);
+    session->tick(0);
+    const std::string &log = session->scripts()->saiFor(script)->log();
+    CHECK(log.find("error") != std::string::npos);
+    CHECK(log.find("boom") != std::string::npos);
+    auto broken = start(engine, "<Script DEF='S'><![CDATA[ecmascript: function (]]></Script>");
+    auto *bad = dynamic_cast<nodes::Script *>(broken->scene().resolve("S").get());
+    REQUIRE(bad);
+    broken->tick(0);
+    auto *sai = broken->scripts()->saiFor(bad);
+    REQUIRE(sai);
+    CHECK(sai->log().find("error") != std::string::npos);
+  }
+}

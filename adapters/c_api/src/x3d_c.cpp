@@ -317,8 +317,36 @@ std::shared_ptr<sdk::X3DNode> checkedNode(const x3d_session &session, const x3d_
 FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const char *name) {
   require(name && *name, X3D_ERR_ARGUMENT, "field name is empty");
   if (const auto *field = runtime::findField(node, name)) return *field;
-  for (auto &field : session.runtime->context().authorFields().authorFields(node))
+  auto &context = session.runtime->context();
+  for (auto &field : context.authorFields().authorFields(node))
     if (field.x3dName == name) return std::move(field);
+  // An IS-connected PROTO interface field: named and accessed as declared,
+  // with the first body field's storage. Writes and listeners go through the
+  // context, which resolves the interface field the same way.
+  if (auto iface = context.protoInterfaceField(&node, name)) {
+    const auto target = iface->targets.front();
+    auto body = runtime::findEffectiveField(*target.node, context.authorFields(), target.field);
+    if (body) {
+      FieldInfo field = std::move(*body);
+      field.x3dName = iface->name;
+      field.access = iface->access;
+      field.view = nullptr; // a borrowed view would read `node`, not the body node
+      if (field.get)
+        field.get = [get = field.get, at = target.node](const sdk::X3DNode &) { return get(*at); };
+      if (field.getEnumString)
+        field.getEnumString = [get = field.getEnumString, at = target.node](const sdk::X3DNode &) {
+          return get(*at);
+        };
+      if (field.set)
+        field.set = [set = field.set, at = target.node](sdk::X3DNode &, const std::any &v) {
+          set(*at, v);
+        };
+      if (field.setEnumString)
+        field.setEnumString = [set = field.setEnumString, at = target.node](
+                                  sdk::X3DNode &, const std::string &v) { set(*at, v); };
+      return field;
+    }
+  }
   throw Error{X3D_ERR_NOT_FOUND, "unknown field"};
 }
 
@@ -482,6 +510,26 @@ std::vector<float> flattenN(const std::vector<V> &source, float (*get)(const V &
   return result;
 }
 
+/// The texture coordinate sets copyMesh keeps for `m`.
+std::size_t texcoordSetCount(const runtime::extract::MeshData &m) {
+  const std::size_t n = m.positions.size();
+  if (m.texcoordSets.empty()) return m.texcoords.size() == n && n ? 1 : 0;
+  return static_cast<std::size_t>(std::count_if(m.texcoordSets.begin(), m.texcoordSets.end(),
+                                                [n](const auto &set) { return set.size() == n; }));
+}
+
+/// Point every texture at a set the mesh has: a stage past the last set uses
+/// the last one (§18.4.3), as the SDK's own samplers do.
+void clampTexcoordSets(x3d_material &material, std::size_t sets) {
+  const uint32_t last = sets ? static_cast<uint32_t>(sets - 1) : 0;
+  std::function<void(x3d::c_api::TextureCopy &)> clamp = [&](x3d::c_api::TextureCopy &t) {
+    t.texcoordSet = std::min(t.texcoordSet, last);
+    for (auto &stage : t.stages) clamp(stage);
+  };
+  for (auto &t : material.textures) clamp(t);
+  if (material.back) clampTexcoordSets(*material.back, sets);
+}
+
 std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
   using namespace x3d::core;
   const auto &m = *source;
@@ -527,7 +575,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   t.texcoordSet = static_cast<uint32_t>(std::max(0, ref.channel));
   t.repeatS = ref.repeatS;
   t.repeatT = ref.repeatT;
-  t.multiMode = ref.multiMode;
+  if (ref.multiStage) t.multiMode = ref.multiMode; // "" for a texture that is not a MultiTexture stage
   t.sampler = ref.extSampler;
   t.hasTexCoordGen = ref.hasTexCoordGen;
   if (ref.hasTexCoordGen) {
@@ -1040,6 +1088,8 @@ x3d_status x3d_doc_validate(const x3d_doc *pointer, x3d_diagnostics **out) {
       case Category::UnknownNode:
       case Category::Value:
       case Category::CyclicUse:
+      case Category::UnknownField:
+      case Category::Syntax:
       case Category::ProfileToken: category = X3D_DIAGNOSTIC_READER; break;
       case Category::Version: category = X3D_DIAGNOSTIC_VERSION; break;
       case Category::Route: category = X3D_DIAGNOSTIC_ROUTE; break;
@@ -1264,15 +1314,20 @@ x3d_status x3d_session_add_field_listener(x3d_session *pointer, const x3d_node *
     x3d::c_api::checkReadable(info);
     // The listener follows the DEF binding: it stays quiet once the DEF names
     // another node, and the runtime removes it when the node is detached.
+    // A PROTO interface field is observed at its body field; report it under
+    // the instance and the interface name.
+    const bool own = runtime::findEffectiveField(*node, session.runtime->context().authorFields(),
+                                                 info.x3dName).has_value();
     result = session.runtime->context().observe(
         node.get(), info.x3dName,
-        [state = &session, handle, callback, user](const sdk::X3DExecutionContext::FieldEvent &e) {
-          if (!state->busy || resolve(*state, *handle).get() != e.node) return;
+        [state = &session, handle, callback, user, bound = node.get(),
+         name = own ? std::string{} : info.x3dName](const sdk::X3DExecutionContext::FieldEvent &e) {
+          if (!state->busy || resolve(*state, *handle).get() != bound) return;
           const auto value = e.fieldValue();
           if (!value) return;
           const auto payload = x3d::c_api::wireValue(*value);
           const auto view = payload.view();
-          const std::string field(e.field);
+          const std::string field = name.empty() ? std::string(e.field) : name;
           callback(user, handle, field.c_str(), &view);
         });
     session.listeners.insert(result);
@@ -1303,6 +1358,13 @@ x3d_status x3d_delta_view(const x3d_delta *delta, x3d_render_changes *out) {
     result = {ids(d.added), ids(d.removed), ids(d.updatedTransform), ids(d.updatedGeometry),
               ids(d.updatedSkinPose), ids(d.updatedMaterial),
               d.cameraChanged, d.backgroundChanged, d.fogChanged, d.lightsChanged};
+  });
+}
+
+x3d_status x3d_delta_truncated(const x3d_delta *delta, uint8_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = required(delta).changes.truncated ? 1 : 0;
   });
 }
 
@@ -1404,7 +1466,9 @@ x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
   return boundary([&] {
     auto &result = output(out);
     const auto &item = checkedItem(checkedSession(pointer), id);
-    result = copyMaterial(item.material).release();
+    auto material = copyMaterial(item.material);
+    clampTexcoordSets(*material, item.mesh ? texcoordSetCount(*item.mesh) : 0);
+    result = material.release();
   });
 }
 

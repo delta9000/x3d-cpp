@@ -36,6 +36,22 @@ TEST_CASE("x3drc codec: scalars") {
   CHECK(roundTrip(T::SFFloat, "16777217") == "16777216");
 }
 
+TEST_CASE("x3drc codec: strings are well-formed UTF-8 on the way in and out") {
+  CHECK(validUtf8("caf\xC3\xA9 \xF0\x9F\x98\x80"));
+  for (const char *bad : {"\xED\xA0\x80", "\xC0\xAF", "\xE0\x80\x80", "\xF4\x90\x80\x80", "\xF5\x80\x80\x80",
+                          "\x80", "\xC3"})
+    CHECK_FALSE(validUtf8(bad));
+  CHECK_FALSE(decode(T::SFString, R"("\ud800")").value);
+  CHECK_FALSE(decode(T::MFString, R"(["ok","\udfff"])").value);
+  CHECK(roundTrip(T::SFString, R"("\ud83d\ude00")") == "\"\xF0\x9F\x98\x80\"");
+  // Writing never emits invalid UTF-8: each byte that starts no well-formed
+  // sequence becomes U+FFFD.
+  CHECK(quote("\xED\xA0\x80") == R"("\ufffd\ufffd\ufffd")");
+  CHECK(quote("\xF5\x80\x80\x80") == R"("\ufffd\ufffd\ufffd\ufffd")");
+  CHECK(quote("\xE0\x80\x80") == R"("\ufffd\ufffd\ufffd")");
+  CHECK(quote("a\xC3\xA9") == "\"a\xC3\xA9\"");
+}
+
 TEST_CASE("x3drc codec: integers are integral and inside int32") {
   CHECK_FALSE(decode(T::SFInt32, "1.5").value);
   CHECK_FALSE(decode(T::SFInt32, "2147483648").value);

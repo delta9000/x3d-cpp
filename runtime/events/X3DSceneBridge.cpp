@@ -79,12 +79,26 @@ bool isRoutableSink(AccessType a) {
 
 } // namespace detail
 
-BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
-  ctx.bindSceneAuthorFields(scene);
-  BridgeResult result;
-  ctx.clearRoutes();
-  ctx.markSceneTopologyChanged(); // Includes replacement of private PROTO ROUTEs.
-  scene.resolveRoutes();
+namespace {
+
+// The scene that holds `node`'s PROTO expansion: `scene` itself, or the child
+// scene of an Inline (an IMPORTed instance stays in its Inline's scene).
+const Scene *expansionScope(const Scene &scene, X3DNode *node) {
+  if (scene.expandedSources.contains(node)) return &scene;
+  for (const auto &[inl, child] : scene.expandedInlineScenes)
+    if (child && child->expandedSources.contains(node)) return child.get();
+  return nullptr;
+}
+
+// buildRoutes, or with `only` set, just those scene ROUTEs (bound later).
+void bridgeRoutes(Scene &scene, X3DExecutionContext &ctx, BridgeResult &result,
+                  const std::vector<std::size_t> *only) {
+  if (!only) {
+    ctx.bindSceneAuthorFields(scene);
+    ctx.clearRoutes();
+    ctx.markSceneTopologyChanged(); // Includes replacement of private PROTO ROUTEs.
+    scene.resolveRoutes();
+  }
   using Scope = RouteError::Scope;
   auto reject = [&](std::size_t index, Scope scope, std::string reason) {
     result.rejected.push_back({index, std::move(reason), scope});
@@ -127,12 +141,12 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
     }
   };
 
-  for (std::size_t i = 0; i < scene.resolvedProtoRoutes.size(); ++i) {
+  for (std::size_t i = 0; !only && i < scene.resolvedProtoRoutes.size(); ++i) {
     const auto &r = scene.resolvedProtoRoutes[i];
     addPhysical(r.from, r.fromField, r.to, r.toField, i, Scope::ProtoBody,
                 std::nullopt, std::nullopt);
   }
-  for (std::size_t i = 0; i < scene.resolvedInlineRoutes.size(); ++i) {
+  for (std::size_t i = 0; !only && i < scene.resolvedInlineRoutes.size(); ++i) {
     const auto &r = scene.resolvedInlineRoutes[i];
     addPhysical(r.from, r.fromField, r.to, r.toField, i, Scope::Inline,
                 std::nullopt, std::nullopt);
@@ -149,8 +163,12 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
                                   std::size_t index)
       -> std::optional<Endpoint> {
     const std::string side = asSource ? "source" : "sink";
-    auto source = scene.expandedSources.find(node.get());
-    if (source != scene.expandedSources.end() &&
+    const Scene &scope = [&]() -> const Scene & {
+      const Scene *found = expansionScope(scene, node.get());
+      return found ? *found : scene;
+    }();
+    auto source = scope.expandedSources.find(node.get());
+    if (source != scope.expandedSources.end() &&
         (source->second.declaration || source->second.externDeclaration)) {
       // Every PROTO instance inherits metadata even though authors cannot
       // redeclare it. Its current storage is the expanded primary node.
@@ -172,8 +190,8 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
                                         field + "' on node '" + def + "'");
         return std::nullopt;
       }
-      auto nIt = scene.protoRedirects.find(node.get());
-      if (nIt != scene.protoRedirects.end() &&
+      auto nIt = scope.protoRedirects.find(node.get());
+      if (nIt != scope.protoRedirects.end() &&
           nIt->second.contains(interface->name) &&
           !nIt->second.at(interface->name).empty())
         return Endpoint{interface->type, interface->access,
@@ -198,7 +216,10 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
                     {{node, reflected->x3dName}}};
   };
 
-  for (std::size_t i = 0; i < scene.routes.size(); ++i) {
+  const std::size_t count = only ? only->size() : scene.routes.size();
+  for (std::size_t k = 0; k < count; ++k) {
+    const std::size_t i = only ? (*only)[k] : k;
+    if (i >= scene.routes.size()) continue;
     const Route &route = scene.routes[i];
     auto from = route.from.lock();
     auto to = route.to.lock();
@@ -234,9 +255,22 @@ BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
                     physicalSink.targetNode, physicalSink.targetField, i,
                     Scope::Scene, source->type, sink->type);
   }
+}
 
+} // namespace
+
+BridgeResult buildRoutes(Scene &scene, X3DExecutionContext &ctx) {
+  BridgeResult result;
+  bridgeRoutes(scene, ctx, result, nullptr);
   return result;
 }
+
+namespace detail {
+void bridgeSceneRoutes(Scene &scene, X3DExecutionContext &ctx,
+                       const std::vector<std::size_t> &indices, BridgeResult &result) {
+  bridgeRoutes(scene, ctx, result, &indices);
+}
+} // namespace detail
 
 namespace detail {
 
@@ -472,6 +506,7 @@ attachInteractive(Scene &scene, X3DExecutionContext &ctx,
 
 BridgeResult X3DExecutionContext::buildFrom(Scene &scene) {
   bindSceneAuthorFields(scene);
+  scene_ = &scene;
   normalizeRuntimeUnits(scene);
   return buildRoutes(scene, *this);
 }

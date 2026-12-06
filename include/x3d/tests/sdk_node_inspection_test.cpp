@@ -173,6 +173,18 @@ int main() {
   check(sdk::readField<x3d::core::SFString>(*view, "description").value_or("") ==
             "Changed", "later reads see field writes");
 
+  // Generic read by name through sdk names only: findField + readFieldValue.
+  const auto *headlightField = sdk::findField(*nav, "headlight");
+  check(headlightField != nullptr, "sdk::findField finds a reflected field");
+  check(sdk::findField(*nav, "missing") == nullptr, "sdk::findField: absent field is null");
+  if (headlightField) {
+    auto value = sdk::readFieldValue(*nav, *headlightField);
+    check(value && sdk::formatFieldValue(*value) == "false", "readFieldValue by found field");
+  }
+  std::vector<sdk::RangeDiagnostic> ranges;
+  sdk::collectRangeWarnings(doc.scene.rootNodes, ranges);
+  check(ranges.empty(), "sdk::collectRangeWarnings is reachable");
+
   sdk::Scene empty;
   sdk::forEachNode(empty, [](sdk::X3DNode *) {
     check(false, "empty scene has no visits");

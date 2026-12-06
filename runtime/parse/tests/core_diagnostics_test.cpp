@@ -8,6 +8,7 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "SceneExtractor.hpp"
+#include "x3d/nodes/Script.hpp"
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Transform.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
@@ -787,4 +788,112 @@ TEST_CASE("JSON numbers past double range overflow or underflow instead of faili
   CHECK(std::isinf(x3d::json::parseComplete("1" + std::string(400, '0'))->number));
   CHECK(x3d::json::parseComplete("0." + std::string(400, '0') + "1")->number == 0.0);
   CHECK(std::isinf(x3d::json::parseComplete("12.5e99999999999999999999")->number));
+}
+
+namespace {
+std::vector<const ReaderWarning *> warningsOf(const runtime::X3DDocument &doc,
+                                              ReaderWarning::Kind kind) {
+  std::vector<const ReaderWarning *> out;
+  for (const auto &w : doc.readerWarnings)
+    if (w.kind == kind) out.push_back(&w);
+  return out;
+}
+} // namespace
+
+TEST_CASE("an unknown field name is an UnknownField reader warning in every reader") {
+  const auto check = [](const runtime::X3DDocument &doc) {
+    const auto unknown = warningsOf(doc, ReaderWarning::Kind::UnknownField);
+    REQUIRE(unknown.size() == 1);
+    CHECK(unknown.front()->detail.find("'translaton'") != std::string::npos);
+    CHECK_FALSE(unknown.front()->preserved);
+  };
+  SUBCASE("XML") {
+    check(codec::parseDocument(
+        "<X3D version='4.0'><Scene><Transform translaton='1 2 3' "
+        "xmlns:foo='urn:x'/></Scene></X3D>"));
+  }
+  SUBCASE("ClassicVRML") {
+    check(codec::parseDocument("#X3D V4.0 utf8\nTransform { translaton 1 2 3 }\n",
+                               codec::Encoding::ClassicVRML));
+  }
+  SUBCASE("VRML97") {
+    check(codec::parseDocument("#VRML V2.0 utf8\nTransform { translaton 1 2 3 }\n",
+                               codec::Encoding::VRML97));
+  }
+  SUBCASE("JSON") {
+    check(codec::parseDocument(
+        R"({"X3D":{"@version":"4.0","Scene":{"-children":[)"
+        R"({"Transform":{"@translaton":[1,2,3]}}]}}})",
+        codec::Encoding::JSON));
+  }
+}
+
+TEST_CASE("ClassicVRML syntax recoveries are Syntax reader warnings") {
+  auto doc = codec::parseDocument(
+      "#X3D V4.0 utf8\nGroup { children [ Transform {} } 42 \"str\" Group {} ] }\n",
+      codec::Encoding::ClassicVRML);
+  const auto syntax = warningsOf(doc, ReaderWarning::Kind::Syntax);
+  REQUIRE(syntax.size() >= 2);
+  bool straysBrace = false, skipsValue = false;
+  for (const auto *w : syntax) {
+    if (w->detail.find("stray '}'") != std::string::npos) straysBrace = w->preserved;
+    if (w->detail.find("non-node value") != std::string::npos) skipsValue = !w->preserved;
+  }
+  CHECK(straysBrace);
+  CHECK(skipsValue);
+}
+
+TEST_CASE("an assumed VRML97 header is a preserved Syntax reader warning") {
+  auto doc = codec::parseDocument("#VRML V2.0 latin1\nGroup {}\n", codec::Encoding::VRML97);
+  const auto syntax = warningsOf(doc, ReaderWarning::Kind::Syntax);
+  REQUIRE(syntax.size() == 1);
+  CHECK(syntax.front()->preserved);
+}
+
+TEST_CASE("ClassicVRML unknown-node warning names the type token's line") {
+  auto doc = codec::parseDocument("#X3D V4.0 utf8\nGroup { children [ Bogus\n\n\n] }\n",
+                                  codec::Encoding::ClassicVRML);
+  const auto unknown = warningsOf(doc, ReaderWarning::Kind::UnknownNode);
+  REQUIRE(unknown.size() == 1);
+  CHECK(unknown.front()->detail.find("at line 2") != std::string::npos);
+  // A stray word followed by another word names its own line too.
+  auto prose = codec::parseDocument("#X3D V4.0 utf8\nhello\n\n\nTransform {}\n",
+                                    codec::Encoding::ClassicVRML);
+  const auto stray = warningsOf(prose, ReaderWarning::Kind::Syntax);
+  REQUIRE(stray.size() == 1);
+  CHECK(stray.front()->detail.find("'hello'") != std::string::npos);
+  CHECK(stray.front()->detail.find("at line 2") != std::string::npos);
+  auto opaque = codec::parseDocument("#X3D V4.0 utf8\nBogusNode\n{\n}\n",
+                                     codec::Encoding::ClassicVRML);
+  const auto kept = warningsOf(opaque, ReaderWarning::Kind::UnknownNode);
+  REQUIRE(kept.size() == 1);
+  CHECK(kept.front()->detail.find("at line 2") != std::string::npos);
+}
+
+TEST_CASE("an inline Script url body becomes sourceCode only when it is the first entry") {
+  const auto source = [](const runtime::X3DDocument &doc) {
+    const auto it = doc.scene.defs.find("S");
+    REQUIRE(it != doc.scene.defs.end());
+    return std::dynamic_pointer_cast<nodes::Script>(it->second)->getSourceCode();
+  };
+  const char *fallbackClassic =
+      "#X3D V4.0 utf8\nDEF S Script { url [ \"good.js\" \"ecmascript:function f(){}\" ] }\n";
+  const char *fallbackJson =
+      R"({"X3D":{"@version":"4.0","Scene":{"-children":[{"Script":{"@DEF":"S",)"
+      R"("@url":["good.js","ecmascript:function f(){}"]}}]}}})";
+  CHECK(source(codec::parseDocument(fallbackClassic, codec::Encoding::ClassicVRML)).empty());
+  CHECK(source(codec::parseDocument(fallbackJson, codec::Encoding::JSON)).empty());
+  const char *preferred =
+      "#X3D V4.0 utf8\nDEF S Script { url [ \"ecmascript:function f(){}\" \"good.js\" ] }\n";
+  CHECK(source(codec::parseDocument(preferred, codec::Encoding::ClassicVRML)) ==
+        "function f(){}");
+}
+
+TEST_CASE("malformed UTF-8 input is a Value reader warning") {
+  auto doc = codec::parseDocument(
+      "<X3D version='4.0'><Scene><WorldInfo title='a\xff" "b'/></Scene></X3D>");
+  bool found = false;
+  for (const auto *w : warningsOf(doc, ReaderWarning::Kind::Value))
+    found = found || w->detail.find("not valid UTF-8") != std::string::npos;
+  CHECK(found);
 }

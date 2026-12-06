@@ -37,6 +37,8 @@ enum class DiagnosticCategory : std::uint8_t {
   IlsCoordIndex,  ///< "ils-coord-index": IndexedLineSet coordinates, no coordIndex
   HAnim,          ///< "hanim": an HAnimHumanoid finding
   DefName,        ///< "def": a DEF name that is not an XML Name
+  UnknownField,   ///< "field": a field name the node type does not have
+  Syntax,         ///< "syntax": a ClassicVRML/VRML97 syntax recovery
 };
 
 enum class DiagnosticSeverity : std::uint8_t { Warning, Error };

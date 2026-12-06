@@ -92,6 +92,7 @@ using x3d::runtime::Meta;
 using x3d::runtime::Route; ///< endpoints use DEF-name strings
 using x3d::nodes::X3DNode;
 using x3d::core::RangeDiagnostic; ///< out-of-range value retained by lenient reads
+using x3d::runtime::collectRangeWarnings; ///< range-check a node graph (X3DDocument::rangeWarnings after a parse)
 using x3d::runtime::ProtoWarning;
 using x3d::core::X3DVersion;          ///< X3DNode::introducedIn(), FieldInfo::since
 using x3d::runtime::parseX3DVersion;  ///< "4.1" -> X3DVersion{4, 1}
@@ -194,6 +195,7 @@ using x3d::runtime::NodePath;     ///< a node's name or position (pathOf/findByP
 using x3d::runtime::NodePathStep;
 using x3d::runtime::FieldValue;     ///< one typed value for every field type
 using x3d::runtime::readFieldValue;
+using x3d::runtime::findField;      ///< a node's reflected field by X3D name, or null
 using x3d::codec::parseFieldValue;  ///< strict text -> FieldValue
 using x3d::codec::formatFieldValue;
 using x3d::codec::FieldValueParse;

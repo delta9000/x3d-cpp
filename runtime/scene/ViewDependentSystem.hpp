@@ -124,8 +124,7 @@ public:
       const SFVec3f center = geombounds::getField<SFVec3f>(*node, "center", {0, 0, 0});
       // §35: the LOD measures distance to its own layer's viewer.
       const SFVec3f eyeLocal = w.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(node)));
-      const float d = vec3::length(vec3::sub(eyeLocal, center));
-      int lvl = lodSelectLevel(*node, d);
+      int lvl = lodSelectLevel(*node, lodDistance(eyeLocal, center));
       // §23.4.3: when there are fewer children than range bins, the last
       // child is used for all further ranges; level_changed reports the index of
       // the child actually rendered (matches the extractor's render-time clamp).
@@ -270,8 +269,7 @@ private:
       if (!kids.empty()) {
         const SFVec3f center = geombounds::getField<SFVec3f>(*n, "center", {0, 0, 0});
         const SFVec3f eyeLocal = world.inverse().transformPoint(ctx.cameraWorldPosition(ctx.layerOf(n)));
-        const float d = vec3::length(vec3::sub(eyeLocal, center));
-        int lvl = lodSelectLevel(*n, d);
+        int lvl = lodSelectLevel(*n, lodDistance(eyeLocal, center));
         if (lvl >= static_cast<int>(kids.size())) lvl = static_cast<int>(kids.size()) - 1;
         if (kids[lvl]) collectActiveFrom(kids[lvl].get(), ctx, world, seen, budget);
       }

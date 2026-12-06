@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -80,17 +81,23 @@ int main(int argc, char **argv) {
   std::vector<std::string> pos;
   for (int i = 1; i < argc; ++i) {
     std::string s = argv[i];
-    auto nextLong = [&](long def) -> long {
-      return (i + 1 < argc) ? std::stol(argv[++i]) : def;
+    // A flag's value is required; a missing one is a usage error.
+    auto value = [&]() -> std::string {
+      if (i + 1 >= argc) throw std::invalid_argument(s + " requires a value");
+      return argv[++i];
     };
     try {
-      if (s == "--limit") a.limit = nextLong(-1);
-      else if (s == "--roundtrip-limit") a.roundtripLimit = nextLong(-1);
+      if (s == "--limit") a.limit = std::stol(value());
+      else if (s == "--roundtrip-limit") a.roundtripLimit = std::stol(value());
       else if (s == "--invariants-only") a.invariantsOnly = true;
       else if (s == "--quiet") a.quiet = true;
-      else if (s == "--out") a.out = (i + 1 < argc) ? argv[++i] : a.out;
+      else if (s == "--out") a.out = value();
+      // An unknown flag or a second directory would silently switch a check off.
+      else if (!s.empty() && s[0] == '-') throw std::invalid_argument("unknown option " + s);
+      else if (!pos.empty()) throw std::invalid_argument("unexpected argument " + s);
       else pos.push_back(s);
-    } catch (const std::exception &) {
+    } catch (const std::exception &e) {
+      std::cerr << "error: " << e.what() << "\n";
       std::cerr << "usage: corpus_audit <dir> [--roundtrip-limit N] "
                    "[--invariants-only] [--out PATH] [--limit N] [--quiet]\n";
       return 64;
