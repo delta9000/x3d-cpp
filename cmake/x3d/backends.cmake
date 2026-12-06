@@ -309,7 +309,9 @@ if(X3D_CPP_BUILD_STB)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/stb")
     target_include_directories(x3d_stb PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dds"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/nrrd")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dicom"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/nrrd"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/vol")
     # stb_image.h is PRIVATE: only StbTextureResolver.cpp needs it; the factory
     # returns a std::function exchanging std types, so consumers linking x3d_stb
     # inherit no stb headers (decoder-free StbTextureResolver.hpp).
@@ -332,7 +334,9 @@ if(X3D_CPP_BUILD_WUFFS)
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/wuffs")
     target_include_directories(x3d_wuffs PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dds"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/nrrd")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/dicom"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/nrrd"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/io/vol")
     # The wuffs amalgamation lives under runtime/io/wuffs/vendor and is included
     # by the TU relative to its own dir (PRIVATE — decoder-free public header).
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")

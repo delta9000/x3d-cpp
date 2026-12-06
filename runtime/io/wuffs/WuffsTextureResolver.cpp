@@ -3,7 +3,9 @@
 #include "WuffsTextureResolver.hpp"
 #include "../ReadFile.hpp"
 #include "DdsDecode.hpp"
+#include "DicomDecode.hpp"
 #include "NrrdDecode.hpp"
+#include "VolDecode.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -52,6 +54,18 @@ x3d::runtime::extract::TextureResolver makeWuffsTextureResolver() {
     }
     if (io::dds::isDds(bytes.data(), bytes.size())) {
       auto px = io::dds::decodeDds(bytes.data(), bytes.size());
+      return px ? TexturePixelResult::makeReady(std::move(*px))
+                : TexturePixelResult::makeFailed();
+    }
+    // DICOM and .vol volumes (§33.4.2): std-only decoders. .vol has no
+    // magic, so it is tried after every format that has one.
+    if (io::dicom::isDicom(bytes.data(), bytes.size())) {
+      auto px = io::dicom::decodeDicom(bytes.data(), bytes.size());
+      return px ? TexturePixelResult::makeReady(std::move(*px))
+                : TexturePixelResult::makeFailed();
+    }
+    if (io::vol::isVol(bytes.data(), bytes.size())) {
+      auto px = io::vol::decodeVol(bytes.data(), bytes.size());
       return px ? TexturePixelResult::makeReady(std::move(*px))
                 : TexturePixelResult::makeFailed();
     }

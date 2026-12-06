@@ -1558,7 +1558,7 @@
     scalar types and endianness; a colour axis when the file has four dimensions
     or a vector/colour kind; non-uchar samples scaled from their range to 0-255).
     Detached NRRD headers and bzip2 are rejected. §33.4.2 requires no format and
-    recommends one of DDS, DICOM, NRRD or .vol; DICOM and .vol are T3D-4. resolveTextureRefs resolves
+    recommends one of DDS, DICOM, NRRD or .vol; DICOM and .vol decode since T3D-4. resolveTextureRefs resolves
     ComposedTexture3D slices. RuntimeSession reports ImageTexture3D width, height,
     depth and colorDepth. MeshData::texcoords3 carries TextureCoordinate3D/4D
     (s, t, r); Texture3D.hpp gives volumeOf, sampleVolume, texCoords3Of (the
@@ -1766,9 +1766,9 @@
   component: Texturing3D
   clause: "33.4.2"
   severity: minor
-  status: deferred
-  summary: "ImageTexture3D decodes DDS and NRRD only; the other recommended formats, DICOM and .vol, fail to load."
-  note: "§33.4.2 requires no file format and recommends one of DDS, DICOM, NRRD or .vol. DDS volumes and NRRD decode through runtime/io/dds and runtime/io/nrrd (T3D-1). Acceptance: a TextureResolver backend that decodes DICOM (and .vol) volumes to TexturePixels with depth slices, tested like texture_volume_dds_and_nrrd."
+  status: fixed
+  summary: "ImageTexture3D decodes every §33.4.2 recommended format: DDS, NRRD, DICOM and .vol."
+  note: "FIXED (2026-12-06): the stb and Wuffs backends and the GL PoC dispatch DICOM Part 10 files to runtime/io/dicom/DicomDecode.hpp (implicit and explicit VR little endian, explicit VR big endian, deflated, RLE lossless; MONOCHROME1/2 at 8, 16 or 32 bits with bits stored, sign, rescale and the first VOI window; RGB and YBR_FULL at 8 bits in either planar configuration; frames become depth slices) and Paul Bourke .vol files to runtime/io/vol/VolDecode.hpp (1, 2, 4, 8 bits unsigned, 16 and 32 bits signed, either byte order). JPEG-family transfer syntaxes and PALETTE COLOR DICOM fail. Inflate.hpp gains inflateRaw for the deflated syntax. Tests: texture_decode_tests (texture_volume_dicom, texture_volume_vol)."
 - id: INTERP-03
   nodes: [SquadOrientationInterpolator]
   clause: "19.4.13"

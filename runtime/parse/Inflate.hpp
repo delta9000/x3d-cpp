@@ -37,6 +37,58 @@ inline std::uint32_t crc32(const unsigned char *data, std::size_t len) {
   return c ^ 0xFFFFFFFFu;
 }
 
+/// Inflate the raw DEFLATE (RFC 1951) stream at `p` (`avail` bytes), appending
+/// to `out` up to `maxOut` bytes in total. Returns the input bytes it used.
+inline std::size_t inflateDeflate(const unsigned char *p, std::size_t avail,
+                                  std::string &out, std::size_t maxOut) {
+  // Single-shot, non-wrapping output: grow the buffer and re-run on overflow.
+  // The output shares the one maxOut ceiling with what `out` already holds.
+  const std::size_t start = out.size();
+  if (start > maxOut)
+    throw ParseResourceLimitError("inflate: output already past the cap");
+  const std::size_t room = maxOut - start;
+  tinfl_decompressor decomp;
+  // Initial guess from the input size, bounded so a large input does not
+  // reserve a large zero-filled buffer up front.
+  std::size_t cap = avail * 4 + 64;
+  if (cap > (std::size_t{16} << 20))
+    cap = std::size_t{16} << 20;
+  if (cap > room)
+    cap = room;
+
+  std::size_t used = 0;
+  for (;;) {
+    tinfl_init(&decomp);
+    out.resize(start + cap);
+    std::size_t in_size = avail;
+    std::size_t out_size = cap;
+    auto *dst = reinterpret_cast<unsigned char *>(out.data()) + start;
+    tinfl_status st = tinfl_decompress(
+        &decomp, p, &in_size, dst, dst, &out_size,
+        TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+    if (st == TINFL_STATUS_DONE) {
+      out.resize(start + out_size);
+      used = in_size;
+      break;
+    }
+    if (st == TINFL_STATUS_HAS_MORE_OUTPUT) {
+      // the stream wants more than `cap` bytes. If we are already at the
+      // ceiling the decompressed output exceeds the policy limit — reject it as
+      // a decompression bomb rather than doubling the buffer toward OOM.
+      if (cap >= room)
+        throw ParseResourceLimitError(
+            "inflate: decompressed size exceeds the kMaxDecompressedBytes "
+            "cap (possible gzip decompression bomb)");
+      cap = cap > room / 2 ? room : cap * 2; // grow, clamped to the ceiling
+      continue;
+    }
+    throw std::runtime_error(
+        "inflate: DEFLATE stream is corrupt or truncated");
+  }
+
+  return used;
+}
+
 } // namespace detail
 
 /// Inflate one gzip member starting at `compressed[0]` and append its bytes to
@@ -103,50 +155,8 @@ inline std::size_t inflateGzipMember(std::string_view compressed,
   const std::size_t deflate_begin = pos;
   const std::size_t avail = n - deflate_begin;
 
-  // Single-shot, non-wrapping output: grow the buffer and re-run on overflow.
-  // Every member shares the one maxOut ceiling, so the room left for this
-  // member is what earlier members did not use.
   const std::size_t start = out.size();
-  const std::size_t room = maxOut - start;
-  tinfl_decompressor decomp;
-  // Initial guess from the input size (the footer's ISIZE is only reachable
-  // once the body has been decoded), bounded so a large input does not
-  // reserve a large zero-filled buffer up front.
-  std::size_t cap = avail * 4 + 64;
-  if (cap > (std::size_t{16} << 20))
-    cap = std::size_t{16} << 20;
-  if (cap > room)
-    cap = room;
-
-  std::size_t used = 0;
-  for (;;) {
-    tinfl_init(&decomp);
-    out.resize(start + cap);
-    std::size_t in_size = avail;
-    std::size_t out_size = cap;
-    auto *dst = reinterpret_cast<unsigned char *>(out.data()) + start;
-    tinfl_status st = tinfl_decompress(
-        &decomp, p + deflate_begin, &in_size, dst, dst, &out_size,
-        TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
-    if (st == TINFL_STATUS_DONE) {
-      out.resize(start + out_size);
-      used = in_size;
-      break;
-    }
-    if (st == TINFL_STATUS_HAS_MORE_OUTPUT) {
-      // the stream wants more than `cap` bytes. If we are already at the
-      // ceiling the decompressed output exceeds the policy limit — reject it as
-      // a decompression bomb rather than doubling the buffer toward OOM.
-      if (cap >= room)
-        throw ParseResourceLimitError(
-            "inflateGzip: decompressed size exceeds the kMaxDecompressedBytes "
-            "cap (possible gzip decompression bomb)");
-      cap = cap > room / 2 ? room : cap * 2; // grow, clamped to the ceiling
-      continue;
-    }
-    throw std::runtime_error(
-        "inflateGzip: DEFLATE stream is corrupt or truncated");
-  }
+  const std::size_t used = detail::inflateDeflate(p + deflate_begin, avail, out, maxOut);
 
   const std::size_t footer_at = deflate_begin + used;
   if (footer_at + 8 > n)
@@ -190,6 +200,17 @@ inline std::string inflateGzip(std::string_view compressed,
           "inflateGzip: trailing bytes after the gzip stream");
     pos += inflateGzipMember(rest, out, maxOut);
   }
+  return out;
+}
+
+/// Inflate a raw DEFLATE (RFC 1951) stream with no gzip or zlib wrapper, as a
+/// Deflated Explicit VR DICOM dataset stores it. Trailing bytes after the final
+/// block are ignored. Throws like inflateGzip.
+inline std::string inflateRaw(std::string_view compressed,
+                              std::size_t maxOut = kMaxDecompressedBytes) {
+  std::string out;
+  detail::inflateDeflate(reinterpret_cast<const unsigned char *>(compressed.data()),
+                         compressed.size(), out, maxOut);
   return out;
 }
 

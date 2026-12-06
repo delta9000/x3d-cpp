@@ -8,6 +8,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **DICOM and .vol volume textures.** ImageTexture3D now loads every format
+  §33.4.2 recommends. The stb and Wuffs texture resolvers and the GL PoC
+  decode DICOM Part 10 files (uncompressed, deflated and RLE transfer
+  syntaxes; monochrome with rescale and window, RGB and YBR_FULL; one slice
+  per frame) and Paul Bourke `.vol` files (1 to 32 bits per cell) to
+  `TexturePixels` depth slices. JPEG-compressed and palette DICOM fail.
 - **Sound HRTF, tails, wide buses and live routing (ADR-0105).**
   `SpatialSound.enableHRTF` renders each ear through a spherical-head
   structural HRTF (interaural delay, head shadow, pinna echoes) sized by
