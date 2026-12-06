@@ -462,14 +462,18 @@
   component: Picking
   clause: "38.3.2 X3DPickableObject, 38.4.3 PickableGroup"
   severity: minor
-  status: open
-  summary: "The UOM lists PickableGroup.objectType as inherited from X3DPickableObject, whose UOM declaration lacks it, so the bindings have no objectType field and the writers drop an authored value."
+  status: closed
+  commit: a088898
+  fields: [PickableGroup.objectType]
+  summary: "The UOM lists PickableGroup.objectType as inherited from X3DPickableObject, whose UOM declaration lacks it; a FIELD_ADDITIONS record gives the bindings the field."
   note: >-
-    The same UOM inconsistency gave RenderedTexture no isActive; that one is a cited
-    FIELD_ADDITIONS record (an inherited field whose declaring type omits it becomes
-    the node's own). PickableGroup.objectType needs the same record, but it exists
-    since X3D 3.2 and the committed 3.x manifests come from UOMs with the same gap,
-    so its `since` version has to be corrected with it.
+    The 4.1 FIELD_ADDITIONS record (src/x3d_cpp_gen/conformance/errata.py) makes objectType
+    the node's own MFString field, default "ALL". The committed 3.2 to 4.1 manifests already
+    carry the field, so its `since` version is 3.2. XML, ClassicVRML and JSON writers keep an
+    authored value. Tests: pick_sensor_component_test.cpp "PickableGroup objectType,
+    matchCriterion and pickable filter the targets" and
+    tests/scenes/Picking/match-cardinality-and-none-override.
+
 - id: CONF-PICKSENSOR
   interfaces: [X3DPickSensorNode]
   component: Picking

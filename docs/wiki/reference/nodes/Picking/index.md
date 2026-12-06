@@ -14,7 +14,7 @@ Levels 1, 2, 3 · profiles: Full. Status columns are explained in the [node refe
 | Node | Level | Extract | Behaves | Scenes | Open findings |
 |---|---|---|---|---|---|
 | [LinePickSensor](LinePickSensor.md) | 1 | — | ✓ | 2 | — |
-| [PickableGroup](PickableGroup.md) | 1 | — | — | 3 | UOM-PICKABLEGROUP-OBJECTTYPE |
+| [PickableGroup](PickableGroup.md) | 1 | — | — | 3 | — |
 | [PointPickSensor](PointPickSensor.md) | 1 | — | ✓ | 4 | — |
 | [PrimitivePickSensor](PrimitivePickSensor.md) | 2 | — | ✓ | 1 | — |
 | [VolumePickSensor](VolumePickSensor.md) | 3 | — | ✓ | 1 | — |
