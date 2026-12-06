@@ -64,8 +64,8 @@ fi
 # the SDK ships seam interfaces + core, never a concrete/reference backend.
 backends="$(find "$prefix/include/x3d_cpp" \( \
     -type d \( -name miniaudio -o -name dsp -o -name io -o -name jolt \
-                -o -name gltf -o -name assimp -o -name usd -o -name shaders \) \
-    -o -type f -name 'RecordingBackend.hpp' \
+                -o -name gltf -o -name assimp -o -name usd -o -name shaders -o -name bvh \) \
+    -o -type f \( -name 'RecordingBackend.hpp' -o -name 'QuickJsBackend.hpp' \) \
   \) -print)"
 # The Jolt backend ships only with x3d_cpp::physics_jolt (cmake/x3d/backends.cmake).
 physics_enabled=OFF

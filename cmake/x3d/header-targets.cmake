@@ -30,3 +30,29 @@ target_include_directories(x3d_cpp_headers INTERFACE ${_x3d_cpp_interface_includ
 
 # The generated code targets C++20 (designated initializers, etc.).
 target_compile_features(x3d_cpp_headers INTERFACE cxx_std_20)
+
+# Narrower layers. The generated node library needs only the bindings; the
+# authoring layer (document model, writers, range validation) adds the runtime
+# root and the codecs, events, math and validate directories its headers
+# include. x3d_cpp::authoring consumers get these and not parse, extract,
+# script, sound, import, dis, physics or scene.
+add_library(x3d_cpp_node_headers INTERFACE)
+add_library(x3d_cpp::node_headers ALIAS x3d_cpp_node_headers)
+set_target_properties(x3d_cpp_node_headers PROPERTIES EXPORT_NAME node_headers)
+target_include_directories(x3d_cpp_node_headers INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/generated_cpp_bindings>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp>")
+target_compile_features(x3d_cpp_node_headers INTERFACE cxx_std_20)
+
+set(X3D_CPP_AUTHORING_SUBDIRS codecs events math validate)
+add_library(x3d_cpp_authoring_headers INTERFACE)
+add_library(x3d_cpp::authoring_headers ALIAS x3d_cpp_authoring_headers)
+set_target_properties(x3d_cpp_authoring_headers PROPERTIES EXPORT_NAME authoring_headers)
+target_link_libraries(x3d_cpp_authoring_headers INTERFACE x3d_cpp_node_headers)
+target_include_directories(x3d_cpp_authoring_headers INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime>")
+foreach(_sub IN LISTS X3D_CPP_AUTHORING_SUBDIRS)
+    target_include_directories(x3d_cpp_authoring_headers INTERFACE
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/${_sub}>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp/${_sub}>")
+endforeach()

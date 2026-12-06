@@ -54,7 +54,7 @@ Layering test input.
 
   duktape           runtime/script/vendor/duktape/         MIT
                     (see runtime/script/vendor/duktape/DUKTAPE_LICENSE.txt)
-  stb_image.h       examples/poc_renderer/third_party/     MIT OR Public Domain
+  stb_image.h       third_party/                          MIT OR Public Domain
                     (PoC renderer; also TextureResolver decode Backend A,
                      -DX3D_CPP_BUILD_STB=ON)
   stb_image_write.h third_party/                          MIT OR Public Domain

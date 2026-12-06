@@ -1,5 +1,27 @@
 # cmake/x3d/backends.cmake — flag-gated backends for each seam (physics, script, asset, texture, font, movie) + their swap-tests.
 
+# FetchContent dependencies build static, but backends.cmake is include()d into
+# the top-level directory: setting BUILD_SHARED_LIBS (or a policy default) here
+# would change every later add_library() of this project and of a parent that
+# uses add_subdirectory(). Save and restore around each dependency.
+macro(x3d_dependency_scope_begin)
+    set(_x3d_saved_bsl_defined FALSE)
+    if(DEFINED BUILD_SHARED_LIBS)
+        set(_x3d_saved_bsl_defined TRUE)
+        set(_x3d_saved_bsl "${BUILD_SHARED_LIBS}")
+    endif()
+    set(_x3d_saved_cmp0077 "${CMAKE_POLICY_DEFAULT_CMP0077}")
+    set(BUILD_SHARED_LIBS OFF)
+endmacro()
+macro(x3d_dependency_scope_end)
+    if(_x3d_saved_bsl_defined)
+        set(BUILD_SHARED_LIBS "${_x3d_saved_bsl}")
+    else()
+        unset(BUILD_SHARED_LIBS)
+    endif()
+    set(CMAKE_POLICY_DEFAULT_CMP0077 "${_x3d_saved_cmp0077}")
+endmacro()
+
 # §25.2.3 ellipsoid projections and optional WGS84 geoid (ADR-0053).
 option(X3D_CPP_BUILD_PROJ "Build PROJ GeoProjection backend (OFF default)" OFF)
 if(X3D_CPP_BUILD_PROJ)
@@ -29,7 +51,7 @@ if(X3D_CPP_BUILD_PHYSICS)
     # Jolt honors normal variables (CMP0077); keep these defaults in our subtree
     # while preserving the parent's cache. Disable upstream flag overrides,
     # -Werror, and LTO to avoid applying them to SDK compilation.
-    set(BUILD_SHARED_LIBS OFF)
+    x3d_dependency_scope_begin()
     set(OVERRIDE_CXX_FLAGS OFF)
     set(ENABLE_ALL_WARNINGS OFF)
     set(INTERPROCEDURAL_OPTIMIZATION OFF)
@@ -47,6 +69,7 @@ if(X3D_CPP_BUILD_PHYSICS)
         GIT_SHALLOW TRUE
         SOURCE_SUBDIR Build)
     FetchContent_MakeAvailable(JoltPhysics)
+    x3d_dependency_scope_end()
 
     add_library(x3d_physics_jolt STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/jolt/JoltBackend.cpp")
@@ -119,7 +142,7 @@ if(X3D_CPP_BUILD_QUICKJS)
     # defaults without rewriting the parent's cache. The engine builds as
     # a static lib only (no shared, no examples/libc/install) and cannot clobber
     # our build. Its main library target is `qjs` (see its CMakeLists).
-    set(BUILD_SHARED_LIBS OFF)
+    x3d_dependency_scope_begin()
     set(QJS_BUILD_EXAMPLES OFF)
     set(QJS_BUILD_LIBC OFF)
     set(QJS_ENABLE_INSTALL OFF)
@@ -129,6 +152,7 @@ if(X3D_CPP_BUILD_QUICKJS)
         GIT_TAG v0.15.1
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(quickjs_ng)
+    x3d_dependency_scope_end()
 
     add_library(x3d_quickjs STATIC
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/script/QuickJsBackend.cpp")
@@ -287,7 +311,7 @@ if(X3D_CPP_BUILD_STB)
     # returns a std::function exchanging std types, so consumers linking x3d_stb
     # inherit no stb headers (decoder-free StbTextureResolver.hpp).
     target_include_directories(x3d_stb PRIVATE
-        "${CMAKE_CURRENT_SOURCE_DIR}/examples/poc_renderer/third_party")
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(x3d_stb PRIVATE -w)  # stb is warning-noisy.
     endif()
