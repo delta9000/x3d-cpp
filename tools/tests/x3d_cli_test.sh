@@ -22,6 +22,33 @@ FIXTURE_XML="$FIXTURES/simple.x3d"
 
 failures=0
 
+# Physics traces: the same events in the same ticks, numbers within 1e-5
+# (relative above 1). Jolt is deterministic for one build, but compilers
+# contract floating-point operations differently, so the last bits of a
+# trace differ between toolchains.
+trace_matches() {
+    python3 - "$1" "$2" <<'PY'
+import json, sys
+def same(a, b):
+    if type(a) is not type(b):
+        return False
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(same(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(same(x, y) for x, y in zip(a, b))
+    if isinstance(a, str) and a != b:
+        xs, ys = a.split(), b.split()
+        try:
+            return len(xs) == len(ys) and all(
+                abs(float(x) - float(y)) <= 1e-5 * max(1.0, abs(float(y))) for x, y in zip(xs, ys))
+        except ValueError:
+            return False
+    return a == b
+with open(sys.argv[1]) as f1, open(sys.argv[2]) as f2:
+    sys.exit(0 if same(json.load(f1), json.load(f2)) else 1)
+PY
+}
+
 check() {
     local name="$1"
     local got="$2"
@@ -669,7 +696,7 @@ if [[ "$PHYSICS" == "1" && -f "$FIXTURE_PHYS" ]]; then
     fi
     # (c) Golden-trace regression.
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-physics.trace.json" ]]; then
-        if [[ "$(cat "$pr1")" == "$(cat "$GOLDENS/sim-physics.trace.json")" ]]; then
+        if trace_matches "$pr1" "$GOLDENS/sim-physics.trace.json"; then
             echo "ok:   sim physics trace matches golden"
         else
             echo "FAIL: sim physics trace drifted from golden"
@@ -722,7 +749,7 @@ if [[ "$PHYSICS" == "1" && -f "$FIXTURE_JOINTS" ]]; then
     fi
     # (c) Golden-trace regression.
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-joints.trace.json" ]]; then
-        if [[ "$(cat "$jr1")" == "$(cat "$GOLDENS/sim-joints.trace.json")" ]]; then
+        if trace_matches "$jr1" "$GOLDENS/sim-joints.trace.json"; then
             echo "ok:   sim joints trace matches golden"
         else
             echo "FAIL: sim joints trace drifted from golden"
@@ -760,7 +787,7 @@ if [[ "$PHYSICS" == "1" && -f "$FIXTURE_COLL" ]]; then
     # (c) Golden-trace regression.
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-collision.trace.json" ]]; then
         got_coll=$("$CLI" sim "$FIXTURE_COLL" --fps 60 --ticks 90 --watch Sensor.isActive --json 2>/dev/null || true)
-        if [[ "$got_coll" == "$(cat "$GOLDENS/sim-collision.trace.json")" ]]; then
+        if trace_matches <(printf '%s' "$got_coll") "$GOLDENS/sim-collision.trace.json"; then
             echo "ok:   sim collision trace matches golden"
         else
             echo "FAIL: sim collision trace drifted from golden"
@@ -799,7 +826,7 @@ if [[ "$PHYSICS" == "1" && -f "$FIXTURE_QUAD" ]]; then
     # Golden-trace regression.
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-quadcopter.trace.json" ]]; then
         got_quad=$("$CLI" sim "$FIXTURE_QUAD" --fps 60 --ticks 120 --watch QuadXform.translation --watch QuadXform.rotation --json 2>/dev/null || true)
-        if [[ "$got_quad" == "$(cat "$GOLDENS/sim-quadcopter.trace.json")" ]]; then
+        if trace_matches <(printf '%s' "$got_quad") "$GOLDENS/sim-quadcopter.trace.json"; then
             echo "ok:   sim quadcopter trace matches golden"
         else
             echo "FAIL: sim quadcopter trace drifted from golden"
@@ -840,7 +867,7 @@ if [[ "$PHYSICS" == "1" && -f "$FIXTURE_VEH" ]]; then
     # Golden-trace regression.
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-vehicle.trace.json" ]]; then
         got_veh=$("$CLI" sim "$FIXTURE_VEH" --fps 60 --ticks 210 --watch CarXform.translation --json 2>/dev/null || true)
-        if [[ "$got_veh" == "$(cat "$GOLDENS/sim-vehicle.trace.json")" ]]; then
+        if trace_matches <(printf '%s' "$got_veh") "$GOLDENS/sim-vehicle.trace.json"; then
             echo "ok:   sim vehicle trace matches golden"
         else
             echo "FAIL: sim vehicle trace drifted from golden"
@@ -872,7 +899,7 @@ if [[ "$PHYSICS" == "1" && -f "$FIXTURE_PIV" ]]; then
     "$CLI" sim "$FIXTURE_PIV" --fps 60 --ticks 210 --watch CarXform.rotation --json >"$pp2" 2>/dev/null || true
     cmp -s "$pp1" "$pp2" && echo "ok:   sim vehicle pivot is deterministic" || { echo "FAIL: pivot non-deterministic"; failures=$(( failures + 1 )); }
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-vehicle-pivot.trace.json" ]]; then
-        [[ "$(cat "$pp1")" == "$(cat "$GOLDENS/sim-vehicle-pivot.trace.json")" ]] && echo "ok:   sim vehicle pivot trace matches golden" || { echo "FAIL: pivot golden drift"; diff <(cat "$pp1") "$GOLDENS/sim-vehicle-pivot.trace.json" | head -20; failures=$(( failures + 1 )); }
+        trace_matches "$pp1" "$GOLDENS/sim-vehicle-pivot.trace.json" && echo "ok:   sim vehicle pivot trace matches golden" || { echo "FAIL: pivot golden drift"; diff <(cat "$pp1") "$GOLDENS/sim-vehicle-pivot.trace.json" | head -20; failures=$(( failures + 1 )); }
     fi
 else
     echo "SKIP: sim §37 vehicle pivot (x3d_cli built without the Jolt backend)"
@@ -900,7 +927,7 @@ if [[ "$PHYSICS" == "1" && -f "$FIXTURE_RMP" ]]; then
     "$CLI" sim "$FIXTURE_RMP" --fps 60 --ticks 210 --watch CarXform.translation --json >"$rr2" 2>/dev/null || true
     cmp -s "$rr1" "$rr2" && echo "ok:   sim vehicle ramp is deterministic" || { echo "FAIL: ramp non-deterministic"; failures=$(( failures + 1 )); }
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-vehicle-ramp.trace.json" ]]; then
-        [[ "$(cat "$rr1")" == "$(cat "$GOLDENS/sim-vehicle-ramp.trace.json")" ]] && echo "ok:   sim vehicle ramp trace matches golden" || { echo "FAIL: ramp golden drift"; diff <(cat "$rr1") "$GOLDENS/sim-vehicle-ramp.trace.json" | head -20; failures=$(( failures + 1 )); }
+        trace_matches "$rr1" "$GOLDENS/sim-vehicle-ramp.trace.json" && echo "ok:   sim vehicle ramp trace matches golden" || { echo "FAIL: ramp golden drift"; diff <(cat "$rr1") "$GOLDENS/sim-vehicle-ramp.trace.json" | head -20; failures=$(( failures + 1 )); }
     fi
 else
     echo "SKIP: sim §37 vehicle ramp (x3d_cli built without the Jolt backend)"
@@ -917,7 +944,7 @@ if [[ -f "$FIXTURE_DMP" ]]; then
     "$CLI" sim "$FIXTURE_DMP" --fps 60 --ticks 120 --watch Mover.translation --json >"$d2" 2>/dev/null || true
     cmp -s "$d1" "$d2" && echo "ok:   sim damper is deterministic" || { echo "FAIL: damper non-deterministic"; failures=$(( failures + 1 )); }
     if [[ -n "$GOLDENS" && -f "$GOLDENS/sim-damper.trace.json" ]]; then
-        [[ "$(cat "$d1")" == "$(cat "$GOLDENS/sim-damper.trace.json")" ]] && echo "ok:   sim damper trace matches golden" || { echo "FAIL: damper golden drift"; diff "$d1" "$GOLDENS/sim-damper.trace.json" | head -20; failures=$(( failures + 1 )); }
+        trace_matches "$d1" "$GOLDENS/sim-damper.trace.json" && echo "ok:   sim damper trace matches golden" || { echo "FAIL: damper golden drift"; diff "$d1" "$GOLDENS/sim-damper.trace.json" | head -20; failures=$(( failures + 1 )); }
     fi
 fi
 
