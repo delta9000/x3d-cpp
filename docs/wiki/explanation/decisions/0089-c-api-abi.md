@@ -2,7 +2,7 @@
 title: "ADR-0089: Version the C ABI independently of the C++ SDK"
 summary: Define opaque C handles, explicit ownership, status errors, and an independent ABI version.
 tags: [adr, c-api, sdk]
-updated: 2026-12-02
+updated: 2026-12-06
 related:
   - ../../reference/c-api.md
   - ../architecture.md
@@ -35,7 +35,7 @@ layouts independently of the C++ SDK release.
 |---|---|
 | Opaque handles | The SDK can change its node and session representations while C callers retain the same function signatures. |
 | Library-owned allocation and release | A host can keep a result independently of its session. Copying field data and mesh coordinates into C arrays costs time and memory. |
-| An independent ABI major | Compatible additions can introduce new symbols and types. Changing an existing layout, tag value, or signature requires a new major. |
+| An independent ABI major | Compatible additions can introduce new symbols and types. Changing an existing layout, tag value, or signature requires a new major. `scripts/c_abi_layout.py` enforces the layout rule against `adapters/c_api/abi/x3d_c_layout.json`; a struct that starts with `struct_size` may grow by appending members. |
 
 ## Related
 

@@ -8,6 +8,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **C load limits and cancel.** `x3d_load_options` with
+  `x3d_doc_load_memory_with_options` and `x3d_doc_load_file_with_options`
+  sets the parse work limits and a timeout. An `x3d_cancel`, requestable
+  from any thread, stops loads, `x3d_session_create`, ticks and extraction
+  (`x3d_session_options.cancel`) with the new `X3D_ERR_CANCELLED`.
+- **C struct layout gate.** `scripts/c_abi_layout.py` and
+  `adapters/c_api/abi/x3d_c_layout.json` fail a layout change within an ABI
+  major.
 - **Node reference and errata page.** `mise run conformance` now writes one
   wiki page per X3D node and per component under `docs/wiki/reference/nodes/`:
   the field table the bindings use (type, access, default, range, the version
@@ -570,6 +578,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- C session calls that only read take `const x3d_session *`:
+  `x3d_session_find_def`, `node_type`, `field_count`, `field_desc`,
+  `find_field`, `viewpoint_count`, `viewpoint`, `pointer_target` and
+  `rendered_texture`.
 - **Unbound viewer at (0 0 10) (ADR-0106).** With no bound Viewpoint the
   camera starts at the Viewpoint default position looking down −Z
   (`X3DExecutionContext::defaultViewerPose()`, `viewerBasePose()`), and head
