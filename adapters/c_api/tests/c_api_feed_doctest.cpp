@@ -519,11 +519,12 @@ TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_se
 }
 
 TEST_CASE("C feed: a delta cut short by the walk budget says so") {
-  // 10^7 placements of an empty Group: the walk stops at its visit budget.
+  // 10^7 distinct paths to an empty Group (each USE sits in its own wrapper, so
+  // no two siblings repeat): the walk stops at its visit budget.
   std::string xml = "<X3D version='4.0'><Scene><Shape><Box/></Shape><Group DEF='G0'/>";
   for (int k = 1; k <= 7; ++k) {
     xml += "<Group DEF='G" + std::to_string(k) + "'>";
-    for (int j = 0; j < 10; ++j) xml += "<Group USE='G" + std::to_string(k - 1) + "'/>";
+    for (int j = 0; j < 10; ++j) xml += "<Group><Group USE='G" + std::to_string(k - 1) + "'/></Group>";
     xml += "</Group>";
   }
   xml += "</Scene></X3D>";

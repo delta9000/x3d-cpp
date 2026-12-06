@@ -6,13 +6,14 @@
     <meta name="description" content="TransformSensor: enter, exit, position and orientation of a target object in the sensor's coordinate system."/>
   </head>
   <Scene>
+    <Transform DEF="Target">
+      <Shape>
+        <Appearance><Material diffuseColor="0.2 0.6 0.2"/></Appearance>
+        <Box size="1 1 1"/>
+      </Shape>
+    </Transform>
     <TransformSensor DEF="Sensor" size="4 4 4">
-      <Transform DEF="Target" containerField="targetObject">
-        <Shape>
-          <Appearance><Material diffuseColor="0.2 0.6 0.2"/></Appearance>
-          <Box size="1 1 1"/>
-        </Shape>
-      </Transform>
+      <Transform USE="Target" containerField="targetObject"/>
     </TransformSensor>
   </Scene>
 </X3D>

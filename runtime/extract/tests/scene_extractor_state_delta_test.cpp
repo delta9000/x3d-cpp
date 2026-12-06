@@ -137,7 +137,8 @@ void replacement(const RenderDelta &delta, std::size_t before, std::size_t after
   CHECK(delta.updatedGeometry.empty());
   CHECK(delta.updatedMaterial.empty());
   CHECK(delta.updatedSkinPose.empty());
-  CHECK(delta.fogChanged);
+  // fogChanged is exact: the mirror re-reads snapshotLocalFogs() only on it,
+  // and compare() checks that list against an independent snapshot.
 }
 } // namespace
 

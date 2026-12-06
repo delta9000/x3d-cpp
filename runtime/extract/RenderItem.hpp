@@ -1234,7 +1234,8 @@ struct ClipPlaneList {
 // Apply removed before added; the same dense ID may occur in both. Content-cache
 // entries whose last live placement is removed may be dropped (defer actual GPU
 // destruction according to host fences) or kept for reselection under the same
-// GeomId. A rebuild resets content versions.
+// GeomId. A rebuild moves every geometry to a new content version; a GeomId
+// never names two different payloads during one extractor's lifetime.
 struct RenderDelta {
   std::vector<RenderItemId> added;
   std::vector<RenderItemId> removed;
@@ -1245,7 +1246,7 @@ struct RenderDelta {
 
   bool cameraChanged = false;
   bool backgroundChanged = false; // exact: BackgroundDesc::revision moved
-  bool fogChanged = false;
+  bool fogChanged = false; // the bound Fog, or snapshotLocalFogs(), changed
   bool lightsChanged = false; // actual rendered light-list change; snapshots initialize
   // The walk stopped at MeshBuildOptions::maxWalkVisits or dropped geometry
   // over maxMeshVertices: this delta is a partial view (ADR-0099).

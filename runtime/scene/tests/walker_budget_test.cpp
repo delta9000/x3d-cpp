@@ -21,16 +21,21 @@ using namespace x3d::nodes;
 using x3d::test::setF;
 using x3d::test::addChild;
 
-// A doubling DAG `depth` levels tall over `leaf`: each Group lists `node` twice,
-// so the leaf is reachable by 2^depth distinct paths from the returned root,
-// using only depth+1 distinct nodes (no cycle, all forward edges).
+// A doubling DAG `depth` levels tall over `leaf`: each Group has two wrapper
+// Groups that both hold `node`, so the leaf is reachable by 2^depth distinct
+// paths from the returned root, using only 3*depth+1 distinct nodes (no cycle,
+// all forward edges). The wrappers keep the paths distinct: a node listed twice
+// under one parent is a single path and is walked once.
 static std::shared_ptr<X3DNode> makeDoublingDag(int depth,
                                                 const std::shared_ptr<X3DNode> &leaf) {
   std::shared_ptr<X3DNode> node = leaf;
   for (int i = 0; i < depth; ++i) {
     auto g = createX3DNode("Group");
-    addChild(g, node);
-    addChild(g, node); // same child twice -> path count doubles per level
+    for (int k = 0; k < 2; ++k) { // two wrappers -> path count doubles per level
+      auto wrapper = createX3DNode("Group");
+      addChild(wrapper, node);
+      addChild(g, wrapper);
+    }
     node = g;
   }
   return node;
@@ -102,10 +107,9 @@ static std::shared_ptr<X3DNode> makeBoxShape() {
 }
 
 TEST_CASE("scene_extractor_budget_bounds_doubling_dag") {
-  // 2^22 paths to one Shape: the extractor's exponential cost here is the walk
-  // (2^22 node-visits), not emission — every path reuses the same node pointers,
-  // so all paths share one PathKey and emit() interns them to a single
-  // RenderItem. The small budget stops the walk early and latches budgetExceeded.
+  // 2^22 distinct paths to one Shape: one RenderItem per path, so the walk and
+  // emission are both exponential. The small budget stops the walk early and
+  // latches budgetExceeded.
   Scene scene;
   scene.addRootNode(makeDoublingDag(22, makeBoxShape()));
   X3DExecutionContext ctx;
@@ -115,10 +119,7 @@ TEST_CASE("scene_extractor_budget_bounds_doubling_dag") {
   extract::RenderDelta snap = ex.fullSnapshot();
 
   CHECK(ex.budgetExceeded());        // the walk was bounded, not run to 2^22
-  // Light collection runs first in fullSnapshot and shares the budget, so on this
-  // (light-less but exponentially wide) scene it can consume the budget before the
-  // geometry walk starts — both outcomes (0, or 1 interned item) are bounded.
-  CHECK(ex.itemCount() <= 1);
+  CHECK(ex.itemCount() < 10'000);    // emission stopped with the walk
 }
 
 TEST_CASE("scene_extractor_budget_untouched_by_a_small_scene") {

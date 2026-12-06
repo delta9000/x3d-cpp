@@ -90,7 +90,8 @@ for (auto id : d.added)   { /* create */ }
 ```
 
 If you run simulation substeps without presenting, take the delta after each
-one. If you miss one, call `fullSnapshot()` and replace your placement set.
+one. If you miss one that changed the scene, the next `delta()` removes every
+old ID and adds the current set; apply it like any other delta.
 
 ## 5. Drive the camera
 

@@ -56,7 +56,26 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
   scopedStateDeps_.clear();
   viewScopedFrames_.clear();
   geomOwners_.clear();
-  if (!retainPaths) { geomVersions_.clear(); meshContentVersions_.clear(); }
+  if (!retainPaths) {
+    // GeomIds stay unique for the extractor's lifetime: a full walk rebuilds
+    // every mesh, so each live geometry moves to a version no host has seen.
+    // A dead node's entry is dropped, and new entries start above its last
+    // version, so a node allocated at a freed address cannot repeat a GeomId.
+    // (A version at the type's limit saturates; advancing it throws first.)
+    const auto &live = ctx_.sceneNodes();
+    for (auto it = geomVersions_.begin(); it != geomVersions_.end();) {
+      if (!live.count(it->first)) {
+        const std::uint32_t next = it->second == std::numeric_limits<std::uint32_t>::max()
+            ? it->second : it->second + 1;
+        geomVersionFloor_ = std::max(geomVersionFloor_, next);
+        it = geomVersions_.erase(it);
+      } else {
+        advanceGeometryVersion(it->first);
+        ++it;
+      }
+    }
+    meshContentVersions_.clear();
+  }
   unplacedGeometry_.clear();
   unplacedPaths_.clear();
   entryMatrix_.clear();
@@ -143,10 +162,14 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
   const X3DNode *layerSet = rootLayerSet();
   const bool layerZeroRendered = !layerSet || layerSetOrderLists(*layerSet, 0);
   ExternalGeometryAnswers externalAnswers;
+  // A node listed twice under one parent (here: twice at the root) has one
+  // PathKey, so it is one placement; walking it again would only repeat it.
+  std::unordered_set<const X3DNode *> walkedRoots;
   for (const auto &root : scene_.rootNodes) {
     if (!root) continue;
     if (maybeClipPlane(root.get(), Mat4::identity(), rootPath)) continue;
     if (root.get() != layerSet && !layerZeroRendered) continue;
+    if (!walkedRoots.insert(root.get()).second) continue;
     PathKey path;
     walk(root.get(), Mat4::identity(), path, delta, externalAnswers);
   }
@@ -157,22 +180,30 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
   for (const X3DNode *texture : renderedTextureNodes_) {
     activeClips_.clear();
     PathKey path{texture};
+    std::unordered_set<const X3DNode *> walkedChildren;
     for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
              *texture, "children", {})) {
       if (!child || maybeClipPlane(child.get(), Mat4::identity(), path)) continue;
+      if (!walkedChildren.insert(child.get()).second) continue;
       walk(child.get(), Mat4::identity(), path, delta, externalAnswers);
     }
   }
   liveIds_.clear();
-  liveIds_.insert(delta.added.begin(), delta.added.end());
+  // Each placement is announced once even if two walk branches reach its path.
+  std::erase_if(delta.added, [&](RenderItemId id) { return !liveIds_.insert(id).second; });
   dropCoveredLightSelections();
-  if (!retainPaths) publishedLights_ = lights_;
+  if (!retainPaths) {
+    // A selection walk (retainPaths) runs inside delta(), which compares the
+    // camera / background / fog against the previous delta's baseline after
+    // the walk; only a full baseline replaces those values here.
+    publishedLights_ = lights_;
+    deltaCamera_ = ctx_.cameraOf(ctx_.activeLayer());
+    deltaBackgroundRevision_ = refreshBackground();
+    deltaFog_ = currentFog(ctx_.activeLayer());
+  }
   delta.cameraChanged = true;
-  deltaCamera_ = ctx_.cameraOf(ctx_.activeLayer());
   delta.backgroundChanged = true;
-  deltaBackgroundRevision_ = refreshBackground();
   delta.fogChanged = true;
-  deltaFog_ = currentFog(ctx_.activeLayer());
   delta.lightsChanged = true;
   lightFrameDirty_ = true;
   snapped_ = true;
@@ -211,6 +242,11 @@ RenderDelta SceneExtractor::deltaWalk() {
     updateLiveGeometry(delta);
     return delta;
   }
+
+  // The dirty set covers only the latest tick. When a tick this extractor
+  // never read had changes, they are gone: replace the baseline so the
+  // published state and the extractor's own records are current again.
+  if (ctx_.droppedDirtyGeneration() > lastDeltaGen_) return replacementSnapshot();
 
   // A node-reference change can invalidate stored paths and
   // reverse dependencies, including pointers to already-destroyed nodes.
@@ -1072,8 +1108,25 @@ void SceneExtractor::dropCoveredLightSelections() {
 RenderDelta SceneExtractor::replacementSnapshot() {
   const auto oldIds = liveIds_;
   const auto oldLights = publishedLights_;
+  const auto oldCamera = deltaCamera_;
+  const auto oldFog = deltaFog_;
+  const auto oldLocalFogs = localFogs_;
+  const auto oldBackgroundRevision = deltaBackgroundRevision_;
   RenderDelta changed = fullSnapshot();
+  // Inside delta() every flag compares against the previous delta's values.
+  // fogChanged also covers the LocalFog list (snapshotLocalFogs()), which only
+  // a replacement can change.
+  const auto sameLocalFog = [](const LocalFogDesc &a, const LocalFogDesc &b) {
+    return a.color == b.color && a.fogType == b.fogType &&
+           a.visibilityRange == b.visibilityRange && a.scopeRoot == b.scopeRoot &&
+           a.scopePath == b.scopePath;
+  };
   changed.lightsChanged = oldLights != publishedLights_;
+  changed.cameraChanged = !oldCamera || !deltaCamera_->sameValue(*oldCamera);
+  changed.fogChanged = !oldFog || !deltaFog_->sameValue(*oldFog) ||
+      !std::equal(oldLocalFogs.begin(), oldLocalFogs.end(), localFogs_.begin(),
+                  localFogs_.end(), sameLocalFog);
+  changed.backgroundChanged = oldBackgroundRevision != deltaBackgroundRevision_;
   changed.removed.assign(oldIds.begin(), oldIds.end());
   std::sort(changed.removed.begin(), changed.removed.end());
   return changed;
@@ -1789,8 +1842,10 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
         *n, "children", {});
     if (displayed.empty()) displayed = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
         *n, "rootNode", {});
+    std::unordered_set<const X3DNode *> walkedChildren;
     for (const auto &c : displayed)
-      if (c) walk(c.get(), here, path, delta, externalAnswers);
+      if (c && walkedChildren.insert(c.get()).second)
+        walk(c.get(), here, path, delta, externalAnswers);
     path.pop_back();
     return;
   }
@@ -1835,6 +1890,9 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
   // restore it after the loop — a plane pushed for this group never leaks to a
   // following sibling of the group.
   const std::size_t clipMark = activeClips_.size();
+  // A child listed twice (DEF + USE siblings) has one PathKey: one placement.
+  // Skipping the repeat also keeps nested repeats from multiplying the walk.
+  std::unordered_set<const X3DNode *> walkedChildren;
   forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
     // §18.4.7: a RenderedTexture's scene is walked on its own (snapshot()).
     if (rendered::isSceneField(*n, f)) return;
@@ -1858,6 +1916,8 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
     // §38.3.2: a pick sensor's pickTarget names what it tests, which is drawn
     // where the scene places it, not under the sensor.
     if (f.x3dName == "pickTarget" && t.ends_with("PickSensor")) return;
+    // §22.4.2: a TransformSensor's targetObject is likewise tracked, not drawn.
+    if (f.x3dName == "targetObject" && t == "TransformSensor") return;
     // §35.4.3/§36.4.2: an X3DLayerNode or LayoutGroup `viewport` is the region
     // its content is drawn into, not content. emit() reads it from the path.
     if (f.x3dName == "viewport" && f.type == X3DFieldType::SFNode) return;
@@ -1868,6 +1928,7 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
       if (ct != "Shape" && ct != "LOD" && ct != "Transform") return;
     }
     if (maybeClipPlane(c.get(), here, path)) return; // scoped state, not geometry.
+    if (!walkedChildren.insert(c.get()).second) return;
     walk(c.get(), here, path, delta, externalAnswers);
   });
   activeClips_.resize(clipMark);
@@ -1989,7 +2050,7 @@ RenderItemId SceneExtractor::emitPacked(const X3DNode &shape, const PathKey &pat
   }
   RenderItem &rec = items_[id];
   rec.worldTransform = worldM;
-  rec.geometry = GeomId{geom, geomVersions_[geom]};
+  rec.geometry = GeomId{geom, geometryVersion(geom)};
   rec.material = std::move(material);
   rec.shaderProgram = shaderFor(appearance.get());
   rec.mesh = emptyMeshRef(); // Packed items retain the never-null AoS channel.
@@ -2257,8 +2318,12 @@ void SceneExtractor::evictMeshCache(const X3DNode *geom) {
   meshContentVersions_.erase(geom);
 }
 
+std::uint32_t SceneExtractor::geometryVersion(const X3DNode *geom) {
+  return geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
+}
+
 std::uint32_t SceneExtractor::advanceGeometryVersion(const X3DNode *geom) {
-  auto &version = geomVersions_[geom];
+  auto &version = geomVersions_.try_emplace(geom, geomVersionFloor_).first->second;
   if (version == std::numeric_limits<std::uint32_t>::max())
     throw std::overflow_error("geometry content identity exhausted; take a full snapshot");
   return ++version;
@@ -2268,7 +2333,7 @@ std::uint32_t SceneExtractor::meshContentVersion(const X3DNode *geom, const Mesh
   auto &versions = meshContentVersions_[geom];
   auto found = versions.find(mesh.get());
   if (found != versions.end()) return found->second;
-  const auto version = versions.empty() ? geomVersions_[geom]
+  const auto version = versions.empty() ? geometryVersion(geom)
                                         : advanceGeometryVersion(geom);
   versions.emplace(mesh.get(), version);
   return version;
@@ -2308,9 +2373,9 @@ void SceneExtractor::recordTextureLoads(const std::vector<TextureRef> &refs) con
     ReportedLoad &last = reportedLoads_[node.get()];
     // An expired owner means the address now names a different node.
     if (!last.node.expired() && last.node.lock() == node &&
-        last.pixels == ref.resolvedPixels.pixels.get())
+        last.pixels.lock() == ref.resolvedPixels.pixels)
       continue;
-    last = {node, ref.resolvedPixels.pixels.get()};
+    last = {node, ref.resolvedPixels.pixels};
     textureLoads_.push_back({node, ref.resolvedPixels.pixels});
   }
 }

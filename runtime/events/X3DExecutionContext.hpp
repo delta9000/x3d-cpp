@@ -396,6 +396,14 @@ public:
    * a paused, fixed-timestep, or replayed clock, where now() repeats.
    */
   std::uint64_t tickGeneration() const { return tickGeneration_; }
+  /// The latest tick generation before the current one that ended with a
+  /// non-empty dirtyTracker() set (0 if none); a later tick has cleared it. A
+  /// pull consumer that last read generation G missed changes when this is
+  /// greater than G.
+  std::uint64_t droppedDirtyGeneration() const {
+    return lastDirtyGeneration_ == tickGeneration_ ? previousDirtyGeneration_
+                                                   : lastDirtyGeneration_;
+  }
   /// True while tick() runs (systems, cascade drains, post-cascade hooks).
   bool ticking() const { return ticking_; }
   /// No guarded native call is in flight, and callbacks have not retired.
@@ -961,6 +969,10 @@ private:
   BindTransition lastVpTransition_ = BindTransition::None; //
   double now_ = 0.0;
   std::uint64_t tickGeneration_ = 0; // monotonic advance count; see tickGeneration()
+  // The last two generations whose tick ended with changes; see
+  // droppedDirtyGeneration().
+  std::uint64_t lastDirtyGeneration_ = 0;
+  std::uint64_t previousDirtyGeneration_ = 0;
   bool ticking_ = false; // reentrancy guard for tick()
   bool pointerConsumedBySensor_ = false; // per-tick nav/sensor arbitration flag
   struct GlobalListener {

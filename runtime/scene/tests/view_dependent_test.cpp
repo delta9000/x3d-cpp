@@ -137,6 +137,23 @@ TEST_CASE("view dependent: LOD select") {
   CHECK((lodSelectLevel(*lod2, 999.0f) == 0));
 }
 
+TEST_CASE("view dependent: LOD distance past the float-square range selects by real distance") {
+  // A float square overflows above ~1.8e19; the distance must not become inf.
+  auto lod = createX3DNode("LOD");
+  setF(lod, "range", std::any(std::vector<float>{1e38f, 3e38f}));
+  auto mk = [&](const char *g){ auto s=createX3DNode("Shape"); auto geo=createX3DNode(g);
+    setF(s,"geometry",std::any(std::static_pointer_cast<X3DNode>(geo))); return s; };
+  std::vector<std::shared_ptr<X3DNode>> kids{mk("Box"), mk("Sphere"), mk("Cone")};
+  for (auto &f : lod->fields()) if (f.x3dName=="children" && f.set) f.set(*lod, std::any(kids));
+  CHECK((lodDistance(SFVec3f{1e30f, 0, 0}, SFVec3f{0, 0, 0}) < 1e38));
+  CHECK((lodSelectLevel(*lod, lodDistance(SFVec3f{1e30f, 0, 0}, SFVec3f{0, 0, 0})) == 0));
+  CHECK((lodSelectLevel(*lod, lodDistance(SFVec3f{2e38f, 0, 0}, SFVec3f{0, 0, 0})) == 1));
+  for (float d : {1e20f, 1e30f}) {
+    Mat4 world = Mat4::identity();
+    CHECK((traversedChild(*lod, world, SFVec3f{d, 0, 0}) == kids[0]));
+  }
+}
+
 TEST_CASE("view dependent: LOD level changed") {
   auto lod = createX3DNode("LOD");
   setF(lod, "range", std::any(std::vector<float>{5.0f}));

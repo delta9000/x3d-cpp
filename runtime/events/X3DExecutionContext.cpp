@@ -460,6 +460,10 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   finishPhase(&TickTimings::transformsMs);
   bounds_.propagate(dirty_, transforms_); // dirtied geometry -> bounds
   finishPhase(&TickTimings::boundsMs);
+  if (!dirty_.changedNodes().empty()) {
+    previousDirtyGeneration_ = lastDirtyGeneration_;
+    lastDirtyGeneration_ = tickGeneration_;
+  }
 }
 
 void X3DExecutionContext::setHeadPose(const SFVec3f &pos, const SFRotation &ori) {

@@ -101,8 +101,9 @@ public:
       }
       return true; // a light bears no children; nothing below it to scope.
     };
+    std::unordered_set<const X3DNode *> walkedRoots; // a repeated root is one path
     for (const auto &root : scene.rootNodes) {
-      if (!root) continue;
+      if (!root || !walkedRoots.insert(root.get()).second) continue;
       // A root light has no enclosing grouping node => scopeRoot null.
       std::vector<const X3DNode *> path;
       walk(root.get(), Mat4::identity(), /*scopeRoot=*/nullptr, leaf, budget,
@@ -139,8 +140,9 @@ public:
       }
       return true;
     };
+    std::unordered_set<const X3DNode *> walkedRoots; // a repeated root is one path
     for (const auto &root : scene.rootNodes)
-      if (root) {
+      if (root && walkedRoots.insert(root.get()).second) {
         PathKey path;
         walk(root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
              0, nullptr, &path, upWorld);
@@ -170,8 +172,9 @@ public:
       }
       return true;
     };
+    std::unordered_set<const X3DNode *> walkedRoots; // a repeated root is one path
     for (const auto &root : scene.rootNodes)
-      if (root) {
+      if (root && walkedRoots.insert(root.get()).second) {
         PathKey path;
         walk(root.get(), Mat4::identity(), nullptr, leaf, budget, eyeWorld, projection,
              0, nullptr, &path, upWorld);
@@ -226,8 +229,9 @@ private:
       const auto children = geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
           *texture, "children", {});
       std::vector<const X3DNode *> path{texture};
+      std::unordered_set<const X3DNode *> walkedChildren;
       for (const auto &child : children)
-        if (child)
+        if (child && walkedChildren.insert(child.get()).second)
           walk(child.get(), Mat4::identity(), texture, leaf, budget, view.first, projection,
                1, deps, &path, view.second);
     }
@@ -327,8 +331,11 @@ private:
       for (const auto &layer : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(*n, "layers", {}))
         if (visited.insert(layer.get()).second) descend(layer);
     } else {
+      // A child listed twice under this node has one path: walk it once.
+      std::unordered_set<const X3DNode *> walkedChildren;
       forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &c) {
         if (rendered::isSceneField(*n, f)) return; // walked as its own scene
+        if (!walkedChildren.insert(c.get()).second) return;
         descend(c);
       });
     }

@@ -61,6 +61,22 @@
   summary: Field writes from the native host between ticks reach the render feed.
   note: "The tick incorporates pending field dirtiness before updating transforms and bounds. x3d_native_host_contract covers transform, material, geometry, skin pose and selection changes, and checks picking and bounds after translation. write_field_test.cpp covers field aliases, input filter rejections, outputOnly access and enum tokens."
 
+- id: EXTRACT-TRANSFORMSENSOR-TARGET
+  nodes: [TransformSensor]
+  clause: "ISO/IEC 19775-1 §22.4.2"
+  severity: minor
+  status: fixed
+  summary: A TransformSensor's targetObject is tracked, not rendered a second time under the sensor.
+  note: "SceneExtractor's walk skips the targetObject field as it skips a pick sensor's pickTarget. Test: scene_extractor_delta_contract_test.cpp \"a TransformSensor's targetObject is not drawn again\"."
+
+- id: LOD-DISTANCE-RANGE
+  nodes: [LOD]
+  clause: "ISO/IEC 19775-1 §23.4.3"
+  severity: low
+  status: fixed
+  summary: LOD level selection stays correct for viewer distances whose float square overflows (past about 1.8e19).
+  note: "lodDistance() in runtime/scene/LODSelection.hpp squares in double; the extractor, ViewDependentSystem and PickSystem share it. Test: view_dependent_test.cpp \"LOD distance past the float-square range selects by real distance\"."
+
 # ── X3DTimeDependentNode (TimeSensor) ─────────────────────────────────────────
 - id: TDN-1
   nodes: [TimeSensor]

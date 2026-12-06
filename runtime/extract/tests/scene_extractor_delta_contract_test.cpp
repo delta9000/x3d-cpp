@@ -2,6 +2,9 @@
 // Before a snapshot, delta() supplies one; repeated consumption yields no changes.
 #include "SceneExtractor.hpp"
 
+#include "RuntimeSession.hpp"
+#include "X3DParse.hpp"
+
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DScene.hpp"
@@ -10,6 +13,7 @@
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <map>
@@ -559,4 +563,172 @@ TEST_CASE("delta oracle: shared GeoOrigin invalidates GeoTransform and GeoElevat
   REQUIRE(mirror.items.size() == 2);
   ctx.postEvent(origin.get(), "geoCoords", SFVec3d{6378138,0,0}); ctx.tick(1);
   mirror.apply(ex.delta(), ex, ctx, scene);
+}
+
+namespace {
+std::unique_ptr<RuntimeSession> sessionOf(const std::string &body) {
+  return RuntimeSession::create(x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>",
+      x3d::codec::Encoding::XML));
+}
+X3DNode *defOf(RuntimeSession &s, const char *name) { return s.scene().resolve(name).get(); }
+template <class T> void write(RuntimeSession &s, const char *def, const char *field, T value) {
+  REQUIRE(s.context().writeField(defOf(s, def), field, std::any(value)) == FieldWriteResult::Ok);
+}
+void writeChildren(RuntimeSession &s, const char *def, const std::string &body) {
+  auto doc = x3d::codec::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>",
+      x3d::codec::Encoding::XML);
+  write(s, def, "children", MFNode(doc.scene.rootNodes.begin(), doc.scene.rootNodes.end()));
+}
+bool unique(std::vector<RenderItemId> ids) {
+  std::sort(ids.begin(), ids.end());
+  return std::adjacent_find(ids.begin(), ids.end()) == ids.end();
+}
+const char *kViewState = "<Viewpoint DEF='VP' position='0 0 10'/>"
+                         "<Fog DEF='F' color='1 1 1' visibilityRange='100'/>"
+                         "<Background DEF='BG' skyColor='0 0 1'/>";
+} // namespace
+
+TEST_CASE("delta flags: a selection change does not hide camera, fog and background changes") {
+  auto s = sessionOf(std::string(kViewState) +
+      "<Switch DEF='Sw' whichChoice='0'><Shape><Box/></Shape><Shape><Sphere/></Shape></Switch>");
+  s->fullSnapshot();
+  s->tick(0.1); s->delta();
+  write(*s, "VP", "position", SFVec3f{0, 0, 12});
+  write(*s, "F", "color", SFColor{0, 1, 0});
+  write(*s, "BG", "skyColor", MFColor{SFColor{0, 1, 0}});
+  write(*s, "Sw", "whichChoice", SFInt32{1});
+  s->tick(0.2);
+  RenderDelta d = s->delta();
+  CHECK(d.added.size() == 1);
+  CHECK(d.removed.size() == 1);
+  CHECK(d.cameraChanged);
+  CHECK(d.fogChanged);
+  CHECK(d.backgroundChanged);
+  s->tick(0.3);
+  d = s->delta();
+  CHECK_FALSE(d.cameraChanged);
+  CHECK_FALSE(d.fogChanged);
+  CHECK_FALSE(d.backgroundChanged);
+}
+
+TEST_CASE("delta flags: a structural replacement reports camera, fog and background exactly") {
+  auto s = sessionOf(std::string(kViewState) + "<Shape><Box/></Shape><Group DEF='G'/>");
+  s->fullSnapshot();
+  s->tick(0.1); s->delta();
+  writeChildren(*s, "G", "<Shape><Sphere/></Shape>");
+  s->tick(0.2);
+  RenderDelta d = s->delta();
+  CHECK(d.added.size() == 2); // replacement: every live placement re-added
+  CHECK_FALSE(d.cameraChanged);
+  CHECK_FALSE(d.fogChanged);
+  CHECK_FALSE(d.backgroundChanged);
+  CHECK_FALSE(d.lightsChanged);
+  writeChildren(*s, "G", "");
+  write(*s, "VP", "position", SFVec3f{0, 0, 12});
+  write(*s, "F", "color", SFColor{0, 1, 0});
+  write(*s, "BG", "skyColor", MFColor{SFColor{0, 1, 0}});
+  s->tick(0.3);
+  d = s->delta();
+  CHECK(d.added.size() == 1);
+  CHECK(d.cameraChanged);
+  CHECK(d.fogChanged);
+  CHECK(d.backgroundChanged);
+}
+
+TEST_CASE("delta identity: a node listed twice under one parent is one placement") {
+  for (const char *body : {
+           "<Group DEF='P'><Transform DEF='H'><Shape><Box/></Shape></Transform><Transform USE='H'/></Group>",
+           "<Transform DEF='H'><Shape><Box/></Shape></Transform><Transform USE='H'/>",
+           "<Shape DEF='H'><Box/></Shape><Shape USE='H'/>"}) {
+    CAPTURE(body);
+    auto s = sessionOf(std::string(body) + "<Group DEF='Other'/>");
+    RenderDelta d = s->fullSnapshot();
+    CHECK(d.added.size() == 1);
+    CHECK(s->extractor().itemCount() == 1);
+    // A replacement removes and re-adds it once.
+    writeChildren(*s, "Other", "<Shape><Sphere/></Shape>");
+    s->tick(0.1);
+    d = s->delta();
+    CHECK(unique(d.added));
+    CHECK(unique(d.removed));
+    CHECK(d.added.size() == 2);
+    CHECK(d.removed.size() == 1);
+  }
+}
+
+TEST_CASE("delta identity: nested repeated USE does not multiply the walk") {
+  // Each level lists the previous one ten times: 10^6 identical paths at depth 6.
+  std::string body = "<Group DEF='G0'><Shape><Box/></Shape></Group>";
+  for (int k = 1; k <= 6; ++k) {
+    body += "<Group DEF='G" + std::to_string(k) + "'>";
+    for (int j = 0; j < 10; ++j) body += "<Group USE='G" + std::to_string(k - 1) + "'/>";
+    body += "</Group>";
+  }
+  auto s = sessionOf(body);
+  RenderDelta d = s->fullSnapshot();
+  CHECK_FALSE(d.truncated);
+  CHECK(d.added.size() == 7); // one placement per distinct path
+  CHECK(s->extractor().itemCount() == 7);
+}
+
+TEST_CASE("delta identity: GeomId versions never repeat across full baselines") {
+  auto s = sessionOf("<Shape><Box DEF='B' size='1 1 1'/></Shape><Group DEF='G'/>");
+  std::map<std::uint32_t, std::size_t> meshOf; // contentVersion -> MeshData seen
+  auto check = [&](RenderItemId id) {
+    const RenderItem &it = s->extractor().item(id);
+    float maxX = -1;
+    for (const auto &p : it.mesh->positions) maxX = std::max(maxX, p.x);
+    auto [seen, inserted] = meshOf.emplace(it.geometry.contentVersion,
+                                           static_cast<std::size_t>(maxX * 2));
+    CHECK(seen->second == static_cast<std::size_t>(maxX * 2)); // one version, one content
+  };
+  s->fullSnapshot();
+  check(0);
+  write(*s, "B", "size", SFVec3f{4, 4, 4});
+  s->tick(0.1); s->delta(); check(0);
+  writeChildren(*s, "G", "<Shape><Sphere/></Shape>");
+  s->tick(0.2); s->delta(); check(0);
+  write(*s, "B", "size", SFVec3f{1, 1, 1});
+  s->tick(0.3); s->delta(); check(0);
+  write(*s, "B", "size", SFVec3f{9, 9, 9});
+  s->tick(0.4); s->delta(); check(0);
+  s->fullSnapshot(); check(0);
+  CHECK(meshOf.size() == 6);
+}
+
+TEST_CASE("delta contract: ticks without a delta are not lost") {
+  auto s = sessionOf("<Transform DEF='T'><Shape><Box/></Shape></Transform>");
+  s->fullSnapshot();
+  write(*s, "T", "translation", SFVec3f{5, 0, 0});
+  s->tick(0.1);
+  s->tick(0.2);
+  RenderDelta d = s->delta();
+  // The missed tick's edit reaches the host and the extractor's own record.
+  REQUIRE(d.added.size() == 1);
+  CHECK(d.removed.size() == 1);
+  CHECK(s->extractor().item(d.added.front()).worldTransform.m[12] == 5.0f);
+  CHECK(s->extractor().sceneWorldBounds().max.x == doctest::Approx(6.0f));
+  // Ticks that changed nothing lose nothing: skipping them stays incremental.
+  s->tick(0.3);
+  s->tick(0.4);
+  d = s->delta();
+  CHECK(d.added.empty());
+  CHECK(d.removed.empty());
+  s->tick(0.5);
+  write(*s, "T", "translation", SFVec3f{7, 0, 0});
+  s->tick(0.6);
+  d = s->delta();
+  CHECK(d.removed.empty());
+  CHECK(d.updatedTransform.size() == 1);
+}
+
+TEST_CASE("snapshot: a TransformSensor's targetObject is not drawn again") {
+  auto s = sessionOf("<Transform DEF='M'><Shape><Box/></Shape></Transform>"
+                     "<TransformSensor size='2 2 2'><Transform USE='M' containerField='targetObject'/>"
+                     "</TransformSensor>");
+  RenderDelta d = s->fullSnapshot();
+  REQUIRE(d.added.size() == 1);
+  CHECK(s->extractor().item(d.added.front()).path.front() == defOf(*s, "M"));
 }

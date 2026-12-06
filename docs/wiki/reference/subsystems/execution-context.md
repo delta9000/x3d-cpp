@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -48,7 +48,9 @@ The Execution Context is the object a browser or SDK consumer drives each frame.
   ([Codecs writers](codecs-writers.md#unit-output-after-normalization)).
 
 Each tick drops the previous tick's dirty set and incorporates pending
-between-tick writes before evaluating Systems. Transform and bounds
+between-tick writes before evaluating Systems. `droppedDirtyGeneration()`
+names the latest earlier tick that ended with changes, so a pull consumer can
+tell that a tick it never read changed the scene. Transform and bounds
 propagation use the resulting dirty set.
 
 `visible` writes are active-traversal changes (`DirtyChildren | DirtyBounds`),
@@ -291,6 +293,7 @@ Pull surfaces (read after tick):
 ```cpp
 const DirtyTracker &dirtyTracker() const;
 bool hasPendingFieldChanges() const;      // field dirtiness awaiting a tick
+std::uint64_t droppedDirtyGeneration() const; // latest generation before the current one whose tick ended with changes (0 if none)
 Mat4  worldTransform(const X3DNode *n) const;       // first-path world (cached); non-Transform nodes inherit their nearest Transform ancestor
 Mat4  worldTransformAny(const X3DNode *n) const;    // any node (Transform = own world; non-Transform = nearest ancestor Transform's world; computed live)
 Mat4  worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n through one parent edge; DEF/USE node => a world per parent

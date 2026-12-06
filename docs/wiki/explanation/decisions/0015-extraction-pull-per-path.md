@@ -2,7 +2,7 @@
 title: "ADR-0015: Extraction as Pull over an Incremental Dirty Set"
 summary: The extraction seam is a PULL of an incrementally-maintained dirty set; render-item identity is per-PATH with geometry/material node-keyed lookup.
 tags: [adr, extraction, pull, dirty-set, per-path, render-item]
-updated: 2026-06-20
+updated: 2026-12-06
 related:
   - ../architecture.md
   - ../../reference/subsystems/extract.md
@@ -31,7 +31,7 @@ The dirty set that drives a pull delta already exists: `X3DExecutionContext::tic
 
 X3D allows a single `DEF`-named geometry node to appear under multiple parent `Transform` nodes via `USE` references. The scene graph is a DAG, not a tree. A node-keyed identity scheme — one RenderItem per geometry node — would assign one world transform to a node that legitimately has N placements, each with a distinct transform. This was already a known bug in `TransformSystem`: `world_` is keyed by `const X3DNode*`, so the second USE placement overwrites the first (the M2C-1 finding, verified at `runtime/scene/TransformSystem.hpp` lines 101–108, where a comment now states "world_ stays the documented per-node (first-path) approximation; the extractor re-accumulates per-path itself").
 
-The correct identity for a renderable is the full root-to-leaf **path** through the DAG: a `PathKey = std::vector<const X3DNode*>`. One DEF'd `Shape` USE'd under two `Transform` nodes yields two `RenderItem`s sharing the same geometry and material but with distinct `PathKey`s and distinct world transforms. `RenderItemId` is a dense `uint32_t` handle into an interning table keyed by full-vector equality; the hash is only a hashmap bucket key, never identity (avoiding the hash-collision-aliasing flaw).
+The correct identity for a renderable is the full root-to-leaf **path** through the DAG: a `PathKey = std::vector<const X3DNode*>`. One DEF'd `Shape` USE'd under two `Transform` nodes yields two `RenderItem`s sharing the same geometry and material but with distinct `PathKey`s and distinct world transforms. **Amended 2026-12-06:** a node listed twice under the same parent has one `PathKey` and so is one `RenderItem`; the walk enters the repeat once ([placement identity](../../reference/subsystems/extract-deltas.md#placement-identity)). `RenderItemId` is a dense `uint32_t` handle into an interning table keyed by full-vector equality; the hash is only a hashmap bucket key, never identity (avoiding the hash-collision-aliasing flaw).
 
 Geometry and material are the exception: they are **node-keyed**, not path-keyed, because they are legitimately frame-invariant and USE-shared. A `GeomId = { const X3DNode* node; uint32_t contentVersion; }` lets the same mesh upload once and instance across all placements. `MaterialDesc` is computed per appearance node and shared by value.
 
@@ -78,7 +78,7 @@ We decided that:
 
 **Trade-offs / costs:**
 
-- **One delta per tick is an asserted contract, not an enforced one.** `X3DExecutionContext::tick()` clears `dirty_` unconditionally at line 206, so a consumer that advances the simulation N times before calling `delta()` silently loses the first N−1 ticks' changes. The assert fires on the second `delta()` call at the same clock value, which catches the fixed-timestep case but not the "advance then skip delta" case. A future accumulating-pending-change variant would be needed for fixed-timestep physics consumers.
+- **One delta per tick is an asserted contract, not an enforced one.** `X3DExecutionContext::tick()` clears `dirty_` unconditionally at line 206, so a consumer that advances the simulation N times before calling `delta()` silently loses the first N−1 ticks' changes. The assert fires on the second `delta()` call at the same clock value, which catches the fixed-timestep case but not the "advance then skip delta" case. A future accumulating-pending-change variant would be needed for fixed-timestep physics consumers. **Amended 2026-12-06:** `delta()` now detects an unread tick whose dirty set was cleared (`X3DExecutionContext::droppedDirtyGeneration()`) and returns a replacement delta instead of losing its changes; see [extraction delta contracts](../../reference/subsystems/extract-deltas.md#structural-delta-replacement-contract).
 - **Path interning has a per-node-on-path cost.** Each `PathKey` is a `std::vector<const X3DNode*>` of length equal to the depth of the path. Deep HAnim humanoid scenes (500–1369 joint nodes) can produce wide, deep PathKey sets. HAnim is deferred from the first PoC scope for exactly this reason; the per-path design is correct but the practical cost for deep humanoids has not been measured.
 - **`entryMatrix_` must be rebuilt on `DirtyChildren`.** If a topology change (node added/removed from the graph) occurs in the same tick as a transform-only update, the entry matrix for the modified subtree must be refreshed before the transform re-accumulation runs, or a stale entry matrix is used. The `DirtyChildren` subtree re-walk in `delta()` rebuilds the cache for the affected prefix; tests must cover the DirtyChildren-then-transform ordering in the same frame.
 - **`ctx.viewMatrix()` retains first-path semantics.** The bound `Viewpoint` is almost never USE-shared, so this is documented and acceptable, but a consumer should not rely on `viewMatrix()` being per-path for exotic scenes that USE the Viewpoint under multiple frames.

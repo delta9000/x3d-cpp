@@ -798,6 +798,25 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   for destroyed removed nodes runs, past 64 of them, when their number doubles.
 - Script errors (handler throws, load errors, interrupts, memory errors) go to
   the Script's `SaiContext` log in both engines instead of stderr.
+- A `delta()` on a tick where a Switch or LOD selection changes reports
+  `cameraChanged`, `fogChanged` and `backgroundChanged` when those changed.
+- A structural replacement delta sets `cameraChanged`, `fogChanged` and
+  `backgroundChanged` only when the value changed since the previous delta.
+- A node listed twice under one parent (DEF and USE siblings, or a repeated
+  root) is one render item: `added` and `removed` name its ID once, and nested
+  repeats no longer multiply the geometry, light and LocalFog walks.
+- `GeomId` content versions never repeat for an extractor's lifetime; a full
+  baseline moves each geometry to a new version instead of restarting at 0.
+- A `delta()` taken after a skipped tick that changed the scene is a
+  replacement delta, so those edits reach the host and the extractor's own
+  records. `X3DExecutionContext::droppedDirtyGeneration()` reports the latest
+  tick whose changes were cleared unread.
+- A TransformSensor's `targetObject` is no longer emitted as an extra render
+  item.
+- LOD level selection computes the viewer distance in double precision, so
+  distances past about 1.8e19 no longer overflow and pick the wrong level.
+- An ImageTexture whose new surface is allocated at the freed address of its
+  previous one still sends `width`, `height` and `colorDepth`.
 - **Extraction on hostile input.** Grid size estimates saturate instead of
   wrapping past `maxMeshVertices`; fan, strip and line counts are clamped to
   the coordinates; ear clipping, the Extrusion spine check, the NURBS trim

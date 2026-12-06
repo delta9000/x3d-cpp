@@ -982,6 +982,7 @@
         "ENV-07",
         "ENV-08",
         "ENV-09",
+        "EXTRACT-TRANSFORMSENSOR-TARGET",
         "NESTED-SENSOR-LOD-WORLD",
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
@@ -1039,11 +1040,12 @@
         {
           "behaves": "unverified",
           "behavioral": true,
-          "clause": "22.4.2; 22.4, 22.4.3; 22.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a722.4.2; 22.4.2; 22.4, 22.4.3; 22.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "ENV-01",
+            "EXTRACT-TRANSFORMSENSOR-TARGET",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NESTED-SENSOR-LOD-WORLD",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -4503,6 +4505,7 @@
         "JSON-EMPTY-NUMERIC-MF",
         "LOD-1",
         "LOD-DELTA-1",
+        "LOD-DISTANCE-RANGE",
         "NAV-FLY-ROLL",
         "NAV-LOOKAT-SCALE",
         "NAV-SMALL-ROTATION",
@@ -4585,7 +4588,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "23.4.3; 22.4, 22.4.3; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a723.4.3; 23.4.3; 22.4, 22.4.3; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -4593,6 +4596,7 @@
             "GRP-ADDCHILDREN",
             "LOD-1",
             "LOD-DELTA-1",
+            "LOD-DISTANCE-RANGE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "NESTED-SENSOR-LOD-WORLD",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -9098,6 +9102,28 @@
       "severity": "major",
       "status": "fixed",
       "summary": "Field writes from the native host between ticks reach the render feed."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 \u00a722.4.2",
+      "id": "EXTRACT-TRANSFORMSENSOR-TARGET",
+      "nodes": [
+        "TransformSensor"
+      ],
+      "note": "SceneExtractor's walk skips the targetObject field as it skips a pick sensor's pickTarget. Test: scene_extractor_delta_contract_test.cpp \"a TransformSensor's targetObject is not drawn again\".",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A TransformSensor's targetObject is tracked, not rendered a second time under the sensor."
+    },
+    {
+      "clause": "ISO/IEC 19775-1 \u00a723.4.3",
+      "id": "LOD-DISTANCE-RANGE",
+      "nodes": [
+        "LOD"
+      ],
+      "note": "lodDistance() in runtime/scene/LODSelection.hpp squares in double; the extractor, ViewDependentSystem and PickSystem share it. Test: view_dependent_test.cpp \"LOD distance past the float-square range selects by real distance\".",
+      "severity": "low",
+      "status": "fixed",
+      "summary": "LOD level selection stays correct for viewer distances whose float square overflows (past about 1.8e19)."
     },
     {
       "clause": "8.2.4.4",
@@ -15000,10 +15026,10 @@
     ]
   },
   "summary": {
-    "closed_count": 425,
+    "closed_count": 427,
     "component_count": 37,
     "deferred_count": 4,
-    "finding_count": 439,
+    "finding_count": 441,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,
