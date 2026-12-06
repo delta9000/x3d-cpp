@@ -48,15 +48,17 @@ Each case covers one scenario and is named `<file stem>: <scenario>` (for exampl
 
 | Target | Contents |
 |---|---|
-| `x3d_cpp::nodes` | Generated node definitions and reflection |
-| `x3d_cpp::authoring_runtime` | Field formatting and codec writers |
-| `x3d_cpp::runtime` | Parsers and mesh construction, linked to the authoring layer |
-| `x3d_cpp::authoring` | Interface target for authoring consumers |
+| `x3d_cpp::nodes` | Generated node definitions and reflection; include path: the generated bindings only |
+| `x3d_cpp::authoring_runtime` | Field formatting and codec writers; include path adds the runtime root and `codecs/`, `events/`, `math/`, `validate/` |
+| `x3d_cpp::runtime` | Parsers and mesh construction, linked to the authoring layer; full runtime include path |
+| `x3d_cpp::authoring` | Interface target for authoring consumers: the authoring include path plus `include/`, without `parse/`, `extract/`, `script/`, `sound/`, `import/`, `dis/`, `physics/` or `scene/` |
 | `x3d_cpp::import` | Model import with the built-in glTF and BVH backends ([Mesh import](subsystems/asset-import.md)) |
 | `x3d_cpp::sdk` | Interface target for the full SDK |
 
 The implementation libraries are shared by default. Configure with
-`-DX3D_CPP_SHARED_NODES=OFF` to build all four as static libraries.
+`-DX3D_CPP_SHARED_NODES=OFF` to build all four as static libraries. Fetched
+dependencies (Jolt, QuickJS) build static without changing `BUILD_SHARED_LIBS`
+for this project or a parent that adds it with `add_subdirectory()`.
 The runtime combines compiled sources and headers; it is not header-only.
 Optional backend libraries are configured in `cmake/x3d/backends.cmake`,
 `script-backend.cmake` and `import.cmake` (the Assimp and USD import backends,

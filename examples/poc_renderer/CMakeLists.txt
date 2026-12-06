@@ -66,9 +66,8 @@ endif()
 find_package(Threads REQUIRED)
 
 # Compile stb_image in its own translation unit.
-set(STB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
-add_library(poc_stb_image STATIC "${STB_DIR}/stb_image_impl.cpp")
-target_include_directories(poc_stb_image PUBLIC "${STB_DIR}")
+add_library(poc_stb_image STATIC "${CMAKE_CURRENT_SOURCE_DIR}/stb_image_impl.cpp")
+target_include_directories(poc_stb_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party")
 
 add_executable(x3d_poc_renderer
     "${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"

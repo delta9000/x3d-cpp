@@ -33,7 +33,11 @@ if(X3D_CPP_SHARED_NODES)
         SOVERSION "${X3D_CPP_SOVERSION}"
         WINDOWS_EXPORT_ALL_SYMBOLS ON)
 endif()
-target_link_libraries(x3d_cpp_nodes PUBLIC x3d_cpp_headers)
+if(MSVC)
+    # Unity batches of generated nodes exceed the default COFF section count.
+    target_compile_options(x3d_cpp_nodes PRIVATE /bigobj)
+endif()
+target_link_libraries(x3d_cpp_nodes PUBLIC x3d_cpp_node_headers)
 target_compile_features(x3d_cpp_nodes PUBLIC cxx_std_20)
 
 # Compiled hand-written runtime layers. They follow the generated node
@@ -55,7 +59,9 @@ add_library(x3d_cpp_authoring_runtime ${_x3d_node_library_type}
 add_library(x3d_cpp::authoring_runtime ALIAS x3d_cpp_authoring_runtime)
 set_target_properties(x3d_cpp_authoring_runtime PROPERTIES
     EXPORT_NAME authoring_runtime)
-target_link_libraries(x3d_cpp_authoring_runtime PUBLIC x3d_cpp::nodes)
+target_link_libraries(x3d_cpp_authoring_runtime PUBLIC x3d_cpp::nodes x3d_cpp_authoring_headers)
+# Its sources reach further (hanim, scene); consumers do not.
+target_link_libraries(x3d_cpp_authoring_runtime PRIVATE x3d_cpp_headers)
 target_compile_features(x3d_cpp_authoring_runtime PUBLIC cxx_std_20)
 
 add_library(x3d_cpp_runtime ${_x3d_node_library_type}
@@ -73,7 +79,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/extract/GltfWriter.cpp")
 add_library(x3d_cpp::runtime ALIAS x3d_cpp_runtime)
 set_target_properties(x3d_cpp_runtime PROPERTIES EXPORT_NAME runtime)
-target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime)
+target_link_libraries(x3d_cpp_runtime PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
 target_compile_features(x3d_cpp_runtime PUBLIC cxx_std_20)
 if(MSVC)
   # X3DSceneBridge.cpp instantiates enough templates to pass the COFF section limit.
@@ -98,7 +104,7 @@ add_library(x3d_cpp_import ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import/gltf/CgltfSource.cpp")
 add_library(x3d_cpp::import ALIAS x3d_cpp_import)
 set_target_properties(x3d_cpp_import PROPERTIES EXPORT_NAME import)
-target_link_libraries(x3d_cpp_import PUBLIC x3d_cpp::authoring_runtime)
+target_link_libraries(x3d_cpp_import PUBLIC x3d_cpp::authoring_runtime x3d_cpp_headers)
 target_include_directories(x3d_cpp_import PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/import"
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
@@ -133,10 +139,10 @@ endif()
 # the full runtime's public dependency chain.
 target_link_libraries(x3d_cpp INTERFACE x3d_cpp::runtime)
 
-# Authoring slim target: node reflection + writers + range-validate only
-# INTERFACE facade over the compiled node library plus the authoring-only
-# headers (document model, range-validate, codec writers). Deliberately omits
-# the parse/execution/extract include dirs so consumers cannot reach those APIs.
+# Authoring slim target: node reflection + writers + range-validate only.
+# INTERFACE facade over the compiled authoring library: its include path is
+# x3d_cpp_authoring_headers (runtime root, codecs, events, math, validate) plus
+# include/, and omits parse/extract/script/sound/import/dis/physics/scene.
 add_library(x3d_cpp_authoring INTERFACE)
 add_library(x3d_cpp::authoring ALIAS x3d_cpp_authoring)
 set_target_properties(x3d_cpp_authoring PROPERTIES EXPORT_NAME authoring)
@@ -144,9 +150,6 @@ target_link_libraries(x3d_cpp_authoring INTERFACE
     x3d_cpp::authoring_runtime)
 target_include_directories(x3d_cpp_authoring INTERFACE
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime>"
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/codecs>"
-    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/generated_cpp_bindings>"
     "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/x3d_cpp>")
 target_compile_features(x3d_cpp_authoring INTERFACE cxx_std_20)
 install(TARGETS x3d_cpp_authoring EXPORT x3d_cppTargets)

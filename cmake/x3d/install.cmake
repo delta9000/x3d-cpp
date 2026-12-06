@@ -3,6 +3,8 @@
 # Install + export so downstream projects can find_package(x3d_cpp).
 install(TARGETS
         x3d_cpp_headers
+        x3d_cpp_node_headers
+        x3d_cpp_authoring_headers
         x3d_cpp
         x3d_cpp_nodes
         x3d_cpp_authoring_runtime
@@ -30,6 +32,8 @@ set(_x3d_runtime_backend_excludes
     PATTERN "dsp" EXCLUDE                # reference built-in software DSP backend
     PATTERN "RecordingBackend.hpp" EXCLUDE   # op-recording test double (tests only)
     PATTERN "EcmaScriptBackend.hpp" EXCLUDE  # installed with its target, script-backend.cmake
+    PATTERN "QuickJsBackend.hpp" EXCLUDE     # x3d_quickjs is not an installed target
+    PATTERN "bvh" EXCLUDE                    # BVH import source: private to x3d_cpp_import
     PATTERN "gltf" EXCLUDE                   # import backends: private sources
     PATTERN "assimp" EXCLUDE
     PATTERN "usd" EXCLUDE
