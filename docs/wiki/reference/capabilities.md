@@ -2,7 +2,7 @@
 title: SDK capabilities
 summary: Index of the current SDK surface, one row per capability, with the page that states its contract.
 tags: [reference, sdk, capabilities]
-updated: 2026-12-02
+updated: 2026-12-06
 related:
   - native-host-contract.md
   - seam-matrix.md
@@ -12,7 +12,8 @@ related:
 
 This is an index of the current SDK surface. Subsystem pages describe contracts
 and configuration; the findings register (`docs/conformance/findings.yaml`) owns
-conformance status and remaining gaps. Availability does not imply complete
+conformance status and remaining gaps, shown per node and field in the
+[node reference](nodes/index.md). Availability does not imply complete
 component or profile conformance.
 
 The render feed is experimental. See the

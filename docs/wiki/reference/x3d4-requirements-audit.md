@@ -2,7 +2,7 @@
 title: X3D 4.0 requirements audit
 summary: Baseline requirement inventory, interpretations, and host acceptance scope.
 tags: [reference, conformance, audit]
-updated: 2026-12-02
+updated: 2026-12-06
 related: []
 ---
 
@@ -13,11 +13,9 @@ Current conformance judgments and acceptance conditions live in
 `docs/conformance/findings.yaml`. The baseline is not a release status report
 or a certification of the SDK or a complete browser.
 
-- The [node inventory](x3d4-requirements-nodes.csv) records the vendored 4.0
-  UOM's 260 concrete nodes and 4,191 field entries, including inherited
-  entries repeated on concrete nodes.
-- It is a baseline inventory; its finding associations are not a live status
-  register.
+- The baseline covered the vendored 4.0 UOM's 260 concrete nodes and 4,191
+  field entries, including inherited entries repeated on concrete nodes. The
+  [node reference](nodes/index.md) is the live per-node and per-field view.
 - A node without a finding still needs semantic evidence.
 - The [source manifest](x3d4-requirements-sources.json) retains official URLs,
   retrieval dates, and hashes.
@@ -52,8 +50,9 @@ the [C API](c-api.md), and other processes use [X3DRC](x3drc.md)
 
 The baseline audit separated structural inventory from semantic evidence.
 Generated node presence, source parity, parsing success, and detected System
-wiring do not establish conformance. The current classifier likewise leaves
-behavior unverified unless a finding supplies more specific evidence.
+wiring do not establish conformance. The current classifier leaves behavior
+unverified until a wired node has a passing scene in `tests/scenes/` and no
+open finding.
 
 Use the published profile tables when reviewing component levels:
 

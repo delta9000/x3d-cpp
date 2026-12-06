@@ -8,6 +8,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Node reference and errata page.** `mise run conformance` now writes one
+  wiki page per X3D node and per component under `docs/wiki/reference/nodes/`:
+  the field table the bindings use (type, access, default, range, the version
+  that introduced the field), extraction and behaviour status, the node's
+  findings and the scenes that cover it, with the number of scenes asserting
+  each field. `docs/wiki/reference/errata.md` lists the UOM corrections, the
+  fields the UOM omits, unresolved UOM disagreements and deliberate
+  deviations. Findings take `kind: deviation | uom` and
+  `fields: [Node.field]`. A wired event-driven node with a scene and no open
+  finding now counts as verified (✓). The generated `docs/conformance/INDEX.md`,
+  `docs/conformance/components/` and the 4.0 baseline
+  `x3d4-requirements-nodes.csv` are removed.
+
 - **DICOM and .vol volume textures.** ImageTexture3D now loads every format
   §33.4.2 recommends. The stb and Wuffs texture resolvers and the GL PoC
   decode DICOM Part 10 files (uncompressed, deflated and RLE transfer

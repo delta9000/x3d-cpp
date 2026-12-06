@@ -34,9 +34,11 @@ The conformance infrastructure joins structural checks, generated-source checks,
   behavioral gaps referenced to ISO 19775-1 clause numbers.
 - A view generator (`scripts/conformance_view.py`) auto-derives code FACTS
   (node exists, extracts, has a System wired) from the generated bindings and
-  runtime registry, joins them with the YAML JUDGMENTS, and emits the
-  machine-readable zoom-out (`docs/conformance/INDEX.md`, `model.json`,
-  `components/`).
+  runtime registry, field data from the 4.1 UOM with the errata overlays, and
+  scene coverage from `tests/scenes/`. It joins them with the YAML JUDGMENTS
+  and emits `docs/conformance/model.json`, the
+  [node reference](../nodes/index.md) (one page per component and per node) and
+  the [errata page](../errata.md).
 - The split prevents judgments from rotting into stale code claims and vice
   versa.
 
@@ -61,14 +63,14 @@ The conformance infrastructure joins structural checks, generated-source checks,
 | `src/x3d_cpp_gen/conformance/manifests/` | Committed per-version UOM-derived criteria JSON (x3d-3.0.json … x3d-4.1.json) |
 | `src/x3d_cpp_gen/conformance/prose_anchors.json` | Committed artifact: node → ISO-19775-1 prose section anchor map |
 | `docs/conformance/findings.yaml` | Behavioral findings source of truth — the one file authors edit to raise/close gaps |
-| `docs/conformance/INDEX.md` | Generated zoom-out (bug picture + component × dimension matrix) |
 | `docs/conformance/model.json` | Generated machine- and agent-queryable merged conformance model |
-| `docs/conformance/components/` | Generated per-component drill-down pages |
+| `docs/wiki/reference/nodes/` | Generated node reference: index, one page per component and one per node |
+| `docs/wiki/reference/errata.md` | Generated errata page: UOM corrections, fields the UOM omits, unresolved UOM disagreements, deliberate deviations |
 | `docs/conformance/REPORT.md` | Generated structural conformance report (per-version scorecard + residual findings) |
 | `tools/corpus_audit.hpp` | Header-only oracle-free audit engine (invariants + round-trip fidelity) |
 | `tools/corpus_audit.cpp` | CLI binary `x3d_corpus_audit` — directory walk + JSONL output |
 | `tools/corpus_sweep.cpp` | CLI binary `x3d_corpus_sweep` — breadth smoke over the full archive |
-| `scripts/conformance_view.py` | View generator: `generate` (writes INDEX.md, model.json, components/) and `check` (CI gate) |
+| `scripts/conformance_view.py` | View generator: `generate` (writes model.json, the node reference and the errata page) and `check` (CI gate) |
 | `tests/conformance/` | Python pytest suite for the validator, manifests, errata, fidelity, and version resolution |
 
 ## Interfaces and seams
@@ -125,13 +127,7 @@ def apply_errata(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]
 # value and an optional type guard; a missed guard is a silent no-op (self-disabling).
 ```
 
-Errata are applied on `load_manifest`; the committed JSON files remain byte-faithful to the UOM. Current errata:
-
-| Version | Field | Correction | Upstream |
-|---|---|---|---|
-| 3.0 | `Viewpoint`/`GeoViewpoint.orientation` | accessType `initializeOnly` → `inputOutput` | corrected in 3.1 |
-| 4.1 | `MovieTexture.hasSound` | type `SFInt32` → `SFBool` (the 4.1 draft's `SFBool [out] hasSound`) | still SFInt32 in the 2026-11-08 UOM |
-| 4.1 | `HAnimPose.set_fraction` | type `SFTime` → `SFFloat` (the 4.1 draft's `SFFloat [in] set_fraction`) | still SFTime in the 2026-11-08 UOM |
+Errata are applied on `load_manifest`; the committed JSON files remain byte-faithful to the UOM. The current records are listed on the generated [errata page](../errata.md).
 
 A `type` or `accessType` erratum also applies to the generator's parsed model
 (`apply_errata_model`, called by `x3d-cpp-gen` after `parse_x3d_model`), so
@@ -152,18 +148,10 @@ the bindings carry the corrected field.
 - An addition is a no-op once the UOM carries the field as the node's own or
   through a type that declares it. A field the UOM lists as inherited from a
   type whose declaration lacks it becomes the node's own field in the model.
-- Current additions:
-
-| Version | Field | Source | Upstream |
-|---|---|---|---|
-| 4.0 | `WaveShaper.curve` | ISO/IEC 19775-1 §16.4.21 | declared by the 4.1 UOM, so only the 4.0 manifest needs it |
-| 4.1 | `TimeSensor.cycleComplete`, `cycleCompleteTime`, `cycleCount` | 4.1 CD §8.4.1 (Mantis 1551) | not in the 2026-11-08 UOM |
-| 4.1 | `BooleanTrigger.triggerFalse` | 4.1 CD §30.4.4 (Mantis 1550) | not in the 2026-11-08 UOM |
-| 4.1 | `RenderedTexture.children`, `enabled` | 4.1 CD §18.4.7 | not in the 2026-11-08 UOM |
-| 4.1 | `RenderedTexture.isActive` | 4.1 CD §18.4.7, §9.3.3 | listed as inherited from `X3DUrlOutputObject`, which the 2026-11-08 UOM declares without it |
-
-Other Sound differences are tracked in `UOM-`.
-
+- A disagreement between the UOM and the standard that no overlay resolves yet
+  is a finding with `kind: uom`; a deliberate departure from the standard is a
+  finding with `kind: deviation`. The errata page lists both while they are
+  open or deferred.
 - Never edit `src/x3d_cpp_gen/data/` to fix a UOM gap.
 
 ### Fidelity check (generator moat)
@@ -223,10 +211,10 @@ Check families: `bounds-finite`, `bounds-nonempty`, `transform-finite`, `tick-de
 
 ### Behavioral conformance view seam
 
-The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and queries the generated bindings, `X3DInterfaceRegistry`, and `runtime/` System registration for FACTS. Callers of the view:
+The view generator reads `docs/conformance/findings.yaml` for JUDGMENTS and queries the generated bindings, `X3DInterfaceRegistry`, and `runtime/` System registration for FACTS. Field tables come from `parse_x3d_model` with `apply_field_additions_model` and `apply_errata_model` applied, as in `x3d-cpp-gen`, and the `since` column from `VersionFloors`. Scene coverage comes from each `tests/scenes/*.yaml` `covers` list and the `DEF.field` references in its `expect` and `inputs`, resolved through the scene's DEFs. Callers of the view:
 
-- `mise run conformance` — `conformance_view.py generate` — writes `model.json` + `INDEX.md` + `components/`.
-- `mise run conformance-gate` — `conformance_view.py check` — validates schema + regenerates to a temp directory and diffs (CI gate, wired into `mise run ci`).
+- `mise run conformance` — `conformance_view.py generate` — writes `model.json`, the node reference and the errata page.
+- `mise run conformance-gate` — `conformance_view.py check` — validates the schema, renders every generated file in memory and diffs it against the committed copy (CI gate, wired into `mise run ci`).
 
 ### Seam points
 

@@ -270,3 +270,64 @@ def test_interchange_explicit_multitexture_inclusion():
     inclusions = {"Interchange": ["MultiTexture"]}
     assert cv.node_profiles("Texturing", 3, profiles, "MultiTexture", inclusions) == ["Interchange"]
     assert cv.node_profiles("Texturing", 4, profiles, "MovieTexture", inclusions) == []
+
+
+# finding kind and fields
+def _finding(**extra):
+    f = {"id": "F", "nodes": ["NurbsSet"], "status": "open", "severity": "minor",
+         "summary": "s"}
+    f.update(extra)
+    return f
+
+
+def test_kind_and_fields_validate():
+    assert cv.validate_finding(_finding(kind="deviation", fields=["NurbsSet.bboxDisplay"])) == []
+    assert any("bad kind" in e for e in cv.validate_finding(_finding(kind="bug")))
+    assert any("Node.field" in e for e in cv.validate_finding(_finding(fields=["bboxDisplay"])))
+    # a field must belong to a node the finding tags
+    assert any("does not tag" in e for e in cv.validate_finding(_finding(fields=["Box.size"])))
+
+
+def test_field_references_must_exist():
+    node_fields = {"NurbsSet": {"bboxDisplay", "visible"}}
+    good = _finding(fields=["NurbsSet.visible"])
+    bad = _finding(id="B", fields=["NurbsSet.nope"])
+    assert cv.field_reference_errors([good, bad], node_fields) == {
+        "B": ["fields: NurbsSet.nope is not a field of NurbsSet"]}
+
+
+# scene evidence
+def test_scene_field_refs_read_expectations_and_inputs():
+    doc = {"inputs": [{"at": 0.1, "send": "Set.set_visible", "value": False}],
+           "expect": [{"field": "Set.bboxDisplay"}, {"event": "T.fraction_changed"},
+                      {"order": ["A.children", "B.children"]}, {"feed": "items"}]}
+    assert cv.scene_field_refs(doc) == {
+        "Set.set_visible", "Set.bboxDisplay", "T.fraction_changed", "A.children", "B.children"}
+
+
+def test_field_of_maps_event_aliases():
+    fields = {"visible", "fraction_changed"}
+    assert cv.field_of("set_visible", fields) == "visible"
+    assert cv.field_of("visible_changed", fields) == "visible"
+    assert cv.field_of("fraction_changed", fields) == "fraction_changed"
+    assert cv.field_of("nope", fields) is None
+
+
+def test_scenes_make_a_wired_node_verified():
+    assert cv.classify_behaves(True, True, [], scenes=1) == "yes"
+    assert cv.classify_behaves(True, False, [], scenes=1) == "unverified"
+    assert cv.classify_behaves(True, True, [{"status": "open"}], scenes=3) == "partial"
+
+
+def test_real_repo_node_reference():
+    model = cv.build_model(REPO)
+    files = cv.render_outputs(REPO, model)
+    pages = [p for p in files if p.parts[:4] == ("docs", "wiki", "reference", "nodes")]
+    # index + one page per component + one page per node
+    assert len(pages) == 1 + model["summary"]["component_count"] + model["meta"]["node_count"]
+    layer_set = files[cv.NODES_DIR / "Layering" / "LayerSet.md"]
+    assert "| `order` | MFInt32 |" in layer_set
+    assert "LAY-ORDINAL-BASE (open, deviation)" in layer_set
+    errata = files[cv.ERRATA_PAGE]
+    assert "## Deliberate deviations" in errata and "LAY-ORDINAL-BASE" in errata
+    assert "`hasSound`" in errata
