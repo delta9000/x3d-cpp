@@ -164,10 +164,12 @@ public:
 
   /// ISO/IEC 19775-1 §29.2.3: unload scripts while their context is alive.
   void shutdown() {
-    for (auto &up : scripts_) {
-      if (up && up->handle != kInvalidScriptHandle) {
-        const auto handle = std::exchange(up->handle, kInvalidScriptHandle);
-        up->engine->shutdown(handle);
+    {
+      IterationGuard guard(*this);  // shutdown() handlers may re-enter attach/detach
+      for (std::size_t i = 0; i < scripts_.size(); ++i) {
+        Entry &e = *scripts_[i];
+        if (e.handle != kInvalidScriptHandle)
+          e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle));
       }
     }
     scripts_.clear();
@@ -212,13 +214,15 @@ public:
   void detach(X3DNode *node, X3DExecutionContext &) override {
     auto *script = dynamic_cast<x3d::nodes::Script *>(node);
     if (!script) return;
-    scripts_.erase(std::remove_if(scripts_.begin(), scripts_.end(),
-        [&](const auto &entry) {
-          if (entry->script != script) return false;
-          if (entry->handle != kInvalidScriptHandle)
-            entry->engine->shutdown(entry->handle);
-          return true;
-        }), scripts_.end());
+    Entry *e = entryFor(script);
+    if (!e) return;
+    // Hidden from entryFor at once; freed now or when the walk in progress ends.
+    e->detached = true;
+    e->script = nullptr;
+    e->deferred.clear();
+    if (e->handle != kInvalidScriptHandle)
+      e->engine->shutdown(std::exchange(e->handle, kInvalidScriptHandle));
+    if (iterating_ == 0) purgeDetached();
   }
 
   /**
@@ -245,17 +249,21 @@ public:
   // Explicit phase hooks (the context calls these around the cascade drain).
 
   /** @brief §29.2.5 prepareEvents() for each loaded script. */
-  void runPrepareEvents(double now, X3DExecutionContext & /*ctx*/) {
+  void runPrepareEvents(double now, X3DExecutionContext &ctx) {
     // §29.2.5: prepareEvents() is called exactly once per timestamp, before any
     // ROUTE processing. The context re-invokes update() on every cascade
     // do-while iteration, so guard the phase to fire only on the first
-    // invocation for a given timestamp; otherwise prepareEvents (and
-    // the receivedEventThisTick reset below) would run N times per tick.
-    if (havePrepared_ && now == preparedAt_) return;
+    // invocation of a tick; otherwise prepareEvents (and the
+    // receivedEventThisTick reset below) would run N times per tick. The guard
+    // is the tick generation, not the time value: two ticks may carry equal
+    // times, and each is its own timestamp.
+    const std::uint64_t gen = ctx.tickGeneration();
+    if (havePrepared_ && gen == preparedGen_) return;
     havePrepared_ = true;
-    preparedAt_ = now;
-    for (auto &up : scripts_) {
-      Entry &e = *up;
+    preparedGen_ = gen;
+    IterationGuard guard(*this);
+    for (std::size_t i = 0; i < scripts_.size(); ++i) {
+      Entry &e = *scripts_[i];
       if (e.handle == kInvalidScriptHandle) continue;
       e.receivedEventThisTick = false;  // clear the per-tick receiver flag
       e.engine->prepareEvents(e.handle, now);
@@ -276,20 +284,25 @@ public:
     // its eventsProcessed() runs in a further pass, at the same timestamp. Each
     // Script's eventsProcessed() runs at most once per tick, which bounds the
     // passes by the number of Scripts.
+    IterationGuard guard(*this);
     std::unordered_set<const Entry *> processed;
     for (std::size_t pass = 0; pass <= scripts_.size(); ++pass) {
       bool ran = false;
-      for (auto &up : scripts_) {
-        Entry &e = *up;
+      for (std::size_t i = 0; i < scripts_.size(); ++i) {
+        Entry &e = *scripts_[i];
         if (e.handle == kInvalidScriptHandle) continue;
-        // Flush deferred (lazy / mustEvaluate=FALSE) inputs.
-        for (auto &ev : e.deferred) {
+        // Flush deferred (lazy / mustEvaluate=FALSE) inputs. Take the batch
+        // first: a handler can defer further events to this script.
+        auto batch = std::exchange(e.deferred, {});
+        for (auto &ev : batch) {
+          if (e.handle == kInvalidScriptHandle) break;  // retired mid-flush
           e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
           e.receivedEventThisTick = true;
           e.lastEventTimestamp = ev.timestamp;
           ran = true;
         }
-        e.deferred.clear();
+        if (e.handle == kInvalidScriptHandle) continue;
+        if (!e.deferred.empty()) ran = true;  // handled in the next pass
         if (e.receivedEventThisTick && processed.insert(&e).second) {
           e.engine->eventsProcessed(e.handle, e.lastEventTimestamp);
           ran = true;
@@ -299,7 +312,7 @@ public:
       ctx.process();  // drain any events eventsProcessed()/the flush produced
       if (!ran) break;
     }
-    for (auto &up : scripts_) up->sai.clearSelfPosts();
+    for (std::size_t i = 0; i < scripts_.size(); ++i) scripts_[i]->sai.clearSelfPosts();
   }
 
   // Event delivery seam (called from the cascade / a x3d::nodes::Script inputOnly handler).
@@ -354,7 +367,7 @@ public:
     } else if (e->handle != kInvalidScriptHandle) {
       // The script's own write to the field arrives here as an event too; it
       // is not an event sent to the script, so no function runs for it.
-      if (e->sai.takeSelfPost(info.x3dName)) return;
+      if (e->sai.takeSelfPost(info.x3dName, info.type, value)) return;
       e->engine->updateField(e->handle, info.x3dName, value, info.type);
       // ISO/IEC 19777-1 4.3.5.2.1: the function for an inputOutput field is
       // the field name with set_ prepended. A script without one ignores the
@@ -480,6 +493,7 @@ private:
     bool receivedEventThisTick = false;
     double lastEventTimestamp = 0.0;
     std::vector<DeferredEvent> deferred;
+    bool detached = false;  ///< detached during a walk; erased when it ends
 
     // External-url fetch state
     std::size_t urlCandidate = 0;  ///< next url entry to try (preference order)
@@ -496,7 +510,7 @@ private:
 
   Entry *entryFor(x3d::nodes::Script *script) {
     for (auto &up : scripts_)
-      if (up->script == script) return up.get();
+      if (!up->detached && up->script == script) return up.get();
     return nullptr;
   }
 
@@ -611,8 +625,10 @@ private:
    *          once per tick, at the same url candidate.
    */
   void retryPendingLoads(X3DExecutionContext &ctx) {
-    for (auto &up : scripts_) {
-      Entry &e = *up;
+    IterationGuard guard(*this);
+    for (std::size_t i = 0; i < scripts_.size(); ++i) {
+      Entry &e = *scripts_[i];
+      if (e.detached) continue;
       if (e.handle != kInvalidScriptHandle || !e.pendingFetch) continue;
       if (!e.script->getLoad()) continue;
       loadAndInitialize(e, ctx);
@@ -631,8 +647,10 @@ private:
    *          the script unloaded and arms a retry, exactly like the initial load.
    */
   void runAutoRefresh(double now, X3DExecutionContext &ctx) {
-    for (auto &up : scripts_) {
-      Entry &e = *up;
+    IterationGuard guard(*this);
+    for (std::size_t i = 0; i < scripts_.size(); ++i) {
+      Entry &e = *scripts_[i];
+      if (e.detached) continue;
       const double interval = e.script->getAutoRefresh();
       if (interval <= 0.0) {
         e.refreshScheduled = false;
@@ -742,6 +760,7 @@ private:
   // write (§29.4.1 gates); Failed or unparsable entries give way to the next
   // url; the Script's log records a request that runs out of urls.
   void runUrlCreations() {
+    IterationGuard guard(*this);  // a send may detach a Script; its Entry stays until the guard ends
     std::vector<UrlCreation> keep;
     for (auto &c : std::exchange(creations_, {})) {
       Entry *e = entryFor(c.script);
@@ -798,7 +817,27 @@ private:
   std::vector<std::unique_ptr<Entry>> scripts_;
   // §29.2.5 once-per-timestamp guard for the prepareEvents phase.
   bool havePrepared_ = false;
-  double preparedAt_ = 0.0;
+  std::uint64_t preparedGen_ = 0;
+  // Script callbacks can re-enter attach/detach (createX3DFromString +
+  // insertion, a directOutput write). While a loop walks scripts_, detach marks
+  // the entry and the outermost loop's guard erases it, so no Entry or
+  // iterator a loop holds is freed under it. Loops walk by index, so entries
+  // appended meanwhile are safe too.
+  int iterating_ = 0;
+  struct IterationGuard {
+    explicit IterationGuard(ScriptSystem &s) : sys(s) { ++sys.iterating_; }
+    ~IterationGuard() {
+      if (--sys.iterating_ == 0) sys.purgeDetached();
+    }
+    IterationGuard(const IterationGuard &) = delete;
+    IterationGuard &operator=(const IterationGuard &) = delete;
+    ScriptSystem &sys;
+  };
+  void purgeDetached() {
+    scripts_.erase(std::remove_if(scripts_.begin(), scripts_.end(),
+                                  [](const auto &entry) { return entry->detached; }),
+                   scripts_.end());
+  }
   // Once-per-tick guard for the URL phases (retry-pending + autoRefresh).
   std::uint64_t lastUpdateGen_ = ~std::uint64_t{0};
 };

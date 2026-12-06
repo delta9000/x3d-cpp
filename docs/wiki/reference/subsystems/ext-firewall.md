@@ -148,7 +148,7 @@ applies that empty value on expansion unless the instance supplies a
 
 - `makeExternalGeometryResolver(bytesResolver)` keeps the legacy signature for
   `MeshBuildOptions::externalGeometryResolver`. With a captured byte callback,
-  it caches successful meshes by authored URL across copies. With an empty
+  it caches successful meshes by base URL plus authored URL across copies. With an empty
   captured callback, it uses the call-site resolver.
 
 - Declaration-local clone factory — each native declaration supplies `ProtoDeclaration::createNode`, and expansion passes it through `CloneContext` so `deepClone` can instantiate the native node by type name. Opting one resolver into extensions never changes another world's cloning.

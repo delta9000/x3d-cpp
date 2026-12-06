@@ -25,7 +25,7 @@ side of these calls, and their limits, are in
 | `currentSpeed`, `getCurrentSpeed()` | Bound viewpoint travel over the last tick interval, in m/s |
 | `getWorldURL()` | `ScriptOptions::worldUrl` (C ABI `world_url`); empty when unset |
 | `print(text)`, `println(text)` | Append to the script's captured log; `println` is an alias of `print` |
-| `addRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`; validated like a document ROUTE |
+| `addRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput`; validated like a document ROUTE. A missing or null node throws (INVALID_NODE) |
 | `deleteRoute(fromNode, fromField, toNode, toField)` | Requires `directOutput` |
 | `createX3DFromString(text)`, `createVrmlFromString(text)` | See [Scene creation](#scene-creation) |
 | `createX3DFromURL(url, node, field)`, `createVrmlFromURL` | See [Scene creation](#scene-creation) |
@@ -131,7 +131,8 @@ flight; further calls throw.
 
 ## Clock
 
-`Date.now()`, `Date()` and a zero-argument `new Date()` read the same clock as
+`Date.now()`, `Date()` (with or without arguments, as in ECMA-262) and a
+zero-argument `new Date()` read the same clock as
 `Browser.currentTime`, in milliseconds (seconds × 1000), so scripts stay
 reproducible under `x3d sim`'s deterministic clock. `Date` with arguments,
 `Date.parse`, `Date.UTC` and the prototype methods keep their native behavior.
@@ -143,7 +144,7 @@ reproducible under `x3d sim`'s deterministic clock. `Date` with arguments,
 | To an `outputOnly` global, even with the same value | Always generated (§29.2.4, SCRIPT-OUTPUTONLY-REEMIT) |
 | To a component or element of an `outputOnly` value (`out.x = 1`, `out[0] = 1`) | Generated with the whole value, if it changed |
 | None: an `outputOnly` value assigned on an earlier call | None; the value is not re-sent (SCRIPT-OUTPUTONLY-STALE) |
-| To an `inputOutput` global with an unchanged value | None |
+| To an `inputOutput` global with an unchanged value | None. Values compare as field values: a different node, or NaN changed to Infinity, is a change |
 | To an `inputOutput` global with a new value | Generated after the handler returns |
 
 ## Related

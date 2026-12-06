@@ -2,7 +2,7 @@
 """Minimal glTF (.gltf + .bin) -> X3D converter for the CPU rasterizer.
 
 Extracts POSITION + NORMAL + TEXCOORD_0 + triangle indices from every mesh
-primitive (mode 4), applies each node's local transform, and emits ONE
+primitive (mode 4), applies each node's world transform (parents included), and emits ONE
 IndexedFaceSet (Coordinate + Normal + TextureCoordinate, normalPerVertex). The
 first glTF material's baseColor / metallic-roughness (ORM) / normal textures are
 auto-wired into a PhysicalMaterial as ImageTextures (image URIs flattened to
@@ -40,6 +40,28 @@ def node_matrix(n):
          [2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]]
     return [[R[r][c]*s[c] for c in range(3)]+[t[r]] for r in range(3)]+[[0,0,0,1]]
 
+def mmul(A,B): return [[sum(A[r][k]*B[k][c] for k in range(4)) for c in range(4)] for r in range(4)]
+
+def world_nodes(d):
+    """Yield (node, world matrix) for every node reachable from the scene roots,
+    composing parent transforms. Falls back to parentless nodes when the file
+    has no scenes."""
+    nodes = d.get('nodes', [])
+    if d.get('scenes'):
+        roots = d['scenes'][d.get('scene', 0)].get('nodes', [])
+    else:
+        children = {c for n in nodes for c in n.get('children', [])}
+        roots = [i for i in range(len(nodes)) if i not in children]
+    I = [[1.0 if r == c else 0.0 for c in range(4)] for r in range(4)]
+    stack, seen = [(i, I) for i in reversed(roots)], set()
+    while stack:
+        i, parent = stack.pop()
+        if i in seen: continue  # glTF node graphs are trees; guard bad input
+        seen.add(i)
+        M = mmul(parent, node_matrix(nodes[i]))
+        yield nodes[i], M
+        stack += [(c, M) for c in reversed(nodes[i].get('children', []))]
+
 def xpt(M,p): return [M[r][0]*p[0]+M[r][1]*p[1]+M[r][2]*p[2]+M[r][3] for r in range(3)]
 def xdir(M,v): return [M[r][0]*v[0]+M[r][1]*v[1]+M[r][2]*v[2] for r in range(3)]
 
@@ -61,9 +83,8 @@ def main(inp, outp):
     d, buf = load(inp)
     coords, normals, uvs, index = [], [], [], []
     base_v = 0
-    for n in d.get('nodes', []):
+    for n, M in world_nodes(d):
         if 'mesh' not in n: continue
-        M = node_matrix(n)
         for prim in d['meshes'][n['mesh']]['primitives']:
             if prim.get('mode', 4) != 4: continue
             at = prim['attributes']

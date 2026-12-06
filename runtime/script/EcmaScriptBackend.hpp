@@ -154,11 +154,11 @@ private:
     // The heap's udata: read by Duktape's exec-timeout check (callBudget())
     // and by the counting allocator (memoryLimit()). Must outlive the heap.
     std::unique_ptr<HeapState> heap;
-    // Canonical JSON of each outputOnly field as this program last emitted it.
+    // Each outputOnly field's value as this program last emitted it.
     // An unassigned outputOnly global emits only when it differs from this
     // (an in-place change), so a fresh program does not re-send its defaults
     // over values an earlier program emitted.
-    std::unordered_map<std::string, std::string> lastOutput;
+    std::unordered_map<std::string, std::any> lastOutput;
   };
 
   // Retrieve the entry for `handle`; returns nullptr if invalid.

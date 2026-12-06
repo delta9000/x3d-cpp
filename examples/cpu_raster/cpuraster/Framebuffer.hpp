@@ -125,6 +125,7 @@ private:
     return static_cast<std::size_t>(y) * w_ + x;
   }
   static std::uint8_t quant(float c) {
+    if (!(c > 0.0f)) return 0; // NaN too: casting it is undefined
     return static_cast<std::uint8_t>(glsl::clampf(c, 0.0f, 1.0f) * 255.0f + 0.5f);
   }
 

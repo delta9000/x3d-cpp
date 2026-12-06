@@ -535,8 +535,9 @@ void uploadAuthorArray(GLint loc, const std::vector<ex::X3DFieldValue> &elements
   else if (is(SFVec2f{})) glUniform2fv(loc, n, f.data());
   else if (is(SFColor{}) || is(SFVec3f{})) glUniform3fv(loc, n, f.data());
   else if (is(SFColorRGBA{}) || is(SFVec4f{})) glUniform4fv(loc, n, f.data());
-  else if (is(SFMatrix3f{})) glUniformMatrix3fv(loc, n, GL_FALSE, f.data());
-  else if (is(SFMatrix4f{})) glUniformMatrix4fv(loc, n, GL_FALSE, f.data());
+  // SFMatrix fields are stored row-major (matrix[row][col]); GL expects columns.
+  else if (is(SFMatrix3f{})) glUniformMatrix3fv(loc, n, GL_TRUE, f.data());
+  else if (is(SFMatrix4f{})) glUniformMatrix4fv(loc, n, GL_TRUE, f.data());
 }
 
 inline constexpr int kMaxLights = 8;
@@ -712,16 +713,34 @@ GLuint uploadGlTexture(const unsigned char *rgba, int w, int h, bool repeatS,
   return tex;
 }
 
+// A cache key from texel content: the extractor's items may move when its item
+// vector grows, so an address does not identify an inline image across frames.
+std::string contentKey(const std::vector<unsigned char> &bytes, std::uint64_t a,
+                       std::uint64_t b, std::uint64_t c) {
+  std::uint64_t h = 1469598103934665603ull; // FNV-1a
+  for (unsigned char byte : bytes) h = (h ^ byte) * 1099511628211ull;
+  return std::to_string(a) + "x" + std::to_string(b) + "x" + std::to_string(c) + ":" +
+         std::to_string(h);
+}
+std::string contentKey(const SFImage &img) {
+  return contentKey(img.data, static_cast<std::uint64_t>(img.width),
+                    static_cast<std::uint64_t>(img.height),
+                    static_cast<std::uint64_t>(img.numComponents));
+}
+
 // Decode an inline X3D SFImage (1..4 components, row-major, bottom-up per the
 // X3D convention so it matches GL with no flip) into a GL texture. Returns 0 on
 // a malformed image.
 std::vector<unsigned char> sfImageRGBA(const SFImage &img) {
   const int w = img.width, h = img.height, nc = img.numComponents;
   if (w <= 0 || h <= 0 || nc < 1 || nc > 4) return {};
-  if (img.data.size() < static_cast<std::size_t>(w) * h * nc) return {};
-  std::vector<unsigned char> rgba(static_cast<std::size_t>(w) * h * 4);
-  for (int i = 0; i < w * h; ++i) {
-    const unsigned char *p = img.data.data() + static_cast<std::size_t>(i) * nc;
+  if (img.data.size() / static_cast<std::size_t>(nc) / static_cast<std::size_t>(w) <
+      static_cast<std::size_t>(h))
+    return {};
+  const std::size_t texels = static_cast<std::size_t>(w) * static_cast<std::size_t>(h);
+  std::vector<unsigned char> rgba(texels * 4);
+  for (std::size_t i = 0; i < texels; ++i) { // w * h may overflow int
+    const unsigned char *p = img.data.data() + i * static_cast<std::size_t>(nc);
     unsigned char r = 0, g = 0, b = 0, a = 255;
     switch (nc) {
       case 1: r = g = b = p[0]; break;                 // intensity
@@ -753,7 +772,7 @@ GLuint uploadInlineSFImage(const SFImage &img, bool repeatS, bool repeatT,
 // (GL_SRGB8_ALPHA8), so the same url can need both (ADR-0027).
 struct TextureCacheFormat {
   std::unordered_map<std::string, GLuint> byUrl;          // 0 = failed (no retry).
-  std::unordered_map<const void *, GLuint> byInlineNode;  // keyed by SFImage addr.
+  std::unordered_map<std::string, GLuint> byInlineNode;   // keyed by content (contentKey).
   std::unordered_map<std::string, GLuint> byCube;         // keyed by face keys.
   std::unordered_map<std::string, GLuint> byVolume;       // keyed by volumeKey().
 };
@@ -840,12 +859,27 @@ struct MovieState {
 };
 
 // Create-or-update a GL texture from a decoded movie frame (bottom-left RGBA8 per
-// the seam contract, so no flip). Frame dimensions are constant per clip: allocate
-// on the first frame, then glTexSubImage2D-update on every subsequent frame.
+// the seam contract, so no flip). Allocate on the first frame (and when the
+// size changes), then glTexSubImage2D-update. A frame whose buffer does not hold
+// width x height RGBA8 texels, or whose size is out of range, is not uploaded.
 GLuint uploadMovieFrame(GLuint tex, const ex::VideoFrame &f, bool repeatS,
                         bool repeatT, bool srgb) {
+  constexpr std::uint32_t kMaxSide = 16384;
+  if (f.width == 0 || f.height == 0 || f.width > kMaxSide || f.height > kMaxSide ||
+      f.rgba.size() / 4 / f.width < f.height)
+    return tex;
   const GLint internalFmt = srgb ? GL_SRGB8_ALPHA8 : GL_RGBA;
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+  if (tex != 0) {
+    GLint w = 0, h = 0;
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
+    if (static_cast<std::uint32_t>(w) != f.width || static_cast<std::uint32_t>(h) != f.height) {
+      glDeleteTextures(1, &tex);
+      tex = 0;
+    }
+  }
   if (tex == 0) {
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
@@ -915,7 +949,7 @@ GLuint resolveTexRef(const ex::TextureRef *pick, TextureCache &caches,
   }
 
   if (pick->source == ex::TextureRef::Source::Inline) {
-    const void *key = &pick->inlinePixels;
+    const std::string key = contentKey(pick->inlinePixels);
     auto it = cache.byInlineNode.find(key);
     if (it != cache.byInlineNode.end()) return it->second;
     GLuint tex = uploadInlineSFImage(pick->inlinePixels, pick->sampler.repeatS,
@@ -1123,7 +1157,7 @@ GLuint resolveVolumeTex(const ex::TextureRef &ref, TextureCache &caches, bool sr
     key = "slices:";
     for (const ex::TextureRef &s : ref.tex3dSlices) {
       if (s.source == ex::TextureRef::Source::Inline)
-        key += std::to_string(reinterpret_cast<std::uintptr_t>(&s.inlinePixels));
+        key += contentKey(s.inlinePixels);
       else if (!s.url.empty())
         key += s.url.front();
       key += '|';
@@ -1131,7 +1165,8 @@ GLuint resolveVolumeTex(const ex::TextureRef &ref, TextureCache &caches, bool sr
   } else if (!ref.url.empty()) {
     key = "url:" + ref.url.front();
   } else {
-    key = "voxels:" + std::to_string(reinterpret_cast<std::uintptr_t>(&ref.tex3d));
+    key = "voxels:" + contentKey(ref.tex3d.texels, ref.tex3d.width, ref.tex3d.height,
+                                 ref.tex3d.depth * 16 + ref.tex3d.numComponents);
   }
   if (auto it = cache.byVolume.find(key); it != cache.byVolume.end()) return it->second;
   const auto volume = ex::volumeOf(ref);
@@ -2039,28 +2074,29 @@ int main(int argc, char **argv) {
   auto renderCube = [&](auto &renderView, const render::LayerPass &pass,
                         const ex::TextureRef::GeneratedCube &gen, const Mat4 &world, bool srgb) {
     GeneratedCube &cube = generatedCubes[gen.node];
-    if (!cube.tex || cube.size != gen.size || cube.srgb != srgb) {
+    const int size = render::renderTargetSide(gen.size);
+    if (!cube.tex || cube.size != size || cube.srgb != srgb) {
       if (cube.tex) glDeleteTextures(1, &cube.tex);
       glGenTextures(1, &cube.tex);
       glBindTexture(GL_TEXTURE_2D_ARRAY, cube.tex);
       glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, srgb ? GL_SRGB8_ALPHA8 : GL_RGBA8,
-                   gen.size, gen.size, 6, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+                   size, size, 6, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
       glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
       glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
       glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
       glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-      cube.size = gen.size;
+      cube.size = size;
       cube.srgb = srgb;
     }
     if (!generatedFbo) glGenFramebuffers(1, &generatedFbo);
     if (!generatedDepth) glGenRenderbuffers(1, &generatedDepth);
     glBindFramebuffer(GL_FRAMEBUFFER, generatedFbo);
-    if (generatedDepthSize < gen.size) {
+    if (generatedDepthSize != size) { // match the colour layer exactly
       glBindRenderbuffer(GL_RENDERBUFFER, generatedDepth);
-      glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, gen.size, gen.size);
+      glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, size, size);
       glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
                                 generatedDepth);
-      generatedDepthSize = gen.size;
+      generatedDepthSize = size;
     }
     // Never leave the target bound where a draw could sample it.
     glActiveTexture(GL_TEXTURE12);
@@ -2086,7 +2122,7 @@ int main(int argc, char **argv) {
     auto faceCamera = pass.layer.camera;
     faceCamera.ortho = false;
     faceCamera.fieldOfView = 1.57079632679f;
-    const ex::ViewportRegion region{0, 0, gen.size, gen.size, 1.0f};
+    const ex::ViewportRegion region{0, 0, size, size, 1.0f};
     for (int layer = 0; layer < 6; ++layer) {
       const SFVec3f look = faces[layer][0];
       glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, cube.tex, 0,
@@ -2096,7 +2132,7 @@ int main(int argc, char **argv) {
       glClear(GL_COLOR_BUFFER_BIT);
       faceCamera.viewMatrix = lookAt(origin,
           {origin.x + look.x, origin.y + look.y, origin.z + look.z}, faces[layer][1]);
-      renderView(pass, faceCamera, region, gen.size, gen.size, gen.node);
+      renderView(pass, faceCamera, region, size, size, gen.node);
     }
   };
   // Re-render each cube whose update is not NONE: from the local origin of the
@@ -2165,16 +2201,17 @@ int main(int argc, char **argv) {
     for (const ex::RenderedTextureDesc &d : extractor.renderedTextures()) {
       if (!d.render) continue;
       RenderedTarget &target = renderedTargets[d.node];
-      if (!target.color || target.width != d.width || target.height != d.height) {
+      const int w = render::renderTargetSide(d.width), h = render::renderTargetSide(d.height);
+      if (!target.color || target.width != w || target.height != h) {
         if (target.color) glDeleteTextures(1, &target.color);
         if (target.depth) glDeleteTextures(1, &target.depth);
         glGenTextures(1, &target.color);
         glBindTexture(GL_TEXTURE_2D, target.color);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, d.width, d.height, 0, GL_RGBA,
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, nullptr);
         glGenTextures(1, &target.depth);
         glBindTexture(GL_TEXTURE_2D, target.depth);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, d.width, d.height, 0,
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0,
                      GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
         for (GLuint tex : {target.color, target.depth}) {
           glBindTexture(GL_TEXTURE_2D, tex);
@@ -2184,8 +2221,8 @@ int main(int argc, char **argv) {
           glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
         }
         glBindTexture(GL_TEXTURE_2D, 0);
-        target.width = d.width;
-        target.height = d.height;
+        target.width = w;
+        target.height = h;
       }
       const GLint grey = GL_RED, one = GL_ONE, alpha = GL_ALPHA;
       const GLint swizzle[4] = {
@@ -2205,7 +2242,8 @@ int main(int argc, char **argv) {
                              target.color, 0);
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D,
                              target.depth, 0);
-      const auto pass = render::renderedTexturePass(extractor, d);
+      const auto pass = render::renderedTexturePass(
+          extractor, d, [&](ex::RenderItemId id) { return itemGeom.contains(id); });
       setRegion(pass.region);
       // A scene without a Background clears to transparent black.
       const auto &bg = pass.layer.background;
@@ -2881,6 +2919,10 @@ int main(int argc, char **argv) {
                           mat.point.attenuation.z);
           };
 
+          // Every path below binds its own program; with the unlit program
+          // missing, the unlit path would draw with whatever was bound last.
+          if ((forceUnlit || (!wantPbr && !wantPhong && !hasAuthor)) && !unlitProg) return;
+
           // Unlit — normal-less geometry / UnlitMaterial.
           if ((forceUnlit || (!wantPbr && !wantPhong && !hasAuthor)) && unlitProg) {
             if (boundProg != unlitProg) {
@@ -3263,8 +3305,8 @@ int main(int argc, char **argv) {
                     else if constexpr (std::is_same_v<T, SFVec2f>) glUniform2f(loc, x.x, x.y);
                     else if constexpr (std::is_same_v<T, SFVec3f>) glUniform3f(loc, x.x, x.y, x.z);
                     else if constexpr (std::is_same_v<T, SFVec4f>) glUniform4f(loc, x.x, x.y, x.z, x.w);
-                    else if constexpr (std::is_same_v<T, SFMatrix3f>) glUniformMatrix3fv(loc, 1, GL_FALSE, &x.matrix[0][0]);
-                    else if constexpr (std::is_same_v<T, SFMatrix4f>) glUniformMatrix4fv(loc, 1, GL_FALSE, &x.matrix[0][0]);
+                    else if constexpr (std::is_same_v<T, SFMatrix3f>) glUniformMatrix3fv(loc, 1, GL_TRUE, &x.matrix[0][0]);
+                    else if constexpr (std::is_same_v<T, SFMatrix4f>) glUniformMatrix4fv(loc, 1, GL_TRUE, &x.matrix[0][0]);
                   }, f.value.value);
                   break;
                 }

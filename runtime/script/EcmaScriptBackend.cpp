@@ -121,7 +121,7 @@ constexpr const char *kStashNodeHandlerKey = "nodeHandler";
 // script and extractNode reads it through the Proxy unchanged.
 void pushNode(duk_context *ctx, const SFNode &node) {
   SaiContext *sai = stashedSai(ctx);
-  if (!node || !sai) {
+  if (!node || !sai || !sai->active()) {
     duk_push_null(ctx);
     return;
   }
@@ -148,7 +148,7 @@ void pushNode(duk_context *ctx, const SFNode &node) {
 SFNode extractNode(duk_context *ctx, duk_idx_t idx) {
   if (!duk_is_object(ctx, idx)) return nullptr;
   SaiContext *sai = stashedSai(ctx);
-  if (!sai) return nullptr;
+  if (!sai || !sai->active()) return nullptr;
   if (!duk_get_prop_string(ctx, idx, kNodeIdKey)) {
     duk_pop(ctx);
     return nullptr;
@@ -503,7 +503,10 @@ void pushSFImage(duk_context *c, const SFImage &img) {
   duk_put_prop_string(c, -2, "array");
   adopt(c, "SFImage");
 }
-SFImage toSFImage(duk_context *c, duk_idx_t idx) {
+// `pixelBudget` is the pixels still allowed in this conversion: kMaxMFLength
+// for one SFImage, shared by every image of an MFImage so the native copy stays
+// bounded however the script splits it.
+SFImage toSFImage(duk_context *c, duk_idx_t idx, std::size_t &pixelBudget) {
   SFImage img{0, 0, 0, {}};
   duk_idx_t a = duk_normalize_index(c, idx);
   if (!duk_is_object(c, a)) return img;
@@ -523,10 +526,13 @@ SFImage toSFImage(duk_context *c, duk_idx_t idx) {
     duk_uarridx_t n =
         duk_is_number(c, -1) ? (duk_uarridx_t)duk_get_uint(c, -1) : 0;
     duk_pop(c);
-    if (std::min<std::size_t>(n, pixels) > ScriptEngine::kMaxMFLength)
-      (void)duk_range_error(c, "SFImage has more than %lu pixels",
+    const std::size_t count = std::min<std::size_t>(n, pixels);
+    if (count > pixelBudget)
+      (void)duk_range_error(c, "SFImage data has more than %lu pixels in one value",
                       (unsigned long)ScriptEngine::kMaxMFLength);
-    for (duk_uarridx_t p = 0; p < n && p < pixels; ++p) {
+    pixelBudget -= count;
+    img.data.reserve(count * static_cast<std::size_t>(nc));
+    for (duk_uarridx_t p = 0; p < count; ++p) {
       duk_get_prop_index(c, arr, p);
       unsigned long packed = static_cast<unsigned long>(duk_get_uint(c, -1));
       duk_pop(c);
@@ -820,9 +826,17 @@ std::any EcmaScriptBackend::toValue(duk_context *ctx, duk_idx_t i,
     case X3DFieldType::SFMatrix4d:
       return toSFMatrix<SFMatrix4d, 4, double>(ctx, i);
     case X3DFieldType::SFImage:
-      return toSFImage(ctx, i);
+      {
+        std::size_t budget = ScriptEngine::kMaxMFLength;
+        return toSFImage(ctx, i, budget);
+      }
     case X3DFieldType::MFImage:
-      return toMF<MFImage>(ctx, i, toSFImage);
+      {
+        std::size_t budget = ScriptEngine::kMaxMFLength;
+        return toMF<MFImage>(ctx, i, [&budget](duk_context *c, duk_idx_t v) {
+          return toSFImage(c, v, budget);
+        });
+      }
     case X3DFieldType::MFMatrix3f:
       return toMF<MFMatrix3f>(ctx, i, [](duk_context *c, duk_idx_t j) {
         return toSFMatrix<SFMatrix3f, 3, float>(c, j);
@@ -881,7 +895,7 @@ duk_ret_t browser_getVersion(duk_context *ctx) {
 
 duk_ret_t browser_getCurrentTime(duk_context *ctx) {
   SaiContext *sai = saiOf(ctx);
-  duk_push_number(ctx, sai ? sai->currentTime() : 0.0);
+  duk_push_number(ctx, sai && sai->active() ? sai->currentTime() : 0.0);
   return 1;
 }
 
@@ -1130,7 +1144,7 @@ void defineBrowserGetter(duk_context *ctx, const char *name, duk_c_function fn,
 // script (e.g. Duktape seeding its RNG at heap creation) there is no active
 // SaiContext, so fall back to the wall clock.
 extern "C" double x3d_duktape_date_now_ms(void * /*thr*/) {
-  if (t_activeSai) return t_activeSai->currentTime() * 1000.0;
+  if (t_activeSai) return t_activeSai->active() ? t_activeSai->currentTime() * 1000.0 : 0.0;
   using namespace std::chrono;
   return duration<double, std::milli>(system_clock::now().time_since_epoch())
       .count();
@@ -1245,7 +1259,8 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
     // here too (outside protectedRun), so arm the active-clock bridge for it.
     if (installed) {
       ScopedActiveSai active(&sai);
-      if (duk_peval_string(ctx, source.c_str()) != 0) {
+      // Length-delimited: a NUL inside the source must not truncate it.
+      if (duk_peval_lstring(ctx, source.data(), source.size()) != 0) {
         std::cerr << "[EcmaScriptBackend] eval error: "
                   << duk_safe_to_string(ctx, -1) << "\n";
       } else {
@@ -1370,35 +1385,6 @@ EcmaScriptBackend::Entry *EcmaScriptBackend::entryFor(ScriptHandle handle) {
   return (it != entries_.end()) ? &it->second : nullptr;
 }
 
-namespace {
-
-// Canonical JSON form of the JS value at top-of-stack (popped on exit) so two
-// field values can be compared for equality without per-type operator== (the
-// generated SF/MF structs have none). Used to suppress no-op author-field
-// re-emits (an inputOutput field the handler did not actually change). Reuses
-// the engine's own JSON.stringify, so scalars/vec-objects/arrays all serialize
-// deterministically. Returns "" if stringify fails (treated as "changed").
-std::string jsonOfTop(duk_context *ctx) {
-  duk_dup(ctx, -1);                      // value to stringify
-  if (duk_json_encode(ctx, -1) == nullptr) {
-    duk_pop(ctx);                        // pop the failed copy; keep the value
-    return {};
-  }
-  const char *s = duk_get_string(ctx, -1);
-  std::string out = s ? s : "";
-  duk_pop(ctx);                          // pop the JSON string
-  return out;
-}
-
-// Canonical JSON of a boxed std::any of `type` (independent throwaway push).
-std::string jsonOfAny(duk_context *ctx, const std::any &v, X3DFieldType type) {
-  EcmaScriptBackend::pushValue(ctx, v, type);
-  std::string out = jsonOfTop(ctx);
-  duk_pop(ctx);                          // pop the pushed value
-  return out;
-}
-
-} // namespace
 
 // seedAuthorGlobals(): boxed initialValue -> JS global, per readable author
 // field. Pushes initializeOnly/inputOutput defaults so the script reads them.
@@ -1447,41 +1433,48 @@ void EcmaScriptBackend::readbackAuthorGlobals(Entry &e) {
       // with the same value (§29.2.4 / ISO 19777-1). Without one, the field
       // emits only if the script changed it in place (`out.x = 1`,
       // `out[0] = 1`), so a value assigned on an earlier call is not re-sent.
+      // The flag is cleared only once the value has been read and converted:
+      // a throw there leaves the assignment pending for the next readback.
       bool assigned = false;
+      const std::string assignedKey =
+          info.access == AccessType::OutputOnly ? outputOnlyAssignedKey(info.x3dName)
+                                                : std::string();
       if (info.access == AccessType::OutputOnly) {
-        const std::string assignedKey =
-            outputOnlyAssignedKey(info.x3dName);
         duk_push_global_object(c);
         duk_get_prop_string(c, -1, assignedKey.c_str());
         if (duk_is_boolean(c, -1))
           assigned = duk_get_boolean(c, -1) != 0;
-        duk_pop(c);
-        if (assigned) {
-          duk_push_false(c);
-          duk_put_prop_string(c, -2, assignedKey.c_str());
-        }
-        duk_pop(c);
+        duk_pop_2(c);
       }
+      auto clearAssigned = [&] {
+        if (!assigned) return;
+        duk_push_global_object(c);
+        duk_push_false(c);
+        duk_put_prop_string(c, -2, assignedKey.c_str());
+        duk_pop(c);
+      };
       duk_get_global_string(c, info.x3dName.c_str());
-      if (duk_is_undefined(c, -1)) return;  // never defined / never assigned
+      if (duk_is_undefined(c, -1)) {  // never defined / never assigned
+        clearAssigned();
+        return;
+      }
       // Otherwise suppress a no-op re-emit: for inputOutput the JS global is
       // an echo of the value the field already holds; for an unassigned
       // outputOnly it is the value last emitted.
-      // Compare in the field's own type: a script number is a double and an
-      // SFFloat component is a float, so `0.2` read from the global never
-      // equals the stored 0.2f as text.
+      // Compare in the field's own type (a script number is a double, an
+      // SFFloat component a float) and as values, not JSON text: JSON writes
+      // every node as {} and NaN/Infinity as null.
       std::any current = toValue(c, -1, info.type);
+      clearAssigned();
       if (info.access == AccessType::OutputOnly) {
         if (!current.has_value()) return;
-        std::string now = jsonOfAny(c, current, info.type);
         auto last = e.lastOutput.find(info.x3dName);
-        const std::string before = last != e.lastOutput.end()
-            ? last->second : jsonOfAny(c, fieldTypeDefault(info.type), info.type);
-        if (!assigned && now == before) return;
-        e.lastOutput[info.x3dName] = std::move(now);
+        const std::any before =
+            last != e.lastOutput.end() ? last->second : fieldTypeDefault(info.type);
+        if (!assigned && sameFieldValue(info.type, current, before)) return;
+        e.lastOutput[info.x3dName] = current;
       } else if (!assigned && prev.has_value() &&
-                 (!current.has_value() ||
-                  jsonOfAny(c, current, info.type) == jsonOfAny(c, prev, info.type))) {
+                 (!current.has_value() || sameFieldValue(info.type, current, prev))) {
         return;
       }
       value = std::move(current);

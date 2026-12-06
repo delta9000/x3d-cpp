@@ -30,7 +30,8 @@ related:
 - The entire SDK contact surface is a handful of calls: `parseFile` →
   `RuntimeSession::create` → `extractor().sceneWorldBounds()` / `camera()` /
   `item()` → `MaterialDesc::toRGBA()` / `Mat4::transformPoint()`, and the
-  per-frame `tick()` / `delta()` loop. See `x3d2svg.hpp`.
+  per-frame `tick()` / `delta()` loop, whose `added`/`removed` lists keep the
+  live item set. See `x3d2svg.hpp`.
 
 ## Build & run
 
@@ -57,8 +58,8 @@ SCENE=examples/x3d2svg/assets/smoke.x3d
 | `scene.x3d` | required input scene |
 | `-o FILE` | output SVG (default `out.svg`) |
 | `-w W`, `-h H` | pixel dimensions (default 900×600) |
-| `--animate N` | emit `N` frames as one SVG. Values below 1 are treated as 1. Two or more frames loop using SMIL |
-| `--fps F` | frames per second for `--animate` (default 30) |
+| `--animate N` | emit `N` frames as one SVG. Values below 1 are treated as 1. Two or more frames loop using discrete SMIL opacity keys, one frame visible per slot |
+| `--fps F` | frames per second for `--animate` (default 30; must be finite and above 0) |
 | `--fit` | force a view-all camera, ignoring any bound `Viewpoint` |
 | `--headless` | extract, project the first frame, and print counts without writing a file. Exit 1 if no facets project |
 | `--help` | print usage and exit 0 |

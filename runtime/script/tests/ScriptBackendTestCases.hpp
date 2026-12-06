@@ -889,7 +889,8 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
         "  fixedDiffers = (new Date(2020, 0, 1).getTime() !== Date.now());"
         "  sameInstance = (new Date()) instanceof Date;"
         "  funcType = typeof Date();"
-        "  funcMatches = (Date() === new Date().toString());"
+        "  funcMatches = (Date() === new Date().toString() &&"
+        "                 Date(0) === new Date().toString());"
         "  bypassCtorNow = (new Date()).constructor.now();"
         "  bypassCtorNewGet ="
         "      new (Date.prototype.constructor)().getTime();"
@@ -1357,6 +1358,89 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
   // reads "", 0, [], 0 0 1 0 rather than undefined, an outputOnly field can be
   // changed in place before its first assignment, and a declared default is
   // not re-sent as an event.
+
+  // Review batch H: readback compares field values, not their JSON text.
+  SUBCASE("readback sees node and non-finite changes JSON cannot tell apart") {
+    Fixture fix;
+    fix.script.setDirectOutputUnchecked(true);
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorField(fix.script,
+                         AuthorFieldDecl{"target", X3DFieldType::SFNode, AccessType::InputOutput, {}});
+    store.addAuthorField(fix.script,
+                         AuthorFieldDecl{"f", X3DFieldType::SFFloat, AccessType::InputOutput, {}});
+    auto a = std::make_shared<Transform>();
+    auto b = std::make_shared<Transform>();
+    ScriptHandle h = loadSource(backend, fix,
+        "var other = null;"
+        "function keep(n, t) { other = n; }"
+        "function swap(v, t) { target = other; }"
+        "function nan(v, t) { f = NaN; }"
+        "function inf(v, t) { f = Infinity; }");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "keep", std::any(SFNode(a)), X3DFieldType::SFNode, 1.0);
+    backend.invoke(h, "swap", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    std::any t1 = store.getValue(fix.script, "target");
+    REQUIRE(t1.has_value());
+    CHECK(std::any_cast<SFNode>(t1).get() == a.get());
+    backend.invoke(h, "keep", std::any(SFNode(b)), X3DFieldType::SFNode, 2.0);
+    backend.invoke(h, "swap", std::any(2.0), X3DFieldType::SFTime, 2.0);
+    std::any t2 = store.getValue(fix.script, "target");
+    REQUIRE(t2.has_value());
+    CHECK_MESSAGE(std::any_cast<SFNode>(t2).get() == b.get(),
+                  "a different node is a change even though both stringify as {}");
+
+    backend.invoke(h, "nan", std::any(3.0), X3DFieldType::SFTime, 3.0);
+    std::any f1 = store.getValue(fix.script, "f");
+    REQUIRE(f1.has_value());
+    CHECK(std::isnan(std::any_cast<float>(f1)));
+    backend.invoke(h, "inf", std::any(4.0), X3DFieldType::SFTime, 4.0);
+    std::any f2 = store.getValue(fix.script, "f");
+    REQUIRE(f2.has_value());
+    CHECK_MESSAGE(std::isinf(std::any_cast<float>(f2)),
+                  "NaN -> Infinity is a change even though both stringify as null");
+    fix.ctx.process();
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
+  SUBCASE("an MFImage shares one pixel budget across its images") {
+    Fixture fix;
+    auto &store = fix.ctx.authorFields();
+    store.addAuthorField(fix.script,
+                         AuthorFieldDecl{"imgs", X3DFieldType::MFImage, AccessType::OutputOnly, {}});
+    // Two images of 3 Mi pixels each: each is under the per-value limit
+    // (4 Mi), together they are not.
+    ScriptHandle h = loadSource(backend, fix,
+        "function go(v, t) {"
+        "  var big = { length: 3 * 1024 * 1024 };"
+        "  var im = { x: 2048, y: 1536, comp: 1, array: big };"
+        "  imgs = [im, im];"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    backend.invoke(h, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+    CHECK_MESSAGE(!store.getValue(fix.script, "imgs").has_value(),
+                  "the over-budget MFImage is refused instead of converted");
+    backend.shutdown(h);
+    store.erase(fix.script);
+  }
+
+  SUBCASE("Browser.addRoute with missing arguments throws") {
+    Fixture fix;
+    fix.script.setDirectOutputUnchecked(true);
+    ScriptHandle h = loadSource(backend, fix,
+        "function initialize() {"
+        "  try { Browser.addRoute(); Browser.print('silent'); }"
+        "  catch (e) { Browser.print('threw'); }"
+        "  try { Browser.deleteRoute(null); Browser.print('silent'); }"
+        "  catch (e) { Browser.print('threw'); }"
+        "}");
+    REQUIRE(h != kInvalidScriptHandle);
+    backend.initialize(h);
+    CHECK(fix.sai.log() == "threwthrew");
+    backend.shutdown(h);
+  }
 
   SUBCASE("value-less author fields read as their type default") {
     Fixture fix;

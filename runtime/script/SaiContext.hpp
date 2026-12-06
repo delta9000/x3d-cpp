@@ -32,6 +32,7 @@
 
 #include "BrowserHooks.hpp"
 #include "DynamicField.hpp"
+#include "FieldValue.hpp"
 #include "FieldTypeMatch.hpp"
 #include "NodeHandleTable.hpp"
 #include "X3DEventGraph.hpp"
@@ -44,12 +45,14 @@
 #include <algorithm>
 #include <any>
 #include <cstddef>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace x3d::nodes { class X3DNode; }
 
@@ -151,10 +154,12 @@ public:
       // The Script's own field write is its output channel: post it as a
       // cascade seed so it fans out along ROUTEs (§29.2.4). A write to an
       // inputOutput field comes back to the Script as an event on that field;
-      // count it so the ScriptSystem does not call set_<field> for it.
+      // remember its value so the ScriptSystem does not call set_<field> for it
+      // (takeSelfPost), while an external write that arrives first still does.
       for (const FieldInfo &info : ctx_.authorFields().authorFields(script_)) {
         if (info.x3dName != fieldName) continue;
-        if (info.access == AccessType::InputOutput) ++selfPosts_[fieldName];
+        if (info.access == AccessType::InputOutput)
+          selfPosts_[fieldName].push_back(SelfPost::of(info.type, value));
         break;
       }
       ctx_.postEvent(node, fieldName, std::move(value));
@@ -328,12 +333,24 @@ public:
    *         resolve script-supplied handles back through it. */
   NodeHandleTable &nodeHandles() { requireActive(); return nodeHandles_; }
 
-  /// True, once per write, when the next event on inputOutput `fieldName` is
-  /// the script's own write to it (see setField).
-  bool takeSelfPost(const std::string &fieldName) {
+  /// False once the execution context has retired. Backend callbacks run
+  /// inside JavaScript engine frames, where a C++ exception must not unwind
+  /// (QuickJS is C), so they check this instead of relying on requireActive.
+  bool active() const noexcept {
+    try { return active_ && active_(); } catch (...) { return false; }
+  }
+
+  /// True, once per write, when an event on inputOutput `fieldName` is the
+  /// script's own write to it (see setField): it carries the value of the
+  /// oldest unmatched write. A value that cannot be compared (no FieldValue
+  /// form) matches in write order.
+  bool takeSelfPost(const std::string &fieldName, X3DFieldType type,
+                    const std::any &value) {
     auto it = selfPosts_.find(fieldName);
-    if (it == selfPosts_.end() || it->second == 0) return false;
-    --it->second;
+    if (it == selfPosts_.end() || it->second.empty()) return false;
+    auto &pending = it->second;
+    if (!pending.front().matches(type, value)) return false;
+    pending.pop_front();
     return true;
   }
   /// Forget writes whose event never arrived (the cascade refused the value).
@@ -389,7 +406,47 @@ private:
 
   X3DExecutionContext &ctx_;
   x3d::nodes::Script &script_;
-  std::unordered_map<std::string, int> selfPosts_;
+  // One pending self-write. Node values are kept as identities, not owning
+  // references: a queued write must not keep a node the scene dropped alive.
+  struct SelfPost {
+    std::any value;                       // non-node types
+    std::vector<const X3DNode *> nodes;   // SFNode/MFNode identity
+    bool comparable = false;              // false: matches in write order
+
+    static std::vector<const X3DNode *> identities(X3DFieldType type, const std::any &v,
+                                                   bool &ok) {
+      std::vector<const X3DNode *> out;
+      ok = true;
+      if (type == X3DFieldType::SFNode) {
+        if (const auto *n = std::any_cast<SFNode>(&v)) out.push_back(n->get());
+        else ok = false;
+      } else if (const auto *list = std::any_cast<MFNode>(&v)) {
+        for (const auto &n : *list) out.push_back(n.get());
+      } else {
+        ok = false;
+      }
+      return out;
+    }
+    static SelfPost of(X3DFieldType type, const std::any &v) {
+      SelfPost p;
+      if (type == X3DFieldType::SFNode || type == X3DFieldType::MFNode) {
+        p.nodes = identities(type, v, p.comparable);
+      } else {
+        p.comparable = FieldValue::fromAny(type, v).has_value();
+        if (p.comparable) p.value = v;
+      }
+      return p;
+    }
+    bool matches(X3DFieldType type, const std::any &v) const {
+      if (!comparable) return true;
+      if (type == X3DFieldType::SFNode || type == X3DFieldType::MFNode) {
+        bool ok = false;
+        return identities(type, v, ok) == nodes && ok;
+      }
+      return sameFieldValue(type, value, v);
+    }
+  };
+  std::unordered_map<std::string, std::deque<SelfPost>> selfPosts_;
   std::string name_;
   std::string version_;
   double frameRate_ = 0.0;

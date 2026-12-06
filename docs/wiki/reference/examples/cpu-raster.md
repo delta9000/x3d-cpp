@@ -79,10 +79,10 @@ cmake --build build-cpuraster
 |---|---|
 | `[scene.x3d]` | scene to render (default `assets/raster_smoke.x3d`) |
 | `-o, --out <file.png>` | output image (default `cpu_raster.png`; a `.ppm` extension writes PPM) |
-| `-w, --width <px>` / `-H, --height <px>` | image size (default 800×600) |
+| `-w, --width <px>` / `-H, --height <px>` | image size (default 800×600, each 1–16384) |
 | `--frag <file.glsl>` | override the fragment shader on the triangle material path |
 | `--gentex <dir>` | write the procedural test textures as PPM files to an existing directory and exit |
-| `--animate` | write one PPM per timestep, starting at time zero, for `round(duration × fps)` frames |
+| `--animate` | write one PPM per timestep, starting at time zero, for `round(duration × fps)` frames (at most 100000) |
 | `--fps <n>` | frames per second in `--animate` (default 30) |
 | `--duration <s>` | seconds of animation to render in `--animate` (default 4.0) |
 | `--frames-dir <dir>` | existing output directory for `frame_%04d.ppm`, starting at `frame_0000.ppm` (required with `--animate`) |

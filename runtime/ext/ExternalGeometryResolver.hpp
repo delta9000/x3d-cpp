@@ -69,9 +69,12 @@ inline ExternalGeometryResult resolveStl(const ExternalGeometryRequest& request,
                 return AssetResult::makeFailed();
             }
 
+            // The same relative url names different files under different
+            // documents, so the cache key includes the requesting base.
+            const std::string cacheKey = candidate.baseUrl + '\n' + url;
             if (cache) {
                 std::scoped_lock lock(cache->mutex);
-                const auto found = cache->meshes.find(url);
+                const auto found = cache->meshes.find(cacheKey);
                 if (found != cache->meshes.end()) {
                     mesh = found->second;
                     return AssetResult::makeReady({});
@@ -92,7 +95,7 @@ inline ExternalGeometryResult resolveStl(const ExternalGeometryRequest& request,
             }
             if (cache) {
                 std::scoped_lock lock(cache->mutex);
-                const auto entry = cache->meshes.try_emplace(url, std::move(mesh)).first;
+                const auto entry = cache->meshes.try_emplace(cacheKey, std::move(mesh)).first;
                 mesh = entry->second;
             }
             return AssetResult::makeReady({});
