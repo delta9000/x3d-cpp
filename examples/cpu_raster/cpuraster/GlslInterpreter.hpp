@@ -746,13 +746,15 @@ private:
       Value rhs = eval(e->b);
       const std::string &sw = e->a->name;
       // rhs.f[i] and base->f[idx] must stay within what each value holds. A
-      // scalar right-hand side applies to every component (v.xy *= 2.0).
-      const bool splat = rhs.comps() <= 1;
-      if (sw.size() > 4 || (!splat && rhs.comps() < static_cast<int>(sw.size())))
+      // compound assignment takes a scalar for every component (v.xy *= 2.0);
+      // plain `v.xy = 3.0` is a GLSL type error.
+      const bool splat = rhs.comps() <= 1 && op != "=";
+      if (sw.size() > 4 ||
+          (!splat && sw.size() > 1 && rhs.comps() < static_cast<int>(sw.size())))
         throw GlslError("bad swizzle assignment ." + sw);
       for (std::size_t i = 0; i < sw.size(); ++i) {
         int idx = swiz(sw[i]); if (idx < 0 || idx >= std::max(1, base->comps())) throw GlslError("bad swizzle ." + sw);
-        float r = splat ? rhs.f[0] : rhs.f[i];
+        float r = (splat || sw.size() == 1) ? rhs.f[0] : rhs.f[i];
         base->f[idx] = applyScalarAssign(op, base->f[idx], r);
       }
       return *base;

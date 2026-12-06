@@ -22,8 +22,8 @@ SHOT="$(mktemp -d)/poc_smoke.ppm"
 
 echo "== build cpu_raster (X3D_CPP_BUILD_CPURASTER=ON) =="
 cmake -S . -B build-cpuraster -G Ninja -DX3D_CPP_BUILD_CPURASTER=ON -DX3D_CPP_BUILD_STB=ON -DX3D_CPP_BUILD_TESTS=ON >/dev/null
-cmake --build build-cpuraster --target x3d_cpu_raster x3d_cpuraster_layer_compositing_test
-ctest --test-dir build-cpuraster -R '^x3d_cpuraster_layer_compositing_test$' --no-tests=error --output-on-failure
+cmake --build build-cpuraster --target x3d_cpu_raster x3d_cpuraster_tests
+ctest --test-dir build-cpuraster -R '^x3d_cpuraster_' --no-tests=error --output-on-failure
 CPU=build-cpuraster/examples/cpu_raster/x3d_cpu_raster
 
 echo "== build x3d2svg (X3D_CPP_BUILD_X3D2SVG=ON; façade-only, no deps) =="
