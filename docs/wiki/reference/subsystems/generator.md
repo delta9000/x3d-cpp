@@ -38,6 +38,7 @@ The pipeline owns everything from the spec XML to the `.hpp`/`.cpp` files in `ge
 | `src/x3d_cpp_gen/emit/naming.py` | `pascal()`, `sanitize_field_name()`: single naming canonicalizer shared by parser and emitter |
 | `src/x3d_cpp_gen/emit/defaults.py` | `default_expr_for()`, `enum_default_expr()`, `tokenize_mfstring()`, `cpp_string_literal()`: default C++ initializer expression computation |
 | `src/x3d_cpp_gen/emit/reflection.py` | `gen_reflection_header()`: emits `X3DReflection.hpp` (the `X3DFieldType` enum, `X3DVersion`, `FieldInfo`, `FieldTable`, `RangeDiagnostic`, `NodeVisitor`) data-driven from `X3DType` |
+| `src/x3d_cpp_gen/emit/core_names.py` | `core_names()`, `used_core_names()`: each node header gets a `using x3d::core::Name;` for exactly the core names its code uses, instead of `using namespace x3d::core;` |
 | `src/x3d_cpp_gen/emit/versions.py` | `VersionFloors`: the earliest X3D version (3.0 to 4.1) defining each node and each (node, field), read from the committed conformance manifests; feeds `introducedIn()` and `FieldInfo::since` (ADR-0077). A name no manifest defines gets the version being generated |
 | `src/x3d_cpp_gen/emit/factory.py` | `gen_node_factory_header/source()`: emits `X3DNodeFactory.hpp/.cpp` |
 | `src/x3d_cpp_gen/emit/registry.py` | `gen_interface_registry_header/source()`: emits `X3DInterfaceRegistry.hpp/.cpp` |

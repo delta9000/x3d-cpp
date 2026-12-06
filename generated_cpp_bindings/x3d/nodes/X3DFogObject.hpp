@@ -9,7 +9,10 @@
 #include <stdexcept>
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::FogTypeChoices;
+using x3d::core::RangeDiagnostic;
+using x3d::core::SFColor;
+using x3d::core::SFFloat;
 
 /**
  * @class X3DFogObject

@@ -9,7 +9,11 @@
 #include <stdexcept>
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::MFString;
+using x3d::core::RangeDiagnostic;
+using x3d::core::SFBool;
+using x3d::core::SFString;
+using x3d::core::SFTime;
 
 /**
  * @class X3DUrlObject
