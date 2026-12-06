@@ -215,9 +215,15 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
       continue;
     if (key[0] != '@')
       continue; // child slots handled in pass 2
-    if (key == "@USE")
-      continue;                          // handled above
+    if (key == "@USE" || key == "@containerField")
+      continue;                          // handled above / structural
     std::string x3dName = key.substr(1); // strip '@'
+    if (!build::findField(node->fields(), canonicalInputFieldName(typeName, x3dName))) {
+      readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownField,
+                                 "unknown field '" + x3dName + "' on " + typeName +
+                                     " discarded"});
+      continue;
+    }
     if (applyJsonField(*node, x3dName, *val))
       scene.authoredScalarFields.record(
           node, std::string(canonicalInputFieldName(typeName, x3dName)));

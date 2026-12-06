@@ -68,10 +68,17 @@ mutation or extraction.
 
 ## 4. Run the frame loop
 
-Do these in order, on one thread, every frame:
+Do these in order, on one thread, every frame. Pointing sensors, Anchors and
+pointer navigation see the pointer only while it is present, so report whether
+the cursor is inside the view. Layout and screen-space nodes size against the
+surface, which defaults to 800 x 600 pixels, so pass your framebuffer size
+before the first snapshot and again on every resize.
 
 ```cpp
+if (resized)                                  // 0. at start and on resize
+  session->context().setSurface({widthPx, heightPx, pixelsPerPoint});
 session->context().setPointer(worldRay);      // 1. input since the last tick
+session->context().setPointerPresent(inView);
 session->context().setPointerButton(down);
 session->tick(now);                           // 2. advance; now is in seconds
 sdk::RenderDelta d = session->delta();        // 3. take the delta once
@@ -83,7 +90,8 @@ for (auto id : d.added)   { /* create */ }
 ```
 
 If you run simulation substeps without presenting, take the delta after each
-one. If you miss one, call `fullSnapshot()` and replace your placement set.
+one. If you miss one that changed the scene, the next `delta()` removes every
+old ID and adds the current set; apply it like any other delta.
 
 ## 5. Drive the camera
 

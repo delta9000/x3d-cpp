@@ -89,7 +89,7 @@ console page that `x3drc-serve --console` serves is always allowed for its own o
 }
 ```
 
-`hosts` lists the `Host` names the server answers to. Without it, only `localhost`,
+`hosts` lists the `Host` names the server answers to, in any letter case. Without it, only `localhost`,
 `127.0.0.1`, `::1` and the bound address are accepted, which keeps DNS-rebinding pages out.
 Set it when a proxy or another name sits in front.
 
@@ -101,8 +101,9 @@ command line overrides it. The default is `operator`.
 ## Check the policy
 
 Start the server; a policy error stops it with the reason, for example
-`policy: expose[1] needs exactly one of at and type`. Unknown members are errors, so typos
-fail loudly. Then connect with each token and describe a node:
+`policy: expose[1] needs exactly one of at and type`. Unknown members are errors, and so are
+an unknown node type, an `at` the scene does not hold, and a field name the node does not have
+(`policy expose.at 'Lamp': PointLight has no field intensty`), so typos fail loudly. Then connect with each token and describe a node:
 
 ```python
 from x3drc.client import Client

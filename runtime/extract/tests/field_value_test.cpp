@@ -120,10 +120,6 @@ TEST_CASE("FieldValue: the strict codec round-trips a sample of every text type"
       continue;
     }
     const std::string &text = kSamples.at(t);
-    if (t == X3DFieldType::MFEnum) {
-      CHECK_FALSE(parseFieldValue(t, text)); // tokens are bare
-      continue;
-    }
     auto parsed = parseFieldValue(t, text);
     REQUIRE_MESSAGE(parsed, int(t) << ": " << parsed.error);
     CHECK(parsed.value->type() == t);
@@ -154,6 +150,14 @@ TEST_CASE("FieldValue: the strict codec names what is wrong; the lenient one sti
   CHECK_FALSE(parseFieldValue(X3DFieldType::SFImage, "2 1 1 0x10"));
   CHECK_FALSE(parseFieldValue(X3DFieldType::SFImage, "1 1 1 0x100"));
   CHECK_FALSE(parseFieldValue(X3DFieldType::SFEnum, "A B"));
+  // Enum tokens may be bare or double-quoted (the XML attribute form).
+  auto quoted = parseFieldValue(X3DFieldType::MFEnum, R"("LEFT" "TOP")");
+  REQUIRE_MESSAGE(quoted, quoted.error);
+  CHECK(*quoted.value->get<std::vector<std::string>>() == std::vector<std::string>{"LEFT", "TOP"});
+  CHECK(*parseFieldValue(X3DFieldType::SFEnum, R"("LINEAR")").value->get<std::string>() == "LINEAR");
+  CHECK_FALSE(parseFieldValue(X3DFieldType::MFEnum, R"("LEFT)"));
+  CHECK_FALSE(parseFieldValue(X3DFieldType::MFEnum, R"("")"));
+  CHECK_FALSE(parseFieldValue(X3DFieldType::MFEnum, "'LEFT'"));
   CHECK(parseFieldValue(X3DFieldType::MFString, "").value->get<std::vector<std::string>>()->empty());
   CHECK(parseFieldValue(X3DFieldType::MFString, R"([ "x", "y" ])"));
   // An empty MFImage is a valid empty list (it failed as a truncated image).

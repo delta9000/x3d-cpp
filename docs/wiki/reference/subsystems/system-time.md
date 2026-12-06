@@ -62,6 +62,8 @@ sys->attach(timeSensorNode, ctx);
 | `activeStartTime` | `startTime` snapshotted at activation; the lifecycle uses this frozen value while active (spec §8.2.4.3 requires `set_startTime` to be ignored mid-run). |
 | `completed` / `completedStartTime` | Re-activation guard: a finished single-shot must not auto-restart unless a new `startTime` is set. |
 | `lastCycleAnnounced` | Index of the last cycle whose `cycleTime` pulse was emitted; ensures exactly one pulse per boundary. |
+| `lastCycleAnnounced` (fraction) | Once a later cycle has begun, a node that got `loop` FALSE wraps its fraction like a looping one until the cycle ends, so `fraction_changed` stays the cycle fraction (§8.4.1). |
+| `outputsTick` | `tickGeneration()` of the last continuous outputs (`elapsedTime` and `emitCycleOutputs`). A tick re-runs `update` until its cascade settles; the outputs go out once per tick, so observers and ROUTEs see one `fraction_changed` per tick. |
 
 State lives in the system, never on the node — the node and its reflection `FieldTable` remain the source of truth; outputs flow back onto the node's `outputOnly` fields through the cascade.
 

@@ -62,8 +62,9 @@ public:
     std::vector<LocalFogDesc> out;
     std::vector<const X3DNode *> frames;
     PathKey path;
+    std::unordered_set<const X3DNode *> walkedRoots; // a repeated root is one path
     for (const auto &root : scene.rootNodes) {
-      if (!root) continue;
+      if (!root || !walkedRoots.insert(root.get()).second) continue;
       // A root LocalFog has no enclosing grouping node => scopeRoot null; a
       // root-level LocalFog applies scene-wide (§24.4.4).
       walk(root.get(), Mat4::identity(), path, /*scopeDepth=*/0, out, budget,
@@ -74,9 +75,10 @@ public:
     for (const X3DNode *texture : rendered::collect(scene)) {
       const SFVec3f eye = renderedEye ? renderedEye(texture) : eyeWorld;
       PathKey scenePath{texture};
+      std::unordered_set<const X3DNode *> walkedChildren;
       for (const auto &child : geombounds::getField<std::vector<std::shared_ptr<X3DNode>>>(
                *texture, "children", {}))
-        if (child)
+        if (child && walkedChildren.insert(child.get()).second)
           walk(child.get(), Mat4::identity(), scenePath, /*scopeDepth=*/1, out, budget, eye,
                projection, frames, dependencies);
     }
@@ -151,6 +153,8 @@ private:
         walk(child.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
     } else {
+      // A child listed twice under this node has one path: walk it once.
+      std::unordered_set<const X3DNode *> walkedChildren;
       forEachChildNode(*n, [&](const FieldInfo &field, const std::shared_ptr<X3DNode> &c) {
         if (rendered::isSceneField(*n, field)) return; // walked as its own scene
         // Only visual placements establish fog scopes. H-Anim also indexes
@@ -161,6 +165,7 @@ private:
             (typeName == "Collision" && field.x3dName == "proxy") ||
             (typeName == "HAnimHumanoid" && field.x3dName != "skeleton" &&
              field.x3dName != "skin")) return;
+        if (!walkedChildren.insert(c.get()).second) return;
         walk(c.get(), here, path, childScopeDepth, out, budget, eyeWorld,
              projection, frames, dependencies);
       });

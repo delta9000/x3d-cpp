@@ -181,8 +181,14 @@ private:
         continue; // handled above
       std::string fieldName(canonicalInputFieldName(el.name, key));
       const FieldInfo *f = findField(table, fieldName);
-      if (!f)
-        continue; // unknown attribute: ignore
+      if (!f) {
+        // Namespaced attributes (xmlns:*, xsd:*) are XML, not fields.
+        if (key.find(':') == std::string::npos)
+          readerWarnings_.push_back({runtime::ReaderWarning::Kind::UnknownField,
+                                     "unknown field '" + key + "' on " + el.name +
+                                         " discarded"});
+        continue;
+      }
       if (applyAttribute(*node, *f, val))
         scene.authoredScalarFields.record(node, f->x3dName);
     }

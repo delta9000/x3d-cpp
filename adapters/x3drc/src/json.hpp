@@ -16,8 +16,42 @@ namespace x3d::x3drc {
 using JsonValue = x3d::json::Value;
 using JsonType = x3d::json::Type;
 
-/// `s` as a JSON string literal. Control characters and non-ASCII bytes that
-/// are not valid UTF-8 are escaped so the output is always valid JSON text.
+/// The length of the well-formed UTF-8 sequence starting at `s[i]` (RFC 3629:
+/// no overlong forms, no surrogates, nothing above U+10FFFF), or 0.
+inline std::size_t utf8Sequence(std::string_view s, std::size_t i) {
+  const unsigned char c = static_cast<unsigned char>(s[i]);
+  if (c < 0x80) return 1;
+  std::size_t len = 0;
+  unsigned char lo = 0x80, hi = 0xBF; // the range of the second byte
+  if (c >= 0xC2 && c <= 0xDF) len = 2;
+  else if (c == 0xE0) len = 3, lo = 0xA0;
+  else if (c == 0xED) len = 3, hi = 0x9F;
+  else if (c >= 0xE1 && c <= 0xEF) len = 3;
+  else if (c == 0xF0) len = 4, lo = 0x90;
+  else if (c == 0xF4) len = 4, hi = 0x8F;
+  else if (c >= 0xF1 && c <= 0xF3) len = 4;
+  else return 0;
+  if (len > s.size() - i) return 0;
+  const unsigned char second = static_cast<unsigned char>(s[i + 1]);
+  if (second < lo || second > hi) return 0;
+  for (std::size_t k = 2; k < len; ++k)
+    if ((static_cast<unsigned char>(s[i + k]) & 0xC0) != 0x80) return 0;
+  return len;
+}
+
+/// Whether `s` is well-formed UTF-8.
+inline bool validUtf8(std::string_view s) {
+  for (std::size_t i = 0; i < s.size();) {
+    const std::size_t len = utf8Sequence(s, i);
+    if (!len) return false;
+    i += len;
+  }
+  return true;
+}
+
+/// `s` as a JSON string literal. Control characters are escaped and each byte
+/// that does not start a well-formed UTF-8 sequence becomes U+FFFD, so the
+/// output is always valid JSON text in valid UTF-8.
 inline std::string quote(std::string_view s) {
   std::string out;
   out.reserve(s.size() + 2);
@@ -45,12 +79,7 @@ inline std::string quote(std::string_view s) {
       out += static_cast<char>(c);
       continue;
     }
-    // Copy a well-formed UTF-8 sequence; replace a malformed byte with U+FFFD.
-    const int len = c >= 0xF0 && c <= 0xF4 ? 4 : c >= 0xE0 ? 3 : c >= 0xC2 && c < 0xE0 ? 2 : 0;
-    bool ok = len > 0 && i + len <= s.size();
-    for (int k = 1; ok && k < len; ++k)
-      ok = (static_cast<unsigned char>(s[i + k]) & 0xC0) == 0x80;
-    if (ok) {
+    if (const std::size_t len = utf8Sequence(s, i)) {
       out.append(s.substr(i, len));
       i += len - 1;
     } else {

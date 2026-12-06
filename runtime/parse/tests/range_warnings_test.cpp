@@ -25,6 +25,7 @@
 
 using namespace x3d::core;
 using namespace x3d::nodes;
+using x3d::runtime::collectRangeWarnings;
 
 static bool checkCode(const std::shared_ptr<X3DNode> &node, const std::string &code) {
   const auto ds = collectRangeWarnings(*node);
@@ -41,7 +42,7 @@ TEST_CASE("range warnings: OrthoViewpoint fieldOfView arity and extent order") {
   auto ortho = std::make_shared<OrthoViewpoint>();
   ortho->setFieldOfView(std::vector<float>{2, 0, 1, 1});
   CHECK(checkCode(ortho, "FOV_EXTENT_ORDER"));
-  CHECK(range_detail::orthoFieldOfView4(*ortho).has_value());
+  CHECK(x3d::runtime::range_detail::orthoFieldOfView4(*ortho).has_value());
 }
 
 TEST_CASE("range warnings: TextureProjectorParallel fieldOfView extent order") {

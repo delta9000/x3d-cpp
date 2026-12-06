@@ -95,6 +95,12 @@ namespace detail {
 /// subgraphs and cycles. `f` receives each raw node pointer.
 void forEachNode(const Scene &scene, const std::function<void(X3DNode *)> &f);
 
+/// Add the scene ROUTEs at `indices` (into `scene.routes`) whose endpoints are
+/// bound now, with buildRoutes' checks; rejections go to `result`. Used when a
+/// runtime Inline load binds an IMPORTed endpoint.
+void bridgeSceneRoutes(Scene &scene, X3DExecutionContext &ctx,
+                       const std::vector<std::size_t> &indices, BridgeResult &result);
+
 } // namespace detail
 
 /// Call after buildSceneGraph. Kept here to avoid an include cycle with ViewDependentSystem.

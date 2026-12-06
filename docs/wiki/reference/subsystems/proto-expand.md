@@ -154,7 +154,7 @@ Both `expandScene` and `expandInstance` are inline, header-only functions in `ru
 
 - `Scene` expansion tables — `expandScene` writes to three `Scene` fields that other subsystems consume:
     - `Scene::resolvedProtoRoutes` — body-internal ROUTEs pre-resolved to concrete cloned endpoints; the event cascade (`X3DEventCascade`) picks these up alongside scene-level ROUTEs.
-    - `Scene::protoRedirects` — maps each expanded primary node's interface event field to the IS-connected body endpoints; the scene bridge (`X3DSceneBridge`) consults this map when resolving external ROUTEs that target a proto instance.
+    - `Scene::protoRedirects` — maps each expanded primary node's interface event field to the IS-connected body endpoints; the scene bridge (`X3DSceneBridge`) consults this map when resolving external ROUTEs that target a proto instance, and the execution context consults it for host writes, events, type queries, observers and retained ingress on an instance's interface fields ([PROTO interface fields](execution-context.md#proto-interface-fields)).
     - `Scene::expandedSources` — maps each expanded primary node back to its source `ProtoInstance`; codec writers consult this to re-emit `<ProtoInstance>` rather than the cloned body.
 
 `Scene::protoPeerNodes` retains non-rendered body peers. Standard runtime systems and the CLI's ScriptSystem enroll them alongside reachable scene nodes; extraction still traverses only rendered roots (§4.4.4.3).

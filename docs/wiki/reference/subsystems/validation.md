@@ -49,7 +49,7 @@ and DEF names.
 | `Range` (`range`) | warning | always | An out-of-range value (`collectRangeWarnings`) |
 | `Proto` (`proto`) | warning | always | Unresolved EXTERNPROTO, missing declaration, built-in name reused |
 | `Inline` (`inline`) | warning | always | An Inline that did not load |
-| `UnknownNode` (`node`), `Value` (`value`), `CyclicUse` (`use`) | warning | always | Reader recovery ([parse readers](parse-readers.md)) |
+| `UnknownNode` (`node`), `UnknownField` (`field`), `Value` (`value`), `CyclicUse` (`use`), `Syntax` (`syntax`) | warning | always | Reader recovery ([parse readers](parse-readers.md)) |
 | `Version` (`version`) | error | always | Content newer than the declared version (ADR-0077) |
 | `ProfileToken` (`profile`) | warning | always | An unknown `profile=` token coerced to Interchange |
 | `DuplicateMeta` (`dup-meta`) | warning | always | The same `<meta>` name and content twice |

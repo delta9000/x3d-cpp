@@ -60,10 +60,11 @@ if(X3D_CPP_BUILD_EXAMPLES)
         add_test(NAME x3d_corpus_audit_selftest COMMAND x3d_corpus_audit_selftest)
     endif()
 
-    # CLI-level regression test for the corpus tools (arg-parsing edge cases,
-    # empty dirs, exit-code consistency, usage completeness).
+    # CLI-level regression test for the corpus tools and the tick profiler
+    # (arg-parsing edge cases, empty dirs, exit-code consistency, usage completeness).
     add_test(NAME x3d_corpus_tools_cli_test
         COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tools/tests/corpus_tools_cli_test.sh"
                 "$<TARGET_FILE:x3d_corpus_sweep>"
-                "$<TARGET_FILE:x3d_corpus_audit>")
+                "$<TARGET_FILE:x3d_corpus_audit>"
+                "$<TARGET_FILE:x3d_runtime_tick_profile>")
 endif()

@@ -14,12 +14,22 @@
 namespace x3d::runtime {
 
 // §23.4.3: select the level from distance in the LOD's local frame.
-inline int lodSelectLevel(const x3d::nodes::X3DNode &lod, float distToCenter) {
+inline int lodSelectLevel(const x3d::nodes::X3DNode &lod, double distToCenter) {
   const auto range = geombounds::getField<std::vector<float>>(lod, "range", {});
   if (range.empty()) return 0;
   int level = 0;
-  for (float r : range) { if (distToCenter >= r) ++level; else break; }
+  for (float r : range) { if (distToCenter >= static_cast<double>(r)) ++level; else break; }
   return level;
+}
+
+// Distance from the local-frame eye to the LOD center, squared in double so
+// coordinates past ~1.8e19 (where a float square overflows to inf) still compare
+// correctly against SFFloat ranges.
+inline double lodDistance(const x3d::core::SFVec3f &eyeLocal, const x3d::core::SFVec3f &center) {
+  const double dx = static_cast<double>(eyeLocal.x) - center.x;
+  const double dy = static_cast<double>(eyeLocal.y) - center.y;
+  const double dz = static_cast<double>(eyeLocal.z) - center.z;
+  return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 // §10.4.3 / §23.4.3: rendering traverses only the selected Switch child or
@@ -36,8 +46,7 @@ inline std::shared_ptr<x3d::nodes::X3DNode> traversedChild(const x3d::nodes::X3D
   } else if (dynamic_cast<const x3d::nodes::LOD *>(&node) != nullptr) {
     const auto center = geombounds::getField<x3d::core::SFVec3f>(node, "center", {0, 0, 0});
     const auto eye = world.inverse().transformPoint(eyeWorld);
-    const float dx = eye.x - center.x, dy = eye.y - center.y, dz = eye.z - center.z;
-    choice = std::min(lodSelectLevel(node, std::sqrt(dx * dx + dy * dy + dz * dz)),
+    choice = std::min(lodSelectLevel(node, lodDistance(eye, center)),
                       static_cast<int>(kids.size()) - 1);
   }
   return choice >= 0 && choice < static_cast<int>(kids.size()) ? kids[choice] : nullptr;

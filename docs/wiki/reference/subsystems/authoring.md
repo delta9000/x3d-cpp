@@ -31,12 +31,12 @@ covers every generated node type.
 |---|---|---|
 | `b.add<T>()`, `b.add("Type")`, `b.create<T>()` | Creates a root node, or a detached one. | The type name is unknown. |
 | `node.add<C>(field = "")`, `node.add("Type", field)`, `node.add(child, field)` | Attaches a child; an empty `field` means the child's default containerField. SFNode fields are replaced, MFNode fields appended. A node attached a second time (or already in a continued document) is shared: one with no DEF gets a generated `_Type<n>` DEF, so the writers emit DEF/USE. | The parent has no such field, or it is not a node field. |
-| `node.set(field, "text")` | Parses the text as the field's XML attribute value: an SFString is raw (`set("description", "Front door")`), an MFString is quoted (`set("url", "\"a.png\" \"b.png\"")`). | The field is unknown or a node field, the text has the wrong arity or a bad number, or an enum token is unknown (SFEnum and MFEnum). |
+| `node.set(field, "text")` | Parses the text as the field's XML attribute value: an SFString is raw (`set("description", "Front door")`), an MFString is quoted (`set("url", "\"a.png\" \"b.png\"")`). | The field is unknown or a node field, the text has the wrong arity or a bad number (not finite, or outside float range for a float-typed field), or an enum token is unknown (SFEnum and MFEnum). |
 | `node.set(field, value)` | Stores a typed value. | `value` is not the field's exact C++ type. |
 | `node.with(fn)` | Runs `fn(T&)` for the typed setters. | |
 | `node.def(name)` | Sets the DEF and registers it; a rename follows into routes that name the node, including a parsed document's. | The name is not an XML Name (`isValidDefName`), or it is bound to another node. |
-| `b.route(from, f, to, g)` | Adds a ROUTE; an endpoint with no DEF gets a generated `_Type<n>` name. `set_x` and `x_changed` resolve to inputOutput `x`. | A field is unknown, the source is not an output, the destination is not an input, or the field types differ. |
-| `b.routeUnchecked(...)` | Adds a ROUTE without field checks, for Script and shader author fields and ProtoInstance interfaces. | An endpoint is null. |
+| `b.route(from, f, to, g)` | Adds a ROUTE; an endpoint with no DEF gets a generated `_Type<n>` name. `set_x` and `x_changed` resolve to inputOutput `x`. | An endpoint is not reachable from a root of this builder's document (a detached node, or another builder's), a field is unknown, the source is not an output, the destination is not an input, or the field types differ. |
+| `b.routeUnchecked(...)` | Adds a ROUTE without field checks, for Script and shader author fields and ProtoInstance interfaces. | An endpoint is null or not in this builder's document. |
 | `b.find(def)`, `b.document()`, `b.take()` | Looks up a node, borrows the document, or moves it out. | `find`: the DEF is unknown. |
 
 `NameAllocator::make(wanted, fallback)` (`runtime/DefName.hpp`) turns any text
@@ -49,7 +49,8 @@ The writers skip outputOnly fields (`isBound`, `isActive`, `pickedGeometry`):
 they are runtime results, not authored content.
 
 Not checked: whether a child's node type is legal in the slot (node fields are
-untyped in the bindings) and value ranges (`validateRanges` covers those). A
+untyped in the bindings) and value ranges: `collectRangeWarnings(b.document().scene.rootNodes, out)`
+(`x3d::runtime`, re-exported in `x3d::authoring` and `x3d::sdk`) reports them. A
 call that throws from `b.add<T>().def(...)` has already added the root.
 `SceneBuilder(doc)` takes the document by value and continues it; its existing
 content is not re-checked. Test: `include/x3d/tests/authoring_builder_test.cpp`.

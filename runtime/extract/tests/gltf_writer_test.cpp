@@ -1,6 +1,7 @@
 // GltfWriter: the GLB container, instancing, the material mapping and the
 // conversions glTF needs (winding, texture-coordinate origin).
 #include "x3d/sdk.hpp"
+#include "x3d/nodes/Transform.hpp"
 #include "JsonLite.hpp"
 
 #include "doctest/doctest.h"
@@ -1538,4 +1539,42 @@ TEST_CASE("glb: numbers are written with '.' whatever LC_NUMERIC is") {
   const std::string json = glb.substr(20, u32(glb, 12));
   CHECK(has(json, "\"metallicFactor\":0.25,\"roughnessFactor\":0.5"));
   CHECK(x3d::json::parse(json));
+}
+
+TEST_CASE("glb: malformed UTF-8 in a name becomes U+FFFD in the JSON chunk") {
+  const Glb g = exportScene("<Transform DEF='Bad\xff" "Name' translation='1 0 0'>"
+                            "<Shape><Box/></Shape></Transform>");
+  CHECK_FALSE(has(g.json, "\xff"));
+  CHECK(has(g.json, "Bad\xEF\xBF\xBDName"));
+}
+
+TEST_CASE("glb: a non-finite transform is written as a decomposable identity matrix") {
+  sdk::X3DDocument doc = sdk::parseDocument(
+      "<X3D profile='Full' version='4.0'><Scene><Transform DEF='T' translation='1 0 0'>"
+      "<Shape><Box/></Shape></Transform></Scene></X3D>",
+      sdk::Encoding::XML);
+  auto t = std::dynamic_pointer_cast<x3d::nodes::Transform>(doc.scene.defs.at("T"));
+  REQUIRE(t);
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  t->setScale({nan, 1.0f, 1.0f});
+  sdk::X3DExecutionContext ctx;
+  ctx.buildSceneGraph(doc.scene);
+  ctx.buildFrom(doc.scene);
+  sdk::SceneExtractor ex(ctx, doc.scene);
+  const std::string glb = sdk::writeGlb(ex, ex.fullSnapshot().added);
+  const std::string json = glb.substr(20, u32(glb, 12));
+  const auto parsed = x3d::json::parse(json);
+  REQUIRE(parsed);
+  for (const auto &node : parsed->member("nodes")->array) {
+    const auto *matrix = node->member("matrix");
+    if (!matrix) continue;
+    REQUIRE(matrix->array.size() == 16);
+    CHECK(matrix->array[3]->number == 0);
+    CHECK(matrix->array[7]->number == 0);
+    CHECK(matrix->array[11]->number == 0);
+    CHECK(matrix->array[15]->number == 1);
+    // No all-zero 3x3 block.
+    CHECK((matrix->array[0]->number != 0 || matrix->array[1]->number != 0 ||
+           matrix->array[2]->number != 0));
+  }
 }

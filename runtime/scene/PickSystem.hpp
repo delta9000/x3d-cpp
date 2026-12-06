@@ -677,8 +677,7 @@ private:
         if (kids.empty()) return false;
         const SFVec3f eye = world.inverse().transformPoint(cameraPos);
         const SFVec3f center = lod->getCenter();
-        const float dx = eye.x - center.x, dy = eye.y - center.y, dz = eye.z - center.z;
-        int selected = lodSelectLevel(*n, std::sqrt(dx * dx + dy * dy + dz * dz));
+        int selected = lodSelectLevel(*n, lodDistance(eye, center));
         selected = std::min(selected, static_cast<int>(kids.size()) - 1);
         if (selected < 0 || kids[static_cast<std::size_t>(selected)].get() != path[i + 1])
           return false;

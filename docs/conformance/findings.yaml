@@ -61,6 +61,22 @@
   summary: Field writes from the native host between ticks reach the render feed.
   note: "The tick incorporates pending field dirtiness before updating transforms and bounds. x3d_native_host_contract covers transform, material, geometry, skin pose and selection changes, and checks picking and bounds after translation. write_field_test.cpp covers field aliases, input filter rejections, outputOnly access and enum tokens."
 
+- id: EXTRACT-TRANSFORMSENSOR-TARGET
+  nodes: [TransformSensor]
+  clause: "ISO/IEC 19775-1 §22.4.2"
+  severity: minor
+  status: fixed
+  summary: A TransformSensor's targetObject is tracked, not rendered a second time under the sensor.
+  note: "SceneExtractor's walk skips the targetObject field as it skips a pick sensor's pickTarget. Test: scene_extractor_delta_contract_test.cpp \"a TransformSensor's targetObject is not drawn again\"."
+
+- id: LOD-DISTANCE-RANGE
+  nodes: [LOD]
+  clause: "ISO/IEC 19775-1 §23.4.3"
+  severity: low
+  status: fixed
+  summary: LOD level selection stays correct for viewer distances whose float square overflows (past about 1.8e19).
+  note: "lodDistance() in runtime/scene/LODSelection.hpp squares in double; the extractor, ViewDependentSystem and PickSystem share it. Test: view_dependent_test.cpp \"LOD distance past the float-square range selects by real distance\"."
+
 # ── X3DTimeDependentNode (TimeSensor) ─────────────────────────────────────────
 - id: TDN-1
   nodes: [TimeSensor]
@@ -2113,6 +2129,62 @@
   commit: 1e3c51d
   summary: X3D-JSON writer emits raw control chars (`\\b \\f`, any U+0000–001F) which RFC 8259 forbids; reader passes a lone surrogate through as malformed UTF-8.
   note: "codec_string_hardening_test.cpp: JSON output escapes control characters."
+
+- id: DIAG-UNKNOWN-FIELD
+  nodes: [WorldInfo]
+  component: Core
+  clause: "ISO 19776-1; 19776-2; 19776-5"
+  severity: minor
+  status: fixed
+  summary: "An unknown or misspelled field name (`translaton`) and every ClassicVRML/VRML97 syntax recovery were discarded with no diagnostic: `x3d validate` reported the file valid and `x3d convert` dropped the value without `--allow-lossy`."
+  note: >-
+    Every reader records ReaderWarning{Kind::UnknownField}; ClassicVrmlReader/Vrml97Reader record each
+    recovery as ReaderWarning{Kind::Syntax} (preserved when nothing was discarded). validate reports them
+    as `field` and `syntax`; convert refuses the discarded ones without --allow-lossy. Tests:
+    core_diagnostics_test.cpp (unknown field, syntax recoveries, unknown-node line).
+
+- id: ENC-NONFINITE-NUMBER
+  nodes: [Transform]
+  component: Core
+  clause: "ISO 19776-1 5.3; 19775-1 5.3.4"
+  severity: minor
+  status: fixed
+  summary: "`inf`/`nan` tokens were diagnosed but stored, so GLB export wrote an all-zero matrix, the JSON and canonical writers threw and XML wrote `nan`; a float-typed `1e39` passed the syntax check and silently became 0."
+  note: >-
+    parseFloat/parseDouble read non-finite and out-of-range tokens as 0, checkValueSyntax reports a
+    float-typed value beyond float range (so SceneBuilder::set rejects it), and writeGlb writes a node
+    matrix with a non-finite cell as the identity with an affine bottom row. Tests: value_syntax_test.cpp,
+    gltf_writer_test.cpp, authoring_builder_test.cpp.
+
+- id: ENC-UTF8-MALFORMED
+  nodes: [WorldInfo]
+  component: Core
+  clause: "ISO 19776-1; RFC 8259; RFC 3629"
+  severity: minor
+  status: fixed
+  summary: "Malformed UTF-8 in DEF names and strings passed into XML, canonical XML, X3D-JSON and the GLB JSON chunk."
+  note: >-
+    The writers' escapers replace each malformed byte with U+FFFD (codecs/Utf8.hpp), and parseDocument
+    records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp,
+    gltf_writer_test.cpp, core_diagnostics_test.cpp.
+
+- id: ENC-NEGATIVE-ZERO
+  nodes: [Transform]
+  component: Core
+  clause: "ISO 19776-1 5.3"
+  severity: minor
+  status: fixed
+  summary: "Negative zero was written as `0`, so a round trip changed the value's sign bit."
+  note: "fmtFloat/fmtDouble write `-0`. Test: fval_extended_test.cpp."
+
+- id: SCRIPT-URL-INLINE-PREFERENCE
+  nodes: [Script]
+  component: Scripting
+  clause: "29.2.8; 9.2.1"
+  severity: minor
+  status: fixed
+  summary: "The ClassicVRML and JSON readers copied the first `ecmascript:` url entry into Script.sourceCode even when an external entry came first, so after a conversion the inline fallback ran instead of the preferred script."
+  note: "Only an inline body in the first url entry is copied. Test: core_diagnostics_test.cpp."
 
 # ══ BEHAVIORAL RUNTIME ══════════════════════════════════════════════════════
 
@@ -4191,3 +4263,53 @@
     JointDriver::wants and wantsAny: ALL anywhere updates every output, otherwise NONE or an empty list
     updates none. Tests: joint_driver_test.cpp, tests/scenes/RigidBodyPhysics/ball-joint and the other
     joint scenes.
+
+- id: PROTO-IS-HOST
+  interfaces: [X3DPrototypeInstance]
+  nodes: [ProtoInstance]
+  clause: "4.4.4"
+  severity: major
+  status: fixed
+  summary: "Host writeField, postEvent, fieldType, observe and retained ingress (and the C ABI field calls) could not reach an IS-connected PROTO interface field: UnknownField, a lost event, or a throw, while a ROUTE to the same field worked."
+  note: >-
+    X3DExecutionContext::protoInterfaceField resolves the instance's interface field through
+    Scene::protoRedirects (also inside retained Inline scenes); each host call then acts on the
+    IS-connected body fields. observe watches the first body field only. A field the primary node
+    has itself wins over an interface field of the same name. Tests: proto_interface_state_test.cpp
+    host access case, c_api_doctest.cpp IS-connected interface field case.
+
+- id: IMPORT-PROTO-ROUTE
+  nodes: [IMPORT, Inline, ProtoInstance]
+  clause: "4.4.4; 9.4.2"
+  severity: major
+  status: fixed
+  summary: "A ROUTE to an IMPORTed PROTO instance's interface field was rejected (Inline loaded while parsing) or silently dropped (Inline loaded at run time)."
+  note: >-
+    buildRoutes looks the instance up in the Inline's retained scene; ROUTEs a runtime Inline load
+    binds go through the same checks (detail::bridgeSceneRoutes) and a rejection reaches
+    RuntimeSession::routes(). Tests: proto_import_runtime_test.cpp "A ROUTE reaches an IMPORTed PROTO
+    instance's interface field".
+
+- id: TIME-OUTPUT-ONCE
+  interfaces: [X3DTimeDependentNode]
+  nodes: [TimeSensor]
+  clause: "4.4.8.3; 8.4.1"
+  severity: minor
+  status: fixed
+  summary: "TimeSensor time, fraction_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system."
+  note: >-
+    X3DTimeDependentSystem sends continuous outputs once per tickGeneration(); a sensor a ROUTE
+    starts during the cascade still activates in the same tick. ROUTE fan-out was already once per
+    edge. Test: timesensor_test.cpp "continuous outputs once per tick across the settle loop".
+
+- id: TIME-NONLOOP-FRACTION
+  interfaces: [X3DTimeDependentNode]
+  nodes: [TimeSensor]
+  clause: "8.2.4.3; 8.4.1"
+  severity: minor
+  status: fixed
+  summary: "A TimeSensor that received set_loop FALSE in its second or later cycle reported fraction_changed 1 for the rest of that cycle instead of the cycle fraction."
+  note: >-
+    The continuous path wraps the fraction once a later cycle has begun; completion still ends the run
+    at the boundary with fraction 1. Tests: timesensor_test.cpp "loop false in a later cycle keeps the
+    cycle fraction", tests/scenes/Time/cancel-cycle-end-stop.

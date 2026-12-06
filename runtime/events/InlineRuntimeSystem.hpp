@@ -3,6 +3,7 @@
 
 #include "InlineExpand.hpp"
 #include "X3DExecutionContext.hpp"
+#include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"
 #include "GeoNodes.hpp"
 #include "Vec3.hpp"
@@ -140,13 +141,20 @@ public:
       const auto &r = scene_.resolvedInlineRoutes[i];
       if (r.from && r.to) ctx.addRoute({r.from.get(), r.fromField}, {r.to.get(), r.toField});
     }
+    // Scene ROUTEs this load bound (IMPORTed endpoints) get buildRoutes'
+    // checks and PROTO interface resolution; rejections reach lateRoutes_.
+    std::vector<std::size_t> bound;
     for (std::size_t i = 0; i < scene_.routes.size(); ++i) {
-      if (routeBound[i]) continue;
+      if (i < routeBound.size() && routeBound[i]) continue;
       const Route &r = scene_.routes[i];
-      auto from = r.from.lock(), to = r.to.lock();
-      if (from && to) ctx.addRoute({from.get(), r.fromField}, {to.get(), r.toField});
+      if (!r.from.expired() && !r.to.expired()) bound.push_back(i);
     }
+    if (!bound.empty()) detail::bridgeSceneRoutes(scene_, ctx, bound, lateRoutes_);
   }
+
+  /// ROUTEs bound by runtime Inline loads since the last call: those added and
+  /// those rejected (indices into Scene::routes).
+  BridgeResult takeLateRoutes() { return std::exchange(lateRoutes_, {}); }
 
 private:
   struct Tile {
@@ -397,6 +405,17 @@ private:
     }
     for (auto p = scene_.protoRedirects.begin(); p != scene_.protoRedirects.end();)
       if (nodes.count(p->first)) p = scene_.protoRedirects.erase(p); else ++p;
+    // Weak-keyed per-node maps merged in from the child scope: drop its nodes
+    // (and any already destroyed) so reload cycles do not grow them.
+    const auto prune = [&](auto &map) {
+      for (auto p = map.begin(); p != map.end();) {
+        const auto node = p->first.lock();
+        if (!node || nodes.count(node.get())) p = map.erase(p); else ++p;
+      }
+    };
+    prune(scene_.nodeBaseUrls);
+    prune(scene_.deferredInlineResolvers);
+    prune(scene_.unitFieldSources);
     for (auto p = scene_.expandedSources.begin(); p != scene_.expandedSources.end();)
       if (nodes.count(p->first)) p = scene_.expandedSources.erase(p); else ++p;
     scene_.expandedInlineScenes.erase(inlineNode);
@@ -413,6 +432,7 @@ private:
   }
 
   Scene &scene_;
+  BridgeResult lateRoutes_;
   InlineResolver resolver_;
   std::string baseUrl_;
   std::vector<X3DNode *> inlines_;

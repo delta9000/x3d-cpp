@@ -52,8 +52,12 @@ TEST_CASE("Physics session: a body falls and its routed Transform moves in the d
   const auto first = s->fullSnapshot();
   REQUIRE(first.added.size() == 1);
   s->tick(0);
-  for (int i = 1; i <= 30; ++i) s->tick(i / 60.0);
-  const auto d = s->delta();
+  (void)s->delta();
+  sdk::RenderDelta d;
+  for (int i = 1; i <= 30; ++i) {
+    s->tick(i / 60.0);
+    d = s->delta(); // one delta per tick, as the host contract says
+  }
   REQUIRE(d.updatedTransform.size() == 1);
   CHECK(d.updatedTransform[0] == first.added[0]);
   const auto y = sdk::readField<SFVec3f>(*s->scene().resolve("T"), "translation");

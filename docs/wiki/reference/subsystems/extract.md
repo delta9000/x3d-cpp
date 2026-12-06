@@ -2,7 +2,7 @@
 title: Extraction pipeline
 summary: SceneExtractor → MeshBuilder → PackedMesh + RenderItem — the pull-based geometry extraction seam for renderers.
 tags: [subsystem, extract, scene-extractor, mesh-builder, packed-mesh, render-item, nurbs]
-updated: 2026-12-02
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - extract-textures.md
@@ -164,15 +164,17 @@ std::size_t tooLarge = ex.droppedForSize();
   a set cancel flag or a passed deadline throws `OperationCancelled` from
   `fullSnapshot()`/`delta()`. Call `fullSnapshot()` afterwards to re-baseline
   (ADR-0099).
-- An acyclic graph that fans out to `2^depth` paths emits one RenderItem per
-  path (intentional for USE-instancing), so the walk cannot dedupe — the
-  budget caps the node-visits and `budgetExceeded()` flags a partial result.
+- An acyclic graph that fans out to `2^depth` distinct paths emits one
+  RenderItem per path (intentional for USE-instancing) — the budget caps the
+  node-visits and `budgetExceeded()` flags a partial result. A child listed
+  twice under one parent is one path and is walked once
+  ([placement identity](extract-deltas.md#placement-identity)).
 - See
   [ADR-0037](../../explanation/decisions/0037-graph-walk-traversal-budget.md).
 - The walk enters node fields that place content. It skips metadata,
   `Collision.proxy`, layer and LayoutGroup `viewport`s, a RenderedTexture's
-  scene, outputOnly node fields (a pick sensor's `pickedGeometry`) and a pick
-  sensor's `pickTarget`; a ParticleSystem is one item and its emitter,
+  scene, outputOnly node fields (a pick sensor's `pickedGeometry`), a pick
+  sensor's `pickTarget` and a TransformSensor's `targetObject`; a ParticleSystem is one item and its emitter,
   physics and template are not walked.
 - §37 collision geometry under a RigidBodyCollection or a CollisionSensor's
   `collider` is not walked (§37.4.11). With
@@ -218,7 +220,10 @@ struct RenderDelta {
 - `cameraChanged` and `fogChanged` are set when the navigation layer's
   `CameraDesc` or `FogDesc` value differs from the one the previous delta or
   snapshot saw. `backgroundChanged` is set when the bound background value's
-  revision moves since the last delta. All three are true on full snapshots.
+  revision moves since the last delta. All three are true on `fullSnapshot()`;
+  selection walks and structural replacement deltas compare them like any
+  other delta. A replacement also sets `fogChanged` when the
+  `snapshotLocalFogs()` list changed.
 - `snapshotLights()` is refreshed by full snapshots, selection walks, and
   every advancing `delta()` in a scene that has lights (or when a light node
   changed), and live items are re-tagged against it.
@@ -284,7 +289,7 @@ to worker threads without reconciling `snapshotLights()` against `lightsOf()`.
 
 - `path` (`PathKey`) — full root-to-leaf node pointer chain; the per-path identity.
 - `worldTransform` (`Mat4`) — re-accumulated fresh per path, never from `TransformSystem::world_`.
-- `geometry` (`GeomId`) — `{node*, contentVersion}`; equal GeomIds share identical GPU geometry. `contentVersion` is opaque: baked/deformed variants of the same node receive distinct values, as do revised payloads. It is not a field-write counter. Full baselines reset the namespace.
+- `geometry` (`GeomId`) — `{node*, contentVersion}`; equal GeomIds share identical GPU geometry. `contentVersion` is opaque: baked/deformed variants of the same node receive distinct values, as do revised payloads. It is not a field-write counter. Versions never repeat for the extractor's lifetime; a full baseline moves every geometry to a new one ([geometry content identity](extract-deltas.md#geometry-content-identity)).
 - `geometry_ext` (`Geometry`) selects the mesh representation. Test
   `item.geometry_ext.is_packed()` first. If true, use `item.geometry_ext.packed`
   (`PackedMeshRef` = `shared_ptr<const PackedMesh>`, non-null; every placement
@@ -358,7 +363,10 @@ the context's derived state.
 A second `delta()` without an intervening tick returns only
 [glyph atlas invalidations](extract-text.md#glyph-atlas-meshes).
 The guard uses `tickGeneration()`, so repeated timestamps remain valid.
-Consume each tick before advancing again.
+The dirty set covers only the latest tick: when an unread earlier tick had
+changes, `delta()` returns a replacement delta (every old ID removed, every
+current ID added). Consume each tick before advancing again to keep deltas
+incremental.
 See [host mutation rules](../native-host-contract.md#mutation) for the order of
 between-tick writes, ticks and extraction.
 

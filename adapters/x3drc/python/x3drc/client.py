@@ -56,6 +56,10 @@ class ConnectionClosed(Exception):
         super().__init__(f"connection closed ({code}) {reason}".strip())
 
 
+# Handed to each waiting request when the connection closes.
+_CLOSED: dict = {"closed": True}
+
+
 # --- transports ---------------------------------------------------------------
 
 
@@ -372,7 +376,7 @@ class Client:
                 pending = list(self._pending.values())
                 waiting = list(self._submissions.values())
             for q in pending:
-                q.put({"error": {"code": -1, "message": "connection closed"}})
+                q.put(_CLOSED)
             for sub in waiting:
                 sub._wake.set()
 
@@ -429,9 +433,12 @@ class Client:
                 msg["params"] = params
             self.transport.send(json.dumps(msg, separators=(",", ":"), allow_nan=False))
             try:
-                return q.get(timeout=timeout)
+                resp = q.get(timeout=timeout)
             except queue.Empty:
                 raise TimeoutError(f"no response to {method} within {timeout} s") from None
+            if resp is _CLOSED:
+                raise ConnectionClosed(self.close_code, "connection closed")
+            return resp
         finally:
             with self._lock:
                 self._pending.pop(rid, None)

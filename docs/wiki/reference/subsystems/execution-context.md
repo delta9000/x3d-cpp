@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -48,7 +48,9 @@ The Execution Context is the object a browser or SDK consumer drives each frame.
   ([Codecs writers](codecs-writers.md#unit-output-after-normalization)).
 
 Each tick drops the previous tick's dirty set and incorporates pending
-between-tick writes before evaluating Systems. Transform and bounds
+between-tick writes before evaluating Systems. `droppedDirtyGeneration()`
+names the latest earlier tick that ended with changes, so a pull consumer can
+tell that a tick it never read changed the scene. Transform and bounds
 propagation use the resulting dirty set.
 
 `visible` writes are active-traversal changes (`DirtyChildren | DirtyBounds`),
@@ -79,7 +81,10 @@ the extractor's [replacement contract](extract-deltas.md#scoped-render-state-rep
 - The check is about kind and access only: callers still preflight range,
   context and topology.
 - Static inputOutput fields only are accepted; author-declared Script fields
-  are outside this seam.
+  are outside this seam. An IS-connected inputOutput PROTO interface field,
+  named exactly, stages on each of its body fields (see
+  [PROTO interface fields](#proto-interface-fields)); its outcome is `Applied`
+  when any body field took the value.
 - Native input filters can suppress an entry.
 - `tick(now, timings, ingress, &outcomes)` reports one `IngressOutcome` per
   entry, in batch order: `Applied` (stored) or `Filtered` (an input filter
@@ -106,8 +111,12 @@ TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the
   its ROUTEs while something still owns it, and reinserting it reconnects them.
   Its ROUTEs go when it is destroyed, or when `detachNodes` is called for
   deletion (Inline retirement). Events posted to a removed node that is still
-  alive are refused (`DetachedNode`); once it is destroyed, the next tick
-  forgets it, so a new node at its address accepts events.
+  alive are refused (`DetachedNode`); once it is destroyed, a new node at its
+  address accepts events and ROUTEs and inherits none of the old ones. Each
+  tick and structural edit forgets destroyed removed nodes while fewer than 64
+  are kept; past that, the scan runs once their number has doubled since the
+  last scan, so retaining many removed nodes does not slow every structural
+  edit.
   A node-field write made while those removal events drain (a `beforeDetach`
   handler, or a ROUTE it fires) does not re-enter the walk: it triggers another
   pass after the current one, which reports only the nodes that newly left.
@@ -219,9 +228,33 @@ field-write listeners.
 Both `writeField` and `postEvent` accept generated enum values as
 `std::string`. Use one token for SFEnum or a whitespace- or comma-delimited
 list for MFEnum. An invalid token returns `TypeMismatch`. `postEvent` checks
-enum tokens before queueing. For `postEvent`, `Ok` means the event entered the
-queue. The cascade applies input filters and notifies field-write listeners
-when it delivers an accepted event.
+the field and the value before queueing: an unknown field is `UnknownField`,
+and a value that does not hold the field's C++ type (an `SFFloat` for an
+`SFVec3f` field, a `double` for an `SFFloat`) or an invalid enum token is
+`TypeMismatch`. For `postEvent`, `Ok` means the event entered the queue. The
+cascade applies input filters and notifies field-write listeners when it
+delivers an accepted event.
+
+#### PROTO interface fields
+
+The primary node of an expanded PROTO instance stands for the instance. When
+the host names a field that the primary node does not have itself, the context
+looks for an IS-connected interface field of that instance, in the built scene
+or in the retained scene of an Inline that holds it (IMPORTed instances).
+`protoInterfaceField(node, field, asSource)` returns that field's declared
+name, type, access and IS-connected body fields.
+
+| Call | On an IS-connected interface field |
+|---|---|
+| `writeField` | Writes every body field; outputOnly is `NotWritable` |
+| `postEvent` | Checks the value against the interface type, then queues it at every body field |
+| `fieldType` | The declared interface type (`set_x`/`x_changed` aliases included) |
+| `observe` | Observes the first body field; the `FieldEvent` names that body node and field |
+| retained ingress | An inputOutput field named exactly stages on every body field |
+
+An interface field with no IS connection keeps its own storage on the primary
+node and is reached as an author field. A field the primary node has itself
+always wins over an interface field of the same name.
 
 Input seams (consumer-to-runtime, between ticks):
 
@@ -246,7 +279,7 @@ const KeyState &keyState() const;
 bool setViewerWorldPose(const Mat4 &cameraToWorld); // false: rejected, pose unchanged
 void clearViewerWorldPose();
 
-// Relative head tracking:
+// Relative head tracking (every component finite, else invalid_argument):
 void setHeadPose(const SFVec3f &pos, const SFRotation &ori);
 const HeadPose &headPose() const;
 
@@ -260,6 +293,7 @@ Pull surfaces (read after tick):
 ```cpp
 const DirtyTracker &dirtyTracker() const;
 bool hasPendingFieldChanges() const;      // field dirtiness awaiting a tick
+std::uint64_t droppedDirtyGeneration() const; // latest generation before the current one whose tick ended with changes (0 if none)
 Mat4  worldTransform(const X3DNode *n) const;       // first-path world (cached); non-Transform nodes inherit their nearest Transform ancestor
 Mat4  worldTransformAny(const X3DNode *n) const;    // any node (Transform = own world; non-Transform = nearest ancestor Transform's world; computed live)
 Mat4  worldTransformUnder(const X3DNode *parent, const X3DNode *n) const; // Transform n through one parent edge; DEF/USE node => a world per parent
@@ -324,11 +358,19 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 
 ### Tick loop invariants
 
-The `tick(now)` implementation enforces two spec requirements:
+`tick(now)` requires a finite `now`: NaN or an infinity throws
+`std::invalid_argument` before anything changes, and `tickGeneration()` does
+not advance. The `tick(now)` implementation enforces these requirements:
 
 1. Quiescence loop (ISO 19775-1 §4.4.8.3 step 4): Systems are updated and the cascade is drained in a `do { update all systems } while (cascade.process(false) != 0)` loop. A single timestamp and its route/output admission guards span the entire pass set.
 
-2. Reentrancy guard: a `ticking_` flag is an implementation safety decision that causes a recursive `tick()` call (e.g. a System calling `tick()` from `update`) to silently no-op, protecting timestamp and dirty state from clobbering. This guard is not an ISO 19775-1 requirement; it is a defensive implementation choice.
+2. Systems run again in that loop, so a TimeSensor (and every other
+   `X3DTimeDependentSystem` node) sends its continuous outputs (`time`,
+   `fraction_changed`, `elapsedTime`) once per tick: observers and ROUTEs see
+   one value per tick, while a sensor a ROUTE starts during the cascade still
+   activates in the same tick.
+
+3. Reentrancy guard: a `ticking_` flag is an implementation safety decision that causes a recursive `tick()` call (e.g. a System calling `tick()` from `update`) to silently no-op, protecting timestamp and dirty state from clobbering. This guard is not an ISO 19775-1 requirement; it is a defensive implementation choice.
 
 ### Field-write listeners
 

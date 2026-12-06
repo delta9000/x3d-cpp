@@ -624,3 +624,58 @@ TEST_CASE("C API writes enum tokens, indexes the bound viewpoint and keeps cube-
   x3d_environment_free(env);
   REQUIRE(x3d_session_destroy(session) == X3D_OK);
 }
+
+TEST_CASE("C API reaches an IS-connected PROTO interface field") {
+  const char xml[] = R"(<X3D profile='Full' version='4.0'><Scene>
+    <ProtoDeclare name='Ball'><ProtoInterface>
+    <field accessType='inputOutput' type='SFColor' name='col' value='1 0 0'/>
+    <field accessType='inputOutput' type='SFFloat' name='extra' value='5'/></ProtoInterface>
+    <ProtoBody><Transform><Shape><Appearance><Material DEF='M'><IS><connect nodeField='diffuseColor' protoField='col'/></IS></Material></Appearance><Sphere/></Shape></Transform></ProtoBody></ProtoDeclare>
+    <ProtoInstance DEF='P' name='Ball'><fieldValue name='col' value='0 1 0'/></ProtoInstance></Scene></X3D>)";
+  x3d_doc *doc = nullptr;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  const x3d_node *p = nullptr;
+  REQUIRE(x3d_session_find_def(session, "P", &p) == X3D_OK);
+  x3d_field_desc desc{};
+  REQUIRE(x3d_session_find_field(session, p, "col", &desc) == X3D_OK);
+  CHECK(std::string(desc.name) == "col");
+  CHECK(desc.type == X3D_SFCOLOR);
+  CHECK(desc.access == X3D_ACCESS_INPUT_OUTPUT);
+  REQUIRE(x3d_session_find_field(session, p, "extra", &desc) == X3D_OK);
+  CHECK(desc.type == X3D_SFFLOAT);
+
+  struct Heard { int calls = 0; std::string field; float green = -1; } heard;
+  x3d_listener_id id = 0;
+  REQUIRE(x3d_session_add_field_listener(
+              session, p, "col",
+              [](void *user, const x3d_node *, const char *field, const x3d_value *value) {
+                auto &h = *static_cast<Heard *>(user);
+                ++h.calls;
+                h.field = field;
+                h.green = static_cast<const float *>(value->data)[1];
+              },
+              &heard, &id) == X3D_OK);
+
+  x3d_field_value *read = nullptr;
+  REQUIRE(x3d_session_get_field(session, p, "col", &read) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(read, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[1] == 1.0f);
+  x3d_field_value_free(read);
+
+  float blue[3] = {0, 0.5f, 1};
+  const x3d_value value{X3D_SFCOLOR, 1, blue};
+  CHECK(x3d_session_set_field(session, p, "col", &value) == X3D_OK);
+  CHECK(x3d_session_post_event(session, p, "set_col", &value) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0.0) == X3D_OK);
+  CHECK(heard.calls >= 1);
+  CHECK(heard.field == "col");
+  CHECK(heard.green == 0.5f);
+  REQUIRE(x3d_session_get_field(session, p, "col", &read) == X3D_OK);
+  REQUIRE(x3d_field_value_view(read, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[2] == 1.0f);
+  x3d_field_value_free(read);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}

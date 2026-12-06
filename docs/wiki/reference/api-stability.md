@@ -2,7 +2,7 @@
 title: API stability
 summary: What x3d-cpp promises about API, ABI, interface status and CMake target names before 1.0.
 tags: [reference, stability, packaging]
-updated: 2026-12-02
+updated: 2026-12-06
 related:
   - seam-matrix.md
   - c-api.md
@@ -44,7 +44,9 @@ pre-1.0 release policy above.
 | `x3d_cpp::ecmascript` | Documented entry point when built with `X3D_CPP_BUILD_SCRIPT` (default ON) |
 | `x3d_cpp::import` | Documented entry point (mesh import); the `ImportScene` IR is experimental and may change |
 | `x3d_cpp::duktape` | Exists so `x3d_cpp::ecmascript` resolves; may be restructured |
-| `x3d_cpp::headers`, `x3d_cpp::nodes`, `x3d_cpp::authoring_runtime`, `x3d_cpp::runtime` | Exist so the export set resolves; may be restructured |
+| `x3d_cpp::ext` | Opt-in [extension](subsystems/ext-firewall.md) entry point with `X3D_CPP_BUILD_EXT=ON`; nonstandard nodes, may change |
+| `x3d_cpp::physics_jolt` | Documented [physics](subsystems/physics.md) backend with `X3D_CPP_BUILD_PHYSICS=ON`; installs with the static Jolt archive |
+| `x3d_cpp::headers`, `x3d_cpp::node_headers`, `x3d_cpp::authoring_headers`, `x3d_cpp::nodes`, `x3d_cpp::authoring_runtime`, `x3d_cpp::runtime` | Exist so the export set resolves; may be restructured |
 
 ## Other limits
 

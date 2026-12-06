@@ -45,7 +45,7 @@ RenderDelta delta();
 | Method | Contract |
 |---|---|
 | `create` | Takes the document and options by value and returns an owning `unique_ptr`. The session itself is neither copyable nor movable |
-| `tick` | Advances the context using host time in seconds; repeated timestamps are allowed |
+| `tick` | Advances the context using host time in seconds; repeated timestamps are allowed. `now` must be finite: NaN or an infinity throws `std::invalid_argument` and the tick does not advance |
 | `tick` with `ingress` | Supplies a retained batch before systems run. The batch is checked whole first and throws before the tick advances if any entry fails; rules are in [retained batch ingress](subsystems/execution-context.md#retained-batch-ingress) |
 | `tick` with `outcomes` | Also reports one `IngressOutcome` (`Applied` or `Filtered`) per ingress entry |
 | `tick` with `timings` | Fills phase timings when the pointer is non-null. A null pointer disables those clock reads; see [Measure tick phases](../how-to/measure-tick-phases.md) |
@@ -53,8 +53,10 @@ RenderDelta delta();
 | `delta` | Returns changes for the latest settled tick. Subsequent calls between ticks can consume [glyph atlas invalidations](subsystems/extract-text.md#glyph-atlas-meshes). See the [delta contract](subsystems/extract.md#one-delta-per-tick-contract) for baseline and pull timing rules |
 
 Every `tick` overload appends pending runtime Inline warnings to
-`document().inlineWarnings` and drains the scene's pending warning vector.
-Calling `context().tick()` directly bypasses this drain.
+`document().inlineWarnings` and drains the scene's pending warning vector. It
+also adds the ROUTEs a runtime Inline load bound (an IMPORTed endpoint) to
+`routes()`: counted in `routesAdded`, or listed in `rejected` once with their
+index into `Scene::routes`. Calling `context().tick()` directly bypasses both.
 
 Extraction is separate from ticking: the host requests it with `fullSnapshot`
 or `delta`. Delta and descriptor lifetimes follow
@@ -182,7 +184,7 @@ window targets and back history. See [Asset resolution](subsystems/system-asset-
 | `scene()` | `Scene &` | The owned document's scene |
 | `document()` | `X3DDocument &` | The owned document and parse/runtime warning collections |
 | `newInlineWarnings(std::size_t &cursor) const` | `std::span<const InlineWarning>` | Inline warnings appended since `cursor`; advances it. Valid until the next `tick` |
-| `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction, including `routesAdded` and `rejected`; not a live route inventory |
+| `routes() const` | `const BridgeResult &` | ROUTE-resolution results from construction and later runtime Inline loads, including `routesAdded` and `rejected`; not a live route inventory |
 | `navigation() const` | `const std::shared_ptr<runtime::NavigationSystem> &` | Null unless the session selected SDK navigation at construction |
 | `scripts() const` | `const std::shared_ptr<runtime::ScriptSystem> &` | Null unless `SessionOptions::scripts` named an engine |
 | `physics() const` | `const std::shared_ptr<runtime::PhysicsSystem> &` | Null unless `SessionOptions::physics` had a backend and the scene has a RigidBodyCollection. `physics()->bodyState(body)` reads a body's pose, velocities and sleeping |

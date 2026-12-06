@@ -2,7 +2,7 @@
 title: Import a model
 summary: Convert a glTF, BVH, OBJ, FBX or USD file to X3D with `x3d import` or importFile().
 tags: [how-to, import, gltf, bvh, usd, assimp, cli]
-updated: 2026-12-02
+updated: 2026-12-06
 related:
   - ../reference/subsystems/asset-import.md
   - ../reference/subsystems/gltf-export.md
@@ -82,6 +82,9 @@ x3d import scene.glb -o back/scene.x3d --verify
 
 ```cpp
 #include "x3d/sdk.hpp"
+
+#include <fstream>
+#include <iostream>
 namespace sdk = x3d::sdk;
 
 sdk::ImportOptions opts;

@@ -1,4 +1,5 @@
-// ClassicVRML reader (ISO/IEC 19776-2). Unknown node and field names are skipped.
+// ClassicVRML reader (ISO/IEC 19776-2). Unknown node and field names are skipped
+// and recorded in X3DDocument.readerWarnings.
 // Unrecoverable syntax errors throw std::runtime_error with line and column.
 
 #ifndef X3D_PARSE_CLASSIC_VRML_READER_HPP
@@ -25,11 +26,12 @@ public:
 
   /// Parse a complete ClassicVRML document. Throws std::runtime_error only on
   /// unrecoverable malformation; unknown node/field names are skipped. The
-  /// returned document already has scene.resolveRoutes() applied.
+  /// returned document already has scene.resolveRoutes() applied. Every
+  /// recovery is recorded in X3DDocument.readerWarnings.
   runtime::X3DDocument readDocument(const std::string &text) override;
 
 protected:
-  // Dialect hooks: the base passes names through and discards warnings.
+  // Dialect hooks: the base passes names through.
 
   bool usesVrml97Dialect() const { return vrml97Dialect_; }
 
@@ -44,9 +46,15 @@ protected:
   virtual void onHeaderLine(const std::vector<std::string> & /*parts*/,
                             runtime::X3DDocument & /*doc*/);
 
-  /// Non-fatal diagnostic sink. Base: discard (ClassicVRML is tolerant-silent,
-  /// matching XmlReader). Vrml97Reader collects these into warnings().
+  /// Non-fatal diagnostic hook, called for every recovery. Base: nothing (the
+  /// recovery is already in X3DDocument.readerWarnings). Vrml97Reader collects
+  /// these into warnings().
   virtual void warn(const std::string & /*message*/);
+
+  /// Record a recovery as a ReaderWarning of `kind` and pass it to warn().
+  /// `preserved`: nothing was discarded.
+  void note(runtime::ReaderWarning::Kind kind, const std::string &message,
+            bool preserved = false);
 
   /// First physical line of `src` (BOM-stripped, sans trailing CR), or empty.
   static std::string_view firstLine(std::string_view src);
@@ -91,6 +99,7 @@ private:
   std::shared_ptr<X3DNode> parseUnknownNode(VrmlTokenizer &tok, runtime::Scene &scene,
                                             const std::string &def,
                                             const std::string &typeName,
+                                            std::size_t typeLine,
                                             runtime::ProtoBody *currentProtoBody);
 
   // The value of field `field` on `parent` that has no reflected field: on an
@@ -163,7 +172,7 @@ private:
       // A key must be a bare word; a stray `{`/`[`/value is skipped
       // defensively.
       if (tok.peek().kind != VrmlToken::Kind::Identifier) {
-        warn("unexpected '" + tok.peek().text +
+        note(runtime::ReaderWarning::Kind::Syntax, "unexpected '" + tok.peek().text +
              "' in IMPORT/EXPORT block at line " +
              std::to_string(tok.peek().line) + " (skipped)");
         tok.next();
@@ -256,7 +265,8 @@ private:
   void skipBalancedBraceBlock(VrmlTokenizer &tok);
 
   // Skip the value of an unknown field: a child node `Type{...}` / `USE x`, a
-  // bracketed `[ ... ]` list (balanced), or a single bare token.
+  // bracketed `[ ... ]` list (balanced), a run of numbers, or a single bare
+  // token.
   void skipFieldValue(VrmlTokenizer &tok);
 
   // Skip the remainder of a `{ ... }` block whose opening '{' was already

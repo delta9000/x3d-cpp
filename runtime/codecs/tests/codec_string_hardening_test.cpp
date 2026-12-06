@@ -838,3 +838,29 @@ TEST_CASE("an undeclared PROTO instance keeps its fieldValue text") {
   CHECK(contains(codec::XmlWriter().writeDocument(doc), "value=\"1 2 3\""));
   CHECK(contains(codec::JsonWriter().writeDocument(doc), "\"@value\": \"1 2 3\""));
 }
+
+// Malformed UTF-8 (a stray byte, a truncated sequence, an encoded surrogate)
+// never reaches XML, canonical XML or JSON output: each byte becomes U+FFFD.
+TEST_CASE("writers replace malformed UTF-8 with U+FFFD") {
+  const std::string bad = std::string("a\xff") + "b\xe2\x82" + "c\xed\xa0\x80" + "d\xe2\x82\xac";
+  runtime::X3DDocument doc;
+  auto info = std::make_shared<WorldInfo>();
+  info->setDEF("W");
+  info->setTitle(bad);
+  doc.scene.rootNodes.push_back(info);
+  const std::string fffd = "\xEF\xBF\xBD";
+  const auto wellFormed = [](const std::string &s) {
+    return codec::utf8::firstInvalid(s) == std::string::npos;
+  };
+  const std::string xml = codec::XmlWriter{}.writeDocument(doc);
+  const std::string canon = codec::CanonicalXmlWriter{}.writeDocument(doc);
+  const std::string json = codec::JsonWriter{}.writeDocument(doc);
+  CHECK(wellFormed(xml));
+  CHECK(wellFormed(canon));
+  CHECK(wellFormed(json));
+  CHECK(contains(xml, "a" + fffd + "b"));
+  CHECK(contains(json, "d\xe2\x82\xac")); // a well-formed sequence is kept
+  CHECK(codec::utf8::sanitize("\xc0\xaf") == fffd + fffd); // overlong form
+  CHECK(codec::utf8::sanitize("\xf4\x90\x80\x80") == fffd + fffd + fffd + fffd);
+  CHECK(codec::utf8::sanitize("\xf0\x9f\x99\x82") == "\xf0\x9f\x99\x82");
+}

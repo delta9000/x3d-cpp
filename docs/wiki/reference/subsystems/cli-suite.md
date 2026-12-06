@@ -2,7 +2,7 @@
 title: CLI suite
 summary: The x3d CLI — convert, validate, extract, import, canonicalize, and sim commands; the first SDK consumer.
 tags: [subsystem, cli, convert, validate, extract, import, canonicalize, sim]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - ../gates.md
@@ -27,6 +27,15 @@ The top-level CMake build produces `build/x3d`.
 | `x3d import model.glb -o output.x3d` | Import glTF, BVH or a model from an optional backend as X3D. Model textures go to `assets/`. See [Mesh import](asset-import.md#cli) |
 | `x3d canonicalize input -o output.x3d` | Write canonical XML |
 | `x3d sim input --ticks 120` | Tick the behavior runtime and trace changed fields |
+
+Rules shared by every command:
+
+| Rule | Behavior |
+|---|---|
+| Help | `--help` or `-h` anywhere among a command's options prints its usage and exits 0 |
+| Output path | A second `-o` (or a second output path) is a usage error, exit 1 |
+| Write failure | A failed write to stdout or to the output file exits 2 with an error |
+| Terminal text | Human-readable `validate` and `sim` output print scene control bytes (C0, DEL) as `\xNN` |
 
 Extraction uses the geometry supported by [MeshBuilder](extract.md). Line and
 point items do not become STL triangles; `extract` counts them in its skipped
@@ -58,10 +67,12 @@ VRML97 down-conversion warnings go to stderr and permit output. The
 the mappings and omissions. See [Convert a scene](../../how-to/convert-a-scene.md)
 for examples.
 
-`convert` rejects unknown-node data loss before opening its output file.
-XML, ClassicVRML and JSON output preserve opaque unknown nodes from any reader.
-For VRML97 output, or content a reader has discarded, pass `--allow-lossy` to
-permit conversion. Diagnostics remain visible.
+`convert` rejects data loss before opening its output file: an unknown node
+the output cannot carry, an unknown field, or input a ClassicVRML/VRML97 reader
+skipped while recovering from bad syntax. XML, ClassicVRML and JSON output
+preserve opaque unknown nodes from any reader. For VRML97 output, or content a
+reader has discarded, pass `--allow-lossy` to permit conversion. Diagnostics
+remain visible.
 
 ## Validation
 
@@ -75,6 +86,8 @@ permit conversion. Diagnostics remain visible.
 | `range` | warning | An out-of-range value (`collectRangeWarnings`). |
 | `hanim` | warning or error | Nonstandard names are warnings. Duplicate joint names, invalid LOAs, missing required joints, and unexpected parents are errors. In X3D 3.x, these checks apply to humanoids that explicitly select HAnim 2.x. See [H-Anim](hanim.md#standard-names-and-levels-of-articulation). |
 | `proto`, `inline`, `node` | warning | Expansion and reader-recovery diagnostics. |
+| `field` | warning | A field name the node type does not have; every reader discards its value. |
+| `syntax` | warning | A ClassicVRML/VRML97 recovery: a stray token or `}`, a missing `}`, a skipped value, or an assumed VRML97 header. |
 | `profile` | warning or error | A warning for an unknown `profile=` token the reader coerced to Interchange; an error for a component that exceeds the declared profile and its `<component>` statements. |
 | `use` | warning | A USE inside the body of the node it names, which the reader dropped because the node would contain itself. |
 | `version` | error | An authored node type, field or ROUTE/IS endpoint newer than the declared X3D version, e.g. `EnvironmentLight` in a 4.0 file, or a ROUTE from `ImageTexture.width` (`collectVersionWarnings`, ADR-0077). |
@@ -95,9 +108,11 @@ X3DJSAIL baseline is refreshed against them.
 ## Simulation
 
 `--fps` selects the step rate (finite, above 0). `--ticks` or `--duration`
-selects the run length, at most 1,000,000 ticks.
-`--move 'a -> b over Ds'` drives head position. `--watch DEF.field` restricts
-field tracing, and `--json` selects structured output. `--java` and
+selects the run length, at most 1,000,000 ticks. Every tick time must be
+finite, so an `--fps` small enough to overflow them is a usage error.
+`--move 'a -> b over Ds'` drives head position; its coordinates and duration
+must be finite. `--watch DEF.field` restricts field tracing; a spec that names
+no traced field is a usage error. `--json` selects structured output. `--java` and
 `--java-classpath CP` add the external Java Script engine in builds with X3DRC
 and a JDK ([Run Java Scripts](../../how-to/run-java-scripts.md)).
 
@@ -111,7 +126,8 @@ not every occurrence of an event with an unchanged value.
 
 `tools/scene_run.cpp` (`x3d_scene_run`) reuses the tracer under a
 `RuntimeSession` and adds an event log, timed input and render-feed snapshots
-for the [scene suite](../scene-suite.md).
+for the [scene suite](../scene-suite.md). It rejects a scenario whose `fps`,
+`t0`, action times, action numbers or last tick time are not finite.
 
 ## Differential checks
 

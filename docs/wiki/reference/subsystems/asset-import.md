@@ -2,7 +2,7 @@
 title: Mesh import
 summary: x3d_cpp::import reads glTF, BVH and (with optional backends) OBJ, FBX, Collada, USD, ... into an intermediate scene and emits an X3D document; `x3d import` is its CLI.
 tags: [subsystem, import, gltf, bvh, usd, assimp, texture-pipeline, cli]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../../explanation/decisions/0078-mesh-import-in-the-sdk.md
   - ../../explanation/decisions/0044-asset-import-backend-selection.md
@@ -206,7 +206,7 @@ x3d import --list-backends
 
 | Option | Does |
 |---|---|
-| `-o <output>` | Output file; the encoding follows the extension (`.x3d`, `.x3dv`, `.json`). Missing directories are created |
+| `-o <output>` | Output file; the encoding follows the extension (`.x3d`, `.x3dv`, `.json`; `.wrl` is a usage error, so `x3d convert` the result for VRML97). Missing directories are created after a successful import |
 | `-f xml\|vrml\|json` | Output encoding, needed for stdout |
 | `--assets-dir <dir>` | Where `assets/` goes (default: the output's directory) |
 | `--texture-root <dir>` | Read external texture files only inside `<dir>` (default: the model's directory) |

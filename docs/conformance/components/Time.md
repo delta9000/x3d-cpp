@@ -4,7 +4,7 @@ _Generated. Levels 1 · 1 nodes · profiles: Interchange, Interactive, Immersive
 
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
-| TimeSensor | 1 | ✓ | — | ? | AUD-TIME-1, AUD-TIME-2, AUD-TIME-3, AUD-TIME-4, AUD-TIME-5, CONF-CRITIC-1, CONF-TDN1V, JSON-STATEMENT-PLACEMENT, LIFE-STRUCTURAL-DETACH, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-NUMERIC-LEXEMES, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, TDN-1, TDN-2, TDN-3, TDN-4, TDN-6, TDN-7, TDN-8, TIME-ORIGIN-1, V41-TIMESENSOR-CYCLE-OUTPUTS, VALIDATE-ROUTES | X3DChildNode, X3DSensorNode, X3DTimeDependentNode |
+| TimeSensor | 1 | ✓ | — | ? | AUD-TIME-1, AUD-TIME-2, AUD-TIME-3, AUD-TIME-4, AUD-TIME-5, CONF-CRITIC-1, CONF-TDN1V, JSON-STATEMENT-PLACEMENT, LIFE-STRUCTURAL-DETACH, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, READ-NUMERIC-LEXEMES, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, TDN-1, TDN-2, TDN-3, TDN-4, TDN-6, TDN-7, TDN-8, TIME-NONLOOP-FRACTION, TIME-ORIGIN-1, TIME-OUTPUT-ONCE, V41-TIMESENSOR-CYCLE-OUTPUTS, VALIDATE-ROUTES | X3DChildNode, X3DSensorNode, X3DTimeDependentNode |
 
 ## Findings
 
@@ -36,6 +36,10 @@ _Generated. Levels 1 · 1 nodes · profiles: Interchange, Interactive, Immersive
   - A scheduled stop evaluates final outputs at stopTime; a set_stopTime received after its requested time still evaluates at the receiving tick. Regression: timesensor_stop_uses_stop_time_for_final_output.
 - **V41-TIMESENSOR-CYCLE-OUTPUTS** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551): The 4.1 draft adds TimeSensor cycleComplete, cycleCompleteTime and cycleCount outputs, which the 2026-11-08 UOM does not declare yet.
   - Added as cited FIELD_ADDITIONS (errata.py) so the bindings carry them. TimeSensorSystem sends cycleCount 0 at each run start, and at the end of every cycle cycleComplete TRUE, cycleCompleteTime (the cycle's end) and cycleCount (completed cycles in this run). Several boundaries in one tick send one event with the latest values; a stop or disable mid-cycle sends none. Tests: x3d_events_tests timesensor_test.
+- **TIME-OUTPUT-ONCE** [minor/FIXED] — §4.4.8.3; 8.4.1: TimeSensor time, fraction_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system.
+  - X3DTimeDependentSystem sends continuous outputs once per tickGeneration(); a sensor a ROUTE starts during the cascade still activates in the same tick. ROUTE fan-out was already once per edge. Test: timesensor_test.cpp "continuous outputs once per tick across the settle loop".
+- **TIME-NONLOOP-FRACTION** [minor/FIXED] — §8.2.4.3; 8.4.1: A TimeSensor that received set_loop FALSE in its second or later cycle reported fraction_changed 1 for the rest of that cycle instead of the cycle fraction.
+  - The continuous path wraps the fraction once a later cycle has begun; completion still ends the run at the boundary with fraction 1. Tests: timesensor_test.cpp "loop false in a later cycle keeps the cycle fraction", tests/scenes/Time/cancel-cycle-end-stop.
 - **CONF-TDN1V** [low/CLOSED] — §8.2.4.4: pauseTime_changed/resumeTime_changed emit the field-echo value, not strict simulation-now.
   - pauseTime_changed / resumeTime_changed now carry the simulation time the pause/resume was recognised, per §8.2.4.4 (events_misc_test).
 - **CONF-CRITIC-1** [low/CLOSED] — §8.2.4.3: Same-tick stop->start restart of a TimeSensor is unverified (completed run does not auto-restart).

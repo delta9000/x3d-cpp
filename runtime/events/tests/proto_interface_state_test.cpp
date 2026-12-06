@@ -11,6 +11,7 @@
 #include "x3d/nodes/Transform.hpp"
 
 #include <any>
+#include <stdexcept>
 #include <memory>
 #include <string>
 #include <vector>
@@ -374,4 +375,64 @@ TEST_CASE("unconnected PROTO node defaults are private but caller overrides reta
   CHECK_FALSE(sf("D"));
   REQUIRE(mf("D").size() == 1);
   CHECK(mf("D")[0] == doc.scene.resolve("Caller"));
+}
+
+namespace {
+const char *kLinkXml = R"(<X3D version='4.0'><Scene>
+<ProtoDeclare name='Link'><ProtoInterface>
+<field accessType='inputOutput' name='rot' type='SFRotation' value='0 0 1 0'/>
+<field accessType='inputOutput' name='len' type='SFFloat' value='1'/>
+</ProtoInterface><ProtoBody>
+<Group><Transform DEF='LinkXf'><IS><connect nodeField='rotation' protoField='rot'/></IS></Transform></Group>
+</ProtoBody></ProtoDeclare>
+<ProtoInstance name='Link' DEF='J1'/>
+</Scene></X3D>)";
+} // namespace
+
+// A host reaches an IS-connected interface field as a ROUTE does: at its body field.
+TEST_CASE("proto interface state: host access to an IS-connected interface field") {
+  auto doc = x3d::codec::parseDocument(kLinkXml, x3d::codec::Encoding::XML);
+  Scene &scene = doc.scene;
+  X3DExecutionContext ctx(doc.scene.authorFields);
+  REQUIRE(ctx.buildFrom(scene).rejected.empty());
+  ctx.buildSceneGraph(scene);
+  X3DNode *j1 = scene.resolve("J1").get();
+  REQUIRE(j1);
+  const auto iface = ctx.protoInterfaceField(j1, "rot");
+  REQUIRE(iface);
+  REQUIRE(iface->targets.size() == 1);
+  auto *body = dynamic_cast<Transform *>(iface->targets.front().node);
+  REQUIRE(body);
+  CHECK(iface->targets.front().field == "rotation");
+  CHECK(body != j1);
+
+  CHECK(ctx.fieldType(j1, "rot") == X3DFieldType::SFRotation);
+  CHECK(ctx.fieldType(j1, "set_rot") == X3DFieldType::SFRotation);
+  CHECK(ctx.fieldType(j1, "rot_changed") == X3DFieldType::SFRotation);
+  CHECK(ctx.fieldType(j1, "len") == X3DFieldType::SFFloat);
+
+  int heard = 0;
+  ctx.observe(j1, "rot_changed", [&](const auto &) { ++heard; });
+
+  CHECK(ctx.writeField(j1, "rot", std::any(SFRotation{0, 0, 1, 0.5f})) == FieldWriteResult::Ok);
+  CHECK(body->getRotation().angle == 0.5f);
+  CHECK(heard == 1);
+  CHECK(ctx.writeField(j1, "rot", std::any(1.0f)) == FieldWriteResult::TypeMismatch);
+  CHECK(ctx.writeField(j1, "len", std::any(2.0f)) == FieldWriteResult::Ok);
+
+  CHECK(ctx.postEvent(j1, "set_rot", std::any(SFRotation{0, 0, 1, 0.25f})) ==
+        FieldWriteResult::Ok);
+  CHECK(ctx.postEvent(j1, "rot", std::any(1.0f)) == FieldWriteResult::TypeMismatch);
+  CHECK_NOTHROW(ctx.tick(1.0));
+  CHECK(body->getRotation().angle == 0.25f);
+  CHECK(heard == 2);
+
+  std::vector<X3DExecutionContext::IngressOutcome> outcomes;
+  ctx.tick(2.0, nullptr, {{{j1, "rot"}, std::any(SFRotation{0, 0, 1, 0.75f})}}, &outcomes);
+  REQUIRE(outcomes.size() == 1);
+  CHECK(outcomes.front() == X3DExecutionContext::IngressOutcome::Applied);
+  CHECK(body->getRotation().angle == 0.75f);
+  CHECK(heard == 3);
+  CHECK_THROWS_AS(ctx.tick(3.0, nullptr, {{{j1, "rot"}, std::any(1.0f)}}, nullptr),
+                  std::invalid_argument);
 }

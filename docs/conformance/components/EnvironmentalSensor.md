@@ -5,7 +5,7 @@ _Generated. Levels 1,2,3 · 3 nodes · profiles: Interactive, Immersive, Full._
 | Node | Lvl | Exists | Extract | Behaves | Findings | Interfaces |
 |------|-----|--------|---------|---------|----------|------------|
 | ProximitySensor | 1 | ✓ | — | ? | AUD-ENV-2, AUD-ENV-3, AUD-ENV-4, AUD-ENV-5, ENV-03, ENV-04, ENV-06, ENV-07, ENV-08, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, SENSOR-REMOVAL-DEACTIVATES, SENSOR-SWITCH | X3DChildNode, X3DEnvironmentalSensorNode, X3DSensorNode |
-| TransformSensor | 3 | ✓ | — | ? | ENV-01, META-EXTENDED-ATTRIBUTES-WRITE, NESTED-SENSOR-LOD-WORLD, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, SENSOR-REMOVAL-DEACTIVATES, SENSOR-SWITCH, TRANSFORMSENSOR-EMPTY-TARGET, TRANSFORMSENSOR-SCALE | X3DChildNode, X3DEnvironmentalSensorNode, X3DSensorNode |
+| TransformSensor | 3 | ✓ | — | ? | ENV-01, EXTRACT-TRANSFORMSENSOR-TARGET, META-EXTENDED-ATTRIBUTES-WRITE, NESTED-SENSOR-LOD-WORLD, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, SENSOR-REMOVAL-DEACTIVATES, SENSOR-SWITCH, TRANSFORMSENSOR-EMPTY-TARGET, TRANSFORMSENSOR-SCALE | X3DChildNode, X3DEnvironmentalSensorNode, X3DSensorNode |
 | VisibilitySensor | 2 | ✓ | — | ? | AUD-ENV-2, AUD-ENV-3, ENV-05, ENV-06, ENV-07, ENV-09, META-EXTENDED-ATTRIBUTES-WRITE, PROTO-EMPTY-OVERRIDE-WRITE, PROTO-INSTANCE-IS-WRITE, ROUTE-IO-ALIAS, ROUTE-LOST-ON-REMOVAL, SENSOR-REMOVAL-DEACTIVATES, SENSOR-SWITCH | X3DChildNode, X3DEnvironmentalSensorNode, X3DSensorNode |
 
 ## Findings
@@ -27,6 +27,8 @@ _Generated. Levels 1,2,3 · 3 nodes · profiles: Interactive, Immersive, Full._
   - TransformSystem::worldTransform falls back to the nearest Transform ancestor. Tests: view_dependent_test testTransformSensorBoxScalesWithParent and testLodUnderTranslatedTransform.
 - **TRANSFORMSENSOR-EMPTY-TARGET** [major/FIXED] — §22.4.2: A TransformSensor whose targetObject had no geometry (an empty Transform) never activated, because its bounds were empty; a moved sensor frame was reported a frame late.
   - ViewDependentSystem::updateTransform treats a target with empty bounds as the point at its own origin, and reads the sensor's frame live (worldTransformAny), as it already did the target's. Tests: tests/scenes/EnvironmentalSensor/moving-frame-reports-stationary-target, tests/scenes/EnvironmentalSensor/viewer-motion-drives-monitored-target.
+- **EXTRACT-TRANSFORMSENSOR-TARGET** [minor/FIXED] — §ISO/IEC 19775-1 §22.4.2: A TransformSensor's targetObject is tracked, not rendered a second time under the sensor.
+  - SceneExtractor's walk skips the targetObject field as it skips a pick sensor's pickTarget. Test: scene_extractor_delta_contract_test.cpp "a TransformSensor's targetObject is not drawn again".
 - **ENV-03** [minor/CLOSED] — §22.4.1: centerOfRotation_changed never emitted.
   - ProximitySensor and GeoProximitySensor emit centerOfRotation_changed (bound Viewpoint's centerOfRotation in the sensor's frame) under LOOKAT, change-gated.
 - **ENV-04** [minor/CLOSED] — §22.4.1: position/orientation_changed fire every tick even when the viewer is still (no change-gate).

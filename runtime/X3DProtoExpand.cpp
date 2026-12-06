@@ -850,9 +850,11 @@ std::shared_ptr<X3DNode> expandInstance(ProtoInstance &inst, Scene &scene,
     if (!fi) continue;
     if (!isValidIsMapping(fi->access, pf->access) ||
         !isCompatibleIsType(*fi, *pf)) {
-      warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
-                          is.nodeField + " IS " + is.protoField +
-                              " (access/type mismatch per Table 4.4)"});
+      // An inputOutput mapping was already reported by the value pass.
+      if (pf->access != AccessType::InputOutput)
+        warnings.push_back({ProtoWarning::Kind::InterfaceMismatch, inst.name,
+                            is.nodeField + " IS " + is.protoField +
+                                " (access/type mismatch per Table 4.4)"});
       continue;
     }
     outerTargets[is.protoField].push_back({cit->second, fi->x3dName});
