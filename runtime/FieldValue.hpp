@@ -299,6 +299,24 @@ inline std::optional<FieldValue> readFieldValue(const nodes::X3DNode &node,
   return FieldValue::fromAny(field.type, v);
 }
 
+/// True when `a` and `b` hold the same value of `type`. Unlike
+/// FieldValue::operator==, a NaN component equals a NaN component, so a value
+/// compared with itself is always the same. False when either is not a value
+/// of `type`. SFNode/MFNode compare node identity.
+inline bool sameFieldValue(core::X3DFieldType type, const std::any &a, const std::any &b) {
+  const auto fa = FieldValue::fromAny(type, a);
+  const auto fb = FieldValue::fromAny(type, b);
+  if (!fa || !fb) return false;
+  if (*fa == *fb) return true;
+  auto sameSpan = [](auto x, auto y) {
+    if (x.empty() || x.size() != y.size()) return false;
+    for (std::size_t i = 0; i < x.size(); ++i)
+      if (!(x[i] == y[i]) && !(x[i] != x[i] && y[i] != y[i])) return false;
+    return true;
+  };
+  return sameSpan(fa->floats(), fb->floats()) || sameSpan(fa->doubles(), fb->doubles());
+}
+
 } // namespace x3d::runtime
 
 #endif // X3D_RUNTIME_FIELD_VALUE_HPP

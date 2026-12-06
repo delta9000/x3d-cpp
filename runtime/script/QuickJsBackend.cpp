@@ -124,8 +124,23 @@ double getNumberProp(JSContext *ctx, JSValueConst obj, const char *name) {
 // to every native callback via JS_SetContextOpaque(ctx, sai) (the QuickJS
 // analogue of Duktape's per-function \xff sai stamp, but simpler because the
 // context is 1:1 with the script).
+// The context opaque: the script's SaiContext plus the native tables the
+// backend reads (field-type prototypes, outputOnly slots). Kept in C++ rather
+// than on hidden globals so script code can neither reach nor replace them.
+// The values are owned and freed with the context (Impl::freeEntry).
+struct CtxState {
+  SaiContext *sai = nullptr;
+  JSValue protos = JS_UNDEFINED;  // field-type name -> prototype
+  JSValue slots = JS_UNDEFINED;   // outputOnly field name -> {v, assigned}
+};
+
+CtxState *stateOf(JSContext *ctx) {
+  return static_cast<CtxState *>(JS_GetContextOpaque(ctx));
+}
+
 SaiContext *saiOf(JSContext *ctx) {
-  return static_cast<SaiContext *>(JS_GetContextOpaque(ctx));
+  CtxState *state = stateOf(ctx);
+  return state ? state->sai : nullptr;
 }
 
 // The native X3DNode class id, registered once per runtime (Impl ctor) and kept
@@ -137,7 +152,7 @@ JSClassID nodeClassOf(JSContext *ctx) {
 
 JSValue pushNode(JSContext *ctx, const SFNode &node) {
   SaiContext *sai = saiOf(ctx);
-  if (!node || !sai) return JS_NULL;
+  if (!node || !sai || !sai->active()) return JS_NULL;
   JSValue obj = JS_NewObjectClass(ctx, nodeClassOf(ctx));
   if (JS_IsException(obj)) return obj;
   const NodeHandleTable::Id id = sai->nodeHandles().intern(node);
@@ -147,7 +162,7 @@ JSValue pushNode(JSContext *ctx, const SFNode &node) {
 
 SFNode extractNode(JSContext *ctx, JSValueConst v) {
   SaiContext *sai = saiOf(ctx);
-  if (!sai) return nullptr;
+  if (!sai || !sai->active()) return nullptr;
   const auto bits =
       reinterpret_cast<uintptr_t>(JS_GetOpaque(v, nodeClassOf(ctx)));
   return sai->nodeHandles().resolve(static_cast<NodeHandleTable::Id>(bits));
@@ -160,14 +175,6 @@ SFNode extractNode(JSContext *ctx, JSValueConst v) {
 void setNum(JSContext *ctx, JSValue obj, const char *name, double v) {
   JS_SetPropertyStr(ctx, obj, name, JS_NewFloat64(ctx, v));  // consumes ref
 }
-
-// Global slot holding field-type name -> prototype (FieldTypesPrelude.hpp).
-// Defined read-only and non-configurable, so a script cannot swap the table.
-constexpr const char *kFieldProtosKey = "\x01x3dFieldProtos";
-
-// Global slot holding one {v, assigned} record per outputOnly author field,
-// read and written by that field's global accessor (installOutputOnlyFields).
-constexpr const char *kOutputSlotsKey = "\x01x3dOutputSlots";
 
 // outputOnly accessor halves. func_data[0] is the field's {v, assigned} record.
 JSValue outputOnlyGet(JSContext *ctx, JSValueConst, int, JSValueConst *, int,
@@ -187,15 +194,12 @@ JSValue outputOnlySet(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv
 // and return it. A no-op when the prelude is not installed.
 JSValue adopt(JSContext *c, JSValue o, const char *type) {
   if (!JS_IsObject(o)) return o;
-  JSValue global = JS_GetGlobalObject(c);
-  JSValue protos = JS_GetPropertyStr(c, global, kFieldProtosKey);
-  if (JS_IsObject(protos)) {
-    JSValue proto = JS_GetPropertyStr(c, protos, type);
+  const CtxState *state = stateOf(c);
+  if (state && JS_IsObject(state->protos)) {
+    JSValue proto = JS_GetPropertyStr(c, state->protos, type);
     if (JS_IsObject(proto)) JS_SetPrototype(c, o, proto);
     JS_FreeValue(c, proto);
   }
-  JS_FreeValue(c, protos);
-  JS_FreeValue(c, global);
   return o;
 }
 
@@ -320,7 +324,11 @@ Vec toMF(JSContext *c, JSValueConst arr, ToElem toElem) {
   out.reserve(n);
   for (uint32_t i = 0; i < n; ++i) {
     JsValue elem(c, JS_GetPropertyUint32(c, arr, i));
+    if (elem.isException()) break;
     out.push_back(toElem(c, elem.get()));
+    // A getter or Proxy trap threw (or the call budget interrupted it): stop
+    // converting; the caller sees the pending exception.
+    if (JS_HasException(c)) break;
   }
   return out;
 }
@@ -373,7 +381,10 @@ JSValue pushSFImage(JSContext *c, const SFImage &img) {
   JS_SetPropertyStr(c, obj, "array", arr);  // consumes arr
   return adopt(c, obj, "SFImage");
 }
-SFImage toSFImage(JSContext *c, JSValueConst obj) {
+// `pixelBudget` is the pixels still allowed in this conversion: kMaxMFLength
+// for one SFImage, shared by every image of an MFImage so the native copy stays
+// bounded however the script splits it.
+SFImage toSFImage(JSContext *c, JSValueConst obj, std::size_t &pixelBudget) {
   SFImage img{0, 0, 0, {}};
   if (!JS_IsObject(obj)) return img;
   // Script values are untrusted: a negative, NaN or huge dimension would wrap
@@ -392,14 +403,18 @@ SFImage toSFImage(JSContext *c, JSValueConst obj) {
       JsValue len(c, JS_GetPropertyStr(c, arr.get(), "length"));
       JS_ToUint32(c, &n, len.get());
     }
-    if (std::min<std::size_t>(n, pixels) > ScriptEngine::kMaxMFLength) {
-      JS_ThrowRangeError(c, "SFImage has more than %u pixels", ScriptEngine::kMaxMFLength);
+    const std::size_t count = std::min<std::size_t>(n, pixels);
+    if (count > pixelBudget) {
+      JS_ThrowRangeError(c, "SFImage data has more than %u pixels in one value",
+                         ScriptEngine::kMaxMFLength);
       return img;
     }
-    for (uint32_t p = 0; p < n && p < pixels; ++p) {
+    pixelBudget -= count;
+    img.data.reserve(count * static_cast<std::size_t>(nc));
+    for (uint32_t p = 0; p < count; ++p) {
       JsValue cell(c, JS_GetPropertyUint32(c, arr.get(), p));
       double d = 0.0;
-      JS_ToFloat64(c, &d, cell.get());
+      if (cell.isException() || JS_ToFloat64(c, &d, cell.get()) < 0) break;
       unsigned long packed = static_cast<unsigned long>(d);
       for (int b = nc - 1; b >= 0; --b)
         img.data.push_back(
@@ -672,9 +687,17 @@ std::any toValue(JSContext *ctx, JSValueConst i, X3DFieldType type) {
     case X3DFieldType::SFMatrix4d:
       return toSFMatrix<SFMatrix4d, 4, double>(ctx, i);
     case X3DFieldType::SFImage:
-      return toSFImage(ctx, i);
+      {
+        std::size_t budget = ScriptEngine::kMaxMFLength;
+        return toSFImage(ctx, i, budget);
+      }
     case X3DFieldType::MFImage:
-      return toMF<MFImage>(ctx, i, toSFImage);
+      {
+        std::size_t budget = ScriptEngine::kMaxMFLength;
+        return toMF<MFImage>(ctx, i, [&budget](JSContext *c, JSValueConst v) {
+          return toSFImage(c, v, budget);
+        });
+      }
     case X3DFieldType::MFMatrix3f:
       return toMF<MFMatrix3f>(ctx, i, [](JSContext *c, JSValueConst j) {
         return toSFMatrix<SFMatrix3f, 3, float>(c, j);
@@ -724,9 +747,10 @@ struct QuickJsBackend::Impl {
     x3d::nodes::X3DNode *node = nullptr;    // owning Script node (not owned here)
     SaiContext *sai = nullptr;  // SAI surface (not owned here)
     std::unique_ptr<Budget> budget;  // stable address: the interrupt opaque
-    // Canonical JSON of each outputOnly field as this program last emitted it
+    std::unique_ptr<CtxState> state;  // stable address: the context opaque
+    // Each outputOnly field's value as this program last emitted it
     // (see readbackAuthorGlobals).
-    std::unordered_map<std::string, std::string> lastOutput;
+    std::unordered_map<std::string, std::any> lastOutput;
   };
 
   ScriptHandle nextHandle = 1;  // start at 1 so 0 stays kInvalidScriptHandle
@@ -811,6 +835,10 @@ struct QuickJsBackend::Impl {
   }
 
   static void freeEntry(Entry &e) {
+    if (e.ctx && e.state) {
+      JS_FreeValue(e.ctx, std::exchange(e.state->protos, JS_UNDEFINED));
+      JS_FreeValue(e.ctx, std::exchange(e.state->slots, JS_UNDEFINED));
+    }
     if (e.ctx) JS_FreeContext(e.ctx);
     if (e.rt) JS_FreeRuntime(e.rt);
     e.ctx = nullptr;
@@ -833,8 +861,11 @@ struct QuickJsBackend::Impl {
     return JsValue(ctx, JS_GetPropertyStr(ctx, global.get(), name));
   }
 
-  // Set a global by name to `value` (consumes the value ref).
+  // Set a global by name to `value` (consumes the value ref). A failed push
+  // (JS_EXCEPTION, e.g. out of memory) leaves the global unchanged and the
+  // exception pending for the caller's JS_HasException check.
   void setGlobal(JSContext *ctx, const char *name, JSValue value) {
+    if (JS_IsException(value)) return;
     JsValue global(ctx, JS_GetGlobalObject(ctx));
     JS_SetPropertyStr(ctx, global.get(), name, value);  // consumes value
   }
@@ -844,6 +875,10 @@ struct QuickJsBackend::Impl {
   // or not callable. Logs+clears any exception.
   void callGlobal(JSContext *ctx, const char *name, int argc, JSValueConst *argv) {
     JsValue fn = getGlobal(ctx, name);
+    if (fn.isException()) {  // e.g. a throwing global getter
+      logException(ctx, name);
+      return;
+    }
     if (!JS_IsFunction(ctx, fn.get())) return;
     JsValue ret(ctx, JS_Call(ctx, fn.get(), JS_UNDEFINED, argc, argv));
     if (ret.isException()) logException(ctx, name);
@@ -873,23 +908,16 @@ struct QuickJsBackend::Impl {
     }
   }
 
-  // Canonical JSON of a JS value (for no-op-write suppression), via the
-  // context's own JSON.stringify. Returns "" on failure (treated as "changed").
-  std::string jsonOf(JSContext *ctx, JSValueConst v) {
-    JsValue str(ctx, JS_JSONStringify(ctx, v, JS_UNDEFINED, JS_UNDEFINED));
-    if (str.isException() || str.isUndefined()) return {};
-    return toStdString(ctx, str.get());
-  }
-
-  // Read and clear an outputOnly field's assigned flag (installOutputOnlyFields).
-  bool takeAssigned(JSContext *ctx, const std::string &name) {
-    JsValue slots = getGlobal(ctx, kOutputSlotsKey);
-    if (!JS_IsObject(slots.get())) return false;
-    JsValue slot(ctx, JS_GetPropertyStr(ctx, slots.get(), name.c_str()));
+  // Read an outputOnly field's assigned flag (installOutputOnlyFields); clear
+  // it when `clear`.
+  bool assignedFlag(JSContext *ctx, const std::string &name, bool clear) {
+    const CtxState *state = stateOf(ctx);
+    if (!state || !JS_IsObject(state->slots)) return false;
+    JsValue slot(ctx, JS_GetPropertyStr(ctx, state->slots, name.c_str()));
     if (!JS_IsObject(slot.get())) return false;
     JsValue flag(ctx, JS_GetPropertyStr(ctx, slot.get(), "assigned"));
     const bool assigned = JS_ToBool(ctx, flag.get()) > 0;
-    if (assigned) JS_SetPropertyStr(ctx, slot.get(), "assigned", JS_FALSE);
+    if (assigned && clear) JS_SetPropertyStr(ctx, slot.get(), "assigned", JS_FALSE);
     return assigned;
   }
 
@@ -914,9 +942,14 @@ struct QuickJsBackend::Impl {
       // with the same value (§29.2.4 / ISO 19777-1). Without one, the field
       // emits only if the script changed it in place (`out.x = 1`,
       // `out[0] = 1`), so a value assigned on an earlier call is not re-sent.
-      const bool assigned =
-          info.access == AccessType::OutputOnly && takeAssigned(ctx, info.x3dName);
-      if (g.isUndefined()) continue;  // not defined / never assigned
+      // The flag is cleared only once the value has been read: a conversion
+      // that throws leaves the assignment pending for the next readback.
+      const bool assigned = info.access == AccessType::OutputOnly &&
+                            assignedFlag(ctx, info.x3dName, /*clear=*/false);
+      if (g.isUndefined()) {  // not defined / never assigned
+        if (assigned) assignedFlag(ctx, info.x3dName, /*clear=*/true);
+        continue;
+      }
       // Otherwise suppress a no-op re-emit: for inputOutput the JS global is
       // an echo of the value the field already holds; for an unassigned
       // outputOnly it is the value last emitted.
@@ -929,19 +962,15 @@ struct QuickJsBackend::Impl {
           logException(ctx, what.c_str());
           continue;
         }
+        if (assigned) assignedFlag(ctx, info.x3dName, /*clear=*/true);
         if (!current.has_value()) continue;
-        JsValue currentJs(ctx, pushValue(ctx, current, info.type));
-        std::string now = jsonOf(ctx, currentJs.get());
+        // Compare as field values, not JSON text: JSON writes every node as
+        // {} and NaN/Infinity as null, which would drop real changes.
         auto last = e.lastOutput.find(info.x3dName);
-        std::string before;
-        if (last != e.lastOutput.end()) {
-          before = last->second;
-        } else if (std::any d = fieldTypeDefault(info.type); d.has_value()) {
-          JsValue defaultJs(ctx, pushValue(ctx, d, info.type));
-          before = jsonOf(ctx, defaultJs.get());
-        }
-        if (!assigned && !now.empty() && now == before) continue;
-        e.lastOutput[info.x3dName] = std::move(now);
+        const std::any before =
+            last != e.lastOutput.end() ? last->second : fieldTypeDefault(info.type);
+        if (!assigned && sameFieldValue(info.type, current, before)) continue;
+        e.lastOutput[info.x3dName] = current;
         e.sai->context().authorFields().setValue(*e.node, info.x3dName, current);
         e.sai->setField(e.node, info.x3dName, current);
         continue;
@@ -954,13 +983,9 @@ struct QuickJsBackend::Impl {
         // Compare in the field's own type: a script number is a double and an
         // SFFloat component is a float, so `0.2` read from the global never
         // equals the stored 0.2f as text.
-        JsValue prevJs(ctx, pushValue(ctx, prev, info.type));
         std::any current = toValue(ctx, g.get(), info.type);
-        bool same = !current.has_value();
-        if (!same && !JS_HasException(ctx)) {
-          JsValue currentJs(ctx, pushValue(ctx, current, info.type));
-          same = jsonOf(ctx, currentJs.get()) == jsonOf(ctx, prevJs.get());
-        }
+        const bool same = !current.has_value() ||
+                          (!JS_HasException(ctx) && sameFieldValue(info.type, current, prev));
         if (JS_HasException(ctx)) {
           logException(ctx, what.c_str());
           continue;
@@ -988,10 +1013,9 @@ JSValue browser_print(JSContext *ctx, JSValueConst, int argc,
   SaiContext *sai = saiOf(ctx);
   if (sai && argc > 0) {
     const char *s = JS_ToCString(ctx, argv[0]);
-    if (s) {
-      sai->print(s);
-      JS_FreeCString(ctx, s);
-    }
+    if (!s) return JS_EXCEPTION;  // a throwing toString
+    sai->print(s);
+    JS_FreeCString(ctx, s);
   }
   return JS_UNDEFINED;
 }
@@ -1009,7 +1033,7 @@ JSValue browser_getVersion(JSContext *ctx, JSValueConst, int, JSValueConst *) {
 JSValue browser_getCurrentTime(JSContext *ctx, JSValueConst, int,
                                JSValueConst *) {
   SaiContext *sai = saiOf(ctx);
-  return JS_NewFloat64(ctx, sai ? sai->currentTime() : 0.0);
+  return JS_NewFloat64(ctx, sai && sai->active() ? sai->currentTime() : 0.0);
 }
 
 JSValue browser_getCurrentFrameRate(JSContext *ctx, JSValueConst, int,
@@ -1018,24 +1042,40 @@ JSValue browser_getCurrentFrameRate(JSContext *ctx, JSValueConst, int,
   return JS_NewFloat64(ctx, sai ? sai->currentFrameRate() : 0.0);
 }
 
-// addRoute(fromNode, fromField, toNode, toField)
-JSValue browser_addRoute(JSContext *ctx, JSValueConst, int argc,
-                         JSValueConst *argv) {
+// addRoute / deleteRoute(fromNode, fromField, toNode, toField). Missing
+// arguments read as undefined (QuickJS pads argv to the declared length), so
+// they fail as INVALID_NODE like Duktape. A field name whose string
+// conversion throws propagates that exception.
+template <typename Op>
+JSValue routeOp(JSContext *ctx, int argc, JSValueConst *argv, const char *what, Op op) {
   SaiContext *sai = saiOf(ctx);
-  if (!sai || argc < 4) return JS_UNDEFINED;
-  SFNode from = extractNode(ctx, argv[0]);
-  SFNode to = extractNode(ctx, argv[2]);
-  const char *fromField = JS_ToCString(ctx, argv[1]);
-  const char *toField = JS_ToCString(ctx, argv[3]);
+  if (!sai) return JS_UNDEFINED;
+  JSValueConst arg[4] = {JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED, JS_UNDEFINED};
+  for (int i = 0; i < 4 && i < argc; ++i) arg[i] = argv[i];
+  const char *fromField = JS_ToCString(ctx, arg[1]);
+  if (!fromField) return JS_EXCEPTION;
+  const char *toField = JS_ToCString(ctx, arg[3]);
+  if (!toField) {
+    JS_FreeCString(ctx, fromField);
+    return JS_EXCEPTION;
+  }
   JSValue result = JS_UNDEFINED;
   try {
-    sai->addRoute(from.get(), fromField ? fromField : "", to.get(), toField ? toField : "");
+    SFNode from = extractNode(ctx, arg[0]);
+    SFNode to = extractNode(ctx, arg[2]);
+    op(*sai, from.get(), fromField, to.get(), toField);
   } catch (const std::exception &e) {
-    result = JS_ThrowTypeError(ctx, "addRoute: %s", e.what());
+    result = JS_ThrowTypeError(ctx, "%s: %s", what, e.what());
   }
-  if (fromField) JS_FreeCString(ctx, fromField);
-  if (toField) JS_FreeCString(ctx, toField);
+  JS_FreeCString(ctx, fromField);
+  JS_FreeCString(ctx, toField);
   return result;
+}
+
+JSValue browser_addRoute(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv) {
+  return routeOp(ctx, argc, argv, "addRoute",
+                 [](SaiContext &sai, X3DNode *from, const char *ff, X3DNode *to,
+                    const char *tf) { sai.addRoute(from, ff, to, tf); });
 }
 
 // SFNode field access (ISO/IEC 19777-1: an SFNode's properties are the node's
@@ -1151,24 +1191,10 @@ JSValue browser_createFromString(JSContext *ctx, JSValueConst, int argc,
   return result;
 }
 
-JSValue browser_deleteRoute(JSContext *ctx, JSValueConst, int argc,
-                            JSValueConst *argv) {
-  SaiContext *sai = saiOf(ctx);
-  if (!sai || argc < 4) return JS_UNDEFINED;
-  SFNode from = extractNode(ctx, argv[0]);
-  SFNode to = extractNode(ctx, argv[2]);
-  const char *fromField = JS_ToCString(ctx, argv[1]);
-  const char *toField = JS_ToCString(ctx, argv[3]);
-  JSValue result = JS_UNDEFINED;
-  try {
-    sai->deleteRoute(from.get(), fromField ? fromField : "", to.get(),
-                     toField ? toField : "");
-  } catch (const std::exception &e) {
-    result = JS_ThrowTypeError(ctx, "deleteRoute: %s", e.what());
-  }
-  if (fromField) JS_FreeCString(ctx, fromField);
-  if (toField) JS_FreeCString(ctx, toField);
-  return result;
+JSValue browser_deleteRoute(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv) {
+  return routeOp(ctx, argc, argv, "deleteRoute",
+                 [](SaiContext &sai, X3DNode *from, const char *ff, X3DNode *to,
+                    const char *tf) { sai.deleteRoute(from, ff, to, tf); });
 }
 
 // Define one Browser method. JS_SetPropertyStr consumes the function ref.
@@ -1193,7 +1219,7 @@ void defineBrowserGetter(JSContext *ctx, JSValue browser, const char *name,
 // (DeterministicDate.hpp).
 JSValue date_clock_ms(JSContext *ctx, JSValueConst, int, JSValueConst *) {
   SaiContext *sai = saiOf(ctx);
-  return JS_NewFloat64(ctx, sai ? sai->currentTime() * 1000.0 : 0.0);
+  return JS_NewFloat64(ctx, sai && sai->active() ? sai->currentTime() * 1000.0 : 0.0);
 }
 
 void installDeterministicDate(JSContext *ctx) {
@@ -1244,8 +1270,7 @@ bool installFieldTypes(JSContext *ctx) {
     logException(ctx, "field types");
     return false;
   }
-  JsValue global(ctx, JS_GetGlobalObject(ctx));
-  JS_DefinePropertyValueStr(ctx, global.get(), kFieldProtosKey, protos, 0);
+  stateOf(ctx)->protos = protos;  // owned; freed with the context
   return true;
 }
 
@@ -1298,13 +1323,14 @@ void installOutputOnlyFields(JSContext *ctx, X3DNode &scriptNode, SaiContext &sa
     JS_FreeAtom(ctx, name);
     JS_SetPropertyStr(ctx, slots, info.x3dName.c_str(), slot);  // consumes slot
   }
-  JS_DefinePropertyValueStr(ctx, global.get(), kOutputSlotsKey, slots, 0);
+  stateOf(ctx)->slots = slots;  // owned; freed with the context
 }
 
-bool loadInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai,
+bool loadInto(JSContext *ctx, X3DNode &scriptNode, SaiContext &sai, CtxState &state,
               const std::string &source) {
   // Thread the SaiContext to Browser callbacks (1 context : 1 script).
-  JS_SetContextOpaque(ctx, &sai);
+  state.sai = &sai;
+  JS_SetContextOpaque(ctx, &state);
   installBrowser(ctx);
   installDeterministicDate(ctx);
   if (!installFieldTypes(ctx)) return false;
@@ -1337,14 +1363,15 @@ ScriptHandle QuickJsBackend::load(X3DNode &scriptNode,
     JS_FreeRuntime(rt);
     return kInvalidScriptHandle;
   }
-  Impl::Entry entry{rt, ctx, &scriptNode, &sai, std::move(budget), {}};
+  Impl::Entry entry{rt, ctx, &scriptNode, &sai, std::move(budget),
+                    std::make_unique<CtxState>(), {}};
   // The script's top level runs here too, so it gets a budget of its own.
   // Scoped so the deadline is disarmed before a failed load frees the entry.
   bool ok = false;
   {
     ArmDeadline armed(entry.budget->armed, entry.budget->deadline,
                       callBudget());
-    ok = loadInto(ctx, scriptNode, sai, source);
+    ok = loadInto(ctx, scriptNode, sai, *entry.state, source);
   }
   if (!ok) {
     Impl::freeEntry(entry);

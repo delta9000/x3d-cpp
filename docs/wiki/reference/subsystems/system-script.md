@@ -120,7 +120,7 @@ three hooks:
 
 | Hook | Runs | Does |
 |---|---|---|
-| `update(now, ctx)` | Each tick, ahead of every other system | prepareEvents for every loaded script, once per timestamp (§29.2.5) |
+| `update(now, ctx)` | Each tick, ahead of every other system | prepareEvents for every loaded script, once per tick, including a tick at the same time as the last (§29.2.5) |
 | `runEventsProcessed(ctx)` | After the cascade drains | Flushes deferred inputs, then eventsProcessed at most once per script that received an event (§29.2.4). Repeats while a pass delivers events, so an event one script's eventsProcessed sends reaches a lazy script in the same tick |
 | `onAuthorInput(...)` | On each event that reaches a Script author field | `inputOnly`: runs the handler through `deliverInputEvent`. `inputOutput`: refreshes the script global through `ScriptEngine::updateField`, then runs `set_<field>` through `deliverInputEvent`. The script's own write to the field runs nothing |
 
@@ -198,7 +198,7 @@ functions for unit tests.
 | Time per call into script code (load, initialize, one invoke, prepareEvents, eventsProcessed, shutdown) | `ScriptEngine::setCallBudget()` | 2 s | Interrupted and logged as a script error; the script stays loaded. A load whose top level times out fails |
 | Heap per script | `ScriptEngine::setMemoryLimit()` | 256 MiB | The allocation fails and becomes a contained out-of-memory error. One script at its cap leaves the others their full budget |
 | Heaps of all one engine's scripts together | `ScriptEngine::setTotalMemoryLimit()` | 1 GiB | The same, in whichever script allocates past it. Takes effect at once; `totalMemoryUsed()` reports the sum |
-| Elements converted from a script value to one MF field (or pixels to one SFImage) | `ScriptEngine::kMaxMFLength` (constant) | 2^22 | A `RangeError` in the script; the field gets no event. A script sets `length` for free, and the converted value lives outside the heap cap |
+| Elements converted from a script value to one MF field (or pixels to one SFImage, or pixels across all images of one MFImage) | `ScriptEngine::kMaxMFLength` (constant) | 2^22 | A `RangeError` in the script; the field gets no event. A script sets `length` for free, and the converted value lives outside the heap cap |
 | Captured `print` log | `ResourceLimits::logBytes` | 1 MiB | Keeps the prefix; `logTruncated()` turns true |
 | Scene source text, cumulative | `ResourceLimits::sceneSourceBytes` | 16 MiB | Scene creation throws a catchable error |
 | Scene factory calls | `ResourceLimits::sceneCalls` | 4096 | Same; failed calls still count |
@@ -213,7 +213,16 @@ Every Duktape entry runs under `duk_safe_call` with C++ exceptions, so a script
 error during marshalling (a throwing getter, `toJSON`, Proxy trap or global
 accessor) cannot abort the host. A throw during readback drops that field's
 event for that callback and is logged; QuickJS readback likewise drops the
-field on a pending exception.
+field on a pending exception. An `outputOnly` assignment whose readback threw
+stays pending for the next readback. Native callbacks never let a C++ exception
+cross the engine's C frames: after the execution context retires, node handles
+read as `null` and the clock as 0. The QuickJS backend keeps its field-type
+prototypes and `outputOnly` slots in native context state, out of script reach.
+
+A handler may enroll or detach Scripts (`createX3DFromString` plus insertion, a
+`directOutput` write): ScriptSystem walks its list by index and defers erasing a
+detached entry until the walk ends, and an entry's deferred events are taken as
+a batch, so events a handler defers run in the next pass.
 
 ## How it is tested
 

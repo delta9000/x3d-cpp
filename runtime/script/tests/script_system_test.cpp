@@ -606,3 +606,41 @@ TEST_CASE("resource limits are applied before script enrollment") {
   CHECK_MESSAGE((threw),
                 "changing system quotas after enrollment rejected explicitly");
 }
+
+// Two ticks at the same time are two timestamps: each gets prepareEvents.
+TEST_CASE("prepare events runs on every tick, even at an equal time") {
+  X3DExecutionContext ctx;
+  Script script = makeScript();
+  auto engine = std::make_shared<MockScriptEngine>();
+  auto sys = std::make_shared<ScriptSystem>(engine, "b", "v");
+  ctx.addScriptSystem(sys);
+  sys->attach(&script, ctx);
+  ctx.tick(1.0);
+  ctx.tick(1.0);
+  CHECK(engine->count("prepareEvents") == 2);
+}
+
+// A handler may detach and enroll Scripts while the system walks its list.
+TEST_CASE("handlers can detach and attach scripts during a flush") {
+  X3DExecutionContext ctx;
+  Script a = makeScript(false, /*mustEvaluate=*/false);
+  Script b = makeScript(false, /*mustEvaluate=*/false);
+  Script c = makeScript();
+  auto engine = std::make_shared<MockScriptEngine>();
+  auto sys = std::make_shared<ScriptSystem>(engine, "b", "v");
+  sys->attach(&a, ctx);
+  sys->attach(&b, ctx);
+  engine->on("go", [&](SaiContext &, const std::any &, double) {
+    sys->detach(&a, ctx);
+    sys->attach(&c, ctx);
+  });
+  sys->deliverInputEvent(&a, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  sys->deliverInputEvent(&a, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  sys->deliverInputEvent(&b, "go", std::any(1.0), X3DFieldType::SFTime, 1.0);
+  sys->runEventsProcessed(ctx);
+  CHECK_MESSAGE(engine->count("invoke") == 2,
+                "a's second deferred event is dropped once a is detached; b still runs");
+  CHECK(sys->handleFor(&a) == kInvalidScriptHandle);
+  CHECK(sys->handleFor(&c) != kInvalidScriptHandle);
+  CHECK(sys->saiFor(&a) == nullptr);
+}
