@@ -145,6 +145,7 @@ handles values generically needs one switch instead of an `any_cast` per C++ typ
 | `get<T>()`, `type()`, `isMF()` | The stored value when `T` is the storage type (SFTime and SFDouble both store `double`; SFString and SFEnum both store `std::string`; MFEnum stores one token per element) |
 | `floats()`, `doubles()` | Float or double tuple types (scalars, vectors, colours, rotations, quaternions, matrices, SF and MF) as one flat span aliasing the storage |
 | `toAny()`, `fromAny(type, any)` | Conversion to and from the reflection thunks' `std::any` |
+| `sdk::findField(node, name)` | The reflected `FieldInfo` for an X3D field name, or null; pass it to `readFieldValue` |
 | `sdk::readFieldValue(node, info)` | A reflected field's current value, enum fields as tokens |
 | `ctx.writeField(node, field, FieldValue)`, `ctx.postEvent(node, field, FieldValue)` | As the `std::any` overloads, plus `TypeMismatch` when `type()` differs from the declared field type |
 | `FieldEvent::fieldValue()` | A listener's delivered value as a `FieldValue` |

@@ -185,11 +185,15 @@
         "AUD-PROTO-1",
         "DIAG-NESTED-PROTO-USE",
         "DIAG-PROFILE-COERCE",
+        "DIAG-UNKNOWN-FIELD",
         "DIAG-UNKNOWN-NODE",
         "ENC-C14N-ATTR",
         "ENC-JSON-CTRL",
         "ENC-JSON-UNIT",
         "ENC-MFSTRING-READ",
+        "ENC-NEGATIVE-ZERO",
+        "ENC-NONFINITE-NUMBER",
+        "ENC-UTF8-MALFORMED",
         "ENC-VRML-STRING",
         "META-EXTENDED-ATTRIBUTES-WRITE",
         "PROTO-CHILD-ORDER",
@@ -441,13 +445,15 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19776-1 4.3.1; XML 1.0 2.11, 3.3.3; ISO 19776-3 (head/unit); 19775-1 7.2.5 UNIT; 4.4.2.2, 4.4.8.2; ISO 19776-1; 19775-1 7; 7.2.5.3 (profile); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19776-1 4.3; XML 1.0 3.3.3; ISO/IEC 19776-1 4.3; 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19776-1 4.3.1; XML 1.0 2.11, 3.3.3; ISO 19776-3 (head/unit); 19775-1 7.2.5 UNIT; ISO 19776-1; 19776-2; 19776-5; ISO 19776-1; RFC 8259; RFC 3629; 4.4.2.2, 4.4.8.2; ISO 19776-1; 19775-1 7; 7.2.5.3 (profile); ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19776-1 4.3; XML 1.0 3.3.3; ISO/IEC 19776-1 4.3; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DIAG-PROFILE-COERCE",
+            "DIAG-UNKNOWN-FIELD",
             "DIAG-UNKNOWN-NODE",
             "ENC-JSON-UNIT",
+            "ENC-UTF8-MALFORMED",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -2869,11 +2875,13 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 5 (field types); ISO/IEC 19776-1 5, 19776-2 5; ISO/IEC 19775-1 4.4.3 (DEF/USE semantics); ISO/IEC 19775-1 4.4.8.2; 4.4.3, 4.4.8.2; 10.4.4",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; ISO/IEC 19776-1 5.5, 5.6, 5.8; ISO/IEC 19776-2 5.5, 5.6, 5.8, A.4; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 5.3; 19775-1 5.3.4; ISO 19776-1 5.3; 10.2.1; 4.4.2.2, 4.4.8.2; 4.3.6; 7.2.5.5; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 5 (field types); ISO/IEC 19776-1 5, 19776-2 5; ISO/IEC 19775-1 4.4.3 (DEF/USE semantics); ISO/IEC 19775-1 4.4.8.2; 4.4.3, 4.4.8.2; 10.4.4",
           "exists": true,
           "extracts": "n/a",
           "findings": [
             "DELTA-HOST-WRITES",
+            "ENC-NEGATIVE-ZERO",
+            "ENC-NONFINITE-NUMBER",
             "ENC-VRML97-WRITE",
             "EXTRACT-VISIBILITY-HINT-DELTA",
             "GRP-ADDCHILDREN",
@@ -6489,7 +6497,8 @@
         "SCRIPT-SFNODE-FIELD-ACCESS",
         "SCRIPT-SFNODE-REFERENCE",
         "SCRIPT-UNBOUNDED-MEMORY",
-        "SCRIPT-URL-EVENT-RELOAD"
+        "SCRIPT-URL-EVENT-RELOAD",
+        "SCRIPT-URL-INLINE-PREFERENCE"
       ],
       "levels": [
         1
@@ -6499,7 +6508,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
           "exists": true,
           "extracts": "n/a",
           "findings": [
@@ -6547,7 +6556,8 @@
             "SCRIPT-SFNODE-FIELD-ACCESS",
             "SCRIPT-SFNODE-REFERENCE",
             "SCRIPT-UNBOUNDED-MEMORY",
-            "SCRIPT-URL-EVENT-RELOAD"
+            "SCRIPT-URL-EVENT-RELOAD",
+            "SCRIPT-URL-INLINE-PREFERENCE"
           ],
           "geometry": false,
           "interfaces": [
@@ -12051,6 +12061,66 @@
       "summary": "X3D-JSON writer emits raw control chars (`\\\\b \\\\f`, any U+0000\u2013001F) which RFC 8259 forbids; reader passes a lone surrogate through as malformed UTF-8."
     },
     {
+      "clause": "ISO 19776-1; 19776-2; 19776-5",
+      "component": "Core",
+      "id": "DIAG-UNKNOWN-FIELD",
+      "nodes": [
+        "WorldInfo"
+      ],
+      "note": "Every reader records ReaderWarning{Kind::UnknownField}; ClassicVrmlReader/Vrml97Reader record each recovery as ReaderWarning{Kind::Syntax} (preserved when nothing was discarded). validate reports them as `field` and `syntax`; convert refuses the discarded ones without --allow-lossy. Tests: core_diagnostics_test.cpp (unknown field, syntax recoveries, unknown-node line).",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "An unknown or misspelled field name (`translaton`) and every ClassicVRML/VRML97 syntax recovery were discarded with no diagnostic: `x3d validate` reported the file valid and `x3d convert` dropped the value without `--allow-lossy`."
+    },
+    {
+      "clause": "ISO 19776-1 5.3; 19775-1 5.3.4",
+      "component": "Core",
+      "id": "ENC-NONFINITE-NUMBER",
+      "nodes": [
+        "Transform"
+      ],
+      "note": "parseFloat/parseDouble read non-finite and out-of-range tokens as 0, checkValueSyntax reports a float-typed value beyond float range (so SceneBuilder::set rejects it), and writeGlb writes a node matrix with a non-finite cell as the identity with an affine bottom row. Tests: value_syntax_test.cpp, gltf_writer_test.cpp, authoring_builder_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "`inf`/`nan` tokens were diagnosed but stored, so GLB export wrote an all-zero matrix, the JSON and canonical writers threw and XML wrote `nan`; a float-typed `1e39` passed the syntax check and silently became 0."
+    },
+    {
+      "clause": "ISO 19776-1; RFC 8259; RFC 3629",
+      "component": "Core",
+      "id": "ENC-UTF8-MALFORMED",
+      "nodes": [
+        "WorldInfo"
+      ],
+      "note": "The writers' escapers replace each malformed byte with U+FFFD (codecs/Utf8.hpp), and parseDocument records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp, gltf_writer_test.cpp, core_diagnostics_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Malformed UTF-8 in DEF names and strings passed into XML, canonical XML, X3D-JSON and the GLB JSON chunk."
+    },
+    {
+      "clause": "ISO 19776-1 5.3",
+      "component": "Core",
+      "id": "ENC-NEGATIVE-ZERO",
+      "nodes": [
+        "Transform"
+      ],
+      "note": "fmtFloat/fmtDouble write `-0`. Test: fval_extended_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Negative zero was written as `0`, so a round trip changed the value's sign bit."
+    },
+    {
+      "clause": "29.2.8; 9.2.1",
+      "component": "Scripting",
+      "id": "SCRIPT-URL-INLINE-PREFERENCE",
+      "nodes": [
+        "Script"
+      ],
+      "note": "Only an inline body in the first url entry is copied. Test: core_diagnostics_test.cpp.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "The ClassicVRML and JSON readers copied the first `ecmascript:` url entry into Script.sourceCode even when an external entry came first, so after a conversion the inline fallback ran instead of the preferred script."
+    },
+    {
       "clause": "29.2; 4.4.8.3",
       "id": "SCRIPT-EVENTIN",
       "interfaces": [
@@ -14865,10 +14935,10 @@
     ]
   },
   "summary": {
-    "closed_count": 416,
+    "closed_count": 421,
     "component_count": 37,
     "deferred_count": 4,
-    "finding_count": 430,
+    "finding_count": 435,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,

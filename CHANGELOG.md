@@ -546,6 +546,16 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **`collectRangeWarnings` moved into `x3d::runtime`.** It was declared in the
+  global namespace; `x3d::authoring` and `x3d::sdk` re-export it. Code that
+  called it unqualified adds `x3d::runtime::` or a using-declaration.
+- **`ReaderWarning::Kind` gains `UnknownField` and `Syntax`, and
+  `DiagnosticCategory` gains `UnknownField` (`field`) and `Syntax`
+  (`syntax`).** Existing values keep their meaning; the C ABI reports both as
+  `X3D_DIAGNOSTIC_READER`.
+- **`sdk::findField` is exported**, so a host can read any field by name with
+  `sdk::readFieldValue(node, *sdk::findField(node, name))`.
+
 - **`ScriptSystem::setResolverWithBase(resolver, baseUrl)` drops its scene
   argument.** Pass the scene with `ScriptSystem::setScene`, which also gives
   Scripts `Browser.currentScene`.
@@ -737,6 +747,29 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   that a material's MultiTexture arrives as one texture per stage, which
   interaction calls need `interactive`, and how long field-description names
   last.
+- Unknown field names are reported by every reader as `field` diagnostics,
+  and ClassicVRML/VRML97 syntax recoveries as `syntax` diagnostics;
+  `x3d validate` no longer calls such a file valid, and `x3d convert` refuses
+  the discarded content without `--allow-lossy`.
+- A ClassicVRML unknown-node warning names the line of the node type, not the
+  line of the next token.
+- The ClassicVRML and JSON readers copy an inline `ecmascript:` url body into
+  `Script.sourceCode` only when it is the first url entry, so an inline
+  fallback no longer runs ahead of the preferred external script.
+- `inf`, `nan` and out-of-range number tokens read as 0, as the `value`
+  warning says; a float-typed value beyond float range is reported and
+  rejected by `SceneBuilder::set` and `parseFieldValue`. `writeGlb` never
+  writes a node matrix that does not decompose into TRS.
+- Malformed UTF-8 in names and strings is written as U+FFFD by the XML,
+  canonical XML, X3D-JSON and GLB writers, and reading such input records a
+  `value` warning.
+- `SceneBuilder::route` and `routeUnchecked` reject an endpoint that is not in
+  the builder's document (a detached node, or another builder's).
+- One bad IS mapping on an inputOutput PROTO field gives one
+  InterfaceMismatch warning, not two.
+- Negative zero is written as `-0` and reads back with its sign.
+- `parseFieldValue` accepts double-quoted SFEnum/MFEnum tokens
+  (`"LEFT" "TOP"`), the XML attribute form the readers accept.
 
 - **Extraction on hostile input.** Grid size estimates saturate instead of
   wrapping past `maxMeshVertices`; fan, strip and line counts are clamped to

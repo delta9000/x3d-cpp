@@ -2,11 +2,18 @@
 #ifndef X3D_CODECS_JSON_STRING_HPP
 #define X3D_CODECS_JSON_STRING_HPP
 
+#include "Utf8.hpp"
+
 #include <cstdio>
 #include <string>
 
 namespace x3d::json {
-inline std::string quote(const std::string &s) {
+/// A JSON string literal for `s`: quotes, backslashes and C0 controls are
+/// escaped, and each malformed UTF-8 byte becomes U+FFFD.
+inline std::string quote(const std::string &text) {
+  const bool malformed = x3d::codec::utf8::firstInvalid(text) != std::string::npos;
+  const std::string cleaned = malformed ? x3d::codec::utf8::sanitize(text) : std::string();
+  const std::string &s = malformed ? cleaned : text;
   std::string out = "\"";
   for (char c : s) {
     switch (c) {

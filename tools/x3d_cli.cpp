@@ -207,8 +207,9 @@ int cmdConvert(const std::vector<std::string> &args) {
         "  Override with -f xml|vrml|vrml97|json. Use -f without an output file for stdout.\n"
         "  Use --precision N to round floating-point fields to N significant digits (1-17).\n"
         "\n"
-        "  Unknown-node data loss is rejected before writing. Use --allow-lossy\n"
-        "  to explicitly permit it; reader warnings still describe the loss.\n"
+        "  Data loss (unknown nodes, unknown fields, input skipped during syntax\n"
+        "  recovery) is rejected before writing. Use --allow-lossy to explicitly\n"
+        "  permit it; reader warnings still describe the loss.\n"
         "  VRML97 down-conversion warnings are printed to stderr.\n"
         "  Exit codes: 0 ok, 1 usage error, 2 parse/IO failure or lossy conversion.\n";
 
@@ -315,13 +316,22 @@ int cmdConvert(const std::vector<std::string> &args) {
     surfaceWarnings(doc);
 
     // XML, ClassicVRML and JSON retain opaque unknown nodes; VRML97 cannot.
-    // A reader may also already have discarded unknown content. Fail before
-    // opening the output file so a rejected conversion cannot truncate it.
+    // A reader may also already have discarded unknown content: an unknown
+    // node or field, or input skipped while recovering from bad syntax. Fail
+    // before opening the output file so a rejected conversion cannot
+    // truncate it.
+    using ReaderKind = x3d::runtime::ReaderWarning::Kind;
     for (const auto &w : doc.readerWarnings) {
-        if (w.kind == x3d::runtime::ReaderWarning::Kind::UnknownNode &&
-            (!w.preserved || fmt == OutFmt::VRML97) && !allowLossy) {
+        if (allowLossy) break;
+        if (w.kind == ReaderKind::UnknownNode && (!w.preserved || fmt == OutFmt::VRML97)) {
             std::cerr << "error: conversion would lose unknown-node content; "
                          "use --allow-lossy to permit this loss\n";
+            return 2;
+        }
+        if ((w.kind == ReaderKind::UnknownField || w.kind == ReaderKind::Syntax) &&
+            !w.preserved) {
+            std::cerr << "error: conversion would lose content the reader discarded ("
+                      << w.detail << "); use --allow-lossy to permit this loss\n";
             return 2;
         }
     }
@@ -456,6 +466,9 @@ int cmdValidate(const std::vector<std::string> &args) {
         "    inline    an unresolved Inline url\n"
         "    node      an unknown or misspelled node element (kept as opaque\n"
         "              content by the XML reader, discarded by the others)\n"
+        "    field     an unknown or misspelled field name (discarded)\n"
+        "    syntax    a ClassicVRML/VRML97 syntax recovery (stray token, missing\n"
+        "              '}', assumed header)\n"
         "    use       a USE inside the node it names, dropped by the reader\n"
         "    version   a node, field or ROUTE/IS endpoint newer than the declared\n"
         "              X3D version (error)\n"

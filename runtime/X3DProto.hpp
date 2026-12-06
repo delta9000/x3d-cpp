@@ -129,13 +129,18 @@ struct ReaderWarning {
   // attaching it would make the node contain itself.
   // Version: a node type or field newer than the version the document declares
   // (kept and typed; see X3DVersionFit.hpp).
-  enum class Kind { UnknownNode, ProfileCoerced, Value, CyclicUse, Version };
+  // UnknownField: a field name the node type does not have; its value is
+  // discarded.
+  // Syntax: a ClassicVRML/VRML97 reader recovery (a stray token, a missing
+  // '}', a header the reader had to assume); `preserved` says whether content
+  // was kept.
+  enum class Kind { UnknownNode, ProfileCoerced, Value, CyclicUse, Version, UnknownField, Syntax };
   Kind kind;
   std::string detail;
   // Unknown-node content kept as runtime::UnknownNode, which the XML,
-  // ClassicVRML and JSON writers re-emit (VRML97 has no form for it). Other
-  // recovery may discard data; consumers such as convert must not mistake it
-  // for lossless IO.
+  // ClassicVRML and JSON writers re-emit (VRML97 has no form for it), or a
+  // Syntax note that discarded nothing. Other recovery may discard data;
+  // consumers such as convert must not mistake it for lossless IO.
   bool preserved = false;
 };
 

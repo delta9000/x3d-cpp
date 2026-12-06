@@ -206,6 +206,49 @@ int main() {
     check(!root->getDEF().empty(), "re-adding a parsed node shares it");
   }
 
+  // ---- a ROUTE joins nodes of this builder's document only ----
+  {
+    SceneBuilder mine, other;
+    auto clock = mine.add<TimeSensor>();
+    auto turn = mine.add<OrientationInterpolator>();
+    auto detached = mine.create<OrientationInterpolator>();
+    auto foreign = other.add<OrientationInterpolator>();
+    check(rejects([&] { mine.route(clock, "fraction_changed", detached, "set_fraction"); },
+                  "not in this builder's document"),
+          "route to a never-attached node is rejected");
+    check(rejects([&] { mine.route(clock, "fraction_changed", foreign, "set_fraction"); },
+                  "not in this builder's document"),
+          "route to another builder's node is rejected");
+    check(rejects([&] { mine.routeUnchecked(clock, "fraction_changed", detached, "x"); },
+                  "not in this builder's document"),
+          "routeUnchecked checks membership too");
+    mine.route(clock, "fraction_changed", turn, "set_fraction");
+    // A node attached under a root after an earlier route is found.
+    auto later = mine.add<Transform>().add<OrientationInterpolator>("children");
+    mine.route(clock, "fraction_changed", later, "set_fraction");
+    check(mine.document().scene.routes.size() == 2, "only in-document routes were added");
+  }
+
+  // ---- range checks are reachable from x3d::authoring ----
+  {
+    SceneBuilder ranged;
+    ranged.add<Shape>().add<Appearance>().add<Material>().with(
+        [](Material &m) { m.setDiffuseColorUnchecked({2.0f, 0.0f, 0.0f}); });
+    std::vector<x3d::core::RangeDiagnostic> out;
+    x3d::authoring::collectRangeWarnings(ranged.document().scene.rootNodes, out);
+    check(!out.empty(), "authoring::collectRangeWarnings reports an out-of-range value");
+  }
+
+  // ---- text values beyond float range are rejected ----
+  {
+    SceneBuilder far;
+    auto t = far.add<Transform>();
+    check(rejects([&] { t.set("translation", "1e39 0 0"); }, "outside float range"),
+          "an SFVec3f component beyond float range is rejected");
+    check(rejects([&] { t.set("translation", "inf 0 0"); }, "is not a number"),
+          "a non-finite SFVec3f component is rejected");
+  }
+
   if (failures == 0) std::cout << "authoring_builder_test: OK\n";
   else std::cout << xml;
   return failures == 0 ? 0 : 1;

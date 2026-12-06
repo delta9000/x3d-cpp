@@ -22,6 +22,8 @@
 #include <unordered_set>
 #include <vector>
 
+namespace x3d::runtime {
+
 namespace range_detail {
 
 /// Fixed-tuple view of the legacy MFFloat OrthoViewpoint field; absent if malformed.
@@ -178,5 +180,7 @@ inline std::vector<x3d::core::RangeDiagnostic> collectRangeWarnings(const x3d::n
   collectRangeWarnings(root, out);
   return out;
 }
+
+} // namespace x3d::runtime
 
 #endif // X3D_RANGE_VALIDATE_HPP

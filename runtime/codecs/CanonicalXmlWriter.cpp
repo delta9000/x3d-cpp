@@ -97,7 +97,10 @@ void CanonicalXmlWriter::renderCanonical(const xml::Element &el,
   os << "</" << el.name << ">\n";
 }
 
-std::string canonEscape(const std::string &s) {
+std::string canonEscape(const std::string &text) {
+  const bool malformed = utf8::firstInvalid(text) != std::string::npos;
+  const std::string cleaned = malformed ? utf8::sanitize(text) : std::string();
+  const std::string &s = malformed ? cleaned : text;
   std::string out;
   out.reserve(s.size());
   for (char c : s) {

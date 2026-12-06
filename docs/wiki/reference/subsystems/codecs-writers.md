@@ -126,9 +126,10 @@ throw `std::runtime_error` naming the field type when a value holds one.
 | `runtime/codecs/JsonWriter.hpp` | Runtime model → X3D-JSON; definitions in `JsonWriter.cpp` |
 | `runtime/codecs/CanonicalXmlWriter.{hpp,cpp}` | X3DC14N entry point, renderer, and value-formatting helpers |
 | `runtime/codecs/XmlGraphBuilder.{hpp,cpp}` | Shared XML graph construction; explicit value-format/default-comparison and child/attribute-order policies |
-| `runtime/codecs/FieldValueIO.hpp` | Bidirectional field-value IO: `formatValue` (`std::any` → wire string) and `parseValue` (wire string → `std::any`), all type-switched on `X3DFieldType`; also low-level helpers (`fmtFloat`, `parseFloat`, `tokenize`, `parseMFString`, …). Floats/doubles serialize in shortest round-trip form (`std::to_chars`): authored digits like `0.9` survive a round-trip verbatim instead of expanding to `0.899999976`, and `parse(format(v)) == v` bit-exactly (pinned by `fval_extended_test`). `CanonicalXmlWriter`'s `canonFmtFloat` is deliberately separate — X3DC14N owns its own pinned formatting contract. |
+| `runtime/codecs/FieldValueIO.hpp` | Bidirectional field-value IO: `formatValue` (`std::any` → wire string) and `parseValue` (wire string → `std::any`), all type-switched on `X3DFieldType`; also low-level helpers (`fmtFloat`, `parseFloat`, `tokenize`, `parseMFString`, …). Floats/doubles serialize in shortest round-trip form (`std::to_chars`): authored digits like `0.9` survive a round-trip verbatim instead of expanding to `0.899999976`, and `parse(format(v)) == v` bit-exactly, negative zero included (`-0`; pinned by `fval_extended_test`). `parseFloat`/`parseDouble` read `inf`, `nan` and out-of-range tokens as 0, the value the `value` diagnostic reports. `CanonicalXmlWriter`'s `canonFmtFloat` is deliberately separate — X3DC14N owns its own pinned formatting contract. |
 | `runtime/codecs/JsonString.hpp` | Shared JSON string escaping for JsonWriter and the two metadata strings in ClassicVRML comments; control characters never create extra comment lines |
 | `runtime/codecs/ProtoNameMaps.hpp` | `fieldTypeName()` and `accessTypeName()` — enum → string helpers shared by the writers; `fieldTypeFromName()` inverts `fieldTypeName()` for the XML, ClassicVRML and JSON readers; `accessTypeFromName()` accepts canonical names and VRML97 aliases |
+| `runtime/codecs/Utf8.hpp` / `.cpp` | UTF-8 well-formedness (RFC 3629): the JSON, XML, canonical XML and glTF escapers write U+FFFD for each malformed byte, and `parseDocument` records a `value` reader warning for input that is not UTF-8 |
 | `runtime/codecs/XmlLite.hpp` | Lightweight hand-written XML element tree and renderer used by `XmlWriter`, `CanonicalXmlWriter`, and `XmlReader` |
 | `runtime/codecs/XmlReader.hpp` | X3D-XML → runtime model (counterpart reader; out of scope for this page — see [Codec Readers](parse-readers.md)) |
 | `runtime/codecs/tests/` | Per-writer and cross-writer round-trip tests |
@@ -215,7 +216,7 @@ in `FieldValueIO.hpp`; the readers keep `parseValue`.
 | SFBool | Anything but `true`, `false`, `TRUE`, `FALSE` |
 | MFString | An element that is not double-quoted, an unterminated quote, an escape other than `\"` and `\\` |
 | SFImage, MFImage | Pixel counts other than width × height, pixels wider than `numComponents` bytes, more than 4 components. Empty text is an empty MFImage and an error for SFImage |
-| SFEnum, MFEnum | Quoted tokens, or not exactly one SFEnum token. Whether a token is valid is checked where the field is known (`writeField`, retained ingress) |
+| SFEnum, MFEnum | An empty token, a single-quoted or half-quoted token, or not exactly one SFEnum token. Each token may be bare or wrapped in one pair of double quotes (`"LEFT" "TOP"`, the XML attribute form). Whether a token is valid is checked where the field is known (`writeField`, retained ingress) |
 | SFNode, MFNode | Always: nodes have no text form |
 
 ### Serialization strategy common to all writers

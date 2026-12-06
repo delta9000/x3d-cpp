@@ -67,10 +67,12 @@ VRML97 down-conversion warnings go to stderr and permit output. The
 the mappings and omissions. See [Convert a scene](../../how-to/convert-a-scene.md)
 for examples.
 
-`convert` rejects unknown-node data loss before opening its output file.
-XML, ClassicVRML and JSON output preserve opaque unknown nodes from any reader.
-For VRML97 output, or content a reader has discarded, pass `--allow-lossy` to
-permit conversion. Diagnostics remain visible.
+`convert` rejects data loss before opening its output file: an unknown node
+the output cannot carry, an unknown field, or input a ClassicVRML/VRML97 reader
+skipped while recovering from bad syntax. XML, ClassicVRML and JSON output
+preserve opaque unknown nodes from any reader. For VRML97 output, or content a
+reader has discarded, pass `--allow-lossy` to permit conversion. Diagnostics
+remain visible.
 
 ## Validation
 
@@ -84,6 +86,8 @@ permit conversion. Diagnostics remain visible.
 | `range` | warning | An out-of-range value (`collectRangeWarnings`). |
 | `hanim` | warning or error | Nonstandard names are warnings. Duplicate joint names, invalid LOAs, missing required joints, and unexpected parents are errors. In X3D 3.x, these checks apply to humanoids that explicitly select HAnim 2.x. See [H-Anim](hanim.md#standard-names-and-levels-of-articulation). |
 | `proto`, `inline`, `node` | warning | Expansion and reader-recovery diagnostics. |
+| `field` | warning | A field name the node type does not have; every reader discards its value. |
+| `syntax` | warning | A ClassicVRML/VRML97 recovery: a stray token or `}`, a missing `}`, a skipped value, or an assumed VRML97 header. |
 | `profile` | warning or error | A warning for an unknown `profile=` token the reader coerced to Interchange; an error for a component that exceeds the declared profile and its `<component>` statements. |
 | `use` | warning | A USE inside the body of the node it names, which the reader dropped because the node would contain itself. |
 | `version` | error | An authored node type, field or ROUTE/IS endpoint newer than the declared X3D version, e.g. `EnvironmentLight` in a 4.0 file, or a ROUTE from `ImageTexture.width` (`collectVersionWarnings`, ADR-0077). |

@@ -20,11 +20,13 @@
 //     holds nodes;
 //   - set() names a real, writable field, and text values are well formed
 //     for the field's type (arity and number syntax; enum tokens);
-//   - a ROUTE names real fields, runs from an output to an input, and joins
-//     fields of one type;
+//   - a ROUTE joins two nodes already in the document, names real fields,
+//     runs from an output to an input, and joins fields of one type;
 //   - a DEF name is bound to one node only.
 // Not checked: whether a child's node type is legal in the slot (the bindings
-// keep node slots untyped) and value ranges (run validateRanges on the result).
+// keep node slots untyped) and value ranges (run
+// x3d::runtime::collectRangeWarnings on the result; x3d::authoring and x3d::sdk
+// re-export it).
 #ifndef X3D_RUNTIME_SCENE_BUILDER_HPP
 #define X3D_RUNTIME_SCENE_BUILDER_HPP
 
@@ -171,7 +173,10 @@ public:
     // Nodes already in the scene count as attached, so attaching one again
     // shares it (DEF/USE) instead of writing a copy.
     std::unordered_set<const X3DNode *> seen;
-    auto mark = [this](const std::shared_ptr<X3DNode> &n) { attached_[n.get()] = n; };
+    auto mark = [this](const std::shared_ptr<X3DNode> &n) {
+      attached_[n.get()] = n;
+      reachable_[n.get()] = n;
+    };
     for (const auto &root : doc_.scene.rootNodes)
       if (root) detail::walkNodes(root, seen, mark);
   }
@@ -218,8 +223,10 @@ public:
   /**
    * @brief Add a checked ROUTE. An endpoint without a DEF gets a generated
    *        one, since an encoded ROUTE can only name its endpoints.
-   * @throws std::invalid_argument for an unknown field, a source that is not
-   *         an output, a destination that is not an input, or a type mismatch.
+   * @throws std::invalid_argument for an endpoint that is not in this
+   *         builder's document (not reachable from a root), an unknown field,
+   *         a source that is not an output, a destination that is not an
+   *         input, or a type mismatch.
    */
   SceneBuilder &route(const std::shared_ptr<X3DNode> &from,
                       const std::string &fromField,
@@ -251,12 +258,17 @@ public:
   }
 
   /// Add a ROUTE without field checks: for fields reflection cannot see
-  /// (Script and shader author fields, ProtoInstance interfaces).
+  /// (Script and shader author fields, ProtoInstance interfaces). Both
+  /// endpoints must still be in the document.
   SceneBuilder &routeUnchecked(const std::shared_ptr<X3DNode> &from,
                                const std::string &fromField,
                                const std::shared_ptr<X3DNode> &to,
                                const std::string &toField) {
     if (!from || !to) detail::fail("route: null endpoint");
+    for (const auto *end : {&from, &to})
+      if (!inDocument(*end))
+        detail::fail("route: " + detail::describe(**end) +
+                     " is not in this builder's document (attach it first)");
     // Name the source before the sink: constructor-argument evaluation order
     // is unspecified (gcc and clang differ), and generated DEFs must not be.
     std::string fromDef = ensureDef(from);
@@ -339,6 +351,7 @@ public:
     doc_ = x3d::runtime::X3DDocument{};
     nextDef_ = 1;
     attached_.clear();
+    reachable_.clear();
     return out;
   }
 
@@ -353,6 +366,23 @@ private:
     }
     if (fresh) adoptDef(node);
     else ensureDef(node);
+  }
+
+  // Whether `node` is reachable from a root of the document. The set of
+  // reachable nodes is cached and walked again on a miss, so a node attached
+  // since the last walk is found.
+  bool inDocument(const std::shared_ptr<X3DNode> &node) {
+    const auto known = [&] {
+      auto it = reachable_.find(node.get());
+      return it != reachable_.end() && it->second.lock() == node;
+    };
+    if (known()) return true;
+    reachable_.clear();
+    std::unordered_set<const X3DNode *> seen;
+    auto mark = [this](const std::shared_ptr<X3DNode> &n) { reachable_[n.get()] = n; };
+    for (const auto &root : doc_.scene.rootNodes)
+      if (root) detail::walkNodes(root, seen, mark);
+    return known();
   }
 
   std::string ensureDef(const std::shared_ptr<X3DNode> &node) {
@@ -373,6 +403,8 @@ private:
   /// Nodes attached once already. Weak, so a freed node's address reused by
   /// a new node does not count as attached.
   std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>> attached_;
+  /// Nodes reachable from a root when inDocument last walked the scene.
+  std::unordered_map<const X3DNode *, std::weak_ptr<X3DNode>> reachable_;
 };
 
 // ---- Node<T> members that need the complete SceneBuilder ----

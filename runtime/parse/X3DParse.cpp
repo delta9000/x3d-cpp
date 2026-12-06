@@ -1,4 +1,5 @@
 #include "X3DParse.hpp"
+#include "Utf8.hpp"
 
 #include "../InlineExpand.hpp"
 #include "ClassicVrmlReader.hpp"
@@ -453,6 +454,12 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   for (const auto &d : valueDiagnostics)
     doc.readerWarnings.push_back(
         {runtime::ReaderWarning::Kind::Value, d.message()});
+  // Strings keep malformed bytes as read; the writers replace each with U+FFFD.
+  if (const auto bad = utf8::firstInvalid(body); bad != std::string_view::npos)
+    doc.readerWarnings.push_back(
+        {runtime::ReaderWarning::Kind::Value,
+         "input is not valid UTF-8 (first malformed byte at offset " + std::to_string(bad) +
+             "); writers replace each malformed byte with U+FFFD"});
   validateUnits(doc);
   snapshotSourceProvenance(doc, baseUrl);
   // ADR-0033: drop any PROTO/EXTERNPROTO that reuses a built-in node name (the
@@ -466,7 +473,7 @@ parseDocumentImpl(const std::string &text, Encoding hint,
   runtime::applyVersionDefaults(doc);
   // Surface out-of-range values the lenient readers kept (structured channel;
   // parseFile flows through here, so this is the single collection site).
-  collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings);
+  runtime::collectRangeWarnings(doc.scene.rootNodes, doc.rangeWarnings);
   // Expand captured PROTO/EXTERNPROTO instances after range-warning collection,
   // splicing primaries into their parent slots. Local PROTOs always expand;
   // EXTERN instances resolve through `resolver` (default: sibling-file lookup).

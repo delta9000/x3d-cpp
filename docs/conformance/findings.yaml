@@ -2114,6 +2114,62 @@
   summary: X3D-JSON writer emits raw control chars (`\\b \\f`, any U+0000–001F) which RFC 8259 forbids; reader passes a lone surrogate through as malformed UTF-8.
   note: "codec_string_hardening_test.cpp: JSON output escapes control characters."
 
+- id: DIAG-UNKNOWN-FIELD
+  nodes: [WorldInfo]
+  component: Core
+  clause: "ISO 19776-1; 19776-2; 19776-5"
+  severity: minor
+  status: fixed
+  summary: "An unknown or misspelled field name (`translaton`) and every ClassicVRML/VRML97 syntax recovery were discarded with no diagnostic: `x3d validate` reported the file valid and `x3d convert` dropped the value without `--allow-lossy`."
+  note: >-
+    Every reader records ReaderWarning{Kind::UnknownField}; ClassicVrmlReader/Vrml97Reader record each
+    recovery as ReaderWarning{Kind::Syntax} (preserved when nothing was discarded). validate reports them
+    as `field` and `syntax`; convert refuses the discarded ones without --allow-lossy. Tests:
+    core_diagnostics_test.cpp (unknown field, syntax recoveries, unknown-node line).
+
+- id: ENC-NONFINITE-NUMBER
+  nodes: [Transform]
+  component: Core
+  clause: "ISO 19776-1 5.3; 19775-1 5.3.4"
+  severity: minor
+  status: fixed
+  summary: "`inf`/`nan` tokens were diagnosed but stored, so GLB export wrote an all-zero matrix, the JSON and canonical writers threw and XML wrote `nan`; a float-typed `1e39` passed the syntax check and silently became 0."
+  note: >-
+    parseFloat/parseDouble read non-finite and out-of-range tokens as 0, checkValueSyntax reports a
+    float-typed value beyond float range (so SceneBuilder::set rejects it), and writeGlb writes a node
+    matrix with a non-finite cell as the identity with an affine bottom row. Tests: value_syntax_test.cpp,
+    gltf_writer_test.cpp, authoring_builder_test.cpp.
+
+- id: ENC-UTF8-MALFORMED
+  nodes: [WorldInfo]
+  component: Core
+  clause: "ISO 19776-1; RFC 8259; RFC 3629"
+  severity: minor
+  status: fixed
+  summary: "Malformed UTF-8 in DEF names and strings passed into XML, canonical XML, X3D-JSON and the GLB JSON chunk."
+  note: >-
+    The writers' escapers replace each malformed byte with U+FFFD (codecs/Utf8.hpp), and parseDocument
+    records a Value reader warning for input that is not UTF-8. Tests: codec_string_hardening_test.cpp,
+    gltf_writer_test.cpp, core_diagnostics_test.cpp.
+
+- id: ENC-NEGATIVE-ZERO
+  nodes: [Transform]
+  component: Core
+  clause: "ISO 19776-1 5.3"
+  severity: minor
+  status: fixed
+  summary: "Negative zero was written as `0`, so a round trip changed the value's sign bit."
+  note: "fmtFloat/fmtDouble write `-0`. Test: fval_extended_test.cpp."
+
+- id: SCRIPT-URL-INLINE-PREFERENCE
+  nodes: [Script]
+  component: Scripting
+  clause: "29.2.8; 9.2.1"
+  severity: minor
+  status: fixed
+  summary: "The ClassicVRML and JSON readers copied the first `ecmascript:` url entry into Script.sourceCode even when an external entry came first, so after a conversion the inline fallback ran instead of the preferred script."
+  note: "Only an inline body in the first url entry is copied. Test: core_diagnostics_test.cpp."
+
 # ══ BEHAVIORAL RUNTIME ══════════════════════════════════════════════════════
 
 - id: SCRIPT-EVENTIN

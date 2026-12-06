@@ -39,6 +39,8 @@ std::string_view categoryName(DiagnosticCategory category) {
   case Category::IlsCoordIndex: return "ils-coord-index";
   case Category::HAnim: return "hanim";
   case Category::DefName: return "def";
+  case Category::UnknownField: return "field";
+  case Category::Syntax: return "syntax";
   }
   return "unknown";
 }
@@ -86,11 +88,13 @@ void readerDiagnostics(const X3DDocument &doc, Diagnostics &out) {
   // exceedance: the document is not valid X3D at the version it declares.
   for (const auto &w : doc.readerWarnings) {
     using Kind = ReaderWarning::Kind;
-    const Category category = w.kind == Kind::UnknownNode ? Category::UnknownNode
-                              : w.kind == Kind::Value     ? Category::Value
-                              : w.kind == Kind::CyclicUse ? Category::CyclicUse
-                              : w.kind == Kind::Version   ? Category::Version
-                                                          : Category::ProfileToken;
+    const Category category = w.kind == Kind::UnknownNode    ? Category::UnknownNode
+                              : w.kind == Kind::Value        ? Category::Value
+                              : w.kind == Kind::CyclicUse    ? Category::CyclicUse
+                              : w.kind == Kind::Version      ? Category::Version
+                              : w.kind == Kind::UnknownField ? Category::UnknownField
+                              : w.kind == Kind::Syntax       ? Category::Syntax
+                                                             : Category::ProfileToken;
     add(out, category, w.kind == Kind::Version ? Severity::Error : Severity::Warning, w.detail);
   }
 }
