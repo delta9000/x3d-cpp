@@ -37,10 +37,9 @@ ComposedShader can contain field declarations, but no CDATA section of plain-tex
 
 ## Findings
 
-- **REQ-SHADER-3** [minor/open] (31.2.2; 31.2.4): Geometry and tessellation stages are not linked, cube and 3D textures do not reach sampler uniforms, and node-valued author fields are read only from XML.
-    - Geometry and tessellation stages are assembled into ShaderProgramDesc, but the GL PoC links only VERTEX+FRAGMENT and the CPU host interprets only the FRAGMENT stage (its rasterizer supplies the varyings). Texture fields are bound as sampler2D only: cube-map and 3D texture nodes reach ShaderFieldBinding::textures but neither host binds samplerCube or sampler3D. SFImage, MFImage and MFString fields have no GLSL form. Codecs: Classic and JSON readers capture programmable-shader declarations and node-valued author defaults; the XML writer re-emits author fields only for Script (ComposedShader/ShaderProgram fields are dropped on write). Acceptance: geometry/tessellation stages linked where the host supports them, samplerCube/sampler3D bindings, and node-valued author fields in every encoding.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **DELTA-DIRECTOUTPUT-AUTHOR** [major/fixed] (ISO/IEC 19775-1 §29.2.6, §31.2.4): Script directOutput writes to shader author fields notify dirty tracking and update extracted uniforms.
     - **DELTA-SHADER-AUTHOR-NODE** [major/fixed] (ISO/IEC 19775-1 §31.2.4): Replacing an SFNode or MFNode shader author field rebuilds extraction dependencies on its new subtree.
@@ -52,6 +51,7 @@ ComposedShader can contain field declarations, but no CDATA section of plain-tex
     - **SHADER-AUTHOR-FIELD-CODECS-READ** [major/fixed] (ISO/IEC 19776-2 A.3; ISO/IEC 19776-5 Annex A): Classic and JSON readers capture programmable-shader author field declarations and defaults.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **REQ-SHADER-2** [minor/fixed] (31.2.4; 31.4): Texture (SFNode/MFNode) and array (MF) author-field uniforms reach the program descriptor and both reference hosts bind them.
+    - **REQ-SHADER-3** [minor/fixed] (31.2.2; 31.2.4; Annex I): Geometry and tessellation stages link in the GL host, cube and 3D textures reach samplerCube and sampler3D uniforms, SFImage fields reach int arrays, and node-valued author fields round-trip in every encoding.
 
 ## Scenes
 

@@ -10320,7 +10320,7 @@
         {
           "behaves": "partial",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
           "exists": true,
           "extracts": "n/a",
           "field_scenes": {
@@ -10431,7 +10431,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a731.2.4; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 4.4.2.2, 4.4.8.2; 31.2.2.3; 31.2.4; 31.3.2; 31.4; 31.2.4; 31.4; 31.2.2; 31.2.4; ISO/IEC 19776-2 A.3; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 31; ISO/IEC 19776-2, A.3; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "ISO/IEC 19775-1 \u00a731.2.4; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 4.4.2.2, 4.4.8.2; 31.2.2.3; 31.2.4; 31.3.2; 31.4; 31.2.4; 31.4; 31.2.2; 31.2.4; Annex I; ISO/IEC 19776-2 A.3; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 31; ISO/IEC 19776-2, A.3; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_scenes": {
@@ -10647,7 +10647,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a731.2.4; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 4.4.2.2, 4.4.8.2; 31.2.2.3; 31.2.4; 31.3.2; 31.4; 31.2.4; 31.4; 31.2.2; 31.2.4; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "ISO/IEC 19775-1 \u00a731.2.4; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 4.4.2.2, 4.4.8.2; 31.2.2.3; 31.2.4; 31.3.2; 31.4; 31.2.4; 31.4; 31.2.2; 31.2.4; Annex I; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_scenes": {
@@ -10735,7 +10735,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a731.2.4; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 4.4.2.2, 4.4.8.2; 31.2.2.3; 31.2.4; 31.3.2; 31.4; 31.2.4; 31.4; 31.2.2; 31.2.4; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19776-2 A.3; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 31; ISO/IEC 19776-2, A.3; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
+          "clause": "ISO/IEC 19775-1 \u00a731.2.4; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 4.4.2.2, 4.4.8.2; 31.2.2.3; 31.2.4; 31.3.2; 31.4; 31.2.4; 31.4; 31.2.2; 31.2.4; Annex I; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19776-2 A.3; ISO/IEC 19776-5 Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 31; ISO/IEC 19776-2, A.3; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10",
           "exists": true,
           "extracts": "n/a",
           "field_scenes": {
@@ -18536,7 +18536,7 @@
       "summary": "Texture (SFNode/MFNode) and array (MF) author-field uniforms reach the program descriptor and both reference hosts bind them."
     },
     {
-      "clause": "31.2.2; 31.2.4",
+      "clause": "31.2.2; 31.2.4; Annex I",
       "component": "Shaders",
       "id": "REQ-SHADER-3",
       "nodes": [
@@ -18545,10 +18545,10 @@
         "ShaderProgram",
         "Script"
       ],
-      "note": "Geometry and tessellation stages are assembled into ShaderProgramDesc, but the GL PoC links only VERTEX+FRAGMENT and the CPU host interprets only the FRAGMENT stage (its rasterizer supplies the varyings). Texture fields are bound as sampler2D only: cube-map and 3D texture nodes reach ShaderFieldBinding::textures but neither host binds samplerCube or sampler3D. SFImage, MFImage and MFString fields have no GLSL form. Codecs: Classic and JSON readers capture programmable-shader declarations and node-valued author defaults; the XML writer re-emits author fields only for Script (ComposedShader/ShaderProgram fields are dropped on write). Acceptance: geometry/tessellation stages linked where the host supports them, samplerCube/sampler3D bindings, and node-valued author fields in every encoding.",
+      "note": "FIXED (2026-12-06): the GL PoC links every part (linkAuthorProgram: VERTEX, FRAGMENT, GEOMETRY, TESS_CONTROL, TESS_EVALUATION; tessellation needs GL 4.0 or ARB_tessellation_shader, else the program is invalid) and draws GL_PATCHES for a program with a TESS_EVALUATION part. The CPU host runs no GEOMETRY or tessellation stage, so its validator reports such a program invalid and selection moves on (\u00a731.2.2.3). Annex I Table I.2 samplers: both hosts bind X3DTexture3DNode fields to sampler3D and X3DEnvironmentTextureNode fields (Composed, Image and GeneratedCubeMapTexture) to samplerCube; the PoC converts its six-layer cube to a GL_TEXTURE_CUBE_MAP on the GPU, and a generated cube used only by a shader field is rendered in both hosts. Table I.3: SFImage and MFImage fields fill ShaderFieldBinding::elements as int[] (width, height, components, packed pixels); SFString and MFString have no GLSL form. Classic VRML and JSON readers and all writers carry ComposedShader, ShaderProgram and PackagedShader author fields, node-valued ones included. Tests: shader_selection_test (SFImage/MFImage ints, cube and 3D kinds, extra stages, Classic and JSON node fields), author_shader_test (cpu_raster), author_shader_gl_test.py.",
       "severity": "minor",
-      "status": "open",
-      "summary": "Geometry and tessellation stages are not linked, cube and 3D textures do not reach sampler uniforms, and node-valued author fields are read only from XML."
+      "status": "fixed",
+      "summary": "Geometry and tessellation stages link in the GL host, cube and 3D textures reach samplerCube and sampler3D uniforms, SFImage fields reach int arrays, and node-valued author fields round-trip in every encoding."
     },
     {
       "clause": "34.2; 34.4.1-34.4.3",
@@ -20473,14 +20473,14 @@
     ]
   },
   "summary": {
-    "closed_count": 428,
+    "closed_count": 429,
     "component_count": 37,
     "deferred_count": 3,
     "finding_count": 441,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,
-      "minor": 11
+      "minor": 10
     }
   },
   "unresolved_findings": []

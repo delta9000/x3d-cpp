@@ -201,10 +201,78 @@ GLuint compileShader(GLenum stage, const std::string &src, const char *label,
   return sh;
 }
 
-// §31.3.2 isValid for this host: the program compiles and links in the
-// current GL context. Results are cached by source so selection (extractor and
-// ShaderSystem) compiles each distinct program once. Before the context exists
-// (the --headless probe) only the structural check runs.
+// GL stage of an author shader part; 0 for a stage the PoC does not link
+// (COMPUTE has no place in a draw).
+GLenum glStageOf(x3d::runtime::extract::ShaderStageDesc::Stage stage) {
+  using S = x3d::runtime::extract::ShaderStageDesc::Stage;
+  switch (stage) {
+    case S::Vertex: return GL_VERTEX_SHADER;
+    case S::Fragment: return GL_FRAGMENT_SHADER;
+    case S::Geometry: return GL_GEOMETRY_SHADER;
+    case S::TessControl: return GL_TESS_CONTROL_SHADER;
+    case S::TessEval: return GL_TESS_EVALUATION_SHADER;
+    default: return 0;
+  }
+}
+
+// Whether a program has a tessellation evaluation stage, so its draws submit
+// patches (GL_PATCHES) instead of triangles, lines or points.
+bool hasTessellation(const x3d::runtime::extract::ShaderProgramDesc &p) {
+  for (const auto &stage : p.stages)
+    if (stage.stage == x3d::runtime::extract::ShaderStageDesc::Stage::TessEval) return true;
+  return false;
+}
+
+// Compile and link every stage of an author program (VERTEX, FRAGMENT and,
+// when present, GEOMETRY, TESS_CONTROL and TESS_EVALUATION). Tessellation
+// needs GL 4.0 or ARB_tessellation_shader; without it, a program with those
+// stages fails here, so selection moves on to the next shader. Returns 0 with
+// `error` set on failure.
+GLuint linkAuthorProgram(const x3d::runtime::extract::ShaderProgramDesc &p, std::string &error) {
+  std::vector<GLuint> shaders;
+  auto cleanup = [&] {
+    for (GLuint sh : shaders) glDeleteShader(sh);
+  };
+  for (const auto &stage : p.stages) {
+    const GLenum type = glStageOf(stage.stage);
+    if (!type) {
+      error = "unsupported shader stage";
+      cleanup();
+      return 0;
+    }
+    if ((type == GL_TESS_CONTROL_SHADER || type == GL_TESS_EVALUATION_SHADER) &&
+        !GLAD_GL_ARB_tessellation_shader) {
+      error = "tessellation stages need OpenGL 4.0 or ARB_tessellation_shader";
+      cleanup();
+      return 0;
+    }
+    const GLuint sh = compileShader(type, stage.source, "author", &error);
+    if (!sh) {
+      cleanup();
+      return 0;
+    }
+    shaders.push_back(sh);
+  }
+  GLuint prog = glCreateProgram();
+  for (GLuint sh : shaders) glAttachShader(prog, sh);
+  glLinkProgram(prog);
+  cleanup();
+  GLint ok = GL_FALSE;
+  glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+  if (!ok) {
+    char log[2048] = {};
+    glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
+    error = log;
+    glDeleteProgram(prog);
+    return 0;
+  }
+  return prog;
+}
+
+// §31.3.2 isValid for this host: every stage compiles and the program links in
+// the current GL context. Results are cached by source so selection (extractor
+// and ShaderSystem) compiles each distinct program once. Before the context
+// exists (the --headless probe) only the structural check runs.
 x3d::runtime::extract::ShaderValidator makeGlShaderValidator(std::shared_ptr<bool> glReady) {
   namespace ex = x3d::runtime::extract;
   auto cache = std::make_shared<std::unordered_map<std::string, ex::ShaderValidation>>();
@@ -212,36 +280,17 @@ x3d::runtime::extract::ShaderValidator makeGlShaderValidator(std::shared_ptr<boo
     ex::ShaderValidation v = ex::structuralShaderValidation(p);
     if (!v.valid || !*glReady) return v;
     std::string key;
-    for (const auto &stage : p.stages) key += stage.source + "\n---\n";
+    for (const auto &stage : p.stages)
+      key += std::to_string(static_cast<int>(stage.stage)) + ':' + stage.source + "\n---\n";
     if (auto it = cache->find(key); it != cache->end()) return it->second;
-    GLuint vs = 0, fs = 0;
-    for (const auto &stage : p.stages) {
-      if (stage.stage == ex::ShaderStageDesc::Stage::Vertex)
-        vs = compileShader(GL_VERTEX_SHADER, stage.source, "author.vert", &v.error);
-      else if (stage.stage == ex::ShaderStageDesc::Stage::Fragment)
-        fs = compileShader(GL_FRAGMENT_SHADER, stage.source, "author.frag", &v.error);
-    }
-    if (vs && fs) {
-      GLuint prog = glCreateProgram();
-      glAttachShader(prog, vs);
-      glAttachShader(prog, fs);
-      glLinkProgram(prog);
-      GLint ok = GL_FALSE;
-      glGetProgramiv(prog, GL_LINK_STATUS, &ok);
-      if (ok) {
-        v = {true, {}};
-      } else {
-        char log[2048] = {};
-        glGetProgramInfoLog(prog, sizeof(log), nullptr, log);
-        v = {false, log};
-      }
+    std::string error;
+    if (const GLuint prog = linkAuthorProgram(p, error)) {
       glDeleteProgram(prog);
+      v = {true, {}};
     } else {
-      v = {false, v.error.empty() ? "vertex/fragment compile failed" : v.error};
+      v = {false, error.empty() ? "author program failed to link" : error};
+      std::fprintf(stderr, "[poc] author shader invalid: %s\n", v.error.c_str());
     }
-    if (vs) glDeleteShader(vs);
-    if (fs) glDeleteShader(fs);
-    if (!v.valid) std::fprintf(stderr, "[poc] author shader invalid: %s\n", v.error.c_str());
     (*cache)[key] = v;
     return v;
   };
@@ -1086,11 +1135,20 @@ template <typename F> void forEachTextureRef(const ex::MaterialDesc &m, F &&f) {
   if (m.backMaterial) forEachTextureRef(m.backMaterial->textures, f);
 }
 
-// §34.4.2: whether an item's material uses the GeneratedCubeMapTexture `node`.
+// Each TextureRef an item draws with: its material's and its author shader
+// fields'.
+template <typename F> void forEachTextureRef(const ex::RenderItem &it, F &&f) {
+  forEachTextureRef(it.material, f);
+  if (it.shaderProgram)
+    for (const ex::ShaderFieldBinding &field : it.shaderProgram->fields)
+      forEachTextureRef(field.textures, f);
+}
+
+// §34.4.2: whether an item uses the GeneratedCubeMapTexture `node`.
 bool usesGeneratedCube(const ex::RenderItem &it, const void *node) {
   if (!node) return false;
   bool uses = false;
-  forEachTextureRef(it.material, [&](const ex::TextureRef &r) {
+  forEachTextureRef(it, [&](const ex::TextureRef &r) {
     uses = uses || r.generatedCube.node == node;
   });
   return uses;
@@ -1156,6 +1214,187 @@ GLuint resolveCubeTex(const ex::TextureRef &cube, TextureCache &caches,
   return tex;
 }
 
+// Author samplerCube fields (Annex I Table I.2) need a GL_TEXTURE_CUBE_MAP,
+// while the PoC keeps cube maps as six-layer arrays (resolveCubeTex, the
+// generated cube targets). fromLayers converts an array on the GPU: each GL
+// face texel looks up the X3D face and texel that its direction pierces
+// (cubeFaceCoord, nearest), so texture(samplerCube, d) returns what
+// sampleCubeFaces(d) does. A static array converts once; a generated cube's
+// array converts again each frame it is used.
+class CubeMapConverter {
+public:
+  GLuint fromLayers(GLuint layers, bool dynamic, int frame) {
+    if (!layers) return 0;
+    auto it = cubes_.find(layers);
+    if (it != cubes_.end() && (!dynamic || it->second.frame == frame)) return it->second.tex;
+    GLint size = 0, format = 0;
+    glBindTexture(GL_TEXTURE_2D_ARRAY, layers);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_WIDTH, &size);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D_ARRAY, 0, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    if (size <= 0 || !program()) return 0;
+    Entry &e = cubes_[layers];
+    if (!e.tex || e.size != size || e.format != format) {
+      if (e.tex) glDeleteTextures(1, &e.tex);
+      glGenTextures(1, &e.tex);
+      glBindTexture(GL_TEXTURE_CUBE_MAP, e.tex);
+      for (int f = 0; f < 6; ++f)
+        glTexImage2D(static_cast<GLenum>(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f), 0, format, size,
+                     size, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      for (GLenum w : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, w, GL_CLAMP_TO_EDGE);
+      e.size = size;
+      e.format = format;
+    }
+    e.frame = frame;
+    convert(layers, e.tex, size, format == GL_SRGB8_ALPHA8);
+    return e.tex;
+  }
+
+  // An opaque white cube map, for a samplerCube with no usable cube.
+  GLuint white() {
+    if (!white_) {
+      const unsigned char px[4] = {255, 255, 255, 255};
+      glGenTextures(1, &white_);
+      glBindTexture(GL_TEXTURE_CUBE_MAP, white_);
+      for (int f = 0; f < 6; ++f)
+        glTexImage2D(static_cast<GLenum>(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f), 0, GL_RGBA8, 1, 1,
+                     0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+      glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    return white_;
+  }
+
+  void release() {
+    for (auto &kv : cubes_) glDeleteTextures(1, &kv.second.tex);
+    cubes_.clear();
+    if (white_) glDeleteTextures(1, &white_);
+    if (program_) glDeleteProgram(program_);
+    if (fbo_) glDeleteFramebuffers(1, &fbo_);
+    if (vao_) glDeleteVertexArrays(1, &vao_);
+    white_ = program_ = fbo_ = vao_ = 0;
+  }
+
+private:
+  struct Entry {
+    GLuint tex = 0;
+    int size = 0, format = 0, frame = -1;
+  };
+
+  GLuint program() {
+    if (program_ || failed_) return program_;
+    static const char *kVert = R"(#version 330 core
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+})";
+    // GL face directions follow the cube-map selection table (+X, -X, +Y,
+    // -Y, +Z, -Z); the X3D face lookup is multitexture.glsl cubeFaceCoord.
+    static const char *kFrag = R"(#version 330 core
+uniform sampler2DArray uLayers;
+uniform int uFace;
+uniform int uSize;
+out vec4 FragColor;
+void main() {
+  vec2 st = gl_FragCoord.xy / float(uSize) * 2.0 - 1.0;
+  float sc = st.x, tc = st.y;
+  vec3 d = uFace == 0 ? vec3(1.0, -tc, -sc) : uFace == 1 ? vec3(-1.0, -tc, sc)
+         : uFace == 2 ? vec3(sc, 1.0, tc)   : uFace == 3 ? vec3(sc, -1.0, -tc)
+         : uFace == 4 ? vec3(sc, -tc, 1.0)  : vec3(-sc, -tc, -1.0);
+  vec3 a = abs(d);
+  vec2 uv;
+  float layer;
+  if (a.z >= a.x && a.z >= a.y) {
+    uv = d.z < 0.0 ? vec2(d.x, d.y) / a.z : vec2(-d.x, d.y) / a.z;
+    layer = d.z < 0.0 ? 0.0 : 1.0;
+  } else if (a.x >= a.y) {
+    uv = d.x > 0.0 ? vec2(d.z, d.y) / a.x : vec2(-d.z, d.y) / a.x;
+    layer = d.x > 0.0 ? 3.0 : 2.0;
+  } else {
+    uv = d.y > 0.0 ? vec2(d.x, d.z) / a.y : vec2(d.x, -d.z) / a.y;
+    layer = d.y > 0.0 ? 4.0 : 5.0;
+  }
+  ivec2 texel = clamp(ivec2((uv * 0.5 + 0.5) * float(uSize)), ivec2(0), ivec2(uSize - 1));
+  FragColor = texelFetch(uLayers, ivec3(texel, int(layer)), 0);
+})";
+    const GLuint vs = compileShader(GL_VERTEX_SHADER, kVert, "cube-convert.vert");
+    const GLuint fs = compileShader(GL_FRAGMENT_SHADER, kFrag, "cube-convert.frag");
+    if (vs && fs) program_ = linkProgram(vs, fs);
+    if (vs) glDeleteShader(vs);
+    if (fs) glDeleteShader(fs);
+    failed_ = program_ == 0;
+    if (program_) {
+      glGenFramebuffers(1, &fbo_);
+      glGenVertexArrays(1, &vao_);
+    }
+    return program_;
+  }
+
+  void convert(GLuint layers, GLuint cube, int size, bool srgb) {
+    GLint prevFbo = 0, prevProg = 0, prevVao = 0, prevUnit = 0, vp[4] = {};
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+    glGetIntegerv(GL_CURRENT_PROGRAM, &prevProg);
+    glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &prevVao);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &prevUnit);
+    glGetIntegerv(GL_VIEWPORT, vp);
+    const GLenum caps[] = {GL_DEPTH_TEST, GL_BLEND, GL_CULL_FACE, GL_SCISSOR_TEST,
+                           GL_FRAMEBUFFER_SRGB};
+    GLboolean enabled[5];
+    for (int i = 0; i < 5; ++i) {
+      enabled[i] = glIsEnabled(caps[i]);
+      glDisable(caps[i]);
+    }
+    if (srgb) glEnable(GL_FRAMEBUFFER_SRGB); // re-encode the decoded fetch
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
+    glViewport(0, 0, size, size);
+    glUseProgram(program_);
+    glBindVertexArray(vao_);
+    glActiveTexture(GL_TEXTURE0);
+    GLint prevArray = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D_ARRAY, &prevArray);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, layers);
+    glUniform1i(glGetUniformLocation(program_, "uLayers"), 0);
+    glUniform1i(glGetUniformLocation(program_, "uSize"), size);
+    for (int f = 0; f < 6; ++f) {
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                             static_cast<GLenum>(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f), cube, 0);
+      glUniform1i(glGetUniformLocation(program_, "uFace"), f);
+      glDrawArrays(GL_TRIANGLES, 0, 3);
+    }
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X,
+                           0, 0);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, static_cast<GLuint>(prevArray));
+    glActiveTexture(static_cast<GLenum>(prevUnit));
+    glBindVertexArray(static_cast<GLuint>(prevVao));
+    glUseProgram(static_cast<GLuint>(prevProg));
+    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(prevFbo));
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    for (int i = 0; i < 5; ++i)
+      if (enabled[i]) glEnable(caps[i]);
+      else glDisable(caps[i]);
+  }
+
+  std::unordered_map<GLuint, Entry> cubes_;
+  GLuint program_ = 0, fbo_ = 0, vao_ = 0, white_ = 0;
+  bool failed_ = false;
+};
+
+// An opaque white 1x1x1 GL_TEXTURE_3D, for a sampler3D with no usable volume.
+GLuint whiteVolumeTex() {
+  static GLuint tex = 0;
+  if (!tex) {
+    const unsigned char px[4] = {255, 255, 255, 255};
+    glGenTextures(1, &tex);
+    glBindTexture(GL_TEXTURE_3D, tex);
+    glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 1, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+  }
+  return tex;
+}
+
 // A §33 3D texture (PixelTexture3D, ImageTexture3D, ComposedTexture3D) as a
 // GL_TEXTURE_3D built from ex::volumeOf. Cached by url, slice keys or the
 // ref's voxel buffer; 0 while an ImageTexture3D or a slice is still pending
@@ -1207,9 +1446,10 @@ GLuint resolveVolumeTex(const ex::TextureRef &ref, TextureCache &caches, bool sr
   return tex;
 }
 
-// Bind `tex` on the 3D-texture unit with `ref`'s per-axis wrap modes.
-void bindVolumeTex(GLuint tex, const ex::TextureRef &ref) {
-  glActiveTexture(GL_TEXTURE0 + kVolumeUnit);
+// Bind `tex` on `unit` (the 3D-texture unit by default) with `ref`'s per-axis
+// wrap modes.
+void bindVolumeTex(GLuint tex, const ex::TextureRef &ref, int unit = kVolumeUnit) {
+  glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + unit));
   glBindTexture(GL_TEXTURE_3D, tex);
   if (!tex) return;
   auto wrap = [](bool repeat) { return repeat ? GL_REPEAT : GL_CLAMP_TO_EDGE; };
@@ -2070,6 +2310,7 @@ int main(int argc, char **argv) {
     bool srgb = false;
   };
   std::unordered_map<const void *, GeneratedCube> generatedCubes;
+  CubeMapConverter cubeMaps; // author samplerCube fields
   GLuint generatedFbo = 0, generatedDepth = 0;
   int generatedDepthSize = 0;
   auto generatedCubeTex = [&](const void *node) -> GLuint {
@@ -2190,7 +2431,7 @@ int main(int argc, char **argv) {
       for (ex::RenderItemId id : pass.items) {
         const ex::RenderItem &it = extractor.item(id);
         const bool srgb = it.material.model == ex::MaterialModel::Physical && pbrProg;
-        forEachTextureRef(it.material, [&](const ex::TextureRef &r) {
+        forEachTextureRef(it, [&](const ex::TextureRef &r) {
           if (claim(r.generatedCube))
             renderCube(renderView, pass, r.generatedCube, it.worldTransform, srgb);
         });
@@ -3162,23 +3403,16 @@ int main(int argc, char **argv) {
             // Build a cache key from the combined stage sources.
             std::string cacheKey;
             for (const auto &stage : it.shaderProgram->stages)
-              cacheKey += stage.source + "\n---\n";
+              cacheKey += std::to_string(static_cast<int>(stage.stage)) + ':' +
+                          stage.source + "\n---\n";
 
             auto ait = authorProgCache.find(cacheKey);
             if (ait == authorProgCache.end()) {
-              // Compile the author stages.
-              GLuint avs = 0, afs = 0;
-              for (const auto &stage : it.shaderProgram->stages) {
-                if (stage.stage == ex::ShaderStageDesc::Stage::Vertex)
-                  avs = compileShader(GL_VERTEX_SHADER, stage.source, "author.vert");
-                else if (stage.stage == ex::ShaderStageDesc::Stage::Fragment)
-                  afs = compileShader(GL_FRAGMENT_SHADER, stage.source, "author.frag");
-              }
-              GLuint ap = (avs && afs) ? linkProgram(avs, afs) : 0;
-              if (avs) glDeleteShader(avs);
-              if (afs) glDeleteShader(afs);
-              authorProgCache[cacheKey] = ap;
-              ait = authorProgCache.find(cacheKey);
+              std::string error;
+              const GLuint linked = linkAuthorProgram(*it.shaderProgram, error);
+              if (!linked)
+                std::fprintf(stderr, "[poc] author program link failed:\n%s\n", error.c_str());
+              ait = authorProgCache.emplace(cacheKey, linked).first;
             }
 
             GLuint ap = ait->second;
@@ -3196,14 +3430,17 @@ int main(int argc, char **argv) {
             GLint numUniforms = 0;
             glGetProgramiv(ap, GL_ACTIVE_UNIFORMS, &numUniforms);
             std::vector<std::pair<std::string, int>> declaredUniforms;
+            std::unordered_map<int, GLenum> uniformTypes; // by location
             for (GLint ui = 0; ui < numUniforms; ++ui) {
               char nameBuf[256] = {};
               GLsizei len = 0; GLint usize = 0; GLenum utype = 0;
               glGetActiveUniform(ap, static_cast<GLuint>(ui), sizeof(nameBuf),
                                  &len, &usize, &utype, nameBuf);
               int loc = glGetUniformLocation(ap, nameBuf);
-              if (loc >= 0)
+              if (loc >= 0) {
                 declaredUniforms.emplace_back(std::string(nameBuf), loc);
+                uniformTypes[loc] = utype;
+              }
             }
 
             ex::ShaderBindingPlan plan = ex::buildBindingPlan(
@@ -3284,17 +3521,45 @@ int main(int argc, char **argv) {
                 for (const auto &f : it.shaderProgram->fields) {
                   if (f.name != e.declaredName) continue;
                   if (!f.textures.empty()) {
-                    // SFNode -> sampler2D, MFNode -> sampler2D[]: one texture
-                    // unit each (sRGB-decoded, like the CPU host), white while
-                    // a texture is unresolved. Units left over are skipped.
+                    // Annex I Table I.2: an X3DTexture2DNode binds to sampler2D,
+                    // an X3DTexture3DNode to sampler3D and an
+                    // X3DEnvironmentTextureNode to samplerCube; SFNode gives one
+                    // sampler, MFNode an array. One texture unit each
+                    // (sRGB-decoded, like the CPU host), white while a texture
+                    // is unresolved or of another kind than the sampler. Units
+                    // left over are skipped.
+                    const auto ut = uniformTypes.find(loc);
+                    const GLenum samplerType = ut == uniformTypes.end() ? GL_SAMPLER_2D : ut->second;
                     std::vector<GLint> units;
                     for (const auto &ref : f.textures) {
                       if (authorUnit >= static_cast<int>(kAuthorUnits.size())) break;
                       const int unit = kAuthorUnits[authorUnit++];
-                      const GLuint tex = resolveTexRef(&ref, texCache, assetResolver,
-                                                       /*srgb=*/true, &movieState);
                       glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + unit));
-                      glBindTexture(GL_TEXTURE_2D, tex ? tex : whiteTex);
+                      if (samplerType == GL_SAMPLER_CUBE) {
+                        GLuint layers = 0;
+                        if (ref.source == ex::TextureRef::Source::Cube)
+                          layers = ref.generatedCube.node
+                                       ? generatedCubeTex(ref.generatedCube.node)
+                                       : resolveCubeTex(ref, texCache, assetResolver,
+                                                        /*srgb=*/true);
+                        const GLuint tex = cubeMaps.fromLayers(
+                            layers, ref.generatedCube.node != nullptr, frameNo);
+                        glBindTexture(GL_TEXTURE_CUBE_MAP, tex ? tex : cubeMaps.white());
+                      } else if (samplerType == GL_SAMPLER_3D) {
+                        const GLuint tex =
+                            ref.source == ex::TextureRef::Source::Tex3D
+                                ? resolveVolumeTex(ref, texCache, /*srgb=*/true) : 0;
+                        if (tex) bindVolumeTex(tex, ref, unit);
+                        else glBindTexture(GL_TEXTURE_3D, whiteVolumeTex());
+                      } else {
+                        const GLuint tex =
+                            ref.source == ex::TextureRef::Source::Cube ||
+                                    ref.source == ex::TextureRef::Source::Tex3D
+                                ? 0
+                                : resolveTexRef(&ref, texCache, assetResolver,
+                                                /*srgb=*/true, &movieState);
+                        glBindTexture(GL_TEXTURE_2D, tex ? tex : whiteTex);
+                      }
                       units.push_back(unit);
                     }
                     glActiveTexture(GL_TEXTURE0);
@@ -3352,6 +3617,13 @@ int main(int argc, char **argv) {
           GLenum mode = (g.topology == ex::Topology::Lines)    ? GL_LINES
                         : (g.topology == ex::Topology::Points) ? GL_POINTS
                                                                : GL_TRIANGLES;
+          // A program with a tessellation stage draws patches of the
+          // primitive's vertex count.
+          if (hasAuthor && hasTessellation(*it.shaderProgram)) {
+            glPatchParameteri(GL_PATCH_VERTICES,
+                              mode == GL_LINES ? 2 : mode == GL_POINTS ? 1 : 3);
+            mode = GL_PATCHES;
+          }
           GLint activeProgram = 0;
           glGetIntegerv(GL_CURRENT_PROGRAM, &activeProgram);
           GLint skinLoc = glGetUniformLocation(static_cast<GLuint>(activeProgram), "uSkinEnabled");
@@ -3843,6 +4115,7 @@ int main(int argc, char **argv) {
   glDeleteBuffers(1, &splatQuad);
   glDeleteBuffers(1, &splatInstances);
   for (auto &kv : authorProgCache) if (kv.second) glDeleteProgram(kv.second);
+  cubeMaps.release();
   glfwDestroyWindow(win);
   glfwTerminate();
   return 0;

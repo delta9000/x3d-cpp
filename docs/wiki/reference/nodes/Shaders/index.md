@@ -13,11 +13,11 @@ Levels 1 · profiles: Full. Status columns are explained in the [node reference]
 
 | Node | Level | Extract | Behaves | Scenes | Open findings |
 |---|---|---|---|---|---|
-| [ComposedShader](ComposedShader.md) | 1 | — | — | 4 | REQ-SHADER-3 |
+| [ComposedShader](ComposedShader.md) | 1 | — | — | 4 | — |
 | [FloatVertexAttribute](FloatVertexAttribute.md) | 1 | — | — | 2 | — |
 | [Matrix3VertexAttribute](Matrix3VertexAttribute.md) | 1 | — | — | 1 | — |
 | [Matrix4VertexAttribute](Matrix4VertexAttribute.md) | 1 | — | — | 1 | — |
 | [PackagedShader](PackagedShader.md) | 1 | — | — | 3 | — |
-| [ProgramShader](ProgramShader.md) | 1 | — | — | 1 | REQ-SHADER-3 |
+| [ProgramShader](ProgramShader.md) | 1 | — | — | 1 | — |
 | [ShaderPart](ShaderPart.md) | 1 | — | — | 1 | — |
-| [ShaderProgram](ShaderProgram.md) | 1 | — | — | 1 | REQ-SHADER-3 |
+| [ShaderProgram](ShaderProgram.md) | 1 | — | — | 1 | — |

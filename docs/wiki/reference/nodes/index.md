@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 2 major, 11 minor (3 deferred) |
-| Fixed or closed findings | 428 |
+| Open or deferred findings | 2 major, 10 minor (3 deferred) |
+| Fixed or closed findings | 429 |
 
 ## Components
 
@@ -50,7 +50,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16 | 9/9 | — | — | Inter, Iact, Imm, Full |
 | [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14 | — | 1✓ | 1 min | Full |
 | [Scripting](Scripting/index.md) | 1 | 1 | 1 | — | 1◑ | 1 maj, 1 min | Imm, Full |
-| [Shaders](Shaders/index.md) | 1 | 8 | 8 | — | — | 1 min | Full |
+| [Shaders](Shaders/index.md) | 1 | 8 | 8 | — | — | — | Full |
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 10 | — | — | — | Inter, Iact, Imm, Full |
 | [Sound](Sound/index.md) | 1,2 | 21 | 21 | — | 9✓ 3◑ 1? | 1 min | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3 | 1/1 | — | 1 min | Imm, Full |

@@ -2904,11 +2904,11 @@
 - id: REQ-SHADER-3
   nodes: [ComposedShader, ProgramShader, ShaderProgram, Script]
   component: Shaders
-  clause: "31.2.2; 31.2.4"
+  clause: "31.2.2; 31.2.4; Annex I"
   severity: minor
-  status: open
-  summary: Geometry and tessellation stages are not linked, cube and 3D textures do not reach sampler uniforms, and node-valued author fields are read only from XML.
-  note: "Geometry and tessellation stages are assembled into ShaderProgramDesc, but the GL PoC links only VERTEX+FRAGMENT and the CPU host interprets only the FRAGMENT stage (its rasterizer supplies the varyings). Texture fields are bound as sampler2D only: cube-map and 3D texture nodes reach ShaderFieldBinding::textures but neither host binds samplerCube or sampler3D. SFImage, MFImage and MFString fields have no GLSL form. Codecs: Classic and JSON readers capture programmable-shader declarations and node-valued author defaults; the XML writer re-emits author fields only for Script (ComposedShader/ShaderProgram fields are dropped on write). Acceptance: geometry/tessellation stages linked where the host supports them, samplerCube/sampler3D bindings, and node-valued author fields in every encoding."
+  status: fixed
+  summary: Geometry and tessellation stages link in the GL host, cube and 3D textures reach samplerCube and sampler3D uniforms, SFImage fields reach int arrays, and node-valued author fields round-trip in every encoding.
+  note: "FIXED (2026-12-06): the GL PoC links every part (linkAuthorProgram: VERTEX, FRAGMENT, GEOMETRY, TESS_CONTROL, TESS_EVALUATION; tessellation needs GL 4.0 or ARB_tessellation_shader, else the program is invalid) and draws GL_PATCHES for a program with a TESS_EVALUATION part. The CPU host runs no GEOMETRY or tessellation stage, so its validator reports such a program invalid and selection moves on (§31.2.2.3). Annex I Table I.2 samplers: both hosts bind X3DTexture3DNode fields to sampler3D and X3DEnvironmentTextureNode fields (Composed, Image and GeneratedCubeMapTexture) to samplerCube; the PoC converts its six-layer cube to a GL_TEXTURE_CUBE_MAP on the GPU, and a generated cube used only by a shader field is rendered in both hosts. Table I.3: SFImage and MFImage fields fill ShaderFieldBinding::elements as int[] (width, height, components, packed pixels); SFString and MFString have no GLSL form. Classic VRML and JSON readers and all writers carry ComposedShader, ShaderProgram and PackagedShader author fields, node-valued ones included. Tests: shader_selection_test (SFImage/MFImage ints, cube and 3D kinds, extra stages, Classic and JSON node fields), author_shader_test (cpu_raster), author_shader_gl_test.py."
 - id: REQ-CUBE
   nodes: [ComposedCubeMapTexture, ImageCubeMapTexture, GeneratedCubeMapTexture]
   component: CubeMapTexturing

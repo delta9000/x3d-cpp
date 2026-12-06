@@ -13,4 +13,4 @@ Levels 1 · profiles: Immersive, Full. Status columns are explained in the [node
 
 | Node | Level | Extract | Behaves | Scenes | Open findings |
 |---|---|---|---|---|---|
-| [Script](Script.md) | 1 | — | ◑ | 12 | REQ-JAVA, REQ-SHADER-3, SCRIPT-DIRECT-WRITE-NO-EVENT |
+| [Script](Script.md) | 1 | — | ◑ | 12 | REQ-JAVA, SCRIPT-DIRECT-WRITE-NO-EVENT |
