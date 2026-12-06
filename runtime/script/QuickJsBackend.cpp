@@ -427,7 +427,7 @@ SFImage toSFImage(JSContext *c, JSValueConst obj, std::size_t &pixelBudget) {
 
 // pushValue: std::any -> JS, by X3DFieldType. Returns an owned JSValue (the
 // caller wraps it or hands it where QuickJS takes ownership). Mirrors the
-// Duktape EcmaScriptBackend::pushValue case-for-case.
+// Duktape backend's ecmascript::pushValue case-for-case.
 
 JSValue pushValue(JSContext *ctx, const std::any &v, X3DFieldType type) {
   const bool has = v.has_value();
@@ -603,7 +603,7 @@ JSValue pushValue(JSContext *ctx, const std::any &v, X3DFieldType type) {
 }
 
 // toValue: JS -> std::any, by X3DFieldType. Mirrors the Duktape
-// EcmaScriptBackend::toValue case-for-case.
+// ecmascript::toValue case-for-case.
 
 std::any toValue(JSContext *ctx, JSValueConst i, X3DFieldType type) {
   switch (type) {

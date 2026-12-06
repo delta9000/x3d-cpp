@@ -1,5 +1,6 @@
 // Duktape-specific ECMAScript backend checks.
 #include "EcmaScriptBackend.hpp"
+#include "EcmaScriptMarshal.hpp"
 #include "ScriptBackendTestCases.hpp"
 
 #include <chrono>
@@ -19,7 +20,7 @@ TEST_CASE("ecmascript backend: SFImage pushes the spec object shape") {
   SFImage in{2, 1, 3, {0xFF, 0x00, 0x00,   // pixel 0 = red -> 0xFF0000
                        0x00, 0xFF, 0x00}};  // pixel 1 = green -> 0x00FF00
   duk_context *c = duk_create_heap_default();
-  EcmaScriptBackend::pushValue(c, std::any(in), X3DFieldType::SFImage);
+  ecmascript::pushValue(c, std::any(in), X3DFieldType::SFImage);
   CHECK_MESSAGE((duk_is_object(c, -1)), "T12: SFImage pushes a JS object");
   duk_get_prop_string(c, -1, "x");
   CHECK_MESSAGE((duk_get_int(c, -1) == 2), "T12: SFImage.x == width");
@@ -44,7 +45,7 @@ TEST_CASE("ecmascript backend: SFImage pushes the spec object shape") {
   // A script-built SFImage with a negative dimension or an out-of-range
   // comp decodes to an empty image instead of a wrapped size.
   duk_eval_string(c, "({x:-1, y:1, comp:9, array:[1]})");
-  auto bad = std::any_cast<SFImage>(EcmaScriptBackend::toValue(c, -1, X3DFieldType::SFImage));
+  auto bad = std::any_cast<SFImage>(ecmascript::toValue(c, -1, X3DFieldType::SFImage));
   CHECK_MESSAGE((bad.width == 0 && bad.numComponents == 4 && bad.data.empty()), "T12: SFImage with a negative width decodes empty");
   duk_pop(c);
   duk_destroy_heap(c);

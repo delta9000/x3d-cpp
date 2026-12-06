@@ -1,5 +1,6 @@
 // Duktape ScriptEngine implementation. See ADR-0022.
 #include "EcmaScriptBackend.hpp"
+#include "EcmaScriptMarshal.hpp"
 
 #include "BrowserServices.hpp"   // Browser services shared with QuickJS
 #include "FieldTypesPrelude.hpp" // SF*/MF* constructors and prototypes
@@ -18,6 +19,7 @@
 #include <iostream>  // diagnostics
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 
 using namespace x3d::core;
 
@@ -174,18 +176,18 @@ constexpr std::size_t kAllocHeader = alignof(std::max_align_t);
 static_assert(kAllocHeader >= sizeof(std::size_t));
 
 // Past the script's own cap, or the engine's total over all its scripts.
-bool overLimit(const EcmaScriptBackend::HeapState &h, std::size_t growth) {
+bool overLimit(const ecmascript::HeapState &h, std::size_t growth) {
   if (h.total && !h.total->fits(growth)) return true;
   return h.limit != 0 && (h.used > h.limit || growth > h.limit - h.used);
 }
 
-void charge(EcmaScriptBackend::HeapState &h, std::size_t add, std::size_t sub) {
+void charge(ecmascript::HeapState &h, std::size_t add, std::size_t sub) {
   h.used = h.used - sub + add;
   if (h.total) h.total->used = h.total->used - sub + add;
 }
 
 void *heapAlloc(void *udata, duk_size_t size) {
-  auto &h = *static_cast<EcmaScriptBackend::HeapState *>(udata);
+  auto &h = *static_cast<ecmascript::HeapState *>(udata);
   if (overLimit(h, size)) return nullptr;
   auto *base = static_cast<unsigned char *>(std::malloc(kAllocHeader + size));
   if (!base) return nullptr;
@@ -197,7 +199,7 @@ void *heapAlloc(void *udata, duk_size_t size) {
 
 void heapFree(void *udata, void *ptr) {
   if (!ptr) return;
-  auto &h = *static_cast<EcmaScriptBackend::HeapState *>(udata);
+  auto &h = *static_cast<ecmascript::HeapState *>(udata);
   unsigned char *base = static_cast<unsigned char *>(ptr) - kAllocHeader;
   std::size_t n = 0;
   std::memcpy(&n, base, sizeof n);
@@ -211,7 +213,7 @@ void *heapRealloc(void *udata, void *ptr, duk_size_t size) {
     heapFree(udata, ptr);
     return nullptr;
   }
-  auto &h = *static_cast<EcmaScriptBackend::HeapState *>(udata);
+  auto &h = *static_cast<ecmascript::HeapState *>(udata);
   unsigned char *base = static_cast<unsigned char *>(ptr) - kAllocHeader;
   std::size_t old = 0;
   std::memcpy(&old, base, sizeof old);
@@ -227,7 +229,7 @@ void *heapRealloc(void *udata, void *ptr, duk_size_t size) {
 
 class ArmDeadline {
 public:
-  ArmDeadline(EcmaScriptBackend::CallDeadline *d,
+  ArmDeadline(ecmascript::CallDeadline *d,
               std::chrono::milliseconds budget)
       : d_(budget.count() > 0 ? d : nullptr) {
     if (!d_) return;
@@ -241,7 +243,7 @@ public:
   ArmDeadline &operator=(const ArmDeadline &) = delete;
 
 private:
-  EcmaScriptBackend::CallDeadline *d_;
+  ecmascript::CallDeadline *d_;
 };
 
 // Protected entry into the engine.
@@ -550,8 +552,7 @@ SFImage toSFImage(duk_context *c, duk_idx_t idx, std::size_t &pixelBudget) {
 
 // pushValue: std::any -> JS, by X3DFieldType.
 
-void EcmaScriptBackend::pushValue(duk_context *ctx, const std::any &v,
-                                  X3DFieldType type) {
+void ecmascript::pushValue(duk_context *ctx, const std::any &v, X3DFieldType type) {
   // Helper: cast-or-default for scalar SF types when the any is empty.
   auto has = v.has_value();
   switch (type) {
@@ -736,8 +737,7 @@ void EcmaScriptBackend::pushValue(duk_context *ctx, const std::any &v,
 
 // toValue: JS -> std::any, by X3DFieldType.
 
-std::any EcmaScriptBackend::toValue(duk_context *ctx, duk_idx_t i,
-                                    X3DFieldType type) {
+std::any ecmascript::toValue(duk_context *ctx, duk_idx_t i, X3DFieldType type) {
   i = duk_normalize_index(ctx, i);
   switch (type) {
     case X3DFieldType::SFBool:
@@ -954,7 +954,7 @@ duk_ret_t node_get(duk_context *ctx) {
     }
   }
   if (!found) return 0;
-  EcmaScriptBackend::pushValue(ctx, value, type);
+  ecmascript::pushValue(ctx, value, type);
   return 1;
 }
 
@@ -983,7 +983,7 @@ duk_ret_t node_set(duk_context *ctx) {
     } else {
       // toValue may run script (getters), which may throw; nothing owning is
       // live across it except `node`/`info`, released by C++ unwinding.
-      std::any value = EcmaScriptBackend::toValue(ctx, 2, info->type);
+      std::any value = ecmascript::toValue(ctx, 2, info->type);
       try {
         sai->setField(node.get(), info->x3dName, std::move(value));
       } catch (const std::exception &e) {
@@ -1050,7 +1050,7 @@ duk_ret_t browser_createFromString(duk_context *ctx) {
     MFNode().swap(nodes);
     return duk_error(ctx, DUK_ERR_ERROR, "createX3DFromString: %s", err);
   }
-  EcmaScriptBackend::pushValue(ctx, std::any(nodes), X3DFieldType::MFNode);
+  ecmascript::pushValue(ctx, std::any(nodes), X3DFieldType::MFNode);
   // Non-enumerable: the self reference must not show up in JSON.stringify or
   // in a for-in over the array.
   duk_push_string(ctx, "rootNodes");
@@ -1092,7 +1092,7 @@ duk_ret_t browser_call(duk_context *ctx) {
   } else {
     std::vector<std::any> args;
     for (std::size_t i = 0; i < op->args.size(); ++i)
-      args.push_back(EcmaScriptBackend::toValue(ctx, static_cast<duk_idx_t>(i + 1), op->args[i]));
+      args.push_back(ecmascript::toValue(ctx, static_cast<duk_idx_t>(i + 1), op->args[i]));
     std::any result;
     try {
       result = op->call(*sai, args);
@@ -1103,7 +1103,7 @@ duk_ret_t browser_call(duk_context *ctx) {
       if (!err[0]) std::snprintf(err, sizeof err, "failed");
     }
     if (!err[0] && op->result) {
-      EcmaScriptBackend::pushValue(ctx, result, *op->result);
+      ecmascript::pushValue(ctx, result, *op->result);
       pushed = true;
     }
   }
@@ -1150,7 +1150,64 @@ extern "C" double x3d_duktape_date_now_ms(void * /*thr*/) {
       .count();
 }
 
-void EcmaScriptBackend::installBrowser(duk_context *ctx, Entry *entry) {
+namespace ecmascript {
+
+/// One loaded script: its Duktape heap and the runtime objects it serves.
+struct Entry {
+  duk_context *ctx = nullptr;
+  X3DNode *node = nullptr;  // owning Script node (not owned here)
+  SaiContext *sai = nullptr; // SAI surface (not owned here)
+  // The heap's udata: read by Duktape's exec-timeout check (callBudget())
+  // and by the counting allocator (memoryLimit()). Must outlive the heap.
+  std::unique_ptr<HeapState> heap;
+  // Each outputOnly field's value as this program last emitted it.
+  // An unassigned outputOnly global emits only when it differs from this
+  // (an in-place change), so a fresh program does not re-send its defaults
+  // over values an earlier program emitted.
+  std::unordered_map<std::string, std::any> lastOutput;
+};
+
+} // namespace ecmascript
+
+using Entry = ecmascript::Entry;
+using ecmascript::HeapState;
+using ecmascript::pushValue;
+using ecmascript::toValue;
+
+struct EcmaScriptBackend::Impl {
+  // Next handle to mint (starts at 1 so 0 stays kInvalidScriptHandle).
+  ScriptHandle nextHandle = 1;
+  // Live heaps indexed by handle value. Stable addresses (node-based map) so
+  // the stashed Entry* pointer remains valid for the heap's lifetime.
+  std::unordered_map<ScriptHandle, Entry> entries;
+
+  Entry *entryFor(ScriptHandle handle) {
+    auto it = entries.find(handle);
+    return (it != entries.end()) ? &it->second : nullptr;
+  }
+};
+
+namespace {
+
+// Call a zero-arg global function by name; returns true if called, false if
+// the function does not exist. Pops whatever is on the stack on completion.
+bool callGlobalNoArgs(duk_context *ctx, const char *fnName);
+
+// Author-field marshalling (S1 file-authored Script un-tabling, design §3.5).
+// seedAuthorGlobals: push each readable author field's boxed initialValue
+//   (from the DynamicFieldStore) into a JS global of the field's name, so the
+//   script reads its authored defaults. Called once at initialize() time.
+// readbackAuthorGlobals: after a handler runs, read each readable author field
+//   (outputOnly/inputOutput) JS global back into the store and post it as a
+//   cascade event (carrying the triggering `timestamp`) via the script's
+//   SaiContext, so an author output write drives ROUTEs. Skips a field whose
+//   JS global is undefined (the handler never assigned it).
+void seedAuthorGlobals(Entry &e);
+void readbackAuthorGlobals(Entry &e);
+
+// Install the Browser global object on a fresh context, bound to the Entry's
+// SaiContext (stamped on each Browser method so native callbacks recover it).
+void installBrowser(duk_context *ctx, Entry *entry) {
   SaiContext *sai = entry ? entry->sai : nullptr;
 
   // global Browser object.
@@ -1176,10 +1233,14 @@ void EcmaScriptBackend::installBrowser(duk_context *ctx, Entry *entry) {
   duk_pop(ctx);                              // pop global object
 }
 
+} // namespace
+
+EcmaScriptBackend::EcmaScriptBackend() : impl_(std::make_unique<Impl>()) {}
+
 // Destructor — destroy every live duk_context.
 
 EcmaScriptBackend::~EcmaScriptBackend() {
-  for (auto &[handle, entry] : entries_) {
+  for (auto &[handle, entry] : impl_->entries) {
     if (entry.ctx) {
       duk_destroy_heap(entry.ctx);
     }
@@ -1198,8 +1259,8 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
                                      heap.get(), nullptr);
   if (!ctx) return kInvalidScriptHandle;
 
-  ScriptHandle handle = nextHandle_++;
-  Entry &entry = entries_[handle];
+  ScriptHandle handle = impl_->nextHandle++;
+  Entry &entry = impl_->entries[handle];
   entry = Entry{ctx, &scriptNode, &sai, std::move(heap), {}};
 
   bool ok = false;
@@ -1271,14 +1332,14 @@ ScriptHandle EcmaScriptBackend::load(X3DNode &scriptNode,
   }
   if (!ok) {
     duk_destroy_heap(ctx);
-    entries_.erase(handle);
+    impl_->entries.erase(handle);
     return kInvalidScriptHandle;
   }
   return handle;
 }
 
 void EcmaScriptBackend::initialize(ScriptHandle handle) {
-  Entry *e = entryFor(handle);
+  Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
   // §3.5: seed author-field globals from their boxed initialValue before the
@@ -1292,7 +1353,7 @@ void EcmaScriptBackend::initialize(ScriptHandle handle) {
 }
 
 void EcmaScriptBackend::shutdown(ScriptHandle handle) {
-  Entry *e = entryFor(handle);
+  Entry *e = impl_->entryFor(handle);
   if (!e) return;
   {
     // Scoped: the deadline is freed with the entry below.
@@ -1300,11 +1361,11 @@ void EcmaScriptBackend::shutdown(ScriptHandle handle) {
     callGlobalNoArgs(e->ctx, "shutdown");
   }
   duk_destroy_heap(e->ctx);
-  entries_.erase(handle);
+  impl_->entries.erase(handle);
 }
 
 void EcmaScriptBackend::retire(ScriptHandle handle) {
-  Entry *e = entryFor(handle);
+  Entry *e = impl_->entryFor(handle);
   if (!e) return;
   {
     ArmDeadline armed(&e->heap->deadline, callBudget());
@@ -1313,11 +1374,11 @@ void EcmaScriptBackend::retire(ScriptHandle handle) {
     readbackAuthorGlobals(*e);
   }
   duk_destroy_heap(e->ctx);
-  entries_.erase(handle);
+  impl_->entries.erase(handle);
 }
 
 void EcmaScriptBackend::prepareEvents(ScriptHandle handle, double now) {
-  Entry *e = entryFor(handle);
+  Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
   callGlobal(e->ctx, "prepareEvents", "prepareEvents", 1,
@@ -1337,7 +1398,7 @@ void EcmaScriptBackend::invoke(ScriptHandle handle,
                                const std::any &value,
                                X3DFieldType type,
                                double timestamp) {
-  Entry *e = entryFor(handle);
+  Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
   callGlobal(e->ctx, "handler '" + eventName + "'", eventName.c_str(), 2,
@@ -1353,7 +1414,7 @@ void EcmaScriptBackend::invoke(ScriptHandle handle,
 }
 
 void EcmaScriptBackend::eventsProcessed(ScriptHandle handle, double /*timestamp*/) {
-  Entry *e = entryFor(handle);
+  Entry *e = impl_->entryFor(handle);
   if (!e) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
   callGlobalNoArgs(e->ctx, "eventsProcessed");
@@ -1368,7 +1429,7 @@ void EcmaScriptBackend::eventsProcessed(ScriptHandle handle, double /*timestamp*
 
 void EcmaScriptBackend::updateField(ScriptHandle handle, const std::string &name,
                                     const std::any &value, X3DFieldType type) {
-  Entry *e = entryFor(handle);
+  Entry *e = impl_->entryFor(handle);
   if (!e || !value.has_value()) return;
   ArmDeadline armed(&e->heap->deadline, callBudget());
   // Protected: the script may have made this global a throwing accessor.
@@ -1380,16 +1441,14 @@ void EcmaScriptBackend::updateField(ScriptHandle handle, const std::string &name
 
 // Private helpers.
 
-EcmaScriptBackend::Entry *EcmaScriptBackend::entryFor(ScriptHandle handle) {
-  auto it = entries_.find(handle);
-  return (it != entries_.end()) ? &it->second : nullptr;
-}
 
 
 // seedAuthorGlobals(): boxed initialValue -> JS global, per readable author
 // field. Pushes initializeOnly/inputOutput defaults so the script reads them.
 
-void EcmaScriptBackend::seedAuthorGlobals(Entry &e) {
+namespace {
+
+void seedAuthorGlobals(Entry &e) {
   duk_context *ctx = e.ctx;
   for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
     // Only fields with a persistent value (initializeOnly/inputOutput) seed a
@@ -1413,7 +1472,7 @@ void EcmaScriptBackend::seedAuthorGlobals(Entry &e) {
 // readbackAuthorGlobals(): JS global -> store + cascade event, per readable
 // author field (outputOnly/inputOutput) the script defined.
 
-void EcmaScriptBackend::readbackAuthorGlobals(Entry &e) {
+void readbackAuthorGlobals(Entry &e) {
   duk_context *ctx = e.ctx;
   for (const FieldInfo &info : e.sai->context().authorFields().authorFields(*e.node)) {
     // Read back only fields the script may emit: outputOnly + inputOutput. Both
@@ -1490,10 +1549,11 @@ void EcmaScriptBackend::readbackAuthorGlobals(Entry &e) {
   }
 }
 
-bool EcmaScriptBackend::callGlobalNoArgs(duk_context *ctx,
-                                         const char *fnName) {
+bool callGlobalNoArgs(duk_context *ctx, const char *fnName) {
   return callGlobal(ctx, fnName, fnName, 0, [](duk_context *) {});
 }
+
+} // namespace
 
 } // namespace x3d::runtime
 
@@ -1501,7 +1561,7 @@ bool EcmaScriptBackend::callGlobalNoArgs(duk_context *ctx,
 // heap udata is the script's HeapState (see EcmaScriptBackend::load).
 extern "C" int x3d_duk_exec_timeout_check(void *udata) {
   const auto *h =
-      static_cast<const x3d::runtime::EcmaScriptBackend::HeapState *>(udata);
+      static_cast<const x3d::runtime::ecmascript::HeapState *>(udata);
   return h && h->deadline.armed &&
          std::chrono::steady_clock::now() >= h->deadline.at;
 }

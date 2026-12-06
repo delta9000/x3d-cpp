@@ -46,14 +46,10 @@ fi
 
 # Leak gate — kept identical to _x3d_install_excludes in cmake/x3d/install.cmake:
 # no test/support/fixture/vendor artifact may reach the public include tree.
-# One exception: the ECMAScript backend's public header includes
-# script/vendor/duktape/duktape.h, so exactly that directory ships with
-# x3d_cpp::ecmascript (cmake/x3d/script-backend.cmake) and is checked below.
-duktape_dir="$prefix/include/x3d_cpp/script/vendor/duktape"
-leaked="$(find "$prefix/include/x3d_cpp" -path "$duktape_dir" -prune -o \( \
+leaked="$(find "$prefix/include/x3d_cpp" \( \
     -type d \( -name tests -o -name fixtures -o -name test_support -o -name vendor \) \
     -o -type f \( -name '*TestSupport.*' -o -name '*test_support*' \) \
-  \) -print | grep -vxF "$prefix/include/x3d_cpp/script/vendor" || true)"
+  \) -print)"
 if [ -n "$leaked" ]; then
   echo "installed include tree contains test/support/fixture/vendor artifacts:" >&2
   echo "$leaked" >&2
@@ -65,7 +61,8 @@ fi
 backends="$(find "$prefix/include/x3d_cpp" \( \
     -type d \( -name miniaudio -o -name dsp -o -name io -o -name jolt \
                 -o -name gltf -o -name assimp -o -name usd -o -name shaders -o -name bvh \) \
-    -o -type f \( -name 'RecordingBackend.hpp' -o -name 'QuickJsBackend.hpp' \) \
+    -o -type f \( -name 'RecordingBackend.hpp' -o -name 'QuickJsBackend.hpp' \
+                -o -name 'EcmaScriptMarshal.hpp' -o -name 'duktape.h' -o -name 'duk_config.h' \) \
   \) -print)"
 # The Jolt backend ships only with x3d_cpp::physics_jolt (cmake/x3d/backends.cmake).
 physics_enabled=OFF
@@ -88,14 +85,8 @@ script_enabled=OFF
 if grep -q '^X3D_CPP_BUILD_SCRIPT:BOOL=ON$' "$build_dir/CMakeCache.txt"; then
   script_enabled=ON
   test -f "$prefix/include/x3d_cpp/script/EcmaScriptBackend.hpp"
-  # Only the two headers the backend includes; never duktape.c.
-  [ "$(ls "$prefix/include/x3d_cpp/script/vendor")" = duktape ] || {
-    echo "unexpected vendor content under include/x3d_cpp/script/vendor" >&2; exit 1; }
-  [ "$(ls "$duktape_dir")" = "$(printf 'duk_config.h\nduktape.h')" ] || {
-    echo "unexpected files in $duktape_dir: $(ls "$duktape_dir" | tr '\n' ' ')" >&2; exit 1; }
 else
   test ! -e "$prefix/include/x3d_cpp/script/EcmaScriptBackend.hpp"
-  test ! -e "$prefix/include/x3d_cpp/script/vendor"
 fi
 
 ext_enabled=OFF

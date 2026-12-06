@@ -46,7 +46,8 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | `runtime/script/NodeHandleTable.hpp` | Per-script table that maps SFNode handle ids to nodes |
 | `runtime/script/FieldTypesPrelude.hpp` | ES5.1 source both backends evaluate at load: the ISO/IEC 19777-1 field-type constructors and prototypes, plus `SFQuaternion`/`MFQuaternion` for X3D 4.1 (x, y, z, w, with the vector methods; 19777-1 defines no quaternion object yet) |
 | `runtime/script/DeterministicDate.hpp` | QuickJS shim that routes `Date()` to the context clock; Duktape does the same through its `DUK_USE_DATE_GET_NOW` hook |
-| `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine, one heap per script |
+| `runtime/script/EcmaScriptBackend.hpp`, `.cpp` | Duktape 2.7.0 engine, one heap per script; the header hides Duktape behind a pImpl |
+| `runtime/script/EcmaScriptMarshal.hpp` | Duktape value marshalling and per-heap state; private to the backend and its tests, not installed |
 | `runtime/script/QuickJsBackend.hpp`, `.cpp` | QuickJS engine, one runtime per script |
 | `runtime/script/vendor/duktape/` | Vendored Duktape |
 | `runtime/script/tests/MockScriptEngine.hpp` | Recording engine for language-free lifecycle tests |
@@ -56,7 +57,7 @@ is in [Supply resources through the seams](../../how-to/supply-resources.md#run-
 | Target | Option | Default | Installed |
 |---|---|---|---|
 | Seam, `ScriptSystem`, `SaiContext` | part of `x3d_cpp::sdk` | always | yes |
-| `x3d_cpp::ecmascript` (Duktape; in-tree also `x3d_ecmascript_backend`) | `X3D_CPP_BUILD_SCRIPT` | ON | yes, with `EcmaScriptBackend.hpp` and the two Duktape headers it includes |
+| `x3d_cpp::ecmascript` (Duktape; in-tree also `x3d_ecmascript_backend`) | `X3D_CPP_BUILD_SCRIPT` | ON | yes, with `EcmaScriptBackend.hpp` (no Duktape headers) |
 | `x3d_quickjs` (QuickJS) | `X3D_CPP_BUILD_QUICKJS` | OFF | no; in-tree target only |
 
 A `RuntimeSession` attaches a `ScriptSystem` when
