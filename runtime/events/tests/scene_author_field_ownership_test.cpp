@@ -200,14 +200,14 @@ TEST_CASE("author owners: GeoLOD authored roots and retained tiles preserve fiel
   system->attach(lod.get(), ctx); ctx.addSystem(system);
   ctx.tick(0.0);
   REQUIRE(lod->getLevel_changed() == 0);
-  lod->setCenterUnchecked({0, 0, 0}); ctx.tick(1.0);
+  lod->setCenterUnchecked({0, 0, 10}); ctx.tick(1.0); // at the unbound viewer
   REQUIRE(lod->getLevel_changed() == 1);
   ctx.authorFields().setValue(*tileScript, "amount", 23.f);
   lod->setCenterUnchecked({10, 0, 0}); ctx.tick(2.0);
   REQUIRE(lod->getLevel_changed() == 0);
   REQUIRE(ctx.authorFields().hasAuthorFields(*rootScript));
   CHECK(std::any_cast<float>(ctx.authorFields().getValue(*rootScript, "amount")) == 11.f);
-  lod->setCenterUnchecked({0, 0, 0}); ctx.tick(3.0);
+  lod->setCenterUnchecked({0, 0, 10}); ctx.tick(3.0); // at the unbound viewer
   REQUIRE(lod->getLevel_changed() == 1);
   CHECK(std::any_cast<float>(ctx.authorFields().getValue(*tileScript, "amount")) == 23.f);
   CHECK(loads == 2); // child tiles unload while far; the resolver retains its Scene

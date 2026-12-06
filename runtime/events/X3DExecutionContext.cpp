@@ -742,19 +742,21 @@ Mat4 X3DExecutionContext::viewMatrix(const X3DNode *layer) const {
   if (isUnboundLayoutLayer(layer)) return layoutLayerView();
   if (layer == activeLayer()) return viewMatrix();
   X3DNode *vp = boundViewpoint(layer);
-  if (!vp) return Mat4::identity();
+  if (!vp) return defaultViewerPose().inverse();
   return (pick_.worldOf(vp) * viewpointLocalPose(*vp) * viewpointOffset(vp).local).inverse();
 }
 
 Mat4 X3DExecutionContext::viewMatrix() const {
   if (isUnboundLayoutLayer(activeLayer())) return layoutLayerView();
   if (viewerWorldPose_) return viewerWorldPose_->inverse();
-  X3DNode *vp = boundViewpoint();
-  const Mat4 base = vp ? boundViewpointWorldPose() * viewpointOffset(vp).local
-                      : Mat4::identity();
-  const Mat4 cam = base *
+  const Mat4 cam = viewerBasePose() *
                    (Mat4::translation(head_.position) * Mat4::rotation(head_.orientation));
   return cam.inverse();
+}
+
+Mat4 X3DExecutionContext::viewerBasePose() const {
+  X3DNode *vp = boundViewpoint();
+  return vp ? boundViewpointWorldPose() * viewpointOffset(vp).local : defaultViewerPose();
 }
 
 Mat4 X3DExecutionContext::boundViewpointWorldPose() const {

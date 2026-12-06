@@ -10,8 +10,6 @@ _Generated. Levels 1,2 · 3 nodes · profiles: Immersive, Full._
 
 ## Findings
 
-- **TEXT-BOUNDS-EVENTS** [minor/OPEN] — §15.4.2: Text origin, lineBounds and textBounds are written to the fields without events, so a ROUTE from them never fires.
-  - The extractor computes the three outputs when it lays the text out and stores them on the node; nothing is posted to the event cascade. Held by tests/scenes/Text/text and Text/font-replacement-redraw.
 - **TXT-1** [major/FIXED] — §15.2.2.3: justify MIDDLE (minor axis) now centres the glyph BLOCK about the origin on both axes (was centring the baselines, lifting the block by ~one ascender).
   - TextLayout MIDDLE used firstBaselineMinor = totalBlockExtent/2, which centres baselines not the ascender/descender-bounded block. Fixed for horizontal (Y, both topToBottom) and vertical (X, both leftToRight); text_layout_test Test 11 updated to the spec-correct baselines (0.2 / -0.8).
 - **TXT-2** [major/CLOSED] — §15.2.2.3: justify END (minor axis, horizontal, topToBottom=FALSE) mis-places the block (top edge of last line should be Y=0).
@@ -32,4 +30,6 @@ _Generated. Levels 1,2 · 3 nodes · profiles: Immersive, Full._
 - **DELTA-TEXT-OUTPUTS** [minor/FIXED] — §ISO/IEC 19775-1 15.4.1, 15.4.2: Incremental Text rebuilds refresh textBounds, lineBounds, and origin outputs.
 - **V41-FONT-LIBRARY** [minor/FIXED] — §ISO/IEC 19775-1 v4.1 Text component: FontLibrary parsed and round-tripped but its url was not used to resolve FontStyle families.
   - SceneExtractor::fontLibraries() lists each FontLibrary whose load is TRUE (alias, url candidates, base url) and invalidateText() lays Text out again when the host's fonts change; the SDK opens no font file (ADR-0025). StbttFontLibrary loads the urls (AssetKind::Font) and serves each file's families and the alias through FontMetrics, Pending while loading, with an optional rebaked atlas; the PoC renderer uses it. Fonts are scene-wide, the first library providing a family wins, and a missing style uses the family's PLAIN face. autoRefresh and autoRefreshTimeLimit are not acted on.
+- **TEXT-BOUNDS-EVENTS** [minor/FIXED] — §15.4.2: Text origin, lineBounds and textBounds are sent as events at the timestamp of each redraw, so ROUTEs from them run in the same tick.
+  - TextSystem (runtime/events/TextSystem.hpp, attachStandardRuntime) lays each Text out with the session's FontMetrics when it attaches and when string, fontStyle, length, maxExtent or a field of its FontStyle changes, and posts all three outputs at that timestamp. A font change on the host (invalidateText, invalidateGlyphs, or a glyph that was still loading) lays it out again and posts the outputs that changed. Tests: text_extract_test "TextSystem outputs", tests/scenes/Text/text and Text/font-replacement-redraw.
 

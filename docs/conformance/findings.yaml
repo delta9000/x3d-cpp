@@ -1078,9 +1078,9 @@
   interfaces: [X3DViewpointNode]
   clause: "23.3.1, 23.4.7"
   severity: minor
-  status: deferred
-  summary: With no bound Viewpoint the runtime viewer (camera and listener) sits at the world origin with identity orientation, not at the Viewpoint default position (0 0 10) a browser presents for a scene without one.
-  note: "Deliberate (ADR-0073): head tracking composes after the origin base; boundViewpoint() stays null and no node is created. Moving to (0 0 10) changed sound attenuation and GeoLOD fixtures that encode the origin contract, so it is deferred until those are migrated. Hosts that want spec framing bind an explicit Viewpoint or call setViewerWorldPose. Regression of the current behaviour: default_viewer_test.cpp."
+  status: fixed
+  summary: With no bound Viewpoint the runtime viewer (camera and listener) sits at the Viewpoint default position (0 0 10) looking down -Z.
+  note: "ADR-0106 (supersedes ADR-0073's origin base): X3DExecutionContext::defaultViewerPose() is the camera base without a bound Viewpoint; head tracking composes after it, boundViewpoint() stays null and no node is created. A SpatialSound without a ListenerPointSource listens from the same view (16.4.13). Tests: default_viewer_test.cpp, viewer_world_pose_test.cpp, sound_breadth_test.cpp (no-listener SpatialSound); recorded scene-suite baselines carry the camera at (0 0 10)."
 - id: NAV-LOOKAT-SCALE
   nodes: [Viewpoint]
   clause: "23.4.4"
@@ -3833,12 +3833,13 @@
   component: NURBS
   clause: "27.4.8"
   severity: minor
-  status: open
-  summary: "NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE."
+  status: fixed
+  summary: "NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares."
   note: >-
-    The bindings take the default from the UOM, which gives FALSE as for every other
-    X3DBoundedObject (10.3.1). 27.4.8 is the only signature that declares TRUE, so the
-    published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.
+    The 4.1 UOM gives NurbsSet X3DBoundedObject's default FALSE (10.3.1); the ERRATA overlay
+    (src/x3d_cpp_gen/conformance/errata.py) records the deviation and sets the default to TRUE
+    in the loaded 4.1 manifest and the generated bindings (the NurbsSet constructor sets it).
+    Tests: tests/conformance/test_errata.py and tests/scenes/NURBS/nurbs-set.
 
 - id: LAY-ORDINAL-BASE
   nodes: [LayerSet, Layer, LayoutLayer]
@@ -3936,11 +3937,14 @@
   component: Text
   clause: "15.4.2"
   severity: minor
-  status: open
-  summary: "Text origin, lineBounds and textBounds are written to the fields without events, so a ROUTE from them never fires."
+  status: fixed
+  summary: "Text origin, lineBounds and textBounds are sent as events at the timestamp of each redraw, so ROUTEs from them run in the same tick."
   note: >-
-    The extractor computes the three outputs when it lays the text out and stores them on the node; nothing
-    is posted to the event cascade. Held by tests/scenes/Text/text and Text/font-replacement-redraw.
+    TextSystem (runtime/events/TextSystem.hpp, attachStandardRuntime) lays each Text out with the session's
+    FontMetrics when it attaches and when string, fontStyle, length, maxExtent or a field of its FontStyle
+    changes, and posts all three outputs at that timestamp. A font change on the host (invalidateText,
+    invalidateGlyphs, or a glyph that was still loading) lays it out again and posts the outputs that changed.
+    Tests: text_extract_test "TextSystem outputs", tests/scenes/Text/text and Text/font-replacement-redraw.
 
 - id: EVT-GEOMETRY-SET-INPUTS
   nodes: [Extrusion, ElevationGrid, GeoElevationGrid, IndexedFaceSet, IndexedLineSet, IndexedQuadSet, IndexedTriangleFanSet, IndexedTriangleSet, IndexedTriangleStripSet, PolylineEmitter, VolumeEmitter]

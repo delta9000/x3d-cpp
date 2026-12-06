@@ -320,14 +320,18 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
 
 ### Unbound viewer
 
-- Without a bound Viewpoint, `viewMatrix()` composes stored head tracking at
-  the world origin.
-- With identity tracking the view is identity, which is also the listener
-  position used by sound and the eye used by GeoLOD.
+- Without a bound Viewpoint, `viewMatrix()` composes stored head tracking after
+  `defaultViewerPose()`: the Viewpoint default position (0 0 10) looking down
+  −Z (§23.4.7).
+- With identity tracking that is the camera, the listener used by `Sound` and
+  by a `SpatialSound` without a `ListenerPointSource`, and the eye used by LOD
+  and GeoLOD.
+- `viewerBasePose()` is the camera before head tracking: the bound Viewpoint's
+  world pose and navigation offset, or `defaultViewerPose()`.
 - `setViewerWorldPose` overrides the whole effective camera.
 - `boundViewpoint()` stays null and `boundViewpointWorldPose()` returns
   identity; no node is inserted.
-- See [ADR-0073](../../explanation/decisions/0073-implicit-default-viewer.md).
+- See [ADR-0106](../../explanation/decisions/0106-unbound-viewer-default-pose.md).
 
 ### Seam points
 

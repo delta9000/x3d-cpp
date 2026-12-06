@@ -55,7 +55,7 @@ One host thread drives the session:
 | `setPointer` | Takes a world-space ray |
 | `setPointerPresent` | Whether the cursor is inside the view. Pointing sensors, Anchors and pointer navigation ignore the pointer while it is absent (the default) |
 | `setSurface({width, height, pixelsPerPoint})` | Framebuffer size in pixels and pixels per point for layout frames. Defaults to 800 x 600 and 96/72; set it before the first snapshot and on every resize |
-| `setHeadPose` | Composes tracking after the bound Viewpoint and navigation offset; with no bound Viewpoint it composes at the world origin |
+| `setHeadPose` | Composes tracking after the bound Viewpoint and navigation offset; with no bound Viewpoint it composes after the default viewer at (0 0 10) |
 | `context().setViewerWorldPose(m)` | Rigid camera-to-world override. Works without a Viewpoint; stays active across binds and `setHeadPose` calls until cleared. Set it before ticking view-dependent systems |
 | `context().clearViewerWorldPose()` | Returns camera control to the bound Viewpoint and the stored relative inputs |
 | `context().boundViewpointWorldPose()` | The authored bound viewpoint only: excludes navigation, head tracking and the override; identity when no Viewpoint is bound |

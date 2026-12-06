@@ -57,4 +57,3 @@ expect:
     during: [0.5, 1.0]
     count: 2
     why: "§15.4.2: origin, lineBounds and textBounds are generated when the default length and maxExtent are used and the text is redrawn; each of the two set_string inputs is one redraw of Lines, so exactly two textBounds events arrive"
-    finding: TEXT-BOUNDS-EVENTS

@@ -20,8 +20,6 @@ _Generated. Levels 1,2,3,4 · 13 nodes · profiles: Full._
 
 ## Findings
 
-- **NURBS-SET-BBOXDISPLAY** [minor/OPEN] — §27.4.8: NurbsSet.bboxDisplay defaults to FALSE; the node signature in 27.4.8 declares TRUE.
-  - The bindings take the default from the UOM, which gives FALSE as for every other X3DBoundedObject (10.3.1). 27.4.8 is the only signature that declares TRUE, so the published table is probably the erroneous side. Held by tests/scenes/NURBS/nurbs-set.
 - **NRB-1** [major/FIXED `5ddbe5d`] — §27.4: NurbsCurve extracts as line segments and NurbsPatchSurface as triangles.
   - Both use rational spline evaluation. Patch normals come from the surface derivatives.
 - **NRB-3** [major/FIXED] — §27.2.5, 27.4.10, 27.4.11, 27.4.13: NurbsSweptSurface, NurbsSwungSurface, and NurbsTrimmedSurface extract as triangle meshes.
@@ -37,4 +35,6 @@ _Generated. Levels 1,2,3,4 · 13 nodes · profiles: Full._
   - nurbs_eval_test.cpp: NURBS evaluation supports explicit Premultiplied and Euclidean weight modes, defaulting to Premultiplied.
 - **CONTAINERFIELD-FALSEPOS** [minor/CLOSED] — §ISO 19776-1 (containerField): CONTAINERFIELD_MISMATCH warns whenever containerField != the child's own default, false-positiving on legal non-default overrides (e.g. <NurbsCurve><Coordinate containerField='controlPoint'/></NurbsCurve>).
   - Closed by resolving whether the explicit containerField names an SF/MFNode field on the PARENT that accepts the child's type (manifest acceptableNodeTypes) before warning; only a field that exists on neither side is flagged. Regression: tests/conformance/test_validate.py (test_legal_containerfield_override_not_flagged, test_containerfield_naming_no_parent_field_still_flagged).
+- **NURBS-SET-BBOXDISPLAY** [minor/FIXED] — §27.4.8: NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares.
+  - The 4.1 UOM gives NurbsSet X3DBoundedObject's default FALSE (10.3.1); the ERRATA overlay (src/x3d_cpp_gen/conformance/errata.py) records the deviation and sets the default to TRUE in the loaded 4.1 manifest and the generated bindings (the NurbsSet constructor sets it). Tests: tests/conformance/test_errata.py and tests/scenes/NURBS/nurbs-set.
 

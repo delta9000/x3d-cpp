@@ -61,7 +61,7 @@ private:
   // effective world camera. Clearing the override resumes this ordinary state.
   static Mat4 relativeCamera(const X3DExecutionContext &ctx) {
     const HeadPose &h = ctx.headPose();
-    return ctx.boundViewpointWorldPose() * ctx.viewpointOffset(ctx.boundViewpoint()).local *
+    return ctx.viewerBasePose() *
            (Mat4::translation(h.position) * Mat4::rotation(h.orientation));
   }
 
