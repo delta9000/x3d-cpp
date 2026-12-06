@@ -25,6 +25,7 @@
 #include <optional>
 #include <string>
 #include <tuple>
+#include <typeinfo>
 #include <vector>
 
 namespace x3d::runtime {
@@ -43,6 +44,14 @@ FieldRead readField(const X3DNode &n, const char *name, T &out) {
   for (const auto &f : n.fields())
     if (f.x3dName == name) {
       if (!f.get) return FieldRead::Absent; // no getter -> treat as absent
+      // Borrow the stored value when the field has one of type T: no boxing.
+      if (f.view) {
+        const FieldView fv = f.view(n);
+        if (fv.data && fv.type && *fv.type == typeid(T)) {
+          out = *static_cast<const T *>(fv.data);
+          return FieldRead::Ok;
+        }
+      }
       std::any v = f.get(n);
       if (const T *p = std::any_cast<T>(&v)) { out = *p; return FieldRead::Ok; }
       return FieldRead::TypeMismatch;
