@@ -15,7 +15,15 @@
 #include "x3d/nodes/X3DSoundNode.hpp"
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::ChannelCountModeChoices;
+using x3d::core::ChannelInterpretationChoices;
+using x3d::core::FieldTable;
+using x3d::core::NodeVisitor;
+using x3d::core::SFBool;
+using x3d::core::SFFloat;
+using x3d::core::SFInt32;
+using x3d::core::SFString;
+using x3d::core::X3DVersion;
 
 /**
  * @class X3DSoundDestinationNode

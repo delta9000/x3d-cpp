@@ -13,6 +13,7 @@ from typing import Dict, List, Optional
 
 from jinja2 import Environment, FileSystemLoader
 
+from x3d_cpp_gen.emit.core_names import core_names, used_core_names
 from x3d_cpp_gen.emit.descriptors import build_descriptors, build_reflection_descriptors
 from x3d_cpp_gen.emit.naming import pascal
 
@@ -103,6 +104,7 @@ class CppHeaderBackend:
         nodes_dir = os.path.join(out_dir, "x3d", "nodes")
         os.makedirs(nodes_dir, exist_ok=True)
         emitted_files: List[str] = []
+        available_core = self._core_names()
 
         # Map each class to the set of field names it declares itself (own
         # fields). A node only emits accessors for its own fields; inherited
@@ -147,7 +149,7 @@ class CppHeaderBackend:
             emit_reflection = is_root or self._reaches_root(
                 node.name, dependency_graph, "X3DNode")
 
-            rendered_code = self._template.render(
+            header_context = dict(
                 class_name=node.name,
                 fields=descriptors,
                 reflection_fields=reflection_descriptors,
@@ -161,6 +163,12 @@ class CppHeaderBackend:
                 container_field=node.container_field,
                 component=node.component,
             )
+            # Render once to learn which core names the header uses, then again
+            # with exactly those as using-declarations.
+            core_usings = used_core_names(
+                self._template.render(core_usings=[], **header_context),
+                available_core, local={"X3DNode"})
+            rendered_code = self._template.render(core_usings=core_usings, **header_context)
 
             output_file = os.path.join(nodes_dir, f"{node.name}.hpp")
             with open(output_file, 'w') as f:
@@ -184,6 +192,13 @@ class CppHeaderBackend:
             emitted_files.append(source_file)
 
         self._format(emitted_files, self.clang_format)
+
+    def _core_names(self) -> set:
+        """Type names the generated x3d/core headers declare."""
+        from x3d_cpp_gen.emit.reflection import gen_reflection_header
+        from x3d_cpp_gen.generator import gen_enums_header, gen_types_header
+        return core_names([gen_types_header(), gen_enums_header(self.enum_defs),
+                           gen_reflection_header()])
 
     @staticmethod
     def _format(output_files: List[str], clang_format: Optional[str]):

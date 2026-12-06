@@ -46,14 +46,16 @@ The generated types live in two namespaces, mirrored by two header subdirectorie
   include base is `generated_cpp_bindings/`).
 - The one cross-namespace seam is `x3d::core::SFNode =
   std::shared_ptr<x3d::nodes::X3DNode>`.
-- Hand-written headers contain no `using namespace`. The runtime and codec
-  headers take the `x3d::core` names they use unqualified from
-  `runtime/CoreTypes.hpp`, an explicit list of using-declarations in
-  `x3d::runtime` and `x3d::codec`; a name added to `x3d::core` enters those
-  namespaces only when it is added there. Node types are named `x3d::nodes::Foo`,
-  through a per-file `namespace xn = x3d::nodes;` alias, or through
-  using-declarations for the specific classes a header needs. A `.cpp` file
-  or test may use `using namespace x3d::core;`.
+- No header contains `using namespace`. Each generated node header declares
+  the `x3d::core` names its code uses (`using x3d::core::SFVec3f;`); the
+  runtime and codec headers take theirs from `runtime/CoreTypes.hpp`, an
+  explicit list of using-declarations in `x3d::runtime` and `x3d::codec`. A
+  name added to `x3d::core` enters those namespaces only when it is listed.
+  Node types are named `x3d::nodes::Foo`, through a per-file
+  `namespace xn = x3d::nodes;` alias, or through using-declarations for the
+  specific classes a header needs. A `.cpp` file or test may use
+  `using namespace x3d::core;`. `tests/test_header_using_directives.py` gates
+  this.
 - `ctest x3d_namespace_taxonomy` pins this.
 
 ## Key files

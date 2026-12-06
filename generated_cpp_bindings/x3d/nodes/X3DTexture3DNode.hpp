@@ -15,7 +15,11 @@
 #include "x3d/nodes/X3DTextureNode.hpp"
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::FieldTable;
+using x3d::core::NodeVisitor;
+using x3d::core::SFBool;
+using x3d::core::SFNode;
+using x3d::core::X3DVersion;
 
 /**
  * @class X3DTexture3DNode

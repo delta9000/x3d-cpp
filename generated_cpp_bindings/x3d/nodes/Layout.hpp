@@ -15,7 +15,13 @@
 #include "x3d/nodes/X3DLayoutNode.hpp"
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::FieldTable;
+using x3d::core::LayoutAlignChoices;
+using x3d::core::LayoutScaleModeChoices;
+using x3d::core::LayoutUnitsChoices;
+using x3d::core::MFFloat;
+using x3d::core::NodeVisitor;
+using x3d::core::X3DVersion;
 
 /**
  * @class Layout

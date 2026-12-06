@@ -9,7 +9,7 @@
 #include <stdexcept>
 
 namespace x3d::nodes {
-using namespace x3d::core;
+using x3d::core::SFBool;
 
 /**
  * @class X3DPickableObject

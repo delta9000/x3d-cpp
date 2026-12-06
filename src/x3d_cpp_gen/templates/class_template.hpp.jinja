@@ -12,7 +12,8 @@
 {% endfor %}
 
 namespace x3d::nodes {
-using namespace x3d::core;
+{% for name in core_usings %}using x3d::core::{{ name }};
+{% endfor %}
 
 {# UOM descriptions go through cpp_comment: cpp_str only escapes string literals. #}
 /**

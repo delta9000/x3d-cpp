@@ -1,4 +1,4 @@
-"""Hand-written headers carry no using-directives (CLAUDE.md, generated-bindings.md)."""
+"""Headers carry no using-directives (CLAUDE.md, generated-bindings.md)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTIVE = re.compile(r"^\s*using\s+namespace\b", re.M)
-# Vendored code and the generated bindings (emitted by src/x3d_cpp_gen) are out of scope.
-EXEMPT = ("generated_cpp_bindings/", "third_party/", "/vendor/", "runtime/test_support/doctest/")
+# Vendored code is out of scope; the generator emits using-declarations instead.
+EXEMPT = ("third_party/", "/vendor/", "runtime/test_support/doctest/")
 
 
 def _headers() -> list[str]:
@@ -19,7 +19,7 @@ def _headers() -> list[str]:
     return [p for p in out if not any(e in p or p.startswith(e) for e in EXEMPT)]
 
 
-def test_no_using_namespace_in_hand_written_headers() -> None:
+def test_no_using_namespace_in_headers() -> None:
     offenders = []
     for rel in _headers():
         text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")

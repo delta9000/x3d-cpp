@@ -9,7 +9,6 @@
 #include <stdexcept>
 
 namespace x3d::nodes {
-using namespace x3d::core;
 
 /**
  * @class X3DStatement
