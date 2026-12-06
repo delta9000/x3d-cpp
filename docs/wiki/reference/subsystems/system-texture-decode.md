@@ -1,8 +1,8 @@
 ---
 title: Texture decoding
-summary: TextureResolver pixels, optional stb and Wuffs decoders, DDS layers and volumes, NRRD volumes, and format routing.
+summary: TextureResolver pixels, optional stb and Wuffs decoders, DDS layers and volumes, NRRD, DICOM and .vol volumes, and format routing.
 tags: [subsystem, texture, decode, seam, stb-image, wuffs]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -69,6 +69,45 @@ claims fails without reserving the header's count.
 Unsigned 8-bit samples are used as is; other types are scaled from their
 minimum-maximum range to 0-255. One channel is grey, two grey and alpha,
 three RGB, four RGBA, and `TexturePixels::components` records the count.
+
+## DICOM volumes
+
+Both implementations dispatch DICOM Part 10 files (`DICM` at byte 128) to
+`runtime/io/dicom/DicomDecode.hpp`, another §33.4.2 recommended format. Each
+frame is one depth slice, and the first stored row of a frame is the top of
+the image.
+
+| Data element | Supported |
+|---|---|
+| Transfer syntax | implicit VR little endian, explicit VR little and big endian, deflated explicit VR little endian, RLE lossless |
+| Photometric interpretation | MONOCHROME1, MONOCHROME2; RGB and YBR_FULL at 8 bits, either planar configuration |
+| Bits allocated / stored | 8, 16 or 32 allocated; samples masked to bits stored and sign-extended when pixel representation is 1 |
+| Rescale slope / intercept, window center / width | applied; the first window uses the PS3.3 linear function |
+| JPEG, JPEG-LS, JPEG 2000 and other encapsulated syntaxes, PALETTE COLOR | rejected (Failed) |
+
+Without a window, monochrome values map from the volume's minimum-maximum
+range to 0-255. MONOCHROME1 is inverted so that higher values are darker.
+Sides are at most 4096, the volume at most 2^28 texels, and sequences nest
+at most 16 deep.
+
+## .vol volumes
+
+Paul Bourke's volume format, the [VOL] reference of §33.4.2, has a five-line
+ASCII header (comment, grid size, cell size, lower corner, data type and byte
+order) followed by cells with x fastest. It has no magic number, so both
+implementations try `runtime/io/vol/VolDecode.hpp` after every format that has
+one, and a file is .vol only when its whole header parses and its data is
+long enough.
+
+| Data type | Result |
+|---|---|
+| 1, 2, 4 bits per cell (packed most significant bit first) | levels spread evenly over 0-255 |
+| 8 bits | copied |
+| 16-bit signed short, 32-bit signed int, either byte order | scaled from the volume's minimum-maximum range to 0-255 |
+
+The cell size and lower corner place the grid in world space and do not
+affect the texture. Sides are at most 4096 and the volume at most 2^28
+texels.
 
 ## Format routing
 

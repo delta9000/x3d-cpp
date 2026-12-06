@@ -28,6 +28,8 @@
 #include "TextureResolver.hpp"
 #include "DdsDecode.hpp"           // DDS 2D / cube-map / volume images (§34.4.3, §33.4.2)
 #include "NrrdDecode.hpp"          // NRRD volumes (§33.4.2 ImageTexture3D)
+#include "DicomDecode.hpp"         // DICOM images and volumes (§33.4.2)
+#include "VolDecode.hpp"           // .vol volumes (§33.4.2)
 #include "Texture3D.hpp"           // §33 volumes, 3D texture coordinates
 #include "VolumeTrace.hpp"          // §41 prepareVolume (decoded volume textures)
 #include "X3DDocument.hpp"
@@ -635,6 +637,16 @@ ex::TextureResolver makeLocalTextureResolver(const std::string &sceneDir) {
     }
     if (x3d::runtime::io::nrrd::isNrrd(bytes.data(), bytes.size())) {
       auto px = x3d::runtime::io::nrrd::decodeNrrd(bytes.data(), bytes.size());
+      return px ? ex::TexturePixelResult::makeReady(std::move(*px))
+                : ex::TexturePixelResult::makeFailed();
+    }
+    if (x3d::runtime::io::dicom::isDicom(bytes.data(), bytes.size())) {
+      auto px = x3d::runtime::io::dicom::decodeDicom(bytes.data(), bytes.size());
+      return px ? ex::TexturePixelResult::makeReady(std::move(*px))
+                : ex::TexturePixelResult::makeFailed();
+    }
+    if (x3d::runtime::io::vol::isVol(bytes.data(), bytes.size())) {
+      auto px = x3d::runtime::io::vol::decodeVol(bytes.data(), bytes.size());
       return px ? ex::TexturePixelResult::makeReady(std::move(*px))
                 : ex::TexturePixelResult::makeFailed();
     }
