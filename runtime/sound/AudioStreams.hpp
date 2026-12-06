@@ -47,7 +47,7 @@ struct AudioStreamOutput {
   int frames = 0;
   int channels = 2;
   float sampleRate = 0.0f;
-  /** @brief frames x channels samples, interleaved when stereo. */
+  /** @brief frames x channels samples, interleaved. */
   const std::vector<float> *samples = nullptr;
 };
 

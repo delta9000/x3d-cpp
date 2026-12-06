@@ -53,6 +53,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -107,7 +108,7 @@ public:
       auxiliary_[snd] = {destHandle, panner};
       backend_->connect(destHandle, panner);
       sounds_.push_back({snd, panner});
-      if (auto src = snd->getSource()) buildChild(src.get(), panner);
+      wireInputs(snd, panner);
       return;
     }
 
@@ -120,8 +121,7 @@ public:
       map_.emplace(dest, destHandle);
       rootDest_[dest] = destHandle;
       streamDestinations_.push_back({dest, destHandle});
-      for (const auto &child : dest->getChildren())
-        buildChild(child.get(), destHandle);
+      wireInputs(dest, destHandle);
       return;
     }
 
@@ -134,8 +134,7 @@ public:
       map_.emplace(dest, destHandle);
       rootDest_[dest] = destHandle;
       destinations_.push_back(destHandle);
-      for (const auto &child : dest->getChildren())
-        buildChild(child.get(), destHandle);
+      wireInputs(dest, destHandle);
       return;
     }
 
@@ -178,11 +177,14 @@ public:
     fallbackSpeed_.erase(dynamic_cast<x3d::nodes::MovieTexture *>(node));
     fallbackRate_.erase(dynamic_cast<x3d::nodes::BufferAudioSource *>(node));
     if (listener_ == node) setListener(nullptr);
+    releasePorts(node);
+    routing_.erase(node);
     if (const auto m = map_.find(node); m != map_.end()) {
       waveforms_.erase(m->second);
       impulseResponses_.erase(m->second);
       spatialMotion_.erase(m->second);
       streamInputs_.erase(m->second);
+      tapInputs_.erase(m->second);
       releaseHandle(m->second);
     }
     map_.erase(node);
@@ -227,23 +229,24 @@ public:
 
   /**
    * @brief Render every StreamAudioDestination and pass each block to the sink.
-   * @details `channels` is 1 (mono) or 2 (interleaved stereo). A destination
-   *          rendered here reports isActive TRUE on the next update while it
-   *          is enabled. No-op without a backend or sink.
+   * @details `channels` is the interleaved width, 1 to kMaxAudioChannels
+   *          (mono, stereo, quad and 5.1 mix by the speaker rules). A
+   *          destination rendered here reports isActive TRUE on the next
+   *          update while it is enabled. No-op without a backend or sink.
    */
   void renderStreams(int frames, float sampleRate, int channels = 2) {
     if (!backend_ || !outputSink_) return;
+    channels = std::clamp(channels, 1, kMaxAudioChannels);
     std::vector<float> block;
     for (const StreamDestination &d : streamDestinations_) {
-      if (channels == 1) backend_->render(d.handle, frames, sampleRate, block);
-      else backend_->renderStereo(d.handle, frames, sampleRate, block);
+      backend_->renderChannels(d.handle, frames, sampleRate, channels, block);
       rendered_.insert(d.handle);
       AudioStreamOutput out;
       out.node = d.node;
       out.streamIdentifier = &d.node->getStreamIdentifier();
       out.mediaDeviceID = &d.node->getMediaDeviceID();
       out.frames = std::max(0, frames);
-      out.channels = channels == 1 ? 1 : 2;
+      out.channels = channels;
       out.sampleRate = sampleRate;
       out.samples = &block;
       outputSink_(out);
@@ -282,6 +285,24 @@ public:
     rendered_.insert(destinations_[destIndex]);
   }
 
+  /**
+   * @brief Render one destination's graph to `channels` interleaved channels
+   *        (1 to kMaxAudioChannels), mixed by the speaker rules for mono,
+   *        stereo, quad and 5.1 and discretely otherwise.
+   * @details Renders the i-th enrolled destination (default the first).
+   *          Inert (clears `out`) without a backend or destination.
+   */
+  void renderChannels(int frames, float sampleRate, int channels, std::vector<float> &out,
+                      std::size_t destIndex = 0) {
+    if (!backend_ || destIndex >= destinations_.size()) {
+      out.clear();
+      return;
+    }
+    backend_->renderChannels(destinations_[destIndex], frames, sampleRate,
+                             std::clamp(channels, 1, kMaxAudioChannels), out);
+    rendered_.insert(destinations_[destIndex]);
+  }
+
   /** @brief Copy the Analyser data from the most recent render of this node. */
   std::optional<AnalyserData> analyserData(x3d::nodes::Analyser &node) const {
     const auto it = map_.find(&node);
@@ -301,6 +322,7 @@ public:
     retryPending(pendingClips_, &SoundSystem::loadClip);
     retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
     retryPending(pendingBuffers_, &SoundSystem::loadBufferUrl);
+    rewireChanged();
     for (const auto &m : map_) pushParams(m.first, m.second, now, ctx);
     for (const SoundEntry &se : sounds_)
       pushPannerPose(se.panner, soundPannerParams(se.node, ctx));
@@ -389,10 +411,10 @@ private:
       p.enabled = cmp->getEnabled();
       handle = backend_->createNode(NodeKind::Compressor, p);
     } else if (auto *ws = dynamic_cast<x3d::nodes::WaveShaper *>(node)) {
-      // The transfer curve crosses once, like a Buffer's samples. oversample
-      // is not carried — backends render NONE semantics (2x/4x deferred).
+      // The transfer curve crosses once, like a Buffer's samples.
       auto p = channelParams(*ws);
       p.curve = ws->getCurve();
+      p.oversample = oversampleFactor(ws->getOversample());
       p.enabled = ws->getEnabled();
       handle = backend_->createNode(NodeKind::WaveShaper, p);
     } else if (auto *analyser = dynamic_cast<x3d::nodes::Analyser *>(node)) {
@@ -460,38 +482,118 @@ private:
     if (handle == kInvalidNodeHandle) return kInvalidNodeHandle;
 
     map_.emplace(node, handle);
-    if (auto *merger = dynamic_cast<x3d::nodes::ChannelMerger *>(node)) {
-      const auto &children = merger->getChildren();
-      for (std::size_t i = 0; i < std::min<std::size_t>(2, children.size()); ++i) {
-        // The input slot stays in place even when a child is null or loads later.
-        const NodeHandle slot = backend_->createNode(NodeKind::Gain, {});
-        if (slot == kInvalidNodeHandle) break;
-        auxiliary_[merger].push_back(slot);
-        buildChild(children[i].get(), slot);
-        backend_->connect(handle, slot);
-      }
-    } else {
-      for (const auto &child : childrenOf(node)) buildChild(child.get(), handle);
-    }
-    if (auto *splitter = dynamic_cast<x3d::nodes::ChannelSplitter *>(node))
-      wireSplitterOutputs(*splitter, handle);
+    wireInputs(node, handle);
     if (parent != kInvalidNodeHandle) backend_->connect(parent, handle);
     return handle;
   }
 
+  /**
+   * @brief Wire a node's authored inputs into `handle`: its children (a
+   *        merger through one slot per child), a Sound's source, and a
+   *        splitter's outputs. Records the lists so update() can rewire the
+   *        node when a route or script changes them.
+   */
+  void wireInputs(X3DNode *node, NodeHandle handle) {
+    Routing routing = routingOf(node);
+    routing_[node] = routing;
+    if (auto *merger = dynamic_cast<x3d::nodes::ChannelMerger *>(node)) {
+      const auto &children = merger->getChildren();
+      const auto slots = std::min<std::size_t>(kMaxAudioChannels, children.size());
+      for (std::size_t i = 0; i < slots; ++i) {
+        // The input slot stays in place even when a child is null or loads later.
+        const NodeHandle slot = backend_->createNode(NodeKind::Gain, {});
+        if (slot == kInvalidNodeHandle) break;
+        ports_[node].push_back(slot);
+        buildChild(children[i].get(), slot);
+        backend_->connect(handle, slot);
+      }
+    } else {
+      for (X3DNode *child : routing.inputs) buildChild(child, handle);
+    }
+    if (auto *splitter = dynamic_cast<x3d::nodes::ChannelSplitter *>(node))
+      wireSplitterOutputs(*splitter, handle);
+    // Splitter taps feeding this node survive its rewiring.
+    if (const auto taps = tapInputs_.find(handle); taps != tapInputs_.end())
+      for (NodeHandle tap : taps->second) backend_->connect(handle, tap);
+  }
+
   void wireSplitterOutputs(x3d::nodes::ChannelSplitter &splitter, NodeHandle handle) {
     const auto &outputs = splitter.getOutputs();
-    for (std::size_t i = 0; i < std::min<std::size_t>(2, outputs.size()); ++i) {
+    const auto count = std::min<std::size_t>(kMaxAudioChannels, outputs.size());
+    for (std::size_t i = 0; i < count; ++i) {
       const NodeHandle receiver = buildChild(outputs[i].get(), kInvalidNodeHandle);
       if (receiver == kInvalidNodeHandle) continue;
       NodeParams p;
       p.channelSelection = static_cast<int>(i);
       const NodeHandle tap = backend_->createNode(NodeKind::ChannelSelector, p);
       if (tap == kInvalidNodeHandle) continue;
-      auxiliary_[&splitter].push_back(tap);
+      ports_[&splitter].push_back(tap);
+      tapInputs_[receiver].push_back(tap);
       backend_->connect(tap, handle);
       backend_->connect(receiver, tap);
     }
+  }
+
+  /** @brief The authored routing lists of a node, as identities. */
+  struct Routing {
+    std::vector<X3DNode *> inputs;
+    std::vector<X3DNode *> outputs;
+    bool operator==(const Routing &) const = default;
+  };
+
+  static Routing routingOf(X3DNode *node) {
+    Routing r;
+    if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
+      if (auto src = snd->getSource()) r.inputs.push_back(src.get());
+      return r;
+    }
+    for (const auto &child : childrenOf(node)) r.inputs.push_back(child.get());
+    if (auto *splitter = dynamic_cast<x3d::nodes::ChannelSplitter *>(node))
+      for (const auto &out : splitter->getOutputs()) r.outputs.push_back(out.get());
+    return r;
+  }
+
+  /** @brief Release a merger's slots and a splitter's taps. */
+  void releasePorts(X3DNode *node) {
+    const auto it = ports_.find(node);
+    if (it == ports_.end()) return;
+    for (NodeHandle port : it->second) {
+      for (auto &[receiver, taps] : tapInputs_) std::erase(taps, port);
+      releaseHandle(port);
+    }
+    ports_.erase(it);
+    std::erase_if(tapInputs_, [](const auto &entry) { return entry.second.empty(); });
+  }
+
+  /**
+   * @brief Rewire every node whose children, source or outputs changed since
+   *        it was wired. New inputs are built; dropped ones stop feeding it.
+   */
+  void rewireChanged() {
+    std::vector<X3DNode *> changed;
+    for (const auto &[node, routing] : routing_)
+      if (routingOf(node) != routing) changed.push_back(node);
+    // routing_ is unordered: rewire in handle order so the graph is the same
+    // on every run.
+    std::sort(changed.begin(), changed.end(), [this](X3DNode *a, X3DNode *b) {
+      return inputHandle(a) < inputHandle(b);
+    });
+    for (X3DNode *node : changed) {
+      const NodeHandle handle = inputHandle(node);
+      if (handle == kInvalidNodeHandle) continue;
+      releasePorts(node);
+      forgetPendingParent(handle);
+      backend_->clearInputs(handle);
+      wireInputs(node, handle);
+    }
+  }
+
+  /** @brief The handle a node's inputs connect to: a Sound's panner, or its own. */
+  NodeHandle inputHandle(X3DNode *node) const {
+    for (const SoundEntry &se : sounds_)
+      if (se.node == node) return se.panner;
+    const auto it = map_.find(node);
+    return it == map_.end() ? kInvalidNodeHandle : it->second;
   }
 
   template <class ChannelNode>
@@ -500,7 +602,30 @@ private:
     p.gain = node.getGain();
     p.channelCountMode = channelMode(node.getChannelCountMode());
     p.channelInterpretation = channelInterpretation(node.getChannelInterpretation());
+    if constexpr (std::is_base_of_v<x3d::nodes::X3DSoundProcessingNode, ChannelNode>)
+      p.tailTime = tailSeconds(node);
     return p;
+  }
+
+  /**
+   * @brief A processing node's tailTime in seconds; negative or non-finite is
+   *        0. Gain and Analyser always have a zero tail (§16.4.12, §16.4.1).
+   */
+  static float tailSeconds(const x3d::nodes::X3DSoundProcessingNode &node) {
+    if (dynamic_cast<const x3d::nodes::Gain *>(&node) ||
+        dynamic_cast<const x3d::nodes::Analyser *>(&node))
+      return 0.0f;
+    const double t = node.getTailTime();
+    return std::isfinite(t) && t > 0.0 ? static_cast<float>(t) : 0.0f;
+  }
+
+  static int oversampleFactor(core::WaveShaperOversampleChoices value) {
+    switch (value) {
+    case core::WaveShaperOversampleChoices::_2X: return 2;
+    case core::WaveShaperOversampleChoices::_4X: return 4;
+    case core::WaveShaperOversampleChoices::NONE: return 1;
+    }
+    return 1;
   }
 
   static ChannelCountMode channelMode(ChannelCountModeChoices mode) {
@@ -580,6 +705,10 @@ private:
 
   /** @brief A §16 node's `children` (its inputs), empty for an OscillatorSource. */
   static MFNode childrenOf(X3DNode *node) {
+    if (auto *dest = dynamic_cast<x3d::nodes::AudioDestination *>(node)) return dest->getChildren();
+    if (auto *dest = dynamic_cast<x3d::nodes::StreamAudioDestination *>(node))
+      return dest->getChildren();
+    if (auto *merger = dynamic_cast<x3d::nodes::ChannelMerger *>(node)) return merger->getChildren();
     if (auto *analyser = dynamic_cast<x3d::nodes::Analyser *>(node)) return analyser->getChildren();
     if (auto *biq = dynamic_cast<x3d::nodes::BiquadFilter *>(node)) return biq->getChildren();
     if (auto *gain = dynamic_cast<x3d::nodes::Gain *>(node)) return gain->getChildren();
@@ -596,6 +725,10 @@ private:
 
   /** @brief Push a node's current animatable fields to the backend (per tick). */
   void pushParams(X3DNode *node, NodeHandle handle, double now, X3DExecutionContext &ctx) {
+    // Before the lifecycle state, so a stop on this tick rings out for the
+    // current tailTime.
+    if (auto *proc = dynamic_cast<x3d::nodes::X3DSoundProcessingNode *>(node))
+      backend_->setParam(handle, Param::TailTime, tailSeconds(*proc));
     if (auto *osc = dynamic_cast<x3d::nodes::OscillatorSource *>(node)) {
       pushWaveform(osc, handle);
       backend_->setParam(handle, Param::Frequency, osc->getFrequency());
@@ -634,6 +767,8 @@ private:
       pushTimeState(cmp, handle);
     } else if (auto *ws = dynamic_cast<x3d::nodes::WaveShaper *>(node)) {
       pushChannelParams(*ws, handle, ctx);
+      backend_->setParam(handle, Param::Oversample,
+                         static_cast<float>(oversampleFactor(ws->getOversample())));
       backend_->setParam(handle, Param::Enabled, ws->getEnabled() ? 1.0f : 0.0f);
       pushTimeState(ws, handle);
     } else if (auto *analyser = dynamic_cast<x3d::nodes::Analyser *>(node)) {
@@ -817,6 +952,8 @@ private:
     p.maxDistance        = ss->getMaxDistance();
     p.rolloffFactor      = ss->getRolloffFactor();
     p.dopplerEnabled = ss->getDopplerEnabled() || (listener && listener->getDopplerEnabled());
+    p.hrtf = ss->getEnableHRTF();
+    p.interauralDistance = listener ? listener->getInterauralDistance() : 0.0f;
 
     // Listener position (defaults to origin if no listener).
     if (listener) {
@@ -902,6 +1039,8 @@ private:
     backend_->setParam(handle, Param::ConeOuterAngle, p.coneOuterAngle);
     backend_->setParam(handle, Param::ConeOuterGain, p.coneOuterGain);
     backend_->setParam(handle, Param::DopplerEnabled, p.dopplerEnabled ? 1.0f : 0.0f);
+    backend_->setParam(handle, Param::Hrtf, p.hrtf ? 1.0f : 0.0f);
+    backend_->setParam(handle, Param::InterauralDistance, p.interauralDistance);
     backend_->setParam(handle, Param::SourceVelocityX, sourceVelocity.x);
     backend_->setParam(handle, Param::SourceVelocityY, sourceVelocity.y);
     backend_->setParam(handle, Param::SourceVelocityZ, sourceVelocity.z);
@@ -1067,6 +1206,12 @@ private:
 
   void releaseHandle(NodeHandle handle) {
     // A backend may recycle this handle while a child asset is still loading.
+    forgetPendingParent(handle);
+    backend_->removeNode(handle);
+  }
+
+  /** @brief A loading asset no longer connects to `handle` when it is ready. */
+  void forgetPendingParent(NodeHandle handle) {
     const auto forgetParent = [handle](auto &pending) {
       for (auto &entry : pending) std::erase(entry.parents, handle);
       std::erase_if(pending, [](const auto &entry) { return entry.parents.empty(); });
@@ -1074,7 +1219,6 @@ private:
     forgetParent(pendingClips_);
     forgetParent(pendingMovies_);
     forgetParent(pendingBuffers_);
-    backend_->removeNode(handle);
   }
 
   template<class Media, class Load>
@@ -1186,6 +1330,12 @@ private:
   std::unordered_map<X3DNode *, NodeHandle> map_;
   std::unordered_map<X3DNode *, NodeHandle> rootDest_;
   std::unordered_map<X3DNode *, std::vector<NodeHandle>> auxiliary_;
+  // Merger slots and splitter taps, rebuilt when the node is rewired.
+  std::unordered_map<X3DNode *, std::vector<NodeHandle>> ports_;
+  // Receiver handle -> the splitter taps that feed it.
+  std::unordered_map<NodeHandle, std::vector<NodeHandle>> tapInputs_;
+  // The routing lists each node was last wired from.
+  std::unordered_map<X3DNode *, Routing> routing_;
   std::vector<NodeHandle> destinations_;
   // Optional listener (null if scene has none). Resolved to forward/up vectors
   // in buildPannerParams (plumbing only — no spatial DSP here).

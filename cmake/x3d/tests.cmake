@@ -594,6 +594,7 @@ if(X3D_CPP_BUILD_TESTS)
     add_executable(x3d_sound_breadth
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_breadth_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_depth_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_streams_test.cpp")
     target_link_libraries(x3d_sound_breadth PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_breadth COMMAND x3d_sound_breadth)

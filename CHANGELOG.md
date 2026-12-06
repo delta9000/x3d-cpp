@@ -8,6 +8,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Sound HRTF, tails, wide buses and live routing (ADR-0105).**
+  `SpatialSound.enableHRTF` renders each ear through a spherical-head
+  structural HRTF (interaural delay, head shadow, pinna echoes) sized by
+  `ListenerPointSource.interauralDistance`. A stopped processor rings out for
+  its `tailTime` (Gain and Analyser have none). Buses carry 1 to 32 channels
+  with the Web Audio speaker rules for quad and 5.1, mergers and splitters
+  take up to 32 inputs or outputs, and `SoundSystem::renderChannels` and
+  `renderStreams` render any width. Changing `children`, a Sound's `source`
+  or a splitter's `outputs` rewires the graph on the next update. WaveShaper
+  `2X` and `4X` oversample the curve. `AudioBackend` gains `clearInputs` and
+  `renderChannels`.
 - **Physics collision shapes, stops and sleep (ADR-0104).** A RigidBody
   collides through every enabled collidable: Box, Sphere and Cylinder exact,
   any other surface geometry (Cone, IndexedFaceSet, Extrusion, ...) as its

@@ -344,12 +344,16 @@
   component: Sound
   clause: "16.4 (SpatialSound, ListenerPointSource)"
   severity: major
-  status: open
-  summary: SpatialSound.enableHRTF has no HRTF renderer.
+  status: fixed
+  summary: SpatialSound.enableHRTF renders binaurally through a spherical-head structural HRTF (ADR-0105).
   note: >-
-    The built-in panner supports equal-power panning, directional cones,
-    distance attenuation, and Doppler for oscillator and PCM sources.
-    x3d_sound_breadth measures pitch for source, listener, and ancestor motion.
+    With enableHRTF and spatialize true, each ear gets a Woodworth interaural
+    delay, a head-shadow filter set by the angle of incidence, and five pinna
+    echoes set by azimuth and elevation (Brown and Duda 1998). The head radius
+    is half of ListenerPointSource.interauralDistance, 0.0875 m when 0.
+    Distance, cone, gain and Doppler apply as for equal-power panning.
+    x3d_sound_breadth measures the delay, the high-frequency head shadow,
+    symmetry ahead, ear spacing and elevation cues.
 - id: SND-4
   nodes: [BufferAudioSource, StreamAudioSource, MicrophoneSource]
   interfaces: [X3DSoundSourceNode]
@@ -365,27 +369,35 @@
   component: Sound
   clause: "16.3, 16.4"
   severity: minor
-  status: open
-  summary: Analyser arrays are host snapshots, Convolver accepts mono impulse responses, and WaveShaper uses the NONE oversampling mode.
+  status: fixed
+  summary: WaveShaper 2X and 4X oversample the curve; Analyser arrays and the one-channel Convolver buffer follow the X3D fields.
   note: >-
-    x3d_sound_breadth checks FFT bins, time-domain samples, processing gain,
-    timed activation, convolution across render blocks (including a 9,000-tap
-    impulse response through the partitioned FFT path, checked against direct
-    convolution), and the reduction output of DynamicsCompressor. The generated Analyser has no event fields
-    for the four measured arrays.
+    WaveShaper 2X and 4X shape at that multiple of the render rate between
+    windowed-sinc interpolation and decimation filters (31.75 samples of
+    latency); x3d_sound_breadth checks that a cubic curve's 3 kHz alias of a
+    15 kHz tone falls from 0.25 to under 0.005. The Analyser arrays are Web
+    Audio methods with no X3D field, so hosts read them through
+    SoundSystem::analyserData. Convolver.buffer has no field for its channel
+    count, so it is one impulse response applied to each input channel.
+    x3d_sound_breadth also checks FFT bins, time-domain samples, partitioned
+    convolution against direct convolution, and DynamicsCompressor reduction.
 - id: SND-6
   nodes: [ChannelMerger, ChannelSelector, ChannelSplitter]
   interfaces: [X3DSoundChannelNode]
   component: Sound
   clause: "16.3, 16.4"
   severity: minor
-  status: open
-  summary: Channel routing supports mono and stereo with connections fixed at attachment.
+  status: fixed
+  summary: Buses carry 1 to 32 channels with the Web Audio mixing rules, and routing lists rewire the graph when they change (ADR-0105).
   note: >-
-    x3d_sound_breadth checks ordered merger slots and splitter outputs,
-    zero-based selection, channel counts at the input, and the SPEAKERS and
-    DISCRETE conversions. Wider buses and live changes to the routing lists
-    are unsupported.
+    SPEAKERS mixes mono, stereo, quad and 5.1 by the Web Audio rules; other
+    widths and DISCRETE copy channel to channel. Mergers and splitters take up
+    to 32 children or outputs, ChannelSelector reaches any of them, and
+    SoundSystem::renderChannels renders any width. Each update rewires a node
+    whose children, Sound source or splitter outputs changed. x3d_sound_breadth
+    checks 5.1 rendering and down-mixing, a discrete three-channel bus, wide
+    live input, and rewiring of processors, destinations, mergers, splitters
+    and Sound.
 - id: SND-7
   nodes: [AudioDestination, StreamAudioDestination]
   component: Sound
@@ -400,9 +412,13 @@
   component: Sound
   clause: "16.3"
   severity: minor
-  status: deferred
-  summary: Processing nodes ignore the authored tailTime.
-  note: A stopped processor emits silence from the stop edge.
+  status: fixed
+  summary: A stopped processor rings out for its tailTime with silent input (ADR-0105).
+  note: >-
+    Delay, BiquadFilter, DynamicsCompressor, WaveShaper and Convolver keep
+    rendering for tailTime seconds after the stop edge, then fall silent;
+    Gain and Analyser have a zero tail (§16.4.12, §16.4.1). A Convolver keeps
+    its history through the tail. Covered by x3d_sound_breadth.
 - id: SND-9
   nodes: [OscillatorSource, PeriodicWave]
   component: Sound
