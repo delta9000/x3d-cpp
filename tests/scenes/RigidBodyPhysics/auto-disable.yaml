@@ -1,0 +1,23 @@
+title: A body slower than its disable speeds for disableTime stops
+component: RigidBodyPhysics
+spec:
+- §37.4.10 RigidBody
+- §37.4.11 RigidBodyCollection
+covers:
+- RigidBody
+run:
+  fps: 10
+  duration: 2
+requires:
+- physics
+expect:
+- field: Drifter.position
+  at: 2
+  max: 0.15 0.01 0.01
+  why: '§37.4.10: with autoDisable TRUE a body below disableLinearSpeed and disableAngularSpeed for
+    disableTime is disabled and stops moving.'
+- field: Keeper.position
+  at: 2
+  min: 0.35 1.99 -0.01
+  why: '§37.4.10: with autoDisable FALSE the disable thresholds are not used and the body keeps
+    drifting.'

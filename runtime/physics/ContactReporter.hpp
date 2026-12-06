@@ -5,6 +5,7 @@
 
 #include "X3DExecutionContext.hpp"
 
+#include "x3d/nodes/CollidableOffset.hpp"
 #include "x3d/nodes/CollidableShape.hpp"
 #include "x3d/nodes/CollisionCollection.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <any>
+#include <map>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
@@ -39,10 +41,14 @@ struct ResolvedContact {
   SFVec3f normal{0, 1, 0};
   float depth = 0.0f;
   std::uint64_t pairKey = 0;
+  /// The touching parts of the lower- and higher-ordinal body (high << 32 |
+  /// low), so two collidables of one body report separately.
+  std::uint64_t partKey = 0;
 };
 
-/** §37 CollisionSensor outputs are deduplicated per body pair by maximum depth
- *  and sorted by pairKey. isActive is emitted only on transitions. */
+/** §37 CollisionSensor outputs are deduplicated per collidable pair by maximum
+ *  depth and sorted by pairKey, then partKey. isActive is emitted only on
+ *  transitions. */
 class ContactReporter {
 public:
   /** @brief Enroll a CollisionSensor to watch (idempotent per pointer). */
@@ -84,16 +90,18 @@ private:
     collectCollidables(collection->getCollidables(), watched);
     visitedSpaces_.clear();  // reset the per-sensor recursion guard
 
-    // Keep contacts with both geometries in the watched set, deduped
-    // per pairKey keeping the deepest, then ordered by pairKey (deterministic).
-    std::unordered_map<std::uint64_t, const ResolvedContact *> byPair;
+    // Keep contacts with both geometries in the watched set, deduped per
+    // collidable pair keeping the deepest, then ordered by pairKey and
+    // partKey (deterministic).
+    std::map<std::pair<std::uint64_t, std::uint64_t>, const ResolvedContact *> byPair;
     for (const ResolvedContact &c : contacts) {
       if (!watched.count(c.geometry1.get()) ||
           !watched.count(c.geometry2.get()))
         continue;
-      auto it = byPair.find(c.pairKey);
+      const std::pair<std::uint64_t, std::uint64_t> key{c.pairKey, c.partKey};
+      auto it = byPair.find(key);
       if (it == byPair.end() || c.depth > it->second->depth)
-        byPair[c.pairKey] = &c;
+        byPair[key] = &c;
     }
     if (byPair.empty()) {
       setActive(sensor, false, ctx);
@@ -102,11 +110,7 @@ private:
 
     std::vector<const ResolvedContact *> ordered;
     ordered.reserve(byPair.size());
-    for (auto &kv : byPair) ordered.push_back(kv.second);
-    std::sort(ordered.begin(), ordered.end(),
-              [](const ResolvedContact *a, const ResolvedContact *b) {
-                return a->pairKey < b->pairKey;
-              });
+    for (auto &kv : byPair) ordered.push_back(kv.second); // already in key order
 
     MFNode out;
     MFNode intersections;
@@ -124,7 +128,8 @@ private:
   }
 
   /// Flatten collidables into a CollidableShape set, descending nested
-  /// CollisionSpaces (visited-guard against shared/cyclic spaces).
+  /// CollisionSpaces and CollidableOffsets (a contact names the
+  /// CollidableShape it touched; visited-guard against shared/cyclic nodes).
   void collectCollidables(const MFNode &nodes,
                           std::unordered_set<const X3DNode *> &out) {
     for (const SFNode &n : nodes) {
@@ -134,6 +139,9 @@ private:
       } else if (auto *space = dynamic_cast<x3d::nodes::CollisionSpace *>(n.get())) {
         if (visitedSpaces_.insert(space).second)
           collectCollidables(space->getCollidables(), out);
+      } else if (auto *offset = dynamic_cast<x3d::nodes::CollidableOffset *>(n.get())) {
+        if (visitedSpaces_.insert(offset).second)
+          collectCollidables(MFNode{offset->getCollidable()}, out);
       }
     }
   }

@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 using namespace x3d::runtime;
 
@@ -239,33 +240,213 @@ TEST_CASE("per-contact bounce raises the rebound") {
   CHECK_MESSAGE((bouncy > dead + 0.4f), "authored restitution clearly increases rebound");
 }
 
-TEST_CASE("autoDisable lets a resting body sleep") {
-  // (7) Sleeping / auto-disable (§37 autoDisable). A ball resting on the ground:
-  //     with allow-sleeping ON (world + body) and a short disableTime it goes to
-  //     sleep (isBodyActive false); with allow-sleeping off it keeps integrating
-  //     (isBodyActive stays true) after the very same number of steps.
-  auto restIsActiveAfter = [](bool allowSleeping) {
-    JoltBackend backend;
-    WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
-    // disableTime 0.1 s -> Jolt mTimeBeforeSleep; -1 leaves the velocity default.
-    backend.setSleepSettings(world, allowSleeping, 0.1f, -1.0f);
-    backend.addBody(world, ShapeDesc::box(SFVec3f{10, 0.1f, 10}),
-                    MassProperties{0.0f}, true, SFVec3f{0, 0, 0}, kNoRot, kZero,
-                    kZero);
-    BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(0.5f),
-                                      MassProperties{1.0f}, false,
-                                      SFVec3f{0, 0.65f, 0}, kNoRot, kZero, kZero);
-    backend.setBodyAllowSleeping(world, ball, allowSleeping);
-    for (int i = 0; i < 180; ++i)  // 3 s — settle well past disableTime
-      backend.step(world, 1.0 / 60.0);
-    return backend.isBodyActive(world, ball);
-  };
-  bool neverSleepsActive = restIsActiveAfter(false);
-  bool maySleepActive = restIsActiveAfter(true);
+TEST_CASE("a body sleeps only when told to, and a contact wakes it") {
+  // §37 auto-disable is PhysicsSystem's: Jolt never sleeps a body on its own,
+  // setBodyActive(false) stops integrating it, and a falling body landing on
+  // it wakes it.
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  backend.addBody(world, ShapeDesc::box(SFVec3f{10, 0.1f, 10}), MassProperties{0.0f}, true,
+                  SFVec3f{0, 0, 0}, kNoRot, kZero, kZero);
+  BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(0.5f), MassProperties{1.0f}, false,
+                                    SFVec3f{0, 0.65f, 0}, kNoRot, kZero, kZero);
+  for (int i = 0; i < 180; ++i) backend.step(world, 1.0 / 60.0);
+  CHECK_MESSAGE(backend.isBodyActive(world, ball), "a resting body stays awake by itself");
+  backend.setBodyActive(world, ball, false);
+  CHECK_FALSE(backend.isBodyActive(world, ball));
+  BodyHandle dropped = backend.addBody(world, ShapeDesc::sphere(0.5f), MassProperties{1.0f}, false,
+                                       SFVec3f{0.2f, 3.0f, 0}, kNoRot, kZero, kZero);
+  (void)dropped;
+  bool woke = false;
+  for (int i = 0; i < 120 && !woke; ++i) {
+    backend.step(world, 1.0 / 60.0);
+    woke = backend.isBodyActive(world, ball);
+  }
+  CHECK_MESSAGE(woke, "a body landing on a sleeping one wakes it");
+}
+
+namespace {
+
+SFVec3f bodyPos(JoltBackend &b, WorldHandle w, BodyHandle h) {
+  SFVec3f p{0, 0, 0};
+  SFRotation o = kNoRot;
+  b.getBodyTransform(w, h, p, o);
+  return p;
+}
+
+// The unit cube's corners, as hull or mesh points.
+std::vector<SFVec3f> cubeCorners(float half) {
+  std::vector<SFVec3f> pts;
+  for (int i = 0; i < 8; ++i)
+    pts.push_back(SFVec3f{i & 1 ? half : -half, i & 2 ? half : -half, i & 4 ? half : -half});
+  return pts;
+}
+
+// The yaw (rotation about +Y) of a body.
+float yawOf(JoltBackend &b, WorldHandle w, BodyHandle h) {
+  SFVec3f p{0, 0, 0};
+  SFRotation o = kNoRot;
+  b.getBodyTransform(w, h, p, o);
+  const float len = std::sqrt(o.x * o.x + o.y * o.y + o.z * o.z);
+  if (len < 1e-6f) return 0.0f;
+  const float s = std::sin(o.angle * 0.5f) * o.y / len, c = std::cos(o.angle * 0.5f);
+  return 2.0f * std::atan2(s, c);
+}
+
+} // namespace
+
+TEST_CASE("a sphere rests on a fixed triangle mesh") {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  // A 10 x 10 quad facing +Y at y = 0, two triangles.
+  ShapeDesc ground = ShapeDesc::mesh(
+      {SFVec3f{-5, 0, -5}, SFVec3f{-5, 0, 5}, SFVec3f{5, 0, 5}, SFVec3f{5, 0, -5}},
+      {0, 1, 2, 0, 2, 3});
+  REQUIRE(backend.addBody(world, ground, MassProperties{0.0f}, true, kZero, kNoRot, kZero, kZero) !=
+          kInvalidBodyHandle);
+  BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(0.5f), MassProperties{1.0f}, false,
+                                    SFVec3f{0, 3, 0}, kNoRot, kZero, kZero);
+  for (int i = 0; i < 180; ++i) backend.step(world, 1.0 / 60.0);
+  CHECK(bodyPos(backend, world, ball).y == doctest::Approx(0.5f).epsilon(0.05));
+}
+
+TEST_CASE("a moving body collides through the convex hull of its points") {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  backend.addBody(world, ShapeDesc::box(SFVec3f{10, 0.5f, 10}), MassProperties{0.0f}, true,
+                  SFVec3f{0, -0.5f, 0}, kNoRot, kZero, kZero);
+  ShapeDesc hull;
+  hull.kind = ShapeDesc::Kind::ConvexHull;
+  hull.points = cubeCorners(0.5f);
+  // The same cube as a triangle mesh on a moving body: its hull.
+  std::vector<std::uint32_t> tris = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4,
+                                     2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+  ShapeDesc meshCube = ShapeDesc::mesh(cubeCorners(0.5f), tris);
+  BodyHandle a = backend.addBody(world, hull, MassProperties{1.0f}, false, SFVec3f{-2, 2, 0},
+                                 kNoRot, kZero, kZero);
+  BodyHandle b = backend.addBody(world, meshCube, MassProperties{1.0f}, false, SFVec3f{2, 2, 0},
+                                 kNoRot, kZero, kZero);
+  REQUIRE(a != kInvalidBodyHandle);
+  REQUIRE(b != kInvalidBodyHandle);
+  for (int i = 0; i < 180; ++i) backend.step(world, 1.0 / 60.0);
+  CHECK(bodyPos(backend, world, a).y == doctest::Approx(0.5f).epsilon(0.05));
+  CHECK(bodyPos(backend, world, b).y == doctest::Approx(0.5f).epsilon(0.05));
+}
+
+TEST_CASE("a compound body rests on all its parts and names the part in each contact") {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  BodyHandle ground = backend.addBody(world, ShapeDesc::box(SFVec3f{10, 0.5f, 10}),
+                                      MassProperties{0.0f}, true, SFVec3f{0, -0.5f, 0}, kNoRot,
+                                      kZero, kZero);
+  ShapeDesc dumbbell;
+  dumbbell.kind = ShapeDesc::Kind::Compound;
+  dumbbell.parts.push_back(ShapePart{ShapeDesc::sphere(0.5f), SFVec3f{-1, 0, 0}, kNoRot});
+  dumbbell.parts.push_back(ShapePart{ShapeDesc::sphere(0.5f), SFVec3f{1, 0, 0}, kNoRot});
+  BodyHandle body = backend.addBody(world, dumbbell, MassProperties{2.0f}, false,
+                                    SFVec3f{0, 2, 0}, kNoRot, kZero, kZero);
+  REQUIRE(body != kInvalidBodyHandle);
+  bool sawPart[2] = {false, false};
+  std::vector<ContactPoint> contacts;
+  for (int i = 0; i < 180; ++i) {
+    backend.step(world, 1.0 / 60.0);
+    backend.drainContacts(world, contacts);
+    for (const ContactPoint &c : contacts) {
+      const std::uint32_t part = c.bodyA == body ? c.partA : c.partB;
+      CHECK((c.bodyA == ground || c.bodyB == ground));
+      if (part < 2) sawPart[part] = true;
+    }
+  }
+  const SFVec3f p = bodyPos(backend, world, body);
+  CHECK(p.y == doctest::Approx(0.5f).epsilon(0.05));
+  CHECK(std::fabs(p.x) < 0.05f);
+  CHECK(sawPart[0]);
+  CHECK(sawPart[1]);
+}
+
+TEST_CASE("a compound's centre of mass is its parts' centroid unless authored") {
+  // One sphere placed off the body origin: the body rests on it without
+  // rolling, because the centre of mass sits at the sphere's centre.
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  backend.addBody(world, ShapeDesc::box(SFVec3f{10, 0.5f, 10}), MassProperties{0.0f}, true,
+                  SFVec3f{0, -0.5f, 0}, kNoRot, kZero, kZero);
+  ShapeDesc offset;
+  offset.kind = ShapeDesc::Kind::Compound;
+  offset.parts.push_back(ShapePart{ShapeDesc::sphere(0.5f), SFVec3f{1, 0, 0}, kNoRot});
+  BodyHandle body = backend.addBody(world, offset, MassProperties{1.0f}, false, SFVec3f{0, 1, 0},
+                                    kNoRot, kZero, kZero);
+  for (int i = 0; i < 120; ++i) backend.step(world, 1.0 / 60.0);
+  const SFVec3f p = bodyPos(backend, world, body);
+  CHECK(p.y == doctest::Approx(0.5f).epsilon(0.05));
+  CHECK(std::fabs(p.x) < 0.02f);
+}
+
+namespace {
+
+// A body yawing at 2 rad/s into a DoubleAxisHinge stop at ±0.3 rad; returns
+// the largest yaw reached and the lowest yaw rate after it.
+struct StopRun {
+  float maxYaw = 0, minRate = 0, finalYaw = 0;
+};
+StopRun runDoubleAxisStop(float bounce, float cfm) {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, 0, 0});
+  BodyHandle body = backend.addBody(world, ShapeDesc::box(SFVec3f{0.5f, 0.5f, 0.5f}),
+                                    MassProperties{1.0f}, false, kZero, kNoRot, kZero,
+                                    SFVec3f{0, 2, 0});
+  ConstraintDesc d;
+  d.kind = ConstraintDesc::Kind::DoubleAxisHinge;
+  d.bodyA = body;
+  d.axis = SFVec3f{0, 1, 0};
+  d.axis2 = SFVec3f{1, 0, 0};
+  d.minLimit = -0.3f;
+  d.maxLimit = 0.3f;
+  d.stopBounce = bounce;
+  d.stopErrorCorrection = 0.8f;
+  d.stopConstantForceMix = cfm;
+  REQUIRE(backend.addConstraint(world, d) != kInvalidConstraintHandle);
+  StopRun r;
+  for (int i = 0; i < 90; ++i) {
+    backend.step(world, 1.0 / 60.0);
+    SFVec3f lin, ang;
+    backend.getBodyVelocity(world, body, lin, ang);
+    r.maxYaw = std::max(r.maxYaw, yawOf(backend, world, body));
+    r.minRate = std::min(r.minRate, ang.y);
+  }
+  r.finalYaw = yawOf(backend, world, body);
+  return r;
+}
+
+} // namespace
+
+TEST_CASE("DoubleAxisHinge stop1Bounce, ErrorCorrection and ConstantForceMix shape the stop") {
+  const StopRun hard = runDoubleAxisStop(0.0f, 0.0f);
+  const StopRun bouncy = runDoubleAxisStop(1.0f, 0.0f);
+  const StopRun soft = runDoubleAxisStop(0.0f, 1.0f);
   std::fprintf(stderr,
-               "rest body: autoDisable=false active=%d, autoDisable=true active=%d\n",
-               neverSleepsActive ? 1 : 0, maySleepActive ? 1 : 0);
-  CHECK_MESSAGE((neverSleepsActive),
-                "autoDisable=false body at rest never sleeps (still active)");
-  CHECK_MESSAGE((!maySleepActive), ("autoDisable=true + disableTime=0.1 body at rest sleeps"));
+               "DAH stop: hard max %.3f rate %.3f | bouncy max %.3f rate %.3f | soft max %.3f\n",
+               hard.maxYaw, hard.minRate, bouncy.maxYaw, bouncy.minRate, soft.maxYaw);
+  // A rigid stop holds the yaw at the limit and absorbs the motion.
+  CHECK(hard.maxYaw < 0.3f + 0.05f);
+  CHECK(hard.minRate > -0.2f);
+  CHECK(hard.finalYaw == doctest::Approx(0.3f).epsilon(0.1));
+  // A full bounce sends the body back at about the speed it came in.
+  CHECK(bouncy.maxYaw < 0.3f + 0.05f);
+  CHECK(bouncy.minRate < -1.5f);
+  // Constraint force mixing lets the stop give.
+  CHECK(soft.maxYaw > hard.maxYaw + 0.05f);
+}
+
+TEST_CASE("preferAccuracy and authored solver settings are accepted") {
+  JoltBackend backend;
+  WorldHandle world = backend.createWorld(SFVec3f{0, -9.8f, 0});
+  SolverSettings s;
+  s.preferAccuracy = true;
+  s.velocityIterations = 20;
+  backend.setSolverSettings(world, s);
+  BodyHandle ball = backend.addBody(world, ShapeDesc::sphere(0.5f), MassProperties{1.0f}, false,
+                                    SFVec3f{0, 10, 0}, kNoRot, kZero, kZero);
+  for (int i = 0; i < 60; ++i) backend.step(world, 1.0 / 60.0);
+  CHECK(bodyPos(backend, world, ball).y == doctest::Approx(5.1f).epsilon(0.02));
 }

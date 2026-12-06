@@ -3,6 +3,7 @@
 #ifndef X3D_RUNTIME_PHYSICS_SYSTEM_HPP
 #define X3D_RUNTIME_PHYSICS_SYSTEM_HPP
 
+#include "BodyShape.hpp"
 #include "JointDriver.hpp"
 #include "PhysicsBackend.hpp"
 
@@ -10,18 +11,13 @@
 #include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"
 
-#include "x3d/nodes/Box.hpp"
-#include "x3d/nodes/CollidableShape.hpp"
 #include "x3d/nodes/X3DNBodyCollidableNode.hpp"
 #include "Interpolation.hpp"
-#include "x3d/nodes/Cone.hpp"
-#include "x3d/nodes/Cylinder.hpp"
+#include "MeshBuilder.hpp"
 #include "x3d/nodes/RigidBody.hpp"
 #include "x3d/nodes/RigidBodyCollection.hpp"
-#include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
 #include "ContactReporter.hpp"
-#include "x3d/nodes/Sphere.hpp"
 
 #include <algorithm>
 #include <any>
@@ -128,23 +124,28 @@ public:
       // Exclude it from the simulation entirely (it keeps its authored pose).
       if (!body->getEnabled()) continue;
 
-      ShapeDesc shape;
-      SFNode collidableShape;
-      if (body->getGeometry().empty()) {
-        // §37.4.10: geometry only says how the body collides; without it the
-        // body still moves under the collection's forces. Its mass shape is
-        // the massDensityModel primitive, or a unit sphere.
-        shape = massShape(*body);
-        shape.collides = false;
-      } else if (!shapeForBody(*body, shape, collidableShape)) {
-        // Count unsupported bodies for droppedBodyCount().
-        ++droppedBodies_;
-        std::cerr << "[PhysicsSystem] RigidBody has no supported collidable "
-                     "shape (Box/Sphere/Cylinder/Cone); excluding body from "
-                     "simulation (droppedBodyCount="
-                  << droppedBodies_ << ")\n";
-        continue;
+      BodyShape bodyShape;
+      extract::MeshBuildOptions meshOptions;
+      meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
+      if (!buildBodyShape(*body, ctx.geoProjection(), meshOptions, bodyShape)) {
+        if (bodyShape.enabledCollidables > 0) {
+          // Every enabled collidable has geometry with no surface (lines,
+          // points, empty) or past the triangle budget.
+          ++droppedBodies_;
+          std::cerr << "[PhysicsSystem] RigidBody collidables have no surface to "
+                       "collide with; excluding body from simulation "
+                       "(droppedBodyCount="
+                    << droppedBodies_ << ")\n";
+          continue;
+        }
+        // §37.4.10: geometry only says how the body collides; without an
+        // enabled collidable the body still moves under the collection's
+        // forces. Its mass shape is the massDensityModel primitive, or a unit
+        // sphere.
+        bodyShape.shape = massShape(*body);
+        bodyShape.shape.collides = false;
       }
+      skippedParts_ += bodyShape.skippedParts;
 
       MassProperties mp;
       mp.mass = body->getMass();
@@ -152,10 +153,13 @@ public:
       if (!isIdentity3x3(inertia)) {
         mp.overrideInertia = true;
         mp.inertia = inertia;
+      } else if (massDensityInertia(*body, mp.mass, mp.inertia)) {
+        // §37.4.10 massDensityModel: the mass is spread through that solid.
+        mp.overrideInertia = true;
       }
       mp.centerOfMass = body->getCenterOfMass();
       BodyHandle handle = backend_->addBody(
-          world, shape, mp, body->getFixed(), body->getPosition(),
+          world, bodyShape.shape, mp, body->getFixed(), body->getPosition(),
           body->getOrientation(), body->getLinearVelocity(),
           body->getAngularVelocity());
       if (handle == kInvalidBodyHandle) {
@@ -170,11 +174,10 @@ public:
       // §37 useGlobalGravity: FALSE -> the body ignores the collection's gravity.
       backend_->setGravityFactor(world, handle,
                                  body->getUseGlobalGravity() ? 1.0f : 0.0f);
-      // §37 autoDisable: FALSE (the default) -> the body never sleeps.
-      backend_->setBodyAllowSleeping(world, handle, body->getAutoDisable());
       Mapped mapped{body, world, handle, body->getPosition(), body->getOrientation(),
                     body->getLinearVelocity(), body->getAngularVelocity(), {},
                     body->getFixed(), std::nullopt, false};
+      mapped.collection = collection;
       for (const auto &g : body->getGeometry())
         if (auto *c = dynamic_cast<xn::X3DNBodyCollidableNode *>(g.get()))
           mapped.collidables.push_back(Placed{c, c->getTranslation(), c->getRotation()});
@@ -183,20 +186,8 @@ public:
       // Record the resolution so drained contacts (world,handle) map back to the
       // scene nodes, with a stable ordinal for deterministic contact ordering.
       bodyRef_[{world, handle}] =
-          BodyRef{bodyNode, collidableShape, nextOrdinal_++};
+          BodyRef{bodyNode, std::move(bodyShape.partNodes), nextOrdinal_++};
     }
-
-    // §37 RigidBodyCollection auto-disable: autoDisable gates whether anything in
-    // this world may sleep; disableTime / disableLinearSpeed tune Jolt's
-    // world-wide sleep thresholds (Jolt has no per-body equivalent, so the
-    // collection's values apply to the whole world). disableAngularSpeed has no
-    // world-wide Jolt counterpart and stays deferred (see CONF-RBP-DAMP).
-    const double disableTime = collection->getDisableTime();
-    const float disableLinSpeed = collection->getDisableLinearSpeed();
-    backend_->setSleepSettings(
-        world, collection->getAutoDisable(),
-        disableTime > 0.0 ? static_cast<float>(disableTime) : -1.0f,
-        disableLinSpeed > 0.0f ? disableLinSpeed : -1.0f);
 
     // Joints require every body in the collection to exist.
     joints_->attach(collection->getJoints(), world, handleFor);
@@ -225,9 +216,8 @@ public:
     // §37 solver tuning: map the collection's solver fields onto the backend.
     // Each field is sent only when it differs from the §37 default — at the spec
     // defaults every field stays at its sentinel and the backend's own solver
-    // settings are left untouched (spec-default behavior is preserved). Fields
-    // with no backend equivalent (constantForceMix, preferAccuracy) are
-    // deliberately not carried across the seam (CONF-RBP-SOLVER).
+    // settings are left untouched (spec-default behavior is preserved).
+    // constantForceMix has no backend equivalent (CONF-RBP-SOLVER).
     SolverSettings solver;
     if (collection->getIterations() !=
         xn::RigidBodyCollection::getDefaultIterations())
@@ -241,6 +231,7 @@ public:
     if (collection->getMaxCorrectionSpeed() !=
         xn::RigidBodyCollection::getDefaultMaxCorrectionSpeed())
       solver.maxCorrectionSpeed = collection->getMaxCorrectionSpeed();
+    solver.preferAccuracy = collection->getPreferAccuracy();
     backend_->setSolverSettings(world, solver);
   }
 
@@ -356,6 +347,7 @@ public:
         m.ang = ang;
         ctx.postEvent(m.body, "angularVelocity", std::any(ang));
       }
+      autoDisable(m, lin, ang, substeps * fixedStep_);
       // §37.3.1: each collidable sits at its authored offset from the body's
       // centre, so the rendered geometry follows the body.
       const Quat q = quatFromRotation(ori);
@@ -409,14 +401,17 @@ public:
         ResolvedContact rc;
         rc.body1 = a->second.bodyNode;
         rc.body2 = b->second.bodyNode;
-        rc.geometry1 = a->second.shapeNode;
-        rc.geometry2 = b->second.shapeNode;
+        rc.geometry1 = a->second.part(cp.partA);
+        rc.geometry2 = b->second.part(cp.partB);
         rc.position = cp.position;
         rc.normal = cp.normal;
         rc.depth = cp.depth;
         const std::uint32_t oa = a->second.ordinal;
         const std::uint32_t ob = b->second.ordinal;
         rc.pairKey = (std::uint64_t(std::min(oa, ob)) << 32) | std::max(oa, ob);
+        const std::uint32_t lowPart = oa <= ob ? cp.partA : cp.partB;
+        const std::uint32_t highPart = oa <= ob ? cp.partB : cp.partA;
+        rc.partKey = (std::uint64_t(highPart) << 32) | lowPart;
         resolved.push_back(std::move(rc));
       }
     }
@@ -458,6 +453,11 @@ public:
    *  refused them (world capacity). */
   std::size_t droppedBodyCount() const { return droppedBodies_; }
 
+  /** Count enabled CollidableShapes left out of an enrolled body's shape:
+   *  geometry with no surface (lines, points, empty) or past
+   *  kMaxCollisionTriangles. */
+  std::size_t skippedCollidableCount() const { return skippedParts_; }
+
   /** Count contacts skipped because a body has no enrolled scene node. */
   std::size_t unmappedContactCount() const { return unmappedContacts_; }
 
@@ -484,6 +484,9 @@ private:
     // A host pose write on a fixed body, applied kinematically on the next step.
     std::optional<std::pair<SFVec3f, SFRotation>> target;
     bool kinematicMoving = false; // carrying a kinematic velocity this tick
+    const xn::RigidBodyCollection *collection = nullptr;
+    double still = 0.0;  // seconds spent below the auto-disable speeds
+    bool asleep = false; // put to sleep by auto-disable
   };
 
   static bool same(const SFVec3f &a, const SFVec3f &b) {
@@ -523,6 +526,45 @@ private:
     }
   }
 
+
+  // §37.4.10 autoDisable: a body whose linear and angular speeds stay at or
+  // below disableLinearSpeed and disableAngularSpeed for disableTime seconds
+  // is put to sleep until a contact, joint, force or author write wakes it.
+  // Both the body's and its collection's autoDisable must be TRUE. Each
+  // threshold is the body's own when non-zero, else the collection's; a zero
+  // speed means at rest (0.03 m/s or rad/s of solver noise) and a zero time
+  // 0.5 s, so a body passing through zero speed at the top of a throw keeps
+  // moving.
+  void autoDisable(Mapped &m, const SFVec3f &lin, const SFVec3f &ang, double elapsed) {
+    if (m.fixed) return;
+    if (m.asleep) {
+      if (!backend_->isBodyActive(m.world, m.handle)) return;
+      m.asleep = false; // woken
+      m.still = 0.0;
+    }
+    const xn::RigidBody &b = *m.body;
+    const xn::RigidBodyCollection &c = *m.collection;
+    if (!b.getAutoDisable() || !c.getAutoDisable()) {
+      m.still = 0.0;
+      return;
+    }
+    auto pick = [](double own, double shared, double rest) {
+      return own > 0.0 ? own : shared > 0.0 ? shared : rest;
+    };
+    constexpr double kRestSpeed = 0.03, kRestTime = 0.5;
+    const double linLimit = pick(b.getDisableLinearSpeed(), c.getDisableLinearSpeed(), kRestSpeed);
+    const double angLimit = pick(b.getDisableAngularSpeed(), c.getDisableAngularSpeed(), kRestSpeed);
+    const double time = pick(b.getDisableTime(), c.getDisableTime(), kRestTime);
+    auto length = [](const SFVec3f &v) {
+      return std::sqrt(double(v.x) * v.x + double(v.y) * v.y + double(v.z) * v.z);
+    };
+    if (length(lin) <= linLimit && length(ang) <= angLimit) m.still += elapsed;
+    else m.still = 0.0;
+    if (m.still >= time) {
+      backend_->setBodyActive(m.world, m.handle, false);
+      m.asleep = true;
+    }
+  }
 
   /** §37.4.10 forces/torques persist until reset. Reapply them before each substep. */
   void applyBodyForces(const Mapped &m) {
@@ -577,59 +619,6 @@ private:
     return true;
   }
 
-  /** Use the first supported CollidableShape; return false if none is found. */
-  // §37.4.10 massDensityModel: a Box, Sphere or Cylinder describing the mass
-  // distribution; anything else is a unit sphere.
-  static ShapeDesc massShape(const xn::RigidBody &body) {
-    X3DNode *model = body.getMassDensityModel().get();
-    if (auto *box = dynamic_cast<xn::Box *>(model)) {
-      const SFVec3f s = box->getSize();
-      return ShapeDesc::box(SFVec3f{s.x * 0.5f, s.y * 0.5f, s.z * 0.5f});
-    }
-    if (auto *sphere = dynamic_cast<xn::Sphere *>(model))
-      return ShapeDesc::sphere(sphere->getRadius());
-    if (auto *cyl = dynamic_cast<xn::Cylinder *>(model))
-      return ShapeDesc::cylinder(cyl->getRadius(), cyl->getHeight() * 0.5f);
-    return ShapeDesc::sphere(1.0f);
-  }
-
-  static bool shapeForBody(const xn::RigidBody &body, ShapeDesc &out,
-                           SFNode &outShape) {
-    for (const auto &geomNode : body.getGeometry()) {
-      auto *collidable = dynamic_cast<xn::CollidableShape *>(geomNode.get());
-      if (!collidable) continue;
-      auto *shapeNode = dynamic_cast<xn::Shape *>(collidable->getShape().get());
-      if (!shapeNode) continue;
-      X3DNode *geom = shapeNode->getGeometry().get();
-      if (auto *box = dynamic_cast<xn::Box *>(geom)) {
-        const SFVec3f s = box->getSize();
-        out = ShapeDesc::box(SFVec3f{s.x * 0.5f, s.y * 0.5f, s.z * 0.5f});
-        outShape = geomNode;
-        return true;
-      }
-      if (auto *sphere = dynamic_cast<xn::Sphere *>(geom)) {
-        out = ShapeDesc::sphere(sphere->getRadius());
-        outShape = geomNode;
-        return true;
-      }
-      if (auto *cyl = dynamic_cast<xn::Cylinder *>(geom)) {
-        out = ShapeDesc::cylinder(cyl->getRadius(), cyl->getHeight() * 0.5f);
-        outShape = geomNode;
-        return true;
-      }
-      if (auto *cone = dynamic_cast<xn::Cone *>(geom)) {
-        // Jolt has no cone primitive; use the cone's analytic AABB as a Box
-        // collider (bottomRadius × height × bottomRadius). Approximate but keeps
-        // the body in the simulation instead of dropping it.
-        const float r = cone->getBottomRadius();
-        out = ShapeDesc::box(SFVec3f{r, cone->getHeight() * 0.5f, r});
-        outShape = geomNode;
-        return true;
-      }
-    }
-    return false;
-  }
-
   std::shared_ptr<PhysicsBackend> backend_;
   double fixedStep_;   // PhysicsOptions::fixedStep
   int maxSubsteps_;    // PhysicsOptions::maxSubsteps
@@ -640,6 +629,7 @@ private:
   std::vector<Mapped> bodies_;
   std::unordered_map<X3DNode *, WorldHandle> worlds_;
   std::size_t droppedBodies_ = 0;  // excluded for unsupported collidable geometry
+  std::size_t skippedParts_ = 0;   // collidables left out of their body's shape
   bool haveLast_ = false;
   double lastNow_ = 0.0;
   double accumulator_ = 0.0;  // leftover sub-fixedStep time carried to next frame
@@ -651,8 +641,13 @@ private:
   /// (world, handle) so contacts (per-world handles) map back to the scene.
   struct BodyRef {
     SFNode bodyNode;    // the RigidBody, as an SFNode (for Contact.body1/2)
-    SFNode shapeNode;   // its CollidableShape (for Contact.geometry1/2)
+    std::vector<SFNode> partNodes; // the CollidableShape of each shape part
     std::uint32_t ordinal = 0;  // stable enrolment order -> deterministic pairKey
+    // The CollidableShape a contact on part `i` touched (Contact.geometry1/2).
+    SFNode part(std::uint32_t i) const {
+      if (partNodes.empty()) return nullptr;
+      return partNodes[std::min<std::size_t>(i, partNodes.size() - 1)];
+    }
   };
   std::map<std::pair<WorldHandle, BodyHandle>, BodyRef> bodyRef_;
   std::uint32_t nextOrdinal_ = 0;

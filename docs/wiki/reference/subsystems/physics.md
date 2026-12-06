@@ -2,7 +2,7 @@
 title: Rigid-body physics
 summary: "X3D §37 rigid-body dynamics via a engine-agnostic seam + a flag-gated Jolt example backend; sim traces it."
 tags: [subsystem, physics, seam, jolt]
-updated: 2026-12-04
+updated: 2026-12-06
 related:
   - ../../explanation/architecture.md
   - ../../explanation/decisions/0019-physics-seam.md
@@ -24,7 +24,8 @@ The implementation is split at the engine boundary.
 | Source | Role |
 |---|---|
 | `runtime/physics/PhysicsBackend.hpp` | World, body, shape, constraint, and solver contracts |
-| `runtime/physics/PhysicsSystem.hpp` | Node enrollment, parameter mapping, stepping, pose events, body state, `attachPhysics` |
+| `runtime/physics/PhysicsSystem.hpp` | Node enrollment, parameter mapping, stepping, pose events, body state, auto-disable, `attachPhysics` |
+| `runtime/physics/BodyShape.cpp` | Collision shape of a RigidBody from its collidables; massDensityModel shape and inertia |
 | `runtime/physics/JointDriver.hpp` | Joint constraints, run-time joint changes, joint forces, and joint outputs |
 | `runtime/physics/ContactReporter.hpp` | CollisionSensor output from resolved contacts |
 | `runtime/physics/jolt/JoltBackend.cpp` | Jolt implementation |
@@ -100,22 +101,49 @@ build does not fetch Jolt.
 | `tempAllocatorBytes` | 0 | Per-step scratch memory; 0 sizes it at 10 KiB per body, at least 10 MiB |
 
 A body past `maxBodiesPerWorld` is not added; `droppedBodyCount()` counts it
-with the bodies whose geometry is unsupported. One collision step is used per
-integrator step, so fast bodies can tunnel. Jolt's own per-body damping is
-zeroed; the only damping is the autoDamp force.
+with the bodies whose collidables have no surface. One collision step is used
+per integrator step, so fast bodies can tunnel. Jolt's own per-body damping is
+zeroed; the only damping is the autoDamp force. Jolt never puts a body to sleep
+by itself; the system decides (see [Sleeping](#sleeping)).
+
+| Shape | Jolt shape |
+|---|---|
+| Box, Sphere, Cylinder | `BoxShape`, `SphereShape`, `CylinderShape` |
+| Triangle mesh, fixed body | `MeshShape` with the exact triangles; it stays exact when the body turns kinematic |
+| Triangle mesh, moving body | `ConvexHullShape` of its points (Jolt collides a triangle mesh only against convex shapes) |
+| Several parts | `StaticCompoundShape`; each leaf carries its part index, which a contact reports |
+
+A zero `centerOfMass` keeps the shape's own centre of mass (the volume centroid
+of a hull or compound); a non-zero one places it at that body-local point.
 
 ## Node mapping
 
 `PhysicsSystem::attach` creates a backend world per RigidBodyCollection and
-maps supported CollidableShape geometry to shape descriptors. Bodies with
-unsupported geometry are excluded and counted by `droppedBodyCount()`. A body
-whose `geometry` field is empty still moves under the collection's forces but
+builds each body's collision shape with `buildBodyShape`:
+
+| Collidable | Becomes |
+|---|---|
+| CollidableShape with Box, Sphere or Cylinder | That exact primitive |
+| CollidableShape with any other surface geometry (Cone, IndexedFaceSet, Extrusion, NURBS, Text, ...) | The renderer's tessellation (`extract::buildLocalMesh`), welded into a triangle mesh |
+| CollidableOffset | Its collidable, placed by the offset's translation and rotation; nesting composes, up to 64 levels |
+| `enabled FALSE` | Left out |
+
+Each part sits at its collidables' composed translation and rotation from the
+body's centre (§37.3.1). One part at no offset is a plain shape; anything else
+is a compound. A CollidableShape whose geometry has no surface (lines, points,
+nothing) or would take the body past 262144 triangles is left out and counted
+by `skippedCollidableCount()`; a body left with no part is excluded and counted
+by `droppedBodyCount()`. A body whose `geometry` field is empty, or whose
+collidables are all disabled, still moves under the collection's forces but
 collides with nothing (a Jolt `GHOST` object layer); its mass shape is its
 `massDensityModel` Box, Sphere or Cylinder, else a unit sphere.
-Collection and body fields configure mass, pose, velocities, gravity, forces,
-damping, and sleeping through backend parameters. Each body's collidables are
-recorded with their authored translation and rotation, which are their offset
-from the body's centre (§37.3.1).
+
+Collection and body fields configure mass, pose, velocities, gravity, forces
+and damping through backend parameters. Without an authored `inertia`, a Box,
+Sphere or Cylinder `massDensityModel` gives the inertia of the body's mass
+spread through that solid (Cylinder about Y); otherwise the engine derives it
+from the collision shape. Jolt integrates every rotation exactly, which is what
+`useFiniteRotation` and `finiteRotationAxis` ask for, so they need no setting.
 
 Removing a RigidBodyCollection destroys its backend world (`destroyWorld`).
 Removing a RigidBody from a collection that stays removes it from the engine
@@ -124,9 +152,28 @@ Removing a RigidBody from a collection that stays removes it from the engine
 Joints are described under [Joints](#joints).
 
 Solver fields cross the seam only when different from their X3D defaults,
-leaving backend defaults intact otherwise. See `PhysicsSystem::attach` for
-the field-to-parameter mapping and the
-[findings register](https://github.com/delta9000/x3d-cpp/blob/main/docs/conformance/findings.yaml) for remaining §37 gaps.
+leaving backend defaults intact otherwise.
+
+| RigidBodyCollection field | Jolt setting |
+|---|---|
+| `iterations` | Velocity-solver steps |
+| `errorCorrection` | Baumgarte factor |
+| `contactSurfaceThickness` | Penetration slop |
+| `maxCorrectionSpeed` | Maximum penetration distance corrected per position step |
+| `preferAccuracy` | Twice the velocity- and position-solver steps |
+| `constantForceMix` | None: Jolt contacts have no constraint force mixing |
+
+## Sleeping
+
+Auto-disable is decided by the system, per body, after each tick's steps. A
+body sleeps when its own and its collection's `autoDisable` are both TRUE and
+its linear and angular speeds have stayed at or below `disableLinearSpeed` and
+`disableAngularSpeed` for `disableTime` seconds. Each threshold is the body's
+own when non-zero, else the collection's. A zero speed threshold means at rest
+(0.03 m/s or rad/s) and a zero time means 0.5 s, so a body passing through zero
+speed at the top of a throw keeps moving. `PhysicsBackend::setBodyActive`
+puts it to sleep; a contact, joint, force or author write wakes it, and its
+still time starts again.
 
 ## Joints
 
@@ -168,6 +215,14 @@ stopBounce keeps a hard stop. Universal and DoubleAxisHinge use a six-DOF
 constraint with pyramid swing limits. Hinge limits reverse sign to match
 Jolt's angle convention.
 
+The DoubleAxisHinge axis1 stop is an angular impulse the backend applies before
+each step, as ODE's joint-limit row made speculative: the relative rate about
+axis1 may close at most the gap to min/maxAngle1 in one step, so the body stops
+at the limit; past it, stop1ErrorCorrection pulls the overshoot back per
+second; stop1Bounce reverses that fraction of the incoming rate; and
+stop1ConstantForceMix softens the stop. The impulse only ever pushes back
+inside the range.
+
 ## Events and contacts
 
 The system steps in a post-cascade hook, once the timestamp's ROUTEs have
@@ -187,7 +242,9 @@ children are not renderable (§37.4.11), or a CollisionSensor's collider; with
 `RenderItem::Role::CollisionProxy` items (see [Extract](extract.md)). Authored
 ROUTEs can still drive other transforms from the body's outputs.
 `ContactReporter` resolves engine contacts to native nodes and emits
-CollisionSensor contacts, intersections, and isActive. Reports are read-only;
+CollisionSensor contacts, intersections, and isActive. A contact's geometry is
+the CollidableShape of the part it touched; a CollidableOffset in a
+CollisionCollection watches the CollidableShapes inside it. Reports are read-only;
 contacts are not fed back to the solver (§37.4.5).
 
 The engine boundary is recorded in

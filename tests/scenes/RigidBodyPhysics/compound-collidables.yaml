@@ -1,0 +1,26 @@
+title: Every collidable of a body collides at its offset
+component: RigidBodyPhysics
+spec:
+- §37.4.10 RigidBody
+- §37.4.2 CollidableOffset
+- §37.3.1 X3DNBodyCollidableNode
+covers:
+- RigidBody
+run:
+  fps: 10
+  duration: 3
+requires:
+- physics
+expect:
+- field: Bell.position
+  at: 3
+  min: -0.05 0.45 -0.05
+  max: 0.05 0.55 0.05
+  why: '§37.4.10: the geometry field lists every collidable of the body; both spheres, each at its
+    translation, hold the body level on the floor.'
+- field: Lifted.position
+  at: 3
+  min: 5.95 -0.55 -0.05
+  max: 6.05 -0.45 0.05
+  why: '§37.4.2 and §37.3.1: the CollidableOffset moves its collidable 1 m above the body origin, so
+    the body rests with its origin 1 m below the sphere centre, 0.5 m below the floor top.'

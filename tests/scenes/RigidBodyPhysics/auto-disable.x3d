@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection gravity="0 0 0" autoDisable="true">
+      <RigidBody DEF="Drifter" containerField="bodies" linearVelocity="0.2 0 0" autoDisable="true" disableLinearSpeed="0.5" disableAngularSpeed="0.5" disableTime="0.3">
+        <Sphere containerField="massDensityModel" radius="0.5"/>
+      </RigidBody>
+      <RigidBody DEF="Keeper" containerField="bodies" position="0 2 0" linearVelocity="0.2 0 0" disableLinearSpeed="0.5" disableAngularSpeed="0.5" disableTime="0.3">
+        <Sphere containerField="massDensityModel" radius="0.5"/>
+      </RigidBody>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>

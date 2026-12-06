@@ -480,9 +480,9 @@
   nodes: [CollidableShape, CollidableOffset]
   clause: "37"
   severity: minor
-  status: deferred
+  status: fixed
   summary: "Box/Sphere/Cylinder (exact) + Cone (analytic AABB) collidables are supported; non-analytic meshes (IndexedFaceSet etc.) still exclude the body. CollidableOffset is unhandled; only the first CollidableShape per body is used (no compound)."
-  note: As of 68eb39b Cylinder/Cone enroll; the mesh exclusion is OBSERVABLE via droppedBodyCount() (was silent). Remaining closure = a mesh/convex-hull shape path + CollidableOffset transform + compound shapes.
+  note: "BodyShape.cpp builds every enabled collidable of a body into one shape: Box, Sphere and Cylinder exact, any other surface geometry (Cone included) as its buildLocalMesh tessellation, each part placed by its CollidableShape and enclosing CollidableOffset translations and rotations. Jolt collides a fixed body's mesh exactly and a moving body's through its convex hull; several parts form a compound whose contacts name the touching CollidableShape. Tests: jolt_backend_test (mesh, hull, compound, part indices, centroid), physics_session_test (IndexedFaceSet floor, Cone, CollidableOffset, two collidables, disabled and line collidables); suite scenes mesh-collidables, compound-collidables."
 - id: CONF-RBP-JOINTS
   component: RigidBodyPhysics
   nodes: [DoubleAxisHingeJoint, MotorJoint, UniversalJoint]
@@ -504,17 +504,17 @@
   nodes: [DoubleAxisHingeJoint]
   clause: "37"
   severity: minor
-  status: deferred
+  status: fixed
   summary: "DoubleAxisHingeJoint stop1Bounce, stop1ErrorCorrection and stop1ConstantForceMix are not applied: the minAngle1/maxAngle1 stop is always hard."
-  note: "Jolt's six-DOF constraint takes limit springs on translation axes only, so a bouncy rotation stop needs a different constraint or a system-applied stop impulse."
+  note: "JoltBackend applies the axis1 stop as a speculative angular impulse before each step (ODE's joint-limit row): the rate may close at most the gap to the limit, error correction pulls an overshoot back, bounce reverses the incoming rate, and the constraint force mixing softens it; the impulse pushes only inward. Tests: jolt_backend_test (hard, bouncy and soft stops); suite scene double-axis-hinge-stop."
 - id: CONF-RBP-DAMP
   component: RigidBodyPhysics
   nodes: [RigidBody, RigidBodyCollection]
   clause: "37"
   severity: low
-  status: deferred
-  summary: "Sleeping/auto-disable fields are now honored as far as Jolt allows. RigidBody.autoDisable -> per-body Jolt allow-sleeping; RigidBodyCollection.autoDisable -> world PhysicsSettings.mAllowSleeping; collection disableTime -> mTimeBeforeSleep; collection disableLinearSpeed -> mPointVelocitySleepThreshold. Still ignored: disableAngularSpeed (Jolt has no separate angular sleep threshold) and the per-body RigidBody.disableTime/disableLinearSpeed (Jolt's thresholds are world-wide)."
-  note: "Mapping rule: one RigidBodyCollection owns one Jolt PhysicsSystem, so the collection's world-wide sleep thresholds apply to the whole world, and its autoDisable gates it; the per-body toggle is RigidBody.autoDisable (Jolt has no per-body threshold setter). The §37 default autoDisable=FALSE therefore leaves every enrolled body permanently awake (Jolt mAllowSleeping=false AND per-body allow-sleeping=false) — the §37-correct reading of 'autoDisable toggles operation of disable*' (Jolt previously slept bodies with its own defaults). Default-numeric preservation: a zero disableTime/disableLinearSpeed leaves Jolt's own 0.5 s / 0.03 m/s untouched. The sleeping state is now observable to the runtime via PhysicsBackend::isBodyActive (exposed as PhysicsSystem::isBodyActive); NO new output events were added (the seam has no enabled/isEnabled output hook). autoDamp + linear/angularDampingFactor remain honored (force = -factor·velocity, §37.4.10)."
+  status: fixed
+  summary: "Sleeping follows Jolt's world-wide thresholds: disableAngularSpeed and the per-body RigidBody.disableTime/disableLinearSpeed/disableAngularSpeed are ignored."
+  note: "PhysicsSystem decides auto-disable per body after each tick: with the body's and the collection's autoDisable TRUE, a body at or below its disableLinearSpeed and disableAngularSpeed (the body's own non-zero values, else the collection's) for disableTime sleeps through PhysicsBackend::setBodyActive; Jolt never sleeps a body itself. A zero speed means at rest (0.03) and a zero time 0.5 s. Tests: physics_session_test (per-body thresholds, angular threshold), jolt_backend_test (sleep on request, contact wakes); suite scene auto-disable."
 - id: CONF-RBP-HINGE-LIMITS
   component: RigidBodyPhysics
   nodes: [SingleAxisHingeJoint]
@@ -529,17 +529,17 @@
   nodes: [RigidBody]
   clause: "37"
   severity: minor
-  status: deferred
-  summary: "inertia (explicit tensor) + centerOfMass are now HONORED (Jolt MassAndInertiaProvided + OffsetCenterOfMassShape; non-default detection). Remaining: massDensityModel, finiteRotationAxis/useFiniteRotation."
-  note: "inertia/centerOfMass shipped 3a9595c: non-identity inertia → authored 3x3 tensor; non-zero centerOfMass → COM-offset shape wrap; pose readback uses the body origin (GetPosition) so RigidBody.position tracks the authored reference point. Verified by the quadcopter sim (authored inertia governs roll, differs from shape-derived) + a COM-orbit test. Still derived/ignored: massDensityModel (alt mass shape), finiteRotation (integrator option)."
+  status: fixed
+  summary: "massDensityModel, finiteRotationAxis and useFiniteRotation are ignored."
+  note: "Without an authored inertia, a Box, Sphere or Cylinder massDensityModel gives the inertia of the body's mass spread through that solid (BodyShape.cpp massDensityInertia). Jolt integrates every rotation exactly (Body::AddRotationStep builds the rotation from axis and angle), which is what useFiniteRotation and finiteRotationAxis request. Tests: physics_session_test (massDensityModel inertia under torque); suite scene mass-density-model."
 - id: CONF-RBP-SOLVER
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection]
   clause: "37"
   severity: minor
   status: deferred
-  summary: "RigidBodyCollection solver tuning is now WIRED for iterations -> Jolt velocity-solver steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance (each applied only when authored off the §37 default, so spec-default behavior is unchanged). constantForceMix and preferAccuracy remain IGNORED (no honest Jolt equivalent); autoDisable and the sleep thresholds are wired separately (CONF-RBP-DAMP)."
-  note: "Seam: PhysicsBackend::setSolverSettings(SolverSettings) (appended after the existing methods) + JoltBackend override reading GetPhysicsSettings/SetPhysicsSettings. PhysicsSystem::attach sends a field ONLY when it differs from RigidBodyCollection::getDefault*(  ), so at the §37 defaults every field is a sentinel and Jolt's own settings are left untouched. Honest mappings only: iterations->mNumVelocitySteps (Jolt default 10 == §37 default 10); errorCorrection->mBaumgarte (both are the [0,1] fraction of position error corrected per update); contactSurfaceThickness->mPenetrationSlop (both are the allowed post-contact interpenetration, m); maxCorrectionSpeed->mMaxPenetrationDistance (closest real cap on position-error correction — caveat: Jolt's value is a per-iteration DISTANCE (m), §37's is a SPEED (m/s)). NOT mapped (no honest equivalent): constantForceMix (Jolt has no constant-force-mix/softness knob); preferAccuracy (a performance hint, no boolean accuracy dial); Jolt's mSpeculativeContactDistance is a pre-contact speculative-detection radius, NOT post-contact interpenetration, so contactSurfaceThickness does not set it; mNumPositionSteps is left at Jolt's default (the §37 iterations field maps to the velocity solver only, so mapping it to the position solver too would change spec-default behavior). The Jolt mapping compiles and the Jolt/physics-system suites pass against real Jolt v5.5.0 with the solver settings applied (host build, -DX3D_CPP_BUILD_PHYSICS=ON), but no test reads Jolt's PhysicsSettings back to assert the applied values: the seam hand-off is asserted by runtime/physics/tests/physics_solver_settings_test.cpp (engine-agnostic recording fake)."
+  summary: "RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing."
+  note: "The other solver fields cross the seam when off their §37 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted)."
 - id: CONF-RBP-CAP
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection]

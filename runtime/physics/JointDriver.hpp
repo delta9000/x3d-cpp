@@ -377,6 +377,7 @@ private:
       d.maxLimit = dj->getMaxAngle1();
       d.stopBounce = dj->getStop1Bounce();
       d.stopErrorCorrection = dj->getStop1ErrorCorrection();
+      d.stopConstantForceMix = dj->getStop1ConstantForceMix();
       vel1 = dj->getDesiredAngularVelocity1();
       vel2 = dj->getDesiredAngularVelocity2();
       d.motor1MaxTorque = dj->getMaxTorque1();

@@ -8,6 +8,19 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Physics collision shapes, stops and sleep (ADR-0104).** A RigidBody
+  collides through every enabled collidable: Box, Sphere and Cylinder exact,
+  any other surface geometry (Cone, IndexedFaceSet, Extrusion, ...) as its
+  rendered tessellation, each placed by its CollidableShape and nested
+  CollidableOffset offsets. Fixed bodies collide with the exact triangles,
+  moving ones through the convex hull; Contact geometry names the touching
+  CollidableShape. DoubleAxisHingeJoint applies stop1Bounce,
+  stop1ErrorCorrection and stop1ConstantForceMix. Auto-disable honours each
+  body's own disable speeds and time and disableAngularSpeed.
+  massDensityModel sets the inertia, and preferAccuracy doubles the solver
+  steps. `PhysicsSystem::skippedCollidableCount()` counts collidables with no
+  surface. `PhysicsBackend` gains `setBodyActive` and loses
+  `setBodyAllowSleeping` and `setSleepSettings`.
 - **Script Browser services (ADR-0103).** `Browser.currentScene` (rootNodes,
   worldURL, getNamedNode, createNode, addRootNode, removeRootNode, addRoute,
   deleteRoute), `createX3DFromURL`/`createVrmlFromURL`, `getWorldURL`,
