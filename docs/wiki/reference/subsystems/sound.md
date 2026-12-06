@@ -2,13 +2,14 @@
 title: Sound
 summary: X3D Sound graphs, supported fields, and the AudioBackend interface.
 tags: [reference, subsystem, sound, audio, seam]
-updated: 2026-12-03
+updated: 2026-12-06
 related:
   - ../../explanation/decisions/0020-sound-seam.md
   - ../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md
   - ../../explanation/decisions/0050-audio-pcm-and-ellipsoid-seam.md
   - ../../explanation/decisions/0087-audio-analysis-and-convolution.md
   - ../../explanation/decisions/0090-live-audio-host-hooks.md
+  - ../../explanation/decisions/0105-binaural-tails-and-wide-buses.md
   - ../seam-matrix.md
   - event-cascade.md
 ---
@@ -25,21 +26,28 @@ related:
 | `SoundSystem(backend)` | Uses the supplied `AudioBackend`. A null backend leaves the system inert. |
 | `attach(node, ctx)` | Enrolls `AudioDestination`, `Sound`, and `SpatialSound` as render destinations, and `StreamAudioDestination` as a stream destination. It follows `children` upstream and shares handles for nodes referenced more than once. It also enrolls a standalone `ChannelSplitter` for its `outputs` connections. |
 | `setListener(listener)` | Supplies the `ListenerPointSource` for all `SpatialSound` nodes. With no registered listener, the listener sits at the origin facing −Z with +Y up. |
-| `update(now, ctx)` | Reads scalar fields and changed impulse responses after [event cascade](event-cascade.md) delivery, samples spatial motion, and publishes changed scalar measurements from the last render. |
+| `update(now, ctx)` | Rewires nodes whose routing lists changed, reads scalar fields and changed impulse responses after [event cascade](event-cascade.md) delivery, samples spatial motion, and publishes changed scalar measurements from the last render. |
 | `detach(node, ctx)` | Removes the node and its connections from the built-in graph, including any splitter taps. |
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |
 | `renderStereo(frames, sampleRate, outLR, destIndex)` | Pulls stereo PCM in interleaved left/right order from the indexed destination. |
+| `renderChannels(frames, sampleRate, channels, out, destIndex)` | Pulls 1 to 32 interleaved channels from the indexed destination. |
 | `setAudioInputOpener(opener)` | Opens live input for `StreamAudioSource` and `MicrophoneSource` (see [Live audio](#live-audio)). Setting it reopens every attached source. |
 | `setAudioOutputSink(sink)` | Receives each `StreamAudioDestination` block. |
-| `renderStreams(frames, sampleRate, channels)` | Renders every stream destination, mono or interleaved stereo, and passes each block to the sink. |
+| `renderStreams(frames, sampleRate, channels)` | Renders every stream destination at 1 to 32 interleaved channels and passes each block to the sink. |
 | `streamDestinationCount()` | Number of attached stream destinations. They are not in the `render` index. |
 | `mediaDeviceID(destIndex)` | The indexed `AudioDestination`'s `mediaDeviceID`, empty for `Sound` and `SpatialSound`. |
 | `analyserData(analyser)` | Copies the latest analysis snapshot. Returns an empty optional before the first active render or for an unattached node. |
 
 `attachStandardRuntime` registers `SoundTimeSystem` and `MediaTimeSystem`.
 These systems drive `isActive`, `isPaused`, and `elapsedTime`. Enroll
-`SoundSystem` with the context to refresh the backend each tick. The graph
-uses the `children` and splitter `outputs` lists from attachment.
+`SoundSystem` with the context to refresh the backend each tick.
+
+Each update compares every node's `children`, a `Sound` node's `source`, and
+a splitter's `outputs` with the lists it was wired from. A changed node drops
+its input edges and is wired again: new inputs are built, dropped inputs stop
+feeding it, and a merger's slots and a splitter's taps are rebuilt. Splitter
+taps that feed a rewired node stay connected. A node no longer referenced
+stays built but silent until a list names it again or it is detached.
 
 The backend receives authored fields, PCM data, and geometry through opaque
 node handles. It owns DSP state and calculates attenuation, pan, and pitch
@@ -55,15 +63,31 @@ snapshot reads on each built-in backend instance.
 | `BiquadFilter` | Applies low-pass, high-pass, band-pass, notch, or all-pass filtering. Lowshelf, highshelf, and peaking use a flat response: X3D has no dB gain field, and Web Audio's default 0 dB gain is flat too. Non-finite `frequency`, `detune` or `qualityFactor` pass the input through; a non-finite output sample renders as 0 and restarts the filter state. |
 | `Delay` | Delays each channel by `delayTime` clamped to `[0, maxDelayTime]`, then applies `gain`. As in Web Audio, `maxDelayTime` is capped at 180 s. |
 | `DynamicsCompressor` | Applies soft-knee compression using `threshold`, `knee`, `ratio`, `attack`, `release`, and `gain`. The next tick publishes the last rendered gain reduction in dB. |
-| `WaveShaper` | Looks up each sample in `curve` by linear interpolation and applies `gain`. An empty curve passes through. All `oversample` values use the `NONE` behavior. |
+| `WaveShaper` | Looks up each sample in `curve` by linear interpolation and applies `gain`. An empty curve passes through. `2X` and `4X` shape at that multiple of the render rate (see [Oversampling](#oversampling)). |
 | `Analyser` | Measures the input and passes it through with the processing `gain`. |
-| `Convolver` | Applies the mono `buffer` as an impulse response at the render sample rate to each input channel and applies `gain`. |
+| `Convolver` | Applies `buffer` as one mono impulse response at the render sample rate to each input channel and applies `gain`. The node has no field for the channel count of `buffer`, so it is read as one channel. |
 
 Disabled processors pass the mixed input through. A bypassed analyser keeps
 its last snapshot.
 
+A processor that stops keeps rendering for `tailTime` seconds with silent
+input, so a delay, filter, compressor, shaper, or convolver rings out; then it
+is silent. Gain and Analyser always have a zero tail (§16.4.12, §16.4.1), so
+they are silent from the stop. A negative or non-finite `tailTime` is zero.
+Starting again ends the tail. Pausing holds the node's state without a tail.
+
+### Oversampling
+
+`2X` and `4X` interpolate the input by that factor (zero-stuffing and a
+32 × factor tap Blackman-windowed sinc low-pass with its cutoff at 0.45 of the
+render Nyquist), apply the curve at the higher rate, filter again, and keep
+every second or fourth sample. Harmonics the curve creates above the render
+Nyquist are filtered instead of folding back. The filters delay the output by
+31.75 render samples. Changing `oversample` restarts the filter history.
+
 An active convolver with an empty `buffer` emits silence. Replacing `buffer`
-or stopping the convolver clears its history. Pausing holds it until playback
+or stopping the convolver with a zero `tailTime` clears its history; with a
+tail it clears when the tail ends. Pausing holds it until playback
 resumes. With `normalize` true, the backend applies Web Audio's equal-power
 impulse response scaling. A nonfinite impulse tap contributes zero.
 
@@ -92,16 +116,16 @@ active input stream, up to 32768 samples. Resizing resets spectral smoothing.
 | `byteTimeDomainData` | The same samples mapped by `128 * (1 + sample)` and clipped to 0–255. |
 
 On the tick after render, `SoundSystem` delivers a changed
-`frequencyBinCount` through the binding's input/output field. The generated
-Analyser has no fields for the four arrays. The host reads them through
+`frequencyBinCount` through the binding's input/output field. The four arrays
+are Web Audio methods, not X3D fields, so the host reads them through
 `analyserData()`.
 
 ## Channel routing
 
 | Node | Built-in behavior |
 |---|---|
-| `ChannelMerger` | Mixes each of the first two `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it merges without `gain`; enabled but inactive, it renders silence. |
-| `ChannelSplitter` | Exposes the mixed channels separately. Each of the first two `outputs` receives the mono channel at its index. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. |
+| `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it merges without `gain`; enabled but inactive, it renders silence. |
+| `ChannelSplitter` | Exposes the mixed channels separately. Each of the first 32 `outputs` receives the mono channel at its index. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. |
 | `ChannelSelector` | Emits the zero-based `channelSelection` as mono after mixing the inputs. A missing channel emits silence. |
 
 | `channelCountMode` | Mixing width |
@@ -113,18 +137,23 @@ Analyser has no fields for the four arrays. The host reads them through
 After a render, the next tick publishes the widest input on the output-only
 `channelCount` field. A selector receiving stereo reports two even though its
 output is mono. A merger counts its input slots, including silent slots.
-Direct backend users can configure a mixing width of one or two with
-`NodeParams::channelCount` or `Param::ChannelCount`. Scene nodes use two for
-the configured width.
+Buses carry 1 to 32 channels. Direct backend users can configure a mixing
+width of 1 to 32 with `NodeParams::channelCount` or `Param::ChannelCount`.
+Scene nodes use two for the configured width, since `channelCount` is
+output-only.
 
-With `SPEAKERS`, mono duplicates into left and right and stereo averages to
-mono. With `DISCRETE`, mono fills the first channel with silence in the second,
-and stereo-to-mono keeps the first channel. A destination mixes to the host's
-requested width using speaker rules and applies `AudioDestination.gain`.
+`SPEAKERS` follows the Web Audio up-mix and down-mix rules between mono,
+stereo, quad (L R SL SR), and 5.1 (L R C LFE SL SR); for example, 5.1 to
+stereo is L + √½(C + SL) and R + √½(C + SR), dropping LFE, and quad to stereo
+averages each front channel with its surround. Other widths, and every width
+with `DISCRETE`, copy channel *i* to channel *i*: extra input channels are
+dropped and extra output channels are silent. A destination mixes to the
+host's requested width using the speaker rules and applies
+`AudioDestination.gain`.
 
 ## Spatial sound
 
-`SpatialSound` uses equal-power panning and the Linear, Inverse, or
+`SpatialSound` uses equal-power panning, or [HRTF](#hrtf) when enabled, and the Linear, Inverse, or
 Exponential distance model. The panner takes the source's world `location`
 and the registered listener's world `position` and `orientation`.
 With `trackCurrentView` enabled, the listener takes its pose from the viewer
@@ -140,7 +169,26 @@ outer angle. Setting `spatialize` to false centres the output.
 | Jumps | A step implying 343 m/s or more (a teleporting `Transform`, a viewpoint jump, a write to a position) yields zero velocity for that endpoint and tick. Binding another viewpoint while the listener has `trackCurrentView` yields zero velocity for that tick. |
 | Speed of sound | 343 m/s. The backend projects both velocities along the listener-to-source line, clamps each projection to ±95% of the speed of sound, and applies `(343 + listenerRadialSpeed) / (343 + sourceRadialSpeed)` to oscillator frequency or PCM playback rate. |
 
-`SpatialSound.enableHRTF` is unsupported. The classic `Sound` node uses its
+### HRTF
+
+With `enableHRTF` true and `spatialize` true, the panner renders each ear
+through Brown and Duda's structural model of a spherical head instead of
+equal-power panning:
+
+| Stage | Per ear |
+|---|---|
+| Interaural delay | Woodworth: (a/c)(1 − cos γ) when the angle γ between the source and the ear axis is under 90°, else (a/c)(1 + γ − π/2), with c = 343 m/s. |
+| Head shadow | One-pole, one-zero filter (β + αs)/(β + s), β = 2c/a, by the bilinear transform. α runs from 2 facing the ear to 0.1 at 150°, so the far ear loses high frequencies; low frequencies keep unity gain. |
+| Pinna | Five echoes with gains 0.5, −1, 0.5, −0.25, 0.25 and delays that follow azimuth and elevation, which give front, back, and height cues. |
+
+The head radius a is half of `ListenerPointSource.interauralDistance`, or
+0.0875 m when it is 0, clamped to 0.005–1 m. Delays glide across each render
+block as the source or listener moves. A source at the listener's position is
+heard straight ahead. Distance, cone, gain, and Doppler apply as for panning.
+
+### Sound node
+
+The classic `Sound` node uses its
 layer's viewer pose and the directional inner/outer ellipsoids defined by
 `minFront`, `minBack`, `maxFront`, and `maxBack`, read each tick so routes can
 animate them. It applies `intensity` and centers the signal when `spatialize`
@@ -166,8 +214,7 @@ program streams.
 | Other field or node | Limit |
 |---|---|
 | `Sound.priority`, `AudioClip.description` | Unused. |
-| `SpatialSound.priority`, `ListenerPointSource.interauralDistance` | The built-in panner has no voice prioritization or ear-spacing control. |
-| Processing `tailTime` | A stopped processor emits silence. |
+| `SpatialSound.priority` | The built-in panner has no voice prioritization. |
 | `BufferAudioSource.autoRefresh`, `autoRefreshTimeLimit`, `description` | Unused. The url asset loads once. |
 | `AudioDestination.maxChannelCount` | The render call determines the output width. |
 | `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
@@ -177,7 +224,7 @@ program streams.
 | Hook | Contract |
 |---|---|
 | `AudioInputOpener` | Called with an `AudioStreamRequest` (kind `Stream` or `Microphone`, the node, `streamIdentifier`, `mediaDeviceID`) when the source is built and when either field changes. It returns an `AudioInputCallback`, or null when the stream is unavailable. |
-| `AudioInputCallback` | Called once per render call while the source is enabled and active. It writes the requested frames at the render rate, interleaved when stereo, and returns 1 or 2 channels. Missing frames are silent. A panner's Doppler pitch does not apply to live input. |
+| `AudioInputCallback` | Called once per render call while the source is enabled and active. It writes the requested frames at the render rate, interleaved, and returns 1 to 32 channels. Missing frames are silent. A panner's Doppler pitch does not apply to live input. |
 | `AudioOutputSink` | Receives an `AudioStreamOutput` per stream destination per `renderStreams` call: the node, `streamIdentifier`, `mediaDeviceID`, frame count, channel count, rate and samples. |
 
 `SoundTimeSystem` runs the start, stop, pause and resume lifecycle for stream
@@ -195,7 +242,7 @@ since the previous update.
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to mono PCM. |
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
-| `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, Doppler pitch, live input and output, destination state, and buffer loop regions, reverse playback and url loading. |
+| `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, Doppler pitch, live input and output, destination state, and buffer loop regions, reverse playback and url loading. Its `sound_depth_test.cpp` covers HRTF, `tailTime`, 32-channel buses, live rewiring, and oversampling. |
 
 ## Related
 
@@ -204,4 +251,5 @@ since the previous update.
 - [ADR-0050 · Decoded PCM and Sound ellipsoids](../../explanation/decisions/0050-audio-pcm-and-ellipsoid-seam.md)
 - [ADR-0087 · Analyser snapshots and Convolver impulse responses](../../explanation/decisions/0087-audio-analysis-and-convolution.md)
 - [ADR-0090 · Live audio through host hooks](../../explanation/decisions/0090-live-audio-host-hooks.md)
+- [ADR-0105 · Binaural HRTF, tails, and wide buses](../../explanation/decisions/0105-binaural-tails-and-wide-buses.md)
 - [Seam matrix](../seam-matrix.md)

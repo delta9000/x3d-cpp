@@ -12,7 +12,8 @@ namespace x3d::runtime {
 /**
  * @brief An AudioBackend that records the ops it receives (no DSP).
  * @details createNode() mints sequential handles (1,2,3,...) and records the
- *          kind + params; connect()/setParam() record their arguments. Tests
+ *          kind + params; connect()/setParam() record their arguments, and
+ *          clearInputs() drops the destination's recorded connects. Tests
  *          inspect `ops` (and the typed convenience vectors) to assert the graph
  *          SoundSystem built. render() returns silence.
  */
@@ -36,8 +37,8 @@ public:
 
   /** @brief A tagged record of any single op, in receive order (determinism). */
   struct Op {
-    enum class Kind { Create, Connect, SetParam } kind;
-    NodeHandle a = kInvalidNodeHandle;  // create:handle  connect:dst  set:node
+    enum class Kind { Create, Connect, SetParam, ClearInputs } kind;
+    NodeHandle a = kInvalidNodeHandle;  // create:handle  connect:dst  set:node  clear:dst
     NodeHandle b = kInvalidNodeHandle;  // connect:src
     NodeKind nodeKind = NodeKind::Oscillator;
     Param param = Param::Gain;
@@ -56,6 +57,12 @@ public:
     connects.push_back(ConnectOp{dst, src});
     ops.push_back(
         Op{Op::Kind::Connect, dst, src, NodeKind::Oscillator, Param::Gain, 0.0f});
+  }
+
+  void clearInputs(NodeHandle dst) override {
+    std::erase_if(connects, [dst](const ConnectOp &c) { return c.dst == dst; });
+    ops.push_back(Op{Op::Kind::ClearInputs, dst, kInvalidNodeHandle, NodeKind::Oscillator,
+                     Param::Gain, 0.0f});
   }
 
   void setParam(NodeHandle node, Param param, float value) override {
@@ -84,7 +91,7 @@ public:
   }
 
   std::vector<CreateOp> creates;
-  std::vector<ConnectOp> connects;
+  std::vector<ConnectOp> connects;   ///< current edges, after clearInputs
   std::vector<SetParamOp> setParams;
   std::vector<CreateOp> waveforms;  ///< setWaveform calls (handle + new params)
   std::vector<Op> ops;  ///< all ops in receive order (op-sequence determinism)

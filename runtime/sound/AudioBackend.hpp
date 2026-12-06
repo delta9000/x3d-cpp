@@ -23,6 +23,10 @@ using NodeHandle = std::uint64_t;
 
 inline constexpr NodeHandle kInvalidNodeHandle = 0;
 
+/** @brief The widest audio bus: channel counts, merger inputs, splitter
+ *         outputs and render widths are clamped to [1, 32], as in Web Audio. */
+inline constexpr int kMaxAudioChannels = 32;
+
 enum class NodeKind { Oscillator, Biquad, Gain, Destination, Panner, Buffer,
                       Delay,
                       Compressor,
@@ -33,8 +37,8 @@ enum class NodeKind { Oscillator, Biquad, Gain, Destination, Panner, Buffer,
  * @brief Host-supplied live PCM input for a NodeKind::Stream source.
  * @details Called once per render call while the source plays. Write `frames`
  *          sample-frames at `sampleRate` Hz into `out` (interleaved when
- *          stereo) and return the channel count, 1 or 2. Missing frames are
- *          silent. A null callback is a silent source.
+ *          multichannel) and return the channel count, 1 to kMaxAudioChannels.
+ *          Missing frames are silent. A null callback is a silent source.
  */
 using AudioInputCallback =
     std::function<int(int frames, float sampleRate, std::vector<float> &out)>;
@@ -108,10 +112,13 @@ enum class FilterType { Lowpass, Highpass, Bandpass, Lowshelf, Highshelf,
  *            - Compressor:  threshold, knee (dB), ratio, attack, release
  *                           (seconds), gain, enabled.
  *            - WaveShaper:  curve (the transfer curve — like Buffer's samples,
- *                           it crosses once, at createNode), gain, enabled.
+ *                           it crosses once, at createNode), gain, enabled,
+ *                           oversample.
+ *            - Processing nodes: tailTime.
  *            - Panner:      sourcePosition, listenerPosition, listenerForward,
  *                           listenerUp, distanceModel, referenceDistance,
- *                           maxDistance, rolloffFactor. positions cross the seam
+ *                           maxDistance, rolloffFactor, hrtf,
+ *                           interauralDistance. positions cross the seam
  *                           — the backend computes pan/attenuation from geometry.
  *                           A precomputed gainL/gainR/coefficient must not cross
  *                           the seam (see seam-purity note at top of file).
@@ -230,6 +237,7 @@ struct NodeParams {
   bool normalize = false;
 
   // Channel nodes, with a zero-based channel index for ChannelSelector.
+  // channelCount is the configured mixing width, 1 to kMaxAudioChannels.
   int channelCount = 2;
   ChannelCountMode channelCountMode = ChannelCountMode::Max;
   ChannelInterpretation channelInterpretation = ChannelInterpretation::Speakers;
@@ -240,6 +248,19 @@ struct NodeParams {
   float sourceVelocity[3] = {};
   float listenerVelocity[3] = {};
   float coneInnerAngle = 6.2832f, coneOuterAngle = 6.2832f, coneOuterGain = 0.0f;
+
+  // SpatialSound HRTF (Panner): binaural rendering from a spherical head
+  // model instead of equal-power panning. interauralDistance is the
+  // listener's ear spacing in metres; 0 means the default head.
+  bool hrtf = false;
+  float interauralDistance = 0.0f;
+
+  /** @brief Processing nodes: seconds of output after the node stops, with
+   *         silent input, so delays, filters and reverbs ring out. */
+  float tailTime = 0.0f;
+
+  /** @brief WaveShaper oversampling factor: 1 (NONE), 2 or 4. */
+  int oversample = 1;
 };
 
 /**
@@ -276,7 +297,11 @@ enum class Param {
   ListenerVelocityX, ListenerVelocityY, ListenerVelocityZ, DistanceModel,
   ReferenceDistance, MaxDistance, RolloffFactor, ConeInnerAngle, ConeOuterAngle, ConeOuterGain,
   // Ellipsoid Panner extents (§16.4.17 Sound minFront..maxBack), in world units.
-  MinFront, MinBack, MaxFront, MaxBack
+  MinFront, MinBack, MaxFront, MaxBack,
+  // SpatialSound HRTF (0/1) and the listener's ear spacing in metres.
+  Hrtf, InterauralDistance,
+  // Processing-node tail in seconds; WaveShaper oversampling factor (1, 2, 4).
+  TailTime, Oversample
 };
 
 /**
@@ -321,6 +346,12 @@ public:
    *          ChannelSelector nodes through ordinary connections.
    */
   virtual void connect(NodeHandle dst, NodeHandle src) = 0;
+
+  /**
+   * @brief Drop every input edge of `dst`, so the runtime can wire its
+   *        current inputs again after an authored routing list changes.
+   */
+  virtual void clearInputs(NodeHandle dst) = 0;
 
   /**
    * @brief Update one animatable scalar on a node (route-animation each tick).
@@ -370,6 +401,28 @@ public:
    */
   virtual void renderStereo(NodeHandle destination, int frames, float sampleRate,
                              std::vector<float> &outLR) = 0;
+
+  /**
+   * @brief Render `frames` interleaved frames of `channels` channels (1 to
+   *        kMaxAudioChannels) from `destination` into `out`.
+   * @details The destination's bus is mixed to the requested width with the
+   *          speaker rules (mono, stereo, quad, 5.1) or, for other widths,
+   *          discretely. The default renders stereo into the first two
+   *          channels and leaves the rest silent.
+   */
+  virtual void renderChannels(NodeHandle destination, int frames, float sampleRate,
+                              int channels, std::vector<float> &out) {
+    channels = channels < 1 ? 1 : channels > kMaxAudioChannels ? kMaxAudioChannels : channels;
+    if (channels == 1) return render(destination, frames, sampleRate, out);
+    std::vector<float> lr;
+    renderStereo(destination, frames, sampleRate, lr);
+    const std::size_t count = lr.size() / 2;
+    out.assign(count * static_cast<std::size_t>(channels), 0.0f);
+    for (std::size_t i = 0; i < count; ++i) {
+      out[i * channels] = lr[2 * i];
+      out[i * channels + 1] = lr[2 * i + 1];
+    }
+  }
 };
 
 } // namespace x3d::runtime

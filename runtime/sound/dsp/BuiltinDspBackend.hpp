@@ -26,6 +26,7 @@ public:
   NodeHandle createNode(NodeKind kind, const NodeParams &params) override;
   void removeNode(NodeHandle node) override;
   void connect(NodeHandle dst, NodeHandle src) override;
+  void clearInputs(NodeHandle dst) override;
   void setParam(NodeHandle node, Param param, float value) override;
   void setWaveform(NodeHandle node, const NodeParams &params) override;
   void setImpulseResponse(NodeHandle node, const std::vector<float> &samples) override;
@@ -36,6 +37,8 @@ public:
               std::vector<float> &out) override;
   void renderStereo(NodeHandle destination, int frames, float sampleRate,
                     std::vector<float> &outLR) override;
+  void renderChannels(NodeHandle destination, int frames, float sampleRate, int channels,
+                      std::vector<float> &out) override;
 
 private:
   struct Impl;
