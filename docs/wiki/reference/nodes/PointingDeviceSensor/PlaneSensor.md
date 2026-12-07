@@ -22,7 +22,7 @@ PlaneSensor converts pointing device motion into 2D translation parallel to the 
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 3, touching 6 of 12 fields |
+| Scenes | 5, touching 6 of 12 fields |
 
 ## Fields
 
@@ -34,14 +34,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `axisRotation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.0 | — |  |
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 2 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 3 |  |
 | `isOver` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
 | `maxPosition` | SFVec2f | inputOutput | `-1 -1` |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `minPosition` | SFVec2f | inputOutput | `0 0` |  | 3.0 | — |  |
-| `offset` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 2 |  |
+| `offset` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 4 |  |
 | `trackPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 2 |  |
-| `translation_changed` | SFVec3f | outputOnly |  |  | 3.0 | 3 |  |
+| `translation_changed` | SFVec3f | outputOnly |  |  | 3.0 | 5 |  |
 
 ## Findings
 
@@ -62,6 +62,8 @@ No open or deferred findings.
 
 ## Scenes
 
+- [`PointingDeviceSensor/drag-within-one-frame`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/drag-within-one-frame.yaml)
 - [`PointingDeviceSensor/enable-during-held-press`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/enable-during-held-press.yaml)
 - [`PointingDeviceSensor/equal-and-reversed-bounds`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/equal-and-reversed-bounds.yaml)
 - [`PointingDeviceSensor/plane-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/plane-sensor.yaml)
+- [`PointingDeviceSensor/sensor-inside-the-transform-it-moves`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/sensor-inside-the-transform-it-moves.yaml)

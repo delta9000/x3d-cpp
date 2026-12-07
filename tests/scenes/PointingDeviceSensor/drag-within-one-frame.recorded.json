@@ -1,0 +1,10 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [2, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Drag.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Drag.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Mover.translation", "0.5 0.25 0"], ["Drag.isActive", "false"], ["Drag.offset", "0.5 0.25 0"], ["Drag.trackPoint_changed", "0.5 0.25 0.10000038"], ["Drag.translation_changed", "0.5 0.25 0"]], "delta": [0, 0, 1, 0, 0, 0]}
+  ],
+  "feeds": []
+}

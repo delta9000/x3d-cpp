@@ -14,6 +14,6 @@ Levels 1 · profiles: Interactive, Immersive, Full. Status columns are explained
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
 | [CylinderSensor](CylinderSensor.md) | 1 | ✓ | — | ✓ | 2 | 7/13 | — |
-| [PlaneSensor](PlaneSensor.md) | 1 | ✓ | — | ✓ | 3 | 6/12 | — |
-| [SphereSensor](SphereSensor.md) | 1 | ✓ | — | ✓ | 1 | 5/9 | — |
-| [TouchSensor](TouchSensor.md) | 1 | ✓ | — | ✓ | 6 | 7/9 | — |
+| [PlaneSensor](PlaneSensor.md) | 1 | ✓ | — | ✓ | 5 | 6/12 | — |
+| [SphereSensor](SphereSensor.md) | 1 | ✓ | — | ✓ | 2 | 5/9 | — |
+| [TouchSensor](TouchSensor.md) | 1 | ✓ | — | ✓ | 7 | 7/9 | — |

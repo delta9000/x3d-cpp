@@ -853,6 +853,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **A click shorter than a frame is no longer lost.** The pointer button was a
+  level read once per tick, so a press and release between two ticks never
+  reached TouchSensors, drag sensors, Anchors or LOOKAT, and a drag started and
+  ended within one frame did nothing. Every button change is now queued with
+  the pointer of its moment (`PointerState::edges`) and each tick takes one, so
+  `isActive` TRUE and FALSE land in consecutive ticks (§4.4.8.3 allows one event
+  per field per timestamp). The C ABI's `x3d_session_set_pointer` applies
+  `present` before `button`, so the queued press carries it.
+- **Pointing sensors send hit and drag outputs only for movement.** A press or
+  release where the pointer stood still re-sent `hitPoint_changed`,
+  `hitNormal_changed`, `hitTexCoord_changed`, `trackPoint_changed` and the drag
+  value (§20.4: they follow each movement of the bearing).
 - **A child node in a field that cannot hold it no longer fails the load.**
   JSON `"-addChildren"`, ClassicVRML `addChildren [ ... ]`, and a JSON child
   whose fallback field was input-only (`"-coord"` under NurbsTrimmedSurface)

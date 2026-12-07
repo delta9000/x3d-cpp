@@ -1,0 +1,12 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Spin.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Spin.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Ball.rotation", "0 1 0 0.5235989"], ["Spin.rotation_changed", "0 1 0 0.5235989"], ["Spin.trackPoint_changed", "0.5 0 0.866025"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Ball.rotation", "0 1 0 0.9272949"], ["Spin.rotation_changed", "0 1 0 0.9272949"], ["Spin.trackPoint_changed", "0.8 0 0.6000004"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Spin.isActive", "false"], ["Spin.offset", "0 1 0 0.9272949"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

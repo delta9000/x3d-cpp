@@ -469,6 +469,14 @@ void X3DExecutionContext::tick(double now, TickTimings *timings,
   now_ = now;
   purgeParkedRoutes();                  // destroyed removed nodes lose ROUTEs
   pointerConsumedBySensor_ = false;     // reset per-tick arbitration flag
+  // §4.4.8.3: a field sends at most one event per timestamp, so a press and a
+  // release queued between two ticks take one tick each, oldest first.
+  if (pointer_.edges.empty()) {
+    pointerTick_ = pointer_;
+  } else {
+    pointerTick_ = std::move(pointer_.edges.front());
+    pointer_.edges.erase(pointer_.edges.begin());
+  }
   dirty_.clear();                       // drop last tick's changed-set
   std::swap(dirty_, pendingDirty_);     // carry marks from between ticks
   cascade_.beginTimestamp();            // open the tick's single timestamp
@@ -538,7 +546,7 @@ const layering::LayerIndex & X3DExecutionContext::layerIndex() const {
 }
 
 bool X3DExecutionContext::pointerReservedForNavigation() const {
-  if (!(pointer_.modifiers & kModifierShift)) return false;
+  if (!(pointerState().modifiers & kModifierShift)) return false;
   return resolveNavigationMode(dynamic_cast<const x3d::nodes::NavigationInfo *>(
              boundNavigationInfo())) == NavigationMode::Explore;
 }
@@ -740,8 +748,9 @@ PickResult X3DExecutionContext::pick(const Ray &worldRay, const X3DNode *layer) 
 }
 
 PickResult X3DExecutionContext::pickPointer() const {
-  if (pointer_.layerRays.empty()) return pick(pointer_.ray);
-  for (auto it = pointer_.layerRays.rbegin(); it != pointer_.layerRays.rend(); ++it) {
+  const PointerState &ps = pointerState();
+  if (ps.layerRays.empty()) return pick(ps.ray);
+  for (auto it = ps.layerRays.rbegin(); it != ps.layerRays.rend(); ++it) {
     PickResult hit = pickPointerLayer(*it);
     if (hit.hit) return hit;
   }

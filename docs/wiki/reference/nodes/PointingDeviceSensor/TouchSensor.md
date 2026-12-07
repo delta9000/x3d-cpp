@@ -22,7 +22,7 @@ TouchSensor tracks location and state of the pointing device, detecting when a u
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 6, touching 7 of 9 fields |
+| Scenes | 7, touching 7 of 9 fields |
 
 ## Fields
 
@@ -33,12 +33,12 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 2 |  |
 | `hitNormal_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
-| `hitPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 2 |  |
+| `hitPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 3 |  |
 | `hitTexCoord_changed` | SFVec2f | outputOnly |  |  | 3.0 | 1 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 8 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 9 |  |
 | `isOver` | SFBool | outputOnly |  |  | 3.0 | 4 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `touchTime` | SFTime | outputOnly |  |  | 3.0 | 8 |  |
+| `touchTime` | SFTime | outputOnly |  |  | 3.0 | 9 |  |
 
 ## Findings
 
@@ -63,6 +63,7 @@ No open or deferred findings.
 - [`PointingDeviceSensor/lowest-enabled-ancestor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/lowest-enabled-ancestor.yaml)
 - [`PointingDeviceSensor/reentry-release-cascade`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/reentry-release-cascade.yaml)
 - [`PointingDeviceSensor/shared-sensor-local-hit-frames`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/shared-sensor-local-hit-frames.yaml)
+- [`PointingDeviceSensor/tap-between-frames-clicks`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/tap-between-frames-clicks.yaml)
 - [`PointingDeviceSensor/tied-siblings-act-independently`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/tied-siblings-act-independently.yaml)
 - [`PointingDeviceSensor/touch-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/touch-sensor.yaml)
 - [`PointingDeviceSensor/transparent-nearest-pick`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/transparent-nearest-pick.yaml)

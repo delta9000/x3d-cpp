@@ -21,6 +21,7 @@
 #include "GeoNodes.hpp"
 #include "x3d/nodes/Transform.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cmath>
 #include <memory>
@@ -638,5 +639,93 @@ TEST_CASE("removing an active PlaneSensor reports isActive FALSE and applies aut
   r.ctx.tick(3.0);
   CHECK_FALSE(sensor->getIsActive());
   CHECK_FALSE(sensor->getIsOver());
+  CHECK(feq(sensor->getOffset().x, 0.5f));
+}
+
+namespace {
+// Counts cascade deliveries per "field" name over the rig's lifetime.
+struct DeliveryCount {
+  std::vector<std::string> fields;
+  explicit DeliveryCount(X3DExecutionContext &ctx) {
+    ctx.addDeliveryTap([this](const FieldAddress &a, const std::any &, bool) {
+      fields.push_back(a.field);
+    });
+  }
+  std::size_t operator()(const std::string &field) const {
+    return static_cast<std::size_t>(std::count(fields.begin(), fields.end(), field));
+  }
+};
+} // namespace
+
+TEST_CASE("a press and release between two ticks still click, one tick each") {
+  auto group = std::make_shared<Group>();
+  auto sensor = std::make_shared<TouchSensor>();
+  addChild(group, sensor);
+  addChild(group, boxShape());
+  Scene scene; scene.addRootNode(group);
+  Rig r; r.build(scene);
+  DeliveryCount count(r.ctx);
+
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  r.ctx.tick(1.0);
+  r.ctx.setPointerButton(true);
+  r.ctx.setPointerButton(false);
+  r.ctx.tick(2.0);
+  CHECK(sensor->getIsActive()); // the press, alone in its timestamp (§4.4.8.3)
+  r.ctx.tick(3.0);
+  CHECK_FALSE(sensor->getIsActive());
+  CHECK(std::fabs(sensor->getTouchTime() - 3.0) < 1e-9);
+  CHECK(count("isActive") == 2);
+  CHECK(count("touchTime") == 1);
+  // §20.4.4: hit outputs come from the move onto the box, not from the clicks.
+  CHECK(count("hitPoint_changed") == 1);
+}
+
+TEST_CASE("a drag shorter than a tick starts where it was pressed") {
+  auto group = std::make_shared<Group>();
+  auto sensor = std::make_shared<PlaneSensor>();
+  addChild(group, sensor);
+  addChild(group, boxShape());
+  Scene scene; scene.addRootNode(group);
+  Rig r; r.build(scene);
+
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  r.ctx.tick(1.0);
+  r.ctx.setPointerButton(true);
+  r.ctx.setPointer(Ray{{0.5f, 0.25f, 10}, {0, 0, -1}});
+  r.ctx.setPointerButton(false);
+  r.ctx.tick(2.0);
+  CHECK(sensor->getIsActive());
+  r.ctx.tick(3.0);
+  CHECK_FALSE(sensor->getIsActive());
+  CHECK(feq(sensor->getTranslation_changed().x, 0.5f));
+  CHECK(feq(sensor->getTranslation_changed().y, 0.25f));
+  CHECK(feq(sensor->getOffset().x, 0.5f)); // autoOffset at the release (§20.2.2)
+}
+
+TEST_CASE("drag sensors send no tracking output for a press or release that does not move") {
+  auto group = std::make_shared<Group>();
+  auto sensor = std::make_shared<PlaneSensor>();
+  addChild(group, sensor);
+  addChild(group, boxShape());
+  Scene scene; scene.addRootNode(group);
+  Rig r; r.build(scene);
+  DeliveryCount count(r.ctx);
+
+  r.ctx.setPointerPresent(true);
+  r.ctx.setPointer(downZ());
+  r.ctx.tick(1.0);
+  r.ctx.setPointerButton(true);
+  r.ctx.tick(2.0);
+  r.ctx.setPointer(Ray{{0.5f, 0, 10}, {0, 0, -1}});
+  r.ctx.tick(3.0);
+  r.ctx.setPointerButton(false);
+  r.ctx.tick(4.0);
+  // §20.4.2: each movement while active sends trackPoint_changed and
+  // translation_changed; the press and the release are not movements.
+  CHECK(count("trackPoint_changed") == 1);
+  CHECK(count("translation_changed") == 1);
   CHECK(feq(sensor->getOffset().x, 0.5f));
 }

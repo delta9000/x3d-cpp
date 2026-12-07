@@ -1,0 +1,40 @@
+title: A PlaneSensor inside the Transform it drives follows the pointer
+component: PointingDeviceSensor
+spec: ["§20.4.2 PlaneSensor", "§20.2.2 Drag sensors"]
+covers: [PlaneSensor]
+run: {fps: 10, duration: 1.3}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: down}
+  - {at: 0.4, pointer: {origin: [1, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, pointer: {origin: [2, 0.5, 10], direction: [0, 0, -1]}}
+  - {at: 0.6, pointer: {origin: [3, 1, 10], direction: [0, 0, -1]}}
+  - {at: 0.7, button: up}
+  - {at: 0.9, button: down}
+  - {at: 1.0, pointer: {origin: [4, 1, 10], direction: [0, 0, -1]}}
+  - {at: 1.1, button: up}
+expect:
+  - field: Drag.translation_changed
+    at: 0.4
+    equals: "1 0 0"
+    tol: 1e-4
+    why: "§20.4.2: translation_changed is the relative translation from the original intersection point to the bearing's intersection with the tracking plane, which was fixed when the sensor activated"
+  - field: Mover.translation
+    at: 0.6
+    equals: "3 1 0"
+    tol: 1e-4
+    why: "§20.4.2: each move is measured from the original intersection point, so moving the sensor's own Transform does not feed back and the box follows the pointer"
+  - event: Drag.translation_changed
+    at: 0.7
+    count: 0
+    why: "§20.4.2: each movement of the pointing device while active sends translation_changed; the release without a move is not a movement"
+  - field: Drag.offset
+    at: 0.7
+    equals: "3 1 0"
+    tol: 1e-4
+    why: "§20.2.2: autoOffset TRUE stores the last translation_changed at the release"
+  - field: Mover.translation
+    at: 1.0
+    equals: "4 1 0"
+    tol: 1e-4
+    why: "§20.2.2: the second drag adds its 1 unit in x to the stored offset 3 1 0"

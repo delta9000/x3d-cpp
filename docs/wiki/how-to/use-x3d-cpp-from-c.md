@@ -2,7 +2,7 @@
 title: Use x3d-cpp from C
 summary: Link a C99 program to the C adapter and extract a mesh from an in-memory scene.
 tags: [how-to, c-api, sdk]
-updated: 2026-12-02
+updated: 2026-12-07
 related:
   - ../reference/c-api.md
 ---
@@ -117,8 +117,9 @@ x3d_session_create_with_options(&doc, &options, &session);
 
 Before each tick, pass the pointer with `x3d_session_set_pointer` (the
 normalized screen position, the world ray through it from your camera, the
-button and the Shift, Ctrl and Alt modifiers) and held arrow keys with
-`x3d_session_set_nav_key`. Map the wheel to `x3d_session_nav_zoom`, a
+button and the Shift, Ctrl and Alt modifiers), and call it again for each
+button press and release as it happens so a click shorter than a frame is
+queued, and held arrow keys with `x3d_session_set_nav_key`. Map the wheel to `x3d_session_nav_zoom`, a
 secondary-button drag to `x3d_session_nav_pan`, and View All and Home commands
 to `x3d_session_nav_view_all` and `x3d_session_nav_reset`. Fill a viewpoint
 menu from `x3d_session_viewpoint`, nest it under the groups

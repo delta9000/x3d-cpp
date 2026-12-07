@@ -22,7 +22,7 @@ SphereSensor converts pointing device motion into a spherical rotation about the
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1, touching 5 of 9 fields |
+| Scenes | 2, touching 5 of 9 fields |
 
 ## Fields
 
@@ -36,8 +36,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
 | `isOver` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `offset` | SFRotation | inputOutput | `0 1 0 0` |  | 3.0 | 1 |  |
-| `rotation_changed` | SFRotation | outputOnly |  |  | 3.0 | 1 |  |
+| `offset` | SFRotation | inputOutput | `0 1 0 0` |  | 3.0 | 2 |  |
+| `rotation_changed` | SFRotation | outputOnly |  |  | 3.0 | 2 |  |
 | `trackPoint_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
 
 ## Findings
@@ -60,3 +60,4 @@ No open or deferred findings.
 ## Scenes
 
 - [`PointingDeviceSensor/sphere-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/sphere-sensor.yaml)
+- [`PointingDeviceSensor/trackball-inside-the-transform-it-rotates`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/PointingDeviceSensor/trackball-inside-the-transform-it-rotates.yaml)

@@ -578,8 +578,10 @@ public:
   /// held: the pointer belongs to navigation, not to sensors (§23.4.4).
   bool pointerReservedForNavigation() const;
 
-  /// Read-only access to the current pointer snapshot (for PointingSensorSystem).
-  const PointerState &pointerState() const { return pointer_; }
+  /// The pointer the systems see. During a tick it is the oldest button change
+  /// still queued in PointerState::edges, else the latest state; between ticks
+  /// it is the latest state.
+  const PointerState &pointerState() const { return ticking_ ? pointerTick_ : pointer_; }
   // Consumer keyboard input.
   // Call setKey between ticks to feed key press/release events; each call
   // bumps KeyState::revision so NavigationSystem can skip ticks where no
@@ -1030,7 +1032,8 @@ private:
   BoundsSystem bounds_;
   BindingSystem bindings_;
   PickSystem pick_{geoProjection_};
-  PointerState pointer_;
+  PointerState pointer_;      // latest state, written by the host
+  PointerState pointerTick_;  // the state this tick's systems see
   KeyState keys_;
   std::optional<Mat4> viewerWorldPose_; // host-owned absolute camera override
   HeadPose head_;                                          // head seam

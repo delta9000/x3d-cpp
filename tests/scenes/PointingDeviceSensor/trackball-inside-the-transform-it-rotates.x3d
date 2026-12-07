@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A SphereSensor inside the Transform it rotates, the usual trackball."/>
+  </head>
+  <Scene>
+    <Transform DEF="Ball">
+      <SphereSensor DEF="Spin"/>
+      <Shape><Appearance><Material/></Appearance><Sphere/></Shape>
+    </Transform>
+    <ROUTE fromNode="Spin" fromField="rotation_changed" toNode="Ball" toField="set_rotation"/>
+  </Scene>
+</X3D>

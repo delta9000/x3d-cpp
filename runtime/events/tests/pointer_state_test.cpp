@@ -115,3 +115,41 @@ TEST_CASE("pointer state: context all three setters") {
 
 } // namespace
 
+
+TEST_CASE("pointer state: each button change is queued with the pointer of its moment") {
+  PointerState ps;
+  ps.setRay(Ray{{1, 0, 10}, {0, 0, -1}});
+  ps.setButtonDown(true);
+  ps.setButtonDown(true); // no change, no entry
+  ps.setRay(Ray{{2, 0, 10}, {0, 0, -1}});
+  ps.setButtonDown(false);
+  REQUIRE(ps.edges.size() == 2);
+  CHECK(ps.edges[0].buttonDown);
+  CHECK(feq(ps.edges[0].ray.origin.x, 1));
+  CHECK_FALSE(ps.edges[1].buttonDown);
+  CHECK(feq(ps.edges[1].ray.origin.x, 2));
+  CHECK(ps.edges[0].edges.empty());
+  CHECK(ps.edges[0].motion == 1);
+  CHECK(ps.edges[1].motion == 2);
+}
+
+TEST_CASE("pointer state: the button queue is bounded and keeps presses and releases alternating") {
+  PointerState ps;
+  for (int i = 0; i < 200; ++i) ps.setButtonDown(i % 2 == 0);
+  CHECK(ps.edges.size() <= PointerState::kMaxEdges);
+  CHECK(ps.edges.front().buttonDown);
+  CHECK_FALSE(ps.edges.back().buttonDown);
+}
+
+TEST_CASE("pointer state: a tick sees the oldest queued button change, the latest state between ticks") {
+  X3DExecutionContext ctx;
+  ctx.setPointer(Ray{{1, 0, 10}, {0, 0, -1}});
+  ctx.setPointerButton(true);
+  ctx.setPointer(Ray{{2, 0, 10}, {0, 0, -1}});
+  ctx.setPointerButton(false);
+  CHECK_FALSE(ctx.pointerState().buttonDown); // between ticks: the latest state
+  ctx.tick(1.0);
+  CHECK(ctx.pointerState().edges.size() == 1); // the release waits for the next tick
+  ctx.tick(2.0);
+  CHECK(ctx.pointerState().edges.empty());
+}

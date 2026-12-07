@@ -2,7 +2,7 @@
 title: Pointing-device sensors
 summary: TouchSensor and drag sensors (PlaneSensor, SphereSensor, CylinderSensor) — pointer hit-test, grab lifecycle, and drag math, wired through the pointer input seam.
 tags: [subsystem, pointing, touchsensor, drag, plane-sensor, sphere-sensor, cylinder-sensor, events]
-updated: 2026-12-03
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - sensors.md
@@ -59,6 +59,15 @@ ctx.setPointerButton(bool down);            // primary button state
 ctx.setPointerPresent(bool present);        // pointer in active region
 ```
 
+| Rule | What the SDK does |
+|---|---|
+| Button changes are queued | Each change of `setPointerButton` is kept in `PointerState::edges` with the ray, layer rays, presence and modifiers of that moment. Call it for every press and release as it happens, after `setPointer` for that position. |
+| One change per tick | A field sends at most one event per timestamp (§4.4.8.3), so each tick sees the oldest queued change, then the latest state once the queue is empty. A press and release between two ticks give `isActive` TRUE in one tick and `isActive` FALSE with `touchTime` in the next; a drag shorter than a frame starts at the press position and ends with the release. |
+| Queue bound | At most `PointerState::kMaxEdges` (64) changes wait; past that the oldest press and release are dropped together. |
+| Outputs need movement | `hitPoint_changed`, `hitNormal_changed`, `hitTexCoord_changed`, `trackPoint_changed` and the drag value are sent when the ray changes (`PointerState::motion`), or when a TouchSensor newly comes under the pointer, not on a press or release that stands still (§20.4). |
+| Frame at activation | A drag sensor keeps the sensor frame and intersection point of its press, so a sensor inside the Transform it drives follows the pointer without feedback (§20.4.2, §20.4.3). |
+| Between ticks | `ctx.pointerState()` is the latest state; during a tick it is the state that tick's systems see. |
+
 ### Layers
 
 With a `LayerSet`, each drawn layer has its own camera and region, so one window
@@ -74,7 +83,7 @@ ctx.setPointerLayerRays(std::vector<PointerState::LayerRay>{{layer, ray}, ...});
 |---|---|
 | Topmost first | Pass the rays bottom layer first, in `SceneExtractor::layers()` order. `ctx.pickPointer()` tries them from the last (the top layer) and returns the first hit, so a miss falls through to the layer below. |
 | Restricted pick | `ctx.pick(ray, layer)` hits only that layer's geometry. `ctx.pick(ray)` hits any drawn, pickable layer. |
-| Undrawn layers | Geometry in a layer absent from `order`, or with `visible` FALSE, is never hit. |
+| Unlisted layers | Geometry in a layer absent from `order` is never hit. A layer with `visible` FALSE is still picked while `pickable` is TRUE (§35.4.2). |
 | `pickable` FALSE | The layer is skipped, so the pick reaches the layer below (§35.3.1). |
 | Drag | A grab tracks its layer's ray (`PointerState::rayFor(layer)`). A host can supply a bearing with `pickDistance = 0` outside the viewport to continue the drag. |
 | Occurrence frames | A sensor takes its frame from the pick path (`ctx.worldOf(sensor, pick.path)`): a DEF/USE'd sensor reports `hitPoint_changed`, `hitNormal_changed` and drag outputs in the coordinates of the occurrence that was picked (§20.2.1), and one under a LayoutGroup, LayoutLayer or ScreenGroup in its layout coordinates (see [Layout](layout.md)). |
@@ -87,7 +96,7 @@ The `Ray` carries a world-space origin and direction. The consumer is responsibl
 
 ### PointerState
 
-`PointerState` is a plain struct owned by `X3DExecutionContext`. `PointingSensorSystem` reads it via `ctx.pointerState()` each tick and skips processing when `ps.revision == lastRevision_`.
+`PointerState` is a plain struct owned by `X3DExecutionContext`. `PointingSensorSystem` reads it via `ctx.pointerState()` each tick and skips processing when `ps.revision == lastRevision_`. `X3DExecutionContext::tick` takes the tick's state from the front of `edges` before the systems run.
 
 > No-sensor pick skip. `ctx.pickPointer()` is a whole-scene pick; a consumer
 > that re-feeds the pointer every frame (the OpenGL PoC does) would otherwise run it
@@ -106,8 +115,10 @@ struct PointerState {
     bool buttonDown = false;
     bool present    = false;
     unsigned long revision = 0;   // monotonic; bumped by every setter
+    unsigned long motion = 0;     // bumped by setRay / setLayerRays only
+    std::vector<PointerState> edges; // queued button changes, oldest first
     void setRay(const Ray &);
-    void setButtonDown(bool);
+    void setButtonDown(bool);     // queues an entry when the state changes
     void setPresent(bool);
 };
 ```
