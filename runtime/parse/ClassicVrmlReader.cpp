@@ -84,6 +84,14 @@ void ClassicVrmlReader::note(runtime::ReaderWarning::Kind kind, const std::strin
   warn(message);
 }
 
+bool ClassicVrmlReader::placeChild(X3DNode &parent, std::string_view field,
+                                   const std::shared_ptr<X3DNode> &child, runtime::Scene &scene) {
+  std::vector<runtime::ReaderWarning> placement;
+  const bool attached = build::attachChild(parent, field, child, &scene, &placement);
+  for (const auto &w : placement) note(w.kind, w.detail, w.preserved);
+  return attached;
+}
+
 std::string_view ClassicVrmlReader::firstLine(std::string_view src) {
   if (src.size() >= 3 && static_cast<unsigned char>(src[0]) == 0xEF &&
       static_cast<unsigned char>(src[1]) == 0xBB &&
@@ -468,7 +476,7 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
                                          field + "' on " + parent.nodeTypeName() + " dropped");
       return;
     }
-    if (!build::attachChild(parent, field, child, &scene))
+    if (!placeChild(parent, field, child, scene))
       noteEnclosingUse(readerWarnings_, *child);
   };
   if (tok.peek().isWord("NULL")) {
@@ -677,7 +685,7 @@ void ClassicVrmlReader::applyNodeField(
       return;
     auto child = parseNode(tok, scene, currentProtoBody, parentShared, slot);
     if (child) {
-      if (!build::attachChild(parent, slot, child, &scene))
+      if (!placeChild(parent, slot, child, scene))
         noteEnclosingUse(readerWarnings_, *child);
       else if (currentProtoBody && parentShared)
         currentProtoBody->recordChildNode(parentShared, slot, child);
@@ -699,7 +707,7 @@ void ClassicVrmlReader::applyNodeField(
         continue;
       auto child = parseNode(tok, scene, currentProtoBody, parentShared, slot);
       if (child) {
-        if (!build::attachChild(parent, slot, child, &scene))
+        if (!placeChild(parent, slot, child, scene))
           noteEnclosingUse(readerWarnings_, *child);
         else if (currentProtoBody && parentShared)
           currentProtoBody->recordChildNode(parentShared, slot, child);
@@ -713,7 +721,7 @@ void ClassicVrmlReader::applyNodeField(
       return;
     auto child = parseNode(tok, scene, currentProtoBody, parentShared, slot);
     if (child) {
-      if (!build::attachChild(parent, slot, child, &scene))
+      if (!placeChild(parent, slot, child, scene))
         noteEnclosingUse(readerWarnings_, *child);
       else if (currentProtoBody && parentShared)
         currentProtoBody->recordChildNode(parentShared, slot, child);

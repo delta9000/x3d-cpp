@@ -18,6 +18,7 @@ class X3DNode;
 
 namespace x3d::runtime {
 class Scene;
+struct ReaderWarning;
 }
 
 namespace x3d::codec {
@@ -41,21 +42,31 @@ std::shared_ptr<x3d::nodes::X3DNode> beginNode(std::string_view typeName);
 /// DEF is handled here too (it is a normal SFString field on every node).
 bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
                 const std::string &wire);
-/// Attach a child node into the correct SF/MFNode field of `parent`.
-/// Resolution order (same as XmlReader):
+/// The node field of `table` that a child authored with `slot` goes to:
 ///   1) the node field whose reflected containerField == `slot`;
 ///   2) failing that, the node field whose x3dName == `slot`;
 ///   3) failing that, the "children" node field if present;
-///   4) failing that, the first writable node field (best-effort).
+///   4) failing that, the first storage node field: writable, readable when it
+///      is an MFNode, and neither `IS` nor `metadata`.
 /// `slot` is the explicit containerField/field-name the syntax supplied (may be
-/// empty). SFNode sets; MFNode appends. When `scene` is supplied, the resolved
-/// field is recorded in authored order so round-trip writers preserve it.
+/// empty). `guessed`, when given, is set when steps 3 or 4 chose the field.
+/// Null when the parent has no field a child can go to.
+const FieldInfo *childField(const FieldTable &table, std::string_view slot,
+                            bool *guessed = nullptr);
+/// Attach a child node into the field of `parent` that childField() picks.
+/// SFNode sets; MFNode appends. When `scene` is supplied, the resolved field is
+/// recorded in authored order so round-trip writers preserve it. When
+/// `warnings` is supplied, a guessed field is noted as an UnknownField warning
+/// (the child is kept), and so is a child dropped because the field cannot
+/// hold it: an input-only MFNode such as addChildren, an output-only field, or
+/// a parent with no node field.
 /// Returns false, attaching nothing, when `child` is a node whose body is still
 /// open (a USE of an enclosing node; see OpenNodeScope.hpp). The caller records
 /// the CyclicUse warning.
 bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
                  const std::shared_ptr<x3d::nodes::X3DNode> &child,
-                 runtime::Scene *scene = nullptr);
+                 runtime::Scene *scene = nullptr,
+                 std::vector<runtime::ReaderWarning> *warnings = nullptr);
 
 /// Collects the MFNode children attached to one parent while the parent's
 /// body is read, and writes each field once at flush(). Appending through the

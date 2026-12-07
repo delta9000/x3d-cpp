@@ -19,7 +19,6 @@
 #include "XmlLite.hpp"
 #include "parse/NodeBuilder.hpp"
 
-#include <iostream>
 #include <memory>
 #include <string>
 #include "CoreTypes.hpp"
@@ -27,14 +26,6 @@
 namespace x3d::codec {
 
 using x3d::nodes::X3DNodeFactory;
-
-/// Emit a non-fatal reader diagnostic. The XML path historically threw on any
-/// surprise; under the project's "lenient read" policy a recovery must stay
-/// visible rather than be silent, so we surface it on stderr. (A richer
-/// per-document warning sink can later replace this without touching callers.)
-inline void xmlReaderWarn(const std::string &msg) {
-  std::cerr << "X3D XML reader warning: " << msg << "\n";
-}
 
 /// Parses X3D-XML into the runtime document model.
 class XmlReader {
@@ -267,7 +258,7 @@ private:
             childEl->attrOr("containerField", "children");
         if (capturingProtoFieldValue_) {
           auto child = readInstanceTemplate(*childEl, scene);
-          attachChild(*node, table, slot, childEl->name, child, &scene);
+          build::attachChild(*node, slot, child, &scene, &readerWarnings_);
           continue;
         }
         readProtoInstance(*childEl, scene, node, slot, currentProtoBody);
@@ -279,7 +270,7 @@ private:
           auto child = std::make_shared<runtime::ProtoInstanceTemplate>(inst);
           inst.placementTemplate = child;
           if (!inst.DEF.empty()) scene.define(inst.DEF, child);
-          attachChild(*node, table, slot, childEl->name, child, &scene);
+          build::attachChild(*node, slot, child, &scene, &readerWarnings_);
         }
         continue;
       }
@@ -320,7 +311,7 @@ private:
         scene.opaqueChildren[node.get()].push_back(child);
         continue;
       }
-      if (!attachChild(*node, table, slot, childEl->name, child, &scene)) {
+      if (!build::attachChild(*node, slot, child, &scene, &readerWarnings_)) {
         noteEnclosingUse(readerWarnings_, *child);
         continue;
       }
@@ -775,98 +766,6 @@ private:
     std::any v = parseValue(f.type, val);
     if (!v.has_value()) return false;
     f.set(node, v);
-    return true;
-  }
-
-  /// Attach a child node into the correct SF/MFNode field of `parent`.
-  /// Resolution order:
-  ///   1) the field whose containerField == the child's containerField attr;
-  ///   2) failing that (no attr), the field named after the child's slot;
-  ///   3) failing that, the parent's first node field (best-effort).
-  ///
-  /// Returns false, attaching nothing, when `child` is still open (a USE of an
-  /// enclosing node; see OpenNodeScope.hpp).
-  static bool attachChild(X3DNode &parent, const FieldTable &table,
-                          const std::string &slot,
-                          const std::string & /*childTypeName*/,
-                          const std::shared_ptr<X3DNode> &child,
-                          runtime::Scene *scene = nullptr) {
-    if (isOpenNode(child.get()))
-      return false;
-    const FieldInfo *target = nullptr;
-    if (!slot.empty()) {
-      for (const FieldInfo &f : table) {
-        if (f.isNode() && f.containerField == slot) {
-          target = &f;
-          break;
-        }
-      }
-      // Some authors put the field name in containerField even when it differs
-      // from the reflected containerField; fall back to a name match.
-      if (!target) {
-        for (const FieldInfo &f : table) {
-          if (f.isNode() && f.x3dName == slot) {
-            target = &f;
-            break;
-          }
-        }
-      }
-    }
-    if (!target) {
-      // No usable containerField: default to "children" if present, else the
-      // first writable node field.
-      for (const FieldInfo &f : table) {
-        if (f.isNode() && f.containerField == "children") {
-          target = &f;
-          break;
-        }
-      }
-      if (!target) {
-        // First *storage* node field: writable, and (for MFNode) also readable
-        // so it can be appended to. This skips set-only InputOnly event sinks
-        // (e.g. addChildren / addTrimmingContour), which are not storage and
-        // whose empty getter would crash the MFNode append path below.
-        // IS is not a storage field, and metadata takes only metadata nodes
-        // (which reach it by slot), so neither is a fallback.
-        for (const FieldInfo &f : table) {
-          if (f.isNode() && f.isWritable() && f.x3dName != "IS" &&
-              f.x3dName != "metadata" &&
-              (f.type == X3DFieldType::SFNode || f.isReadable())) {
-            target = &f;
-            break;
-          }
-        }
-      }
-    }
-    if (!target || !target->isWritable())
-      return true;
-
-    if (target->type == X3DFieldType::SFNode) {
-      target->set(parent, std::any(child));
-    } else { // MFNode: append to the existing vector
-      // Appending requires reading the current vector first. A set-only field
-      // (an InputOnly event sink such as addChildren / addTrimmingContour,
-      // emitted with set but no get) has an empty `get` thunk; invoking it would
-      // std::bad_function_call. This happens when a no-containerField child is
-      // routed to such a sink by the fallback selector below. Skip it (warn) so
-      // the document keeps parsing rather than crashing. The child is dropped
-      // here; routing it to the semantically-correct storage field requires a
-      // virtual default-containerField lookup and is tracked as follow-up.
-      if (!target->isReadable()) {
-        xmlReaderWarn("skipping child for set-only MFNode field '" +
-                      target->x3dName + "' (no getter; cannot append)");
-        return true;
-      }
-      if (!build::ChildBatch::append(parent, *target, child)) {
-        std::any cur = target->get(parent);
-        auto vec = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(cur);
-        vec.push_back(child);
-        target->set(parent, std::any(vec));
-      }
-    }
-
-    if (scene)
-      scene->recordChildField(&parent, target->x3dName);
     return true;
   }
 

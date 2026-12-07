@@ -853,6 +853,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **A child node in a field that cannot hold it no longer fails the load.**
+  JSON `"-addChildren"`, ClassicVRML `addChildren [ ... ]`, and a JSON child
+  whose fallback field was input-only (`"-coord"` under NurbsTrimmedSurface)
+  threw `std::bad_function_call` and the whole document failed to load. The
+  child is now dropped with an `UnknownField` reader warning, as XML already
+  did (XML printed to stderr instead). A child whose containerField or JSON key
+  names no field of its parent is still placed in `children` or the first
+  storage node field, and now with a preserved `UnknownField` warning, so
+  `x3d validate` reports content that other browsers drop (a Coordinate
+  without `containerField="controlPoint"` under a NURBS node). All three
+  readers share `build::childField`. Thirty-seven scene-suite elements gain
+  the containerField they relied on the fallback for.
 - **Deep node chains no longer overflow the stack on teardown.** A Script can
   nest nodes far deeper than any parser allows; destroying the session, or
   removing such a subtree, recursed once per level through the node

@@ -56,6 +56,10 @@ protected:
   void note(runtime::ReaderWarning::Kind kind, const std::string &message,
             bool preserved = false);
 
+  /// build::attachChild, noting its placement warnings.
+  bool placeChild(X3DNode &parent, std::string_view field, const std::shared_ptr<X3DNode> &child,
+                  runtime::Scene &scene);
+
   /// First physical line of `src` (BOM-stripped, sans trailing CR), or empty.
   static std::string_view firstLine(std::string_view src);
 

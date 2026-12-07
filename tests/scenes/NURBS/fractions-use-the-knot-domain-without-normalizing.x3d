@@ -3,7 +3,7 @@
   <head><component name="NURBS" level="4"/></head>
   <Scene>
     <NurbsPositionInterpolator DEF="Domain" order="2" knot="-2 0 2 4 6">
-      <Coordinate point="0 0 0 8 0 0 8 8 0"/>
+      <Coordinate point="0 0 0 8 0 0 8 8 0" containerField="controlPoint"/>
     </NurbsPositionInterpolator>
   </Scene>
 </X3D>

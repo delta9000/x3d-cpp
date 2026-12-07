@@ -51,9 +51,34 @@ bool applyField(x3d::nodes::X3DNode &node, std::string_view x3dName,
   return true;
 }
 
+const FieldInfo *childField(const FieldTable &table, std::string_view slot, bool *guessed) {
+  if (guessed) *guessed = false;
+  if (!slot.empty()) {
+    for (const FieldInfo &f : table)
+      if (f.isNode() && f.containerField == slot) return &f;
+    // Some authors put the field name in containerField even when it differs
+    // from the reflected containerField.
+    for (const FieldInfo &f : table)
+      if (f.isNode() && f.x3dName == slot) return &f;
+  }
+  // With no slot, `children` is the default rather than a guess.
+  if (guessed) *guessed = !slot.empty();
+  for (const FieldInfo &f : table)
+    if (f.isNode() && f.containerField == "children") return &f;
+  if (guessed) *guessed = true;
+  // A storage field only: IS is not one, metadata takes only metadata nodes
+  // (which reach it by slot), and an input-only MFNode such as addChildren has
+  // no getter to append through.
+  for (const FieldInfo &f : table)
+    if (f.isNode() && f.isWritable() && f.x3dName != "IS" && f.x3dName != "metadata" &&
+        (f.type == X3DFieldType::SFNode || f.isReadable()))
+      return &f;
+  return nullptr;
+}
+
 bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
                  const std::shared_ptr<x3d::nodes::X3DNode> &child,
-                 runtime::Scene *scene) {
+                 runtime::Scene *scene, std::vector<runtime::ReaderWarning> *warnings) {
   if (isOpenNode(child.get()))
     return false;
   // An unknown parent keeps every child with the field it was authored in;
@@ -78,44 +103,29 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
       return true;
     }
   }
-  const FieldInfo *target = nullptr;
-  if (!slot.empty()) {
-    for (const FieldInfo &f : table) {
-      if (f.isNode() && f.containerField == slot) {
-        target = &f;
-        break;
-      }
-    }
-    if (!target) {
-      for (const FieldInfo &f : table) {
-        if (f.isNode() && f.x3dName == slot) {
-          target = &f;
-          break;
-        }
-      }
-    }
-  }
-  if (!target) {
-    for (const FieldInfo &f : table) {
-      if (f.isNode() && f.containerField == "children") {
-        target = &f;
-        break;
-      }
-    }
-    if (!target) {
-      // IS is not a storage field, and metadata takes only metadata nodes
-      // (which reach it by slot), so neither is a fallback.
-      for (const FieldInfo &f : table) {
-        if (f.isNode() && f.isWritable() && f.x3dName != "IS" &&
-            f.x3dName != "metadata") {
-          target = &f;
-          break;
-        }
-      }
-    }
-  }
-  if (!target || !target->isWritable())
+  bool guessed = false;
+  const FieldInfo *target = childField(table, slot, &guessed);
+  const auto authored = [&] {
+    return child->nodeTypeName() +
+           (slot.empty() ? std::string() : " in '" + std::string(slot) + "'");
+  };
+  // An MFNode is appended to, so it must be readable as well as writable.
+  if (!target || !target->isWritable() ||
+      (target->type != X3DFieldType::SFNode && !target->isReadable())) {
+    if (warnings)
+      warnings->push_back(
+          {runtime::ReaderWarning::Kind::UnknownField,
+           authored() + " dropped: " + parent.nodeTypeName() +
+               (target ? " field '" + target->x3dName + "' cannot hold a child node"
+                       : " has no field for a child node")});
     return true;
+  }
+  if (guessed && warnings)
+    warnings->push_back({runtime::ReaderWarning::Kind::UnknownField,
+                         authored() + " placed in '" + target->x3dName + "': " +
+                             parent.nodeTypeName() + " has no field '" +
+                             std::string(slot.empty() ? "children" : slot) + "'",
+                         true});
 
   if (target->type == X3DFieldType::SFNode) {
     target->set(parent, std::any(child));

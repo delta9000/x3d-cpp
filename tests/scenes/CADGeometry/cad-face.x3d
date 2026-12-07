@@ -9,13 +9,13 @@
     <Viewpoint position="0 0 14"/>
     <CADPart DEF="Part">
       <CADFace DEF="Front" name="front">
-        <Shape DEF="Plate">
+        <Shape DEF="Plate" containerField="shape">
           <Appearance><Material diffuseColor="0.9 0.3 0.2"/></Appearance>
           <Box size="2 2 0.2"/>
         </Shape>
       </CADFace>
       <CADFace DEF="Back" name="back">
-        <Transform translation="0 0 1">
+        <Transform translation="0 0 1" containerField="shape">
           <Shape DEF="Panel">
             <Appearance><Material diffuseColor="0.2 0.3 0.9"/></Appearance>
             <Box size="2 2 0.2"/>

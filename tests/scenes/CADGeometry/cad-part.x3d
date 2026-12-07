@@ -10,7 +10,7 @@
     <Shape DEF="Marker"><Box size="0.2 0.2 0.2"/></Shape>
     <CADPart DEF="Part">
       <CADFace>
-        <Shape DEF="Body">
+        <Shape DEF="Body" containerField="shape">
           <Appearance><Material diffuseColor="0.3 0.6 0.9"/></Appearance>
           <Box size="2 2 2"/>
         </Shape>

@@ -11,7 +11,7 @@
     <CADAssembly DEF="Car" name="car">
       <CADPart DEF="Wheel" translation="-3 0 0">
         <CADFace>
-          <Shape DEF="WheelShape">
+          <Shape DEF="WheelShape" containerField="shape">
             <Appearance><Material diffuseColor="0.1 0.1 0.1"/></Appearance>
             <Cylinder radius="0.5" height="0.2"/>
           </Shape>
@@ -20,7 +20,7 @@
       <CADAssembly DEF="Bay" name="engine bay">
         <CADPart DEF="Engine" translation="3 0 0">
           <CADFace>
-            <Shape DEF="EngineShape">
+            <Shape DEF="EngineShape" containerField="shape">
               <Appearance><Material diffuseColor="0.6 0.6 0.7"/></Appearance>
               <Box size="1 1 1"/>
             </Shape>

@@ -6,7 +6,7 @@
     <RigidBodyCollection gravity="0 0 0">
       <RigidBody DEF="Body" containerField="bodies" finiteRotationAxis="0 1 0">
         <CollidableShape DEF="Proxy" containerField="geometry">
-          <Shape DEF="Visual"><Box/></Shape>
+          <Shape DEF="Visual" containerField="shape"><Box/></Shape>
         </CollidableShape>
       </RigidBody>
     </RigidBodyCollection>
