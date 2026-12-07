@@ -647,6 +647,7 @@ std::vector<ProjectorDesc> SceneExtractor::projectors() {
   for (ProjectorDesc &p : out) {
     std::vector<TextureRef> refs{std::move(p.texture)};
     resolveTextures(refs);
+    recordTextureLoads(refs); // ImageTexture width/height -> aspectRatio output
     p.texture = std::move(refs.front());
     if (p.texture.resolvedPixels.ready()) {
       const TexturePixels &px = *p.texture.resolvedPixels.pixels;
@@ -791,6 +792,57 @@ std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
         d.output.urls.push_back(numbered ? numberedUrl(url, capture.frame) : url);
     }
     out.push_back(std::move(d));
+  }
+  return out;
+}
+
+std::vector<GeneratedCubeMapDesc> SceneExtractor::generatedCubeMaps() {
+  std::vector<GeneratedCubeMapDesc> out;
+  const auto entry = [&](const TextureRef::GeneratedCube &g) -> GeneratedCubeMapDesc * {
+    for (GeneratedCubeMapDesc &d : out)
+      if (d.node == g.node) return &d;
+    GeneratedCubeMapDesc d;
+    d.node = g.node;
+    d.update = g.update;
+    d.size = g.size;
+    d.render = g.update != "NONE";
+    out.push_back(std::move(d));
+    return nullptr;
+  };
+  // EnvironmentLights draw their cubes from their own origin.
+  {
+    LightSystem ls = lightSystem();
+    WalkBudget budget(meshOptions_.maxWalkVisits);
+    for (const EnvironmentLightDesc &L : ls.collectEnvironmentLights(
+             scene_, ctx_.geoProjection(), budget, eyeWorld(), upWorld()))
+      for (const TextureRef *r : {&L.diffuseTexture, &L.specularTexture})
+        if (r->generatedCube.node && !entry(r->generatedCube)) out.back().worldOrigin = L.worldOrigin;
+  }
+  std::vector<RenderItemId> ids(liveIds_.begin(), liveIds_.end());
+  std::sort(ids.begin(), ids.end());
+  for (RenderItemId id : ids) {
+    const RenderItem &it = items_.at(id);
+    std::vector<const X3DNode *> sampled;
+    const std::function<void(const std::vector<TextureRef> &)> scan =
+        [&](const std::vector<TextureRef> &refs) {
+          for (const TextureRef &r : refs) {
+            if (r.generatedCube.node &&
+                std::find(sampled.begin(), sampled.end(), r.generatedCube.node) == sampled.end()) {
+              sampled.push_back(r.generatedCube.node);
+              GeneratedCubeMapDesc *d = entry(r.generatedCube);
+              if (!d) {
+                d = &out.back();
+                d->worldOrigin = it.worldTransform.transformPoint({0.0f, 0.0f, 0.0f});
+              }
+              d->users.push_back(id);
+            }
+            scan(r.multiStages);
+          }
+        };
+    scan(it.material.textures);
+    if (it.material.backMaterial) scan(it.material.backMaterial->textures);
+    if (it.shaderProgram)
+      for (const auto &field : it.shaderProgram->fields) scan(field.textures);
   }
   return out;
 }

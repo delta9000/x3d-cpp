@@ -297,3 +297,4 @@ nav:
           - "ADR-0104: Collision shapes come from rendered geometry; the system decides sleep": explanation/decisions/0104-collision-shapes-and-sleep.md
           - "ADR-0105: Binaural HRTF, processing tails, wide buses and live routing": explanation/decisions/0105-binaural-tails-and-wide-buses.md
           - "ADR-0106: The unbound viewer stands at the Viewpoint default pose": explanation/decisions/0106-unbound-viewer-default-pose.md
+          - "ADR-0107: Cube maps are fixed to the world axes": explanation/decisions/0107-world-fixed-cube-maps.md

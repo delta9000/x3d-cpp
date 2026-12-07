@@ -113,20 +113,36 @@ vec3 generatedVec(int k, int mode, vec3 posEye, vec3 normalEye) {
     return n * 0.5 + 0.5; // SPHERE, the default.
 }
 
-// §34.2.2: the direction an environment (cube map) texture is sampled with:
-// its mapping's generator (s, t, r), or with no generator the camera-space
-// reflection vector. Generated-coordinate TextureTransforms are 2D and do not
-// apply. The cube is fixed to the geometry's local frame (ADR-0060): eye-space
-// modes (CAMERASPACENORMAL/POSITION/REFLECTIONVECTOR, COORD-eye, NOISE-eye,
-// SPHERE-REFLECT) are carried there by uEyeToLocal, the inverse of the upper
-// 3x3 of view * model; local modes and the biased SPHERE are used as is.
-uniform mat3 uEyeToLocal;
+// §34.2.4: the direction a cube map texture is sampled with (ADR-0107, as
+// cpu_raster environmentDirection and ex::cubeLookupDirection): its mapping's
+// generator (s, t, r), else the mesh's authored TextureCoordinate3D/4D
+// (vVolumeCoord when uTexcoords3Authored), else the camera-space reflection
+// vector. Every cube is fixed to the world axes, so eye-space modes
+// (CAMERASPACENORMAL/POSITION/REFLECTIONVECTOR, COORD-eye, NOISE-eye,
+// SPHERE-REFLECT) and the default are carried to world space by uEyeToWorld,
+// the inverse view rotation; object-space modes, the biased SPHERE and
+// authored coordinates index the cube as they are. uMapCubeMatrix (the 3D
+// texture transform) applies last. Generated-coordinate TextureTransforms are
+// 2D and do not apply.
+in vec3 vVolumeCoord; // §33 (s, t, r): authored, or the bounding-box default.
+uniform mat3 uEyeToWorld;
+uniform int  uTexcoords3Authored;
+uniform mat4 uMapCubeMatrix[kMaxMappings];
 vec3 envDirection(int k, vec3 posEye, vec3 normalEye) {
-    int mode = uMapInfo[k].y > 0 ? uMapInfo[k].y : 4;
-    vec3 v = generatedVec(k, mode, posEye, normalEye);
-    bool eyeSpace = mode == 2 || mode == 3 || mode == 4 || mode == 7 ||
-                    mode == 9 || mode == 10;
-    return eyeSpace ? uEyeToLocal * v : v;
+    int mode = uMapInfo[k].y;
+    vec3 d;
+    if (mode > 0) {
+        vec3 v = generatedVec(k, mode, posEye, normalEye);
+        bool eyeSpace = mode == 2 || mode == 3 || mode == 4 || mode == 7 ||
+                        mode == 9 || mode == 10;
+        d = eyeSpace ? uEyeToWorld * v : v;
+    } else if (uTexcoords3Authored != 0) {
+        d = vVolumeCoord;
+    } else {
+        d = uEyeToWorld * generatedVec(k, 4, posEye, normalEye);
+    }
+    vec4 c = uMapCubeMatrix[k] * vec4(d, 1.0);
+    return c.xyz / (c.w != 0.0 ? c.w : 1.0);
 }
 
 // The coordinates mapping k samples.

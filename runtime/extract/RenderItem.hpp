@@ -319,14 +319,27 @@ struct TextureRef {
   // right, top, bottom (an unauthored face is a default Url ref, empty url).
   std::vector<TextureRef> cubeFaces;
   // Source::Cube from a GeneratedCubeMapTexture (§34.4.2): the consumer
-  // renders the scene into the six faces (Figure 34.1 order) from the
-  // geometry's local origin, along its local axes, with a pi/2 field of view
-  // and size x size pixels per face, and does not draw the Shapes that use
-  // this texture into it (ADR-0060). `update` is the current none / NEXT_FRAME_ONLY /
+  // renders the scene into the six faces (Figure 34.1 order) as the matching
+  // SceneExtractor::generatedCubeMaps() entry describes (origin, users left
+  // out, when to draw). `update` is the current none / NEXT_FRAME_ONLY /
   // always: re-render when it is not none, else keep the last faces.
   // GeneratedCubeMapSystem resets NEXT_FRAME_ONLY to none at the start of the
   // next frame. `node` identifies the texture across frames (the consumer's
   // render-target cache key); null when this is not a generated cube.
+  //
+  // Every Source::Cube ref is a world-fixed environment (ADR-0107): its
+  // Figure 34.1 axes are the world axes (an EnvironmentLight's image cubes
+  // use its environment frame instead). The (s, t, r) lookup direction is
+  //   * the ref's TextureCoordinateGenerator vector (hasTexCoordGen):
+  //     eye-space modes (CAMERASPACENORMAL, CAMERASPACEPOSITION,
+  //     CAMERASPACEREFLECTIONVECTOR, COORD-EYE, NOISE-EYE, SPHERE-REFLECT)
+  //     carried to world space by the inverse view rotation, object-space
+  //     modes used as is;
+  //   * else the mesh's TextureCoordinate3D / TextureCoordinate4D coordinates
+  //     (MeshData::texcoords3) when authored, used as is;
+  //   * else the camera-space reflection vector carried to world space.
+  // texture3DMatrix (TextureTransform3D / TextureTransformMatrix3D) then maps
+  // the direction (applyTexture3DMatrix). cubeLookupDirection() implements it.
   struct GeneratedCube {
     const X3DNode *node = nullptr;
     SFString update = "NONE";
@@ -355,8 +368,9 @@ struct TextureRef {
   Texture3DDesc tex3d;
   std::vector<TextureRef> tex3dSlices;
   // §33.4.4 TextureTransform3D / §33.4.5 TextureTransformMatrix3D of the
-  // appearance, as the matrix applied to the column vector (s, t, r, 1);
-  // identity when there is none (applyTexture3DMatrix in Texture3D.hpp).
+  // appearance, as the matrix applied to the column vector (s, t, r, 1), for
+  // Source::Tex3D and Source::Cube refs; identity when there is none
+  // (applyTexture3DMatrix in Texture3D.hpp).
   SFMatrix4f texture3DMatrix{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
 
   // resolved decoded pixels, threaded by TextureExtract.hpp
@@ -811,7 +825,7 @@ struct ProjectorDesc {
   SFColor color{1.0f, 1.0f, 1.0f};
   float intensity = 1.0f;
   float ambientIntensity = 0.0f;
-  bool shadows = false;          // carried; not rendered (REQ-PROJECTION).
+  bool shadows = false;          // §42.3.1: occluders shadow it as a light.
   float shadowIntensity = 1.0f;
 
   SFVec3f worldLocation{0.0f, 0.0f, 0.0f};
@@ -1187,6 +1201,32 @@ struct RenderedTextureDesc {
     std::string baseUrl;
     int frame = 0; // 1-based file number within the series
   } output;
+};
+
+// GeneratedCubeMapDesc — one GeneratedCubeMapTexture (§34.4.2) for the
+// consumer to draw, from SceneExtractor::generatedCubeMaps(). The consumer
+// draws six size x size views with a pi/2 field of view from worldOrigin
+// along the world axes, in Figure 34.1 face order (front -Z, back +Z, left -X,
+// right +X, top +Y, bottom -Y, each upright seen from the centre), leaving out
+// the placements in `users`, and stores them for every TextureRef whose
+// generatedCube.node is `node`. Faces persist: a cube not drawn this frame
+// keeps its last faces, and one never drawn samples white.
+//
+//   * worldOrigin: the origin of the first EnvironmentLight using the cube,
+//     else the local origin of its first user placement (lowest RenderItemId).
+//   * users: every live placement whose material, back material or shader
+//     fields sample the cube, ascending. §34.4.2 forbids drawing them into it.
+//     The layer of the EnvironmentLight using the cube, else that of
+//     users.front(), supplies the lights, background and fog of the views; with
+//     neither, the main scene.
+//   * render: update is not NONE, so draw the faces before this frame.
+struct GeneratedCubeMapDesc {
+  const X3DNode *node = nullptr;
+  SFString update = "NONE";
+  int size = 128;
+  bool render = false;
+  SFVec3f worldOrigin{0.0f, 0.0f, 0.0f};
+  std::vector<RenderItemId> users;
 };
 
 // LocalFogDesc — the LocalFog's colour/type/range (§24.4.4), read

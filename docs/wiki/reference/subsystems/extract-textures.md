@@ -35,12 +35,12 @@ The subsystem is intentionally IO-free: it never loads image bytes, opens files,
 | `runtime/extract/TextureTransform2D.hpp` | Pure-math §18.4.10 UV transform: `TextureTransform2DParams`, `applyTextureTransform()`, `isIdentityTextureTransform()`, `makeTextureTransform3x3()`. Also hosts `BoundaryMode`, `MagFilter`, `MinFilter`, `ExtendedSamplerParams`, `TexCoordGenMode`, `TexCoordGenDesc`. No node or scene-graph includes. |
 | `runtime/extract/TextureResolver.hpp` | Seam type: `TextureResolver` (`std::function<TexturePixelResult(const std::string&)>`), `TexturePixelResult` / `TexturePixels` / `TextureResolveStatus`, `makeNullTextureResolver()`. |
 | `runtime/extract/LightSystem.hpp` | `LightSystem::collect(scene)` — scene walk → `std::vector<LightDesc>`, world-resolved; per-path transform re-accumulation to handle USE'd lights under multiple transforms. |
-| `runtime/extract/EnvironmentLight.hpp` | X3D 4.1 EnvironmentLight: `EnvironmentLightDesc`, `environmentDirection()`, `cubeFacesOf()`, `projectIrradiance()`, `irradianceCoefficients()`, `evalIrradiance()`. |
+| `runtime/extract/EnvironmentLight.hpp` | X3D 4.1 EnvironmentLight: `EnvironmentLightDesc`, `environmentDirection()`, `irradianceDirection()`, `cubeFacesOf()`, `projectIrradiance()`, `irradianceCoefficients()`, `evalIrradiance()`. |
 | `runtime/extract/AssetResolver.hpp` | Generic IO seam: `AssetResolver` (`std::function<AssetResult(url, AssetKind)>`), `AssetResult`, `AssetStatus`, `AssetKind`. Two invocation contracts: render-time (Pending allowed) vs parse-time/SYNC (Pending is incoherent). |
 | `runtime/events/GeneratedCubeMapSystem.hpp` | §34.4.2 runtime half of GeneratedCubeMapTexture: resets `update` NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)). Attached by `attachStandardRuntime`. |
 | `runtime/events/RenderedTextureSystem.hpp` | §18.4.7 RenderedTexture (X3D 4.1) draw schedule and file-output series per tick, and `isActive` ([ADR-0086](../../explanation/decisions/0086-rendered-texture-scenes.md)). Attached by `attachStandardRuntime`. |
 | `runtime/scene/RenderedTextureScope.hpp` | `rendered::collect`, `isSceneField`, `sceneOfPath`: a RenderedTexture's `children` as a separate scene, skipped by the render, light, LocalFog, pick and binding walks. |
-| `runtime/events/TextureProjectorSystem.hpp` | §42 `aspectRatio` output: emits width/height for a PixelTexture projector texture on load and when the texture or its image changes ([ADR-0061](../../explanation/decisions/0061-texture-projectors-as-lights.md)). Attached by `attachStandardRuntime`. |
+| `runtime/events/TextureProjectorSystem.hpp` | §42 `aspectRatio` output: emits width/height for a PixelTexture projector texture, or the reported width/height of an ImageTexture or MovieTexture, on load and when the texture or its size changes ([ADR-0061](../../explanation/decisions/0061-texture-projectors-as-lights.md)). Attached by `attachStandardRuntime`. |
 | `runtime/extract/RenderItem.hpp` | Descriptor contract shared by the whole extraction layer: `TextureRef`, `MaterialDesc`, `LightDesc`, `MeshData`, `SamplerParams`. Includes `TextureTransform2D.hpp`. |
 
 ## Interfaces and seams
@@ -208,28 +208,25 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 
 #### Cube-map environment textures (§34)
 
-- A `Source::Cube` ref (ComposedCubeMapTexture) in the base-colour slot or a
-  MultiTexture stage is sampled by direction in both hosts: the generator's
-  full (s, t, r) vector, or with no generator the camera-space reflection
-  vector, with eye-space directions carried into the geometry's local frame so
-  the cube turns with the geometry
-  ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)).
-- The faces follow Figure 34.1 and the Background panorama convention
-  (cpu_raster `cubeFaceUv`; GL `sampleCubeFaces` over a six-layer texture
-  array).
-- An ImageCubeMapTexture is a `Source::Cube` ref with a `url` and no
-  `cubeFaces`; `resolveTextureRefs()` resolves it as one image, which the
-  `TextureResolver` decodes to six layers (`TexturePixels::layers`,
-  [ADR-0059](../../explanation/decisions/0059-cube-map-images-through-texture-decode.md);
-  DDS through the bundled decode backends, see [Texture Decode
-  Seam](system-texture-decode.md)).
-- A GeneratedCubeMapTexture is a `Source::Cube` ref carrying `generatedCube`
-  (node, `update`, `size`): the consumer renders the six faces from the local
-  origin of the first Shape using it, along its local axes, without the Shapes
-  that use it, and keeps them while `update` is NONE.
-- `GeneratedCubeMapSystem` resets NEXT_FRAME_ONLY to NONE at the start of the
-  following tick (cpu_raster `GeneratedCubeCache`; the GL PoC keeps a
-  six-layer render target per node). Finding REQ-CUBE in `docs/conformance/findings.yaml` lists the other limits.
+Every cube map is fixed to the world axes
+([ADR-0107](../../explanation/decisions/0107-world-fixed-cube-maps.md)).
+
+| Part | Behaviour |
+|---|---|
+| Lookup direction | `cubeLookupDirection(ref, authored, generated, eyeToWorld)` (`runtime/extract/Texture3D.hpp`): the generator's (s, t, r) vector (eye-space modes carried to world by the inverse view rotation), else the authored TextureCoordinate3D/4D (`MeshData::texcoords3`) as it is, else the camera-space reflection vector carried to world; then `texture3DMatrix`. |
+| `texture3DMatrix` | TextureTransform3D / TextureTransformMatrix3D, set for `Source::Tex3D` and `Source::Cube` refs and stages. |
+| Faces | Figure 34.1 with the Background panorama convention (cpu_raster `cubeFaceUv`; GL `sampleCubeFaces` over a six-layer texture array). |
+| ComposedCubeMapTexture | `Source::Cube` ref with six `cubeFaces`. |
+| ImageCubeMapTexture | `Source::Cube` ref with a `url` and no `cubeFaces`; `resolveTextureRefs()` resolves it as one image, which the `TextureResolver` decodes to six layers (`TexturePixels::layers`, [ADR-0059](../../explanation/decisions/0059-cube-map-images-through-texture-decode.md); DDS through the bundled decode backends, see [Texture Decode Seam](system-texture-decode.md)). |
+| GeneratedCubeMapTexture | `Source::Cube` ref carrying `generatedCube` (node, `update`, `size`). |
+| `generatedCubeMaps()` | One `GeneratedCubeMapDesc` per sampled cube, EnvironmentLight cubes first, then by first user: `worldOrigin` (the first EnvironmentLight's origin, else the local origin of the first user placement), `users` (placements whose material, back material or shader fields sample it), `size`, `update`, `render` (update is not NONE). The consumer draws six views along the world axes from `worldOrigin` without the users, and keeps the faces while `update` is NONE. |
+| `GeneratedCubeMapSystem` | Resets NEXT_FRAME_ONLY to NONE at the start of the following tick ([ADR-0060](../../explanation/decisions/0060-generated-cube-maps-local-frame.md)). |
+
+Both hosts sample a cube ref in any material slot and as a MultiTexture
+stage. cpu_raster keeps generated faces in `GeneratedCubeCache`; the GL PoC
+keeps a six-layer render target per node and binds up to four distinct cubes
+per draw. `examples/LayerRender.hpp` `generatedCubePass` picks the layer whose
+lights, background and fog the faces show.
 
 #### RenderedTexture (§18.4.7, X3D 4.1)
 
@@ -269,7 +266,12 @@ A RenderedTexture is drawn by the consumer from a separate scene, its
   ([ADR-0061](../../explanation/decisions/0061-texture-projectors-as-lights.md)):
   cpu_raster through `EyeLight::projected`, the GL PoC through
   `shaders/projector.glsl` (up to three projectors on units 13-15).
-- See the findings register for remaining projector gaps.
+- `shadows` and `shadowIntensity` shadow a projector's light as a light's:
+  cpu_raster by a ray test, the GL PoC by one depth layer through the
+  projector's projection.
+- `TextureProjectorSystem` emits `aspectRatio` for a PixelTexture, and for an
+  ImageTexture or MovieTexture from the `width`/`height` outputs the session
+  reports once its url resolves.
 - `extendedSamplerOf()` resolves the full §18.4.9 sampler state onto
   `TextureRef::extSampler`: boundary modes S/T/R (`REPEAT`, `CLAMP`,
   `CLAMP_TO_EDGE`, `CLAMP_TO_BOUNDARY`, `MIRRORED_REPEAT`),
@@ -312,11 +314,12 @@ and gives a RenderedTexture's lights to its own pass.
 |---|---|
 | `color`, `intensity`, `ambientIntensity`, `shadows`, `shadowIntensity` | As authored. |
 | `diffuseCoefficients` | 27 floats: nine RGB spherical-harmonic coefficients, coefficient-major, real SH basis order (l = 0; l = 1, m = -1..1; l = 2, m = -2..2), the glTF `EXT_lights_image_based` layout; they evaluate to irradiance / pi. Another count is ignored. |
-| `diffuseTexture`, `specularTexture` | `TextureRef` (`Source::Cube`); a GeneratedCubeMapTexture carries `generatedCube` and is drawn by the renderer from `worldOrigin` along the environment frame. |
+| `diffuseTexture`, `specularTexture` | `TextureRef` (`Source::Cube`); a GeneratedCubeMapTexture carries `generatedCube` and is drawn by the renderer from `worldOrigin` along the world axes. |
 | `worldOrigin` | The `origin` field, world-resolved. |
 | `environmentToWorld` | The light's world rotation times its `rotation` field (orthonormal). |
 | `global`, `scopeRoot`, `scopePath`, `renderedScene` | Scope: `environmentLightApplies(desc, item)` is TRUE for a global light in the item's scene, or for items under the light's enclosing grouping placement. |
-| `environmentDirection(desc, worldDir)` | A world direction in the environment frame. |
+| `environmentDirection(desc, worldDir, texture)` | A world direction in the frame of `texture`: the world axes for a generated cube, else the environment frame. |
+| `irradianceDirection(desc, worldDir)` | The frame of the irradiance coefficients: the environment frame for authored ones, else that of `diffuseTexture`. |
 | `irradianceCoefficients(desc)` | `diffuseCoefficients`, or the coefficients projected from `diffuseTexture`'s six faces (`projectIrradiance`, solid-angle weighted, sRGB-decoded, cosine-lobe convolved); nullopt while a face is pending. |
 | `evalIrradiance(c, dir)` | Irradiance / pi in an environment-frame direction, clamped at zero. |
 
@@ -340,8 +343,9 @@ back). Neither host casts EnvironmentLight shadows.
   (`examples/poc_renderer/shaders/multitexture.glsl`) for up to eight stages
   over UV sets 0-7, with a coordinate mapping (UV set or generator) per stage
   and per material slot in `shaders/texgen.glsl`.
-- It drops to four stages when the context has fewer than 20 fragment texture
-  image units, and binds one cube map per material.
+- It drops to four stages when the context has fewer than 23 fragment texture
+  image units, and binds up to four cube maps per draw (one with fewer than 26
+  units).
 - `multitexture_gl_test.py` covers it.
 
 Table 18.3's entries for REPLACE and SELECTARG2 can be read two ways. The CPU takes REPLACE as the stage texture (Arg1) and SELECTARG2 as the previous result (Arg2), following their described operation meanings. The reference-host tests use hand-computed expected values for these choices.

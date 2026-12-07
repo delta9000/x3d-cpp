@@ -10,9 +10,14 @@
 //     45 degrees right, left, up or down the reflection runs along that axis.
 //   * CAMERASPACEPOSITION: the direction to the fragment (-Z, front face).
 //   * CAMERASPACENORMAL: the normal (+Z at the centre, +X on the right).
-//   * The cube is fixed to the geometry's local frame (ADR-0060): under a
-//     Transform rotated 90 degrees about +Y the eye-space +Z reflection is
-//     the local -X direction (left face), and +X is local +Z (back face).
+//   * The cube is fixed to the world axes (ADR-0107): a Transform rotated 90
+//     degrees about +Y leaves the reflection unchanged, and a camera on +X
+//     looking down -X sees the right face at the centre.
+//   * Authored TextureCoordinate3D directions index the cube as they are, so
+//     the texture turns with the geometry; a TextureTransform3D turns the
+//     lookup direction.
+//   * A cube map in a material slot other than the base colour (here
+//     emissiveTexture) is sampled the same way.
 //   * Inside a MultiTexture, a cube stage combines like any other stage.
 //   * §34.4.3 ImageCubeMapTexture: a DDS cube file with the same six colours
 //     decodes (x3d_stb) to the same faces.
@@ -76,17 +81,26 @@ static std::string sphere(const std::string &generator) {
       index += std::to_string(a) + " " + std::to_string(b) + " " +
                std::to_string(b + 1) + " " + std::to_string(a + 1) + " -1 ";
     }
+  // "normals3D": TextureCoordinate3D points equal to the normals; "up3D":
+  // every point (0, 1, 0).
+  std::string up;
+  for (int i = 0; i < (rings + 1) * (segments + 1); ++i) up += "0 1 0 ";
+  const std::string texCoord =
+      generator == "normals3D" ? "<TextureCoordinate3D point='" + normals + "'/>"
+      : generator == "up3D"    ? "<TextureCoordinate3D point='" + up + "'/>"
+                               : generator;
   return "<IndexedFaceSet coordIndex='" + index + "'><Coordinate point='" +
-         points + "'/><Normal vector='" + normals + "'/>" + generator +
+         points + "'/><Normal vector='" + normals + "'/>" + texCoord +
          "</IndexedFaceSet>";
 }
 
 static Framebuffer render(const std::string &texture,
                           const std::string &generator = "",
-                          const std::string &rotation = "0 1 0 0") {
+                          const std::string &rotation = "0 1 0 0",
+                          const std::string &viewpoint = "<Viewpoint position='0 0 10'/>") {
   const std::string scene =
-      "<X3D profile='Full' version='4.0'><Scene>"
-      "<Viewpoint position='0 0 10'/><NavigationInfo headlight='false'/>"
+      "<X3D profile='Full' version='4.0'><Scene>" + viewpoint +
+      "<NavigationInfo headlight='false'/>"
       "<Transform rotation='" +
       rotation + "'><Shape><Appearance>" + texture + "</Appearance>" +
       sphere(generator) + "</Shape></Transform></Scene></X3D>";
@@ -138,11 +152,45 @@ int main() {
     CHECK(face(fb, c, c + o) == 'T'); // row 0 is the bottom (GL origin)
     CHECK(face(fb, c, c - o) == 'D');
   }
-  {  // Rotated geometry rotates its cube with it.
+  {  // Rotated geometry reflects the same world-fixed cube.
     auto fb = render(kCube, "", "0 1 0 1.5707963");
-    CHECK(face(fb, c, c) == 'L');
-    CHECK(face(fb, c + o, c) == 'B');
+    CHECK(face(fb, c, c) == 'B');
+    CHECK(face(fb, c + o, c) == 'R');
     CHECK(face(fb, c, c + o) == 'T');
+  }
+  {  // A camera on +X looking down -X: the centre reflects back along +X.
+    auto fb = render(kCube, "", "0 1 0 0",
+                     "<Viewpoint position='10 0 0' orientation='0 1 0 1.5707963'/>");
+    CHECK(face(fb, c, c) == 'R');
+    CHECK(face(fb, c + o, c) == 'F');
+    CHECK(face(fb, c, c + o) == 'T');
+  }
+  {  // Authored TextureCoordinate3D directions (here the local normals) turn
+     // with the geometry: rotated 90 degrees about +Y, the centre shows the
+     // local -X direction.
+    auto fixed = render(kCube, "normals3D");
+    CHECK(face(fixed, c, c) == 'B');
+    CHECK(face(fixed, c + o60, c) == 'R');
+    auto turned = render(kCube, "normals3D", "0 1 0 1.5707963");
+    CHECK(face(turned, c, c) == 'L');
+    auto up = render(kCube, "up3D");
+    CHECK(face(up, c, c) == 'T');
+    CHECK(face(up, c + o, c) == 'T');
+  }
+  {  // A TextureTransform3D turns the lookup direction: rotated 90 degrees
+     // about +Y, the centre's +Z reflection reads the +X (right) face.
+    auto fb = render(std::string(kCube) +
+                     "<TextureTransform3D rotation='0 1 0 1.5707963'/>");
+    CHECK(face(fb, c, c) == 'R');
+  }
+  {  // A cube map as Material.emissiveTexture (unlit by lights: black diffuse,
+     // white emissive colour).
+    auto fb = render(std::string("<Material diffuseColor='0 0 0' emissiveColor='1 1 1'>") +
+                     std::string(kCube).insert(std::string("<ComposedCubeMapTexture").size(),
+                                               " containerField='emissiveTexture'") +
+                     "</Material>");
+    CHECK(face(fb, c, c) == 'B');
+    CHECK(face(fb, c + o, c) == 'R');
   }
   {  // An explicit generator decides the direction.
     auto position = render(kCube, generator("CAMERASPACEPOSITION"));

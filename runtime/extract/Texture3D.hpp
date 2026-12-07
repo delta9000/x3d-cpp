@@ -8,6 +8,8 @@
 //   texCoords3Of(mesh)   MeshData::texcoords3, or the bounding-box default
 //                        (texture3DBoxDefault) or the 2D coordinates.
 //   applyTexture3DMatrix TextureRef::texture3DMatrix applied to (s, t, r).
+//   cubeLookupDirection  the direction a §34 cube-map ref is sampled along
+//                        (TextureRef::generatedCube documents the rule).
 #ifndef X3D_RUNTIME_EXTRACT_TEXTURE_3D_HPP
 #define X3D_RUNTIME_EXTRACT_TEXTURE_3D_HPP
 
@@ -265,6 +267,34 @@ inline SFVec3f applyTexture3DMatrix(const TextureRef &ref, const SFVec3f &c) {
     o[r] = m[r][0] * in[0] + m[r][1] * in[1] + m[r][2] * in[2] + m[r][3] * in[3];
   const float w = (o[3] != 0.0f) ? o[3] : 1.0f;
   return {o[0] / w, o[1] / w, o[2] / w};
+}
+
+/// Whether a TextureCoordinateGenerator mode yields an eye-space vector
+/// (§18.4.8 Table 18.6), which a cube-map lookup carries to world space.
+inline bool eyeSpaceTexCoordGen(TexCoordGenMode mode) {
+  return mode == TexCoordGenMode::CameraSpaceNormal ||
+         mode == TexCoordGenMode::CameraSpacePosition ||
+         mode == TexCoordGenMode::CameraSpaceReflectionVector ||
+         mode == TexCoordGenMode::CoordEye || mode == TexCoordGenMode::NoiseEye ||
+         mode == TexCoordGenMode::SphereReflect;
+}
+
+/// The direction a Source::Cube ref is sampled along at one point (ADR-0107):
+/// the ref's generator when it has one, else authored coordinates, else the
+/// default reflection vector. `authored` is the mesh's TextureCoordinate3D/4D (s, t, r) there, or null
+/// when the mesh has none. `generated` is the ref's generator vector (§18.4.8)
+/// or, without a generator, the camera-space reflection vector; both in the
+/// space their mode names. `eyeToWorld` is the inverse view matrix (only its
+/// rotation is used). texture3DMatrix applies last.
+inline SFVec3f cubeLookupDirection(const TextureRef &ref, const SFVec3f *authored,
+                                   const SFVec3f &generated, const Mat4 &eyeToWorld) {
+  SFVec3f d;
+  if (ref.hasTexCoordGen)
+    d = eyeSpaceTexCoordGen(ref.texCoordGen.mode) ? eyeToWorld.transformDirection(generated)
+                                                  : generated;
+  else if (authored) d = *authored;
+  else d = eyeToWorld.transformDirection(generated);
+  return applyTexture3DMatrix(ref, d);
 }
 
 } // namespace x3d::runtime::extract

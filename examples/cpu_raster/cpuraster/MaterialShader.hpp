@@ -42,8 +42,10 @@ namespace ex = x3d::runtime::extract;
 // linear values serve the Physical model; the display (sRGB-encoded) ones the
 // Phong model, which shades in display space (ADR-0027).
 struct EnvironmentEyeLight {
-  // Eye-space direction -> environment-map direction.
+  // Eye-space direction -> specular cube direction, and -> the frame of the
+  // irradiance coefficients (ex::environmentDirection, ex::irradianceDirection).
   std::function<glsl::vec3(const glsl::vec3 &)> toEnvironment;
+  std::function<glsl::vec3(const glsl::vec3 &)> toIrradiance;
   bool hasIrradiance = false;
   std::array<glsl::vec3, 9> irradiance{}; // ex::irradianceCoefficients, linear.
   // The specular cube map: linear (sRGB-decoded) and display samplers.
@@ -55,7 +57,7 @@ struct EnvironmentEyeLight {
     if (!hasIrradiance) return glsl::vec3(0.0f);
     std::array<SFVec3f, 9> c;
     for (int k = 0; k < 9; ++k) c[k] = irradiance[k].toSF();
-    return glsl::vec3(ex::evalIrradiance(c, glsl::normalize(toEnvironment(dEye)).toSF()));
+    return glsl::vec3(ex::evalIrradiance(c, glsl::normalize(toIrradiance(dEye)).toSF()));
   }
 };
 
@@ -170,10 +172,22 @@ struct TextureCoordinates {
   bool hasGenerator = false;
   ex::TexCoordGenDesc generator;
   ex::TextureTransform2DParams generatedTransform;
+  // §34 cube-map lookup inputs (generator and 3D texture transform) for
+  // ex::cubeLookupDirection; null for other textures.
+  std::shared_ptr<const ex::TextureRef> cube;
   TextureCoordinates() = default;
   explicit TextureCoordinates(const ex::TextureRef &r)
       : channel(r.channel), hasGenerator(r.hasTexCoordGen),
-        generator(r.texCoordGen), generatedTransform(r.generatedTransform) {}
+        generator(r.texCoordGen), generatedTransform(r.generatedTransform) {
+    if (r.source == ex::TextureRef::Source::Cube) {
+      auto c = std::make_shared<ex::TextureRef>();
+      c->source = r.source;
+      c->hasTexCoordGen = r.hasTexCoordGen;
+      c->texCoordGen = r.texCoordGen;
+      c->texture3DMatrix = r.texture3DMatrix;
+      cube = std::move(c);
+    }
+  }
 };
 struct TextureSampleCoordinates {
   glsl::vec2 uv, dx, dy;
@@ -461,30 +475,35 @@ textureCoordinates(const TextureCoordinates &source, const FragmentInput &f) {
   }
   return {stageUv, stageDx, stageDy};
 }
-// §34.2.2: an environment texture is indexed by the (s, t, r) direction its
-// TextureCoordinateGenerator produces; with none, by the camera-space
-// reflection vector (CAMERASPACEREFLECTIONVECTOR, the usual environment-map
-// generator). Generated-coordinate TextureTransforms are 2D and do not apply.
-// The cube is fixed to the geometry's local frame (the Figure 34.1 axes read
-// as local axes; ADR-0060), so eye-space directions are carried into that
-// frame. Local-frame modes and the biased SPHERE coordinates are used as is.
-inline bool eyeSpaceDirection(ex::TexCoordGenMode mode) {
-  using Mode = ex::TexCoordGenMode;
-  return mode == Mode::CameraSpaceNormal || mode == Mode::CameraSpacePosition ||
-         mode == Mode::CameraSpaceReflectionVector || mode == Mode::CoordEye ||
-         mode == Mode::NoiseEye || mode == Mode::SphereReflect;
-}
+// §34.2.4: a cube map is indexed by a direction (ADR-0107,
+// ex::cubeLookupDirection): its generator's (s, t, r), else the mesh's
+// authored TextureCoordinate3D/4D, else the camera-space reflection vector
+// (CAMERASPACEREFLECTIONVECTOR, the usual environment-map generator).
+// Eye-space vectors are carried to world space, where every cube is fixed;
+// object-space modes and authored coordinates index the cube as they are. The
+// 3D texture transform applies last. Generated-coordinate TextureTransforms
+// are 2D and do not apply.
 inline glsl::vec3 environmentDirection(const TextureCoordinates &source,
                                        const FragmentInput &f) {
-  const ex::TexCoordGenMode mode =
-      source.hasGenerator ? source.generator.mode
-                          : ex::TexCoordGenMode::CameraSpaceReflectionVector;
   const glsl::vec3 v =
       source.hasGenerator
-          ? texCoordGenVec(mode, f.posEye, f.normalEye, f.frontFacing,
+          ? texCoordGenVec(source.generator.mode, f.posEye, f.normalEye, f.frontFacing,
                            f.posLocal, f.normalLocal, source.generator.parameter)
-          : texCoordGenVec(mode, f.posEye, f.normalEye, f.frontFacing);
-  return f.eyeToLocal && eyeSpaceDirection(mode) ? *f.eyeToLocal * v : v;
+          : texCoordGenVec(ex::TexCoordGenMode::CameraSpaceReflectionVector, f.posEye,
+                           f.normalEye, f.frontFacing);
+  x3d::runtime::Mat4 eyeToWorld = x3d::runtime::Mat4::identity();
+  if (f.eyeToWorld)
+    for (int c = 0; c < 3; ++c)
+      for (int r = 0; r < 3; ++r) eyeToWorld.m[c * 4 + r] = f.eyeToWorld->m[c * 3 + r];
+  static const ex::TextureRef plain = [] {
+    ex::TextureRef r;
+    r.source = ex::TextureRef::Source::Cube;
+    return r;
+  }();
+  const ex::TextureRef &ref = source.cube ? *source.cube : plain;
+  const SFVec3f authored = f.texcoord3.toSF();
+  return glsl::vec3(ex::cubeLookupDirection(ref, f.texcoord3Authored ? &authored : nullptr,
+                                            v.toSF(), eyeToWorld));
 }
 inline TextureSampleCoordinates textureCoordinates(const MaterialTextures &tx,
                                                    ex::TextureRef::Slot slot,
@@ -495,6 +514,11 @@ inline glsl::vec4 sampleTexture(const Texture &texture,
                                 const MaterialTextures &tx,
                                 ex::TextureRef::Slot slot,
                                 const FragmentInput &f) {
+  // §34 a cube map and §33 a 3D texture may fill any material slot.
+  if (texture.isCube())
+    return texture.sampleCube(
+        environmentDirection(tx.coordinates[static_cast<std::size_t>(slot)], f));
+  if (texture.isVolume()) return texture.sample3D(f.texcoord3);
   const auto coordinates = textureCoordinates(tx, slot, f);
   return texture.sample(coordinates.uv, coordinates.dx, coordinates.dy);
 }
@@ -546,12 +570,14 @@ inline glsl::vec4 combineBaseStages(const MaterialTextures &tx,
 // eye-space normal, or Ngeo unchanged when the UV jacobian is degenerate.
 inline glsl::vec3 applyNormalMap(const FragmentInput &f, glsl::vec3 Ngeo,
                                  const Texture &normalTex, float normalScale,
-                                 const TextureSampleCoordinates &coordinates) {
-  if (!normalTex.valid()) return Ngeo;
-  glsl::vec3 tsN =
-      normalTex.sample(coordinates.uv, coordinates.dx, coordinates.dy).xyz() *
-          2.0f -
-      glsl::vec3(1.0f);
+                                 const TextureSampleCoordinates &coordinates,
+                                 const TextureCoordinates *source = nullptr) {
+  if (!normalTex.bound()) return Ngeo;
+  const glsl::vec4 texel =
+      normalTex.isCube() && source ? normalTex.sampleCube(environmentDirection(*source, f))
+      : normalTex.isVolume()       ? normalTex.sample3D(f.texcoord3)
+                                   : normalTex.sample(coordinates.uv, coordinates.dx, coordinates.dy);
+  glsl::vec3 tsN = texel.xyz() * 2.0f - glsl::vec3(1.0f);
   tsN.x *= normalScale;
   tsN.y *= normalScale;
   tsN = glsl::normalize(tsN);
@@ -651,16 +677,17 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
       Ngeo = -Ngeo;
     glsl::vec3 N = detail::applyNormalMap(
         f, Ngeo, tx.normal, normalScale,
-        detail::textureCoordinates(tx, ex::TextureRef::Slot::Normal, f));
+        detail::textureCoordinates(tx, ex::TextureRef::Slot::Normal, f),
+        &tx.coordinates[static_cast<std::size_t>(ex::TextureRef::Slot::Normal)]);
 
     glsl::vec3 emissive = uEmissive;
-    if (tx.emissive.valid())
+    if (tx.emissive.bound())
       emissive =
           emissive * detail::sampleTexture(tx.emissive, tx,
                                            ex::TextureRef::Slot::Emissive, f)
                          .xyz();
     glsl::vec3 specCol = uSpecular;
-    if (tx.specular.valid())
+    if (tx.specular.bound())
       specCol =
           specCol * detail::sampleTexture(tx.specular, tx,
                                           ex::TextureRef::Slot::Specular, f)
@@ -668,13 +695,13 @@ inline FragmentShader makePhongShader(const ex::MaterialDesc &m,
 
     const glsl::vec3 V = glsl::normalize(-f.posEye);
     const float textureShininess =
-        tx.shininess.valid()
+        tx.shininess.bound()
             ? detail::sampleTexture(tx.shininess, tx,
                                     ex::TextureRef::Slot::Shininess, f)
                   .w
             : 1;
     const auto textureAmbient =
-        tx.ambient.valid()
+        tx.ambient.bound()
             ? detail::sampleTexture(tx.ambient, tx,
                                     ex::TextureRef::Slot::Ambient, f)
                   .xyz()
@@ -753,7 +780,7 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
       return false; // MASK.
 
     float metallic = uMetallic, roughness = uRoughness;
-    if (tx.mr.valid()) {
+    if (tx.mr.bound()) {
       glsl::vec3 orm =
           detail::sampleTexture(tx.mr, tx,
                                 ex::TextureRef::Slot::MetallicRoughness, f)
@@ -770,7 +797,7 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
     // explicitly ORM-packed (the extractor emits no such marker, so we never
     // derive AO from tx.mr). Matches pbr.frag.
     float ao = 1.0f;
-    if (tx.occlusion.valid())
+    if (tx.occlusion.bound())
       ao = detail::sampleTexture(tx.occlusion, tx,
                                  ex::TextureRef::Slot::Occlusion, f)
                .x;
@@ -781,7 +808,8 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
       Ngeo = -Ngeo;
     glsl::vec3 N = detail::applyNormalMap(
         f, Ngeo, tx.normal, normalScale,
-        detail::textureCoordinates(tx, ex::TextureRef::Slot::Normal, f));
+        detail::textureCoordinates(tx, ex::TextureRef::Slot::Normal, f),
+        &tx.coordinates[static_cast<std::size_t>(ex::TextureRef::Slot::Normal)]);
 
     const glsl::vec3 V = glsl::normalize(-f.posEye);
     const float NdV = glsl::maxf(glsl::dot(N, V), 0.0f);
@@ -789,7 +817,7 @@ inline FragmentShader makePbrShader(const ex::MaterialDesc &m,
     const glsl::vec3 diffColor = (1.0f - metallic) * baseCol.xyz();
 
     glsl::vec3 emissive = uEmissive;
-    if (tx.emissive.valid())
+    if (tx.emissive.bound())
       emissive =
           emissive * detail::sampleTexture(tx.emissive, tx,
                                            ex::TextureRef::Slot::Emissive, f)

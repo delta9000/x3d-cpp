@@ -4,7 +4,8 @@
 // TextureProjectorParallel world-resolved (ADR-0061): the projection volume
 // and texture coordinates through ProjectorDesc::project(), near/far bounds,
 // the aspect ratio of the resolved image, on/global scoping, and the
-// aspectRatio output TextureProjectorSystem emits for a PixelTexture.
+// aspectRatio output TextureProjectorSystem emits for a PixelTexture and for
+// a url image once its width and height are reported.
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
 
@@ -165,8 +166,12 @@ TEST_CASE("Texture projectors: aspect ratio of a url image and the aspectRatio o
   auto aspect = [&](const char *def) {
     return geombounds::getField<float>(*s->scene().resolve(def), "aspectRatio", -1);
   };
+  s->delta(); // reports the url image projectors() resolved
   s->tick(0);
   CHECK(aspect("P") == doctest::Approx(2));
+  // The url image's 4.1 width/height outputs set the projector's aspectRatio
+  // output too.
+  CHECK(aspect("U") == doctest::Approx(4));
   x3d::core::SFImage tall{1, 4, 1, {0, 0, 0, 0}};
   s->context().postEvent(s->scene().resolve("I").get(), "image", std::any(tall));
   s->tick(0.1);
