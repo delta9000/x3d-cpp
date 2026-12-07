@@ -19,7 +19,7 @@ HAnimSegment node contains Shape geometry for each body segment, providing a vis
 | Specification | [HAnimSegment](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimSegment) (4.1 draft) |
 | Inherits | X3DGroupingNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 6 of 15 fields |
@@ -34,23 +34,23 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
-| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
+| `centerOfMass` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 | HANIM-SEGMENT-MASS (fixed) |
 | `children` | MFNode | inputOutput |  |  | 3.0 | — |  |
 | `coord` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `displacers` | MFNode | inputOutput |  |  | 3.0 | — |  |
-| `mass` | SFFloat | inputOutput | `0` | [0, ∞) | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
+| `mass` | SFFloat | inputOutput | `0` | [0, ∞) | 3.0 | 1 | HANIM-SEGMENT-MASS (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `momentsOfInertia` | MFFloat | inputOutput | `0 0 0 0 0 0 0 0 0` | [0, ∞) | 3.0 | 1 | **Gap:** HANIM-SEGMENT-MASS (open) |
+| `momentsOfInertia` | MFFloat | inputOutput | `0 0 0 0 0 0 0 0 0` | [0, ∞) | 3.0 | 1 | HANIM-SEGMENT-MASS (fixed) |
 | `name` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 
 ## Findings
 
-- **HANIM-SEGMENT-MASS** [low/open] (26.3): HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
     - **HAN-AUDIT-2** [major/fixed] (26.3.1, 26.3.5; ISO/IEC 19774-1 6.6): One geometry under two Segments sharing a Coordinate got one Segment's displacement, and delta() disagreed with fullSnapshot().
@@ -62,6 +62,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **HANIM-DISP** [minor/fixed · interpretation] (26.3.1, 26.3.5): Segment displacers deform the extracted Segment mesh; the authored Coordinate is unchanged.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - **HANIM-SEGMENT-MASS** [low/fixed] (26.3): HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive.
 
 ## Scenes
 

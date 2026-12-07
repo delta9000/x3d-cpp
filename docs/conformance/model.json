@@ -1171,7 +1171,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1231,10 +1231,10 @@
             "DIS/receiver-pdu",
             "DIS/unsigned-identifier-endpoints"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1284,10 +1284,10 @@
           "scenes": [
             "DIS/signal-pdu"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1337,7 +1337,7 @@
           "scenes": [
             "DIS/transmitter-pdu"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -4244,7 +4244,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "25.3.8; 22.4.1; 25; 25.2.3; 25.2.3, 25.2.4; 22.4.1, 25.3.8; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 25.4",
           "exists": true,
@@ -4304,7 +4304,7 @@
           "scenes": [
             "Geospatial/geo-proximity-sensor"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -5202,7 +5202,7 @@
             "HAnim/hanim-segment",
             "HAnim/shared-coordinate-edits-reshape-the-segment"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -13141,7 +13141,7 @@
             "Text/text",
             "Text/vertical-direction-anchors"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -20990,9 +20990,9 @@
       "nodes": [
         "Text"
       ],
-      "note": "buildLocalMesh reads solid for every geometry, but Text returns the mesh from buildTextMesh, which sets solid FALSE.",
+      "note": "Fixed: buildTextMesh sets MeshData::solid from Text.solid (default FALSE). Test: text_extract_test.cpp Text solid.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "Text.solid is not read: the glyph mesh is always two-sided, so solid TRUE does not cull back faces."
     },
     {
@@ -21004,9 +21004,9 @@
       "nodes": [
         "GeoProximitySensor"
       ],
-      "note": "ViewDependentSystem reads center for ProximitySensor and uses (0, 0, 0) for GeoProximitySensor.",
+      "note": "Fixed: center is the X3D 3.3 name of geoCenter (SFVec3d, geoSystem coordinates). ViewDependentSystem centres the tangent box at a non-zero center and falls back to geoCenter; UnitConversion no longer scales center as a length. Test: view_dependent_test.cpp GeoProximitySensor center places the box.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset."
     },
     {
@@ -21026,8 +21026,9 @@
         "SignalPdu",
         "TransmitterPdu"
       ],
+      "note": "Fixed: disPduVisuals places a radio PDU with non-zero geoCoords in the tangent frame at those coordinates in its geoSystem, as EspduTransform. Test: render_hints_test.cpp geoCoords place the visual on the globe.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "geoCoords and geoSystem are not read on the three radio PDU nodes; only EspduTransform places itself on the globe."
     },
     {
@@ -21041,8 +21042,9 @@
       "nodes": [
         "HAnimSegment"
       ],
+      "note": "Fixed: hanim::massProperties and humanoidMassProperties combine segment mass, centerOfMass and momentsOfInertia into world mass, centre of mass and inertia about it for a host's physics or balance code. Test: hanim_mass_test.cpp.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive."
     },
     {
@@ -21613,13 +21615,12 @@
     ]
   },
   "summary": {
-    "closed_count": 445,
+    "closed_count": 449,
     "component_count": 37,
     "deferred_count": 2,
     "finding_count": 461,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "low": 4,
       "major": 2,
       "minor": 10
     }

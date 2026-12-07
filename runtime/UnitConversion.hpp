@@ -147,7 +147,7 @@ inline Dimension dimension(std::string_view node, std::string_view field) {
     {"GeoTransform GeoViewpoint", "rotation scaleOrientation orientation", {0,1}},
     {"GeoViewpoint", "nearDistance farDistance", {1}},
     {"GeoViewpoint", "fieldOfView", {0,1}},
-    {"GeoProximitySensor", "center size", {1}},
+    {"GeoProximitySensor", "size", {1}},
     {"GeoLOD", "range", {1}},
     {"GeoElevationGrid", "creaseAngle", {0,1}},
   };

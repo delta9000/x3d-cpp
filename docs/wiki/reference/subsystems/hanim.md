@@ -70,6 +70,19 @@ A runtime write to either bound or `limitOrientation` updates the joint
 transform and publishes a skin pose update. Authored angles use the
 document's angle unit. Runtime writes use radians.
 
+## Mass properties
+
+`hanim::massProperties` combines HAnimSegment `mass`, `centerOfMass` and
+`momentsOfInertia` (§26.3.4) for a list of segments and their world frames;
+`hanim::humanoidMassProperties(ctx, humanoid)` does so for a humanoid's
+`segments` list, each placed by its nearest transform ancestor. The result is
+the total mass, the world centre of mass and the inertia tensor about it in
+world axes (each segment's tensor rotated into world axes, plus the
+parallel-axis term). Segments with a non-positive or non-finite mass are
+skipped, and a `momentsOfInertia` without nine finite values counts as zero.
+A host's physics or balance code reads these; the runtime does not simulate
+humanoid dynamics.
+
 ## Inverse kinematics
 
 `hanim::solveJointChainIK` (`runtime/hanim/HAnimIK.hpp`, in `x3d/sdk.hpp`) is

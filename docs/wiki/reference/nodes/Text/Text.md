@@ -19,7 +19,7 @@ Text is a 2D (flat) geometry node that can contain multiple lines of string valu
 | Specification | [Text](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#Text) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 5, touching 7 of 9 fields |
@@ -36,16 +36,15 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `maxExtent` | SFFloat | inputOutput | `0.0` | [0, ∞) | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `origin` | SFVec3f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (fixed) |
-| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | **Gap:** TEXT-SOLID (open) |
+| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | TEXT-SOLID (fixed) |
 | `string` | MFString | inputOutput |  |  | 3.0 | 3 |  |
 | `textBounds` | SFVec2f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (fixed) |
 
 ## Findings
 
-- **TEXT-SOLID** [low/open] (15.4.2): Text.solid is not read: the glyph mesh is always two-sided, so solid TRUE does not cull back faces.
-    - buildLocalMesh reads solid for every geometry, but Text returns the mesh from buildTextMesh, which sets solid FALSE.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (14)"
 
     - **DELTA-PENDING-RESOURCES** [major/fixed] (ISO/IEC 19775-1 15.4.2, 18.4.6): Pending textures and glyphs retry on later ticks and publish incremental completion.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -60,6 +59,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **SEAM-TEXT-METRICS** [minor/closed] (15.4.2, 15.4.1): Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
     - **TEXT-BOUNDS-EVENTS** [minor/fixed] (15.4.2): Text origin, lineBounds and textBounds are sent as events at the timestamp of each redraw, so ROUTEs from them run in the same tick.
     - **TXT-5** [minor/closed] (15.2.2.2): family[] MFString fallback not iterated — should skip unsupported families and fall back to the next entry via the FontMetrics seam.
+    - **TEXT-SOLID** [low/fixed] (15.4.2): Text.solid is not read: the glyph mesh is always two-sided, so solid TRUE does not cull back faces.
 
 ## Scenes
 

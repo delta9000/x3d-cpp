@@ -18,5 +18,5 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | [HAnimJoint](HAnimJoint.md) | 1 | ✓ | — | — | 3 | 8/22 | — |
 | [HAnimMotion](HAnimMotion.md) | 2 | ✓ | — | — | 1 | 7/20 | — |
 | [HAnimPose](HAnimPose.md) | 2 | ✓ | — | — | 2 | 6/12 | — |
-| [HAnimSegment](HAnimSegment.md) | 1 | ◑ | — | — | 3 | 6/15 | HANIM-SEGMENT-MASS |
+| [HAnimSegment](HAnimSegment.md) | 1 | ✓ | — | — | 3 | 6/15 | — |
 | [HAnimSite](HAnimSite.md) | 1 | ✓ | — | — | 1 | 4/17 | — |

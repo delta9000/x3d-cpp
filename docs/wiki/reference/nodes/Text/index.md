@@ -15,4 +15,4 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 |---|---|---|---|---|---|---|---|
 | [FontLibrary](FontLibrary.md) | 2 | ✓ | — | — | 1 | 7/7 | — |
 | [FontStyle](FontStyle.md) | 1 | ✓ | — | — | 2 | 6/9 | — |
-| [Text](Text.md) | 1 | ◑ | ✓ | — | 5 | 7/9 | TEXT-SOLID |
+| [Text](Text.md) | 1 | ✓ | ✓ | — | 5 | 7/9 | — |

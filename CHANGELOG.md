@@ -41,7 +41,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `TextGlyphRequest::language` carry FontStyle and ScreenFontStyle
   `language` to the font backend. NurbsSet members are tessellated as a unit
   scaled by `tessellationScale` (`nurbsSetSegments`). `hanim::solveJointChainIK`
-  is a CCD inverse kinematics solver weighted by HAnimJoint `stiffness`.
+  is a CCD inverse kinematics solver weighted by HAnimJoint `stiffness`, and
+  `hanim::massProperties` / `humanoidMassProperties` combine HAnimSegment
+  mass, centre of mass and inertia. Text `solid` reaches the glyph mesh,
+  radio PDU `geoCoords` place their visuals on the globe, and
+  GeoProximitySensor `center` (the X3D 3.3 name of `geoCenter`) places its
+  box; it is no longer scaled by UNIT length.
   In the same C ABI major 3, `x3d_texture_data` also gains `border_width`,
   `texture_priority` and `texture_compression` after `refresh_generation`,
   and `x3d_session_bbox_display*` and `x3d_session_pdu_visual*` list the

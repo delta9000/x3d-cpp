@@ -19,9 +19,9 @@ GeoProximitySensor generates events when the viewer enters, exits and moves with
 | Specification | [GeoProximitySensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoProximitySensor) (4.1 draft) |
 | Inherits | X3DEnvironmentalSensorNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 7 of 15 fields |
 
 ## Fields
@@ -30,7 +30,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `center` | SFVec3d | inputOutput | `0 0 0` |  | 3.2 | — | **Gap:** GEOPROX-CENTER (open) |
+| `center` | SFVec3d | inputOutput | `0 0 0` |  | 3.2 | — | GEOPROX-CENTER (fixed) |
 | `centerOfRotation_changed` | SFVec3f | outputOnly |  |  | 3.2 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
@@ -48,10 +48,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **GEOPROX-CENTER** [low/open] (25.4): GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset.
-    - ViewDependentSystem reads center for ProximitySensor and uses (0, 0, 0) for GeoProximitySensor.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (13)"
+??? note "Fixed and closed findings (14)"
 
     - **GEO-AUDIT-5** [critical/closed] (22.4.1, 25.3.8): GeoProximitySensor read GeoViewpoint.centerOfRotation as SFVec3f and crashed in debug.
     - **ENV-02** [major/closed] (25.3.8): GeoProximitySensor has no System and no geoCoord\_changed.
@@ -66,6 +65,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **GEO-GEOID-DEFAULT** [minor/closed] (25.2.3): Default backend has no geoid model, so WGS84 heights are converted as ellipsoidal.
     - **GEOSYSTEM** [minor/closed] (25.2.3): geoSystem stored unchecked; non-conforming token N (83 Squaw\*.x3d) kept silently with no conformance warning.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **GEOPROX-CENTER** [low/fixed] (25.4): GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset.
 
 ## Scenes
 

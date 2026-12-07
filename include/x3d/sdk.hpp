@@ -51,6 +51,7 @@
 #include "GltfWriter.hpp"
 #include "HAnimNames.hpp"
 #include "HAnimIK.hpp"
+#include "HAnimMass.hpp"
 #include "Validate.hpp"
 #include "SplatProjection.hpp"
 #include "AssetImport.hpp"
@@ -104,6 +105,10 @@ using x3d::runtime::hanim::HAnimName;
 using x3d::runtime::hanim::IkJointRotation;
 using x3d::runtime::hanim::IkOptions;
 using x3d::runtime::hanim::solveJointChainIK; ///< §26.3.3 stiffness-weighted CCD
+using x3d::runtime::hanim::humanoidMassProperties; ///< segment mass, centre and inertia
+using x3d::runtime::hanim::MassProperties;
+using x3d::runtime::hanim::massProperties;
+using x3d::runtime::hanim::SegmentPlacement;
 using x3d::runtime::hanim::standardJointNames;
 using x3d::runtime::hanim::standardSegmentNames;
 using x3d::runtime::hanim::standardSiteNames;
