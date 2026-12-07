@@ -19,6 +19,7 @@
 
 #include "x3d/nodes/X3DTimeDependentNode.hpp"
 
+#include <algorithm>
 #include <any>
 #include <cmath>
 #include <cstdint>
@@ -106,7 +107,7 @@ protected:
     double completedStartTime = 0.0;
     // Index of the cycle whose start was last announced via cycleTime, so each
     // cycle boundary emits exactly one cycleTime pulse.
-    long lastCycleAnnounced = -1;
+    std::int64_t lastCycleAnnounced = -1;
     // The tick whose continuous outputs were last sent. A tick re-runs update()
     // until its cascade settles (§4.4.8.3); the outputs go out once per tick.
     std::uint64_t outputsTick = ~std::uint64_t{0};
@@ -173,7 +174,7 @@ protected:
    *        cycleCompleteTime and cycleCount outputs here.
    */
   virtual void emitCycleComplete(x3d::nodes::X3DTimeDependentNode *node, double endTime,
-                                 long completed, X3DExecutionContext &ctx) {
+                                 std::int64_t completed, X3DExecutionContext &ctx) {
     (void)node;
     (void)endTime;
     (void)completed;
@@ -342,7 +343,7 @@ private:
 
     // cycle boundary detection (loop): announce each new cycle once
     // Index via the guarded cycle (never divide by a raw cycle <= 0).
-    const long cycleIndex = static_cast<long>(cycleSinceStart / gCycle);
+    const std::int64_t cycleIndex = cycleIndexAt(cycleSinceStart, gCycle);
     if (cycleIndex != st.lastCycleAnnounced) {
       // The cycles before this one are complete (X3D 4.1 cycleComplete).
       if (cycleIndex > st.lastCycleAnnounced)
@@ -443,6 +444,15 @@ private:
   // fraction math; a non-looping sensor with cycle <= 0 deactivates after one
   // tick because sinceStart >= cycle is immediately true).
   static double guardCycle(double cycle) { return cycle > 0.0 ? cycle : 1.0; }
+
+  // The whole cycles in `since`, kept within what a double counts exactly: a
+  // tiny cycleInterval must not overflow the index (or wrap cycleTime).
+  static std::int64_t cycleIndexAt(double since, double cycle) {
+    constexpr double kMaxIndex = 9007199254740992.0; // 2^53
+    const double q = std::floor(since / cycle);
+    if (!(q > 0.0)) return 0;
+    return static_cast<std::int64_t>(std::min(q, kMaxIndex));
+  }
 
   // fraction in [0,1]: looped → wrap (boundary maps to 1.0 momentarily handled
   // by the single-shot/cycle-boundary paths above); non-looped → clamp.

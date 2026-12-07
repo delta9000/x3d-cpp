@@ -10,7 +10,6 @@
 #include "ViewpointBindSystem.hpp"
 #include "X3DParse.hpp"
 #include "X3DScene.hpp"
-#include "x3d/nodes/Script.hpp"
 
 #include "ScriptEngine.hpp"
 #include "ScriptSystem.hpp"
@@ -103,13 +102,7 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
       scriptSys->setSceneFactory(x3d::codec::makeStringSceneFactory());
       // Browser.currentScene; createX3DFromURL fetches through the resolver.
       scriptSys->setScene(&scene);
-      detail::forEachNode(scene, [&](X3DNode *n) {
-        if (n && dynamic_cast<const x3d::nodes::Script *>(n) != nullptr) {
-          scriptSys->attach(n, ctx);
-          ++wiring.scriptsEnrolled;
-        }
-      });
-      ctx.addScriptSystem(scriptSys);
+      wiring.scriptsEnrolled += ScriptSystem::attachTo(scriptSys, scene, ctx);
       wiring.scriptEngineLinked = true;
     }
   }

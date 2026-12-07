@@ -8,7 +8,6 @@
 
 #if defined(X3DRC_HAVE_SCRIPT) || defined(X3DRC_HAVE_JAVA)
 #include <ScriptSystem.hpp>
-#include <x3d/nodes/Script.hpp>
 #endif
 #ifdef X3DRC_HAVE_SCRIPT
 #include <EcmaScriptBackend.hpp>
@@ -224,10 +223,7 @@ int main(int argc, char **argv) {
       for (std::size_t i = 1; i < engines.size(); ++i) scripts->addEngine(engines[i]);
       scripts->setScene(&session->scene());
       scripts->setSceneFactory(x3d::codec::makeStringSceneFactory());
-      x3d::sdk::forEachNode(session->scene(), [&](x3d::nodes::X3DNode *n) {
-        if (dynamic_cast<const x3d::nodes::Script *>(n)) scripts->attach(n, session->context());
-      });
-      session->context().addScriptSystem(scripts);
+      x3d::runtime::ScriptSystem::attachTo(scripts, session->scene(), session->context());
     }
   }
 #endif

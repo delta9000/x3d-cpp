@@ -147,13 +147,9 @@ RuntimeSession::RuntimeSession(X3DDocument doc, SessionOptions options)
       scripts_->addEngine(so.engines[i]);
     if (so.sceneFactory)
       scripts_->setSceneFactory(std::move(so.sceneFactory));
-    detail::forEachNode(doc_.scene, [&](X3DNode *n) {
-      if (dynamic_cast<const nodes::Script *>(n))
-        scripts_->attach(n, ctx_);
-    });
     // Registered last but run first: addScriptSystem puts its §29.2.5
     // prepareEvents ahead of every other System.
-    ctx_.addScriptSystem(scripts_);
+    ScriptSystem::attachTo(scripts_, doc_.scene, ctx_);
   }
 }
 

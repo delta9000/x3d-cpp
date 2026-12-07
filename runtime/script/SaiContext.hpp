@@ -43,6 +43,7 @@
 
 #include <algorithm>
 #include <any>
+#include <chrono>
 #include <cstddef>
 #include <deque>
 #include <functional>
@@ -281,7 +282,8 @@ public:
   /// Turns X3D source text into root nodes. Throws on unparsable text. The
   /// host injects it (ScriptSystem::setSceneFactory); the script layer itself
   /// has no parser.
-  using SceneFactory = std::function<MFNode(const std::string &text)>;
+  /// Parses scene text; stops (throwing) once `budget` is stopped.
+  using SceneFactory = std::function<MFNode(const std::string &text, const Budget &budget)>;
 
   void setSceneFactory(SceneFactory factory) { sceneFactory_ = std::move(factory); }
 
@@ -309,9 +311,20 @@ public:
     // Charge attempts before calling the host, including failures/empty results.
     ++sceneCalls_;
     sceneSourceBytes_ += text.size();
-    MFNode nodes = sceneFactory_(text);
+    // Parsing runs native code the engine cannot interrupt, so it stops at
+    // the deadline of the script call that asked for it.
+    Budget budget;
+    budget.deadline = callDeadline_;
+    MFNode nodes = sceneFactory_(text, budget);
     retainCreated(nodes);
     return nodes;
+  }
+
+  /// The deadline of the script call in progress, which bounds scene parsing
+  /// (createX3DFromString); none while no call runs or without a call budget.
+  /// ScriptSystem sets it around each outermost engine call.
+  void setCallDeadline(std::optional<std::chrono::steady_clock::time_point> deadline) {
+    callDeadline_ = deadline;
   }
 
   /**
@@ -536,6 +549,7 @@ private:
   std::string log_;
   NodeHandleTable nodeHandles_;
   SceneFactory sceneFactory_;
+  std::optional<std::chrono::steady_clock::time_point> callDeadline_;
   BrowserHooks hooks_;
   MFNode createdNodes_;  // roots made by createX3DFromString (see there)
   std::function<bool()> active_;

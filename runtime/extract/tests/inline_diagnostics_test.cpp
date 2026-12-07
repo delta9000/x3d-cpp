@@ -1,5 +1,6 @@
 #include "AssetDocumentResolvers.hpp"
 #include "RuntimeSession.hpp"
+#include "x3d/nodes/Group.hpp"
 #include "doctest/doctest.h"
 
 #include <algorithm>
@@ -315,4 +316,36 @@ TEST_CASE("Inline: a gzip-compressed fetched document is inflated") {
   for (const auto &[node, base] : doc.scene.nodeBaseUrls)
     if (auto n = node.lock(); n && n->nodeTypeName() == "Box") box = true;
   CHECK(box);
+}
+
+TEST_CASE("Inline diagnostics: a run-time load over a parse limit fails only that Inline") {
+  // A document that blows a parse limit when it is loaded after the session
+  // starts is a warning on that Inline, not an exception out of tick().
+  SessionOptions options;
+  options.inlineResolver = [](const std::vector<std::string> &urls,
+                              const std::string &) -> std::shared_ptr<Scene> {
+    if (!urls.empty() && urls.front() == "bomb.x3d")
+      throw x3d::ParseResourceLimitError("parse: maxInlineLoads limit exceeded (10000)");
+    auto scene = std::make_shared<Scene>();
+    scene->rootNodes.push_back(std::make_shared<x3d::nodes::Group>());
+    return scene;
+  };
+  auto session = RuntimeSession::create(
+      codec::parseDocument(document(
+          "<Inline DEF='Bomb' load='false' url='&quot;bomb.x3d&quot;'/>"
+          "<Inline DEF='Fine' load='false' url='&quot;fine.x3d&quot;'/>")),
+      options);
+  auto &ctx = session->context();
+  for (const char *def : {"Bomb", "Fine"})
+    REQUIRE(ctx.writeField(session->scene().resolve(def).get(), "load", true) ==
+            FieldWriteResult::Ok);
+  CHECK_NOTHROW(session->tick(0));
+  const auto &warnings = session->document().inlineWarnings;
+  REQUIRE(warnings.size() == 1);
+  CHECK(warnings.front().kind == InlineWarning::Kind::LoadError);
+  CHECK(warnings.front().inlineDEF == "Bomb");
+  CHECK(warnings.front().detail.find("maxInlineLoads") != std::string::npos);
+  CHECK(session->scene().expandedInlineScenes.size() == 1);
+  CHECK_NOTHROW(session->tick(1));
+  CHECK(session->document().inlineWarnings.size() == 1);
 }

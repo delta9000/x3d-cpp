@@ -19,9 +19,9 @@ Script contains author-programmed event behaviors for a scene.
 | Specification | [Script](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/scripting.html#Script) (4.1 draft) |
 | Inherits | X3DScriptNode |
 | containerField | `children` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
-| Behaviour | ✓ Wired, covered by scenes, no open finding |
+| Behaviour | ◑ Wired, with open findings |
 | Scenes | 12, touching 1 of 10 fields |
 
 ## Fields
@@ -43,12 +43,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-No open or deferred findings.
+- **SCRIPT-NODE-FIELD-ELEMENT-WRITE** [minor/open] (19777-1 4.3.5; 29.2.6): A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node.
+    - ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment and each [[put]] sends an event, without saying whether element writes through a read value reach the node. X\_ITE treats field values read from a node as live. Script-owned fields already write back element changes after each handler.
 
-??? note "Fixed and closed findings (48)"
+??? note "Fixed and closed findings (51)"
 
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **SCRIPT-REENTRY-LIFETIME** [critical/fixed] (29.2.2; 29.2.3; 29.2.6; 4.4.3): A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan).
+    - **SCRIPT-SESSION-START-EDITS** [critical/fixed] (29.2.2; 29.2.3): Scripts were enrolled by a walk of the scene that ran each initialize() inside it, before the ScriptSystem was registered: a Script that removed a subtree in initialize() left the walk on freed nodes (crash under ASan), and a Script added in initialize() never ran.
     - **CANONICAL-MISSING-MF-TYPES** [major/fixed] (ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12): Canonical XML retains MFImage and all four MFMatrix value types.
     - **CLASSIC-BARE-MFIMAGE** [major/fixed] (ISO/IEC 19776-2 5.1.2, 5.7): A bare single Classic MFImage value consumes the complete image header and pixel data.
     - **CLASSIC-SCRIPT-DECLARATION-IS** [major/fixed] (ISO/IEC 19776-2 A.3): Classic Script declaration IS syntax records author-field mappings on the enclosing prototype.
@@ -65,12 +67,14 @@ No open or deferred findings.
     - **REQ-JAVA** [major/closed] (F.5 Table F.3 (Script); 29.2.8; 29.4.1): The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **RUNTIME-CONTAINMENT-CYCLE** [major/fixed] (4.4.2.2; 29.2.6): A Script with directOutput could set a node field to one of the node's own ancestors (h.addChildren = g with g above h), building a containment cycle that the scene walk and shared ownership never released.
     - **SCR-001** [major/fixed] (29.2.5): prepareEvents() called exactly once per timestamp before ROUTE processing.
     - **SCR-002** [major/fixed] (29.2.3): shutdown() invoked on world unload (~ScriptSystem teardown).
     - **SCR-003** [major/fixed] (29.2.4): eventsProcessed() JS-global outputs read back into the cascade.
     - **SCR-004** [major/fixed] (29.2.5): prepareEvents() JS-global outputs read back into the cascade.
     - **SCR-006** [major/fixed] (29.2.2, 19777-1): SFMatrix3f/4f(+d) author fields marshal to/from ECMAScript.
     - **SCRIPT-BROWSER-SERVICES** [major/fixed] (29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3): The script `Browser` object lacked createX3DFromURL, loadURL, replaceWorld, currentScene, createNode and the name, version and currentSpeed properties.
+    - **SCRIPT-CREATEX3D-DEADLINE** [major/fixed] (29.2.2): createX3DFromString parsed without a deadline, so a PROTO expansion bomb in the string stalled the cascade far past the Script call budget.
     - **SCRIPT-EVENTIN** [major/fixed] (29.2; 4.4.8.3): A ROUTE into a Script inputOnly field now runs the script function of the same name, and a routed inputOutput value reaches the script's variable; before, both stopped in the author-field store and needed embedder wiring.
     - **SCRIPT-EVENTSPROCESSED-CHAIN** [major/fixed] (29.2.4): An event a Script's eventsProcessed() sent to another Script with mustEvaluate FALSE waited until the next tick, so that Script's outputs left a tick late.
     - **SCRIPT-FIELD-TYPE-OBJECTS** [major/fixed] (29.2.4; ISO/IEC 19777-1 clause 7 (field objects)): The ECMAScript binding had no field-type objects: `new SFVec3f(1, 2, 3)` raised a ReferenceError, and a received vector had no methods or index access, so typical authored scripts failed at their first line.

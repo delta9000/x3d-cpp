@@ -6,6 +6,7 @@
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Transform.hpp"
 
+#include <chrono>
 #include <memory>
 #include <stdexcept>
 
@@ -13,7 +14,9 @@ using x3d::nodes::Shape;
 using x3d::nodes::Transform;
 
 TEST_CASE("string scene factory parses a full XML document") {
-  auto make = x3d::codec::makeStringSceneFactory();
+  auto make = [factory = x3d::codec::makeStringSceneFactory()](const std::string &text) {
+    return factory(text, x3d::Budget{});
+  };
   auto roots = make("<X3D profile='Interchange' version='4.0'><Scene>"
                     "<Transform translation='1 2 3'><Shape><Box/></Shape></Transform>"
                     "<Shape><Sphere/></Shape></Scene></X3D>");
@@ -26,7 +29,9 @@ TEST_CASE("string scene factory parses a full XML document") {
 }
 
 TEST_CASE("string scene factory accepts fragments") {
-  auto make = x3d::codec::makeStringSceneFactory();
+  auto make = [factory = x3d::codec::makeStringSceneFactory()](const std::string &text) {
+    return factory(text, x3d::Budget{});
+  };
   auto xml = make("  <Transform translation='4 5 6'/>");
   REQUIRE(xml.size() == 1);
   CHECK(std::dynamic_pointer_cast<Transform>(xml[0])->getTranslation().x ==
@@ -44,7 +49,9 @@ TEST_CASE("string scene factory accepts fragments") {
 }
 
 TEST_CASE("string scene factory handles UTF-8 BOM before encoding detection") {
-  auto make = x3d::codec::makeStringSceneFactory();
+  auto make = [factory = x3d::codec::makeStringSceneFactory()](const std::string &text) {
+    return factory(text, x3d::Budget{});
+  };
   const std::string bom = "\xEF\xBB\xBF";
   auto xml = make(bom + "<Transform translation='1 2 3'/>");
   REQUIRE(xml.size() == 1);
@@ -55,7 +62,9 @@ TEST_CASE("string scene factory handles UTF-8 BOM before encoding detection") {
 }
 
 TEST_CASE("string scene factory expands a PROTO declared in the text") {
-  auto make = x3d::codec::makeStringSceneFactory();
+  auto make = [factory = x3d::codec::makeStringSceneFactory()](const std::string &text) {
+    return factory(text, x3d::Budget{});
+  };
   auto roots = make(
       "<ProtoDeclare name='P'><ProtoBody><Transform translation='1 1 1'/>"
       "</ProtoBody></ProtoDeclare><ProtoInstance name='P'/>");
@@ -64,11 +73,21 @@ TEST_CASE("string scene factory expands a PROTO declared in the text") {
 }
 
 TEST_CASE("string scene factory rejects text with no nodes and fetches nothing") {
-  auto make = x3d::codec::makeStringSceneFactory();
+  auto make = [factory = x3d::codec::makeStringSceneFactory()](const std::string &text) {
+    return factory(text, x3d::Budget{});
+  };
   CHECK_THROWS_AS(make(""), std::runtime_error);
   CHECK_THROWS_AS(make("   \n"), std::runtime_error);
   CHECK_THROWS(make("<X3D profile='Interchange' version='4.0'><Scene/></X3D>"));
   // An Inline in script-supplied text is kept as a node but never loaded.
   auto roots = make("<Inline url='\"/etc/passwd\" \"missing.x3d\"'/>");
   REQUIRE(roots.size() == 1);
+}
+
+TEST_CASE("string scene factory stops at the caller's deadline") {
+  auto factory = x3d::codec::makeStringSceneFactory();
+  x3d::Budget budget;
+  budget.deadline = std::chrono::steady_clock::now(); // already passed
+  CHECK_THROWS_AS(factory("<Transform/>", budget), x3d::OperationCancelled);
+  CHECK(factory("<Transform/>", x3d::Budget{}).size() == 1);
 }

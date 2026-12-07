@@ -199,10 +199,17 @@ class ChaserSystem : public System {
   // completes early, so a long duration under a fast destination stream costs
   // bounded work per tick.
   static constexpr std::size_t kMaxTaps = 1024;
+  // Elements kept across a Chaser's transitions (each holds a delta and a
+  // destination): an MF destination stream ends older transitions early
+  // instead of holding kMaxTaps copies of a large array.
+  static constexpr std::size_t kMaxTapElements = std::size_t{1} << 22;
 
   static void pushTap(Entry &e, typename Entry::Tap tap) {
     e.taps.push_back(std::move(tap));
-    while (e.taps.size() > kMaxTaps) {
+    std::size_t elements = 0;
+    for (const auto &t : e.taps) elements += followerWeight(t.destination);
+    while (e.taps.size() > 1 && (e.taps.size() > kMaxTaps || elements > kMaxTapElements)) {
+      elements -= followerWeight(e.taps.front().destination);
       e.baseline = e.taps.front().destination;
       e.taps.erase(e.taps.begin());
     }

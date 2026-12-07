@@ -3,7 +3,6 @@
 #include <x3d/sdk.hpp>
 #include <EcmaScriptBackend.hpp>
 #include <ScriptSystem.hpp>
-#include <x3d/nodes/Script.hpp>
 #include <x3d/nodes/Transform.hpp>
 
 #include <iostream>
@@ -24,10 +23,8 @@ int main() {
       x3d::sdk::parseDocument(text, x3d::sdk::Encoding::XML));
   auto scripts = std::make_shared<x3d::runtime::ScriptSystem>(
       std::make_shared<x3d::runtime::EcmaScriptBackend>(), "x3d_embed_script", "4.0");
-  auto *script = dynamic_cast<x3d::nodes::Script *>(session->scene().resolve("S").get());
-  if (!script) return 2;
-  session->context().addScriptSystem(scripts);
-  scripts->attach(script, session->context());
+  if (x3d::runtime::ScriptSystem::attachTo(scripts, session->scene(), session->context()) != 1)
+    return 2;
   session->tick(1.0);
   auto *t = dynamic_cast<x3d::nodes::Transform *>(session->scene().resolve("T").get());
   if (!t) return 3;

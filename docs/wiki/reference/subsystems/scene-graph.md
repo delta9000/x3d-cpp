@@ -25,7 +25,7 @@ The scene graph subsystem owns the parsed world, its structural indices and cycl
 
 2. Structural side-systems — a family of stateless-per-node systems (`TransformSystem`, `BoundsSystem`, `BindingSystem`, `PickSystem`, `DirtyTracker`, `CycleBreaker`, `ViewDependentSystem`, `Billboard`) that traverse the graph via its SFNode/MFNode reflection fields without touching node internals. All state lives in side tables keyed by `const X3DNode*`.
 
-3. Cycle safety — the readers drop a USE that names an enclosing node (see [Parse readers](parse-readers.md)), so a parsed document has no containment cycle. A cycle can still be built through the API or a Script (a node reachable from its own ancestor). `CycleBreaker` severs such back-edges once in `buildSceneGraph`. Walkers retain their own visited sets and traversal budgets.
+3. Cycle safety — the readers drop a USE that names an enclosing node (see [Parse readers](parse-readers.md)), so a parsed document has no containment cycle. A cycle can still be built through the API before the scene is built (a node reachable from its own ancestor); `CycleBreaker` severs such back-edges once in `buildSceneGraph`. After that, the execution context refuses a containment-field write (cascade delivery, `writeField`, retained input) whose nodes reach the written node, so a Script or host cannot close a cycle at run time: `writeField` answers `Filtered`. Walkers retain their own visited sets and traversal budgets.
 
 The subsystem does not own the event cascade, route propagation, or per-tick behavioral semantics — those live in [Execution context](execution-context.md).
 

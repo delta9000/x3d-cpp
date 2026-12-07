@@ -43,7 +43,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **FOL-1** [critical/fixed] (39.3.1, 39.3.2, 39.3.3): No follower System — chasers (FIR) / dampers (IIR) never advance value\_changed per tick. Whole family inert.
     - **FOL-2** [critical/fixed] (39.3.3): set\_destination must drive isActive TRUE + begin per-tick value\_changed emission toward the destination — unimplemented.
@@ -55,6 +55,7 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **CHASER-TAP-MEMORY** [minor/fixed] (39.3.1): A Chaser fed large MF destinations every tick kept up to 1024 taps of full arrays, unbounded in memory by element count.
     - **FOL-5** [minor/closed] (39.3.1): Chaser FIR superposition of overlapping set\_destination transitions.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 

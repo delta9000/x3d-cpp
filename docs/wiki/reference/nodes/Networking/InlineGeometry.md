@@ -43,9 +43,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **DELTA-PACKED-PAYLOAD** [major/fixed] (ISO/IEC 19775-1 4.4.8): Packed geometry deltas refresh resolver payloads and retry Pending placements.
+    - **INLINE-RUNTIME-LIMIT-THROWS** [major/fixed] (9.4.2): An Inline loaded after the session started whose content exceeded a parse limit (an Inline fan-out over maxInlineLoads) threw ParseResourceLimitError out of tick(), leaving the tick half run.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **REQ-FTP** [major/fixed] (B.6 Table B.4; F.6 Table F.4; 9.2.1): The optional curl backend supplies separate HTTP/HTTPS and FTP adapters; the CPU reference host routes these alongside confined local files.

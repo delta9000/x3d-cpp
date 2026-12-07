@@ -46,13 +46,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (20)"
+??? note "Fixed and closed findings (21)"
 
     - **ASSET-LOADER-TRANSITIVE-POLICY** [critical/fixed] (4.4.4.2; 9.2 (host I/O policy and source-URL integration)): Nested Inline and EXTERNPROTO parsing preserves the supplied AssetResolver policy and declaration-source bases without local-file fallback.
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **AUD-NET-1** [major/closed] (9.2.5): IMPORT resolves an Inline DEF that the Inline never EXPORTed.
     - **AUD-NET-2** [major/closed] (9.4.2): Runtime load and url events unload or replace Inline content.
     - **IMPORT-PROTO-ROUTE** [major/fixed] (4.4.4; 9.4.2): A ROUTE to an IMPORTed PROTO instance's interface field was rejected (Inline loaded while parsing) or silently dropped (Inline loaded at run time).
+    - **INLINE-RUNTIME-LIMIT-THROWS** [major/fixed] (9.4.2): An Inline loaded after the session started whose content exceeded a parse limit (an Inline fan-out over maxInlineLoads) threw ParseResourceLimitError out of tick(), leaving the tick half run.
     - **INLINE-VISIBLE** [major/fixed] (9.4.2, 10.3.1): Inline.visible and bboxDisplay were ignored, authored or sent: the loaded content was always drawn.
     - **JSON-STATEMENT-PLACEMENT** [major/fixed] (ISO/IEC 19776-5 Annex A): JSON statement wrappers in child arrays retain ROUTE, IMPORT, and EXPORT records.
     - **LOADSENSOR-INLINE-URL-RELOAD** [major/fixed] (9.4.3): Changing the url of a watched, loaded Inline did not reset the LoadSensor, so the new content's load was never reported.

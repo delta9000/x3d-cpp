@@ -725,9 +725,10 @@ LoadResult loadDocument(const std::string &text, Encoding hint, const std::strin
   });
 }
 
-std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &)>
+std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &,
+                                                                 const Budget &)>
 makeStringSceneFactory() {
-  return [](const std::string &text) {
+  return [](const std::string &text, const Budget &budget) {
     std::string source = text;
     stripUtf8Bom(source);
     const auto first = source.find_first_not_of(" \t\r\n");
@@ -754,8 +755,10 @@ makeStringSceneFactory() {
         [](const std::vector<std::string> &, const std::string &) {
           return runtime::InlineResolver::result_type{};
         };
+    ParseLimits limits;
+    limits.budget = budget;
     runtime::X3DDocument doc =
-        parseDocument(source, encoding, "", noProtos, noInlines);
+        parseDocument(source, encoding, "", noProtos, noInlines, "", limits);
     std::vector<std::shared_ptr<x3d::nodes::X3DNode>> roots;
     for (const auto &node : doc.scene.rootNodes)
       if (node)
