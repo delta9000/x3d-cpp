@@ -19,9 +19,9 @@ GeoProximitySensor generates events when the viewer enters, exits and moves with
 | Specification | [GeoProximitySensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoProximitySensor) (4.1 draft) |
 | Inherits | X3DEnvironmentalSensorNode |
 | containerField | `children` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
-| Behaviour | ✓ Wired, covered by scenes, no open finding |
+| Behaviour | ◑ Wired, with open findings |
 | Scenes | 1, touching 7 of 15 fields |
 
 ## Fields
@@ -30,7 +30,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `center` | SFVec3d | inputOutput | `0 0 0` |  | 3.2 | — |  |
+| `center` | SFVec3d | inputOutput | `0 0 0` |  | 3.2 | — | **Gap:** GEOPROX-CENTER (open) |
 | `centerOfRotation_changed` | SFVec3f | outputOnly |  |  | 3.2 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
@@ -48,7 +48,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-No open or deferred findings.
+- **GEOPROX-CENTER** [low/open] (25.4): GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset.
+    - ViewDependentSystem reads center for ProximitySensor and uses (0, 0, 0) for GeoProximitySensor.
 
 ??? note "Fixed and closed findings (13)"
 

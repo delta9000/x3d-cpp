@@ -32,7 +32,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 |---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `direction` | SFVec3f | inputOutput | `0 0 1` |  | 3.0 | 1 |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — | **Gap:** SND-ENABLED-IGNORED (open) |
 | `intensity` | SFFloat | inputOutput | `1` | [0, 1] | 3.0 | 1 |  |
 | `location` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
 | `maxBack` | SFFloat | inputOutput | `10` | [0, ∞) | 3.0 | — |  |
@@ -46,6 +46,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
+- **SND-ENABLED-IGNORED** [minor/open] (16.4): enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node.
+    - SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.
 - **UOM-SND-1** [minor/open · uom] (16.4): The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
     - Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD\_ADDITIONS overlay in src/x3d\_cpp\_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD\_ADDITIONS with a citation and report it to Web3D.
 

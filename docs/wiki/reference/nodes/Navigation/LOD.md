@@ -36,7 +36,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `center` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
 | `children` | MFNode | inputOutput |  |  | 3.0 | — |  |
-| `forceTransitions` | SFBool | initializeOnly | `false` |  | 3.1 | — |  |
+| `forceTransitions` | SFBool | initializeOnly | `false` |  | 3.1 | — | LOD-FORCE-TRANSITIONS (closed, interpretation) |
 | `level_changed` | SFInt32 | outputOnly |  | [0, ∞) | 3.1 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `range` | MFFloat | initializeOnly |  |  | 3.0 | — |  |
@@ -48,7 +48,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 - **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
     - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
@@ -62,6 +62,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **LOD-DELTA-1** [minor/fixed] (23.4.3): LOD active-level changes were invisible to the incremental delta() channel — the rendered level is computed from the camera, not a settable field, so it never reaches classifyDirty. Incremental consumers (the OpenGL PoC) stayed on the stale level while full-snapshot consumers (cpuraster, which re-extracts every frame) swapped.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **LOD-DISTANCE-RANGE** [low/fixed] (ISO/IEC 19775-1 §23.4.3): LOD level selection stays correct for viewer distances whose float square overflows (past about 1.8e19).
+    - **LOD-FORCE-TRANSITIONS** [low/closed · interpretation] (23.4.3): LOD.forceTransitions is not read: ViewDependentSystem selects the level from the distance on every tick and never skips a transition, which is the behaviour forceTransitions TRUE asks for.
 
 ## Scenes
 

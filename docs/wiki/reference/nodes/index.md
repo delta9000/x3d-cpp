@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 3 major, 7 minor, 4 low (2 deferred) |
-| Fixed or closed findings | 438 |
+| Open or deferred findings | 3 major, 9 minor, 8 low (2 deferred) |
+| Fixed or closed findings | 441 |
 
 ## Components
 
@@ -25,7 +25,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [CADGeometry](CADGeometry/index.md) | 1,2 | 6 | 2✓ 4◑ | 6 | 21/65 | 2/2 | — | 1 low | Full |
 | [Core](Core/index.md) | 1,2 | 8 | 8✓ | 8 | 19/30 | — | — | — | Inter, Iact, Imm, Full |
 | [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3◑ | 3 | 17/21 | — | — | 1 min | Full |
-| [DIS](DIS/index.md) | 1,2 | 6 | 3✓ 3◑ | 6 | 49/233 | — | 2✓ 3◑ | 1 low | Full |
+| [DIS](DIS/index.md) | 1,2 | 6 | 3✓ 3◑ | 6 | 49/233 | — | 2✓ 3◑ | 2 low | Full |
 | [EnvironmentalEffects](EnvironmentalEffects/index.md) | 1,2,3,4 | 5 | 5✓ | 5 | 20/44 | — | 3✓ | — | Inter, Iact, Imm, Full |
 | [EnvironmentalSensor](EnvironmentalSensor/index.md) | 1,2,3 | 3 | 3✓ | 3 | 15/30 | — | 3✓ | — | Iact, Imm, Full |
 | [EventUtilities](EventUtilities/index.md) | 1 | 7 | 7✓ | 7 | 23/33 | — | 7✓ | — | Iact, Imm, Full |
@@ -33,9 +33,9 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [GaussianSplats](GaussianSplats/index.md) | 1 | 1 | 1◑ | 1 | 10/28 | — | — | 1 min, 1 low | Full |
 | [Geometry2D](Geometry2D/index.md) | 1,2 | 8 | 8✓ | 8 | 13/26 | 8/8 | — | — | Imm, Full |
 | [Geometry3D](Geometry3D/index.md) | 1,2,3,4 | 7 | 7✓ | 7 | 12/73 | 7/7 | — | — | Inter, Iact, Imm, Full |
-| [Geospatial](Geospatial/index.md) | 1,2 | 11 | 8✓ 3◑ | 11 | 47/131 | 1/1 | 4✓ | 1 low | Full |
+| [Geospatial](Geospatial/index.md) | 1,2 | 11 | 7✓ 4◑ | 11 | 47/131 | 1/1 | 3✓ 1◑ | 2 low | Full |
 | [Grouping](Grouping/index.md) | 1,2,3 | 4 | 4◑ | 4 | 22/36 | — | — | 1 low | Inter, Iact, Imm, Full |
-| [HAnim](HAnim/index.md) | 1,2 | 7 | 3✓ 4◑ | 7 | 39/125 | — | — | 2 low | Full |
+| [HAnim](HAnim/index.md) | 1,2 | 7 | 3✓ 4◑ | 7 | 39/125 | — | — | 3 low | Full |
 | [Interpolation](Interpolation/index.md) | 1,2,3,4,5 | 13 | 13✓ | 13 | 32/75 | — | 13✓ | — | Inter, Iact, Imm, Full |
 | [KeyDeviceSensor](KeyDeviceSensor/index.md) | 1,2 | 2 | 2✓ | 2 | 15/18 | — | 2✓ | — | Iact, Imm, Full |
 | [Layering](Layering/index.md) | 1 | 3 | 3◑ | 3 | 13/21 | — | — | 1 maj, 1 low | Full |
@@ -52,10 +52,10 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | — | 1◑ | 1 maj, 1 min | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | Full |
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 8✓ 2◑ | 10 | 46/104 | — | — | 1 maj, 1 low | Inter, Iact, Imm, Full |
-| [Sound](Sound/index.md) | 1,2 | 21 | 14✓ 7◑ | 21 | 96/322 | — | 9✓ 3◑ 1? | 1 min | Imm, Full |
-| [Text](Text/index.md) | 1,2 | 3 | 2✓ 1◑ | 3 | 20/25 | 1/1 | — | 1 low | Imm, Full |
+| [Sound](Sound/index.md) | 1,2 | 21 | 10✓ 11◑ | 21 | 96/322 | — | 9✓ 3◑ 1? | 2 min | Imm, Full |
+| [Text](Text/index.md) | 1,2 | 3 | 1✓ 2◑ | 3 | 20/25 | 1/1 | — | 2 low | Imm, Full |
 | [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2◑ | 2 | 19/34 | — | — | 1 min | Full |
-| [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 9✓ 2◑ | 11 | 49/98 | — | 1✓ | 1 low | Inter, Iact, Imm, Full |
+| [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 8✓ 3◑ | 11 | 49/98 | — | 1◑ | 1 min, 1 low | Inter, Iact, Imm, Full |
 | [Texturing3D](Texturing3D/index.md) | 1,2 | 7 | 7✓ | 7 | 27/43 | — | — | — | Full |
 | [Time](Time/index.md) | 1 | 1 | 1✓ | 1 | 13/18 | — | 1✓ | — | Inter, Iact, Imm, Full |
 | [VolumeRendering](VolumeRendering/index.md) | 1,2,3 | 13 | 10✓ 3◑ | 13 | 52/84 | — | — | 1 low | Full |

@@ -72,6 +72,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   finding now counts as verified (✓). The generated `docs/conformance/INDEX.md`,
   `docs/conformance/components/` and the 4.0 baseline
   `x3d4-requirements-nodes.csv` are removed.
+  A second audit traced every field read with the node's own type, which
+  finds fields read on one node but ignored on another with the same name:
+  `enabled` on Sound, SpatialSound, the channel nodes and PeriodicWave,
+  MovieTexture `gain` and `pitch`, `Text.solid`, `GeoProximitySensor.center`,
+  radio PDU `geoCoords`, and HAnimSegment mass properties are recorded as
+  open findings, and the fields left unread on purpose as interpretations.
 - **Shader stages, samplers and image fields (Annex I).** The GL PoC links
   GEOMETRY, TESS_CONTROL and TESS_EVALUATION parts and draws patches for a
   tessellated program; the CPU host reports such programs invalid so the next

@@ -65,7 +65,7 @@ No open or deferred findings.
     - **SND-1** [major/fixed] (16.4.12, 16.4.15, 16.4.4): BuiltinDspBackend honors enabled and the time lifecycle for all wired nodes; a disabled BiquadFilter passes its input through.
     - **SND-2** [major/closed] (8.2.4.1, 16.4.15): Sound sources and processing nodes now run the shared start/stop/pause/resume lifecycle and emit isActive/isPaused/elapsedTime.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
-    - **SND-8** [minor/fixed] (16.3): A stopped processor rings out for its tailTime with silent input (ADR-0105).
+    - **SND-8** [minor/fixed · interpretation] (16.3): A stopped processor rings out for its tailTime with silent input (ADR-0105).
 
 ## Scenes
 

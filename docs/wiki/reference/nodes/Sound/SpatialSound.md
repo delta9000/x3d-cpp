@@ -19,7 +19,7 @@ The SpatialSound node controls the 3D spatialization of sound playback by a chil
 | Specification | [SpatialSound](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#Sound) (4.1 draft) |
 | Inherits | X3DSoundNode |
 | containerField | `children` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 4 of 19 fields |
@@ -38,7 +38,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `direction` | SFVec3f | inputOutput | `0 0 1` |  | 4.0 | — |  |
 | `distanceModel` | SFString | inputOutput | `INVERSE` |  | 4.0 | 1 |  |
 | `dopplerEnabled` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — | **Gap:** SND-ENABLED-IGNORED (open) |
 | `enableHRTF` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
 | `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — |  |
 | `intensity` | SFFloat | inputOutput | `1` | [0, 1] | 4.0 | — |  |
@@ -52,7 +52,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-No open or deferred findings.
+- **SND-ENABLED-IGNORED** [minor/open] (16.4): enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node.
+    - SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.
 
 ??? note "Fixed and closed findings (7)"
 

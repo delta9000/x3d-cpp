@@ -50,13 +50,13 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `smoothingTimeConstant` | SFFloat | inputOutput | `0.8` | [0, ∞) | 4.0 | 1 |  |
 | `startTime` | SFTime | inputOutput | `0` |  | 4.0 | — |  |
 | `stopTime` | SFTime | inputOutput | `0` |  | 4.0 | — |  |
-| `tailTime` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 |  |
+| `tailTime` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | SND-8 (fixed, interpretation) |
 
 ## Findings
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -64,6 +64,7 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SND-5** [minor/fixed] (16.3, 16.4): WaveShaper 2X and 4X oversample the curve; Analyser arrays and the one-channel Convolver buffer follow the X3D fields.
+    - **SND-8** [minor/fixed · interpretation] (16.3): A stopped processor rings out for its tailTime with silent input (ADR-0105).
 
 ## Scenes
 
