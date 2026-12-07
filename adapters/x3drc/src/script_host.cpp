@@ -86,8 +86,8 @@ std::optional<std::int64_t> wholeNumber(const JsonValue *v, double lo = -9007199
 }
 
 std::optional<ScriptHandle> scriptHandleOf(const JsonValue *v) {
-  if (!v || !v->isString() || v->str.rfind("s-", 0) != 0) return std::nullopt;
-  return decimal(std::string_view(v->str).substr(2));
+  if (!v || !v->isString() || v->str().rfind("s-", 0) != 0) return std::nullopt;
+  return decimal(std::string_view(v->str()).substr(2));
 }
 
 /// Node handles on this wire: "n-<slot>-<generation>" of the runtime's NodeId.
@@ -111,16 +111,16 @@ std::string jsonText(const JsonValue &v) {
   switch (v.type) {
   case JsonType::Null: return "null";
   case JsonType::Bool: return boolean(v.boolean);
-  case JsonType::Number: return v.numberLexeme.empty() ? number(v.number) : v.numberLexeme;
-  case JsonType::String: return quote(v.str);
+  case JsonType::Number: return std::string(v.numberLexeme()).empty() ? number(v.number) : std::string(v.numberLexeme());
+  case JsonType::String: return quote(v.str());
   case JsonType::Array: {
     Arr a;
-    for (const auto &e : v.array) a.raw(jsonText(*e));
+    for (const auto &e : v.array()) a.raw(jsonText(e));
     return a.done();
   }
   case JsonType::Object: {
     Obj o;
-    for (const auto &[k, e] : v.object) o.raw(k, jsonText(*e));
+    for (const auto &[k, e] : v.object()) o.raw(k, jsonText(e));
     return o.done();
   }
   }
@@ -305,7 +305,7 @@ struct ProxyScriptEngine::Impl {
     const auto deadline = Clock::now() + options.startBudget;
     std::string line;
     if (!readLine(line, deadline)) return fail("script host: no session.hello (" + lastError + ")");
-    std::unique_ptr<JsonValue> msg;
+    x3d::json::Document msg;
     try {
       msg = json::parseComplete(line);
     } catch (const std::exception &) {
@@ -313,13 +313,13 @@ struct ProxyScriptEngine::Impl {
     }
     const JsonValue *method = msg->member("method");
     const JsonValue *id = msg->member("id");
-    if (!method || !method->isString() || method->str != "session.hello" || !id)
+    if (!method || !method->isString() || method->str() != "session.hello" || !id)
       return fail("script host: the first message must be session.hello");
     const JsonValue *params = msg->member("params");
     const JsonValue *want = params ? params->member("want") : nullptr;
     const bool wantsHost = want && want->isArray() &&
-                           std::any_of(want->array.begin(), want->array.end(),
-                                       [](const auto &w) { return w->isString() && w->str == "script.host"; });
+                           std::any_of(want->array().begin(), want->array().end(),
+                                       [](const auto &w) { return w.isString() && w.str() == "script.host"; });
     if (!wantsHost) {
       sendLine(errorResponse(jsonText(*id), {-32012, "denied", "this connection only serves script.host"}), deadline);
       return fail("script host: hello did not ask for script.host");
@@ -440,7 +440,7 @@ struct ProxyScriptEngine::Impl {
 
   /// A message that arrived while no request of ours waits for it.
   void handleStray(const std::string &line) {
-    std::unique_ptr<JsonValue> msg;
+    x3d::json::Document msg;
     try {
       msg = json::parseComplete(line);
     } catch (const std::exception &) {
@@ -549,7 +549,7 @@ struct ProxyScriptEngine::Impl {
 
   struct Reply {
     bool ok = false;
-    std::unique_ptr<JsonValue> msg; ///< the whole response, owns `result`
+    x3d::json::Document msg; ///< the whole response, owns `result`
     const JsonValue *result = nullptr;
     std::string error;
   };
@@ -609,7 +609,7 @@ struct ProxyScriptEngine::Impl {
         reply.error = lastError;
         return reply;
       }
-      std::unique_ptr<JsonValue> msg;
+      x3d::json::Document msg;
       try {
         msg = json::parseComplete(line);
       } catch (const std::exception &e) {
@@ -623,7 +623,7 @@ struct ProxyScriptEngine::Impl {
       if (!msg->isObject()) continue;
       const JsonValue *mid = msg->member("id");
       if (const JsonValue *m = msg->member("method"); m && m->isString()) {
-        serveNested(m->str, msg->member("params"), mid);
+        serveNested(std::string(m->str()), msg->member("params"), mid);
         continue;
       }
       const auto replyId = wholeNumber(mid);
@@ -642,7 +642,7 @@ struct ProxyScriptEngine::Impl {
       }
       if (const JsonValue *err = msg->member("error")) {
         const JsonValue *text = err->member("message");
-        reply.error = text && text->isString() ? text->str : "script error";
+        reply.error = text && text->isString() ? text->str() : "script error";
         note("script " + idOf(script) + " " + method + ": " + reply.error);
         return reply;
       }
@@ -661,19 +661,19 @@ struct ProxyScriptEngine::Impl {
     if (!reply.ok || !reply.result) return;
     const JsonValue *outputs = reply.result->member("outputs");
     if (!outputs || !outputs->isArray()) return;
-    for (const auto &o : outputs->array) {
+    for (const auto &o : outputs->array()) {
       auto slot = scripts.find(script);
       if (slot == scripts.end()) return; // an output unloaded it
-      const JsonValue *field = o->member("field");
-      const JsonValue *value = o->member("value");
+      const JsonValue *field = o.member("field");
+      const JsonValue *value = o.member("value");
       if (!field || !field->isString() || !value) continue;
       RpcError err;
       try {
-        write(*slot->second.sai, slot->second, slot->second.node, field->str, *value, err);
+        write(*slot->second.sai, slot->second, slot->second.node, std::string(field->str()), *value, err);
       } catch (const std::exception &e) {
         err = {-32603, "", e.what()};
       }
-      if (err.code) note("script " + idOf(script) + " output " + field->str + ": " + err.message);
+      if (err.code) note("script " + idOf(script) + " output " + std::string(field->str()) + ": " + err.message);
     }
   }
 
@@ -708,7 +708,7 @@ struct ProxyScriptEngine::Impl {
   std::optional<NodePtr> decodeNode(const Slot &slot, const JsonValue &j, RpcError &err) {
     if (j.isNull()) return NodePtr{};
     const JsonValue *ref = j.member("$ref");
-    auto nid = ref && ref->isString() ? nodeIdOf(ref->str) : std::nullopt;
+    auto nid = ref && ref->isString() ? nodeIdOf(ref->str()) : std::nullopt;
     NodePtr n = nid && slot.wasIssued(*nid) ? slot.sai->context().lockById(*nid) : NodePtr{};
     if (!n) {
       err = {-32014, "stale_handle", "not a live node reference"};
@@ -730,8 +730,8 @@ struct ProxyScriptEngine::Impl {
         return std::nullopt;
       }
       std::vector<NodePtr> out;
-      for (const auto &e : value.array) {
-        auto n = decodeNode(slot, *e, err);
+      for (const auto &e : value.array()) {
+        auto n = decodeNode(slot, e, err);
         if (!n) return std::nullopt;
         out.push_back(*n);
       }
@@ -833,9 +833,9 @@ struct ProxyScriptEngine::Impl {
       err = {-32602, "", "missing node address"};
       return nullptr;
     }
-    if (at->str == "$self") return caller.node;
+    if (at->str() == "$self") return caller.node;
     std::string why;
-    auto addr = parseAddress(at->str, why);
+    auto addr = parseAddress(at->str(), why);
     if (!addr || addr->hasField) {
       err = {-32602, "", addr ? "a node address has no field part here" : why};
       return nullptr;
@@ -844,7 +844,7 @@ struct ProxyScriptEngine::Impl {
     if (!addr->handle.empty()) {
       auto nid = nodeIdOf(addr->handle);
       n = nid && caller.wasIssued(*nid) ? caller.sai->context().nodeById(*nid) : nullptr;
-      if (!n) err = {-32014, "stale_handle", "no live node " + at->str};
+      if (!n) err = {-32014, "stale_handle", "no live node " + std::string(at->str())};
       return n;
     }
     if (!addr->path.contexts.empty()) {
@@ -853,15 +853,15 @@ struct ProxyScriptEngine::Impl {
       return nullptr;
     }
     n = options.scene ? runtime::findByPath(*options.scene, addr->path) : nullptr;
-    if (!n) err = {-32013, "not_found", "no node " + at->str};
+    if (!n) err = {-32013, "not_found", "no node " + std::string(at->str())};
     return n;
   }
 
-  const std::string *str(const JsonValue *params, const char *key, RpcError &err) {
+  std::optional<std::string> str(const JsonValue *params, const char *key, RpcError &err) {
     const JsonValue *v = params ? params->member(key) : nullptr;
-    if (v && v->isString()) return &v->str;
+    if (v && v->isString()) return std::string(v->str());
     err = {-32602, "", std::string("params.") + key + " must be a string"};
-    return nullptr;
+    return std::nullopt;
   }
 
   std::string dispatch(const std::string &method, const JsonValue *params, RpcError &err) {
@@ -869,14 +869,14 @@ struct ProxyScriptEngine::Impl {
     if (!caller) return {};
     SaiContext &sai = *caller->sai;
     if (method == "sai.print") {
-      if (const std::string *m = str(params, "message", err)) sai.print(*m);
+      if (const std::optional<std::string> m = str(params, "message", err)) sai.print(*m);
       return "{}";
     }
     if (method == "sai.loadClass") return loadClass(*caller, params, err);
     if (method == "sai.browser") return browserCall(*caller, params, err);
     if (method == "sai.watch") {
       nodes::X3DNode *node = resolve(*caller, params->member("at"), err);
-      const std::string *field = node ? str(params, "field", err) : nullptr;
+      const std::optional<std::string> field = node ? str(params, "field", err) : std::nullopt;
       if (!field) return {};
       if (caller->watches.size() >= options.maxWatchesPerScript) {
         err = {-32022, "resource_limit", "maxWatchesPerScript"};
@@ -908,9 +908,9 @@ struct ProxyScriptEngine::Impl {
       const JsonValue *from = params->member("from");
       const JsonValue *to = params->member("to");
       nodes::X3DNode *a = resolve(*caller, from ? from->member("at") : nullptr, err);
-      const std::string *af = a ? str(from, "field", err) : nullptr;
+      const std::optional<std::string> af = a ? str(from, "field", err) : std::nullopt;
       nodes::X3DNode *b = af ? resolve(*caller, to ? to->member("at") : nullptr, err) : nullptr;
-      const std::string *bf = b ? str(to, "field", err) : nullptr;
+      const std::optional<std::string> bf = b ? str(to, "field", err) : std::nullopt;
       if (!bf) return {};
       if (method == "sai.addRoute") sai.addRoute(a, *af, b, *bf);
       else sai.deleteRoute(a, *af, b, *bf);
@@ -935,7 +935,7 @@ struct ProxyScriptEngine::Impl {
         // A node the Script created and has not inserted: the handle it came by.
         const JsonValue *at = params->member("at");
         std::string why;
-        auto addr = parseAddress(at->str, why);
+        auto addr = parseAddress(at->str(), why);
         if (addr && !addr->handle.empty())
           if (auto h = nodeIdOf(addr->handle); h && caller->wasIssued(*h)) nid = *h;
       }
@@ -946,7 +946,7 @@ struct ProxyScriptEngine::Impl {
       caller->issue(nid);
       return Obj().str("node", nodeHandle(nid)).str("type", node->nodeTypeName()).done();
     }
-    const std::string *field = str(params, "field", err);
+    const std::optional<std::string> field = str(params, "field", err);
     if (!field) return {};
     if (method == "sai.setField") {
       const JsonValue *value = params->member("value");
@@ -1014,16 +1014,16 @@ struct ProxyScriptEngine::Impl {
   /// a runtime::browser service (the table the ECMAScript Browser uses, args
   /// in its field types) or one of the host services below.
   std::string browserCall(Slot &caller, const JsonValue *params, RpcError &err) {
-    const std::string *op = str(params, "op", err);
+    const std::optional<std::string> op = str(params, "op", err);
     if (!op) return {};
     SaiContext &sai = *caller.sai;
     std::vector<const JsonValue *> in;
     if (const JsonValue *args = params->member("args"); args && args->isArray())
-      for (const auto &e : args->array) in.push_back(e.get());
-    const auto text = [&](std::size_t i) -> const std::string * {
-      if (i < in.size() && in[i]->isString()) return &in[i]->str;
+      for (const auto &e : args->array()) in.push_back(&e);
+    const auto text = [&](std::size_t i) -> std::optional<std::string> {
+      if (i < in.size() && in[i]->isString()) return std::string(in[i]->str());
       err = {-32602, "", "args[" + std::to_string(i) + "] must be a string"};
-      return nullptr;
+      return std::nullopt;
     };
     if (const auto *service = runtime::browser::findOp(*op)) {
       if (in.size() != service->args.size()) {
@@ -1048,7 +1048,7 @@ struct ProxyScriptEngine::Impl {
     if (*op == "currentFrameRate")
       return Obj().num("value", sai.currentFrameRate()).done();
     if (*op == "createX3DFromString") {
-      const std::string *t = text(0);
+      const std::optional<std::string> t = text(0);
       if (!t) return {};
       auto v = encodeAny(caller, core::X3DFieldType::MFNode, std::any(sai.createX3DFromString(*t)));
       return Obj().raw("value", *v).done();
@@ -1095,7 +1095,7 @@ struct ProxyScriptEngine::Impl {
       return Obj().raw("value", a.done()).done();
     }
     if (*op == "exportedNode" || *op == "importedNode") {
-      const std::string *name = text(0);
+      const std::optional<std::string> name = text(0);
       runtime::Scene *scene = name ? sceneOf(sai, err) : nullptr;
       if (!scene) return {};
       std::string def;
@@ -1116,7 +1116,7 @@ struct ProxyScriptEngine::Impl {
       return nodeValue(caller, it->second);
     }
     if (*op == "updateNamedNode" || *op == "removeNamedNode") {
-      const std::string *name = text(0);
+      const std::optional<std::string> name = text(0);
       runtime::Scene *scene = name && mayChangeScene(sai, *op, err) ? sceneOf(sai, err) : nullptr;
       if (!scene) return {};
       if (*op == "removeNamedNode") {
@@ -1147,8 +1147,8 @@ struct ProxyScriptEngine::Impl {
       return Obj().raw("value", o.done()).done();
     }
     if (*op == "addMetaData" || *op == "removeMetaData") {
-      const std::string *name = text(0);
-      const std::string *content = name && *op == "addMetaData" ? text(1) : nullptr;
+      const std::optional<std::string> name = text(0);
+      const std::optional<std::string> content = name && *op == "addMetaData" ? text(1) : std::nullopt;
       if (!name || (*op == "addMetaData" && !content) || !mayChangeScene(sai, *op, err)) return {};
       if (!options.document) {
         err = {-32013, "not_found", "this host provides no document"};
@@ -1175,7 +1175,7 @@ struct ProxyScriptEngine::Impl {
     if (*op == "viewpoint") {
       // [layer, which]: layer -1 is the navigation layer; which is first,
       // last, next or previous among the viewpoints a user may select.
-      const std::string *which = in.size() > 1 ? text(1) : nullptr;
+      const std::optional<std::string> which = in.size() > 1 ? text(1) : std::nullopt;
       const auto layerOrdinal = which ? wholeNumber(in[0], INT_MIN, INT_MAX) : std::nullopt;
       if (!layerOrdinal) {
         if (!err.code) err = {-32602, "", "viewpoint takes a layer and first|last|next|previous"};
@@ -1246,8 +1246,8 @@ struct ProxyScriptEngine::Impl {
       return Obj().raw("value", a.done()).done();
     }
     if (*op == "updateExportedNode" || *op == "removeExportedNode") {
-      const std::string *name = text(0);
-      const std::string *as = name && *op == "updateExportedNode" ? text(1) : nullptr;
+      const std::optional<std::string> name = text(0);
+      const std::optional<std::string> as = name && *op == "updateExportedNode" ? text(1) : std::nullopt;
       if (!name || (*op == "updateExportedNode" && !as) || !mayChangeScene(sai, *op, err)) return {};
       runtime::Scene *scene = sceneOf(sai, err);
       if (!scene) return {};
@@ -1269,8 +1269,8 @@ struct ProxyScriptEngine::Impl {
     if (*op == "updateImportedNode" || *op == "removeImportedNode") {
       // update: [exportedName, importedName, inline]; remove: [importedName].
       const bool update = *op == "updateImportedNode";
-      const std::string *first = text(0);
-      const std::string *alias = first && update ? text(1) : first;
+      const std::optional<std::string> first = text(0);
+      const std::optional<std::string> alias = first && update ? text(1) : first;
       if (!alias || !mayChangeScene(sai, *op, err)) return {};
       runtime::Scene *scene = sceneOf(sai, err);
       if (!scene) return {};
@@ -1320,7 +1320,7 @@ struct ProxyScriptEngine::Impl {
   /// leading ".." segments may climb only the directories of that url, so a
   /// class never comes from outside the tree the Script itself came from.
   std::string loadClass(const Slot &caller, const JsonValue *params, RpcError &err) {
-    const std::string *path = str(params, "path", err);
+    const std::optional<std::string> path = str(params, "path", err);
     if (!path) return {};
     const bool clean = path->size() > 6 && path->size() < 512 && path->ends_with(".class") &&
                        std::all_of(path->begin(), path->end(), [](char c) {
@@ -1429,8 +1429,8 @@ struct ProxyScriptEngine::Impl {
     if (!r.ok || it == scripts.end()) return false;
     if (const JsonValue *hooks = r.result ? r.result->member("hooks") : nullptr; hooks && hooks->isArray()) {
       auto has = [&](const char *name) {
-        return std::any_of(hooks->array.begin(), hooks->array.end(),
-                           [&](const auto &v) { return v->isString() && v->str == name; });
+        return std::any_of(hooks->array().begin(), hooks->array().end(),
+                           [&](const auto &v) { return v.isString() && v.str() == name; });
       };
       Slot &s = it->second;
       s.initialize = has("initialize");

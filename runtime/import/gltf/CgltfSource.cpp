@@ -47,7 +47,7 @@ namespace {
 
 std::string str(const char *s) { return s ? s : ""; }
 
-std::unique_ptr<json::Value> parseExtras(const cgltf_extras &extras) {
+std::optional<json::Document> parseExtras(const cgltf_extras &extras) {
   if (!extras.data) return {};
   try {
     return json::parseComplete(extras.data);
@@ -58,7 +58,7 @@ std::unique_ptr<json::Value> parseExtras(const cgltf_extras &extras) {
 
 std::optional<float> numberOf(const json::Value *value) {
   if (!value || !value->isNumber()) return std::nullopt;
-  const auto &token = value->numberLexeme;
+  const auto &token = value->numberLexeme();
   float number;
   const auto result = std::from_chars(token.data(), token.data() + token.size(), number);
   if (result.ec != std::errc{} || !std::isfinite(number)) return std::nullopt;
@@ -66,10 +66,10 @@ std::optional<float> numberOf(const json::Value *value) {
 }
 
 std::optional<Vec3> colorOf(const json::Value *value) {
-  if (!value || !value->isArray() || value->array.size() != 3) return std::nullopt;
-  const auto r = numberOf(value->array[0].get());
-  const auto g = numberOf(value->array[1].get());
-  const auto b = numberOf(value->array[2].get());
+  if (!value || !value->isArray() || value->array().size() != 3) return std::nullopt;
+  const auto r = numberOf(&value->array()[0]);
+  const auto g = numberOf(&value->array()[1]);
+  const auto b = numberOf(&value->array()[2]);
   if (!r || !g || !b) return std::nullopt;
   return Vec3{*r, *g, *b};
 }
@@ -80,8 +80,8 @@ bool readArray(const json::Value *value, std::vector<T> &out,
   if (!value) return true;
   if (!value->isArray()) return false;
   out.clear();
-  for (const auto &entry : value->array) {
-    const auto v = read(entry.get());
+  for (const auto &entry : value->array()) {
+    const auto v = read(&entry);
     if (!v) return false;
     out.push_back(*v);
   }
@@ -91,7 +91,7 @@ bool readArray(const json::Value *value, std::vector<T> &out,
 ImportFog readFog(const json::Value &entry) {
   ImportFog fog;
   if (const auto *type = entry.member("fogType"); type && type->isString())
-    fog.exponential = type->str == "EXPONENTIAL";
+    fog.exponential = type->str() == "EXPONENTIAL";
   fog.color = colorOf(entry.member("color")).value_or(fog.color);
   fog.visibilityRange = numberOf(entry.member("visibilityRange")).value_or(0);
   return fog;
@@ -100,8 +100,8 @@ ImportFog readFog(const json::Value &entry) {
 void readLocalFogs(const json::Value &x3d, std::vector<ImportFog> &out) {
   const auto *fogs = x3d.member("localFogs");
   if (!fogs || !fogs->isArray()) return;
-  for (const auto &entry : fogs->array)
-    if (entry->isObject()) out.push_back(readFog(*entry));
+  for (const auto &entry : fogs->array())
+    if (entry.isObject()) out.push_back(readFog(entry));
 }
 
 std::vector<float> floats(const cgltf_accessor *a) {
@@ -358,7 +358,7 @@ private:
 
   void readEnvironment(const cgltf_scene &scene) {
     const auto extras = parseExtras(scene.extras);
-    const auto *x3d = extras ? extras->member("x3d") : nullptr;
+    const auto *x3d = extras ? (*extras)->member("x3d") : nullptr;
     if (!x3d) return;
     if (const auto *fog = x3d->member("fog"); fog && fog->isObject())
       s_.fog = readFog(*fog);
@@ -368,7 +368,7 @@ private:
     if (!background || !background->isObject()) return;
     auto &bg = s_.background.emplace();
     if (const auto *type = background->member("type"); type && type->isString())
-      bg.textureBackground = type->str == "TextureBackground";
+      bg.textureBackground = type->str() == "TextureBackground";
     auto gradient = [&](const char *colorKey, const char *angleKey,
                         std::vector<Vec3> &colors, std::vector<float> &angles) {
       auto stops = colors;
@@ -383,9 +383,9 @@ private:
     };
     gradient("skyColor", "skyAngle", bg.skyColor, bg.skyAngle);
     gradient("groundColor", "groundAngle", bg.groundColor, bg.groundAngle);
-    if (const auto *r = background->member("rotation"); r && r->array.size() == 4) {
-      const auto x = numberOf(r->array[0].get()), y = numberOf(r->array[1].get());
-      const auto z = numberOf(r->array[2].get()), w = numberOf(r->array[3].get());
+    if (const auto *r = background->member("rotation"); r && r->array().size() == 4) {
+      const auto x = numberOf(&r->array()[0]), y = numberOf(&r->array()[1]);
+      const auto z = numberOf(&r->array()[2]), w = numberOf(&r->array()[3]);
       if (x && y && z && w &&
           std::abs(std::hypot(std::hypot(double(*x), *y), std::hypot(double(*z), *w)) - 1) < 1e-5)
         bg.rotation = {*x, *y, *z, *w};
@@ -758,7 +758,7 @@ private:
       }
       n.camera = indexOf(d_->cameras, gn.camera);
       if (const auto extras = parseExtras(gn.extras))
-        if (const auto *x3d = extras->member("x3d"))
+        if (const auto *x3d = (*extras)->member("x3d"))
           readLocalFogs(*x3d, n.localFogs);
       n.light = indexOf(d_->lights, gn.light);
       n.skin = indexOf(d_->skins, gn.skin);
@@ -808,7 +808,7 @@ private:
         gs.joints[0] != gs.skeleton)
       return;
 
-    std::unique_ptr<json::Value> extras;
+    json::Document extras;
     try {
       extras = json::parseComplete(gs.skeleton->extras.data);
     } catch (const std::runtime_error &) {
@@ -823,35 +823,35 @@ private:
     const auto *jointNames = hanim->member("jointNames");
     core::HanimVersionChoices parsedVersion;
     if (!name || !name->isString() || !version || !version->isString() ||
-        !from_string(version->str, parsedVersion) ||
+        !from_string(std::string(version->str()), parsedVersion) ||
         !loa || !loa->isNumber() || std::floor(loa->number) != loa->number ||
         loa->number < -1 || loa->number > 5 ||
         !jointNames || !jointNames->isObject())
       return;
 
     HAnimIdentity identity;
-    identity.name = name->str;
-    identity.version = version->str;
+    identity.name = name->str();
+    identity.version = version->str();
     identity.loa = static_cast<std::int32_t>(loa->number);
     if (const auto *info = hanim->member("info")) {
       if (!info->isArray()) return;
-      for (const auto &entry : info->array) {
-        if (!entry->isString()) return;
-        identity.info.push_back(entry->str);
+      for (const auto &entry : info->array()) {
+        if (!entry.isString()) return;
+        identity.info.push_back(std::string(entry.str()));
       }
     }
     if (const auto *configuration = hanim->member("skeletalConfiguration")) {
       if (!configuration->isString()) return;
-      identity.skeletalConfiguration = configuration->str;
+      identity.skeletalConfiguration = configuration->str();
     }
-    for (const auto &[key, value] : jointNames->object) {
+    for (const auto &[key, value] : jointNames->object()) {
       int node = -1;
       const char *end = key.data() + key.size();
       const auto [at, error] = std::from_chars(key.data(), end, node);
       if (error != std::errc{} || at != end || std::to_string(node) != key ||
           node < 0 || static_cast<cgltf_size>(node) >= d_->nodes_count ||
-          node == skin.skeleton || !value->isString() ||
-          !identity.jointNames.emplace(node, value->str).second)
+          node == skin.skeleton || !value.isString() ||
+          !identity.jointNames.emplace(node, value.str()).second)
         return;
     }
     for (cgltf_size j = 1; j < gs.joints_count; ++j) {

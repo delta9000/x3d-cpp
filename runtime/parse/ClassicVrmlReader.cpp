@@ -23,10 +23,10 @@ void applyPrototypeMetadata(const VrmlToken &token, Declaration &declaration) {
   if (token.prototypeMetadata.empty()) return;
   try {
     auto values = json::parseComplete(token.prototypeMetadata);
-    if (!values->isArray() || values->array.size() != 2 ||
-        !values->array[0]->isString() || !values->array[1]->isString()) return;
-    declaration.appinfo = values->array[0]->str;
-    declaration.documentation = values->array[1]->str;
+    if (!values->isArray() || values->array().size() != 2 ||
+        !values->array()[0].isString() || !values->array()[1].isString()) return;
+    declaration.appinfo = values->array()[0].str();
+    declaration.documentation = values->array()[1].str();
   } catch (const std::runtime_error &) {
     // Comments must not make an otherwise valid scene fail to parse.
   }

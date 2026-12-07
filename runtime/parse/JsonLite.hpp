@@ -1,13 +1,20 @@
 // JsonLite.hpp
-// A tiny, dependency-free JSON parser/DOM sufficient for the X3D-JSON encoding.
+// A tiny, dependency-free JSON parser/DOM sufficient for the X3D-JSON encoding
+// and the X3DRC wire.
 //
 // Scope: handles objects, arrays, strings (with the standard JSON escapes
 // \" \\ \/ \b \f \n \r \t and \uXXXX), numbers (int/float/exponent), the
 // literals true/false/null, comments are not supported (JSON has none). It is a
 // deliberate sibling to XmlLite: just enough to read back the X3D-JSON the
 // JsonWriter in this project emits, plus typical hand-authored .json. It does
-// not aim at exhaustive RFC 8259 validation (e.g. it is lenient about trailing
-// garbage after the root value, and accepts a leading UTF-8 BOM).
+// not aim at exhaustive RFC 8259 validation (e.g. `parse` is lenient about
+// trailing garbage after the root value, and accepts a leading UTF-8 BOM).
+//
+// Memory: a parse makes two passes. The first counts each container's
+// elements; the second builds the tree into one block sized from those counts,
+// owned by the returned Document. A Value is 24 bytes and refers to its
+// children and text inside that block, so the DOM costs at most about 13 times
+// the input size (a `[0,0,...]` array) and makes one allocation per document.
 //
 // Number values are kept both as a parsed double and as their original lexeme
 // so a reader can re-emit integers without a float artifact (e.g. `3` not
@@ -19,33 +26,67 @@
 
 #include "RecursionLimits.hpp"
 
-#include <cctype>
 #include <charconv>
-#include <limits>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <memory>
+#include <new>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace x3d::json {
 
 /// JSON value kinds.
-enum class Type { Null, Bool, Number, String, Array, Object };
+enum class Type : std::uint8_t { Null, Bool, Number, String, Array, Object };
 
-/// One JSON value. Objects preserve key order (X3D-JSON ordering is not
-/// semantically significant, but preserving it keeps reads deterministic).
-struct Value {
+struct Member;
+class Document;
+
+/// A read-only run of array elements or object members inside a Document.
+template <class T> class View {
+public:
+  View() = default;
+  View(const T *data, std::size_t size) : data_(data), size_(size) {}
+  const T *begin() const { return data_; }
+  const T *end() const { return data_ + size_; }
+  std::size_t size() const { return size_; }
+  bool empty() const { return size_ == 0; }
+  const T &operator[](std::size_t i) const { return data_[i]; }
+  const T &at(std::size_t i) const {
+    if (i >= size_)
+      throw std::out_of_range("JsonLite: index out of range");
+    return data_[i];
+  }
+  const T &front() const { return data_[0]; }
+  const T &back() const { return data_[size_ - 1]; }
+
+private:
+  const T *data_ = nullptr;
+  std::size_t size_ = 0;
+};
+namespace detail {
+class Parser;
+}
+
+/// One JSON value: a view into the Document that holds it. Copying a Value
+/// copies the view, not the children; it stays valid while its Document lives.
+/// Objects preserve key order (X3D-JSON ordering is not semantically
+/// significant, but preserving it keeps reads deterministic).
+class Value {
+public:
   Type type = Type::Null;
-
   bool boolean = false;
-  double number = 0.0;
-  std::string numberLexeme; // original token, e.g. "3" or "1.5e2"
-  std::string str;          // for String
 
-  std::vector<std::unique_ptr<Value>> array;
-  std::vector<std::pair<std::string, std::unique_ptr<Value>>> object;
+private:
+  std::uint32_t size_ = 0; // text bytes or element count (here to pack to 24)
+
+public:
+  double number = 0.0;
 
   bool isObject() const { return type == Type::Object; }
   bool isArray() const { return type == Type::Array; }
@@ -54,43 +95,130 @@ struct Value {
   bool isBool() const { return type == Type::Bool; }
   bool isNull() const { return type == Type::Null; }
 
-  /// Look up an object member by key; null if absent or not an object.
-  const Value *member(const std::string &key) const {
-    if (type != Type::Object)
-      return nullptr;
-    for (const auto &kv : object)
-      if (kv.first == key)
-        return kv.second.get();
-    return nullptr;
+  /// The unescaped text of a String; empty for any other type.
+  std::string_view str() const {
+    return type == Type::String ? text() : std::string_view{};
   }
+  /// A Number's original token, e.g. "3" or "1.5e2"; empty for other types.
+  std::string_view numberLexeme() const {
+    return type == Type::Number ? text() : std::string_view{};
+  }
+  /// An Array's elements; empty for any other type.
+  View<Value> array() const {
+    if (type != Type::Array || size_ == 0)
+      return {};
+    return {static_cast<const Value *>(data_), size_};
+  }
+  /// An Array's element `i`; throws std::out_of_range past the end or when
+  /// this is not an Array. Unlike `array().at(i)`, binding the result to a
+  /// reference involves no temporary.
+  const Value &at(std::size_t i) const { return array().at(i); }
+  /// An Object's members in source order; empty for any other type.
+  inline View<Member> object() const;
+
+  /// Look up an object member by key; null if absent or not an object.
+  inline const Value *member(std::string_view key) const;
+
+  /// An Array value whose `n` elements are at `items`, which must outlive it.
+  static Value arrayOf(const Value *items, std::size_t n) {
+    Value v;
+    v.type = Type::Array;
+    v.data_ = items;
+    v.size_ = static_cast<std::uint32_t>(n);
+    return v;
+  }
+
+private:
+  friend class detail::Parser;
+  std::string_view text() const {
+    return {static_cast<const char *>(data_), size_};
+  }
+  const void *data_ = nullptr; // text, Value[] or Member[] in the Document
+};
+static_assert(sizeof(Value) == 24);
+
+/// One object member: its key and value.
+struct Member {
+  std::string_view first;
+  Value second;
+};
+
+inline View<Member> Value::object() const {
+  if (type != Type::Object || size_ == 0)
+    return {};
+  return {static_cast<const Member *>(data_), size_};
+}
+
+inline const Value *Value::member(std::string_view key) const {
+  for (const Member &m : object())
+    if (m.first == key)
+      return &m.second;
+  return nullptr;
+}
+
+/// A parsed JSON document: owns the storage its Values point into. Use it like
+/// a pointer to the root value.
+class Document {
+public:
+  const Value &root() const { return root_; }
+  const Value &operator*() const { return root_; }
+  const Value *operator->() const { return &root_; }
+  const Value *get() const { return &root_; }
+  /// Whether this holds a parsed document (a default-constructed one does not).
+  explicit operator bool() const { return storage_ != nullptr; }
+  /// Bytes held for the tree and its text.
+  std::size_t storageBytes() const { return storageBytes_; }
+
+private:
+  friend class detail::Parser;
+  std::unique_ptr<std::byte[]> storage_;
+  std::size_t storageBytes_ = 0;
+  Value root_;
 };
 
 namespace detail {
 
-/// Recursive-descent JSON parser over a string. Throws std::runtime_error on
-/// malformed input, with a byte offset for diagnostics.
+/// Two-pass JSON parser over a string. Throws std::runtime_error on malformed
+/// input, with a byte offset for diagnostics.
 class Parser {
 public:
   explicit Parser(const std::string &text) : s_(text) {}
 
-  std::unique_ptr<Value> parse() {
+  Document parse() {
+    if (s_.size() > std::numeric_limits<std::uint32_t>::max())
+      throw std::runtime_error("JsonLite: input larger than 4 GiB");
     skipBom();
+    const std::size_t begin = i_;
+    count();
+    i_ = begin;
+    Document doc;
+    allocate(doc);
     skipWs();
-    auto v = parseValue();
+    parseValue(doc.root_);
     skipWs();
-    return v;
+    return doc;
   }
 
-  std::unique_ptr<Value> parseComplete() {
-    auto value = parse();
+  Document parseComplete() {
+    auto doc = parse();
     if (i_ != s_.size()) fail("trailing content after JSON value");
-    return value;
+    return doc;
   }
 
 private:
   const std::string &s_;
   std::size_t i_ = 0;
   std::size_t depth_ = 0; // value nesting depth (DoS guard).
+
+  // First pass: elements per container, in opening order.
+  std::vector<std::uint32_t> counts_;
+  std::vector<bool> isObject_;
+  std::size_t container_ = 0; // next container index in the second pass
+
+  // Second pass: one block, nodes at the front and text at the back.
+  std::byte *nodes_ = nullptr;
+  char *text_ = nullptr;
+  char *textEnd_ = nullptr;
 
   [[noreturn]] void fail(const std::string &msg) const {
     throw std::runtime_error("JsonLite: " + msg + " at offset " +
@@ -116,7 +244,116 @@ private:
 
   char peek() const { return i_ < s_.size() ? s_[i_] : '\0'; }
 
-  std::unique_ptr<Value> parseValue() {
+  // Counts each container's elements (commas + 1 when it holds any token).
+  // Only the structure is read here; the second pass checks the grammar and
+  // refuses input whose shape disagrees with these counts. Scanning stops at
+  // the end of the first top-level value, as the second pass does.
+  void count() {
+    struct Open {
+      std::size_t index;
+      bool any;
+    };
+    std::vector<Open> stack;
+    auto noteToken = [&] {
+      if (!stack.empty() && !stack.back().any) {
+        stack.back().any = true;
+        counts_[stack.back().index] = 1;
+      }
+    };
+    bool started = false;
+    while (i_ < s_.size()) {
+      const char c = s_[i_];
+      if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        ++i_;
+        continue;
+      }
+      if (started && stack.empty())
+        return; // the root value has ended
+      started = true;
+      if (c == '[' || c == '{') {
+        noteToken();
+        if (stack.size() >= kMaxNestingDepth)
+          fail("nesting too deep (>" + std::to_string(kMaxNestingDepth) + ")");
+        stack.push_back({counts_.size(), false});
+        counts_.push_back(0);
+        isObject_.push_back(c == '{');
+        ++i_;
+      } else if (c == ']' || c == '}') {
+        if (stack.empty())
+          return;
+        stack.pop_back();
+        ++i_;
+      } else if (c == ',') {
+        if (!stack.empty())
+          ++counts_[stack.back().index];
+        ++i_;
+      } else if (c == ':') {
+        ++i_;
+      } else if (c == '"') {
+        noteToken();
+        ++i_;
+        while (i_ < s_.size() && s_[i_] != '"')
+          i_ += s_[i_] == '\\' ? 2 : 1;
+        ++i_;
+      } else {
+        noteToken();
+        while (i_ < s_.size()) {
+          const char d = s_[i_];
+          if (d == ',' || d == ']' || d == '}' || d == ':' || d == '"' ||
+              d == '[' || d == '{' || d == ' ' || d == '\t' || d == '\n' ||
+              d == '\r')
+            break;
+          ++i_;
+        }
+      }
+    }
+  }
+
+  // One block: Value/Member arrays (8-byte aligned sizes) then text. Text is
+  // unescaped string content and number lexemes, never longer than the input.
+  void allocate(Document &doc) {
+    static_assert(sizeof(Value) % alignof(Member) == 0 &&
+                  sizeof(Member) % alignof(Member) == 0);
+    std::size_t nodeBytes = 0;
+    for (std::size_t k = 0; k < counts_.size(); ++k)
+      nodeBytes += std::size_t(counts_[k]) *
+                   (isObject_[k] ? sizeof(Member) : sizeof(Value));
+    const std::size_t textBytes = s_.size();
+    doc.storageBytes_ = nodeBytes + textBytes + 1;
+    doc.storage_.reset(new std::byte[doc.storageBytes_]);
+    nodes_ = doc.storage_.get();
+    text_ = reinterpret_cast<char *>(nodes_ + nodeBytes);
+    textEnd_ = text_ + textBytes;
+  }
+
+  template <class T> T *takeNodes(std::size_t n) {
+    T *first = reinterpret_cast<T *>(nodes_);
+    for (std::size_t k = 0; k < n; ++k)
+      ::new (static_cast<void *>(first + k)) T{};
+    nodes_ += n * sizeof(T);
+    return first;
+  }
+
+  void putText(char c) {
+    if (text_ == textEnd_)
+      fail("text exceeds input");
+    *text_++ = c;
+  }
+
+  // The first pass counted fewer elements than the second pass found: only
+  // truncated or malformed input disagrees.
+  [[noreturn]] void shapeMismatch() {
+    skipWs();
+    fail(i_ >= s_.size() ? "unexpected end of input" : "malformed structure");
+  }
+
+  std::uint32_t nextContainer(bool object) {
+    if (container_ >= counts_.size() || isObject_[container_] != object)
+      fail("malformed structure");
+    return counts_[container_++];
+  }
+
+  void parseValue(Value &out) {
     NestingGuard guard(depth_, "JsonLite"); // bound recursive value nesting.
     skipWs();
     if (i_ >= s_.size())
@@ -124,43 +361,52 @@ private:
     char c = s_[i_];
     switch (c) {
     case '{':
-      return parseObject();
+      return parseObject(out);
     case '[':
-      return parseArray();
+      return parseArray(out);
     case '"':
-      return parseString();
+      return parseString(out);
     case 't':
     case 'f':
-      return parseBool();
+      return parseBool(out);
     case 'n':
-      return parseNull();
+      return parseNull(out);
     default:
       if (c == '-' || (c >= '0' && c <= '9'))
-        return parseNumber();
+        return parseNumber(out);
       fail(std::string("unexpected character '") + c + "'");
     }
   }
 
-  std::unique_ptr<Value> parseObject() {
-    auto v = std::make_unique<Value>();
-    v->type = Type::Object;
+  void parseObject(Value &out) {
+    const std::uint32_t n = nextContainer(true);
+    Member *members = takeNodes<Member>(n);
+    out.type = Type::Object;
+    out.data_ = members;
     ++i_; // '{'
     skipWs();
     if (peek() == '}') {
       ++i_;
-      return v;
+      if (n != 0)
+        fail("malformed structure");
+      return;
     }
+    std::uint32_t k = 0;
     for (;;) {
       skipWs();
       if (peek() != '"')
         fail("expected string key in object");
-      auto key = parseString();
+      if (k == n)
+        shapeMismatch();
+      Value key;
+      parseString(key);
+      members[k].first = key.str();
       skipWs();
       if (peek() != ':')
         fail("expected ':' after object key");
       ++i_; // ':'
-      auto val = parseValue();
-      v->object.emplace_back(std::move(key->str), std::move(val));
+      parseValue(members[k].second);
+      out.size_ = ++k;
       skipWs();
       char d = peek();
       if (d == ',') {
@@ -173,20 +419,29 @@ private:
       }
       fail("expected ',' or '}' in object");
     }
-    return v;
+    if (k != n)
+      fail("malformed structure");
   }
 
-  std::unique_ptr<Value> parseArray() {
-    auto v = std::make_unique<Value>();
-    v->type = Type::Array;
+  void parseArray(Value &out) {
+    const std::uint32_t n = nextContainer(false);
+    Value *items = takeNodes<Value>(n);
+    out.type = Type::Array;
+    out.data_ = items;
     ++i_; // '['
     skipWs();
     if (peek() == ']') {
       ++i_;
-      return v;
+      if (n != 0)
+        fail("malformed structure");
+      return;
     }
+    std::uint32_t k = 0;
     for (;;) {
-      v->array.push_back(parseValue());
+      if (k == n)
+        shapeMismatch();
+      parseValue(items[k]);
+      out.size_ = ++k;
       skipWs();
       char d = peek();
       if (d == ',') {
@@ -199,19 +454,20 @@ private:
       }
       fail("expected ',' or ']' in array");
     }
-    return v;
+    if (k != n)
+      fail("malformed structure");
   }
 
-  std::unique_ptr<Value> parseString() {
-    auto v = std::make_unique<Value>();
-    v->type = Type::String;
+  void parseString(Value &out) {
+    out.type = Type::String;
+    char *const begin = text_;
+    out.data_ = begin;
     ++i_; // opening quote
-    std::string out;
     while (i_ < s_.size()) {
       char c = s_[i_++];
       if (c == '"') {
-        v->str = std::move(out);
-        return v;
+        out.size_ = static_cast<std::uint32_t>(text_ - begin);
+        return;
       }
       if (c == '\\') {
         if (i_ >= s_.size())
@@ -219,28 +475,28 @@ private:
         char e = s_[i_++];
         switch (e) {
         case '"':
-          out += '"';
+          putText('"');
           break;
         case '\\':
-          out += '\\';
+          putText('\\');
           break;
         case '/':
-          out += '/';
+          putText('/');
           break;
         case 'b':
-          out += '\b';
+          putText('\b');
           break;
         case 'f':
-          out += '\f';
+          putText('\f');
           break;
         case 'n':
-          out += '\n';
+          putText('\n');
           break;
         case 'r':
-          out += '\r';
+          putText('\r');
           break;
         case 't':
-          out += '\t';
+          putText('\t');
           break;
         case 'u': {
           unsigned cp = parseHex4();
@@ -260,14 +516,14 @@ private:
             else
               i_ = nextEscape; // not a pair: decode the next escape normally
           }
-          appendUtf8(out, cp);
+          appendUtf8(cp);
           break;
         }
         default:
           fail("invalid escape in string");
         }
       } else {
-        out += c;
+        putText(c);
       }
     }
     fail("unterminated string");
@@ -292,26 +548,28 @@ private:
     return cp;
   }
 
-  static void appendUtf8(std::string &out, unsigned cp) {
+  // Each escape's UTF-8 is no longer than the escape itself, so the text
+  // region (input-sized) always has room.
+  void appendUtf8(unsigned cp) {
     if (cp < 0x80) {
-      out += static_cast<char>(cp);
+      putText(static_cast<char>(cp));
     } else if (cp < 0x800) {
-      out += static_cast<char>(0xC0 | (cp >> 6));
-      out += static_cast<char>(0x80 | (cp & 0x3F));
+      putText(static_cast<char>(0xC0 | (cp >> 6)));
+      putText(static_cast<char>(0x80 | (cp & 0x3F)));
     } else if (cp < 0x10000) {
-      out += static_cast<char>(0xE0 | (cp >> 12));
-      out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-      out += static_cast<char>(0x80 | (cp & 0x3F));
+      putText(static_cast<char>(0xE0 | (cp >> 12)));
+      putText(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+      putText(static_cast<char>(0x80 | (cp & 0x3F)));
     } else {
       // 4-byte UTF-8 for supplementary-plane code points (U+10000..U+10FFFF).
-      out += static_cast<char>(0xF0 | (cp >> 18));
-      out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
-      out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
-      out += static_cast<char>(0x80 | (cp & 0x3F));
+      putText(static_cast<char>(0xF0 | (cp >> 18)));
+      putText(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+      putText(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+      putText(static_cast<char>(0x80 | (cp & 0x3F)));
     }
   }
 
-  std::unique_ptr<Value> parseNumber() {
+  void parseNumber(Value &out) {
     std::size_t start = i_;
     if (peek() == '-')
       ++i_;
@@ -342,24 +600,29 @@ private:
       while (isDigit())
         ++i_;
     }
-    auto v = std::make_unique<Value>();
-    v->type = Type::Number;
-    v->numberLexeme = s_.substr(start, i_ - start);
+    out.type = Type::Number;
+    const std::size_t len = i_ - start;
+    if (std::size_t(textEnd_ - text_) < len)
+      fail("text exceeds input");
+    std::memcpy(text_, s_.data() + start, len);
+    out.data_ = text_;
+    out.size_ = static_cast<std::uint32_t>(len);
+    text_ += len;
     // from_chars, not stod: it ignores LC_NUMERIC. The grammar was checked
     // above, so the only failure left is range: a magnitude past double
     // overflows to infinity and one below it underflows to zero, as in
     // strtod, instead of rejecting a valid JSON number.
-    const char *first = v->numberLexeme.data();
-    const char *last = first + v->numberLexeme.size();
-    const auto [ptr, ec] = std::from_chars(first, last, v->number);
+    const std::string_view lex = out.numberLexeme();
+    const char *first = lex.data();
+    const char *last = first + lex.size();
+    const auto [ptr, ec] = std::from_chars(first, last, out.number);
     if (ec == std::errc::result_out_of_range) {
-      const std::string &lex = v->numberLexeme;
       const bool negative = lex.front() == '-';
       // Underflow or overflow follows the decimal order of magnitude: where
       // the first non-zero digit sits relative to the point, plus the
       // exponent (saturated; past double's range either way).
       const auto e = lex.find_first_of("eE");
-      const std::size_t mantEnd = e == std::string::npos ? lex.size() : e;
+      const std::size_t mantEnd = e == std::string_view::npos ? lex.size() : e;
       long long intDigits = 0, leadingFractionZeros = 0;
       bool found = false, seenPoint = false;
       for (std::size_t k = negative ? 1 : 0; k < mantEnd; ++k) {
@@ -376,7 +639,7 @@ private:
       found = found || intDigits > 0;
       const long long order = intDigits > 0 ? intDigits - 1 : -(leadingFractionZeros + 1);
       long long exponent = 0;
-      if (e != std::string::npos) {
+      if (e != std::string_view::npos) {
         std::size_t k = e + 1;
         const bool negExp = lex[k] == '-';
         if (lex[k] == '+' || lex[k] == '-') ++k;
@@ -385,39 +648,35 @@ private:
         if (negExp) exponent = -exponent;
       }
       const bool tiny = !found || order + exponent < 0;
-      v->number = tiny ? (negative ? -0.0 : 0.0)
-                         : (negative ? -std::numeric_limits<double>::infinity()
-                                     : std::numeric_limits<double>::infinity());
+      out.number = tiny ? (negative ? -0.0 : 0.0)
+                        : (negative ? -std::numeric_limits<double>::infinity()
+                                    : std::numeric_limits<double>::infinity());
     } else if (ec != std::errc{} || ptr != last) {
       fail("invalid number");
     }
-    return v;
   }
 
-  std::unique_ptr<Value> parseBool() {
+  void parseBool(Value &out) {
     if (s_.compare(i_, 4, "true") == 0) {
       i_ += 4;
-      auto v = std::make_unique<Value>();
-      v->type = Type::Bool;
-      v->boolean = true;
-      return v;
+      out.type = Type::Bool;
+      out.boolean = true;
+      return;
     }
     if (s_.compare(i_, 5, "false") == 0) {
       i_ += 5;
-      auto v = std::make_unique<Value>();
-      v->type = Type::Bool;
-      v->boolean = false;
-      return v;
+      out.type = Type::Bool;
+      out.boolean = false;
+      return;
     }
     fail("invalid literal");
   }
 
-  std::unique_ptr<Value> parseNull() {
+  void parseNull(Value &out) {
     if (s_.compare(i_, 4, "null") == 0) {
       i_ += 4;
-      auto v = std::make_unique<Value>();
-      v->type = Type::Null;
-      return v;
+      out.type = Type::Null;
+      return;
     }
     fail("invalid literal");
   }
@@ -425,15 +684,15 @@ private:
 
 } // namespace detail
 
-/// Parse a JSON value prefix. Returns the root value (never null on success);
-/// throws std::runtime_error on malformed input.
-inline std::unique_ptr<Value> parse(const std::string &text) {
+/// Parse a JSON value prefix. Returns the document (its root is never absent
+/// on success); throws std::runtime_error on malformed input.
+inline Document parse(const std::string &text) {
   detail::Parser p(text);
   return p.parse();
 }
 
 // Parse exactly one JSON value, rejecting trailing non-whitespace content.
-inline std::unique_ptr<Value> parseComplete(const std::string &text) {
+inline Document parseComplete(const std::string &text) {
   detail::Parser p(text);
   return p.parseComplete();
 }

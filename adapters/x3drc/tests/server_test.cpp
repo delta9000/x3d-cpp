@@ -59,7 +59,7 @@ TEST_CASE("x3drc handshake: hello first, version, token, role, batches") {
   REQUIRE(result(ok));
   CHECK(str(result(ok), "protocol") == "0.1");
   CHECK(str(result(ok), "role") == "operator");
-  CHECK(result(ok)->member("granted")->array.size() == 3);
+  CHECK(result(ok)->member("granted")->array().size() == 3);
   CHECK(str(result(ok)->member("x3d"), "profile") == "Immersive");
   CHECK(str(result(ok)->member("clock"), "world") == "w-1");
   CHECK(num(result(ok)->member("limits"), "maxOps") == 1024);
@@ -68,8 +68,8 @@ TEST_CASE("x3drc handshake: hello first, version, token, role, batches") {
   Client observer(h);
   auto o = observer.hello("obs", R"(,"want":["scene.read","update.submit"])");
   CHECK(str(result(o), "role") == "observer");
-  REQUIRE(result(o)->member("granted")->array.size() == 1);
-  CHECK(result(o)->member("granted")->array[0]->str == "scene.read");
+  REQUIRE(result(o)->member("granted")->array().size() == 1);
+  CHECK(result(o)->member("granted")->array()[0].str() == "scene.read");
 
   Client bad(h);
   CHECK(errorKind(bad.hello("wrong")) == "auth_failed");
@@ -176,22 +176,22 @@ TEST_CASE("x3drc addressing: handles per session, guesses, hostile names, aliase
   a.hello("op");
   b.hello("op");
   auto q = a.call("scene.query", R"({"name":"Lamp"})");
-  REQUIRE(result(q)->member("nodes")->array.size() == 1);
-  const std::string handle = str(result(q)->member("nodes")->array[0].get(), "h");
-  CHECK(str(result(q)->member("nodes")->array[0].get(), "path") == "Lamp");
-  CHECK(str(result(q)->member("nodes")->array[0].get(), "type") == "PointLight");
+  REQUIRE(result(q)->member("nodes")->array().size() == 1);
+  const std::string handle = str(&result(q)->member("nodes")->array()[0], "h");
+  CHECK(str(&result(q)->member("nodes")->array()[0], "path") == "Lamp");
+  CHECK(str(&result(q)->member("nodes")->array()[0], "type") == "PointLight");
 
   auto read = a.call("scene.read", R"({"fields":["$)" + handle + R"(#intensity"]})");
-  CHECK(num(result(read)->member("fields")->array[0].get(), "value") == doctest::Approx(0.5));
+  CHECK(num(&result(read)->member("fields")->array()[0], "value") == doctest::Approx(0.5));
   // b never received that handle; a guess gets not_found, never another node.
   auto guessed = b.call("scene.read", R"({"fields":["$)" + handle + R"(#intensity","$n-999#on"]})");
-  for (const auto &f : result(guessed)->member("fields")->array)
-    CHECK(str(f->member("error")->member("data"), "kind") == "not_found");
+  for (const auto &f : result(guessed)->member("fields")->array())
+    CHECK(str(f.member("error")->member("data"), "kind") == "not_found");
 
   for (const char *name : {"A%3A%3AB", "%24x", "a%2541"}) {
     auto r = a.call("scene.query", std::string(R"({"name":")") + name + "\"}");
-    REQUIRE(result(r)->member("nodes")->array.size() == 1);
-    CHECK(str(result(r)->member("nodes")->array[0].get(), "path") == name);
+    REQUIRE(result(r)->member("nodes")->array().size() == 1);
+    CHECK(str(&result(r)->member("nodes")->array()[0], "path") == name);
   }
 
   // set_translation and translation are one target: the first op is superseded.
@@ -201,19 +201,19 @@ TEST_CASE("x3drc addressing: handles per session, guesses, hostile names, aliase
   h.tick();
   auto st = a.take("update.status");
   REQUIRE(st.size() == 2);
-  const auto &ops = params(st[1])->member("ops")->array;
+  const auto &ops = params(st[1])->member("ops")->array();
   REQUIRE(ops.size() == 2);
-  CHECK(ops[0]->str == "superseded");
-  CHECK(ops[1]->str == "applied");
+  CHECK(ops[0].str() == "superseded");
+  CHECK(ops[1].str() == "applied");
   CHECK(dynamic_cast<x3d::nodes::Transform *>(node(h, "Marker"))->getTranslation().x == 2);
 
   // A deleted node's handle is stale.
   auto qm = a.call("scene.query", R"({"name":"Child"})");
-  CHECK(result(qm)->member("nodes")->array.empty()); // not exposed to an operator
+  CHECK(result(qm)->member("nodes")->array().empty()); // not exposed to an operator
   Client ed(h);
   ed.hello("ed");
   auto qc = ed.call("scene.query", R"({"name":"Child"})");
-  const std::string child = str(result(qc)->member("nodes")->array[0].get(), "h");
+  const std::string child = str(&result(qc)->member("nodes")->array()[0], "h");
   h.rt->context().detachNodes({node(h, "Child")});
   auto stale = ed.call("scene.describe", R"({"at":"$)" + child + "\"}");
   CHECK(errorKind(stale) == "stale_handle");
@@ -227,7 +227,7 @@ TEST_CASE("x3drc admission: one bad op rejects the whole submission") {
                                               {"op":"set","at":"Lamp#intensity","value":1.4}]})");
   CHECK(errorKind(bad) == "invalid_value");
   CHECK(num(error(bad)->member("data"), "op") == 1);
-  CHECK(error(bad)->member("data")->member("range")->array.size() == 2);
+  CHECK(error(bad)->member("data")->member("range")->array().size() == 2);
   h.tick();
   CHECK(c.take("update.status").empty());
   CHECK(dynamic_cast<x3d::nodes::PointLight *>(node(h, "Lamp"))->getIntensity() == 0.5f);
@@ -262,7 +262,7 @@ TEST_CASE("x3drc security: the denylist below admin") {
   adm.hello("adm");
   auto url = op.call("update.submit", submitOne("Link#url", R"(["evil.x3d"])"));
   CHECK(errorKind(url) == "denied");
-  CHECK(error(url)->member("message")->str == "url fields need admin");
+  CHECK(error(url)->member("message")->str() == "url fields need admin");
   CHECK(errorKind(op.call("update.submit", submitOne("Dis#address", "\"10.0.0.1\""))) == "denied");
   CHECK(result(op.call("update.submit", submitOne("Dis#translation", "[1,2,3]"))));
   CHECK(result(adm.call("update.submit", submitOne("Link#url", R"(["ok.x3d"])"))));
@@ -270,8 +270,8 @@ TEST_CASE("x3drc security: the denylist below admin") {
   obs.hello("obs");
   CHECK(errorKind(obs.call("update.submit", submitOne("Lamp#intensity", "0.3"))) == "denied");
   auto described = op.call("scene.describe", R"({"at":"Link"})");
-  for (const auto &f : result(described)->member("fields")->array)
-    if (f->member("name")->str == "url") CHECK_FALSE(f->member("writable")->boolean);
+  for (const auto &f : result(described)->member("fields")->array())
+    if (f.member("name")->str() == "url") CHECK_FALSE(f.member("writable")->boolean);
 }
 
 TEST_CASE("x3drc security: url families, url loads and ProgramShader are denied below admin") {
@@ -309,9 +309,9 @@ TEST_CASE("x3drc policy: every matching rule's range applies") {
   CHECK(errorKind(op.call("update.submit", submitOne("Lamp#intensity", "2"))) == "invalid_value");
   CHECK(result(op.call("update.submit", submitOne("Lamp#intensity", "0.5"))));
   const auto described = op.call("scene.describe", R"({"at":"Lamp#intensity"})");
-  const auto &range = result(described)->member("fields")->array[0]->member("range")->array;
-  CHECK(range[0]->number == 0.25);
-  CHECK(range[1]->number == 1);
+  const auto &range = result(described)->member("fields")->array()[0].member("range")->array();
+  CHECK(range[0].number == 0.25);
+  CHECK(range[1].number == 1);
 }
 
 TEST_CASE("x3drc policy: a rule naming no type, node or field is refused") {
@@ -343,9 +343,9 @@ TEST_CASE("x3drc describe: encoding attributes are not fields") {
   ed.hello("ed");
   auto d = ed.call("scene.describe", R"({"at":"Lamp"})");
   REQUIRE(result(d));
-  for (const auto &f : result(d)->member("fields")->array)
+  for (const auto &f : result(d)->member("fields")->array())
     for (const char *attribute : {"DEF", "USE", "class", "id", "style", "IS"})
-      CHECK(f->member("name")->str != attribute);
+      CHECK(f.member("name")->str() != attribute);
   CHECK(errorKind(ed.call("scene.describe", R"({"at":"Lamp#class"})")) == "not_found");
   CHECK(errorKind(ed.call("update.submit", submitOne("Lamp#DEF", R"("Other")"))) == "not_found");
 }
@@ -373,23 +373,23 @@ TEST_CASE("x3drc describe: exposed fields, ranges, labels and tokens") {
   auto d = c.call("scene.describe", R"({"at":"Lamp"})");
   REQUIRE(result(d));
   CHECK(str(result(d), "type") == "PointLight");
-  const auto &fields = result(d)->member("fields")->array;
+  const auto &fields = result(d)->member("fields")->array();
   CHECK(fields.size() == 3);
   bool sawIntensity = false;
   for (const auto &f : fields)
-    if (f->member("name")->str == "intensity") {
+    if (f.member("name")->str() == "intensity") {
       sawIntensity = true;
-      CHECK(f->member("type")->str == "SFFloat");
-      CHECK(f->member("access")->str == "inputOutput");
-      CHECK(f->member("writable")->boolean);
-      CHECK(f->member("label")->str == "Key light");
-      CHECK(f->member("range")->array[1]->number == 1);
+      CHECK(f.member("type")->str() == "SFFloat");
+      CHECK(f.member("access")->str() == "inputOutput");
+      CHECK(f.member("writable")->boolean);
+      CHECK(f.member("label")->str() == "Key light");
+      CHECK(f.member("range")->array()[1].number == 1);
     }
   CHECK(sawIntensity);
   auto fog = c.call("scene.describe", R"({"at":"F#fogType"})");
-  const auto *f0 = result(fog)->member("fields")->array[0].get();
-  CHECK(f0->member("type")->str == "SFString");
-  CHECK(f0->member("tokens")->array.size() == 2);
+  const auto *f0 = &result(fog)->member("fields")->array()[0];
+  CHECK(f0->member("type")->str() == "SFString");
+  CHECK(f0->member("tokens")->array().size() == 2);
 }
 
 TEST_CASE("x3drc submit: one per tick, FIFO across sessions, statuses in order") {
@@ -431,14 +431,14 @@ TEST_CASE("x3drc submit: composition and filtered outcomes") {
   auto st = c.take("update.status");
   REQUIRE(st.size() == 2);
   std::vector<std::string> ops;
-  for (const auto &o : params(st[1])->member("ops")->array) ops.push_back(o->str);
+  for (const auto &o : params(st[1])->member("ops")->array()) ops.push_back(std::string(o.str()));
   CHECK(ops == std::vector<std::string>{"superseded", "applied", "applied", "applied", "filtered"});
   auto r = c.call("scene.read", R"({"fields":["Path#keyValue","Lamp#on"]})");
-  const auto &f = result(r)->member("fields")->array;
-  REQUIRE(f[0]->member("value")->array.size() == 3);
-  CHECK(f[0]->member("value")->array[0]->number == 8);
-  CHECK(f[0]->member("value")->array[2]->number == 7);
-  CHECK(f[1]->member("value")->boolean);
+  const auto &f = result(r)->member("fields")->array();
+  REQUIRE(f[0].member("value")->array().size() == 3);
+  CHECK(f[0].member("value")->array()[0].number == 8);
+  CHECK(f[0].member("value")->array()[2].number == 7);
+  CHECK(f[1].member("value")->boolean);
 }
 
 TEST_CASE("x3drc preflight: a node deleted after accept fails with no effects; later work runs") {
@@ -522,18 +522,18 @@ TEST_CASE("x3drc reads: one stamped boundary, per-field errors, hidden nodes, si
   const auto *res = result(r);
   CHECK(str(res, "world") == "w-1");
   CHECK(num(res, "tick") == 1);
-  const auto &f = res->member("fields")->array;
-  CHECK(f[0]->member("value"));
-  CHECK(str(f[1]->member("error")->member("data"), "kind") == "denied");
-  CHECK(str(f[2]->member("error")->member("data"), "kind") == "not_found");
+  const auto &f = res->member("fields")->array();
+  CHECK(f[0].member("value"));
+  CHECK(str(f[1].member("error")->member("data"), "kind") == "denied");
+  CHECK(str(f[2].member("error")->member("data"), "kind") == "not_found");
   // Sh is exposed, but its appearance is a node the operator cannot see.
-  CHECK(str(f[3]->member("error")->member("data"), "kind") == "denied");
-  CHECK(f[4]->member("value")->boolean);
+  CHECK(str(f[3].member("error")->member("data"), "kind") == "denied");
+  CHECK(f[4].member("value")->boolean);
 
   Client ed(h);
   ed.hello("ed");
   auto app = ed.call("scene.read", R"({"fields":["Sh#appearance"]})");
-  CHECK(result(app)->member("fields")->array[0]->member("value")->member("$ref"));
+  CHECK(result(app)->member("fields")->array()[0].member("value")->member("$ref"));
 
   // The host stores a value larger than one message.
   std::vector<x3d::core::SFVec3f> points(400, x3d::core::SFVec3f{1.25f, 2.5f, 3.75f});
@@ -541,7 +541,7 @@ TEST_CASE("x3drc reads: one stamped boundary, per-field errors, hidden nodes, si
         x3d::runtime::FieldWriteResult::Ok);
   h.tick();
   auto large = c.call("scene.read", R"({"fields":["Big#point"]})");
-  CHECK(str(result(large)->member("fields")->array[0]->member("error")->member("data"), "kind") ==
+  CHECK(str(result(large)->member("fields")->array()[0].member("error")->member("data"), "kind") ==
         "resource_limit");
 }
 
@@ -556,15 +556,15 @@ TEST_CASE("x3drc reads: the whole reply stays within one message") {
           x3d::runtime::FieldWriteResult::Ok);
   h.tick();
   const auto one = c.call("scene.read", R"({"fields":["Big#point"]})");
-  CHECK(result(one)->member("fields")->array[0]->member("value"));
+  CHECK(result(one)->member("fields")->array()[0].member("value"));
   const auto two = c.call("scene.read", R"({"fields":["Big#point","Big#point","Lamp#intensity"]})");
   REQUIRE(result(two));
-  const auto &f = result(two)->member("fields")->array;
+  const auto &f = result(two)->member("fields")->array();
   REQUIRE(f.size() == 3);
-  CHECK(f[0]->member("value"));
-  REQUIRE(f[1]->member("error"));
-  CHECK(str(f[1]->member("error")->member("data"), "kind") == "resource_limit");
-  CHECK(f[2]->member("value"));
+  CHECK(f[0].member("value"));
+  REQUIRE(f[1].member("error"));
+  CHECK(str(f[1].member("error")->member("data"), "kind") == "resource_limit");
+  CHECK(f[2].member("value"));
 }
 
 TEST_CASE("x3drc events: initial values, latest, every, barriers") {
@@ -574,7 +574,7 @@ TEST_CASE("x3drc events: initial values, latest, every, barriers") {
   auto sub = c.call("events.subscribe", R"({"select":[{"at":"Lamp#intensity"}],"policy":"latest","initial":true})");
   REQUIRE(result(sub));
   const std::string latest = str(result(sub), "subscription");
-  CHECK(result(sub)->member("initial")->array[0]->member("value")->number == 0.5);
+  CHECK(result(sub)->member("initial")->array()[0].member("value")->number == 0.5);
   auto every = c.call("events.subscribe", R"({"select":[{"at":"Marker#translation"}],"policy":"every"})");
   const std::string everyId = str(result(every), "subscription");
 
@@ -583,10 +583,10 @@ TEST_CASE("x3drc events: initial values, latest, every, barriers") {
   h.tick();
   auto frames = c.take("events.frame");
   REQUIRE(frames.size() == 1);
-  const auto &changes = params(frames[0])->member("changes")->array;
+  const auto &changes = params(frames[0])->member("changes")->array();
   REQUIRE(changes.size() == 1);
-  CHECK(str(changes[0].get(), "sub") == latest);
-  CHECK(changes[0]->member("value")->number == 0.25);
+  CHECK(str(&changes[0], "sub") == latest);
+  CHECK(changes[0].member("value")->number == 0.25);
   // The frame precedes the processed status of the same tick.
   CHECK(c.take("update.status").size() == 2);
 
@@ -596,11 +596,11 @@ TEST_CASE("x3drc events: initial values, latest, every, barriers") {
   h.tick();
   frames = c.take("events.frame");
   REQUIRE(frames.size() == 1);
-  const auto &ev = params(frames[0])->member("changes")->array;
+  const auto &ev = params(frames[0])->member("changes")->array();
   REQUIRE(ev.size() == 2);
-  CHECK(str(ev[0].get(), "sub") == everyId);
-  CHECK(ev[0]->member("value")->array[0]->number == 1);
-  CHECK(ev[1]->member("value")->array[0]->number == 2);
+  CHECK(str(&ev[0], "sub") == everyId);
+  CHECK(ev[0].member("value")->array()[0].number == 1);
+  CHECK(ev[1].member("value")->array()[0].number == 2);
 
   // No frame after the unsubscribe response carries the subscription.
   CHECK(h.rt->context().writeField(marker, "translation", std::any(x3d::core::SFVec3f{3, 0, 0})) == x3d::runtime::FieldWriteResult::Ok);
@@ -679,10 +679,10 @@ TEST_CASE("x3drc back-pressure: a frame larger than the soft cap is still delive
   auto frames = c.take("events.frame");
   REQUIRE(frames.size() == 1);
   bool sawLimit = false, sawMarker = false;
-  for (const auto &ch : params(frames[0])->member("changes")->array) {
-    if (str(ch.get(), "field") == "point")
-      sawLimit = str(ch->member("error")->member("data"), "kind") == "resource_limit";
-    if (str(ch.get(), "field") == "translation") sawMarker = ch->member("value") != nullptr;
+  for (const auto &ch : params(frames[0])->member("changes")->array()) {
+    if (str(&ch, "field") == "point")
+      sawLimit = str(ch.member("error")->member("data"), "kind") == "resource_limit";
+    if (str(&ch, "field") == "translation") sawMarker = ch.member("value") != nullptr;
   }
   CHECK(sawLimit);
   CHECK(sawMarker);
@@ -935,7 +935,7 @@ TEST_CASE("x3drc submit: appends cannot grow a field past maxMessageBytes") {
   CHECK(failed == "maxMessageBytes");
   // What the field holds still reads back in one message.
   auto read = c.call("scene.read", R"({"fields":["Path#keyValue"]})");
-  CHECK(result(read)->member("fields")->array[0]->member("value"));
+  CHECK(result(read)->member("fields")->array()[0].member("value"));
 }
 
 TEST_CASE("x3drc policy: token lookup and errors that keep tokens out of messages") {

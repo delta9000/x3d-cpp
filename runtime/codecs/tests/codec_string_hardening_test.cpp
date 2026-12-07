@@ -455,16 +455,16 @@ TEST_CASE("Script node defaults survive canonical JSON and Classic writers") {
     if (encoding == codec::Encoding::JSON) {
       auto dom = json::parseComplete(output);
       auto children = dom->member("X3D")->member("Scene")->member("-children");
-      REQUIRE(children->array.size() == 1);
-      auto fields = children->array[0]->member("Script")->member("field");
+      REQUIRE(children->array().size() == 1);
+      auto fields = children->array()[0].member("Script")->member("field");
       REQUIRE(fields);
-      REQUIRE(fields->array.size() == 2);
-      for (std::size_t i = 0; i < fields->array.size(); ++i) {
-        auto defaults = fields->array[i]->member("-children");
+      REQUIRE(fields->array().size() == 2);
+      for (std::size_t i = 0; i < fields->array().size(); ++i) {
+        auto defaults = fields->array()[i].member("-children");
         CHECK(defaults != nullptr);
         if (!defaults) continue;
-        REQUIRE(defaults->array.size() == 1);
-        CHECK(defaults->array[0]->member(i == 0 ? "Group" : "Shape") != nullptr);
+        REQUIRE(defaults->array().size() == 1);
+        CHECK(defaults->array()[0].member(i == 0 ? "Group" : "Shape") != nullptr);
       }
     } else if (encoding == codec::Encoding::ClassicVRML) {
       CHECK(output.find("SFNode target Group {") != std::string::npos);
@@ -518,10 +518,10 @@ TEST_CASE("shader author interfaces survive every writer") {
       if (encoding == codec::Encoding::JSON) {
         auto dom = json::parseComplete(output);
         auto children = dom->member("X3D")->member("Scene")->member("-children");
-        REQUIRE(children->array.size() == 1);
-        auto fields = children->array[0]->member(type)->member("field");
+        REQUIRE(children->array().size() == 1);
+        auto fields = children->array()[0].member(type)->member("field");
         CHECK(fields != nullptr);
-        if (fields) CHECK(fields->array.size() == 2);
+        if (fields) CHECK(fields->array().size() == 2);
       } else if (encoding == codec::Encoding::ClassicVRML) {
         CHECK(output.find("inputOutput SFColor tint 1 0.25 0") != std::string::npos);
         CHECK(output.find("inputOnly SFFloat pulse") != std::string::npos);

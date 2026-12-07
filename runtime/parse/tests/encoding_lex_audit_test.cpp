@@ -207,7 +207,7 @@ TEST_CASE("encoding lex audit: JSON lite") {
     auto v = parseComplete(R"({"n":3})");
     CHECK_MESSAGE((v && v->member("n") && v->member("n")->isNumber()),
           "json: '3' parses as Number");
-    CHECK_MESSAGE((v->member("n")->numberLexeme == "3"),
+    CHECK_MESSAGE((v->member("n")->numberLexeme() == "3"),
           "json: integer lexeme preserved as '3' (not '3.0')");
     CHECK_MESSAGE((v->member("n")->number == 3.0),
           "json: numeric value parsed to 3.0");
@@ -216,7 +216,7 @@ TEST_CASE("encoding lex audit: JSON lite") {
   // Float lexeme preserved.
   {
     auto v = parseComplete(R"({"f":1.5e2})");
-    CHECK_MESSAGE((v->member("f")->numberLexeme == "1.5e2"),
+    CHECK_MESSAGE((v->member("f")->numberLexeme() == "1.5e2"),
           "json: float lexeme '1.5e2' preserved verbatim");
   }
 
@@ -237,7 +237,7 @@ TEST_CASE("encoding lex audit: JSON lite") {
   // Standard string escapes decoded correctly.
   {
     auto v = parseComplete(R"({"s":"a\"b\\c\/d\n\te\tf\rg"})");
-    const std::string &s = v->member("s")->str;
+    const std::string s(v->member("s")->str());
     std::string expected = "a\"b\\c/d\n\te\tf\rg";
     CHECK_MESSAGE((s == expected),
           "json: \\\" \\\\ \\/ \\n \\t \\r decoded verbatim");
@@ -246,7 +246,7 @@ TEST_CASE("encoding lex audit: JSON lite") {
   // \uXXXX 2-byte UTF-8 (Latin-1 supplement): \u00E9 -> 'é' (0xC3 0xA9).
   {
     auto v = parseComplete(R"({"k":"\u00E9"})");
-    const std::string &s = v->member("k")->str;
+    const std::string s(v->member("k")->str());
     CHECK_MESSAGE((s == std::string("\xC3\xA9")),
           "json: \\u00E9 -> 2-byte UTF-8 (é)");
   }
@@ -254,7 +254,7 @@ TEST_CASE("encoding lex audit: JSON lite") {
   // \uXXXX 3-byte UTF-8 (BMP): \u4E2D -> '中' (0xE4 0xB8 0xAD).
   {
     auto v = parseComplete(R"({"k":"\u4E2D"})");
-    const std::string &s = v->member("k")->str;
+    const std::string s(v->member("k")->str());
     CHECK_MESSAGE((s == std::string("\xE4\xB8\xAD")),
           "json: \\u4E2D -> 3-byte UTF-8 (中)");
   }
@@ -265,7 +265,7 @@ TEST_CASE("encoding lex audit: JSON lite") {
   // supplementary-plane code point should emit a 4-byte sequence.
   {
     auto v = parseComplete(R"({"k":"\uD83D\uDE00"})");
-    const std::string &s = v->member("k")->str;
+    const std::string s(v->member("k")->str());
     std::string expected = "\xF0\x9F\x98\x80"; // U+1F600 GRINNING FACE
     CHECK_MESSAGE((s == expected),
           "json: \\uD83D\\uDE00 surrogate pair -> 4-byte UTF-8 (U+1F600)");
@@ -276,3 +276,55 @@ TEST_CASE("encoding lex audit: JSON lite") {
 
 } // namespace
 
+
+// JsonLite keeps the tree in one block sized by a counting pass, so the DOM
+// is a small fixed multiple of the message, whatever its shape.
+TEST_CASE("JsonLite DOM stays within a fixed multiple of its input") {
+  const auto repeat = [](const std::string &item, std::size_t n, char open, char close) {
+    std::string s(1, open);
+    for (std::size_t i = 0; i < n; ++i) {
+      if (i) s += ',';
+      s += item;
+    }
+    return s + close;
+  };
+  const std::string shapes[] = {
+      repeat("0", 1 << 19, '[', ']'),            // 2 bytes per value
+      repeat("[]", 1 << 18, '[', ']'),           // 3 bytes per empty array
+      repeat("\"\":0", 1 << 17, '{', '}'),       // 5 bytes per member
+      repeat("\"abcdefgh\"", 1 << 16, '[', ']'), // strings
+  };
+  for (const auto &text : shapes) {
+    const auto doc = x3d::json::parseComplete(text);
+    CHECK(doc.storageBytes() <= 13 * text.size());
+  }
+  const auto doc = x3d::json::parseComplete(shapes[0]);
+  REQUIRE(doc->array().size() == std::size_t(1) << 19);
+  CHECK(doc->at(12345).numberLexeme() == "0");
+  CHECK_THROWS_AS(doc->at(std::size_t(1) << 19), std::out_of_range);
+}
+
+TEST_CASE("JsonLite reports truncated and malformed containers") {
+  const std::pair<const char *, const char *> cases[] = {
+      {"[", "unexpected end of input"},
+      {"[1,", "unexpected end of input"},
+      {"{\"a\":", "unexpected end of input"},
+      {"[1 2]", "expected ',' or ']'"},
+      {"{\"a\" 1}", "expected ':'"},
+      {"[1,]", "unexpected character"},
+  };
+  for (const auto &[text, why] : cases) {
+    CAPTURE(text);
+    try {
+      (void)x3d::json::parseComplete(text);
+      FAIL("accepted");
+    } catch (const std::runtime_error &e) {
+      CHECK(std::string(e.what()).find(why) != std::string::npos);
+    }
+  }
+  // A Value can wrap another as a one-element array without copying it.
+  const auto doc = x3d::json::parseComplete(R"({"k":"v"})");
+  const auto wrapped = x3d::json::Value::arrayOf(doc.get(), 1);
+  REQUIRE(wrapped.array().size() == 1);
+  CHECK(wrapped.at(0).member("k")->str() == "v");
+}

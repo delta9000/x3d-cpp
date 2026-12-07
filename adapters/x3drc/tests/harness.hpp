@@ -15,7 +15,7 @@
 namespace x3drc_test {
 
 using x3d::x3drc::JsonValue;
-using Msg = std::shared_ptr<JsonValue>;
+using Msg = std::shared_ptr<const JsonValue>; ///< shares its Document
 
 inline const char *kScene = R"(<X3D profile='Immersive' version='4.0'><Scene>
   <Transform DEF='Marker'/>
@@ -79,7 +79,10 @@ struct Client {
 
   void drain() {
     std::string m;
-    while (ch->popOutgoing(m)) inbox.push_back(Msg(x3d::json::parseComplete(m).release()));
+    while (ch->popOutgoing(m)) {
+      auto doc = std::make_shared<const x3d::json::Document>(x3d::json::parseComplete(m));
+      inbox.push_back(Msg(doc, doc->get()));
+    }
   }
 
   /// Send raw text and service the server; returns the messages that came back.
@@ -122,7 +125,7 @@ struct Client {
     std::vector<Msg> out;
     for (auto it = inbox.begin(); it != inbox.end();) {
       const JsonValue *m = (*it)->member("method");
-      if (m && m->str == method) {
+      if (m && m->str() == method) {
         out.push_back(*it);
         it = inbox.erase(it);
       } else {
@@ -143,12 +146,12 @@ inline std::string errorKind(const Msg &m) {
   auto e = error(m);
   if (!e || !e->member("data")) return {};
   auto k = e->member("data")->member("kind");
-  return k ? k->str : std::string();
+  return k ? std::string(k->str()) : std::string();
 }
 inline const JsonValue *params(const Msg &m) { return m ? m->member("params") : nullptr; }
 inline std::string str(const JsonValue *v, const char *key) {
   auto m = v ? v->member(key) : nullptr;
-  return m && m->isString() ? m->str : std::string();
+  return m && m->isString() ? std::string(m->str()) : std::string();
 }
 inline double num(const JsonValue *v, const char *key) {
   auto m = v ? v->member(key) : nullptr;

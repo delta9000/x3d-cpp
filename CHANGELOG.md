@@ -873,6 +873,14 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   4.8 GB array); joint indices past `int` no longer overflow a cast. The DDS
   decoder refuses a cube map with no faces (a 128-byte header sized 6 GiB) and
   the .vol decoder checks its data type before casting it.
+- **JSON documents cost at most about 13 times their size in memory.** The
+  JsonLite DOM behind the X3D-JSON reader, glTF extras and X3DRC allocated a
+  136-byte node per value, so a 1 MiB X3DRC message of small numbers took
+  75 MB while it was parsed. A counting pass now sizes one block for the whole
+  tree and each value is a 24-byte view into it (14 MB for the same message).
+  API change: `x3d::json::parse` and `parseComplete` return a `Document`;
+  `Value::str`, `numberLexeme`, `array` and `object` are accessors returning
+  views (`std::string_view`, element and member ranges of `Value`).
 - **Wide nodes read in linear time.** Every reader appended each MFNode child
   by copying the parent's whole child list, so one Group with 20,000 children
   took seconds to minutes. The XML, ClassicVRML and JSON readers now collect a

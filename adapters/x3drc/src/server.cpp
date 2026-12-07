@@ -151,7 +151,7 @@ std::string stringMember(const JsonValue &obj, const char *name, bool required) 
     return {};
   }
   if (!v->isString()) throw invalidParams(std::string(name) + " must be a string");
-  return v->str;
+  return std::string(v->str());
 }
 
 std::optional<bool> boolMember(const JsonValue &obj, const char *name) {
@@ -167,7 +167,7 @@ std::optional<std::size_t> indexMember(const JsonValue &obj, const char *name) {
   if (!v) return std::nullopt;
   if (!v->isNumber() || v->number < 0 || v->number != std::floor(v->number) ||
       v->number > 9007199254740991.0 ||
-      v->numberLexeme.find_first_of(".eE") != std::string::npos)
+      v->numberLexeme().find_first_of(".eE") != std::string::npos)
     throw invalidParams(std::string(name) + " must be a non-negative integer");
   return static_cast<std::size_t>(v->number);
 }
@@ -189,9 +189,9 @@ std::pair<int, int> parseVersion(const std::string &s) {
 /// (JSON-RPC 2.0 §5: the id of an invalid request is null).
 std::string idText(const JsonValue *id) {
   if (!id) return "null";
-  if (id->isString()) return quote(id->str);
+  if (id->isString()) return quote(id->str());
   if (!id->isNumber()) return "null";
-  return id->numberLexeme.empty() ? number(id->number) : id->numberLexeme;
+  return std::string(id->numberLexeme()).empty() ? number(id->number) : std::string(id->numberLexeme());
 }
 
 std::string response(const std::string &id, const std::string &result) {
@@ -620,9 +620,9 @@ struct Server::Impl {
   Address parse(const JsonValue *at, bool needField, const char *what = "at") {
     if (!at || !at->isString()) throw invalidParams(std::string(what) + " must be an address string");
     std::string why;
-    auto a = parseAddress(at->str, why);
-    if (!a) throw invalidParams("address '" + at->str + "': " + why);
-    if (needField && !a->hasField) throw invalidParams("address '" + at->str + "' names no field");
+    auto a = parseAddress(at->str(), why);
+    if (!a) throw invalidParams("address '" + std::string(at->str()) + "': " + why);
+    if (needField && !a->hasField) throw invalidParams("address '" + std::string(at->str()) + "' names no field");
     return *a;
   }
 
@@ -853,14 +853,14 @@ struct Server::Impl {
       send(s, errorResponse("null", resourceLimit("maxMessageBytes", "the message is too large")));
       return;
     }
-    std::unique_ptr<JsonValue> root;
+    x3d::json::Document root;
     try {
       root = x3d::json::parseComplete(text);
     } catch (const std::exception &e) {
       send(s, errorResponse("null", rpc(code::ParseError, std::string("parse error: ") + e.what())));
       return;
     }
-    if (!root || root->isArray()) {
+    if (root->isArray()) {
       send(s, errorResponse("null", rpc(code::InvalidRequest, "batches are not allowed")));
       return;
     }
@@ -873,7 +873,7 @@ struct Server::Impl {
     const std::string id = idText(idv);
     try {
       const JsonValue *version = root->member("jsonrpc");
-      if (!version || !version->isString() || version->str != "2.0")
+      if (!version || !version->isString() || version->str() != "2.0")
         throw rpc(code::InvalidRequest, "jsonrpc must be \"2.0\"");
       if (idv && !idv->isString() && !idv->isNumber() && !idv->isNull())
         throw rpc(code::InvalidRequest, "id must be a string or a number");
@@ -887,7 +887,7 @@ struct Server::Impl {
       const JsonValue *params = root->member("params");
       if (params && !params->isObject()) throw invalidParams("params must be an object");
       if (!params) params = &empty;
-      const std::string &m = method->str;
+      const std::string m(method->str());
       if (!s.hello && m != "session.hello")
         throw err(code::NotInitialized, "not_initialized", "the first request must be session.hello");
       std::string result;
@@ -960,9 +960,9 @@ struct Server::Impl {
     if (!want) {
       granted = allowed;
     } else {
-      for (const auto &w : want->array) {
-        if (!w->isString()) throw invalidParams("want must be an array of strings");
-        if (allowed.count(w->str)) granted.insert(w->str);
+      for (const auto &w : want->array()) {
+        if (!w.isString()) throw invalidParams("want must be an array of strings");
+        if (allowed.count(std::string(w.str()))) granted.insert(std::string(w.str()));
       }
     }
     s.hello = true;
@@ -1107,7 +1107,7 @@ struct Server::Impl {
 
   std::string describe(Session &s, const JsonValue &p) {
     const Address a = parse(member(p, "at"), false);
-    const auto t = resolveNode(s, a, member(p, "at")->str);
+    const auto t = resolveNode(s, a, member(p, "at")->str());
     Arr fields;
     if (a.hasField) {
       auto f = resolveField(s, t.node, a.field);
@@ -1129,18 +1129,18 @@ struct Server::Impl {
     need(s, "scene.read");
     const JsonValue *list = member(p, "fields");
     if (!list || !list->isArray()) throw invalidParams("fields must be an array of addresses");
-    if (list->array.size() > options.limits.maxSelectedFields)
+    if (list->array().size() > options.limits.maxSelectedFields)
       throw resourceLimit("maxSelectedFields", "too many fields in one read");
     Arr out;
     // The whole reply stays within one message: a value that would carry it
     // past the limit is reported per field instead.
     const std::size_t budget = readBudget();
     std::size_t used = 0;
-    for (const auto &entry : list->array) {
+    for (const auto &entry : list->array()) {
       std::string one;
       try {
-        const Address a = parse(entry.get(), true, "a field");
-        const auto t = resolveNode(s, a, entry->str);
+        const Address a = parse(&entry, true, "a field");
+        const auto t = resolveNode(s, a, entry.str());
         const auto f = resolveField(s, t.node, a.field);
         if (f.info.access == AccessType::InputOnly || !f.info.isReadable())
           throw accessError(f.name + " is inputOnly and holds no value");
@@ -1174,12 +1174,12 @@ struct Server::Impl {
     need(s, "update.submit");
     if (s.role < Role::Operator) throw denied("update.submit needs the operator role");
     if (faulted) throw err(code::Faulted, "faulted", "the world faulted; it needs a reload");
-    for (const auto &[k, v] : p.object)
-      if (k != "ops") throw invalidParams("unknown member '" + k + "' in update.submit");
+    for (const auto &[k, v] : p.object())
+      if (k != "ops") throw invalidParams("unknown member '" + std::string(k) + "' in update.submit");
     const JsonValue *ops = member(p, "ops");
-    if (!ops || !ops->isArray() || ops->array.empty())
+    if (!ops || !ops->isArray() || ops->array().empty())
       throw invalidParams("ops must be a non-empty array");
-    if (ops->array.size() > options.limits.maxOps)
+    if (ops->array().size() > options.limits.maxOps)
       throw resourceLimit("maxOps", "more than " + std::to_string(options.limits.maxOps) + " ops");
     if (s.queued + 1 > options.limits.maxQueuedSubmits)
       throw resourceLimit("maxQueuedSubmits", "too many queued submissions in this session");
@@ -1189,9 +1189,9 @@ struct Server::Impl {
     Submission sub;
     sub.session = s.id;
     sub.bytes = bytes;
-    for (std::size_t i = 0; i < ops->array.size(); ++i) {
+    for (std::size_t i = 0; i < ops->array().size(); ++i) {
       try {
-        admitOp(s, sub, *ops->array[i], i);
+        admitOp(s, sub, ops->array()[i], i);
       } catch (Fail &f) {
         if (!f.has("op")) f.with("op", number(i));
         throw;
@@ -1215,9 +1215,9 @@ struct Server::Impl {
 
   void admitOp(Session &s, Submission &sub, const JsonValue &op, std::size_t i) {
     if (!op.isObject()) throw invalidParams("an op is an object");
-    for (const auto &[k, v] : op.object)
+    for (const auto &[k, v] : op.object())
       if (k != "op" && k != "at" && k != "value" && k != "index")
-        throw invalidParams("unknown member '" + k + "' in an op");
+        throw invalidParams("unknown member '" + std::string(k) + "' in an op");
     const std::string kindName = stringMember(op, "op", true);
     OpPlan plan;
     if (kindName == "set") plan.kind = OpPlan::Set;
@@ -1239,7 +1239,7 @@ struct Server::Impl {
 
     const JsonValue *at = op.member("at");
     const Address a = parse(at, true);
-    const auto node = resolveNode(s, a, at->str);
+    const auto node = resolveNode(s, a, at->str());
     const auto field = resolveField(s, node.node, a.field);
     const FieldInfo &info = field.info;
     if (s.role < Role::Admin && deniedBelowAdmin(*node.node, field.name))
@@ -1373,32 +1373,32 @@ struct Server::Impl {
     need(s, "events.subscribe");
     if (faulted) throw err(code::Faulted, "faulted", "the world faulted; it needs a reload");
     const JsonValue *select = member(p, "select");
-    if (!select || !select->isArray() || select->array.empty())
+    if (!select || !select->isArray() || select->array().empty())
       throw invalidParams("select must be a non-empty array");
     const std::string policy = stringMember(p, "policy", false);
     if (!policy.empty() && policy != "latest" && policy != "every")
       throw invalidParams("policy is latest or every");
     const bool initial = boolMember(p, "initial").value_or(false);
-    if (s.selected + select->array.size() > options.limits.maxSelectedFields)
+    if (s.selected + select->array().size() > options.limits.maxSelectedFields)
       throw resourceLimit("maxSelectedFields", "too many subscribed fields in this session");
 
     auto sub = std::make_unique<Subscription>();
     sub->id = "o-" + std::to_string(s.nextSub++);
     sub->every = policy == "every";
-    for (std::size_t i = 0; i < select->array.size(); ++i) {
+    for (std::size_t i = 0; i < select->array().size(); ++i) {
       try {
-        const JsonValue &e = *select->array[i];
+        const JsonValue &e = select->at(i);
         if (!e.isObject()) throw invalidParams("a selection is {\"at\": address}");
         const JsonValue *at = e.member("at");
         const Address a = parse(at, true);
-        const auto t = resolveNode(s, a, at->str);
+        const auto t = resolveNode(s, a, at->str());
         const auto f = resolveField(s, t.node, a.field);
         if ((f.info.access != AccessType::InputOutput && f.info.access != AccessType::OutputOnly) ||
             !f.info.isReadable())
           throw accessError(f.name + " is " + accessName(f.info.access) +
                             "; subscriptions take inputOutput and outputOnly fields");
         Selection sel;
-        sel.at = at->str;
+        sel.at = at->str();
         sel.node = t.node;
         sel.id = t.id;
         sel.handle = handleFor(s, t.id);
