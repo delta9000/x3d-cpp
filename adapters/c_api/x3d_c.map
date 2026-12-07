@@ -47,6 +47,7 @@ X3D_C_3 {
     x3d_material_texture_stage;
     x3d_material_view;
     x3d_mesh_free;
+    x3d_mesh_glyph_atlas;
     x3d_mesh_texcoord_set;
     x3d_mesh_texcoords3;
     x3d_mesh_vertex_attribute;
@@ -77,6 +78,7 @@ X3D_C_3 {
     x3d_session_find_field;
     x3d_session_generated_cube_maps;
     x3d_session_get_field;
+    x3d_session_invalidate_glyphs;
     x3d_session_item_count;
     x3d_session_item_deformed_mesh;
     x3d_session_item_info;

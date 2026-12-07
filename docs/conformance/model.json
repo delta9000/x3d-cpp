@@ -13080,7 +13080,7 @@
             "Text/font-style",
             "Text/vertical-direction-anchors"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -13152,7 +13152,7 @@
             "Text/text",
             "Text/vertical-direction-anchors"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -21465,10 +21465,10 @@
         "Text",
         "FontStyle"
       ],
-      "note": "The C++ seam is MeshBuildOptions::fontMetrics (FontMetrics.hpp, ADR-0025) with the atlas id and revision on MeshData. The C ABI needs a glyph-metrics callback in x3d_session_options and an accessor for a glyph mesh's atlas id.",
+      "note": "x3d_session_options.glyph_handler is the C form of MeshBuildOptions::fontMetrics (ADR-0025): family, style, code point and language in, em metrics and atlas texcoords out, READY, PENDING or FAILED. x3d_mesh_glyph_atlas gives a glyph mesh's atlas and revision, and x3d_session_invalidate_glyphs republishes Text after the host updates an atlas. Tests: c_api_feed_doctest.cpp glyph handler cases.",
       "severity": "major",
-      "status": "open",
-      "summary": "C ABI hosts cannot supply font metrics or a glyph atlas: Text in a C session lays out with the SDK's monospace stub (0.6 em advance) and its glyph quads carry zero texture coordinates."
+      "status": "fixed",
+      "summary": "C ABI hosts could not supply font metrics or a glyph atlas: Text in a C session laid out with the SDK's monospace stub (0.6 em advance) and its glyph quads carried zero texture coordinates."
     }
   ],
   "meta": {
@@ -21726,13 +21726,13 @@
     ]
   },
   "summary": {
-    "closed_count": 465,
+    "closed_count": 466,
     "component_count": 37,
     "deferred_count": 0,
     "finding_count": 467,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "major": 2
+      "major": 1
     }
   },
   "unresolved_findings": []
