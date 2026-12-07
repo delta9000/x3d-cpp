@@ -207,15 +207,15 @@ private:
     sensorBelowValid_ = true;
   }
 
-  // §22.4.1: disabling an active sensor clears isActive without an exitTime.
-  // A path removal still reports the exit edge (ADR-0034).
-  void deactivateIfActive(X3DNode *node, bool &last, double now,
-                          X3DExecutionContext &ctx, bool exitTime = true) {
+  // §22.4.1: "exitTime events are generated whenever an isActive FALSE event
+  // is generated", so disabling an active sensor and removing its path
+  // (ADR-0034) both report the exit edge.
+  void deactivateIfActive(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!last) return;
     last = false;
     motion_.erase(node); // stale viewer motion; next enter reports its own tick
     ctx.postEvent(node, "isActive", std::any(false));
-    if (exitTime) ctx.postEvent(node, "exitTime", std::any(static_cast<SFTime>(now)));
+    ctx.postEvent(node, "exitTime", std::any(static_cast<SFTime>(now)));
     if (sensorHook_) sensorHook_(node, false, now);
   }
 
@@ -403,7 +403,7 @@ private:
 
   void updateProximity(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
-      deactivateIfActive(node, last, now, ctx, false);
+      deactivateIfActive(node, last, now, ctx);
       return;
     }
     // §35: a ProximitySensor tracks the viewer of its own layer.
@@ -516,7 +516,7 @@ private:
   // viewer crosses, unlike ProximitySensor's box.
   void updateVisibility(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
-      deactivateIfActive(node, last, now, ctx, false);
+      deactivateIfActive(node, last, now, ctx);
       return;
     }
     const SFVec3f size = geombounds::getField<SFVec3f>(*node, "size", {0, 0, 0});
@@ -541,7 +541,7 @@ private:
   // orientation_changed relative to center in the sensor's local frame.
   void updateTransform(X3DNode *node, bool &last, double now, X3DExecutionContext &ctx) {
     if (!geombounds::getField<bool>(*node, "enabled", true)) {
-      deactivateIfActive(node, last, now, ctx, false); // §22.4.1: disabling sends no exitTime
+      deactivateIfActive(node, last, now, ctx);
       return;
     }
     SFNode target = geombounds::getField<SFNode>(*node, "targetObject", nullptr);

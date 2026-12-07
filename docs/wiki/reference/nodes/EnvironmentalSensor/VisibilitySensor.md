@@ -22,7 +22,7 @@ VisibilitySensor detects when user can see a specific object or region as they n
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 2, touching 3 of 8 fields |
+| Scenes | 3, touching 4 of 8 fields |
 
 ## Fields
 
@@ -32,10 +32,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 |---|---|---|---|---|---|---|---|
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
-| `enterTime` | SFTime | outputOnly |  |  | 3.0 | 2 |  |
-| `exitTime` | SFTime | outputOnly |  |  | 3.0 | 2 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 2 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
+| `enterTime` | SFTime | outputOnly |  |  | 3.0 | 3 |  |
+| `exitTime` | SFTime | outputOnly |  |  | 3.0 | 3 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 3 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `size` | SFVec3f | inputOutput | `0 0 0` | [0, ∞) | 3.0 | — |  |
 
@@ -53,7 +53,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SENSOR-SWITCH** [major/closed] (22.4, 22.4.3): Environmental sensors in non-selected Switch children / inactive LOD levels are still ticked (active) instead of treated as removed from the transformation hierarchy.
-    - **AUD-ENV-2** [minor/closed] (22.4.1): Disabling an active sensor emits exitTime.
+    - **AUD-ENV-2** [minor/closed] (22.4.1): Disabling an active sensor did not end its activity.
     - **ENV-05** [minor/closed] (22.4.3): Cone (not frustum) test → false isActive=FALSE in wide-aspect periphery.
     - **ENV-09** [minor/closed] (22.4.3): Visibility radius uses local (unscaled) size, ignoring ancestor scale.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
@@ -61,5 +61,6 @@ No open or deferred findings.
 
 ## Scenes
 
+- [`EnvironmentalSensor/disabling-inside-reports-the-exit`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/disabling-inside-reports-the-exit.yaml)
 - [`EnvironmentalSensor/visibility-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/visibility-sensor.yaml)
 - [`EnvironmentalSensor/visible-removal-and-reinsertion-timestamps`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/visible-removal-and-reinsertion-timestamps.yaml)

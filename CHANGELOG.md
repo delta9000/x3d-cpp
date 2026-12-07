@@ -687,6 +687,11 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Changed
 
+- **Disabling an active environmental sensor sends exitTime.** A
+  ProximitySensor, VisibilitySensor or TransformSensor that receives
+  `enabled` FALSE while active now sends `exitTime` with its `isActive` FALSE,
+  as removing it from the scene already did (§22.4.1: exitTime is generated
+  whenever isActive FALSE is).
 - **CollisionSpace.useGeometry is honoured.** A CollidableShape under a
   CollisionSpace in a RigidBodyCollection's `collider` now collides by the box
   bounding its geometry unless the space sets `useGeometry TRUE` (the §37.4.6

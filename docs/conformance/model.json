@@ -1682,17 +1682,20 @@
             ],
             "enabled": [
               "EnvironmentalSensor/activation-reports-current-pose",
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/zero-volume-suppresses-sensing"
             ],
             "enterTime": [
               "EnvironmentalSensor/activation-reports-current-pose",
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/proximity-sensor",
               "EnvironmentalSensor/zero-volume-suppresses-sensing",
               "Navigation/jump-skips-intermediate-regions"
             ],
             "exitTime": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/proximity-sensor",
@@ -1700,6 +1703,7 @@
             ],
             "isActive": [
               "EnvironmentalSensor/activation-reports-current-pose",
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/proximity-sensor",
@@ -1711,6 +1715,7 @@
             ],
             "position_changed": [
               "EnvironmentalSensor/activation-reports-current-pose",
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/instanced-regions-form-a-union",
               "EnvironmentalSensor/overlapping-regions-remain-independent",
               "EnvironmentalSensor/proximity-sensor",
@@ -1752,6 +1757,7 @@
           ],
           "scenes": [
             "EnvironmentalSensor/activation-reports-current-pose",
+            "EnvironmentalSensor/disabling-inside-reports-the-exit",
             "EnvironmentalSensor/instanced-regions-form-a-union",
             "EnvironmentalSensor/lookat-gates-rotation-center",
             "EnvironmentalSensor/overlapping-regions-remain-independent",
@@ -1764,18 +1770,24 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a722.4.2; 22.4.2; 22.4, 22.4.3; 22.4.5; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
+          "clause": "ISO/IEC 19775-1 \u00a722.4.2; 22.4.2; 22.4, 22.4.3; 22.4.5; 4.4.2.2, 4.4.8.2; 22.4.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 22.4.5, 23.4.3; 22.4.1, 22.4.2, 22.4.3; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 11,
           "field_scenes": {
             "enabled": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/transform-sensor"
             ],
+            "enterTime": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit"
+            ],
             "exitTime": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/transform-sensor"
             ],
             "isActive": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/transform-sensor",
               "EnvironmentalSensor/zero-volume-suppresses-sensing"
             ],
@@ -1792,6 +1804,7 @@
             ]
           },
           "findings": [
+            "AUD-ENV-2",
             "ENV-01",
             "EXTRACT-TRANSFORMSENSOR-TARGET",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -1818,6 +1831,7 @@
             "Full"
           ],
           "scenes": [
+            "EnvironmentalSensor/disabling-inside-reports-the-exit",
             "EnvironmentalSensor/moving-frame-reports-stationary-target",
             "EnvironmentalSensor/transform-sensor",
             "EnvironmentalSensor/viewer-motion-drives-monitored-target",
@@ -1833,15 +1847,21 @@
           "extracts": "n/a",
           "field_count": 8,
           "field_scenes": {
+            "enabled": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit"
+            ],
             "enterTime": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/visibility-sensor",
               "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps"
             ],
             "exitTime": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/visibility-sensor",
               "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps"
             ],
             "isActive": [
+              "EnvironmentalSensor/disabling-inside-reports-the-exit",
               "EnvironmentalSensor/visibility-sensor",
               "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps"
             ]
@@ -1875,6 +1895,7 @@
             "Full"
           ],
           "scenes": [
+            "EnvironmentalSensor/disabling-inside-reports-the-exit",
             "EnvironmentalSensor/visibility-sensor",
             "EnvironmentalSensor/visible-removal-and-reinsertion-timestamps"
           ],
@@ -18813,12 +18834,13 @@
       "id": "AUD-ENV-2",
       "nodes": [
         "ProximitySensor",
-        "VisibilitySensor"
+        "VisibilitySensor",
+        "TransformSensor"
       ],
-      "note": "Disabling an active ProximitySensor or VisibilitySensor now emits isActive FALSE for routed state (following \u00a720.4.2 pointing-sensor precedent) but no exitTime. Covered by disabling_proximity_sensor_sends_no_exit_time and disabling_visibility_sensor_sends_no_exit_time.",
+      "note": "Disabling an active ProximitySensor, VisibilitySensor or TransformSensor emits isActive FALSE (the \u00a720.4.2 rule for a sensor disabled while active) and exitTime (\u00a722.4.1, \u00a722.4.2, \u00a722.4.3: exitTime is generated whenever isActive FALSE is), as removing it from the scene does. Covered by disabling_proximity_sensor_sends_exit_time, disabling_visibility_sensor_sends_exit_time and the suite scene EnvironmentalSensor/disabling-inside-reports-the-exit.",
       "severity": "minor",
       "status": "closed",
-      "summary": "Disabling an active sensor emits exitTime."
+      "summary": "Disabling an active sensor did not end its activity."
     },
     {
       "clause": "22.4.1, 22.4.3",

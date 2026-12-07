@@ -5,7 +5,7 @@
     {"t": 0.5, "changes": [["Zone.geoCoord_changed", "6378137 0 150"], ["Zone.position_changed", "0 0 -150"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.0, "changes": [["Zone.exitTime", "0.9200000002980232"], ["Zone.geoCoord_changed", "6383137 0 0"], ["Zone.isActive", "false"], ["Zone.position_changed", "0 5000 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 1.5, "changes": [["Zone.enterTime", "1.4800000011920929"], ["Zone.geoCoord_changed", "6378137 500 0"], ["Zone.isActive", "true"], ["Zone.position_changed", "500 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 2.0, "changes": [["Zone.enabled", "false"], ["Zone.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 2.0, "changes": [["Zone.enabled", "false"], ["Zone.exitTime", "2"], ["Zone.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }
