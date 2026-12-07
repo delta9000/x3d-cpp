@@ -113,7 +113,6 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
                                    const geo::GeoProjection &projection) {
   using detail::Ptr;
   using detail::node;
-  using detail::fieldNodes;
   using detail::points;
   SkinBinding b;
   b.humanoid = &humanoid;
@@ -141,7 +140,7 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
     if (!n || !visited.insert(n.get()).second) return;
     if (auto *j=dynamic_cast<const HAnimJoint *>(n.get()))
       if (!j->getSkinCoordIndex().empty() && seen.insert(n.get()).second) b.joints.push_back(n.get());
-    for (const auto &c : fieldNodes(*n,"children")) self(self,c);
+    for (const auto &c : detail::fieldNodes(*n,"children")) self(self,c);
   };
   for (const auto &n : h->getSkeleton()) walk(walk,n);
   const auto &bp=h->getJointBindingPositions();
@@ -172,7 +171,7 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
       if (!n || !bound.insert(n.get()).second) return;
       Mat4 m=parent*localBind(n.get());
       bindWorld.emplace(n.get(),m);
-      for (const auto &c : fieldNodes(*n,"children")) self(self,c,m);
+      for (const auto &c : detail::fieldNodes(*n,"children")) self(self,c,m);
     };
     for (const auto &n : h->getSkeleton()) bindWalk(bindWalk,n,Mat4::identity());
   }
@@ -252,7 +251,6 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
 inline SkinPose evaluatePose(const SkinBinding &b,
                              const geo::GeoProjection &projection) {
   using detail::Ptr;
-  using detail::fieldNodes;
   SkinPose pose;
   std::unordered_map<const X3DNode *,Mat4> matrices;
   std::unordered_set<const X3DNode *> visited;
@@ -261,9 +259,9 @@ inline SkinPose evaluatePose(const SkinBinding &b,
     Mat4 m=TransformSystem::isTransform(n.get())
         ? parent*TransformSystem::localMatrix(n.get(), projection) : parent;
     matrices.emplace(n.get(),m);
-    for (const auto &c : fieldNodes(*n,"children")) self(self,c,m);
+    for (const auto &c : detail::fieldNodes(*n,"children")) self(self,c,m);
   };
-  if (b.humanoid) for (const auto &n : fieldNodes(*b.humanoid,"skeleton"))
+  if (b.humanoid) for (const auto &n : detail::fieldNodes(*b.humanoid,"skeleton"))
     walk(walk,n,Mat4::identity()); // Humanoid's own TRS is excluded.
   for (size_t j=0;j<b.joints.size();++j) {
     auto it=matrices.find(b.joints[j]);
