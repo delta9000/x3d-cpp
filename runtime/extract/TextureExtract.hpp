@@ -341,27 +341,40 @@ inline TexCoordGenDesc texCoordGenOf(const x3d::nodes::X3DNode *geom, bool *has,
 // placements of one textured DEF'd Shape cost one embedder call and one shared
 // buffer instead of N of each.
 //
+// `stale` (optional) holds Ready surfaces a §9.3.2 autoRefresh has retired
+// from `memo`: the refreshed url is asked again, and while it answers Pending
+// or Failed the previous surface stays on the ref, so a refresh never blanks a
+// texture. A Ready answer replaces the stale entry.
+//
 // only Ready results are memoized, deliberately. Pending means "not decoded yet,
 // retry on a later frame" — caching it would freeze the retry and the texture
 // would never appear. Failed is likewise re-offered, so a resolver that recovers
 // (a late mount, a warmed cache) is not permanently written off. Neither carries
 // pixel payload, so re-offering them costs nothing that matters.
+// The memo key of one url: the url alone for the one-argument resolver, else
+// the length-prefixed base and the url, so embedded separators cannot collide.
+inline std::string textureMemoKey(const std::string &url, const std::string &baseUrl,
+                                  bool withBase) {
+  return withBase ? std::to_string(baseUrl.size()) + ":" + baseUrl + url : url;
+}
+
 inline void resolveTextureRefs(
     std::vector<TextureRef> &refs, const TextureResolver &resolver,
     std::unordered_map<std::string, TexturePixelResult> *memo = nullptr,
-    const TextureResolverWithBase &resolverWithBase = {}) {
+    const TextureResolverWithBase &resolverWithBase = {},
+    std::unordered_map<std::string, TexturePixelResult> *stale = nullptr) {
   if (!resolver && !resolverWithBase) return; // defensive: never call a null std::function.
   for (TextureRef &ref : refs) {
     if (ref.source == TextureRef::Source::Multi) {
-      resolveTextureRefs(ref.multiStages, resolver, memo, resolverWithBase);
+      resolveTextureRefs(ref.multiStages, resolver, memo, resolverWithBase, stale);
       continue;
     }
     if (ref.source == TextureRef::Source::Cube && !ref.cubeFaces.empty()) {
-      resolveTextureRefs(ref.cubeFaces, resolver, memo, resolverWithBase); // Each cube face.
+      resolveTextureRefs(ref.cubeFaces, resolver, memo, resolverWithBase, stale); // Each cube face.
       continue;
     }
     if (ref.source == TextureRef::Source::Tex3D && !ref.tex3dSlices.empty()) {
-      resolveTextureRefs(ref.tex3dSlices, resolver, memo, resolverWithBase); // Each slice.
+      resolveTextureRefs(ref.tex3dSlices, resolver, memo, resolverWithBase, stale); // Each slice.
       continue;
     }
     // Url, an ImageCubeMapTexture's single six-face image, or an
@@ -373,10 +386,7 @@ inline void resolveTextureRefs(
     TexturePixelResult result = TexturePixelResult::makeFailed();
     for (const std::string &url : ref.url) {
       if (url.empty()) continue;
-      // Length-prefix the base so even embedded separators cannot collide.
-      // Preserve the legacy key for callers using the one-argument resolver.
-      const std::string key = resolverWithBase
-          ? std::to_string(ref.baseUrl.size()) + ":" + ref.baseUrl + url : url;
+      const std::string key = textureMemoKey(url, ref.baseUrl, static_cast<bool>(resolverWithBase));
       if (memo) {
         auto hit = memo->find(key);
         if (hit != memo->end()) {
@@ -389,10 +399,18 @@ inline void resolveTextureRefs(
           ? resolverWithBase(url, ref.baseUrl) : resolver(url);
       if (r.ready() || r.pending()) {
         if (memo && r.ready()) memo->emplace(key, r);
+        if (stale && r.ready()) stale->erase(key);
         result = std::move(r);
         break; // first non-failed URL wins (MFString fallback order).
       }
     }
+    if (stale && !result.ready())
+      for (const std::string &url : ref.url) {
+        const auto old = stale->find(textureMemoKey(url, ref.baseUrl, static_cast<bool>(resolverWithBase)));
+        if (old == stale->end()) continue;
+        result = old->second; // the refresh is still loading: keep the previous surface.
+        break;
+      }
     ref.resolvedPixels = std::move(result);
   }
 }

@@ -2,7 +2,7 @@
 title: SDK capabilities
 summary: Index of the current SDK surface, one row per capability, with the page that states its contract.
 tags: [reference, sdk, capabilities]
-updated: 2026-12-06
+updated: 2026-12-07
 related:
   - native-host-contract.md
   - seam-matrix.md
@@ -30,6 +30,7 @@ resource, and identity rules.
 | Serialization | XML, canonical XML, JSON, ClassicVRML, and VRML97 writers. | [Serialization](subsystems/codecs-writers.md) |
 | Prototype expansion | Local and resolved external declarations, instance fields, IS connections, and nested routes. | [Prototype expansion](subsystems/proto-expand.md) |
 | Inline composition | Inline and X3D 4.1 InlineGeometry (a geometry node from a url, including mesh files through `meshInlineResolver`). Parse-time expansion, IMPORT/EXPORT, and resolver-driven runtime replacement. Asset-loaded deferred Inlines keep source ancestry to bound self and mutual cycles, and fetched documents forward their reader, range, and expansion warnings with source context. | [Inline composition](subsystems/inline-expand.md) |
+| Content refresh | §9.3.2 `autoRefresh` and `autoRefreshTimeLimit` on every url node: Script, Inline and InlineGeometry, audio, url textures and movies, shader parts and programs, and FontLibrary reload through their resolvers on the interval. | [Asset resolution](subsystems/system-asset-io.md#autorefresh) |
 | Execution | Host-driven ticks, routes, event cascades, dirty-aware field writes inside and between ticks, and optional per-phase tick timings. | [Execution](subsystems/execution-context.md) |
 | Document validation | One `validate` call for reader (unknown nodes and fields, syntax recoveries, coerced values), document, ROUTE, HAnim, profile (honouring `<component>` statements) and DEF-name diagnostics with stable category tokens, the profile and version fit, and non-throwing loads that tell IO, parse and limit failures apart. | [Validation](subsystems/validation.md) |
 | Typed field values | `FieldValue` for every field type with type-checked writes, flat tuple spans, and a strict text codec that names the offending component. | [SDK facade](subsystems/sdk-facade.md#typed-field-values) |

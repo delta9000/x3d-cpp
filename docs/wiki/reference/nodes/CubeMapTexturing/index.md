@@ -15,4 +15,4 @@ Levels 1, 2, 3 · profiles: Full. Status columns are explained in the [node refe
 |---|---|---|---|---|---|---|---|
 | [ComposedCubeMapTexture](ComposedCubeMapTexture.md) | 1 | ◑ | — | — | 5 | 9/9 | REQ-CUBE |
 | [GeneratedCubeMapTexture](GeneratedCubeMapTexture.md) | 3 | ◑ | — | — | 2 | 3/5 | REQ-CUBE |
-| [ImageCubeMapTexture](ImageCubeMapTexture.md) | 2 | ◑ | — | — | 2 | 5/7 | REQ-CUBE, URL-AUTOREFRESH |
+| [ImageCubeMapTexture](ImageCubeMapTexture.md) | 2 | ◑ | — | — | 2 | 5/7 | REQ-CUBE |

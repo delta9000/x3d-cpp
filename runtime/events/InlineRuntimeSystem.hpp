@@ -5,6 +5,7 @@
 #include "X3DExecutionContext.hpp"
 #include "X3DSceneBridge.hpp"
 #include "X3DSystem.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "GeoNodes.hpp"
 #include "Vec3.hpp"
 #include "ViewDependentSystem.hpp"
@@ -24,7 +25,8 @@ namespace x3d::runtime {
 
 // §9.4.2: load=`FALSE` removes the content; a changed URL replaces it. The
 // same holds for an X3D 4.1 InlineGeometry, whose loaded geometry node stands
-// in its Shape's geometry slot while loaded.
+// in its Shape's geometry slot while loaded. A §9.3.2 autoRefresh
+// (UrlRefreshSystem) unloads the content and loads the url again.
 class InlineRuntimeSystem : public System {
 public:
   InlineRuntimeSystem(Scene &scene, InlineResolver resolver, std::string baseUrl)
@@ -62,11 +64,16 @@ public:
       if (auto it = geoLods_.find(node); it != geoLods_.end())
         updateGeoLod(node, it->second, ctx);
     // A parent unload can remove nested Inlines during this pass.
+    const auto *refresh = ctx.findSystem<UrlRefreshSystem>();
+    const auto generation = [refresh](const X3DNode *n) -> std::uint64_t {
+      return refresh ? refresh->generation(n) : 0;
+    };
     for (X3DNode *n : std::vector<X3DNode *>(inlines_)) {
       if (!seen_.count(n)) continue;
       auto it = loaded_.find(n);
       if (it != loaded_.end() &&
-          (!inline_detail::readLoad(*n) || it->second.url != inline_detail::readUrl(*n)))
+          (!inline_detail::readLoad(*n) || it->second.url != inline_detail::readUrl(*n) ||
+           it->second.generation != generation(n)))
         unload(n, ctx);
     }
 
@@ -124,14 +131,16 @@ public:
     ctx.markSceneTopologyChanged();
     for (const Splice &s : splices) {
       auto original = scene_.expandedInlines.at(s.group.get());
-      loaded_[original.get()] = {original, s.group, s.parent, inline_detail::readUrl(*original)};
+      loaded_[original.get()] = {original, s.group, s.parent, inline_detail::readUrl(*original),
+                                generation(original.get())};
       ctx.attachNewSubtree(s.group.get());
     }
     for (const auto &[group, original] : scene_.expandedInlines) {
       if (!original || seen_.count(original.get())) continue;
       X3DNode *parent = nullptr;
       if (auto owned = findGroup(group, parent)) {
-        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original)};
+        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original),
+                                   generation(original.get())};
         attach(original.get(), ctx);
       }
     }
@@ -326,6 +335,7 @@ private:
     std::shared_ptr<X3DNode> original, group;
     X3DNode *parent;
     MFString url;
+    std::uint64_t generation = 0; // UrlRefreshSystem::generation at load
   };
 
   std::shared_ptr<X3DNode> findGroup(X3DNode *target, X3DNode *&parent) const {

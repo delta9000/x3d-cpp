@@ -31,6 +31,7 @@ class ShaderSystem;
 class TextureProjectorSystem;
 class TextSystem;
 class GeneratedCubeMapSystem;
+class UrlRefreshSystem;
 class RenderedTextureSystem;
 class ParticleSystemSim;
 class DisSystem;
@@ -155,6 +156,13 @@ attachTextureProjectors(Scene &scene, X3DExecutionContext &ctx);
  */
 std::shared_ptr<TextSystem> attachText(Scene &scene, X3DExecutionContext &ctx,
                                        extract::FontMetrics metrics = {});
+
+/**
+ * @brief §9.3.2 autoRefresh / autoRefreshTimeLimit for every url node but
+ *        Script (ScriptSystem refreshes Script). Install it before the loaders
+ *        (attachStandardRuntime does), so a refresh lands in the tick it is due.
+ */
+std::shared_ptr<UrlRefreshSystem> attachUrlRefresh(Scene &scene, X3DExecutionContext &ctx);
 
 /**
  * @brief §34.4.2 GeneratedCubeMapTexture: reset `update` `NEXT_FRAME_ONLY` to
