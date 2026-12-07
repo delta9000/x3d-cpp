@@ -884,11 +884,17 @@ TEST_CASE("C feed: shader programs with stages, uniforms and sampler textures") 
 namespace {
 struct ValidatorLog {
   int calls = 0;
+  const x3d_session *session = nullptr; // probed for re-entry once set
+  x3d_status reentry = X3D_OK;
 };
 
 uint8_t rejectFirst(void *user, const x3d_shader *shader, const char **error) {
   auto &log = *static_cast<ValidatorLog *>(user);
   ++log.calls;
+  if (log.session) {
+    size_t count = 0;
+    log.reentry = x3d_session_item_count(log.session, &count);
+  }
   x3d_shader_data d{};
   if (x3d_shader_view(shader, &d) != X3D_OK) return 0;
   x3d_shader_field_data f{};
@@ -923,6 +929,13 @@ TEST_CASE("C feed: a host shader validator picks the next shader") {
   Session s(xml, &options);
   REQUIRE(s.items.size() == 1);
   CHECK(log.calls >= 2);
+  // A snapshot selects the shaders again; session calls from the validator are refused.
+  log.session = s.session;
+  const int before = log.calls;
+  s.snapshot();
+  REQUIRE(log.calls > before);
+  CHECK(log.reentry == X3D_ERR_BUSY);
+  log.session = nullptr;
   x3d_shader *shader = nullptr;
   REQUIRE(x3d_session_item_shader(s.session, s.items[0], &shader) == X3D_OK);
   x3d_shader_field_data f{};

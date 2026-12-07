@@ -42,7 +42,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (14)"
+??? note "Fixed and closed findings (15)"
 
     - **KDS-1** [critical/closed] (21.4.1, 21.4.2): No System drives KeySensor/StringSensor — all output events permanently silent (KeyState seam only feeds NavigationSystem).
     - **KDS-7** [critical/closed] (21.4.2): StringSensor enteredText accumulator (append char per key, emit running text) unimplemented.
@@ -55,6 +55,7 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **AUD-KDS-1** [minor/closed] (21.4.2): Deletion removes one UTF-8 byte instead of one character.
     - **AUD-KDS-2** [minor/closed] (21.4.2): enteredText is not cleared after finalText is generated.
+    - **C-ABI-STRINGSENSOR-KEYS** [minor/fixed] (21.4.2): C ABI hosts had no StringSensor terminate or delete key, so finalText and character deletion never happened in a C session.
     - **KDS-6** [minor/closed] (21.2): Key-device exclusive-focus arbitration — enabling one sensor must send enabled=FALSE to the others — unimplemented.
     - **KEYSENSOR-ENABLE-ACTIVATES** [minor/fixed] (21.2): Enabling a key device sensor did not set isActive TRUE; 21.2 says enabling causes isActive to be set TRUE, before any key is typed.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.

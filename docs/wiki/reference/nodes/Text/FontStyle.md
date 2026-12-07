@@ -19,7 +19,7 @@ FontStyle is an X3DFontStyleNode that defines the size, family, justification, a
 | Specification | [FontStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#FontStyle) (4.1 draft) |
 | Inherits | X3DFontStyleNode |
 | containerField | `fontStyle` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 6 of 9 fields |
@@ -42,7 +42,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-No open or deferred findings.
+- **C-ABI-TEXT-FONT** [major/open] (15.4.1; 15.4.2): C ABI hosts cannot supply font metrics or a glyph atlas: Text in a C session lays out with the SDK's monospace stub (0.6 em advance) and its glyph quads carry zero texture coordinates.
+    - The C++ seam is MeshBuildOptions::fontMetrics (FontMetrics.hpp, ADR-0025) with the atlas id and revision on MeshData. The C ABI needs a glyph-metrics callback in x3d\_session\_options and an accessor for a glyph mesh's atlas id.
 
 ??? note "Fixed and closed findings (13)"
 
