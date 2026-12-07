@@ -184,7 +184,9 @@ struct BoundingBoxDisplayDesc {
 };
 
 // §28.4.4-28.4.6: a displayed placement of a ReceiverPdu, SignalPdu or
-// TransmitterPdu whose whichGeometry is not -1. These nodes have no geometry
+// TransmitterPdu whose whichGeometry is not -1. Non-zero geoCoords place it
+// on the globe in its geoSystem (the east/up/south tangent frame there, as an
+// EspduTransform), inside the path's frame. These nodes have no geometry
 // field: the host draws the visualization whichGeometry selects (0 a text
 // trace, 1 the default geometry, higher values host-defined states) at
 // `world`, inside the node's bounding box (bboxCenter, bboxSize; size -1 is

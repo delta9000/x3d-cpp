@@ -19,9 +19,9 @@ SignalPdu is a networked Protocol Data Unit (PDU) information node that communic
 | Specification | [SignalPdu](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/dis.html#SignalPdu) (4.1 draft) |
 | Inherits | X3DNetworkSensorNode, X3DBoundedObject |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 5 of 34 fields |
 
 ## Fields
@@ -41,8 +41,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
 | `encodingScheme` | SFInt32 | inputOutput | `0` |  | 3.0 | — |  |
 | `entityID` | SFInt32 | inputOutput | `0` |  | 3.0 | — |  |
-| `geoCoords` | SFVec3d | inputOutput | `0 0 0` |  | 3.0 | — | **Gap:** DIS-PDU-GEOCOORDS (open) |
-| `geoSystem` | MFString | initializeOnly | `"GD" "WE"` |  | 3.0 | — | **Gap:** DIS-PDU-GEOCOORDS (open) |
+| `geoCoords` | SFVec3d | inputOutput | `0 0 0` |  | 3.0 | — | DIS-PDU-GEOCOORDS (fixed) |
+| `geoSystem` | MFString | initializeOnly | `"GD" "WE"` |  | 3.0 | — | DIS-PDU-GEOCOORDS (fixed) |
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | — |  |
 | `isNetworkReader` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
 | `isNetworkWriter` | SFBool | outputOnly |  |  | 3.0 | 1 |  |
@@ -67,9 +67,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **DIS-PDU-GEOCOORDS** [low/open] (28.4.4, 28.4.5, 28.4.6): geoCoords and geoSystem are not read on the three radio PDU nodes; only EspduTransform places itself on the globe.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **NSN-10** [major/fixed · interpretation] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -78,6 +78,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **DIS-RECEIVE-TIMESTAMP** [minor/fixed · interpretation] (28.2.3): A reader's timestamp output was the tick the PDU arrived; it now comes from the received PDU's header timestamp.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **DIS-PDU-GEOCOORDS** [low/fixed] (28.4.4, 28.4.5, 28.4.6): geoCoords and geoSystem are not read on the three radio PDU nodes; only EspduTransform places itself on the globe.
     - **DIS-WHICHGEOMETRY** [low/fixed] (28.4.4, 28.4.5, 28.4.6): whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select.
 
 ## Scenes

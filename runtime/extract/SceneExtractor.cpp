@@ -978,6 +978,13 @@ std::vector<DisPduVisualDesc> SceneExtractor::disPduVisuals() const {
     d.node = n;
     d.path = path;
     d.world = frameAlong(path);
+    // §28.4.4-28.4.6: non-zero geoCoords place the radio on the globe in its
+    // geoSystem, as for EspduTransform; the box is in that tangent frame.
+    const SFVec3d coords = geo::fieldOf<SFVec3d>(*n, "geoCoords", {0, 0, 0});
+    Mat4 tangent;
+    if ((coords.x != 0 || coords.y != 0 || coords.z != 0) &&
+        geo::tangentFrameOf(*n, coords, tangent, ctx_.geoProjection()))
+      d.world = d.world * tangent;
     d.whichGeometry = which;
     d.bboxCenter = geombounds::getField<SFVec3f>(*n, "bboxCenter", SFVec3f{0.0f, 0.0f, 0.0f});
     d.bboxSize = geombounds::getField<SFVec3f>(*n, "bboxSize", SFVec3f{-1.0f, -1.0f, -1.0f});

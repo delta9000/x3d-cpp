@@ -260,6 +260,26 @@ TEST_CASE("view dependent: geo proximity") {
   CHECK(getF<SFTime>(ps, "exitTime") > 0);
 }
 
+// X3D 3.3 renamed geoCenter to center (an SFVec3d in geoSystem coordinates).
+TEST_CASE("view dependent: GeoProximitySensor center places the box") {
+  auto ps = createX3DNode("GeoProximitySensor");
+  setF(ps, "geoOrigin", std::any(localGeoOrigin()));
+  setF(ps, "size", std::any(SFVec3f{20, 20, 20}));
+  auto vp = createX3DNode("Viewpoint");
+  setF(vp, "position", std::any(SFVec3f{100, 0, 0}));
+  Scene scene; scene.addRootNode(vp); scene.addRootNode(ps);
+  X3DExecutionContext ctx; ctx.buildSceneGraph(scene);
+  SFVec3d there;
+  REQUIRE(geo::fromWorld(*ps, SFVec3f{100, 0, 0}, there, ctx.geoProjection()));
+  auto vds = std::make_shared<ViewDependentSystem>();
+  vds->attach(ps.get(), ctx); ctx.addSystem(vds);
+  ctx.tick(0.0);
+  CHECK_FALSE(getF<SFBool>(ps, "isActive")); // box at the origin
+  setF(ps, "center", std::any(there));
+  ctx.tick(1.0);
+  CHECK(getF<SFBool>(ps, "isActive"));
+}
+
 TEST_CASE("view dependent: geo proximity use union") {
   auto ps = createX3DNode("GeoProximitySensor");
   setF(ps, "geoOrigin", std::any(localGeoOrigin()));

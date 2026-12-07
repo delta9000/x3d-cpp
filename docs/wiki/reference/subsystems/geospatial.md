@@ -68,7 +68,9 @@ node converts through it:
   multiplied by `max(1, elevation / 10)` (never below the authored values); an
   unlimited visibility limit stays unlimited (ADR-0054).
 - Behaviour: GeoPositionInterpolator interpolates in its geoSystem;
-  GeoProximitySensor (tangent box at `geoCenter`, `geoCoord_changed`);
+  GeoProximitySensor (tangent box at `center`, the X3D 3.3 name of
+  `geoCenter`, in geoSystem coordinates and not scaled by UNIT; a zero `center`
+  falls back to `geoCenter`; `geoCoord_changed`);
   GeoTouchSensor (`hitGeoCoord_changed`); GeoLOD loads rootUrl when rootNode is
   empty, waits for all specified child URLs before switching, and unloads
   children outside range. The children output and extractor use the displayed set.

@@ -10,6 +10,7 @@
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
+#include <cmath>
 #include <memory>
 
 using namespace x3d::core;
@@ -140,4 +141,22 @@ TEST_CASE("DIS radio PDUs: whichGeometry selects the visualization") {
   setF(receiver, "whichGeometry", std::any(SFInt32{3}));
   visuals = ex.disPduVisuals();
   CHECK(visuals[0].whichGeometry == 3);
+}
+
+TEST_CASE("DIS radio PDUs: geoCoords place the visual on the globe") {
+  auto receiver = createX3DNode("ReceiverPdu");
+  setF(receiver, "geoSystem", std::any(std::vector<std::string>{"GC"}));
+  setF(receiver, "geoCoords", std::any(SFVec3d{6378137, 0, 0}));
+  Scene scene;
+  scene.addRootNode(receiver);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor ex(ctx, scene);
+  ex.fullSnapshot();
+  auto visuals = ex.disPduVisuals();
+  REQUIRE(visuals.size() == 1);
+  const SFVec3f at = visuals[0].world.transformPoint({0, 0, 0});
+  CHECK(at.x == doctest::Approx(6378137.0f).epsilon(1e-6));
+  CHECK(std::fabs(at.y) < 1.0f);
+  CHECK(std::fabs(at.z) < 1.0f);
 }
