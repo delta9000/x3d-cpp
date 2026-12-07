@@ -32,6 +32,7 @@
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include "CoreTypes.hpp"
@@ -108,16 +109,34 @@ public:
     }
     auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node);
     if (!collection) return;
-    if (!collection->getEnabled()) return;
+    // §37.4.11: enabled says whether this collection runs for each frame, so a
+    // disabled one stays a member and starts once it is enabled.
+    members_.insert(collection);
+    if (collection->getEnabled()) enroll(collection, ctx);
+  }
 
+  void detach(X3DNode *node, X3DExecutionContext &) override {
+    if (auto *sensor = dynamic_cast<xn::CollisionSensor *>(node))
+      reporter_.removeSensor(sensor);
+    if (auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node)) {
+      members_.erase(collection);
+      std::erase(enabledWrites_, collection);
+    }
+    retire(node);
+  }
+
+private:
+  // Build `collection`'s world, bodies and joints in the engine.
+  void enroll(xn::RigidBodyCollection *collection, X3DExecutionContext &ctx) {
     WorldHandle world = backend_->createWorld(collection->getGravity());
     if (world == kInvalidWorldHandle) return;
     worlds_[collection] = world;
     CollectionState &state = collections_[collection];
     state.world = world;
     // §37.4.6: collidables of a CollisionSpace with useGeometry FALSE collide
-    // by their bounds.
-    const auto boundsOnly = boundsOnlyCollidables(*collection, &state.spaces);
+    // by their bounds; a disabled CollisionSpace or collider takes its
+    // collidables out of collision detection (§37.3.2, §37.4.4).
+    const ColliderFilter filter = colliderFilter(*collection, &state.spaces);
     // §37.4.11: Contacts sent to set_contacts act on the next step.
     collection->setOnSet_contactsHandler(
         ctx.guardCallback(*this, [this, collection](const MFNode &contacts) {
@@ -140,7 +159,7 @@ public:
       BodyShape bodyShape;
       extract::MeshBuildOptions meshOptions;
       meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
-      if (!buildBodyShape(*body, ctx.geoProjection(), meshOptions, bodyShape, &boundsOnly)) {
+      if (!buildBodyShape(*body, ctx.geoProjection(), meshOptions, bodyShape, &filter)) {
         if (bodyShape.enabledCollidables > 0) {
           // Every enabled collidable has geometry with no surface (lines,
           // points, empty) or past the triangle budget.
@@ -248,9 +267,8 @@ public:
     backend_->setSolverSettings(world, solver);
   }
 
-  void detach(X3DNode *node, X3DExecutionContext &) override {
-    if (auto *sensor = dynamic_cast<xn::CollisionSensor *>(node))
-      reporter_.removeSensor(sensor);
+  // Take `node` out of the engine: a collection's world, or one body.
+  void retire(X3DNode *node) {
     if (auto *collection = dynamic_cast<xn::RigidBodyCollection *>(node);
         collection && collections_.erase(collection))
       collection->setOnSet_contactsHandler({});
@@ -277,10 +295,35 @@ public:
     }
   }
 
+  // §37.4.11: start a collection enabled since the last step and stop one
+  // disabled since, before this frame's step. A restarted collection resumes
+  // from its bodies' current field values.
+  void applyEnabledWrites(X3DExecutionContext &ctx) {
+    if (enabledWrites_.empty()) return;
+    const std::vector<xn::RigidBodyCollection *> writes = std::move(enabledWrites_);
+    enabledWrites_.clear();
+    for (xn::RigidBodyCollection *collection : writes) {
+      if (!members_.contains(collection)) continue;
+      const bool running = worlds_.contains(collection);
+      if (collection->getEnabled() && !running) enroll(collection, ctx);
+      else if (!collection->getEnabled() && running) retire(collection);
+    }
+  }
+
+public:
   /** Clamp long frame gaps and integrate fixed substeps; the first update does not step.
    *  Post poses as RigidBody events to update fields and dispatch ROUTEs. */
   void step(double now, X3DExecutionContext &ctx) {
-    if (!backend_ || bodies_.empty()) return;
+    if (!backend_) return;
+    applyEnabledWrites(ctx);
+    if (bodies_.empty()) {
+      // Nothing runs, but the clock keeps going: a collection enabled later
+      // starts from that frame, not from the last step before it stopped.
+      haveLast_ = true;
+      lastNow_ = now;
+      accumulator_ = 0.0;
+      return;
+    }
 
     // Guard the step to fire once per timestamp: the context re-invokes update()
     // on every cascade do-while pass (§4.4.8.3 step 4); stepping the integrator
@@ -566,21 +609,27 @@ private:
     ignoredContacts_ += state.contacts.size() - applied;
   }
 
-  // §37.4.6: a useGeometry change rebuilds the shapes of the collection's
-  // bodies, keeping their mass and pose.
+  // §37.3.1, §37.3.2, §37.4.4, §37.4.6: a change to a collidable's or
+  // CollisionSpace's enabled, the collider's enabled or a useGeometry
+  // rebuilds the shapes of the collection's bodies, keeping their mass and
+  // pose. A body left with no enabled collidable moves but collides with
+  // nothing.
   void rebuildShapes(X3DExecutionContext &ctx) {
     for (auto &[collection, state] : collections_) {
       if (!state.shapesDirty) continue;
       state.shapesDirty = false;
       state.spaces.clear();
-      const auto boundsOnly = boundsOnlyCollidables(*collection, &state.spaces);
+      const ColliderFilter filter = colliderFilter(*collection, &state.spaces);
       extract::MeshBuildOptions meshOptions;
       meshOptions.nurbsWeightMode = ctx.nurbsWeightMode();
       for (const Mapped &m : bodies_) {
         if (m.collection != collection) continue;
         BodyShape shape;
-        if (!buildBodyShape(*m.body, ctx.geoProjection(), meshOptions, shape, &boundsOnly))
-          continue;
+        if (!buildBodyShape(*m.body, ctx.geoProjection(), meshOptions, shape, &filter)) {
+          if (shape.enabledCollidables > 0) continue; // no surface: keep the old shape
+          shape.shape = massShape(*m.body);
+          shape.shape.collides = false;
+        }
         if (!backend_->setBodyShape(m.world, m.handle, shape.shape)) continue;
         if (auto ref = bodyRef_.find({m.world, m.handle}); ref != bodyRef_.end())
           ref->second.partNodes = std::move(shape.partNodes);
@@ -598,6 +647,24 @@ private:
   void onBodyWrite(const FieldAddress &a) {
     std::string field = a.field;
     if (field.rfind("set_", 0) == 0) field = field.substr(4);
+    if (field == "enabled") {
+      if (auto *collection = dynamic_cast<xn::RigidBodyCollection *>(a.node)) {
+        if (members_.contains(collection) &&
+            std::find(enabledWrites_.begin(), enabledWrites_.end(), collection) ==
+                enabledWrites_.end())
+          enabledWrites_.push_back(collection);
+        return;
+      }
+      if (dynamic_cast<const xn::X3DNBodyCollidableNode *>(a.node)) {
+        for (auto &[collection, state] : collections_) state.shapesDirty = true;
+        return;
+      }
+      for (auto &[collection, state] : collections_)
+        if (collection->getCollider().get() == a.node ||
+            std::find(state.spaces.begin(), state.spaces.end(), a.node) != state.spaces.end())
+          state.shapesDirty = true;
+      return;
+    }
     if (field == "useGeometry") {
       for (auto &[collection, state] : collections_)
         if (std::find(state.spaces.begin(), state.spaces.end(), a.node) != state.spaces.end())
@@ -729,6 +796,10 @@ private:
   std::unique_ptr<JointDriver> joints_; // §37 joints of every enrolled collection
   std::vector<Mapped> bodies_;
   std::unordered_map<X3DNode *, WorldHandle> worlds_;
+  /// Every RigidBodyCollection in the scene, enabled or not.
+  std::unordered_set<xn::RigidBodyCollection *> members_;
+  /// Collections whose enabled was written since the last step, in write order.
+  std::vector<xn::RigidBodyCollection *> enabledWrites_;
   std::unordered_map<const xn::RigidBodyCollection *, CollectionState> collections_;
   std::size_t appliedThisTick_ = 0;
   std::size_t lastAppliedContacts_ = 0;
@@ -760,7 +831,7 @@ private:
   std::size_t unmappedContacts_ = 0;  // contacts whose body wasn't enrolled
 };
 
-/// §37: attach a PhysicsSystem for every enabled RigidBodyCollection in
+/// §37: attach a PhysicsSystem for every RigidBodyCollection in
 /// `scene` (CollisionSensors first, so contact reporting is ready for the first
 /// step) and add it to `ctx`. Returns null, attaching nothing, when
 /// `options.backend` is null or the scene has no RigidBodyCollection.

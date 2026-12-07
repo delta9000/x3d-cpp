@@ -22,7 +22,7 @@ CollisionSpace holds collection of objects considered together for resolution of
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1, touching 4 of 8 fields |
+| Scenes | 2, touching 4 of 8 fields |
 
 ## Fields
 
@@ -34,7 +34,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.2 | 1 |  |
 | `collidables` | MFNode | inputOutput |  |  | 3.2 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 2 | CONF-RBP-COLLIDER-ENABLED (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `useGeometry` | SFBool | inputOutput | `false` |  | 3.2 | 1 | RBP-SET-CONTACTS (fixed) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
@@ -43,9 +43,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **CONF-RBP** [major/fixed] (37): CollisionSensor reports collisions: contacts (Contact nodes), intersections, and isActive are emitted from the watched CollisionCollection's collidables (§37.4.4-.4.7).
+    - **CONF-RBP-COLLIDER-ENABLED** [major/fixed] (37.3.1, 37.3.2, 37.4.4): CollisionCollection.enabled and CollisionSpace.enabled only silenced CollisionSensors: bodies kept colliding. A run-time change to a collidable's enabled was ignored.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
@@ -55,3 +56,4 @@ No open or deferred findings.
 ## Scenes
 
 - [`RigidBodyPhysics/collision-space`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/collision-space.yaml)
+- [`RigidBodyPhysics/disabled-collision-detection`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/disabled-collision-detection.yaml)

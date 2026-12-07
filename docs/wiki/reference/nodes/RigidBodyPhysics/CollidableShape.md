@@ -33,7 +33,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.2 | — |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.2 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 | CONF-RBP-COLLIDER-ENABLED (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `rotation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.2 | 1 |  |
 | `shape` | SFNode | initializeOnly | `NULL` |  | 3.2 | — |  |
@@ -44,8 +44,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
+    - **CONF-RBP-COLLIDER-ENABLED** [major/fixed] (37.3.1, 37.3.2, 37.4.4): CollisionCollection.enabled and CollisionSpace.enabled only silenced CollisionSensors: bodies kept colliding. A run-time change to a collidable's enabled was ignored.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **RBP-COLLIDABLE-RENDER** [major/fixed] (37.3.1, 37.4.2, 37.4.3, 37.4.11): A collidable in the transformation hierarchy was drawn without its translation and rotation and did not follow its body; shapes under a RigidBodyCollection were drawn.

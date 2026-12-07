@@ -16,14 +16,14 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | [BallJoint](BallJoint.md) | 2 | ✓ | — | — | 2 | 6/7 | — |
 | [CollidableOffset](CollidableOffset.md) | 1 | ✓ | — | — | 1 | 3/9 | — |
 | [CollidableShape](CollidableShape.md) | 1 | ✓ | — | — | 2 | 3/9 | — |
-| [CollisionCollection](CollisionCollection.md) | 1 | ✓ | — | — | 1 | 6/16 | — |
+| [CollisionCollection](CollisionCollection.md) | 1 | ✓ | — | — | 2 | 7/16 | — |
 | [CollisionSensor](CollisionSensor.md) | 1 | ✓ | — | ✓ | 1 | 5/7 | — |
-| [CollisionSpace](CollisionSpace.md) | 1 | ✓ | — | — | 1 | 4/8 | — |
+| [CollisionSpace](CollisionSpace.md) | 1 | ✓ | — | — | 2 | 4/8 | — |
 | [Contact](Contact.md) | 2 | ✓ | — | — | 1 | 8/17 | — |
 | [DoubleAxisHingeJoint](DoubleAxisHingeJoint.md) | 2 | ✓ | — | — | 2 | 7/26 | — |
 | [MotorJoint](MotorJoint.md) | 2 | ✓ | — | — | 1 | 7/27 | — |
 | [RigidBody](RigidBody.md) | 2 | ✓ | — | — | 8 | 10/28 | — |
-| [RigidBodyCollection](RigidBodyCollection.md) | 2 | ✓ | — | — | 2 | 5/21 | — |
+| [RigidBodyCollection](RigidBodyCollection.md) | 2 | ✓ | — | — | 3 | 6/21 | — |
 | [SingleAxisHingeJoint](SingleAxisHingeJoint.md) | 2 | ✓ | — | — | 1 | 6/14 | — |
 | [SliderJoint](SliderJoint.md) | 2 | ✓ | — | — | 1 | 7/12 | — |
 | [UniversalJoint](UniversalJoint.md) | 2 | ✓ | — | — | 1 | 7/15 | — |

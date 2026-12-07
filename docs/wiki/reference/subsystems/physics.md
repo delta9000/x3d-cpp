@@ -130,12 +130,16 @@ builds each body's collision shape with `buildBodyShape`:
 | CollidableOffset | Its collidable, placed by the offset's translation and rotation; nesting composes, up to 64 levels |
 | CollidableShape whose nearest enclosing CollisionSpace in the collection's `collider` has `useGeometry FALSE` (the default) | The box bounding its geometry, centred on the geometry's bounds |
 | `enabled FALSE` | Left out |
+| CollidableShape under a CollisionSpace with `enabled FALSE`, at any depth in the `collider` (§37.3.2) | Left out |
+| Every CollidableShape of the collection, when its `collider` has `enabled FALSE` (§37.4.4) | Left out |
 
 CollidableShapes outside any CollisionSpace, and those under a space with
-`useGeometry TRUE`, keep their geometry (§37.4.6). A run-time `useGeometry`
-change rebuilds the shapes of the collection's bodies before the next step
+`useGeometry TRUE`, keep their geometry (§37.4.6). A run-time change to
+`useGeometry`, or to the `enabled` of a collidable, a CollisionSpace or the
+`collider`, rebuilds the shapes of the collection's bodies before the next step
 through `PhysicsBackend::setBodyShape`, which keeps each body's mass, inertia,
-centre of mass and pose.
+centre of mass and pose. A body left with no enabled collidable becomes a
+`GHOST`, and returns to colliding when one is enabled again.
 
 Each part sits at its collidables' composed translation and rotation from the
 body's centre (§37.3.1). One part at no offset is a plain shape; anything else
@@ -153,6 +157,12 @@ Sphere or Cylinder `massDensityModel` gives the inertia of the body's mass
 spread through that solid (Cylinder about Y); otherwise the engine derives it
 from the collision shape. Jolt integrates every rotation exactly, which is what
 `useFiniteRotation` and `finiteRotationAxis` ask for, so they need no setting.
+
+A RigidBodyCollection's `enabled` is read each frame (§37.4.11). Setting it
+FALSE destroys the collection's world before that frame's step, so its bodies
+hold their last pose and report nothing; setting it TRUE builds the world again
+from the bodies' current field values and steps it from that frame. A
+collection authored with `enabled FALSE` starts the first time it is enabled.
 
 Removing a RigidBodyCollection destroys its backend world (`destroyWorld`).
 Removing a RigidBody from a collection that stays removes it from the engine

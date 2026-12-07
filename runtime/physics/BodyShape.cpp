@@ -144,7 +144,7 @@ struct Walker {
   const geo::GeoProjection &projection;
   const extract::MeshBuildOptions &options;
   BodyShape &out;
-  const std::unordered_set<const X3DNode *> *boundsOnly = nullptr;
+  const ColliderFilter *filter = nullptr;
   std::size_t triangleBudget = kMaxCollisionTriangles;
 
   void walk(const SFNode &node, const Placement &parent, std::size_t depth) {
@@ -158,11 +158,12 @@ struct Walker {
     }
     auto *cs = dynamic_cast<const xn::CollidableShape *>(node.get());
     if (cs == nullptr) return;
+    if (filter != nullptr && (filter->allOff || filter->off.contains(node.get()))) return;
     ++out.enabledCollidables;
     auto *shapeNode = dynamic_cast<const xn::Shape *>(cs->getShape().get());
     ShapePart part;
     SFVec3f center{0, 0, 0};
-    const bool bounds = boundsOnly != nullptr && boundsOnly->contains(node.get());
+    const bool bounds = filter != nullptr && filter->boundsOnly.contains(node.get());
     const X3DNode *geom = shapeNode ? shapeNode->getGeometry().get() : nullptr;
     if (shapeNode == nullptr ||
         !(bounds ? boundsShape(geom, projection, options, part.shape, center)
@@ -192,9 +193,9 @@ struct Walker {
 
 bool buildBodyShape(const xn::RigidBody &body, const geo::GeoProjection &projection,
                     const extract::MeshBuildOptions &options, BodyShape &out,
-                    const std::unordered_set<const X3DNode *> *boundsOnly) {
+                    const ColliderFilter *filter) {
   out = BodyShape{};
-  Walker w{projection, options, out, boundsOnly, kMaxCollisionTriangles, {}, {}, {}};
+  Walker w{projection, options, out, filter, kMaxCollisionTriangles, {}, {}, {}};
   for (const SFNode &g : body.getGeometry()) w.walk(g, Placement{}, 0);
   if (w.parts.empty()) return false;
   out.partNodes = std::move(w.nodes);
@@ -210,34 +211,38 @@ bool buildBodyShape(const xn::RigidBody &body, const geo::GeoProjection &project
 namespace {
 
 // Depth-first over collidables; `bounds` is the nearest enclosing space's
-// choice (false outside any space).
-void collectBounds(const SFNode &node, bool bounds, std::size_t depth,
-                   std::unordered_set<const X3DNode *> &out,
-                   std::unordered_set<const X3DNode *> &visited,
+// choice (false outside any space), `off` whether any enclosing space is
+// disabled.
+void collectFilter(const SFNode &node, bool bounds, bool off, std::size_t depth,
+                   ColliderFilter &out, std::unordered_set<const X3DNode *> &visited,
                    std::vector<const X3DNode *> *spaces) {
   if (!node || depth > kMaxCollidableNesting) return;
   if (auto *space = dynamic_cast<const xn::CollisionSpace *>(node.get())) {
     if (!visited.insert(space).second) return;
     if (spaces) spaces->push_back(space);
     for (const SFNode &c : space->getCollidables())
-      collectBounds(c, !space->getUseGeometry(), depth + 1, out, visited, spaces);
+      collectFilter(c, !space->getUseGeometry(), off || !space->getEnabled(), depth + 1, out,
+                    visited, spaces);
   } else if (auto *offset = dynamic_cast<const xn::CollidableOffset *>(node.get())) {
     if (!visited.insert(offset).second) return;
-    collectBounds(offset->getCollidable(), bounds, depth + 1, out, visited, spaces);
-  } else if (dynamic_cast<const xn::CollidableShape *>(node.get()) && bounds) {
-    out.insert(node.get());
+    collectFilter(offset->getCollidable(), bounds, off, depth + 1, out, visited, spaces);
+  } else if (dynamic_cast<const xn::CollidableShape *>(node.get())) {
+    if (bounds) out.boundsOnly.insert(node.get());
+    if (off) out.off.insert(node.get());
   }
 }
 
 } // namespace
 
-std::unordered_set<const X3DNode *>
-boundsOnlyCollidables(const xn::RigidBodyCollection &collection,
-                      std::vector<const X3DNode *> *spaces) {
-  std::unordered_set<const X3DNode *> out, visited;
+ColliderFilter colliderFilter(const xn::RigidBodyCollection &collection,
+                              std::vector<const X3DNode *> *spaces) {
+  ColliderFilter out;
+  std::unordered_set<const X3DNode *> visited;
   auto *cc = dynamic_cast<const xn::CollisionCollection *>(collection.getCollider().get());
   if (cc == nullptr) return out;
-  for (const SFNode &c : cc->getCollidables()) collectBounds(c, false, 0, out, visited, spaces);
+  out.allOff = !cc->getEnabled();
+  for (const SFNode &c : cc->getCollidables())
+    collectFilter(c, false, false, 0, out, visited, spaces);
   return out;
 }
 

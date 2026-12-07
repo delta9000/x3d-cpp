@@ -1177,8 +1177,12 @@ bool JoltBackend::setBodyShape(WorldHandle world, BodyHandle body, const ShapeDe
     if (res.HasError()) return false;
     next = res.Get();
   }
-  w.physics->GetBodyInterface().SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false,
-                                         EActivation::Activate);
+  BodyInterface &bi = w.physics->GetBodyInterface();
+  bi.SetShape(b->GetID(), next, /*inUpdateMassProperties=*/false, EActivation::Activate);
+  // A shape that no longer collides makes the body a ghost, and back.
+  bi.SetObjectLayer(b->GetID(), !shape.collides ? Layers::GHOST
+                                : b->IsDynamic() ? Layers::MOVING
+                                                 : Layers::NON_MOVING);
   return true;
 }
 

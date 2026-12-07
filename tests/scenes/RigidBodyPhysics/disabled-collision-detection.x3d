@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head><component name="RigidBodyPhysics" level="2"/></head>
+  <Scene>
+    <RigidBodyCollection DEF="C1">
+      <RigidBody DEF="Floor1" containerField="bodies" fixed="true">
+        <CollidableShape DEF="FloorShape1" containerField="geometry"><Shape containerField="shape"><Box size="20 0.2 20"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Ball1" containerField="bodies" position="0 1 0">
+        <CollidableShape DEF="BallShape1" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <CollisionCollection DEF="Collider1" containerField="collider" enabled="true">
+        <CollisionSpace DEF="Space1" enabled="true"><CollidableShape USE="FloorShape1"/><CollidableShape USE="BallShape1"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+    <RigidBodyCollection DEF="C2">
+      <RigidBody DEF="Floor2" containerField="bodies" fixed="true">
+        <CollidableShape DEF="FloorShape2" containerField="geometry"><Shape containerField="shape"><Box size="20 0.2 20"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Ball2" containerField="bodies" position="0 1 0">
+        <CollidableShape DEF="BallShape2" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <CollisionCollection DEF="Collider2" containerField="collider" enabled="false">
+        <CollisionSpace DEF="Space2" enabled="true"><CollidableShape USE="FloorShape2"/><CollidableShape USE="BallShape2"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+    <RigidBodyCollection DEF="C3">
+      <RigidBody DEF="Floor3" containerField="bodies" fixed="true">
+        <CollidableShape DEF="FloorShape3" containerField="geometry"><Shape containerField="shape"><Box size="20 0.2 20"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Ball3" containerField="bodies" position="0 1 0">
+        <CollidableShape DEF="BallShape3" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <CollisionCollection DEF="Collider3" containerField="collider" enabled="true">
+        <CollisionSpace DEF="Space3" enabled="false"><CollidableShape USE="FloorShape3"/><CollidableShape USE="BallShape3"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+    <RigidBodyCollection DEF="C4">
+      <RigidBody DEF="Floor4" containerField="bodies" fixed="true">
+        <CollidableShape DEF="FloorShape4" containerField="geometry"><Shape containerField="shape"><Box size="20 0.2 20"/></Shape></CollidableShape>
+      </RigidBody>
+      <RigidBody DEF="Ball4" containerField="bodies" position="0 1 0">
+        <CollidableShape DEF="BallShape4" containerField="geometry"><Shape containerField="shape"><Sphere radius="0.5"/></Shape></CollidableShape>
+      </RigidBody>
+      <CollisionCollection DEF="Collider4" containerField="collider" enabled="true">
+        <CollisionSpace DEF="Space4" enabled="true"><CollidableShape USE="FloorShape4"/><CollidableShape USE="BallShape4"/></CollisionSpace>
+      </CollisionCollection>
+    </RigidBodyCollection>
+  </Scene>
+</X3D>
