@@ -358,10 +358,6 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   } else {
     expectPunct(tok, '}', "node body close");
   }
-  // Preserve inline Script URL source in sourceCode for runtime execution.
-
-  if (rawTypeName == "Script")
-    mirrorScriptSource(*node);
   return node;
 }
 
@@ -533,29 +529,6 @@ void ClassicVrmlReader::parseOpaqueFieldValue(VrmlTokenizer &tok, runtime::Scene
     return;
   }
   opaque->attributes.emplace_back(field, opaque::toWire(value));
-}
-
-void ClassicVrmlReader::mirrorScriptSource(X3DNode &node) {
-  const FieldTable &table = node.fields();
-  const FieldInfo *urlF = build::findField(table, "url");
-  const FieldInfo *srcF = build::findField(table, "sourceCode");
-  if (!urlF || !srcF || !urlF->get || !srcF->set || !srcF->get)
-    return;
-  // Respect an explicit sourceCode value (do not overwrite).
-  std::any srcAny = srcF->get(node);
-  if (srcAny.has_value()) {
-    const auto *cur = std::any_cast<SFString>(&srcAny);
-    if (cur && !cur->empty())
-      return;
-  }
-  std::any urlAny = urlF->get(node);
-  const auto *url = std::any_cast<MFString>(&urlAny);
-  if (!url)
-    return;
-  std::string source = build::decodeInlineScriptSource(*url);
-  if (source.empty())
-    return;
-  srcF->set(node, std::any(SFString(source)));
 }
 
 void ClassicVrmlReader::parseNodeBody(

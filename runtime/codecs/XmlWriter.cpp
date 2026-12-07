@@ -7,6 +7,7 @@
 #include "XmlLite.hpp"
 
 #include <sstream>
+#include <stdexcept>
 
 namespace x3d::codec {
 
@@ -100,8 +101,14 @@ void XmlWriter::indent(std::ostringstream &os, int depth) {
 void XmlWriter::render(const xml::Element &el, std::ostringstream &os,
                        int depth) {
   indent(os, depth);
+  // An unknown node keeps its authored element and attribute names; one that
+  // is not an XML Name cannot be written without changing the document.
+  if (!xml::isName(el.name))
+    throw std::runtime_error("XML writer: invalid element name '" + el.name + "'");
   os << "<" << el.name;
   for (const auto &a : el.attributes) {
+    if (!xml::isName(a.first))
+      throw std::runtime_error("XML writer: invalid attribute name '" + a.first + "'");
     os << " " << a.first << "=\"" << xml::escape(a.second) << "\"";
   }
   if (el.children.empty() && el.text.empty()) {

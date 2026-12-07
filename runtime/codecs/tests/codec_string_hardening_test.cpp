@@ -864,3 +864,72 @@ TEST_CASE("writers replace malformed UTF-8 with U+FFFD") {
   CHECK(codec::utf8::sanitize("\xf4\x90\x80\x80") == fffd + fffd + fffd + fffd);
   CHECK(codec::utf8::sanitize("\xf0\x9f\x99\x82") == "\xf0\x9f\x99\x82");
 }
+
+// A name written bare into ClassicVRML that is not one identifier token would
+// add statements: this DEF once turned into a separate Script node on reparse.
+TEST_CASE("ClassicVRML writers refuse names that are not identifiers") {
+  const auto doc = codec::XmlReader().readDocument(
+      "<X3D profile='Immersive' version='4.0'><Scene>"
+      "<Transform DEF='T Script { url \"ecmascript:function initialize(){}\" } DEF U'/>"
+      "</Scene></X3D>");
+  CHECK_THROWS_WITH_AS(codec::VrmlWriter().writeDocument(doc),
+                       doctest::Contains("invalid ClassicVRML identifier"), std::runtime_error);
+  CHECK_THROWS_AS(codec::Vrml97Writer().writeDocument(doc), std::runtime_error);
+
+  const char *const names[] = {
+      "<X3D profile='Immersive Full' version='4.0'><Scene/></X3D>",
+      "<X3D profile='Immersive' version='4.0'><head><component name='CAD x' level='1'/></head>"
+      "<Scene/></X3D>",
+      "<X3D profile='Immersive' version='4.0'><Scene><Group DEF='A'/>"
+      "<TimeSensor DEF='B'/><ROUTE fromNode='B' fromField='time' toNode='A' toField='a.b'/>"
+      "</Scene></X3D>",
+      "<X3D profile='Immersive' version='4.0'><Scene><Group DEF='TO'/></Scene></X3D>",
+      "<X3D profile='Immersive' version='4.0'><Scene><Group DEF='a:b'/></Scene></X3D>",
+  };
+  for (const char *xml : names)
+    CHECK_THROWS_AS(codec::VrmlWriter().writeDocument(codec::XmlReader().readDocument(xml)),
+                    std::runtime_error);
+  // A name that is one token is written as it was.
+  const auto ok = codec::XmlReader().readDocument(
+      "<X3D profile='Immersive' version='4.0'><Scene><Group DEF='a/b>c_1'/></Scene></X3D>");
+  CHECK(contains(codec::VrmlWriter().writeDocument(ok), "DEF a/b>c_1 Group"));
+}
+
+// XML names follow the Name production: the reader refuses an element named
+// '"', and the writers refuse an unknown ClassicVRML node whose type name
+// would break out of the element (">" and "/" are ClassicVRML id characters).
+TEST_CASE("XML reader and writers refuse invalid element and attribute names") {
+  CHECK_THROWS_WITH_AS(codec::XmlReader().readDocument("<X3D><Scene><\"/></Scene></X3D>"),
+                       doctest::Contains("invalid name"), std::runtime_error);
+  CHECK_THROWS_WITH_AS(
+      codec::XmlReader().readDocument("<X3D><Scene><Group a&b='1'/></Scene></X3D>"),
+      doctest::Contains("invalid name"), std::runtime_error);
+  const auto doc = codec::ClassicVrmlReader().readDocument("#X3D V4.0 utf8\nPROFILE Full\nx/><Script/><y { }\n");
+  CHECK_THROWS_WITH_AS(codec::XmlWriter().writeDocument(doc),
+                       doctest::Contains("invalid element name"), std::runtime_error);
+  CHECK_THROWS_AS(codec::CanonicalXmlWriter().writeDocument(doc), std::runtime_error);
+}
+
+// An inline url stays in the url: no reader copies it into sourceCode, which
+// ScriptSystem prefers, so a later set_url replaces the program (§29.2.2) in
+// every encoding and no writer gains a second copy of the body.
+TEST_CASE("readers leave an inline Script url in the url") {
+  const auto fromXml = codec::XmlReader().readDocument(
+      "<X3D profile='Immersive' version='4.0'><Scene><Script DEF='S' "
+      "url='\"ecmascript:function f(){ a = 1; }\" \"ecmascript:function f(){ a = 2; }\"'/>"
+      "</Scene></X3D>");
+  const std::string xml = codec::XmlWriter().writeDocument(fromXml);
+  const std::string json = codec::JsonWriter().writeDocument(fromXml);
+  const std::string vrml = codec::VrmlWriter().writeDocument(fromXml);
+  CHECK_FALSE(contains(xml, "CDATA"));
+  CHECK_FALSE(contains(json, "#sourceText"));
+  const auto viaJson = codec::JsonReader().readDocument(json);
+  const auto viaVrml = codec::ClassicVrmlReader().readDocument(vrml);
+  for (const auto *doc : {&fromXml, &viaJson, &viaVrml}) {
+    const auto script = findNode<Script>(doc->scene);
+    REQUIRE(script);
+    CHECK(script->getSourceCode().empty());
+    CHECK(script->getUrl().size() == 2);
+    CHECK(codec::XmlWriter().writeDocument(*doc) == xml);
+  }
+}

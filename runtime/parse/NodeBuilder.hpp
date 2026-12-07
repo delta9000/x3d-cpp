@@ -99,11 +99,6 @@ inline std::string_view inlineScriptBody(const std::vector<std::string> &url) {
   return {};
 }
 
-/// Body of the preferred (first non-empty) url entry when it is an inline
-/// script, else empty. Readers copy it into Script.sourceCode; a later inline
-/// entry is a fallback and stays only in the url.
-std::string decodeInlineScriptSource(const std::vector<std::string> &url);
-
 /// Re-quote a string token for handing back into FieldValueIO::parseMFString,
 /// escaping embedded quote/backslash (the inverse of the tokenizer's unescape).
 std::string requote(const std::string &s);

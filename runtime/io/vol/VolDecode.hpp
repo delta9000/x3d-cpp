@@ -83,7 +83,8 @@ inline std::optional<Header> parse(const std::uint8_t *b, std::size_t n) {
     if (!integral(size[i]) || size[i] < 1 || size[i] > double(kMaxSide)) return std::nullopt;
     if (!(cell[i] > 0)) return std::nullopt;
   }
-  if (!integral(type[0]) || !integral(type[1]) || (type[1] != 0 && type[1] != 1))
+  if (!integral(type[0]) || type[0] < 1 || type[0] > 32 || !integral(type[1]) ||
+      (type[1] != 0 && type[1] != 1))
     return std::nullopt;
   const int bits = static_cast<int>(type[0]);
   if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16 && bits != 32)

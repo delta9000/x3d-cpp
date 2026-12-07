@@ -115,12 +115,6 @@ private:
   static bool startsNodeValue(VrmlTokenizer &tok);
   static bool startsNodeList(VrmlTokenizer &tok);
 
-  // Decode the first inline-scheme entry of a Script's `url` field and write
-  // the decoded body into its `sourceCode` field — both reached via reflection.
-  // No-op if the node lacks either field, the url has no inline entry, or
-  // sourceCode is already set (an explicit `sourceCode` field wins).
-  static void mirrorScriptSource(X3DNode &node);
-
   // Node body: field / nested-node / interface-decl / IS / route statements.
   // `currentProtoBody` is non-null when this body sits inside a PROTO body: a
   // `field IS protoField` statement then records an IsConnection on it bound to

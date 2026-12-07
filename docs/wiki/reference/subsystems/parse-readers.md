@@ -25,6 +25,8 @@ The parse frontend turns raw X3D bytes — in any of four encodings (XML, Classi
   injectable resolver seams.
 - Unknown node types and unknown field names are skipped gracefully
   (lenient-read policy); only unrecoverable malformation throws.
+- The XML reader throws on an element or attribute name that is not an XML 1.0
+  Name (`xml::isName` in `codecs/XmlLite.hpp`), such as `<">`.
 - ClassicVRML content without a `#` header line is read from its first line;
   a header version with no leading integer (`#X3D Vbeta`) leaves the version
   undeclared, and an enum field with no value before `}` is skipped.

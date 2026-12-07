@@ -24,6 +24,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -85,6 +86,21 @@ inline constexpr const char *kXmlReplacementChar = "\xEF\xBF\xBD";
 inline bool isXmlIllegalControl(char c) {
   const auto u = static_cast<unsigned char>(c);
   return u < 0x20 && u != '\t' && u != '\n' && u != '\r';
+}
+
+/// True when `name` matches the XML 1.0 Name production (§2.3). Non-ASCII
+/// UTF-8 sequences are accepted as name characters; ASCII is checked exactly.
+inline bool isName(std::string_view name) {
+  if (name.empty()) return false;
+  const auto start = [](unsigned char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_' || c == ':' || c >= 0x80;
+  };
+  if (!start(static_cast<unsigned char>(name[0]))) return false;
+  for (const char ch : name.substr(1)) {
+    const auto c = static_cast<unsigned char>(ch);
+    if (!start(c) && !(c >= '0' && c <= '9') && c != '-' && c != '.') return false;
+  }
+  return true;
 }
 
 /// Escape a string for use as an XML attribute value. Tab, LF and CR become
@@ -161,8 +177,13 @@ inline std::string unescape(const std::string &s) {
       out += s[i++];
       continue;
     }
-    std::size_t semi = s.find(';', i);
-    if (semi == std::string::npos) {
+    // A reference ends at the first ';'. Stopping at the next '&' keeps the
+    // scan linear: searching the rest of the string for every '&' made a few
+    // megabytes of '&' take minutes.
+    std::size_t semi = i + 1;
+    while (semi < s.size() && s[semi] != ';' && s[semi] != '&')
+      ++semi;
+    if (semi == s.size() || s[semi] != ';') {
       out += s[i++];
       continue;
     }
@@ -317,7 +338,10 @@ private:
       }
       ++pos_;
     }
-    return src_.substr(start, pos_ - start);
+    std::string name = src_.substr(start, pos_ - start);
+    if (!name.empty() && !isName(name))
+      throw std::runtime_error("XML: invalid name '" + name + "'");
+    return name;
   }
 
   std::unique_ptr<Element> parseElement() {

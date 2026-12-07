@@ -859,6 +859,20 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   destructors and crashed near 20,000 levels. Generated node destructors now
   hand their SFNode/MFNode children to `x3d::core::releaseNodeRefs`, which
   destroys a chain of any depth in a loop.
+- **Codec and importer hardening from a fuzzing audit.** The ClassicVRML and
+  VRML97 writers throw on a name written bare that is not one identifier token
+  (a crafted XML or JSON DEF could add a Script node to converted output); the
+  XML reader refuses element and attribute names that are not XML Names and the
+  XML writers refuse to write them. The ClassicVRML and JSON readers no longer
+  copy an inline Script url into `sourceCode`, which `scriptSource()` prefers:
+  the copy kept the old program running after `set_url` and made the XML and
+  JSON writers emit the body twice. The glTF importer refuses buffer views
+  past their buffer (cgltf read sparse indices out of bounds), accessors not
+  aligned to their component size, and accessors without a buffer view that
+  claim more elements than the file's buffers back (300 bytes of JSON sized a
+  4.8 GB array); joint indices past `int` no longer overflow a cast. The DDS
+  decoder refuses a cube map with no faces (a 128-byte header sized 6 GiB) and
+  the .vol decoder checks its data type before casting it.
 - **Text outputs are events.** `TextSystem` (attached by
   `attachStandardRuntime`) sends Text `origin`, `lineBounds` and `textBounds`
   at the timestamp of each redraw, so ROUTEs from them run in the same tick;

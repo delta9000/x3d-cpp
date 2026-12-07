@@ -207,17 +207,6 @@ int mfElementComponents(X3DFieldType type) {
   }
 }
 
-std::string decodeInlineScriptSource(const std::vector<std::string> &url) {
-  // The url is a preference list: an inline body only stands for the script
-  // when it is the first entry. A later one is a fallback that must stay
-  // behind the external entries before it.
-  for (const auto &entry : url) {
-    if (entry.empty()) continue;
-    return std::string(inlineScriptBody({entry}));
-  }
-  return {};
-}
-
 std::string requote(const std::string &s) {
   std::string out = "\"";
   for (char c : s) {

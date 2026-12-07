@@ -44,8 +44,8 @@ cube decodes as opaque white. A volume (the `DDSCAPS2_VOLUME` flag or a DX10
 3D dimension, depth at most 4096) decodes to `TexturePixels::depth` slices,
 slice 0 first. Unsupported arrays, truncated data and a mip count above a
 full chain (`bit_width(max(width, height))` levels) fail. A cube fails before
-its six-layer result is allocated unless every present face's top level is in
-the file.
+its six-layer result is allocated unless at least one face is present and every
+present face's top level is in the file.
 
 ## NRRD volumes
 
@@ -96,8 +96,8 @@ Paul Bourke's volume format, the [VOL] reference of §33.4.2, has a five-line
 ASCII header (comment, grid size, cell size, lower corner, data type and byte
 order) followed by cells with x fastest. It has no magic number, so both
 implementations try `runtime/io/vol/VolDecode.hpp` after every format that has
-one, and a file is .vol only when its whole header parses and its data is
-long enough.
+one, and a file is .vol only when its whole header parses (including a data
+type in the table below) and its data is long enough.
 
 | Data type | Result |
 |---|---|

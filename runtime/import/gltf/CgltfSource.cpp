@@ -29,7 +29,9 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -549,7 +551,8 @@ private:
         mesh.name = meshName;
         mesh.materialIndex = indexOf(d_->materials, prim.material);
         std::vector<std::vector<Vec2>> raw;
-        std::vector<std::pair<int, std::vector<float>>> joints, weights; // by set
+        std::vector<std::pair<int, std::vector<cgltf_uint>>> joints; // by set
+        std::vector<std::pair<int, std::vector<float>>> weights;
         for (cgltf_size a = 0; a < prim.attributes_count; ++a) {
           const cgltf_attribute &at = prim.attributes[a];
           if (!at.data) continue;
@@ -590,12 +593,8 @@ private:
             case cgltf_attribute_type_joints: {
               // Joint indices are integers; read_uint keeps them exact.
               const cgltf_size n = at.data->count;
-              std::vector<float> j(n * 4, 0.0f);
-              for (cgltf_size k = 0; k < n; ++k) {
-                cgltf_uint v[4] = {0, 0, 0, 0};
-                cgltf_accessor_read_uint(at.data, k, v, 4);
-                for (int c = 0; c < 4; ++c) j[k * 4 + static_cast<cgltf_size>(c)] = static_cast<float>(v[c]);
-              }
+              std::vector<cgltf_uint> j(n * 4, 0);
+              for (cgltf_size k = 0; k < n; ++k) cgltf_accessor_read_uint(at.data, k, &j[k * 4], 4);
               joints.emplace_back(at.index, std::move(j));
               break;
             }
@@ -629,7 +628,10 @@ private:
               for (int c = 0; c < 4; ++c) {
                 const std::size_t k = v * 4 + static_cast<std::size_t>(c);
                 if (k >= j.size() || k >= w->size()) continue;
-                if ((*w)[k] > 0) mesh.influences[v].push_back({static_cast<int>(j[k]), (*w)[k]});
+                // An index past int's range names no joint; the emitter skips
+                // any index outside the skin as well.
+                if ((*w)[k] > 0 && j[k] <= static_cast<cgltf_uint>(std::numeric_limits<int>::max()))
+                  mesh.influences[v].push_back({static_cast<int>(j[k]), (*w)[k]});
               }
           }
         }
@@ -1037,8 +1039,56 @@ ImportScene CgltfSource::load(const std::string &path) {
   } guard{d};
   if (cgltf_load_buffers(&opt, d, path.c_str()) != cgltf_result_success)
     throw std::runtime_error("glTF: cannot load the buffers of " + path);
+  // cgltf_validate reads sparse indices before it checks buffer views against
+  // their buffers, so a view past its buffer's end is refused here first.
+  // §3.6.2.4 also asks every accessor's offset into its buffer view and buffer,
+  // and the view's byte stride, to be multiples of its component size; cgltf
+  // reads values in place.
+  // A GLB chunk must start on a 4-byte boundary (§4.4.3.1).
+  for (cgltf_size i = 0; i < d->buffers_count; ++i)
+    if (reinterpret_cast<std::uintptr_t>(d->buffers[i].data) % 4 != 0)
+      throw std::runtime_error("glTF: binary chunk is not 4-byte aligned in " + path);
+  for (cgltf_size i = 0; i < d->buffer_views_count; ++i) {
+    const cgltf_buffer_view &v = d->buffer_views[i];
+    if (!v.buffer || v.offset > v.buffer->size || v.size > v.buffer->size - v.offset)
+      throw std::runtime_error("glTF: buffer view " + std::to_string(i) +
+                               " runs past the end of its buffer in " + path);
+  }
+  const auto aligned = [](const cgltf_buffer_view *view, cgltf_size offset,
+                          cgltf_component_type type) {
+    const cgltf_size size = cgltf_component_size(type);
+    return !view || size == 0 ||
+           ((view->offset + offset) % size == 0 && offset % size == 0 && view->stride % size == 0);
+  };
+  for (cgltf_size i = 0; i < d->accessors_count; ++i) {
+    const cgltf_accessor &a = d->accessors[i];
+    if (!aligned(a.buffer_view, a.offset, a.component_type) ||
+        (a.is_sparse &&
+         (!aligned(a.sparse.indices_buffer_view, a.sparse.indices_byte_offset,
+                   a.sparse.indices_component_type) ||
+          !aligned(a.sparse.values_buffer_view, a.sparse.values_byte_offset, a.component_type))))
+      throw std::runtime_error("glTF: accessor " + std::to_string(i) +
+                               " is not aligned to its component size in " + path);
+  }
   if (cgltf_validate(d) != cgltf_result_success)
     throw std::runtime_error("glTF: invalid accessor or buffer data in " + path);
+  // cgltf_validate checks accessors against their buffer views. An accessor
+  // without one reads as zeros (plus any sparse values), so its count is not
+  // backed by bytes: a few hundred bytes of JSON could claim billions of
+  // elements. Cap its components at the file's buffer bytes (at least 64 Ki),
+  // which a zero morph target sized to a real POSITION accessor always meets.
+  cgltf_size bufferBytes = 0;
+  for (cgltf_size i = 0; i < d->buffers_count; ++i) bufferBytes += d->buffers[i].size;
+  const cgltf_size zeroCap = std::max<cgltf_size>(cgltf_size{1} << 16, bufferBytes);
+  for (cgltf_size i = 0; i < d->accessors_count; ++i) {
+    const cgltf_accessor &a = d->accessors[i];
+    if (a.buffer_view) continue;
+    const cgltf_size comps = cgltf_num_components(a.type);
+    if (comps == 0 || a.count > zeroCap / comps)
+      throw std::runtime_error("glTF: accessor " + std::to_string(i) +
+                               " has no buffer view and claims " + std::to_string(a.count) +
+                               " elements, more than the file's buffer data backs: " + path);
+  }
   ImportScene scene;
   Reader(d, scene).run();
   return scene;

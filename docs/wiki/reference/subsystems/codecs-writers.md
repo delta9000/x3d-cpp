@@ -227,6 +227,7 @@ in `FieldValueIO.hpp`; the readers keep `parseValue`.
 | outputOnly fields | Never written (`isBound`, `bindTime`, `isActive`, `pickedGeometry`): runtime results, not authored content. Script and PROTO outputOnly declarations are still written. |
 | DEF/USE | The first occurrence of a named node carries its DEF. Later references to the same node use that name. |
 | Cycles and depth | A node met again inside its own body is written as a USE when it has a DEF; with none, the writer throws (`WriteNodeGuard.hpp`), as it does past `kMaxNestingDepth` nested nodes. The VRML97 writer throws on any cycle. |
+| Names | ClassicVRML writers throw when a name written bare (profile, component, unit, DEF/USE, PROTO, field, `IS`, ROUTE, IMPORT/EXPORT, unknown node type or attribute) is not one ISO/IEC 19776-2 identifier token or is a keyword, since such a name would add statements on reparse. The XML writers throw on an element or attribute name that is not an XML Name. |
 | Expanded prototypes and Inlines | Writers emit the captured instance or Inline, including its authored fields. |
 
 #### Unknown nodes
