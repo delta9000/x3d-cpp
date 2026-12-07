@@ -2,7 +2,7 @@
 title: Texture, material and light extraction
 summary: Texture descriptor extraction, material system, light extraction, and the asset-resolver seam used by rendering consumers.
 tags: [subsystem, extract, textures, materials, lights, asset-resolver]
-updated: 2026-12-02
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - extract.md
@@ -168,6 +168,10 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
   `resolveTextureRefs` argument and fill `TextureRef::baseUrl` themselves.
 - The Ready memo keys on `(baseUrl, url)` for the contextual path and on the
   URL alone for the plain path.
+- `TextureRef::refreshGeneration` counts the source node's
+  [autoRefresh](system-asset-io.md#autorefresh) reloads. A new value retires
+  that node's memo entries into the optional fifth `resolveTextureRefs`
+  argument (`stale`), whose surface the ref keeps until the url answers Ready.
 - Authored URLs and fallback order are unchanged.
 - See [ADR-0063](../../explanation/decisions/0063-resolver-base-urls.md).
 - `texCoordGenOf()` selects a `TextureCoordinateGenerator` from the requested

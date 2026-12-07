@@ -2,7 +2,7 @@
 title: Asset resolution
 summary: AssetResolver carries URL bytes and status through a host callback, with local-file and libcurl HTTP/FTP implementations.
 tags: [subsystem, seam, asset-resolver, io, libcurl, file, ftp]
-updated: 2026-12-04
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -85,6 +85,36 @@ turn a pending result into permission to use another resolver.
 EXTERNPROTO loaders. The pair preserves resolver policy and fetched-source
 bases through nested loading and declaration caching. See
 [recursive asset loader policy](asset-loader-policy.md).
+
+## autoRefresh
+
+§9.3.2 `autoRefresh` > 0 reloads a url node's content every that many seconds,
+until `autoRefreshTimeLimit` has passed since the load that opened the refresh
+window (0 = no limit). `load` FALSE, an empty url, or `autoRefresh` 0 refresh
+nothing; a url change or `load` FALSE closes the window and the next load opens
+a new one. Both fields are read live each tick. `UrlRefreshTimer`
+(`runtime/events/UrlRefreshSystem.hpp`) holds this rule for one node.
+
+`UrlRefreshSystem` runs it for every url node except Script and Anchor
+(an Anchor's url is a link). `attachStandardRuntime` installs it ahead of the
+loaders (`attachUrlRefresh(scene, ctx)` alone). It loads nothing: a due refresh
+bumps `generation(node)` and `revision()`, and marks the node `DirtyField`. Its
+window opens when it first sees the node with `load` TRUE and a url. Each
+loader then asks its resolver again, from the top of the url list:
+
+| Node | Loader | On a refresh |
+|---|---|---|
+| Script | `ScriptSystem` (own `UrlRefreshTimer`, window opened by a successful load) | Shuts down, loads and re-initializes ([Script](system-script.md)). |
+| Inline, InlineGeometry | `InlineRuntimeSystem` | Unloads the content and loads the url again; a Pending answer leaves it unloaded until Ready, as for a url change. |
+| AudioClip, BufferAudioSource (url), MovieTexture audio | `SoundSystem` | Decodes again and rewires the receivers to the new Buffer; the old Buffer plays while the fetch is Pending and stays when it fails. |
+| ImageTexture, ImageTexture3D, ImageCubeMapTexture | `SceneExtractor` | Re-resolves the url through the TextureResolver and publishes the material as updated; the previous surface stays while the answer is Pending or Failed. |
+| MovieTexture video | host | `TextureRef::refreshGeneration` changes, and the material is published as updated: a host that decodes the movie opens it again. |
+| ShaderPart, ShaderProgram, PackagedShader | `SceneExtractor`, `ShaderSystem` | Re-selects the shaders of the Appearances using the node, fetching their part urls again, and re-reports validity. |
+| FontLibrary | host font backend | `FontLibraryDesc::refreshGeneration` changes, so `StbttFontLibrary::update` loads the library again. |
+
+`TextureRef::refreshGeneration` (C: `x3d_texture_data.refresh_generation`)
+is set on every url texture, so a host that caches decoded images by url can
+tell a refresh apart.
 
 ## Scheme routing
 

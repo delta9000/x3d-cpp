@@ -608,3 +608,25 @@ TEST_CASE("C feed: AcousticProperties on the material") {
   x3d_acoustic_data a{};
   CHECK(x3d_material_acoustic(nullptr, &a) == X3D_ERR_ARGUMENT);
 }
+
+TEST_CASE("C feed: a MovieTexture autoRefresh changes refresh_generation") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Shape><Appearance><MovieTexture url='"clip.mp4"' autoRefresh='1'/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 1);
+  const auto generation = [&] {
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, s.items[0], &material) == X3D_OK);
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+    const uint64_t out = t.refresh_generation;
+    x3d_material_free(material);
+    return out;
+  };
+  CHECK(generation() == 0);
+  REQUIRE(x3d_session_tick(s.session, 1.0) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_delta(s.session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  CHECK(generation() == 1);
+}

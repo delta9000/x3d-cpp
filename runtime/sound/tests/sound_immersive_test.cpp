@@ -10,6 +10,7 @@
 #include "SoundSystem.hpp"
 #include "RecordingBackend.hpp"
 #include "MediaTimeSystem.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "WavDecoder.hpp"
 #include "dsp/BuiltinDspBackend.hpp"
 #include "tests/dsp_metrics.hpp"
@@ -117,6 +118,78 @@ TEST_CASE("sound clip scene") {
   sys.update(0.3, ctx);
   sys.renderStereo(x3d::test::kImmFrames, x3d::test::kImmSR, lr);
   CHECK_MESSAGE((rmsStereo(lr) < 1e-6), "scene: isPaused silences the clip");
+}
+
+TEST_CASE("autoRefresh decodes the media again and swaps the new Buffer in") {
+  // §9.3.2: a refreshed AudioClip, BufferAudioSource url or MovieTexture audio
+  // track is fetched again; the Sound's panner is rewired to the new Buffer.
+  auto clip = std::make_shared<AudioClip>();
+  clip->setUrl(MFString{"tone.wav"});
+  clip->setAutoRefresh(1.0);
+  auto snd = std::make_shared<Sound>();
+  snd->setSource(clip);
+  auto bas = std::make_shared<BufferAudioSource>();
+  bas->setUrl(MFString{"tone.wav"});
+  bas->setAutoRefresh(1.0);
+  auto basSound = std::make_shared<Sound>();
+  basSound->setSource(bas);
+  auto backend = std::make_shared<RecordingBackend>();
+  SoundSystem sound(backend);
+  int fetches = 0;
+  bool pending = false;
+  sound.setAssetResolver([&](const std::string &, extract::AssetKind) {
+    ++fetches;
+    if (pending) return extract::AssetResult::makePending();
+    return extract::AssetResult::makeReady(makeWav16(8000, 1, 800 * fetches));
+  });
+  sound.setAudioDecoder(io::wav::makeWavDecoder());
+  X3DExecutionContext ctx;
+  auto refresh = std::make_shared<UrlRefreshSystem>();
+  for (X3DNode *n : {static_cast<X3DNode *>(clip.get()), static_cast<X3DNode *>(bas.get())})
+    refresh->attach(n, ctx);
+  ctx.addSystem(refresh);
+  sound.attach(snd.get(), ctx);
+  sound.attach(basSound.get(), ctx);
+  const auto buffers = [&] {
+    std::vector<std::pair<NodeHandle, std::size_t>> out;
+    for (const auto &c : backend->creates)
+      if (c.kind == NodeKind::Buffer) out.emplace_back(c.handle, c.params.samples.size());
+    return out;
+  };
+  const auto feeds = [&](NodeHandle src) {
+    return std::count_if(backend->connects.begin(), backend->connects.end(),
+                         [src](const auto &c) { return c.src == src; });
+  };
+  REQUIRE(buffers().size() == 2);
+  const NodeHandle firstClip = buffers()[0].first, firstBas = buffers()[1].first;
+  ctx.tick(0.0);
+  sound.update(0.0, ctx);
+  CHECK(fetches == 2);
+  ctx.tick(0.5);
+  sound.update(0.5, ctx);
+  CHECK(fetches == 2);
+
+  ctx.tick(1.0);
+  sound.update(1.0, ctx);
+  CHECK(fetches == 4);
+  const auto after = buffers();
+  REQUIRE(after.size() == 4);
+  CHECK(after[2].second == 2400); // the content fetched again, not the old PCM
+  CHECK(feeds(after[2].first) == 1);
+  CHECK(feeds(after[3].first) == 1);
+  CHECK(feeds(firstClip) == 0);
+  CHECK(feeds(firstBas) == 0);
+
+  // A refresh that is still loading keeps the current Buffer playing.
+  pending = true;
+  ctx.tick(2.0);
+  sound.update(2.0, ctx);
+  CHECK(buffers().size() == 4);
+  CHECK(feeds(after[2].first) == 1);
+  pending = false;
+  ctx.tick(2.1);
+  sound.update(2.1, ctx);
+  CHECK(buffers().size() == 6);
 }
 
 TEST_CASE("active pitch stays at activation rate") {

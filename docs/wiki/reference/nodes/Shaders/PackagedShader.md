@@ -19,7 +19,7 @@ PackagedShader can contain field declarations, but no CDATA section of plain-tex
 | Specification | [PackagedShader](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#PackagedShader) (4.1 draft) |
 | Inherits | X3DShaderNode, X3DUrlObject, X3DProgrammableShaderObject |
 | containerField | `shaders` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 6 of 11 fields |
@@ -31,8 +31,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `activate` | SFBool | inputOnly |  |  | 3.1 | — |  |
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | URL-AUTOREFRESH (fixed) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | URL-AUTOREFRESH (fixed) |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `field` | MFNode | inputOutput |  |  | 3.1 | — |  |
 | `isSelected` | SFBool | outputOnly |  |  | 3.1 | — |  |
@@ -44,10 +44,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
-    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -57,6 +56,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **SHADER-AUTHOR-FIELD-CODECS** [major/fixed] (ISO/IEC 19775-1, 31; ISO/IEC 19776-2, A.3): XML, canonical XML, and JSON writers retain programmable shader author declarations.
     - **SHADER-AUTHOR-FIELD-CODECS-READ** [major/fixed] (ISO/IEC 19776-2 A.3; ISO/IEC 19776-5 Annex A): Classic and JSON readers capture programmable-shader author field declarations and defaults.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
 
 ## Scenes
 

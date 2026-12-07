@@ -14,10 +14,10 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
 | [Analyser](Analyser.md) | 2 | ✓ | — | ✓ | 1 | 6/21 | — |
-| [AudioClip](AudioClip.md) | 1 | ◑ | — | ◑ | 1 | 4/18 | URL-AUTOREFRESH |
+| [AudioClip](AudioClip.md) | 1 | ✓ | — | ✓ | 1 | 4/18 | — |
 | [AudioDestination](AudioDestination.md) | 2 | ✓ | — | — | 1 | 4/11 | — |
 | [BiquadFilter](BiquadFilter.md) | 2 | ✓ | — | ✓ | 1 | 4/20 | — |
-| [BufferAudioSource](BufferAudioSource.md) | 2 | ◑ | — | ◑ | 1 | 4/29 | URL-AUTOREFRESH |
+| [BufferAudioSource](BufferAudioSource.md) | 2 | ✓ | — | ✓ | 1 | 4/29 | — |
 | [ChannelMerger](ChannelMerger.md) | 2 | ✓ | — | — | 1 | 4/8 | — |
 | [ChannelSelector](ChannelSelector.md) | 2 | ✓ | — | — | 1 | 4/9 | — |
 | [ChannelSplitter](ChannelSplitter.md) | 2 | ◑ | — | — | 1 | 4/9 | UOM-SND-1 |

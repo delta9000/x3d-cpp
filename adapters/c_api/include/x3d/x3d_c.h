@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define X3D_C_API_VERSION 2u
+#define X3D_C_API_VERSION 3u
 
 typedef int32_t x3d_status;
 enum {
@@ -464,6 +464,10 @@ typedef struct x3d_texture_data {
   /* §33.4.4 TextureTransform3D / TextureTransformMatrix3D: row-major 4x4 on
    * (s, t, r, 1); identity without one. */
   float texture3d_matrix[16];
+  /* §9.3.2 autoRefresh: reloads of the source node's url so far (0 = never).
+   * A host that decodes a MovieTexture, or caches an image by url, loads the
+   * url again when this changes. */
+  uint64_t refresh_generation;
 } x3d_texture_data;
 
 /* An owned copy of the placement's material and texture descriptors. */

@@ -232,16 +232,18 @@ that destination and is not a voice.
 | `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses activation `speed`. The host supplies the movie duration separately through `reportMovieDuration`. |
 
 A missing resolver or audio decoder leaves the associated file sources silent
-and pending: they load once the host sets them.
+and pending: they load once the host sets them. An
+[autoRefresh](system-asset-io.md#autorefresh) of an AudioClip, a url
+BufferAudioSource or a MovieTexture decodes the media again and swaps the new
+Buffer in once it is Ready.
 `io::wav::makeWavDecoder()` decodes WAV PCM or float samples and downmixes to
 mono. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
 program streams.
 
 | Other field or node | Limit |
 |---|---|
-| `AudioClip.description` | Unused. |
+| `AudioClip.description`, `BufferAudioSource.description` | Unused. |
 | `AcousticProperties` | Carried to the host on the render material (`MaterialDesc::acoustic`, [Extract](extract.md)); the built-in panner has no reflection or absorption model. |
-| `BufferAudioSource.autoRefresh`, `autoRefreshTimeLimit`, `description` | Unused. The url asset loads once. |
 | `AudioDestination.maxChannelCount` | The render call determines the output width. |
 | `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
 
