@@ -141,7 +141,7 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
     if (!n || !visited.insert(n.get()).second) return;
     if (auto *j=dynamic_cast<const HAnimJoint *>(n.get()))
       if (!j->getSkinCoordIndex().empty() && seen.insert(n.get()).second) b.joints.push_back(n.get());
-    for (const auto &c : nodes(*n,"children")) self(self,c);
+    for (const auto &c : detail::nodes(*n,"children")) self(self,c);
   };
   for (const auto &n : h->getSkeleton()) walk(walk,n);
   const auto &bp=h->getJointBindingPositions();
@@ -172,7 +172,7 @@ inline SkinBinding compileBinding(const X3DNode &humanoid,
       if (!n || !bound.insert(n.get()).second) return;
       Mat4 m=parent*localBind(n.get());
       bindWorld.emplace(n.get(),m);
-      for (const auto &c : nodes(*n,"children")) self(self,c,m);
+      for (const auto &c : detail::nodes(*n,"children")) self(self,c,m);
     };
     for (const auto &n : h->getSkeleton()) bindWalk(bindWalk,n,Mat4::identity());
   }
@@ -261,7 +261,7 @@ inline SkinPose evaluatePose(const SkinBinding &b,
     Mat4 m=TransformSystem::isTransform(n.get())
         ? parent*TransformSystem::localMatrix(n.get(), projection) : parent;
     matrices.emplace(n.get(),m);
-    for (const auto &c : nodes(*n,"children")) self(self,c,m);
+    for (const auto &c : detail::nodes(*n,"children")) self(self,c,m);
   };
   if (b.humanoid) for (const auto &n : nodes(*b.humanoid,"skeleton"))
     walk(walk,n,Mat4::identity()); // Humanoid's own TRS is excluded.
