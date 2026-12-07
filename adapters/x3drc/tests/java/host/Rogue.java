@@ -7,7 +7,8 @@ import org.web3d.x3d.sai.*;
 /**
  * Misbehaves on the wire from inside a handler, by mode: "stray" sends a sai.setField for a
  * call that has finished; "garbage" writes a line that is not JSON; "flood" keeps sending
- * requests without reading replies; "thread" calls the Browser from another thread.
+ * requests without reading replies; "thread" calls the Browser from another thread; "numbers"
+ * sends ids, call ids and watch ids no integer type holds.
  */
 public class Rogue extends Base {
   private volatile String threadResult = "none";
@@ -22,6 +23,13 @@ public class Rogue extends Base {
           case "stray":
             raw.write(("{\"jsonrpc\":\"2.0\",\"id\":999999,\"method\":\"sai.setField\",\"params\":{\"script\":\"s-1\","
                 + "\"call\":1,\"at\":\"Target\",\"field\":\"translation\",\"value\":[9,9,9]}}\n").getBytes(StandardCharsets.UTF_8));
+            break;
+          case "numbers":
+            raw.write(("{\"jsonrpc\":\"2.0\",\"id\":1e300,\"method\":\"sai.print\",\"params\":{\"script\":\"s-1\","
+                + "\"call\":-1e300,\"message\":\"x\"}}\n"
+                + "{\"jsonrpc\":\"2.0\",\"id\":-1e999,\"method\":\"sai.unwatch\",\"params\":{\"script\":\"s-1\","
+                + "\"call\":1.5,\"watch\":-1e300}}\n"
+                + "{\"jsonrpc\":\"2.0\",\"id\":1e999,\"result\":{}}\n").getBytes(StandardCharsets.UTF_8));
             break;
           case "garbage":
             raw.write("this is not json\n".getBytes(StandardCharsets.UTF_8));

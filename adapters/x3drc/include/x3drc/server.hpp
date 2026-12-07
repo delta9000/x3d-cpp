@@ -49,6 +49,11 @@ struct Policy {
   std::vector<std::string> origins; ///< allowed WebSocket Origin values
   std::vector<std::string> hosts;   ///< allowed Host names (without port; any letter case)
 
+  /// The role of `token`, or nothing for an empty or unknown token. Every
+  /// token is compared in full, so the time taken does not reveal how much
+  /// of a token a guess got right.
+  std::optional<Role> roleOf(std::string_view token) const;
+
   /// Parse a policy file (JSON); throws std::runtime_error with the reason.
   static Policy parse(const std::string &json);
   static Policy load(const std::string &path);

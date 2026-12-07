@@ -40,7 +40,7 @@ on exit.
 | `describe(at)` | `scene.describe` | `{h, path, type, fields}` |
 | `read(fields)` | `scene.read` | `{world, tick, time, fields}` |
 | `submit(ops)` | `update.submit` | A `Submission` |
-| `subscribe(select, *, policy="latest", initial=False)` | `events.subscribe` | A `Subscription` |
+| `subscribe(select, *, policy="latest", initial=False, max_changes=10000)` | `events.subscribe` | A `Subscription` |
 | `unsubscribe(sub)` | `events.unsubscribe` | `None` |
 | `close()` | `session.close`, then closes the transport | `None` |
 | `writer()` | | A `Writer` |
@@ -63,7 +63,7 @@ on exit.
 | `statuses` | Every `update.status` received, in order |
 | `done`, `final` | Whether a terminal status arrived, and that status |
 | `wait(timeout=10.0)` | The terminal status; raises `TimeoutError`, or `ConnectionClosed` as soon as the connection drops first (the outcome is unknown) |
-| `on_done(fn)` | Calls `fn(submission)` at the terminal status, at once if already done |
+| `on_done(fn)` | Calls `fn(submission)` once: at the terminal status, or at once if already done |
 
 ## `Subscription`
 
@@ -73,6 +73,7 @@ on exit.
 | `initial` | `[{at, h, value or error}]` when subscribed with `initial=True` |
 | `next(timeout=5.0)` | The next change `{sub, h, field, value, tick, time}`; raises `queue.Empty` on timeout |
 | `drain()` | Every queued change |
+| `dropped` | Changes dropped, oldest first, because more than `max_changes` waited unread |
 | `overflows`, `lost` | `events.overflow` and `events.lost` params for this subscription |
 | `close()` | Unsubscribes |
 

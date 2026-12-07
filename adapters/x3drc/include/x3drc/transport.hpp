@@ -29,6 +29,12 @@ struct WebSocketOptions {
   /// closed at once. Server Limits::maxSessions bounds upgraded ones.
   std::size_t maxPendingHandshakes = 16;
   std::chrono::milliseconds handshakeTimeout{5000};
+  /// Once a connection starts closing (a refused upgrade, a protocol error or
+  /// the server ending the session), the peer has this long to read what is
+  /// queued; then the socket is dropped. The server's session slot is free
+  /// as soon as the session ends, so this bounds how long a peer that stops
+  /// reading holds a socket and its queued bytes.
+  std::chrono::milliseconds closeTimeout{5000};
   /// When set, a plain GET of "/" returns this HTML page (the browser
   /// console), and its own origin (http:// plus an allowed Host) may upgrade.
   std::string consolePage;

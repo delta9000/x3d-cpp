@@ -608,6 +608,14 @@ TEST_CASE("a line that is not JSON ends that call only") {
   CHECK(w->engine->hostAlive());
 }
 
+TEST_CASE("ids and counts no integer holds are refused, not converted") {
+  auto w = rogue("numbers");
+  w->set("Source", SFVec3f{1, 0, 0});
+  w->rt->tick(1.0);
+  CHECK(near(w->translation("Sink"), 1, 1, 1));
+  CHECK(w->engine->hostAlive());
+}
+
 TEST_CASE("a Browser call from another thread is refused") {
   auto w = rogue("thread");
   w->set("Source", SFVec3f{1, 0, 0});
