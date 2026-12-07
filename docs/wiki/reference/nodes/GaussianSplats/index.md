@@ -13,4 +13,4 @@ Levels 1 · profiles: Full. Status columns are explained in the [node reference]
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [GaussianSplats](GaussianSplats.md) | 1 | ◑ | — | — | 5 | 10/28 | X41-UOM-DRAFT-DIFFS |
+| [GaussianSplats](GaussianSplats.md) | 1 | ✓ | — | — | 5 | 10/28 | — |

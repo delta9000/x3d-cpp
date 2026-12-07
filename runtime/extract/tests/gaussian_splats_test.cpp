@@ -157,9 +157,10 @@ TEST_CASE("GaussianSplats: projectSplats sorts back to front and projects the co
 }
 
 TEST_CASE("GaussianSplats: picking hits a splat's one-sigma ellipsoid unless pointerEvents is FALSE") {
+  // pointerEvents defaults to FALSE (§43.4.1), so the scene turns it on.
   auto s = session(R"(
 <Transform translation='0 0 -2'>
-  <GaussianSplats DEF='S' positions='0 0 0  3 0 0' scales='0.5 0.5 0.25  0.5 0.5 0.5'
+  <GaussianSplats DEF='S' pointerEvents='true' positions='0 0 0  3 0 0' scales='0.5 0.5 0.25  0.5 0.5 0.5'
     orientations='0 0 0 1  0 0 0 1' opacities='1 1'
     sphericalHarmonicsDegree0Coef0='0 0 0  0 0 0'/>
 </Transform>)");

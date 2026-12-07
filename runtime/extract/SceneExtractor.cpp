@@ -764,6 +764,14 @@ std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
     d.width = std::max(1, geombounds::getField<int>(*t, "width", 128));
     d.height = std::max(1, geombounds::getField<int>(*t, "height", 128));
     d.colorDepth = std::clamp(geombounds::getField<int>(*t, "colorDepth", 4), 1, 4);
+    // §18.4.7 dimensions (width, height, components) replaces the three fields
+    // above once it differs from its default [128 128 4].
+    const auto dims = geombounds::getField<std::vector<int>>(*t, "dimensions", {128, 128, 4});
+    if (dims != std::vector<int>{128, 128, 4}) {
+      if (dims.size() > 0) d.width = std::max(1, dims[0]);
+      if (dims.size() > 1) d.height = std::max(1, dims[1]);
+      if (dims.size() > 2) d.colorDepth = std::clamp(dims[2], 1, 4);
+    }
     d.depthMap = geombounds::getField<bool>(*t, "depthMap", false);
     d.camera = renderedCamera(t);
     if (auto bg = findInRenderedScene(t, [](const X3DNode &n) {

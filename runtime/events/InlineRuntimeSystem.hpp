@@ -11,6 +11,7 @@
 #include "ViewDependentSystem.hpp"
 #include "x3d/nodes/Inline.hpp"
 #include "x3d/nodes/GeoLOD.hpp"
+#include "x3d/nodes/InlineGeometry.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -35,7 +36,8 @@ public:
       X3DNode *parent = nullptr;
       auto owned = findGroup(group, parent);
       if (owned && original)
-        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original)};
+        loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original), 0,
+                                   smoothOf(*original)};
     }
   }
 
@@ -73,7 +75,7 @@ public:
       auto it = loaded_.find(n);
       if (it != loaded_.end() &&
           (!inline_detail::readLoad(*n) || it->second.url != inline_detail::readUrl(*n) ||
-           it->second.generation != generation(n)))
+           it->second.generation != generation(n) || it->second.smooth != smoothOf(*n)))
         unload(n, ctx);
     }
 
@@ -132,7 +134,7 @@ public:
     for (const Splice &s : splices) {
       auto original = scene_.expandedInlines.at(s.group.get());
       loaded_[original.get()] = {original, s.group, s.parent, inline_detail::readUrl(*original),
-                                generation(original.get())};
+                                generation(original.get()), smoothOf(*original)};
       ctx.attachNewSubtree(s.group.get());
     }
     for (const auto &[group, original] : scene_.expandedInlines) {
@@ -140,7 +142,7 @@ public:
       X3DNode *parent = nullptr;
       if (auto owned = findGroup(group, parent)) {
         loaded_[original.get()] = {original, owned, parent, inline_detail::readUrl(*original),
-                                   generation(original.get())};
+                                   generation(original.get()), smoothOf(*original)};
         attach(original.get(), ctx);
       }
     }
@@ -336,7 +338,15 @@ private:
     X3DNode *parent;
     MFString url;
     std::uint64_t generation = 0; // UrlRefreshSystem::generation at load
+    bool smooth = true;           // InlineGeometry.smooth at load (§9.4.3)
   };
+
+  // InlineGeometry.smooth is inputOutput (§9.4.3): a changed value reloads the
+  // geometry so applyInlineGeometryFields sets its normals again.
+  static bool smoothOf(const X3DNode &n) {
+    const auto *ig = dynamic_cast<const x3d::nodes::InlineGeometry *>(&n);
+    return ig ? static_cast<bool>(ig->getSmooth()) : true;
+  }
 
   std::shared_ptr<X3DNode> findGroup(X3DNode *target, X3DNode *&parent) const {
     std::unordered_set<const X3DNode *> seen;

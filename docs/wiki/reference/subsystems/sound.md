@@ -45,7 +45,8 @@ related:
 These systems drive `isActive`, `isPaused`, and `elapsedTime`. Enroll
 `SoundSystem` with the context to refresh the backend each tick.
 
-Each update compares every node's `children`, a `Sound` node's `source`, and
+Each update compares every node's `children`, a `Sound` node's `source` (followed by its
+`children`), and
 a splitter's `outputs` with the lists it was wired from. A changed node drops
 its input edges and is wired again: new inputs are built, dropped inputs stop
 feeding it, and a merger's slots and a splitter's taps are rebuilt. Splitter
