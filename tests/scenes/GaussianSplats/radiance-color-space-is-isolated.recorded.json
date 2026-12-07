@@ -95,7 +95,7 @@
               "textures": 0
             },
             "lights": 0,
-            "castShadow": true,
+            "castShadow": false,
             "shader": false,
             "volume": false
           },
@@ -321,7 +321,7 @@
               "textures": 0
             },
             "lights": 0,
-            "castShadow": true,
+            "castShadow": false,
             "shader": false,
             "volume": false
           },

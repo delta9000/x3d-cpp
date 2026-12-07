@@ -334,6 +334,10 @@ X3D_C_API x3d_status x3d_session_item_render_target(const x3d_session *session, 
 X3D_C_API x3d_status x3d_mesh_view(const x3d_mesh *mesh, x3d_mesh_data *out);
 /* 2 floats per vertex for set index < texcoord_set_count. */
 X3D_C_API x3d_status x3d_mesh_texcoord_set(const x3d_mesh *mesh, size_t set, const float **out);
+/* §33 / §34: the authored TextureCoordinate3D or TextureCoordinate4D (s, t, r),
+ * 3 floats per vertex (a 4D coordinate is divided by q). X3D_ERR_NOT_FOUND when
+ * the mesh has none. */
+X3D_C_API x3d_status x3d_mesh_texcoords3(const x3d_mesh *mesh, const float **out);
 X3D_C_API void x3d_mesh_free(x3d_mesh *mesh);
 
 typedef struct x3d_material x3d_material;
@@ -394,8 +398,14 @@ enum {
                              * each with its own source, multi_mode and texcoord_set. */
   X3D_TEXTURE_CUBE = 5,     /* ComposedCubeMapTexture faces are stages 0-5
                              * (front, back, left, right, top, bottom);
-                             * ImageCubeMapTexture has urls. */
-  X3D_TEXTURE_GENERATED_CUBE = 6, /* Rendered by the host; face size in width/height. */
+                             * ImageCubeMapTexture has urls. A cube map is fixed
+                             * to the world axes. It is sampled along the
+                             * texture's generator vector (eye-space modes turned
+                             * to world space), else x3d_mesh_texcoords3, else
+                             * the reflection vector in world space, then
+                             * texture3d_matrix. */
+  X3D_TEXTURE_GENERATED_CUBE = 6, /* Rendered by the host (x3d_session_generated_cube_maps);
+                                   * face size in width/height; sampled as CUBE. */
   X3D_TEXTURE_3D = 7,       /* X3DTexture3DNode: urls, or slices as stages. */
   X3D_TEXTURE_RENDERED = 8  /* RenderedTexture: drawn by the host; size in width/height. */
 };
@@ -446,8 +456,9 @@ typedef struct x3d_texture_data {
   const uint8_t *rgba;
   uint32_t width, height;
   uint32_t depth;             /* Layers in rgba: 1, 6 for a decoded cube map, or 3D slices. */
-  /* GENERATED_CUBE and RENDERED: the render-target key, equal to
-   * x3d_session_item_render_target of the placements drawn into it. 0 otherwise. */
+  /* GENERATED_CUBE: the cube's x3d_generated_cube_map_data.target. RENDERED: the
+   * render-target key, equal to x3d_session_item_render_target of the placements
+   * drawn into it. 0 otherwise. */
   uint64_t target;
   size_t stage_count;         /* MULTI stages, cube faces, or 3D slices. */
   const char *multi_mode;     /* MultiTexture mode of this stage; "" for a texture that is
@@ -469,7 +480,7 @@ typedef struct x3d_texture_data {
   size_t tex_coord_gen_parameter_count;
   float generated_transform[9];
   /* §33.4.4 TextureTransform3D / TextureTransformMatrix3D: row-major 4x4 on
-   * (s, t, r, 1); identity without one. */
+   * (s, t, r, 1) of a 3D or cube-map texture; identity without one. */
   float texture3d_matrix[16];
   /* §9.3.2 autoRefresh: reloads of the source node's url so far (0 = never).
    * A host that decodes a MovieTexture, or caches an image by url, loads the
@@ -731,6 +742,39 @@ X3D_C_API x3d_status x3d_session_rendered_texture(const x3d_session *session, si
 X3D_C_API x3d_status x3d_session_rendered_texture_environment(const x3d_session *session,
                                                              size_t index,
                                                              x3d_environment **out);
+
+typedef struct x3d_generated_cube_maps x3d_generated_cube_maps;
+typedef struct x3d_generated_cube_map_data {
+  uint64_t target;             /* Equals x3d_texture_data.target of the GENERATED_CUBE
+                                * textures sampling it. */
+  uint32_t size;               /* Face width and height in pixels. */
+  uint8_t render;              /* update is not NONE: draw the faces before this frame;
+                                * 0 keeps the last faces. */
+  const char *update;          /* "NONE", "NEXT_FRAME_ONLY" or "ALWAYS". */
+  float origin[3];             /* World point the six views look out from. */
+  size_t user_count;           /* Placements left out of the faces. */
+} x3d_generated_cube_map_data;
+/* §34.4.2 GeneratedCubeMapTexture nodes sampled in the last extraction. Draw
+ * six size x size views with a 90-degree field of view from `origin` along
+ * the world axes, in the order front -Z, back +Z, left -X, right +X, top +Y,
+ * bottom -Y (each upright seen from the centre; top looks up with +Z as image
+ * up, bottom down with -Z), without the user placements. The lights, background
+ * and fog are those of the layer of the EnvironmentLight that uses it, else of
+ * the first user's layer (the main scene's without either). */
+X3D_C_API x3d_status x3d_session_generated_cube_maps(const x3d_session *session,
+                                                    x3d_generated_cube_maps **out);
+X3D_C_API x3d_status x3d_generated_cube_maps_count(const x3d_generated_cube_maps *maps,
+                                                  size_t *out);
+X3D_C_API x3d_status x3d_generated_cube_maps_get(const x3d_generated_cube_maps *maps,
+                                                size_t index,
+                                                x3d_generated_cube_map_data *out);
+/* The live item ids sampling cube `index`, ascending; the first one's local
+ * origin is `origin` unless an EnvironmentLight draws the cube. Sized as
+ * x3d_session_item_lights. */
+X3D_C_API x3d_status x3d_generated_cube_maps_users(const x3d_generated_cube_maps *maps,
+                                                  size_t index, uint32_t *ids,
+                                                  size_t capacity, size_t *count);
+X3D_C_API void x3d_generated_cube_maps_free(x3d_generated_cube_maps *maps);
 
 /* ---- Render feed: renderer hints ---- */
 

@@ -52,13 +52,31 @@ void X3DExecutionContext::bindSceneAuthorFields(const Scene &scene) {
   authorOwnerFixed_ = true;
 }
 
+std::atomic<std::uint64_t> X3DExecutionContext::pickCalls_{0};
+
+std::uint64_t X3DExecutionContext::pickCallCount() {
+  return pickCalls_.load(std::memory_order_relaxed);
+}
+
 bool X3DExecutionContext::retireCallbacks() noexcept {
   if (!callbacks_.canRetire() || !bindings_.canRetireCallbacks()) return false;
   {
     auto invocation = callbacks_.enter();
     flushDetachedNodes();
-    for (const auto &shutdown : scriptShutdown_) shutdown();
-    scriptShutdown_.clear();
+    if (!scriptShutdown_.empty()) {
+      // Events still queued would never have been delivered, and a host may
+      // already have destroyed their nodes: drop them, then deliver only what
+      // shutdown() sends (its outputs and directOutput events) while every
+      // System can still take them (§29.2.3).
+      cascade_.pending_.clear();
+      for (const auto &shutdown : scriptShutdown_) shutdown();
+      scriptShutdown_.clear();
+      try {
+        cascade_.process();
+      } catch (...) {
+        // Teardown cannot report a failed delivery; the context is going away.
+      }
+    }
   }
   (void)callbacks_.retire();
   (void)bindings_.retireCallbacks();

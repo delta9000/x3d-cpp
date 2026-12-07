@@ -19,10 +19,10 @@ The Sound node controls the 3D spatialization of sound playback by a child Audio
 | Specification | [Sound](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#Sound) (4.1 draft) |
 | Inherits | X3DSoundNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1, touching 5 of 13 fields |
+| Scenes | 1, touching 5 of 14 fields |
 
 ## Fields
 
@@ -30,6 +30,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
+| `children` | MFNode | inputOutput |  |  | 4.1 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)); UOM-SND-1 (closed, uom) |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `direction` | SFVec3f | inputOutput | `0 0 1` |  | 3.0 | 1 |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — | SND-ENABLED-IGNORED (fixed) |
@@ -42,14 +43,13 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `minFront` | SFFloat | inputOutput | `1` | [0, ∞) | 3.0 | 1 |  |
 | `priority` | SFFloat | inputOutput | `0` | [0, 1] | 3.0 | — | SND-UNUSED-FIELDS (fixed) |
 | `source` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `spatialize` | SFBool | initializeOnly | `true` |  | 3.0 | — | **Uom:** UOM-SND-1 (open) |
+| `spatialize` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
 
 ## Findings
 
-- **UOM-SND-1** [minor/open · uom] (16.4): The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
-    - Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD\_ADDITIONS overlay in src/x3d\_cpp\_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD\_ADDITIONS with a citation and report it to Web3D.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **AUD-MEDIA-4** [major/closed] (16.4.17): Sound.source may be a MovieTexture, but SoundSystem builds only AudioClip sources.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -59,6 +59,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SND-ENABLED-IGNORED** [minor/fixed] (16.4): enabled FALSE silences a Sound or SpatialSound, turns a channel node into a plain connection, and drops a PeriodicWave from its oscillator.
     - **SND-UNUSED-FIELDS** [minor/fixed] (16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2): Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material.
+    - **UOM-SND-1** [minor/closed · uom] (16.4): The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below.
 
 ## Scenes
 

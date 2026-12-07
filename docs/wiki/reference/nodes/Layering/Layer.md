@@ -19,7 +19,7 @@ Layer contains a list of children nodes that define the contents of the layer.
 | Specification | [Layer](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layering.html#Layer) (4.1 draft) |
 | Inherits | X3DLayerNode |
 | containerField | `layers` |
-| Support | ◑ Open findings below |
+| Support | ≈ Deliberate reading of the standard (see errata) |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 3, touching 6 of 8 fields |

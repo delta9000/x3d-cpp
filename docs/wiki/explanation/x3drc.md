@@ -35,7 +35,7 @@ audiences, and x3d-cpp serves each one differently.
 
 | SAI audience | In x3d-cpp |
 |---|---|
-| Script nodes, code inside the scene | The runtime implements the SAI services a Script calls: `SaiContext` for ECMAScript, and the `org.web3d.x3d.sai` subset for Java Scripts ([External Script hosts](external-script-hosts.md)) |
+| Script nodes, code inside the scene | The runtime implements the SAI services a Script calls: `SaiContext` for ECMAScript, and the `org.web3d.x3d.sai` binding for Java Scripts ([External Script hosts](external-script-hosts.md)) |
 | External applications that drive a browser | A native host already has the C++ and C APIs, which reach every node directly. An out-of-process controller uses X3DRC |
 
 The repository once carried a portable in-process SAI SDK (`sai/`) with a native provider.

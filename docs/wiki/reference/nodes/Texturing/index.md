@@ -19,7 +19,7 @@ Levels 1, 2, 3, 4 · profiles: Interchange, Interactive, Immersive, Full. Status
 | [MultiTextureCoordinate](MultiTextureCoordinate.md) | 2 | ✓ | — | — | 2 | 1/2 | — |
 | [MultiTextureTransform](MultiTextureTransform.md) | 2 | ✓ | — | — | 1 | 1/2 | — |
 | [PixelTexture](PixelTexture.md) | 1 | ✓ | — | — | 3 | 3/6 | — |
-| [RenderedTexture](RenderedTexture.md) | 4 | ◑ | — | — | 1 | 9/17 | X41-UOM-DRAFT-DIFFS |
+| [RenderedTexture](RenderedTexture.md) | 4 | ✓ | — | — | 1 | 11/19 | — |
 | [TextureCoordinate](TextureCoordinate.md) | 1 | ✓ | — | — | 3 | 2/3 | — |
 | [TextureCoordinateGenerator](TextureCoordinateGenerator.md) | 2 | ✓ | — | — | 1 | 3/4 | — |
 | [TextureProperties](TextureProperties.md) | 2 | ✓ | — | — | 1 | 8/12 | — |

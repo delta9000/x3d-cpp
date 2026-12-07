@@ -455,11 +455,19 @@
   component: Sound
   clause: "16.4"
   severity: minor
-  status: open
+  status: closed
   kind: uom
-  fields: [Sound.spatialize, Delay.tailTime, StreamAudioDestination.isActive, ChannelSplitter.children, ListenerPointSource.gain]
-  summary: The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far.
-  note: 'Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD_ADDITIONS overlay in src/x3d_cpp_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD_ADDITIONS with a citation and report it to Web3D.'
+  fields: [Sound.children, StreamAudioDestination.isActive, ChannelSplitter.children, ListenerPointSource.gain]
+  summary: "The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below."
+  note: >-
+    Checked against the ISO/IEC 19775-1 v4.1 CD Sound field tables. Added to the bindings through
+    FIELD_ADDITIONS: WaveShaper.curve (4.0 UOM only; the 4.1 UOM has it) and Sound.children
+    (16.4.17, extra audio-graph inputs; SoundSystem wires them after `source`). The two sources agree
+    on Sound.spatialize, Delay.tailTime and MFString streamIdentifier. Kept from the UOM, as
+    interpretations: StreamAudioDestination.isActive (an extra output the draft table lacks);
+    ChannelSplitter.children as MFNode (the draft says SFNode; MFNode accepts every SFNode scene);
+    ListenerPointSource.gain as SFFloat (the draft's SFInt32 is a typo for a gain factor). Not added:
+    StreamAudioSource.channelCount, which 16.2.5 says has no effect on a node without inputs.
 - id: UOM-PICKABLEGROUP-OBJECTTYPE
   nodes: [PickableGroup]
   component: Picking
@@ -586,10 +594,11 @@
   nodes: [RigidBodyCollection]
   clause: "37"
   severity: minor
-  status: deferred
+  status: closed
+  kind: interpretation
   fields: [RigidBodyCollection.constantForceMix]
-  summary: "RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing."
-  note: "The other solver fields cross the seam when off their §37 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted)."
+  summary: "constantForceMix softens the Contact nodes a scene sends to set_contacts; the contacts and joints Jolt generates are solved rigidly, as with a constantForceMix near 0."
+  note: "Jolt's contact and joint constraints have no constraint force mixing term: ContactSettings carries friction, restitution and mass scales only, and joint springs act on limits, not on the constraint itself. ContactSolver applies constantForceMix (or a Contact's softnessConstantForceMix) to scene-supplied contacts. The §37 default 0.0001 is close to rigid, so engine contacts match it. The other solver fields cross the seam when off their §37 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted), contact_solver_test."
 - id: CONF-RBP-CAP
   component: RigidBodyPhysics
   nodes: [RigidBodyCollection]
@@ -1823,8 +1832,8 @@
   severity: major
   status: closed
   kind: interpretation
-  summary: "directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2)."
-  note: "sai_context_test.cpp: Direct output writes mutate native state without generating a routed field event under the recorded SAI interpretation."
+  summary: "A directOutput write to another node is an input event (19775-1 29.2.6), sent when the script function completes with the last value written (19777-1 4.3.5.2.2), not the non-routable mutation SAI 19775-2 4.5.2 describes for external access (ADR-0107)."
+  note: "ScriptSystem commits each function's writes on return; a read before then sees the previous value. Tests: session_scripts_test.cpp directOutput case (Transform fan-out, interpolator set_fraction, another Script's inputOnly, read-back), sai_context_test.cpp, scenes Scripting/direct-writes-commit-after-handler and peer-field-read-and-dispatch."
 
 - id: FOV-TYPE
   nodes: [OrthoViewpoint, TextureProjectorParallel]
@@ -2937,9 +2946,37 @@
   component: CubeMapTexturing
   clause: "34.2; 34.4.1-34.4.3"
   severity: minor
-  status: open
-  summary: Both reference hosts render ComposedCubeMapTexture, DDS ImageCubeMapTexture and GeneratedCubeMapTexture as environment maps in the geometry's local frame; explicit 3D texture coordinates, 3D texture transforms and non-base slots are not wired.
-  note: "GeneratedCubeMapTexture (2026-10-10, ADR-0060): refOf emits a Source::Cube ref with TextureRef::generatedCube (node, update, size) and the consumer renders it. GeneratedCubeMapSystem (attachStandardRuntime) resets NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event (update_changed is routed). cpu_raster (SceneRender GeneratedCubeCache) and the GL PoC (a six-layer render target per node) re-render a cube whose update is not NONE: six size x size views, field of view pi/2, from the local origin of the first Shape using it along its local axes, without the Shapes that use it; faces persist, so NONE keeps the last ones and a never-rendered cube samples white. A cube shared by differently placed Shapes is drawn from the first; in the GL PoC its faces are stored for the first Shape's material model (sRGB for PBR). ImageCubeMapTexture (2026-10-10, ADR-0059): refOf emits a url Source::Cube ref (load honoured); the TextureResolver decodes the file to six layers (TexturePixels::layers) in X3D face order. Both decode backends and the GL PoC's resolver read DDS through runtime/io/dds/DdsDecode.hpp: uncompressed 8/16/24/32-bit masks and BC1-BC3 (FourCC or DX10), first mip level, partial cubes with white missing faces; DDS +Z is the X3D front (z mirrored from DDS's left-handed layout). Other cube formats and mipmaps are not wired; an ImageCubeMapTexture autoRefresh re-resolves its url (URL-AUTOREFRESH). ComposedCubeMapTexture (2026-10-10): cpu_raster (Texture::sampleCube, MaterialShader environmentDirection) and the OpenGL PoC (shaders/multitexture.glsl sampleCubeFaces, a six-layer texture array on unit 12) sample a cube ref in the base-colour slot or as a MultiTexture stage. The lookup direction is the full (s, t, r) vector of the geometry's TextureCoordinateGenerator (all Table 18.6 modes; NOISE adds a third noise channel), or with no generator the camera-space reflection vector; eye-space directions are carried into the geometry's local frame (inverse of view * model), so the cube turns with the geometry (ADR-0060); §34.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator but does not set a default, so that default is an implementation choice. Faces follow Figure 34.1 with the Background panorama convention (front -Z, back +Z, left -X, right +X, top +Y, bottom -Y, each upright seen from the centre). Tests: cube_map_test (cpu_raster) and cube_map_gl_test.py (validate-examples). Not wired: TextureCoordinate3D/4D explicit (s, t, r) coordinates, TextureTransform3D/Matrix3D on the direction, cube maps in slots other than base colour, and in the GL PoC more than one cube map per material (later cube stages reuse the first) and faces of unequal size (resampled to the largest). Tests for images: texture_decode_tests (texture_dds_cube_and_2d), background_desc_test, and the DDS cases in cube_map_test and cube_map_gl_test.py. Tests for generated cubes: generated_cube_map_test (doctest: descriptor, NEXT_FRAME_ONLY reset and routing), generated_cube_map_test (cpu_raster: update modes, self-exclusion, local frame, cache) and generated_cube_map_gl_test.py; the rotated cases in cube_map_test and cube_map_gl_test.py pin the local frame. Acceptance for the rest: TextureCoordinate3D/4D directions, TextureTransform3D/Matrix3D, cube maps in other slots."
+  status: fixed
+  kind: interpretation
+  summary: Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0108).
+  note: >-
+    §34.2.4 defines a cube-map lookup only as a direction "from the local origin" and §34.2.2
+    names CAMERASPACEREFLECTIONVECTOR as the usual generator without making it a default, so
+    the frame and the default are readings. ADR-0108: the Figure 34.1 axes are the world axes;
+    the direction is the geometry's TextureCoordinateGenerator vector (eye-space modes carried to
+    world by the inverse view rotation, object-space modes as they are), else the authored
+    TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoords3),
+    else the camera-space reflection vector carried to world; texture3DMatrix
+    (TextureTransform3D/Matrix3D, also set for Source::Cube refs) applies last
+    (extract::cubeLookupDirection). A static environment therefore stays put while the object
+    turns. A 2D TextureCoordinate does not index a cube.
+    GeneratedCubeMapTexture: SceneExtractor::generatedCubeMaps() (C
+    x3d_session_generated_cube_maps) lists each sampled cube with its world origin (the first
+    EnvironmentLight using it, else the local origin of its first user placement), every user
+    placement (left out of the faces), size, update and whether to draw this frame; faces are
+    drawn along the world axes and persist across frames, NEXT_FRAME_ONLY resets through
+    GeneratedCubeMapSystem (ADR-0060). An EnvironmentLight samples a generated cube with world
+    directions and other cubes in its environment frame (extract::environmentDirection,
+    irradianceDirection). ImageCubeMapTexture decodes DDS cubes through the TextureResolver
+    (ADR-0059). cpu_raster samples a cube ref in any slot (base, normal, emissive, specular,
+    occlusion) and as a stage. The GL PoC binds up to 4 distinct cubes per draw (uCube0-3 on
+    units 12 and 23-25, one on contexts with fewer than 26 units) and resamples faces of unequal
+    size to the largest: host capacity, not SDK limits. Tests: generated_cube_map_test (doctest:
+    descriptor, users, origins, cube texture transform, lookup order), c_api_feed_doctest
+    (generated cube maps, texcoords3), cube_map_test and generated_cube_map_test (cpu_raster:
+    world frame under rotation and a side camera, TextureCoordinate3D, TextureTransform3D,
+    emissiveTexture), cube_map_gl_test.py and generated_cube_map_gl_test.py (the same cases in
+    unlit, Phong and PBR, two cube stages in one MultiTexture), environment_light_gl_test.py.
 - id: REQ-MULTITEXTURE
   nodes: [MultiTexture, MultiTextureCoordinate, MultiTextureTransform]
   component: Texturing
@@ -2963,9 +3000,46 @@
   component: TextureProjection
   clause: "42.2; 42.3.1; 42.4.1; 42.4.2"
   severity: minor
-  status: open
-  summary: Both reference hosts light the scene through perspective and parallel texture projectors (ADR-0061); projector shadows, MultiTexture projector textures, author shaders and the aspectRatio output for url images are not wired.
-  note: "Texture projectors (2026-10-11, ADR-0061): SceneExtractor::projectors() returns a world-resolved ProjectorDesc per active TextureProjector/TextureProjectorParallel (LightSystem::collectProjectors, same Switch/LOD selection and per-path transforms as lights; on FALSE skipped). It carries color, intensity, ambientIntensity, location, direction, the up vector (perspective upVector, parallel +Y; falls back to +Y then +Z when parallel to direction), near/far and parallel extents scaled by the local frame, fieldOfView (covering the shorter image side), aspectRatio from the resolved image, view/projection matrices, the texture as a TextureRef resolved through the session TextureResolver, and global/scopeRoot (projectorApplies). ProjectorDesc::project() maps a world point to (s, t) or rejects it outside the volume, behind the projector, or outside nearDistance/farDistance. Both hosts treat a projector as a light without attenuation (perspective: positional at location; parallel: directional) whose colour is filtered by the projected texel rgb x alpha inside the volume and is zero outside, in Phong and PBR (cpu_raster MaterialShader EyeLight::projected; GL PoC shaders/projector.glsl, up to 3 projectors on units 13-15 sharing the 8 light slots after ordinary lights). The spec does not define how the projected texture combines with lighting (§17 has no projector term), so that combination is an implementation choice. TextureProjectorSystem (attachStandardRuntime) emits aspectRatio for PixelTexture textures on load and when the texture or its image changes. Not wired: shadows and shadowIntensity (carried in ProjectorDesc, not rendered), MultiTexture as a projector texture (no texture), projectors in author shaders, aspectRatio output for url textures (the runtime does not decode images; ProjectorDesc.aspectRatio has the resolved value), and in the GL PoC more than 3 projectors or more than the light slots left after ordinary lights. Tests: texture_projector_test (doctest: volume, coordinates, range, local scale, scope, up fallback, url aspect, aspectRatio output), texture_projector_test (cpu_raster) and texture_projector_gl_test.py (perspective and parallel quadrants in Phong and PBR, scope, nearDistance). Acceptance for the rest: projector shadows, MultiTexture textures, author-shader access, url aspectRatio output."
+  status: fixed
+  kind: interpretation
+  fields: [TextureProjector.texture, TextureProjectorParallel.texture]
+  summary: Both reference hosts light the scene through perspective and parallel projectors with shadows (ADR-0061); how the projected texel combines with lighting, the texture types accepted and the absence of an author-shader binding are readings.
+  note: >-
+    SceneExtractor::projectors() returns a world-resolved ProjectorDesc per active projector
+    (LightSystem::collectProjectors): colour, intensity, ambientIntensity, location, direction,
+    up vector, near/far and parallel extents in world units, fieldOfView over the shorter image
+    side, aspectRatio of the resolved image, view/projection matrices, shadows and
+    shadowIntensity, the texture and its scope. ProjectorDesc::project() maps a world point to
+    (s, t) or rejects it. Both hosts treat a projector as a light without attenuation whose
+    colour is filtered by the projected texel inside the volume: §17 has no projector term, so
+    that combination is an implementation choice. shadows/shadowIntensity apply as for a light:
+    castShadow geometry between a fragment and the projector removes shadowIntensity of its
+    light (cpu_raster ray test; GL PoC one depth layer through the projector's projection).
+    TextureProjectorSystem emits aspectRatio for a PixelTexture and, from the 4.1 width/height
+    outputs the session reports once a url image resolves, for ImageTexture and MovieTexture.
+    texture accepts X3DTexture2DNode (§42.3.1); MultiTexture is not one (see
+    UOM-PROJECTOR-TEXTURE), so the hosts project X3DTexture2DNode images only. Annex I
+    defines no uniforms for projectors, so author shaders get none. The GL PoC draws up to 3
+    projectors sharing the 8 light slots after ordinary lights: host capacity. Tests:
+    texture_projector_test (doctest: volume, coordinates, range, scale, scope, up fallback,
+    aspectRatio output for PixelTexture and url images), texture_projector_test (cpu_raster) and
+    texture_projector_gl_test.py (quadrants in Phong and PBR, scope, nearDistance, perspective
+    and parallel shadows, shadowIntensity 0.5).
+- id: UOM-PROJECTOR-TEXTURE
+  nodes: [TextureProjector, TextureProjectorParallel]
+  component: TextureProjection
+  clause: "42.3.1"
+  severity: minor
+  status: closed
+  kind: uom
+  fields: [TextureProjector.texture, TextureProjectorParallel.texture]
+  summary: The UOM description of the projector texture field lists MultiTexture, but the field type in both the UOM and §42.3.1 is X3DTexture2DNode, which MultiTexture is not; the bindings follow the type.
+  note: >-
+    X3dUnifiedObjectModel-4.1.xml X3DTextureProjectorNode texture: acceptableNodeTypes
+    X3DTexture2DNode, description "(ImageTexture, MovieTexture, PixelTexture, MultiTexture)",
+    copied from Appearance.texture (X3DTextureNode). ISO/IEC 19775-1 §42.3.1 declares
+    `SFNode [in,out] texture NULL [X3DTexture2DNode]`. Only the prose disagrees; no overlay is
+    needed.
 - id: REQ-SHADOW
   nodes: [DirectionalLight, PointLight, SpotLight]
   component: Lighting
@@ -2980,9 +3054,18 @@
   component: Scripting
   clause: "F.5 Table F.3 (Script); 29.2.8; 29.4.1"
   severity: major
-  status: deferred
-  summary: The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against a subset of the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
-  note: "ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. Tests: x3drc_script_host_test and x3drc_java_hosts (label java). Missing from the binding: listeners on other nodes' fields, SFImage/MFImage, matrix and quaternion fields, abstract node interfaces, scene creation, loadURL, replaceWorld, root nodes, PROTOs and createNode; getCurrentSpeed and getCurrentFrameRate return 0 (docs/wiki/explanation/external-script-hosts.md). Acceptance: a declared Full host runs Java Script fixtures with the applicable SAI binding and ordered URL fallback; this does not require adding a JVM dependency to the default SDK."
+  status: closed
+  summary: The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
+  note: "ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. The host implements the Browser, execution-context and scene services, every field type (images and matrices included) and listeners on other nodes' fields; what it does not provide, and why, is JAVA-SAI-INTERPRETATIONS (docs/wiki/explanation/external-script-hosts.md). Tests: x3drc_script_host_test and x3drc_java_hosts (label java). No JVM dependency enters the default SDK."
+- id: JAVA-SAI-INTERPRETATIONS
+  nodes: [Script]
+  component: Scripting
+  clause: "ISO/IEC 19777-2; 29.2.8"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException."
+  note: "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. PROTOs expand when the scene loads and no Script binding instances one later, so PROTO declarations are read-only (names, field definitions, EXTERNPROTO urls and load state). The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text keep the text's root nodes only, as ECMAScript's createX3DFromString does. x3drc_script_host_test checks each NotSupportedException."
 - id: REQ-FTP
   interfaces: [X3DUrlObject]
   component: Networking
@@ -4068,31 +4151,27 @@
 - id: X41-UOM-DRAFT-DIFFS
   nodes: [GaussianSplats, InlineGeometry, RenderedTexture]
   component: GaussianSplats
-  clause: "43.3.1"
+  clause: "43.4.1, 9.4.3, 18.4.7"
   severity: minor
-  status: open
+  status: fixed
   kind: uom
-  fields: [GaussianSplats.castShadow, GaussianSplats.pointerEvents, InlineGeometry.smooth]
-  summary: "Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7)."
+  fields: [GaussianSplats.castShadow, GaussianSplats.pointerEvents, InlineGeometry.smooth, RenderedTexture.dimensions, RenderedTexture.update]
+  summary: "The bindings follow the 4.1 draft text where the UOM differs: GaussianSplats castShadow and pointerEvents default FALSE, InlineGeometry.smooth is inputOutput, and RenderedTexture has dimensions and update."
   note: >-
-    Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and
-    Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the
-    spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the
-    two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no
-    set_smooth until smooth is writable.
+    ERRATA and FIELD_ADDITIONS in src/x3d_cpp_gen/conformance/errata.py carry the four changes.
+    A changed InlineGeometry.smooth reloads the geometry so its normals follow the new value.
+    RenderedTexture.dimensions replaces width, height and colorDepth once it differs from its
+    default [128 128 4]. update ALWAYS draws every tick; NEXT_FRAME_ONLY draws once and sets update
+    back to NONE; NONE leaves the schedule to singleFrame and updateInterval. Scenes:
+    GaussianSplats/gaussian-splats, Networking/inline-geometry, Texturing/rendered-texture.
 - id: SCRIPT-DIRECT-WRITE-NO-EVENT
   nodes: [Script]
   component: Scripting
   clause: "29.2.6"
   severity: minor
-  status: open
-  summary: "A directOutput Script's write to another node's field sets the value without sending an input event, so a written inputOnly field of another Script never runs its handler; 29.2.6 says such writes are input events in the current cascade."
-  note: >-
-    Kept deliberately: ADR-0029 follows ISO/IEC 19775-2 4.5.2, under which a direct write generates no
-    event, as x3dom and X_ITE do. The write also lands at once, so a read later in the same handler
-    sees it, where ISO/IEC 19777-1 4.3.5.2.2 sends direct events when the function completes. Held by
-    tests/scenes/Scripting/peer-field-read-and-dispatch, which writes peer.accept from another Script
-    and expects accept() to run, and by tests/scenes/Scripting/direct-writes-commit-after-handler.
+  status: fixed
+  summary: "A directOutput Script's write to another node is an input event sent when the function completes, so a peer Script's input handler runs and ROUTEs from the written field fan out."
+  note: "ADR-0107 supersedes ADR-0029. Tests: tests/scenes/Scripting/peer-field-read-and-dispatch and direct-writes-commit-after-handler, session_scripts_test.cpp."
 
 - id: GRP-ZERO-SCALE
   nodes: [Transform]

@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 2 major, 6 minor (2 deferred) |
-| Fixed or closed findings | 455 |
+| Open or deferred findings | 1 major (0 deferred) |
+| Fixed or closed findings | 464 |
 
 ## Components
 
@@ -24,13 +24,13 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|---|---|---|---|---|---|---|---|
 | [CADGeometry](CADGeometry/index.md) | 1,2 | 6 | 6✓ | 6 | 21/65 | 2/2 | — | — | Full |
 | [Core](Core/index.md) | 1,2 | 8 | 8✓ | 8 | 19/30 | — | — | — | Inter, Iact, Imm, Full |
-| [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3◑ | 3 | 17/21 | — | — | 1 min | Full |
+| [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3✓ | 3 | 17/21 | — | — | — | Full |
 | [DIS](DIS/index.md) | 1,2 | 6 | 6✓ | 6 | 49/233 | — | 5✓ | — | Full |
 | [EnvironmentalEffects](EnvironmentalEffects/index.md) | 1,2,3,4 | 5 | 5✓ | 5 | 20/44 | — | 3✓ | — | Inter, Iact, Imm, Full |
 | [EnvironmentalSensor](EnvironmentalSensor/index.md) | 1,2,3 | 3 | 3✓ | 3 | 15/30 | — | 3✓ | — | Iact, Imm, Full |
 | [EventUtilities](EventUtilities/index.md) | 1 | 7 | 7✓ | 7 | 23/33 | — | 7✓ | — | Iact, Imm, Full |
 | [Followers](Followers/index.md) | 1 | 14 | 14✓ | 14 | 57/126 | — | 14✓ | — | Full |
-| [GaussianSplats](GaussianSplats/index.md) | 1 | 1 | 1◑ | 1 | 10/28 | — | — | 1 min | Full |
+| [GaussianSplats](GaussianSplats/index.md) | 1 | 1 | 1✓ | 1 | 10/28 | — | — | — | Full |
 | [Geometry2D](Geometry2D/index.md) | 1,2 | 8 | 8✓ | 8 | 13/26 | 8/8 | — | — | Imm, Full |
 | [Geometry3D](Geometry3D/index.md) | 1,2,3,4 | 7 | 7✓ | 7 | 12/73 | 7/7 | — | — | Inter, Iact, Imm, Full |
 | [Geospatial](Geospatial/index.md) | 1,2 | 11 | 11✓ | 11 | 47/131 | 1/1 | 4✓ | — | Full |
@@ -38,24 +38,24 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [HAnim](HAnim/index.md) | 1,2 | 7 | 7✓ | 7 | 39/125 | — | — | — | Full |
 | [Interpolation](Interpolation/index.md) | 1,2,3,4,5 | 13 | 13✓ | 13 | 32/75 | — | 13✓ | — | Inter, Iact, Imm, Full |
 | [KeyDeviceSensor](KeyDeviceSensor/index.md) | 1,2 | 2 | 2✓ | 2 | 15/18 | — | 2✓ | — | Iact, Imm, Full |
-| [Layering](Layering/index.md) | 1 | 3 | 1✓ 2◑ | 3 | 13/21 | — | — | 1 maj | Full |
-| [Layout](Layout/index.md) | 1,2 | 5 | 4✓ 1◑ | 5 | 25/43 | — | — | — | Full |
+| [Layering](Layering/index.md) | 1 | 3 | 1✓ 2≈ | 3 | 13/21 | — | — | 1 maj | Full |
+| [Layout](Layout/index.md) | 1,2 | 5 | 4✓ 1≈ | 5 | 25/43 | — | — | — | Full |
 | [Lighting](Lighting/index.md) | 1,2 | 4 | 4✓ | 4 | 36/47 | — | — | — | Inter, Iact, Imm, Full |
 | [NURBS](NURBS/index.md) | 1,2,3,4 | 13 | 13✓ | 13 | 15/107 | 5/5 | — | — | Full |
 | [Navigation](Navigation/index.md) | 1,2,3 | 7 | 7✓ | 7 | 20/83 | — | 4✓ | — | Inter, Iact, Imm, Full |
-| [Networking](Networking/index.md) | 2,3,4 | 4 | 3✓ 1◑ | 4 | 20/42 | 0/1 | 1✓ | — | Iact, Imm, Full |
+| [Networking](Networking/index.md) | 2,3,4 | 4 | 4✓ | 4 | 20/42 | 0/1 | 1✓ | — | Iact, Imm, Full |
 | [ParticleSystems](ParticleSystems/index.md) | 1,2 | 10 | 10✓ | 10 | 56/86 | — | — | — | Full |
 | [Picking](Picking/index.md) | 1,2,3 | 5 | 5✓ | 5 | 15/59 | — | 4✓ | — | Full |
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4✓ | 4 | 25/43 | — | 4✓ | — | Iact, Imm, Full |
 | [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 9/9 | — | — | Inter, Iact, Imm, Full |
-| [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 13✓ 1◑ | 14 | 84/216 | — | 1✓ | 1 min | Full |
-| [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | — | 1◑ | 1 maj, 1 min | Imm, Full |
+| [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14✓ | 14 | 84/216 | — | 1✓ | — | Full |
+| [Scripting](Scripting/index.md) | 1 | 1 | 1✓ | 1 | 1/10 | — | 1✓ | — | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | Full |
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 10✓ | 10 | 46/104 | — | — | — | Inter, Iact, Imm, Full |
-| [Sound](Sound/index.md) | 1,2 | 21 | 14✓ 7◑ | 21 | 96/322 | — | 9✓ 4◑ | 1 min | Imm, Full |
+| [Sound](Sound/index.md) | 1,2 | 21 | 21✓ | 21 | 96/323 | — | 13✓ | — | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3✓ | 3 | 20/25 | 1/1 | — | — | Imm, Full |
-| [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2◑ | 2 | 19/34 | — | — | 1 min | Full |
-| [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 10✓ 1◑ | 11 | 49/98 | — | 1✓ | — | Inter, Iact, Imm, Full |
+| [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2✓ | 2 | 19/34 | — | — | — | Full |
+| [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 11✓ | 11 | 51/100 | — | 1✓ | — | Inter, Iact, Imm, Full |
 | [Texturing3D](Texturing3D/index.md) | 1,2 | 7 | 7✓ | 7 | 27/43 | — | — | — | Full |
 | [Time](Time/index.md) | 1 | 1 | 1✓ | 1 | 13/18 | — | 1✓ | — | Inter, Iact, Imm, Full |
 | [VolumeRendering](VolumeRendering/index.md) | 1,2,3 | 13 | 13✓ | 13 | 52/84 | — | — | — | Full |
@@ -64,7 +64,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 
 | Column | Meaning |
 |---|---|
-| Support | Every node: ✓ no open finding · ◑ open or deferred findings · ✗ inert. ✓ means no gap is recorded; it does not prove that every field is honoured |
+| Support | Every node: ✓ no open finding · ≈ only a deliberate deviation or interpretation is open · ◑ open or deferred gap findings · ✗ inert. ✓ means no gap is recorded; it does not prove that every field is honoured |
 | Fields in scenes | Fields that at least one scene in `tests/scenes/` reads or sends, of all fields. A default or stored-value check counts, so this shows where scenes look, not that the runtime uses the value |
 | Extract | Geometry nodes the extractor turns into meshes, of all geometry nodes |
 | Behaves | Event-driven nodes: ✓ wired, covered by scenes and no open finding · ◑ wired with open findings · ? no scene evidence yet · ✗ inert (explicit finding) |

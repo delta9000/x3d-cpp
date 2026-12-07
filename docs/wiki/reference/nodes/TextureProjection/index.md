@@ -13,5 +13,5 @@ Levels 2 · profiles: Full. Status columns are explained in the [node reference]
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [TextureProjector](TextureProjector.md) | 2 | ◑ | — | — | 5 | 10/17 | REQ-PROJECTION |
-| [TextureProjectorParallel](TextureProjectorParallel.md) | 2 | ◑ | — | — | 5 | 9/17 | REQ-PROJECTION |
+| [TextureProjector](TextureProjector.md) | 2 | ✓ | — | — | 5 | 10/17 | — |
+| [TextureProjectorParallel](TextureProjectorParallel.md) | 2 | ✓ | — | — | 5 | 9/17 | — |

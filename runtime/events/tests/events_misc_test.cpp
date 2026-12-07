@@ -26,6 +26,7 @@
 #include "x3d/nodes/TimeSensor.hpp"
 #include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/ScalarInterpolator.hpp"
+#include "x3d/nodes/Transform.hpp"
 
 #include <any>
 #include <cmath>
@@ -648,4 +649,21 @@ TEST_CASE("a ROUTE names an author inputOutput field by its set_ and _changed al
   CHECK(got.z == 3.0f);
   ctx.removeRoute({src.get(), "value_changed"}, {dst.get(), "set_value"});
   CHECK(ctx.graph().routeCount() == 0);
+}
+
+TEST_CASE("Context teardown without Scripts delivers no event left queued") {
+  // A host may destroy nodes before the context; an event still queued for
+  // one must not be delivered as the context goes away.
+  auto t = std::make_shared<x3d::nodes::Transform>();
+  x3d::runtime::Scene scene;
+  scene.rootNodes.push_back(t);
+  int seen = 0;
+  {
+    x3d::runtime::X3DExecutionContext ctx;
+    ctx.buildSceneGraph(scene);
+    ctx.observe(t.get(), "translation", [&](const auto &) { ++seen; });
+    ctx.postEvent(t.get(), "set_translation", std::any(x3d::core::SFVec3f{1, 2, 3}));
+  }
+  CHECK(seen == 0);
+  CHECK(t->getTranslation().x == 0.0f);
 }

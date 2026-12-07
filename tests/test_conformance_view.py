@@ -338,4 +338,9 @@ def test_support_covers_every_node():
     assert cv.classify_support("n/a", [{"status": "deferred"}]) == "gaps"
     assert cv.classify_support("inert", [{"status": "open"}]) == "inert"
     assert cv.classify_support("yes", [{"status": "fixed"}]) == "no-known-gaps"
+    assert cv.classify_support("yes", [{"status": "open", "kind": "deviation"}]) == "interpreted"
+    assert cv.classify_support("yes", [{"status": "open", "kind": "deviation"},
+                                       {"status": "open"}]) == "gaps"
+    assert cv.classify_behaves(True, True, [{"status": "open", "kind": "deviation"}],
+                               scenes=1) == "yes"
     assert cv.validate_finding(_finding(kind="interpretation")) == []

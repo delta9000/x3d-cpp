@@ -647,6 +647,7 @@ std::vector<ProjectorDesc> SceneExtractor::projectors() {
   for (ProjectorDesc &p : out) {
     std::vector<TextureRef> refs{std::move(p.texture)};
     resolveTextures(refs);
+    recordTextureLoads(refs); // ImageTexture width/height -> aspectRatio output
     p.texture = std::move(refs.front());
     if (p.texture.resolvedPixels.ready()) {
       const TexturePixels &px = *p.texture.resolvedPixels.pixels;
@@ -764,6 +765,14 @@ std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
     d.width = std::max(1, geombounds::getField<int>(*t, "width", 128));
     d.height = std::max(1, geombounds::getField<int>(*t, "height", 128));
     d.colorDepth = std::clamp(geombounds::getField<int>(*t, "colorDepth", 4), 1, 4);
+    // §18.4.7 dimensions (width, height, components) replaces the three fields
+    // above once it differs from its default [128 128 4].
+    const auto dims = geombounds::getField<std::vector<int>>(*t, "dimensions", {128, 128, 4});
+    if (dims != std::vector<int>{128, 128, 4}) {
+      if (dims.size() > 0) d.width = std::max(1, dims[0]);
+      if (dims.size() > 1) d.height = std::max(1, dims[1]);
+      if (dims.size() > 2) d.colorDepth = std::clamp(dims[2], 1, 4);
+    }
     d.depthMap = geombounds::getField<bool>(*t, "depthMap", false);
     d.camera = renderedCamera(t);
     if (auto bg = findInRenderedScene(t, [](const X3DNode &n) {
@@ -791,6 +800,57 @@ std::vector<RenderedTextureDesc> SceneExtractor::renderedTextures() const {
         d.output.urls.push_back(numbered ? numberedUrl(url, capture.frame) : url);
     }
     out.push_back(std::move(d));
+  }
+  return out;
+}
+
+std::vector<GeneratedCubeMapDesc> SceneExtractor::generatedCubeMaps() {
+  std::vector<GeneratedCubeMapDesc> out;
+  const auto entry = [&](const TextureRef::GeneratedCube &g) -> GeneratedCubeMapDesc * {
+    for (GeneratedCubeMapDesc &d : out)
+      if (d.node == g.node) return &d;
+    GeneratedCubeMapDesc d;
+    d.node = g.node;
+    d.update = g.update;
+    d.size = g.size;
+    d.render = g.update != "NONE";
+    out.push_back(std::move(d));
+    return nullptr;
+  };
+  // EnvironmentLights draw their cubes from their own origin.
+  {
+    LightSystem ls = lightSystem();
+    WalkBudget budget(meshOptions_.maxWalkVisits);
+    for (const EnvironmentLightDesc &L : ls.collectEnvironmentLights(
+             scene_, ctx_.geoProjection(), budget, eyeWorld(), upWorld()))
+      for (const TextureRef *r : {&L.diffuseTexture, &L.specularTexture})
+        if (r->generatedCube.node && !entry(r->generatedCube)) out.back().worldOrigin = L.worldOrigin;
+  }
+  std::vector<RenderItemId> ids(liveIds_.begin(), liveIds_.end());
+  std::sort(ids.begin(), ids.end());
+  for (RenderItemId id : ids) {
+    const RenderItem &it = items_.at(id);
+    std::vector<const X3DNode *> sampled;
+    const std::function<void(const std::vector<TextureRef> &)> scan =
+        [&](const std::vector<TextureRef> &refs) {
+          for (const TextureRef &r : refs) {
+            if (r.generatedCube.node &&
+                std::find(sampled.begin(), sampled.end(), r.generatedCube.node) == sampled.end()) {
+              sampled.push_back(r.generatedCube.node);
+              GeneratedCubeMapDesc *d = entry(r.generatedCube);
+              if (!d) {
+                d = &out.back();
+                d->worldOrigin = it.worldTransform.transformPoint({0.0f, 0.0f, 0.0f});
+              }
+              d->users.push_back(id);
+            }
+            scan(r.multiStages);
+          }
+        };
+    scan(it.material.textures);
+    if (it.material.backMaterial) scan(it.material.backMaterial->textures);
+    if (it.shaderProgram)
+      for (const auto &field : it.shaderProgram->fields) scan(field.textures);
   }
   return out;
 }

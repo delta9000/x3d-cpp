@@ -84,6 +84,8 @@ public:
   Texture() = default;
 
   bool valid() const { return w_ > 0 && h_ > 0; }
+  // Holds something to sample: a 2D image, a §33 volume or a §34 cube.
+  bool bound() const { return valid() || isCube() || isVolume(); }
   // §34 environment texture: six 2D faces sampled by direction (sampleCube).
   bool isCube() const { return cube_ != nullptr; }
   int width() const { return w_; }

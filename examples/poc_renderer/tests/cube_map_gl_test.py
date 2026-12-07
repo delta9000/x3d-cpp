@@ -10,9 +10,13 @@ camera on +Z. Its six 1x1 faces have distinct colours, so a pixel names the
 face its lookup direction pierced. The same scenes and expectations are pinned
 for the CPU reference host by examples/cpu_raster/tests/cube_map_test.cpp.
 An ImageCubeMapTexture (§34.4.3) naming a DDS cube with the same colours must
-match the composed cube. The cube is fixed to the geometry's local frame
-(ADR-0060): rotated 90 degrees about +Y, the eye-space +Z reflection is local
--X (left face) and +X is local +Z (back face).
+match the composed cube. The cube is fixed to the world axes (ADR-0108): a
+Transform rotated 90 degrees about +Y leaves the reflection unchanged, and a
+camera on +X looking down -X sees the right face at the centre. Authored
+TextureCoordinate3D directions index the cube as they are, so the texture turns
+with the geometry; a TextureTransform3D turns the lookup direction. A cube map
+in another material slot (emissiveTexture) is sampled the same way, and two
+cube stages in one MultiTexture each read their own cube.
 """
 import math
 import pathlib
@@ -40,9 +44,18 @@ MATERIALS = {
     'phong': '<Material diffuseColor="1 1 1"/>',
     'pbr': '<PhysicalMaterial baseColor="1 1 1" metallic="0" roughness="1"/>',
 }
+# A cube map as the emissive texture of a material that is otherwise black.
+EMISSIVE = {
+    'phong': '<Material diffuseColor="0 0 0" emissiveColor="1 1 1">{}</Material>',
+    'pbr': '<PhysicalMaterial baseColor="0 0 0" emissiveColor="1 1 1" metallic="0" '
+           'roughness="1">{}</PhysicalMaterial>',
+}
 
 
 def sphere(generator):
+    """generator: a TextureCoordinateGenerator element, or 'normals3D'
+    (TextureCoordinate3D points equal to the normals) or 'up3D' (every point
+    0 1 0)."""
     rings, segments = 48, 96
     points, normals, index = [], [], []
     for i in range(rings + 1):
@@ -58,6 +71,10 @@ def sphere(generator):
             a = i * (segments + 1) + j
             b = a + segments + 1
             index.append(f'{a} {b} {b + 1} {a + 1} -1')
+    if generator == 'normals3D':
+        generator = f'<TextureCoordinate3D point="{" ".join(normals)}"/>'
+    elif generator == 'up3D':
+        generator = f'<TextureCoordinate3D point="{" ".join(["0 1 0"] * len(points))}"/>'
     return (f'<IndexedFaceSet coordIndex="{" ".join(index)}">'
             f'<Coordinate point="{" ".join(points)}"/>'
             f'<Normal vector="{" ".join(normals)}"/>{generator}</IndexedFaceSet>')
@@ -79,11 +96,14 @@ def dds_cube(path):
     path.write_bytes(bytes(header) + pixels)
 
 
-def render(tmp, name, appearance, generator='', rotation='0 1 0 0'):
+def render(tmp, name, appearance, generator='', rotation='0 1 0 0',
+           viewpoint=f'<Viewpoint position="0 0 {DISTANCE}"/>'):
+    """viewpoint must stay DISTANCE from the origin: pixel() takes (x, y) in
+    the camera's own axes."""
     scene = tmp / f'{name}.x3d'
     output = tmp / f'{name}.ppm'
     scene.write_text(f'''<X3D profile="Full" version="4.0"><Scene>
-<Background skyColor="0 0 0"/><Viewpoint position="0 0 {DISTANCE}"/>
+<Background skyColor="0 0 0"/>{viewpoint}
 <Transform rotation="{rotation}"><Shape><Appearance>{appearance}</Appearance>
 {sphere(generator)}</Shape></Transform>
 </Scene></X3D>''')
@@ -133,13 +153,36 @@ with tempfile.TemporaryDirectory() as directory:
                 assert face(got) == want, (name, gen, (x, y), want, got)
                 checked += 1
 
-    # The cube turns with the geometry's local frame.
+    # The cube stays on the world axes (ADR-0108).
+    side = f'<Viewpoint position="{DISTANCE} 0 0" orientation="0 1 0 1.5707963"/>'
+    emissive = CUBE.replace('<ComposedCubeMapTexture>',
+                            '<ComposedCubeMapTexture containerField="emissiveTexture">')
     for name, material in MATERIALS.items():
-        pixel = render(tmp, f'{name}-rotated', material + CUBE, '', '0 1 0 1.5707963')
-        for (x, y), want in (((0, 0), 'L'), ((R45, 0), 'B'), ((0, R45), 'T')):
-            got = pixel(x, y)
-            assert face(got) == want, (name, 'rotated', (x, y), want, got)
-            checked += 1
+        world = [
+            ('rotated', material + CUBE, '', '0 1 0 1.5707963', None,
+             [((0, 0), 'B'), ((R45, 0), 'R'), ((0, R45), 'T')]),
+            ('side', material + CUBE, '', '0 1 0 0', side,
+             [((0, 0), 'R'), ((R45, 0), 'F'), ((0, R45), 'T')]),
+            ('normals3D', material + CUBE, 'normals3D', '0 1 0 0', None,
+             [((0, 0), 'B'), ((S60, 0), 'R')]),
+            ('normals3D-turned', material + CUBE, 'normals3D', '0 1 0 1.5707963', None,
+             [((0, 0), 'L')]),
+            ('up3D', material + CUBE, 'up3D', '0 1 0 0', None,
+             [((0, 0), 'T'), ((R45, 0), 'T')]),
+            ('transform3D', material + CUBE
+             + '<TextureTransform3D rotation="0 1 0 1.5707963"/>', '', '0 1 0 0', None,
+             [((0, 0), 'R')]),
+        ]
+        if name in EMISSIVE:
+            world.append(('emissive', EMISSIVE[name].format(emissive), '', '0 1 0 0', None,
+                          [((0, 0), 'B'), ((R45, 0), 'R')]))
+        for case, appearance, gen, rotation, viewpoint, samples in world:
+            extra = {'viewpoint': viewpoint} if viewpoint else {}
+            pixel = render(tmp, f'{name}-{case}', appearance, gen, rotation, **extra)
+            for (x, y), want in samples:
+                got = pixel(x, y)
+                assert face(got) == want, (name, case, (x, y), want, got)
+                checked += 1
 
     # ImageCubeMapTexture: the DDS cube decodes to the same faces.
     dds = tmp / 'cube.dds'
@@ -159,6 +202,17 @@ with tempfile.TemporaryDirectory() as directory:
                    + CUBE + '<PixelTexture image="1 1 1 0x80"/></MultiTexture>')
     r, g, b = pixel(R45, 0)
     assert abs(r - 128) < 12 and abs(g - 128) < 12 and b < 12, (r, g, b)
+    # Two cube stages: the right face (yellow) x a cube whose faces are all
+    # 50% grey. Each stage reads its own cube.
+    grey = ''.join(f'<PixelTexture containerField="{f}Texture" image="1 1 1 0x80"/>'
+                   for f in ('front', 'back', 'left', 'right', 'top', 'bottom'))
+    pixel = render(tmp, 'two-cubes', '<MultiTexture mode=\'"MODULATE" "MODULATE"\'>'
+                   + CUBE + f'<ComposedCubeMapTexture>{grey}</ComposedCubeMapTexture>'
+                   + '</MultiTexture>')
+    r, g, b = pixel(R45, 0)
+    assert abs(r - 128) < 12 and abs(g - 128) < 12 and b < 12, ('two cubes', r, g, b)
     print(f'GL cube maps: reflection, position and normal lookups hit the '
           f'Figure 34.1 faces in unlit, Phong and PBR ({checked} samples); '
-          f'DDS ImageCubeMapTexture matches; cube MultiTexture stage combines')
+          f'world-fixed under rotation, a side camera, 3D coordinates, a '
+          f'TextureTransform3D and emissiveTexture; DDS ImageCubeMapTexture '
+          f'matches; cube MultiTexture stages combine')

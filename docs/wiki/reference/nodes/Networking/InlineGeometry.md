@@ -19,7 +19,7 @@ InlineGeometry loads geometry from an external file.
 | Specification | [InlineGeometry](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#InlineGeometry) (4.1 draft) |
 | Inherits | X3DGeometryNode, X3DUrlObject |
 | containerField | `geometry` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not extracted |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 6 of 8 fields |
@@ -35,16 +35,15 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `description` | SFString | inputOutput |  |  | 4.1 | — |  |
 | `load` | SFBool | inputOutput | `true` |  | 4.1 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.1 | 1 |  |
-| `smooth` | SFBool | initializeOnly | `true` |  | 4.1 | 1 | **Uom:** X41-UOM-DRAFT-DIFFS (open) |
+| `smooth` | SFBool | inputOutput | `true` |  | 4.1 | 1 | UOM erratum: accessType `initializeOnly` → `inputOutput` ([errata](../../errata.md#uom-corrections)); X41-UOM-DRAFT-DIFFS (fixed, uom) |
 | `solid` | SFBool | inputOutput | `false` |  | 4.1 | 1 |  |
 | `url` | MFString | inputOutput |  |  | 4.1 | — |  |
 
 ## Findings
 
-- **X41-UOM-DRAFT-DIFFS** [minor/open · uom] (43.3.1): Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7).
-    - Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no set\_smooth until smooth is writable.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (10)"
 
     - **DELTA-PACKED-PAYLOAD** [major/fixed] (ISO/IEC 19775-1 4.4.8): Packed geometry deltas refresh resolver payloads and retry Pending placements.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -55,6 +54,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **V41-INLINE-GEOMETRY** [major/fixed] (ISO/IEC 19775-1 v4.1 Networking component): InlineGeometry parsed and round-tripped but its url was not loaded into geometry.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
+    - **X41-UOM-DRAFT-DIFFS** [minor/fixed · uom] (43.4.1, 9.4.3, 18.4.7): The bindings follow the 4.1 draft text where the UOM differs: GaussianSplats castShadow and pointerEvents default FALSE, InlineGeometry.smooth is inputOutput, and RenderedTexture has dimensions and update.
 
 ## Scenes
 

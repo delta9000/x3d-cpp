@@ -13,7 +13,7 @@ related:
   - ../../explanation/decisions/0014-dynamic-field-foundation.md
   - ../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md
   - ../../explanation/decisions/0097-script-engine-per-url-entry.md
-  - ../../explanation/decisions/0029-directoutput-non-routable.md
+  - ../../explanation/decisions/0107-directoutput-writes-are-input-events.md
   - ../../explanation/decisions/0048-script-node-handles.md
   - ../../explanation/decisions/0057-scene-owned-author-fields.md
 ---
@@ -136,7 +136,7 @@ handler would run twice.
 | Member | Contract |
 |---|---|
 | `getField(node, field)` | Always permitted (§29.4.1) |
-| `setField(node, field, value)` | Own field: posted as a cascade event, so ROUTEs fan out. Another node: requires `directOutput`, and is a direct mutation with no event and no ROUTE fan-out from the written field (ADR-0029). Falls back to the author-field store for declared fields |
+| `setField(node, field, value)` | Own field: posted as a cascade event, so ROUTEs fan out. Another node: requires `directOutput`; held, coalesced per field, and posted as an input event by `commitDirectWrites`, which `ScriptSystem` calls when each script function returns, so the node's handlers, another Script's function and ROUTEs from the field fire (ADR-0107). An unknown, outputOnly or mistyped write is dropped Falls back to the author-field store for declared fields |
 | `addRoute(from, fromField, to, toField)` | Requires `directOutput`. Validated like a document ROUTE: throws `std::invalid_argument` on a null node, an unknown field, a non-output source, a non-input sink or a type mismatch |
 | `deleteRoute(...)` | Requires `directOutput`; rejects null nodes |
 | `fieldInfo(node, field)` | Field type for marshalling; resolves author fields and `set_`/`_changed` aliases |
@@ -269,7 +269,7 @@ Script conformance gaps are tracked as `SCRIPT-*` entries in
 - [ADR-0014: Dynamic field foundation](../../explanation/decisions/0014-dynamic-field-foundation.md)
 - [ADR-0022: Second ScriptEngine backend and swap test](../../explanation/decisions/0022-scriptengine-second-backend-swap-test.md)
 - [ADR-0097: One ScriptSystem picks a Script's engine per url entry](../../explanation/decisions/0097-script-engine-per-url-entry.md)
-- [ADR-0029: directOutput writes are not routable](../../explanation/decisions/0029-directoutput-non-routable.md)
+- [ADR-0107: directOutput writes are input events](../../explanation/decisions/0107-directoutput-writes-are-input-events.md)
 - [ADR-0048: Script node handles](../../explanation/decisions/0048-script-node-handles.md)
 - [ADR-0057: Scene-owned author fields](../../explanation/decisions/0057-scene-owned-author-fields.md)
 - [Routes subsystem](routes.md)

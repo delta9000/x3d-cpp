@@ -41,6 +41,28 @@ const FieldTable &Sound::fields() const {
         X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
+        "children", X3DFieldType::MFNode, AccessType::InputOutput, "children",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(dynamic_cast<const Sound &>(n).getChildren());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<Sound &>(n).setChildren(std::any_cast<MFNode>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const Sound &>(n).getChildren(),
+                  &typeid(MFNode)};
+        },
+
+        X3DVersion{4, 1}});
+
+    t.push_back(FieldInfo{
         "direction", X3DFieldType::SFVec3f, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {

@@ -39,13 +39,13 @@ public:
 
   ~GaussianSplats() = default;
 
-  static SFBool getDefaultCastShadow() { return true; }
+  static SFBool getDefaultCastShadow() { return false; }
 
   static ColorSpaceChoices getDefaultColorSpace() {
     return ColorSpaceChoices::SRGB_REC709_DISPLAY;
   }
 
-  static SFBool getDefaultPointerEvents() { return true; }
+  static SFBool getDefaultPointerEvents() { return false; }
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 
@@ -538,7 +538,7 @@ public:
   void accept(NodeVisitor &visitor) const override;
 
 private:
-  SFBool _castShadow{true};
+  SFBool _castShadow{false};
 
   ColorSpaceChoices _colorSpace{ColorSpaceChoices::SRGB_REC709_DISPLAY};
 
@@ -546,7 +546,7 @@ private:
 
   MFQuaternion _orientations{};
 
-  SFBool _pointerEvents{true};
+  SFBool _pointerEvents{false};
 
   MFVec3f _positions{};
 

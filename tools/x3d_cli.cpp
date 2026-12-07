@@ -1203,6 +1203,7 @@ int cmdSim(const std::vector<std::string> &args) {
         host.command = x3d::x3drc::javaHostCommand(
             std::string(X3DRC_JAVA_HOST_JAR) + (javaClasspath.empty() ? "" : ":" + javaClasspath));
         host.scene = &doc.scene;
+        host.document = &doc;
         host.resolver = x3d::runtime::io::file::makeFileResolver(runtimeOptions.resourceDir);
         host.log = [](const std::string &line) { std::cerr << "note: java: " << line << "\n"; };
         runtimeOptions.extraScriptEngines.push_back(

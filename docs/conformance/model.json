@@ -836,7 +836,7 @@
             "CubeMapTexturing/routed-face-replacement",
             "CubeMapTexturing/shared-pixels-with-ignored-repeat-flags"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -882,7 +882,7 @@
             "CubeMapTexturing/generated-cube-map-texture",
             "CubeMapTexturing/reset-propagates-through-texture-chain"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -937,7 +937,7 @@
             "CubeMapTexturing/image-cube-map-texture",
             "CubeMapTexturing/reset-propagates-through-texture-chain"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -3115,7 +3115,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 5.3.14 SFQuaternion and MFQuaternion; ISO/IEC 19775-1 v4.1 CD GaussianSplats component; 4.4.3, 4.4.8.2; 43.3.1; 10.3.1, 18.4.9",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 5.3.14 SFQuaternion and MFQuaternion; ISO/IEC 19775-1 v4.1 CD GaussianSplats component; 4.4.3, 4.4.8.2; 43.4.1, 9.4.3, 18.4.7; 10.3.1, 18.4.9",
           "exists": true,
           "extracts": "n/a",
           "field_count": 28,
@@ -3185,7 +3185,7 @@
             "GaussianSplats/radiance-color-space-is-isolated",
             "GaussianSplats/zero-spread-and-opacity-endpoints"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -6169,7 +6169,7 @@
             "Layering/shared-children-have-independent-membership",
             "Layering/viewpoint-stacks-remain-local-to-each-layer"
           ],
-          "support": "gaps"
+          "support": "interpreted"
         },
         {
           "behaves": "n/a",
@@ -6212,7 +6212,7 @@
             "Layering/empty-orders-and-repeated-render-passes",
             "Layering/layer-set"
           ],
-          "support": "gaps"
+          "support": "interpreted"
         },
         {
           "behaves": "n/a",
@@ -6449,7 +6449,7 @@
             "Layout/hidden-hierarchy-accepts-three-dimensional-content",
             "Layout/layout-layer"
           ],
-          "support": "gaps"
+          "support": "interpreted"
         },
         {
           "behaves": "n/a",
@@ -8011,7 +8011,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Networking component; 43.3.1; 9.3.2",
+          "clause": "4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Networking component; 43.4.1, 9.4.3, 18.4.7; 9.3.2",
           "exists": true,
           "extracts": "no",
           "field_count": 8,
@@ -8061,7 +8061,7 @@
           "scenes": [
             "Networking/inline-geometry"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -10558,7 +10558,7 @@
             "RigidBodyPhysics/gravity-opt-out-is-per-body",
             "RigidBodyPhysics/rigid-body-collection"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -10734,6 +10734,7 @@
         "DO-CASCADE",
         "ENC-CDATA-SCRIPT",
         "ENC-VRML97-WRITE",
+        "JAVA-SAI-INTERPRETATIONS",
         "JSON-TYPED-FIELD-VALUES",
         "LIFE-SCRIPT-RETIRE",
         "LIFE-STRUCTURAL-DETACH",
@@ -10774,9 +10775,9 @@
       "name": "Scripting",
       "nodes": [
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; ISO/IEC 19777-2; 29.2.8; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
@@ -10794,6 +10795,7 @@
             "DO-CASCADE",
             "ENC-CDATA-SCRIPT",
             "ENC-VRML97-WRITE",
+            "JAVA-SAI-INTERPRETATIONS",
             "JSON-TYPED-FIELD-VALUES",
             "LIFE-SCRIPT-RETIRE",
             "LIFE-STRUCTURAL-DETACH",
@@ -10860,7 +10862,7 @@
             "Scripting/script-lifecycle",
             "Scripting/unselected-child-keeps-state"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -12260,7 +12262,7 @@
           "scenes": [
             "Sound/channel-splitter"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -12313,7 +12315,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -12357,7 +12359,7 @@
           "scenes": [
             "Sound/delay"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -12466,7 +12468,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "16.4 (SpatialSound, ListenerPointSource); 16.4; 16.4.13; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -12514,7 +12516,7 @@
           "scenes": [
             "Sound/listener-point-source"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -12690,7 +12692,7 @@
           "clause": "16.4; 4.4.2.2, 4.4.8.2; 16.4.17; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
           "exists": true,
           "extracts": "n/a",
-          "field_count": 13,
+          "field_count": 14,
           "field_scenes": {
             "direction": [
               "Sound/sound"
@@ -12734,7 +12736,7 @@
           "scenes": [
             "Sound/sound"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -12828,10 +12830,10 @@
           "scenes": [
             "Sound/stream-audio-destination"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "16.4.5, 16.4.20, 16.4.14; 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -12877,10 +12879,10 @@
           "scenes": [
             "Sound/stream-audio-source"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "16.3, 16.4; 16.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2",
           "exists": true,
@@ -12925,7 +12927,7 @@
           "scenes": [
             "Sound/wave-shaper"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -13161,7 +13163,8 @@
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-PROJECTION",
         "TPJ-1",
-        "TPJ-2"
+        "TPJ-2",
+        "UOM-PROJECTOR-TEXTURE"
       ],
       "levels": [
         2
@@ -13171,7 +13174,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; 42.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
@@ -13219,7 +13222,8 @@
             "REQ-PROJECTION",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
-            "TPJ-1"
+            "TPJ-1",
+            "UOM-PROJECTOR-TEXTURE"
           ],
           "geometry": false,
           "interfaces": [
@@ -13240,12 +13244,12 @@
             "TextureProjection/shared-image-resizes-both-projections",
             "TextureProjection/texture-projector"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "42.4.2; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "42.4.2; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; 42.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
@@ -13292,7 +13296,8 @@
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "TPJ-1",
-            "TPJ-2"
+            "TPJ-2",
+            "UOM-PROJECTOR-TEXTURE"
           ],
           "geometry": false,
           "interfaces": [
@@ -13313,7 +13318,7 @@
             "TextureProjection/shared-image-resizes-both-projections",
             "TextureProjection/texture-projector-parallel"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -13686,15 +13691,18 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Texturing component; 43.3.1",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Texturing component; 43.4.1, 9.4.3, 18.4.7",
           "exists": true,
           "extracts": "n/a",
-          "field_count": 17,
+          "field_count": 19,
           "field_scenes": {
             "colorDepth": [
               "Texturing/rendered-texture"
             ],
             "depthMap": [
+              "Texturing/rendered-texture"
+            ],
+            "dimensions": [
               "Texturing/rendered-texture"
             ],
             "enabled": [
@@ -13707,6 +13715,9 @@
               "Texturing/rendered-texture"
             ],
             "singleFrame": [
+              "Texturing/rendered-texture"
+            ],
+            "update": [
               "Texturing/rendered-texture"
             ],
             "updateInterval": [
@@ -13745,7 +13756,7 @@
           "scenes": [
             "Texturing/rendered-texture"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -15769,8 +15780,7 @@
       "clause": "16.4",
       "component": "Sound",
       "fields": [
-        "Sound.spatialize",
-        "Delay.tailTime",
+        "Sound.children",
         "StreamAudioDestination.isActive",
         "ChannelSplitter.children",
         "ListenerPointSource.gain"
@@ -15786,10 +15796,10 @@
         "ChannelSplitter",
         "ListenerPointSource"
       ],
-      "note": "Compared field-by-field against the ISO/IEC 19775-1 v4.0 sound.html field tables (2026-09-29; a quick parser that could not read Analyser, AudioClip, BufferAudioSource, OscillatorSource or SpatialSound, so those five are UNCHECKED). WaveShaper.curve (MFFloat inputOutput) is defined by the standard (16.4.21) but absent from the UOM; it is added by the cited FIELD_ADDITIONS overlay in src/x3d_cpp_gen/conformance/errata.py (in-memory, guarded, self-disabling; the vendored XML and committed manifests are untouched) and is what gives the generated WaveShaper getCurve/setCurve. Still open and not yet judged (direction unknown: the ISO text or the UOM may be the erroneous side): Sound has `children` in the standard and `spatialize` in the UOM only; StreamAudioSource lacks `channelCount`; Delay and StreamAudioDestination carry UOM-only `tailTime` / `isActive`; streamIdentifier is MFString in the standard but SFString in the 4.0 UOM (StreamAudioSource, StreamAudioDestination; the 4.1 UOM the bindings now use has MFString); ChannelSplitter.children is SFNode in the standard but MFNode in the UOM; ListenerPointSource.gain is SFInt32 in the standard (almost certainly an editorial typo) but SFFloat in the UOM. Next: finish the comparison for the five unchecked nodes and the other components, then add each proven omission to FIELD_ADDITIONS with a citation and report it to Web3D.",
+      "note": "Checked against the ISO/IEC 19775-1 v4.1 CD Sound field tables. Added to the bindings through FIELD_ADDITIONS: WaveShaper.curve (4.0 UOM only; the 4.1 UOM has it) and Sound.children (16.4.17, extra audio-graph inputs; SoundSystem wires them after `source`). The two sources agree on Sound.spatialize, Delay.tailTime and MFString streamIdentifier. Kept from the UOM, as interpretations: StreamAudioDestination.isActive (an extra output the draft table lacks); ChannelSplitter.children as MFNode (the draft says SFNode; MFNode accepts every SFNode scene); ListenerPointSource.gain as SFFloat (the draft's SFInt32 is a typo for a gain factor). Not added: StreamAudioSource.channelCount, which 16.2.5 says has no effect on a node without inputs.",
       "severity": "minor",
-      "status": "open",
-      "summary": "The vendored X3D 4.0 UOM disagrees with the published ISO/IEC 19775-1 Sound field tables on several nodes; only WaveShaper.curve is corrected so far."
+      "status": "closed",
+      "summary": "The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below."
     },
     {
       "clause": "38.3.2 X3DPickableObject, 38.4.3 PickableGroup",
@@ -15987,13 +15997,14 @@
         "RigidBodyCollection.constantForceMix"
       ],
       "id": "CONF-RBP-SOLVER",
+      "kind": "interpretation",
       "nodes": [
         "RigidBodyCollection"
       ],
-      "note": "The other solver fields cross the seam when off their \u00a737 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted).",
+      "note": "Jolt's contact and joint constraints have no constraint force mixing term: ContactSettings carries friction, restitution and mass scales only, and joint springs act on limits, not on the constraint itself. ContactSolver applies constantForceMix (or a Contact's softnessConstantForceMix) to scene-supplied contacts. The \u00a737 default 0.0001 is close to rigid, so engine contacts match it. The other solver fields cross the seam when off their \u00a737 default: iterations -> velocity steps, errorCorrection -> Baumgarte, contactSurfaceThickness -> penetration slop, maxCorrectionSpeed -> max penetration distance per position step, preferAccuracy -> twice the velocity and position steps. Tests: physics_solver_settings_test (seam hand-off), jolt_backend_test (preferAccuracy accepted), contact_solver_test.",
       "severity": "minor",
-      "status": "deferred",
-      "summary": "RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing."
+      "status": "closed",
+      "summary": "constantForceMix softens the Contact nodes a scene sends to set_contacts; the contacts and joints Jolt generates are solved rigidly, as with a constantForceMix near 0."
     },
     {
       "clause": "37",
@@ -17744,10 +17755,10 @@
       "nodes": [
         "Script"
       ],
-      "note": "sai_context_test.cpp: Direct output writes mutate native state without generating a routed field event under the recorded SAI interpretation.",
+      "note": "ScriptSystem commits each function's writes on return; a read before then sees the previous value. Tests: session_scripts_test.cpp directOutput case (Transform fan-out, interpolator set_fraction, another Script's inputOnly, read-back), sai_context_test.cpp, scenes Scripting/direct-writes-commit-after-handler and peer-field-read-and-dispatch.",
       "severity": "major",
       "status": "closed",
-      "summary": "directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2)."
+      "summary": "A directOutput write to another node is an input event (19775-1 29.2.6), sent when the script function completes with the last value written (19777-1 4.3.5.2.2), not the non-routable mutation SAI 19775-2 4.5.2 describes for external access (ADR-0107)."
     },
     {
       "clause": "23.4.5, 42.4.2",
@@ -19255,15 +19266,16 @@
       "clause": "34.2; 34.4.1-34.4.3",
       "component": "CubeMapTexturing",
       "id": "REQ-CUBE",
+      "kind": "interpretation",
       "nodes": [
         "ComposedCubeMapTexture",
         "ImageCubeMapTexture",
         "GeneratedCubeMapTexture"
       ],
-      "note": "GeneratedCubeMapTexture (2026-10-10, ADR-0060): refOf emits a Source::Cube ref with TextureRef::generatedCube (node, update, size) and the consumer renders it. GeneratedCubeMapSystem (attachStandardRuntime) resets NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event (update_changed is routed). cpu_raster (SceneRender GeneratedCubeCache) and the GL PoC (a six-layer render target per node) re-render a cube whose update is not NONE: six size x size views, field of view pi/2, from the local origin of the first Shape using it along its local axes, without the Shapes that use it; faces persist, so NONE keeps the last ones and a never-rendered cube samples white. A cube shared by differently placed Shapes is drawn from the first; in the GL PoC its faces are stored for the first Shape's material model (sRGB for PBR). ImageCubeMapTexture (2026-10-10, ADR-0059): refOf emits a url Source::Cube ref (load honoured); the TextureResolver decodes the file to six layers (TexturePixels::layers) in X3D face order. Both decode backends and the GL PoC's resolver read DDS through runtime/io/dds/DdsDecode.hpp: uncompressed 8/16/24/32-bit masks and BC1-BC3 (FourCC or DX10), first mip level, partial cubes with white missing faces; DDS +Z is the X3D front (z mirrored from DDS's left-handed layout). Other cube formats and mipmaps are not wired; an ImageCubeMapTexture autoRefresh re-resolves its url (URL-AUTOREFRESH). ComposedCubeMapTexture (2026-10-10): cpu_raster (Texture::sampleCube, MaterialShader environmentDirection) and the OpenGL PoC (shaders/multitexture.glsl sampleCubeFaces, a six-layer texture array on unit 12) sample a cube ref in the base-colour slot or as a MultiTexture stage. The lookup direction is the full (s, t, r) vector of the geometry's TextureCoordinateGenerator (all Table 18.6 modes; NOISE adds a third noise channel), or with no generator the camera-space reflection vector; eye-space directions are carried into the geometry's local frame (inverse of view * model), so the cube turns with the geometry (ADR-0060); \u00a734.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator but does not set a default, so that default is an implementation choice. Faces follow Figure 34.1 with the Background panorama convention (front -Z, back +Z, left -X, right +X, top +Y, bottom -Y, each upright seen from the centre). Tests: cube_map_test (cpu_raster) and cube_map_gl_test.py (validate-examples). Not wired: TextureCoordinate3D/4D explicit (s, t, r) coordinates, TextureTransform3D/Matrix3D on the direction, cube maps in slots other than base colour, and in the GL PoC more than one cube map per material (later cube stages reuse the first) and faces of unequal size (resampled to the largest). Tests for images: texture_decode_tests (texture_dds_cube_and_2d), background_desc_test, and the DDS cases in cube_map_test and cube_map_gl_test.py. Tests for generated cubes: generated_cube_map_test (doctest: descriptor, NEXT_FRAME_ONLY reset and routing), generated_cube_map_test (cpu_raster: update modes, self-exclusion, local frame, cache) and generated_cube_map_gl_test.py; the rotated cases in cube_map_test and cube_map_gl_test.py pin the local frame. Acceptance for the rest: TextureCoordinate3D/4D directions, TextureTransform3D/Matrix3D, cube maps in other slots.",
+      "note": "\u00a734.2.4 defines a cube-map lookup only as a direction \"from the local origin\" and \u00a734.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator without making it a default, so the frame and the default are readings. ADR-0108: the Figure 34.1 axes are the world axes; the direction is the geometry's TextureCoordinateGenerator vector (eye-space modes carried to world by the inverse view rotation, object-space modes as they are), else the authored TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoords3), else the camera-space reflection vector carried to world; texture3DMatrix (TextureTransform3D/Matrix3D, also set for Source::Cube refs) applies last (extract::cubeLookupDirection). A static environment therefore stays put while the object turns. A 2D TextureCoordinate does not index a cube. GeneratedCubeMapTexture: SceneExtractor::generatedCubeMaps() (C x3d_session_generated_cube_maps) lists each sampled cube with its world origin (the first EnvironmentLight using it, else the local origin of its first user placement), every user placement (left out of the faces), size, update and whether to draw this frame; faces are drawn along the world axes and persist across frames, NEXT_FRAME_ONLY resets through GeneratedCubeMapSystem (ADR-0060). An EnvironmentLight samples a generated cube with world directions and other cubes in its environment frame (extract::environmentDirection, irradianceDirection). ImageCubeMapTexture decodes DDS cubes through the TextureResolver (ADR-0059). cpu_raster samples a cube ref in any slot (base, normal, emissive, specular, occlusion) and as a stage. The GL PoC binds up to 4 distinct cubes per draw (uCube0-3 on units 12 and 23-25, one on contexts with fewer than 26 units) and resamples faces of unequal size to the largest: host capacity, not SDK limits. Tests: generated_cube_map_test (doctest: descriptor, users, origins, cube texture transform, lookup order), c_api_feed_doctest (generated cube maps, texcoords3), cube_map_test and generated_cube_map_test (cpu_raster: world frame under rotation and a side camera, TextureCoordinate3D, TextureTransform3D, emissiveTexture), cube_map_gl_test.py and generated_cube_map_gl_test.py (the same cases in unlit, Phong and PBR, two cube stages in one MultiTexture), environment_light_gl_test.py.",
       "severity": "minor",
-      "status": "open",
-      "summary": "Both reference hosts render ComposedCubeMapTexture, DDS ImageCubeMapTexture and GeneratedCubeMapTexture as environment maps in the geometry's local frame; explicit 3D texture coordinates, 3D texture transforms and non-base slots are not wired."
+      "status": "fixed",
+      "summary": "Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0108)."
     },
     {
       "clause": "18.2.4; 18.4.3-18.4.5",
@@ -19295,15 +19307,38 @@
     {
       "clause": "42.2; 42.3.1; 42.4.1; 42.4.2",
       "component": "TextureProjection",
+      "fields": [
+        "TextureProjector.texture",
+        "TextureProjectorParallel.texture"
+      ],
       "id": "REQ-PROJECTION",
+      "kind": "interpretation",
       "nodes": [
         "TextureProjector",
         "TextureProjectorParallel"
       ],
-      "note": "Texture projectors (2026-10-11, ADR-0061): SceneExtractor::projectors() returns a world-resolved ProjectorDesc per active TextureProjector/TextureProjectorParallel (LightSystem::collectProjectors, same Switch/LOD selection and per-path transforms as lights; on FALSE skipped). It carries color, intensity, ambientIntensity, location, direction, the up vector (perspective upVector, parallel +Y; falls back to +Y then +Z when parallel to direction), near/far and parallel extents scaled by the local frame, fieldOfView (covering the shorter image side), aspectRatio from the resolved image, view/projection matrices, the texture as a TextureRef resolved through the session TextureResolver, and global/scopeRoot (projectorApplies). ProjectorDesc::project() maps a world point to (s, t) or rejects it outside the volume, behind the projector, or outside nearDistance/farDistance. Both hosts treat a projector as a light without attenuation (perspective: positional at location; parallel: directional) whose colour is filtered by the projected texel rgb x alpha inside the volume and is zero outside, in Phong and PBR (cpu_raster MaterialShader EyeLight::projected; GL PoC shaders/projector.glsl, up to 3 projectors on units 13-15 sharing the 8 light slots after ordinary lights). The spec does not define how the projected texture combines with lighting (\u00a717 has no projector term), so that combination is an implementation choice. TextureProjectorSystem (attachStandardRuntime) emits aspectRatio for PixelTexture textures on load and when the texture or its image changes. Not wired: shadows and shadowIntensity (carried in ProjectorDesc, not rendered), MultiTexture as a projector texture (no texture), projectors in author shaders, aspectRatio output for url textures (the runtime does not decode images; ProjectorDesc.aspectRatio has the resolved value), and in the GL PoC more than 3 projectors or more than the light slots left after ordinary lights. Tests: texture_projector_test (doctest: volume, coordinates, range, local scale, scope, up fallback, url aspect, aspectRatio output), texture_projector_test (cpu_raster) and texture_projector_gl_test.py (perspective and parallel quadrants in Phong and PBR, scope, nearDistance). Acceptance for the rest: projector shadows, MultiTexture textures, author-shader access, url aspectRatio output.",
+      "note": "SceneExtractor::projectors() returns a world-resolved ProjectorDesc per active projector (LightSystem::collectProjectors): colour, intensity, ambientIntensity, location, direction, up vector, near/far and parallel extents in world units, fieldOfView over the shorter image side, aspectRatio of the resolved image, view/projection matrices, shadows and shadowIntensity, the texture and its scope. ProjectorDesc::project() maps a world point to (s, t) or rejects it. Both hosts treat a projector as a light without attenuation whose colour is filtered by the projected texel inside the volume: \u00a717 has no projector term, so that combination is an implementation choice. shadows/shadowIntensity apply as for a light: castShadow geometry between a fragment and the projector removes shadowIntensity of its light (cpu_raster ray test; GL PoC one depth layer through the projector's projection). TextureProjectorSystem emits aspectRatio for a PixelTexture and, from the 4.1 width/height outputs the session reports once a url image resolves, for ImageTexture and MovieTexture. texture accepts X3DTexture2DNode (\u00a742.3.1); MultiTexture is not one (see UOM-PROJECTOR-TEXTURE), so the hosts project X3DTexture2DNode images only. Annex I defines no uniforms for projectors, so author shaders get none. The GL PoC draws up to 3 projectors sharing the 8 light slots after ordinary lights: host capacity. Tests: texture_projector_test (doctest: volume, coordinates, range, scale, scope, up fallback, aspectRatio output for PixelTexture and url images), texture_projector_test (cpu_raster) and texture_projector_gl_test.py (quadrants in Phong and PBR, scope, nearDistance, perspective and parallel shadows, shadowIntensity 0.5).",
       "severity": "minor",
-      "status": "open",
-      "summary": "Both reference hosts light the scene through perspective and parallel texture projectors (ADR-0061); projector shadows, MultiTexture projector textures, author shaders and the aspectRatio output for url images are not wired."
+      "status": "fixed",
+      "summary": "Both reference hosts light the scene through perspective and parallel projectors with shadows (ADR-0061); how the projected texel combines with lighting, the texture types accepted and the absence of an author-shader binding are readings."
+    },
+    {
+      "clause": "42.3.1",
+      "component": "TextureProjection",
+      "fields": [
+        "TextureProjector.texture",
+        "TextureProjectorParallel.texture"
+      ],
+      "id": "UOM-PROJECTOR-TEXTURE",
+      "kind": "uom",
+      "nodes": [
+        "TextureProjector",
+        "TextureProjectorParallel"
+      ],
+      "note": "X3dUnifiedObjectModel-4.1.xml X3DTextureProjectorNode texture: acceptableNodeTypes X3DTexture2DNode, description \"(ImageTexture, MovieTexture, PixelTexture, MultiTexture)\", copied from Appearance.texture (X3DTextureNode). ISO/IEC 19775-1 \u00a742.3.1 declares `SFNode [in,out] texture NULL [X3DTexture2DNode]`. Only the prose disagrees; no overlay is needed.",
+      "severity": "minor",
+      "status": "closed",
+      "summary": "The UOM description of the projector texture field lists MultiTexture, but the field type in both the UOM and \u00a742.3.1 is X3DTexture2DNode, which MultiTexture is not; the bindings follow the type."
     },
     {
       "clause": "17.2.2.8; 17.3.1",
@@ -19326,10 +19361,23 @@
       "nodes": [
         "Script"
       ],
-      "note": "ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. Tests: x3drc_script_host_test and x3drc_java_hosts (label java). Missing from the binding: listeners on other nodes' fields, SFImage/MFImage, matrix and quaternion fields, abstract node interfaces, scene creation, loadURL, replaceWorld, root nodes, PROTOs and createNode; getCurrentSpeed and getCurrentFrameRate return 0 (docs/wiki/explanation/external-script-hosts.md). Acceptance: a declared Full host runs Java Script fixtures with the applicable SAI binding and ordered URL fallback; this does not require adding a JVM dependency to the default SDK.",
+      "note": "ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. The host implements the Browser, execution-context and scene services, every field type (images and matrices included) and listeners on other nodes' fields; what it does not provide, and why, is JAVA-SAI-INTERPRETATIONS (docs/wiki/explanation/external-script-hosts.md). Tests: x3drc_script_host_test and x3drc_java_hosts (label java). No JVM dependency enters the default SDK.",
       "severity": "major",
-      "status": "deferred",
-      "summary": "The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against a subset of the ISO/IEC 19777-2 org.web3d.x3d.sai binding."
+      "status": "closed",
+      "summary": "The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against the ISO/IEC 19777-2 org.web3d.x3d.sai binding."
+    },
+    {
+      "clause": "ISO/IEC 19777-2; 29.2.8",
+      "component": "Scripting",
+      "id": "JAVA-SAI-INTERPRETATIONS",
+      "kind": "interpretation",
+      "nodes": [
+        "Script"
+      ],
+      "note": "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. PROTOs expand when the scene loads and no Script binding instances one later, so PROTO declarations are read-only (names, field definitions, EXTERNPROTO urls and load state). The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text keep the text's root nodes only, as ECMAScript's createX3DFromString does. x3drc_script_host_test checks each NotSupportedException.",
+      "severity": "minor",
+      "status": "closed",
+      "summary": "The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException."
     },
     {
       "clause": "B.6 Table B.4; F.6 Table F.4; 9.2.1",
@@ -20597,12 +20645,14 @@
       "summary": "A watched child that began and finished loading between two evaluations produced isLoaded and loadTime with no isActive TRUE and FALSE."
     },
     {
-      "clause": "43.3.1",
+      "clause": "43.4.1, 9.4.3, 18.4.7",
       "component": "GaussianSplats",
       "fields": [
         "GaussianSplats.castShadow",
         "GaussianSplats.pointerEvents",
-        "InlineGeometry.smooth"
+        "InlineGeometry.smooth",
+        "RenderedTexture.dimensions",
+        "RenderedTexture.update"
       ],
       "id": "X41-UOM-DRAFT-DIFFS",
       "kind": "uom",
@@ -20611,10 +20661,10 @@
         "InlineGeometry",
         "RenderedTexture"
       ],
-      "note": "Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no set_smooth until smooth is writable.",
+      "note": "ERRATA and FIELD_ADDITIONS in src/x3d_cpp_gen/conformance/errata.py carry the four changes. A changed InlineGeometry.smooth reloads the geometry so its normals follow the new value. RenderedTexture.dimensions replaces width, height and colorDepth once it differs from its default [128 128 4]. update ALWAYS draws every tick; NEXT_FRAME_ONLY draws once and sets update back to NONE; NONE leaves the schedule to singleFrame and updateInterval. Scenes: GaussianSplats/gaussian-splats, Networking/inline-geometry, Texturing/rendered-texture.",
       "severity": "minor",
-      "status": "open",
-      "summary": "Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7)."
+      "status": "fixed",
+      "summary": "The bindings follow the 4.1 draft text where the UOM differs: GaussianSplats castShadow and pointerEvents default FALSE, InlineGeometry.smooth is inputOutput, and RenderedTexture has dimensions and update."
     },
     {
       "clause": "29.2.6",
@@ -20623,10 +20673,10 @@
       "nodes": [
         "Script"
       ],
-      "note": "Kept deliberately: ADR-0029 follows ISO/IEC 19775-2 4.5.2, under which a direct write generates no event, as x3dom and X_ITE do. The write also lands at once, so a read later in the same handler sees it, where ISO/IEC 19777-1 4.3.5.2.2 sends direct events when the function completes. Held by tests/scenes/Scripting/peer-field-read-and-dispatch, which writes peer.accept from another Script and expects accept() to run, and by tests/scenes/Scripting/direct-writes-commit-after-handler.",
+      "note": "ADR-0107 supersedes ADR-0029. Tests: tests/scenes/Scripting/peer-field-read-and-dispatch and direct-writes-commit-after-handler, session_scripts_test.cpp.",
       "severity": "minor",
-      "status": "open",
-      "summary": "A directOutput Script's write to another node's field sets the value without sending an input event, so a written inputOnly field of another Script never runs its handler; 29.2.6 says such writes are input events in the current cascade."
+      "status": "fixed",
+      "summary": "A directOutput Script's write to another node is an input event sent when the function completes, so a peer Script's input handler runs and ROUTEs from the written field fan out."
     },
     {
       "clause": "10.4.4",
@@ -21556,6 +21606,7 @@
       "ParticleSystem",
       "PeriodicWave",
       "PickableGroup",
+      "PixelTexture",
       "PlaneSensor",
       "PointEmitter",
       "PointPickSensor",
@@ -21647,14 +21698,13 @@
     ]
   },
   "summary": {
-    "closed_count": 455,
+    "closed_count": 464,
     "component_count": 37,
-    "deferred_count": 2,
-    "finding_count": 463,
+    "deferred_count": 0,
+    "finding_count": 465,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "major": 2,
-      "minor": 6
+      "major": 1
     }
   },
   "unresolved_findings": []

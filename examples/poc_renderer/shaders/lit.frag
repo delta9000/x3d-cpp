@@ -13,6 +13,8 @@
 //   Unit 1 — normal map (uNormalTex / uHasNormalTex)      — tangent-space RGB
 //   Unit 2 — emissive texture (uEmissiveTex / uHasEmissiveTex)
 //   Unit 3 — specular texture (uSpecularTex / uHasSpecularTex)
+// A §34 cube map in slot k is sampled from the draw's cube bank instead
+// (multitexture.glsl uSlotCube, slotTexel).
 //
 // normal mapping: when uHasNormalTex != 0 the tangent-space normal from the
 // map is decoded ([0,1]^3 -> [-1,1]^3), scaled by uNormalScale, and transformed
@@ -190,10 +192,10 @@ void main() {
 
     // Normal mapping (tangent-space, screen-space TBN approximation)
     vec3 N = Ngeo;
-    if (uHasNormalTex != 0) {
+    if (uHasNormalTex != 0 || uSlotCube[1] > 0) {
         // Decode tangent-space normal: [0,1]^3 -> [-1,1]^3.
         vec2 nuv = mapUv(1, vPosEye, vNormalEye);
-        vec3 tsN = texture(uNormalTex, nuv).rgb * 2.0 - 1.0;
+        vec3 tsN = slotTexel(1, texture(uNormalTex, nuv), vPosEye, vNormalEye).rgb * 2.0 - 1.0;
         tsN.xy  *= uNormalScale;
         tsN = normalize(tsN);
 
@@ -216,13 +218,13 @@ void main() {
 
     // Emissive: material emissive modulated by emissive texture
     vec3 emissive = uEmissive;
-    if (uHasEmissiveTex != 0)
-        emissive *= texture(uEmissiveTex, mapUv(2, vPosEye, vNormalEye)).rgb;
+    if (uHasEmissiveTex != 0 || uSlotCube[2] > 0)
+        emissive *= slotTexel(2, texture(uEmissiveTex, mapUv(2, vPosEye, vNormalEye)), vPosEye, vNormalEye).rgb;
 
     // Specular color: material specular ± specular texture
     vec3 specCol = uSpecular;
-    if (uHasSpecularTex != 0)
-        specCol *= texture(uSpecularTex, mapUv(3, vPosEye, vNormalEye)).rgb;
+    if (uHasSpecularTex != 0 || uSlotCube[3] > 0)
+        specCol *= slotTexel(3, texture(uSpecularTex, mapUv(3, vPosEye, vNormalEye)), vPosEye, vNormalEye).rgb;
 
     // Lighting accumulation (Blinn-Phong)
     vec3 V       = normalize(-vPosEye);

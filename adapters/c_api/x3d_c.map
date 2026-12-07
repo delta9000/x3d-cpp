@@ -32,6 +32,10 @@ X3D_C_3 {
     x3d_environment_view;
     x3d_field_value_free;
     x3d_field_value_view;
+    x3d_generated_cube_maps_count;
+    x3d_generated_cube_maps_free;
+    x3d_generated_cube_maps_get;
+    x3d_generated_cube_maps_users;
     x3d_last_error;
     x3d_lights_count;
     x3d_lights_free;
@@ -44,6 +48,7 @@ X3D_C_3 {
     x3d_material_view;
     x3d_mesh_free;
     x3d_mesh_texcoord_set;
+    x3d_mesh_texcoords3;
     x3d_mesh_view;
     x3d_particles_free;
     x3d_particles_view;
@@ -69,6 +74,7 @@ X3D_C_3 {
     x3d_session_field_desc;
     x3d_session_find_def;
     x3d_session_find_field;
+    x3d_session_generated_cube_maps;
     x3d_session_get_field;
     x3d_session_item_count;
     x3d_session_item_deformed_mesh;

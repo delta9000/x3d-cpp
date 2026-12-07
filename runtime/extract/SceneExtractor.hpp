@@ -293,10 +293,11 @@ public:
   // re-tessellating a geometry (glTF morph targets) matches the items' meshes.
   const MeshBuildOptions &meshOptions() const { return meshOptions_; }
 
-  // X3D 4.1: the ImageTexture surfaces resolved since the last call, for
-  // reportTextureLoads() (TextureOutputs.hpp). The extractor never writes the
-  // scene; RuntimeSession forwards these after each fullSnapshot()/delta(), and
-  // a host driving the extractor directly does the same.
+  // X3D 4.1: the ImageTexture surfaces resolved since the last call (by the
+  // walk or by projectors()), for reportTextureLoads() (TextureOutputs.hpp).
+  // The extractor never writes the scene; RuntimeSession forwards these after
+  // each fullSnapshot()/delta(), and a host driving the extractor directly does
+  // the same.
   std::vector<TextureLoad> takeTextureLoads();
 
   // §40: the live particles of a particle item (null for any other item, or
@@ -445,6 +446,14 @@ public:
   // RenderedTextureSystem attached, an enabled texture draws every frame and
   // offers no output.
   std::vector<RenderedTextureDesc> renderedTextures() const;
+
+  // generatedCubeMaps — every GeneratedCubeMapTexture sampled by a live
+  // placement (material, back material or shader field) or by an active
+  // EnvironmentLight, as of the last fullSnapshot()/delta(), with where to draw
+  // it from, which placements to leave out and whether to draw it this frame
+  // (GeneratedCubeMapDesc). Ordered by first use: EnvironmentLights, then
+  // placements by RenderItemId.
+  std::vector<GeneratedCubeMapDesc> generatedCubeMaps();
 
   // fontLibraries — every FontLibrary in the scene whose `load` is TRUE, as of
   // the last fullSnapshot()/delta(), in discovery order (FontLibrary.hpp). The

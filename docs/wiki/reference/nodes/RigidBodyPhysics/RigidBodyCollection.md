@@ -19,7 +19,7 @@ RigidBodyCollection represents a system of bodies that interact within a single 
 | Specification | [RigidBodyCollection](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#RigidBodyCollection) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 5 of 21 fields |
@@ -36,7 +36,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 4.0 | — |  |
 | `bodies` | MFNode | inputOutput |  |  | 3.2 | 1 |  |
 | `collider` | SFNode | initializeOnly | `NULL` |  | 3.2 | — |  |
-| `constantForceMix` | SFFloat | inputOutput | `0.0001` |  | 3.2 | — | **Gap:** CONF-RBP-SOLVER (deferred) |
+| `constantForceMix` | SFFloat | inputOutput | `0.0001` |  | 3.2 | — | CONF-RBP-SOLVER (closed, interpretation) |
 | `contactSurfaceThickness` | SFFloat | inputOutput | `0` |  | 3.2 | 1 |  |
 | `disableAngularSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableLinearSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
@@ -54,10 +54,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **CONF-RBP-SOLVER** [minor/deferred] (37): RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing.
-    - The other solver fields cross the seam when off their §37 default: iterations -&gt; velocity steps, errorCorrection -&gt; Baumgarte, contactSurfaceThickness -&gt; penetration slop, maxCorrectionSpeed -&gt; max penetration distance per position step, preferAccuracy -&gt; twice the velocity and position steps. Tests: physics\_solver\_settings\_test (seam hand-off), jolt\_backend\_test (preferAccuracy accepted).
+No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -65,6 +64,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **RBP-STEP-ORDER-AND-WRITES** [major/fixed] (37.2.2.1, 37.4.10, 37.3.3): The physics step ran before the timestamp's ROUTEs, author writes to a body's pose and velocities were overwritten, velocities were never reported, Jolt's default damping slowed every body, and joint anchor outputs were world points.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **CONF-RBP-SOLVER** [minor/closed · interpretation] (37): constantForceMix softens the Contact nodes a scene sends to set\_contacts; the contacts and joints Jolt generates are solved rigidly, as with a constantForceMix near 0.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **RBP-SET-CONTACTS** [minor/fixed] (37.4.11, 37.4.6): Contact nodes sent to RigidBodyCollection.set\_contacts act on the bodies for the next frame, and a CollisionSpace with useGeometry FALSE collides its collidables by their bounds.
     - **CONF-RBP-CAP** [low/fixed] (37): Jolt worlds were capped at 1024 bodies with a fixed 10 MB temp allocator, a body over the cap was refused with only a stderr line, and the 1/60 s step could not be shortened against tunnelling.

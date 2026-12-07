@@ -3,14 +3,18 @@
 // cubeFaceCoord). Up to kMaxEnvLights per draw: each has nine spherical-
 // harmonic irradiance coefficients (irradiance / pi, ex::irradianceCoefficients)
 // and optionally a specular cube (six layers, multitexture.glsl face order) on
-// units 21-22. Directions go from eye space to the environment frame through
-// uEyeToEnv. A four-stage context has no specular cubes (too few units).
+// units 21-22. Directions go from eye space to the frame of the coefficients
+// through uEyeToEnv and to that of the specular cube through uEyeToEnvSpecular
+// (the environment frame, or the world axes for a generated cube:
+// ex::irradianceDirection, ex::environmentDirection). A four-stage context has
+// no specular cubes (too few units).
 const int kMaxEnvLights = 2;
 uniform int  uNumEnv;
 uniform vec3 uEnvSH[kMaxEnvLights * 9];
 uniform vec3 uEnvColor[kMaxEnvLights];   // color * intensity.
 uniform vec3 uEnvAmbient[kMaxEnvLights]; // color * ambientIntensity.
 uniform mat3 uEyeToEnv[kMaxEnvLights];
+uniform mat3 uEyeToEnvSpecular[kMaxEnvLights];
 uniform int  uEnvHasSpecular[kMaxEnvLights];
 uniform int  uEnvSpecularLinear[kMaxEnvLights]; // 1: the cube samples linear (sRGB-decoded).
 #if POC_MAX_STAGES > 4
@@ -43,7 +47,7 @@ vec3 envSrgbToLinear(vec3 c) {
 // `linear` is set and display-encoded otherwise.
 vec3 envSpecular(int e, vec3 r, bool linear) {
 #if POC_MAX_STAGES > 4
-    vec3 st = cubeFaceCoord(uEyeToEnv[e] * r);
+    vec3 st = cubeFaceCoord(uEyeToEnvSpecular[e] * r);
     vec3 t = e == 0 ? texture(uEnvSpecular0, st).rgb : texture(uEnvSpecular1, st).rgb;
     if (linear && uEnvSpecularLinear[e] == 0) return envSrgbToLinear(t);
     if (!linear && uEnvSpecularLinear[e] != 0) return linearToSRGB(t);

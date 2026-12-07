@@ -19,9 +19,9 @@ Script contains author-programmed event behaviors for a scene.
 | Specification | [Script](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/scripting.html#Script) (4.1 draft) |
 | Inherits | X3DScriptNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 12, touching 1 of 10 fields |
 
 ## Fields
@@ -43,12 +43,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **REQ-JAVA** [major/deferred] (F.5 Table F.3 (Script); 29.2.8; 29.4.1): The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against a subset of the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
-    - ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. Tests: x3drc\_script\_host\_test and x3drc\_java\_hosts (label java). Missing from the binding: listeners on other nodes' fields, SFImage/MFImage, matrix and quaternion fields, abstract node interfaces, scene creation, loadURL, replaceWorld, root nodes, PROTOs and createNode; getCurrentSpeed and getCurrentFrameRate return 0 (docs/wiki/explanation/external-script-hosts.md). Acceptance: a declared Full host runs Java Script fixtures with the applicable SAI binding and ordered URL fallback; this does not require adding a JVM dependency to the default SDK.
-- **SCRIPT-DIRECT-WRITE-NO-EVENT** [minor/open] (29.2.6): A directOutput Script's write to another node's field sets the value without sending an input event, so a written inputOnly field of another Script never runs its handler; 29.2.6 says such writes are input events in the current cascade.
-    - Kept deliberately: ADR-0029 follows ISO/IEC 19775-2 4.5.2, under which a direct write generates no event, as x3dom and X\_ITE do. The write also lands at once, so a read later in the same handler sees it, where ISO/IEC 19777-1 4.3.5.2.2 sends direct events when the function completes. Held by tests/scenes/Scripting/peer-field-read-and-dispatch, which writes peer.accept from another Script and expects accept() to run, and by tests/scenes/Scripting/direct-writes-commit-after-handler.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (44)"
+??? note "Fixed and closed findings (47)"
 
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **CANONICAL-MISSING-MF-TYPES** [major/fixed] (ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12): Canonical XML retains MFImage and all four MFMatrix value types.
@@ -56,7 +53,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **CLASSIC-SCRIPT-DECLARATION-IS** [major/fixed] (ISO/IEC 19776-2 A.3): Classic Script declaration IS syntax records author-field mappings on the enclosing prototype.
     - **CONF-CRITIC-2** [major/closed] (29.3.1): Script external-URL (@url in source) loading + auto-refresh interaction unimplemented.
     - **DELTA-DIRECTOUTPUT-AUTHOR** [major/fixed] (ISO/IEC 19775-1 §29.2.6, §31.2.4): Script directOutput writes to shader author fields notify dirty tracking and update extracted uniforms.
-    - **DO-CASCADE** [major/closed · interpretation] (29.2.6, 4.4.8.3): directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2).
+    - **DO-CASCADE** [major/closed · interpretation] (29.2.6, 4.4.8.3): A directOutput write to another node is an input event (19775-1 29.2.6), sent when the script function completes with the last value written (19777-1 4.3.5.2.2), not the non-routable mutation SAI 19775-2 4.5.2 describes for external access (ADR-0107).
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **JSON-TYPED-FIELD-VALUES** [major/fixed] (ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A): JSON author fields, prototype defaults, and instance overrides retain native typed values.
     - **LIFE-SCRIPT-RETIRE** [major/fixed] (ISO/IEC 19775-1 §29.2.3): Context retirement shuts down scripts while context state is alive and revokes retained SAI bridges.
@@ -64,6 +61,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **REQ-FTP** [major/fixed] (B.6 Table B.4; F.6 Table F.4; 9.2.1): The optional curl backend supplies separate HTTP/HTTPS and FTP adapters; the CPU reference host routes these alongside confined local files.
+    - **REQ-JAVA** [major/closed] (F.5 Table F.3 (Script); 29.2.8; 29.4.1): The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SCR-001** [major/fixed] (29.2.5): prepareEvents() called exactly once per timestamp before ROUTE processing.
@@ -86,10 +84,12 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **SCRIPT-UNBOUNDED-MEMORY** [major/fixed] (29.2.4 (ECMAScript binding 19777-1)): A Script could allocate without bound and get the host process killed; neither engine capped script memory.
     - **SCRIPT-URL-EVENT-RELOAD** [major/fixed] (29.2.2): A url event on a Script changed the field but kept running the old program; 29.2.2 shuts it down and initializes the new one.
     - **ENC-CDATA-SCRIPT** [minor/fixed `1e3c51d`] (ISO 19776-1 (CDATA); 19775-1 29): Script source containing the literal `]]&gt;` is silently truncated (`if (a]]&gt;b)` -&gt; `if (ab)`) — the XML writer wraps source in one CDATA block without splitting.
+    - **JAVA-SAI-INTERPRETATIONS** [minor/closed · interpretation] (ISO/IEC 19777-2; 29.2.8): The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **REQ-SHADER-3** [minor/fixed] (31.2.2; 31.2.4; Annex I): Geometry and tessellation stages link in the GL host, cube and 3D textures reach samplerCube and sampler3D uniforms, SFImage fields reach int arrays, and node-valued author fields round-trip in every encoding.
     - **SCR-005** [minor/closed] (29.3.1): autoRefresh/autoRefreshTimeLimit URL reload + re-initialize() absent.
     - **SCR-007** [minor/fixed] (29.2.2, 19777-1): SFImage + MFImage + MFMatrix3f/3d/4f/4d marshal to/from ECMAScript (previously fell through to undefined/empty in pushValue/toValue). SFImage uses the spec-canonical {x, y, comp, array} JS shape with high-byte-first packed pixels (mirrors the FieldValueIO fmtImage/parseImage packing).
+    - **SCRIPT-DIRECT-WRITE-NO-EVENT** [minor/fixed] (29.2.6): A directOutput Script's write to another node is an input event sent when the function completes, so a peer Script's input handler runs and ROUTEs from the written field fan out.
     - **SCRIPT-OUTPUTONLY-STALE** [minor/closed] (29.2.4 (ECMAScript binding 19777-1)): A Script outputOnly value assigned on one call was re-sent after every later call that left it alone.
     - **SCRIPT-SAI-ADDROUTE-VALIDATE** [minor/fixed] (ISO/IEC 19775-2 (SAI addRoute: INVALID\_NODE / INVALID\_FIELD); 19775-1 4.4.2.2, 4.3.7): Browser.addRoute accepted any endpoints — a null node, an unknown field, a non-output source, a non-input sink or mismatched types all went straight into the live route graph.
     - **SCRIPT-URL-INLINE-PREFERENCE** [minor/fixed] (29.2.8; 9.2.1): The ClassicVRML and JSON readers copied the first `ecmascript:` url entry into Script.sourceCode even when an external entry came first, so after a conversion the inline fallback ran instead of the preferred script.

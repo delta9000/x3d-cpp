@@ -20,6 +20,8 @@
 //   Unit 3 — metallic-roughness (uMetallicRoughnessTex)      — linear
 //             G=roughness, B=metallic (R unused — see unit 4).
 //   Unit 4 — occlusion  (uOcclusionTex / uHasOcclusionTex)   — linear (R only)
+// A §34 cube map in slot k is sampled from the draw's cube bank instead
+// (multitexture.glsl uSlotCube, slotTexel).
 //
 // output: always sRGB (linearToSRGB applied at the end).
 // two-sided: N flipped via gl_FrontFacing, same as lit.frag.
@@ -204,8 +206,8 @@ void main() {
     // Metallic / roughness from ORM texture or uniforms
     float metallic  = uMetallic;
     float roughness = uRoughness;
-    if (uHasMetallicRoughnessTex != 0) {
-        vec3 orm = texture(uMetallicRoughnessTex, mapUv(3, vPosEye, vNormalEye)).rgb;
+    if (uHasMetallicRoughnessTex != 0 || uSlotCube[3] > 0) {
+        vec3 orm = slotTexel(3, texture(uMetallicRoughnessTex, mapUv(3, vPosEye, vNormalEye)), vPosEye, vNormalEye).rgb;
         // glTF: G = roughness, B = metallic (R unused — occlusion is separate).
         roughness *= orm.g;
         metallic  *= orm.b;
@@ -219,8 +221,8 @@ void main() {
     // metallic in B; its R channel is not an occlusion source unless the map is
     // explicitly ORM-packed (the extractor emits no such marker).
     float ao = 1.0;
-    if (uHasOcclusionTex != 0) {
-        ao = texture(uOcclusionTex, mapUv(4, vPosEye, vNormalEye)).r;
+    if (uHasOcclusionTex != 0 || uSlotCube[4] > 0) {
+        ao = slotTexel(4, texture(uOcclusionTex, mapUv(4, vPosEye, vNormalEye)), vPosEye, vNormalEye).r;
     }
     ao = mix(1.0, ao, uOcclusionStrength);
 
@@ -230,9 +232,9 @@ void main() {
 
     // Normal mapping (same derivative-TBN approach as lit.frag)
     vec3 N = Ngeo;
-    if (uHasNormalTex != 0) {
+    if (uHasNormalTex != 0 || uSlotCube[1] > 0) {
         vec2 nuv = mapUv(1, vPosEye, vNormalEye);
-        vec3 tsN = texture(uNormalTex, nuv).rgb * 2.0 - 1.0;
+        vec3 tsN = slotTexel(1, texture(uNormalTex, nuv), vPosEye, vNormalEye).rgb * 2.0 - 1.0;
         tsN.xy *= uNormalScale;
         tsN = normalize(tsN);
         vec3 dPdx  = dFdx(vPosEye);
@@ -258,10 +260,10 @@ void main() {
 
     // Emissive
     vec3 emissive = uEmissive;
-    if (uHasEmissiveTex != 0) {
+    if (uHasEmissiveTex != 0 || uSlotCube[2] > 0) {
         // Emissive textures are uploaded sRGB (GL_SRGB8_ALPHA8) → GPU linearizes
         // on sample; no shader pow(2.2) (would double-decode). Matches lit.frag.
-        vec3 et = texture(uEmissiveTex, mapUv(2, vPosEye, vNormalEye)).rgb;
+        vec3 et = slotTexel(2, texture(uEmissiveTex, mapUv(2, vPosEye, vNormalEye)), vPosEye, vNormalEye).rgb;
         emissive *= et;
     }
 

@@ -7,6 +7,9 @@
 //   * singleFrame TRUE: one draw, then the last image is kept. Writing any field
 //     of the node (other than isActive) draws once more and starts a new series.
 //   * singleFrame FALSE: a draw every updateInterval seconds (0: every tick).
+//   * update (§18.4.7 draft signature): ALWAYS draws every tick and
+//     NEXT_FRAME_ONLY draws once and then sets update back to NONE; NONE
+//     leaves the schedule to singleFrame and updateInterval.
 //   * Output: each draw may be saved while `url` is not empty and fewer than
 //     maxNumberFrames (0: unlimited) files have been saved in this series.
 //     isActive is TRUE while output is in progress: from the first saved file
@@ -22,6 +25,7 @@
 #include <any>
 #include <cstdint>
 #include <limits>
+#include <string>
 #include <unordered_map>
 
 namespace x3d::runtime {
@@ -45,7 +49,12 @@ public:
         node, ctx.guardCallback(*this, [this, texture](const FieldAddress &a) {
           if (a.node != texture || a.field == "isActive") return;
           auto it = nodes_.find(texture);
-          if (it != nodes_.end()) it->second.armed = true;
+          if (it == nodes_.end()) return;
+          if (a.field == "update" && it->second.resettingUpdate) {
+            it->second.resettingUpdate = false; // our own NEXT_FRAME_ONLY -> NONE
+            return;
+          }
+          it->second.armed = true;
         }));
   }
 
@@ -73,7 +82,20 @@ public:
       const bool single = texture->getSingleFrame();
       const bool hasUrl = !texture->getUrl().empty();
       const int limit = texture->getMaxNumberFrames();
-      if (enabled) {
+      const std::string update = texture->getUpdate();
+      if (enabled && (update == "ALWAYS" || update == "NEXT_FRAME_ONLY")) {
+        c.render = true;
+        state.lastDraw = now;
+        state.drawn = true; // a later NONE keeps this image
+        if (update == "NEXT_FRAME_ONLY") {
+          state.resettingUpdate = true;
+          (void)ctx.writeField(texture, "update", std::any(x3d::core::SFString{"NONE"}));
+        }
+        if (hasUrl && (limit <= 0 || state.saved < limit)) {
+          c.write = true;
+          c.frame = ++state.saved;
+        }
+      } else if (enabled) {
         if (single) {
           c.render = !state.drawn;
           state.drawn = true;
@@ -88,7 +110,7 @@ public:
         }
       }
       const bool active = enabled && hasUrl &&
-                          (c.write || (!single && state.saved > 0 &&
+                          (c.write || ((!single || update == "ALWAYS") && state.saved > 0 &&
                                        (limit <= 0 || state.saved < limit)));
       if (active != state.active) {
         state.active = active;
@@ -112,6 +134,7 @@ private:
     bool armed = true;   // start a new series on the next tick
     bool drawn = false;  // singleFrame: the one draw has happened
     bool active = false; // the last isActive sent (initially FALSE)
+    bool resettingUpdate = false; // NEXT_FRAME_ONLY reset write in flight
     int saved = 0;       // files offered in this series
     double lastDraw = -std::numeric_limits<double>::infinity();
     Capture capture;

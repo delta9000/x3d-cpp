@@ -2,7 +2,7 @@
 title: "ADR-0029: directOutput Writes Are Non-Routable (SAI §4.5.2 Governs)"
 summary: "A directOutput Script write to another node mutates the target field's value but does not generate an event or seed the event cascade; only a Script's own outputOnly writes are routable."
 tags: [adr, scripting, event-cascade, sai, directoutput, conformance]
-updated: 2026-12-02
+updated: 2026-12-07
 related:
   - ../architecture.md
   - ../../reference/subsystems/system-script.md
@@ -13,7 +13,8 @@ related:
 
 ## Status
 
-Accepted — proposed 2026-06-25; implemented, and the conformance finding `DO-CASCADE` is closed.
+Superseded by [ADR-0107](0107-directoutput-writes-are-input-events.md): a
+directOutput write is an input event in the current cascade.
 
 ## Context
 
