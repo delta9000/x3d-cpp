@@ -755,10 +755,10 @@ public:
   // Process-wide diagnostics only, not semantic state or per-world metrics.
   // Independent owner-thread worlds may contribute concurrently. Relaxed
   // ordering counts work without imposing synchronization on scene state.
-  static inline std::atomic<std::uint64_t> pickCalls_{0};
-  static std::uint64_t pickCallCount() {
-    return pickCalls_.load(std::memory_order_relaxed);
-  }
+  // Defined in the .cpp: an inline static would give each Windows DLL and
+  // executable its own copy, so a test could not see the library's picks.
+  static std::atomic<std::uint64_t> pickCalls_;
+  static std::uint64_t pickCallCount();
 
   /** @brief Current particle surfaces for picking (installParticleSystems). */
   void setParticlePickSource(PickSystem::ParticleSource source) {
