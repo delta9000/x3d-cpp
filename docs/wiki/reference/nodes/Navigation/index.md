@@ -13,9 +13,9 @@ Levels 1, 2, 3 · profiles: Interchange, Interactive, Immersive, Full. Status co
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [Billboard](Billboard.md) | 2 | ◑ | — | — | 2 | 1/9 | FEED-RENDER-HINTS |
-| [Collision](Collision.md) | 2 | ◑ | — | ◑ | 1 | 1/13 | FEED-RENDER-HINTS |
-| [LOD](LOD.md) | 2 | ◑ | — | — | 2 | 1/12 | FEED-RENDER-HINTS |
+| [Billboard](Billboard.md) | 2 | ✓ | — | — | 2 | 1/9 | — |
+| [Collision](Collision.md) | 2 | ✓ | — | ✓ | 1 | 1/13 | — |
+| [LOD](LOD.md) | 2 | ✓ | — | — | 2 | 1/12 | — |
 | [NavigationInfo](NavigationInfo.md) | 1 | ✓ | — | ✓ | 4 | 5/12 | — |
 | [OrthoViewpoint](OrthoViewpoint.md) | 3 | ✓ | — | ✓ | 1 | 2/15 | — |
 | [Viewpoint](Viewpoint.md) | 1 | ✓ | — | ✓ | 9 | 9/15 | — |

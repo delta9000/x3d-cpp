@@ -203,6 +203,8 @@ host loads the url after the tick returns.
 | `x3d_session_projectors`, `x3d_projectors_count`, `x3d_projectors_get`, `x3d_projectors_texture`, `x3d_projectors_for_item`, `x3d_projectors_free` | TextureProjector and TextureProjectorParallel in world space with their view and projection matrices and texture, and the ones that reach a placement. |
 | `x3d_session_environment_lights`, `x3d_environment_lights_count`, `x3d_environment_lights_get`, `x3d_environment_lights_texture`, `x3d_environment_lights_for_item`, `x3d_environment_lights_free` | EnvironmentLights: colour, intensities, 27 diffuse coefficients, origin, environment-to-world rotation and the diffuse and specular textures, and the ones that reach a placement. |
 | `x3d_session_rendered_texture_count`, `x3d_session_rendered_texture`, `x3d_session_rendered_texture_environment` | RenderedTextures: target key, size, colour depth, depth map, whether to draw this frame, camera, output urls and frame number, and the texture scene's Background, Fog and headlight. |
+| `x3d_session_bbox_display_count`, `x3d_session_bbox_display` | §10.3.1 `bboxDisplay`: node, world matrix, box centre and size in the node's frame, whether `bboxSize` gave it, layer and render target, for each flagged placement with geometry below it. |
+| `x3d_session_pdu_visual_count`, `x3d_session_pdu_visual` | §28.4.4-6 radio PDU placements whose `whichGeometry` is not −1: node, world matrix, `whichGeometry` and bounding box. |
 | `x3d_session_item_particles`, `x3d_particles_view`, `x3d_particles_free` | A particle placement's live particles: position, velocity, size, age, lifetime, and ramp colour and texture coordinates. |
 | `x3d_session_item_particle_mesh` | The particles expanded to a mesh, with sprites facing the given camera axes. |
 | `x3d_session_item_volume`, `x3d_volume_view`, `x3d_volume_texture`, `x3d_volume_style`, `x3d_volume_free` | A volume placement's data node, textures and render styles; nested Composed and Blended styles follow in the same table. |
@@ -237,7 +239,8 @@ RenderedTexture and are drawn only into it. Collision proxies appear only when
 the session was created with `emit_collision_proxies`.
 
 `x3d_texture_data` also carries the sampler (boundary modes, border colour,
-filters, mipmaps, anisotropy), a TextureCoordinateGenerator mode with its
+filters, mipmaps, anisotropy, and the border width, priority and compression
+hints), a TextureCoordinateGenerator mode with its
 parameters and the TextureTransform to apply after generation, the 3D
 texture transform, and `refresh_generation`, the source node's
 [autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
@@ -382,5 +385,6 @@ struct that starts with `struct_size`. A new major rewrites the record with
 `--update`. Functions that only read a session take `const x3d_session *`.
 Major 2 added fields to `x3d_texture_data`,
 `x3d_material_data` and `x3d_session_options`, and the resource handler.
-Major 3 appended `refresh_generation` to `x3d_texture_data`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+Major 3 appended `refresh_generation`, `border_width`, `texture_priority` and
+`texture_compression` to `x3d_texture_data`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

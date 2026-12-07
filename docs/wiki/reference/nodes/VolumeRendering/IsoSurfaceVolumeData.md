@@ -19,7 +19,7 @@ IsoSurfaceVolumeData displays one or more surfaces extracted from a voxel datase
 | Specification | [IsoSurfaceVolumeData](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#IsoSurfaceVolumeData) (4.1 draft) |
 | Inherits | X3DVolumeDataNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 8 of 12 fields |
@@ -31,7 +31,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.3 | 1 |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | 1 | **Gap:** FEED-RENDER-HINTS (open) |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | 1 | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.3 | 1 |  |
 | `contourStepSize` | SFFloat | inputOutput | `0` |  | 3.3 | 1 |  |
 | `dimensions` | SFVec3f | inputOutput | `1 1 1` | (0, ∞) | 3.3 | 1 |  |
@@ -45,10 +45,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
-    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -56,6 +55,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **VOL-1** [major/fixed] (41.4.1-41.4.13): Volume rendering: each volume data placement is a box RenderItem carrying a VolumeDesc (data, resolved textures, full style tree); traceVolume evaluates every style; both example renderers ray-march volumes.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
 
 ## Scenes
 

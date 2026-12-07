@@ -565,3 +565,28 @@ TEST_CASE("text atlas: a deselected mesh picks up the new revision when selected
   CHECK(ex.item(id).mesh->atlasRevision == 1);
   CHECK(ex.item(id).mesh->texcoords.front().x == doctest::Approx(0.6f));
 }
+
+// §15.4.1 FontStyle.language reaches the backend in every FontKey: the family
+// probe, the line metrics, and the glyphs; ScreenFontStyle too.
+TEST_CASE("text extract: FontStyle language reaches font metrics") {
+  for (const char *styleType : {"FontStyle", "ScreenFontStyle"}) {
+    std::vector<std::string> languages;
+    FontMetrics fm = [&languages](const FontKey &k) {
+      languages.push_back(k.language);
+      GlyphResult g;
+      g.status = GlyphStatus::Ready;
+      g.metrics.advanceEm = 0.5f;
+      return g;
+    };
+    auto style = createX3DNode(styleType);
+    setF(style, "language", std::any(std::string("zh-Hant")));
+    auto text = makeText({"ab"}, style);
+    MeshData m = buildTextMesh(*text, fm);
+    CHECK(m.positions.size() == 8);
+    REQUIRE_FALSE(languages.empty());
+    CHECK(std::all_of(languages.begin(), languages.end(),
+                      [](const std::string &l) { return l == "zh-Hant"; }));
+    std::string family, fontStyle;
+    CHECK(readFontStyleParams(*text, family, fontStyle).language == "zh-Hant");
+  }
+}

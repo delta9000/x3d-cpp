@@ -13,7 +13,7 @@ Levels 2, 3, 4 · profiles: Interactive, Immersive, Full. Status columns are exp
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [Anchor](Anchor.md) | 2 | ◑ | — | — | 3 | 2/14 | FEED-RENDER-HINTS |
+| [Anchor](Anchor.md) | 2 | ✓ | — | — | 3 | 2/14 | — |
 | [Inline](Inline.md) | 2 | ✓ | — | — | 9 | 6/11 | — |
 | [InlineGeometry](InlineGeometry.md) | 4 | ◑ | ✗ | — | 1 | 6/8 | X41-UOM-DRAFT-DIFFS |
 | [LoadSensor](LoadSensor.md) | 3 | ✓ | — | ✓ | 5 | 6/9 | — |

@@ -19,7 +19,7 @@ The HAnimHumanoid node is used to: (a) store references to the joints, segments,
 | Specification | [HAnimHumanoid](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimHumanoid) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 4 of 33 fields |
@@ -31,7 +31,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | — |  |
 | `children` | MFNode | inputOutput |  |  | 4.1 | — |  |
@@ -66,10 +66,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
-    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (17)"
+??? note "Fixed and closed findings (18)"
 
     - **DELTA-SHARED-HUMANOID** [major/fixed] (ISO/IEC 19775-1 26.3.2): Scalar humanoid edits preserve every shared render placement.
     - **DELTA-SITE-POSE** [major/fixed] (ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6): Motion of skeletal frames above joints publishes dependent skin-pose updates.
@@ -88,6 +87,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **V41-HANIM-CHILDREN** [minor/fixed] (ISO/IEC 19775-1 v4.1 HAnim component): HAnimHumanoid.children (4.1) parsed but nothing used it.
     - **V41-HANIM-HUMANOID-DISPLACERS** [minor/fixed] (ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid): X3D 4.1 lets HAnimDisplacer nodes sit in HAnimHumanoid.displacers, displacing skinCoord vertices directly.
+    - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
 
 ## Scenes
 

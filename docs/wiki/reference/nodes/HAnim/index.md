@@ -14,9 +14,9 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
 | [HAnimDisplacer](HAnimDisplacer.md) | 1 | ✓ | — | — | 1 | 4/6 | — |
-| [HAnimHumanoid](HAnimHumanoid.md) | 1 | ◑ | — | — | 2 | 4/33 | FEED-RENDER-HINTS |
-| [HAnimJoint](HAnimJoint.md) | 1 | ◑ | — | — | 3 | 8/22 | FEED-RENDER-HINTS, HANIM-JOINT-STIFFNESS |
+| [HAnimHumanoid](HAnimHumanoid.md) | 1 | ✓ | — | — | 2 | 4/33 | — |
+| [HAnimJoint](HAnimJoint.md) | 1 | ✓ | — | — | 3 | 8/22 | — |
 | [HAnimMotion](HAnimMotion.md) | 2 | ✓ | — | — | 1 | 7/20 | — |
 | [HAnimPose](HAnimPose.md) | 2 | ✓ | — | — | 2 | 6/12 | — |
-| [HAnimSegment](HAnimSegment.md) | 1 | ◑ | — | — | 3 | 6/15 | FEED-RENDER-HINTS, HANIM-SEGMENT-MASS |
-| [HAnimSite](HAnimSite.md) | 1 | ◑ | — | — | 1 | 4/17 | FEED-RENDER-HINTS |
+| [HAnimSegment](HAnimSegment.md) | 1 | ◑ | — | — | 3 | 6/15 | HANIM-SEGMENT-MASS |
+| [HAnimSite](HAnimSite.md) | 1 | ✓ | — | — | 1 | 4/17 | — |

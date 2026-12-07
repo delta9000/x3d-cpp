@@ -22,5 +22,5 @@ Levels 1, 2, 3, 4 · profiles: Interchange, Interactive, Immersive, Full. Status
 | [RenderedTexture](RenderedTexture.md) | 4 | ◑ | — | — | 1 | 9/17 | X41-UOM-DRAFT-DIFFS |
 | [TextureCoordinate](TextureCoordinate.md) | 1 | ✓ | — | — | 3 | 2/3 | — |
 | [TextureCoordinateGenerator](TextureCoordinateGenerator.md) | 2 | ✓ | — | — | 1 | 3/4 | — |
-| [TextureProperties](TextureProperties.md) | 2 | ◑ | — | — | 1 | 8/12 | FEED-RENDER-HINTS |
+| [TextureProperties](TextureProperties.md) | 2 | ✓ | — | — | 1 | 8/12 | — |
 | [TextureTransform](TextureTransform.md) | 1 | ✓ | — | — | 2 | 4/6 | — |

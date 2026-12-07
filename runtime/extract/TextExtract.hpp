@@ -68,7 +68,8 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   std::string family, style;
   std::vector<std::string> families;
   const FontStyleParams fs = readFontStyleParams(textNode, family, style, &families);
-  family = resolveFontFamily(families, style, fm); // §15.4.1 fallback list
+  family = resolveFontFamily(families, style, fm, kFontFamilyProbe,
+                             fs.language); // §15.4.1 fallback list
   const TextParams t = readTextParams(textNode);
 
   // Keep layout and quads on the same glyph snapshot, including Pending state.
@@ -82,7 +83,7 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
     return it->second;
   };
   const FontMetricsCallback lineMetrics =
-      makeLayoutMetricsAdapter(metrics, family, style);
+      makeLayoutMetricsAdapter(metrics, family, style, fs.language);
   const TextLayoutResult layout = computeTextLayout(fs, t, lineMetrics);
   if (outLayout) *outLayout = layout;
 

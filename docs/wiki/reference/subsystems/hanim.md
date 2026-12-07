@@ -64,11 +64,32 @@ and the skin's authored bind pose retain their original rotations.
 |---|---|
 | `llimit`, `ulimit` | Lower and upper bounds in radians, ordered X, Y, Z. An empty bound list or two zero triplets (the X3D default) leave rotation unrestricted. Per axis, a `0`..`0` pair also leaves that axis free, so bounding only X does not lock Y and Z; an equal nonzero pair locks the axis at that angle. The runtime uses each other finite pair with lower ≤ upper and clamps to the nearest endpoint on the circle. |
 | `limitOrientation` | Maps the limit frame into the joint frame. The runtime decomposes the local rotation as `Rz · Ry · Rx`, applies the bounds, and converts back. A nonfinite frame leaves the authored rotation in effect. A pure Y rotation keeps its full signed angle. Other rotations use the principal Euler angles, with X set to zero at gimbal lock. |
-| `stiffness` | Stores the authored values for serialization. Stiffness has no effect on the applied transform. |
+| `stiffness` | Weights inverse kinematics (below); it has no effect on the applied transform. |
 
 A runtime write to either bound or `limitOrientation` updates the joint
 transform and publishes a skin pose update. Authored angles use the
 document's angle unit. Runtime writes use radians.
+
+## Inverse kinematics
+
+`hanim::solveJointChainIK` (`runtime/hanim/HAnimIK.hpp`, in `x3d/sdk.hpp`) is
+a cyclic coordinate descent solver the host calls when it wants a chain to
+reach a point. It reads the joints and returns rotations; the host writes them
+to each joint's `rotation`, root first.
+
+| Input | Meaning |
+|---|---|
+| `chain` | HAnimJoints from the chain root to its tip, each the parent of the next. A non-joint entry is returned unchanged. |
+| `effector` | The reaching point in the tip joint's frame, for example an HAnimSite's translation. |
+| `parentWorld` | The world frame above the first joint. |
+| `target` | The world point to reach. |
+| `IkOptions` | `iterations` (sweeps, capped at 256) and `tolerance` (stop distance). |
+
+Each step turns one joint about its `center` towards the target. The step's
+rotation vector, in the joint's `limitOrientation` frame, is scaled per axis
+by `1 - stiffness` (each value clamped to 0..1; missing values are 0), so a
+stiffness of 1 locks that axis and 0 leaves it free. `llimit`/`ulimit` then
+clamp the result as above.
 
 ## Order within a tick
 

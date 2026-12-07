@@ -13,9 +13,9 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [CADAssembly](CADAssembly.md) | 2 | ◑ | — | — | 2 | 3/9 | FEED-RENDER-HINTS |
-| [CADFace](CADFace.md) | 2 | ◑ | — | — | 3 | 4/7 | FEED-RENDER-HINTS |
-| [CADLayer](CADLayer.md) | 2 | ◑ | — | — | 2 | 4/9 | FEED-RENDER-HINTS |
-| [CADPart](CADPart.md) | 2 | ◑ | — | — | 3 | 6/14 | FEED-RENDER-HINTS |
+| [CADAssembly](CADAssembly.md) | 2 | ✓ | — | — | 2 | 3/9 | — |
+| [CADFace](CADFace.md) | 2 | ✓ | — | — | 3 | 4/7 | — |
+| [CADLayer](CADLayer.md) | 2 | ✓ | — | — | 2 | 4/9 | — |
+| [CADPart](CADPart.md) | 2 | ✓ | — | — | 3 | 6/14 | — |
 | [IndexedQuadSet](IndexedQuadSet.md) | 1 | ✓ | ✓ | — | 2 | 3/14 | — |
 | [QuadSet](QuadSet.md) | 1 | ✓ | ✓ | — | 2 | 1/12 | — |

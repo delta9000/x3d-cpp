@@ -20,7 +20,10 @@ The host callback in `runtime/extract/FontMetrics.hpp` is available through
 using FontMetrics = std::function<GlyphResult(const FontKey&)>;
 ```
 
-`FontKey` selects a family, style, and codepoint. `GlyphResult` carries `Ready`,
+`FontKey` selects a family, style, and codepoint, and carries
+`FontStyle.language` (§15.4.1, an RFC 5646 tag; empty when unset) for a backend
+that picks language-specific glyphs. `ScreenFontStyle.language` is passed the
+same way, and `textGlyphRequest` reports it as `TextGlyphRequest::language`. `GlyphResult` carries `Ready`,
 `Pending`, or `Failed` and `GlyphMetrics`. Layout uses these metrics without
 opening font files. See [Text extraction](extract-text.md) for layout rules.
 

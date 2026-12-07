@@ -46,6 +46,9 @@ struct FontStyleParams {
     //   major default: "BEGIN"   minor default: "`FIRST`"
     std::string justifyMajor = "BEGIN";
     std::string justifyMinor = "FIRST";
+
+    // §15.4.1 language tag (RFC 5646), passed to FontMetrics in FontKey.
+    std::string language{};
 };
 
 // TextParams — maps to X3D Text node fields (§15.4.2).
