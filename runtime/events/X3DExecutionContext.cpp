@@ -52,6 +52,12 @@ void X3DExecutionContext::bindSceneAuthorFields(const Scene &scene) {
   authorOwnerFixed_ = true;
 }
 
+std::atomic<std::uint64_t> X3DExecutionContext::pickCalls_{0};
+
+std::uint64_t X3DExecutionContext::pickCallCount() {
+  return pickCalls_.load(std::memory_order_relaxed);
+}
+
 bool X3DExecutionContext::retireCallbacks() noexcept {
   if (!callbacks_.canRetire() || !bindings_.canRetireCallbacks()) return false;
   {
