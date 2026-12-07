@@ -78,6 +78,8 @@ struct SoundVoice {
   std::size_t destination = 0;
   /// The authored priority, clamped to [0, 1].
   float priority = 0.0f;
+  /// Its `enabled` field. A disabled voice is silent and never active.
+  bool enabled = true;
   /// A source feeding it (through any processing nodes) is active and not paused.
   bool active = false;
   /// The latest startTime of its active sources.
@@ -493,7 +495,7 @@ private:
       const auto load = attachMedia(clip, parent, handle, pendingClips_, &SoundSystem::loadClip);
       if (load != ClipLoad::Ready) return kInvalidNodeHandle;
     } else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
-      fallbackSpeed_[movie] = movie->getSpeed();
+      fallbackSpeed_[movie] = movie->getSpeed() * movie->getPitch();
       const auto load = attachMedia(movie, parent, handle, pendingMovies_, &SoundSystem::loadMovieAudio);
       if (load != ClipLoad::Ready) return kInvalidNodeHandle;
     } else if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
@@ -571,6 +573,7 @@ private:
       if (receiver == kInvalidNodeHandle) continue;
       NodeParams p;
       p.channelSelection = static_cast<int>(i);
+      p.enabled = splitter.getEnabled();
       const NodeHandle tap = backend_->createNode(NodeKind::ChannelSelector, p);
       if (tap == kInvalidNodeHandle) continue;
       ports_[&splitter].push_back(tap);
@@ -712,6 +715,7 @@ private:
   static NodeParams channelParams(const ChannelNode &node) {
     NodeParams p;
     p.gain = node.getGain();
+    p.enabled = node.getEnabled();
     p.channelCountMode = channelMode(node.getChannelCountMode());
     p.channelInterpretation = channelInterpretation(node.getChannelInterpretation());
     if constexpr (std::is_base_of_v<x3d::nodes::X3DSoundProcessingNode, ChannelNode>)
@@ -778,8 +782,9 @@ private:
    */
   static const x3d::nodes::PeriodicWave *periodicWaveFor(
       const x3d::nodes::OscillatorSource *osc) {
-    return dynamic_cast<const x3d::nodes::PeriodicWave *>(
-        osc->getPeriodicWave().get());
+    // §16.3.3: a disabled PeriodicWave is not used, so the oscillator plays a sine.
+    const auto *wave = dynamic_cast<const x3d::nodes::PeriodicWave *>(osc->getPeriodicWave().get());
+    return wave && wave->getEnabled() ? wave : nullptr;
   }
 
   /**
@@ -907,6 +912,13 @@ private:
       pushTimeState(convolver, handle);
     } else if (auto *channel = dynamic_cast<x3d::nodes::X3DSoundChannelNode *>(node)) {
       pushChannelParams(*channel, handle, ctx);
+      // §16.3.1: a disabled channel node passes its input through unmodified.
+      backend_->setParam(handle, Param::Enabled, channel->getEnabled() ? 1.0f : 0.0f);
+      // A disabled splitter sends its whole input to every output.
+      if (dynamic_cast<x3d::nodes::ChannelSplitter *>(channel))
+        if (const auto taps = ports_.find(channel); taps != ports_.end())
+          for (const NodeHandle tap : taps->second)
+            backend_->setParam(tap, Param::Enabled, channel->getEnabled() ? 1.0f : 0.0f);
       if (auto *selector = dynamic_cast<x3d::nodes::ChannelSelector *>(channel))
         backend_->setParam(handle, Param::ChannelSelection,
                            static_cast<float>(selector->getChannelSelection()));
@@ -924,14 +936,18 @@ private:
                          media ? static_cast<float>(media->playbackRate(clip)) : fallbackPitch_[clip]);
       backend_->setParam(handle, Param::Gain, clip->getGain());
     } else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node)) {
-      // §16.4.17 / §18.4.2: movie audio follows its active/paused state and activation speed.
+      // §16.4.17 / §18.4.2: movie audio follows its active/paused state, and
+      // plays at speed x pitch, both captured at activation, scaled by gain.
       const bool active = movie->X3DTimeDependentNode::getIsActive();
       const bool paused = movie->X3DTimeDependentNode::getIsPaused();
       backend_->setParam(handle, Param::PlaybackState, !active ? 0.0f : paused ? 2.0f : 1.0f);
       const auto *media = ctx_ ? ctx_->findSystem<MediaTimeSystem>() : nullptr;
-      if (!active) fallbackSpeed_[movie] = movie->getSpeed();
+      if (!active) fallbackSpeed_[movie] = movie->getSpeed() * movie->getPitch();
+      // MediaTimeSystem holds pitch while the movie is active, so it is the captured value.
       backend_->setParam(handle, Param::PlaybackRate,
-                         media ? static_cast<float>(media->playbackRate(movie)) : fallbackSpeed_[movie]);
+                         media ? static_cast<float>(media->playbackRate(movie) * movie->getPitch())
+                               : fallbackSpeed_[movie]);
+      backend_->setParam(handle, Param::Gain, movie->getGain());
     } else if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node)) {
       // §16.4.5: playback follows the §8.2.4 lifecycle outputs (MediaTimeSystem);
       // playbackRate x detune is captured at activation, like AudioClip.pitch.
@@ -1051,7 +1067,8 @@ private:
     p.coneInnerAngle = ss->getConeInnerAngle();
     p.coneOuterAngle = ss->getConeOuterAngle();
     p.coneOuterGain = ss->getConeOuterGain();
-    p.gain = ss->getGain() * (listener ? listener->getGain() : 1.0f);
+    // §16.3.3: a disabled SpatialSound produces no sound.
+    p.gain = !ss->getEnabled() ? 0.0f : ss->getGain() * (listener ? listener->getGain() : 1.0f);
     p.intensity = ss->getIntensity();
     p.spatialize = ss->getSpatialize();
     p.sourcePosition[0] = loc.x;
@@ -1190,7 +1207,7 @@ private:
   // destinations of those that fit under maxVoices_.
   void rankVoices(double now, X3DExecutionContext &ctx) {
     voices_.clear();
-    auto add = [&](X3DNode *node, float priority, double level) {
+    auto add = [&](X3DNode *node, bool enabled, float priority, double level) {
       const auto dest = rootDest_.find(node);
       if (dest == rootDest_.end()) return;
       const auto at = std::find(destinations_.begin(), destinations_.end(), dest->second);
@@ -1201,14 +1218,16 @@ private:
       v.priority = std::isfinite(priority) ? std::clamp(priority, 0.0f, 1.0f) : 0.0f;
       v.level = level;
       std::unordered_set<const X3DNode *> seen;
-      activeSources(node, 0, seen, v.active, v.startTime);
+      // §16.3.3: a disabled Sound or SpatialSound is silent and holds no voice.
+      if (enabled) activeSources(node, 0, seen, v.active, v.startTime);
+      v.enabled = enabled;
       voices_.push_back(v);
     };
     for (const SoundEntry &se : sounds_)
-      add(se.node, se.node->getPriority(), listenerLevel(soundPannerParams(se.node, ctx)));
+      add(se.node, se.node->getEnabled(), se.node->getPriority(), listenerLevel(soundPannerParams(se.node, ctx)));
     for (const auto &[node, handle] : rootDest_)
       if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node))
-        add(ss, ss->getPriority(), listenerLevel(buildPannerParams(ss, listener_, ctx)));
+        add(ss, ss->getEnabled(), ss->getPriority(), listenerLevel(buildPannerParams(ss, listener_, ctx)));
     // rootDest_ is unordered: start from destination order so ties stay put.
     std::sort(voices_.begin(), voices_.end(),
               [](const SoundVoice &a, const SoundVoice &b) { return a.destination < b.destination; });
@@ -1225,7 +1244,7 @@ private:
       if (v.playing) ++playing;
       // An inactive voice is silent anyway; keep it enabled so it starts
       // with its first block.
-      const bool enabled = maxVoices_ == 0 || v.playing || !v.active;
+      const bool enabled = v.enabled && (maxVoices_ == 0 || v.playing || !v.active);
       backend_->setParam(destinations_[v.destination], Param::Enabled, enabled ? 1.0f : 0.0f);
     }
   }
@@ -1360,6 +1379,7 @@ private:
       NodeParams bp;
       bp.samples = std::move(audio.samples);
       bp.sampleRate = audio.sampleRate;
+      bp.gain = movie->getGain();
       out = backend_->createNode(NodeKind::Buffer, bp);
       // X3D 4.1 MovieTexture.hasSound: an audio track decoded, so the file
       // has one. FALSE is the host's to report (reportMovieHasSound): a decode

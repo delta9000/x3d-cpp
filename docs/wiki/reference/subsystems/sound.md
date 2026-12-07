@@ -126,9 +126,9 @@ are Web Audio methods, not X3D fields, so the host reads them through
 
 | Node | Built-in behavior |
 |---|---|
-| `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it merges without `gain`; enabled but inactive, it renders silence. |
-| `ChannelSplitter` | Exposes the mixed channels separately. Each of the first 32 `outputs` receives the mono channel at its index. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. |
-| `ChannelSelector` | Emits the zero-based `channelSelection` as mono after mixing the inputs. A missing channel emits silence. |
+| `ChannelMerger` | Mixes each of the first 32 `children` to mono, applies `gain`, and places it in the corresponding channel. Empty child slots contribute silence. Disabled, it mixes its inputs as any node does, without `gain`. |
+| `ChannelSplitter` | Exposes the mixed channels separately. Each of the first 32 `outputs` receives the mono channel at its index. Wire those receiving nodes downstream to hear their output. A direct child connection can carry the mixed block to a `ChannelSelector`. Disabled, every output receives the whole input. |
+| `ChannelSelector` | Emits the zero-based `channelSelection` as mono after mixing the inputs. A missing channel emits silence. Disabled, it passes every channel through without `gain`. |
 
 | `channelCountMode` | Mixing width |
 |---|---|
@@ -196,6 +196,9 @@ layer's viewer pose and the directional inner/outer ellipsoids defined by
 animate them. It applies `intensity` and centers the signal when `spatialize`
 is false.
 
+A `Sound` or `SpatialSound` with `enabled` FALSE renders silence and is never
+an active voice.
+
 ## Voices and priority
 
 Each update ranks every enrolled `Sound` and `SpatialSound` as a
@@ -211,6 +214,7 @@ Each update ranks every enrolled `Sound` and `SpatialSound` as a
 | `SoundVoice` field | Meaning |
 |---|---|
 | `node`, `destination` | The Sound or SpatialSound and its render index |
+| `enabled` | Its `enabled` field; a disabled voice is never active |
 | `priority`, `active`, `startTime`, `level` | The ranking keys |
 | `playing` | Within `maxVoices()` (every active voice when there is no limit) |
 
@@ -224,12 +228,12 @@ that destination and is not a voice.
 
 | Node | Input and playback |
 |---|---|
-| `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Custom waves ignore the DC bin and normalize the peak to 1. Waveform changes preserve phase. |
+| `OscillatorSource` | Uses `frequency`, `detune`, and `gain`. `periodicWave` selects a built-in waveform or custom real and imaginary harmonic terms. Custom waves ignore the DC bin and normalize the peak to 1. A disabled `PeriodicWave` is ignored, leaving a sine. Waveform changes preserve phase. |
 | `AudioClip` | Tries `url` entries through `setAssetResolver` and decodes bytes through `setAudioDecoder`. Pending loads retry each tick. A successful load emits `duration_changed`. Playback uses `gain` and the `pitch` captured at activation. |
 | `BufferAudioSource` | Reads `buffer` as interleaved PCM and averages channels to mono. An empty `buffer` loads `url` like `AudioClip`, honouring `load`, and posts the decoded rate as `sampleRate` when none is authored. `bufferDuration` limits the frames used. A zero rate with an authored buffer uses 44100 Hz for DSP and leaves the duration unknown to the lifecycle. `length` and `bufferlength` report the frames used. Playback uses `gain` and `playbackRate` × detune captured at activation; a negative rate plays in reverse. With `loop`, playback wraps from `loopEnd` to `loopStart` (seconds); `loopEnd` 0 means the end, and an empty region loops the whole buffer. |
 | `StreamAudioSource` | Plays the host input opened for `streamIdentifier`, scaled by `gain`, while enabled and active. |
 | `MicrophoneSource` | Plays the host input opened for `mediaDeviceID`, scaled by `gain`, while enabled and active. |
-| `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses activation `speed`. The host supplies the movie duration separately through `reportMovieDuration`. |
+| `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses `gain` and plays at `speed` × `pitch`, both captured at activation. The host supplies the movie duration separately through `reportMovieDuration`. |
 
 A missing resolver or audio decoder leaves the associated file sources silent
 and pending: they load once the host sets them. An
@@ -272,6 +276,7 @@ since the previous update.
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
 | `x3d_sound_priority` | Voice ranking and `setMaxVoices`. |
+| `x3d_sound_enabled` | `enabled` on Sound, SpatialSound, channel nodes and PeriodicWave; MovieTexture `gain` and `pitch`. |
 | `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, Doppler pitch, live input and output, destination state, and buffer loop regions, reverse playback and url loading. Its `sound_depth_test.cpp` covers HRTF, `tailTime`, 32-channel buses, live rewiring, and oversampling. |
 
 ## Related

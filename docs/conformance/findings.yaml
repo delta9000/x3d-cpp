@@ -4368,10 +4368,10 @@
   component: Sound
   clause: "16.4"
   severity: minor
-  status: open
+  status: fixed
   fields: [Sound.enabled, SpatialSound.enabled, ChannelMerger.enabled, ChannelSelector.enabled, ChannelSplitter.enabled, PeriodicWave.enabled]
-  summary: "enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node."
-  note: "SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter."
+  summary: "enabled FALSE silences a Sound or SpatialSound, turns a channel node into a plain connection, and drops a PeriodicWave from its oscillator."
+  note: "16.3.3 says only that enabled decides whether node functionality occurs; 16.3.1 that a disabled channel node passes the signal through unmodified. A disabled Sound or SpatialSound renders silence and is never an active voice (SoundVoice::enabled); a nested SpatialSound's panner gain is 0. A disabled ChannelSelector passes every channel, a disabled ChannelMerger mixes its inputs as any node does, and a disabled ChannelSplitter sends its whole input to every output, all without the node's gain. A disabled PeriodicWave is ignored, so its OscillatorSource plays a sine. Test: sound_enabled_test."
 
 - id: SND-SOURCE-CHANNEL-MODE
   nodes: [BufferAudioSource, StreamAudioSource]
@@ -4387,10 +4387,10 @@
   nodes: [MovieTexture]
   clause: "16.4, 18.4.2"
   severity: minor
-  status: open
+  status: fixed
   fields: [MovieTexture.gain, MovieTexture.pitch]
-  summary: "MovieTexture gain and pitch are not read: a movie's sound track plays at unit gain and at the video's speed."
-  note: "SoundSystem applies AudioClip.gain and AudioClip.pitch to clip playback; for MovieTexture it sets the playback rate from speed and sets no gain."
+  summary: "A movie's sound track plays at MovieTexture gain and at speed x pitch, both captured at activation."
+  note: "18.4.2 defines pitch as a multiplier for the rate the sampled sound plays at, and speed as how fast the movie plays; SoundSystem sets the sound track's rate to speed x pitch and its gain to MovieTexture.gain. MediaTimeSystem ignores set_pitch, like set_speed, while the movie is active. The movie's cycle stays duration / speed. Test: sound_enabled_test."
 
 - id: TEXT-SOLID
   nodes: [Text]

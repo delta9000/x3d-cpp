@@ -12163,7 +12163,7 @@
           "scenes": [
             "Sound/channel-merger"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -12210,7 +12210,7 @@
           "scenes": [
             "Sound/channel-selector"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -12678,7 +12678,7 @@
           "scenes": [
             "Sound/periodic-wave"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -12777,7 +12777,7 @@
           "scenes": [
             "Sound/spatial-sound"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -13416,7 +13416,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "8.2.4.1, 16.4.2, 18.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 23.4.1; 8.2.4.3; 9.3.2, 18.4.1; 18.4.2; 16.4.17; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D; 4.4.3, 4.4.8.2; 16.4, 18.4.2; 9.3.2",
           "exists": true,
@@ -13483,7 +13483,7 @@
           "scenes": [
             "Texturing/movie-texture"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -20942,10 +20942,10 @@
         "ChannelSplitter",
         "PeriodicWave"
       ],
-      "note": "SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.",
+      "note": "16.3.3 says only that enabled decides whether node functionality occurs; 16.3.1 that a disabled channel node passes the signal through unmodified. A disabled Sound or SpatialSound renders silence and is never an active voice (SoundVoice::enabled); a nested SpatialSound's panner gain is 0. A disabled ChannelSelector passes every channel, a disabled ChannelMerger mixes its inputs as any node does, and a disabled ChannelSplitter sends its whole input to every output, all without the node's gain. A disabled PeriodicWave is ignored, so its OscillatorSource plays a sine. Test: sound_enabled_test.",
       "severity": "minor",
-      "status": "open",
-      "summary": "enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node."
+      "status": "fixed",
+      "summary": "enabled FALSE silences a Sound or SpatialSound, turns a channel node into a plain connection, and drops a PeriodicWave from its oscillator."
     },
     {
       "clause": "16.4",
@@ -20976,10 +20976,10 @@
       "nodes": [
         "MovieTexture"
       ],
-      "note": "SoundSystem applies AudioClip.gain and AudioClip.pitch to clip playback; for MovieTexture it sets the playback rate from speed and sets no gain.",
+      "note": "18.4.2 defines pitch as a multiplier for the rate the sampled sound plays at, and speed as how fast the movie plays; SoundSystem sets the sound track's rate to speed x pitch and its gain to MovieTexture.gain. MediaTimeSystem ignores set_pitch, like set_speed, while the movie is active. The movie's cycle stays duration / speed. Test: sound_enabled_test.",
       "severity": "minor",
-      "status": "open",
-      "summary": "MovieTexture gain and pitch are not read: a movie's sound track plays at unit gain and at the video's speed."
+      "status": "fixed",
+      "summary": "A movie's sound track plays at MovieTexture gain and at speed x pitch, both captured at activation."
     },
     {
       "clause": "15.4.2",
@@ -21615,7 +21615,7 @@
     ]
   },
   "summary": {
-    "closed_count": 447,
+    "closed_count": 449,
     "component_count": 37,
     "deferred_count": 2,
     "finding_count": 461,
@@ -21623,7 +21623,7 @@
     "open_by_severity": {
       "low": 4,
       "major": 2,
-      "minor": 8
+      "minor": 6
     }
   },
   "unresolved_findings": []

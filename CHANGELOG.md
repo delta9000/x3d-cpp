@@ -16,6 +16,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `applyImpulse` and `setBodyShape` (defaults do nothing, so other backends
   still build); `PhysicsSystem::lastAppliedContactCount()` and
   `ignoredContactCount()` report them.
+- **Sound `enabled` and MovieTexture audio levels.** `enabled` FALSE silences a
+  Sound or SpatialSound (`SoundVoice::enabled`), turns a channel node into a
+  plain connection and drops a PeriodicWave from its oscillator. A movie's
+  sound track plays at MovieTexture `gain` and `speed` × `pitch`.
 - **Sound voice priority.** `SoundSystem::setMaxVoices` plays only the
   highest-ranked Sound and SpatialSound voices by the §16.2.2 keys (priority,
   recency above 0.5, level at the listener); `voices()` reports the ranking.

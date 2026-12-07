@@ -19,9 +19,9 @@ MovieTexture applies a 2D movie image to surface geometry, or provides audio for
 | Specification | [MovieTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MovieTexture) (4.1 draft) |
 | Inherits | X3DSoundSourceNode, X3DTexture2DNode, X3DUrlObject |
 | containerField | `texture` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 6 of 26 fields |
 
 ## Fields
@@ -37,7 +37,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `duration_changed` | SFTime | outputOnly |  | [-1, ∞) | 3.0 | — |  |
 | `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
-| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — | **Gap:** MOVIE-AUDIO-GAIN-PITCH (open) |
+| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — | MOVIE-AUDIO-GAIN-PITCH (fixed) |
 | `hasSound` | SFBool | outputOnly |  |  | 4.1 | — | UOM erratum: type `SFInt32` → `SFBool` ([errata](../../errata.md#uom-corrections)) |
 | `height` | SFInt32 | outputOnly |  |  | 4.1 | — |  |
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | — |  |
@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `loop` | SFBool | inputOutput | `false` |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `pauseTime` | SFTime | inputOutput | `0` |  | 3.0 | — |  |
-| `pitch` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 | **Gap:** MOVIE-AUDIO-GAIN-PITCH (open) |
+| `pitch` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 | MOVIE-AUDIO-GAIN-PITCH (fixed) |
 | `repeatS` | SFBool | initializeOnly | `true` |  | 3.0 | 1 |  |
 | `repeatT` | SFBool | initializeOnly | `true` |  | 3.0 | 1 |  |
 | `resumeTime` | SFTime | inputOutput | `0` |  | 3.0 | — |  |
@@ -59,10 +59,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **MOVIE-AUDIO-GAIN-PITCH** [minor/open] (16.4, 18.4.2): MovieTexture gain and pitch are not read: a movie's sound track plays at unit gain and at the video's speed.
-    - SoundSystem applies AudioClip.gain and AudioClip.pitch to clip playback; for MovieTexture it sets the playback rate from speed and sets no gain.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (16)"
+??? note "Fixed and closed findings (17)"
 
     - **AUD-MEDIA-1** [major/closed] (18.4.2): set\_speed changes an active movie's cycle; it must be ignored while playing.
     - **AUD-MEDIA-4** [major/closed] (16.4.17): Sound.source may be a MovieTexture, but SoundSystem builds only AudioClip sources.
@@ -77,6 +76,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **AUD-MEDIA-3** [minor/closed] (18.4.2): MovieTexture never sends duration\_changed: the SDK opens no media (ADR-0041) and the MovieDecoder seam carries no duration.
     - **AUD-TEX-1** [minor/closed] (9.3.2, 18.4.1): load FALSE on a texture still fetches its url.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **MOVIE-AUDIO-GAIN-PITCH** [minor/fixed] (16.4, 18.4.2): A movie's sound track plays at MovieTexture gain and at speed x pitch, both captured at activation.
     - **MULTI-INHERIT** [minor/closed] (16.4.2, 18.4.2): MovieTexture declared under two abstract node types; engine handles it via ADR-0004 virtual mixins. AudioClip is the clean single-node pattern (named by association).
     - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
     - **V41-TEXTURE-OUTPUTS** [minor/fixed] (ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D): The 4.1 outputOnly fields width, height, colorDepth (and depth on ImageTexture3D, hasSound on MovieTexture) were typed but never emitted after a texture loads.
