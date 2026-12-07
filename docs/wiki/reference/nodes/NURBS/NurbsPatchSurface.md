@@ -19,13 +19,16 @@ NurbsPatchSurface defines a contiguous 3D Non-Uniform Rational B-Spline (NURBS) 
 | Specification | [NurbsPatchSurface](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/nurbs.html#NurbsPatchSurface) (4.1 draft) |
 | Inherits | X3DNurbsSurfaceGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 1 of 15 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `controlPoint` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
@@ -54,7 +57,7 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
-    - **NRB-4** [minor/fixed] (27.3): NURBS controlPoint weight convention now defaults to premultiplied (matching the whole shipping ecosystem), with an opt-in Euclidean/textbook mode.
+    - **NRB-4** [minor/fixed · interpretation] (27.3): NURBS controlPoint weight convention now defaults to premultiplied (matching the whole shipping ecosystem), with an opt-in Euclidean/textbook mode.
 
 ## Scenes
 

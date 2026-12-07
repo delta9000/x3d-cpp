@@ -19,13 +19,16 @@ TextureBackground simulates ground and sky, using vertical arrays of wraparound 
 | Specification | [TextureBackground](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/environmentalEffects.html#TextureBackground) (4.1 draft) |
 | Inherits | X3DBackgroundNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 3 |
+| Scenes | 3, touching 5 of 15 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `backTexture` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `bindTime` | SFTime | outputOnly |  |  | 3.0 | — |  |

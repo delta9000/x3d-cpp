@@ -19,13 +19,16 @@ StringSensor generates events as the user enters strings on the keyboard.
 | Specification | [StringSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/keyDeviceSensor.html#StringSensor) (4.1 draft) |
 | Inherits | X3DKeyDeviceSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 8 |
+| Scenes | 8, touching 6 of 7 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `deletionAllowed` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |

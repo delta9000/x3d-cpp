@@ -19,13 +19,16 @@ LoadSensor generates events as children (watchList in X3Dv3) child nodes are eit
 | Specification | [LoadSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#LoadSensor) (4.1 draft) |
 | Inherits | X3DNetworkSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 5 |
+| Scenes | 5, touching 6 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `children` | MFNode | inputOutput |  |  | 4.0 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |

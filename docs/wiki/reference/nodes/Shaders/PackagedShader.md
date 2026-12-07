@@ -19,17 +19,20 @@ PackagedShader can contain field declarations, but no CDATA section of plain-tex
 | Specification | [PackagedShader](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#PackagedShader) (4.1 draft) |
 | Inherits | X3DShaderNode, X3DUrlObject, X3DProgrammableShaderObject |
 | containerField | `shaders` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3 |
+| Scenes | 3, touching 6 of 11 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `activate` | SFBool | inputOnly |  |  | 3.1 | — |  |
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `field` | MFNode | inputOutput |  |  | 3.1 | — |  |
 | `isSelected` | SFBool | outputOnly |  |  | 3.1 | — |  |
@@ -41,7 +44,8 @@ PackagedShader can contain field declarations, but no CDATA section of plain-tex
 
 ## Findings
 
-No open or deferred findings.
+- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
+    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
 
 ??? note "Fixed and closed findings (8)"
 

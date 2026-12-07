@@ -19,13 +19,16 @@ BoundaryEnhancementVolumeStyle provides boundary enhancement for the volume rend
 | Specification | [BoundaryEnhancementVolumeStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#BoundaryEnhancementVolumeStyle) (4.1 draft) |
 | Inherits | X3DComposableVolumeRenderStyleNode |
 | containerField | `renderStyle` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 5 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `boundaryOpacity` | SFFloat | inputOutput | `0.9` | [0, 1] | 3.3 | 1 |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.3 | 1 |  |

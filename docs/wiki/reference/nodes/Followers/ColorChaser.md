@@ -19,13 +19,16 @@ ColorChaser generates a series of SFColor values that progressively change from 
 | Specification | [ColorChaser](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/followers.html#ColorChaser) (4.1 draft) |
 | Inherits | X3DChaserNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `duration` | SFTime | initializeOnly | `1` | [0, ∞) | 3.3 | — |  |
 | `initialDestination` | SFColor | initializeOnly | `0.8 0.8 0.8` | [0, 1] | 3.3 | — |  |

@@ -19,17 +19,20 @@ TextureProperties allows precise fine-grained control over application of image 
 | Specification | [TextureProperties](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#TextureProperties) (4.1 draft) |
 | Inherits | X3DNode |
 | containerField | `textureProperties` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 8 of 12 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `anisotropicDegree` | SFFloat | inputOutput | `1` | [1, ∞) | 3.2 | 1 |  |
 | `borderColor` | SFColorRGBA | inputOutput | `0 0 0 0` | [0, 1] | 3.2 | — |  |
-| `borderWidth` | SFInt32 | inputOutput | `0` | [0, ∞) | 3.2 | — |  |
+| `borderWidth` | SFInt32 | inputOutput | `0` | [0, ∞) | 3.2 | — | **Gap:** FEED-RENDER-HINTS (open) |
 | `boundaryModeR` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 |  |
 | `boundaryModeS` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 |  |
 | `boundaryModeT` | SFString | inputOutput | `REPEAT` |  | 3.2 | 1 |  |
@@ -37,12 +40,13 @@ TextureProperties allows precise fine-grained control over application of image 
 | `magnificationFilter` | SFString | inputOutput | `FASTEST` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `minificationFilter` | SFString | inputOutput | `FASTEST` |  | 3.2 | 1 |  |
-| `textureCompression` | SFString | inputOutput | `FASTEST` |  | 3.2 | — |  |
-| `texturePriority` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 |  |
+| `textureCompression` | SFString | inputOutput | `FASTEST` |  | 3.2 | — | **Gap:** FEED-RENDER-HINTS (open) |
+| `texturePriority` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 | **Gap:** FEED-RENDER-HINTS (open) |
 
 ## Findings
 
-No open or deferred findings.
+- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
 
 ??? note "Fixed and closed findings (6)"
 

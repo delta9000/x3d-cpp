@@ -19,16 +19,19 @@ FontLibrary can load additional fonts for use by Text and FontStyle nodes.
 | Specification | [FontLibrary](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#FontStyle) (4.1 draft) |
 | Inherits | X3DChildNode, X3DUrlObject |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 7 of 7 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.1 | 1 |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.1 | 1 |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.1 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.1 | 1 | **Gap:** URL-AUTOREFRESH (open) |
 | `description` | SFString | inputOutput |  |  | 4.1 | 1 |  |
 | `family` | SFString | inputOutput |  |  | 4.1 | 1 |  |
 | `load` | SFBool | inputOutput | `true` |  | 4.1 | 1 |  |
@@ -37,7 +40,8 @@ FontLibrary can load additional fonts for use by Text and FontStyle nodes.
 
 ## Findings
 
-No open or deferred findings.
+- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
+    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
 
 ??? note "Fixed and closed findings (8)"
 

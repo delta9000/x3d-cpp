@@ -19,13 +19,16 @@ GeoCoordinate builds geometry as a set of geographic 3D coordinates.
 | Specification | [GeoCoordinate](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoCoordinate) (4.1 draft) |
 | Inherits | X3DCoordinateNode |
 | containerField | `coord` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3 |
+| Scenes | 3, touching 1 of 4 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `geoOrigin` | SFNode | initializeOnly | `NULL` |  | 3.0 | — |  |
 | `geoSystem` | MFString | initializeOnly | `"GD" "WE"` |  | 3.0 | — |  |

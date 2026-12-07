@@ -19,13 +19,16 @@ ForcePhysicsModel applies a constant force value to the particles.
 | Specification | [ForcePhysicsModel](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/particleSystems.html#ForcePhysicsModel) (4.1 draft) |
 | Inherits | X3DParticlePhysicsModelNode |
 | containerField | `physics` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 2 of 3 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `force` | SFVec3f | inputOutput | `0 -9.8 0` |  | 3.2 | 2 |  |
@@ -39,7 +42,7 @@ No open or deferred findings.
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
-    - **PRT-1** [major/fixed] (40.4): ParticleSystems simulated after each tick's cascade (every emitter and physics model, ramps, isActive); each system is a RenderItem whose live particles renderers read as a ParticleFrame or an expanded mesh.
+    - **PRT-1** [major/fixed · interpretation] (40.4): ParticleSystems simulated after each tick's cascade (every emitter and physics model, ramps, isActive); each system is a RenderItem whose live particles renderers read as a ParticleFrame or an expanded mesh.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 

@@ -19,13 +19,16 @@ IntegerSequencer generates periodic discrete integer values.
 | Specification | [IntegerSequencer](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/eventUtilities.html#IntegerSequencer) (4.1 draft) |
 | Inherits | X3DSequencerNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 5 |
+| Scenes | 5, touching 6 of 7 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `key` | MFFloat | inputOutput |  |  | 3.0 | 1 |  |
 | `keyValue` | MFInt32 | inputOutput |  |  | 3.0 | 1 |  |

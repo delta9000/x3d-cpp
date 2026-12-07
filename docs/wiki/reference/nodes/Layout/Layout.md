@@ -19,13 +19,16 @@ Layout node is used as layout field of LayoutLayer and LayoutGroup nodes.
 | Specification | [Layout](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layout.html#Layout) (4.1 draft) |
 | Inherits | X3DLayoutNode |
 | containerField | `layout` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 4 |
+| Scenes | 4, touching 6 of 7 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `align` | MFString | inputOutput | `"CENTER" "CENTER"` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |

@@ -19,13 +19,16 @@ QuadSet is a geometry node that defines quadrilaterals.
 | Specification | [QuadSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/CADGeometry.html#QuadSet) (4.1 draft) |
 | Inherits | X3DComposedGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 1 of 12 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — |  |
 | `ccw` | SFBool | initializeOnly | `true` |  | 3.1 | — |  |

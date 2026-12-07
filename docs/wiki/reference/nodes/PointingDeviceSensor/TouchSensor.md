@@ -19,13 +19,16 @@ TouchSensor tracks location and state of the pointing device, detecting when a u
 | Specification | [TouchSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/pointingDeviceSensor.html#TouchSensor) (4.1 draft) |
 | Inherits | X3DTouchSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 6 |
+| Scenes | 6, touching 7 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 2 |  |

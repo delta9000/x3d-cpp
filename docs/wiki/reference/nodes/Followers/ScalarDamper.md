@@ -19,13 +19,16 @@ ScalarDamper generates a series of floating-point values that progressively chan
 | Specification | [ScalarDamper](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/followers.html#ScalarDamper) (4.1 draft) |
 | Inherits | X3DDamperNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 7 |
+| Scenes | 7, touching 6 of 10 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `initialDestination` | SFFloat | initializeOnly | `0` |  | 3.3 | — |  |
 | `initialValue` | SFFloat | initializeOnly | `0` |  | 3.3 | — |  |

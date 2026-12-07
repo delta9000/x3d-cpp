@@ -19,13 +19,16 @@ TimeSensor continuously generates events as time passes.
 | Specification | [TimeSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/time.html#TimeSensor) (4.1 draft) |
 | Inherits | X3DTimeDependentNode, X3DSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 11 |
+| Scenes | 11, touching 13 of 18 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `cycleComplete` | SFBool | outputOnly |  |  | 4.1 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
 | `cycleCompleteTime` | SFTime | outputOnly |  |  | 4.1 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
@@ -73,7 +76,7 @@ No open or deferred findings.
     - **TDN-7** [minor/fixed] (8.4.1): Final time emitted at the exact cycle boundary; no auto-restart after completion.
     - **TDN-8** [minor/fixed] (8.4.1, 8.2.4.4): fraction\_changed continues from its paused value (paused-aware elapsed clock), not wall-clock now.
     - **TIME-NONLOOP-FRACTION** [minor/fixed] (8.2.4.3; 8.4.1): A TimeSensor that received set\_loop FALSE in its second or later cycle reported fraction\_changed 1 for the rest of that cycle instead of the cycle fraction.
-    - **TIME-ORIGIN-1** [minor/closed] (8.2.1): By design: the time origin is the consumer's choice (the `now` fed to tick()), not baked into the SDK. App-relative feeding yields Castle's timeOriginAtLoad behaviour; strict epoch feeding yields literal SFTime semantics.
+    - **TIME-ORIGIN-1** [minor/closed · interpretation] (8.2.1): By design: the time origin is the consumer's choice (the `now` fed to tick()), not baked into the SDK. App-relative feeding yields Castle's timeOriginAtLoad behaviour; strict epoch feeding yields literal SFTime semantics.
     - **TIME-OUTPUT-ONCE** [minor/fixed] (4.4.8.3; 8.4.1): TimeSensor time, fraction\_changed and elapsedTime reached observers twice per tick because the settle loop re-ran the time system.
     - **V41-TIMESENSOR-CYCLE-OUTPUTS** [minor/fixed] (ISO/IEC 19775-1 v4.1 CD 8.4.1 TimeSensor (Mantis 1551)): The 4.1 draft adds TimeSensor cycleComplete, cycleCompleteTime and cycleCount outputs, which the 2026-11-08 UOM does not declare yet.
     - **AUD-TIME-4** [low/closed] (8.2.2, 8.2.4.4): A negative absolute pauseTime never pauses (the code also requires pauseTime &gt; 0).

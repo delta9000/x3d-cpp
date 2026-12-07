@@ -19,25 +19,29 @@ ViewpointGroup can contain Viewpoint, OrthoViewpoint, GeoViewpoint and other Vie
 | Specification | [ViewpointGroup](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#ViewpointGroup) (4.1 draft) |
 | Inherits | X3DChildNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 1 of 7 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
+| `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
 | `children` | MFNode | inputOutput |  |  | 3.2 | — |  |
-| `description` | SFString | inputOutput |  |  | 3.2 | — |  |
-| `displayed` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
+| `description` | SFString | inputOutput |  |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
+| `displayed` | SFBool | inputOutput | `true` |  | 3.2 | 1 | **Gap:** VPGROUP-FIELDS (open) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `retainUserOffsets` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
-| `size` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
+| `retainUserOffsets` | SFBool | inputOutput | `false` |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
+| `size` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — | **Gap:** VPGROUP-FIELDS (open) |
 
 ## Findings
 
-No open or deferred findings.
+- **VPGROUP-FIELDS** [minor/open] (23.4.8): ViewpointGroup is only traversed: its proximity region (center, size), displayed and retainUserOffsets are not read, so the viewpoint list never hides or groups its viewpoints.
+    - Only unit conversion of center and size names the node.
 
 ??? note "Fixed and closed findings (5)"
 

@@ -19,13 +19,16 @@ The SpatialSound node controls the 3D spatialization of sound playback by a chil
 | Specification | [SpatialSound](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#Sound) (4.1 draft) |
 | Inherits | X3DSoundNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 19 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `children` | MFNode | inputOutput |  |  | 4.0 | — |  |
 | `coneInnerAngle` | SFFloat | inputOutput | `6.2832` | [0, 6.2832] | 4.0 | — |  |
@@ -42,14 +45,15 @@ The SpatialSound node controls the 3D spatialization of sound playback by a chil
 | `location` | SFVec3f | inputOutput | `0 0 0` |  | 4.0 | — |  |
 | `maxDistance` | SFFloat | inputOutput | `10000` | [0, ∞) | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
-| `priority` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | — |  |
+| `priority` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | — | **Gap:** SND-UNUSED-FIELDS (open) |
 | `referenceDistance` | SFFloat | inputOutput | `1` | [0, ∞) | 4.0 | 1 |  |
 | `rolloffFactor` | SFFloat | inputOutput | `1` | [0, ∞) | 4.0 | 1 |  |
 | `spatialize` | SFBool | initializeOnly | `true` |  | 4.0 | — |  |
 
 ## Findings
 
-No open or deferred findings.
+- **SND-UNUSED-FIELDS** [minor/open] (16.4.12, 16.4.13, 16.4.1, 12.4.2): Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model.
+    - The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.
 
 ??? note "Fixed and closed findings (6)"
 

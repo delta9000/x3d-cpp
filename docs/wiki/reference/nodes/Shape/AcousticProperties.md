@@ -19,25 +19,29 @@ AcousticProperties specifies the interaction of sound waves with characteristics
 | Specification | [AcousticProperties](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#AcousticProperties) (4.1 draft) |
 | Inherits | X3DAppearanceChildNode |
 | containerField | `acousticProperties` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 5 of 7 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `absorption` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 |  |
+| `absorption` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 | **Gap:** SND-UNUSED-FIELDS (open) |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `diffuse` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 |  |
+| `diffuse` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 | **Gap:** SND-UNUSED-FIELDS (open) |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
-| `refraction` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 |  |
-| `specular` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 |  |
+| `refraction` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 | **Gap:** SND-UNUSED-FIELDS (open) |
+| `specular` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 | **Gap:** SND-UNUSED-FIELDS (open) |
 
 ## Findings
 
-No open or deferred findings.
+- **SND-UNUSED-FIELDS** [minor/open] (16.4.12, 16.4.13, 16.4.1, 12.4.2): Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model.
+    - The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.
 
 ??? note "Fixed and closed findings (4)"
 

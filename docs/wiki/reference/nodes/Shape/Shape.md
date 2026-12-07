@@ -19,17 +19,20 @@ Shape can appear under any grouping node.
 | Specification | [Shape](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#Shape) (4.1 draft) |
 | Inherits | X3DShapeNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 6 |
+| Scenes | 6, touching 7 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `appearance` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | 1 |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | 2 |  |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | 2 | **Gap:** FEED-RENDER-HINTS (open) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | 1 |  |
 | `castShadow` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `geometry` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
@@ -38,7 +41,8 @@ Shape can appear under any grouping node.
 
 ## Findings
 
-No open or deferred findings.
+- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
 
 ??? note "Fixed and closed findings (7)"
 

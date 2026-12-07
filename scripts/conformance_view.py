@@ -72,9 +72,10 @@ DONE_STATUSES = {"fixed", "closed"}
 BEHAVES_OVERRIDES = {"inert"}
 SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "low": 3}
 # Optional finding kind. Absent = a gap in the runtime. `deviation` = the runtime
-# departs from the standard on purpose; `uom` = the UOM and the standard text
-# disagree and the disagreement is not yet resolved by an errata.py overlay.
-KINDS = {"deviation", "uom"}
+# departs from the standard on purpose; `interpretation` = the standard is silent
+# or ambiguous and the runtime picks a reading; `uom` = the UOM and the standard
+# text disagree (open until a side is chosen or an errata.py overlay applies).
+KINDS = {"deviation", "interpretation", "uom"}
 
 GLYPH = {
     "yes": "✓",
@@ -249,6 +250,17 @@ def classify_behaves(behavioral: bool, wired: bool, findings: list[dict],
     # No open finding is not proof on its own; a wired node whose spec-derived
     # scene assertions pass in CI is.
     return "yes" if wired and scenes else "unverified"
+
+
+def classify_support(behaves: str, findings: list[dict]) -> str:
+    """Every node: `gaps` with an open or deferred finding, `inert` when one says the
+    node does nothing, else `no-known-gaps`. Not a conformance claim: a field no
+    finding names may still be unread (see the field table's scene column)."""
+    if behaves == "inert":
+        return "inert"
+    if any(f.get("status") in OPEN_STATUSES for f in findings):
+        return "gaps"
+    return "no-known-gaps"
 
 
 def node_profiles(component: Optional[str], level: Optional[int], profiles: dict,
@@ -475,6 +487,8 @@ def build_model(repo: pathlib.Path) -> dict:
                                       profiles_doc.get("node_inclusions", {})),
             "clause": _finding_clause(node_findings),
             "findings": sorted({f["id"] for f in node_findings if f.get("id")}),
+            "support": classify_support(behaves, node_findings),
+            "field_count": len(node_fields.get(name, ())),
             "scenes": [sc["name"] for sc in cov["scenes"]],
             "field_scenes": {k: sorted(v) for k, v in sorted(cov["fields"].items())},
         })
@@ -561,6 +575,12 @@ BEHAVES_TEXT = {
     "unverified": "No scene evidence yet",
     "n/a": "Not an event-driven node",
 }
+SUPPORT_GLYPH = {"no-known-gaps": "✓", "gaps": "◑", "inert": "✗"}
+SUPPORT_TEXT = {
+    "no-known-gaps": "No open finding",
+    "gaps": "Open findings below",
+    "inert": "Inert (an open finding says so)",
+}
 EXTRACTS_TEXT = {"yes": "Extracted as geometry", "no": "Not extracted", "n/a": "Not a geometry node"}
 
 
@@ -637,8 +657,8 @@ def render_index(model: dict) -> str:
     if s["inert_behavioral_nodes"]:
         L.append(f"| Inert event-driven nodes | {', '.join(s['inert_behavioral_nodes'])} |")
     L += ["", "## Components", "",
-          "| Component | Levels | Nodes | With a scene | Extract | Behaves | Open findings | Profiles |",
-          "|---|---|---|---|---|---|---|---|"]
+          "| Component | Levels | Nodes | Support | With a scene | Fields in scenes | Extract | Behaves | Open findings | Profiles |",
+          "|---|---|---|---|---|---|---|---|---|---|"]
     for c in model["components"]:
         geom = [n for n in c["nodes"] if n["geometry"]]
         beh = [n for n in c["nodes"] if n["behavioral"]]
@@ -649,9 +669,19 @@ def render_index(model: dict) -> str:
         gaps = _sev_summary(opens) if opens else "—"
         profs = ", ".join(_abbrev(p) for p in c["profiles"]) or "—"
         with_scene = sum(1 for n in c["nodes"] if n["scenes"])
+        support = " ".join(f"{sum(1 for n in c['nodes'] if n['support'] == k)}{g}"
+                           for k, g in SUPPORT_GLYPH.items()
+                           if any(n["support"] == k for n in c["nodes"]))
+        asserted = (f"{sum(len(n['field_scenes']) for n in c['nodes'])}"
+                    f"/{sum(n['field_count'] for n in c['nodes'])}")
         L.append(f"| [{c['name']}]({c['name']}/index.md) | {','.join(map(str, c['levels']))} "
-                 f"| {len(c['nodes'])} | {with_scene} | {extract} | {behaves} | {gaps} | {profs} |")
+                 f"| {len(c['nodes'])} | {support} | {with_scene} | {asserted} | {extract} | {behaves} "
+                 f"| {gaps} | {profs} |")
     L += ["", "## Legend", "", "| Column | Meaning |", "|---|---|",
+          "| Support | Every node: ✓ no open finding · ◑ open or deferred findings · ✗ inert. "
+          "✓ means no gap is recorded; it does not prove that every field is honoured |",
+          "| Fields in scenes | Fields that at least one scene in `tests/scenes/` reads or sends, of all fields. "
+          "A default or stored-value check counts, so this shows where scenes look, not that the runtime uses the value |",
           "| Extract | Geometry nodes the extractor turns into meshes, of all geometry nodes |",
           "| Behaves | Event-driven nodes: ✓ wired, covered by scenes and no open finding · "
           "◑ wired with open findings · ? no scene evidence yet · ✗ inert (explicit finding) |",
@@ -668,13 +698,15 @@ def render_component(model: dict, comp: dict) -> str:
           f"Levels {', '.join(map(str, comp['levels']))} · profiles: "
           f"{', '.join(comp['profiles']) or 'none'}. Status columns are explained in the "
           "[node reference](../index.md#legend).", "",
-          "| Node | Level | Extract | Behaves | Scenes | Open findings |",
-          "|---|---|---|---|---|---|"]
+          "| Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |",
+          "|---|---|---|---|---|---|---|---|"]
     by_id = {f.get("id"): f for f in model["findings"]}
     for n in comp["nodes"]:
         opens = [i for i in n["findings"] if by_id.get(i, {}).get("status") in OPEN_STATUSES]
         L.append(f"| [{n['name']}]({n['name']}.md) | {n['level'] or ''} "
+                 f"| {SUPPORT_GLYPH[n['support']]} "
                  f"| {GLYPH[n['extracts']]} | {GLYPH[n['behaves']]} | {len(n['scenes']) or '—'} "
+                 f"| {len(n['field_scenes'])}/{n['field_count']} "
                  f"| {', '.join(opens) or '—'} |")
     L.append("")
     return "\n".join(L)
@@ -699,9 +731,10 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
           f"| Inherits | {', '.join(bases) or '—'} |",
           f"| containerField | `{uom.container_field.default}` |" if uom.container_field else
           "| containerField | — |",
+          f"| Support | {SUPPORT_GLYPH[n['support']]} {SUPPORT_TEXT[n['support']]} |",
           f"| Extraction | {EXTRACTS_TEXT[n['extracts']]} |",
           f"| Behaviour | {GLYPH[n['behaves']]} {BEHAVES_TEXT[n['behaves']]} |",
-          f"| Scenes | {len(n['scenes'])} |", ""]
+          f"| Scenes | {len(n['scenes'])}, touching {len(n['field_scenes'])} of {n['field_count']} fields |", ""]
 
     # field notes: overlays and findings that name the field
     notes: dict[str, list[str]] = {}
@@ -717,10 +750,16 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
         for ref in f.get("fields") or []:
             node, field = ref.split(".")
             if node == name:
-                kind = f", {f['kind']}" if f.get("kind") else ""
-                notes.setdefault(field, []).append(f"{f['id']} ({f.get('status')}{kind})")
+                if f.get("status") in OPEN_STATUSES:
+                    label = (f.get("kind") or "gap").capitalize()
+                    notes.setdefault(field, []).append(f"**{label}:** {f['id']} ({f.get('status')})")
+                else:
+                    kind = f", {f['kind']}" if f.get("kind") else ""
+                    notes.setdefault(field, []).append(f"{f['id']} ({f.get('status')}{kind})")
     L += ["## Fields", "",
-          "| Field | Type | Access | Default | Range | Since | Scenes | Notes |",
+          "In scenes counts the scenes that read or send the field. Notes name the "
+          "errata and findings about it.", "",
+          "| Field | Type | Access | Default | Range | Since | In scenes | Notes |",
           "|---|---|---|---|---|---|---|---|"]
     for fld in sorted(uom.fields, key=lambda f: (f.x3d_name or f.name).lower()):
         fname = fld.x3d_name or fld.name
@@ -767,8 +806,9 @@ def render_errata(model: dict, erratum_records: list[dict], addition_records: li
           "| Section | Source | Effect |", "|---|---|---|",
           "| [UOM corrections](#uom-corrections) | `ERRATA` in `errata.py` | The bindings use the corrected attribute |",
           "| [Fields the UOM omits](#fields-the-uom-omits) | `FIELD_ADDITIONS` in `errata.py` | The bindings gain the field |",
-          "| [Unresolved UOM disagreements](#unresolved-uom-disagreements) | Findings with `kind: uom` | The bindings follow the UOM |",
+          "| [UOM and standard disagreements](#uom-and-standard-disagreements) | Findings with `kind: uom` | Open: the bindings follow the UOM. Fixed or closed: the summary says which side the bindings follow |",
           "| [Deliberate deviations](#deliberate-deviations) | Findings with `kind: deviation` | The runtime departs from the standard |",
+          "| [Interpretations](#interpretations) | Findings with `kind: interpretation` | The standard is silent or ambiguous; the runtime picks a reading |",
           "",
           "Each overlay is guarded by the value it replaces, so it stops applying once "
           "a corrected UOM is vendored.", ""]
@@ -791,16 +831,16 @@ def render_errata(model: dict, erratum_records: list[dict], addition_records: li
                  f"| {_md(a.get('corrected_in', ''))} |")
 
     def finding_table(kind: str) -> list[str]:
-        rows = [f for f in model["findings"]
-                if f.get("kind") == kind and f.get("status") in OPEN_STATUSES]
-        out = ["| Finding | Nodes | Clause | Summary |", "|---|---|---|---|"]
-        for f in sorted(rows, key=lambda f: f["id"]):
-            out.append(f"| {f['id']} | {node_links(f.get('nodes') or [])} "
+        rows = [f for f in model["findings"] if f.get("kind") == kind]
+        out = ["| Finding | Status | Nodes | Clause | Summary |", "|---|---|---|---|---|"]
+        for f in sorted(rows, key=lambda f: (f.get("status") not in OPEN_STATUSES, f["id"])):
+            out.append(f"| {f['id']} | {f.get('status')} | {node_links(f.get('nodes') or [])} "
                        f"| {_md(f.get('clause', ''))} | {_md(f['summary'])} |")
         return out if rows else ["None."]
 
-    L += ["", "## Unresolved UOM disagreements", "", *finding_table("uom"),
-          "", "## Deliberate deviations", "", *finding_table("deviation"), ""]
+    L += ["", "## UOM and standard disagreements", "", *finding_table("uom"),
+          "", "## Deliberate deviations", "", *finding_table("deviation"),
+          "", "## Interpretations", "", *finding_table("interpretation"), ""]
     return "\n".join(L)
 
 

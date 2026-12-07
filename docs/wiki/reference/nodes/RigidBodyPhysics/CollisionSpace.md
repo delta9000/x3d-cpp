@@ -19,13 +19,16 @@ CollisionSpace holds collection of objects considered together for resolution of
 | Specification | [CollisionSpace](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#CollisionSpace) (4.1 draft) |
 | Inherits | X3DNBodyCollisionSpaceNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.2 | 1 |  |
 | `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
@@ -33,12 +36,13 @@ CollisionSpace holds collection of objects considered together for resolution of
 | `collidables` | MFNode | inputOutput |  |  | 3.2 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `useGeometry` | SFBool | inputOutput | `false` |  | 3.2 | 1 |  |
+| `useGeometry` | SFBool | inputOutput | `false` |  | 3.2 | 1 | **Gap:** RBP-SET-CONTACTS (open) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
 ## Findings
 
-No open or deferred findings.
+- **RBP-SET-CONTACTS** [minor/open] (37.4.11, 37.4.5): RigidBodyCollection.set\_contacts and CollisionSpace.useGeometry are not read: Contact nodes sent to a collection are not applied, and a space always collides its collidables' geometry.
+    - The Jolt backend generates contacts itself; no runtime code reads either field.
 
 ??? note "Fixed and closed findings (5)"
 

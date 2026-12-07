@@ -19,16 +19,19 @@ BufferAudioSource node represents a memory-resident audio asset that can contain
 | Specification | [BufferAudioSource](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#BufferAudioSource) (4.1 draft) |
 | Inherits | X3DSoundSourceNode, X3DUrlObject |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
-| Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Behaviour | ◑ Wired, with open findings |
+| Scenes | 1, touching 4 of 29 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
 | `buffer` | MFFloat | inputOutput |  | [-1, 1] | 4.0 | — |  |
 | `bufferDuration` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
 | `bufferlength` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
@@ -59,7 +62,8 @@ BufferAudioSource node represents a memory-resident audio asset that can contain
 
 ## Findings
 
-No open or deferred findings.
+- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
+    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
 
 ??? note "Fixed and closed findings (7)"
 

@@ -19,19 +19,22 @@ ListenerPointSource node represents position and orientation of a person listeni
 | Specification | [ListenerPointSource](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#ListenerPointSource) (4.1 draft) |
 | Inherits | X3DSoundSourceNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | ? No scene evidence yet |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 16 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `dopplerEnabled` | SFBool | inputOutput | `false` |  | 4.0 | 1 |  |
 | `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
-| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — | UOM-SND-1 (open, uom) |
+| `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — | **Uom:** UOM-SND-1 (open) |
 | `interauralDistance` | SFFloat | inputOutput | `0` | [0, ∞) | 4.0 | 1 |  |
 | `isActive` | SFBool | outputOnly |  |  | 4.0 | — |  |
 | `isPaused` | SFBool | outputOnly |  |  | 4.0 | — |  |
@@ -57,7 +60,7 @@ ListenerPointSource node represents position and orientation of a person listeni
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SND-3** [major/fixed] (16.4 (SpatialSound, ListenerPointSource)): SpatialSound.enableHRTF renders binaurally through a spherical-head structural HRTF (ADR-0105).
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
-    - **SND-GAIN-TYPE** [low/closed] (16.4.13): gain typed SFInt32 in ISO prose vs SFFloat in X3DUOM; engine correct-by-UOM.
+    - **SND-GAIN-TYPE** [low/closed · uom] (16.4.13): gain typed SFInt32 in ISO prose vs SFFloat in X3DUOM; engine correct-by-UOM.
 
 ## Scenes
 

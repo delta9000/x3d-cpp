@@ -19,13 +19,16 @@ NavigationInfo describes the user's viewing model, user navigation-interaction m
 | Specification | [NavigationInfo](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#NavigationInfo) (4.1 draft) |
 | Inherits | X3DBindableNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 4 |
+| Scenes | 4, touching 5 of 12 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `avatarSize` | MFFloat | inputOutput | `0.25 1.6 0.75` | [0, ∞) | 3.0 | — |  |
 | `bindTime` | SFTime | outputOnly |  |  | 3.0 | — |  |

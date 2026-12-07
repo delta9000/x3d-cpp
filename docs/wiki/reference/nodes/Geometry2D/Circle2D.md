@@ -19,13 +19,16 @@ Circle2D is a geometry node that defines a linear X-Y circle with center (0,0) i
 | Specification | [Circle2D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry2D.html#Circle2D) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 1 of 2 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `radius` | SFFloat | initializeOnly | `1` | (0, ∞) | 3.0 | 1 |  |

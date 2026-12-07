@@ -19,13 +19,16 @@ OscillatorSource node represents an audio source generating a periodic waveform,
 | Specification | [OscillatorSource](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#OscillatorSource) (4.1 draft) |
 | Inherits | X3DSoundSourceNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 5 |
+| Scenes | 5, touching 10 of 14 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `detune` | SFFloat | inputOutput | `0` |  | 4.0 | 1 |  |

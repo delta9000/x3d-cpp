@@ -19,16 +19,19 @@ MovieTexture applies a 2D movie image to surface geometry, or provides audio for
 | Specification | [MovieTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MovieTexture) (4.1 draft) |
 | Inherits | X3DSoundSourceNode, X3DTexture2DNode, X3DUrlObject |
 | containerField | `texture` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
-| Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Behaviour | ◑ Wired, with open findings |
+| Scenes | 1, touching 6 of 26 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
 | `colorDepth` | SFInt32 | outputOnly |  |  | 4.1 | — |  |
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `duration_changed` | SFTime | outputOnly |  | [-1, ∞) | 3.0 | — |  |
@@ -56,7 +59,8 @@ MovieTexture applies a 2D movie image to surface geometry, or provides audio for
 
 ## Findings
 
-No open or deferred findings.
+- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
+    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
 
 ??? note "Fixed and closed findings (15)"
 

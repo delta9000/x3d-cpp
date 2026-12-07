@@ -19,13 +19,16 @@ ComposedVolumeStyle allows compositing multiple rendering styles into single ren
 | Specification | [ComposedVolumeStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#ComposedVolumeStyle) (4.1 draft) |
 | Inherits | X3DComposableVolumeRenderStyleNode |
 | containerField | `renderStyle` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 2 of 3 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `enabled` | SFBool | inputOutput | `true` |  | 3.3 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.3 | — |  |

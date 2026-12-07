@@ -19,13 +19,16 @@ BiquadFilter node is an AudioNode processor implementing common low-order filter
 | Specification | [BiquadFilter](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#BiquadFilter) (4.1 draft) |
 | Inherits | X3DSoundProcessingNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 20 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `channelCount` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
 | `channelCountMode` | SFString | inputOutput | `MAX` |  | 4.0 | — |  |

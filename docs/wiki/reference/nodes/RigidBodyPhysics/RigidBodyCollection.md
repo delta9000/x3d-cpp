@@ -19,13 +19,16 @@ RigidBodyCollection represents a system of bodies that interact within a single 
 | Specification | [RigidBodyCollection](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#RigidBodyCollection) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 5 of 21 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `autoDisable` | SFBool | inputOutput | `false` |  | 3.2 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 4.0 | — |  |
@@ -33,7 +36,7 @@ RigidBodyCollection represents a system of bodies that interact within a single 
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 4.0 | — |  |
 | `bodies` | MFNode | inputOutput |  |  | 3.2 | 1 |  |
 | `collider` | SFNode | initializeOnly | `NULL` |  | 3.2 | — |  |
-| `constantForceMix` | SFFloat | inputOutput | `0.0001` |  | 3.2 | — | CONF-RBP-SOLVER (deferred) |
+| `constantForceMix` | SFFloat | inputOutput | `0.0001` |  | 3.2 | — | **Gap:** CONF-RBP-SOLVER (deferred) |
 | `contactSurfaceThickness` | SFFloat | inputOutput | `0` |  | 3.2 | 1 |  |
 | `disableAngularSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
 | `disableLinearSpeed` | SFFloat | inputOutput | `0` |  | 3.2 | — |  |
@@ -46,13 +49,15 @@ RigidBodyCollection represents a system of bodies that interact within a single 
 | `maxCorrectionSpeed` | SFFloat | inputOutput | `-1` |  | 3.2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `preferAccuracy` | SFBool | inputOutput | `false` |  | 3.2 | 1 |  |
-| `set_contacts` | MFNode | inputOnly |  |  | 3.2 | — |  |
+| `set_contacts` | MFNode | inputOnly |  |  | 3.2 | — | **Gap:** RBP-SET-CONTACTS (open) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 
 ## Findings
 
 - **CONF-RBP-SOLVER** [minor/deferred] (37): RigidBodyCollection.constantForceMix is ignored: Jolt's contact and joint solver has no constraint force mixing.
     - The other solver fields cross the seam when off their §37 default: iterations -&gt; velocity steps, errorCorrection -&gt; Baumgarte, contactSurfaceThickness -&gt; penetration slop, maxCorrectionSpeed -&gt; max penetration distance per position step, preferAccuracy -&gt; twice the velocity and position steps. Tests: physics\_solver\_settings\_test (seam hand-off), jolt\_backend\_test (preferAccuracy accepted).
+- **RBP-SET-CONTACTS** [minor/open] (37.4.11, 37.4.5): RigidBodyCollection.set\_contacts and CollisionSpace.useGeometry are not read: Contact nodes sent to a collection are not applied, and a space always collides its collidables' geometry.
+    - The Jolt backend generates contacts itself; no runtime code reads either field.
 
 ??? note "Fixed and closed findings (10)"
 

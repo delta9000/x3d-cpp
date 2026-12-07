@@ -19,13 +19,16 @@ Extrusion is a geometry node that sequentially stretches a 2D cross section alon
 | Specification | [Extrusion](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry3D.html#Extrusion) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 3 of 15 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `beginCap` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
 | `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
@@ -55,7 +58,7 @@ No open or deferred findings.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **VIS-EXTRUSION-EMPTY** [major/fixed] (13.3.5): Extrusion with default/simple fields extracts NO geometry (render\_items=0) — default\_extrusion.x3d and test\_simpleorient.x3d render blank. FIXED: now render (default\_extrusion = unit box, test\_simpleorient = oriented square swept along the spine).
-    - **EXTRUSION-SCP** [minor/closed] (13.3.5.4.5): 2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed).
+    - **EXTRUSION-SCP** [minor/closed · interpretation] (13.3.5.4.5): 2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed).
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

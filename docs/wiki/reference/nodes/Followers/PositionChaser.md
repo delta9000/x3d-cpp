@@ -19,13 +19,16 @@ PositionChaser generates a series of position values that progressively change f
 | Specification | [PositionChaser](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/followers.html#PositionChaser) (4.1 draft) |
 | Inherits | X3DChaserNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 3 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `duration` | SFTime | initializeOnly | `1` | [0, ∞) | 3.2 | — |  |
 | `initialDestination` | SFVec3f | initializeOnly | `0 0 0` |  | 3.2 | — |  |

@@ -19,13 +19,16 @@ PlaneSensor converts pointing device motion into 2D translation parallel to the 
 | Specification | [PlaneSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/pointingDeviceSensor.html#PlaneSensor) (4.1 draft) |
 | Inherits | X3DDragSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 3 |
+| Scenes | 3, touching 6 of 12 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `autoOffset` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
 | `axisRotation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.0 | — |  |

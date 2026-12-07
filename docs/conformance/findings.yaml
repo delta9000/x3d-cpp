@@ -14,8 +14,9 @@
 #   severity:   critical | major | minor | low
 #   status:     open | deferred | fixed | closed
 #   kind:       optional: deviation (the runtime departs from the standard on
-#               purpose) | uom (the UOM and the standard disagree and no
-#               errata.py overlay resolves it yet); absent = a runtime gap
+#               purpose) | interpretation (the standard is silent or ambiguous
+#               and the runtime picks a reading) | uom (the UOM and the
+#               standard text disagree); absent = a runtime gap
 #   fields:     optional [Node.field, ...] the finding is about (tagged nodes only)
 #   commit:     optional commit (for fixed/closed)
 #   summary:    one line
@@ -985,6 +986,7 @@
   clause: "28.2.3, 28.3"
   severity: major
   status: fixed
+  kind: interpretation
   summary: DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
   note: >-
     WIRED (2026-12-03): DisSystem (attached by attachStandardRuntime; network
@@ -1036,6 +1038,7 @@
   clause: "28.2.3"
   severity: minor
   status: fixed
+  kind: interpretation
   summary: "A reader's timestamp output was the tick the PDU arrived; it now comes from the received PDU's header timestamp."
   note: >-
     Interpretation: 28.2.3 (4.0 and 4.1) says the time the message arrived,
@@ -1614,6 +1617,7 @@
   clause: "27.3"
   severity: minor
   status: fixed
+  kind: interpretation
   summary: "NURBS controlPoint weight convention now defaults to premultiplied (matching the whole shipping ecosystem), with an opt-in Euclidean/textbook mode."
   note: "nurbs_eval_test.cpp: NURBS evaluation supports explicit Premultiplied and Euclidean weight modes, defaulting to Premultiplied."
 
@@ -1624,6 +1628,7 @@
   clause: "40.4"
   severity: major
   status: fixed
+  kind: interpretation
   summary: "ParticleSystems simulated after each tick's cascade (every emitter and physics model, ramps, isActive); each system is a RenderItem whose live particles renderers read as a ParticleFrame or an expanded mesh."
   note: >-
     WIRED (2026-12-03): ParticleSystemSim (attached by attachStandardRuntime)
@@ -1811,6 +1816,7 @@
   clause: "29.2.6, 4.4.8.3"
   severity: major
   status: closed
+  kind: interpretation
   summary: "directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2)."
   note: "sai_context_test.cpp: Direct output writes mutate native state without generating a routed field event under the recorded SAI interpretation."
 
@@ -1819,6 +1825,7 @@
   clause: "23.4.5, 42.4.2"
   severity: minor
   status: closed
+  kind: uom
   summary: "fieldOfView is the same 4-tuple but typed MFFloat (OrthoViewpoint) vs SFVec4f (TextureProjectorParallel); OrthoViewpoint arity/ordering unvalidated."
   note: "range_warnings_test.cpp: OrthoViewpoint retains MFFloat storage and validates four ordered extents."
 
@@ -1827,6 +1834,7 @@
   clause: "13.3.5.4.5"
   severity: minor
   status: closed
+  kind: interpretation
   summary: "2-distinct-point Extrusion spine fixes the SCP plane normal but leaves in-plane X/Z free; single distinct point has no SCP. Browsers diverge (X3DOM Harrier wings reversed)."
   note: "mesh_builder_extrusion_scp_test.cpp: Degenerate spine frames use projected model axes and coincident-only spines emit no surface."
 
@@ -1836,6 +1844,7 @@
   clause: "26.3.1, 26.3.5"
   severity: minor
   status: fixed
+  kind: interpretation
   summary: "Segment displacers deform the extracted Segment mesh; the authored Coordinate is unchanged."
   note: >-
     ADR-0055 resolves the policy: displacement is applied to the mesh built for the Segment's coord,
@@ -1858,6 +1867,7 @@
   clause: "8.2.1"
   severity: minor
   status: closed
+  kind: interpretation
   summary: "By design: the time origin is the consumer's choice (the `now` fed to tick()), not baked into the SDK. App-relative feeding yields Castle's timeOriginAtLoad behaviour; strict epoch feeding yields literal SFTime semantics."
   note: "timesensor_test.cpp: The host supplies one consistent time origin and the runtime uses supplied times without epoch conversion."
 
@@ -1943,6 +1953,7 @@
   clause: "16.4.13"
   severity: low
   status: closed
+  kind: uom
   summary: "gain typed SFInt32 in ISO prose vs SFFloat in X3DUOM; engine correct-by-UOM."
   note: >-
     Upstream prose erratum, not an engine gap. The X3DUOM inherits SFFloat from X3DSoundSourceNode;
@@ -1963,6 +1974,7 @@
   clause: "17.5 Table 17.6"
   severity: low
   status: closed
+  kind: uom
   summary: "EnvironmentLight orphaned in 4.0 Table 17.6 only; removed from the 4.0 body and X3DUOM. Engine correctly omits it for 4.0."
   note: "test_committed_manifests.py: Expected node availability is derived from the versioned UOM rather than the prose-table orphan."
 
@@ -1972,6 +1984,7 @@
   clause: "12.4.10"
   severity: low
   status: closed
+  kind: uom
   summary: "ISO prose falsely calls emissiveColor inherited (base default 0 0 0); the base has no such field. UOM/engine correct - direct field, default 1 1 1."
   note: >-
     shape.md:818 (note) is wrong vs shape.md:374 ("defined in implementing nodes"). UnlitMaterial
@@ -1994,6 +2007,7 @@
   clause: "35.4.3"
   severity: minor
   status: fixed
+  kind: interpretation
   summary: "clipBoundary remap-vs-clip semantics undefined; the runtime must define the sub-rect/aspect contract for renderers."
   note: >-
     Mantis 326. Fixed 2026-12-02 by ADR-0035 (accepted): glViewport (remap) semantics. RenderItem.hpp
@@ -3845,6 +3859,7 @@
   clause: "27.4.8"
   severity: minor
   status: fixed
+  kind: uom
   fields: [NurbsSet.bboxDisplay]
   summary: "NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares."
   note: >-
@@ -4334,3 +4349,109 @@
     The continuous path wraps the fraction once a later cycle has begun; completion still ends the run
     at the boundary with fraction 1. Tests: timesensor_test.cpp "loop false in a later cycle keeps the
     cycle fraction", tests/scenes/Time/cancel-cycle-end-stop.
+
+# ── Fields the runtime does not read (node reference audit) ──────────────────
+
+- id: MAT-TWOSIDED-BACK
+  nodes: [TwoSidedMaterial]
+  clause: "12.4.7"
+  severity: major
+  status: open
+  fields: [TwoSidedMaterial.separateBackColor, TwoSidedMaterial.backAmbientIntensity, TwoSidedMaterial.backDiffuseColor, TwoSidedMaterial.backEmissiveColor, TwoSidedMaterial.backShininess, TwoSidedMaterial.backSpecularColor, TwoSidedMaterial.backTransparency]
+  summary: "TwoSidedMaterial back-face properties are ignored: separateBackColor and the six back* fields never reach the material descriptor, so back faces use the front properties."
+  note: >-
+    MaterialSystem reads any X3DMaterialNode through the front field names (ambientIntensity,
+    diffuseColor, emissiveColor, shininess, specularColor, transparency); no runtime code reads a
+    back* field.
+
+- id: NURBS-SET-TESSELLATION
+  nodes: [NurbsSet]
+  clause: "27.4.8"
+  severity: minor
+  status: open
+  fields: [NurbsSet.tessellationScale, NurbsSet.geometry, NurbsSet.addGeometry, NurbsSet.removeGeometry]
+  summary: "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
+  note: >-
+    The surfaces in a NurbsSet's geometry are not rendered on their own (27.4.8), which the
+    extractor gets right by not traversing the set; the surfaces drawn through Shapes elsewhere are
+    tessellated independently. Held by tests/scenes/NURBS/nurbs-set.
+
+- id: RBP-SET-CONTACTS
+  nodes: [RigidBodyCollection, CollisionSpace]
+  clause: "37.4.11, 37.4.5"
+  severity: minor
+  status: open
+  fields: [RigidBodyCollection.set_contacts, CollisionSpace.useGeometry]
+  summary: "RigidBodyCollection.set_contacts and CollisionSpace.useGeometry are not read: Contact nodes sent to a collection are not applied, and a space always collides its collidables' geometry."
+  note: "The Jolt backend generates contacts itself; no runtime code reads either field."
+
+- id: SND-UNUSED-FIELDS
+  nodes: [Sound, SpatialSound, AcousticProperties, Appearance]
+  clause: "16.4.12, 16.4.13, 16.4.1, 12.4.2"
+  severity: minor
+  status: open
+  fields: [Sound.priority, SpatialSound.priority, AcousticProperties.absorption, AcousticProperties.diffuse, AcousticProperties.refraction, AcousticProperties.specular, Appearance.acousticProperties]
+  summary: "Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model."
+  note: "The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table."
+
+- id: URL-AUTOREFRESH
+  nodes: [AudioClip, BufferAudioSource, FontLibrary, ImageCubeMapTexture, ImageTexture, ImageTexture3D, Inline, InlineGeometry, MovieTexture, PackagedShader, ShaderPart, ShaderProgram]
+  clause: "9.3.2"
+  severity: minor
+  status: open
+  fields: [AudioClip.autoRefresh, AudioClip.autoRefreshTimeLimit, BufferAudioSource.autoRefresh, BufferAudioSource.autoRefreshTimeLimit, FontLibrary.autoRefresh, FontLibrary.autoRefreshTimeLimit, ImageCubeMapTexture.autoRefresh, ImageCubeMapTexture.autoRefreshTimeLimit, ImageTexture.autoRefresh, ImageTexture.autoRefreshTimeLimit, ImageTexture3D.autoRefresh, ImageTexture3D.autoRefreshTimeLimit, Inline.autoRefresh, Inline.autoRefreshTimeLimit, InlineGeometry.autoRefresh, InlineGeometry.autoRefreshTimeLimit, MovieTexture.autoRefresh, MovieTexture.autoRefreshTimeLimit, PackagedShader.autoRefresh, PackagedShader.autoRefreshTimeLimit, ShaderPart.autoRefresh, ShaderPart.autoRefreshTimeLimit, ShaderProgram.autoRefresh, ShaderProgram.autoRefreshTimeLimit]
+  summary: "autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once."
+  note: "ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields."
+
+- id: FEED-RENDER-HINTS
+  nodes: [Anchor, Billboard, CADAssembly, CADFace, CADLayer, CADPart, Collision, GaussianSplats, GeoLOD, GeoLocation, GeoTransform, Group, HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, LOD, LayoutGroup, ParticleSystem, PickableGroup, ScreenGroup, Shape, StaticGroup, Switch, Transform, Viewport, VolumeData, IsoSurfaceVolumeData, SegmentedVolumeData, TextureProperties]
+  clause: "10.3.1, 18.4.9"
+  severity: low
+  status: open
+  fields: [Anchor.bboxDisplay, Billboard.bboxDisplay, CADAssembly.bboxDisplay, CADFace.bboxDisplay, CADLayer.bboxDisplay, CADPart.bboxDisplay, Collision.bboxDisplay, GaussianSplats.bboxDisplay, GeoLOD.bboxDisplay, GeoLocation.bboxDisplay, GeoTransform.bboxDisplay, Group.bboxDisplay, HAnimHumanoid.bboxDisplay, HAnimJoint.bboxDisplay, HAnimSegment.bboxDisplay, HAnimSite.bboxDisplay, LOD.bboxDisplay, LayoutGroup.bboxDisplay, ParticleSystem.bboxDisplay, PickableGroup.bboxDisplay, ScreenGroup.bboxDisplay, Shape.bboxDisplay, StaticGroup.bboxDisplay, Switch.bboxDisplay, Transform.bboxDisplay, Viewport.bboxDisplay, VolumeData.bboxDisplay, IsoSurfaceVolumeData.bboxDisplay, SegmentedVolumeData.bboxDisplay, TextureProperties.borderWidth, TextureProperties.texturePriority, TextureProperties.textureCompression]
+  summary: "bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node."
+  note: >-
+    Render items carry no bounding-box display flag, and SamplerParams carries boundary modes,
+    filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay
+    to the synthetic Group it expands into, which is not in the feed either.
+
+- id: VPGROUP-FIELDS
+  nodes: [ViewpointGroup]
+  clause: "23.4.8"
+  severity: minor
+  status: open
+  fields: [ViewpointGroup.center, ViewpointGroup.size, ViewpointGroup.displayed, ViewpointGroup.retainUserOffsets, ViewpointGroup.description]
+  summary: "ViewpointGroup is only traversed: its proximity region (center, size), displayed and retainUserOffsets are not read, so the viewpoint list never hides or groups its viewpoints."
+  note: "Only unit conversion of center and size names the node."
+
+- id: PICK-LAYER-OBJECTTYPE
+  nodes: [Layer, LayoutLayer]
+  clause: "35.4.1"
+  severity: low
+  status: open
+  fields: [Layer.objectType, LayoutLayer.objectType]
+  summary: "Layer and LayoutLayer objectType are not used: pick sensors filter by PickableGroup objectType only."
+
+- id: TEXT-FONT-LANGUAGE
+  nodes: [FontStyle, ScreenFontStyle]
+  clause: "15.4.1"
+  severity: low
+  status: open
+  fields: [FontStyle.language, ScreenFontStyle.language]
+  summary: "FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it."
+
+- id: HANIM-JOINT-STIFFNESS
+  nodes: [HAnimJoint]
+  clause: "26.3.3"
+  severity: low
+  status: open
+  fields: [HAnimJoint.stiffness]
+  summary: "HAnimJoint.stiffness is stored for serialization and has no effect; the runtime has no inverse kinematics for it to weight."
+
+- id: DIS-WHICHGEOMETRY
+  nodes: [ReceiverPdu, SignalPdu, TransmitterPdu]
+  clause: "28.4.4, 28.4.5, 28.4.6"
+  severity: low
+  status: open
+  fields: [ReceiverPdu.whichGeometry, SignalPdu.whichGeometry, TransmitterPdu.whichGeometry]
+  summary: "whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select."

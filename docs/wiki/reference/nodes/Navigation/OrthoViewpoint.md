@@ -19,13 +19,16 @@ OrthoViewpoint provides an orthographic perspective-free view of a scene from a 
 | Specification | [OrthoViewpoint](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#OrthoViewpoint) (4.1 draft) |
 | Inherits | X3DViewpointNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 2 of 15 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `bindTime` | SFTime | outputOnly |  |  | 3.2 | — |  |
 | `centerOfRotation` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
@@ -63,7 +66,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **BIND-09** [minor/closed] (23.3.1): Pop (unbind/delete) does not apply the §23.3.1 r6.3 un-jump (next viewpoint keeps its stored relative transform); ViewpointBindSystem treats a pop like a fresh jump bind.
-    - **FOV-TYPE** [minor/closed] (23.4.5, 42.4.2): fieldOfView is the same 4-tuple but typed MFFloat (OrthoViewpoint) vs SFVec4f (TextureProjectorParallel); OrthoViewpoint arity/ordering unvalidated.
+    - **FOV-TYPE** [minor/closed · uom] (23.4.5, 42.4.2): fieldOfView is the same 4-tuple but typed MFFloat (OrthoViewpoint) vs SFVec4f (TextureProjectorParallel); OrthoViewpoint arity/ordering unvalidated.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **NAV-SMALL-ROTATION** [minor/fixed] (ISO/IEC 19775-1 §23.2.3): Matrix-to-rotation conversion lost small camera rotations through an unnormalized quaternion.
     - **NAV-VIEWPOINT-CLIP-DISTANCES** [minor/fixed] (23.3.1): The camera feed ignored the bound viewpoint's nearDistance and farDistance; positive values set the clipping planes.

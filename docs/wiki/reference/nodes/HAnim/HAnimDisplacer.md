@@ -19,13 +19,16 @@ HAnimDisplacer nodes alter the shape of coordinate-based geometry within HAnim n
 | Specification | [HAnimDisplacer](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimDisplacer) (4.1 draft) |
 | Inherits | X3DGeometricPropertyNode |
 | containerField | `displacers` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 6 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `coordIndex` | MFInt32 | inputOutput |  |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
@@ -46,7 +49,7 @@ No open or deferred findings.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
-    - **HANIM-DISP** [minor/fixed] (26.3.1, 26.3.5): Segment displacers deform the extracted Segment mesh; the authored Coordinate is unchanged.
+    - **HANIM-DISP** [minor/fixed · interpretation] (26.3.1, 26.3.5): Segment displacers deform the extracted Segment mesh; the authored Coordinate is unchanged.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **V41-HANIM-HUMANOID-DISPLACERS** [minor/fixed] (ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.2 HAnimHumanoid): X3D 4.1 lets HAnimDisplacer nodes sit in HAnimHumanoid.displacers, displacing skinCoord vertices directly.
     - **V41-HANIM-SITE-COORD** [minor/fixed] (ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite): HAnimSite.coord and HAnimSite.displacers (new in 4.1) parsed and round-tripped, but nothing read the site's coord points or applied its displacers.

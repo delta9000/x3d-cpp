@@ -19,18 +19,21 @@ ChannelSplitter separates the different channels of a single audio source into a
 | Specification | [ChannelSplitter](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#ChannelSplitter) (4.1 draft) |
 | Inherits | X3DSoundChannelNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `channelCount` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
 | `channelCountMode` | SFString | inputOutput | `MAX` |  | 4.0 | 1 |  |
 | `channelInterpretation` | SFString | inputOutput | `SPEAKERS` |  | 4.0 | 1 |  |
-| `children` | MFNode | inputOutput |  |  | 4.0 | — | UOM-SND-1 (open, uom) |
+| `children` | MFNode | inputOutput |  |  | 4.0 | — | **Uom:** UOM-SND-1 (open) |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `gain` | SFFloat | inputOutput | `1` |  | 4.0 | 1 |  |

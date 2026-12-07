@@ -19,13 +19,16 @@ GeoMetadata includes a generic subset of metadata about the geographic data.
 | Specification | [GeoMetadata](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoMetadata) (4.1 draft) |
 | Inherits | X3DInfoNode, X3DUrlObject |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 6 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 |  |
 | `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 |  |

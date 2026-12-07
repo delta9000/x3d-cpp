@@ -19,13 +19,16 @@ SphereSensor converts pointing device motion into a spherical rotation about the
 | Specification | [SphereSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/pointingDeviceSensor.html#SphereSensor) (4.1 draft) |
 | Inherits | X3DDragSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 5 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `autoOffset` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |

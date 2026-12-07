@@ -19,18 +19,21 @@ ScreenFontStyle is an X3DFontStyleNode defines the size, family, justification, 
 | Specification | [ScreenFontStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layout.html#ScreenFontStyle) (4.1 draft) |
 | Inherits | X3DFontStyleNode |
 | containerField | `fontStyle` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 8 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `family` | MFString | inputOutput | `"SERIF"` |  | 3.2 | 1 |  |
 | `horizontal` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `justify` | MFString | inputOutput | `"BEGIN"` |  | 3.2 | 1 |  |
-| `language` | SFString | inputOutput |  |  | 3.2 | 1 |  |
+| `language` | SFString | inputOutput |  |  | 3.2 | 1 | **Gap:** TEXT-FONT-LANGUAGE (open) |
 | `leftToRight` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `pointSize` | SFFloat | inputOutput | `12.0` | (0, ∞) | 3.2 | 1 |  |
@@ -39,7 +42,7 @@ ScreenFontStyle is an X3DFontStyleNode defines the size, family, justification, 
 
 ## Findings
 
-No open or deferred findings.
+- **TEXT-FONT-LANGUAGE** [low/open] (15.4.1): FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it.
 
 ??? note "Fixed and closed findings (6)"
 

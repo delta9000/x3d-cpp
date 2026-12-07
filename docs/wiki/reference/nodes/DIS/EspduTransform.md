@@ -19,13 +19,16 @@ EspduTransform is a networked Transform node that can contain most nodes.
 | Specification | [EspduTransform](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/dis.html#EspduTransform) (4.1 draft) |
 | Inherits | X3DGroupingNode, X3DNetworkSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 5 |
+| Scenes | 5, touching 18 of 94 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.0 | 1 |  |
 | `address` | SFString | inputOutput | `localhost` |  | 3.0 | — |  |
@@ -130,13 +133,13 @@ No open or deferred findings.
 
     - **DIS-ARTICULATION-VALUE** [major/fixed] (28.3.3): The UDP backend wrote and read an articulation parameter value as a 64-bit double; IEEE 1278.1 puts an articulated part's value in the field as a 32-bit float followed by 32 zero bits, so 0.75 reached a peer as 1.8125 and a peer's 0.75 arrived as 0.00048828125.
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
-    - **NSN-10** [major/fixed] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
+    - **NSN-10** [major/fixed · interpretation] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **DIS-ARTICULATION-OUTPUTS** [minor/fixed] (28.3.3): set\_articulationParameterValueN stored the value and sent no articulationParameterValueN\_changed event.
-    - **DIS-RECEIVE-TIMESTAMP** [minor/fixed] (28.2.3): A reader's timestamp output was the tick the PDU arrived; it now comes from the received PDU's header timestamp.
+    - **DIS-RECEIVE-TIMESTAMP** [minor/fixed · interpretation] (28.2.3): A reader's timestamp output was the tick the PDU arrived; it now comes from the received PDU's header timestamp.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

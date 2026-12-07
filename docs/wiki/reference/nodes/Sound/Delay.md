@@ -19,13 +19,16 @@ Delay causes a time delay between the arrival of input data and subsequent propa
 | Specification | [Delay](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#Delay) (4.1 draft) |
 | Inherits | X3DSoundProcessingNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | ◑ Wired, with open findings |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 18 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `channelCount` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
 | `channelCountMode` | SFString | inputOutput | `MAX` |  | 4.0 | 1 |  |
@@ -44,7 +47,7 @@ Delay causes a time delay between the arrival of input data and subsequent propa
 | `resumeTime` | SFTime | inputOutput | `0` |  | 4.0 | — |  |
 | `startTime` | SFTime | inputOutput | `0` |  | 4.0 | — |  |
 | `stopTime` | SFTime | inputOutput | `0` |  | 4.0 | — |  |
-| `tailTime` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | UOM-SND-1 (open, uom) |
+| `tailTime` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | **Uom:** UOM-SND-1 (open) |
 
 ## Findings
 

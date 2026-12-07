@@ -19,13 +19,16 @@ ScalarInterpolator generates piecewise-linear SFFloat values.
 | Specification | [ScalarInterpolator](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/interpolators.html#ScalarInterpolator) (4.1 draft) |
 | Inherits | X3DInterpolatorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 4 |
+| Scenes | 4, touching 4 of 5 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `key` | MFFloat | inputOutput |  |  | 3.0 | 1 |  |
 | `keyValue` | MFFloat | inputOutput |  |  | 3.0 | 1 |  |

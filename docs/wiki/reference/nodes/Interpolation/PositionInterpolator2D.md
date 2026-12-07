@@ -19,13 +19,16 @@ PositionInterpolator2D generates a series of SFVec2f values.
 | Specification | [PositionInterpolator2D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/interpolators.html#PositionInterpolator2D) (4.1 draft) |
 | Inherits | X3DInterpolatorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 2 of 5 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `key` | MFFloat | inputOutput |  |  | 3.0 | — |  |
 | `keyValue` | MFVec2f | inputOutput |  |  | 3.0 | — |  |

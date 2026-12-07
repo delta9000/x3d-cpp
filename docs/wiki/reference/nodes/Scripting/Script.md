@@ -19,13 +19,16 @@ Script contains author-programmed event behaviors for a scene.
 | Specification | [Script](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/scripting.html#Script) (4.1 draft) |
 | Inherits | X3DScriptNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | ◑ Wired, with open findings |
-| Scenes | 12 |
+| Scenes | 12, touching 1 of 10 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
 | `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — |  |
@@ -53,7 +56,7 @@ Script contains author-programmed event behaviors for a scene.
     - **CLASSIC-SCRIPT-DECLARATION-IS** [major/fixed] (ISO/IEC 19776-2 A.3): Classic Script declaration IS syntax records author-field mappings on the enclosing prototype.
     - **CONF-CRITIC-2** [major/closed] (29.3.1): Script external-URL (@url in source) loading + auto-refresh interaction unimplemented.
     - **DELTA-DIRECTOUTPUT-AUTHOR** [major/fixed] (ISO/IEC 19775-1 §29.2.6, §31.2.4): Script directOutput writes to shader author fields notify dirty tracking and update extracted uniforms.
-    - **DO-CASCADE** [major/closed] (29.2.6, 4.4.8.3): directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2).
+    - **DO-CASCADE** [major/closed · interpretation] (29.2.6, 4.4.8.3): directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2).
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **JSON-TYPED-FIELD-VALUES** [major/fixed] (ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A): JSON author fields, prototype defaults, and instance overrides retain native typed values.
     - **LIFE-SCRIPT-RETIRE** [major/fixed] (ISO/IEC 19775-1 §29.2.3): Context retirement shuts down scripts while context state is alive and revokes retained SAI bridges.

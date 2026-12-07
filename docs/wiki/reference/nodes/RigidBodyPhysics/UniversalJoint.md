@@ -19,13 +19,16 @@ UniversalJoint is like a BallJoint that constrains an extra degree of rotational
 | Specification | [UniversalJoint](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#UniversalJoint) (4.1 draft) |
 | Inherits | X3DRigidJointNode |
 | containerField | `joints` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 7 of 15 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `anchorPoint` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
 | `axis1` | SFVec3f | inputOutput | `1 0 0` |  | 3.2 | 1 |  |

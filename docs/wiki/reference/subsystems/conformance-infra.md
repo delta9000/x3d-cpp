@@ -151,10 +151,14 @@ generated node constructor sets it and the node declares its own
 - An addition is a no-op once the UOM carries the field as the node's own or
   through a type that declares it. A field the UOM lists as inherited from a
   type whose declaration lacks it becomes the node's own field in the model.
-- A disagreement between the UOM and the standard that no overlay resolves yet
-  is a finding with `kind: uom`; a deliberate departure from the standard is a
-  finding with `kind: deviation`. The errata page lists both while they are
-  open or deferred.
+- A disagreement between the UOM and the standard text is a finding with
+  `kind: uom`, a deliberate departure from the standard is `kind: deviation`,
+  and a reading the runtime picks where the standard is silent or ambiguous is
+  `kind: interpretation`. The errata page lists all three with their status.
+- Each node page shows a Support row: ◑ with an open or deferred finding, ✗
+  when an open finding marks the node inert, ✓ otherwise. ✓ records no known
+  gap; it does not prove every field is honoured. A finding's `fields` list
+  marks the affected rows of the field table.
 - Never edit `src/x3d_cpp_gen/data/` to fix a UOM gap.
 
 ### Fidelity check (generator moat)
