@@ -1832,8 +1832,8 @@
   severity: major
   status: closed
   kind: interpretation
-  summary: "directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2)."
-  note: "sai_context_test.cpp: Direct output writes mutate native state without generating a routed field event under the recorded SAI interpretation."
+  summary: "A directOutput write to another node is an input event (19775-1 29.2.6), sent when the script function completes with the last value written (19777-1 4.3.5.2.2), not the non-routable mutation SAI 19775-2 4.5.2 describes for external access (ADR-0107)."
+  note: "ScriptSystem commits each function's writes on return; a read before then sees the previous value. Tests: session_scripts_test.cpp directOutput case (Transform fan-out, interpolator set_fraction, another Script's inputOnly, read-back), sai_context_test.cpp, scenes Scripting/direct-writes-commit-after-handler and peer-field-read-and-dispatch."
 
 - id: FOV-TYPE
   nodes: [OrthoViewpoint, TextureProjectorParallel]
@@ -2948,11 +2948,11 @@
   severity: minor
   status: fixed
   kind: interpretation
-  summary: Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0107).
+  summary: Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0108).
   note: >-
     §34.2.4 defines a cube-map lookup only as a direction "from the local origin" and §34.2.2
     names CAMERASPACEREFLECTIONVECTOR as the usual generator without making it a default, so
-    the frame and the default are readings. ADR-0107: the Figure 34.1 axes are the world axes;
+    the frame and the default are readings. ADR-0108: the Figure 34.1 axes are the world axes;
     the direction is the geometry's TextureCoordinateGenerator vector (eye-space modes carried to
     world by the inverse view rotation, object-space modes as they are), else the authored
     TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoords3),
@@ -4160,14 +4160,9 @@
   component: Scripting
   clause: "29.2.6"
   severity: minor
-  status: open
-  summary: "A directOutput Script's write to another node's field sets the value without sending an input event, so a written inputOnly field of another Script never runs its handler; 29.2.6 says such writes are input events in the current cascade."
-  note: >-
-    Kept deliberately: ADR-0029 follows ISO/IEC 19775-2 4.5.2, under which a direct write generates no
-    event, as x3dom and X_ITE do. The write also lands at once, so a read later in the same handler
-    sees it, where ISO/IEC 19777-1 4.3.5.2.2 sends direct events when the function completes. Held by
-    tests/scenes/Scripting/peer-field-read-and-dispatch, which writes peer.accept from another Script
-    and expects accept() to run, and by tests/scenes/Scripting/direct-writes-commit-after-handler.
+  status: fixed
+  summary: "A directOutput Script's write to another node is an input event sent when the function completes, so a peer Script's input handler runs and ROUTEs from the written field fan out."
+  note: "ADR-0107 supersedes ADR-0029. Tests: tests/scenes/Scripting/peer-field-read-and-dispatch and direct-writes-commit-after-handler, session_scripts_test.cpp."
 
 - id: GRP-ZERO-SCALE
   nodes: [Transform]

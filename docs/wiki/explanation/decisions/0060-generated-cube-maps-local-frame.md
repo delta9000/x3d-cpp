@@ -4,7 +4,7 @@ summary: GeneratedCubeMapTexture is a Source::Cube ref the consumer renders (Tex
 tags: [adr, cube-map, environment-texture, render-feed, consumer]
 updated: 2026-12-07
 related:
-  - 0107-world-fixed-cube-maps.md
+  - 0108-world-fixed-cube-maps.md
   - 0059-cube-map-images-through-texture-decode.md
   - ../../reference/subsystems/extract-textures.md
 ---
@@ -15,7 +15,7 @@ related:
 
 Accepted. The local cube frame and the rule for where a generated cube is
 drawn from are superseded by
-[ADR-0107](0107-world-fixed-cube-maps.md): cube maps are fixed to the world
+[ADR-0108](0108-world-fixed-cube-maps.md): cube maps are fixed to the world
 axes and drawn along them.
 
 ## Problem
@@ -67,6 +67,6 @@ is decoded one way for both.
 
 ## Related
 
-- [ADR-0107: Cube maps are fixed to the world axes](0107-world-fixed-cube-maps.md)
+- [ADR-0108: Cube maps are fixed to the world axes](0108-world-fixed-cube-maps.md)
 - [ADR-0059: Cube-Map Images Through the Texture Decode Seam](0059-cube-map-images-through-texture-decode.md)
 - [Texture, Material, and Light Extraction](../../reference/subsystems/extract-textures.md)

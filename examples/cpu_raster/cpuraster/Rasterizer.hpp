@@ -50,7 +50,7 @@ struct FragmentInput {
   bool frontFacing = true;       // gl_FrontFacing
   bool hatch = false;            // FillProperties overlay at this window pixel
   // Eye-to-world direction transform of the draw: the rotation of the
-  // inverse view matrix (§34 cube maps are fixed to the world axes, ADR-0107).
+  // inverse view matrix (§34 cube maps are fixed to the world axes, ADR-0108).
   // Null for lines, points and direct shader calls (treated as identity).
   const glsl::mat3 *eyeToWorld = nullptr;
   // The mesh carries authored TextureCoordinate3D/4D coordinates in texcoord3

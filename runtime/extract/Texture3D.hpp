@@ -279,7 +279,7 @@ inline bool eyeSpaceTexCoordGen(TexCoordGenMode mode) {
          mode == TexCoordGenMode::SphereReflect;
 }
 
-/// The direction a Source::Cube ref is sampled along at one point (ADR-0107):
+/// The direction a Source::Cube ref is sampled along at one point (ADR-0108):
 /// the ref's generator when it has one, else authored coordinates, else the
 /// default reflection vector. `authored` is the mesh's TextureCoordinate3D/4D (s, t, r) there, or null
 /// when the mesh has none. `generated` is the ref's generator vector (§18.4.8)

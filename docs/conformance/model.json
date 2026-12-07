@@ -17753,10 +17753,10 @@
       "nodes": [
         "Script"
       ],
-      "note": "sai_context_test.cpp: Direct output writes mutate native state without generating a routed field event under the recorded SAI interpretation.",
+      "note": "ScriptSystem commits each function's writes on return; a read before then sees the previous value. Tests: session_scripts_test.cpp directOutput case (Transform fan-out, interpolator set_fraction, another Script's inputOnly, read-back), sai_context_test.cpp, scenes Scripting/direct-writes-commit-after-handler and peer-field-read-and-dispatch.",
       "severity": "major",
       "status": "closed",
-      "summary": "directOutput cross-node write is injected as a routable cascade seed (19775-1 29.2.6) instead of a non-routable value mutation (SAI 19775-2 4.5.2)."
+      "summary": "A directOutput write to another node is an input event (19775-1 29.2.6), sent when the script function completes with the last value written (19777-1 4.3.5.2.2), not the non-routable mutation SAI 19775-2 4.5.2 describes for external access (ADR-0107)."
     },
     {
       "clause": "23.4.5, 42.4.2",
@@ -19270,10 +19270,10 @@
         "ImageCubeMapTexture",
         "GeneratedCubeMapTexture"
       ],
-      "note": "\u00a734.2.4 defines a cube-map lookup only as a direction \"from the local origin\" and \u00a734.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator without making it a default, so the frame and the default are readings. ADR-0107: the Figure 34.1 axes are the world axes; the direction is the geometry's TextureCoordinateGenerator vector (eye-space modes carried to world by the inverse view rotation, object-space modes as they are), else the authored TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoords3), else the camera-space reflection vector carried to world; texture3DMatrix (TextureTransform3D/Matrix3D, also set for Source::Cube refs) applies last (extract::cubeLookupDirection). A static environment therefore stays put while the object turns. A 2D TextureCoordinate does not index a cube. GeneratedCubeMapTexture: SceneExtractor::generatedCubeMaps() (C x3d_session_generated_cube_maps) lists each sampled cube with its world origin (the first EnvironmentLight using it, else the local origin of its first user placement), every user placement (left out of the faces), size, update and whether to draw this frame; faces are drawn along the world axes and persist across frames, NEXT_FRAME_ONLY resets through GeneratedCubeMapSystem (ADR-0060). An EnvironmentLight samples a generated cube with world directions and other cubes in its environment frame (extract::environmentDirection, irradianceDirection). ImageCubeMapTexture decodes DDS cubes through the TextureResolver (ADR-0059). cpu_raster samples a cube ref in any slot (base, normal, emissive, specular, occlusion) and as a stage. The GL PoC binds up to 4 distinct cubes per draw (uCube0-3 on units 12 and 23-25, one on contexts with fewer than 26 units) and resamples faces of unequal size to the largest: host capacity, not SDK limits. Tests: generated_cube_map_test (doctest: descriptor, users, origins, cube texture transform, lookup order), c_api_feed_doctest (generated cube maps, texcoords3), cube_map_test and generated_cube_map_test (cpu_raster: world frame under rotation and a side camera, TextureCoordinate3D, TextureTransform3D, emissiveTexture), cube_map_gl_test.py and generated_cube_map_gl_test.py (the same cases in unlit, Phong and PBR, two cube stages in one MultiTexture), environment_light_gl_test.py.",
+      "note": "\u00a734.2.4 defines a cube-map lookup only as a direction \"from the local origin\" and \u00a734.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator without making it a default, so the frame and the default are readings. ADR-0108: the Figure 34.1 axes are the world axes; the direction is the geometry's TextureCoordinateGenerator vector (eye-space modes carried to world by the inverse view rotation, object-space modes as they are), else the authored TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoords3), else the camera-space reflection vector carried to world; texture3DMatrix (TextureTransform3D/Matrix3D, also set for Source::Cube refs) applies last (extract::cubeLookupDirection). A static environment therefore stays put while the object turns. A 2D TextureCoordinate does not index a cube. GeneratedCubeMapTexture: SceneExtractor::generatedCubeMaps() (C x3d_session_generated_cube_maps) lists each sampled cube with its world origin (the first EnvironmentLight using it, else the local origin of its first user placement), every user placement (left out of the faces), size, update and whether to draw this frame; faces are drawn along the world axes and persist across frames, NEXT_FRAME_ONLY resets through GeneratedCubeMapSystem (ADR-0060). An EnvironmentLight samples a generated cube with world directions and other cubes in its environment frame (extract::environmentDirection, irradianceDirection). ImageCubeMapTexture decodes DDS cubes through the TextureResolver (ADR-0059). cpu_raster samples a cube ref in any slot (base, normal, emissive, specular, occlusion) and as a stage. The GL PoC binds up to 4 distinct cubes per draw (uCube0-3 on units 12 and 23-25, one on contexts with fewer than 26 units) and resamples faces of unequal size to the largest: host capacity, not SDK limits. Tests: generated_cube_map_test (doctest: descriptor, users, origins, cube texture transform, lookup order), c_api_feed_doctest (generated cube maps, texcoords3), cube_map_test and generated_cube_map_test (cpu_raster: world frame under rotation and a side camera, TextureCoordinate3D, TextureTransform3D, emissiveTexture), cube_map_gl_test.py and generated_cube_map_gl_test.py (the same cases in unlit, Phong and PBR, two cube stages in one MultiTexture), environment_light_gl_test.py.",
       "severity": "minor",
       "status": "fixed",
-      "summary": "Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0107)."
+      "summary": "Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0108)."
     },
     {
       "clause": "18.2.4; 18.4.3-18.4.5",
@@ -20658,10 +20658,10 @@
       "nodes": [
         "Script"
       ],
-      "note": "Kept deliberately: ADR-0029 follows ISO/IEC 19775-2 4.5.2, under which a direct write generates no event, as x3dom and X_ITE do. The write also lands at once, so a read later in the same handler sees it, where ISO/IEC 19777-1 4.3.5.2.2 sends direct events when the function completes. Held by tests/scenes/Scripting/peer-field-read-and-dispatch, which writes peer.accept from another Script and expects accept() to run, and by tests/scenes/Scripting/direct-writes-commit-after-handler.",
+      "note": "ADR-0107 supersedes ADR-0029. Tests: tests/scenes/Scripting/peer-field-read-and-dispatch and direct-writes-commit-after-handler, session_scripts_test.cpp.",
       "severity": "minor",
-      "status": "open",
-      "summary": "A directOutput Script's write to another node's field sets the value without sending an input event, so a written inputOnly field of another Script never runs its handler; 29.2.6 says such writes are input events in the current cascade."
+      "status": "fixed",
+      "summary": "A directOutput Script's write to another node is an input event sent when the function completes, so a peer Script's input handler runs and ROUTEs from the written field fan out."
     },
     {
       "clause": "10.4.4",
@@ -21683,14 +21683,14 @@
     ]
   },
   "summary": {
-    "closed_count": 459,
+    "closed_count": 460,
     "component_count": 37,
     "deferred_count": 1,
     "finding_count": 464,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,
-      "minor": 3
+      "minor": 2
     }
   },
   "unresolved_findings": []

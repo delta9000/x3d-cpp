@@ -53,7 +53,7 @@ No open or deferred findings.
     - **ROUTE-ENUM-STRING-TYPES** [major/fixed] (4.4.8.2): A ROUTE between a bounded SFString stored as SFEnum (GeneratedCubeMapTexture.update) and a plain SFString was rejected as a type mismatch, and an enum value posted by a system reached a string sink as a bad any\_cast.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
-    - **REQ-CUBE** [minor/fixed · interpretation] (34.2; 34.4.1-34.4.3): Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0107).
+    - **REQ-CUBE** [minor/fixed · interpretation] (34.2; 34.4.1-34.4.3): Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0108).
 
 ## Scenes
 

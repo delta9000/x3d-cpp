@@ -767,7 +767,7 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
   // §34.4.2 GeneratedCubeMapTexture faces (SceneExtractor::generatedCubeMaps)
   // Each cube whose update is not NONE is re-rendered before the frame: six
   // size x size views with a pi/2 field of view from its origin along the world
-  // axes (ADR-0107), in Figure 34.1 face order, with the pass generatedCubePass picks.
+  // axes (ADR-0108), in Figure 34.1 face order, with the pass generatedCubePass picks.
   // Faces of other generated cubes come from the cache as it was before this
   // frame.
   GeneratedCubeCache frameCache;

@@ -475,7 +475,7 @@ textureCoordinates(const TextureCoordinates &source, const FragmentInput &f) {
   }
   return {stageUv, stageDx, stageDy};
 }
-// §34.2.4: a cube map is indexed by a direction (ADR-0107,
+// §34.2.4: a cube map is indexed by a direction (ADR-0108,
 // ex::cubeLookupDirection): its generator's (s, t, r), else the mesh's
 // authored TextureCoordinate3D/4D, else the camera-space reflection vector
 // (CAMERASPACEREFLECTIONVECTOR, the usual environment-map generator).

@@ -327,7 +327,7 @@ struct TextureRef {
   // next frame. `node` identifies the texture across frames (the consumer's
   // render-target cache key); null when this is not a generated cube.
   //
-  // Every Source::Cube ref is a world-fixed environment (ADR-0107): its
+  // Every Source::Cube ref is a world-fixed environment (ADR-0108): its
   // Figure 34.1 axes are the world axes (an EnvironmentLight's image cubes
   // use its environment frame instead). The (s, t, r) lookup direction is
   //   * the ref's TextureCoordinateGenerator vector (hasTexCoordGen):

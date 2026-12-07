@@ -2329,7 +2329,7 @@ int main(int argc, char **argv) {
   std::unordered_map<const void *, std::array<SFVec3f, 9>> generatedIrradiance;
   std::unordered_map<GLuint, std::array<SFVec3f, 9>> irradianceByTex;
   // Draw one cube: six size x size views with a pi/2 field of view from its
-  // world origin along the world axes (ADR-0107), without the Shapes that use
+  // world origin along the world axes (ADR-0108), without the Shapes that use
   // the cube.
   auto renderCube = [&](auto &renderView, const render::LayerPass &pass,
                         const ex::GeneratedCubeMapDesc &gen, bool srgb) {
@@ -2662,7 +2662,7 @@ int main(int argc, char **argv) {
               }
             // eye -> frame = frameToWorld^T * (view^-1 rotation), column-major. The
             // coefficients and each cube use the environment frame, except a
-            // generated cube, which is drawn along the world axes (ADR-0107):
+            // generated cube, which is drawn along the world axes (ADR-0108):
             // ex::irradianceDirection and ex::environmentDirection.
             auto eyeToFrame = [&](bool worldAxes, std::array<float, 9> &out) {
               const Mat4 frame = worldAxes ? Mat4::identity() : L.environmentToWorld;

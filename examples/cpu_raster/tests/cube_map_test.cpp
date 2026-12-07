@@ -10,7 +10,7 @@
 //     45 degrees right, left, up or down the reflection runs along that axis.
 //   * CAMERASPACEPOSITION: the direction to the fragment (-Z, front face).
 //   * CAMERASPACENORMAL: the normal (+Z at the centre, +X on the right).
-//   * The cube is fixed to the world axes (ADR-0107): a Transform rotated 90
+//   * The cube is fixed to the world axes (ADR-0108): a Transform rotated 90
 //     degrees about +Y leaves the reflection unchanged, and a camera on +X
 //     looking down -X sees the right face at the centre.
 //   * Authored TextureCoordinate3D directions index the cube as they are, so

@@ -113,7 +113,7 @@ vec3 generatedVec(int k, int mode, vec3 posEye, vec3 normalEye) {
     return n * 0.5 + 0.5; // SPHERE, the default.
 }
 
-// §34.2.4: the direction a cube map texture is sampled with (ADR-0107, as
+// §34.2.4: the direction a cube map texture is sampled with (ADR-0108, as
 // cpu_raster environmentDirection and ex::cubeLookupDirection): its mapping's
 // generator (s, t, r), else the mesh's authored TextureCoordinate3D/4D
 // (vVolumeCoord when uTexcoords3Authored), else the camera-space reflection

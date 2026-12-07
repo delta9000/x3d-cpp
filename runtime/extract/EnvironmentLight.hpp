@@ -91,7 +91,7 @@ inline SFVec3f environmentDirection(const EnvironmentLightDesc &L, const SFVec3f
 /// `worldDir` in the frame `texture` (L.diffuseTexture or L.specularTexture)
 /// is looked up in: the environment frame for an image cube, the world axes
 /// for a GeneratedCubeMapTexture, whose faces are drawn along them
-/// (GeneratedCubeMapDesc, ADR-0107).
+/// (GeneratedCubeMapDesc, ADR-0108).
 inline SFVec3f environmentDirection(const EnvironmentLightDesc &L, const SFVec3f &worldDir,
                                     const TextureRef &texture) {
   return texture.generatedCube.node ? worldDir : environmentDirection(L, worldDir);

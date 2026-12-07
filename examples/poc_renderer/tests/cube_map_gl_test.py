@@ -10,7 +10,7 @@ camera on +Z. Its six 1x1 faces have distinct colours, so a pixel names the
 face its lookup direction pierced. The same scenes and expectations are pinned
 for the CPU reference host by examples/cpu_raster/tests/cube_map_test.cpp.
 An ImageCubeMapTexture (§34.4.3) naming a DDS cube with the same colours must
-match the composed cube. The cube is fixed to the world axes (ADR-0107): a
+match the composed cube. The cube is fixed to the world axes (ADR-0108): a
 Transform rotated 90 degrees about +Y leaves the reflection unchanged, and a
 camera on +X looking down -X sees the right face at the centre. Authored
 TextureCoordinate3D directions index the cube as they are, so the texture turns
@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory() as directory:
                 assert face(got) == want, (name, gen, (x, y), want, got)
                 checked += 1
 
-    # The cube stays on the world axes (ADR-0107).
+    # The cube stays on the world axes (ADR-0108).
     side = f'<Viewpoint position="{DISTANCE} 0 0" orientation="0 1 0 1.5707963"/>'
     emissive = CUBE.replace('<ComposedCubeMapTexture>',
                             '<ComposedCubeMapTexture containerField="emissiveTexture">')

@@ -11,7 +11,7 @@ without the sphere itself. Also checked:
   * NEXT_FRAME_ONLY keeps the faces it rendered after the system resets it to
     NONE (--screenshot captures a later frame);
   * the faces are drawn along the world axes and looked up with world
-    directions (ADR-0107), so under a Transform rotated 90 degrees about +Y
+    directions (ADR-0108), so under a Transform rotated 90 degrees about +Y
     the reflection shows the same boxes;
   * authored TextureCoordinate3D directions read the world-aligned faces: a
     quad turned 90 degrees about Z whose points all look up +Y shows the top

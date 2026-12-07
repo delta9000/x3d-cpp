@@ -13,7 +13,7 @@
 //   * The sphere (solid FALSE, so visible from inside) does not appear in its
 //     own cube, where it would hide every box.
 //   * The faces are drawn along the world axes and looked up with world
-//     directions (ADR-0107), so under a rotated Transform the reflection still
+//     directions (ADR-0108), so under a rotated Transform the reflection still
 //     shows the same boxes, and authored TextureCoordinate3D directions read
 //     the world-aligned faces.
 //   * With a persistent GeneratedCubeCache, NEXT_FRAME_ONLY keeps the faces

@@ -209,7 +209,7 @@ void enrichTextureRefs(std::vector<TextureRef> &refs,
 #### Cube-map environment textures (§34)
 
 Every cube map is fixed to the world axes
-([ADR-0107](../../explanation/decisions/0107-world-fixed-cube-maps.md)).
+([ADR-0108](../../explanation/decisions/0108-world-fixed-cube-maps.md)).
 
 | Part | Behaviour |
 |---|---|

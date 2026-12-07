@@ -72,6 +72,12 @@ struct Fixture {
   Script script;
   X3DExecutionContext ctx;
   SaiContext sai{ctx, script, "x3d-cpp-gen", "dev"};
+  /// What ScriptSystem does when a script function returns: send its
+  /// directOutput writes, then drain them.
+  void functionReturned() {
+    sai.commitDirectWrites();
+    ctx.process();
+  }
 };
 
 ScriptHandle loadSource(ScriptEngine &backend, Fixture &fix,
@@ -1171,6 +1177,9 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       const std::string err = we.has_value() ? std::any_cast<SFString>(we) : "?";
       if (directOutput) {
         CHECK_MESSAGE((err.empty()), (tag + "writes succeed"));
+        CHECK_MESSAGE((nearly(target->getTranslation().x, 1)),
+                      (tag + "the write waits for the function to return"));
+        fix.functionReturned();
         CHECK_MESSAGE((nearly(target->getTranslation().x, 7) &&
                   nearly(target->getTranslation().z, 9)), (tag + "node.translation = v writes the field"));
         CHECK_MESSAGE((nearly(target->getScale().x, 2)), (tag + "the set_ alias writes the inputOutput field"));
@@ -1238,6 +1247,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
       CHECK_MESSAGE((same.has_value() && std::any_cast<bool>(same)), "create: the result is also reachable as .rootNodes");
       std::any mx = store.getValue(fix.script, "madeX");
       CHECK_MESSAGE((mx.has_value() && nearly(std::any_cast<SFFloat>(mx), 4)), "create: a created node's fields are readable");
+      fix.functionReturned();
       CHECK_MESSAGE((group->getChildren().size() == 1 &&
                 nearly(std::dynamic_pointer_cast<Transform>(group->getChildren()[0])
                            ? std::dynamic_pointer_cast<Transform>(
