@@ -15,7 +15,7 @@ DirectionalLight might not be scoped by parent Group or Transform at levels 1 or
 |---|---|
 | Component | [Lighting](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [DirectionalLight](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/lighting.html#DirectionalLight) (4.1 draft) |
 | Inherits | X3DLightNode |
 | containerField | `children` |

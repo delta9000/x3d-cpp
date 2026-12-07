@@ -15,7 +15,7 @@ NormalInterpolator generates a series of normal (perpendicular) 3-tuple SFVec3f 
 |---|---|
 | Component | [Interpolation](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [NormalInterpolator](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/interpolators.html#NormalInterpolator) (4.1 draft) |
 | Inherits | X3DInterpolatorNode |
 | containerField | `children` |

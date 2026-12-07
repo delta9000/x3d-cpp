@@ -13,7 +13,7 @@ MovieTexture applies a 2D movie image to surface geometry, or provides audio for
 
 | Property | Value |
 |---|---|
-| Component | [Texturing](index.md), level 3 |
+| Component | [Texturing](index.md), level 4 (the UOM says 3, see [errata](../../errata.md#component-levels)) |
 | Since | X3D 3.0 |
 | Profiles | Immersive, Full |
 | Specification | [MovieTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MovieTexture) (4.1 draft) |
@@ -61,7 +61,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (17)"
+??? note "Fixed and closed findings (18)"
 
     - **AUD-MEDIA-1** [major/closed] (18.4.2): set\_speed changes an active movie's cycle; it must be ignored while playing.
     - **AUD-MEDIA-4** [major/closed] (16.4.17): Sound.source may be a MovieTexture, but SoundSystem builds only AudioClip sources.
@@ -75,6 +75,7 @@ No open or deferred findings.
     - **VIS-MOVIE-DECODE** [major/fixed] (23.4.1): MovieTexture frames were never decoded — TextureRef::Source::Movie was surfaced but no consumer decode path existed, so movie-textured scenes rendered the white/last fallback (blank). FIXED for MPEG-1: the MovieDecoder seam + pl\_mpeg Backend A play the video onto geometry (the whole NIST corpus is MPEG-1).
     - **AUD-MEDIA-3** [minor/closed] (18.4.2): MovieTexture never sends duration\_changed: the SDK opens no media (ADR-0041) and the MovieDecoder seam carries no duration.
     - **AUD-TEX-1** [minor/closed] (9.3.2, 18.4.1): load FALSE on a texture still fetches its url.
+    - **CONF-PROFILE-TABLES** [minor/fixed · uom] (Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2): Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **MOVIE-AUDIO-GAIN-PITCH** [minor/fixed] (16.4, 18.4.2): A movie's sound track plays at MovieTexture gain and at speed x pitch, both captured at activation.
     - **MULTI-INHERIT** [minor/closed] (16.4.2, 18.4.2): MovieTexture declared under two abstract node types; engine handles it via ADR-0004 virtual mixins. AudioClip is the clean single-node pattern (named by association).

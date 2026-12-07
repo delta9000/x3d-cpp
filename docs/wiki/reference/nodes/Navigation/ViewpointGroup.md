@@ -15,7 +15,7 @@ ViewpointGroup can contain Viewpoint, OrthoViewpoint, GeoViewpoint and other Vie
 |---|---|
 | Component | [Navigation](index.md), level 3 |
 | Since | X3D 3.2 |
-| Profiles | Full |
+| Profiles | CADInterchange, MedicalInterchange, Full |
 | Specification | [ViewpointGroup](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#ViewpointGroup) (4.1 draft) |
 | Inherits | X3DChildNode |
 | containerField | `children` |

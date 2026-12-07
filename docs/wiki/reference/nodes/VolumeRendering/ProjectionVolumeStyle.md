@@ -15,7 +15,7 @@ ProjectionVolumeStyle uses voxel data to directly generate output color.
 |---|---|
 | Component | [VolumeRendering](index.md), level 2 |
 | Since | X3D 3.3 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [ProjectionVolumeStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#ProjectionVolumeStyle) (4.1 draft) |
 | Inherits | X3DVolumeRenderStyleNode |
 | containerField | `renderStyle` |

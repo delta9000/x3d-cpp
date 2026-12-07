@@ -15,7 +15,7 @@ ImageTexture3D defines a 3D image-based texture map by specifying a single image
 |---|---|
 | Component | [Texturing3D](index.md), level 2 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [ImageTexture3D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texture3D.html#ImageTexture3D) (4.1 draft) |
 | Inherits | X3DTexture3DNode, X3DUrlObject |
 | containerField | `texture` |

@@ -15,7 +15,7 @@ CADAssembly holds a set of Computer-Aided Design (CAD) assemblies or parts group
 |---|---|
 | Component | [CADGeometry](index.md), level 2 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [CADAssembly](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/CADGeometry.html#CADAssembly) (4.1 draft) |
 | Inherits | X3DGroupingNode, X3DProductStructureChildNode |
 | containerField | `children` |

@@ -15,7 +15,7 @@ CADPart is an atomic part that defines both coordinate-system location and the f
 |---|---|
 | Component | [CADGeometry](index.md), level 2 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [CADPart](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/CADGeometry.html#CADPart) (4.1 draft) |
 | Inherits | X3DProductStructureChildNode, X3DGroupingNode |
 | containerField | `children` |

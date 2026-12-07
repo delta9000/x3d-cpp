@@ -15,7 +15,7 @@ Normal defines a set of 3D surface-normal vectors that apply either to a sibling
 |---|---|
 | Component | [Rendering](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Normal](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rendering.html#Normal) (4.1 draft) |
 | Inherits | X3DNormalNode |
 | containerField | `normal` |

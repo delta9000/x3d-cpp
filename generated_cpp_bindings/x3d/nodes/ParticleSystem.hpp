@@ -70,7 +70,7 @@ public:
 
   static std::string componentName() { return "ParticleSystems"; }
 
-  static int componentLevel() { return 2; }
+  static int componentLevel() { return 1; }
 
   /**
    * SFNode; access: initializeOnly. Borrows the stored value.

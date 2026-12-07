@@ -15,7 +15,7 @@ Switch is a Grouping node that only renders one (or zero) child at a time.
 |---|---|
 | Component | [Grouping](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interactive, Immersive, Full |
+| Profiles | Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Switch](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/grouping.html#Switch) (4.1 draft) |
 | Inherits | X3DGroupingNode |
 | containerField | `children` |

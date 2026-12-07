@@ -15,7 +15,7 @@ ProgramShader contains no field declarations and no plain-text source code.
 |---|---|
 | Component | [Shaders](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [ProgramShader](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#ProgramShader) (4.1 draft) |
 | Inherits | X3DShaderNode |
 | containerField | `shaders` |

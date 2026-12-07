@@ -15,7 +15,7 @@ ComposedShader can contain field declarations, but no CDATA section of plain-tex
 |---|---|
 | Component | [Shaders](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [ComposedShader](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#ComposedShader) (4.1 draft) |
 | Inherits | X3DShaderNode, X3DProgrammableShaderObject |
 | containerField | `shaders` |

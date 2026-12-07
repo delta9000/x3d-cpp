@@ -15,7 +15,7 @@ TextureCoordinate3D specifies a set of 3D texture coordinates used by vertex-bas
 |---|---|
 | Component | [Texturing3D](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [TextureCoordinate3D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texture3D.html#TextureCoordinate3D) (4.1 draft) |
 | Inherits | X3DSingleTextureCoordinateNode |
 | containerField | `texCoord` |

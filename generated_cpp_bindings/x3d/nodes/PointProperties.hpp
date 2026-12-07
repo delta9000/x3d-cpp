@@ -47,7 +47,7 @@ public:
 
   static std::string componentName() { return "Shape"; }
 
-  static int componentLevel() { return 5; }
+  static int componentLevel() { return 3; }
 
   /**
    * SFVec3f; access: inputOutput. Borrows the stored value.

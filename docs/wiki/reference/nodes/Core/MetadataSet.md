@@ -15,7 +15,7 @@ The metadata provided by this node is contained in the metadata nodes of the val
 |---|---|
 | Component | [Core](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Core, Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [MetadataSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/core.html#MetadataSet) (4.1 draft) |
 | Inherits | X3DNode, X3DMetadataObject |
 | containerField | `value` |

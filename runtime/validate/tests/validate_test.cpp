@@ -166,6 +166,26 @@ TEST_CASE("fittingProfile picks the first candidate that covers the scene") {
   CHECK(shortfalls[0].nodeTypes == std::vector<std::string>{"TouchSensor"});
 }
 
+TEST_CASE("a node an annex node table names fits its profile above the component level") {
+  // C.3 lists StringSensor (KeyDeviceSensor 2) although C.2 gives KeyDeviceSensor 1;
+  // E.3 lists MovieTexture (Texturing 4) although E.2 gives Texturing 3.
+  CHECK(only(parse(R"(<X3D version="4.0" profile="Interactive"><Scene>)"
+                   R"(<StringSensor/></Scene></X3D>)"),
+             Category::ProfileExceeded)
+            .empty());
+  CHECK(only(parse(R"(<X3D version="4.0" profile="Immersive"><Scene><Shape><Appearance>)"
+                   R"(<MovieTexture/></Appearance></Shape></Scene></X3D>)"),
+             Category::ProfileExceeded)
+            .empty());
+  // The exception is per node: EnvironmentLight (Lighting 3) is above Immersive.
+  const auto light = only(parse(R"(<X3D version="4.1" profile="Immersive"><Scene>)"
+                                R"(<EnvironmentLight/></Scene></X3D>)"),
+                          Category::ProfileExceeded);
+  REQUIRE(light.size() == 1);
+  CHECK(light[0].message ==
+        "component Lighting:3 exceeds declared profile Immersive (nodes: EnvironmentLight)");
+}
+
 TEST_CASE("DEF names must be XML Names") {
   CHECK(sdk::isValidDefName("Cube.001"));
   CHECK(sdk::isValidDefName("_a-b:c"));

@@ -15,7 +15,7 @@ Cone is a geometry node.
 |---|---|
 | Component | [Geometry3D](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Cone](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry3D.html#Cone) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |

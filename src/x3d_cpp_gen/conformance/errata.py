@@ -571,6 +571,74 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
 ]
 
 
+# Component levels the UOM states differently from the component's support-level
+# table in the standard. Same overlay discipline as ERRATA: applied in memory to
+# the parsed model (bindings `componentLevel()`, the profile-fit node table and the
+# conformance pages), guarded by the UOM's current (component, level), so a
+# corrected UOM makes the record a no-op. `table` cites the support-level table
+# that places the node; the level is the first one that lists the node.
+def _level(node: str, component: str, uom: int, table: int, where: str) -> Dict[str, Any]:
+    return {
+        "version": "4.1",
+        "node": node,
+        "component": component,
+        "from": uom,
+        "to": table,
+        "source": f"ISO/IEC 19775-1 {where}",
+        "reason": (f"The UOM places {node} at {component} level {uom}; the support-level "
+                   f"table first lists it at level {table}."),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    }
+
+
+COMPONENT_LEVELS: List[Dict[str, Any]] = [
+    _level("AcousticProperties", "Shape", 5, 4, "v4.0 and v4.1 CD Table 12.4 (Shape)"),
+    _level("PointProperties", "Shape", 5, 3, "v4.0 and v4.1 CD Table 12.4 (Shape)"),
+    _level("TwoSidedMaterial", "Shape", 4, 3, "v4.0 and v4.1 CD Table 12.4 (Shape)"),
+    _level("EnvironmentLight", "Lighting", 1, 3, "v4.0 and v4.1 CD Table 17.6 (Lighting)"),
+    _level("MultiTexture", "Texturing", 2, 3, "v4.0 and v4.1 CD Table 18.11 (Texturing)"),
+    _level("MovieTexture", "Texturing", 3, 4, "v4.0 and v4.1 CD Table 18.11 (Texturing)"),
+    _level("HAnimMotion", "HAnim", 2, 3, "v4.0 and v4.1 CD Table 26.2 (HAnim)"),
+    _level("HAnimPose", "HAnim", 2, 3, "v4.1 CD Table 26.2 (HAnim)"),
+    _level("ParticleSystem", "ParticleSystems", 2, 1, "v4.0 and v4.1 CD Table 40.2 (Particle systems)"),
+    _level("ComposedVolumeStyle", "VolumeRendering", 3, 2,
+           "v4.0 and v4.1 CD Table 41.7 (Volume rendering)"),
+    _level("TextureProjector", "TextureProjection", 2, 1,
+           "v4.0 and v4.1 CD Table 42.2 (Texture projection)"),
+]
+
+
+def component_levels_for(version: str) -> List[Dict[str, Any]]:
+    """The component-level records targeting this version (unfiltered by guard)."""
+    return [c for c in COMPONENT_LEVELS if c["version"] == version]
+
+
+def apply_component_levels(version: str, table: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Correct a `node name -> (component, level)` table IN PLACE; returns those applied.
+
+    A record applies only while the table still holds the UOM's (component, level)."""
+    applied: List[Dict[str, Any]] = []
+    for c in component_levels_for(version):
+        if tuple(table.get(c["node"], ())) != (c["component"], c["from"]):
+            continue  # guard miss: self-disabling no-op
+        table[c["node"]] = (c["component"], c["to"])
+        applied.append(c)
+    return applied
+
+
+def apply_component_levels_model(version: str, nodes: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Correct `component.level` on the generator's parsed model (name -> X3DNode)
+    IN PLACE, with the same guard as apply_component_levels."""
+    applied: List[Dict[str, Any]] = []
+    for c in component_levels_for(version):
+        info = getattr(nodes.get(c["node"]), "component", None)
+        if info is None or (info.name, info.level) != (c["component"], c["from"]):
+            continue
+        info.level = c["to"]
+        applied.append(c)
+    return applied
+
+
 def additions_for(version: str) -> List[Dict[str, Any]]:
     """The field-addition records targeting this version (unfiltered by guard)."""
     return [a for a in FIELD_ADDITIONS if a["version"] == version]

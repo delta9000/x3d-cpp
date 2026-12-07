@@ -15,7 +15,7 @@ Coordinate builds geometry by defining a set of 3D coordinate (triplet) point va
 |---|---|
 | Component | [Rendering](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Coordinate](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rendering.html#Coordinate) (4.1 draft) |
 | Inherits | X3DCoordinateNode |
 | containerField | `coord` |

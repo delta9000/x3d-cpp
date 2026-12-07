@@ -15,7 +15,7 @@ PixelTexture3D defines a 3D image-based texture map as an explicit array of pixe
 |---|---|
 | Component | [Texturing3D](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [PixelTexture3D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texture3D.html#PixelTexture3D) (4.1 draft) |
 | Inherits | X3DTexture3DNode |
 | containerField | `texture` |

@@ -15,7 +15,7 @@ FontStyle is an X3DFontStyleNode that defines the size, family, justification, a
 |---|---|
 | Component | [Text](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | Immersive, MedicalInterchange, Full |
 | Specification | [FontStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#FontStyle) (4.1 draft) |
 | Inherits | X3DFontStyleNode |
 | containerField | `fontStyle` |

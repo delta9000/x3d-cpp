@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
 """Generate the X3D node->component and profile->component-level tables for the
-`x3d validate` profile-fit check. Node-to-component data is derived from the UOM;
-the normative levels for Interchange, Interactive, and Immersive come from the
-reviewed ISO profile tables in docs/conformance/profiles.yaml. Other profile node
-lists are still derived from UOM prose.
+`x3d validate` profile-fit check and the Script/X3DRC profile and component reports.
 
-The UOM gives:
-  * node -> (component, level)   via <componentInfo name level> on each <ConcreteNode>
-  * profile -> allowed node list via the prose `appinfo` on profile enumerations
-
-For profiles without a reviewed normative component table, component levels are
-derived as the maximum level over the allowed nodes (Full = max over every concrete
-node). The three primary profiles use the normative component tables directly;
-their node lists and component maxima do not always represent the profile table.
+  * node -> (component, level): <componentInfo> on each UOM <ConcreteNode>, with the
+    COMPONENT_LEVELS overlay of src/x3d_cpp_gen/conformance/errata.py (the levels the
+    standard's support-level tables give where the UOM disagrees), so the table
+    matches the generated bindings' componentLevel().
+  * profile -> (component -> level) and per-profile node exceptions: the reviewed
+    annex tables in docs/conformance/profiles.yaml, for every profile.
 
 Emits two golden-tracked include fragments consumed by runtime/validate/ProfileFit.cpp:
   runtime/validate/node_component_table.gen.inc
@@ -21,37 +16,26 @@ Emits two golden-tracked include fragments consumed by runtime/validate/ProfileF
 Usage:  python scripts/gen_profile_tables.py [OUT_DIR]   (default: runtime/validate)
 """
 import os
-import re
 import sys
 import xml.etree.ElementTree as ET
 from importlib.resources import files
 
 import yaml
 
+from x3d_cpp_gen.conformance.errata import apply_component_levels
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UOM = str(files("x3d_cpp_gen").joinpath("data", "X3dUnifiedObjectModel-4.1.xml"))
+UOM_VERSION = "4.1"
+UOM = str(files("x3d_cpp_gen").joinpath("data", f"X3dUnifiedObjectModel-{UOM_VERSION}.xml"))
+PROFILES = os.path.join(REPO, "docs", "conformance", "profiles.yaml")
 
 # Profiles modelled by `x3d validate` (must match runtime::Profile, smallest -> largest).
 PROFILE_ORDER = ["Core", "Interchange", "CADInterchange", "Interactive",
                  "Immersive", "MedicalInterchange", "Full"]
 
-# The UOM profile prose uses a few stale X3D-3.x node names. Map them to their 4.0
-# concrete equivalent so the (informative) interchange profiles don't under-cover;
-# anything unmapped is reported as a warning so future UOM drift stays visible.
-RENAMES = {
-    "CompositeTexture3D":   "ComposedTexture3D",
-    "TextureMatrixTransform": "TextureTransformMatrix3D",
-    "IndexedTriangleFan":   "IndexedTriangleFanSet",
-}
-SKIP = {"OctTree"}  # removed in X3D 4.0
-# 3.x shader nodes (no 1:1 4.0 concrete node) -> the Shaders component at level 1.
-SHADER_NODES = {"FragmentShader", "VertexShader", "Shader", "MultiShader", "ShaderAppearance"}
-
-PROSE = "Allowed X3D nodes for this profile are:"
-
 
 def node_component_map():
-    """node name -> (component, level) from <componentInfo> on each ConcreteNode."""
+    """node name -> (component, level), corrected by the COMPONENT_LEVELS overlay."""
     root = ET.parse(UOM).getroot()
     m = {}
     for cn in root.iter("ConcreteNode"):
@@ -59,68 +43,40 @@ def node_component_map():
         if ci is not None and ci.get("name"):
             m[cn.get("name")] = (ci.get("name"), int(ci.get("level") or 1))
     m["ProtoInstance"] = ("Core", 2)  # statement-ish node, not in the concrete list
-    return m
+    applied = apply_component_levels(UOM_VERSION, m)
+    return m, applied
 
 
-def profile_node_lists():
-    """profile name -> [allowed node names] from the enumeration appinfo prose."""
-    xml = open(UOM, encoding="utf-8", errors="replace").read()
-    out = {}
-    for m in re.finditer(r'<enumeration\s+value="([^"]+)"([^>]*)>', xml, re.S):
-        name, attrs = m.group(1), m.group(2)
-        am = re.search(re.escape(PROSE) + r"\s*(.*?)\.?\"", attrs, re.S)
-        if am and name not in out:
-            out[name] = [t for t in re.split(r"\s+", am.group(1).strip()) if t]
-    return out
+def load_profiles():
+    with open(PROFILES, encoding="utf-8") as f:
+        doc = yaml.safe_load(f)
+    profiles, inclusions = doc["profiles"], doc.get("node_inclusions", {})
+    missing = [p for p in PROFILE_ORDER if p not in profiles]
+    unknown = sorted(set(profiles) - set(PROFILE_ORDER))
+    if missing or unknown:
+        sys.exit(f"profiles.yaml: missing {missing}, unknown {unknown}")
+    return profiles, inclusions
 
 
-def derive(nodes, node_comp, warnings, profile):
-    comp = {}
-    for n in nodes:
-        if n in SKIP:
-            continue
-        if n in SHADER_NODES:
-            c, l = "Shaders", 1
-        else:
-            nn = RENAMES.get(n, n)
-            if nn not in node_comp:
-                warnings.append(f"{profile}: prose node '{n}' not in UOM concrete map")
-                continue
-            c, l = node_comp[nn]
-        comp[c] = max(comp.get(c, 0), l)
-    return comp
-
-
-def build():
-    node_comp = node_component_map()
-    prose = profile_node_lists()
-    warnings = []
-    profiles = {}
-    for p in PROFILE_ORDER:
-        if p == "Full":
-            comp = {}
-            for c, l in node_comp.values():
-                comp[c] = max(comp.get(c, 0), l)
-        elif p in prose:
-            comp = derive(prose[p], node_comp, warnings, p)
-        else:
-            warnings.append(f"{p}: no node-list in UOM prose; falling back to {{Core:1}}")
-            comp = {"Core": 1}
-        profiles[p] = comp
-    # UOM profile prose identifies allowed nodes, but taking each component's
-    # maximum node level does not recover the profile's normative component table.
-    # Use the reviewed ISO table for the three profiles maintained here.
-    reference_path = os.path.join(REPO, "docs", "conformance", "profiles.yaml")
-    with open(reference_path, encoding="utf-8") as reference_file:
-        reference_profiles = yaml.safe_load(reference_file)["profiles"]
-    for p in ("Interchange", "Interactive", "Immersive"):
-        profiles[p] = reference_profiles[p]
-    return node_comp, profiles, warnings
+def check(node_comp, profiles, inclusions):
+    """Every component a profile names must exist, every included node must be a
+    concrete node, and Full must hold every node."""
+    components = {c for c, _ in node_comp.values()}
+    errors = [f"{p}: unknown component {c}" for p in PROFILE_ORDER
+              for c in profiles[p] if c not in components]
+    errors += [f"{p}: unknown node {n} in node_inclusions" for p, ns in inclusions.items()
+               for n in ns if n not in node_comp]
+    full = profiles["Full"]
+    errors += [f"Full: {n} needs {c} {l}" for n, (c, l) in sorted(node_comp.items())
+               if full.get(c, 0) < l]
+    if errors:
+        sys.exit("profiles.yaml:\n  " + "\n  ".join(errors))
 
 
 def emit_nodes(node_comp):
-    lines = ["// GENERATED by scripts/gen_profile_tables.py from the UOM. DO NOT EDIT.",
-             "// node name -> (component, level), from <componentInfo> in the UOM.",
+    lines = ["// GENERATED by scripts/gen_profile_tables.py from the UOM and the",
+             "// COMPONENT_LEVELS overlay in src/x3d_cpp_gen/conformance/errata.py. DO NOT EDIT.",
+             "// node name -> (component, level).",
              "// clang-format off"]
     for name in sorted(node_comp):
         c, l = node_comp[name]
@@ -129,17 +85,15 @@ def emit_nodes(node_comp):
     return "\n".join(lines) + "\n"
 
 
-def emit_profiles(profiles):
-    with open(os.path.join(REPO, "docs", "conformance", "profiles.yaml"), encoding="utf-8") as f:
-        inclusions = yaml.safe_load(f).get("node_inclusions", {})
-    lines = ["// GENERATED by scripts/gen_profile_tables.py from the UOM and",
+def emit_profiles(profiles, inclusions):
+    lines = ["// GENERATED by scripts/gen_profile_tables.py from",
              "// docs/conformance/profiles.yaml. DO NOT EDIT.",
              "// profile -> (component -> max allowed level), ordered smallest -> largest.",
              "// clang-format off"]
     for p in PROFILE_ORDER:
         comp = profiles[p]
         pairs = ", ".join('{"%s", %d}' % (c, comp[c]) for c in sorted(comp))
-        nodes = ", ".join('"%s"' % n for n in inclusions.get(p, []))
+        nodes = ", ".join('"%s"' % n for n in sorted(inclusions.get(p, [])))
         lines.append('{Profile::%s, "%s", {%s}, {%s}},' % (p, p, pairs, nodes))
     lines.append("// clang-format on")
     return "\n".join(lines) + "\n"
@@ -147,19 +101,17 @@ def emit_profiles(profiles):
 
 def main():
     out_dir = sys.argv[1] if len(sys.argv) > 1 else os.path.join(REPO, "runtime", "validate")
-    node_comp, profiles, warnings = build()
+    node_comp, applied = node_component_map()
+    profiles, inclusions = load_profiles()
+    check(node_comp, profiles, inclusions)
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "node_component_table.gen.inc"), "w") as f:
         f.write(emit_nodes(node_comp))
     with open(os.path.join(out_dir, "profile_defs.gen.inc"), "w") as f:
-        f.write(emit_profiles(profiles))
-    print(f"wrote node_component_table.gen.inc ({len(node_comp)} nodes) "
-          f"and profile_defs.gen.inc ({len(profiles)} profiles) to {out_dir}")
-    for w in warnings:
-        print("  warning:", w)
-    # Show the derived primary profiles for eyeballing.
-    for p in ("Interchange", "Interactive", "Immersive"):
-        print(f"  {p}: " + ", ".join(f"{c}:{profiles[p][c]}" for c in sorted(profiles[p])))
+        f.write(emit_profiles(profiles, inclusions))
+    print(f"wrote node_component_table.gen.inc ({len(node_comp)} nodes, "
+          f"{len(applied)} level corrections) and profile_defs.gen.inc "
+          f"({len(PROFILE_ORDER)} profiles) to {out_dir}")
 
 
 if __name__ == "__main__":

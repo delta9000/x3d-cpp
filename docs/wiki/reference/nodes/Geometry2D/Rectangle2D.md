@@ -15,7 +15,7 @@ Rectangle2D is a geometry node that defines a 2D rectangle in X-Y plane.
 |---|---|
 | Component | [Geometry2D](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | Immersive, MedicalInterchange, Full |
 | Specification | [Rectangle2D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry2D.html#Rectangle2D) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |

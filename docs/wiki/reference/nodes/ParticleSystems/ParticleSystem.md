@@ -13,7 +13,7 @@ ParticleSystem specifies a complete particle system.
 
 | Property | Value |
 |---|---|
-| Component | [ParticleSystems](index.md), level 2 |
+| Component | [ParticleSystems](index.md), level 1 (the UOM says 2, see [errata](../../errata.md#component-levels)) |
 | Since | X3D 3.2 |
 | Profiles | Full |
 | Specification | [ParticleSystem](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/particleSystems.html#ParticleSystem) (4.1 draft) |
@@ -57,7 +57,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -65,6 +65,7 @@ No open or deferred findings.
     - **PS-ITEM-REMOVED-ON-CHILD-WRITE** [major/fixed] (40.4.5): Writing a field of a ParticleSystem's emitter or physics model removed the system's render item while it had no live particle.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
+    - **CONF-PROFILE-TABLES** [minor/fixed · uom] (Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2): Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
 

@@ -13,7 +13,7 @@ HAnimPose nodes support setting HAnimJoint values in a corresponding HAnimHumano
 
 | Property | Value |
 |---|---|
-| Component | [HAnim](index.md), level 2 |
+| Component | [HAnim](index.md), level 3 (the UOM says 2, see [errata](../../errata.md#component-levels)) |
 | Since | X3D 4.1 |
 | Profiles | Full |
 | Specification | [HAnimPose](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimPose) (4.1 draft) |
@@ -47,7 +47,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -55,6 +55,7 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **V41-BINDINGS** [major/fixed] (ISO/IEC 19775-1 v4.1): The bindings were generated from the X3D 4.0 UOM, so 4.1 nodes and fields had no type: XML kept them opaque, ClassicVRML and JSON dropped them, and a 4.0 file using them passed silently.
     - **V41-HANIM-POSE** [major/fixed] (ISO/IEC 19775-1 v4.1 HAnim component): HAnimPose parsed and round-tripped but no system applied its joint poses to a humanoid.
+    - **CONF-PROFILE-TABLES** [minor/fixed · uom] (Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2): Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 
 ## Scenes

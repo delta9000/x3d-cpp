@@ -147,3 +147,35 @@ def test_generated_nurbsset_resets_the_inherited_bboxdisplay_default():
     header = Path("generated_cpp_bindings/x3d/nodes/NurbsSet.hpp").read_text()
     assert "NurbsSet() { X3DBoundedObject::setBboxDisplay(true); }" in header
     assert "static SFBool getDefaultBboxDisplay() { return true; }" in header
+
+
+from x3d_cpp_gen.conformance.errata import (  # noqa: E402
+    COMPONENT_LEVELS, apply_component_levels, apply_component_levels_model,
+)
+
+
+def test_component_levels_correct_the_generator_model_and_the_uom_still_differs():
+    from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES
+    from x3d_cpp_gen.parser import parse_x3d_model
+    uom = "src/x3d_cpp_gen/data/X3dUnifiedObjectModel-4.1.xml"
+    nodes, _ = parse_x3d_model(uom, FIELD_TYPE_MAPPING, XS_TYPES)
+    # Every record still fires: the vendored UOM carries the level it corrects.
+    applied = apply_component_levels_model("4.1", nodes)
+    assert len(applied) == len(COMPONENT_LEVELS)
+    assert (nodes["MovieTexture"].component.name, nodes["MovieTexture"].component.level) == \
+        ("Texturing", 4)
+
+
+def test_component_levels_are_self_disabling_when_the_guard_misses():
+    table = {"MovieTexture": ("Texturing", 4), "AcousticProperties": ("Shape", 5)}
+    applied = apply_component_levels("4.1", table)
+    assert [c["node"] for c in applied] == ["AcousticProperties"]
+    assert table == {"MovieTexture": ("Texturing", 4), "AcousticProperties": ("Shape", 4)}
+    assert apply_component_levels("4.0", {"AcousticProperties": ("Shape", 5)}) == []
+
+
+def test_generated_bindings_carry_the_corrected_levels():
+    root = Path("generated_cpp_bindings/x3d/nodes")
+    for c in COMPONENT_LEVELS:
+        text = (root / f"{c['node']}.hpp").read_text()
+        assert f"componentLevel() {{ return {c['to']}; }}" in text, c["node"]

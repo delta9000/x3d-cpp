@@ -15,7 +15,7 @@ Tangent defines a set of 3D surface-normal vectors that apply either to a siblin
 |---|---|
 | Component | [Rendering](index.md), level 5 |
 | Since | X3D 4.1 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [Tangent](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rendering.html#Tangent) (4.1 draft) |
 | Inherits | X3DTangentNode |
 | containerField | `tangent` |

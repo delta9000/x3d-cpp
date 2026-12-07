@@ -15,7 +15,7 @@ PixelTexture creates a 2D-image texture map using a numeric array of pixel value
 |---|---|
 | Component | [Texturing](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [PixelTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#PixelTexture) (4.1 draft) |
 | Inherits | X3DTexture2DNode |
 | containerField | `texture` |

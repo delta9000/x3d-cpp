@@ -13,9 +13,9 @@ EnvironmentLight node uses an environment map to represent incident illumination
 
 | Property | Value |
 |---|---|
-| Component | [Lighting](index.md), level 1 |
+| Component | [Lighting](index.md), level 3 (the UOM says 1, see [errata](../../errata.md#component-levels)) |
 | Since | X3D 4.1 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Full |
 | Specification | [EnvironmentLight](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/lighting.html#EnvironmentLight) (4.1 draft) |
 | Inherits | X3DLightNode |
 | containerField | `children` |
@@ -48,7 +48,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -56,6 +56,7 @@ No open or deferred findings.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **V41-BINDINGS** [major/fixed] (ISO/IEC 19775-1 v4.1): The bindings were generated from the X3D 4.0 UOM, so 4.1 nodes and fields had no type: XML kept them opaque, ClassicVRML and JSON dropped them, and a 4.0 file using them passed silently.
     - **V41-ENVIRONMENT-LIGHT** [major/fixed] (ISO/IEC 19775-1 v4.1 Lighting component): EnvironmentLight parsed and round-tripped but was not extracted into a light descriptor, so a renderer got no image-based lighting inputs.
+    - **CONF-PROFILE-TABLES** [minor/fixed · uom] (Annexes A, B, C, E, F, H, M; Tables 12.4, 17.6, 18.11, 26.2, 40.2, 41.7, 42.2): Profile tables and node levels came from the UOM: Full was the highest node level per component (Shape 5; HAnim, Lighting, ParticleSystems, Sound, Time, VolumeRendering one low), Core, CADInterchange and MedicalInterchange were inferred from UOM prose, and 11 UOM node levels differ from the support-level tables. The bindings now follow the standard's tables.
     - **DELTA-LIGHT-CACHE** [minor/fixed] (ISO/IEC 19775-1 17.3.1): Light-change deltas refresh cached descriptors and per-placement scope indices.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
 

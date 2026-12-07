@@ -678,6 +678,7 @@ TEST_CASE("browser services: currentScene reports routes, profile, components an
         " log.push(tryIt(function () { Browser.getProfile('Nope'); }));"
         " log.push(Browser.supportedProfiles.length, Browser.getComponent('Grouping', 1).level);"
         " log.push(tryIt(function () { Browser.getComponent('Grouping', 99); }));"
+        " log.push(Browser.getComponent('Sound', 3).level, Browser.getComponent('HAnim').level);"
         " out = log.join(',');"
         "}";
     auto session = RuntimeSession::create(
@@ -695,7 +696,7 @@ TEST_CASE("browser services: currentScene reports routes, profile, components an
     session->tick(0);
     CHECK(title(*session) ==
           "4.0,XML,Interchange,Scripting1+Sound2,1:[SFNode Script].out>[SFNode WorldInfo].title,me,undefined,v,"
-          "undefined,true,threw,7,1,threw");
+          "undefined,true,threw,7,1,threw,3,3");
     CHECK(session->document().head.meta.size() == 1);
   }
 }

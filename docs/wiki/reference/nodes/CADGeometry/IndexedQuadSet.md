@@ -15,7 +15,7 @@ IndexedQuadSet is a geometry node that defines quadrilaterals.
 |---|---|
 | Component | [CADGeometry](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [IndexedQuadSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/CADGeometry.html#IndexedQuadSet) (4.1 draft) |
 | Inherits | X3DComposedGeometryNode |
 | containerField | `geometry` |

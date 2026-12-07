@@ -15,7 +15,7 @@ StaticGroup is similar to Group node but does not allow access to children after
 |---|---|
 | Component | [Grouping](index.md), level 3 |
 | Since | X3D 3.0 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [StaticGroup](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/grouping.html#StaticGroup) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `children` |

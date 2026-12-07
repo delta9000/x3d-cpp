@@ -17,7 +17,7 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | [ConeEmitter](ConeEmitter.md) | 1 | ✓ | — | — | 1 | 8/9 | — |
 | [ExplosionEmitter](ExplosionEmitter.md) | 1 | ✓ | — | — | 4 | 6/7 | — |
 | [ForcePhysicsModel](ForcePhysicsModel.md) | 1 | ✓ | — | — | 2 | 2/3 | — |
-| [ParticleSystem](ParticleSystem.md) | 2 | ✓ | — | — | 5 | 8/22 | — |
+| [ParticleSystem](ParticleSystem.md) | 1 | ✓ | — | — | 5 | 8/22 | — |
 | [PointEmitter](PointEmitter.md) | 1 | ✓ | — | — | 1 | 7/8 | — |
 | [PolylineEmitter](PolylineEmitter.md) | 1 | ✓ | — | — | 1 | 7/10 | — |
 | [SurfaceEmitter](SurfaceEmitter.md) | 2 | ✓ | — | — | 1 | 5/7 | — |

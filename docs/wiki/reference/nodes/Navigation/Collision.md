@@ -15,7 +15,7 @@ Collision detects camera-to-object contact using current view and NavigationInfo
 |---|---|
 | Component | [Navigation](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Immersive, Full |
+| Profiles | CADInterchange, Immersive, MedicalInterchange, Full |
 | Specification | [Collision](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/navigation.html#Collision) (4.1 draft) |
 | Inherits | X3DGroupingNode, X3DSensorNode |
 | containerField | `children` |

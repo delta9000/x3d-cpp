@@ -385,13 +385,15 @@ UOM_VERSION = "4.1"
 def load_uom_model(repo: pathlib.Path):
     """Parse the vendored UOM and apply the errata overlays exactly as
     `x3d-cpp-gen` does. Returns (nodes, applied_additions, applied_errata)."""
-    from x3d_cpp_gen.conformance.errata import apply_errata_model, apply_field_additions_model
+    from x3d_cpp_gen.conformance.errata import (apply_component_levels_model, apply_errata_model,
+                                                 apply_field_additions_model)
     from x3d_cpp_gen.fieldtypes import FIELD_TYPE_MAPPING, XS_TYPES
     from x3d_cpp_gen.parser import parse_x3d_model
     uom = repo / "src" / "x3d_cpp_gen" / "data" / f"X3dUnifiedObjectModel-{UOM_VERSION}.xml"
     nodes, _ = parse_x3d_model(str(uom), FIELD_TYPE_MAPPING, XS_TYPES)
     additions = apply_field_additions_model(UOM_VERSION, nodes)
     errata = apply_errata_model(UOM_VERSION, nodes)
+    apply_component_levels_model(UOM_VERSION, nodes)
     return nodes, additions, errata
 
 
@@ -735,8 +737,12 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
         L += [_md(uom.class_description), ""]
     bases = [b for b in [uom.base_type, *uom.additional_base_types] if b]
     spec = f"[{name}]({uom.specification_url})" if uom.specification_url else "—"
+    from x3d_cpp_gen.conformance.errata import component_levels_for
+    level_note = "".join(
+        f" (the UOM says {c['from']}, see [errata](../../errata.md#component-levels))"
+        for c in component_levels_for(UOM_VERSION) if c["node"] == name)
     L += ["| Property | Value |", "|---|---|",
-          f"| Component | [{comp['name']}](index.md), level {n['level'] or 1} |",
+          f"| Component | [{comp['name']}](index.md), level {n['level'] or 1}{level_note} |",
           f"| Since | X3D {_version(floors.node(name))} |",
           f"| Profiles | {', '.join(n['profiles']) or '—'} |",
           f"| Specification | {spec} (4.1 draft) |",
@@ -809,7 +815,8 @@ def render_node(model: dict, comp: dict, n: dict, uom, floors, additions, errata
     return "\n".join(L)
 
 
-def render_errata(model: dict, erratum_records: list[dict], addition_records: list[dict]) -> str:
+def render_errata(model: dict, erratum_records: list[dict], addition_records: list[dict],
+                  level_records: list[dict]) -> str:
     L = _frontmatter("Errata and deviations",
                      "Where the bindings correct the X3D UOM, where the UOM and the standard still disagree, and where the runtime departs from the standard on purpose.",
                      ["reference", "conformance", "errata"])
@@ -818,6 +825,7 @@ def render_errata(model: dict, erratum_records: list[dict], addition_records: li
           "| Section | Source | Effect |", "|---|---|---|",
           "| [UOM corrections](#uom-corrections) | `ERRATA` in `errata.py` | The bindings use the corrected attribute |",
           "| [Fields the UOM omits](#fields-the-uom-omits) | `FIELD_ADDITIONS` in `errata.py` | The bindings gain the field |",
+          "| [Component levels](#component-levels) | `COMPONENT_LEVELS` in `errata.py` | `componentLevel()`, profile fit and these pages use the standard's level |",
           "| [UOM and standard disagreements](#uom-and-standard-disagreements) | Findings with `kind: uom` | Open: the bindings follow the UOM. Fixed or closed: the summary says which side the bindings follow |",
           "| [Deliberate deviations](#deliberate-deviations) | Findings with `kind: deviation` | The runtime departs from the standard |",
           "| [Interpretations](#interpretations) | Findings with `kind: interpretation` | The standard is silent or ambiguous; the runtime picks a reading |",
@@ -841,6 +849,12 @@ def render_errata(model: dict, erratum_records: list[dict], addition_records: li
         L.append(f"| {a['version']} | {node_links(a['nodes'])} `{a['field']}` "
                  f"| {a['type']} {a['accessType']} | [{_md(a['source'])}]({a['source_url']}) "
                  f"| {_md(a.get('corrected_in', ''))} |")
+    L += ["", "## Component levels", "",
+          "| Version | Node | Component | UOM level | Standard level | Source | Upstream |",
+          "|---|---|---|---|---|---|---|"]
+    for c in level_records:
+        L.append(f"| {c['version']} | {node_links([c['node']])} | {c['component']} | {c['from']} "
+                 f"| {c['to']} | {_md(c['source'])} | {_md(c.get('corrected_in', ''))} |")
 
     def finding_table(kind: str) -> list[str]:
         rows = [f for f in model["findings"] if f.get("kind") == kind]
@@ -889,14 +903,14 @@ def _abbrev(p: str) -> str:
 # Output + CLI
 def render_outputs(repo: pathlib.Path, model: dict) -> dict[pathlib.Path, str]:
     """Every generated file, keyed by its path relative to the repo."""
-    from x3d_cpp_gen.conformance.errata import ERRATA, FIELD_ADDITIONS
+    from x3d_cpp_gen.conformance.errata import COMPONENT_LEVELS, ERRATA, FIELD_ADDITIONS
     from x3d_cpp_gen.emit.versions import VersionFloors
     uom_nodes, additions, errata = load_uom_model(repo)
     floors = VersionFloors(UOM_VERSION)
     out = {
         pathlib.Path("docs/conformance/model.json"): json.dumps(model, indent=2, sort_keys=True) + "\n",
         NODES_DIR / "index.md": render_index(model),
-        ERRATA_PAGE: render_errata(model, ERRATA, FIELD_ADDITIONS),
+        ERRATA_PAGE: render_errata(model, ERRATA, FIELD_ADDITIONS, COMPONENT_LEVELS),
     }
     for comp in model["components"]:
         out[NODES_DIR / comp["name"] / "index.md"] = render_component(model, comp)

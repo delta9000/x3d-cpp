@@ -55,7 +55,7 @@ public:
 
   static std::string componentName() { return "Lighting"; }
 
-  static int componentLevel() { return 1; }
+  static int componentLevel() { return 3; }
 
   /**
    * MFFloat; access: inputOutput. Borrows the stored value.

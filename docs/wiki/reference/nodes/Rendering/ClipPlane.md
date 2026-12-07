@@ -15,7 +15,7 @@ ClipPlane specifies a single plane equation used to clip (i.
 |---|---|
 | Component | [Rendering](index.md), level 5 |
 | Since | X3D 3.2 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [ClipPlane](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rendering.html#ClipPlane) (4.1 draft) |
 | Inherits | X3DChildNode |
 | containerField | `children` |

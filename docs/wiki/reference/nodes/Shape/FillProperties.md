@@ -15,7 +15,7 @@ FillProperties indicates whether appearance is filled or hatched for associated 
 |---|---|
 | Component | [Shape](index.md), level 3 |
 | Since | X3D 3.0 |
-| Profiles | Full |
+| Profiles | CADInterchange, MedicalInterchange, Full |
 | Specification | [FillProperties](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#FillProperties) (4.1 draft) |
 | Inherits | X3DAppearanceChildNode |
 | containerField | `fillProperties` |

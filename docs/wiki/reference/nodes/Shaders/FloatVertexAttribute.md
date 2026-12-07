@@ -15,7 +15,7 @@ FloatVertexAttribute defines a set of per-vertex single-precision floating-point
 |---|---|
 | Component | [Shaders](index.md), level 1 |
 | Since | X3D 3.1 |
-| Profiles | Full |
+| Profiles | CADInterchange, Full |
 | Specification | [FloatVertexAttribute](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#FloatVertexAttribute) (4.1 draft) |
 | Inherits | X3DVertexAttributeNode |
 | containerField | `attrib` |

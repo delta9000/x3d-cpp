@@ -15,7 +15,7 @@ Anchor is a Grouping node that can contain most nodes.
 |---|---|
 | Component | [Networking](index.md), level 2 |
 | Since | X3D 3.0 |
-| Profiles | Interactive, Immersive, Full |
+| Profiles | CADInterchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [Anchor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#Anchor) (4.1 draft) |
 | Inherits | X3DGroupingNode, X3DUrlObject |
 | containerField | `children` |

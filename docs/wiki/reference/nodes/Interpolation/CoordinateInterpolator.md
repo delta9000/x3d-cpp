@@ -15,7 +15,7 @@ CoordinateInterpolator linearly interpolates among a list of 3-tuple MFVec3f arr
 |---|---|
 | Component | [Interpolation](index.md), level 1 |
 | Since | X3D 3.0 |
-| Profiles | Interchange, Interactive, Immersive, Full |
+| Profiles | Interchange, Interactive, Immersive, MedicalInterchange, Full |
 | Specification | [CoordinateInterpolator](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/interpolators.html#CoordinateInterpolator) (4.1 draft) |
 | Inherits | X3DInterpolatorNode |
 | containerField | `children` |

@@ -15,7 +15,7 @@ BlendedVolumeStyle combines rendering of two voxel data sets into one by blendin
 |---|---|
 | Component | [VolumeRendering](index.md), level 3 |
 | Since | X3D 3.3 |
-| Profiles | Full |
+| Profiles | MedicalInterchange, Full |
 | Specification | [BlendedVolumeStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/volume.html#BlendedVolumeStyle) (4.1 draft) |
 | Inherits | X3DComposableVolumeRenderStyleNode |
 | containerField | `renderStyle` |
