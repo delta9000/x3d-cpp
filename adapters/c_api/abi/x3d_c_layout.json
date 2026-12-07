@@ -950,6 +950,36 @@
     ]
    ]
   },
+  "x3d_generated_cube_map_data": {
+   "size": 48,
+   "align": 8,
+   "members": [
+    [
+     "target",
+     0
+    ],
+    [
+     "size",
+     8
+    ],
+    [
+     "render",
+     12
+    ],
+    [
+     "update",
+     16
+    ],
+    [
+     "origin",
+     24
+    ],
+    [
+     "user_count",
+     40
+    ]
+   ]
+  },
   "x3d_bbox_display_data": {
    "size": 112,
    "align": 8,

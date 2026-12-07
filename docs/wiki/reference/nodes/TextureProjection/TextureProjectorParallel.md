@@ -19,7 +19,7 @@ TextureProjectorParallel is similar to a light that projects a texture into the 
 | Specification | [TextureProjectorParallel](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/textureProjector.html#TextureProjectorParallel) (4.1 draft) |
 | Inherits | X3DTextureProjectorNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 5, touching 9 of 17 fields |
@@ -45,15 +45,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `on` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `shadowIntensity` | SFFloat | inputOutput | `1` | [0, 1] | 4.0 | — |  |
 | `shadows` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
-| `texture` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
+| `texture` | SFNode | inputOutput | `NULL` |  | 4.0 | — | REQ-PROJECTION (fixed, interpretation); UOM-PROJECTOR-TEXTURE (closed, uom) |
 | `upVector` | SFVec3f | inputOutput | `0 1 0` |  | 4.1 | — |  |
 
 ## Findings
 
-- **REQ-PROJECTION** [minor/open] (42.2; 42.3.1; 42.4.1; 42.4.2): Both reference hosts light the scene through perspective and parallel texture projectors (ADR-0061); projector shadows, MultiTexture projector textures, author shaders and the aspectRatio output for url images are not wired.
-    - Texture projectors (2026-10-11, ADR-0061): SceneExtractor::projectors() returns a world-resolved ProjectorDesc per active TextureProjector/TextureProjectorParallel (LightSystem::collectProjectors, same Switch/LOD selection and per-path transforms as lights; on FALSE skipped). It carries color, intensity, ambientIntensity, location, direction, the up vector (perspective upVector, parallel +Y; falls back to +Y then +Z when parallel to direction), near/far and parallel extents scaled by the local frame, fieldOfView (covering the shorter image side), aspectRatio from the resolved image, view/projection matrices, the texture as a TextureRef resolved through the session TextureResolver, and global/scopeRoot (projectorApplies). ProjectorDesc::project() maps a world point to (s, t) or rejects it outside the volume, behind the projector, or outside nearDistance/farDistance. Both hosts treat a projector as a light without attenuation (perspective: positional at location; parallel: directional) whose colour is filtered by the projected texel rgb x alpha inside the volume and is zero outside, in Phong and PBR (cpu\_raster MaterialShader EyeLight::projected; GL PoC shaders/projector.glsl, up to 3 projectors on units 13-15 sharing the 8 light slots after ordinary lights). The spec does not define how the projected texture combines with lighting (§17 has no projector term), so that combination is an implementation choice. TextureProjectorSystem (attachStandardRuntime) emits aspectRatio for PixelTexture textures on load and when the texture or its image changes. Not wired: shadows and shadowIntensity (carried in ProjectorDesc, not rendered), MultiTexture as a projector texture (no texture), projectors in author shaders, aspectRatio output for url textures (the runtime does not decode images; ProjectorDesc.aspectRatio has the resolved value), and in the GL PoC more than 3 projectors or more than the light slots left after ordinary lights. Tests: texture\_projector\_test (doctest: volume, coordinates, range, local scale, scope, up fallback, url aspect, aspectRatio output), texture\_projector\_test (cpu\_raster) and texture\_projector\_gl\_test.py (perspective and parallel quadrants in Phong and PBR, scope, nearDistance). Acceptance for the rest: projector shadows, MultiTexture textures, author-shader access, url aspectRatio output.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (11)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -62,7 +61,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **DELTA-LIGHT-CACHE** [minor/fixed] (ISO/IEC 19775-1 17.3.1): Light-change deltas refresh cached descriptors and per-placement scope indices.
     - **FOV-TYPE** [minor/closed · uom] (23.4.5, 42.4.2): fieldOfView is the same 4-tuple but typed MFFloat (OrthoViewpoint) vs SFVec4f (TextureProjectorParallel); OrthoViewpoint arity/ordering unvalidated.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **REQ-PROJECTION** [minor/fixed · interpretation] (42.2; 42.3.1; 42.4.1; 42.4.2): Both reference hosts light the scene through perspective and parallel projectors with shadows (ADR-0061); how the projected texel combines with lighting, the texture types accepted and the absence of an author-shader binding are readings.
     - **TPJ-1** [minor/closed] (42.4.2): Not a bug: 'shadowsIntensity' is an X3D 4.1 prose typo; code/UOM correctly use 'shadowIntensity'.
+    - **UOM-PROJECTOR-TEXTURE** [minor/closed · uom] (42.3.1): The UOM description of the projector texture field lists MultiTexture, but the field type in both the UOM and §42.3.1 is X3DTexture2DNode, which MultiTexture is not; the bindings follow the type.
     - **TPJ-2** [low/fixed] (42.4.2): Accept 'shadowsIntensity' as a tolerant input alias for spec-literal files.
 
 ## Scenes

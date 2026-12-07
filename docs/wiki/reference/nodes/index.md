@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 2 major, 5 minor (1 deferred) |
-| Fixed or closed findings | 456 |
+| Open or deferred findings | 2 major, 3 minor (1 deferred) |
+| Fixed or closed findings | 459 |
 
 ## Components
 
@@ -24,7 +24,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|---|---|---|---|---|---|---|---|
 | [CADGeometry](CADGeometry/index.md) | 1,2 | 6 | 6✓ | 6 | 21/65 | 2/2 | — | — | Full |
 | [Core](Core/index.md) | 1,2 | 8 | 8✓ | 8 | 19/30 | — | — | — | Inter, Iact, Imm, Full |
-| [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3◑ | 3 | 17/21 | — | — | 1 min | Full |
+| [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3✓ | 3 | 17/21 | — | — | — | Full |
 | [DIS](DIS/index.md) | 1,2 | 6 | 6✓ | 6 | 49/233 | — | 5✓ | — | Full |
 | [EnvironmentalEffects](EnvironmentalEffects/index.md) | 1,2,3,4 | 5 | 5✓ | 5 | 20/44 | — | 3✓ | — | Inter, Iact, Imm, Full |
 | [EnvironmentalSensor](EnvironmentalSensor/index.md) | 1,2,3 | 3 | 3✓ | 3 | 15/30 | — | 3✓ | — | Iact, Imm, Full |
@@ -54,7 +54,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 10✓ | 10 | 46/104 | — | — | — | Inter, Iact, Imm, Full |
 | [Sound](Sound/index.md) | 1,2 | 21 | 15✓ 6◑ | 21 | 96/323 | — | 13✓ | 1 min | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3✓ | 3 | 20/25 | 1/1 | — | — | Imm, Full |
-| [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2◑ | 2 | 19/34 | — | — | 1 min | Full |
+| [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2✓ | 2 | 19/34 | — | — | — | Full |
 | [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 10✓ 1◑ | 11 | 51/100 | — | 1◑ | 1 min | Inter, Iact, Imm, Full |
 | [Texturing3D](Texturing3D/index.md) | 1,2 | 7 | 7✓ | 7 | 27/43 | — | — | — | Full |
 | [Time](Time/index.md) | 1 | 1 | 1✓ | 1 | 13/18 | — | 1✓ | — | Inter, Iact, Imm, Full |

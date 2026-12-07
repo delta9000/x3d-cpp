@@ -19,7 +19,7 @@ GeneratedCubeMapTexture is a texture node that defines a cubic environment map t
 | Specification | [GeneratedCubeMapTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/environmentalTexturing.html#GeneratedCubeMapTexture) (4.1 draft) |
 | Inherits | X3DEnvironmentTextureNode |
 | containerField | `texture` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 3 of 5 fields |
@@ -38,16 +38,16 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **REQ-CUBE** [minor/open] (34.2; 34.4.1-34.4.3): Both reference hosts render ComposedCubeMapTexture, DDS ImageCubeMapTexture and GeneratedCubeMapTexture as environment maps in the geometry's local frame; explicit 3D texture coordinates, 3D texture transforms and non-base slots are not wired.
-    - GeneratedCubeMapTexture (2026-10-10, ADR-0060): refOf emits a Source::Cube ref with TextureRef::generatedCube (node, update, size) and the consumer renders it. GeneratedCubeMapSystem (attachStandardRuntime) resets NEXT\_FRAME\_ONLY to NONE at the start of the tick after the frame that drew it, as an event (update\_changed is routed). cpu\_raster (SceneRender GeneratedCubeCache) and the GL PoC (a six-layer render target per node) re-render a cube whose update is not NONE: six size x size views, field of view pi/2, from the local origin of the first Shape using it along its local axes, without the Shapes that use it; faces persist, so NONE keeps the last ones and a never-rendered cube samples white. A cube shared by differently placed Shapes is drawn from the first; in the GL PoC its faces are stored for the first Shape's material model (sRGB for PBR). ImageCubeMapTexture (2026-10-10, ADR-0059): refOf emits a url Source::Cube ref (load honoured); the TextureResolver decodes the file to six layers (TexturePixels::layers) in X3D face order. Both decode backends and the GL PoC's resolver read DDS through runtime/io/dds/DdsDecode.hpp: uncompressed 8/16/24/32-bit masks and BC1-BC3 (FourCC or DX10), first mip level, partial cubes with white missing faces; DDS +Z is the X3D front (z mirrored from DDS's left-handed layout). Other cube formats and mipmaps are not wired; an ImageCubeMapTexture autoRefresh re-resolves its url (URL-AUTOREFRESH). ComposedCubeMapTexture (2026-10-10): cpu\_raster (Texture::sampleCube, MaterialShader environmentDirection) and the OpenGL PoC (shaders/multitexture.glsl sampleCubeFaces, a six-layer texture array on unit 12) sample a cube ref in the base-colour slot or as a MultiTexture stage. The lookup direction is the full (s, t, r) vector of the geometry's TextureCoordinateGenerator (all Table 18.6 modes; NOISE adds a third noise channel), or with no generator the camera-space reflection vector; eye-space directions are carried into the geometry's local frame (inverse of view \* model), so the cube turns with the geometry (ADR-0060); §34.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator but does not set a default, so that default is an implementation choice. Faces follow Figure 34.1 with the Background panorama convention (front -Z, back +Z, left -X, right +X, top +Y, bottom -Y, each upright seen from the centre). Tests: cube\_map\_test (cpu\_raster) and cube\_map\_gl\_test.py (validate-examples). Not wired: TextureCoordinate3D/4D explicit (s, t, r) coordinates, TextureTransform3D/Matrix3D on the direction, cube maps in slots other than base colour, and in the GL PoC more than one cube map per material (later cube stages reuse the first) and faces of unequal size (resampled to the largest). Tests for images: texture\_decode\_tests (texture\_dds\_cube\_and\_2d), background\_desc\_test, and the DDS cases in cube\_map\_test and cube\_map\_gl\_test.py. Tests for generated cubes: generated\_cube\_map\_test (doctest: descriptor, NEXT\_FRAME\_ONLY reset and routing), generated\_cube\_map\_test (cpu\_raster: update modes, self-exclusion, local frame, cache) and generated\_cube\_map\_gl\_test.py; the rotated cases in cube\_map\_test and cube\_map\_gl\_test.py pin the local frame. Acceptance for the rest: TextureCoordinate3D/4D directions, TextureTransform3D/Matrix3D, cube maps in other slots.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (5)"
+??? note "Fixed and closed findings (6)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-ENUM-STRING-TYPES** [major/fixed] (4.4.8.2): A ROUTE between a bounded SFString stored as SFEnum (GeneratedCubeMapTexture.update) and a plain SFString was rejected as a type mismatch, and an enum value posted by a system reached a string sink as a bad any\_cast.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **REQ-CUBE** [minor/fixed · interpretation] (34.2; 34.4.1-34.4.3): Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0107).
 
 ## Scenes
 
