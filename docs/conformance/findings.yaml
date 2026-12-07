@@ -4665,3 +4665,25 @@
   fields: [ReceiverPdu.whichGeometry, SignalPdu.whichGeometry, TransmitterPdu.whichGeometry]
   summary: "whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select."
   note: "Fixed: SceneExtractor::disPduVisuals lists each displayed ReceiverPdu, SignalPdu and TransmitterPdu placement whose whichGeometry is not -1, with its world frame, whichGeometry and bounding box, for the host's visualization. Test: render_hints_test.cpp DIS radio PDUs."
+
+- id: C-ABI-STRINGSENSOR-KEYS
+  nodes: [StringSensor]
+  clause: "21.4.2"
+  severity: minor
+  status: fixed
+  summary: "C ABI hosts had no StringSensor terminate or delete key, so finalText and character deletion never happened in a C session."
+  note: >-
+    x3d_session_string_key sends X3D_STRING_KEY_TERMINATE (finalText) and X3D_STRING_KEY_DELETE
+    (deletionAllowed) through the same key queue as the C++ pushStringTerminator and
+    pushStringDeletion. Test: c_api_doctest.cpp key and pointer input case.
+
+- id: C-ABI-TEXT-FONT
+  nodes: [Text, FontStyle]
+  clause: "15.4.1; 15.4.2"
+  severity: major
+  status: open
+  summary: "C ABI hosts cannot supply font metrics or a glyph atlas: Text in a C session lays out with the SDK's monospace stub (0.6 em advance) and its glyph quads carry zero texture coordinates."
+  note: >-
+    The C++ seam is MeshBuildOptions::fontMetrics (FontMetrics.hpp, ADR-0025) with the atlas id
+    and revision on MeshData. The C ABI needs a glyph-metrics callback in x3d_session_options and
+    an accessor for a glyph mesh's atlas id.

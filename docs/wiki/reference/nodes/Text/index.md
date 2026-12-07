@@ -14,5 +14,5 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
 | [FontLibrary](FontLibrary.md) | 2 | ✓ | — | — | 1 | 7/7 | — |
-| [FontStyle](FontStyle.md) | 1 | ✓ | — | — | 2 | 6/9 | — |
-| [Text](Text.md) | 1 | ✓ | ✓ | — | 5 | 7/9 | — |
+| [FontStyle](FontStyle.md) | 1 | ◑ | — | — | 2 | 6/9 | C-ABI-TEXT-FONT |
+| [Text](Text.md) | 1 | ◑ | ✓ | — | 5 | 7/9 | C-ABI-TEXT-FONT |

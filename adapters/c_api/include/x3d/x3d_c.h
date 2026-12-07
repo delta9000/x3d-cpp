@@ -112,8 +112,8 @@ X3D_C_API x3d_status x3d_doc_load_memory_with_resources(const char *data, size_t
                                                        void *user, x3d_doc **out);
 
 /* A cancel flag a host may set from any thread to stop a load, a session
- * create, a tick or an extraction it governs. Requesting it is the only call
- * that may come from another thread; it must outlive every use. */
+ * create, a tick or an extraction it governs. x3d_cancel_request and
+ * x3d_cancel_reset may come from any thread; it must outlive every use. */
 typedef struct x3d_cancel x3d_cancel;
 X3D_C_API x3d_status x3d_cancel_create(x3d_cancel **out);
 X3D_C_API void x3d_cancel_request(x3d_cancel *cancel);
@@ -310,7 +310,8 @@ typedef struct x3d_mesh_data {
   const float *colors;
   /* 4 floats per vertex (xyz, bitangent sign in w), or NULL. */
   const float *tangents;
-  /* 1 for Text glyph quads: texcoords locate glyphs in the host's atlas. */
+  /* 1 for Text glyph quads, laid out with the SDK's monospace metrics; their
+   * texcoords are zero (the C API has no font hook). */
   uint8_t glyph_mesh;
   /* §31.4.2 vertex attribute streams: read with x3d_mesh_vertex_attribute. */
   size_t vertex_attribute_count;
@@ -1054,7 +1055,7 @@ X3D_C_API void x3d_shader_free(x3d_shader *shader);
  * is selected (during ticks and extraction). `shader` is borrowed for the call;
  * the x3d_shader_* reads work on it. Return 1 if the program is usable, else 0
  * and optionally point *error at a NUL-terminated message, copied before the
- * call returns. Do not call other functions of this API from it. */
+ * call returns. Session calls made from it return X3D_ERR_BUSY. */
 typedef uint8_t (*x3d_shader_validator)(void *user, const x3d_shader *shader,
                                          const char **error);
 
@@ -1161,19 +1162,26 @@ typedef struct x3d_pointer {
   x3d_modifiers modifiers;     /* Held modifier keys; EXPLORE navigation reads them. */
 } x3d_pointer;
 /* The pointer for the next tick. Pointing sensors pick with the ray;
- * navigation drags with the screen position. */
+ * navigation drags with the screen position. A non-finite position or ray
+ * component is X3D_ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_set_pointer(x3d_session *session, const x3d_pointer *pointer);
 
 typedef int32_t x3d_nav_key;
 enum { X3D_NAV_KEY_FORWARD = 1, X3D_NAV_KEY_BACK = 2, X3D_NAV_KEY_LEFT = 3, X3D_NAV_KEY_RIGHT = 4 };
 /* Navigation keys (arrows / WASD), held until released. */
 X3D_C_API x3d_status x3d_session_set_nav_key(x3d_session *session, x3d_nav_key key, uint8_t down);
-/* KeySensor and StringSensor input (§21): a produced UTF-8 character, an
- * action key (§21 Table 21.2 code), or a modifier (1 shift, 2 control, 3 alt). */
+/* KeySensor and StringSensor input (§21): one produced UTF-8 character, an
+ * action key (§21 Table 21.2 code, 1-20), or a modifier (1 shift, 2 control,
+ * 3 alt). Anything else is X3D_ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_key_character(x3d_session *session, const char *utf8,
                                               uint8_t down);
 X3D_C_API x3d_status x3d_session_action_key(x3d_session *session, int32_t code, uint8_t down);
 X3D_C_API x3d_status x3d_session_modifier_key(x3d_session *session, int32_t which, uint8_t down);
+/* StringSensor editing keys (§21.4.2): the key that ends the string
+ * (finalText) and the key that deletes the preceding character. */
+typedef uint32_t x3d_string_key;
+enum { X3D_STRING_KEY_TERMINATE = 1, X3D_STRING_KEY_DELETE = 2 };
+X3D_C_API x3d_status x3d_session_string_key(x3d_session *session, x3d_string_key key);
 
 typedef uint32_t x3d_nav_mode;
 enum {

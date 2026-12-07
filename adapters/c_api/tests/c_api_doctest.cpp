@@ -11,6 +11,8 @@
 #include <cstddef>
 #include <cstdio>
 #include <thread>
+#include <atomic>
+#include <limits>
 
 TEST_CASE("C API loads, validates and converts documents") {
   CHECK(x3d_c_test_document() == 0);
@@ -827,6 +829,10 @@ TEST_CASE("C API session cancel stops ticks and extraction without retiring the 
   REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
   x3d_delta *delta = nullptr;
   REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_render_changes changes{};
+  REQUIRE(x3d_delta_view(delta, &changes) == X3D_OK);
+  REQUIRE(changes.added.count == 1);
+  const uint32_t box = changes.added.data[0];
   x3d_delta_free(delta);
 
   const x3d_node *root = nullptr;
@@ -843,6 +849,12 @@ TEST_CASE("C API session cancel stops ticks and extraction without retiring the 
   CHECK(x3d_session_snapshot(session, &delta) == X3D_ERR_CANCELLED);
   CHECK(x3d_session_delta(session, &delta) == X3D_ERR_CANCELLED);
   CHECK(std::string(x3d_last_error()).find("snapshot") != std::string::npos);
+  // The cancelled snapshot left no live item to read.
+  size_t live = 1;
+  CHECK(x3d_session_item_count(session, &live) == X3D_OK);
+  CHECK(live == 0);
+  float world[16];
+  CHECK(x3d_session_item_transform(session, box, world) == X3D_ERR_NOT_FOUND);
 
   x3d_cancel_reset(cancel);
   // The cancelled tick kept the queued event.
@@ -860,4 +872,118 @@ TEST_CASE("C API session cancel stops ticks and extraction without retiring the 
   x3d_delta_free(delta);
   CHECK(x3d_session_destroy(session) == X3D_OK);
   x3d_cancel_free(cancel);
+}
+
+TEST_CASE("C API session cancel from another thread never retires the session") {
+  const char xml[] = "<X3D><Scene><Transform DEF='Root'/></Scene></X3D>";
+  x3d_cancel *cancel = nullptr;
+  REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.cancel = cancel;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  const x3d_node *root = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Root", &root) == X3D_OK);
+  std::atomic<bool> stop{false};
+  std::thread toggler([&] {
+    while (!stop.load()) {
+      x3d_cancel_request(cancel);
+      x3d_cancel_reset(cancel);
+    }
+  });
+  const float moved[3] = {1, 2, 3};
+  const x3d_value value{X3D_SFVEC3F, 1, moved};
+  int other = 0;
+  for (int i = 0; i < 2000 && !other; ++i) {
+    REQUIRE(x3d_session_set_field(session, root, "translation", &value) == X3D_OK);
+    const x3d_status status = x3d_session_tick(session, 0.01 * i);
+    if (status != X3D_OK && status != X3D_ERR_CANCELLED) other = status;
+  }
+  stop = true;
+  toggler.join();
+  CHECK(other == 0);
+  x3d_cancel_reset(cancel);
+  CHECK(x3d_session_tick(session, 100) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  x3d_cancel_free(cancel);
+}
+
+TEST_CASE("C API viewpoint calls survive a scene deeper than the nesting limit") {
+  if (!x3d_script_engine()) return;
+  // A Script nests 12000 Groups; the walk stops at the nesting limit.
+  const char text[] =
+      "#X3D V4.0 utf8\nPROFILE Immersive\nViewpoint {}\nDEF Root Group {}\n"
+      "Script { directOutput TRUE inputOutput SFNode root USE Root url \"ecmascript:"
+      " function initialize() { var top = Browser.currentScene.createNode('Group'), p = top;"
+      " for (var i = 0; i < 12000; ++i) { var g = Browser.currentScene.createNode('Group');"
+      " p.children = new MFNode(g); p = g; } root.children = new MFNode(top); }\" }\n";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(text, sizeof text - 1, X3D_ENCODING_CLASSIC, nullptr, &doc) ==
+          X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.scripts = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  size_t count = 0;
+  CHECK(x3d_session_viewpoint_count(session, &count) == X3D_OK);
+  CHECK(count == 1);
+  x3d_navigation_data nav{};
+  CHECK(x3d_session_navigation(session, &nav) == X3D_OK);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+TEST_CASE("C API key and pointer input rejects malformed values and ends StringSensor text") {
+  const char xml[] = "<X3D profile='Immersive' version='4.0'><Scene>"
+                     "<StringSensor DEF='S' deletionAllowed='true'/></Scene></X3D>";
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.interactive = 1;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+
+  x3d_pointer pointer{};
+  pointer.present = 1;
+  pointer.ray_direction[2] = -1;
+  CHECK(x3d_session_set_pointer(session, &pointer) == X3D_OK);
+  pointer.screen_x = std::numeric_limits<float>::quiet_NaN();
+  CHECK(x3d_session_set_pointer(session, &pointer) == X3D_ERR_ARGUMENT);
+  pointer.screen_x = 0;
+  pointer.ray_origin[1] = std::numeric_limits<float>::infinity();
+  CHECK(x3d_session_set_pointer(session, &pointer) == X3D_ERR_ARGUMENT);
+
+  CHECK(x3d_session_key_character(session, "ab", 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_key_character(session, "\xC3", 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_key_character(session, "\xC0\x80", 1) == X3D_ERR_ARGUMENT); // overlong
+  CHECK(x3d_session_key_character(session, "\xED\xA0\x80", 1) == X3D_ERR_ARGUMENT); // surrogate
+  CHECK(x3d_session_action_key(session, 0, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_action_key(session, 21, 1) == X3D_ERR_ARGUMENT);
+  CHECK(x3d_session_string_key(session, 3) == X3D_ERR_ARGUMENT);
+
+  REQUIRE(x3d_session_key_character(session, "\xC3\xA9", 1) == X3D_OK);
+  REQUIRE(x3d_session_key_character(session, "x", 1) == X3D_OK);
+  REQUIRE(x3d_session_string_key(session, X3D_STRING_KEY_DELETE) == X3D_OK);
+  REQUIRE(x3d_session_string_key(session, X3D_STRING_KEY_TERMINATE) == X3D_OK);
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  const x3d_node *sensor = nullptr;
+  REQUIRE(x3d_session_find_def(session, "S", &sensor) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(session, sensor, "finalText", &value) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(value, &view) == X3D_OK);
+  const auto *text = static_cast<const x3d_string *>(view.data);
+  CHECK(std::string(text->data, text->size) == "\xC3\xA9");
+  x3d_field_value_free(value);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_XML, nullptr, &doc) == X3D_OK);
+  REQUIRE(x3d_session_create(&doc, &session) == X3D_OK);
+  CHECK(x3d_session_string_key(session, X3D_STRING_KEY_TERMINATE) == X3D_ERR_UNSUPPORTED);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
 }

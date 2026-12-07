@@ -5905,6 +5905,7 @@
       "findings": [
         "AUD-KDS-1",
         "AUD-KDS-2",
+        "C-ABI-STRINGSENSOR-KEYS",
         "KDS-1",
         "KDS-10",
         "KDS-2",
@@ -6048,6 +6049,7 @@
           "findings": [
             "AUD-KDS-1",
             "AUD-KDS-2",
+            "C-ABI-STRINGSENSOR-KEYS",
             "KDS-1",
             "KDS-10",
             "KDS-6",
@@ -12937,6 +12939,7 @@
     },
     {
       "findings": [
+        "C-ABI-TEXT-FONT",
         "DELTA-PENDING-RESOURCES",
         "DELTA-TEXT-OUTPUTS",
         "ENC-VRML97-WRITE",
@@ -13020,7 +13023,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "15.2.2.3; 15.2.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2; 15.4.1",
+          "clause": "15.2.2.3; 15.2.2.2; ISO/IEC 14772-1 \u00a76 and Annex A; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2; 15.4.1; 15.4.1; 15.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -13047,6 +13050,7 @@
             ]
           },
           "findings": [
+            "C-ABI-TEXT-FONT",
             "DELTA-TEXT-OUTPUTS",
             "ENC-VRML97-WRITE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -13076,12 +13080,12 @@
             "Text/font-style",
             "Text/vertical-direction-anchors"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         },
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "15.2.2.3; 15.2.2.2; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2; ISO/IEC 19775-1 15.4.2, 18.4.6; 15.4.2",
+          "clause": "15.2.2.3; 15.2.2.2; 4.4.2.2, 4.4.8.2; 15.4.2, 15.4.1; 15.4.1, 15.4.2; Annex E FontStyle support; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 15.4.1, 15.4.2; ISO/IEC 19775-1 15.4.2, 18.4.6; 15.4.2; 15.4.1; 15.4.2",
           "exists": true,
           "extracts": "yes",
           "field_count": 9,
@@ -13114,6 +13118,7 @@
             ]
           },
           "findings": [
+            "C-ABI-TEXT-FONT",
             "DELTA-PENDING-RESOURCES",
             "DELTA-TEXT-OUTPUTS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
@@ -13147,7 +13152,7 @@
             "Text/text",
             "Text/vertical-direction-anchors"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         }
       ],
       "profiles": [
@@ -21441,6 +21446,29 @@
       "severity": "low",
       "status": "fixed",
       "summary": "whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select."
+    },
+    {
+      "clause": "21.4.2",
+      "id": "C-ABI-STRINGSENSOR-KEYS",
+      "nodes": [
+        "StringSensor"
+      ],
+      "note": "x3d_session_string_key sends X3D_STRING_KEY_TERMINATE (finalText) and X3D_STRING_KEY_DELETE (deletionAllowed) through the same key queue as the C++ pushStringTerminator and pushStringDeletion. Test: c_api_doctest.cpp key and pointer input case.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "C ABI hosts had no StringSensor terminate or delete key, so finalText and character deletion never happened in a C session."
+    },
+    {
+      "clause": "15.4.1; 15.4.2",
+      "id": "C-ABI-TEXT-FONT",
+      "nodes": [
+        "Text",
+        "FontStyle"
+      ],
+      "note": "The C++ seam is MeshBuildOptions::fontMetrics (FontMetrics.hpp, ADR-0025) with the atlas id and revision on MeshData. The C ABI needs a glyph-metrics callback in x3d_session_options and an accessor for a glyph mesh's atlas id.",
+      "severity": "major",
+      "status": "open",
+      "summary": "C ABI hosts cannot supply font metrics or a glyph atlas: Text in a C session lays out with the SDK's monospace stub (0.6 em advance) and its glyph quads carry zero texture coordinates."
     }
   ],
   "meta": {
@@ -21698,13 +21726,13 @@
     ]
   },
   "summary": {
-    "closed_count": 464,
+    "closed_count": 465,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 465,
+    "finding_count": 467,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "major": 1
+      "major": 2
     }
   },
   "unresolved_findings": []

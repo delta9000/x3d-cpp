@@ -51,9 +51,10 @@ Inline and EXTERNPROTO document and every PROTO expansion.
 `x3d_session_options.cancel` governs a session. It stops
 `x3d_session_create`. It is checked before each tick, which then changes
 nothing, so queued events stay queued. It also stops snapshot and delta
-walks. Each of these returns `X3D_ERR_CANCELLED`. After a cancelled snapshot
-or delta, `x3d_session_delta` returns `X3D_ERR_CANCELLED` until
-`x3d_session_snapshot` succeeds. `x3d_cancel_reset` lets the governed
+walks. Each of these returns `X3D_ERR_CANCELLED`. A cancel requested from
+another thread while a tick starts also leaves that tick without effect. After
+a cancelled snapshot or delta, no item is live and `x3d_session_delta` returns
+`X3D_ERR_CANCELLED` until `x3d_session_snapshot` succeeds. `x3d_cancel_reset` lets the governed
 operations run again. A typical host requests the cancel from a watchdog
 thread when a frame budget passes.
 
@@ -159,15 +160,16 @@ apply on the next tick.
 
 | Function | Behavior |
 |---|---|
-| `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. |
+| `x3d_session_set_pointer` | The pointer for the next tick: normalized screen position (x right, y up), the world ray through it, `present`, the primary `button` and the held `modifiers` (`X3D_MODIFIER_SHIFT`, `_CTRL`, `_ALT`). Pointing sensors pick with the ray; navigation drags with the screen position. A non-finite position or ray component returns `X3D_ERR_ARGUMENT`. |
 | `x3d_session_pointer_target` | What a press would hit now: the hit point, whether a pointing-device sensor or an Anchor would activate, and the Anchor's description. It changes no pointer, hover or grab state. |
 | `x3d_session_set_nav_key` | Holds or releases a navigation key (`X3D_NAV_KEY_FORWARD`, `_BACK`, `_LEFT`, `_RIGHT`). |
-| `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: a UTF-8 character, a §21 action key code, or a modifier (1 shift, 2 control, 3 alt). |
+| `x3d_session_key_character`, `x3d_session_action_key`, `x3d_session_modifier_key` | KeySensor and StringSensor input: one well-formed UTF-8 character, a §21 Table 21.2 action key code (1–20), or a modifier (1 shift, 2 control, 3 alt). Other values return `X3D_ERR_ARGUMENT`. |
+| `x3d_session_string_key` | StringSensor editing (§21.4.2): `X3D_STRING_KEY_TERMINATE` ends the string (`finalText`), `X3D_STRING_KEY_DELETE` removes the preceding character. |
 | `x3d_session_nav_zoom`, `x3d_session_nav_pan`, `x3d_session_nav_move` | Navigation gestures. See [Navigation](subsystems/system-navigation.md#exposed-interface). |
 | `x3d_session_nav_view_all`, `x3d_session_nav_reset` | Frame the whole scene (§23.4.6), or return to the bound viewpoint. |
 | `x3d_session_set_nav_mode` | Overrides `NavigationInfo.type`; `X3D_NAV_SCENE` restores it. |
 | `x3d_session_navigation` | The mode the last tick used, the modes the bound NavigationInfo offers (bit `1 << mode`), `speed`, `avatar_size`, `visibility_limit`, the bound viewpoint's `near_distance` and `far_distance` (-1 when not authored) and its index in the viewpoint list. |
-| `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The scene's viewpoints in document order: node, description, type name and whether it is bound. Every viewpoint call walks the current scene, so an index always names the same viewpoint in all of them. |
+| `x3d_session_viewpoint_count`, `x3d_session_viewpoint` | The scene's viewpoints in document order: node, description, type name and whether it is bound. Every viewpoint call walks the current scene, so an index always names the same viewpoint in all of them. The walk stops 1,000 levels below a root. |
 | `x3d_session_viewpoint_group_count`, `x3d_session_viewpoint_group` | The ViewpointGroups enclosing a viewpoint, outermost first (§23.4.7): node, description, `displayed`, `in_range` (size 0 0 0, or the last tick's viewer inside `center` ± `size`/2) and `retain_user_offsets`. A viewpoint is usable when every group is in range, and belongs in the list when it is usable and every group is displayed. |
 | `x3d_session_bind_viewpoint` | Queues `set_bind` TRUE on a viewpoint by index. `X3D_ERR_ARGUMENT` when an enclosing ViewpointGroup is out of range. |
 
@@ -226,7 +228,7 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples: below `texcoord_set_count`, with a MultiTexture stage past the last set using the last one, or 0 when the mesh has none. |
 | `colors` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. |
 | `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |
-| `glyph_mesh` | 1 for Text glyph quads, whose texture coordinates locate glyphs in the host's atlas. |
+| `glyph_mesh` | 1 for Text glyph quads. The C API has no font hook: quads follow the SDK's monospace metrics (0.6 em advance) and carry zero texture coordinates. |
 | `vertex_attribute_count` | §31.4.2 FloatVertexAttribute, Matrix3VertexAttribute and Matrix4VertexAttribute streams. `x3d_mesh_vertex_attribute` gives each one's `name`, `components` (1–4, 9 or 16) and vertex-major `values`. |
 | `fog_depths` | §24.4.3 FogCoordinate: one depth per vertex in [0, 1] that replaces the viewer-distance fog depth, or NULL. |
 
@@ -290,8 +292,9 @@ Part urls other than `data:` load through `resource_handler` as
 `X3D_RESOURCE_SHADER`, resolved against the world's base, else from the
 document's directory on the local file system. `shader_validator(user,
 shader, &error)` is the host's compile and link check: it runs on the ticking
-thread, may read the borrowed `shader` with the `x3d_shader_*` calls, and
-returns 1 for a usable program, or 0 with an optional message. A rejected
+thread, may read the borrowed `shader` with the `x3d_shader_*` calls (session
+calls from it return `X3D_ERR_BUSY`), and returns 1 for a usable program, or 0
+with an optional message. A rejected
 shader reports `isValid` FALSE and selection moves to the next entry. Without
 it the SDK requires one VERTEX and one FRAGMENT part and no duplicate types.
 
@@ -383,7 +386,7 @@ must not destroy the session it runs in.
 | Session | Call every session function on the creating thread. Finish callbacks before destroying the session. |
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
-| Diagnostics, buffers, field values, meshes, deltas, materials, lights, environments, projector and EnvironmentLight lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
+| Diagnostics, buffers, field values, meshes, deltas, materials, shader programs, lights, environments, projector, EnvironmentLight and generated cube map lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
 | Cancel | The caller frees it after every load and session that names it has finished. `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread. |
 | Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the loading or ticking thread. |
 | Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
@@ -412,7 +415,7 @@ the adapter.
 | `X3D_ERR_TYPE` | The value tag differs from the supported field's type. |
 | `X3D_ERR_NOT_WRITABLE`, `X3D_ERR_NOT_READABLE` | The field's access disallows the operation, or the field has no stored value to read. |
 | `X3D_ERR_UNSUPPORTED` | The field type or operation on that type is outside the C API, or `scripts` was requested from a library built without an engine. |
-| `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, or destroy its own session, or a different thread attempted a session call. |
+| `X3D_ERR_BUSY`, `X3D_ERR_THREAD` | A callback attempted to tick, extract, or destroy its own session, the shader validator made a session call, or a different thread attempted a session call. |
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
 | `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |
 | `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |

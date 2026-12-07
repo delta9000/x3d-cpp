@@ -28,6 +28,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -78,12 +79,16 @@ struct x3d_session {
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
+  bool validating = false; // inside the host's shader validator
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
   // Handle caches and the views below are filled by read-only calls.
   mutable std::unordered_map<std::string, std::vector<std::unique_ptr<x3d_node>>> nodes;
   std::vector<PendingEvent> pending;
+  // Destinations of events a cancelled tick handed to the native queue: kept
+  // alive until the next tick delivers them.
+  std::vector<std::shared_ptr<sdk::X3DNode>> heldTargets;
   // Runtime listener ids this API issued; only these may be removed through it.
   std::unordered_set<x3d_listener_id> listeners;
   std::unordered_set<uint32_t> liveItems;
@@ -282,6 +287,7 @@ void checkThread(const x3d_session &session) {
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   checkThread(session);
+  require(!session.validating, X3D_ERR_BUSY, "the shader validator may only read its shader");
   require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
   return session;
 }
@@ -455,18 +461,18 @@ void requireInteractive(const x3d_session &session) { (void)navigationOf(session
 std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &session) {
   std::vector<std::shared_ptr<sdk::X3DNode>> viewpoints;
   std::unordered_set<const sdk::X3DNode *> seen;
-  std::function<void(const std::shared_ptr<sdk::X3DNode> &)> walk =
-      [&](const std::shared_ptr<sdk::X3DNode> &node) {
-        if (!node || !seen.insert(node.get()).second) return;
+  std::function<void(const std::shared_ptr<sdk::X3DNode> &, std::size_t)> walk =
+      [&](const std::shared_ptr<sdk::X3DNode> &node, std::size_t depth) {
+        if (!node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second) return;
         if (dynamic_cast<const x3d::nodes::X3DViewpointNode *>(node.get()))
           viewpoints.push_back(node);
         runtime::forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) {
-          walk(c);
+          walk(c, depth + 1);
         });
       };
   const auto &scene = session.runtime->scene();
-  for (const auto &root : scene.rootNodes) walk(root);
-  for (const auto &peer : scene.protoPeerNodes) walk(peer);
+  for (const auto &root : scene.rootNodes) walk(root, 0);
+  for (const auto &peer : scene.protoPeerNodes) walk(peer, 0);
   return viewpoints;
 }
 
@@ -475,20 +481,21 @@ std::vector<std::shared_ptr<sdk::X3DNode>> viewpointsOf(const x3d_session &sessi
 std::shared_ptr<sdk::X3DNode> sceneNodeOf(const x3d_session &session, const sdk::X3DNode *target) {
   std::shared_ptr<sdk::X3DNode> found;
   std::unordered_set<const sdk::X3DNode *> seen;
-  std::function<void(const std::shared_ptr<sdk::X3DNode> &)> walk =
-      [&](const std::shared_ptr<sdk::X3DNode> &node) {
-        if (found || !node || !seen.insert(node.get()).second) return;
+  std::function<void(const std::shared_ptr<sdk::X3DNode> &, std::size_t)> walk =
+      [&](const std::shared_ptr<sdk::X3DNode> &node, std::size_t depth) {
+        if (found || !node || depth >= x3d::kMaxNestingDepth || !seen.insert(node.get()).second)
+          return;
         if (node.get() == target) {
           found = node;
           return;
         }
         runtime::forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<sdk::X3DNode> &c) {
-          walk(c);
+          walk(c, depth + 1);
         });
       };
   const auto &scene = session.runtime->scene();
-  for (const auto &root : scene.rootNodes) walk(root);
-  for (const auto &peer : scene.protoPeerNodes) walk(peer);
+  for (const auto &root : scene.rootNodes) walk(root, 0);
+  for (const auto &peer : scene.protoPeerNodes) walk(peer, 0);
   return found;
 }
 
@@ -546,8 +553,10 @@ x3d_status extract(x3d_session *pointer, x3d_delta **out, bool snapshot) {
     try {
       delta->changes = snapshot ? session.runtime->fullSnapshot() : session.runtime->delta();
     } catch (const x3d::OperationCancelled &) {
-      // The extractor re-baselines on the next full snapshot.
+      // The extractor re-baselines on the next full snapshot; until then its
+      // item table may be half rebuilt, so no item is live.
       session.needsSnapshot = true;
+      session.liveItems.clear();
       operation.complete();
       throw;
     }
@@ -1113,6 +1122,26 @@ runtime::extract::RenderedTextureDesc renderedTextureAt(const x3d_session &sessi
   require(index < list.size(), X3D_ERR_NOT_FOUND, "no such RenderedTexture");
   return std::move(list[index]);
 }
+// Exactly one well-formed UTF-8 encoded scalar value, NUL-terminated.
+bool oneCodePoint(const char *text) {
+  const auto *p = reinterpret_cast<const unsigned char *>(text);
+  const unsigned char lead = p[0];
+  std::size_t length = 0;
+  uint32_t cp = 0;
+  if (lead < 0x80) { length = 1; cp = lead; }
+  else if (lead >= 0xC2 && lead <= 0xDF) { length = 2; cp = lead & 0x1Fu; }
+  else if (lead >= 0xE0 && lead <= 0xEF) { length = 3; cp = lead & 0x0Fu; }
+  else if (lead >= 0xF0 && lead <= 0xF4) { length = 4; cp = lead & 0x07u; }
+  else return false;
+  for (std::size_t i = 1; i < length; ++i) {
+    if ((p[i] & 0xC0u) != 0x80u) return false;
+    cp = (cp << 6) | (p[i] & 0x3Fu);
+  }
+  const uint32_t minimum[] = {0, 0, 0x80, 0x800, 0x10000};
+  return lead != 0 && p[length] == 0 && cp >= minimum[length] && cp <= 0x10FFFF &&
+         (cp < 0xD800 || cp > 0xDFFF);
+}
+
 x3d_topology topology(sdk::Topology value) {
   switch (value) {
   case sdk::Topology::Triangles: return X3D_TRIANGLES;
@@ -1485,11 +1514,13 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     if (has(offsetof(x3d_session_options, shader_user), sizeof(void *)) &&
         opts->shader_validator)
       options.meshOptions.shaders.validator =
-          [validator = opts->shader_validator,
-           user = opts->shader_user](const runtime::extract::ShaderProgramDesc &program) {
+          [validator = opts->shader_validator, user = opts->shader_user,
+           state = session.get()](const runtime::extract::ShaderProgramDesc &program) {
             const auto shader = copyShader(program);
             const char *error = nullptr;
+            const bool outer = std::exchange(state->validating, true);
             const bool valid = validator(user, shader.get(), &error) != 0;
+            state->validating = outer;
             return runtime::extract::ShaderValidation{
                 valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
           };
@@ -1559,7 +1590,17 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
         keepAlive.push_back(std::move(node));
       }
     }
-    session.runtime->tick(now_seconds);
+    try {
+      session.runtime->tick(now_seconds);
+    } catch (const x3d::OperationCancelled &) {
+      // A cancel requested from another thread after the check above: the
+      // runtime stopped before changing anything, and the events posted above
+      // wait in the native queue for the next tick.
+      std::move(keepAlive.begin(), keepAlive.end(), std::back_inserter(session.heldTargets));
+      operation.complete();
+      throw;
+    }
+    session.heldTargets.clear();
     session.lastTick = now_seconds;
     operation.complete();
   });
@@ -2624,6 +2665,12 @@ x3d_status x3d_session_set_pointer(x3d_session *pointer, const x3d_pointer *inpu
     auto &session = checkedSession(pointer);
     const auto &in = required(input);
     requireInteractive(session);
+    const auto finite = [](const float *v, std::size_t n) {
+      return std::all_of(v, v + n, [](float x) { return std::isfinite(x); });
+    };
+    require(std::isfinite(in.screen_x) && std::isfinite(in.screen_y) &&
+                finite(in.ray_origin, 3) && finite(in.ray_direction, 3),
+            X3D_ERR_ARGUMENT, "pointer position and ray must be finite");
     auto &ctx = session.runtime->context();
     ctx.setPointerScreen(in.screen_x, in.screen_y);
     ctx.setPointer(sdk::Ray{{in.ray_origin[0], in.ray_origin[1], in.ray_origin[2]},
@@ -2648,7 +2695,8 @@ x3d_status x3d_session_key_character(x3d_session *pointer, const char *utf8, uin
   return boundary([&] {
     auto &session = checkedSession(pointer);
     requireInteractive(session);
-    require(utf8 && *utf8, X3D_ERR_ARGUMENT, "key character is empty");
+    require(utf8 && oneCodePoint(utf8), X3D_ERR_ARGUMENT,
+            "key character must be one well-formed UTF-8 character");
     session.runtime->context().pushKeyCharacter(utf8, down != 0);
   });
 }
@@ -2657,7 +2705,20 @@ x3d_status x3d_session_action_key(x3d_session *pointer, int32_t code, uint8_t do
   return boundary([&] {
     auto &session = checkedSession(pointer);
     requireInteractive(session);
+    require(code >= 1 && code <= 20, X3D_ERR_ARGUMENT, "action key codes are 1-20 (Table 21.2)");
     session.runtime->context().pushActionKey(code, down != 0);
+  });
+}
+
+x3d_status x3d_session_string_key(x3d_session *pointer, x3d_string_key key) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireInteractive(session);
+    switch (key) {
+    case X3D_STRING_KEY_TERMINATE: session.runtime->context().pushStringTerminator(); break;
+    case X3D_STRING_KEY_DELETE: session.runtime->context().pushStringDeletion(); break;
+    default: throw Error{X3D_ERR_ARGUMENT, "unknown string key"};
+    }
   });
 }
 
