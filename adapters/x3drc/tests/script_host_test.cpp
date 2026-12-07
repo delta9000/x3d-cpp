@@ -16,7 +16,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <map>
 #include <iterator>
 #include <memory>
 #include <numeric>
@@ -47,12 +49,15 @@ struct World {
   std::vector<std::string> log;
 
   explicit World(const std::string &body, std::function<void(ScriptHostOptions &)> tune = {},
-                 milliseconds budget = milliseconds(2000)) {
+                 milliseconds budget = milliseconds(2000), const std::string &baseUrl = "") {
     const std::string doc = "<X3D profile='Full' version='4.0'><Scene>" + body + "</Scene></X3D>";
-    rt = sdk::RuntimeSession::create(sdk::parseDocument(doc, sdk::Encoding::XML));
+    // A scene with a base directory loads its Inlines from there.
+    rt = sdk::RuntimeSession::create(sdk::parseDocument(doc, sdk::Encoding::XML, baseUrl, codec::localFileProtoResolver,
+                                                        codec::localFileInlineResolver, baseUrl));
     ScriptHostOptions o;
     o.command = {X3DRC_JAVA, "-cp", X3DRC_SCRIPT_CLASSPATH, "x3drc.script.ScriptHost"};
     o.scene = &rt->scene();
+    o.document = &rt->document();
     o.resolver = resolve;
     o.log = [this](const std::string &line) { log.push_back(line); };
     if (tune) tune(o);
@@ -60,6 +65,8 @@ struct World {
     engine->setCallBudget(budget);
     scripts = std::make_shared<runtime::ScriptSystem>(engine, "x3d-cpp", "4.0", resolve);
     scripts->addEngine(ecma);
+    scripts->setScene(&rt->scene());
+    scripts->setSceneFactory(codec::makeStringSceneFactory());
     sdk::forEachNode(rt->scene(), [&](nodes::X3DNode *n) {
       if (dynamic_cast<nodes::Script *>(n)) scripts->attach(n, rt->context());
     });
@@ -206,6 +213,154 @@ TEST_CASE("nested calls read the live cascade and keep the directOutput gate") {
       CHECK(near(w.translation("Follower"), 1, 1, 1));
     }
   }
+}
+
+/// "name=value;" entries of a Browsing report.
+std::map<std::string, std::string> entries(const std::string &report) {
+  std::map<std::string, std::string> out;
+  std::size_t at = 0;
+  while (at < report.size()) {
+    const auto semi = report.find(';', at);
+    const std::string e = report.substr(at, semi - at);
+    const auto eq = e.find('=');
+    out[e.substr(0, eq)] = e.substr(eq + 1);
+    at = semi == std::string::npos ? report.size() : semi + 1;
+  }
+  return out;
+}
+
+TEST_CASE("the Java Browser, execution context and scene services reach the running scene") {
+  const auto dir = std::filesystem::temp_directory_path() / "x3drc-browsing-test";
+  std::filesystem::create_directories(dir);
+  const std::string base = dir.string() + "/";
+  std::ofstream(dir / "inlined.x3d") << "<X3D profile='Interchange' version='4.0'><Scene><Transform DEF='In'/>"
+                            "<EXPORT localDEF='In' AS='Out'/></Scene></X3D>";
+  const std::string fields = kVecIO + field("report", "SFString", "inputOutput", "-") +
+                             field("m", "SFMatrix3f", "inputOutput") + field("quads", "MFVec4f", "inputOutput") +
+                             field("pics", "MFImage", "inputOutput");
+  const std::string scene =
+      "<ProtoDeclare name='Thing'><ProtoInterface>"
+      "<field name='size' type='SFFloat' accessType='inputOutput' value='1'/></ProtoInterface>"
+      "<ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+      "<ExternProtoDeclare name='Far' url='\"far.x3d\"'>"
+      "<field name='x' type='SFInt32' accessType='inputOutput'/></ExternProtoDeclare>"
+      "<Viewpoint DEF='V1' description='one'/><Viewpoint DEF='V2' description='two'/>"
+      "<Transform DEF='Source'/><Transform DEF='Probe' translation='4 0 0'/>"
+      "<Shape><Appearance><PixelTexture DEF='Pix' image='2 1 3 0xFF0000 0x00FF00'/></Appearance><Box/></Shape>"
+      "<Inline DEF='Inl' url='\"inlined.x3d\"'/>"
+      "<IMPORT inlineDEF='Inl' importedDEF='Out' AS='Imp'/>"
+      "<EXPORT localDEF='Probe' AS='P'/>";
+
+  {
+    World w(scene + script("B", "java:Browsing", fields, true) + route("Source", "translation_changed", "B", "set_in"),
+            {}, milliseconds(2000), base);
+    const std::size_t roots = w.rt->scene().rootNodes.size();
+    w.set("Source", SFVec3f{1, 0, 0});
+    w.rt->tick(1.0);
+    auto r = entries(w.scriptField<SFString>("B", "report"));
+    CAPTURE(w.scriptField<SFString>("B", "report"));
+    CHECK(r["speed"] == "0.0"); // the viewer is not moving
+    CHECK(r["frameRate"] == "true");
+    CHECK(r["profiles"] == "7");
+    CHECK(r["interchangeHasCore"] == "true");
+    CHECK(r["unknownProfile"] == "!NotSupportedException");
+    CHECK(r["component"] == "<component name='Grouping' level='1'/>");
+    CHECK(r["componentTooHigh"] == "!NotSupportedException");
+    CHECK(r["properties"] == "true");
+    CHECK(r["rendering"] == "0");
+    CHECK(r["profile"] == "Full");
+    CHECK(r["version"] == "4.0");
+    CHECK(r["named"].find("Probe") != std::string::npos);
+    CHECK(r["routes"] == "Transform.translation->set_in"); // canonical field names
+    CHECK(r["probeFields"] == "true");
+    CHECK(r["selfFields"] == "true");
+    CHECK(r["protos"] == "Thing");
+    CHECK(r["protoFields"] == "size:7:3");
+    CHECK(r["externs"] == "Far");
+    CHECK(r["externState"] == "1"); // NOT_STARTED: no instance names it
+    CHECK(r["externUrl"] == "far.x3d");
+    CHECK(r["createProto"] == "!NotSupportedException");
+    CHECK(r["exports"] == "P");
+    CHECK(r["exported"] == "Transform");
+    CHECK(r["updateExport"] == "P,S2|P");
+    CHECK(r["alias"] == "4.0");
+    CHECK(r["aliasGone"] == "!InvalidFieldException");
+    CHECK(r["meta"] == "v|false");
+    CHECK(r["imported"] == "Transform");
+    CHECK(r["importUpdate"] == "Transform");
+    CHECK(r["fromString"] == "Transform|1");
+    CHECK(r["fromStream"] == "Group");
+    CHECK(r["importDocument"] == "Shape");
+    CHECK(r["fromUrlSync"] == "!NotSupportedException");
+    CHECK(r["createNode"] == "Group");
+    CHECK(r["createScene"] == "Interchange|1|Group");
+    CHECK(r["image"] == "2x1x3|ff00|ff00ff00");
+    CHECK(r["matrix"] == "37");
+    CHECK(r["vec4s"] == "2");
+    CHECK(r["images"] == "!InvalidFieldValueException");
+    CHECK(r["imagesFlat"] == "2|9|2");
+    CHECK(r["nodeType"] == "!NotSupportedException");
+    CHECK(r["metadata"] == "null");
+    CHECK(r["disposed"] == "!InvalidNodeException");
+    CHECK(r["nextViewpoint"] == "ok");
+
+    // The scene saw the changes.
+    CHECK(w.rt->scene().rootNodes.size() == roots + 1);
+    CHECK_FALSE(w.rt->scene().defs.contains("Alias"));
+    CHECK_FALSE(w.rt->scene().defs.contains("Mine"));
+    auto *pix = w.node("Pix");
+    const auto img = std::any_cast<SFImage>(runtime::findField(*pix, "image")->get(*pix));
+    CHECK(img.width == 1);
+    CHECK(img.height == 2);
+    CHECK(img.numComponents == 4);
+    // X3D rows run bottom to top: the image's top row (blue) is the last pixel.
+    CHECK(std::vector<unsigned char>(img.data.begin() + 4, img.data.end()) ==
+          std::vector<unsigned char>{0, 0, 255, 255});
+    CHECK(w.scriptField<SFMatrix3f>("B", "m").matrix[1][1] == 2.0f);
+    CHECK(w.scriptField<MFVec4f>("B", "quads").size() == 2);
+    auto *v2 = w.node("V2");
+    CHECK(std::any_cast<SFBool>(runtime::findField(*v2, "isBound")->get(*v2)));
+  }
+  {
+    // directOutput FALSE: reads work; changes to the scene's tables are refused.
+    World w(scene + script("B", "java:Browsing", fields, false) + route("Source", "translation_changed", "B", "set_in"),
+            {}, milliseconds(2000), base);
+    w.set("Source", SFVec3f{1, 0, 0});
+    w.rt->tick(1.0);
+    auto r = entries(w.scriptField<SFString>("B", "report"));
+    CAPTURE(w.scriptField<SFString>("B", "report"));
+    CHECK(r["exports"] == "P");
+    CHECK(r["updateExport"] == "!InvalidWritableFieldException");
+    CHECK(r["alias"] == "!InvalidWritableFieldException");
+    CHECK(r["meta"] == "!InvalidWritableFieldException");
+    CHECK(r["importUpdate"] == "!InvalidWritableFieldException");
+    CHECK(r["fromString"] == "!InvalidWritableFieldException");
+    CHECK(r["createScene"] == "Interchange|1|Group");
+  }
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("a listener on another node's field hears each event at its timestamp") {
+  const std::string fields = field("out", "SFVec3f", "outputOnly") + field("seen", "SFInt32", "inputOutput", "0") +
+                             field("set_stop", "SFBool", "inputOnly");
+  World w("<Transform DEF='Probe'/><Transform DEF='Seen'/>" + script("W", "java:Watcher", fields) +
+          route("W", "out", "Seen", "set_translation"));
+  w.rt->tick(0.5); // initialize adds the listener
+  w.set("Probe", SFVec3f{1, 2, 3});
+  w.rt->tick(1.0);
+  // The copy joined the cascade that carried the event.
+  CHECK(near(w.translation("Seen"), 1, 2, 3));
+  CHECK(w.scriptField<SFInt32>("W", "seen") == 1);
+  w.set("Probe", SFVec3f{4, 5, 6});
+  w.rt->tick(2.0);
+  CHECK(near(w.translation("Seen"), 4, 5, 6));
+  CHECK(w.scriptField<SFInt32>("W", "seen") == 2);
+  w.rt->context().postEvent(w.node("W"), "set_stop", std::any(SFBool{true}));
+  w.rt->tick(3.0);
+  w.set("Probe", SFVec3f{7, 8, 9});
+  w.rt->tick(4.0);
+  CHECK(near(w.translation("Seen"), 4, 5, 6));
+  CHECK(w.scriptField<SFInt32>("W", "seen") == 2);
 }
 
 TEST_CASE("one output per field, the last value; a non-finite value costs only that output") {

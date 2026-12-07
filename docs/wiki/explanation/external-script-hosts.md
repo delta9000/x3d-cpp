@@ -2,7 +2,7 @@
 title: External Script hosts
 summary: How a Script program can run in another process (a Java VM) and still take part in the event cascade, over the X3DRC wire.
 tags: [explanation, script, x3drc, java]
-updated: 2026-12-05
+updated: 2026-12-07
 related:
   - tick-model.md
   - ../reference/x3drc.md
@@ -20,7 +20,7 @@ covers using it.
 
 The code is `ProxyScriptEngine` (`adapters/x3drc/include/x3drc/script_host.hpp`) and a Java host
 (`adapters/x3drc/java/`, built into `x3drc-script-host.jar`) that runs Script classes written
-against a subset of `org.web3d.x3d.sai`. `x3d sim` and `x3drc-serve` use them under `--java`. The
+against `org.web3d.x3d.sai`. `x3d sim` and `x3drc-serve` use them under `--java`. The
 host wire is outside the X3DRC 0.1 contract.
 
 ## Why a plain X3DRC client is not enough
@@ -73,18 +73,35 @@ sequenceDiagram
 
 ## Java API
 
-The host implements this subset of `org.web3d.x3d.sai`, with the names and signatures of the
-Xj3D javadoc of that package. Constants in `X3DFieldTypes` have this host's own numbers.
+The host implements `org.web3d.x3d.sai` with the names and signatures of the Xj3D javadoc of that
+package. `X3DFieldTypes` uses Xj3D's numbers, so classes compiled against Xj3D (which inline the
+constants) see the same values; SFVec4f/4d, MFVec4f/4d and the matrix types, which Xj3D lacks, are
+numbered from 33.
 
-| Area | Present | Missing |
-|---|---|---|
-| Lifecycle | `X3DScriptImplementation` (`setBrowser`, `setFields`, `initialize`, `eventsProcessed`, `shutdown`), `X3DPerFrameObserverScript.prepareEvents` | — |
-| Events | `X3DField.addX3DEventListener`, `X3DFieldEventListener.readableFieldChanged`, `X3DFieldEvent` (`getSource`, `getTime`, `getData`) | Listeners on other nodes' fields (`NotSupportedException`) |
-| Fields | SF and MF Bool, Int32, Float, Double, Time, String, Node; SFVec2f/3f/4f, SFVec2d/3d/4d, SFColor, SFColorRGBA, SFRotation; MFVec2f/3f, MFVec2d/3d, MFColor, MFColorRGBA, MFRotation; `X3DFieldDefinition` | SFImage, MFImage, matrices, quaternions, MFVec4f/4d (a plain `X3DField`) |
-| Nodes | `X3DNode.getField`, `getNodeName`; `X3DScriptNode` for the Script itself | Abstract node interfaces (`X3DGroupingNode`, …) |
-| Browser | `getName`, `getVersion`, `getDescription`, `setDescription`, `print`, `println`, `getExecutionContext` | `getCurrentSpeed` and `getCurrentFrameRate` return 0; scene creation, `loadURL`, `replaceWorld`, viewpoints |
-| Execution context | `getNamedNode`, `addRoute`, `removeRoute` | Root nodes, PROTOs, `createNode` |
-| Exceptions | `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `NotSupportedException` | — |
+| Area | Provided |
+|---|---|
+| Lifecycle | `X3DScriptImplementation` (`setBrowser`, `setFields`, `initialize`, `eventsProcessed`, `shutdown`), `X3DPerFrameObserverScript.prepareEvents` |
+| Events | `X3DField.addX3DEventListener` on the Script's own fields and on any readable field of another node (`sai.watch`: the listener runs as the runtime delivers each event to that field, at its timestamp, and its writes join that cascade); `X3DFieldEvent` (`getSource`, `getTime`, `getData`) |
+| Fields | Every X3D field type: SF and MF Bool, Int32, Float, Double, Time, String, Node, Vec2f/3f/4f, Vec2d/3d/4d, Color, ColorRGBA, Rotation, Matrix3f/3d/4f/4d, Image. `SFImage` and `MFImage` also read and write `java.awt.image` images (rows top to bottom; X3D stores them bottom to top) |
+| Nodes | `getNodeName`, `getField`, `getFieldDefinitions` (author fields included), `getMetadata`/`setMetadata` (the `metadata` field), `realize`/`isRealized`, `dispose` (drops the handle; the node stays); `X3DScriptNode` for the Script itself |
+| Browser | `getName`, `getVersion`, `getCurrentSpeed`, `getCurrentFrameRate`, descriptions, `print`, `println`, `getSupportedProfiles`, `getProfile`, `getSupportedComponents`, `getComponentInfo`, `createScene`, `createX3DFromString`, `createX3DFromStream`, `importDocument` (the DOM node serialized as XML), `createX3DFromURL(url, node, event)`, `loadURL` (parameters become `key=value` strings), `replaceWorld` (the scene's root nodes), `first`/`last`/`next`/`previousViewpoint` with and without a layer, `getBrowserProperties` |
+| Execution context and scene | `getSpecificationVersion`, `getEncoding` (from the world url's extension), `getProfile`, `getComponents`, `getWorldURL`, `getRoutes`, `addRoute`, `removeRoute`, `getNamedNodes`, `getNamedNode`, `updateNamedNode`, `removeNamedNode`, `getImportedNode`, `updateImportedNode`, `removeImportedNode`, `getRootNodes`, `addRootNode`, `removeRootNode`, `createNode`, metadata (`addMetaData`, `getMetaData`, `removeMetaData`), exports (`getExportedNode(s)`, `updateExportedNode`, `removeExportedNode`), PROTO and EXTERNPROTO declarations (names, field definitions, urls, load state) |
+| Exceptions | `InvalidFieldException`, `InvalidNodeException`, `InvalidFieldValueException`, `InvalidWritableFieldException`, `InvalidRouteException`, `InvalidOperationTimingException`, `InvalidURLException`, `NotSupportedException` |
+
+Changes to the scene's tables (named nodes, imports, exports, metadata, root nodes) and writes to
+other nodes need `directOutput TRUE`, as `addRootNode` does for ECMAScript.
+
+| Interpretation | Reason |
+|---|---|
+| `createX3DFromURL(String[])` throws `NotSupportedException` | It returns the scene, so it would block the cascade on a fetch; the runtime never does. The three-argument form fetches through the runtime and sends the root nodes to an MFNode input. |
+| `createProto`, `X3DProtoDeclaration.createInstance` and the PROTO declaration edits throw `NotSupportedException` | The runtime expands PROTO instances when the scene loads; no Script binding instances one later. |
+| `getNodeType` and `X3DProtoInstance.getImplementationTypes` throw `NotSupportedException`; nodes have no per-type Java interfaces | The binding has no node type constant table. `getNodeName` and `getFieldDefinitions` describe a node. |
+| `getRenderingProperties` is empty | The runtime does not render. |
+| Profile and component titles are their names; `getProviderURL` is empty | The runtime keeps no other text for them. |
+| A scene from `createX3DFromString`, `createX3DFromStream` or `importDocument` holds the text's root nodes only; its `getProfile` is null | The runtime's text parser keeps no DEF names, ROUTEs, IMPORT/EXPORT or header from Script text (as for ECMAScript); Inline and EXTERNPROTO urls in it are not fetched, so `fileParent` has no use. Names, exports and metadata added to such a scene stay with it. |
+| `getRoutes` names fields by their canonical names (`translation`, not `translation_changed`) | The event graph stores ROUTEs that way. |
+| A flat `MFImage` edit (`append(int)`, `set1Value(int, int)`, …) must leave whole images | The field holds whole images only; an edit that leaves part of one throws `InvalidFieldValueException`. |
+| `getEncoding` comes from the world url's extension; `JSON_ENCODING` (128) is added | The runtime does not keep the encoding a world was read from; Xj3D's constants predate JSON. |
 
 ## Wire
 
@@ -104,21 +121,52 @@ All of these are additions to X3DRC; none are in 0.1.
 | host → runtime | `sai.setField` | `script`, `call`, `at`, `field`, `value` | `{}` |
 | host → runtime | `sai.addRoute`, `sai.deleteRoute` | `script`, `call`, `from: {at, field}`, `to: {at, field}` | `{}` |
 | host → runtime | `sai.print` | `script`, `call`, `message` | `{}` |
+| runtime → host | `script.notify` | `script`, `watch`, `time` | `{outputs}` |
+| host → runtime | `sai.watch` | `script`, `call`, `at`, `field` (readable) | `{watch}`; at most `maxWatchesPerScript` (1024) per Script |
+| host → runtime | `sai.unwatch` | `script`, `call`, `watch` | `{}` |
+| host → runtime | `sai.browser` | `script`, `call`, `op`, `args` | `{value}`; see below |
 | host → runtime | `sai.loadClass` | `script`, `call`, `path` (relative to the Script's url, `[A-Za-z0-9_$./]`, ending `.class`; `..` segments only at the start and never above the url's own directories) | `{bytes}` (base64), fetched as a Script asset |
 
 `at` is `"$self"`, a node handle `"$n-…"`, or a DEF name in the root scene. A Script may name
 only handles the runtime gave it (field values, events, `sai.getNode` results), in `at` and in
 `{"$ref"}` values; any other handle gets `stale_handle`. Inline-qualified names are refused. Script ids are `s-1`, `s-2`, … per engine.
 
+`sai.browser` runs one Browser or scene service. The ops shared with ECMAScript
+(`runtime::browser`, `runtime/script/BrowserServices.hpp`) take `args` in their field types; the
+rest are the host's own.
+
+| `op` | `args` | `value` |
+|---|---|---|
+| `currentSpeed`, `currentFrameRate`, `worldURL`, `rootNodes` | none | number, string, node array |
+| `getNamedNode`, `createNode` | name | node |
+| `addRootNode`, `removeRootNode` | node | null (directOutput) |
+| `createX3DFromString` | text | node array |
+| `createX3DFromURL` | urls, node, MFNode input | null |
+| `loadURL` | urls, parameters | null |
+| `replaceWorld` | node array | null |
+| `routes` | none | `[{from: {node, field}, to: {node, field}}]` |
+| `fieldDefinitions` | address (`at`) | `[{name, type, access}]` |
+| `namedNodes`, `exportedNodes` | none | sorted names |
+| `exportedNode`, `importedNode` | name | node |
+| `updateNamedNode` | name, node | null (directOutput) |
+| `removeNamedNode`, `removeExportedNode`, `removeImportedNode`, `removeMetaData` | name | null (directOutput) |
+| `updateExportedNode` | DEF name, exported name | null (directOutput) |
+| `updateImportedNode` | exported name, local name, Inline | null (directOutput); the Inline must be loaded and have a DEF name |
+| `addMetaData` | name, content | null (directOutput) |
+| `document` | none | `{version, profile, components: [{name, level}], meta: [[name, content]]}` |
+| `profiles` | none | `[{name, components}]`, the seven profiles |
+| `protoDeclarations` | none | `[{name, fields, urls?, state?}]`; an EXTERNPROTO has `urls` and `state` (`unused`, `loading`, `loaded`, `failed`) |
+| `viewpoint` | layer (-1 for the navigation layer), `first`/`last`/`next`/`previous` | null; binds that viewpoint among those a user may select |
+
 | Code | `data.kind` | When |
 |---|---|---|
-| -32012 | `denied` | directOutput FALSE and a write to another node or a route edit; an Inline-qualified name |
+| -32012 | `denied` | directOutput FALSE and a write to another node, a route edit or a change to the scene's tables; an Inline-qualified name |
 | -32013 | `not_found` | Unknown node, field, script or class |
 | -32014 | `stale_handle` | A node handle or reference that no longer names a live node |
 | -32015 | `invalid_value` | The value does not decode as the field's type (non-finite numbers included) |
 | -32016 | `type_mismatch` | A ROUTE between fields of different types |
 | -32017 | `access` | A write to one of the Script's own fields other than its outputs |
-| -32022 | `resource_limit` | More than `maxNestedPerCall` nested requests in one call |
+| -32022 | `resource_limit` | More than `maxNestedPerCall` nested requests in one call, or `maxWatchesPerScript` listeners |
 | -32025 | `not_in_callback` | A `sai.*` request whose `call` is not waiting, or names another script |
 | -32030 | `script_error` | The program threw; the runtime logs it and the cascade goes on |
 
@@ -143,7 +191,7 @@ JVM each.
 
 ## What the smoke tests show
 
-`x3drc_script_host_test` (15 cases, ctest label `java`) runs a real JVM per world. It is built only
+`x3drc_script_host_test` (17 cases, ctest label `java`) runs a real JVM per world. It is built only
 when CMake finds Java 17 or newer; `-DX3D_CPP_X3DRC_REQUIRE_JAVA=ON` makes a missing JDK a configure
 error.
 
@@ -163,6 +211,8 @@ GitHub `cpp` job runs both with the runner's JDK 17; `mise run build-java` runs 
 | Crash | `Runtime.halt(3)` mid-event: the tick finishes in about 8 ms with "exited with status 3" logged. The next timestamp restarts the host and the Script works again with fresh state; after `maxRestarts` the host stays down and events drop at once. |
 | Wire abuse | A nested write naming a finished call is refused; a non-JSON line fails only that call; a Browser call from another thread throws `InvalidOperationTimingException`; a host that floods requests and stops reading is killed within its budget. |
 | url change | `shutdown()` runs and its output lands. |
+| Browser and scene services | One handler calls each Browser, execution-context and scene service and checks the result against the scene (profiles, components, routes, field definitions, PROTO and EXTERNPROTO declarations, named, imported and exported nodes, metadata, root nodes, scene creation from text, a stream and a DOM node, an `SFImage` read and written through `java.awt.image`, matrix, `MFVec4f` and `MFImage` fields, the next viewpoint bound). With directOutput FALSE the reads still work and every change to the scene's tables throws `InvalidWritableFieldException`. |
+| Listeners on other nodes | A listener on `Probe.translation` copies each event to an output that reaches a ROUTE in the same tick; after `removeX3DEventListener` it hears nothing. |
 | Engine choice | With a JVM, Java-first urls run on Java, ECMAScript-first on Duktape; an ECMAScript entry that fails to compile, a missing `.class`, an unknown `java:` class and a file neither engine takes each give way to the next entry. A url change moves a Script from Java to ECMAScript. Without a JVM (a host command that does not exist) every Script with an ECMAScript entry runs on Duktape, a Java-only Script stays inert, and ticks cost nothing extra. |
 | Latency | Below. |
 

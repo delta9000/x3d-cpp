@@ -3054,9 +3054,18 @@
   component: Scripting
   clause: "F.5 Table F.3 (Script); 29.2.8; 29.4.1"
   severity: major
-  status: deferred
-  summary: The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against a subset of the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
-  note: "ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. Tests: x3drc_script_host_test and x3drc_java_hosts (label java). Missing from the binding: listeners on other nodes' fields, SFImage/MFImage, matrix and quaternion fields, abstract node interfaces, scene creation, loadURL, replaceWorld, root nodes, PROTOs and createNode; getCurrentSpeed and getCurrentFrameRate return 0 (docs/wiki/explanation/external-script-hosts.md). Acceptance: a declared Full host runs Java Script fixtures with the applicable SAI binding and ordered URL fallback; this does not require adding a JVM dependency to the default SDK."
+  status: closed
+  summary: The published Full profile requires Java scripting in addition to ECMAScript; Java Scripts run out of process against the ISO/IEC 19777-2 org.web3d.x3d.sai binding.
+  note: "ProxyScriptEngine (adapters/x3drc) runs .class and java: url entries in a JVM over the X3DRC wire, and ScriptSystem picks the engine per url entry with ordered fallback (ADR-0097); x3d sim and x3drc-serve enable it with --java. The host implements the Browser, execution-context and scene services, every field type (images and matrices included) and listeners on other nodes' fields; what it does not provide, and why, is JAVA-SAI-INTERPRETATIONS (docs/wiki/explanation/external-script-hosts.md). Tests: x3drc_script_host_test and x3drc_java_hosts (label java). No JVM dependency enters the default SDK."
+- id: JAVA-SAI-INTERPRETATIONS
+  nodes: [Script]
+  component: Scripting
+  clause: "ISO/IEC 19777-2; 29.2.8"
+  severity: minor
+  status: closed
+  kind: interpretation
+  summary: "The Java binding does not block on fetches, instance PROTOs at run time or give node type constants: synchronous createX3DFromURL, createProto, createInstance, PROTO declaration edits, getNodeType and getImplementationTypes throw NotSupportedException."
+  note: "The runtime never blocks a cascade on a fetch, so the three-argument createX3DFromURL (fetch, then send the root nodes to an MFNode input) replaces the synchronous form. PROTOs expand when the scene loads and no Script binding instances one later, so PROTO declarations are read-only (names, field definitions, EXTERNPROTO urls and load state). The binding has no node type constant table; getNodeName and getFieldDefinitions describe a node. getRenderingProperties is empty (no renderer); profile and component titles are their names. Scenes built from Script text keep the text's root nodes only, as ECMAScript's createX3DFromString does. x3drc_script_host_test checks each NotSupportedException."
 - id: REQ-FTP
   interfaces: [X3DUrlObject]
   component: Networking
