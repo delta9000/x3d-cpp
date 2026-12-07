@@ -17,6 +17,9 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
+#include <limits>
 #include <cmath>
 #include <cstdio>
 #include <cstddef>
@@ -46,6 +49,10 @@ struct x3d_doc {
   std::string baseDir;
 };
 
+struct x3d_cancel {
+  std::atomic<bool> requested{false};
+};
+
 struct x3d_diagnostics {
   struct Entry {
     x3d_diagnostic_category category;
@@ -71,19 +78,22 @@ struct x3d_session {
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
+  const x3d_cancel *cancel = nullptr;
+  bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
-  std::unordered_map<std::string, std::vector<std::unique_ptr<x3d_node>>> nodes;
+  // Handle caches and the views below are filled by read-only calls.
+  mutable std::unordered_map<std::string, std::vector<std::unique_ptr<x3d_node>>> nodes;
   std::vector<PendingEvent> pending;
   // Runtime listener ids this API issued; only these may be removed through it.
   std::unordered_set<x3d_listener_id> listeners;
   std::unordered_set<uint32_t> liveItems;
   // Handles for nodes without a DEF name (viewpoints), one per identity. They
   // stay allocated until destroy so a host's stale pointer is never dangling.
-  std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
-  std::string viewpointDescription, viewpointType, targetDescription, nodeType, fieldName;
+  mutable std::unordered_map<sdk::NodeId, std::unique_ptr<x3d_node>> anonymous;
+  mutable std::string viewpointDescription, viewpointType, targetDescription, nodeType, fieldName;
   // Views handed out by x3d_session_rendered_texture.
-  runtime::extract::RenderedTextureDesc renderedTexture;
-  std::vector<x3d_string> renderedTextureUrls;
+  mutable runtime::extract::RenderedTextureDesc renderedTexture;
+  mutable std::vector<x3d_string> renderedTextureUrls;
   x3d_anchor_handler anchorHandler = nullptr;
   void *anchorUser = nullptr;
   x3d_browser_handler browserHandler = nullptr;
@@ -216,6 +226,8 @@ x3d_status boundary(F &&fn, x3d_status runtimeError = X3D_ERR_INTERNAL) noexcept
     return fail(e.status, e.message);
   } catch (const OwnedError &e) {
     return fail(e.status, e.message.c_str());
+  } catch (const x3d::OperationCancelled &e) {
+    return fail(X3D_ERR_CANCELLED, e.what());
   } catch (const x3d::ParseResourceLimitError &e) {
     return fail(X3D_ERR_LIMIT, e.what());
   } catch (const std::bad_alloc &e) {
@@ -352,7 +364,7 @@ FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const 
 
 // A stable handle for `node`: its DEF binding when it has one, else an
 // anonymous handle that follows the node until it is detached.
-const x3d_node *handleFor(x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node) {
+const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node) {
   const auto id = session.runtime->idOf(node);
   const std::string def = node->getDEF();
   if (!def.empty() && session.runtime->scene().resolve(def) == node) {
@@ -451,7 +463,7 @@ x3d_access accessOf(AccessType access) {
   return X3D_ACCESS_INPUT_OUTPUT;
 }
 
-x3d_field_desc describe(x3d_session &session, const FieldInfo &field) {
+x3d_field_desc describe(const x3d_session &session, const FieldInfo &field) {
   session.fieldName = field.x3dName;
   return {session.fieldName.c_str(), x3d::c_api::typeTag(field), accessOf(field.access)};
 }
@@ -476,9 +488,19 @@ x3d_status extract(x3d_session *pointer, x3d_delta **out, bool snapshot) {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
     requireIdle(session);
+    require(snapshot || !session.needsSnapshot, X3D_ERR_CANCELLED,
+            "an extraction was cancelled: call x3d_session_snapshot");
     auto delta = std::make_unique<x3d_delta>();
     SessionOperation operation(session);
-    delta->changes = snapshot ? session.runtime->fullSnapshot() : session.runtime->delta();
+    try {
+      delta->changes = snapshot ? session.runtime->fullSnapshot() : session.runtime->delta();
+    } catch (const x3d::OperationCancelled &) {
+      // The extractor re-baselines on the next full snapshot.
+      session.needsSnapshot = true;
+      operation.complete();
+      throw;
+    }
+    session.needsSnapshot = false;
     if (snapshot) session.liveItems.clear();
     for (const auto id : delta->changes.removed) session.liveItems.erase(id);
     session.liveItems.insert(delta->changes.added.begin(), delta->changes.added.end());
@@ -1003,23 +1025,102 @@ static void checkLoad(const sdk::LoadResult &loaded) {
   switch (loaded.status) {
   case Status::Ok: return;
   case Status::IoError: throw OwnedError{X3D_ERR_IO, loaded.message};
-  case Status::LimitExceeded:
-  case Status::Cancelled: // the C API passes no Budget, so this is not reached
-    throw OwnedError{X3D_ERR_LIMIT, loaded.message};
+  case Status::LimitExceeded: throw OwnedError{X3D_ERR_LIMIT, loaded.message};
+  case Status::Cancelled: throw OwnedError{X3D_ERR_CANCELLED, loaded.message};
   case Status::Pending: throw OwnedError{X3D_PENDING, loaded.message};
   case Status::ParseError: break;
   }
   throw OwnedError{X3D_ERR_PARSE, loaded.message};
 }
 
+} // extern "C"
+
+namespace {
+// A field of a caller's options struct, or nullopt past its struct_size.
+template <class Options, class T>
+std::optional<T> optionField(const Options *opts, std::size_t offset, const T &value) {
+  if (!opts || opts->struct_size < offset + sizeof(T)) return std::nullopt;
+  return value;
+}
+#define X3D_LOAD_OPTION(opts, member) \
+  optionField(opts, offsetof(x3d_load_options, member), (opts)->member)
+
+struct LoadSettings {
+  x3d::codec::ParseLimits limits;
+  sdk::Encoding encoding = sdk::Encoding::Unknown;
+  const char *baseDir = nullptr;
+  x3d_resource_handler handler = nullptr;
+  void *user = nullptr;
+};
+
+LoadSettings loadSettings(const x3d_load_options *opts) {
+  LoadSettings settings;
+  if (!opts) return settings;
+  require(opts->struct_size >= offsetof(x3d_load_options, encoding) + sizeof(x3d_encoding),
+          X3D_ERR_ARGUMENT, "x3d_load_options.struct_size is too small");
+  settings.encoding = parseEncoding(opts->encoding);
+  settings.baseDir = X3D_LOAD_OPTION(opts, base_dir).value_or(nullptr);
+  settings.handler = X3D_LOAD_OPTION(opts, resource_handler).value_or(nullptr);
+  settings.user = X3D_LOAD_OPTION(opts, resource_user).value_or(nullptr);
+  if (const auto *cancel = X3D_LOAD_OPTION(opts, cancel).value_or(nullptr))
+    settings.limits.budget.cancel = &cancel->requested;
+  const double timeout = X3D_LOAD_OPTION(opts, timeout_seconds).value_or(0.0);
+  require(!std::isnan(timeout), X3D_ERR_ARGUMENT, "timeout_seconds is NaN");
+  if (timeout > 0) {
+    const auto now = std::chrono::steady_clock::now();
+    const auto room = std::chrono::duration<double>(
+        std::chrono::steady_clock::time_point::max() - now).count();
+    if (timeout < room)
+      settings.limits.budget.deadline =
+          now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                    std::chrono::duration<double>(timeout));
+  }
+  auto limit = [](std::size_t &target, std::optional<uint64_t> value) {
+    if (value && *value)
+      target = static_cast<std::size_t>(
+          std::min<uint64_t>(*value, std::numeric_limits<std::size_t>::max()));
+  };
+  limit(settings.limits.maxInputBytes, X3D_LOAD_OPTION(opts, max_input_bytes));
+  limit(settings.limits.maxDocumentDepth, X3D_LOAD_OPTION(opts, max_document_depth));
+  limit(settings.limits.maxNodes, X3D_LOAD_OPTION(opts, max_nodes));
+  limit(settings.limits.maxProtoInstances, X3D_LOAD_OPTION(opts, max_proto_instances));
+  limit(settings.limits.maxInlineLoads, X3D_LOAD_OPTION(opts, max_inline_loads));
+  limit(settings.limits.maxFieldElements, X3D_LOAD_OPTION(opts, max_field_elements));
+  return settings;
+}
+#undef X3D_LOAD_OPTION
+} // namespace
+
+extern "C" {
+
+x3d_status x3d_cancel_create(x3d_cancel **out) {
+  return boundary([&] { output(out) = new x3d_cancel; });
+}
+
+void x3d_cancel_request(x3d_cancel *cancel) {
+  if (cancel) cancel->requested.store(true, std::memory_order_relaxed);
+}
+
+void x3d_cancel_reset(x3d_cancel *cancel) {
+  if (cancel) cancel->requested.store(false, std::memory_order_relaxed);
+}
+
+void x3d_cancel_free(x3d_cancel *cancel) { delete cancel; }
+
 x3d_status x3d_doc_load_file(const char *path, x3d_doc **out) {
+  return x3d_doc_load_file_with_options(path, nullptr, out);
+}
+
+x3d_status x3d_doc_load_file_with_options(const char *path, const x3d_load_options *options,
+                                          x3d_doc **out) {
   return boundary([&] {
     auto &result = output(out);
     require(path && *path, X3D_ERR_ARGUMENT, "file path is empty");
+    const auto settings = loadSettings(options);
     const auto file = std::filesystem::absolute(path);
-    auto loaded = sdk::loadFile(file.string());
-    checkLoad(loaded);
     auto base = file.parent_path().string();
+    auto loaded = sdk::loadFile(file.string(), "", settings.limits);
+    checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base)};
   });
 }
@@ -1034,20 +1135,33 @@ x3d_status x3d_doc_load_memory_with_resources(const char *data, size_t size,
                                               x3d_encoding encoding, const char *base_dir,
                                               x3d_resource_handler handler, void *user,
                                               x3d_doc **out) {
+  x3d_load_options options{};
+  options.struct_size = sizeof options;
+  options.encoding = encoding;
+  options.base_dir = base_dir;
+  options.resource_handler = handler;
+  options.resource_user = user;
+  return x3d_doc_load_memory_with_options(data, size, &options, out);
+}
+
+x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
+                                            const x3d_load_options *options, x3d_doc **out) {
   return boundary([&] {
     auto &result = output(out);
     require(data && size, X3D_ERR_ARGUMENT, "document bytes are empty");
-    const auto hint = parseEncoding(encoding);
-    require(size <= x3d::codec::ParseLimits{}.maxInputBytes, X3D_ERR_LIMIT,
+    const auto settings = loadSettings(options);
+    require(size <= settings.limits.maxInputBytes, X3D_ERR_LIMIT,
             "document exceeds the input byte limit");
-    auto base = baseDirectory(base_dir);
+    auto base = baseDirectory(settings.baseDir);
     sdk::LoadResult loaded;
-    if (handler) {
-      const auto loaders = x3d::codec::assetResolversFrom(assetResolverFor(handler, user));
-      loaded = sdk::loadDocument(std::string(data, size), hint, base, loaders.proto,
-                                 loaders.inlineScene);
+    if (settings.handler) {
+      const auto loaders =
+          x3d::codec::assetResolversFrom(assetResolverFor(settings.handler, settings.user));
+      loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base, loaders.proto,
+                                 loaders.inlineScene, settings.limits);
     } else {
-      loaded = sdk::loadDocument(std::string(data, size), hint, base);
+      loaded = sdk::loadDocument(std::string(data, size), settings.encoding, base,
+                                 settings.limits);
     }
     checkLoad(loaded);
     result = new x3d_doc{std::move(loaded.document), std::move(base)};
@@ -1164,6 +1278,10 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
           notifyAnchor(*state, a);
         };
     }
+    if (has(offsetof(x3d_session_options, cancel), sizeof(const x3d_cancel *)) && opts->cancel) {
+      session->cancel = opts->cancel;
+      options.budget.cancel = &opts->cancel->requested;
+    }
     if (has(offsetof(x3d_session_options, emit_collision_proxies), sizeof(uint8_t)))
       options.meshOptions.emitCollisionProxies = opts->emit_collision_proxies != 0;
     if (has(offsetof(x3d_session_options, resource_user), sizeof(void *)) &&
@@ -1229,6 +1347,8 @@ x3d_status x3d_session_tick(x3d_session *pointer, double now_seconds) {
     requireIdle(session);
     require(std::isfinite(now_seconds) && (!session.lastTick || now_seconds >= *session.lastTick),
             X3D_ERR_ARGUMENT, "tick time must be finite and nondecreasing");
+    if (session.cancel && session.cancel->requested.load(std::memory_order_relaxed))
+      throw x3d::OperationCancelled("x3d_session_tick: cancelled");
     // The native queue addresses raw nodes. Keep the resolved destinations
     // alive through the drain, including if one is detached during this tick.
     std::vector<std::shared_ptr<sdk::X3DNode>> keepAlive;
@@ -1256,7 +1376,7 @@ x3d_status x3d_session_destroy(x3d_session *session) {
   });
 }
 
-x3d_status x3d_session_find_def(x3d_session *pointer, const char *def_name, const x3d_node **out) {
+x3d_status x3d_session_find_def(const x3d_session *pointer, const char *def_name, const x3d_node **out) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
@@ -1881,7 +2001,7 @@ x3d_status x3d_session_rendered_texture_count(const x3d_session *pointer, size_t
   });
 }
 
-x3d_status x3d_session_rendered_texture(x3d_session *pointer, size_t index,
+x3d_status x3d_session_rendered_texture(const x3d_session *pointer, size_t index,
                                         x3d_rendered_texture_data *out) {
   return boundary([&] {
     auto &result = output(out);
@@ -2233,7 +2353,7 @@ x3d_status x3d_session_navigation(const x3d_session *pointer, x3d_navigation_dat
   });
 }
 
-x3d_status x3d_session_viewpoint_count(x3d_session *pointer, size_t *out) {
+x3d_status x3d_session_viewpoint_count(const x3d_session *pointer, size_t *out) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
@@ -2241,7 +2361,7 @@ x3d_status x3d_session_viewpoint_count(x3d_session *pointer, size_t *out) {
   });
 }
 
-x3d_status x3d_session_viewpoint(x3d_session *pointer, size_t index, x3d_viewpoint_data *out) {
+x3d_status x3d_session_viewpoint(const x3d_session *pointer, size_t index, x3d_viewpoint_data *out) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
@@ -2267,7 +2387,7 @@ x3d_status x3d_session_bind_viewpoint(x3d_session *pointer, size_t index) {
   });
 }
 
-x3d_status x3d_session_pointer_target(x3d_session *pointer, x3d_pointer_target *out) {
+x3d_status x3d_session_pointer_target(const x3d_session *pointer, x3d_pointer_target *out) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
@@ -2294,7 +2414,7 @@ x3d_status x3d_session_pointer_target(x3d_session *pointer, x3d_pointer_target *
   });
 }
 
-x3d_status x3d_session_node_type(x3d_session *pointer, const x3d_node *handle, x3d_string *out) {
+x3d_status x3d_session_node_type(const x3d_session *pointer, const x3d_node *handle, x3d_string *out) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
@@ -2304,7 +2424,7 @@ x3d_status x3d_session_node_type(x3d_session *pointer, const x3d_node *handle, x
   });
 }
 
-x3d_status x3d_session_field_count(x3d_session *pointer, const x3d_node *handle, size_t *out) {
+x3d_status x3d_session_field_count(const x3d_session *pointer, const x3d_node *handle, size_t *out) {
   return boundary([&] {
     auto &result = output(out);
     auto &session = checkedSession(pointer);
@@ -2314,7 +2434,7 @@ x3d_status x3d_session_field_count(x3d_session *pointer, const x3d_node *handle,
   });
 }
 
-x3d_status x3d_session_field_desc(x3d_session *pointer, const x3d_node *handle, size_t index,
+x3d_status x3d_session_field_desc(const x3d_session *pointer, const x3d_node *handle, size_t index,
                                   x3d_field_desc *out) {
   return boundary([&] {
     auto &result = output(out);
@@ -2328,7 +2448,7 @@ x3d_status x3d_session_field_desc(x3d_session *pointer, const x3d_node *handle, 
   });
 }
 
-x3d_status x3d_session_find_field(x3d_session *pointer, const x3d_node *handle, const char *field,
+x3d_status x3d_session_find_field(const x3d_session *pointer, const x3d_node *handle, const char *field,
                                   x3d_field_desc *out) {
   return boundary([&] {
     auto &result = output(out);

@@ -27,10 +27,35 @@ the shared adapter embeds the SDK implementation.
 | `x3d_doc_load_file` | Loads a file using SDK encoding detection, including gzip input. |
 | `x3d_doc_load_memory` | Reads a byte range as XML, ClassicVRML, or JSON. `X3D_ENCODING_AUTO` sniffs the content. The optional base directory anchors relative includes. |
 | `x3d_doc_load_memory_with_resources` | The same, with every Inline and EXTERNPROTO document fetched through an `x3d_resource_handler` instead of the local file system. |
+| `x3d_doc_load_memory_with_options`, `x3d_doc_load_file_with_options` | The same loads with `x3d_load_options` (see [Load options and cancel](#load-options-and-cancel)). NULL options behave as `x3d_doc_load_memory` with `X3D_ENCODING_AUTO`, or as `x3d_doc_load_file`. |
+| `x3d_cancel_create`, `x3d_cancel_request`, `x3d_cancel_reset`, `x3d_cancel_free` | A cancel flag for loads and sessions. `x3d_cancel_request` may be called from any thread. |
 | `x3d_doc_validate` | Reports every [`sdk::validate`](subsystems/validation.md) diagnostic without creating a session. Categories: `RANGE`, `PROTO`, `INLINE`, `READER` (unknown node, coerced value or profile token, cyclic USE), `VERSION`, `ROUTE`, `PROFILE`, `DUPLICATE_META`, `UNUSED_PROTO`, `COORD_INDEX`, `HANIM`, `DEF_NAME`. |
 | `x3d_diagnostics_count`, `x3d_diagnostics_get` | Count or read diagnostics by zero-based index. |
 | `x3d_doc_write` | Serializes the document as XML, ClassicVRML, or JSON. The buffer size excludes the trailing NUL. |
 | `x3d_doc_free`, `x3d_diagnostics_free`, `x3d_buffer_free` | Release the respective results. |
+
+### Load options and cancel
+
+`x3d_load_options` bounds the work one load may do. `struct_size` is the
+caller's `sizeof`, and it must cover `encoding`. A zero field, or one past
+`struct_size`, keeps the default limit. The work counts cover every nested
+Inline and EXTERNPROTO document and every PROTO expansion.
+
+| Field | Effect |
+|---|---|
+| `encoding`, `base_dir`, `resource_handler`, `resource_user` | Apply to memory loads, as in `x3d_doc_load_memory_with_resources`. A file load uses the file's own directory and the local file system. |
+| `cancel` | A requested `x3d_cancel` stops the load with `X3D_ERR_CANCELLED`. |
+| `timeout_seconds` | Above 0, the load stops with `X3D_ERR_CANCELLED` once that much time has passed. |
+| `max_input_bytes`, `max_document_depth`, `max_nodes`, `max_proto_instances`, `max_inline_loads`, `max_field_elements` | Each count above its limit stops the load with `X3D_ERR_LIMIT`. `x3d_last_error` names the limit. |
+
+`x3d_session_options.cancel` governs a session. It stops
+`x3d_session_create`. It is checked before each tick, which then changes
+nothing, so queued events stay queued. It also stops snapshot and delta
+walks. Each of these returns `X3D_ERR_CANCELLED`. After a cancelled snapshot
+or delta, `x3d_session_delta` returns `X3D_ERR_CANCELLED` until
+`x3d_session_snapshot` succeeds. `x3d_cancel_reset` lets the governed
+operations run again. A typical host requests the cancel from a watchdog
+thread when a frame budget passes.
 
 Validation success means the diagnostics are available. Inspect their severity
 to determine whether the document has errors.
@@ -308,6 +333,7 @@ must not destroy the session it runs in.
 | Node | Borrowed from its session. Handles for an IMPORT alias whose binding is gone or replaced return `X3D_ERR_DETACHED`. Destroying the session ends the lifetime of all its handles. |
 | Listener | The caller owns `user` and keeps it alive while the registration can run. Callback arguments last through the callback, including nested API calls. Callbacks return normally on the ticking thread. |
 | Diagnostics, buffers, field values, meshes, deltas, materials, lights, environments, projector and EnvironmentLight lists, particles, volumes, splats | Owned by the caller. Free each with its matching release function. Views remain valid until that result is freed, including across ticks and session destruction. A caller may hand an owned result to another thread after synchronizing the transfer. |
+| Cancel | The caller frees it after every load and session that names it has finished. `x3d_cancel_request` and `x3d_cancel_reset` may run on any thread. |
 | Resource handler `user` | The caller keeps it alive through `x3d_doc_load_memory_with_resources` and for the life of a session given the handler. The handler runs on the loading or ticking thread. |
 | Browser request views | Every view in an `x3d_browser_request`, `world` included, lasts only through the callback. The document `x3d_world_document` returns is the caller's. |
 | RenderedTexture views | `urls` and `base_url` from `x3d_session_rendered_texture` belong to the session and last until its next call of that function. |
@@ -339,11 +365,18 @@ the adapter.
 | `X3D_ERR_INTERNAL` | Unexpected SDK or adapter failure. |
 | `X3D_ERR_SESSION_FAILED` | A previous tick or extraction failed after it started. Only destruction is available. |
 | `X3D_PENDING` | The resource handler answered PENDING for an EXTERNPROTO the document needs. No document is returned; load again once the bytes arrive. |
+| `X3D_ERR_CANCELLED` | An `x3d_cancel` was requested or `timeout_seconds` passed. The session stays usable. |
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major, and the shared library's `SOVERSION`
 (`libx3d_c.so.2`) and ELF symbol version (`X3D_C_2`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
-`adapters/c_api/x3d_c.map`. Major 2 added fields to `x3d_texture_data`,
+`adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
+the size, alignment and member offsets of every public struct on LP64 targets.
+`scripts/c_abi_layout.py` (run by `tests/test_c_api_layout.py`) fails when a
+layout changes within a major. The one allowed change is appending members to a
+struct that starts with `struct_size`. A new major rewrites the record with
+`--update`. Functions that only read a session take `const x3d_session *`.
+Major 2 added fields to `x3d_texture_data`,
 `x3d_material_data` and `x3d_session_options`, and the resource handler. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

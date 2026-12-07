@@ -42,7 +42,8 @@ enum {
   X3D_ERR_INTERNAL = 13,
   X3D_ERR_SESSION_FAILED = 14,
   X3D_ERR_IO = 15,           /* the file could not be opened or read */
-  X3D_PENDING = 16           /* resource bytes are still on their way: load again later */
+  X3D_PENDING = 16,          /* resource bytes are still on their way: load again later */
+  X3D_ERR_CANCELLED = 17     /* the x3d_cancel was requested or the timeout passed */
 };
 
 typedef struct x3d_doc x3d_doc;
@@ -109,6 +110,49 @@ X3D_C_API x3d_status x3d_doc_load_memory_with_resources(const char *data, size_t
                                                        const char *base_dir,
                                                        x3d_resource_handler handler,
                                                        void *user, x3d_doc **out);
+
+/* A cancel flag a host may set from any thread to stop a load, a session
+ * create, a tick or an extraction it governs. Requesting it is the only call
+ * that may come from another thread; it must outlive every use. */
+typedef struct x3d_cancel x3d_cancel;
+X3D_C_API x3d_status x3d_cancel_create(x3d_cancel **out);
+X3D_C_API void x3d_cancel_request(x3d_cancel *cancel);
+/* Clear a request so the operations it governs run again. */
+X3D_C_API void x3d_cancel_reset(x3d_cancel *cancel);
+X3D_C_API void x3d_cancel_free(x3d_cancel *cancel);
+
+/* Load settings. Zero (or a struct_size that stops before a field) keeps the
+ * default; the defaults are the limits x3d_doc_load_memory applies. A stop by
+ * cancel or timeout returns X3D_ERR_CANCELLED, a limit X3D_ERR_LIMIT. Work
+ * counts cover every nested Inline and EXTERNPROTO document and PROTO
+ * expansion. */
+typedef struct x3d_load_options {
+  uint32_t struct_size;        /* sizeof(x3d_load_options) the caller was built with. */
+  x3d_encoding encoding;       /* Memory loads only. */
+  const char *base_dir;        /* Memory loads only; NULL or empty: the current directory. */
+  x3d_resource_handler resource_handler; /* As x3d_doc_load_memory_with_resources. */
+  void *resource_user;
+  const x3d_cancel *cancel;    /* NULL: none. */
+  double timeout_seconds;      /* > 0: stop once this much time has passed. */
+  uint64_t max_input_bytes;
+  uint64_t max_document_depth;
+  uint64_t max_nodes;          /* Built-in nodes created, PROTO clones included. */
+  uint64_t max_proto_instances;
+  uint64_t max_inline_loads;
+  uint64_t max_field_elements; /* MF tokens or string characters in one field value. */
+} x3d_load_options;
+/* x3d_doc_load_file with options. encoding, base_dir and the resource handler
+ * do not apply: the file's own directory is the base and its Inline and
+ * EXTERNPROTO urls load from the local file system. NULL options behave as
+ * x3d_doc_load_file. */
+X3D_C_API x3d_status x3d_doc_load_file_with_options(const char *path,
+                                                    const x3d_load_options *options,
+                                                    x3d_doc **out);
+/* x3d_doc_load_memory_with_resources with options. NULL options behave as
+ * x3d_doc_load_memory with X3D_ENCODING_AUTO. */
+X3D_C_API x3d_status x3d_doc_load_memory_with_options(const char *data, size_t size,
+                                                      const x3d_load_options *options,
+                                                      x3d_doc **out);
 X3D_C_API void x3d_doc_free(x3d_doc *doc);
 /* AUTO is an input encoding. Use a specific encoding for output. */
 X3D_C_API x3d_status x3d_doc_write(const x3d_doc *doc, x3d_encoding encoding,
@@ -154,7 +198,7 @@ X3D_C_API x3d_status x3d_session_tick(x3d_session *session, double now_seconds);
 X3D_C_API x3d_status x3d_session_destroy(x3d_session *session);
 /* A borrowed handle to a DEF binding, valid until the session is destroyed.
  * A detached binding is reported as ERR_DETACHED when its handle is used. */
-X3D_C_API x3d_status x3d_session_find_def(x3d_session *session, const char *def_name,
+X3D_C_API x3d_status x3d_session_find_def(const x3d_session *session, const char *def_name,
                                          const x3d_node **out);
 
 typedef uint32_t x3d_field_type;
@@ -654,7 +698,7 @@ typedef struct x3d_rendered_texture_data {
 /* X3D 4.1 RenderedTexture nodes (§18.4.7) of the last extraction. Views are
  * valid until the next call of this function or x3d_session_rendered_texture_environment. */
 X3D_C_API x3d_status x3d_session_rendered_texture_count(const x3d_session *session, size_t *out);
-X3D_C_API x3d_status x3d_session_rendered_texture(x3d_session *session, size_t index,
+X3D_C_API x3d_status x3d_session_rendered_texture(const x3d_session *session, size_t index,
                                                  x3d_rendered_texture_data *out);
 /* Its Background (cleared to transparent black without one), Fog and headlight. */
 X3D_C_API x3d_status x3d_session_rendered_texture_environment(const x3d_session *session,
@@ -798,15 +842,15 @@ typedef struct x3d_field_desc {
   x3d_access access;
 } x3d_field_desc;
 /* The node's X3D type name, valid until the next call of this function. */
-X3D_C_API x3d_status x3d_session_node_type(x3d_session *session, const x3d_node *node,
+X3D_C_API x3d_status x3d_session_node_type(const x3d_session *session, const x3d_node *node,
                                           x3d_string *out);
 /* The node's fields: its reflected fields, then any author-declared
  * (Script, PROTO interface) fields. */
-X3D_C_API x3d_status x3d_session_field_count(x3d_session *session, const x3d_node *node,
+X3D_C_API x3d_status x3d_session_field_count(const x3d_session *session, const x3d_node *node,
                                             size_t *out);
-X3D_C_API x3d_status x3d_session_field_desc(x3d_session *session, const x3d_node *node,
+X3D_C_API x3d_status x3d_session_field_desc(const x3d_session *session, const x3d_node *node,
                                            size_t index, x3d_field_desc *out);
-X3D_C_API x3d_status x3d_session_find_field(x3d_session *session, const x3d_node *node,
+X3D_C_API x3d_status x3d_session_find_field(const x3d_session *session, const x3d_node *node,
                                            const char *field, x3d_field_desc *out);
 
 /* ---- Interaction: pointer, keys, navigation, viewpoints, Anchors ---- */
@@ -880,6 +924,12 @@ typedef struct x3d_session_options {
   void *browser_user;
   /* Browser.getWorldURL and currentScene.worldURL. NULL: empty. Copied. */
   const char *world_url;
+  /* Stops x3d_session_create, and is checked before each tick (the tick then
+   * changes nothing, queued events included) and during snapshot and delta
+   * walks; each returns X3D_ERR_CANCELLED. After a cancelled snapshot or delta
+   * the next delta returns X3D_ERR_CANCELLED until x3d_session_snapshot
+   * succeeds. NULL: none. Must outlive the session. */
+  const x3d_cancel *cancel;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when Scripts cannot run. Static storage. */
@@ -954,8 +1004,8 @@ typedef struct x3d_viewpoint_data {
   uint8_t bound;
 } x3d_viewpoint_data;
 /* The scene's viewpoints in document order (the browser viewpoint list). */
-X3D_C_API x3d_status x3d_session_viewpoint_count(x3d_session *session, size_t *out);
-X3D_C_API x3d_status x3d_session_viewpoint(x3d_session *session, size_t index,
+X3D_C_API x3d_status x3d_session_viewpoint_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_viewpoint(const x3d_session *session, size_t index,
                                           x3d_viewpoint_data *out);
 /* Queue set_bind TRUE on viewpoint `index` for the next tick. */
 X3D_C_API x3d_status x3d_session_bind_viewpoint(x3d_session *session, size_t index);
@@ -969,7 +1019,7 @@ typedef struct x3d_pointer_target {
 } x3d_pointer_target;
 /* What is under the current pointer, for cursor feedback. Leaves pointer,
  * hover and grab state untouched. */
-X3D_C_API x3d_status x3d_session_pointer_target(x3d_session *session, x3d_pointer_target *out);
+X3D_C_API x3d_status x3d_session_pointer_target(const x3d_session *session, x3d_pointer_target *out);
 
 #ifdef __cplusplus
 }

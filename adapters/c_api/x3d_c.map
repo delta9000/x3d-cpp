@@ -4,6 +4,10 @@ X3D_C_2 {
   global:
     x3d_abi_version;
     x3d_buffer_free;
+    x3d_cancel_create;
+    x3d_cancel_free;
+    x3d_cancel_request;
+    x3d_cancel_reset;
     x3d_delta_free;
     x3d_delta_truncated;
     x3d_delta_view;
@@ -12,7 +16,9 @@ X3D_C_2 {
     x3d_diagnostics_get;
     x3d_doc_free;
     x3d_doc_load_file;
+    x3d_doc_load_file_with_options;
     x3d_doc_load_memory;
+    x3d_doc_load_memory_with_options;
     x3d_doc_load_memory_with_resources;
     x3d_doc_validate;
     x3d_doc_write;

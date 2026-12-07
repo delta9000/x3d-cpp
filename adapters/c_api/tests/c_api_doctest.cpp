@@ -7,6 +7,9 @@
 #include <filesystem>
 #include <stdexcept>
 #include <string>
+#include <chrono>
+#include <cstddef>
+#include <cstdio>
 #include <thread>
 
 TEST_CASE("C API loads, validates and converts documents") {
@@ -678,4 +681,136 @@ TEST_CASE("C API reaches an IS-connected PROTO interface field") {
   CHECK(static_cast<const float *>(view.data)[2] == 1.0f);
   x3d_field_value_free(read);
   CHECK(x3d_session_destroy(session) == X3D_OK);
+}
+
+namespace {
+// PROTO Pk instantiates P(k-1) ten times: P7 expands to 10^7 instances.
+std::string protoBomb() {
+  std::string xml = "<X3D><Scene><ProtoDeclare name='P0'><ProtoBody><Group/></ProtoBody></ProtoDeclare>";
+  for (int k = 1; k <= 7; ++k) {
+    xml += "<ProtoDeclare name='P" + std::to_string(k) + "'><ProtoBody><Group>";
+    for (int i = 0; i < 10; ++i) xml += "<ProtoInstance name='P" + std::to_string(k - 1) + "'/>";
+    xml += "</Group></ProtoBody></ProtoDeclare>";
+  }
+  return xml + "<ProtoInstance name='P7'/></Scene></X3D>";
+}
+} // namespace
+
+TEST_CASE("C API load options: cancel, timeout and work limits") {
+  const auto bomb = protoBomb();
+  x3d_doc *doc = nullptr;
+  x3d_load_options options{};
+  options.struct_size = sizeof options;
+
+  SUBCASE("a requested cancel stops the load") {
+    x3d_cancel *cancel = nullptr;
+    REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
+    x3d_cancel_request(cancel);
+    options.cancel = cancel;
+    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+          X3D_ERR_CANCELLED);
+    CHECK(doc == nullptr);
+    x3d_cancel_reset(cancel);
+    const char small[] = "<X3D><Scene><Group/></Scene></X3D>";
+    CHECK(x3d_doc_load_memory_with_options(small, sizeof small - 1, &options, &doc) == X3D_OK);
+    x3d_doc_free(doc);
+    x3d_cancel_free(cancel);
+  }
+  SUBCASE("a cancel requested from another thread stops a running load") {
+    x3d_cancel *cancel = nullptr;
+    REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
+    options.cancel = cancel;
+    std::thread watchdog([cancel] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      x3d_cancel_request(cancel);
+    });
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+          X3D_ERR_CANCELLED);
+    watchdog.join();
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    x3d_cancel_free(cancel);
+  }
+  SUBCASE("a timeout stops the load") {
+    options.timeout_seconds = 0.05;
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+          X3D_ERR_CANCELLED);
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    CHECK(std::string(x3d_last_error()).find("deadline") != std::string::npos);
+  }
+  SUBCASE("a work limit stops the load") {
+    options.max_proto_instances = 1000;
+    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+          X3D_ERR_LIMIT);
+    CHECK(std::string(x3d_last_error()).find("maxProtoInstances") != std::string::npos);
+  }
+  SUBCASE("file loads take the same options") {
+    const auto path = std::filesystem::temp_directory_path() / "x3d_c_load_options.x3d";
+    { std::FILE *f = std::fopen(path.string().c_str(), "wb"); REQUIRE(f);
+      std::fwrite(bomb.data(), 1, bomb.size(), f); std::fclose(f); }
+    options.max_nodes = 500;
+    CHECK(x3d_doc_load_file_with_options(path.string().c_str(), &options, &doc) == X3D_ERR_LIMIT);
+    CHECK(std::string(x3d_last_error()).find("maxNodes") != std::string::npos);
+    std::filesystem::remove(path);
+  }
+  SUBCASE("a struct_size short of encoding is rejected; a short one keeps defaults") {
+    options.struct_size = 2;
+    CHECK(x3d_doc_load_memory_with_options(bomb.data(), bomb.size(), &options, &doc) ==
+          X3D_ERR_ARGUMENT);
+    options.struct_size = offsetof(x3d_load_options, max_proto_instances);
+    options.max_proto_instances = 1; // past struct_size: not read
+    const char small[] = "<X3D><Scene><ProtoDeclare name='Q'><ProtoBody><Group/></ProtoBody>"
+                         "</ProtoDeclare><ProtoInstance name='Q'/><ProtoInstance name='Q'/></Scene></X3D>";
+    CHECK(x3d_doc_load_memory_with_options(small, sizeof small - 1, &options, &doc) == X3D_OK);
+    x3d_doc_free(doc);
+  }
+}
+
+TEST_CASE("C API session cancel stops ticks and extraction without retiring the session") {
+  const char xml[] = "<X3D><Scene><Transform DEF='Root'><Shape><Box/></Shape></Transform></Scene></X3D>";
+  x3d_cancel *cancel = nullptr;
+  REQUIRE(x3d_cancel_create(&cancel) == X3D_OK);
+  x3d_doc *doc = nullptr;
+  REQUIRE(x3d_doc_load_memory(xml, sizeof xml - 1, X3D_ENCODING_AUTO, nullptr, &doc) == X3D_OK);
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.cancel = cancel;
+  x3d_session *session = nullptr;
+  REQUIRE(x3d_session_create_with_options(&doc, &options, &session) == X3D_OK);
+  x3d_delta *delta = nullptr;
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+
+  const x3d_node *root = nullptr;
+  REQUIRE(x3d_session_find_def(session, "Root", &root) == X3D_OK);
+  x3d_value value{};
+  value.type = X3D_SFVEC3F;
+  const float moved[3] = {1, 2, 3};
+  value.data = moved;
+  value.count = 1;
+  REQUIRE(x3d_session_post_event(session, root, "translation", &value) == X3D_OK);
+
+  x3d_cancel_request(cancel);
+  CHECK(x3d_session_tick(session, 0) == X3D_ERR_CANCELLED);
+  CHECK(x3d_session_snapshot(session, &delta) == X3D_ERR_CANCELLED);
+  CHECK(x3d_session_delta(session, &delta) == X3D_ERR_CANCELLED);
+  CHECK(std::string(x3d_last_error()).find("snapshot") != std::string::npos);
+
+  x3d_cancel_reset(cancel);
+  // The cancelled tick kept the queued event.
+  REQUIRE(x3d_session_tick(session, 0) == X3D_OK);
+  x3d_field_value *read = nullptr;
+  REQUIRE(x3d_session_get_field(session, root, "translation", &read) == X3D_OK);
+  x3d_value view{};
+  REQUIRE(x3d_field_value_view(read, &view) == X3D_OK);
+  CHECK(static_cast<const float *>(view.data)[2] == 3.0f);
+  x3d_field_value_free(read);
+  CHECK(x3d_session_delta(session, &delta) == X3D_ERR_CANCELLED); // still needs a snapshot
+  REQUIRE(x3d_session_snapshot(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  REQUIRE(x3d_session_delta(session, &delta) == X3D_OK);
+  x3d_delta_free(delta);
+  CHECK(x3d_session_destroy(session) == X3D_OK);
+  x3d_cancel_free(cancel);
 }
