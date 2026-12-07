@@ -1,0 +1,112 @@
+// The level a §16 Panner gives a source at the listener, from the geometry in
+// NodeParams. The built-in DSP backend renders with it; SoundSystem ranks
+// voices by it (§16.2.2).
+#ifndef X3D_RUNTIME_SOUND_ATTENUATION_HPP
+#define X3D_RUNTIME_SOUND_ATTENUATION_HPP
+
+#include "AudioBackend.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace x3d::runtime {
+
+/**
+ * @brief §16.4.17 Sound attenuation, times intensity.
+ * @details Two ellipsoids with one focus at the source, oriented along
+ *          `direction`. Along the line from the source to the listener at
+ *          angle theta from the direction, an ellipsoid of front/back extents
+ *          F/B reaches 2FB / ((F+B) - (F-B)cos theta). Full level inside the
+ *          inner ellipsoid, a linear-in-dB fall to -20 dB at the outer,
+ *          silence beyond.
+ */
+inline double ellipsoidGain(const NodeParams &np) {
+  const double vx = double(np.listenerPosition[0]) - np.sourcePosition[0];
+  const double vy = double(np.listenerPosition[1]) - np.sourcePosition[1];
+  const double vz = double(np.listenerPosition[2]) - np.sourcePosition[2];
+  const double d = std::sqrt(vx * vx + vy * vy + vz * vz);
+  const double dl = std::sqrt(double(np.direction[0]) * np.direction[0] +
+                              double(np.direction[1]) * np.direction[1] +
+                              double(np.direction[2]) * np.direction[2]);
+  double cosT = 1.0;
+  if (d > 1e-12 && dl > 1e-12)
+    cosT = (vx * np.direction[0] + vy * np.direction[1] + vz * np.direction[2]) / (d * dl);
+  auto reach = [cosT](double front, double back) {
+    const double denom = (front + back) - (front - back) * cosT;
+    return denom > 1e-12 ? 2.0 * front * back / denom : 0.0;
+  };
+  const double rMin = reach(np.minFront, np.minBack);
+  const double rMax = reach(np.maxFront, np.maxBack);
+  double g;
+  if (d <= rMin) g = 1.0;
+  else if (d >= rMax || rMax <= rMin) g = 0.0;
+  else g = std::pow(10.0, (-20.0 * (d - rMin) / (rMax - rMin)) / 20.0);
+  return g * np.intensity;
+}
+
+/**
+ * @brief The Web Audio distance gain of DistanceModel Linear, Inverse or
+ *        Exponential at distance `d` (1 for Ellipsoid).
+ * @details A referenceDistance <= 0 is clamped to a small positive floor so
+ *          the inverse and exponential formulae stay defined.
+ */
+inline double distanceGain(const NodeParams &np, double d) {
+  double ref = static_cast<double>(np.referenceDistance);
+  if (ref <= 0.0) ref = 1e-6;
+  const double maxD = static_cast<double>(np.maxDistance);
+  const double rolloff = static_cast<double>(np.rolloffFactor);
+  switch (np.distanceModel) {
+  case DistanceModel::Ellipsoid:
+    return 1.0;
+  case DistanceModel::Linear: {
+    // gain = 1 - rolloff * (clamp(d, ref, max) - ref) / (max - ref), in [0, 1].
+    const double dClamped = d < ref ? ref : (d > maxD ? maxD : d);
+    const double denom = maxD - ref;
+    const double g = denom > 1e-12 ? 1.0 - rolloff * (dClamped - ref) / denom : 1.0;
+    return g < 0.0 ? 0.0 : g;
+  }
+  case DistanceModel::Inverse: {
+    // gain = ref / (ref + rolloff * (max(d, ref) - ref))
+    const double dEffective = d < ref ? ref : d;
+    const double denom = ref + rolloff * (dEffective - ref);
+    return denom > 1e-12 ? ref / denom : 1.0;
+  }
+  case DistanceModel::Exponential: {
+    // gain = (max(d, ref) / ref) ^ (-rolloff)
+    const double dEffective = d < ref ? ref : d;
+    return std::pow(dEffective / ref, -rolloff);
+  }
+  }
+  return 1.0;
+}
+
+/**
+ * @brief The level a Panner gives its input at the listener: the ellipsoid
+ *        model for DistanceModel::Ellipsoid, otherwise the distance gain
+ *        times the cone gain (X3D cone angles are full angles in radians,
+ *        centred on the source axis) times intensity and gain.
+ */
+inline double listenerLevel(const NodeParams &np) {
+  if (np.distanceModel == DistanceModel::Ellipsoid) return ellipsoidGain(np); // §16.4.17
+  const double dx = double(np.sourcePosition[0]) - np.listenerPosition[0];
+  const double dy = double(np.sourcePosition[1]) - np.listenerPosition[1];
+  const double dz = double(np.sourcePosition[2]) - np.listenerPosition[2];
+  const double d = std::sqrt(dx * dx + dy * dy + dz * dz);
+  double level = distanceGain(np, d);
+  const auto &axis = np.direction;
+  const double length = std::hypot(double(axis[0]), double(axis[1]), double(axis[2]));
+  if (length > 0 && d > 0) {
+    const double cosine = -(axis[0] * dx + axis[1] * dy + axis[2] * dz) / (length * d);
+    const double angle = 2.0 * std::acos(std::clamp(cosine, -1.0, 1.0));
+    const double inner = np.coneInnerAngle;
+    const double outer = std::max(inner, double(np.coneOuterAngle));
+    if (angle > inner)
+      level *= angle >= outer ? np.coneOuterGain
+                              : std::lerp(1.0, double(np.coneOuterGain), (angle - inner) / (outer - inner));
+  }
+  return level * double(np.intensity) * np.gain;
+}
+
+} // namespace x3d::runtime
+
+#endif // X3D_RUNTIME_SOUND_ATTENUATION_HPP

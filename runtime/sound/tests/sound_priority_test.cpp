@@ -1,0 +1,141 @@
+// sound_priority_test.cpp — §16.2.2 voice selection: Sound and SpatialSound
+// priority, startTime and listener level rank the active voices, and
+// SoundSystem::setMaxVoices silences those that do not fit.
+#include "doctest/doctest.h"
+#include "SoundSystem.hpp"
+#include "dsp/BuiltinDspBackend.hpp"
+#include "tests/dsp_metrics.hpp"
+
+#include "X3DExecutionContext.hpp"
+
+#include "x3d/nodes/OscillatorSource.hpp"
+#include "x3d/nodes/Sound.hpp"
+#include "x3d/nodes/SpatialSound.hpp"
+
+#include <memory>
+#include <vector>
+
+using namespace x3d::runtime;
+using namespace x3d::core;
+using namespace x3d::nodes;
+
+namespace {
+
+constexpr float kRate = 48000.0f;
+constexpr int kFrames = 2048;
+
+struct Voice {
+  std::shared_ptr<OscillatorSource> osc;
+  std::shared_ptr<Sound> sound;
+};
+
+// A Sound playing a tone at `location` (the listener is at the origin).
+Voice voice(float priority, double startTime, SFVec3f location = {0, 0, 0}, bool active = true) {
+  Voice v;
+  v.osc = std::make_shared<OscillatorSource>();
+  v.osc->setStartTime(startTime);
+  v.osc->emitIsActive(active);
+  v.sound = std::make_shared<Sound>();
+  v.sound->setSource(v.osc);
+  v.sound->setPriorityUnchecked(priority);
+  v.sound->setLocation(location);
+  return v;
+}
+
+double level(SoundSystem &sys, std::size_t destination) {
+  std::vector<float> lr;
+  sys.renderStereo(kFrames, kRate, lr, destination);
+  return x3d::test::rmsStereo(lr);
+}
+
+const SoundVoice &voiceOf(const SoundSystem &sys, const X3DNode *node) {
+  for (const SoundVoice &v : sys.voices())
+    if (v.node == node) return v;
+  FAIL("no voice for the node");
+  return sys.voices().front();
+}
+
+} // namespace
+
+TEST_CASE("voices rank by priority, then recency above 0.5, then level") {
+  SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  Voice low = voice(0.2f, 0.0);
+  Voice older = voice(0.9f, 5.0);
+  Voice newer = voice(0.9f, 8.0);
+  Voice far = voice(0.2f, 0.0, SFVec3f{0, 0, 5}); // between the ellipsoids: quieter
+  Voice idle = voice(1.0f, 0.0, {0, 0, 0}, false);
+  for (Voice *v : {&low, &older, &newer, &far, &idle}) sys.attach(v->sound.get(), ctx);
+  sys.update(10.0, ctx);
+
+  const auto &voices = sys.voices();
+  REQUIRE(voices.size() == 5);
+  CHECK(voices[0].node == newer.sound.get());
+  CHECK(voices[1].node == older.sound.get());
+  CHECK(voices[2].node == low.sound.get());
+  CHECK(voices[3].node == far.sound.get());
+  CHECK(voices[4].node == idle.sound.get()); // inactive voices rank last
+  CHECK(voices[2].level > voices[3].level);
+  CHECK(voices[0].startTime == 8.0);
+  CHECK_FALSE(voices[4].active);
+  // No limit: every active voice plays.
+  for (std::size_t i = 0; i < 4; ++i) CHECK(voices[i].playing);
+  CHECK_FALSE(voices[4].playing);
+}
+
+TEST_CASE("setMaxVoices silences the voices that rank out, until they rank in") {
+  SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  Voice high = voice(0.8f, 0.0);
+  Voice low = voice(0.1f, 0.0);
+  sys.attach(high.sound.get(), ctx);
+  sys.attach(low.sound.get(), ctx);
+  sys.setMaxVoices(1);
+  CHECK(sys.maxVoices() == 1);
+  sys.update(1.0, ctx);
+
+  const SoundVoice &h = voiceOf(sys, high.sound.get());
+  const SoundVoice &l = voiceOf(sys, low.sound.get());
+  CHECK(h.playing);
+  CHECK_FALSE(l.playing);
+  CHECK(level(sys, h.destination) > 0.05);
+  CHECK(level(sys, l.destination) < 1e-6);
+
+  // The high-priority voice stops: the low one takes its place.
+  high.osc->emitIsActive(false);
+  sys.update(2.0, ctx);
+  CHECK(voiceOf(sys, low.sound.get()).playing);
+  CHECK(level(sys, voiceOf(sys, low.sound.get()).destination) > 0.05);
+
+  // Lifting the limit plays both again.
+  high.osc->emitIsActive(true);
+  sys.setMaxVoices(0);
+  sys.update(3.0, ctx);
+  CHECK(level(sys, voiceOf(sys, high.sound.get()).destination) > 0.05);
+  CHECK(level(sys, voiceOf(sys, low.sound.get()).destination) > 0.05);
+}
+
+TEST_CASE("SpatialSound priority ranks with Sound priority") {
+  SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  Voice sound = voice(0.3f, 0.0);
+  auto osc = std::make_shared<OscillatorSource>();
+  osc->emitIsActive(true);
+  auto spatial = std::make_shared<SpatialSound>();
+  spatial->setChildren(MFNode{osc});
+  spatial->setPriorityUnchecked(0.6f);
+  spatial->setLocation(SFVec3f{0, 0, -1});
+  sys.attach(sound.sound.get(), ctx);
+  sys.attach(spatial.get(), ctx);
+  sys.setMaxVoices(1);
+  sys.update(1.0, ctx);
+  REQUIRE(sys.voices().size() == 2);
+  CHECK(sys.voices()[0].node == spatial.get());
+  CHECK(sys.voices()[0].playing);
+  CHECK(sys.voices()[0].level > 0.0);
+  CHECK_FALSE(sys.voices()[1].playing);
+  CHECK(level(sys, sys.voices()[1].destination) < 1e-6);
+}

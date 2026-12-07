@@ -16,6 +16,7 @@
 #ifndef X3D_RUNTIME_SOUND_SYSTEM_HPP
 #define X3D_RUNTIME_SOUND_SYSTEM_HPP
 
+#include "Attenuation.hpp"
 #include "AudioBackend.hpp"
 #include "AudioDecoder.hpp"
 #include "AudioStreams.hpp"
@@ -48,6 +49,8 @@
 #include "x3d/nodes/StreamAudioDestination.hpp"
 #include "x3d/nodes/StreamAudioSource.hpp"
 #include "x3d/nodes/WaveShaper.hpp"
+#include "x3d/nodes/X3DSoundSourceNode.hpp"
+#include "x3d/nodes/X3DTimeDependentNode.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -64,6 +67,28 @@
 
 namespace x3d::runtime {
 
+/**
+ * @brief One Sound or SpatialSound as a voice (§16.2.2), as SoundSystem
+ *        ranked it on the last update.
+ */
+struct SoundVoice {
+  /// The Sound or SpatialSound.
+  const X3DNode *node = nullptr;
+  /// Its destination index for render(), renderStereo() and renderChannels().
+  std::size_t destination = 0;
+  /// The authored priority, clamped to [0, 1].
+  float priority = 0.0f;
+  /// A source feeding it (through any processing nodes) is active and not paused.
+  bool active = false;
+  /// The latest startTime of its active sources.
+  double startTime = 0.0;
+  /// Its level at the listener: the §16.4.17 ellipsoid model for a Sound;
+  /// distance model, cone, intensity and gain for a SpatialSound.
+  double level = 0.0;
+  /// Selected to play under maxVoices(); an unselected voice's destination
+  /// is disabled and renders silence.
+  bool playing = false;
+};
 
 /**
  * @brief Drives the §16 Sound audio graph through an abstract AudioBackend.
@@ -330,6 +355,7 @@ public:
     for (const auto &m : map_) pushParams(m.first, m.second, now, ctx);
     for (const SoundEntry &se : sounds_)
       pushPannerPose(se.panner, soundPannerParams(se.node, ctx));
+    rankVoices(now, ctx);
     // §16.4.3, §16.4.19: a destination is active while enabled and rendered
     // since the previous update.
     for (const auto &[node, handle] : rootDest_) {
@@ -358,6 +384,22 @@ public:
   }
 
   std::size_t nodeCount() const { return map_.size(); }
+
+  /**
+   * @brief Play at most `count` Sound and SpatialSound voices at once
+   *        (0, the default: no limit).
+   * @details §16.2.2: on each update the active voices are ranked by
+   *          decreasing priority, then, for priority above 0.5, by increasing
+   *          time since startTime, then by decreasing level at the listener.
+   *          The first `count` play; the destinations of the rest are
+   *          disabled until they rank in again.
+   */
+  void setMaxVoices(std::size_t count) { maxVoices_ = count; }
+  std::size_t maxVoices() const { return maxVoices_; }
+
+  /** @brief Every enrolled Sound and SpatialSound, ranked as of the last
+   *         update: active voices in §16.2.2 order, then inactive ones. */
+  const std::vector<SoundVoice> &voices() const { return voices_; }
 
   std::size_t destinationCount() const { return destinations_.size(); }
 
@@ -1121,6 +1163,73 @@ private:
     backend_->setParam(handle, Param::ListenerVelocityZ, listenerVelocity.z);
   }
 
+  // The active sources feeding `node`, through processing nodes: whether any
+  // plays, and the latest startTime among them.
+  static void activeSources(X3DNode *node, std::size_t depth,
+                            std::unordered_set<const X3DNode *> &seen, bool &active,
+                            double &startTime) {
+    if (!node || depth > kMaxVoiceDepth || !seen.insert(node).second) return;
+    if (dynamic_cast<x3d::nodes::X3DSoundSourceNode *>(node) != nullptr ||
+        dynamic_cast<x3d::nodes::MovieTexture *>(node) != nullptr) {
+      auto *tdn = dynamic_cast<x3d::nodes::X3DTimeDependentNode *>(node);
+      if (tdn && tdn->getIsActive() && !tdn->getIsPaused()) {
+        startTime = active ? std::max(startTime, double(tdn->getStartTime()))
+                           : double(tdn->getStartTime());
+        active = true;
+      }
+      return;
+    }
+    for (X3DNode *input : routingOf(node).inputs)
+      activeSources(input, depth + 1, seen, active, startTime);
+  }
+
+  /// Deepest audio graph followed when looking for a voice's sources.
+  static constexpr std::size_t kMaxVoiceDepth = 64;
+
+  // §16.2.2: rank the Sound and SpatialSound voices and enable the
+  // destinations of those that fit under maxVoices_.
+  void rankVoices(double now, X3DExecutionContext &ctx) {
+    voices_.clear();
+    auto add = [&](X3DNode *node, float priority, double level) {
+      const auto dest = rootDest_.find(node);
+      if (dest == rootDest_.end()) return;
+      const auto at = std::find(destinations_.begin(), destinations_.end(), dest->second);
+      if (at == destinations_.end()) return;
+      SoundVoice v;
+      v.node = node;
+      v.destination = static_cast<std::size_t>(at - destinations_.begin());
+      v.priority = std::isfinite(priority) ? std::clamp(priority, 0.0f, 1.0f) : 0.0f;
+      v.level = level;
+      std::unordered_set<const X3DNode *> seen;
+      activeSources(node, 0, seen, v.active, v.startTime);
+      voices_.push_back(v);
+    };
+    for (const SoundEntry &se : sounds_)
+      add(se.node, se.node->getPriority(), listenerLevel(soundPannerParams(se.node, ctx)));
+    for (const auto &[node, handle] : rootDest_)
+      if (auto *ss = dynamic_cast<x3d::nodes::SpatialSound *>(node))
+        add(ss, ss->getPriority(), listenerLevel(buildPannerParams(ss, listener_, ctx)));
+    // rootDest_ is unordered: start from destination order so ties stay put.
+    std::sort(voices_.begin(), voices_.end(),
+              [](const SoundVoice &a, const SoundVoice &b) { return a.destination < b.destination; });
+    std::stable_sort(voices_.begin(), voices_.end(), [now](const SoundVoice &a, const SoundVoice &b) {
+      if (a.active != b.active) return a.active;
+      if (a.priority != b.priority) return a.priority > b.priority;
+      if (a.priority > 0.5f && a.startTime != b.startTime)
+        return now - a.startTime < now - b.startTime;
+      return a.level > b.level;
+    });
+    std::size_t playing = 0;
+    for (SoundVoice &v : voices_) {
+      v.playing = v.active && (maxVoices_ == 0 || playing < maxVoices_);
+      if (v.playing) ++playing;
+      // An inactive voice is silent anyway; keep it enabled so it starts
+      // with its first block.
+      const bool enabled = maxVoices_ == 0 || v.playing || !v.active;
+      backend_->setParam(destinations_[v.destination], Param::Enabled, enabled ? 1.0f : 0.0f);
+    }
+  }
+
   // classic Sound + AudioClip plumbing (positions and bytes only)
   struct SoundEntry {
     x3d::nodes::Sound *node;
@@ -1365,6 +1474,8 @@ private:
   }
 
   std::vector<SoundEntry> sounds_;
+  std::size_t maxVoices_ = 0;
+  std::vector<SoundVoice> voices_;
   std::vector<PendingSource<x3d::nodes::AudioClip>> pendingClips_;
   std::vector<PendingSource<x3d::nodes::MovieTexture>> pendingMovies_;
   std::vector<PendingSource<x3d::nodes::BufferAudioSource>> pendingBuffers_;

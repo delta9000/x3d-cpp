@@ -15,6 +15,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_physics_joint_driver
         x3d_inertia_massprops
         x3d_contact_response
+        x3d_contact_solver
         x3d_event_scene_bridge
         x3d_sai_context
         x3d_script_system
@@ -38,6 +39,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_native_host_contract
         x3d_sound_system
         x3d_sound_immersive
+        x3d_sound_priority
         x3d_sound_delay
         x3d_sound_dynamics
         x3d_sound_periodicwave
@@ -118,6 +120,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_physics_solver_settings
         x3d_inertia_massprops
         x3d_contact_response
+        x3d_contact_solver
         x3d_event_scene_bridge
         x3d_sai_context
         x3d_script_system
@@ -141,6 +144,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_native_host_contract
         x3d_sound_system
         x3d_sound_immersive
+        x3d_sound_priority
         x3d_sound_delay
         x3d_sound_dynamics
         x3d_sound_periodicwave

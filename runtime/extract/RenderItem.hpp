@@ -494,6 +494,19 @@ struct FillPropertiesDesc {
   bool operator==(const FillPropertiesDesc &) const = default;
 };
 
+// §12.4.1 AcousticProperties (Appearance.acousticProperties): the surface's
+// sound-propagation coefficients, each in [0, 1], for a host's acoustic
+// engine. Carried, not interpreted: the built-in mixer has no reflection model.
+struct AcousticDesc {
+  bool enabled = true;
+  float absorption = 0.0f; // share of incident intensity absorbed
+  float diffuse = 0.0f;    // diffuse (scattered) reflection
+  float refraction = 0.0f; // transmission into the next medium (Snell's law)
+  float specular = 0.0f;   // mirror reflection
+  std::string description;
+  bool operator==(const AcousticDesc &) const = default;
+};
+
 struct MaterialDesc {
   MaterialModel model = MaterialModel::Phong;
 
@@ -526,6 +539,8 @@ struct MaterialDesc {
   LinePropertiesDesc line;
   PointPropertiesDesc point;
   FillPropertiesDesc fill;
+  // §12.4.1: absent when the Appearance has no acousticProperties.
+  std::optional<AcousticDesc> acoustic;
 
   // Copy/move ops — unique_ptr<MaterialDesc> suppresses defaults; restore them.
   MaterialDesc() = default;
@@ -538,7 +553,8 @@ struct MaterialDesc {
                          ? std::make_unique<MaterialDesc>(*o.backMaterial)
                          : nullptr),
         backMaterialConstraintMet(o.backMaterialConstraintMet),
-        extensions(o.extensions), line(o.line), point(o.point), fill(o.fill) {}
+        extensions(o.extensions), line(o.line), point(o.point), fill(o.fill),
+        acoustic(o.acoustic) {}
   MaterialDesc &operator=(const MaterialDesc &o) {
     if (this != &o) {
       model = o.model; emissive = o.emissive; normalScale = o.normalScale;
@@ -553,6 +569,7 @@ struct MaterialDesc {
       line = o.line;
       point = o.point;
       fill = o.fill;
+      acoustic = o.acoustic;
     }
     return *this;
   }
@@ -620,7 +637,7 @@ inline bool MaterialDesc::operator==(const MaterialDesc &o) const {
          textures == o.textures &&
          backMaterialConstraintMet == o.backMaterialConstraintMet &&
          extensions == o.extensions && line == o.line && point == o.point &&
-         fill == o.fill;
+         fill == o.fill && acoustic == o.acoustic;
 }
 
 // ---------------------------------------------------------------------------

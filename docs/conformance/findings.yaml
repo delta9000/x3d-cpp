@@ -4468,21 +4468,21 @@
 
 - id: RBP-SET-CONTACTS
   nodes: [RigidBodyCollection, CollisionSpace]
-  clause: "37.4.11, 37.4.5"
+  clause: "37.4.11, 37.4.6"
   severity: minor
-  status: open
+  status: fixed
   fields: [RigidBodyCollection.set_contacts, CollisionSpace.useGeometry]
-  summary: "RigidBodyCollection.set_contacts and CollisionSpace.useGeometry are not read: Contact nodes sent to a collection are not applied, and a space always collides its collidables' geometry."
-  note: "The Jolt backend generates contacts itself; no runtime code reads either field."
+  summary: "Contact nodes sent to RigidBodyCollection.set_contacts act on the bodies for the next frame, and a CollisionSpace with useGeometry FALSE collides its collidables by their bounds."
+  note: "PhysicsSystem keeps the latest set_contacts value per collection and, before every step of the next tick, ContactSolver applies it as sequential impulses through PhysicsBackend::getBodyDynamics and applyImpulse: a non-negative normal impulse to the BOUNCE target above minBounceSpeed or the errorCorrection depth target (capped by maxCorrectionSpeed), softened by constantForceMix, plus Coulomb friction along the USER_FRICTION or sliding direction (FRICTION_COEFFICIENT-2, SPEED-1/-2 surface speed, SLIP-1/-2). Unselected ERROR_REDUCTION and CONSTANT_FORCE take the collection's errorCorrection and constantForceMix. contactNormal points from body1 to body2, as CollisionSensor reports it; a body outside the collection is the immovable world. useGeometry FALSE turns each CollidableShape under that space (nearest enclosing space decides) into the box bounding its geometry; a run-time change re-shapes the bodies through setBodyShape, keeping mass and pose. Tests: contact_solver_test (appliedParameters, impulses, friction cone, wiring), physics_session_test (holding, bounce, friction, ignored contacts, useGeometry bounds vs geometry and its run-time switch)."
 
 - id: SND-UNUSED-FIELDS
   nodes: [Sound, SpatialSound, AcousticProperties, Appearance]
-  clause: "16.4.12, 16.4.13, 16.4.1, 12.4.2"
+  clause: "16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2"
   severity: minor
-  status: open
+  status: fixed
   fields: [Sound.priority, SpatialSound.priority, AcousticProperties.absorption, AcousticProperties.diffuse, AcousticProperties.refraction, AcousticProperties.specular, Appearance.acousticProperties]
-  summary: "Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model."
-  note: "The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table."
+  summary: "Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material."
+  note: "SoundSystem::voices() ranks the Sound and SpatialSound voices by the 16.2.2 keys (decreasing priority, then increasing time since startTime above 0.5, then decreasing level at the listener from Attenuation.hpp); with setMaxVoices(n) only the first n active voices play and the rest render silence. MaterialDesc::acoustic carries AcousticProperties enabled, absorption, diffuse, refraction, specular and description (C ABI x3d_material_acoustic) for a host acoustic engine; the built-in mixer has no reflection model and ignores them. Tests: sound_priority_test, scene_extractor_snapshot_test (AcousticProperties), c_api_feed_doctest (AcousticProperties)."
 
 - id: URL-AUTOREFRESH
   nodes: [AudioClip, BufferAudioSource, FontLibrary, ImageCubeMapTexture, ImageTexture, ImageTexture3D, Inline, InlineGeometry, MovieTexture, PackagedShader, ShaderPart, ShaderProgram]

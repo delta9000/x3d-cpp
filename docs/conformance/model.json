@@ -10211,7 +10211,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.4.11, 37.4.5",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.4.11, 37.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
@@ -10251,7 +10251,7 @@
           "scenes": [
             "RigidBodyPhysics/collision-space"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -10507,7 +10507,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.5",
+          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
@@ -11306,7 +11306,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 16.4.12, 16.4.13, 16.4.1, 12.4.2",
+          "clause": "4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 7,
@@ -11347,12 +11347,12 @@
           "scenes": [
             "Shape/acoustic-properties"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 12.4.2, 17.2.2.4; 12.2.3, 12.4.2; 12.4.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 16.4.12, 16.4.13, 16.4.1, 12.4.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.8.3; 12.4.2, 17.2.2.4; 12.2.3, 12.4.2; 12.4.2; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 12,
@@ -11401,7 +11401,7 @@
             "Shape/shared-appearance-detachment",
             "Shape/solid-ignores-back-material"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -12683,7 +12683,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4; 4.4.2.2, 4.4.8.2; 16.4.17; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4.12, 16.4.13, 16.4.1, 12.4.2",
+          "clause": "16.4; 4.4.2.2, 4.4.8.2; 16.4.17; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 13,
@@ -12735,7 +12735,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "16.4 (SpatialSound, ListenerPointSource); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4; 16.4.12, 16.4.13, 16.4.1, 12.4.2",
+          "clause": "16.4 (SpatialSound, ListenerPointSource); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 16.4; 16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 19,
@@ -21119,7 +21119,7 @@
       "summary": "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
     },
     {
-      "clause": "37.4.11, 37.4.5",
+      "clause": "37.4.11, 37.4.6",
       "fields": [
         "RigidBodyCollection.set_contacts",
         "CollisionSpace.useGeometry"
@@ -21129,13 +21129,13 @@
         "RigidBodyCollection",
         "CollisionSpace"
       ],
-      "note": "The Jolt backend generates contacts itself; no runtime code reads either field.",
+      "note": "PhysicsSystem keeps the latest set_contacts value per collection and, before every step of the next tick, ContactSolver applies it as sequential impulses through PhysicsBackend::getBodyDynamics and applyImpulse: a non-negative normal impulse to the BOUNCE target above minBounceSpeed or the errorCorrection depth target (capped by maxCorrectionSpeed), softened by constantForceMix, plus Coulomb friction along the USER_FRICTION or sliding direction (FRICTION_COEFFICIENT-2, SPEED-1/-2 surface speed, SLIP-1/-2). Unselected ERROR_REDUCTION and CONSTANT_FORCE take the collection's errorCorrection and constantForceMix. contactNormal points from body1 to body2, as CollisionSensor reports it; a body outside the collection is the immovable world. useGeometry FALSE turns each CollidableShape under that space (nearest enclosing space decides) into the box bounding its geometry; a run-time change re-shapes the bodies through setBodyShape, keeping mass and pose. Tests: contact_solver_test (appliedParameters, impulses, friction cone, wiring), physics_session_test (holding, bounce, friction, ignored contacts, useGeometry bounds vs geometry and its run-time switch).",
       "severity": "minor",
-      "status": "open",
-      "summary": "RigidBodyCollection.set_contacts and CollisionSpace.useGeometry are not read: Contact nodes sent to a collection are not applied, and a space always collides its collidables' geometry."
+      "status": "fixed",
+      "summary": "Contact nodes sent to RigidBodyCollection.set_contacts act on the bodies for the next frame, and a CollisionSpace with useGeometry FALSE collides its collidables by their bounds."
     },
     {
-      "clause": "16.4.12, 16.4.13, 16.4.1, 12.4.2",
+      "clause": "16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2",
       "fields": [
         "Sound.priority",
         "SpatialSound.priority",
@@ -21152,10 +21152,10 @@
         "AcousticProperties",
         "Appearance"
       ],
-      "note": "The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.",
+      "note": "SoundSystem::voices() ranks the Sound and SpatialSound voices by the 16.2.2 keys (decreasing priority, then increasing time since startTime above 0.5, then decreasing level at the listener from Attenuation.hpp); with setMaxVoices(n) only the first n active voices play and the rest render silence. MaterialDesc::acoustic carries AcousticProperties enabled, absorption, diffuse, refraction, specular and description (C ABI x3d_material_acoustic) for a host acoustic engine; the built-in mixer has no reflection model and ignores them. Tests: sound_priority_test, scene_extractor_snapshot_test (AcousticProperties), c_api_feed_doctest (AcousticProperties).",
       "severity": "minor",
-      "status": "open",
-      "summary": "Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model."
+      "status": "fixed",
+      "summary": "Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material."
     },
     {
       "clause": "9.3.2",
@@ -21442,6 +21442,7 @@
       "ColorRGBA",
       "Cone",
       "ConeEmitter",
+      "Contact",
       "Contour2D",
       "Convolver",
       "Coordinate",
@@ -21605,6 +21606,7 @@
       "X3DSoundChannelNode",
       "X3DSoundDestinationNode",
       "X3DSoundProcessingNode",
+      "X3DSoundSourceNode",
       "X3DTextureProjectorNode",
       "X3DTimeDependentNode",
       "X3DUrlObject",
@@ -21613,7 +21615,7 @@
     ]
   },
   "summary": {
-    "closed_count": 445,
+    "closed_count": 447,
     "component_count": 37,
     "deferred_count": 2,
     "finding_count": 461,
@@ -21621,7 +21623,7 @@
     "open_by_severity": {
       "low": 4,
       "major": 2,
-      "minor": 10
+      "minor": 8
     }
   },
   "unresolved_findings": []

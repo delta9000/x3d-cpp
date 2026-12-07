@@ -193,6 +193,27 @@ struct MassProperties {
 };
 
 /**
+ * @brief A body's state as an impulse solver needs it (getBodyDynamics).
+ * @details World space. A fixed or kinematic body has zero inverse mass and
+ *          inverse inertia: an impulse does not move it, but its velocity
+ *          still counts toward the relative velocity at a contact.
+ */
+struct BodyDynamics {
+  SFVec3f centerOfMass{0, 0, 0};
+  SFVec3f linearVelocity{0, 0, 0};
+  SFVec3f angularVelocity{0, 0, 0};
+  float inverseMass = 0.0f;
+  /** @brief Inverse inertia tensor in world space, matrix[row][col]. */
+  SFMatrix3f inverseInertia{};
+  /** @brief The accelerations the next step applies on its own: gravity
+   *         (scaled by the body's gravity factor) plus the accumulated force
+   *         over the mass, and the accumulated torque through the inverse
+   *         inertia. The solver predicts the step's velocities from them. */
+  SFVec3f linearAcceleration{0, 0, 0};
+  SFVec3f angularAcceleration{0, 0, 0};
+};
+
+/**
  * @brief Non-default §37 solver settings; sentinels preserve backend defaults.
  */
 struct SolverSettings {
@@ -375,6 +396,46 @@ public:
   virtual void setBodyVelocity(WorldHandle world, BodyHandle body,
                                const SFVec3f &lin, const SFVec3f &ang) {
     (void)world; (void)body; (void)lin; (void)ang;
+  }
+
+  /**
+   * @brief Read a body's centre of mass, velocities and inverse mass
+   *        properties for the §37 set_contacts solver (ContactSolver.hpp).
+   * @return false when the backend cannot report them; the solver then
+   *         leaves Contacts naming the body unapplied. Default: false.
+   */
+  virtual bool getBodyDynamics(WorldHandle world, BodyHandle body, BodyDynamics &out) const {
+    (void)world;
+    (void)body;
+    (void)out;
+    return false;
+  }
+
+  /**
+   * @brief Change a body's velocities by an impulse at its centre of mass:
+   *        linear += inverseMass * linear impulse, angular += inverse inertia
+   *        * angular impulse. Wakes the body. Fixed bodies ignore it.
+   *        Default: ignored.
+   */
+  virtual void applyImpulse(WorldHandle world, BodyHandle body, const SFVec3f &linear,
+                            const SFVec3f &angular) {
+    (void)world;
+    (void)body;
+    (void)linear;
+    (void)angular;
+  }
+
+  /**
+   * @brief Replace a body's collision shape, keeping its mass, inertia, centre
+   *        of mass and pose (§37.4.6: a CollisionSpace.useGeometry change).
+   * @return false when the backend cannot replace it (the old shape stays).
+   *         Default: false.
+   */
+  virtual bool setBodyShape(WorldHandle world, BodyHandle body, const ShapeDesc &shape) {
+    (void)world;
+    (void)body;
+    (void)shape;
+    return false;
   }
 
   /**

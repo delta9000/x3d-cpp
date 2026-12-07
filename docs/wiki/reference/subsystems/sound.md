@@ -37,6 +37,8 @@ related:
 | `streamDestinationCount()` | Number of attached stream destinations. They are not in the `render` index. |
 | `mediaDeviceID(destIndex)` | The indexed `AudioDestination`'s `mediaDeviceID`, empty for `Sound` and `SpatialSound`. |
 | `analyserData(analyser)` | Copies the latest analysis snapshot. Returns an empty optional before the first active render or for an unattached node. |
+| `setMaxVoices(count)` | Plays at most `count` Sound and SpatialSound voices (0, the default: no limit); see [Voices and priority](#voices-and-priority). |
+| `voices()` | Every Sound and SpatialSound as ranked on the last update. |
 
 `attachStandardRuntime` registers `SoundTimeSystem` and `MediaTimeSystem`.
 These systems drive `isActive`, `isPaused`, and `elapsedTime`. Enroll
@@ -194,6 +196,30 @@ layer's viewer pose and the directional inner/outer ellipsoids defined by
 animate them. It applies `intensity` and centers the signal when `spatialize`
 is false.
 
+## Voices and priority
+
+Each update ranks every enrolled `Sound` and `SpatialSound` as a
+`SoundVoice`, by the §16.2.2 keys:
+
+| Order | Key |
+|---|---|
+| 1 | Active voices first: a source feeding the node, through any processing nodes, is active and not paused |
+| 2 | Decreasing `priority` (clamped to [0, 1]) |
+| 3 | For priority above 0.5, increasing time since the latest `startTime` of its active sources |
+| 4 | Decreasing level at the listener: the ellipsoid model and `intensity` for Sound; distance model, cone, `intensity` and `gain` for SpatialSound (`runtime/sound/Attenuation.hpp`, the formulas the built-in panner renders with) |
+
+| `SoundVoice` field | Meaning |
+|---|---|
+| `node`, `destination` | The Sound or SpatialSound and its render index |
+| `priority`, `active`, `startTime`, `level` | The ranking keys |
+| `playing` | Within `maxVoices()` (every active voice when there is no limit) |
+
+With `setMaxVoices(n)`, the first `n` active voices play and the destinations
+of the others are disabled, so they render silence until they rank in again.
+A host that mixes destinations itself can read `voices()` to apply the same
+choice. A SpatialSound nested inside an `AudioDestination` graph is part of
+that destination and is not a voice.
+
 ## Sources
 
 | Node | Input and playback |
@@ -216,9 +242,8 @@ program streams.
 
 | Other field or node | Limit |
 |---|---|
-| `Sound.priority`, `AudioClip.description` | Unused. |
-| `SpatialSound.priority` | The built-in panner has no voice prioritization. |
-| `BufferAudioSource.description` | Unused. |
+| `AudioClip.description`, `BufferAudioSource.description` | Unused. |
+| `AcousticProperties` | Carried to the host on the render material (`MaterialDesc::acoustic`, [Extract](extract.md)); the built-in panner has no reflection or absorption model. |
 | `AudioDestination.maxChannelCount` | The render call determines the output width. |
 | `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
 
@@ -240,11 +265,13 @@ since the previous update.
 | Path or target | Role |
 |---|---|
 | `runtime/sound/AudioBackend.hpp` | Node kinds, initial params, scalar updates, rendering, and metering. |
-| `runtime/sound/SoundSystem.hpp` | Scene attachment, scalar updates, and host render and analysis calls. |
+| `runtime/sound/SoundSystem.hpp` | Scene attachment, scalar updates, voice ranking, and host render and analysis calls. |
+| `runtime/sound/Attenuation.hpp` | Ellipsoid, distance and cone level at the listener. |
 | `runtime/sound/dsp/BuiltinDspBackend.cpp` | Graph pull, channel mixing, and DSP. |
 | `runtime/sound/AudioDecoder.hpp` | Injected decoder from bytes to mono PCM. |
 | `runtime/sound/AudioStreams.hpp` | Live input requests and opener, stream destination blocks and sink. |
 | `x3d_sound_system`, `x3d_sound_immersive` | Graph construction, parameters, spatial rendering, and PCM playback. |
+| `x3d_sound_priority` | Voice ranking and `setMaxVoices`. |
 | `x3d_sound_breadth` | Analyser windows, processor timing and metering, impulse responses, channel routing, spatial gain, Doppler pitch, live input and output, destination state, and buffer loop regions, reverse playback and url loading. Its `sound_depth_test.cpp` covers HRTF, `tailTime`, 32-channel buses, live rewiring, and oversampling. |
 
 ## Related

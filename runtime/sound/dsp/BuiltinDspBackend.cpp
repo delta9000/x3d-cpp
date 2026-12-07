@@ -13,6 +13,7 @@
 // the same graph + params renders byte-identically (determinism).
 
 #include "BuiltinDspBackend.hpp"
+#include "Attenuation.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -363,35 +364,6 @@ BiquadCoeffs computeBiquad(FilterType type, double freqHz, double q,
 } // namespace
 
 namespace {
-// §16.4.17 Sound attenuation: two ellipsoids with one focus at the source,
-// oriented along `direction`. Along the line from the source to the listener at
-// angle theta from the direction, an ellipsoid of front/back extents F/B reaches
-// 2FB / ((F+B) - (F-B)cos theta). Full level inside the inner ellipsoid, a
-// linear-in-dB fall to -20 dB at the outer, silence beyond; times intensity.
-double ellipsoidGain(const NodeParams &np) {
-  const double vx = double(np.listenerPosition[0]) - np.sourcePosition[0];
-  const double vy = double(np.listenerPosition[1]) - np.sourcePosition[1];
-  const double vz = double(np.listenerPosition[2]) - np.sourcePosition[2];
-  const double d = std::sqrt(vx * vx + vy * vy + vz * vz);
-  const double dl = std::sqrt(double(np.direction[0]) * np.direction[0] +
-                              double(np.direction[1]) * np.direction[1] +
-                              double(np.direction[2]) * np.direction[2]);
-  double cosT = 1.0;
-  if (d > 1e-12 && dl > 1e-12)
-    cosT = (vx * np.direction[0] + vy * np.direction[1] + vz * np.direction[2]) / (d * dl);
-  auto reach = [cosT](double front, double back) {
-    const double denom = (front + back) - (front - back) * cosT;
-    return denom > 1e-12 ? 2.0 * front * back / denom : 0.0;
-  };
-  const double rMin = reach(np.minFront, np.minBack);
-  const double rMax = reach(np.maxFront, np.maxBack);
-  double g;
-  if (d <= rMin) g = 1.0;
-  else if (d >= rMax || rMax <= rMin) g = 0.0;
-  else g = std::pow(10.0, (-20.0 * (d - rMin) / (rMax - rMin)) / 20.0);
-  return g * np.intensity;
-}
-
 double dopplerRatio(const NodeParams &p, double x, double y, double z, double distance) {
   if (!p.dopplerEnabled || !(distance > 1e-12)) return 1.0;
   constexpr double speedOfSound = 343.0;
@@ -688,62 +660,8 @@ struct BuiltinDspBackend::Impl {
     }
     const AudioBlock in = sumInputs(n, pull, 1);
 
-    // Defensive: referenceDistance <= 0 would produce NaN in the inverse
-    // and exponential formulae (division by zero / 0^-rolloff).  Clamp to
-    // a small positive floor so the math stays well-defined.
-    double ref    = static_cast<double>(np.referenceDistance);
-    if (ref <= 0.0) ref = 1e-6;
-    double maxD   = static_cast<double>(np.maxDistance);
-    double rollof = static_cast<double>(np.rolloffFactor);
-
-    // 2. Distance gain
-    double distGain = 1.0;
-    switch (np.distanceModel) {
-    case DistanceModel::Ellipsoid:
-      distGain = ellipsoidGain(np); // §16.4.17 Sound node
-      break;
-    case DistanceModel::Linear: {
-      // gain = 1 - rolloff * (clamp(d, ref, max) - ref) / (max - ref)
-      // clamped to [0, 1].
-      double dClamped = d < ref ? ref : (d > maxD ? maxD : d);
-      double denom = maxD - ref;
-      if (denom > 1e-12)
-        distGain = 1.0 - rollof * (dClamped - ref) / denom;
-      else
-        distGain = 1.0;
-      if (distGain < 0.0) distGain = 0.0;
-      break;
-    }
-    case DistanceModel::Inverse: {
-      // gain = ref / (ref + rolloff * (max(d, ref) - ref))
-      double dEffective = d < ref ? ref : d;
-      double denom = ref + rollof * (dEffective - ref);
-      distGain = (denom > 1e-12) ? ref / denom : 1.0;
-      break;
-    }
-    case DistanceModel::Exponential: {
-      // gain = (max(d, ref) / ref) ^ (-rolloff)
-      double dEffective = d < ref ? ref : d;
-      distGain = std::pow(dEffective / ref, -rollof);
-      break;
-    }
-    }
-
-    if (np.distanceModel != DistanceModel::Ellipsoid) {
-      // X3D cone angles are full angles in radians, centred on the source axis.
-      const auto &axis = np.direction;
-      const double length = std::hypot(double(axis[0]), double(axis[1]), double(axis[2]));
-      if (length > 0 && d > 0) {
-        const double cosine = -(axis[0] * dx + axis[1] * dy + axis[2] * dz) / (length * d);
-        const double angle = 2.0 * std::acos(std::clamp(cosine, -1.0, 1.0));
-        const double inner = np.coneInnerAngle;
-        const double outer = std::max(inner, double(np.coneOuterAngle));
-        if (angle > inner)
-          distGain *= angle >= outer ? np.coneOuterGain
-              : std::lerp(1.0, double(np.coneOuterGain), (angle - inner) / (outer - inner));
-      }
-      distGain *= double(np.intensity) * np.gain;
-    }
+    // 2. Distance (or ellipsoid), cone, intensity and gain (Attenuation.hpp).
+    const double distGain = listenerLevel(np);
 
     // 3. Listener frame: right = forward x up, up re-orthogonalised.
     double fX = static_cast<double>(np.listenerForward[0]);
