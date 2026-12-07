@@ -1,6 +1,7 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
+    {"t": 0.2, "changes": [["Mesh.smooth", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.3, "changes": [["Mesh.solid", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.4, "changes": [["Mesh.load", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Mesh.load", "true"]], "delta": [0, 0, 0, 0, 0, 0]}

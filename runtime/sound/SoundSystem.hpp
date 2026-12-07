@@ -119,6 +119,14 @@ public:
     if (!backend_ || rootDest_.contains(node)) return;
     ctx_ = &ctx;
 
+    if (auto *lps = dynamic_cast<x3d::nodes::ListenerPointSource *>(node)) {
+      // §16.4.13: a scene listener is heard from without host registration.
+      if (std::find(sceneListeners_.begin(), sceneListeners_.end(), lps) == sceneListeners_.end())
+        sceneListeners_.push_back(lps);
+      selectListener();
+      return;
+    }
+
     if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
       // Classic Sound: Destination <- Ellipsoid Panner <- source.
       NodeParams dp;
@@ -204,7 +212,9 @@ public:
     fallbackSpeed_.erase(dynamic_cast<x3d::nodes::MovieTexture *>(node));
     fallbackRate_.erase(dynamic_cast<x3d::nodes::BufferAudioSource *>(node));
     mediaGeneration_.erase(node);
-    if (listener_ == node) setListener(nullptr);
+    std::erase(sceneListeners_, node);
+    if (hostListener_ == node) hostListener_ = nullptr;
+    selectListener();
     releasePorts(node);
     routing_.erase(node);
     if (const auto m = map_.find(node); m != map_.end()) {
@@ -223,16 +233,19 @@ public:
   }
 
   /**
-   * @brief Register the scene's ListenerPointSource so SoundSystem can resolve
-   *        listener position + orientation when building SpatialSound nodes.
-   * @details Call this before attach() if the scene has a ListenerPointSource.
-   *          SoundSystem does not take ownership — the listener's lifetime must
-   *          exceed the SoundSystem's.
+   * @brief Override the listener SpatialSound is heard from.
+   * @details Without an override the listener is the first enabled, active
+   *          ListenerPointSource attach() saw, in scene order, and without one
+   *          the current view (§16.4.13). Null drops the override. SoundSystem
+   *          does not take ownership: the node must outlive the override.
    */
   void setListener(x3d::nodes::ListenerPointSource *listener) {
-    if (listener_ != listener) spatialMotion_.clear();
-    listener_ = listener;
+    hostListener_ = listener;
+    selectListener();
   }
+
+  /** @brief The listener SpatialSound is heard from now; null means the view. */
+  [[nodiscard]] x3d::nodes::ListenerPointSource *listener() const noexcept { return listener_; }
 
   /** @brief Byte oracle for AudioClip urls (null -> no clip loads). */
   void setAssetResolver(extract::AssetResolver r) { resolver_ = std::move(r); }
@@ -347,6 +360,7 @@ public:
   void update(double now, X3DExecutionContext &ctx) override {
     if (!backend_) return;
     ctx_ = &ctx;
+    selectListener();
     retryPending(pendingClips_, &SoundSystem::loadClip);
     retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
     retryPending(pendingBuffers_, &SoundSystem::loadBufferUrl);
@@ -590,7 +604,10 @@ private:
   static Routing routingOf(X3DNode *node) {
     Routing r;
     if (auto *snd = dynamic_cast<x3d::nodes::Sound *>(node)) {
+      // §16.4.17: `source` plus the additional audio-graph inputs in `children`.
       if (auto src = snd->getSource()) r.inputs.push_back(src.get());
+      for (const auto &child : snd->getChildren())
+        if (child) r.inputs.push_back(child.get());
       return r;
     }
     for (const auto &child : childrenOf(node)) r.inputs.push_back(child.get());
@@ -1524,9 +1541,27 @@ private:
   // The routing lists each node was last wired from.
   std::unordered_map<X3DNode *, Routing> routing_;
   std::vector<NodeHandle> destinations_;
-  // Optional listener (null if scene has none). Resolved to forward/up vectors
-  // in buildPannerParams (plumbing only — no spatial DSP here).
+  // Listener nodes attach() saw, in scene order.
+  std::vector<x3d::nodes::ListenerPointSource *> sceneListeners_;
+  // setListener's override, ahead of the scene's listeners.
+  x3d::nodes::ListenerPointSource *hostListener_ = nullptr;
+  // The listener in use (null -> the current view). Resolved to forward/up
+  // vectors in buildPannerParams (plumbing only — no spatial DSP here).
   x3d::nodes::ListenerPointSource *listener_ = nullptr;
+
+  /// The override, else the first enabled and active scene listener. A change
+  /// of listener is a jump, so no Doppler velocity carries across it.
+  void selectListener() {
+    x3d::nodes::ListenerPointSource *next = hostListener_;
+    if (!next)
+      for (auto *candidate : sceneListeners_)
+        if (candidate->getEnabled() && candidate->getIsActive()) {
+          next = candidate;
+          break;
+        }
+    if (next != listener_) spatialMotion_.clear();
+    listener_ = next;
+  }
 };
 
 } // namespace x3d::runtime

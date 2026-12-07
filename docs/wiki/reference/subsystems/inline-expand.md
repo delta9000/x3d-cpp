@@ -45,7 +45,7 @@ to the InlineGeometry, so writers emit the InlineGeometry.
 | Selection | `url#Name` selects the X3DGeometryNode the document DEFs as `Name`; without a fragment, the first X3DGeometryNode met depth-first from the document's roots. A candidate with no such node is skipped with a warning. |
 | `solid` | Written to the geometry's `solid`. |
 | Child state | ROUTEs, deferred PROTO routes and nested Inline state (expanded, pending, retained loaders) come along only for nodes inside the selected geometry's subtree. |
-| `smooth` | For a geometry without a Normal node: `creaseAngle` π (TRUE) or 0 (FALSE) and `normalPerVertex` to match, where the geometry has those fields. |
+| `smooth` | For a geometry without a Normal node: `creaseAngle` π (TRUE) or 0 (FALSE) and `normalPerVertex` to match, where the geometry has those fields. A changed `smooth` (inputOutput) reloads the geometry. |
 | Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
 | Run time | `InlineRuntimeSystem` treats an InlineGeometry like an Inline: `load` FALSE puts the InlineGeometry back in the slot, a changed url or an [autoRefresh](system-asset-io.md#autorefresh) loads again. |
 

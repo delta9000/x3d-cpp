@@ -9,6 +9,7 @@
 // (url, replaceImage, maxNumberFrames), and sends isActive.
 #include "RuntimeSession.hpp"
 #include "X3DParse.hpp"
+#include "x3d/nodes/RenderedTexture.hpp"
 
 #include "doctest/doctest.h"
 
@@ -198,6 +199,45 @@ TEST_CASE("RenderedTexture: singleFrame, updateInterval and enabled schedule dra
   CHECK(render(off));
   const auto all = s->extractor().renderedTextures();
   CHECK(descOf(all, one)->width == 256);
+}
+
+TEST_CASE("RenderedTexture: update and dimensions from the 4.1 draft signature") {
+  auto s = session(R"(
+<Shape><Appearance><RenderedTexture DEF='Always' update='ALWAYS' dimensions='32 16 1'>
+  <Shape><Box/></Shape></RenderedTexture></Appearance><Box/></Shape>
+<Shape><Appearance><RenderedTexture DEF='Next' update='NEXT_FRAME_ONLY'>
+  <Shape><Box/></Shape></RenderedTexture></Appearance><Box/></Shape>)");
+  auto *always = s->scene().resolve("Always").get();
+  auto *next = s->scene().resolve("Next").get();
+  auto render = [&](const x3d::nodes::X3DNode *n) {
+    const auto all = s->extractor().renderedTextures();
+    const auto *d = descOf(all, n);
+    REQUIRE(d);
+    return d->render;
+  };
+  auto update = [&](x3d::nodes::X3DNode *n) {
+    return std::string(dynamic_cast<x3d::nodes::RenderedTexture &>(*n).getUpdate());
+  };
+  s->fullSnapshot();
+  const auto all = s->extractor().renderedTextures();
+  CHECK(descOf(all, always)->width == 32); // dimensions replaces width, height, colorDepth
+  CHECK(descOf(all, always)->height == 16);
+  CHECK(descOf(all, always)->colorDepth == 1);
+  CHECK(descOf(all, next)->width == 128); // default dimensions leave width alone
+  for (double t : {0.0, 0.1, 0.2}) {
+    s->tick(t);
+    s->delta();
+    CHECK(render(always)); // ALWAYS draws every tick
+  }
+  CHECK(update(next) == "NONE"); // NEXT_FRAME_ONLY drew once and reset itself
+  s->context().postEvent(next, "update", std::any(std::string("NEXT_FRAME_ONLY")));
+  s->tick(0.3);
+  s->delta();
+  CHECK(render(next));
+  s->tick(0.4);
+  s->delta();
+  CHECK_FALSE(render(next));
+  CHECK(update(next) == "NONE");
 }
 
 TEST_CASE("RenderedTexture: url output series, replaceImage and isActive") {

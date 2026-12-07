@@ -167,15 +167,14 @@ const FieldTable &InlineGeometry::fields() const {
         X3DVersion{4, 1}});
 
     t.push_back(FieldInfo{
-        "smooth", X3DFieldType::SFBool, AccessType::InitializeOnly, "",
+        "smooth", X3DFieldType::SFBool, AccessType::InputOutput, "",
 
         [](const X3DNode &n) -> std::any {
           return std::any(dynamic_cast<const InlineGeometry &>(n).getSmooth());
         },
 
         [](X3DNode &n, const std::any &v) {
-          dynamic_cast<InlineGeometry &>(n).setSmoothUnchecked(
-              std::any_cast<SFBool>(v));
+          dynamic_cast<InlineGeometry &>(n).setSmooth(std::any_cast<SFBool>(v));
         },
 
         nullptr, nullptr

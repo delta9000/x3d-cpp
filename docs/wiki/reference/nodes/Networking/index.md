@@ -15,5 +15,5 @@ Levels 2, 3, 4 · profiles: Interactive, Immersive, Full. Status columns are exp
 |---|---|---|---|---|---|---|---|
 | [Anchor](Anchor.md) | 2 | ✓ | — | — | 3 | 2/14 | — |
 | [Inline](Inline.md) | 2 | ✓ | — | — | 9 | 6/11 | — |
-| [InlineGeometry](InlineGeometry.md) | 4 | ◑ | ✗ | — | 1 | 6/8 | X41-UOM-DRAFT-DIFFS |
+| [InlineGeometry](InlineGeometry.md) | 4 | ✓ | ✗ | — | 1 | 6/8 | — |
 | [LoadSensor](LoadSensor.md) | 3 | ✓ | — | ✓ | 5 | 6/9 | — |

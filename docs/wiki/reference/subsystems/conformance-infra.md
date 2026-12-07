@@ -155,8 +155,10 @@ generated node constructor sets it and the node declares its own
   `kind: uom`, a deliberate departure from the standard is `kind: deviation`,
   and a reading the runtime picks where the standard is silent or ambiguous is
   `kind: interpretation`. The errata page lists all three with their status.
-- Each node page shows a Support row: ◑ with an open or deferred finding, ✗
-  when an open finding marks the node inert, ✓ otherwise. ✓ records no known
+- Each node page shows a Support row: ◑ with an open or deferred gap finding
+  (no `kind`), ≈ when the only open findings are a deviation, interpretation or
+  UOM disagreement, ✗ when an open finding marks the node inert, ✓ otherwise.
+  Behaves counts only gap findings as partial. ✓ records no known
   gap; it does not prove every field is honoured. A finding's `fields` list
   marks the affected rows of the field table.
 - Never edit `src/x3d_cpp_gen/data/` to fix a UOM gap.
