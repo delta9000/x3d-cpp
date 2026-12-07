@@ -112,9 +112,9 @@ loader then asks its resolver again, from the top of the url list:
 | ShaderPart, ShaderProgram, PackagedShader | `SceneExtractor`, `ShaderSystem` | Re-selects the shaders of the Appearances using the node, fetching their part urls again, and re-reports validity. |
 | FontLibrary | host font backend | `FontLibraryDesc::refreshGeneration` changes, so `StbttFontLibrary::update` loads the library again. |
 
-`TextureRef::refreshGeneration` is set on every url texture, so a host that
-caches decoded images by url can tell a refresh apart. The C ABI's
-`x3d_texture_data` does not carry it.
+`TextureRef::refreshGeneration` (C: `x3d_texture_data.refresh_generation`)
+is set on every url texture, so a host that caches decoded images by url can
+tell a refresh apart.
 
 ## Scheme routing
 

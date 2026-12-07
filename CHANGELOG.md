@@ -18,6 +18,8 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `FontLibraryDesc::refreshGeneration` tell hosts that load movies and fonts
   to load them again; `resolveTextureRefs` takes an optional `stale` map that
   keeps a refreshed texture's previous surface until the new one is Ready.
+  **C ABI major 3:** `x3d_texture_data` gains `refresh_generation`
+  (`libx3d_c.so.3`, version node `X3D_C_3`); rebuild C hosts.
 - **C load limits and cancel.** `x3d_load_options` with
   `x3d_doc_load_memory_with_options` and `x3d_doc_load_file_with_options`
   sets the parse work limits and a timeout. An `x3d_cancel`, requestable

@@ -4418,8 +4418,8 @@
     ShaderProgram and PackagedShader urls again, and ShaderSystem re-reports
     validity. MovieTexture video and FontLibrary are host-loaded:
     TextureRef::refreshGeneration and FontLibraryDesc::refreshGeneration
-    change so the host loads them again (StbttFontLibrary does). The C ABI's
-    x3d_texture_data does not carry refreshGeneration. Tests: url_refresh_test
+    change so the host loads them again (StbttFontLibrary does); C hosts read
+    x3d_texture_data.refresh_generation (C ABI major 3). Tests: url_refresh_test
     (x3d_extract_tests), sound_immersive_test (autoRefresh case).
 
 - id: FEED-RENDER-HINTS
