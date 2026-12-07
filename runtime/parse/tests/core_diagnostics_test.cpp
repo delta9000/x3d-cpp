@@ -870,23 +870,24 @@ TEST_CASE("ClassicVRML unknown-node warning names the type token's line") {
   CHECK(kept.front()->detail.find("at line 2") != std::string::npos);
 }
 
-TEST_CASE("an inline Script url body becomes sourceCode only when it is the first entry") {
+TEST_CASE("an inline Script url body stays in the url") {
+  // sourceCode wins over the url in ScriptSystem::scriptSource, so a copy made
+  // at load would outlive a later set_url (§29.2.2).
   const auto source = [](const runtime::X3DDocument &doc) {
     const auto it = doc.scene.defs.find("S");
     REQUIRE(it != doc.scene.defs.end());
     return std::dynamic_pointer_cast<nodes::Script>(it->second)->getSourceCode();
   };
-  const char *fallbackClassic =
-      "#X3D V4.0 utf8\nDEF S Script { url [ \"good.js\" \"ecmascript:function f(){}\" ] }\n";
-  const char *fallbackJson =
-      R"({"X3D":{"@version":"4.0","Scene":{"-children":[{"Script":{"@DEF":"S",)"
-      R"("@url":["good.js","ecmascript:function f(){}"]}}]}}})";
-  CHECK(source(codec::parseDocument(fallbackClassic, codec::Encoding::ClassicVRML)).empty());
-  CHECK(source(codec::parseDocument(fallbackJson, codec::Encoding::JSON)).empty());
-  const char *preferred =
+  const char *classic =
       "#X3D V4.0 utf8\nDEF S Script { url [ \"ecmascript:function f(){}\" \"good.js\" ] }\n";
-  CHECK(source(codec::parseDocument(preferred, codec::Encoding::ClassicVRML)) ==
-        "function f(){}");
+  const char *json =
+      R"({"X3D":{"@version":"4.0","Scene":{"-children":[{"Script":{"@DEF":"S",)"
+      R"("@url":["ecmascript:function f(){}","good.js"]}}]}}})";
+  const char *xml =
+      "<X3D version='4.0'><Scene><Script DEF='S' url='\"ecmascript:function f(){}\"'/></Scene></X3D>";
+  CHECK(source(codec::parseDocument(classic, codec::Encoding::ClassicVRML)).empty());
+  CHECK(source(codec::parseDocument(json, codec::Encoding::JSON)).empty());
+  CHECK(source(codec::parseDocument(xml, codec::Encoding::XML)).empty());
 }
 
 TEST_CASE("malformed UTF-8 input is a Value reader warning") {

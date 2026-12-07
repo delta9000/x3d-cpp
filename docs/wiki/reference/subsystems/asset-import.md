@@ -68,7 +68,11 @@ the scene content listed below.
 
 Each backend reports what it does not read in `ImportReport::warnings`. glTF
 refuses a file that requires an extension outside the list above, as the glTF
-specification asks. It warns for every used extension it leaves unread (Draco,
+specification asks. It also refuses, before cgltf validates the file, a buffer
+view that runs past its buffer, an accessor whose offsets or view stride are
+not multiples of its component size (§3.6.2.4), an unaligned GLB chunk, and an
+accessor without a buffer view (zeros plus sparse values) whose components
+exceed the file's buffer bytes or 64 Ki, whichever is larger. It warns for every used extension it leaves unread (Draco,
 meshopt, BasisU, WebP, material variants, `KHR_materials_specular`, `sheen`,
 `volume`, `iridescence`, `anisotropy`, ...), for a transmission texture (only the
 factor is read), and for files with several scenes. Assimp warns for

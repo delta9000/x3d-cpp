@@ -249,11 +249,12 @@ decodeDds(const std::uint8_t *b, std::size_t n) {
   // each becomes is front, back, left, right, top, bottom = +Z, -Z, -X, +X, +Y, -Y.
   static constexpr int kLayerOfDdsFace[6] = {3, 2, 4, 5, 0, 1};
   // Check that every present face's top level is in the file before sizing the
-  // six-layer result: a 128-byte header can claim six 16384x16384 faces.
+  // six-layer result: a 128-byte header can claim six 16384x16384 faces, and a
+  // cube map with no faces present has no data to decode.
   std::size_t present = 0;
   for (int face = 0; face < 6; ++face)
     if (faceMask & (0x400u << face)) ++present;
-  if (present > 0 && offset + (present - 1) * faceBytes + levelBytes(width, height) > n)
+  if (present == 0 || offset + (present - 1) * faceBytes + levelBytes(width, height) > n)
     return std::nullopt;
   result.layers = 6;
   result.rgba.assign(layerBytes * 6, 255);

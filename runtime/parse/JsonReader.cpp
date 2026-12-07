@@ -647,12 +647,6 @@ void JsonReader::captureAuthorInterface(const json::Value &body,
       source = st->str;
     }
   }
-  // Fallback: an inline ecmascript:/javascript:/vrmlscript: scheme in @url
-  // (the url field is already set on the node from applyJsonField).
-  if (source.empty()) {
-    if (auto *script = dynamic_cast<x3d::nodes::Script *>(node.get()))
-      source = build::decodeInlineScriptSource(script->getUrl());
-  }
   if (!source.empty()) {
     if (auto *script = dynamic_cast<x3d::nodes::Script *>(node.get()))
       script->setSourceCode(source);

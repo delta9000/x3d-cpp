@@ -142,20 +142,18 @@ DEF S Script {
 )VRML";
 
 TEST_CASE("script cdata audit: script source verbatim VRML to XML") {
-  // Decode the VRML; the inline javascript: body (with its significant leading
-  // space and trailing-line indentation) is mirrored into sourceCode.
+  // The inline javascript: body (with its significant leading space and
+  // trailing-line indentation) stays in the url.
   codec::ClassicVrmlReader vrmlReader;
   auto doc = vrmlReader.readDocument(kVrmlScriptLeadingWs);
   std::shared_ptr<Script> s0;
   for (const auto &n : doc.scene.rootNodes)
     if (auto sc = std::dynamic_pointer_cast<Script>(n)) s0 = sc;
-  CHECK_MESSAGE((s0 != nullptr), "vrml-verbatim: Script parsed from VRML");
-  if (!s0) return;
-  const std::string srcVrml = s0->getSourceCode();
-  CHECK_MESSAGE((!srcVrml.empty()), "vrml-verbatim: sourceCode non-empty");
-  // Inline Script whitespace is part of the source bytes.
-  CHECK_MESSAGE((srcVrml.find(" function set_value") != std::string::npos ||
-            srcVrml.find("\n function set_value") != std::string::npos),
+  REQUIRE_MESSAGE((s0 != nullptr), "vrml-verbatim: Script parsed from VRML");
+  CHECK_MESSAGE((s0->getSourceCode().empty()), "vrml-verbatim: the body stays in the url");
+  REQUIRE(s0->getUrl().size() == 1);
+  const std::string urlVrml = s0->getUrl()[0];
+  CHECK_MESSAGE((urlVrml.find("\n function set_value") != std::string::npos),
         "vrml-verbatim: leading whitespace preserved on VRML decode");
 
   // VRML -> XML, then reparse the XML.
@@ -167,12 +165,12 @@ TEST_CASE("script cdata audit: script source verbatim VRML to XML") {
   std::shared_ptr<Script> s1;
   for (const auto &n : doc2.scene.rootNodes)
     if (auto sc = std::dynamic_pointer_cast<Script>(n)) s1 = sc;
-  CHECK_MESSAGE((s1 != nullptr), "vrml-verbatim: Script re-parsed from XML");
-  if (!s1) return;
+  REQUIRE_MESSAGE((s1 != nullptr), "vrml-verbatim: Script re-parsed from XML");
 
-  // The decisive assertion: byte-identical sourceCode across the round-trip.
-  CHECK_MESSAGE((s1->getSourceCode() == srcVrml),
-        "vrml-verbatim: sourceCode byte-identical after vrml->xml->reparse");
+  // The decisive assertion: byte-identical url across the round-trip.
+  REQUIRE(s1->getUrl().size() == 1);
+  CHECK_MESSAGE((s1->getUrl()[0] == urlVrml),
+        "vrml-verbatim: url byte-identical after vrml->xml->reparse");
 }
 
 } // namespace

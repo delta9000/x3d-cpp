@@ -132,14 +132,14 @@ void testVrmlFixture(const std::string &dataDir) {
   if (scripts.empty()) return;
   Script *script = scripts[0];
 
-  CHECK_MESSAGE((script->getSourceCode().find("function enabled") != std::string::npos), "vrml fixture: inline url body mirrored into sourceCode");
+  CHECK_MESSAGE((ScriptSystem::scriptSource(*script).find("function enabled") != std::string::npos), "vrml fixture: inline url body is the script source");
 
   X3DExecutionContext ctx(doc.scene.authorFields);
   auto backend = std::make_shared<EcmaScriptBackend>();
   auto sys = std::make_shared<ScriptSystem>(backend, "x3d-cpp-gen", "4.0");
   ctx.addScriptSystem(sys);
   sys->attach(script, ctx);
-  CHECK_MESSAGE((sys->handleFor(script) != kInvalidScriptHandle), "vrml fixture: Script LOADED from captured sourceCode (was inert before)");
+  CHECK_MESSAGE((sys->handleFor(script) != kInvalidScriptHandle), "vrml fixture: Script LOADED from its inline url");
 
   driveAndAssertStatus(script, *sys, ctx, "vrml fixture");
 }

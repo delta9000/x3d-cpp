@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "ClassicVrmlReader.hpp"
 #include "DynamicField.hpp"
+#include "NodeBuilder.hpp"
 #include "Vrml97Reader.hpp"
 #include "VrmlWriter.hpp"
 #include "X3DRuntime.hpp"
@@ -110,10 +111,10 @@ void assertCaptured(const std::shared_ptr<Script> &script,
                   (tag + ": threshold default == 0.5"));
   }
 
-  CHECK_MESSAGE((!script->getSourceCode().empty()),
-                (tag + ": inline url body mirrored into sourceCode"));
-  CHECK_MESSAGE((script->getSourceCode().find("scale = new SFVec3f") !=
-            std::string::npos), (tag + ": sourceCode carries the ecmascript body"));
+  CHECK_MESSAGE((script->getSourceCode().empty()),
+                (tag + ": the inline url body stays in the url"));
+  CHECK_MESSAGE((std::string(x3d::codec::build::inlineScriptBody(script->getUrl())).find("scale = new SFVec3f") !=
+            std::string::npos), (tag + ": the url carries the ecmascript body"));
 }
 
 TEST_CASE("classic vrml capture") {

@@ -191,6 +191,14 @@ std::vector<int> texel(const TexturePixels& p, std::uint32_t layer, std::uint32_
 
 }  // namespace
 
+TEST_CASE("texture_dds_cube_without_faces") {
+  // A 128-byte header claiming a 16384x16384 cube map with no faces present
+  // once sized a 6 GiB result before any face data was checked.
+  const std::string path = writeTemp("faceless_cube.dds", ddsHeader(16384, 16384, nullptr, 0x200));
+  for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()})
+    CHECK((r(path).failed()));
+}
+
 TEST_CASE("texture_dds_cube_and_2d") {
   // A 2x2 BGRA cube map. DDS face k (+X, -X, +Y, -Y, +Z, -Z) is solid
   // grey 10*(k+1) except its top-left texel (the first stored), which is red.
@@ -649,6 +657,10 @@ TEST_CASE("texture_volume_vol") {
   auto badType = bytesOf("c\n1 1 1\n1 1 1\n0 0 0\n12 1\n");
   badType.insert(badType.end(), 4, 0);
   const std::string badTypePath = writeTemp("badtype.vol", badType);
+  // A bit depth past int's range was cast before it was checked (UBSan).
+  auto hugeType = bytesOf("c\n1 1 1\n1 1 1\n0 0 0\n1e112 1\n");
+  hugeType.insert(hugeType.end(), 4, 0);
+  const std::string hugeTypePath = writeTemp("hugetype.vol", hugeType);
 
   for (const TextureResolver& r : {makeStbTextureResolver(), makeWuffsTextureResolver()}) {
     const TexturePixelResult a = r(u8Path);
@@ -684,5 +696,6 @@ TEST_CASE("texture_volume_vol") {
     CHECK((r(shortPath).failed()));
     CHECK((r(zeroPath).failed()));
     CHECK((r(badTypePath).failed()));
+    CHECK((r(hugeTypePath).failed()));
   }
 }

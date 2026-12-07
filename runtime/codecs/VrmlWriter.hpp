@@ -80,6 +80,11 @@ private:
   // fmtMFString; this is only for the bare SFString branches.
   static std::string vrmlEscapeString(const std::string &in);
 
+  // A name written bare (DEF, USE, PROTO, field, ROUTE, IMPORT/EXPORT, header
+  // token). Throws std::runtime_error unless it is one identifier token of the
+  // target grammar, so a crafted name cannot add statements to the output.
+  const std::string &id(const std::string &name) const;
+
   WriterOptions options_;
   std::unordered_set<const X3DNode *> seen_;
   WriteNodeState writeState_; // cycle and depth guard, see WriteNodeGuard.hpp

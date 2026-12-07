@@ -137,6 +137,76 @@ TEST_CASE("cgltf: an unsupported required extension is refused") {
                        std::runtime_error);
 }
 
+TEST_CASE("cgltf: an accessor without a buffer view cannot claim more elements than the file backs") {
+  // A few hundred bytes of JSON once sized a 4.8 GB POSITION array.
+  const std::string bomb =
+      "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
+      "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],"
+      "\"accessors\":[{\"componentType\":5126,\"count\":400000000,\"type\":\"VEC3\","
+      "\"min\":[0,0,0],\"max\":[0,0,0]}]}";
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("zero_bomb.gltf", bomb)),
+                       doctest::Contains("no buffer view"), std::runtime_error);
+
+  // A zero-filled morph target sized like its POSITION accessor still loads.
+  Buffer b;
+  const imp::ImportScene s = imp::CgltfSource{}.load(write(
+      "zero_target.gltf",
+      triangleGltf(b, ",\"targets\":[{\"POSITION\":3}]", "",
+                   ",{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}")));
+  REQUIRE(s.meshes.size() == 1);
+  REQUIRE(s.meshes[0].morphTargets.size() == 1);
+  CHECK(s.meshes[0].morphTargets[0].positions.size() == 3);
+}
+
+TEST_CASE("cgltf: a buffer view past its buffer is refused before sparse indices are read") {
+  // cgltf_validate read these sparse indices from past the end of a 1-byte
+  // buffer before it compared the views with the buffer (ASan heap overflow).
+  Buffer b;
+  const std::string json = triangleGltf(
+      b, ",\"targets\":[{\"POSITION\":3}]", "",
+      ",{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"sparse\":{\"count\":1,"
+      "\"indices\":{\"bufferView\":3,\"componentType\":5123},\"values\":{\"bufferView\":4}}}",
+      ",{\"buffer\":0,\"byteOffset\":4096,\"byteLength\":2},{\"buffer\":0,\"byteOffset\":0,\"byteLength\":12}");
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("view_past_buffer.gltf", json)),
+                       doctest::Contains("past the end of its buffer"), std::runtime_error);
+}
+
+TEST_CASE("cgltf: accessors misaligned to their component size are refused") {
+  Buffer b;
+  // A float accessor at byte offset 2, and a float view with a byte stride of 11.
+  const std::string offset = triangleGltf(
+      b, ",\"targets\":[{\"POSITION\":3}]", "",
+      ",{\"bufferView\":0,\"byteOffset\":2,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}");
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("misaligned_offset.gltf", offset)),
+                       doctest::Contains("not aligned"), std::runtime_error);
+  Buffer c;
+  const std::string stride = triangleGltf(
+      c, ",\"targets\":[{\"POSITION\":3}]", "",
+      ",{\"bufferView\":3,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}",
+      ",{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36,\"byteStride\":11}");
+  CHECK_THROWS_WITH_AS(imp::CgltfSource{}.load(write("misaligned_stride.gltf", stride)),
+                       doctest::Contains("not aligned"), std::runtime_error);
+}
+
+TEST_CASE("cgltf: a joint index past int's range names no joint") {
+  // JOINTS_0 as 32-bit indices of 0xFFFFFFFF went through float into int (UBSan).
+  Buffer b; // triangleGltf appends the triangle after these two blocks
+  b.bytes.assign(48, 0xFF);
+  const std::size_t weights = b.floats({1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0});
+  std::string json = triangleGltf(
+      b, "", "",
+      ",{\"bufferView\":3,\"componentType\":5125,\"count\":3,\"type\":\"VEC4\"},"
+      "{\"bufferView\":4,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"}",
+      ",{\"buffer\":0,\"byteOffset\":0,\"byteLength\":48},{\"buffer\":0,\"byteOffset\":" + std::to_string(weights) +
+          ",\"byteLength\":48}");
+  const std::string attrs = "\"TEXCOORD_0\":1";
+  json.replace(json.find(attrs), attrs.size(), attrs + ",\"JOINTS_0\":3,\"WEIGHTS_0\":4");
+  const imp::ImportScene s = imp::CgltfSource{}.load(write("joint_range.gltf", json));
+  REQUIRE(s.meshes.size() == 1);
+  REQUIRE(s.meshes[0].influences.size() == 3);
+  for (const auto &vertex : s.meshes[0].influences) CHECK(vertex.empty());
+}
+
 TEST_CASE("cgltf: KHR_texture_transform is baked into a texture coordinate set") {
   Buffer b;
   const std::string json = triangleGltf(
