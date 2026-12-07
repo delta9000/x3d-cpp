@@ -134,7 +134,7 @@ only handles the runtime gave it (field values, events, `sai.getNode` results), 
 `sai.browser` runs one Browser or scene service. The ops shared with ECMAScript
 (`runtime::browser`, `runtime/script/BrowserServices.hpp`) take `args` in their field types; the
 rest are the host's own. The host's DEF, IMPORT and EXPORT ops and ECMAScript's share
-`runtime/SceneNames.hpp`.
+`runtime/SceneNames.hpp`; its route list, profiles and metadata edits share `runtime/SceneInfo.hpp`.
 
 | `op` | `args` | `value` |
 |---|---|---|

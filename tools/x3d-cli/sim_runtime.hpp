@@ -55,6 +55,9 @@ struct RuntimeOptions {
   /// host for `x3d sim --java`). Each Script runs on the engine that loads the
   /// first usable entry of its url.
   std::vector<std::shared_ptr<x3d::runtime::ScriptEngine>> extraScriptEngines;
+  /// The scene's document, for Scripts' currentScene version, profile,
+  /// components and metadata. Borrowed; null: none.
+  x3d::runtime::X3DDocument *document = nullptr;
 };
 
 /// Requires ctx.buildSceneGraph(scene) and ctx.buildFrom(scene) to establish
@@ -102,6 +105,7 @@ inline RuntimeWiring attachFullRuntime(x3d::runtime::Scene &scene,
       scriptSys->setSceneFactory(x3d::codec::makeStringSceneFactory());
       // Browser.currentScene; createX3DFromURL fetches through the resolver.
       scriptSys->setScene(&scene);
+      scriptSys->setDocument(options.document);
       wiring.scriptsEnrolled += ScriptSystem::attachTo(scriptSys, scene, ctx);
       wiring.scriptEngineLinked = true;
     }

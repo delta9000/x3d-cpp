@@ -122,28 +122,28 @@ services:
     clause: ISO/IEC 19775-2:2015, 6.4.1 getSpecificationVersion
     public_symbol: x3d::runtime::X3DDocument::version
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-CAP-1, INV-PORT-1]
   - <<: *query
     id: SVC-CONTEXT-ENCODING
     clause: ISO/IEC 19775-2:2015, 6.4.2 getEncoding
-    public_symbol: x3d::codec::Encoding
+    public_symbol: x3d::runtime::scene_info::encodingOf
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-CAP-1, INV-PORT-1]
   - <<: *query
     id: SVC-CONTEXT-PROFILE
     clause: ISO/IEC 19775-2:2015, 6.4.3 getProfile
     public_symbol: x3d::runtime::X3DDocument::profile
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-CAP-1, INV-PORT-1]
   - <<: *query
     id: SVC-CONTEXT-COMPONENTS
     clause: ISO/IEC 19775-2:2015, 6.4.4 getComponents
     public_symbol: x3d::runtime::Head::components
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-CAP-1, INV-PORT-1]
   - <<: *query
     id: SVC-CONTEXT-NAMED-NODE-GET
@@ -173,6 +173,21 @@ services:
     support: full
     tests: [x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-ID-1, INV-EDIT-1]
+
+  - <<: *command
+    id: SVC-SCENE-METADATA
+    clause: ISO/IEC 19775-2:2015, 6.4 metaDataHandling (get, set, remove)
+    public_symbol: x3d::runtime::scene_info::setMeta
+    support: full
+    tests: [x3d_browser_services, x3drc_script_host_test]
+    preserves: [INV-EDIT-1]
+  - <<: *browser_query
+    id: SVC-BROWSER-SUPPORTED-PROFILES
+    clause: ISO/IEC 19775-2:2015, 6.3 getSupportedProfiles, getProfile, getSupportedComponents, getComponent
+    public_symbol: x3d::runtime::scene_info::supportedProfiles
+    support: full
+    tests: [x3d_browser_services, x3drc_script_host_test]
+    preserves: [INV-CAP-1]
 
   # Nodes and prototypes.
   - <<: *command
@@ -243,9 +258,9 @@ services:
   - <<: *query
     id: SVC-ROUTES-READ
     clause: ISO/IEC 19775-2:2015, 6.4.16 getRoutes
-    public_symbol: x3d::runtime::Scene::routes
+    public_symbol: x3d::runtime::scene_info::routes
     support: partial
-    tests: [x3d_events_tests, "cascade dynamic route: mid cascade addroute no crash"]
+    tests: [x3d_events_tests, "cascade dynamic route: mid cascade addroute no crash", x3d_browser_services, x3drc_script_host_test]
     preserves: [INV-EDIT-5, INV-OWN-1, INV-RT-1]
   - <<: *command
     id: SVC-ROUTE-ADD

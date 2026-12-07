@@ -156,8 +156,10 @@ table, `runtime/script/BrowserServices.cpp`, that both engines expose through
 a single native and an ES5 prelude; the script-side surface is in
 [Script ECMAScript API](../script-api.md). The DEF, IMPORT and EXPORT table services
 read and edit `Scene::defs`, `imports` and `exports` through `runtime/SceneNames.hpp`
-(`scene_names`), which the [Java Script host](../../explanation/external-script-hosts.md)
-uses too; an IMPORT update rewires through `wireInlineImports`.
+(`scene_names`), and the route list, supported profiles, encoding and document metadata
+through `runtime/SceneInfo.hpp` (`scene_info`); the [Java Script host](../../explanation/external-script-hosts.md)
+uses both. An IMPORT update rewires through `wireInlineImports`. `ScriptSystem::setDocument`
+gives the scripts the document (`RuntimeSession`, `x3d sim` and `x3drc-serve` set it).
 
 A write or route call that `directOutput` forbids throws `std::logic_error`,
 the safest response to the "result is UNDEFINED" clause of §29.4.1.

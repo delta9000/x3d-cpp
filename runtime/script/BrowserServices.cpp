@@ -1,6 +1,9 @@
 #include "BrowserServices.hpp"
 
+#include "SceneInfo.hpp"
 #include "SceneNames.hpp"
+#include "X3DDocument.hpp"
+#include "ProfileFit.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
@@ -148,6 +151,89 @@ std::any removeExportedNode(SaiContext &sai, std::vector<std::any> &args) {
   return {};
 }
 
+// Info and metadata. Lists travel as MFString for the prelude to unpack:
+// components as "name:level", metadata as name, content pairs.
+MFString componentList(const std::vector<Component> &components) {
+  MFString out;
+  for (const auto &c : components) out.push_back(c.name + ":" + std::to_string(c.level));
+  return out;
+}
+
+X3DDocument *documentOf(SaiContext &sai) {
+  return hooks(sai).document ? hooks(sai).document() : nullptr;
+}
+
+// [specificationVersion, encoding, profile, component...]
+std::any documentHead(SaiContext &sai, std::vector<std::any> &) {
+  const X3DDocument *doc = documentOf(sai);
+  MFString out{doc ? doc->version : std::string(),
+               scene_info::encodingOf(hooks(sai).worldUrl ? hooks(sai).worldUrl() : std::string()),
+               doc ? doc->profileName() : std::string()};
+  if (doc)
+    for (auto &c : componentList(doc->head.components)) out.push_back(std::move(c));
+  return out;
+}
+
+std::any documentMeta(SaiContext &sai, std::vector<std::any> &) {
+  MFString out;
+  if (const X3DDocument *doc = documentOf(sai))
+    for (const auto &m : doc->head.meta) {
+      out.push_back(m.name);
+      out.push_back(m.content);
+    }
+  return out;
+}
+
+X3DDocument &editableDocument(SaiContext &sai, const char *op) {
+  requireSceneWrite(sai, op);
+  X3DDocument *doc = documentOf(sai);
+  if (!doc) throw std::logic_error(std::string(op) + ": this host provides no document");
+  return *doc;
+}
+
+std::any setMetaData(SaiContext &sai, std::vector<std::any> &args) {
+  scene_info::setMeta(editableDocument(sai, "setMetaData"), arg<SFString>(args, 0),
+                      arg<SFString>(args, 1));
+  return {};
+}
+
+std::any removeMetaData(SaiContext &sai, std::vector<std::any> &args) {
+  scene_info::removeMeta(editableDocument(sai, "removeMetaData"), arg<SFString>(args, 0));
+  return {};
+}
+
+// The ROUTEs as two parallel lists: [from, to] nodes and [fromField, toField].
+std::any routeNodes(SaiContext &sai, std::vector<std::any> &) {
+  MFNode out;
+  for (const auto &[from, to] : scene_info::routes(sai.context())) {
+    out.push_back(sai.context().sceneNodeRef(from.node));
+    out.push_back(sai.context().sceneNodeRef(to.node));
+  }
+  return out;
+}
+
+std::any routeFields(SaiContext &sai, std::vector<std::any> &) {
+  MFString out;
+  for (const auto &[from, to] : scene_info::routes(sai.context())) {
+    out.push_back(from.field);
+    out.push_back(to.field);
+  }
+  return out;
+}
+
+std::any profileNames(SaiContext &, std::vector<std::any> &) {
+  MFString out;
+  for (const Profile p : scene_info::supportedProfiles()) out.push_back(toString(p));
+  return out;
+}
+
+std::any profileComponentList(SaiContext &, std::vector<std::any> &args) {
+  const auto &name = arg<SFString>(args, 0);
+  if (!isKnownProfileToken(name))
+    throw std::invalid_argument("getProfile: NOT_SUPPORTED profile '" + name + "'");
+  return componentList(profileComponents(profileFromString(name)));
+}
+
 std::any createNode(SaiContext &sai, std::vector<std::any> &args) {
   const auto &type = arg<SFString>(args, 0);
   SFNode node = isTypeName(type) ? x3d::nodes::createX3DNode(type) : nullptr;
@@ -219,9 +305,10 @@ std::any replaceWorld(SaiContext &sai, std::vector<std::any> &args) {
   return {};
 }
 
-// Ops are named by the native call, not the script-visible method: the
-// DEF/IMPORT/EXPORT edits take ECMAScript's argument order (ISO/IEC 19777-1),
-// which differs from the X3DRC Java host's own ops of the same method names.
+// Ops are named by the native call, not the script-visible method. The X3DRC
+// Java host looks an op up here before its own ops, so an op that has no Java
+// counterpart with the same arguments takes a dotted name ("imports.update")
+// that none of the host's ops uses.
 const std::vector<Op> &ops() {
   static const std::vector<Op> table = {
       {"currentSpeed", {}, T::SFFloat, currentSpeed},
@@ -238,6 +325,14 @@ const std::vector<Op> &ops() {
       {"exports.update", {T::SFString, T::SFNode}, std::nullopt, updateExportedNode},
       {"exports.remove", {T::SFString}, std::nullopt, removeExportedNode},
       {"createNode", {T::SFString}, T::SFNode, createNode},
+      {"document.head", {}, T::MFString, documentHead},
+      {"document.meta", {}, T::MFString, documentMeta},
+      {"meta.set", {T::SFString, T::SFString}, std::nullopt, setMetaData},
+      {"meta.remove", {T::SFString}, std::nullopt, removeMetaData},
+      {"routes.nodes", {}, T::MFNode, routeNodes},
+      {"routes.fields", {}, T::MFString, routeFields},
+      {"profiles.names", {}, T::MFString, profileNames},
+      {"profile.components", {T::SFString}, T::MFString, profileComponentList},
       {"addRootNode", {T::SFNode}, std::nullopt, addRootNode},
       {"removeRootNode", {T::SFNode}, std::nullopt, removeRootNode},
       {"createX3DFromURL", {T::MFString, T::SFNode, T::SFString}, std::nullopt, createFromUrl},
@@ -299,6 +394,66 @@ const char *const kBrowserPrelude = R"JS((function (B) {
   scene.removeRootNode = function (node) { call('removeRootNode', node); };
   scene.addRoute = function (a, b, c, d) { return B.addRoute(a, b, c, d); };
   scene.deleteRoute = function (a, b, c, d) { return B.deleteRoute(a, b, c, d); };
+  function component(text) {
+    var at = text.lastIndexOf(':');
+    return { name: text.substring(0, at), level: Number(text.substring(at + 1)),
+             title: '', providerURL: '' };
+  }
+  function components(list, from) {
+    var out = [];
+    for (var i = from; i < list.length; i++) out.push(component(list[i]));
+    return out;
+  }
+  function profile(name) {
+    return { name: name, title: '', providerURL: '',
+             components: components(call('profile.components', name), 0) };
+  }
+  B.getProfile = function (name) { return profile(String(name)); };
+  B.getSupportedProfiles = function () {
+    var names = call('profiles.names'), out = [];
+    for (var i = 0; i < names.length; i++) out.push(profile(names[i]));
+    return out;
+  };
+  B.getSupportedComponents = function () { return B.getProfile('Full').components; };
+  B.getComponent = function (name, level) {
+    var all = B.getSupportedComponents();
+    for (var i = 0; i < all.length; i++)
+      if (all[i].name === String(name)) {
+        if (level !== undefined && Number(level) > all[i].level)
+          throw new Error('getComponent: NOT_SUPPORTED ' + name + ' level ' + level);
+        return level === undefined ? all[i] : component(all[i].name + ':' + Number(level));
+      }
+    throw new Error('getComponent: NOT_SUPPORTED component ' + name);
+  };
+  getter(B, 'supportedProfiles', function () { return B.getSupportedProfiles(); });
+  getter(B, 'supportedComponents', function () { return B.getSupportedComponents(); });
+  getter(scene, 'specificationVersion', function () { return call('document.head')[0]; });
+  getter(scene, 'encoding', function () { return call('document.head')[1]; });
+  getter(scene, 'profile', function () {
+    var name = call('document.head')[2];
+    return name ? profile(name) : null;
+  });
+  getter(scene, 'components', function () { return components(call('document.head'), 3); });
+  getter(scene, 'routes', function () {
+    var n = call('routes.nodes'), f = call('routes.fields'), out = [];
+    for (var i = 0; i + 1 < n.length; i += 2)
+      out.push({ sourceNode: n[i], sourceField: f[i],
+                 destinationNode: n[i + 1], destinationField: f[i + 1] });
+    return out;
+  });
+  scene.getMetaData = function (name) {
+    var m = call('document.meta');
+    if (name === undefined) {
+      var all = {};
+      for (var i = 0; i + 1 < m.length; i += 2) all[m[i]] = m[i + 1];
+      return all;
+    }
+    for (var j = 0; j + 1 < m.length; j += 2) if (m[j] === String(name)) return m[j + 1];
+    return undefined;
+  };
+  scene.setMetaData = function (name, value) { call('meta.set', String(name), String(value)); };
+  scene.addMetaData = scene.setMetaData;
+  scene.removeMetaData = function (name) { call('meta.remove', String(name)); };
   getter(B, 'currentScene', function () { return scene; });
 })(Browser);
 )JS";

@@ -91,6 +91,10 @@ public:
    */
   void setScene(Scene *scene) { scene_ = scene; }
 
+  /// The running world's document (currentScene.specificationVersion,
+  /// profile, components and metadata). Borrowed; null (the default): none.
+  void setDocument(X3DDocument *document) { document_ = document; }
+
   /// Browser.getWorldURL and currentScene.worldURL. Empty by default.
   void setWorldUrl(std::string url) { worldUrl_ = std::move(url); }
 
@@ -769,6 +773,7 @@ private:
   extract::AssetResolverWithBase resolverWithBase_;
   std::string baseUrl_;
   Scene *scene_ = nullptr;
+  X3DDocument *document_ = nullptr;
   std::string worldUrl_;
   std::vector<BrowserRequest> requests_;
   bool acceptRequests_ = false;
@@ -794,6 +799,7 @@ private:
   BrowserHooks hooksFor(x3d::nodes::Script *script) {
     BrowserHooks h;
     h.scene = [this] { return scene_; };
+    h.document = [this] { return document_; };
     h.worldUrl = [this] { return worldUrl_; };
     h.currentSpeed = [this] { return speed_; };
     h.createFromUrl = [this, script](std::vector<std::string> url, SFNode node,

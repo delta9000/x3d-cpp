@@ -16,6 +16,7 @@
 namespace x3d::runtime {
 
 class Scene;
+class X3DDocument;
 
 /// A Script's Browser.loadURL or Browser.replaceWorld, handed to the host
 /// after the tick that made it. The runtime never swaps a world mid-cascade:
@@ -42,6 +43,9 @@ struct BrowserRequest {
 struct BrowserHooks {
   /// The running scene (currentScene). Null: no scene services.
   std::function<Scene *()> scene;
+  /// The running world's document: specification version, profile,
+  /// components and metadata. Null: those read as empty and metadata edits throw.
+  std::function<X3DDocument *()> document;
   /// The world's url (Browser.getWorldURL, X3DScene.worldURL).
   std::function<std::string()> worldUrl;
   /// Viewer speed in metres per second over the last frame.

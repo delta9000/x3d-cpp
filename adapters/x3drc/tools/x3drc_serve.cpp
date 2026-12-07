@@ -222,6 +222,7 @@ int main(int argc, char **argv) {
       auto scripts = std::make_shared<x3d::runtime::ScriptSystem>(engines.front(), "x3drc-serve", "4.0", resolver);
       for (std::size_t i = 1; i < engines.size(); ++i) scripts->addEngine(engines[i]);
       scripts->setScene(&session->scene());
+      scripts->setDocument(&session->document());
       scripts->setSceneFactory(x3d::codec::makeStringSceneFactory());
       x3d::runtime::ScriptSystem::attachTo(scripts, session->scene(), session->context());
     }

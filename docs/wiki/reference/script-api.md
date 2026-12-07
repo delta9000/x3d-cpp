@@ -31,6 +31,8 @@ side of these calls, and their limits, are in
 | `createX3DFromURL(url, node, field)`, `createVrmlFromURL` | See [Scene creation](#scene-creation) |
 | `loadURL(url, parameter)`, `replaceWorld(nodes)` | See [World requests](#world-requests) |
 | `currentScene` | See [currentScene](#currentscene) |
+| `supportedProfiles`, `getSupportedProfiles()`, `getProfile(name)` | Profile objects (`name`, `components`; `title` and `providerURL` empty) for the seven X3D profiles; `getProfile` throws for another name |
+| `supportedComponents`, `getSupportedComponents()`, `getComponent(name[, level])` | Component objects (`name`, `level`; `title` and `providerURL` empty) at the highest level the Full profile includes; `getComponent` throws for an unknown name or a higher level |
 
 `url` and `parameter` take an MFString or a single string. Not provided:
 `importDocument`, which takes a W3C DOM `Document` this runtime has no binding
@@ -42,6 +44,11 @@ for.
 |---|---|
 | `rootNodes` | MFNode of the running scene's roots, read at each access |
 | `worldURL` | As `Browser.getWorldURL()` |
+| `specificationVersion`, `profile`, `components` | The document's `version`, its profile as a profile object, and its `<component>` statements as component objects. Empty or null when the host gave the system no document (`ScriptSystem::setDocument`) |
+| `encoding` | From the world url's extension: `XML`, `VRML` (ClassicVRML), `ASCII` (VRML97), `BINARY`, `JSON`, else `NONE` |
+| `routes` | The ROUTEs between scene nodes, as objects with `sourceNode`, `sourceField`, `destinationNode` and `destinationField`, read at each access |
+| `getMetaData([name])` | The document's `<meta>` content for `name`, or `undefined`; with no name, an object of every name and content |
+| `setMetaData(name, value)`, `addMetaData`, `removeMetaData(name)` | Require `directOutput` and a document. Give `name` the one value `value`; remove it |
 | `getNamedNode(name)` | The node with that DEF name; throws for an unknown name |
 | `updateNamedNode(name, node)`, `removeNamedNode(name)` | Require `directOutput`. Give `node` the DEF name, replacing what it named; remove the name (the node stays in the scene). Removing an unknown name throws |
 | `getImportedNode(name)` | The node a loaded Inline exports under the IMPORT's `AS` name (else its imported name); throws for an unknown name or while the Inline is unloaded |
