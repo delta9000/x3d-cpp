@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LayoutGroup::~LayoutGroup() {
+  releaseNodeRefs(_children);
+  releaseNodeRefs(_layout);
+  releaseNodeRefs(_viewport);
+}
+
 std::string LayoutGroup::nodeTypeName() const { return "LayoutGroup"; }
 
 std::string LayoutGroup::defaultContainerField() const {

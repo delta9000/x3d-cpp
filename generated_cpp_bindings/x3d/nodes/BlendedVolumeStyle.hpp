@@ -34,7 +34,7 @@ class BlendedVolumeStyle : public virtual X3DComposableVolumeRenderStyleNode {
 public:
   BlendedVolumeStyle() = default;
 
-  ~BlendedVolumeStyle() = default;
+  ~BlendedVolumeStyle();
 
   static SFNode getDefaultRenderStyle() { return nullptr; }
 

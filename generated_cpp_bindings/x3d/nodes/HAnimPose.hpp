@@ -35,7 +35,7 @@ class HAnimPose : public virtual X3DChildNode {
 public:
   HAnimPose() = default;
 
-  ~HAnimPose() = default;
+  ~HAnimPose();
 
   static SFBool getDefaultEnabled() { return true; }
 

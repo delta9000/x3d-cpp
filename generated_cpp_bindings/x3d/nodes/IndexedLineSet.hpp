@@ -33,7 +33,7 @@ class IndexedLineSet : public virtual X3DGeometryNode {
 public:
   IndexedLineSet() = default;
 
-  ~IndexedLineSet() = default;
+  ~IndexedLineSet();
 
   static SFNode getDefaultColor() { return nullptr; }
 

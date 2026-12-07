@@ -2,7 +2,7 @@
 title: Generated bindings
 summary: The committed, golden-locked generated C++ node bindings that are the output artifact of the generator pipeline.
 tags: [subsystem, generated, bindings, golden, namespace]
-updated: 2026-07-17
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - generator.md
@@ -26,6 +26,13 @@ related:
   cascade, the extraction pipeline, and the SDK façade — depends on this layer
   as its only representation of X3D nodes.
 - Extension nodes are separate from the generated core.
+- A class that stores SFNode/MFNode members defines a destructor that passes
+  them to `x3d::core::releaseNodeRefs`. A child whose last owner is the
+  dropped reference is queued; the outermost call destroys the queue in a
+  loop. Tearing down or removing a node chain of any depth (a Script can build
+  one past every parser's nesting cap) therefore uses constant stack. Node
+  references held elsewhere (author-field stores, a Script's created-node
+  list) reach a node destructor and take the same path.
 
 The bindings are not built by hand and not re-generated at compile time. They are generated once by the Python generator (`mise run gen`) and then committed to git. That commit is the golden artifact; the `mise run golden` gate detects any generator-or-template drift before it lands.
 
@@ -64,7 +71,7 @@ The generated types live in two namespaces, mirrored by two header subdirectorie
 |---|---|
 | `x3d/core/X3Dtypes.hpp` | (`namespace x3d::core`) All X3D SF*/MF* C++ type aliases and struct definitions (`SFVec3f`, `SFColor`, `SFNode = std::shared_ptr<x3d::nodes::X3DNode>`, `MFNode`, etc.). The value structs carry C++20 defaulted `operator==`/`!=` (exact member-wise comparison — vocabulary, not math; arithmetic stays out per ADR-0012) |
 | `x3d/core/X3Denums.hpp` | (`namespace x3d::core`) All bounded X3D enumeration vocabularies as `enum class` (e.g. `AlphaModeChoices`, `AccessTypeChoices`), with `to_string`/`from_string` support. An MF vocabulary the UOM lists only as tuples (`"LEFT" "BOTTOM"`, the Layout `align`, units and `scaleMode` choices) becomes an enum of its distinct tokens, since an MF value is read token by token (ADR-0081) |
-| `x3d/core/X3DReflection.hpp` | (`namespace x3d::core`) Shared reflection infrastructure: `X3DFieldType`, `AccessType`, `X3DVersion`, `FieldInfo`, `FieldTable`, `RangeDiagnostic`, `NodeVisitor` |
+| `x3d/core/X3DReflection.hpp` | (`namespace x3d::core`) Shared reflection infrastructure: `X3DFieldType`, `AccessType`, `X3DVersion`, `FieldInfo`, `FieldTable`, `RangeDiagnostic`, `NodeVisitor`, `releaseNodeRefs` (defined in `X3DNode.cpp`) |
 | `x3d/nodes/X3DNode.hpp` / `.cpp` | (`namespace x3d::nodes`) Base class for all instantiable nodes: `metadata`, `DEF`/`USE`/`class`/`id`/`style` fields; virtual `nodeTypeName()`, `defaultContainerField()`, `fields()`, `accept()`, `validateRanges()` |
 | `x3d/nodes/<NodeName>.hpp` / `.cpp` | (`namespace x3d::nodes`) One pair per concrete X3D node (e.g. `Appearance.hpp`/`.cpp`, `Box.hpp`/`.cpp`). 260 concrete node pairs. Each `.hpp` holds the class declaration with typed getters/setters and range-throwing validators (every getter returns `const T&` to its member, so reading an MF field or a string never copies it; ADR-0049); each `.cpp` holds the out-of-line `fields()` FieldTable (with thunks), `accept()`, `validateRanges()`, and `checkRanges*` statics. |
 | `x3d/nodes/X3D<AbstractName>.hpp` / `.cpp` | (`namespace x3d::nodes`) 77 abstract-node and mixin-interface pairs (e.g. `X3DGeometryNode`, `X3DBoundedObject`, `X3DGroupingNode`) using `public virtual` inheritance. The 3 shared-infrastructure vocabulary headers (`X3Dtypes`, `X3Denums`, `X3DReflection`) live under `x3d/core/`; the factory + interface registry live under `x3d/nodes/` |

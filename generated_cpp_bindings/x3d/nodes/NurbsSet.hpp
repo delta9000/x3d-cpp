@@ -35,7 +35,7 @@ class NurbsSet : public virtual X3DChildNode, public virtual X3DBoundedObject {
 public:
   NurbsSet() { X3DBoundedObject::setBboxDisplay(true); }
 
-  ~NurbsSet() = default;
+  ~NurbsSet();
 
   static SFFloat getDefaultTessellationScale() { return 1.0f; }
 

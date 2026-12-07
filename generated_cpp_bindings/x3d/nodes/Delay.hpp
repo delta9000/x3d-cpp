@@ -37,7 +37,7 @@ class Delay : public virtual X3DSoundProcessingNode {
 public:
   Delay() = default;
 
-  ~Delay() = default;
+  ~Delay();
 
   static SFTime getDefaultDelayTime() { return 0; }
 

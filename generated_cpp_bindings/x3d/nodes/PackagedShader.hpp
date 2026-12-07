@@ -39,7 +39,7 @@ class PackagedShader : public virtual X3DShaderNode,
 public:
   PackagedShader() = default;
 
-  ~PackagedShader() = default;
+  ~PackagedShader();
 
   static SFNode getDefaultIS() { return nullptr; }
 

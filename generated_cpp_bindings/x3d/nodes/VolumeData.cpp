@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+VolumeData::~VolumeData() {
+  releaseNodeRefs(_renderStyle);
+  releaseNodeRefs(_voxels);
+}
+
 std::string VolumeData::nodeTypeName() const { return "VolumeData"; }
 
 std::string VolumeData::defaultContainerField() const {

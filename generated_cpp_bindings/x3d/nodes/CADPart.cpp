@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CADPart::~CADPart() { releaseNodeRefs(_children); }
+
 std::string CADPart::nodeTypeName() const { return "CADPart"; }
 
 std::string CADPart::defaultContainerField() const {

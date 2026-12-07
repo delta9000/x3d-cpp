@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Sound::~Sound() {
+  releaseNodeRefs(_children);
+  releaseNodeRefs(_source);
+}
+
 std::string Sound::nodeTypeName() const { return "Sound"; }
 
 std::string Sound::defaultContainerField() const {

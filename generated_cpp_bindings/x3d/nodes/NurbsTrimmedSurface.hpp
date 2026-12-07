@@ -34,7 +34,7 @@ class NurbsTrimmedSurface : public virtual X3DNurbsSurfaceGeometryNode {
 public:
   NurbsTrimmedSurface() = default;
 
-  ~NurbsTrimmedSurface() = default;
+  ~NurbsTrimmedSurface();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

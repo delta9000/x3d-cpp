@@ -36,7 +36,7 @@ class X3DViewpointNode : public virtual X3DBindableNode {
 public:
   X3DViewpointNode() = default;
 
-  virtual ~X3DViewpointNode() = default;
+  virtual ~X3DViewpointNode();
 
   static SFFloat getDefaultFarDistance() { return -1; }
 

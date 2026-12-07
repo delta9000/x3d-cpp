@@ -37,7 +37,7 @@ class EnvironmentLight : public virtual X3DLightNode {
 public:
   EnvironmentLight() = default;
 
-  ~EnvironmentLight() = default;
+  ~EnvironmentLight();
 
   static SFNode getDefaultDiffuseTexture() { return nullptr; }
 

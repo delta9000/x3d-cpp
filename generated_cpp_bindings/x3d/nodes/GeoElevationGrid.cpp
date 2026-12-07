@@ -3,6 +3,13 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoElevationGrid::~GeoElevationGrid() {
+  releaseNodeRefs(_color);
+  releaseNodeRefs(_geoOrigin);
+  releaseNodeRefs(_normal);
+  releaseNodeRefs(_texCoord);
+}
+
 std::string GeoElevationGrid::nodeTypeName() const {
   return "GeoElevationGrid";
 }

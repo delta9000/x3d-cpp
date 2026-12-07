@@ -40,7 +40,7 @@ class ParticleSystem : public virtual X3DShapeNode {
 public:
   ParticleSystem() = default;
 
-  ~ParticleSystem() = default;
+  ~ParticleSystem();
 
   static SFNode getDefaultColor() { return nullptr; }
 

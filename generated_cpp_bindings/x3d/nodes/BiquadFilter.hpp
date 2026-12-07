@@ -38,7 +38,7 @@ class BiquadFilter : public virtual X3DSoundProcessingNode {
 public:
   BiquadFilter() = default;
 
-  ~BiquadFilter() = default;
+  ~BiquadFilter();
 
   static SFFloat getDefaultDetune() { return 0; }
 

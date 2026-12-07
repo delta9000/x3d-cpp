@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsTrimmedSurface::~NurbsTrimmedSurface() {
+  releaseNodeRefs(_trimmingContour);
+}
+
 std::string NurbsTrimmedSurface::nodeTypeName() const {
   return "NurbsTrimmedSurface";
 }

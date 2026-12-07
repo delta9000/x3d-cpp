@@ -31,7 +31,7 @@ class ComposedVolumeStyle : public virtual X3DComposableVolumeRenderStyleNode {
 public:
   ComposedVolumeStyle() = default;
 
-  ~ComposedVolumeStyle() = default;
+  ~ComposedVolumeStyle();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

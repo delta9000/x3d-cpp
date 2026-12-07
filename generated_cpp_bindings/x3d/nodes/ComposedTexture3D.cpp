@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ComposedTexture3D::~ComposedTexture3D() { releaseNodeRefs(_texture); }
+
 std::string ComposedTexture3D::nodeTypeName() const {
   return "ComposedTexture3D";
 }

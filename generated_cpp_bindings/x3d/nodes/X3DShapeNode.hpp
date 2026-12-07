@@ -33,7 +33,7 @@ class X3DShapeNode : public virtual X3DChildNode,
 public:
   X3DShapeNode() = default;
 
-  virtual ~X3DShapeNode() = default;
+  virtual ~X3DShapeNode();
 
   static SFNode getDefaultAppearance() { return nullptr; }
 

@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+HAnimSite::~HAnimSite() {
+  releaseNodeRefs(_coord);
+  releaseNodeRefs(_displacers);
+}
+
 std::string HAnimSite::nodeTypeName() const { return "HAnimSite"; }
 
 std::string HAnimSite::defaultContainerField() const {

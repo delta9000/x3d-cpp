@@ -35,7 +35,7 @@ class TextureBackground : public virtual X3DBackgroundNode {
 public:
   TextureBackground() = default;
 
-  ~TextureBackground() = default;
+  ~TextureBackground();
 
   static SFNode getDefaultBackTexture() { return nullptr; }
 

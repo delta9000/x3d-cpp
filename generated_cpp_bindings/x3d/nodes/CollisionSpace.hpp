@@ -32,7 +32,7 @@ class CollisionSpace : public virtual X3DNBodyCollisionSpaceNode {
 public:
   CollisionSpace() = default;
 
-  ~CollisionSpace() = default;
+  ~CollisionSpace();
 
   static SFBool getDefaultUseGeometry() { return false; }
 

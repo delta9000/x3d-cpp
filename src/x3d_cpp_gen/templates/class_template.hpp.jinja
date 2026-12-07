@@ -33,7 +33,11 @@ public:
     {{ class_name }}() = default;
     {% endif %}
 
-    {% if is_abstract %}
+    {#- A class that stores node references releases them in its destructor so
+        a deep chain is destroyed iteratively (releaseNodeRefs). -#}
+    {% if fields | selectattr('has_member') | selectattr('runtime_field_type', 'in', ['SFNode', 'MFNode']) | list %}
+    {{ "virtual " if is_abstract else "" }}~{{ class_name }}();
+    {% elif is_abstract %}
     virtual ~{{ class_name }}() = default;
     {% else %}
     ~{{ class_name }}() = default;

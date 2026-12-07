@@ -35,7 +35,7 @@ class EdgeEnhancementVolumeStyle
 public:
   EdgeEnhancementVolumeStyle() = default;
 
-  ~EdgeEnhancementVolumeStyle() = default;
+  ~EdgeEnhancementVolumeStyle();
 
   static SFColorRGBA getDefaultEdgeColor() { return SFColorRGBA{0, 0, 0, 1}; }
 

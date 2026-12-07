@@ -31,7 +31,7 @@ class CollisionSensor : public virtual X3DSensorNode {
 public:
   CollisionSensor() = default;
 
-  ~CollisionSensor() = default;
+  ~CollisionSensor();
 
   static SFNode getDefaultCollider() { return nullptr; }
 

@@ -31,7 +31,7 @@ class PolylineEmitter : public virtual X3DParticleEmitterNode {
 public:
   PolylineEmitter() = default;
 
-  ~PolylineEmitter() = default;
+  ~PolylineEmitter();
 
   static SFNode getDefaultCoord() { return nullptr; }
 

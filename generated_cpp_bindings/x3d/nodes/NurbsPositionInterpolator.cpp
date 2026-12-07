@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsPositionInterpolator::~NurbsPositionInterpolator() {
+  releaseNodeRefs(_controlPoint);
+}
+
 std::string NurbsPositionInterpolator::nodeTypeName() const {
   return "NurbsPositionInterpolator";
 }

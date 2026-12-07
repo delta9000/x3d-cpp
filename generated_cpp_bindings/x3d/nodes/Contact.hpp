@@ -32,7 +32,7 @@ class Contact : public virtual X3DNode {
 public:
   Contact() = default;
 
-  ~Contact() = default;
+  ~Contact();
 
   static std::vector<AppliedParametersChoices> getDefaultAppliedParameters() {
     return std::vector<AppliedParametersChoices>{

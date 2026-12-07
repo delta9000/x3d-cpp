@@ -31,7 +31,7 @@ class DISEntityManager : public virtual X3DChildNode {
 public:
   DISEntityManager() = default;
 
-  ~DISEntityManager() = default;
+  ~DISEntityManager();
 
   static SFString getDefaultAddress() { return "localhost"; }
 

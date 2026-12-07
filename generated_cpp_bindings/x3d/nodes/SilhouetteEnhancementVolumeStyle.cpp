@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+SilhouetteEnhancementVolumeStyle::~SilhouetteEnhancementVolumeStyle() {
+  releaseNodeRefs(_surfaceNormals);
+}
+
 std::string SilhouetteEnhancementVolumeStyle::nodeTypeName() const {
   return "SilhouetteEnhancementVolumeStyle";
 }

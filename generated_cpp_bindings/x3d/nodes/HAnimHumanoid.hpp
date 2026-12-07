@@ -46,7 +46,7 @@ class HAnimHumanoid : public virtual X3DChildNode,
 public:
   HAnimHumanoid() = default;
 
-  ~HAnimHumanoid() = default;
+  ~HAnimHumanoid();
 
   static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 

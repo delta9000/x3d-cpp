@@ -37,7 +37,7 @@ class LoadSensor : public virtual X3DNetworkSensorNode {
 public:
   LoadSensor() = default;
 
-  ~LoadSensor() = default;
+  ~LoadSensor();
 
   static SFTime getDefaultTimeOut() { return 0; }
 

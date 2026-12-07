@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Analyser::~Analyser() { releaseNodeRefs(_children); }
+
 std::string Analyser::nodeTypeName() const { return "Analyser"; }
 
 std::string Analyser::defaultContainerField() const {

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+BoundedPhysicsModel::~BoundedPhysicsModel() { releaseNodeRefs(_geometry); }
+
 std::string BoundedPhysicsModel::nodeTypeName() const {
   return "BoundedPhysicsModel";
 }

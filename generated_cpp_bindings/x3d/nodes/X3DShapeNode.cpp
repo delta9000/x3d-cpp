@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DShapeNode::~X3DShapeNode() {
+  releaseNodeRefs(_appearance);
+  releaseNodeRefs(_geometry);
+}
+
 std::string X3DShapeNode::nodeTypeName() const { return "X3DShapeNode"; }
 
 std::string X3DShapeNode::defaultContainerField() const {

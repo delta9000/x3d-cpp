@@ -39,7 +39,7 @@ class GeoProximitySensor : public virtual X3DEnvironmentalSensorNode {
 public:
   GeoProximitySensor() = default;
 
-  ~GeoProximitySensor() = default;
+  ~GeoProximitySensor();
 
   static SFVec3d getDefaultCenter() { return SFVec3d{0, 0, 0}; }
 

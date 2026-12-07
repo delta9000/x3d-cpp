@@ -31,7 +31,7 @@ class X3DLayerNode : public virtual X3DNode, public virtual X3DPickableObject {
 public:
   X3DLayerNode() = default;
 
-  virtual ~X3DLayerNode() = default;
+  virtual ~X3DLayerNode();
 
   static MFString getDefaultObjectType() {
     return std::vector<std::string>{"ALL"};

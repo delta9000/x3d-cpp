@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+HAnimSegment::~HAnimSegment() {
+  releaseNodeRefs(_coord);
+  releaseNodeRefs(_displacers);
+}
+
 std::string HAnimSegment::nodeTypeName() const { return "HAnimSegment"; }
 
 std::string HAnimSegment::defaultContainerField() const {

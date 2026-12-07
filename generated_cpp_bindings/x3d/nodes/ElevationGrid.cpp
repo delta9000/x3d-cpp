@@ -3,6 +3,14 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ElevationGrid::~ElevationGrid() {
+  releaseNodeRefs(_attrib);
+  releaseNodeRefs(_color);
+  releaseNodeRefs(_fogCoord);
+  releaseNodeRefs(_normal);
+  releaseNodeRefs(_texCoord);
+}
+
 std::string ElevationGrid::nodeTypeName() const { return "ElevationGrid"; }
 
 std::string ElevationGrid::defaultContainerField() const {

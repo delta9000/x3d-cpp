@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ChannelSelector::~ChannelSelector() { releaseNodeRefs(_children); }
+
 std::string ChannelSelector::nodeTypeName() const { return "ChannelSelector"; }
 
 std::string ChannelSelector::defaultContainerField() const {

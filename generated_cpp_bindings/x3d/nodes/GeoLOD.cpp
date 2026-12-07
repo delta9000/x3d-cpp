@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoLOD::~GeoLOD() {
+  releaseNodeRefs(_children);
+  releaseNodeRefs(_geoOrigin);
+  releaseNodeRefs(_rootNode);
+}
+
 std::string GeoLOD::nodeTypeName() const { return "GeoLOD"; }
 
 std::string GeoLOD::defaultContainerField() const {

@@ -34,7 +34,7 @@ class ToneMappedVolumeStyle
 public:
   ToneMappedVolumeStyle() = default;
 
-  ~ToneMappedVolumeStyle() = default;
+  ~ToneMappedVolumeStyle();
 
   static SFColorRGBA getDefaultCoolColor() { return SFColorRGBA{0, 0, 1, 0}; }
 

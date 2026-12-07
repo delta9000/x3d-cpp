@@ -27,7 +27,7 @@ class X3DNode {
 public:
   X3DNode() = default;
 
-  virtual ~X3DNode() = default;
+  virtual ~X3DNode();
 
   static SFNode getDefaultIS() { return nullptr; }
 

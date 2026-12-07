@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeneratedCubeMapTexture::~GeneratedCubeMapTexture() {
+  releaseNodeRefs(_textureProperties);
+}
+
 std::string GeneratedCubeMapTexture::nodeTypeName() const {
   return "GeneratedCubeMapTexture";
 }

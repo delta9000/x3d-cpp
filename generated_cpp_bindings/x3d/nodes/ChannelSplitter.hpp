@@ -33,7 +33,7 @@ class ChannelSplitter : public virtual X3DSoundChannelNode {
 public:
   ChannelSplitter() = default;
 
-  ~ChannelSplitter() = default;
+  ~ChannelSplitter();
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesAudioGraph";

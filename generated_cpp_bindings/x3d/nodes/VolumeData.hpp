@@ -34,7 +34,7 @@ class VolumeData : public virtual X3DVolumeDataNode {
 public:
   VolumeData() = default;
 
-  ~VolumeData() = default;
+  ~VolumeData();
 
   static SFNode getDefaultRenderStyle() { return nullptr; }
 

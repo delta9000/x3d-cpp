@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+SegmentedVolumeData::~SegmentedVolumeData() {
+  releaseNodeRefs(_renderStyle);
+  releaseNodeRefs(_segmentIdentifiers);
+  releaseNodeRefs(_voxels);
+}
+
 std::string SegmentedVolumeData::nodeTypeName() const {
   return "SegmentedVolumeData";
 }

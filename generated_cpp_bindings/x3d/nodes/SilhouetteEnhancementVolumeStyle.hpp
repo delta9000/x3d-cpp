@@ -34,7 +34,7 @@ class SilhouetteEnhancementVolumeStyle
 public:
   SilhouetteEnhancementVolumeStyle() = default;
 
-  ~SilhouetteEnhancementVolumeStyle() = default;
+  ~SilhouetteEnhancementVolumeStyle();
 
   static SFFloat getDefaultSilhouetteBoundaryOpacity() { return 0; }
 

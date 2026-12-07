@@ -34,7 +34,7 @@ class NurbsCurve : public virtual X3DParametricGeometryNode {
 public:
   NurbsCurve() = default;
 
-  ~NurbsCurve() = default;
+  ~NurbsCurve();
 
   static SFBool getDefaultClosed() { return false; }
 

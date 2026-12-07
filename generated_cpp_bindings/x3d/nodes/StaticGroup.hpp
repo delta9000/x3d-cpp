@@ -32,7 +32,7 @@ class StaticGroup : public virtual X3DChildNode,
 public:
   StaticGroup() = default;
 
-  ~StaticGroup() = default;
+  ~StaticGroup();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

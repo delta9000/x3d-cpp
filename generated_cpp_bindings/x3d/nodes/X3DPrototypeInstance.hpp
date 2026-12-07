@@ -29,7 +29,7 @@ class X3DPrototypeInstance : public virtual X3DNode {
 public:
   X3DPrototypeInstance() = default;
 
-  virtual ~X3DPrototypeInstance() = default;
+  virtual ~X3DPrototypeInstance();
 
   static SFNode getDefaultIS() { return nullptr; }
 

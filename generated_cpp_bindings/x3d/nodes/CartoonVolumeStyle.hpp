@@ -34,7 +34,7 @@ class CartoonVolumeStyle : public virtual X3DComposableVolumeRenderStyleNode {
 public:
   CartoonVolumeStyle() = default;
 
-  ~CartoonVolumeStyle() = default;
+  ~CartoonVolumeStyle();
 
   static SFInt32 getDefaultColorSteps() { return 4; }
 

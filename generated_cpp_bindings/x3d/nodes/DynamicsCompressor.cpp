@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+DynamicsCompressor::~DynamicsCompressor() { releaseNodeRefs(_children); }
+
 std::string DynamicsCompressor::nodeTypeName() const {
   return "DynamicsCompressor";
 }

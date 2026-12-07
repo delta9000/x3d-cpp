@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+HAnimPose::~HAnimPose() { releaseNodeRefs(_children); }
+
 std::string HAnimPose::nodeTypeName() const { return "HAnimPose"; }
 
 std::string HAnimPose::defaultContainerField() const {

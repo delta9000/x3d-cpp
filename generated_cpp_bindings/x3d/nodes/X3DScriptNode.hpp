@@ -35,7 +35,7 @@ class X3DScriptNode : public virtual X3DChildNode, public virtual X3DUrlObject {
 public:
   X3DScriptNode() = default;
 
-  virtual ~X3DScriptNode() = default;
+  virtual ~X3DScriptNode();
 
   static SFTime getDefaultAutoRefresh() { return 0; }
 

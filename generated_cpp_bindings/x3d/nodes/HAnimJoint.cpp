@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+HAnimJoint::~HAnimJoint() { releaseNodeRefs(_displacers); }
+
 std::string HAnimJoint::nodeTypeName() const { return "HAnimJoint"; }
 
 std::string HAnimJoint::defaultContainerField() const {

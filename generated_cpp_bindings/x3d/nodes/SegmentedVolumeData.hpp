@@ -36,7 +36,7 @@ class SegmentedVolumeData : public virtual X3DVolumeDataNode {
 public:
   SegmentedVolumeData() = default;
 
-  ~SegmentedVolumeData() = default;
+  ~SegmentedVolumeData();
 
   static SFNode getDefaultSegmentIdentifiers() { return nullptr; }
 

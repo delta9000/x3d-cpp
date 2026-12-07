@@ -37,7 +37,7 @@ class TransformSensor : public virtual X3DEnvironmentalSensorNode {
 public:
   TransformSensor() = default;
 
-  ~TransformSensor() = default;
+  ~TransformSensor();
 
   static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ComposedVolumeStyle::~ComposedVolumeStyle() { releaseNodeRefs(_renderStyle); }
+
 std::string ComposedVolumeStyle::nodeTypeName() const {
   return "ComposedVolumeStyle";
 }

@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MultiTextureTransform::~MultiTextureTransform() {
+  releaseNodeRefs(_textureTransform);
+}
+
 std::string MultiTextureTransform::nodeTypeName() const {
   return "MultiTextureTransform";
 }

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ProtoInstance::~ProtoInstance() { releaseNodeRefs(_fieldValue); }
+
 std::string ProtoInstance::nodeTypeName() const { return "ProtoInstance"; }
 
 std::string ProtoInstance::defaultContainerField() const {

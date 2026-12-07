@@ -26,7 +26,7 @@ class Contour2D : public virtual X3DNode {
 public:
   Contour2D() = default;
 
-  ~Contour2D() = default;
+  ~Contour2D();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

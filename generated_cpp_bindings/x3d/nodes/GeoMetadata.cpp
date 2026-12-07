@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoMetadata::~GeoMetadata() { releaseNodeRefs(_data); }
+
 std::string GeoMetadata::nodeTypeName() const { return "GeoMetadata"; }
 
 std::string GeoMetadata::defaultContainerField() const {

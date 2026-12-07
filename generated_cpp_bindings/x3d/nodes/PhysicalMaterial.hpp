@@ -37,7 +37,7 @@ class PhysicalMaterial : public virtual X3DOneSidedMaterialNode {
 public:
   PhysicalMaterial() = default;
 
-  ~PhysicalMaterial() = default;
+  ~PhysicalMaterial();
 
   static SFColor getDefaultBaseColor() { return SFColor{1, 1, 1}; }
 

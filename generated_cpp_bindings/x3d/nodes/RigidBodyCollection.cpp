@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+RigidBodyCollection::~RigidBodyCollection() {
+  releaseNodeRefs(_bodies);
+  releaseNodeRefs(_collider);
+  releaseNodeRefs(_joints);
+}
+
 std::string RigidBodyCollection::nodeTypeName() const {
   return "RigidBodyCollection";
 }

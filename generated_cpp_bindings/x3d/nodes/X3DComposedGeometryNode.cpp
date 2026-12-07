@@ -3,6 +3,16 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DComposedGeometryNode::~X3DComposedGeometryNode() {
+  releaseNodeRefs(_attrib);
+  releaseNodeRefs(_color);
+  releaseNodeRefs(_coord);
+  releaseNodeRefs(_fogCoord);
+  releaseNodeRefs(_normal);
+  releaseNodeRefs(_tangent);
+  releaseNodeRefs(_texCoord);
+}
+
 std::string X3DComposedGeometryNode::nodeTypeName() const {
   return "X3DComposedGeometryNode";
 }

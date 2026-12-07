@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+SurfaceEmitter::~SurfaceEmitter() { releaseNodeRefs(_surface); }
+
 std::string SurfaceEmitter::nodeTypeName() const { return "SurfaceEmitter"; }
 
 std::string SurfaceEmitter::defaultContainerField() const {

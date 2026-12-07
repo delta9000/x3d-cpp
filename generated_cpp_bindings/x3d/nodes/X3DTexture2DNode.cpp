@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DTexture2DNode::~X3DTexture2DNode() { releaseNodeRefs(_textureProperties); }
+
 std::string X3DTexture2DNode::nodeTypeName() const {
   return "X3DTexture2DNode";
 }

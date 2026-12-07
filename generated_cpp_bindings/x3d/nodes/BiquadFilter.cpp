@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+BiquadFilter::~BiquadFilter() { releaseNodeRefs(_children); }
+
 std::string BiquadFilter::nodeTypeName() const { return "BiquadFilter"; }
 
 std::string BiquadFilter::defaultContainerField() const {

@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DPickSensorNode::~X3DPickSensorNode() {
+  releaseNodeRefs(_pickedGeometry);
+  releaseNodeRefs(_pickingGeometry);
+  releaseNodeRefs(_pickTarget);
+}
+
 std::string X3DPickSensorNode::nodeTypeName() const {
   return "X3DPickSensorNode";
 }

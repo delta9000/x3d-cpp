@@ -39,7 +39,7 @@ class DynamicsCompressor : public virtual X3DSoundProcessingNode {
 public:
   DynamicsCompressor() = default;
 
-  ~DynamicsCompressor() = default;
+  ~DynamicsCompressor();
 
   static SFTime getDefaultAttack() { return 0.003; }
 

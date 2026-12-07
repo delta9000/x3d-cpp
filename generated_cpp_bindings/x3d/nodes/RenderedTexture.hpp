@@ -44,7 +44,7 @@ class RenderedTexture : public virtual X3DTexture2DNode,
 public:
   RenderedTexture() = default;
 
-  ~RenderedTexture() = default;
+  ~RenderedTexture();
 
   static SFInt32 getDefaultColorDepth() { return 4; }
 

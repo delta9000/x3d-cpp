@@ -3,6 +3,18 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Appearance::~Appearance() {
+  releaseNodeRefs(_acousticProperties);
+  releaseNodeRefs(_backMaterial);
+  releaseNodeRefs(_fillProperties);
+  releaseNodeRefs(_lineProperties);
+  releaseNodeRefs(_material);
+  releaseNodeRefs(_pointProperties);
+  releaseNodeRefs(_shaders);
+  releaseNodeRefs(_texture);
+  releaseNodeRefs(_textureTransform);
+}
+
 std::string Appearance::nodeTypeName() const { return "Appearance"; }
 
 std::string Appearance::defaultContainerField() const {

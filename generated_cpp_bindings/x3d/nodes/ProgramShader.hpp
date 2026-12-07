@@ -31,7 +31,7 @@ class ProgramShader : public virtual X3DShaderNode {
 public:
   ProgramShader() = default;
 
-  ~ProgramShader() = default;
+  ~ProgramShader();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

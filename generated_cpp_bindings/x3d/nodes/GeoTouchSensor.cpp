@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoTouchSensor::~GeoTouchSensor() { releaseNodeRefs(_geoOrigin); }
+
 std::string GeoTouchSensor::nodeTypeName() const { return "GeoTouchSensor"; }
 
 std::string GeoTouchSensor::defaultContainerField() const {

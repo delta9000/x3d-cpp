@@ -34,7 +34,7 @@ class StreamAudioDestination : public virtual X3DSoundDestinationNode {
 public:
   StreamAudioDestination() = default;
 
-  ~StreamAudioDestination() = default;
+  ~StreamAudioDestination();
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesAudioGraph";

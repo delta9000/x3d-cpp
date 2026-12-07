@@ -38,7 +38,7 @@ class ImageCubeMapTexture : public virtual X3DEnvironmentTextureNode,
 public:
   ImageCubeMapTexture() = default;
 
-  ~ImageCubeMapTexture() = default;
+  ~ImageCubeMapTexture();
 
   static SFNode getDefaultTextureProperties() { return nullptr; }
 

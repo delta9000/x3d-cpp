@@ -29,7 +29,7 @@ class LayerSet : public virtual X3DNode {
 public:
   LayerSet() = default;
 
-  ~LayerSet() = default;
+  ~LayerSet();
 
   static SFInt32 getDefaultActiveLayer() { return 0; }
 

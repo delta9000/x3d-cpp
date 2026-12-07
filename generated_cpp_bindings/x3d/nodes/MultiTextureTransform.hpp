@@ -32,7 +32,7 @@ class MultiTextureTransform : public virtual X3DTextureTransformNode {
 public:
   MultiTextureTransform() = default;
 
-  ~MultiTextureTransform() = default;
+  ~MultiTextureTransform();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

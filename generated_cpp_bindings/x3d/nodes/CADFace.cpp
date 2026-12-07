@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CADFace::~CADFace() { releaseNodeRefs(_shape); }
+
 std::string CADFace::nodeTypeName() const { return "CADFace"; }
 
 std::string CADFace::defaultContainerField() const {

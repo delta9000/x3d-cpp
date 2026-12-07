@@ -36,7 +36,7 @@ class Sound : public virtual X3DSoundNode {
 public:
   Sound() = default;
 
-  ~Sound() = default;
+  ~Sound();
 
   static SFVec3f getDefaultDirection() { return SFVec3f{0, 0, 1}; }
 

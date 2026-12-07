@@ -36,7 +36,7 @@ class ComposedShader : public virtual X3DShaderNode,
 public:
   ComposedShader() = default;
 
-  ~ComposedShader() = default;
+  ~ComposedShader();
 
   static SFNode getDefaultIS() { return nullptr; }
 

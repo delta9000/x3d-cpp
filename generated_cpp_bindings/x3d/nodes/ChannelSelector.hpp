@@ -35,7 +35,7 @@ class ChannelSelector : public virtual X3DSoundChannelNode {
 public:
   ChannelSelector() = default;
 
-  ~ChannelSelector() = default;
+  ~ChannelSelector();
 
   static SFInt32 getDefaultChannelSelection() { return 0; }
 

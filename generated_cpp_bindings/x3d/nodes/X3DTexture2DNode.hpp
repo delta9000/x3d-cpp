@@ -33,7 +33,7 @@ class X3DTexture2DNode : public virtual X3DSingleTextureNode {
 public:
   X3DTexture2DNode() = default;
 
-  virtual ~X3DTexture2DNode() = default;
+  virtual ~X3DTexture2DNode();
 
   static SFBool getDefaultRepeatS() { return true; }
 

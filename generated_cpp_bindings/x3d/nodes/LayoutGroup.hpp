@@ -34,7 +34,7 @@ class LayoutGroup : public virtual X3DNode, public virtual X3DGroupingNode {
 public:
   LayoutGroup() = default;
 
-  ~LayoutGroup() = default;
+  ~LayoutGroup();
 
   static SFNode getDefaultLayout() { return nullptr; }
 

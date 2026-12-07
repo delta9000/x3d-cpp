@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsOrientationInterpolator::~NurbsOrientationInterpolator() {
+  releaseNodeRefs(_controlPoint);
+}
+
 std::string NurbsOrientationInterpolator::nodeTypeName() const {
   return "NurbsOrientationInterpolator";
 }

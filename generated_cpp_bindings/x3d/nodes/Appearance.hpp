@@ -35,7 +35,7 @@ class Appearance : public virtual X3DAppearanceNode {
 public:
   Appearance() = default;
 
-  ~Appearance() = default;
+  ~Appearance();
 
   static SFNode getDefaultAcousticProperties() { return nullptr; }
 

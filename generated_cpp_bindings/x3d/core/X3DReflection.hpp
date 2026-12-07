@@ -5,6 +5,7 @@
 #include <any>
 #include <compare>
 #include <functional>
+#include <memory>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -260,5 +261,15 @@ inline std::vector<std::string> parseEnumTokens(const std::string& s) {
     }
     return out;
 }
+
+/**
+ * @brief Drop a node's references to its child nodes without recursion.
+ * @details Generated node destructors call these on their SFNode/MFNode
+ *          members. A child whose last owner is the dropped reference is
+ *          queued and destroyed by the outermost call's loop, so tearing
+ *          down or removing a node chain of any depth uses constant stack.
+ */
+void releaseNodeRefs(std::shared_ptr<X3DNode>& node) noexcept;
+void releaseNodeRefs(std::vector<std::shared_ptr<X3DNode>>& nodes) noexcept;
 
 } // namespace x3d::core

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Text::~Text() { releaseNodeRefs(_fontStyle); }
+
 std::string Text::nodeTypeName() const { return "Text"; }
 
 std::string Text::defaultContainerField() const {

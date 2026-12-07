@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CartoonVolumeStyle::~CartoonVolumeStyle() { releaseNodeRefs(_surfaceNormals); }
+
 std::string CartoonVolumeStyle::nodeTypeName() const {
   return "CartoonVolumeStyle";
 }

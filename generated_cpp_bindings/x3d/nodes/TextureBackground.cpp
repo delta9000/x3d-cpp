@@ -3,6 +3,15 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+TextureBackground::~TextureBackground() {
+  releaseNodeRefs(_backTexture);
+  releaseNodeRefs(_bottomTexture);
+  releaseNodeRefs(_frontTexture);
+  releaseNodeRefs(_leftTexture);
+  releaseNodeRefs(_rightTexture);
+  releaseNodeRefs(_topTexture);
+}
+
 std::string TextureBackground::nodeTypeName() const {
   return "TextureBackground";
 }

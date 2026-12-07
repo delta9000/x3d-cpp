@@ -39,7 +39,7 @@ class Analyser : public virtual X3DSoundProcessingNode {
 public:
   Analyser() = default;
 
-  ~Analyser() = default;
+  ~Analyser();
 
   static SFInt32 getDefaultFftSize() { return 2048; }
 

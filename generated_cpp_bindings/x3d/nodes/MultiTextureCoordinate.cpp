@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MultiTextureCoordinate::~MultiTextureCoordinate() {
+  releaseNodeRefs(_texCoord);
+}
+
 std::string MultiTextureCoordinate::nodeTypeName() const {
   return "MultiTextureCoordinate";
 }

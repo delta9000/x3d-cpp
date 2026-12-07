@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Delay::~Delay() { releaseNodeRefs(_children); }
+
 std::string Delay::nodeTypeName() const { return "Delay"; }
 
 std::string Delay::defaultContainerField() const {

@@ -3,6 +3,14 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+PointSet::~PointSet() {
+  releaseNodeRefs(_attrib);
+  releaseNodeRefs(_color);
+  releaseNodeRefs(_coord);
+  releaseNodeRefs(_fogCoord);
+  releaseNodeRefs(_normal);
+}
+
 std::string PointSet::nodeTypeName() const { return "PointSet"; }
 
 std::string PointSet::defaultContainerField() const {

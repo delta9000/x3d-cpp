@@ -34,7 +34,7 @@ class CADFace : public virtual X3DProductStructureChildNode,
 public:
   CADFace() = default;
 
-  ~CADFace() = default;
+  ~CADFace();
 
   static SFNode getDefaultShape() { return nullptr; }
 

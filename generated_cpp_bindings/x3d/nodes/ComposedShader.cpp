@@ -3,6 +3,13 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ComposedShader::~ComposedShader() {
+  releaseNodeRefs(_field);
+  releaseNodeRefs(_IS);
+  releaseNodeRefs(_metadata);
+  releaseNodeRefs(_parts);
+}
+
 std::string ComposedShader::nodeTypeName() const { return "ComposedShader"; }
 
 std::string ComposedShader::defaultContainerField() const {

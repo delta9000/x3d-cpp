@@ -36,7 +36,7 @@ class GeoTransform : public virtual X3DGroupingNode {
 public:
   GeoTransform() = default;
 
-  ~GeoTransform() = default;
+  ~GeoTransform();
 
   static SFVec3d getDefaultGeoCenter() { return SFVec3d{0, 0, 0}; }
 

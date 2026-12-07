@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DScriptNode::~X3DScriptNode() {
+  releaseNodeRefs(_IS);
+  releaseNodeRefs(_metadata);
+}
+
 std::string X3DScriptNode::nodeTypeName() const { return "X3DScriptNode"; }
 
 std::string X3DScriptNode::defaultContainerField() const {

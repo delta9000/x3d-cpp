@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoPositionInterpolator::~GeoPositionInterpolator() {
+  releaseNodeRefs(_geoOrigin);
+}
+
 std::string GeoPositionInterpolator::nodeTypeName() const {
   return "GeoPositionInterpolator";
 }

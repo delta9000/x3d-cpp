@@ -38,7 +38,7 @@ class CollisionCollection : public virtual X3DChildNode,
 public:
   CollisionCollection() = default;
 
-  ~CollisionCollection() = default;
+  ~CollisionCollection();
 
   static std::vector<AppliedParametersChoices> getDefaultAppliedParameters() {
     return std::vector<AppliedParametersChoices>{

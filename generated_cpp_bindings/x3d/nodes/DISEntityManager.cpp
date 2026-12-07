@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+DISEntityManager::~DISEntityManager() {
+  releaseNodeRefs(_addedEntities);
+  releaseNodeRefs(_children);
+  releaseNodeRefs(_removedEntities);
+}
+
 std::string DISEntityManager::nodeTypeName() const {
   return "DISEntityManager";
 }

@@ -36,7 +36,7 @@ class MultiTexture : public virtual X3DTextureNode {
 public:
   MultiTexture() = default;
 
-  ~MultiTexture() = default;
+  ~MultiTexture();
 
   static SFFloat getDefaultAlpha() { return 1; }
 

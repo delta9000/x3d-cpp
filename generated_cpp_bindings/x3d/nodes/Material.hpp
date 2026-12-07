@@ -37,7 +37,7 @@ class Material : public virtual X3DOneSidedMaterialNode {
 public:
   Material() = default;
 
-  ~Material() = default;
+  ~Material();
 
   static SFFloat getDefaultAmbientIntensity() { return 0.2f; }
 

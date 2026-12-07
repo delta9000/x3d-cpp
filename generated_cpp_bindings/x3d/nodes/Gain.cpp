@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Gain::~Gain() { releaseNodeRefs(_children); }
+
 std::string Gain::nodeTypeName() const { return "Gain"; }
 
 std::string Gain::defaultContainerField() const {

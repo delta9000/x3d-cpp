@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DViewpointNode::~X3DViewpointNode() { releaseNodeRefs(_navigationInfo); }
+
 std::string X3DViewpointNode::nodeTypeName() const {
   return "X3DViewpointNode";
 }

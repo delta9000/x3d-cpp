@@ -38,7 +38,7 @@ class WaveShaper : public virtual X3DSoundProcessingNode {
 public:
   WaveShaper() = default;
 
-  ~WaveShaper() = default;
+  ~WaveShaper();
 
   static WaveShaperOversampleChoices getDefaultOversample() {
     return WaveShaperOversampleChoices::NONE;

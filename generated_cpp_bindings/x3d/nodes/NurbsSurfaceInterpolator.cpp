@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsSurfaceInterpolator::~NurbsSurfaceInterpolator() {
+  releaseNodeRefs(_controlPoint);
+}
+
 std::string NurbsSurfaceInterpolator::nodeTypeName() const {
   return "NurbsSurfaceInterpolator";
 }

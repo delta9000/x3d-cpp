@@ -39,7 +39,7 @@ class HAnimSegment : public virtual X3DGroupingNode {
 public:
   HAnimSegment() = default;
 
-  ~HAnimSegment() = default;
+  ~HAnimSegment();
 
   static SFVec3f getDefaultCenterOfMass() { return SFVec3f{0, 0, 0}; }
 

@@ -42,7 +42,7 @@ class HAnimSite : public virtual X3DGroupingNode {
 public:
   HAnimSite() = default;
 
-  ~HAnimSite() = default;
+  ~HAnimSite();
 
   static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 

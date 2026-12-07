@@ -27,7 +27,7 @@ class X3DFontStyleNode : public virtual X3DNode {
 public:
   X3DFontStyleNode() = default;
 
-  virtual ~X3DFontStyleNode() = default;
+  virtual ~X3DFontStyleNode();
 
   static SFNode getDefaultIS() { return nullptr; }
 

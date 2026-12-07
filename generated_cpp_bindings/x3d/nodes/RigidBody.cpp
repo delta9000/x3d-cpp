@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+RigidBody::~RigidBody() {
+  releaseNodeRefs(_geometry);
+  releaseNodeRefs(_massDensityModel);
+}
+
 std::string RigidBody::nodeTypeName() const { return "RigidBody"; }
 
 std::string RigidBody::defaultContainerField() const {

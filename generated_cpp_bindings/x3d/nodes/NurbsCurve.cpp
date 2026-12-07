@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsCurve::~NurbsCurve() { releaseNodeRefs(_controlPoint); }
+
 std::string NurbsCurve::nodeTypeName() const { return "NurbsCurve"; }
 
 std::string NurbsCurve::defaultContainerField() const {

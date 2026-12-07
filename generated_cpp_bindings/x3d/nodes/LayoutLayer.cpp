@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LayoutLayer::~LayoutLayer() {
+  releaseNodeRefs(_children);
+  releaseNodeRefs(_layout);
+}
+
 std::string LayoutLayer::nodeTypeName() const { return "LayoutLayer"; }
 
 std::string LayoutLayer::defaultContainerField() const {

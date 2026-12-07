@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LayerSet::~LayerSet() { releaseNodeRefs(_layers); }
+
 std::string LayerSet::nodeTypeName() const { return "LayerSet"; }
 
 std::string LayerSet::defaultContainerField() const {
