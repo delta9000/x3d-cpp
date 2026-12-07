@@ -8,8 +8,12 @@
 #include <x3d/nodes/PointLight.hpp>
 #include <x3d/nodes/Transform.hpp>
 
+#include <arpa/inet.h>
 #include <chrono>
 #include <fcntl.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
 #include <future>
 #include <thread>
 #include <unistd.h>
@@ -799,4 +803,153 @@ TEST_CASE("x3drc capture cost: many subscriptions to a large MF field stay withi
   constexpr double budget = 100;
 #endif
   CHECK(best < budget); // the stated budget: 100 ms per tick (2 s under sanitizers)
+}
+
+namespace {
+
+/// A raw WebSocket client socket on 127.0.0.1:`port`, upgraded to x3drc.0.
+/// `rcvbuf` is set before connecting, so the kernel holds little for a peer
+/// that stops reading.
+int wsConnect(std::uint16_t port, int rcvbuf = 0) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (rcvbuf) ::setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof rcvbuf);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  REQUIRE(::connect(fd, reinterpret_cast<sockaddr *>(&a), sizeof a) == 0);
+  const std::string req = "GET /x3drc HTTP/1.1\r\nHost: 127.0.0.1\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+                          "Sec-WebSocket-Protocol: x3drc.0\r\n\r\n";
+  REQUIRE(::send(fd, req.data(), req.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(req.size()));
+  std::string head;
+  char c;
+  while (head.find("\r\n\r\n") == std::string::npos && ::recv(fd, &c, 1, 0) == 1) head += c;
+  REQUIRE(head.find(" 101 ") != std::string::npos);
+  return fd;
+}
+
+/// Send one masked text frame (an all-zero mask).
+void wsSend(int fd, const std::string &payload) {
+  std::string f(1, static_cast<char>(0x81));
+  const std::size_t n = payload.size();
+  if (n < 126) {
+    f += static_cast<char>(0x80 | n);
+  } else {
+    f += static_cast<char>(0x80 | 126);
+    f += static_cast<char>(n >> 8);
+    f += static_cast<char>(n & 0xFF);
+  }
+  f.append(4, '\0');
+  f += payload;
+  REQUIRE(::send(fd, f.data(), f.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(f.size()));
+}
+
+/// Service the server until `done` holds or `seconds` pass.
+template <class F> bool serviceUntil(Harness &h, F done, double seconds = 5) {
+  const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+  while (!done()) {
+    if (std::chrono::steady_clock::now() > end) return false;
+    h.server->service();
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  return true;
+}
+
+} // namespace
+
+TEST_CASE("x3drc websocket: a server that outlives its listener ends the listener's sessions safely") {
+  Harness h;
+  rc::WebSocketOptions wo;
+  wo.port = 0;
+  auto ws = std::make_unique<rc::WebSocketListener>(*h.server, rc::Policy::parse(kPolicy), wo);
+  const int fd = wsConnect(ws->port());
+  REQUIRE(serviceUntil(h, [&] { return h.server->sessionCount() == 1; }));
+  // The host stops listening and keeps ticking: ending the session wakes the
+  // transport, which must not reach the destroyed listener.
+  ws.reset();
+  h.server->service();
+  h.tick();
+  CHECK(h.server->sessionCount() == 0);
+  ::close(fd);
+}
+
+TEST_CASE("x3drc websocket: a peer that stops reading is dropped closeTimeout after its session ends") {
+  std::string points;
+  for (int i = 0; i < 4000; ++i) points += "1.25 2.5 3.75 ";
+  const std::string scene = "<X3D profile='Interchange' version='4.0'><Scene><Shape><PointSet>"
+                            "<Coordinate DEF='C' point='" + points + "'/></PointSet></Shape></Scene></X3D>";
+  rc::Limits limits;
+  limits.softOutgoingBytes = 64u << 10;
+  limits.hardOutgoingBytes = 2u << 20;
+  limits.maxSessions = 1;
+  Harness h(limits, scene.c_str(), R"({"tokens": {"ed": "editor"}})");
+  rc::WebSocketOptions wo;
+  wo.port = 0;
+  wo.closeTimeout = std::chrono::milliseconds(200);
+  rc::WebSocketListener ws(*h.server, rc::Policy::parse(R"({"tokens": {"ed": "editor"}})"), wo);
+  const int fd = wsConnect(ws.port(), 4096);
+  wsSend(fd, R"({"jsonrpc":"2.0","id":0,"method":"session.hello","params":{"protocol":{"min":"0.1","max":"0.1"},"auth":{"token":"ed"}}})");
+  // Each read answers with about 60 KB; the peer never reads them, so the
+  // responses pass the hard cap and the server ends the session with 4008.
+  for (int i = 1; i <= 80; ++i)
+    wsSend(fd, R"({"jsonrpc":"2.0","id":)" + std::to_string(i) +
+                   R"(,"method":"scene.read","params":{"fields":["C#point"]}})");
+  REQUIRE(serviceUntil(h, [&] { return h.server->sessionCount() == 0; }));
+  // The session slot is free at once; the socket goes closeTimeout later,
+  // with what it had queued, while the peer still reads nothing.
+  std::this_thread::sleep_for(std::chrono::milliseconds(800));
+  std::size_t received = 0;
+  bool ended = false;
+  char buf[65536];
+  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (!ended && std::chrono::steady_clock::now() < end) {
+    pollfd p{fd, POLLIN, 0};
+    if (::poll(&p, 1, 100) <= 0) continue;
+    const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
+    if (n <= 0) ended = true;
+    else received += static_cast<std::size_t>(n);
+  }
+  CHECK(ended);
+  // Kept open, the connection would deliver the whole queue (past the hard cap) first.
+  CHECK(received < limits.hardOutgoingBytes);
+  ::close(fd);
+}
+
+TEST_CASE("x3drc submit: appends cannot grow a field past maxMessageBytes") {
+  rc::Limits limits;
+  limits.maxMessageBytes = 2048;
+  Harness h(limits);
+  Client c(h);
+  c.hello("op");
+  std::string ops;
+  for (int i = 0; i < 20; ++i) ops += std::string(i ? "," : "") + R"({"op":"append","at":"Path#keyValue","value":0.123456})";
+  std::string failed;
+  for (int round = 0; round < 40 && failed.empty(); ++round) {
+    auto r = c.call("update.submit", "{\"ops\":[" + ops + "]}");
+    REQUIRE(result(r));
+    h.tick();
+    for (auto &m : c.take("update.status"))
+      if (str(params(m), "state") == "failed") failed = str(params(m)->member("error")->member("data"), "limit");
+  }
+  CHECK(failed == "maxMessageBytes");
+  // What the field holds still reads back in one message.
+  auto read = c.call("scene.read", R"({"fields":["Path#keyValue"]})");
+  CHECK(result(read)->member("fields")->array[0]->member("value"));
+}
+
+TEST_CASE("x3drc policy: token lookup and errors that keep tokens out of messages") {
+  const auto p = rc::Policy::parse(R"({"tokens": {"alpha-secret": "operator", "beta": "admin"}})");
+  CHECK(p.roleOf("alpha-secret") == rc::Role::Operator);
+  CHECK(p.roleOf("beta") == rc::Role::Admin);
+  CHECK_FALSE(p.roleOf("alpha-secre"));
+  CHECK_FALSE(p.roleOf("alpha-secretX"));
+  CHECK_FALSE(p.roleOf(""));
+  try {
+    rc::Policy::parse(R"({"tokens": {"hunter2-token": "superuser"}})");
+    FAIL("an unknown role parses");
+  } catch (const std::runtime_error &e) {
+    CHECK(std::string(e.what()).find("hunter2") == std::string::npos);
+    CHECK(std::string(e.what()).find("tokens[0]") != std::string::npos);
+  }
 }

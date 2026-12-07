@@ -2,7 +2,7 @@
 title: Run Java Scripts
 summary: Build the Java Script host and run Script nodes written in Java with x3d sim, x3drc-serve or your own host.
 tags: [how-to, script, java, x3drc]
-updated: 2026-12-04
+updated: 2026-12-07
 related:
   - ../explanation/external-script-hosts.md
   - ../reference/subsystems/system-script.md
@@ -90,7 +90,9 @@ Without `--java`, the same command prints `10 0 0` from the ECMAScript entry.
 | `--java` | Adds the Java engine next to ECMAScript |
 | `--java-classpath CP` | Appends `CP` (directories and jars, `:`-separated) to the host's classpath for `java:` entries; implies `--java` |
 
-Url files resolve against the scene's directory and stay inside it. `x3drc-serve` reads Script
+A Java Script runs with the full rights of the JVM process: it can read and write files, open
+network connections and start programs, as any Java program run by the same user. Pass `--java`
+only for scenes whose Java classes you trust. Url files resolve against the scene's directory and stay inside it. `x3drc-serve` reads Script
 url files only under `--java`; X3DRC clients cannot change a Script's url below the admin role.
 The host's own messages (a class that fails to load, a host that exits) go to stderr.
 

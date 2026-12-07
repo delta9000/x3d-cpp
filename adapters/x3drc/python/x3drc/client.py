@@ -249,6 +249,7 @@ class Submission:
         self._done = threading.Event()
         self._wake = threading.Event()  # terminal status or connection lost
         self._callbacks: list[Callable[["Submission"], None]] = []
+        self._callback_lock = threading.Lock()
 
     @property
     def done(self) -> bool:
@@ -269,31 +270,52 @@ class Submission:
         return self.statuses[-1]
 
     def on_done(self, fn: Callable[["Submission"], None]) -> None:
-        self._callbacks.append(fn)
-        if self.done:
-            fn(self)
+        """Call `fn` once, when the submission reaches a terminal status (at
+        once if it already has)."""
+        with self._callback_lock:
+            if not self.done:
+                self._callbacks.append(fn)
+                return
+        fn(self)
 
     def _update(self, status: dict) -> None:
         self.state = status["state"]
         self.statuses.append(status)
         if self.state in TERMINAL:
-            self._done.set()
+            with self._callback_lock:
+                self._done.set()
+                callbacks, self._callbacks = self._callbacks, []
             self._wake.set()
-            for fn in self._callbacks:
+            for fn in callbacks:
                 fn(self)
 
 
 class Subscription:
-    """Changes for one subscription, from events.frame notifications."""
+    """Changes for one subscription, from events.frame notifications. At most
+    `max_changes` wait in `changes`: past that the oldest is dropped and
+    counted in `dropped`, so a subscription nobody reads stays bounded."""
 
-    def __init__(self, client: "Client", result: dict):
+    def __init__(self, client: "Client", result: dict, max_changes: int = 10000):
         self.client = client
         self.id = result["subscription"]
         self.tick = result.get("tick")
         self.initial = result.get("initial", [])
-        self.changes: "queue.Queue[dict]" = queue.Queue()
+        self.changes: "queue.Queue[dict]" = queue.Queue(maxsize=max_changes)
+        self.dropped = 0
         self.overflows: list[dict] = []
         self.lost: list[dict] = []
+
+    def _put(self, change: dict) -> None:
+        while True:
+            try:
+                self.changes.put_nowait(change)
+                return
+            except queue.Full:
+                try:
+                    self.changes.get_nowait()
+                    self.dropped += 1
+                except queue.Empty:
+                    pass
 
     def next(self, timeout: float | None = 5.0) -> dict:
         """The next change: {sub, h, field, value, tick, time}."""
@@ -408,7 +430,7 @@ class Client:
                 with self._lock:
                     s = self._subs.get(change["sub"])
                 if s is not None:
-                    s.changes.put(dict(change, tick=params["tick"], time=params["time"]))
+                    s._put(dict(change, tick=params["tick"], time=params["time"]))
         elif method in ("events.overflow", "events.lost"):
             with self._lock:
                 s = self._subs.get(params["sub"])
@@ -496,10 +518,11 @@ class Client:
             sub._update(status)
         return sub
 
-    def subscribe(self, select: list[str], *, policy: str = "latest", initial: bool = False) -> Subscription:
+    def subscribe(self, select: list[str], *, policy: str = "latest", initial: bool = False,
+                  max_changes: int = 10000) -> Subscription:
         result = self.call("events.subscribe", {"select": [{"at": a} for a in select],
                                                 "policy": policy, "initial": initial})
-        s = Subscription(self, result)
+        s = Subscription(self, result, max_changes)
         with self._lock:
             self._subs[s.id] = s
         return s

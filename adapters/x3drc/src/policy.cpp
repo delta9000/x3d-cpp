@@ -3,6 +3,7 @@
 
 #include "json.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -84,6 +85,23 @@ ExposeRule rule(const JsonValue &v, std::size_t index) {
 
 } // namespace
 
+std::optional<Role> Policy::roleOf(std::string_view token) const {
+  std::optional<Role> found;
+  if (token.empty()) return found;
+  for (const auto &[known, role] : tokens) {
+    // Compare every byte of the longer string, whatever matched so far.
+    const std::size_t n = std::max(known.size(), token.size());
+    unsigned char diff = known.size() == token.size() ? 0 : 1;
+    for (std::size_t i = 0; i < n; ++i) {
+      const unsigned char a = i < known.size() ? static_cast<unsigned char>(known[i]) : 0;
+      const unsigned char b = i < token.size() ? static_cast<unsigned char>(token[i]) : 0;
+      diff |= static_cast<unsigned char>(a ^ b);
+    }
+    if (diff == 0) found = role;
+  }
+  return found;
+}
+
 Policy Policy::parse(const std::string &text) {
   std::unique_ptr<JsonValue> root;
   try {
@@ -96,9 +114,12 @@ Policy Policy::parse(const std::string &text) {
   for (const auto &[key, value] : root->object) {
     if (key == "tokens") {
       if (!value->isObject()) bad("tokens must map token strings to roles");
+      // Errors name a token by its position: the file is secret, the log may not be.
+      std::size_t index = 0;
       for (const auto &[token, r] : value->object) {
-        if (token.empty()) bad("an empty token");
-        p.tokens[token] = role(*r, "tokens." + token);
+        const std::string where = "tokens[" + std::to_string(index++) + "]";
+        if (token.empty()) bad("an empty token at " + where);
+        p.tokens[token] = role(*r, where);
       }
     } else if (key == "stdio") {
       p.stdioRole = role(*value, "stdio");

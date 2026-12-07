@@ -2,7 +2,7 @@
 title: X3DRC 0.1 wire protocol
 summary: Look up X3DRC 0.1, the JSON-RPC protocol for controlling a running scene from another process: transports, handshake, addresses, values, methods, notifications, errors, roles and limits.
 tags: [reference, x3drc, protocol, json-rpc, control]
-updated: 2026-12-05
+updated: 2026-12-07
 related:
   - subsystems/x3drc-server.md
   - x3drc-serve.md
@@ -28,7 +28,7 @@ server is described in [X3DRC server](subsystems/x3drc-server.md), the standalon
 | Item | Rule |
 |---|---|
 | Messages | JSON-RPC 2.0 requests, responses and notifications. Batches, and requests whose `id` is not a string, number or `null`, get `-32600` with `"id": null`. Every message the server sends is valid UTF-8. |
-| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` or over 1024 frames with 1009, a frame length with the reserved top bit set with 1002, a message that is not valid UTF-8 with 1007. At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. |
+| WebSocket | One message per WebSocket message (it may arrive in several frames); text only. Path `/x3drc`, subprotocol `x3drc.0` (required). Binary frames close with 1003, messages over `maxMessageBytes` or over 1024 frames with 1009, a frame length with the reserved top bit set with 1002, a message that is not valid UTF-8 with 1007. At most 16 connections may be in the HTTP upgrade at once; a connection past that is closed when accepted. Once a connection starts closing (a refused upgrade, a protocol error or the server ending the session), the peer has 5 seconds to read what is queued before the socket is dropped. |
 | stdio | One message per line, as MCP's stdio transport. The session's role is fixed at launch. |
 | Host check | The `Host` header must name an allowed host: `hosts` in the policy, else `localhost`, `127.0.0.1`, `::1` and the bound address. Names compare in any letter case. Otherwise 403. |
 | Origin check | An upgrade with an `Origin` header needs that origin in the policy's `origins`, or the server's own origin while it serves the console page. Otherwise 403. No `Origin` means a non-browser client. |
@@ -139,7 +139,7 @@ Ops write **inputOutput** fields that are not node-valued, as input events.
 |---|---|---|---|
 | Admission | On receipt | Members, capability, role, exposure, denylist, access, values, enum tokens, policy ranges, composition, bounds a whole write decides, specification ranges of a decided candidate, `maxOps` and queue budgets | Error response; nothing queued |
 | Queue | `accepted` | FIFO across sessions, one submission per tick | `cancelled` when the session ends or the world faults |
-| Preflight | Its tick, before any write | Each node still the one admitted; remaining index bounds against the live value; specification ranges of the final candidate | `failed`, `effects: "none"`; the tick still runs |
+| Preflight | Its tick, before any write | Each node still the one admitted; remaining index bounds against the live value; an `append` to the live value that would make it too large for a `scene.read` reply (`resource_limit`, `data.limit` `maxMessageBytes`); specification ranges of the final candidate | `failed`, `effects: "none"`; the tick still runs |
 | Execute | Same tick | Candidates enter the cascade together through retained ingress | `failed`, `effects: "partialOrUnknown"`; the world faults |
 
 | Ops on one field | Result |
@@ -247,6 +247,7 @@ Submission errors carry `data.op`, the index of the failing op; subscription err
 | `maxOps` | per submission | 1024 |
 | `maxSelectedFields` | per session, and per read | 512 |
 | `scene.read` reply | per read: a field whose value would carry the reply past `maxMessageBytes` gets `resource_limit` | `maxMessageBytes` |
+| field growth | per field: `append` cannot grow a value past what a `scene.read` reply carries | `maxMessageBytes` |
 | sessions | per server | 16 |
 | outgoing queue | per session | 4 MiB soft, 16 MiB hard |
 | before hello | per connection | 64 KiB, 5 s |

@@ -18,6 +18,7 @@
 #include <cerrno>
 #include <cstring>
 #include <list>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 
@@ -167,6 +168,10 @@ struct Conn {
   int fd = -1;
   enum class State { Handshake, Open, Closing } state = State::Handshake;
   Clock::time_point opened = Clock::now();
+  /// When the connection began to close (a refusal, a protocol error or the
+  /// server's request); a peer that has not drained it closeTimeout later is
+  /// dropped.
+  std::optional<Clock::time_point> closing;
   std::string in, out;
   std::shared_ptr<Channel> channel;
   std::string message; ///< fragments of the message being received
@@ -176,6 +181,29 @@ struct Conn {
   std::string peer;
 };
 
+/// The pipe that wakes the IO thread. Channels hold it through their wake
+/// callback, so a server that outlives the listener writes to a pipe nobody
+/// reads instead of into a destroyed listener.
+struct WakePipe {
+  int read = -1, write = -1;
+  WakePipe() {
+    int fds[2];
+    if (::pipe2(fds, O_CLOEXEC | O_NONBLOCK) != 0) throw std::runtime_error("x3drc: pipe failed");
+    read = fds[0];
+    write = fds[1];
+  }
+  ~WakePipe() {
+    ::close(read);
+    ::close(write);
+  }
+  WakePipe(const WakePipe &) = delete;
+  WakePipe &operator=(const WakePipe &) = delete;
+  void notify() const {
+    const char b = 1;
+    [[maybe_unused]] auto n = ::write(write, &b, 1);
+  }
+};
+
 } // namespace
 
 struct WebSocketListener::Impl {
@@ -183,7 +211,7 @@ struct WebSocketListener::Impl {
   Policy policy;
   WebSocketOptions options;
   int listenFd = -1;
-  int wakeRead = -1, wakeWrite = -1;
+  std::shared_ptr<WakePipe> wakePipe;
   std::uint16_t boundPort = 0;
   std::atomic<bool> stop{false};
   std::list<Conn> conns;
@@ -222,12 +250,12 @@ struct WebSocketListener::Impl {
     boundPort = addr.ss_family == AF_INET6 ? ntohs(reinterpret_cast<sockaddr_in6 *>(&addr)->sin6_port)
                                            : ntohs(reinterpret_cast<sockaddr_in *>(&addr)->sin_port);
     nonBlocking(listenFd);
-    int pipeFds[2];
-    if (::pipe(pipeFds) != 0) throw std::runtime_error("x3drc: pipe failed");
-    wakeRead = pipeFds[0];
-    wakeWrite = pipeFds[1];
-    nonBlocking(wakeRead);
-    nonBlocking(wakeWrite);
+    try {
+      wakePipe = std::make_shared<WakePipe>();
+    } catch (...) {
+      ::close(listenFd);
+      throw;
+    }
     thread = std::thread([this] { run(); });
   }
 
@@ -240,23 +268,18 @@ struct WebSocketListener::Impl {
       ::close(c.fd);
     }
     ::close(listenFd);
-    ::close(wakeRead);
-    ::close(wakeWrite);
   }
 
   static void nonBlocking(int fd) { ::fcntl(fd, F_SETFL, ::fcntl(fd, F_GETFL) | O_NONBLOCK); }
 
-  void wake() {
-    const char b = 1;
-    [[maybe_unused]] auto n = ::write(wakeWrite, &b, 1);
-  }
+  void wake() { wakePipe->notify(); }
 
   void run() {
     std::vector<pollfd> fds;
     while (!stop) {
       fds.clear();
       fds.push_back({listenFd, POLLIN, 0});
-      fds.push_back({wakeRead, POLLIN, 0});
+      fds.push_back({wakePipe->read, POLLIN, 0});
       for (auto &c : conns) {
         pump(c);
         fds.push_back({c.fd, short(POLLIN | (c.out.empty() ? 0 : POLLOUT)), 0});
@@ -264,7 +287,7 @@ struct WebSocketListener::Impl {
       ::poll(fds.data(), fds.size(), 100);
       if (fds[1].revents & POLLIN) {
         char buf[256];
-        while (::read(wakeRead, buf, sizeof buf) > 0) {
+        while (::read(wakePipe->read, buf, sizeof buf) > 0) {
         }
       }
       if (fds[0].revents & POLLIN) acceptAll();
@@ -280,6 +303,7 @@ struct WebSocketListener::Impl {
         if (!drop && c.state == Conn::State::Handshake && Clock::now() - c.opened > options.handshakeTimeout)
           drop = true;
         if (!drop && c.closeAfterWrite && c.out.empty()) drop = true;
+        if (!drop && c.closing && Clock::now() - *c.closing > options.closeTimeout) drop = true;
         if (drop) {
           if (c.channel) c.channel->closedByPeer();
           ::close(c.fd);
@@ -332,7 +356,9 @@ struct WebSocketListener::Impl {
     while (c.out.size() < kWriteWindow && c.channel->popOutgoing(m)) c.out += frame(0x1, m);
     int code = 0;
     std::string reason;
-    if (c.channel->closeRequested(code, reason) && c.channel->outgoingBytes() == 0) {
+    if (!c.channel->closeRequested(code, reason)) return;
+    if (!c.closing) c.closing = Clock::now();
+    if (c.channel->outgoingBytes() == 0) {
       c.out += closeFrame(code, reason);
       c.state = Conn::State::Closing;
       c.closeAfterWrite = true;
@@ -370,6 +396,7 @@ struct WebSocketListener::Impl {
     c.out = httpError(status, reason, why + "\n");
     c.closeAfterWrite = true;
     c.state = Conn::State::Closing;
+    c.closing = Clock::now();
   }
 
   bool handshake(Conn &c) {
@@ -421,6 +448,7 @@ struct WebSocketListener::Impl {
               std::to_string(options.consolePage.size()) + "\r\n\r\n" + options.consolePage;
       c.closeAfterWrite = true;
       c.state = Conn::State::Closing;
+      c.closing = Clock::now();
       return true;
     }
     if (target != options.path) {
@@ -456,20 +484,20 @@ struct WebSocketListener::Impl {
     info.peer = c.peer;
     if (h.count("authorization")) {
       const std::string &auth = h["authorization"];
-      auto it = lower(auth.substr(0, 7)) == "bearer " ? policy.tokens.find(trim(auth.substr(7)))
-                                                      : policy.tokens.end();
-      if (it == policy.tokens.end()) {
+      const auto role = lower(auth.substr(0, 7)) == "bearer " ? policy.roleOf(trim(auth.substr(7)))
+                                                              : std::nullopt;
+      if (!role) {
         refuse(c, 401, "Unauthorized", "unknown token");
         return true;
       }
-      info.preauthorized = it->second;
+      info.preauthorized = role;
     }
     c.channel = server.open(std::move(info));
     if (!c.channel) {
       refuse(c, 503, "Service Unavailable", "too many sessions");
       return true;
     }
-    c.channel->setWake([this] { wake(); });
+    c.channel->setWake([pipe = wakePipe] { pipe->notify(); });
     c.out = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
             "Sec-WebSocket-Accept: " +
             acceptKey(h["sec-websocket-key"]) + "\r\nSec-WebSocket-Protocol: x3drc.0\r\n\r\n";
@@ -481,6 +509,7 @@ struct WebSocketListener::Impl {
     c.out += closeFrame(code, reason);
     c.state = Conn::State::Closing;
     c.closeAfterWrite = true;
+    c.closing = Clock::now();
     c.in.clear();
     if (c.channel) c.channel->closedByPeer();
   }

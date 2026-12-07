@@ -101,6 +101,30 @@ class ClientRobustness(unittest.TestCase):
         self.assertEqual(c.notifications.qsize(), 10)
         self.assertEqual(c.notifications.get_nowait()["params"]["i"], 40)
 
+    def test_subscription_changes_are_bounded(self):
+        t = FakeTransport(submit_answer)
+        c = Client(t, hello=False)
+        sub = c.subscribe(["A#x"], max_changes=10)
+        for i in range(50):
+            t.push({"jsonrpc": "2.0", "method": "events.frame",
+                    "params": {"world": "w-1", "tick": i, "time": i,
+                               "changes": [{"sub": "sub-1", "h": "n-1", "field": "x", "value": i}]}})
+        t.drop()
+        c._reader.join(5)
+        self.assertEqual(sub.changes.qsize(), 10)
+        self.assertEqual(sub.dropped, 40)
+        self.assertEqual(sub.next(timeout=1)["value"], 40)
+
+    def test_on_done_runs_each_callback_once(self):
+        calls = []
+        for _ in range(200):
+            sub = Submission(None, "s-1")
+            racer = threading.Thread(target=sub._update, args=({"submission": "s-1", "state": "processed"},))
+            racer.start()
+            sub.on_done(calls.append)
+            racer.join()
+        self.assertEqual(len(calls), 200)
+
 
 class TimingOutClient:
     closed = False

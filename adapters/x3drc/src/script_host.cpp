@@ -21,6 +21,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
+#include <cmath>
 #include <cerrno>
 #include <csignal>
 #include <cstdlib>
@@ -71,6 +73,16 @@ std::optional<std::uint64_t> decimal(std::string_view s) {
     v = v * 10 + static_cast<std::uint64_t>(c - '0');
   }
   return v;
+}
+
+/// A JSON number that is a whole number within [lo, hi], or nothing. Ids and
+/// counts come from the host, and converting an out-of-range double to an
+/// integer type is undefined.
+std::optional<std::int64_t> wholeNumber(const JsonValue *v, double lo = -9007199254740991.0,
+                                        double hi = 9007199254740991.0) {
+  if (!v || !v->isNumber() || !(v->number >= lo && v->number <= hi) || v->number != std::trunc(v->number))
+    return std::nullopt;
+  return static_cast<std::int64_t>(v->number);
 }
 
 std::optional<ScriptHandle> scriptHandleOf(const JsonValue *v) {
@@ -441,7 +453,7 @@ struct ProxyScriptEngine::Impl {
                  Clock::now());
       return;
     }
-    if (busy && mid && mid->isNumber() && static_cast<std::int64_t>(mid->number) == busyId) {
+    if (busy && wholeNumber(mid) == busyId) {
       busy = false;
       note("script host: late reply to request " + std::to_string(busyId) + " discarded; host answering again");
     }
@@ -614,8 +626,9 @@ struct ProxyScriptEngine::Impl {
         serveNested(m->str, msg->member("params"), mid);
         continue;
       }
-      if (!mid || !mid->isNumber()) continue;
-      const auto rid = static_cast<std::int64_t>(mid->number);
+      const auto replyId = wholeNumber(mid);
+      if (!replyId) continue;
+      const std::int64_t rid = *replyId;
       if (busy && rid == busyId) {
         busy = false;
         continue;
@@ -791,12 +804,12 @@ struct ProxyScriptEngine::Impl {
   /// that is still waiting, and that request's script.
   Slot *callerOf(const JsonValue *params, RpcError &err) {
     const auto h = params ? scriptHandleOf(params->member("script")) : std::nullopt;
-    const JsonValue *call = params ? params->member("call") : nullptr;
-    if (!h || !call || !call->isNumber()) {
+    const auto callId = params ? wholeNumber(params->member("call")) : std::nullopt;
+    if (!h || !callId) {
       err = {-32602, "", "params.script and params.call are required"};
       return nullptr;
     }
-    const auto cid = static_cast<std::int64_t>(call->number);
+    const std::int64_t cid = *callId;
     auto frame = std::find_if(active.begin(), active.end(), [&](const Frame &f) { return f.id == cid; });
     if (frame == active.end() || frame->script != *h) {
       err = {-32025, "not_in_callback", "sai.* calls are valid only while the runtime waits on that call"};
@@ -881,7 +894,8 @@ struct ProxyScriptEngine::Impl {
     }
     if (method == "sai.unwatch") {
       const JsonValue *w = params->member("watch");
-      auto it = w && w->isNumber() ? caller->watches.find(static_cast<std::uint64_t>(w->number)) : caller->watches.end();
+      const auto id = wholeNumber(w, 0);
+      auto it = id ? caller->watches.find(static_cast<std::uint64_t>(*id)) : caller->watches.end();
       if (it == caller->watches.end()) {
         err = {-32013, "not_found", "no such watch"};
         return {};
@@ -1162,12 +1176,13 @@ struct ProxyScriptEngine::Impl {
       // [layer, which]: layer -1 is the navigation layer; which is first,
       // last, next or previous among the viewpoints a user may select.
       const std::string *which = in.size() > 1 ? text(1) : nullptr;
-      if (!which || !in[0]->isNumber()) {
+      const auto layerOrdinal = which ? wholeNumber(in[0], INT_MIN, INT_MAX) : std::nullopt;
+      if (!layerOrdinal) {
         if (!err.code) err = {-32602, "", "viewpoint takes a layer and first|last|next|previous"};
         return {};
       }
       auto &ctx = sai.context();
-      const int ordinal = static_cast<int>(in[0]->number);
+      const int ordinal = static_cast<int>(*layerOrdinal);
       const nodes::X3DNode *layer =
           ordinal < 0 ? ctx.activeLayer() : runtime::layering::layerAt(ctx.layerIndex().layerSet(), ordinal);
       std::vector<runtime::ViewpointDesc> usable;

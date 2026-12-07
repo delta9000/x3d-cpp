@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <atomic>
 #include <exception>
+#include <new>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -914,6 +915,8 @@ struct Server::Impl {
     } catch (const Fail &f) {
       if (isRequest) send(s, errorResponse(id, f));
       if (f.closeCode) close(s, f.closeCode, f.message);
+    } catch (const std::bad_alloc &) {
+      throw;
     } catch (const std::exception &e) {
       if (isRequest) send(s, errorResponse(id, rpc(code::Internal, e.what())));
     }
@@ -937,8 +940,7 @@ struct Server::Impl {
       const JsonValue *auth = member(p, "auth");
       std::string token;
       if (auth && auth->isObject()) token = stringMember(*auth, "token", false);
-      if (auto it = options.policy.tokens.find(token); !token.empty() && it != options.policy.tokens.end())
-        role = it->second;
+      role = options.policy.roleOf(token);
     }
     if (!role) {
       audit("auth_failed peer=" + quote(s.channel->info().peer));
@@ -1132,8 +1134,7 @@ struct Server::Impl {
     Arr out;
     // The whole reply stays within one message: a value that would carry it
     // past the limit is reported per field instead.
-    const std::size_t budget = options.limits.maxMessageBytes - std::min<std::size_t>(
-                                                                   options.limits.maxMessageBytes, 256);
+    const std::size_t budget = readBudget();
     std::size_t used = 0;
     for (const auto &entry : list->array) {
       std::string one;
@@ -1158,6 +1159,11 @@ struct Server::Impl {
         .num("time", ctx().now())
         .raw("fields", out.done())
         .done();
+  }
+
+  /// The bytes of field results one scene.read reply may carry.
+  std::size_t readBudget() const {
+    return options.limits.maxMessageBytes - std::min<std::size_t>(options.limits.maxMessageBytes, 256);
   }
 
   // --- update.submit ---------------------------------------------------------------
@@ -1346,6 +1352,14 @@ struct Server::Impl {
                            std::to_string(elementCount(t.candidate)) + " elements")
                 .with("op", number(k));
         }
+        // Appends to the live value are the one way a field outgrows what a
+        // message carries; past that it could neither be read nor bounded.
+        std::optional<std::size_t> append;
+        for (std::size_t k : t.deferred)
+          if (sub.ops[k].kind == OpPlan::Append) append = k;
+        if (append && encodeValue(t.candidate).size() + 16 > readBudget())
+          return resourceLimit("maxMessageBytes", t.field + " would be larger than a message")
+              .with("op", number(*append));
         if (auto why = specRangeError(*t.node, t.info, t.candidate); !why.empty())
           return invalidValue(why).with("pointer", quote("")).with("op", number(t.ops.back()));
       }
@@ -1673,7 +1687,7 @@ struct Server::Impl {
       why = "unknown exception";
       error = std::current_exception();
     }
-    if (threw && ctx().tickGeneration() == before && sub && !early) {
+    if (threw && ctx().tickGeneration() == before && sub && !early && !outOfMemory(error)) {
       // The batch failed its check before the tick advanced: nothing was
       // written. Run the tick without it so the slot is still used.
       early = err(code::InvalidValue, "invalid_value", why);
@@ -1709,8 +1723,9 @@ struct Server::Impl {
       fault();
       removeEnded();
       // A fault the host's own systems raised, with no submission in the
-      // tick, is the host's error: it propagates after the sessions hear of it.
-      if (!sub) std::rethrow_exception(error);
+      // tick, is the host's error, and so is running out of memory: either
+      // propagates after the sessions hear of it.
+      if (!sub || outOfMemory(error)) std::rethrow_exception(error);
       return;
     }
     sendFrames();
@@ -1752,6 +1767,16 @@ struct Server::Impl {
       }
     }
     removeEnded();
+  }
+
+  static bool outOfMemory(const std::exception_ptr &error) {
+    try {
+      std::rethrow_exception(error);
+    } catch (const std::bad_alloc &) {
+      return true;
+    } catch (...) {
+      return false;
+    }
   }
 
   void waitForWork(Clock::time_point deadline) {
