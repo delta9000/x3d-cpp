@@ -1144,7 +1144,7 @@ int node_set_property(JSContext *ctx, JSValueConst obj, JSAtom atom,
       if (JS_HasException(ctx)) {
         rc = -1;
       } else {
-        sai->setField(node.get(), info->x3dName, std::move(boxed));
+        sai->setField(node, info->x3dName, std::move(boxed));
       }
     }
   } catch (const std::exception &e) {
@@ -1310,7 +1310,9 @@ class ArmDeadline {
 public:
   ArmDeadline(bool &armed, std::chrono::steady_clock::time_point &deadline,
               std::chrono::milliseconds budget)
-      : armed_(budget.count() > 0 ? &armed : nullptr) {
+      : armed_(budget.count() > 0 && !armed ? &armed : nullptr) {
+    // A call entered while another is running (a scene edit that drained the
+    // cascade into this script) stays under the outer call's deadline.
     if (!armed_) return;
     deadline = std::chrono::steady_clock::now() + budget;
     *armed_ = true;

@@ -221,6 +221,8 @@ public:
     e->detached = true;
     e->script = nullptr;
     e->deferred.clear();
+    // A Script that removes itself is shut down when its function returns.
+    if (e->running) return;
     if (e->handle != kInvalidScriptHandle)
       runScript(*e, [&] { e->engine->shutdown(std::exchange(e->handle, kInvalidScriptHandle)); });
     if (iterating_ == 0) purgeDetached();
@@ -240,6 +242,7 @@ public:
     if (lastUpdateGen_ != gen) {
       lastUpdateGen_ = gen;
       measureFrame(now, ctx);
+      runPendingReloads();
       retryPendingLoads(ctx);
       runAutoRefresh(now, ctx);
       runUrlCreations();
@@ -297,6 +300,10 @@ public:
         auto batch = std::exchange(e.deferred, {});
         for (auto &ev : batch) {
           if (e.handle == kInvalidScriptHandle) break;  // retired mid-flush
+          if (!ev.updateField.empty()) {
+            e.engine->updateField(e.handle, ev.updateField, ev.value, ev.type);
+            if (e.handle == kInvalidScriptHandle) break;
+          }
           runScript(e, [&] { e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp); });
           e.receivedEventThisTick = true;
           e.lastEventTimestamp = ev.timestamp;
@@ -335,7 +342,10 @@ public:
                          std::any value, X3DFieldType type, double timestamp) {
     Entry *e = entryFor(script);
     if (!e || e->handle == kInvalidScriptHandle) return;
-    if (script->getMustEvaluate()) {
+    // An event reaching a Script while one of its functions runs (a scene
+    // edit it made drained the cascade) waits for the batch flush: a
+    // function never starts inside another of the same Script.
+    if (script->getMustEvaluate() && !e->running) {
       runScript(*e, [&] { e->engine->invoke(e->handle, eventName, value, type, timestamp); });
       e->receivedEventThisTick = true;
       e->lastEventTimestamp = timestamp;
@@ -369,6 +379,11 @@ public:
       // The script's own write to the field arrives here as an event too; it
       // is not an event sent to the script, so no function runs for it.
       if (e->sai.takeSelfPost(info.x3dName, info.type, value)) return;
+      if (e->running) {
+        e->deferred.push_back(DeferredEvent{"set_" + info.x3dName, value, info.type, ctx.now(),
+                                            info.x3dName});
+        return;
+      }
       e->engine->updateField(e->handle, info.x3dName, value, info.type);
       // ISO/IEC 19777-1 4.3.5.2.1: the function for an inputOutput field is
       // the field name with set_ prepended. A script without one ignores the
@@ -392,20 +407,13 @@ public:
       attach(script, ctx);
       e = entryFor(script);
     }
-    if (e && e->handle != kInvalidScriptHandle) {
-      e->engine->retire(std::exchange(e->handle, kInvalidScriptHandle));
-    }
     script->setUrl(newUrl);
-    if (e) {
-      // A url change re-runs the preference list from the top; the autoRefresh
-      // window restarts from the new load.
-      e->urlCandidate = 0;
-      e->pendingFetch = false;
-      e->refresh.close();
-    }
-    if (e && script->getLoad()) {
-      loadAndInitialize(*e, ctx);
-    }
+    if (!e) return;
+    // The program is replaced when its running function returns, and at most
+    // kMaxReloads times in one tick: a program that sets its own url as it
+    // starts would otherwise reload without end inside one cascade.
+    e->urlPending = true;
+    if (!e->running) finishCall(*e);
   }
 
   /** @brief The SAI surface for a script (null if not enrolled). */
@@ -478,6 +486,7 @@ private:
     std::any value;
     X3DFieldType type;
     double timestamp;
+    std::string updateField = {}; ///< inputOutput field to refresh before the call
   };
 
   /// Per-enrolled-script state: its SAI surface, load handle, and tick flags.
@@ -494,6 +503,11 @@ private:
     double lastEventTimestamp = 0.0;
     std::vector<DeferredEvent> deferred;
     bool detached = false;  ///< detached during a walk; erased when it ends
+    int running = 0;        ///< engine calls in progress (load or a function)
+    bool urlPending = false; ///< url changed while running; reload on return
+    bool reloading = false;  ///< finishCall is replacing the program
+    std::uint64_t reloadGen = ~std::uint64_t{0}; ///< tick of the reload count
+    int reloads = 0;         ///< program replacements in that tick
 
     // External-url fetch state
     std::size_t urlCandidate = 0;  ///< next url entry to try (preference order)
@@ -505,14 +519,74 @@ private:
 
   /// Run one script function, then send its directOutput writes as input
   /// events (§29.2.6; ISO/IEC 19777-1 §4.3.5.2.2), also when it throws.
-  template <class Call> static void runScript(Entry &e, Call &&call) {
+  /// Counts engine calls in progress on `e`; see finishCall.
+  struct Running {
+    int &n;
+    explicit Running(int &count) : n(count) { ++n; }
+    ~Running() { --n; }
+    Running(const Running &) = delete;
+    Running &operator=(const Running &) = delete;
+  };
+
+  template <class Call> void runScript(Entry &e, Call &&call) {
     try {
-      call();
-    } catch (...) {
+      Running running(e.running);
+      try {
+        call();
+      } catch (...) {
+        e.sai.commitDirectWrites();
+        throw;
+      }
       e.sai.commitDirectWrites();
+    } catch (...) {
+      if (!e.running) {
+        try { finishCall(e); } catch (...) {}
+      }
       throw;
     }
-    e.sai.commitDirectWrites();
+    if (!e.running) finishCall(e);
+  }
+
+  /// Apply what a Script asked for about itself while it ran, once its
+  /// outermost call has returned: shut it down if it left the scene, load
+  /// its new url if it changed.
+  void finishCall(Entry &e) {
+    if (e.detached) {
+      if (e.handle != kInvalidScriptHandle)
+        runScript(e, [&] { e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle)); });
+      return;
+    }
+    if (!e.urlPending || e.reloading) return;
+    X3DExecutionContext &ctx = e.sai.context();
+    e.reloading = true;
+    while (e.urlPending && !e.detached) {
+      const std::uint64_t gen = ctx.tickGeneration();
+      if (e.reloadGen != gen) e.reloadGen = gen, e.reloads = 0;
+      if (e.reloads >= kMaxReloads) break; // the rest waits for the next tick
+      ++e.reloads;
+      e.urlPending = false;
+      if (e.handle != kInvalidScriptHandle)
+        e.engine->retire(std::exchange(e.handle, kInvalidScriptHandle));
+      // A url change re-runs the preference list from the top; the
+      // autoRefresh window restarts from the new load.
+      e.urlCandidate = 0;
+      e.pendingFetch = false;
+      e.refresh.close();
+      if (e.script->getLoad()) loadAndInitialize(e, ctx);
+    }
+    e.reloading = false;
+    if (e.detached) finishCall(e);
+  }
+  /// Program replacements per Script per tick (url changes, §29.2.2).
+  static constexpr int kMaxReloads = 8;
+
+  /// Url changes held over from an earlier tick's reload limit.
+  void runPendingReloads() {
+    IterationGuard guard(*this);
+    for (std::size_t i = 0; i < scripts_.size(); ++i) {
+      Entry &e = *scripts_[i];
+      if (!e.detached && e.urlPending && !e.running) finishCall(e);
+    }
   }
 
   Entry *entryFor(x3d::nodes::Script *script) {
@@ -525,7 +599,11 @@ private:
   bool tryLoad(Entry &e, ScriptEngine &engine, const std::string &source,
                const std::string &urlEntry) {
     if (!engine.acceptsSource(source)) return false;
-    const ScriptHandle h = engine.loadFromUrl(*e.script, source, e.sai, urlEntry);
+    ScriptHandle h = kInvalidScriptHandle;
+    {
+      Running running(e.running);  // top-level code runs here
+      h = engine.loadFromUrl(*e.script, source, e.sai, urlEntry);
+    }
     if (h == kInvalidScriptHandle) return false;
     e.handle = h;
     e.engine = &engine;
@@ -554,11 +632,11 @@ private:
     const SFString &src = e.script->getSourceCode();
     if (!src.empty()) {
       for (auto &engine : engines_)
-        if (tryLoad(e, *engine, src, {})) return true;
+        if (e.detached || tryLoad(e, *engine, src, {})) return e.handle != kInvalidScriptHandle;
       return false;
     }
     const MFString &url = e.script->getUrl();
-    for (; e.urlCandidate < url.size(); ++e.urlCandidate) {
+    for (; e.urlCandidate < url.size() && !e.detached; ++e.urlCandidate) {
       const std::string &u = url[e.urlCandidate];
       if (u.empty()) continue;
       std::optional<std::string> fetched;
@@ -580,6 +658,7 @@ private:
           if (r.ready()) fetched.emplace(r.bytes.begin(), r.bytes.end());
         }
         if (fetched && tryLoad(e, *engine, *fetched, u)) break;
+        if (e.detached) break;
       }
       if (e.handle != kInvalidScriptHandle) {
         e.pendingFetch = false;
@@ -600,7 +679,12 @@ private:
   void loadAndInitialize(Entry &e, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) return; // already loaded
     if (!resolveAndLoad(e)) return; // pending fetch / no content -> inert
+    if (e.detached || e.urlPending) {
+      finishCall(e); // its top-level code removed it or changed its url
+      return;
+    }
     runScript(e, [&] { e.engine->initialize(e.handle); });
+    if (e.detached || e.handle == kInvalidScriptHandle) return;
     e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
   }
 
@@ -744,7 +828,7 @@ private:
         if (!r.ready()) continue;
         try {
           MFNode nodes = e->sai.createX3DFromString(std::string(r.bytes.begin(), r.bytes.end()));
-          e->sai.setField(node.get(), c.field, std::move(nodes));
+          e->sai.setField(node, c.field, std::move(nodes));
           done = true;
         } catch (const std::bad_alloc &) {
           throw;
@@ -806,7 +890,7 @@ private:
   };
   void purgeDetached() {
     scripts_.erase(std::remove_if(scripts_.begin(), scripts_.end(),
-                                  [](const auto &entry) { return entry->detached; }),
+                                  [](const auto &entry) { return entry->detached && !entry->running; }),
                    scripts_.end());
   }
   // Once-per-tick guard for the URL phases (retry-pending + autoRefresh).

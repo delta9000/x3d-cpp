@@ -230,7 +230,9 @@ class ArmDeadline {
 public:
   ArmDeadline(ecmascript::CallDeadline *d,
               std::chrono::milliseconds budget)
-      : d_(budget.count() > 0 ? d : nullptr) {
+      : d_(budget.count() > 0 && d && !d->armed ? d : nullptr) {
+    // A call entered while another is running (a scene edit that drained the
+    // cascade into this script) stays under the outer call's deadline.
     if (!d_) return;
     d_->at = std::chrono::steady_clock::now() + budget;
     d_->armed = true;
@@ -984,7 +986,7 @@ duk_ret_t node_set(duk_context *ctx) {
       // live across it except `node`/`info`, released by C++ unwinding.
       std::any value = ecmascript::toValue(ctx, 2, info->type);
       try {
-        sai->setField(node.get(), info->x3dName, std::move(value));
+        sai->setField(node, info->x3dName, std::move(value));
       } catch (const std::exception &e) {
         std::snprintf(err, sizeof err, "%s", e.what());
         if (!err[0]) std::snprintf(err, sizeof err, "failed");

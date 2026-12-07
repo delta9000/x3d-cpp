@@ -35,6 +35,8 @@
 #include "X3DEventGraph.hpp"
 #include "X3DExecutionContext.hpp"
 #include "X3DFieldAddress.hpp"
+#include "FieldRead.hpp"
+#include "RecursionLimits.hpp"
 #include "x3d/core/X3DReflection.hpp"
 
 #include "x3d/nodes/Script.hpp"  // Script::getDirectOutput()
@@ -49,6 +51,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include "CoreTypes.hpp"
 
@@ -137,6 +140,16 @@ public:
    * @throws std::logic_error on a gated cross-node write with directOutput FALSE.
    */
   void setField(X3DNode *node, const std::string &fieldName, std::any value) {
+    setField(node, nullptr, fieldName, std::move(value));
+  }
+
+  /// As above, for a node the caller holds.
+  void setField(const SFNode &node, const std::string &fieldName, std::any value) {
+    setField(node.get(), node, fieldName, std::move(value));
+  }
+
+private:
+  void setField(X3DNode *node, SFNode owner, const std::string &fieldName, std::any value) {
     requireActive();
     if (!node) return;
     const bool self = node == static_cast<X3DNode *>(&script_);
@@ -180,14 +193,22 @@ public:
     const auto type = ctx_.fieldType(node, field);
     if (!type) return;
     if (!tokens && !anyMatchesFieldType(value, *type)) return;
+    // The write is sent when the function returns, and the function may have
+    // destroyed the node by then (removeRootNode, a field it cleared), so a
+    // node whose owner is known (a scene node, one this script created) is
+    // held weakly. Any other node's lifetime is the caller's.
+    if (!owner) owner = ownerOf(node);
     // Repeated writes to one field send only the last value (§4.3.5.2.2).
-    for (DirectWrite &pending : directWrites_)
-      if (pending.node == node && pending.field == field) {
-        pending.value = std::move(value);
-        return;
-      }
-    directWrites_.push_back({node, std::move(field), std::move(value)});
+    const auto [slot, fresh] =
+        directWriteIndex_.try_emplace(FieldAddress{node, field}, directWrites_.size());
+    if (!fresh) {
+      directWrites_[slot->second].value = std::move(value);
+      return;
+    }
+    directWrites_.push_back({node, owner, owner != nullptr, std::move(field), std::move(value)});
   }
+
+public:
 
   /**
    * @brief Send the script function's directOutput writes as input events.
@@ -197,9 +218,11 @@ public:
    */
   void commitDirectWrites() {
     auto writes = std::exchange(directWrites_, {});
+    directWriteIndex_.clear();
     if (!active()) return;
     for (DirectWrite &w : writes)
-      (void)ctx_.postEvent(w.node, w.field, std::move(w.value));
+      if (const auto alive = w.owner.lock(); alive || !w.owned)
+        (void)ctx_.postEvent(w.node, w.field, std::move(w.value));
   }
 
   /**
@@ -233,8 +256,8 @@ public:
                 X3DNode *toNode, const std::string &toField) {
     requireDirectOutput("addRoute");
     validateRoute(fromNode, fromField, toNode, toField);
-    ctx_.addRoute(FieldAddress{fromNode, fromField},
-                  FieldAddress{toNode, toField});
+    ctx_.addRoute(FieldAddress{fromNode, fromField}, FieldAddress{toNode, toField},
+                  ownerOf(fromNode), ownerOf(toNode));
   }
 
   /**
@@ -477,12 +500,32 @@ private:
     }
   };
   std::unordered_map<std::string, std::deque<SelfPost>> selfPosts_;
+  // The owning pointer of a node this script can reach: a scene node, or a
+  // node it created (a created root or a node inside one). Null otherwise.
+  SFNode ownerOf(const X3DNode *node) const {
+    if (!node) return nullptr;
+    if (auto owner = ctx_.sceneNodeRef(node)) return owner;
+    SFNode found;
+    std::unordered_set<const X3DNode *> seen;
+    const std::function<void(const SFNode &, std::size_t)> walk = [&](const SFNode &n,
+                                                                      std::size_t depth) {
+      if (found || !n || depth >= kMaxNestingDepth || !seen.insert(n.get()).second) return;
+      if (n.get() == node) { found = n; return; }
+      forEachChildNode(*n, [&](const FieldInfo &, const SFNode &child) { walk(child, depth + 1); });
+    };
+    for (const auto &root : createdNodes_) walk(root, 0);
+    return found;
+  }
+
   struct DirectWrite {
     X3DNode *node;
+    std::weak_ptr<X3DNode> owner;
+    bool owned;  ///< owner known: drop the write once it expires
     std::string field;
     std::any value;
   };
   std::vector<DirectWrite> directWrites_;  // sent by commitDirectWrites
+  std::unordered_map<FieldAddress, std::size_t> directWriteIndex_; // into directWrites_
   std::string name_;
   std::string version_;
   double frameRate_ = 0.0;

@@ -45,9 +45,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (47)"
+??? note "Fixed and closed findings (48)"
 
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
+    - **SCRIPT-REENTRY-LIFETIME** [critical/fixed] (29.2.2; 29.2.3; 29.2.6; 4.4.3): A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan).
     - **CANONICAL-MISSING-MF-TYPES** [major/fixed] (ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12): Canonical XML retains MFImage and all four MFMatrix value types.
     - **CLASSIC-BARE-MFIMAGE** [major/fixed] (ISO/IEC 19776-2 5.1.2, 5.7): A bare single Classic MFImage value consumes the complete image header and pixel data.
     - **CLASSIC-SCRIPT-DECLARATION-IS** [major/fixed] (ISO/IEC 19776-2 A.3): Classic Script declaration IS syntax records author-field mappings on the enclosing prototype.

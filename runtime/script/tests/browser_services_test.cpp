@@ -15,6 +15,7 @@
 #include "x3d/nodes/Viewpoint.hpp"
 #include "x3d/nodes/WorldInfo.hpp"
 
+#include <chrono>
 #include <functional>
 #include <map>
 #include <memory>
@@ -337,5 +338,188 @@ TEST_CASE("script errors go to the Script's SaiContext log, not stderr") {
     auto *sai = broken->scripts()->saiFor(bad);
     REQUIRE(sai);
     CHECK(sai->log().find("error") != std::string::npos);
+  }
+}
+
+namespace {
+
+std::string scriptLog(RuntimeSession &session, const std::string &def = "S") {
+  auto *script = dynamic_cast<nodes::Script *>(session.scene().resolve(def).get());
+  REQUIRE(script);
+  auto *sai = session.scripts()->saiFor(script);
+  return sai ? sai->log() : std::string();
+}
+
+// A TimeSensor that sends `tick` to Script S on every tick.
+const std::string kTicker =
+    "<TimeSensor DEF='TS' loop='true' cycleInterval='1'/>"
+    "<ROUTE fromNode='TS' fromField='time' toNode='S' toField='tick'/>";
+
+} // namespace
+
+TEST_CASE("browser services: a write to a node the function then removes is dropped") {
+  // The written node's only owner is the root list; removing it destroys it
+  // before the function's directOutput writes are sent.
+  const std::string code =
+      " var t = Browser.currentScene.rootNodes[0];"
+      " t.translation = new SFVec3f(1, 2, 3);"
+      " Browser.currentScene.removeRootNode(t); out = 'removed';";
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto atLoad = start(engine, "<Transform/><WorldInfo DEF='W'/>"
+        "<Script DEF='S' directOutput='true'>"
+        "<field name='out' type='SFString' accessType='outputOnly'/>"
+        "<![CDATA[ecmascript: function initialize() {" + code + "}]]></Script>"
+        "<ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>");
+    atLoad->tick(0);
+    CHECK(title(*atLoad) == "removed");
+    auto inTick = start(engine, "<Transform/><WorldInfo DEF='W'/>"
+        "<Script DEF='S' directOutput='true'>"
+        "<field name='tick' type='SFTime' accessType='inputOnly'/>"
+        "<field name='out' type='SFString' accessType='outputOnly'/>"
+        "<![CDATA[ecmascript: var n = 0; function tick() { if (n++) return;" + code +
+        "}]]></Script>"
+        "<ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>" + kTicker);
+    for (int i = 0; i < 3; ++i) inTick->tick(i * 0.1);
+    CHECK(title(*inTick) == "removed");
+    CHECK(inTick->scene().rootNodes.size() == 3);
+  }
+}
+
+TEST_CASE("browser services: a ROUTE to a node a Script created ends with the node") {
+  // The created TimeSensor lives only as long as the Script that made it;
+  // TS keeps sending time after that Script has removed itself.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, "<Script DEF='S' directOutput='true'>"
+        "<field name='tick' type='SFTime' accessType='inputOnly'/>"
+        "<![CDATA[ecmascript: var n = 0; function tick() { if (n++) return;"
+        " var s = Browser.currentScene;"
+        " var made = s.createNode('TimeSensor');"
+        " Browser.addRoute(s.getNamedNode('TS'), 'time', made, 'startTime');"
+        " s.removeRootNode(s.getNamedNode('S')); }]]></Script>" + kTicker);
+    for (int i = 0; i < 4; ++i) session->tick(i * 0.1);
+    CHECK(session->scripts()->saiFor(dynamic_cast<nodes::Script *>(
+              session->scene().resolve("S").get())) == nullptr);
+  }
+}
+
+TEST_CASE("browser services: a Script that removes itself is shut down when its function "
+          "returns") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, "<Group DEF='G'/><WorldInfo DEF='W'/>"
+        "<Script DEF='S' directOutput='true'>"
+        "<field name='tick' type='SFTime' accessType='inputOnly'/>"
+        "<field name='out' type='SFString' accessType='outputOnly'/>"
+        "<![CDATA[ecmascript: var n = 0;"
+        " function tick() { if (n++) return;"
+        "  var s = Browser.currentScene; s.removeRootNode(s.getNamedNode('S'));"
+        "  s.removeRootNode(s.getNamedNode('G'));"
+        "  var junk = []; for (var i = 0; i < 2000; i++) junk.push({i: i});"
+        "  s.getNamedNode('W').title = 'ran on ' + junk.length; }"
+        " function shutdown() {"
+        "  Browser.currentScene.getNamedNode('W').info = new MFString('shut down'); }]]></Script>"
+        "<ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>" + kTicker);
+    for (int i = 0; i < 3; ++i) session->tick(i * 0.1);
+    CHECK(title(*session) == "ran on 2000");
+    auto *w = dynamic_cast<nodes::WorldInfo *>(session->scene().resolve("W").get());
+    REQUIRE(w);
+    CHECK(w->getInfo() == MFString{"shut down"});
+  }
+}
+
+TEST_CASE("browser services: a Script that changes its own url mid-function finishes the "
+          "function on its old program") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, "<Group DEF='G'/><WorldInfo DEF='W'/>"
+        "<Script DEF='S' directOutput='true' url='\"ecmascript:"
+        " var n = 0; function tick() { if (n++) return; var s = Browser.currentScene;"
+        "  s.getNamedNode(&apos;S&apos;).url = new MFString("
+        "   &apos;ecmascript: function tick() { out = String(42); }&apos;);"
+        "  s.removeRootNode(s.getNamedNode(&apos;G&apos;));"
+        "  var junk = []; for (var i = 0; i < 2000; i++) junk.push({i: i});"
+        "  out = &apos;old program&apos;; }\"'>"
+        "<field name='tick' type='SFTime' accessType='inputOnly'/>"
+        "<field name='out' type='SFString' accessType='outputOnly'/></Script>"
+        "<ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>" + kTicker);
+    session->tick(0);
+    CHECK(title(*session) == "old program");
+    session->tick(0.1);
+    CHECK(title(*session) == "42");
+    CHECK(scriptLog(*session) == "");
+  }
+}
+
+TEST_CASE("browser services: an event reaching a running Script waits, and the call "
+          "budget still ends the function") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    auto made = engine.make();
+    made->setCallBudget(std::chrono::milliseconds(100));
+    options.scripts.engines.push_back(made);
+    options.scripts.sceneFactory = codec::makeStringSceneFactory();
+    // Removing G drains the cascade while tick() runs; poke, sent to S just
+    // before, must not run inside tick() nor reset tick()'s deadline.
+    auto session = RuntimeSession::create(codec::parseDocument(scene(
+        "<Group DEF='G'/><Script DEF='S' directOutput='true' mustEvaluate='true'>"
+        "<field name='tick' type='SFTime' accessType='inputOnly'/>"
+        "<field name='poke' type='SFInt32' accessType='inputOnly'/>"
+        "<![CDATA[ecmascript: var n = 0, inTick = false;"
+        " function poke() { Browser.print(inTick ? 'nested ' : 'deferred '); }"
+        " function tick() { if (n++) return; inTick = true;"
+        "  var s = Browser.currentScene; s.getNamedNode('S').poke = 1;"
+        "  s.removeRootNode(s.getNamedNode('G'));"
+        "  inTick = false; for (;;) {} }]]></Script>" + kTicker)), options);
+    for (int i = 0; i < 3; ++i) session->tick(i * 0.1);
+    const std::string log = scriptLog(*session);
+    CHECK(log.find("deferred") != std::string::npos);
+    CHECK(log.find("nested") == std::string::npos);
+    CHECK((log.find("timeout") != std::string::npos ||
+           log.find("interrupted") != std::string::npos));
+  }
+}
+
+TEST_CASE("browser services: a program that sets its own url as it starts reloads a bounded "
+          "number of times per tick") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Script DEF='S' directOutput='true' url='\"ecmascript: function initialize() {"
+        " var me = Browser.currentScene.getNamedNode(&apos;S&apos;); me.url = me.url;"
+        " Browser.print(&apos;i&apos;); }\"'/>");
+    session->tick(0);
+    session->tick(0.1);
+    const std::string log = scriptLog(*session);
+    CHECK(log.size() >= 2);
+    CHECK(log.size() <= 3 * 8);
+  }
+}
+
+TEST_CASE("browser services: nodes a Script adds in one callback all join the scene") {
+  // Each write adds a node below the last; the scene learns the new subtrees
+  // without re-walking itself per write (issue 348).
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, "<Group DEF='R'/><Script DEF='S' directOutput='true'>"
+        "<![CDATA[ecmascript: var done = false; function prepareEvents() {"
+        " if (done) return; done = true; var s = Browser.currentScene, prev = s.getNamedNode('R');"
+        " for (var i = 0; i < 300; i++) { var n = s.createNode('Group');"
+        "  prev.children = new MFNode(n); prev = n; }"
+        " prev.children = new MFNode(s.createNode('TimeSensor')); }]]></Script>");
+    session->tick(0);
+    std::shared_ptr<X3DNode> node = session->scene().resolve("R");
+    int depth = 0;
+    while (auto *group = dynamic_cast<nodes::Group *>(node.get())) {
+      REQUIRE(group->getChildren().size() == 1);
+      node = group->getChildren().front();
+      ++depth;
+    }
+    CHECK(depth == 301);
+    REQUIRE(node);
+    CHECK(node->nodeTypeName() == "TimeSensor");
+    CHECK(session->idOf(node) != NodeId{});
   }
 }
