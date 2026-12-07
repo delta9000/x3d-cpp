@@ -38,7 +38,7 @@ class CADPart : public virtual X3DProductStructureChildNode,
 public:
   CADPart() = default;
 
-  ~CADPart() = default;
+  ~CADPart();
 
   static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 

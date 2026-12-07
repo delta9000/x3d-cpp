@@ -32,7 +32,7 @@ class LineSet : public virtual X3DGeometryNode {
 public:
   LineSet() = default;
 
-  ~LineSet() = default;
+  ~LineSet();
 
   static SFNode getDefaultColor() { return nullptr; }
 

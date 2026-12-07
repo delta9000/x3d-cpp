@@ -35,7 +35,7 @@ class ShadedVolumeStyle : public virtual X3DComposableVolumeRenderStyleNode {
 public:
   ShadedVolumeStyle() = default;
 
-  ~ShadedVolumeStyle() = default;
+  ~ShadedVolumeStyle();
 
   static SFBool getDefaultLighting() { return false; }
 

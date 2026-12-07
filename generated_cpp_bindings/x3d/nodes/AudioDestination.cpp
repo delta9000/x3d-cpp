@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+AudioDestination::~AudioDestination() { releaseNodeRefs(_children); }
+
 std::string AudioDestination::nodeTypeName() const {
   return "AudioDestination";
 }

@@ -3,6 +3,16 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Material::~Material() {
+  releaseNodeRefs(_ambientTexture);
+  releaseNodeRefs(_diffuseTexture);
+  releaseNodeRefs(_emissiveTexture);
+  releaseNodeRefs(_normalTexture);
+  releaseNodeRefs(_occlusionTexture);
+  releaseNodeRefs(_shininessTexture);
+  releaseNodeRefs(_specularTexture);
+}
+
 std::string Material::nodeTypeName() const { return "Material"; }
 
 std::string Material::defaultContainerField() const {

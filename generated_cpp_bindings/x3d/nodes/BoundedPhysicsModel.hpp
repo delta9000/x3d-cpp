@@ -29,7 +29,7 @@ class BoundedPhysicsModel : public virtual X3DParticlePhysicsModelNode {
 public:
   BoundedPhysicsModel() = default;
 
-  ~BoundedPhysicsModel() = default;
+  ~BoundedPhysicsModel();
 
   static SFNode getDefaultGeometry() { return nullptr; }
 

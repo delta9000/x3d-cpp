@@ -31,7 +31,7 @@ class LayoutLayer : public virtual X3DLayerNode {
 public:
   LayoutLayer() = default;
 
-  ~LayoutLayer() = default;
+  ~LayoutLayer();
 
   static SFNode getDefaultLayout() { return nullptr; }
 

@@ -28,7 +28,7 @@ class X3DRigidJointNode : public virtual X3DNode {
 public:
   X3DRigidJointNode() = default;
 
-  virtual ~X3DRigidJointNode() = default;
+  virtual ~X3DRigidJointNode();
 
   static SFNode getDefaultBody1() { return nullptr; }
 

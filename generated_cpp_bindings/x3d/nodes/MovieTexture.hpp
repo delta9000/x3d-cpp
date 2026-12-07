@@ -52,7 +52,7 @@ class MovieTexture : public virtual X3DSoundSourceNode,
 public:
   MovieTexture() = default;
 
-  ~MovieTexture() = default;
+  ~MovieTexture();
 
   static SFBool getDefaultLoop() { return false; }
 

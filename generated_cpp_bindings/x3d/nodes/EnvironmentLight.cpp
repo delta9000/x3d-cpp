@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+EnvironmentLight::~EnvironmentLight() {
+  releaseNodeRefs(_diffuseTexture);
+  releaseNodeRefs(_specularTexture);
+}
+
 std::string EnvironmentLight::nodeTypeName() const {
   return "EnvironmentLight";
 }

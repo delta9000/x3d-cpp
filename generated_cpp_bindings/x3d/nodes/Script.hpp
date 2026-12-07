@@ -35,7 +35,7 @@ class Script : public virtual X3DScriptNode {
 public:
   Script() = default;
 
-  ~Script() = default;
+  ~Script();
 
   static SFBool getDefaultDirectOutput() { return false; }
 

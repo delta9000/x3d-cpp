@@ -31,7 +31,7 @@ class PointSet : public virtual X3DGeometryNode {
 public:
   PointSet() = default;
 
-  ~PointSet() = default;
+  ~PointSet();
 
   static SFNode getDefaultColor() { return nullptr; }
 

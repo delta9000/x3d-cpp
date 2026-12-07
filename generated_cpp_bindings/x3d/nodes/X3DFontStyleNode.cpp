@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DFontStyleNode::~X3DFontStyleNode() {
+  releaseNodeRefs(_IS);
+  releaseNodeRefs(_metadata);
+}
+
 std::string X3DFontStyleNode::nodeTypeName() const {
   return "X3DFontStyleNode";
 }

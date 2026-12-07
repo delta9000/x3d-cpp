@@ -34,7 +34,7 @@ class NurbsSurfaceInterpolator : public virtual X3DChildNode {
 public:
   NurbsSurfaceInterpolator() = default;
 
-  ~NurbsSurfaceInterpolator() = default;
+  ~NurbsSurfaceInterpolator();
 
   static SFNode getDefaultControlPoint() { return nullptr; }
 

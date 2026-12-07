@@ -32,7 +32,7 @@ class OpacityMapVolumeStyle
 public:
   OpacityMapVolumeStyle() = default;
 
-  ~OpacityMapVolumeStyle() = default;
+  ~OpacityMapVolumeStyle();
 
   static SFNode getDefaultTransferFunction() { return nullptr; }
 

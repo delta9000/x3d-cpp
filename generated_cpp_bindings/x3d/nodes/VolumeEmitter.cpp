@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+VolumeEmitter::~VolumeEmitter() { releaseNodeRefs(_coord); }
+
 std::string VolumeEmitter::nodeTypeName() const { return "VolumeEmitter"; }
 
 std::string VolumeEmitter::defaultContainerField() const {

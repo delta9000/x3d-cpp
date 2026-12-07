@@ -3,6 +3,16 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ComposedCubeMapTexture::~ComposedCubeMapTexture() {
+  releaseNodeRefs(_backTexture);
+  releaseNodeRefs(_bottomTexture);
+  releaseNodeRefs(_frontTexture);
+  releaseNodeRefs(_leftTexture);
+  releaseNodeRefs(_rightTexture);
+  releaseNodeRefs(_textureProperties);
+  releaseNodeRefs(_topTexture);
+}
+
 std::string ComposedCubeMapTexture::nodeTypeName() const {
   return "ComposedCubeMapTexture";
 }

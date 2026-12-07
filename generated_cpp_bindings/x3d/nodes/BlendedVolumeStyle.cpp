@@ -3,6 +3,13 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+BlendedVolumeStyle::~BlendedVolumeStyle() {
+  releaseNodeRefs(_renderStyle);
+  releaseNodeRefs(_voxels);
+  releaseNodeRefs(_weightTransferFunction1);
+  releaseNodeRefs(_weightTransferFunction2);
+}
+
 std::string BlendedVolumeStyle::nodeTypeName() const {
   return "BlendedVolumeStyle";
 }

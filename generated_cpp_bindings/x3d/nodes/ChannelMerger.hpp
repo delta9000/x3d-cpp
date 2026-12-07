@@ -33,7 +33,7 @@ class ChannelMerger : public virtual X3DSoundChannelNode {
 public:
   ChannelMerger() = default;
 
-  ~ChannelMerger() = default;
+  ~ChannelMerger();
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesAudioGraph";

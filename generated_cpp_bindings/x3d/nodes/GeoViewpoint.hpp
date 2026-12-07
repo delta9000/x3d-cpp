@@ -36,7 +36,7 @@ class GeoViewpoint : public virtual X3DViewpointNode {
 public:
   GeoViewpoint() = default;
 
-  ~GeoViewpoint() = default;
+  ~GeoViewpoint();
 
   static SFVec3d getDefaultCenterOfRotation() { return SFVec3d{0, 0, 0}; }
 

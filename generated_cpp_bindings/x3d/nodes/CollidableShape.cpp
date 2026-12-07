@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollidableShape::~CollidableShape() { releaseNodeRefs(_shape); }
+
 std::string CollidableShape::nodeTypeName() const { return "CollidableShape"; }
 
 std::string CollidableShape::defaultContainerField() const {

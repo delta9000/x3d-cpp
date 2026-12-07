@@ -35,7 +35,7 @@ class GeoMetadata : public virtual X3DInfoNode, public virtual X3DUrlObject {
 public:
   GeoMetadata() = default;
 
-  ~GeoMetadata() = default;
+  ~GeoMetadata();
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesX3DUrlObject";

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsSet::~NurbsSet() { releaseNodeRefs(_geometry); }
+
 std::string NurbsSet::nodeTypeName() const { return "NurbsSet"; }
 
 std::string NurbsSet::defaultContainerField() const {

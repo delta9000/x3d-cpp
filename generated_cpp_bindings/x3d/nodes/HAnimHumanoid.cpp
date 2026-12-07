@@ -3,6 +3,22 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+HAnimHumanoid::~HAnimHumanoid() {
+  releaseNodeRefs(_children);
+  releaseNodeRefs(_displacers);
+  releaseNodeRefs(_joints);
+  releaseNodeRefs(_motions);
+  releaseNodeRefs(_segments);
+  releaseNodeRefs(_sites);
+  releaseNodeRefs(_skeleton);
+  releaseNodeRefs(_skin);
+  releaseNodeRefs(_skinBindingCoords);
+  releaseNodeRefs(_skinBindingNormals);
+  releaseNodeRefs(_skinCoord);
+  releaseNodeRefs(_skinNormal);
+  releaseNodeRefs(_viewpoints);
+}
+
 std::string HAnimHumanoid::nodeTypeName() const { return "HAnimHumanoid"; }
 
 std::string HAnimHumanoid::defaultContainerField() const {

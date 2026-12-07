@@ -36,7 +36,7 @@ class X3DTextureProjectorNode : public virtual X3DLightNode {
 public:
   X3DTextureProjectorNode() = default;
 
-  virtual ~X3DTextureProjectorNode() = default;
+  virtual ~X3DTextureProjectorNode();
 
   static SFVec3f getDefaultDirection() { return SFVec3f{0, 0, 1}; }
 

@@ -29,7 +29,7 @@ class SurfaceEmitter : public virtual X3DParticleEmitterNode {
 public:
   SurfaceEmitter() = default;
 
-  ~SurfaceEmitter() = default;
+  ~SurfaceEmitter();
 
   static SFNode getDefaultSurface() { return nullptr; }
 

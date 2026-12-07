@@ -32,7 +32,7 @@ class MultiTextureCoordinate : public virtual X3DTextureCoordinateNode {
 public:
   MultiTextureCoordinate() = default;
 
-  ~MultiTextureCoordinate() = default;
+  ~MultiTextureCoordinate();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

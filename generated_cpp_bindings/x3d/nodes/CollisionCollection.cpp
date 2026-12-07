@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollisionCollection::~CollisionCollection() { releaseNodeRefs(_collidables); }
+
 std::string CollisionCollection::nodeTypeName() const {
   return "CollisionCollection";
 }

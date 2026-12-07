@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Convolver::~Convolver() { releaseNodeRefs(_children); }
+
 std::string Convolver::nodeTypeName() const { return "Convolver"; }
 
 std::string Convolver::defaultContainerField() const {

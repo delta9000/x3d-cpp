@@ -853,6 +853,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Deep node chains no longer overflow the stack on teardown.** A Script can
+  nest nodes far deeper than any parser allows; destroying the session, or
+  removing such a subtree, recursed once per level through the node
+  destructors and crashed near 20,000 levels. Generated node destructors now
+  hand their SFNode/MFNode children to `x3d::core::releaseNodeRefs`, which
+  destroys a chain of any depth in a loop.
 - **Text outputs are events.** `TextSystem` (attached by
   `attachStandardRuntime`) sends Text `origin`, `lineBounds` and `textBounds`
   at the timestamp of each redraw, so ROUTEs from them run in the same tick;

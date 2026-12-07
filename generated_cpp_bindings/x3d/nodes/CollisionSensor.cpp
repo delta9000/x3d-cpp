@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollisionSensor::~CollisionSensor() {
+  releaseNodeRefs(_collider);
+  releaseNodeRefs(_contacts);
+  releaseNodeRefs(_intersections);
+}
+
 std::string CollisionSensor::nodeTypeName() const { return "CollisionSensor"; }
 
 std::string CollisionSensor::defaultContainerField() const {

@@ -35,7 +35,7 @@ class GeoPositionInterpolator : public virtual X3DInterpolatorNode {
 public:
   GeoPositionInterpolator() = default;
 
-  ~GeoPositionInterpolator() = default;
+  ~GeoPositionInterpolator();
 
   static SFNode getDefaultGeoOrigin() { return nullptr; }
 

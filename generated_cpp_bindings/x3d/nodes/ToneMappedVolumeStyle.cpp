@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ToneMappedVolumeStyle::~ToneMappedVolumeStyle() {
+  releaseNodeRefs(_surfaceNormals);
+}
+
 std::string ToneMappedVolumeStyle::nodeTypeName() const {
   return "ToneMappedVolumeStyle";
 }

@@ -32,7 +32,7 @@ class NurbsSwungSurface : public virtual X3DParametricGeometryNode {
 public:
   NurbsSwungSurface() = default;
 
-  ~NurbsSwungSurface() = default;
+  ~NurbsSwungSurface();
 
   static SFBool getDefaultCcw() { return true; }
 

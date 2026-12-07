@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+PackagedShader::~PackagedShader() {
+  releaseNodeRefs(_field);
+  releaseNodeRefs(_IS);
+  releaseNodeRefs(_metadata);
+}
+
 std::string PackagedShader::nodeTypeName() const { return "PackagedShader"; }
 
 std::string PackagedShader::defaultContainerField() const {

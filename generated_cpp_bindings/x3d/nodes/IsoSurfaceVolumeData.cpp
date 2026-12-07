@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+IsoSurfaceVolumeData::~IsoSurfaceVolumeData() {
+  releaseNodeRefs(_gradients);
+  releaseNodeRefs(_renderStyle);
+  releaseNodeRefs(_voxels);
+}
+
 std::string IsoSurfaceVolumeData::nodeTypeName() const {
   return "IsoSurfaceVolumeData";
 }

@@ -36,7 +36,7 @@ class SpatialSound : public virtual X3DSoundNode {
 public:
   SpatialSound() = default;
 
-  ~SpatialSound() = default;
+  ~SpatialSound();
 
   static SFFloat getDefaultConeInnerAngle() { return 6.2832f; }
 

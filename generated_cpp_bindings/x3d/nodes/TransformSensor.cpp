@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+TransformSensor::~TransformSensor() { releaseNodeRefs(_targetObject); }
+
 std::string TransformSensor::nodeTypeName() const { return "TransformSensor"; }
 
 std::string TransformSensor::defaultContainerField() const {

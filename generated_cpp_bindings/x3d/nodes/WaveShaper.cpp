@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+WaveShaper::~WaveShaper() { releaseNodeRefs(_children); }
+
 std::string WaveShaper::nodeTypeName() const { return "WaveShaper"; }
 
 std::string WaveShaper::defaultContainerField() const {

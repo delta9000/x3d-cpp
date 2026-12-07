@@ -3,6 +3,14 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ParticleSystem::~ParticleSystem() {
+  releaseNodeRefs(_color);
+  releaseNodeRefs(_emitter);
+  releaseNodeRefs(_geometry);
+  releaseNodeRefs(_physics);
+  releaseNodeRefs(_texCoord);
+}
+
 std::string ParticleSystem::nodeTypeName() const { return "ParticleSystem"; }
 
 std::string ParticleSystem::defaultContainerField() const {

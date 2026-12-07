@@ -34,7 +34,7 @@ class X3DGroupingNode : public virtual X3DChildNode,
 public:
   X3DGroupingNode() = default;
 
-  virtual ~X3DGroupingNode() = default;
+  virtual ~X3DGroupingNode();
 
   static SFVec3f getDefaultBboxCenter() { return SFVec3f{0, 0, 0}; }
 

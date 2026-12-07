@@ -34,7 +34,7 @@ class ComposedCubeMapTexture : public virtual X3DEnvironmentTextureNode {
 public:
   ComposedCubeMapTexture() = default;
 
-  ~ComposedCubeMapTexture() = default;
+  ~ComposedCubeMapTexture();
 
   static SFNode getDefaultBackTexture() { return nullptr; }
 

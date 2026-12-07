@@ -34,7 +34,7 @@ class GeoLocation : public virtual X3DGroupingNode {
 public:
   GeoLocation() = default;
 
-  ~GeoLocation() = default;
+  ~GeoLocation();
 
   static SFVec3d getDefaultGeoCoords() { return SFVec3d{0, 0, 0}; }
 

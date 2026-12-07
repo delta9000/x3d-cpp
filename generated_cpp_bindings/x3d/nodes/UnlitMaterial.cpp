@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+UnlitMaterial::~UnlitMaterial() {
+  releaseNodeRefs(_emissiveTexture);
+  releaseNodeRefs(_normalTexture);
+}
+
 std::string UnlitMaterial::nodeTypeName() const { return "UnlitMaterial"; }
 
 std::string UnlitMaterial::defaultContainerField() const {

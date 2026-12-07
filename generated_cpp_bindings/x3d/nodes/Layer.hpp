@@ -31,7 +31,7 @@ class Layer : public virtual X3DLayerNode {
 public:
   Layer() = default;
 
-  ~Layer() = default;
+  ~Layer();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

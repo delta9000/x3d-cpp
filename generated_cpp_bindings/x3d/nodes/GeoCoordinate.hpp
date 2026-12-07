@@ -32,7 +32,7 @@ class GeoCoordinate : public virtual X3DCoordinateNode {
 public:
   GeoCoordinate() = default;
 
-  ~GeoCoordinate() = default;
+  ~GeoCoordinate();
 
   static SFNode getDefaultGeoOrigin() { return nullptr; }
 

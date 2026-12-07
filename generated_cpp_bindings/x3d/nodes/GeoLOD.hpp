@@ -38,7 +38,7 @@ class GeoLOD : public virtual X3DChildNode, public virtual X3DBoundedObject {
 public:
   GeoLOD() = default;
 
-  ~GeoLOD() = default;
+  ~GeoLOD();
 
   static SFVec3d getDefaultCenter() { return SFVec3d{0, 0, 0}; }
 

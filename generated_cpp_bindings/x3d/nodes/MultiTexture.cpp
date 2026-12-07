@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MultiTexture::~MultiTexture() { releaseNodeRefs(_texture); }
+
 std::string MultiTexture::nodeTypeName() const { return "MultiTexture"; }
 
 std::string MultiTexture::defaultContainerField() const {

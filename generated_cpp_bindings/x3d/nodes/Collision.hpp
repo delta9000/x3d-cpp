@@ -36,7 +36,7 @@ class Collision : public virtual X3DGroupingNode, public virtual X3DSensorNode {
 public:
   Collision() = default;
 
-  ~Collision() = default;
+  ~Collision();
 
   static SFNode getDefaultProxy() { return nullptr; }
 

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoViewpoint::~GeoViewpoint() { releaseNodeRefs(_geoOrigin); }
+
 std::string GeoViewpoint::nodeTypeName() const { return "GeoViewpoint"; }
 
 std::string GeoViewpoint::defaultContainerField() const {

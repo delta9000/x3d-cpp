@@ -36,7 +36,7 @@ class UnlitMaterial : public virtual X3DOneSidedMaterialNode {
 public:
   UnlitMaterial() = default;
 
-  ~UnlitMaterial() = default;
+  ~UnlitMaterial();
 
   static SFColor getDefaultEmissiveColor() { return SFColor{1, 1, 1}; }
 

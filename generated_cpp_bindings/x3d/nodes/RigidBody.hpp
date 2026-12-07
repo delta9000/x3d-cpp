@@ -40,7 +40,7 @@ class RigidBody : public virtual X3DChildNode, public virtual X3DBoundedObject {
 public:
   RigidBody() = default;
 
-  ~RigidBody() = default;
+  ~RigidBody();
 
   static SFFloat getDefaultAngularDampingFactor() { return 0.001f; }
 

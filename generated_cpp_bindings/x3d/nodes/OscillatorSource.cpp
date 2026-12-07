@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+OscillatorSource::~OscillatorSource() { releaseNodeRefs(_periodicWave); }
+
 std::string OscillatorSource::nodeTypeName() const {
   return "OscillatorSource";
 }

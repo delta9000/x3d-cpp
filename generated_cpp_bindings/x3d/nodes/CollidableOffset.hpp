@@ -33,7 +33,7 @@ class CollidableOffset : public virtual X3DNBodyCollidableNode {
 public:
   CollidableOffset() = default;
 
-  ~CollidableOffset() = default;
+  ~CollidableOffset();
 
   static SFNode getDefaultCollidable() { return nullptr; }
 

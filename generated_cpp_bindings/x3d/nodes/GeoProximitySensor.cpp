@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoProximitySensor::~GeoProximitySensor() { releaseNodeRefs(_geoOrigin); }
+
 std::string GeoProximitySensor::nodeTypeName() const {
   return "GeoProximitySensor";
 }

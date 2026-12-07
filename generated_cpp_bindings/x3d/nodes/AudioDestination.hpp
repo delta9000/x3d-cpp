@@ -35,7 +35,7 @@ class AudioDestination : public virtual X3DSoundDestinationNode {
 public:
   AudioDestination() = default;
 
-  ~AudioDestination() = default;
+  ~AudioDestination();
 
   static SFInt32 getDefaultMaxChannelCount() { return 2; }
 

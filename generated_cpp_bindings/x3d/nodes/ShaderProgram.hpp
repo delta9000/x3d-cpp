@@ -35,7 +35,7 @@ class ShaderProgram : public virtual X3DNode,
 public:
   ShaderProgram() = default;
 
-  ~ShaderProgram() = default;
+  ~ShaderProgram();
 
   static SFString getDefaultType() { return "VERTEX"; }
 

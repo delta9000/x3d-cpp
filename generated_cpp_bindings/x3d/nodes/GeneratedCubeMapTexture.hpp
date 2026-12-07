@@ -36,7 +36,7 @@ class GeneratedCubeMapTexture : public virtual X3DEnvironmentTextureNode {
 public:
   GeneratedCubeMapTexture() = default;
 
-  ~GeneratedCubeMapTexture() = default;
+  ~GeneratedCubeMapTexture();
 
   static SFInt32 getDefaultSize() { return 128; }
 

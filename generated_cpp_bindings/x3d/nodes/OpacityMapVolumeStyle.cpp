@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+OpacityMapVolumeStyle::~OpacityMapVolumeStyle() {
+  releaseNodeRefs(_transferFunction);
+}
+
 std::string OpacityMapVolumeStyle::nodeTypeName() const {
   return "OpacityMapVolumeStyle";
 }

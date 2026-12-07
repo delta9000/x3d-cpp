@@ -33,7 +33,7 @@ class VolumeEmitter : public virtual X3DParticleEmitterNode {
 public:
   VolumeEmitter() = default;
 
-  ~VolumeEmitter() = default;
+  ~VolumeEmitter();
 
   static SFNode getDefaultCoord() { return nullptr; }
 

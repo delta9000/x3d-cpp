@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoCoordinate::~GeoCoordinate() { releaseNodeRefs(_geoOrigin); }
+
 std::string GeoCoordinate::nodeTypeName() const { return "GeoCoordinate"; }
 
 std::string GeoCoordinate::defaultContainerField() const {

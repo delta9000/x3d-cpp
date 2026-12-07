@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+EdgeEnhancementVolumeStyle::~EdgeEnhancementVolumeStyle() {
+  releaseNodeRefs(_surfaceNormals);
+}
+
 std::string EdgeEnhancementVolumeStyle::nodeTypeName() const {
   return "EdgeEnhancementVolumeStyle";
 }

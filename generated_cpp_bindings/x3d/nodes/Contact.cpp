@@ -3,6 +3,13 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Contact::~Contact() {
+  releaseNodeRefs(_body1);
+  releaseNodeRefs(_body2);
+  releaseNodeRefs(_geometry1);
+  releaseNodeRefs(_geometry2);
+}
+
 std::string Contact::nodeTypeName() const { return "Contact"; }
 
 std::string Contact::defaultContainerField() const {

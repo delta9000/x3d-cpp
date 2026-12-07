@@ -34,7 +34,7 @@ class ProtoInstance : public virtual X3DPrototypeInstance,
 public:
   ProtoInstance() = default;
 
-  ~ProtoInstance() = default;
+  ~ProtoInstance();
 
   static std::string getContainerFieldType() { return "xs:NMTOKEN"; }
 

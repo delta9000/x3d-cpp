@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+SpatialSound::~SpatialSound() { releaseNodeRefs(_children); }
+
 std::string SpatialSound::nodeTypeName() const { return "SpatialSound"; }
 
 std::string SpatialSound::defaultContainerField() const {

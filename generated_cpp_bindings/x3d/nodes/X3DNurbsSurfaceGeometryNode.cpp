@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DNurbsSurfaceGeometryNode::~X3DNurbsSurfaceGeometryNode() {
+  releaseNodeRefs(_controlPoint);
+  releaseNodeRefs(_texCoord);
+}
+
 std::string X3DNurbsSurfaceGeometryNode::nodeTypeName() const {
   return "X3DNurbsSurfaceGeometryNode";
 }

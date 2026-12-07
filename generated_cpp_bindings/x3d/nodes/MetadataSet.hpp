@@ -30,7 +30,7 @@ class MetadataSet : public virtual X3DNode, public virtual X3DMetadataObject {
 public:
   MetadataSet() = default;
 
-  ~MetadataSet() = default;
+  ~MetadataSet();
 
   static SFNode getDefaultIS() { return nullptr; }
 

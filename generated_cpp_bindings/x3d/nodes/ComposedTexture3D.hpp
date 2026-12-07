@@ -33,7 +33,7 @@ class ComposedTexture3D : public virtual X3DTexture3DNode {
 public:
   ComposedTexture3D() = default;
 
-  ~ComposedTexture3D() = default;
+  ~ComposedTexture3D();
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesX3DTexture3DNode";

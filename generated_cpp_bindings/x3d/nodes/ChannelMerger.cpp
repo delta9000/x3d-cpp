@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ChannelMerger::~ChannelMerger() { releaseNodeRefs(_children); }
+
 std::string ChannelMerger::nodeTypeName() const { return "ChannelMerger"; }
 
 std::string ChannelMerger::defaultContainerField() const {

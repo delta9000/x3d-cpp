@@ -39,7 +39,7 @@ class HAnimJoint : public virtual X3DGroupingNode,
 public:
   HAnimJoint() = default;
 
-  ~HAnimJoint() = default;
+  ~HAnimJoint();
 
   static SFVec3f getDefaultCenter() { return SFVec3f{0, 0, 0}; }
 

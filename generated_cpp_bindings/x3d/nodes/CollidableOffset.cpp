@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollidableOffset::~CollidableOffset() { releaseNodeRefs(_collidable); }
+
 std::string CollidableOffset::nodeTypeName() const {
   return "CollidableOffset";
 }

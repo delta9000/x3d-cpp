@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DGroupingNode::~X3DGroupingNode() { releaseNodeRefs(_children); }
+
 std::string X3DGroupingNode::nodeTypeName() const { return "X3DGroupingNode"; }
 
 std::string X3DGroupingNode::defaultContainerField() const {

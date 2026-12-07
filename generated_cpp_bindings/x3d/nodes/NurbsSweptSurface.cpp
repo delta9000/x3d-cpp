@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsSweptSurface::~NurbsSweptSurface() {
+  releaseNodeRefs(_crossSectionCurve);
+  releaseNodeRefs(_trajectoryCurve);
+}
+
 std::string NurbsSweptSurface::nodeTypeName() const {
   return "NurbsSweptSurface";
 }

@@ -3,6 +3,14 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LineSet::~LineSet() {
+  releaseNodeRefs(_attrib);
+  releaseNodeRefs(_color);
+  releaseNodeRefs(_coord);
+  releaseNodeRefs(_fogCoord);
+  releaseNodeRefs(_normal);
+}
+
 std::string LineSet::nodeTypeName() const { return "LineSet"; }
 
 std::string LineSet::defaultContainerField() const {

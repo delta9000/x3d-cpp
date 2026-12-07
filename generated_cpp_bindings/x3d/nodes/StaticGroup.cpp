@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+StaticGroup::~StaticGroup() { releaseNodeRefs(_children); }
+
 std::string StaticGroup::nodeTypeName() const { return "StaticGroup"; }
 
 std::string StaticGroup::defaultContainerField() const {

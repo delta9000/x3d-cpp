@@ -37,7 +37,7 @@ class Text : public virtual X3DGeometryNode {
 public:
   Text() = default;
 
-  ~Text() = default;
+  ~Text();
 
   static SFNode getDefaultFontStyle() { return nullptr; }
 

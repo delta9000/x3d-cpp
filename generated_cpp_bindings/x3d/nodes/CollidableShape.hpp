@@ -33,7 +33,7 @@ class CollidableShape : public virtual X3DNBodyCollidableNode {
 public:
   CollidableShape() = default;
 
-  ~CollidableShape() = default;
+  ~CollidableShape();
 
   static SFNode getDefaultShape() { return nullptr; }
 

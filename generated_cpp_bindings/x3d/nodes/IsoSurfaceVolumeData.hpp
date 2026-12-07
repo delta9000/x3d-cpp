@@ -37,7 +37,7 @@ class IsoSurfaceVolumeData : public virtual X3DVolumeDataNode {
 public:
   IsoSurfaceVolumeData() = default;
 
-  ~IsoSurfaceVolumeData() = default;
+  ~IsoSurfaceVolumeData();
 
   static SFFloat getDefaultContourStepSize() { return 0; }
 

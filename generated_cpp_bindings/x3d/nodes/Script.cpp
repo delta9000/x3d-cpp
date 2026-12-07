@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Script::~Script() { releaseNodeRefs(_field); }
+
 std::string Script::nodeTypeName() const { return "Script"; }
 
 std::string Script::defaultContainerField() const {

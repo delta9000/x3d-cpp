@@ -38,7 +38,7 @@ class Convolver : public virtual X3DSoundProcessingNode {
 public:
   Convolver() = default;
 
-  ~Convolver() = default;
+  ~Convolver();
 
   static SFBool getDefaultNormalize() { return false; }
 

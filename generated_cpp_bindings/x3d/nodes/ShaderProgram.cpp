@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ShaderProgram::~ShaderProgram() { releaseNodeRefs(_field); }
+
 std::string ShaderProgram::nodeTypeName() const { return "ShaderProgram"; }
 
 std::string ShaderProgram::defaultContainerField() const {

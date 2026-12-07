@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DLayerNode::~X3DLayerNode() { releaseNodeRefs(_viewport); }
+
 std::string X3DLayerNode::nodeTypeName() const { return "X3DLayerNode"; }
 
 std::string X3DLayerNode::defaultContainerField() const {

@@ -39,7 +39,7 @@ class GeoTouchSensor : public virtual X3DTouchSensorNode {
 public:
   GeoTouchSensor() = default;
 
-  ~GeoTouchSensor() = default;
+  ~GeoTouchSensor();
 
   static SFNode getDefaultGeoOrigin() { return nullptr; }
 

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ViewpointGroup::~ViewpointGroup() { releaseNodeRefs(_children); }
+
 std::string ViewpointGroup::nodeTypeName() const { return "ViewpointGroup"; }
 
 std::string ViewpointGroup::defaultContainerField() const {

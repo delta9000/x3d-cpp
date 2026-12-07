@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DTextureProjectorNode::~X3DTextureProjectorNode() {
+  releaseNodeRefs(_texture);
+}
+
 std::string X3DTextureProjectorNode::nodeTypeName() const {
   return "X3DTextureProjectorNode";
 }

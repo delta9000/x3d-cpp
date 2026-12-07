@@ -31,7 +31,7 @@ class X3DComposedGeometryNode : public virtual X3DGeometryNode {
 public:
   X3DComposedGeometryNode() = default;
 
-  virtual ~X3DComposedGeometryNode() = default;
+  virtual ~X3DComposedGeometryNode();
 
   static SFBool getDefaultCcw() { return true; }
 

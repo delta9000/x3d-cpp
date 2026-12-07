@@ -3,6 +3,12 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MetadataSet::~MetadataSet() {
+  releaseNodeRefs(_IS);
+  releaseNodeRefs(_metadata);
+  releaseNodeRefs(_value);
+}
+
 std::string MetadataSet::nodeTypeName() const { return "MetadataSet"; }
 
 std::string MetadataSet::defaultContainerField() const {

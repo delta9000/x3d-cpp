@@ -37,7 +37,7 @@ class OscillatorSource : public virtual X3DSoundSourceNode {
 public:
   OscillatorSource() = default;
 
-  ~OscillatorSource() = default;
+  ~OscillatorSource();
 
   static SFFloat getDefaultDetune() { return 0; }
 

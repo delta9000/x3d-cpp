@@ -34,7 +34,7 @@ class X3DNurbsSurfaceGeometryNode : public virtual X3DParametricGeometryNode {
 public:
   X3DNurbsSurfaceGeometryNode() = default;
 
-  virtual ~X3DNurbsSurfaceGeometryNode() = default;
+  virtual ~X3DNurbsSurfaceGeometryNode();
 
   static SFNode getDefaultControlPoint() { return nullptr; }
 

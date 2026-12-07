@@ -37,7 +37,7 @@ class GeoElevationGrid : public virtual X3DGeometryNode {
 public:
   GeoElevationGrid() = default;
 
-  ~GeoElevationGrid() = default;
+  ~GeoElevationGrid();
 
   static SFBool getDefaultCcw() { return true; }
 

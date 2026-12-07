@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Contour2D::~Contour2D() { releaseNodeRefs(_children); }
+
 std::string Contour2D::nodeTypeName() const { return "Contour2D"; }
 
 std::string Contour2D::defaultContainerField() const {

@@ -3,6 +3,14 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+PhysicalMaterial::~PhysicalMaterial() {
+  releaseNodeRefs(_baseTexture);
+  releaseNodeRefs(_emissiveTexture);
+  releaseNodeRefs(_metallicRoughnessTexture);
+  releaseNodeRefs(_normalTexture);
+  releaseNodeRefs(_occlusionTexture);
+}
+
 std::string PhysicalMaterial::nodeTypeName() const {
   return "PhysicalMaterial";
 }

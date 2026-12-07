@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+LoadSensor::~LoadSensor() { releaseNodeRefs(_children); }
+
 std::string LoadSensor::nodeTypeName() const { return "LoadSensor"; }
 
 std::string LoadSensor::defaultContainerField() const {

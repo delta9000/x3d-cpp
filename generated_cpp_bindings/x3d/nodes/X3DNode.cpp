@@ -1,7 +1,62 @@
 #include "x3d/nodes/X3DNode.hpp"
 
+namespace x3d::core {
+namespace {
+// The outermost releaseNodeRefs call owns the queue; nested calls (from the
+// destructors it runs) append to it, so destruction depth stays at one level.
+thread_local std::vector<SFNode> *tReleaseQueue = nullptr;
+
+void queueRelease(std::vector<SFNode> &queue, SFNode &node) noexcept {
+  if (node.use_count() != 1) {
+    node.reset(); // empty, or another owner keeps it alive
+    return;
+  }
+  try {
+    queue.push_back(std::move(node));
+  } catch (...) {
+    node.reset(); // out of memory: fall back to direct destruction
+  }
+}
+
+template <class Fn> void withReleaseQueue(Fn &&enqueue) noexcept {
+  if (tReleaseQueue != nullptr) {
+    enqueue(*tReleaseQueue);
+    return;
+  }
+  std::vector<SFNode> queue;
+  tReleaseQueue = &queue;
+  enqueue(queue);
+  while (!queue.empty()) {
+    SFNode last = std::move(queue.back());
+    queue.pop_back();
+    last.reset();
+  }
+  tReleaseQueue = nullptr;
+}
+} // namespace
+
+void releaseNodeRefs(SFNode &node) noexcept {
+  withReleaseQueue(
+      [&](std::vector<SFNode> &queue) { queueRelease(queue, node); });
+}
+
+void releaseNodeRefs(MFNode &nodes) noexcept {
+  withReleaseQueue([&](std::vector<SFNode> &queue) {
+    for (SFNode &node : nodes) {
+      queueRelease(queue, node);
+    }
+  });
+  nodes.clear();
+}
+} // namespace x3d::core
+
 namespace x3d::nodes {
 using namespace x3d::core;
+
+X3DNode::~X3DNode() {
+  releaseNodeRefs(_IS);
+  releaseNodeRefs(_metadata);
+}
 
 std::string X3DNode::nodeTypeName() const { return "X3DNode"; }
 

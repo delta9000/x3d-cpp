@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+GeoTransform::~GeoTransform() { releaseNodeRefs(_geoOrigin); }
+
 std::string GeoTransform::nodeTypeName() const { return "GeoTransform"; }
 
 std::string GeoTransform::defaultContainerField() const {

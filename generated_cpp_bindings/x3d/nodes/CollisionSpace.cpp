@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+CollisionSpace::~CollisionSpace() { releaseNodeRefs(_collidables); }
+
 std::string CollisionSpace::nodeTypeName() const { return "CollisionSpace"; }
 
 std::string CollisionSpace::defaultContainerField() const {

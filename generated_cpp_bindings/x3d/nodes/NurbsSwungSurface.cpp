@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+NurbsSwungSurface::~NurbsSwungSurface() {
+  releaseNodeRefs(_profileCurve);
+  releaseNodeRefs(_trajectoryCurve);
+}
+
 std::string NurbsSwungSurface::nodeTypeName() const {
   return "NurbsSwungSurface";
 }

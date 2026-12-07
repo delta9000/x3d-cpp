@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+PolylineEmitter::~PolylineEmitter() { releaseNodeRefs(_coord); }
+
 std::string PolylineEmitter::nodeTypeName() const { return "PolylineEmitter"; }
 
 std::string PolylineEmitter::defaultContainerField() const {

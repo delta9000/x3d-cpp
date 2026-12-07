@@ -3,6 +3,10 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ImageCubeMapTexture::~ImageCubeMapTexture() {
+  releaseNodeRefs(_textureProperties);
+}
+
 std::string ImageCubeMapTexture::nodeTypeName() const {
   return "ImageCubeMapTexture";
 }

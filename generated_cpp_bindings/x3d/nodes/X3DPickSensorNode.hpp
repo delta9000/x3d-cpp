@@ -35,7 +35,7 @@ class X3DPickSensorNode : public virtual X3DSensorNode {
 public:
   X3DPickSensorNode() = default;
 
-  virtual ~X3DPickSensorNode() = default;
+  virtual ~X3DPickSensorNode();
 
   static SFString getDefaultIntersectionType() { return "BOUNDS"; }
 

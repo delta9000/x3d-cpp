@@ -39,7 +39,7 @@ class RigidBodyCollection : public virtual X3DChildNode,
 public:
   RigidBodyCollection() = default;
 
-  ~RigidBodyCollection() = default;
+  ~RigidBodyCollection();
 
   static SFBool getDefaultAutoDisable() { return false; }
 

@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+MovieTexture::~MovieTexture() { releaseNodeRefs(_textureProperties); }
+
 std::string MovieTexture::nodeTypeName() const { return "MovieTexture"; }
 
 std::string MovieTexture::defaultContainerField() const {

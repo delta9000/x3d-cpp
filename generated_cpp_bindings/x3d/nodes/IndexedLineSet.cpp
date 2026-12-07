@@ -3,6 +3,14 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+IndexedLineSet::~IndexedLineSet() {
+  releaseNodeRefs(_attrib);
+  releaseNodeRefs(_color);
+  releaseNodeRefs(_coord);
+  releaseNodeRefs(_fogCoord);
+  releaseNodeRefs(_normal);
+}
+
 std::string IndexedLineSet::nodeTypeName() const { return "IndexedLineSet"; }
 
 std::string IndexedLineSet::defaultContainerField() const {

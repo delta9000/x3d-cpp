@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ShadedVolumeStyle::~ShadedVolumeStyle() {
+  releaseNodeRefs(_material);
+  releaseNodeRefs(_surfaceNormals);
+}
+
 std::string ShadedVolumeStyle::nodeTypeName() const {
   return "ShadedVolumeStyle";
 }

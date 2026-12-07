@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+ChannelSplitter::~ChannelSplitter() {
+  releaseNodeRefs(_children);
+  releaseNodeRefs(_outputs);
+}
+
 std::string ChannelSplitter::nodeTypeName() const { return "ChannelSplitter"; }
 
 std::string ChannelSplitter::defaultContainerField() const {

@@ -35,7 +35,7 @@ class Gain : public virtual X3DSoundProcessingNode {
 public:
   Gain() = default;
 
-  ~Gain() = default;
+  ~Gain();
 
   static std::string getContainerFieldType() {
     return "containerFieldChoicesAudioGraph";

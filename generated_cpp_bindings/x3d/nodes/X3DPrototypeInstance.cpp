@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DPrototypeInstance::~X3DPrototypeInstance() {
+  releaseNodeRefs(_IS);
+  releaseNodeRefs(_metadata);
+}
+
 std::string X3DPrototypeInstance::nodeTypeName() const {
   return "X3DPrototypeInstance";
 }

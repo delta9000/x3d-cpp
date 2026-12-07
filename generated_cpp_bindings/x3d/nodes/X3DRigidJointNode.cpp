@@ -3,6 +3,11 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+X3DRigidJointNode::~X3DRigidJointNode() {
+  releaseNodeRefs(_body1);
+  releaseNodeRefs(_body2);
+}
+
 std::string X3DRigidJointNode::nodeTypeName() const {
   return "X3DRigidJointNode";
 }

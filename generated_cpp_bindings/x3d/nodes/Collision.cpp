@@ -3,6 +3,8 @@
 namespace x3d::nodes {
 using namespace x3d::core;
 
+Collision::~Collision() { releaseNodeRefs(_proxy); }
+
 std::string Collision::nodeTypeName() const { return "Collision"; }
 
 std::string Collision::defaultContainerField() const {
