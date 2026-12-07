@@ -1534,8 +1534,92 @@
     ]
    ]
   },
+  "x3d_glyph_request": {
+   "size": 32,
+   "align": 8,
+   "members": [
+    [
+     "family",
+     0
+    ],
+    [
+     "style",
+     8
+    ],
+    [
+     "codepoint",
+     16
+    ],
+    [
+     "language",
+     24
+    ]
+   ]
+  },
+  "x3d_glyph_metrics": {
+   "size": 64,
+   "align": 8,
+   "members": [
+    [
+     "advance_em",
+     0
+    ],
+    [
+     "has_glyph_box",
+     4
+    ],
+    [
+     "bearing_x",
+     8
+    ],
+    [
+     "size_x",
+     12
+    ],
+    [
+     "size_y",
+     16
+    ],
+    [
+     "top",
+     20
+    ],
+    [
+     "ascent",
+     24
+    ],
+    [
+     "descent",
+     28
+    ],
+    [
+     "has_atlas_uv",
+     32
+    ],
+    [
+     "u0",
+     36
+    ],
+    [
+     "v0",
+     40
+    ],
+    [
+     "u1",
+     44
+    ],
+    [
+     "v1",
+     48
+    ],
+    [
+     "atlas",
+     56
+    ]
+   ]
+  },
   "x3d_session_options": {
-   "size": 104,
+   "size": 120,
    "align": 8,
    "members": [
     [
@@ -1593,6 +1677,14 @@
     [
      "shader_user",
      96
+    ],
+    [
+     "glyph_handler",
+     104
+    ],
+    [
+     "glyph_user",
+     112
     ]
    ]
   },

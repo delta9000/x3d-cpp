@@ -79,7 +79,7 @@ struct x3d_session {
   const std::thread::id thread = std::this_thread::get_id();
   bool busy = false;
   bool failed = false;
-  bool validating = false; // inside the host's shader validator
+  bool inHook = false; // inside a host shader validator or glyph handler
   const x3d_cancel *cancel = nullptr;
   bool needsSnapshot = false; // a snapshot or delta was cancelled
   std::optional<double> lastTick;
@@ -287,7 +287,7 @@ void checkThread(const x3d_session &session) {
 template <class Session> Session &checkedSession(Session *pointer) {
   auto &session = required(pointer);
   checkThread(session);
-  require(!session.validating, X3D_ERR_BUSY, "the shader validator may only read its shader");
+  require(!session.inHook, X3D_ERR_BUSY, "no session calls from a shader validator or glyph handler");
   require(!session.failed, X3D_ERR_SESSION_FAILED, "session failed and must be destroyed");
   return session;
 }
@@ -1193,6 +1193,55 @@ runtime::extract::AssetResolver assetResolverFor(x3d_resource_handler handler, v
     }
   };
 }
+// The host's x3d_glyph_handler as the SDK's FontMetrics. A non-finite or
+// out-of-range answer counts as a missing glyph.
+runtime::extract::FontMetrics glyphMetricsFor(x3d_glyph_handler handler, void *user,
+                                              x3d_session *state) {
+  return [handler, user, state](const runtime::extract::FontKey &key) {
+    using runtime::extract::GlyphResult;
+    const runtime::extract::GlyphMetrics defaults;
+    x3d_glyph_metrics m{};
+    m.advance_em = defaults.advanceEm;
+    m.has_glyph_box = defaults.hasGlyphBox;
+    m.bearing_x = defaults.bearingX;
+    m.size_x = defaults.sizeX;
+    m.size_y = defaults.sizeY;
+    m.top = defaults.top;
+    m.ascent = defaults.ascent;
+    m.descent = defaults.descent;
+    const x3d_glyph_request request{key.family.c_str(), key.style.c_str(), key.codepoint,
+                                    key.language.c_str()};
+    const bool outer = std::exchange(state->inHook, true);
+    const x3d_glyph_status status = handler(user, &request, &m);
+    state->inHook = outer;
+    switch (status) {
+    case X3D_GLYPH_READY: break;
+    case X3D_GLYPH_PENDING: return GlyphResult::makePending();
+    default: return GlyphResult::makeFailed();
+    }
+    const float values[] = {m.advance_em, m.bearing_x, m.size_x, m.size_y, m.top,
+                            m.ascent,     m.descent,   m.u0,     m.v0,     m.u1, m.v1};
+    if (!std::all_of(std::begin(values), std::end(values), [](float v) { return std::isfinite(v); }) ||
+        m.ascent < 0 || m.descent > 0 || m.size_x < 0 || m.size_y < 0)
+      return GlyphResult::makeFailed();
+    runtime::extract::GlyphMetrics out;
+    out.advanceEm = m.advance_em;
+    out.hasGlyphBox = m.has_glyph_box != 0;
+    out.bearingX = m.bearing_x;
+    out.sizeX = m.size_x;
+    out.sizeY = m.size_y;
+    out.top = m.top;
+    out.ascent = m.ascent;
+    out.descent = m.descent;
+    out.hasAtlasUv = m.has_atlas_uv != 0;
+    out.u0 = m.u0;
+    out.v0 = m.v0;
+    out.u1 = m.u1;
+    out.v1 = m.v1;
+    out.atlas = m.atlas;
+    return GlyphResult::makeReady(out);
+  };
+}
 } // namespace
 
 namespace {
@@ -1518,12 +1567,14 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
            state = session.get()](const runtime::extract::ShaderProgramDesc &program) {
             const auto shader = copyShader(program);
             const char *error = nullptr;
-            const bool outer = std::exchange(state->validating, true);
+            const bool outer = std::exchange(state->inHook, true);
             const bool valid = validator(user, shader.get(), &error) != 0;
-            state->validating = outer;
+            state->inHook = outer;
             return runtime::extract::ShaderValidation{
                 valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
           };
+    if (has(offsetof(x3d_session_options, glyph_user), sizeof(void *)) && opts->glyph_handler)
+      options.meshOptions.fontMetrics = glyphMetricsFor(opts->glyph_handler, opts->glyph_user, session.get());
     if (has(offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
       auto engine = makeScriptEngine();
       require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
@@ -1546,6 +1597,14 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
     }
     session->runtime = sdk::RuntimeSession::create(std::move(consumed->document), std::move(options));
     result = session.release();
+  });
+}
+
+x3d_status x3d_session_invalidate_glyphs(x3d_session *pointer, uint64_t atlas) {
+  return boundary([&] {
+    auto &session = checkedSession(pointer);
+    requireIdle(session);
+    session.runtime->extractor().invalidateGlyphs(atlas);
   });
 }
 
@@ -1831,6 +1890,18 @@ x3d_status x3d_mesh_texcoord_set(const x3d_mesh *pointer, size_t set, const floa
     const auto &mesh = required(pointer);
     require(set < mesh.texcoordSets.size(), X3D_ERR_NOT_FOUND, "no such texture coordinate set");
     result = mesh.texcoordSets[set].data();
+  });
+}
+
+x3d_status x3d_mesh_glyph_atlas(const x3d_mesh *pointer, uint64_t *atlas, uint64_t *revision) {
+  return boundary([&] {
+    auto &id = output(atlas);
+    auto &rev = output(revision);
+    const auto &source = *required(pointer).source;
+    require(source.isGlyphMesh && source.atlas.has_value(), X3D_ERR_NOT_FOUND,
+            "mesh has no glyph atlas");
+    id = *source.atlas;
+    rev = source.atlasRevision;
   });
 }
 

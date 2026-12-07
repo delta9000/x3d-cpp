@@ -19,7 +19,7 @@ Text is a 2D (flat) geometry node that can contain multiple lines of string valu
 | Specification | [Text](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#Text) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 5, touching 7 of 9 fields |
@@ -42,11 +42,11 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **C-ABI-TEXT-FONT** [major/open] (15.4.1; 15.4.2): C ABI hosts cannot supply font metrics or a glyph atlas: Text in a C session lays out with the SDK's monospace stub (0.6 em advance) and its glyph quads carry zero texture coordinates.
-    - The C++ seam is MeshBuildOptions::fontMetrics (FontMetrics.hpp, ADR-0025) with the atlas id and revision on MeshData. The C ABI needs a glyph-metrics callback in x3d\_session\_options and an accessor for a glyph mesh's atlas id.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (14)"
+??? note "Fixed and closed findings (15)"
 
+    - **C-ABI-TEXT-FONT** [major/fixed] (15.4.1; 15.4.2): C ABI hosts could not supply font metrics or a glyph atlas: Text in a C session laid out with the SDK's monospace stub (0.6 em advance) and its glyph quads carried zero texture coordinates.
     - **DELTA-PENDING-RESOURCES** [major/fixed] (ISO/IEC 19775-1 15.4.2, 18.4.6): Pending textures and glyphs retry on later ticks and publish incremental completion.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.

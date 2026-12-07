@@ -310,8 +310,9 @@ typedef struct x3d_mesh_data {
   const float *colors;
   /* 4 floats per vertex (xyz, bitangent sign in w), or NULL. */
   const float *tangents;
-  /* 1 for Text glyph quads, laid out with the SDK's monospace metrics; their
-   * texcoords are zero (the C API has no font hook). */
+  /* 1 for Text glyph quads. With a glyph_handler, texcoords locate glyphs in
+   * the host atlas x3d_mesh_glyph_atlas names; without one the quads follow
+   * the SDK's monospace metrics and their texcoords are zero. */
   uint8_t glyph_mesh;
   /* §31.4.2 vertex attribute streams: read with x3d_mesh_vertex_attribute. */
   size_t vertex_attribute_count;
@@ -355,6 +356,12 @@ typedef struct x3d_vertex_attribute_data {
 } x3d_vertex_attribute_data;
 X3D_C_API x3d_status x3d_mesh_vertex_attribute(const x3d_mesh *mesh, size_t index,
                                               x3d_vertex_attribute_data *out);
+/* A glyph mesh's host atlas (x3d_glyph_metrics.atlas) and the revision of it
+ * the texcoords were built against (bumped by x3d_session_invalidate_glyphs).
+ * X3D_ERR_NOT_FOUND unless the mesh is a glyph mesh whose textured glyphs all
+ * come from one atlas. */
+X3D_C_API x3d_status x3d_mesh_glyph_atlas(const x3d_mesh *mesh, uint64_t *atlas,
+                                         uint64_t *revision);
 X3D_C_API void x3d_mesh_free(x3d_mesh *mesh);
 
 typedef struct x3d_material x3d_material;
@@ -1101,6 +1108,40 @@ typedef void (*x3d_browser_handler)(void *user, const x3d_browser_request *reque
  * after the tick. Only during the handler. */
 X3D_C_API x3d_status x3d_world_document(const x3d_world *world, x3d_doc **out);
 
+/* §15 Text glyphs from the host's fonts (ADR-0025). The runtime asks for one
+ * code point of a resolved family ("SERIF", "SANS", "TYPEWRITER" or a named
+ * family; a family probe asks for 'A'), a style ("PLAIN", "BOLD", "ITALIC",
+ * "BOLDITALIC") and the FontStyle.language tag (may be ""). Strings are valid
+ * for the call. Called on the session's thread during ticks and extraction;
+ * session calls made from it return X3D_ERR_BUSY. A Text whose textured
+ * glyphs come from more than one atlas gets no quads. */
+typedef struct x3d_glyph_request {
+  const char *family;
+  const char *style;
+  uint32_t codepoint;          /* UTF-32. */
+  const char *language;
+} x3d_glyph_request;
+/* Em units: multiply by FontStyle.size for local units. The handler starts
+ * from the defaults: advance_em 0, the 0.6 x 1 em monospace box (top 0.8),
+ * ascent 0.8, descent -0.2, no glyph box, no atlas texcoords. */
+typedef struct x3d_glyph_metrics {
+  float advance_em;            /* Pen advance along the line. */
+  uint8_t has_glyph_box;       /* 0: an advance-cell quad from descent to ascent. */
+  float bearing_x;             /* Box left of the pen. */
+  float size_x, size_y;        /* Box width and height. */
+  float top;                   /* Box top above the baseline. */
+  float ascent, descent;       /* Font ascent (>= 0) and descent (<= 0). */
+  uint8_t has_atlas_uv;        /* 1: the quad samples [u0, v0]-[u1, v1] of `atlas`. */
+  float u0, v0, u1, v1;        /* Normalized, bottom-left origin. */
+  uint64_t atlas;              /* Host atlas identity, echoed by x3d_mesh_glyph_atlas. */
+} x3d_glyph_metrics;
+typedef uint32_t x3d_glyph_status;
+/* PENDING: the glyph has no quad yet and is asked for again on a later tick.
+ * FAILED: the font lacks it (the next family, or no quad). */
+enum { X3D_GLYPH_READY = 1, X3D_GLYPH_PENDING = 2, X3D_GLYPH_FAILED = 3 };
+typedef x3d_glyph_status (*x3d_glyph_handler)(void *user, const x3d_glyph_request *request,
+                                              x3d_glyph_metrics *out);
+
 typedef struct x3d_session_options {
   uint32_t struct_size;        /* sizeof(x3d_session_options) the caller was built with;
                                 * fields past it take their zero value. */
@@ -1142,6 +1183,10 @@ typedef struct x3d_session_options {
    * VERTEX and one FRAGMENT part, no duplicate types); NULL keeps it. */
   x3d_shader_validator shader_validator;
   void *shader_user;
+  /* Glyph metrics and atlas texcoords for Text. NULL: the SDK's monospace
+   * metrics without texcoords. */
+  x3d_glyph_handler glyph_handler;
+  void *glyph_user;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when Scripts cannot run. Static storage. */
@@ -1150,6 +1195,9 @@ X3D_C_API const char *x3d_script_engine(void);
 X3D_C_API x3d_status x3d_session_create_with_options(x3d_doc **doc,
                                                     const x3d_session_options *options,
                                                     x3d_session **out);
+/* The host changed atlas `atlas` (new glyphs drawn into it): the next delta
+ * lists the Text placements using it in updated_geometry, even without a tick. */
+X3D_C_API x3d_status x3d_session_invalidate_glyphs(x3d_session *session, uint64_t atlas);
 
 typedef uint32_t x3d_modifiers;
 enum { X3D_MODIFIER_SHIFT = 1, X3D_MODIFIER_CTRL = 2, X3D_MODIFIER_ALT = 4 };

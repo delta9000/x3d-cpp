@@ -101,7 +101,7 @@ the same handler to the document loader and the session. See
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)), and `glyph_handler` supplies Text glyph metrics (see [Text glyphs](#text-glyphs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
@@ -228,7 +228,7 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `texcoords`, `texcoord_set_count` | Set 0, 2 floats per vertex, or NULL. A texture's `texcoord_set` names the set it samples: below `texcoord_set_count`, with a MultiTexture stage past the last set using the last one, or 0 when the mesh has none. |
 | `colors` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. |
 | `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |
-| `glyph_mesh` | 1 for Text glyph quads. The C API has no font hook: quads follow the SDK's monospace metrics (0.6 em advance) and carry zero texture coordinates. |
+| `glyph_mesh` | 1 for Text glyph quads. With a `glyph_handler` (see [Text glyphs](#text-glyphs)) their texture coordinates locate glyphs in the host atlas `x3d_mesh_glyph_atlas` names; without one they follow the SDK's monospace metrics (0.6 em advance) and carry zero texture coordinates. |
 | `vertex_attribute_count` | §31.4.2 FloatVertexAttribute, Matrix3VertexAttribute and Matrix4VertexAttribute streams. `x3d_mesh_vertex_attribute` gives each one's `name`, `components` (1–4, 9 or 16) and vertex-major `values`. |
 | `fog_depths` | §24.4.3 FogCoordinate: one depth per vertex in [0, 1] that replaces the viewer-distance fog depth, or NULL. |
 
@@ -297,6 +297,27 @@ calls from it return `X3D_ERR_BUSY`), and returns 1 for a usable program, or 0
 with an optional message. A rejected
 shader reports `isValid` FALSE and selection moves to the next entry. Without
 it the SDK requires one VERTEX and one FRAGMENT part and no duplicate types.
+
+### Text glyphs
+
+`x3d_session_options.glyph_handler(user, request, &metrics)` gives Text the
+host's fonts ([ADR-0025](../explanation/decisions/0025-fontmetrics-second-backend-swap-test.md)).
+The runtime asks for one code point of a resolved `family` (`SERIF`, `SANS`,
+`TYPEWRITER` or a named family; a family probe asks for `A`), a `style` and
+the FontStyle `language`. It runs on the session's thread during ticks and
+extraction; session calls from it return `X3D_ERR_BUSY`.
+
+| Return | Effect |
+|---|---|
+| `X3D_GLYPH_READY` | The glyph lays out with `metrics`, in em units: `advance_em`, an optional box (`has_glyph_box`, `bearing_x`, `size_x`, `size_y`, `top`), `ascent` and `descent`, and with `has_atlas_uv` the `u0`, `v0`, `u1`, `v1` rectangle of atlas `atlas`. A non-finite value, a negative ascent or size, or a positive descent counts as FAILED. |
+| `X3D_GLYPH_PENDING` | The glyph has no quad yet and is asked for again on a later tick. |
+| `X3D_GLYPH_FAILED` | The font lacks the glyph. |
+
+A Text whose textured glyphs come from more than one atlas gets no quads.
+`x3d_mesh_glyph_atlas` returns a glyph mesh's atlas and the revision its
+texture coordinates were built against. After drawing new glyphs into an
+atlas, call `x3d_session_invalidate_glyphs`: the next delta lists the Text
+placements using it in `updated_geometry`, even without a tick.
 
 The change flags have the following meanings.
 
