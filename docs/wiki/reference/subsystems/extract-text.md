@@ -131,7 +131,7 @@ TextExtent2D textLayoutExtent(const FontStyleParams&, const TextLayoutResult&);
 
 - With `BoundsSystem::setFontMetrics`, the geometry-bounds path (`runtime/scene/GeometryBounds.hpp`) runs the same layout and uses `textLayoutExtent` as the `Text` node's local AABB. This covers the advance cells. Explicit glyph boxes can overhang those cells. Without the callback, bounds use a heuristic estimate.
 
-- SceneExtractor Text dispatch — inside `SceneExtractor`, the geometry dispatch hook detects a `Text` geometry node and calls `buildTextMesh` to produce the glyph-quad `MeshData`. The node's `outputOnly` fields come from `TextSystem`, not from extraction. The produced `MeshData` carries `isGlyphMesh=true` and `solid=false` (two-sided per §15.2.1.2). The consumer uses `isGlyphMesh` to route the render item to a text-shader path.
+- SceneExtractor Text dispatch — inside `SceneExtractor`, the geometry dispatch hook detects a `Text` geometry node and calls `buildTextMesh` to produce the glyph-quad `MeshData`. The node's `outputOnly` fields come from `TextSystem`, not from extraction. The produced `MeshData` carries `isGlyphMesh=true` and `solid` from `Text.solid` (default FALSE, two-sided; §15.4.2). The consumer uses `isGlyphMesh` to route the render item to a text-shader path.
 
 ### Glyph atlas meshes
 

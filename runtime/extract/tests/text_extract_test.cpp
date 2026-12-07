@@ -590,3 +590,11 @@ TEST_CASE("text extract: FontStyle language reaches font metrics") {
     CHECK(readFontStyleParams(*text, family, fontStyle).language == "zh-Hant");
   }
 }
+
+// §15.4.2: Text.solid (default FALSE) reaches the glyph mesh.
+TEST_CASE("text extract: Text solid") {
+  auto text = makeText({"ab"});
+  CHECK_FALSE(buildTextMesh(*text, FontMetrics{}).solid);
+  setF(text, "solid", std::any(SFBool{true}));
+  CHECK(buildTextMesh(*text, FontMetrics{}).solid);
+}

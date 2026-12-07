@@ -16,6 +16,6 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | [DISEntityManager](DISEntityManager.md) | 2 | ✓ | — | ✓ | 1 | 4/8 | — |
 | [DISEntityTypeMapping](DISEntityTypeMapping.md) | 2 | ✓ | — | — | 1 | 9/13 | — |
 | [EspduTransform](EspduTransform.md) | 1 | ✓ | — | ✓ | 5 | 18/94 | — |
-| [ReceiverPdu](ReceiverPdu.md) | 1 | ◑ | — | ◑ | 2 | 8/34 | DIS-PDU-GEOCOORDS |
-| [SignalPdu](SignalPdu.md) | 1 | ◑ | — | ◑ | 1 | 5/34 | DIS-PDU-GEOCOORDS |
-| [TransmitterPdu](TransmitterPdu.md) | 1 | ◑ | — | ◑ | 1 | 5/50 | DIS-PDU-GEOCOORDS |
+| [ReceiverPdu](ReceiverPdu.md) | 1 | ✓ | — | ✓ | 2 | 8/34 | — |
+| [SignalPdu](SignalPdu.md) | 1 | ✓ | — | ✓ | 1 | 5/34 | — |
+| [TransmitterPdu](TransmitterPdu.md) | 1 | ✓ | — | ✓ | 1 | 5/50 | — |

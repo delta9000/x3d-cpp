@@ -62,7 +62,8 @@ inline MeshData buildTextMesh(const X3DNode &textNode, const FontMetrics &fm,
   MeshData mesh;
   mesh.isGlyphMesh = true;
   mesh.topology = Topology::Triangles;
-  mesh.solid = false; // Text is two-sided (§15.2.1.2, solid default FALSE).
+  // §15.4.2: Text.solid defaults FALSE (two-sided); TRUE allows back-face culling.
+  mesh.solid = geombounds::getField<bool>(textNode, "solid", false);
   mesh.ccw = true;
 
   std::string family, style;

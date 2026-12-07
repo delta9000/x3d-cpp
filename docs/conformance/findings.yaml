@@ -4396,36 +4396,38 @@
   nodes: [Text]
   clause: "15.4.2"
   severity: low
-  status: open
+  status: fixed
   fields: [Text.solid]
   summary: "Text.solid is not read: the glyph mesh is always two-sided, so solid TRUE does not cull back faces."
-  note: "buildLocalMesh reads solid for every geometry, but Text returns the mesh from buildTextMesh, which sets solid FALSE."
+  note: "Fixed: buildTextMesh sets MeshData::solid from Text.solid (default FALSE). Test: text_extract_test.cpp Text solid."
 
 - id: GEOPROX-CENTER
   nodes: [GeoProximitySensor]
   clause: "25.4"
   severity: low
-  status: open
+  status: fixed
   fields: [GeoProximitySensor.center]
   summary: "GeoProximitySensor.center is not read: the sensor box is centred on geoCenter in its tangent frame with no offset."
-  note: "ViewDependentSystem reads center for ProximitySensor and uses (0, 0, 0) for GeoProximitySensor."
+  note: "Fixed: center is the X3D 3.3 name of geoCenter (SFVec3d, geoSystem coordinates). ViewDependentSystem centres the tangent box at a non-zero center and falls back to geoCenter; UnitConversion no longer scales center as a length. Test: view_dependent_test.cpp GeoProximitySensor center places the box."
 
 - id: DIS-PDU-GEOCOORDS
   nodes: [ReceiverPdu, SignalPdu, TransmitterPdu]
   component: DIS
   clause: "28.4.4, 28.4.5, 28.4.6"
   severity: low
-  status: open
+  status: fixed
   fields: [ReceiverPdu.geoCoords, ReceiverPdu.geoSystem, SignalPdu.geoCoords, SignalPdu.geoSystem, TransmitterPdu.geoCoords, TransmitterPdu.geoSystem]
   summary: "geoCoords and geoSystem are not read on the three radio PDU nodes; only EspduTransform places itself on the globe."
+  note: "Fixed: disPduVisuals places a radio PDU with non-zero geoCoords in the tangent frame at those coordinates in its geoSystem, as EspduTransform. Test: render_hints_test.cpp geoCoords place the visual on the globe."
 
 - id: HANIM-SEGMENT-MASS
   nodes: [HAnimSegment]
   clause: "26.3"
   severity: low
-  status: open
+  status: fixed
   fields: [HAnimSegment.mass, HAnimSegment.centerOfMass, HAnimSegment.momentsOfInertia]
   summary: "HAnimSegment mass, centerOfMass and momentsOfInertia are stored for serialization and have no effect; humanoids have no dynamics for them to drive."
+  note: "Fixed: hanim::massProperties and humanoidMassProperties combine segment mass, centerOfMass and momentsOfInertia into world mass, centre of mass and inertia about it for a host's physics or balance code. Test: hanim_mass_test.cpp."
 
 - id: LOD-FORCE-TRANSITIONS
   nodes: [LOD]

@@ -412,8 +412,12 @@ private:
     const bool geographic = dynamic_cast<const x3d::nodes::GeoProximitySensor *>(node) != nullptr;
     Mat4 tangent = Mat4::identity();
     if (geographic) {
-      // §25.3.8: the sensor box is tangent to the ellipsoid at geoCenter.
-      const SFVec3d geoCenter = geombounds::getField<SFVec3d>(*node, "geoCenter", {0, 0, 0});
+      // §25.3.8: the sensor box is tangent to the ellipsoid at its centre.
+      // X3D 3.3 renamed geoCenter to center; an authored (non-zero) center
+      // wins, and geoCenter keeps older content working.
+      const SFVec3d renamed = geombounds::getField<SFVec3d>(*node, "center", {0, 0, 0});
+      const SFVec3d geoCenter = renamed.x != 0 || renamed.y != 0 || renamed.z != 0
+          ? renamed : geombounds::getField<SFVec3d>(*node, "geoCenter", {0, 0, 0});
       if (!geo::tangentFrameOf(*node, geoCenter, tangent, ctx.geoProjection())) {
         deactivateIfActive(node, last, now, ctx);
         return;

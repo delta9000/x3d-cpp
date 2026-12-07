@@ -60,7 +60,8 @@ if(X3D_CPP_BUILD_TESTS)
     add_executable(x3d_hanim_skin_tests
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/tests/hanim_names_test.cpp"
         "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/tests/hanim_skin_test.cpp"
-        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/tests/hanim_ik_test.cpp")
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/tests/hanim_ik_test.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/tests/hanim_mass_test.cpp")
     target_link_libraries(x3d_hanim_skin_tests PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_hanim_skin_tests COMMAND x3d_hanim_skin_tests)
 
