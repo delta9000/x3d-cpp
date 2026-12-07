@@ -74,6 +74,11 @@ struct MeshBuildOptions {
   // SceneExtractor; the authored Coordinate is never modified.
   const X3DNode *hanimCoordOwner = nullptr;
 
+  // §27.4.8: the NurbsSet that holds the surface being built, or null. Its
+  // members are tessellated as a unit (nurbsSetSegments) so shared borders
+  // get the same samples. Set per build by SceneExtractor.
+  const X3DNode *nurbsSet = nullptr;
+
   // Premultiplied control points are used by default. Euclidean mode multiplies
   // coordinates by weight; unit-weight content is identical in either mode.
   nurbs::NurbsWeightMode nurbsWeightMode = nurbs::NurbsWeightMode::Premultiplied;
@@ -483,6 +488,13 @@ bool recognizedGeometryType(const std::string &t);
 MeshData buildLocalMesh(const X3DNode *geom, const geo::GeoProjection &projection,
                         const MeshBuildOptions &opt = {},
                         bool *recognized = nullptr);
+
+/// §27.4.8 NurbsSet tessellation: the segment count used in both parametric
+/// directions of every NurbsPatchSurface and NurbsTrimmedSurface in the set's
+/// geometry. It is the largest per-direction count any member would use on its
+/// own (uTessellation/vTessellation), times tessellationScale, clamped to
+/// [1, 1024]. Returns 0 for a node that is not a NurbsSet or has no members.
+int nurbsSetSegments(const X3DNode &set);
 
 /// Process-wide number of buildLocalMesh() tessellations. Count builds per
 /// geometry rather than per placement to detect redundant work; see ADR-0045.

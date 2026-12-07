@@ -19,7 +19,7 @@ An HAnimSite node serves three purposes: (a) define an "end effector" location w
 | Specification | [HAnimSite](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimSite) (4.1 draft) |
 | Inherits | X3DGroupingNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 4 of 17 fields |
@@ -32,7 +32,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 |---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
 | `children` | MFNode | inputOutput |  |  | 3.0 | — |  |
@@ -50,10 +50,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
-    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **DELTA-SITE-POSE** [major/fixed] (ISO/IEC 19775-1 26.3.2, 26.3.3, 26.3.6): Motion of skeletal frames above joints publishes dependent skin-pose updates.
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
@@ -66,6 +65,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **V41-HANIM-SITE-COORD** [minor/fixed] (ISO/IEC 19775-1 v4.1 26.3.1 HAnimDisplacer, 26.3.6 HAnimSite): HAnimSite.coord and HAnimSite.displacers (new in 4.1) parsed and round-tripped, but nothing read the site's coord points or applied its displacers.
+    - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
 
 ## Scenes
 

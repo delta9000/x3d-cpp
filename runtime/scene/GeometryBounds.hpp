@@ -284,6 +284,7 @@ inline extract::FontStyleParams readFontStyleParams(const X3DNode &textNode,
 
   const auto sty = splitTokens(::x3d::runtime::enumToken(*fsNode, "style"));
   if (!sty.empty()) styleOut = sty[0];
+  fs.language = getField<std::string>(*fsNode, "language", {});
 
   return fs;
 }
@@ -301,20 +302,20 @@ inline extract::TextParams readTextParams(const X3DNode &textNode) {
 // usual probe once per layout; if unavailable, use the monospace defaults.
 inline extract::FontMetricsCallback makeLayoutMetricsAdapter(
     const extract::FontMetrics &fm, const std::string &family,
-    const std::string &style) {
-  return [&fm, family, style, fallback = std::optional<extract::FontLineExtents>{}](
+    const std::string &style, const std::string &language = {}) {
+  return [&fm, family, style, language, fallback = std::optional<extract::FontLineExtents>{}](
              const std::string &s, float size) mutable -> std::tuple<float, float, float> {
     float advance = 0.0f;
     std::optional<extract::FontLineExtents> line;
     for (std::uint32_t cp : utf8ToCodepoints(s)) {
-      const extract::GlyphResult g = fm(extract::FontKey{family, style, cp});
+      const extract::GlyphResult g = fm(extract::FontKey{family, style, cp, language});
       if (!g.ready()) continue;
       advance += g.metrics.advanceEm * size;
       if (!line) line = extract::FontLineExtents{g.metrics.ascent, g.metrics.descent};
     }
     if (!line) {
       if (!fallback) {
-        const auto probe = fm(extract::FontKey{family, style, extract::kFontFamilyProbe});
+        const auto probe = fm(extract::FontKey{family, style, extract::kFontFamilyProbe, language});
         fallback = probe.ready()
             ? extract::FontLineExtents{probe.metrics.ascent, probe.metrics.descent}
             : extract::FontLineExtents{extract::kMonospaceAscentEm,
@@ -578,10 +579,11 @@ inline Aabb localGeometryBoundsImpl(const X3DNode *geom,
       std::vector<std::string> families;
       const extract::FontStyleParams fsp =
           readFontStyleParams(*geom, family, style, &families);
-      family = extract::resolveFontFamily(families, style, *fm); // §15.4.1
+      family = extract::resolveFontFamily(families, style, *fm, extract::kFontFamilyProbe,
+                                          fsp.language); // §15.4.1
       const extract::TextParams tp = readTextParams(*geom);
       const extract::FontMetricsCallback lineMetrics =
-          makeLayoutMetricsAdapter(*fm, family, style);
+          makeLayoutMetricsAdapter(*fm, family, style, fsp.language);
       const extract::TextLayoutResult layout =
           extract::computeTextLayout(fsp, tp, lineMetrics);
       const extract::TextExtent2D ext = extract::textLayoutExtent(fsp, layout);

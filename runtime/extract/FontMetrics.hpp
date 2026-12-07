@@ -43,10 +43,14 @@ inline constexpr float kMonospaceDescentEm = -0.2f;
 //             (§15.4.1 FontStyle.style values; empty string → "PLAIN").
 // codepoint — UTF-32 codepoint. The layout engine iterates the UTF-8
 //             Text.string[] array and converts to UTF-32 before each call.
+// language  — FontStyle.language (§15.4.1): an RFC 5646 language tag such as
+//             "en" or "zh-Hant"; empty when unspecified. A backend may use it
+//             to pick language-specific glyph variants.
 struct FontKey {
   std::string   family;     // e.g. "SERIF", "SANS", "TYPEWRITER", or a named family.
   std::string   style;      // "PLAIN" | "BOLD" | "ITALIC" | "BOLDITALIC"
   std::uint32_t codepoint;  // UTF-32
+  std::string   language{}; // FontStyle.language; empty = unspecified
 };
 
 // Host-defined atlas identity. Zero names the legacy implicit atlas.
@@ -125,10 +129,11 @@ inline constexpr std::uint32_t kFontFamilyProbe = U'A';
 // listed family is kept (SERIF when the list is empty).
 inline std::string resolveFontFamily(const std::vector<std::string> &families,
                                      const std::string &style, const FontMetrics &fm,
-                                     std::uint32_t probe = kFontFamilyProbe) {
+                                     std::uint32_t probe = kFontFamilyProbe,
+                                     const std::string &language = {}) {
   if (!fm) return families.empty() ? std::string("SERIF") : families.front();
   for (const std::string &f : families)
-    if (fm(FontKey{f, style, probe}).status != GlyphStatus::Failed) return f;
+    if (fm(FontKey{f, style, probe, language}).status != GlyphStatus::Failed) return f;
   return "SERIF";
 }
 

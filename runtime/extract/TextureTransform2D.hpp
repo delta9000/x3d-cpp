@@ -213,6 +213,9 @@ enum class MinFilter {
     Nicest
 };
 
+// §18.4.9 Table 18.9 textureCompression hint.
+enum class TextureCompression { Default, Fastest, High, Low, Medium, Nicest };
+
 // Extended sampler descriptor (replaces the minimal SamplerParams in RenderItem.hpp
 // for consumers that read TextureProperties). Carry both the legacy bools and the
 // extended boundary enums so existing code that only touches repeatS/T is unaffected.
@@ -228,6 +231,11 @@ struct ExtendedSamplerParams {
     MinFilter       minificationFilter   = MinFilter::Default;
     bool            generateMipmaps      = false;
     float           anisotropicDegree    = 1.0f; // [1, ∞); 1 = isotropic
+    // §18.4.9 hints: border width in texels [0, 1], residence priority
+    // [0, 1] (0 lowest), and the compression level requested.
+    int                borderWidth        = 0;
+    float              texturePriority    = 0.0f;
+    TextureCompression textureCompression = TextureCompression::Fastest;
     bool operator==(const ExtendedSamplerParams &) const = default;
 };
 

@@ -1,8 +1,12 @@
 // mesh_builder_nurbs_test.cpp — NurbsCurve/NurbsPatchSurface -> MeshData.
 #include "GeoFrame.hpp"
 #include "MeshBuilder.hpp"
+#include "SceneExtractor.hpp"
+#include "X3DExecutionContext.hpp"
+#include "X3DScene.hpp"
 #include "x3d/nodes/X3DNode.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
+#include <algorithm>
 #include <any>
 #include "doctest/doctest.h"
 #include "scene_test_helpers.hpp"
@@ -74,4 +78,63 @@ TEST_CASE("nurbs_patch_arm_emits_triangles") {
 
 TEST_CASE("nurbs_patch_recognized_oracle") {
   CHECK(recognizedGeometryType("NurbsPatchSurface"));
+}
+
+namespace {
+std::shared_ptr<X3DNode> flatPatch(float x0, int uTess, int vTess) {
+  auto coord = createX3DNode("Coordinate");
+  std::vector<SFVec3f> pts;
+  for (int v = 0; v < 3; ++v)
+    for (int u = 0; u < 3; ++u) pts.push_back({x0 + float(u), float(v), 0.0f});
+  setF(coord, "point", std::any(pts));
+  auto patch = createX3DNode("NurbsPatchSurface");
+  setF(patch, "controlPoint", std::any(std::shared_ptr<X3DNode>(coord)));
+  setF(patch, "uDimension", std::any(SFInt32{3}));
+  setF(patch, "vDimension", std::any(SFInt32{3}));
+  setF(patch, "uTessellation", std::any(SFInt32{uTess}));
+  setF(patch, "vTessellation", std::any(SFInt32{vTess}));
+  return patch;
+}
+} // namespace
+
+// §27.4.8: a NurbsSet tessellates its surfaces as a unit, scaled by
+// tessellationScale: every member uses the widest member count, times the scale.
+TEST_CASE("nurbs_set_tessellation_scale_and_shared_count") {
+  auto a = flatPatch(0.0f, 4, 4);
+  auto b = flatPatch(2.0f, 2, 6);
+  auto set = createX3DNode("NurbsSet");
+  setF(set, "geometry", std::any(MFNode{a, b}));
+  CHECK(nurbsSetSegments(*set) == 6);
+  setF(set, "tessellationScale", std::any(SFFloat{1.5f}));
+  CHECK(nurbsSetSegments(*set) == 9);
+  CHECK(nurbsSetSegments(*a) == 0);
+
+  MeshBuildOptions opt;
+  opt.nurbsSet = set.get();
+  const auto &proj = x3d::runtime::geo::builtinProjection();
+  // 9x9 cells * 2 tris * 3 corners for both members.
+  CHECK(buildLocalMesh(a.get(), proj, opt).positions.size() == 486);
+  CHECK(buildLocalMesh(b.get(), proj, opt).positions.size() == 486);
+  CHECK(buildLocalMesh(b.get(), proj, MeshBuildOptions{}).positions.size() == 2 * 6 * 6);
+
+  // The extractor finds the set in the scene and applies it to Shapes that
+  // draw its members; a surface outside every set keeps its own count.
+  using namespace x3d::runtime;
+  auto c = flatPatch(4.0f, 4, 4);
+  Scene scene;
+  for (const auto &geom : {a, b, c}) {
+    auto shape = createX3DNode("Shape");
+    setF(shape, "geometry", std::any(std::shared_ptr<X3DNode>(geom)));
+    scene.addRootNode(shape);
+  }
+  scene.addRootNode(set);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  SceneExtractor ex(ctx, scene);
+  auto snap = ex.fullSnapshot();
+  REQUIRE(snap.added.size() == 3);
+  std::vector<std::size_t> sizes;
+  for (auto id : snap.added) sizes.push_back(ex.item(id).mesh->positions.size());
+  std::sort(sizes.begin(), sizes.end());
+  CHECK(sizes == std::vector<std::size_t>{96, 486, 486});
 }

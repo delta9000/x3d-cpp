@@ -34,7 +34,7 @@ MaterialDesc {
   float         transparency;
   AlphaMode     alphaMode;      // Opaque | Mask | Blend
   float         alphaCutoff;
-  bool          doubleSided;    // true when backMaterial is present
+  bool          doubleSided;    // true with a backMaterial or a TwoSidedMaterial
   PhongParams   phong;          // valid when model == Phong
   PhysicalParams physical;      // valid when model == Physical
   vector<TextureRef> textures;
@@ -103,6 +103,8 @@ When `Appearance.backMaterial` is present:
 2. A constraint check validates: `backMaterial.model == front.model` (same material model type) AND that the front and back texture-slot sets match (`sameTextureSlotSet`, §12.2.3). The result is written to `backMaterialConstraintMet`; the check is diagnostic, not enforced by the SDK. The back descriptor's `textures` are populated from the back material node's own slots.
 3. `MaterialDesc::doubleSided` is set `true`.
 4. The back descriptor is stored as `unique_ptr<MaterialDesc> backMaterial` (avoids the self-referential incomplete-type problem of `optional<MaterialDesc>`).
+
+A `TwoSidedMaterial` (§12.4.7) without an `Appearance.backMaterial` decodes as Phong from its front fields and sets `doubleSided`. With `separateBackColor` TRUE it also fills `backMaterial` as a Phong descriptor from `backAmbientIntensity`, `backDiffuseColor`, `backEmissiveColor`, `backShininess`, `backSpecularColor` and `backTransparency`, sharing the front textures, so `backMaterialConstraintMet` is true. With `separateBackColor` FALSE there is no back descriptor and the front fields colour both sides. An authored `Appearance.backMaterial` takes precedence over the back* fields.
 
 The CPU consumer selects this descriptor for back-facing fragments. The OpenGL
 PoC still uses the front material on both faces; its two-sided normal handling

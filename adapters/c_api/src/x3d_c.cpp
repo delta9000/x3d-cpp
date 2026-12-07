@@ -365,10 +365,10 @@ FieldInfo findField(const x3d_session &session, const sdk::X3DNode &node, const 
 
 // A stable handle for `node`: its DEF binding when it has one, else an
 // anonymous handle that follows the node until it is detached.
-const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node) {
-  const auto id = session.runtime->idOf(node);
+template <class Id>
+const x3d_node *handleFor(const x3d_session &session, Id id, const sdk::X3DNode *node) {
   const std::string def = node->getDEF();
-  if (!def.empty() && session.runtime->scene().resolve(def) == node) {
+  if (!def.empty() && session.runtime->scene().resolve(def).get() == node) {
     auto &handles = session.nodes[def];
     if (handles.empty() || handles.back()->id != id)
       handles.push_back(std::make_unique<x3d_node>(x3d_node{&session, def, id}));
@@ -377,6 +377,15 @@ const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk:
   auto &slot = session.anonymous[id];
   if (!slot) slot = std::make_unique<x3d_node>(x3d_node{&session, std::string{}, id});
   return slot.get();
+}
+
+const x3d_node *handleFor(const x3d_session &session, const std::shared_ptr<sdk::X3DNode> &node) {
+  return handleFor(session, session.runtime->idOf(node), node.get());
+}
+
+// A node the extractor reports by address (one it found in the scene).
+const x3d_node *handleFor(const x3d_session &session, const sdk::X3DNode *node) {
+  return handleFor(session, session.runtime->idOf(node), node);
 }
 
 void notifyAnchor(x3d_session &session, const sdk::AnchorActivation &activation) {
@@ -755,6 +764,9 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   out.min_filter = static_cast<x3d_min_filter>(sm.minificationFilter) + 1;
   out.generate_mipmaps = sm.generateMipmaps;
   out.anisotropic_degree = sm.anisotropicDegree;
+  out.border_width = sm.borderWidth;
+  out.texture_priority = sm.texturePriority;
+  out.texture_compression = static_cast<x3d_texture_compression>(sm.textureCompression) + 1;
   out.has_tex_coord_gen = t.hasTexCoordGen;
   out.tex_coord_gen_mode = t.texCoordGenMode;
   out.tex_coord_gen_parameter =
@@ -772,6 +784,7 @@ static_assert(int(ex::BoundaryMode::MirroredRepeat) + 1 == X3D_BOUNDARY_MIRRORED
 static_assert(int(ex::MagFilter::Nicest) + 1 == X3D_MAG_NICEST);
 static_assert(int(ex::MinFilter::Nicest) + 1 == X3D_MIN_NICEST);
 static_assert(int(ex::TexCoordGenMode::SphereReflectLocal) + 1 == X3D_TEXGEN_SPHERE_REFLECT_LOCAL);
+static_assert(int(ex::TextureCompression::Nicest) + 1 == X3D_TEXTURE_COMPRESSION_NICEST);
 
 void copy3(float out[3], const x3d::core::SFColor &c) { out[0] = c.r; out[1] = c.g; out[2] = c.b; }
 void copy3(float out[3], const x3d::core::SFVec3f &v) { out[0] = v.x; out[1] = v.y; out[2] = v.z; }
@@ -1848,6 +1861,54 @@ x3d_status x3d_session_local_fog(const x3d_session *pointer, size_t index,
     copy3(result.color, fogs[index].color);
     result.fog_type = fogType(fogs[index].fogType);
     result.visibility_range = fogs[index].visibilityRange;
+  });
+}
+
+x3d_status x3d_session_bbox_display_count(const x3d_session *pointer, size_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = checkedSession(pointer).runtime->extractor().boundingBoxDisplays().size();
+  });
+}
+
+x3d_status x3d_session_bbox_display(const x3d_session *pointer, size_t index,
+                                    x3d_bbox_display_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    const auto boxes = session.runtime->extractor().boundingBoxDisplays();
+    require(index < boxes.size(), X3D_ERR_NOT_FOUND, "no such bounding box display");
+    const auto &box = boxes[index];
+    result.node = handleFor(session, box.node);
+    copyMatrix(result.world, box.world);
+    copy3(result.center, box.center);
+    copy3(result.size, box.size);
+    result.authored = box.authored;
+    result.layer = box.layer;
+    result.target = reinterpret_cast<std::uintptr_t>(box.renderedTexture);
+  });
+}
+
+x3d_status x3d_session_pdu_visual_count(const x3d_session *pointer, size_t *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    result = checkedSession(pointer).runtime->extractor().disPduVisuals().size();
+  });
+}
+
+x3d_status x3d_session_pdu_visual(const x3d_session *pointer, size_t index,
+                                  x3d_pdu_visual_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto &session = checkedSession(pointer);
+    const auto visuals = session.runtime->extractor().disPduVisuals();
+    require(index < visuals.size(), X3D_ERR_NOT_FOUND, "no such PDU visual");
+    const auto &v = visuals[index];
+    result.node = handleFor(session, v.node);
+    copyMatrix(result.world, v.world);
+    result.which_geometry = v.whichGeometry;
+    copy3(result.bbox_center, v.bboxCenter);
+    copy3(result.bbox_size, v.bboxSize);
   });
 }
 

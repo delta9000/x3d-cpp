@@ -335,6 +335,40 @@ TEST_CASE("material system: Appearance.backMaterial") {
   CHECK((feq(m.backMaterial->phong.diffuse.r, 0.6f)));
 }
 
+TEST_CASE("material system: TwoSidedMaterial back-face fields (12.4.7)") {
+  auto tsm = createX3DNode("TwoSidedMaterial");
+  setF(tsm, "diffuseColor", std::any(SFColor{0.1f, 0.2f, 0.3f}));
+  setF(tsm, "backAmbientIntensity", std::any(SFFloat{0.7f}));
+  setF(tsm, "backDiffuseColor", std::any(SFColor{0.9f, 0.1f, 0.2f}));
+  setF(tsm, "backEmissiveColor", std::any(SFColor{0.3f, 0.0f, 0.0f}));
+  setF(tsm, "backShininess", std::any(SFFloat{0.6f}));
+  setF(tsm, "backSpecularColor", std::any(SFColor{0.4f, 0.5f, 0.6f}));
+  setF(tsm, "backTransparency", std::any(SFFloat{0.25f}));
+  auto app = createX3DNode("Appearance");
+  setF(app, "material", std::any(std::shared_ptr<X3DNode>(tsm)));
+
+  // separateBackColor FALSE (default): both sides lit, front colours both.
+  MaterialDesc same = materialOf(app.get());
+  CHECK(same.doubleSided);
+  CHECK(same.backMaterial == nullptr);
+  CHECK(feq(same.phong.diffuse.b, 0.3f));
+
+  setF(tsm, "separateBackColor", std::any(SFBool{true}));
+  MaterialDesc m = materialOf(app.get());
+  CHECK(m.doubleSided);
+  REQUIRE(m.backMaterial != nullptr);
+  CHECK(m.backMaterialConstraintMet);
+  const MaterialDesc &b = *m.backMaterial;
+  CHECK(b.model == MaterialModel::Phong);
+  CHECK(feq(b.phong.ambientIntensity, 0.7f));
+  CHECK(feq(b.phong.diffuse.r, 0.9f));
+  CHECK(feq(b.emissive.r, 0.3f));
+  CHECK(feq(b.phong.shininess, 0.6f));
+  CHECK(feq(b.phong.specular.g, 0.5f));
+  CHECK(feq(b.transparency, 0.25f));
+  CHECK(feq(m.phong.diffuse.r, 0.1f)); // the front keeps the front fields
+}
+
 TEST_CASE("material system: matching front and back materials meet the constraint") {
   auto frontMat = createX3DNode("Material");
   setF(frontMat, "diffuseColor", std::any(SFColor{0.3f, 0.3f, 0.3f}));
