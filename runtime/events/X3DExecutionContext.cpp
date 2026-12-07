@@ -84,8 +84,27 @@ bool X3DExecutionContext::retireCallbacks() noexcept {
 }
 
 void X3DExecutionContext::addRoute(const FieldAddress &from, const FieldAddress &to) {
+  addRoute(from, to, nullptr, nullptr);
+}
+
+void X3DExecutionContext::addRoute(const FieldAddress &from, const FieldAddress &to,
+                                   const std::shared_ptr<X3DNode> &fromOwner,
+                                   const std::shared_ptr<X3DNode> &toOwner) {
+  clearDeadLoose(from.node);
+  clearDeadLoose(to.node);
   if (removedNode(from.node) || removedNode(to.node)) return;
+  for (const auto &[node, owner] : {std::pair{from.node, &fromOwner}, std::pair{to.node, &toOwner}})
+    if (node && *owner && owner->get() == node && !sceneNodes_.count(node))
+      cascade_.loose_[node] = *owner;
   graph_.addRoute(canonical(from), canonical(to));
+}
+
+void X3DExecutionContext::clearDeadLoose(const X3DNode *node) {
+  if (cascade_.loose_.empty()) return;
+  if (auto loose = cascade_.loose_.find(node); loose != cascade_.loose_.end() && loose->second.expired()) {
+    graph_.removeNodes({node});
+    cascade_.loose_.erase(loose);
+  }
 }
 
 void X3DExecutionContext::buildSceneGraph(Scene &scene) {
@@ -137,6 +156,7 @@ bool X3DExecutionContext::removeRootNode(Scene &scene, const X3DNode *node) {
   const auto it = std::find_if(scene.rootNodes.begin(), scene.rootNodes.end(),
                                [&](const auto &root) { return root.get() == node; });
   if (!node || it == scene.rootNodes.end()) return false;
+  const std::shared_ptr<X3DNode> removed = *it; // alive until its removal is recorded
   scene.rootNodes.erase(it);
   rootNodesChanged(scene);
   return true;
@@ -977,6 +997,7 @@ void X3DExecutionContext::collectSubtreeRefs(const std::shared_ptr<X3DNode> &roo
 }
 
 bool X3DExecutionContext::removedNode(const X3DNode *node) {
+  clearDeadLoose(node);
   if (!cascade_.removed_.count(node)) return false;
   // A new node at a destroyed parked node's address starts clean, even
   // before the amortized purge reaches that entry.
@@ -995,6 +1016,14 @@ void X3DExecutionContext::purgeParkedRoutes() {
   // doubled since the last scan, so a host that retains many removed nodes
   // does not pay for them on every edit. removedNode() and attachNode() clear
   // a destroyed entry whose address is reused before that.
+  if (cascade_.loose_.size() < kParkedPurgeMin || cascade_.loose_.size() >= loosePurgeAt_) {
+    std::unordered_set<const X3DNode *> deadLoose;
+    for (const auto &[node, ref] : cascade_.loose_)
+      if (ref.expired()) deadLoose.insert(node);
+    if (!deadLoose.empty()) graph_.removeNodes(deadLoose);
+    for (const X3DNode *n : deadLoose) cascade_.loose_.erase(n);
+    loosePurgeAt_ = std::max<std::size_t>(kParkedPurgeMin, 2 * cascade_.loose_.size());
+  }
   if (parkedRoutes_.size() >= kParkedPurgeMin && parkedRoutes_.size() < parkedPurgeAt_) return;
   std::unordered_set<const X3DNode *> dead;
   for (const auto &[node, ref] : parkedRoutes_)
@@ -1012,6 +1041,8 @@ void X3DExecutionContext::purgeParkedRoutes() {
 }
 
 void X3DExecutionContext::attachNode(X3DNode *node) {
+  clearDeadLoose(node);
+  cascade_.loose_.erase(node); // now tracked as a scene node
   if (auto parked = parkedRoutes_.find(node); parked != parkedRoutes_.end()) {
     // A new node at a destroyed node's address must not inherit its ROUTEs.
     if (parked->second.expired()) graph_.removeNodes({node});
@@ -1085,7 +1116,7 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
       if (auto known = nodeRefs_.find(node); known != nodeRefs_.end())
         parkedRoutes_[node] = known->second;
     }
-  nodeRefs_ = std::move(refs);
+  const NodeRefs previousRefs = std::exchange(nodeRefs_, std::move(refs));
   // Systems report what the removal ends (§22.4.3) while the nodes and
   // their ROUTEs are still live; the events drain in this timestamp.
   if (!removed.empty()) {
@@ -1096,6 +1127,11 @@ void X3DExecutionContext::synchronizeSceneNodesOnce() {
   const auto previous = std::move(sceneNodes_);
   sceneNodes_ = reachable;
   if (ticking_ || cascade_.processDepth_ != 0) {
+    // §4.4.3: a removed node lives until the detach that follows the drain,
+    // even when the edit dropped its last owner.
+    for (const X3DNode *n : removed)
+      if (auto known = previousRefs.find(n); known != previousRefs.end())
+        if (auto owner = known->second.lock()) retainedNodeValues_.emplace_back(std::move(owner));
     pendingDetach_.insert(removed.begin(), removed.end());
     cascade_.removeNodes(removed);
   } else {
@@ -1119,10 +1155,22 @@ void X3DExecutionContext::flushDetachedNodes() {
 }
 
 void X3DExecutionContext::onFieldWritten(const FieldAddress &a, std::any retained, const std::any &value) {
+  // The nodes the write replaced: when all are still children of the node,
+  // the write only added nodes (see classifyDirty).
+  std::vector<const X3DNode *> replaced;
+  bool known = false;
+  if (const auto *one = std::any_cast<SFNode>(&retained)) {
+    known = true;
+    if (*one) replaced.push_back(one->get());
+  } else if (const auto *list = std::any_cast<MFNode>(&retained)) {
+    known = true;
+    for (const auto &n : *list)
+      if (n) replaced.push_back(n.get());
+  }
   // ISO/IEC 19775-1 §4.4.3: retain removed nodes until their callbacks return.
   if (retained.has_value() && (ticking_ || cascade_.processDepth_ != 0))
     retainedNodeValues_.push_back(std::move(retained));
-  classifyDirty(a);
+  classifyDirty(a, known ? &replaced : nullptr);
   if (vpWorldValid_ && a.node && TransformSystem::isTransform(a.node) &&
       std::find(vpWorldAncestors_.begin(), vpWorldAncestors_.end(), a.node) != vpWorldAncestors_.end())
     vpWorldValid_ = false;
@@ -1170,7 +1218,52 @@ bool X3DExecutionContext::isTextureLoadOutput(const FieldAddress &a) {
          dynamic_cast<const x3d::nodes::MovieTexture *>(a.node) != nullptr;
 }
 
-void X3DExecutionContext::classifyDirty(const FieldAddress &a) {
+bool X3DExecutionContext::attachAddedChildren(const X3DNode *node,
+                                              const std::vector<const X3DNode *> &replaced) {
+  std::vector<std::shared_ptr<X3DNode>> children;
+  const auto take = [&](const std::shared_ptr<X3DNode> &child) {
+    if (child) children.push_back(child);
+  };
+  forEachChildNode(*node, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) { take(child); });
+  for (const auto &field : authorFields_->authorFields(*node)) {
+    if (!field.get || !field.isNode()) continue;
+    const auto value = field.get(*node);
+    if (const auto *one = std::any_cast<SFNode>(&value)) take(*one);
+    else if (const auto *list = std::any_cast<MFNode>(&value))
+      for (const auto &child : *list) take(child);
+  }
+  if (!replaced.empty()) {
+    std::unordered_set<const X3DNode *> current;
+    for (const auto &child : children) current.insert(child.get());
+    for (const X3DNode *old : replaced)
+      if (!current.count(old)) return false; // something may have left the scene
+  }
+  // Only additions: walk the subtrees new to the scene, then attach them as
+  // a full synchronization would, without walking the whole scene.
+  std::vector<X3DNode *> added;
+  const std::function<void(const std::shared_ptr<X3DNode> &, std::size_t)> walk =
+      [&](const std::shared_ptr<X3DNode> &n, std::size_t depth) {
+        if (!n || depth >= kMaxNestingDepth || !sceneNodes_.insert(n.get()).second) return;
+        nodeRefs_[n.get()] = n;
+        added.push_back(n.get());
+        forEachChildNode(*n, [&](const FieldInfo &, const std::shared_ptr<X3DNode> &child) {
+          walk(child, depth + 1);
+        });
+        for (const auto &field : authorFields_->authorFields(*n)) {
+          if (!field.get || !field.isNode()) continue;
+          const auto value = field.get(*n);
+          if (const auto *one = std::any_cast<SFNode>(&value)) walk(*one, depth + 1);
+          else if (const auto *list = std::any_cast<MFNode>(&value))
+            for (const auto &child : *list) walk(child, depth + 1);
+        }
+      };
+  for (const auto &child : children) walk(child, 1);
+  for (X3DNode *n : added) attachNode(n);
+  return true;
+}
+
+void X3DExecutionContext::classifyDirty(const FieldAddress &a,
+                                        const std::vector<const X3DNode *> *replaced) {
   if (!a.node || isTextureLoadOutput(a)) return;
   // An unattached node can be edited immediately without its lifetime
   // extending to the next scene tick.
@@ -1223,7 +1316,17 @@ void X3DExecutionContext::classifyDirty(const FieldAddress &a) {
   if (flags & DirtyChildren) flags |= DirtyBounds;
   dirty_.markDirty(a.node, flags);
   if (!ticking_) pendingDirty_.markDirty(a.node, flags);
-  if (nodeReferencesChanged) synchronizeSceneNodes();
+  if (!nodeReferencesChanged) return;
+  // A write to a node outside the scene cannot change what the scene reaches,
+  // and one that only adds nodes needs only the new subtrees: a Script that
+  // builds thousands of nodes in one callback stays linear (issue 348).
+  if (synchronizingScene_ || !sceneGraphBuilt_) {
+    synchronizeSceneNodes();
+  } else if (!sceneNodes_.count(a.node)) {
+    return;
+  } else if (!replaced || !attachAddedChildren(a.node, *replaced)) {
+    synchronizeSceneNodes();
+  }
 }
 
 } // namespace x3d::runtime

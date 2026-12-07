@@ -2,7 +2,7 @@
 title: Execution context
 summary: Per-tick driver, field-write seam, and scene bridge that coordinate the runtime event loop.
 tags: [subsystem, execution-context, tick, runtime, events]
-updated: 2026-12-06
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - event-cascade.md
@@ -120,6 +120,19 @@ TimeSensor's ingress `cycleInterval` governs its first `fraction_changed` in the
   A node-field write made while those removal events drain (a `beforeDetach`
   handler, or a ROUTE it fires) does not re-enter the walk: it triggers another
   pass after the current one, which reports only the nodes that newly left.
+- A node-field write recomputes reachability only when it can change it: a
+  write to a node outside the scene changes nothing, and a write that keeps
+  every node it replaced among the node's children attaches just the new
+  subtrees. Any other node-field write walks the scene from its roots.
+- A node removed during a tick or a cascade drain is kept alive until its
+  systems detach after the drain, even when the edit (such as
+  `removeRootNode`) dropped its last owner.
+- `addRoute(from, to, fromOwner, toOwner)` tracks an endpoint outside
+  `sceneNodes()` (a node a Script created and has not inserted) through its
+  owner: once that node is destroyed, deliveries to it are dropped and its
+  ROUTEs go, and a new node at its address inherits none of them.
+  `addRoute(from, to)` and null owners leave an outside endpoint's lifetime to
+  the caller.
 - `retainNodes(nodes)` declares host-owned nodes as extra liveness roots, so
   they keep their fields, ROUTEs and attached systems while unreachable.
 - They are not render roots.

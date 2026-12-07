@@ -177,6 +177,23 @@ public:
    */
   void addRoute(const FieldAddress &from, const FieldAddress &to);
 
+  /** @brief As addRoute, naming the endpoints' owners.
+   *  @details An endpoint outside sceneNodes() (a node a Script created and
+   *           has not inserted) is tracked through its owner: once that node
+   *           is destroyed its ROUTEs stop delivering and are dropped, so a
+   *           ROUTE never reaches a destroyed node. Null owners behave as
+   *           addRoute, which leaves that guarantee to the caller.
+   */
+  void addRoute(const FieldAddress &from, const FieldAddress &to,
+                const std::shared_ptr<X3DNode> &fromOwner,
+                const std::shared_ptr<X3DNode> &toOwner);
+
+  /// The owning pointer of a node in sceneNodes(), or null.
+  std::shared_ptr<X3DNode> sceneNodeRef(const X3DNode *node) const {
+    const auto it = nodeRefs_.find(node);
+    return it == nodeRefs_.end() ? nullptr : it->second.lock();
+  }
+
   /** @brief Remove a ROUTE (dynamic SAI deleteRoute, §4.3.7). No-op if absent.
    */
   void removeRoute(const FieldAddress &from, const FieldAddress &to) {
@@ -964,7 +981,13 @@ private:
   // (which would republish every material using it).
   static bool isTextureLoadOutput(const FieldAddress &a);
 
-  void classifyDirty(const FieldAddress &a);
+  // `replaced`: the node values the write replaced, when known.
+  void classifyDirty(const FieldAddress &a,
+                     const std::vector<const X3DNode *> *replaced = nullptr);
+  // A write to scene node `node` kept every node it replaced among its
+  // children: add and attach the new subtrees and return true. Otherwise
+  // change nothing and return false.
+  bool attachAddedChildren(const X3DNode *node, const std::vector<const X3DNode *> &replaced);
 
   // Declare before every dependent system so the owner also survives their teardown.
   const std::shared_ptr<const geo::GeoProjection> geoProjection_ = geo::builtinProjectionOwner();
@@ -990,6 +1013,9 @@ private:
   NodeRefs parkedRoutes_;  // removed nodes whose ROUTEs stay until they die
   static constexpr std::size_t kParkedPurgeMin = 64;
   std::size_t parkedPurgeAt_ = 0; // parkedRoutes_ size that triggers the next scan
+  std::size_t loosePurgeAt_ = 0;  // cascade_.loose_ size that triggers the next scan
+  // A node at an address whose loose entry has expired starts clean.
+  void clearDeadLoose(const X3DNode *node);
   std::unordered_set<const X3DNode *> pendingDetach_;
   std::vector<std::any> retainedNodeValues_;
   std::uint64_t sceneTopologyRevision_ = 0;

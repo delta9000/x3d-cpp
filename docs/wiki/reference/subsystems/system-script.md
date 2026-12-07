@@ -2,7 +2,7 @@
 title: Script execution
 summary: Script node runtime contract — ScriptSystem lifecycle, the SaiContext surface, the ScriptEngine seam, its Duktape and QuickJS backends, and their limits.
 tags: [subsystem, script, ecmascript, duktape, quickjs, dynamic-fields]
-updated: 2026-12-04
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - ../script-api.md
@@ -86,7 +86,7 @@ Duktape engine, or supplies its own `ScriptEngine`. `x3d_embed_script` in
 | `setResourceLimits(SaiContext::ResourceLimits)` | Must be called before the first `attach` |
 | `attach(node, ctx)` | Enrolls a Script node; loads and initializes it if `load` is TRUE (§29.2.3) |
 | `deliverInputEvent(script, eventName, value, type, timestamp)` | Delivers one `inputOnly` event: invokes now when `mustEvaluate` is TRUE, otherwise queues it for the eventsProcessed flush |
-| `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3). A `url` or `set_url` event on an enrolled Script runs it through a field-write listener, so the old program's shutdown() and the new one's initialize() run at that event's timestamp (§29.2.2). It retires the old program through `ScriptEngine::retire`, which the Duktape and QuickJS backends implement by sending the outputs shutdown() wrote as events (§29.2.3) |
+| `setUrl(script, newUrl, ctx)` | Shuts the script down, swaps the url, reloads and initializes (§29.2.3). A `url` or `set_url` event on an enrolled Script runs it through a field-write listener, so the old program's shutdown() and the new one's initialize() run at that event's timestamp (§29.2.2). It retires the old program through `ScriptEngine::retire`, which the Duktape and QuickJS backends implement by sending the outputs shutdown() wrote as events (§29.2.3). A Script's program is replaced at most `kMaxReloads` (8) times per tick, so a program that sets its own url as it starts cannot reload without end; a later change waits for the next tick |
 | `saiFor(script)`, `handleFor(script)` | The script's `SaiContext` and engine handle |
 | `decodeInlineSource(url)` (static) | Body of the first `ecmascript:`, `javascript:` or `vrmlscript:` entry |
 | `scriptSource(script)` (static) | `Script.sourceCode` if set, otherwise `decodeInlineSource(url)` |
@@ -136,8 +136,8 @@ handler would run twice.
 | Member | Contract |
 |---|---|
 | `getField(node, field)` | Always permitted (§29.4.1) |
-| `setField(node, field, value)` | Own field: posted as a cascade event, so ROUTEs fan out. Another node: requires `directOutput`; held, coalesced per field, and posted as an input event by `commitDirectWrites`, which `ScriptSystem` calls when each script function returns, so the node's handlers, another Script's function and ROUTEs from the field fire (ADR-0107). An unknown, outputOnly or mistyped write is dropped Falls back to the author-field store for declared fields |
-| `addRoute(from, fromField, to, toField)` | Requires `directOutput`. Validated like a document ROUTE: throws `std::invalid_argument` on a null node, an unknown field, a non-output source, a non-input sink or a type mismatch |
+| `setField(node, field, value)` | Own field: posted as a cascade event, so ROUTEs fan out. Another node: requires `directOutput`; held weakly, coalesced per field, and posted as an input event by `commitDirectWrites`, which `ScriptSystem` calls when each script function returns, so the node's handlers, another Script's function and ROUTEs from the field fire (ADR-0107). An unknown, outputOnly or mistyped write is dropped, as is one to a scene node or a node this script created that is destroyed before the commit; any other node's lifetime is the caller's. Falls back to the author-field store for declared fields. The `setField(SFNode, ...)` overload takes the owner from the caller |
+| `addRoute(from, fromField, to, toField)` | Requires `directOutput`. Validated like a document ROUTE: throws `std::invalid_argument` on a null node, an unknown field, a non-output source, a non-input sink or a type mismatch. Passes each endpoint's owner to `X3DExecutionContext::addRoute`, so a ROUTE to a created node ends with that node |
 | `deleteRoute(...)` | Requires `directOutput`; rejects null nodes |
 | `fieldInfo(node, field)` | Field type for marshalling; resolves author fields and `set_`/`_changed` aliases |
 | `createX3DFromString(text)` | Forwards to the scene factory; keeps the created roots alive for the script's lifetime |
@@ -242,6 +242,25 @@ A handler may enroll or detach Scripts (`createX3DFromString` plus insertion, a
 `directOutput` write): ScriptSystem walks its list by index and defers erasing a
 detached entry until the walk ends, and an entry's deferred events are taken as
 a batch, so events a handler defers run in the next pass.
+
+A scene edit a Script makes (`removeRootNode`, `addRootNode`) can drain the
+cascade before its function returns. A function never starts inside another
+of the same Script:
+
+| While a Script's function, initialize() or top-level code runs | ScriptSystem does |
+|---|---|
+| An event reaches one of its inputs, `mustEvaluate` TRUE or not | Queues it for the eventsProcessed flush |
+| An event reaches one of its inputOutput fields | Queues the variable update and the `set_` call together |
+| Its node leaves the scene | Shuts it down when the outermost call returns |
+| Its `url` changes | Replaces the program when the outermost call returns |
+| A nested engine call happens anyway | Runs under the outer call's deadline (both backends) |
+
+A `directOutput` write to a scene node or a node the script created is held
+weakly until the function returns: if the function destroyed the node
+meanwhile, the write is dropped. A ROUTE
+`addRoute` makes to a node outside the scene (one the script created) is
+tracked through that node's owner and dropped once the node is destroyed
+([execution context](execution-context.md#host-retained-nodes)).
 
 ## How it is tested
 

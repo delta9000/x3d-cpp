@@ -10763,6 +10763,7 @@
         "SCRIPT-OUTPUTONLY-FLOAT-REEMIT",
         "SCRIPT-OUTPUTONLY-REEMIT",
         "SCRIPT-OUTPUTONLY-STALE",
+        "SCRIPT-REENTRY-LIFETIME",
         "SCRIPT-RUNAWAY-HANG",
         "SCRIPT-SAI-ADDROUTE-VALIDATE",
         "SCRIPT-SFNODE-FIELD-ACCESS",
@@ -10779,7 +10780,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; ISO/IEC 19777-2; 29.2.8; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; ISO/IEC 19777-2; 29.2.8; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2; 29.2.2; 29.2.3; 29.2.6; 4.4.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
@@ -10829,6 +10830,7 @@
             "SCRIPT-OUTPUTONLY-FLOAT-REEMIT",
             "SCRIPT-OUTPUTONLY-REEMIT",
             "SCRIPT-OUTPUTONLY-STALE",
+            "SCRIPT-REENTRY-LIFETIME",
             "SCRIPT-RUNAWAY-HANG",
             "SCRIPT-SAI-ADDROUTE-VALIDATE",
             "SCRIPT-SFNODE-FIELD-ACCESS",
@@ -21469,6 +21471,17 @@
       "severity": "major",
       "status": "fixed",
       "summary": "C ABI hosts could not supply font metrics or a glyph atlas: Text in a C session laid out with the SDK's monospace stub (0.6 em advance) and its glyph quads carried zero texture coordinates."
+    },
+    {
+      "clause": "29.2.2; 29.2.3; 29.2.6; 4.4.3",
+      "id": "SCRIPT-REENTRY-LIFETIME",
+      "nodes": [
+        "Script"
+      ],
+      "note": "ScriptSystem counts calls per Script: events, inputOutput updates, a url change and a shutdown that arrive while one runs wait until the outermost call returns. Both backends keep the outer deadline for a nested call. SaiContext holds directOutput writes weakly and passes route endpoint owners to X3DExecutionContext::addRoute, which drops ROUTEs to destroyed outside nodes; a node removed during a tick lives until its deferred detach. Tests: browser_services_test.cpp removal, created-node ROUTE, self-removal, own-url and call-budget cases.",
+      "severity": "critical",
+      "status": "fixed",
+      "summary": "A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan)."
     }
   ],
   "meta": {
@@ -21726,10 +21739,10 @@
     ]
   },
   "summary": {
-    "closed_count": 466,
+    "closed_count": 467,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 467,
+    "finding_count": 468,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1

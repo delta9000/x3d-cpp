@@ -4689,3 +4689,18 @@
     or FAILED. x3d_mesh_glyph_atlas gives a glyph mesh's atlas and revision, and
     x3d_session_invalidate_glyphs republishes Text after the host updates an atlas. Tests:
     c_api_feed_doctest.cpp glyph handler cases.
+
+- id: SCRIPT-REENTRY-LIFETIME
+  nodes: [Script]
+  clause: "29.2.2; 29.2.3; 29.2.6; 4.4.3"
+  severity: critical
+  status: fixed
+  summary: "A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan)."
+  note: >-
+    ScriptSystem counts calls per Script: events, inputOutput updates, a url change and a
+    shutdown that arrive while one runs wait until the outermost call returns. Both backends keep
+    the outer deadline for a nested call. SaiContext holds directOutput writes weakly and passes
+    route endpoint owners to X3DExecutionContext::addRoute, which drops ROUTEs to destroyed
+    outside nodes; a node removed during a tick lives until its deferred detach. Tests:
+    browser_services_test.cpp removal, created-node ROUTE, self-removal, own-url and call-budget
+    cases.
