@@ -19,9 +19,9 @@ BufferAudioSource node represents a memory-resident audio asset that can contain
 | Specification | [BufferAudioSource](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#BufferAudioSource) (4.1 draft) |
 | Inherits | X3DSoundSourceNode, X3DUrlObject |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 4 of 29 fields |
 
 ## Fields
@@ -30,8 +30,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH (fixed) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH (fixed) |
 | `buffer` | MFFloat | inputOutput |  | [-1, 1] | 4.0 | — |  |
 | `bufferDuration` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
 | `bufferlength` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
@@ -62,10 +62,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
-    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -74,6 +73,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SND-4** [major/fixed] (16.4.5, 16.4.20, 16.4.14): Every audio source is built: OscillatorSource, AudioClip, BufferAudioSource, StreamAudioSource and MicrophoneSource.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
 
 ## Scenes
 

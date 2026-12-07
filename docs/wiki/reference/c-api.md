@@ -240,8 +240,9 @@ the session was created with `emit_collision_proxies`.
 `x3d_texture_data` also carries the sampler (boundary modes, border colour,
 filters, mipmaps, anisotropy, and the border width, priority and compression
 hints), a TextureCoordinateGenerator mode with its
-parameters and the TextureTransform to apply after generation, and the 3D
-texture transform. `x3d_material_data` carries LineProperties,
+parameters and the TextureTransform to apply after generation, the 3D
+texture transform, and `refresh_generation`, the source node's
+[autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
 PointProperties and FillProperties.
 
 The C feed does not expose §31 shader programs or X3D 4.1 material extension
@@ -382,6 +383,6 @@ struct that starts with `struct_size`. A new major rewrites the record with
 `--update`. Functions that only read a session take `const x3d_session *`.
 Major 2 added fields to `x3d_texture_data`,
 `x3d_material_data` and `x3d_session_options`, and the resource handler.
-Major 3 appended `border_width`, `texture_priority` and `texture_compression`
-to `x3d_texture_data`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+Major 3 appended `refresh_generation`, `border_width`, `texture_priority` and
+`texture_compression` to `x3d_texture_data`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

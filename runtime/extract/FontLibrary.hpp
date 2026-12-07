@@ -17,6 +17,7 @@
 #include "x3d/nodes/FontLibrary.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -30,6 +31,10 @@ struct FontLibraryDesc {
   std::string family;            // the alias; empty: only the file's own family names
   std::vector<std::string> urls; // authored candidates, in order (ADR-0079)
   std::string baseUrl;           // directory of the document that authored `url`
+  // §9.3.2 autoRefresh: refreshes of this FontLibrary so far
+  // (UrlRefreshSystem::generation). A change makes the descriptor differ, so
+  // the font backend fetches the file again.
+  std::uint64_t refreshGeneration = 0;
 
   bool operator==(const FontLibraryDesc &) const = default;
 };

@@ -471,6 +471,10 @@ typedef struct x3d_texture_data {
   /* §33.4.4 TextureTransform3D / TextureTransformMatrix3D: row-major 4x4 on
    * (s, t, r, 1); identity without one. */
   float texture3d_matrix[16];
+  /* §9.3.2 autoRefresh: reloads of the source node's url so far (0 = never).
+   * A host that decodes a MovieTexture, or caches an image by url, loads the
+   * url again when this changes. */
+  uint64_t refresh_generation;
   /* §18.4.9 TextureProperties hints, not acted on by the SDK. */
   int32_t border_width;          /* 0 or 1 texels. */
   float texture_priority;        /* 0 (lowest) to 1. */

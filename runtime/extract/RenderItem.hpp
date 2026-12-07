@@ -400,6 +400,11 @@ struct TextureRef {
   // field changes the authored url list; sourceNode does not retain the scene.
   std::weak_ptr<X3DNode> sourceNode;
   std::string baseUrl;
+  // §9.3.2 autoRefresh: how many times the source node's content has been
+  // refreshed (UrlRefreshSystem::generation; 0 = never). The SDK re-resolves a
+  // url texture itself; a host that decodes a MovieTexture, or caches a
+  // texture by url, loads the url again when this changes.
+  std::uint64_t refreshGeneration = 0;
 
   // Every member, with sourceNode compared by ownership and resolvedPixels by
   // status plus shared surface. Detects a record whose re-emitted descriptor
@@ -600,7 +605,7 @@ inline bool TextureRef::operator==(const TextureRef &o) const {
          resolvedPixels.pixels == o.resolvedPixels.pixels &&
          extSampler == o.extSampler && hasTexCoordGen == o.hasTexCoordGen &&
          texCoordGen == o.texCoordGen && generatedTransform == o.generatedTransform &&
-         baseUrl == o.baseUrl;
+         baseUrl == o.baseUrl && refreshGeneration == o.refreshGeneration;
 }
 
 // A newly added MaterialDesc member must be added here too (see TextureRef).

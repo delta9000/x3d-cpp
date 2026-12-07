@@ -19,6 +19,7 @@
 #include "X3DScene.hpp"
 #include "x3d/core/X3DReflection.hpp"
 #include "X3DSystem.hpp"
+#include "UrlRefreshSystem.hpp"
 
 #include "x3d/nodes/Script.hpp"
 
@@ -400,8 +401,7 @@ public:
       // window restarts from the new load.
       e->urlCandidate = 0;
       e->pendingFetch = false;
-      e->refreshScheduled = false;
-      e->windowStarted = false;
+      e->refresh.close();
     }
     if (e && script->getLoad()) {
       loadAndInitialize(*e, ctx);
@@ -498,14 +498,9 @@ private:
     // External-url fetch state
     std::size_t urlCandidate = 0;  ///< next url entry to try (preference order)
     bool pendingFetch = false;     ///< last resolver call was Pending -> retry
-    // autoRefresh state
-    /// Scene time the auto-refresh window opened (first load after attach or a
-    /// url change). `autoRefreshTimeLimit` is measured from here and it does not
-    /// move on a refresh — otherwise the window would never elapse.
-    double refreshWindowStart = 0.0;
-    bool windowStarted = false;    ///< refreshWindowStart is meaningful
-    double nextRefreshAt = 0.0;    ///< scene time of the next scheduled refresh
-    bool refreshScheduled = false; ///< a refresh interval is armed
+    /// autoRefresh clock: the window opens at the first load after attach or a
+    /// url change, and `autoRefreshTimeLimit` is measured from there.
+    UrlRefreshTimer refresh;
   };
 
   Entry *entryFor(x3d::nodes::Script *script) {
@@ -594,28 +589,7 @@ private:
     if (e.handle != kInvalidScriptHandle) return; // already loaded
     if (!resolveAndLoad(e)) return; // pending fetch / no content -> inert
     e.engine->initialize(e.handle);
-    if (!e.windowStarted) {
-      e.refreshWindowStart = ctx.now();
-      e.windowStarted = true;
-    }
-    scheduleRefresh(e, ctx.now());
-  }
-
-  /**
-   * @brief Arm (or clear) the `autoRefresh` interval for a loaded script.
-   * @details §29.3.1: `autoRefresh` > 0 reloads the content every that
-   *          many seconds; `autoRefreshTimeLimit` bounds how long refreshing
-   *          continues (0 = no limit). Both are re-read live each tick, so an
-   *          author change takes effect without a reload.
-   */
-  void scheduleRefresh(Entry &e, double now) {
-    const double interval = e.script->getAutoRefresh();
-    if (interval <= 0.0) {
-      e.refreshScheduled = false;
-      return;
-    }
-    e.nextRefreshAt = now + interval;
-    e.refreshScheduled = true;
+    e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
   }
 
   /**
@@ -651,41 +625,26 @@ private:
     for (std::size_t i = 0; i < scripts_.size(); ++i) {
       Entry &e = *scripts_[i];
       if (e.detached) continue;
-      const double interval = e.script->getAutoRefresh();
-      if (interval <= 0.0) {
-        e.refreshScheduled = false;
+      if (!e.refresh.due(now, e.script->getAutoRefresh(),
+                         e.script->getAutoRefreshTimeLimit()))
         continue;
-      }
-      if (!e.refreshScheduled) {
-        scheduleRefresh(e, now);
-        continue;
-      }
-      if (now < e.nextRefreshAt) continue;
-      const double limit = e.script->getAutoRefreshTimeLimit();
-      if (limit > 0.0 && now - e.refreshWindowStart > limit) {
-        e.refreshScheduled = false; // window elapsed: stop refreshing
-        continue;
-      }
       if (!e.script->getLoad()) continue;
-      refresh(e, now, ctx);
+      refresh(e, ctx);
     }
   }
 
   /**
    * @brief Shut down, re-resolve from url, and re-initialize a loaded script.
-   * @details The refresh window (refreshWindowStart/windowStarted) is left
-   *          intact — autoRefreshTimeLimit bounds the whole refresh period, not
-   *          an individual interval, so it must not restart here.
+   * @details The refresh window is left open: autoRefreshTimeLimit bounds the
+   *          whole refresh period, not an individual interval.
    */
-  void refresh(Entry &e, double now, X3DExecutionContext &ctx) {
+  void refresh(Entry &e, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) {
       e.engine->shutdown(e.handle);
       e.handle = kInvalidScriptHandle;
     }
     e.urlCandidate = 0; // re-run the url preference list from the top
     e.pendingFetch = false;
-    e.nextRefreshAt = now + e.script->getAutoRefresh();
-    e.refreshScheduled = true;
     loadAndInitialize(e, ctx);
   }
 

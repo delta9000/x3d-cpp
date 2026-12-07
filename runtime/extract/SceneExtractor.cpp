@@ -3,6 +3,7 @@
 
 #include "SceneExtractor.hpp"
 #include "TextSystem.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "X3DSceneBridge.hpp"
 
 namespace x3d::runtime::extract {
@@ -113,6 +114,7 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
     dormantGeometry_.clear();
     dormantOwners_.clear();
     textureMemo_.clear();
+    staleTextures_.clear();
     // Node-keyed state that outlives a walk must not survive its node: a new
     // node allocated at a freed address would inherit it (ABA). zeroScaled_
     // is refilled by this walk; skin bindings (which hold raw joint pointers)
@@ -743,7 +745,9 @@ BackgroundDesc SceneExtractor::backgroundOf(const X3DNode *b, Mat4 world) const 
     // Faces already carry their base: a Background's own provenance, or a
     // TextureBackground child's. Skip resolveTextures(), which would
     // overwrite the Background base with its face nodes' (none).
-    resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_);
+    applyTextureRefresh(refs);
+    resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
+                       &staleTextures_);
     recordTextureLoads(refs);
     for (int i = 0; i < 6; ++i) *faces[i] = std::move(refs[i]);
   }
@@ -800,6 +804,8 @@ std::vector<FontLibraryDesc> SceneExtractor::fontLibraries() const {
     d.family = geombounds::getField<std::string>(*n, "family", {});
     d.urls = geombounds::getField<MFString>(*n, "url", {});
     d.baseUrl = baseUrlOf(n);
+    if (const auto *refresh = ctx_.findSystem<UrlRefreshSystem>())
+      d.refreshGeneration = refresh->generation(n);
     out.push_back(std::move(d));
   }
   return out;
@@ -2460,8 +2466,33 @@ void SceneExtractor::setTextureBase(TextureRef &ref) const {
 
 void SceneExtractor::resolveTextures(std::vector<TextureRef> &refs) {
   for (auto &ref : refs) setTextureBase(ref);
-  resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_);
+  applyTextureRefresh(refs);
+  resolveTextureRefs(refs, textureResolver_, &textureMemo_, textureResolverWithBase_,
+                     &staleTextures_);
   recordTextureLoads(refs);
+}
+
+void SceneExtractor::applyTextureRefresh(std::vector<TextureRef> &refs) const {
+  const auto *refresh = ctx_.findSystem<UrlRefreshSystem>();
+  if (!refresh || refresh->revision() == 0) return;
+  for (TextureRef &ref : refs) {
+    applyTextureRefresh(ref.multiStages);
+    applyTextureRefresh(ref.cubeFaces);
+    applyTextureRefresh(ref.tex3dSlices);
+    const auto node = ref.sourceNode.lock();
+    ref.refreshGeneration = node ? refresh->generation(node.get()) : 0;
+    if (ref.refreshGeneration == 0) continue;
+    auto &seen = textureRefreshSeen_[node.get()];
+    if (seen == ref.refreshGeneration) continue;
+    seen = ref.refreshGeneration;
+    for (const std::string &url : ref.url) {
+      const auto key = textureMemoKey(url, ref.baseUrl, static_cast<bool>(textureResolverWithBase_));
+      const auto hit = textureMemo_.find(key);
+      if (hit == textureMemo_.end()) continue;
+      staleTextures_[key] = std::move(hit->second);
+      textureMemo_.erase(hit);
+    }
+  }
 }
 
 void SceneExtractor::recordTextureLoads(const std::vector<TextureRef> &refs) const {

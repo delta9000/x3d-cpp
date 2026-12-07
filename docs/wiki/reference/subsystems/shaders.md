@@ -2,7 +2,7 @@
 title: Shaders
 summary: "§31 shaders end to end: selectShader picks each Appearance's first valid GLSL ComposedShader/ProgramShader and SceneExtractor puts it on RenderItem::shaderProgram; ShaderSystem emits isSelected/isValid and handles activate; ShaderUniformVocabulary + buildBindingPlan classify uniforms; cpu_raster and the GL PoC run the program."
 tags: [subsystem, shaders, extract, composedshader, vocab, binding-plan]
-updated: 2026-12-06
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - materials.md
@@ -49,8 +49,9 @@ agree on the selection.
 
 `ShaderSystem` attaches to every Appearance, shader and part. It re-runs the
 selection after a write to `Appearance.shaders`, a shader's `parts`/`programs`,
-or a part's `url`/`load`/`sourceCode`/`type`, after `activate` TRUE, and each
-tick while a url is Pending. It emits:
+or a part's `url`/`load`/`sourceCode`/`type`, after `activate` TRUE, after an
+[autoRefresh](system-asset-io.md#autorefresh), and each tick while a url is
+Pending. It emits:
 
 - `isValid` for each evaluated candidate when first evaluated, when its validity
   changes and after every `activate` TRUE (nothing while its url is Pending);

@@ -8,6 +8,18 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **autoRefresh on every url node.** `UrlRefreshSystem` (installed by
+  `attachStandardRuntime`, or `attachUrlRefresh`) applies §9.3.2
+  `autoRefresh` / `autoRefreshTimeLimit` to Inline, InlineGeometry,
+  AudioClip, BufferAudioSource, ImageTexture, ImageTexture3D,
+  ImageCubeMapTexture, MovieTexture, ShaderPart, ShaderProgram,
+  PackagedShader and FontLibrary; Script keeps its own clock on the shared
+  `UrlRefreshTimer`. `TextureRef::refreshGeneration` and
+  `FontLibraryDesc::refreshGeneration` tell hosts that load movies and fonts
+  to load them again; `resolveTextureRefs` takes an optional `stale` map that
+  keeps a refreshed texture's previous surface until the new one is Ready.
+  **C ABI major 3:** `x3d_texture_data` gains `refresh_generation`
+  (`libx3d_c.so.3`, version node `X3D_C_3`); rebuild C hosts.
 - **Renderer data for fields the runtime ignored.** `TwoSidedMaterial` sets
   `MaterialDesc::doubleSided` and, with `separateBackColor`, a Phong
   `backMaterial` from its back* fields. `SceneExtractor::boundingBoxDisplays()`
@@ -19,11 +31,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   `language` to the font backend. NurbsSet members are tessellated as a unit
   scaled by `tessellationScale` (`nurbsSetSegments`). `hanim::solveJointChainIK`
   is a CCD inverse kinematics solver weighted by HAnimJoint `stiffness`.
-  The C ABI moves to major 3 (`libx3d_c.so.3`, symbol version `X3D_C_3`):
-  `x3d_texture_data` gains `border_width`, `texture_priority` and
-  `texture_compression`, and `x3d_session_bbox_display*` and
-  `x3d_session_pdu_visual*` list the boxes and PDU visuals.
-
+  In the same C ABI major 3, `x3d_texture_data` also gains `border_width`,
+  `texture_priority` and `texture_compression` after `refresh_generation`,
+  and `x3d_session_bbox_display*` and `x3d_session_pdu_visual*` list the
+  boxes and PDU visuals.
 - **C load limits and cancel.** `x3d_load_options` with
   `x3d_doc_load_memory_with_options` and `x3d_doc_load_file_with_options`
   sets the parse work limits and a timeout. An `x3d_cancel`, requestable

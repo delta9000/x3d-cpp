@@ -361,7 +361,7 @@
    ]
   },
   "x3d_texture_data": {
-   "size": 272,
+   "size": 288,
    "align": 8,
    "members": [
     [
@@ -477,16 +477,20 @@
      196
     ],
     [
-     "border_width",
-     260
-    ],
-    [
-     "texture_priority",
+     "refresh_generation",
      264
     ],
     [
+     "border_width",
+     272
+    ],
+    [
+     "texture_priority",
+     276
+    ],
+    [
      "texture_compression",
-     268
+     280
     ]
    ]
   },

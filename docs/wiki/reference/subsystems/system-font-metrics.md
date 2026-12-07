@@ -2,7 +2,7 @@
 title: Font metrics
 summary: The FontMetrics callback supplies advances, font extents, glyph boxes, and atlas coordinates, with optional stb_truetype implementations and X3D 4.1 FontLibrary loading.
 tags: [subsystem, font, metrics, seam, stb-truetype, stbtt, contract, font-library, x3d-4.1]
-updated: 2026-12-02
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - ../seam-matrix.md
@@ -84,6 +84,7 @@ or delta:
 | `family` | The alias; empty when only the file's own family names apply. |
 | `urls` | The authored url candidates, in order. |
 | `baseUrl` | The directory of the document that authored the node. |
+| `refreshGeneration` | [autoRefresh](system-asset-io.md#autorefresh) count; a change makes the descriptor differ, so the backend loads the library again. |
 
 The host's font backend loads them and serves their families through
 FontMetrics. `SceneExtractor::invalidateText()` lays every Text out again on

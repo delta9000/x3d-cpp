@@ -141,6 +141,7 @@ struct TextureCopy {
   std::vector<float> texCoordGenParameter;
   std::array<float, 9> generatedTransform{1, 0, 0, 0, 1, 0, 0, 0, 1};
   std::array<float, 16> texture3DMatrix{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  uint64_t refreshGeneration = 0;
 };
 } // namespace x3d::c_api
 
@@ -609,6 +610,7 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   if (ref.multiStage) t.multiMode = ref.multiMode; // "" for a texture that is not a MultiTexture stage
   t.sampler = ref.extSampler;
   t.hasTexCoordGen = ref.hasTexCoordGen;
+  t.refreshGeneration = ref.refreshGeneration;
   if (ref.hasTexCoordGen) {
     t.texCoordGenMode = static_cast<x3d_tex_coord_gen_mode>(ref.texCoordGen.mode) + 1;
     t.texCoordGenParameter = ref.texCoordGen.parameter;
@@ -750,6 +752,7 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   out.tex_coord_gen_parameter_count = t.texCoordGenParameter.size();
   std::copy(t.generatedTransform.begin(), t.generatedTransform.end(), out.generated_transform);
   std::copy(t.texture3DMatrix.begin(), t.texture3DMatrix.end(), out.texture3d_matrix);
+  out.refresh_generation = t.refreshGeneration;
   return out;
 }
 
