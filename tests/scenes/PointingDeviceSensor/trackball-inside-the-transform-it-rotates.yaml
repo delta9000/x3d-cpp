@@ -1,0 +1,31 @@
+title: A SphereSensor trackball inside the Transform it rotates
+component: PointingDeviceSensor
+spec: ["§20.4.3 SphereSensor", "§20.2.2 Drag sensors"]
+covers: [SphereSensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: down}
+  - {at: 0.4, pointer: {origin: [0.5, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, pointer: {origin: [0.8, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.6, button: up}
+expect:
+  - field: Ball.rotation
+    at: 0.4
+    equals: "0 1 0 0.5235988"
+    tol: 1e-3
+    why: "§20.4.3: the rotation carries the initial hit point 0 0 1 on the radius-1 virtual sphere to the bearing's point 0.5 0 0.866, 30 degrees about +Y"
+  - field: Spin.rotation_changed
+    at: 0.5
+    equals: "0 1 0 0.9272952"
+    tol: 1e-3
+    why: "§20.4.3: the rotation is relative to the initial hit point on the sphere fixed at activation, asin(0.8) about +Y, so rotating the sensor's own Transform does not feed back"
+  - event: Spin.rotation_changed
+    at: 0.6
+    count: 0
+    why: "§20.2.2: rotation_changed is sent for each movement while active; the release without a move sends none"
+  - field: Spin.offset
+    at: 0.6
+    equals: "0 1 0 0.9272952"
+    tol: 1e-3
+    why: "§20.2.2: autoOffset TRUE stores the last rotation_changed at the release"

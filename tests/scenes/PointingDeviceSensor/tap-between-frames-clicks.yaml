@@ -1,0 +1,43 @@
+title: A press and release between two frames still click, one frame each
+component: PointingDeviceSensor
+spec: ["§20.4.4 TouchSensor", "§4.4.8.3 Execution model"]
+covers: [TouchSensor]
+run: {fps: 10, duration: 1.5}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.5, button: down}
+  - {at: 0.5, button: up}
+  - {at: 1.0, button: down}
+  - {at: 1.0, pointer: {origin: [0.5, 0, 10], direction: [0, 0, -1]}}
+  - {at: 1.0, button: up}
+expect:
+  - event: Touch.isActive
+    at: 0.5
+    count: 1
+    equals: true
+    why: "§20.4.4: isActive TRUE is sent when the button is pressed over the geometry; the press between the frames at 0.4 and 0.5 is sent at 0.5"
+  - event: Touch.isActive
+    at: 0.6
+    count: 1
+    equals: false
+    why: "§4.4.8.3: a field sends at most one event per timestamp, so the release that followed the press before the same frame is sent in the next one"
+  - event: Touch.touchTime
+    at: 0.6
+    count: 1
+    equals: 0.6
+    why: "§20.4.4: touchTime is sent with the release while the pointer is still over the geometry"
+  - event: Touch.hitPoint_changed
+    during: [0.3, 0.9]
+    count: 0
+    why: "§20.4.4: hit outputs follow movements of the pointer over the geometry; the press and release where it stands still send none"
+  - event: Touch.hitPoint_changed
+    at: 1.1
+    count: 1
+    equals: "0.5 0 1"
+    tol: 1e-4
+    why: "§20.4.4: the second tap is pressed at the old position and released after a move to x = 0.5, so its release frame reports the move onto the +Z face of the box"
+  - event: Touch.touchTime
+    at: 1.1
+    count: 1
+    equals: 1.1
+    why: "§20.4.4: the release over the geometry after the move still completes the touch"

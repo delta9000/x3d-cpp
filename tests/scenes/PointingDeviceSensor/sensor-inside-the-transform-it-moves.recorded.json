@@ -1,0 +1,16 @@
+{
+  "routes": {"bound": 1, "rejected": 0},
+  "ticks": [
+    {"t": 0.0, "changes": [], "delta": [1, 0, 0, 0, 0, 0]},
+    {"t": 0.2, "changes": [["Drag.isOver", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Drag.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Mover.translation", "1 0 0"], ["Drag.trackPoint_changed", "1 0 0.10000038"], ["Drag.translation_changed", "1 0 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.5, "changes": [["Mover.translation", "2 0.5 0"], ["Drag.trackPoint_changed", "2 0.5 0.10000038"], ["Drag.translation_changed", "2 0.5 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.6, "changes": [["Mover.translation", "3 1 0"], ["Drag.trackPoint_changed", "3 1 0.10000038"], ["Drag.translation_changed", "3 1 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 0.7, "changes": [["Drag.isActive", "false"], ["Drag.offset", "3 1 0"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.9, "changes": [["Drag.isActive", "true"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 1.0, "changes": [["Mover.translation", "4 1 0"], ["Drag.trackPoint_changed", "1 0 0.10000038"], ["Drag.translation_changed", "4 1 0"]], "delta": [0, 0, 1, 0, 0, 0]},
+    {"t": 1.1, "changes": [["Drag.isActive", "false"], ["Drag.offset", "4 1 0"]], "delta": [0, 0, 0, 0, 0, 0]}
+  ],
+  "feeds": []
+}

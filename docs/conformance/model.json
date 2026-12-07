@@ -4727,7 +4727,8 @@
               "EnvironmentalSensor/transform-sensor",
               "EnvironmentalSensor/zero-volume-suppresses-sensing",
               "Grouping/oriented-scale-about-pivot",
-              "NURBS/nurbs-orientation-interpolator"
+              "NURBS/nurbs-orientation-interpolator",
+              "PointingDeviceSensor/trackball-inside-the-transform-it-rotates"
             ],
             "scale": [
               "Followers/hidden-autonomous-animation",
@@ -4764,6 +4765,8 @@
               "Navigation/navigation-follows-parent-frame",
               "Networking/hidden-import-event-routing",
               "Networking/import-aliases-isolate-file-instances",
+              "PointingDeviceSensor/drag-within-one-frame",
+              "PointingDeviceSensor/sensor-inside-the-transform-it-moves",
               "Scripting/direct-writes-commit-after-handler",
               "Scripting/partial-output-preserves-untouched-components",
               "Scripting/script-direct-output",
@@ -9047,6 +9050,7 @@
               "PointingDeviceSensor/enable-during-held-press"
             ],
             "isActive": [
+              "PointingDeviceSensor/drag-within-one-frame",
               "PointingDeviceSensor/enable-during-held-press",
               "PointingDeviceSensor/plane-sensor"
             ],
@@ -9054,17 +9058,21 @@
               "PointingDeviceSensor/plane-sensor"
             ],
             "offset": [
+              "PointingDeviceSensor/drag-within-one-frame",
               "PointingDeviceSensor/equal-and-reversed-bounds",
-              "PointingDeviceSensor/plane-sensor"
+              "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
             ],
             "trackPoint_changed": [
               "PointingDeviceSensor/equal-and-reversed-bounds",
               "PointingDeviceSensor/plane-sensor"
             ],
             "translation_changed": [
+              "PointingDeviceSensor/drag-within-one-frame",
               "PointingDeviceSensor/enable-during-held-press",
               "PointingDeviceSensor/equal-and-reversed-bounds",
-              "PointingDeviceSensor/plane-sensor"
+              "PointingDeviceSensor/plane-sensor",
+              "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
             ]
           },
           "findings": [
@@ -9095,9 +9103,11 @@
             "Full"
           ],
           "scenes": [
+            "PointingDeviceSensor/drag-within-one-frame",
             "PointingDeviceSensor/enable-during-held-press",
             "PointingDeviceSensor/equal-and-reversed-bounds",
-            "PointingDeviceSensor/plane-sensor"
+            "PointingDeviceSensor/plane-sensor",
+            "PointingDeviceSensor/sensor-inside-the-transform-it-moves"
           ],
           "support": "no-known-gaps"
         },
@@ -9116,10 +9126,12 @@
               "PointingDeviceSensor/sphere-sensor"
             ],
             "offset": [
-              "PointingDeviceSensor/sphere-sensor"
+              "PointingDeviceSensor/sphere-sensor",
+              "PointingDeviceSensor/trackball-inside-the-transform-it-rotates"
             ],
             "rotation_changed": [
-              "PointingDeviceSensor/sphere-sensor"
+              "PointingDeviceSensor/sphere-sensor",
+              "PointingDeviceSensor/trackball-inside-the-transform-it-rotates"
             ],
             "trackPoint_changed": [
               "PointingDeviceSensor/sphere-sensor"
@@ -9153,7 +9165,8 @@
             "Full"
           ],
           "scenes": [
-            "PointingDeviceSensor/sphere-sensor"
+            "PointingDeviceSensor/sphere-sensor",
+            "PointingDeviceSensor/trackball-inside-the-transform-it-rotates"
           ],
           "support": "no-known-gaps"
         },
@@ -9174,6 +9187,7 @@
             ],
             "hitPoint_changed": [
               "PointingDeviceSensor/shared-sensor-local-hit-frames",
+              "PointingDeviceSensor/tap-between-frames-clicks",
               "PointingDeviceSensor/touch-sensor"
             ],
             "hitTexCoord_changed": [
@@ -9185,6 +9199,7 @@
               "PointingDeviceSensor/lowest-enabled-ancestor",
               "PointingDeviceSensor/reentry-release-cascade",
               "PointingDeviceSensor/shared-sensor-local-hit-frames",
+              "PointingDeviceSensor/tap-between-frames-clicks",
               "PointingDeviceSensor/tied-siblings-act-independently",
               "PointingDeviceSensor/touch-sensor",
               "PointingDeviceSensor/transparent-nearest-pick"
@@ -9201,6 +9216,7 @@
               "PointingDeviceSensor/lowest-enabled-ancestor",
               "PointingDeviceSensor/reentry-release-cascade",
               "PointingDeviceSensor/shared-sensor-local-hit-frames",
+              "PointingDeviceSensor/tap-between-frames-clicks",
               "PointingDeviceSensor/tied-siblings-act-independently",
               "PointingDeviceSensor/touch-sensor",
               "PointingDeviceSensor/transparent-nearest-pick"
@@ -9238,6 +9254,7 @@
             "PointingDeviceSensor/lowest-enabled-ancestor",
             "PointingDeviceSensor/reentry-release-cascade",
             "PointingDeviceSensor/shared-sensor-local-hit-frames",
+            "PointingDeviceSensor/tap-between-frames-clicks",
             "PointingDeviceSensor/tied-siblings-act-independently",
             "PointingDeviceSensor/touch-sensor",
             "PointingDeviceSensor/transparent-nearest-pick"

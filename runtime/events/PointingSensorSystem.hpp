@@ -146,6 +146,7 @@ public:
     }
     if (hadGrab && active_.empty() && ps.buttonDown) {
       lastRevision_ = ps.revision;
+      lastMotion_ = ps.motion;
       buttonWasDown_ = true;
       return;
     }
@@ -154,6 +155,10 @@ public:
       return;
     }
     lastRevision_ = ps.revision;
+    // §20.4: hit and drag outputs follow movements of the bearing; a press or
+    // release where the pointer stands still sends none.
+    const bool moved = ps.motion != lastMotion_;
+    lastMotion_ = ps.motion;
 
     // 2. GRABBED: an active sensor owns all motion until release. No other
     //    pointing-device sensor receives events during the grab (§20.2.1).
@@ -172,13 +177,14 @@ public:
       // the virtual geometry — §20.2.2).
       for (auto &a : active_) {
         const bool stillOver = contains(resolved, a.node);
+        const bool wasOver = contains(over_, a.node);
         if (isTouchSensor(a.node)) {
-          if (stillOver) emitHit(ctx, a.node, pick);
-        } else {
+          if (stillOver && (moved || !wasOver)) emitHit(ctx, a.node, pick);
+        } else if (moved) {
           // §35: a drag follows the pointer in the grabbed sensor's layer.
           emitDragMotion(ctx, a, ps.rayFor(a.layer));
         }
-        if (stillOver != contains(over_, a.node)) {
+        if (stillOver != wasOver) {
           setOver(ctx, a.node, stillOver);
           if (stillOver) over_.push_back(a.node);
           else erase(over_, a.node);
@@ -219,16 +225,18 @@ public:
     }
 
     // §20.2.1: every tied lowest sensor receives the same hover and press.
-    for (X3DNode *s : over_)
+    const std::vector<X3DNode *> wasOver = std::move(over_);
+    for (X3DNode *s : wasOver)
       if (!contains(resolved, s)) setOver(ctx, s, false);
     for (X3DNode *s : resolved)
-      if (!contains(over_, s)) setOver(ctx, s, true);
+      if (!contains(wasOver, s)) setOver(ctx, s, true);
     over_ = resolved;
 
-    // d. Hit outputs (only while over a resolved TouchSensor). Drag sensors do
-    //    not emit any tracking output until activated (§20.2.2).
+    // d. Hit outputs (only while over a resolved TouchSensor), for a movement
+    //    or for a sensor the pointer has just come over. Drag sensors do not
+    //    emit any tracking output until activated (§20.2.2).
     for (X3DNode *s : resolved)
-      if (isTouchSensor(s)) emitHit(ctx, s, pick);
+      if (isTouchSensor(s) && (moved || !contains(wasOver, s))) emitHit(ctx, s, pick);
 
     // e. Activation: button-down edge while over ⇒ grab begins (§20.2.1).
     if (!resolved.empty() && ps.buttonDown && !buttonWasDown_) {
@@ -450,6 +458,7 @@ private:
 
   // cross-tick state
   unsigned long lastRevision_ = static_cast<unsigned long>(-1); // force 1st run
+  unsigned long lastMotion_ = 0;        // PointerState::motion at the last update
   std::vector<X3DNode *> over_;         // tied sensors currently isOver==`TRUE`
   std::vector<ActiveSensor> active_;    // independently grabbed tied sensors
   bool buttonWasDown_ = false;          // for button-down edge detection

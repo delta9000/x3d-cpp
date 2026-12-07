@@ -1,0 +1,37 @@
+title: A drag shorter than a frame still drags from the press point
+component: PointingDeviceSensor
+spec: ["§20.4.2 PlaneSensor", "§20.2.2 Drag sensors", "§4.4.8.3 Execution model"]
+covers: [PlaneSensor]
+run: {fps: 10, duration: 0.8}
+inputs:
+  - {at: 0.2, pointer: {origin: [0, 0, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: down}
+  - {at: 0.3, pointer: {origin: [0.5, 0.25, 10], direction: [0, 0, -1]}}
+  - {at: 0.3, button: up}
+expect:
+  - event: Drag.isActive
+    at: 0.3
+    count: 1
+    equals: true
+    why: "§20.4.2: the press over the geometry activates the sensor, at the pointer position of the press"
+  - event: Drag.translation_changed
+    at: 0.4
+    count: 1
+    equals: "0.5 0.25 0"
+    tol: 1e-4
+    why: "§20.4.2: the move between press and release is a drag from the original intersection point, sent with the release in the next frame (§4.4.8.3 one event per field per timestamp)"
+  - event: Drag.isActive
+    at: 0.4
+    count: 1
+    equals: false
+    why: "§20.4.2: the release deactivates the sensor"
+  - field: Drag.offset
+    at: 0.4
+    equals: "0.5 0.25 0"
+    tol: 1e-4
+    why: "§20.2.2: autoOffset TRUE stores the last translation_changed when the pointing device is deactivated"
+  - field: Mover.translation
+    at: 0.5
+    equals: "0.5 0.25 0"
+    tol: 1e-4
+    why: "§4.4.8.2: the ROUTE from translation_changed moves the Transform"

@@ -1210,8 +1210,10 @@ typedef struct x3d_pointer {
   x3d_modifiers modifiers;     /* Held modifier keys; EXPLORE navigation reads them. */
 } x3d_pointer;
 /* The pointer for the next tick. Pointing sensors pick with the ray;
- * navigation drags with the screen position. A non-finite position or ray
- * component is X3D_ERR_ARGUMENT. */
+ * navigation drags with the screen position. Call it for each button press
+ * and release as it happens: every change of `button` is queued with this
+ * position, and each tick takes one, so a click shorter than a frame is not
+ * lost. A non-finite position or ray component is X3D_ERR_ARGUMENT. */
 X3D_C_API x3d_status x3d_session_set_pointer(x3d_session *session, const x3d_pointer *pointer);
 
 typedef int32_t x3d_nav_key;

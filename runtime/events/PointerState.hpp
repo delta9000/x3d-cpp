@@ -9,6 +9,7 @@
 
 #include "Ray.hpp"
 
+#include <cstddef>
 #include <limits>
 #include <utility>
 #include <vector>
@@ -23,7 +24,9 @@ namespace x3d::runtime {
  *          setPointer / setPointerButton / setPointerPresent between ticks;
  *          each call bumps `revision` so the PointingSensorSystem can
  *          skip ticks where nothing changed (§20.4.4 — isOver events are only
- *          generated when the pointer moves).
+ *          generated when the pointer moves). Every button change is also
+ *          queued in `edges` with the pointer of that moment, so a press and a
+ *          release between two ticks both reach the sensors.
  */
 struct PointerState {
     /// Current world-space bearing supplied by the consumer (renderer). Used for
@@ -72,20 +75,45 @@ struct PointerState {
 
     /// Monotonic counter; bumped by every setter call.
     unsigned long revision = 0;
+
+    /// Bumped only by setRay and setLayerRays: a change of the bearing.
+    /// §20.4 sends hit and drag outputs for each movement, not for a press or
+    /// release where the pointer stands still.
+    unsigned long motion = 0;
+
+    /// Button changes not yet seen by a tick, oldest first. Each entry is this
+    /// state right after the change (with no edges of its own). Each tick takes
+    /// the oldest entry as the state its systems see, so a press and a release
+    /// between two ticks arrive in two ticks, at the pointer of their moment.
+    std::vector<PointerState> edges;
+    static constexpr std::size_t kMaxEdges = 64;
+
     // Setters — each bumps revision.
     void setRay(const Ray &r) {
         ray = r;
         ++revision;
+        ++motion;
     }
 
     void setLayerRays(std::vector<LayerRay> rays) {
         layerRays = std::move(rays);
         ++revision;
+        ++motion;
     }
 
     void setButtonDown(bool down) {
+        const bool changed = down != buttonDown;
         buttonDown = down;
         ++revision;
+        if (!changed) return;
+        // A host that floods presses between ticks loses the oldest pair, so
+        // the list stays bounded and presses still alternate with releases.
+        if (edges.size() >= kMaxEdges) edges.erase(edges.begin(), edges.begin() + 2);
+        std::vector<PointerState> kept = std::move(edges);
+        edges.clear();
+        PointerState snapshot = *this;
+        edges = std::move(kept);
+        edges.push_back(std::move(snapshot));
     }
 
     void setPresent(bool p) {

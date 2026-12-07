@@ -2,7 +2,7 @@
 title: Integrate a native host
 summary: Wire a RuntimeSession into an application frame loop with input, a camera and scene acceptance checks.
 tags: [how-to, embedding]
-updated: 2026-12-02
+updated: 2026-12-07
 related:
   - ../reference/native-host-contract.md
   - supply-resources.md
@@ -70,9 +70,12 @@ mutation or extraction.
 
 Do these in order, on one thread, every frame. Pointing sensors, Anchors and
 pointer navigation see the pointer only while it is present, so report whether
-the cursor is inside the view. Layout and screen-space nodes size against the
-surface, which defaults to 800 x 600 pixels, so pass your framebuffer size
-before the first snapshot and again on every resize.
+the cursor is inside the view. Report each button press and release from the
+window system's event as it arrives, after setting the ray of that moment: the
+SDK queues them, so a click shorter than a frame still reaches the scene.
+Layout and screen-space nodes size against the surface, which defaults to
+800 x 600 pixels, so pass your framebuffer size before the first snapshot and
+again on every resize.
 
 ```cpp
 if (resized)                                  // 0. at start and on resize

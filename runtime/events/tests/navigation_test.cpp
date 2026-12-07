@@ -203,6 +203,20 @@ TEST_CASE("navigation: LOOKAT animates toward the target and completes") {
   CHECK_MESSAGE((gotComplete), ("lookat: transitionComplete emitted TRUE"));
 }
 
+TEST_CASE("navigation: a LOOKAT click shorter than a frame still starts the transition") {
+  auto w = makeWorld({"LOOKAT"}, {0,0,10});
+  navOf(w->ctx)->setTransitionTime(1.0);
+  w->ctx.tick(0.0);
+  const SFVec3f p0 = camPos(w->ctx);
+  w->ctx.setPointerPresent(true);
+  w->ctx.setPointer(Ray{{0,0,10},{0,0,-1}});
+  w->ctx.setPointerButton(true);
+  w->ctx.setPointerButton(false);
+  w->ctx.tick(0.1); // the queued press picks the box
+  w->ctx.tick(0.5);
+  CHECK(dist(p0, camPos(w->ctx)) > 1e-3f);
+}
+
 TEST_CASE("navigation: NONE is inert") {
   auto w = makeWorld({"NONE"}, {0,0,10});
   SFVec3f p0 = camPos(w->ctx);

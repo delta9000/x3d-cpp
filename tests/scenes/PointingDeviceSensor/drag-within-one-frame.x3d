@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE X3D PUBLIC "ISO//Web3D//DTD X3D 4.0//EN" "https://www.web3d.org/specifications/x3d-4.0.dtd">
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <meta name="description" content="A press, a move and a release inside one frame still drag the PlaneSensor from where it was pressed."/>
+  </head>
+  <Scene>
+    <Transform DEF="Mover">
+      <Transform translation="0 5 0">
+        <Shape><Appearance><Material/></Appearance><Box size="2 2 0.2"/></Shape>
+      </Transform>
+    </Transform>
+    <Group>
+      <PlaneSensor DEF="Drag"/>
+      <Shape><Appearance><Material/></Appearance><Box size="2 2 0.2"/></Shape>
+    </Group>
+    <ROUTE fromNode="Drag" fromField="translation_changed" toNode="Mover" toField="set_translation"/>
+  </Scene>
+</X3D>

@@ -169,6 +169,29 @@ TEST_CASE("Session: Anchors can activate with SDK navigation disabled") {
   CHECK(session->anchorDiagnostics().front().sourceUrl == "/session-fallback");
 }
 
+TEST_CASE("Session: an Anchor click shorter than a frame still follows the link") {
+  sdk::SessionOptions options;
+  options.interaction.anchors = true;
+  unsigned activations = 0;
+  options.anchorHandler = [&](sdk::X3DNode *, const auto &, const auto &) { ++activations; };
+  auto doc = sdk::parseDocument(R"(
+<X3D profile='Interactive' version='4.0'><Scene>
+  <Viewpoint position='0 0 10'/>
+  <Anchor DEF='Link' url='"next.x3d"'><Shape><Box/></Shape></Anchor>
+</Scene></X3D>)");
+  auto session = sdk::RuntimeSession::create(std::move(doc), options);
+  auto &ctx = session->context();
+  session->tick(0);
+  ctx.setPointerPresent(true);
+  ctx.setPointer(sdk::Ray{{0, 0, 10}, {0, 0, -1}});
+  ctx.setPointerButton(true);
+  ctx.setPointerButton(false);
+  session->tick(0.1); // the press
+  CHECK(activations == 0);
+  session->tick(0.2); // the release, one tick later
+  CHECK(activations == 1);
+}
+
 TEST_CASE("Session: interaction targets reflect nested Anchor and sensor arbitration") {
   sdk::SessionOptions options;
   options.interaction.pointingSensors = true;

@@ -2747,8 +2747,9 @@ x3d_status x3d_session_set_pointer(x3d_session *pointer, const x3d_pointer *inpu
     ctx.setPointer(sdk::Ray{{in.ray_origin[0], in.ray_origin[1], in.ray_origin[2]},
                             {in.ray_direction[0], in.ray_direction[1], in.ray_direction[2]}});
     ctx.setPointerModifiers(in.modifiers & (X3D_MODIFIER_SHIFT | X3D_MODIFIER_CTRL | X3D_MODIFIER_ALT));
-    ctx.setPointerButton(in.button != 0);
+    // The button change is queued with the state of this call, presence included.
     ctx.setPointerPresent(in.present != 0);
+    ctx.setPointerButton(in.button != 0);
   });
 }
 
