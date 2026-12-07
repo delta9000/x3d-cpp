@@ -3221,8 +3221,7 @@ int main(int argc, char **argv) {
           // Determine which shader path to take.
           const bool forceUnlit = !g.hasNormals
                                    || (mat.model == ex::MaterialModel::Unlit);
-          const bool hasAuthor = it.shaderProgram.has_value()
-                                  && it.shaderProgram->isValid;
+          const bool hasAuthor = it.shaderProgram.has_value();
           const bool wantPbr   = !forceUnlit && !hasAuthor
                                   && (mat.model == ex::MaterialModel::Physical)
                                   && pbrProg;
