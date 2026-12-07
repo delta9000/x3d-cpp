@@ -873,6 +873,10 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   4.8 GB array); joint indices past `int` no longer overflow a cast. The DDS
   decoder refuses a cube map with no faces (a 128-byte header sized 6 GiB) and
   the .vol decoder checks its data type before casting it.
+- **Wide nodes read in linear time.** Every reader appended each MFNode child
+  by copying the parent's whole child list, so one Group with 20,000 children
+  took seconds to minutes. The XML, ClassicVRML and JSON readers now collect a
+  parent's children while reading its body and write each field once.
 - **Text outputs are events.** `TextSystem` (attached by
   `attachStandardRuntime`) sends Text `origin`, `lineBounds` and `textBounds`
   at the timestamp of each redraw, so ROUTEs from them run in the same tick;

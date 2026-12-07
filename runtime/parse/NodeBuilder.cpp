@@ -119,7 +119,7 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
 
   if (target->type == X3DFieldType::SFNode) {
     target->set(parent, std::any(child));
-  } else { // MFNode: append to the existing vector
+  } else if (!ChildBatch::append(parent, *target, child)) { // MFNode: append
     std::any cur = target->get(parent);
     auto vec =
         std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(cur);
@@ -129,6 +129,41 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
 
   if (scene)
     scene->recordChildField(&parent, target->x3dName);
+  return true;
+}
+
+namespace {
+thread_local ChildBatch *innermostBatch = nullptr;
+} // namespace
+
+ChildBatch::ChildBatch(x3d::nodes::X3DNode &parent)
+    : parent_(parent), outer_(innermostBatch) {
+  innermostBatch = this;
+}
+
+ChildBatch::~ChildBatch() { innermostBatch = outer_; }
+
+void ChildBatch::flush() {
+  for (auto &p : pending_) {
+    std::any cur = p.field->get(parent_);
+    auto vec = std::any_cast<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>>(std::move(cur));
+    vec.insert(vec.end(), std::make_move_iterator(p.children.begin()),
+               std::make_move_iterator(p.children.end()));
+    p.field->set(parent_, std::any(std::move(vec)));
+  }
+  pending_.clear();
+}
+
+bool ChildBatch::append(x3d::nodes::X3DNode &parent, const FieldInfo &field,
+                        const std::shared_ptr<x3d::nodes::X3DNode> &child) {
+  ChildBatch *batch = innermostBatch;
+  if (!batch || &batch->parent_ != &parent || !field.isReadable()) return false;
+  for (auto &p : batch->pending_)
+    if (p.field == &field) {
+      p.children.push_back(child);
+      return true;
+    }
+  batch->pending_.push_back({&field, {child}});
   return true;
 }
 

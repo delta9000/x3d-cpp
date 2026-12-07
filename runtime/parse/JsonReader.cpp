@@ -245,7 +245,9 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
       typeName == "PackagedShader" || typeName == "ShaderProgram")
     captureAuthorInterface(*body, node, scene, currentProtoBody);
 
-  // Pass 2: "-childField" members (arrays of child node objects).
+  // Pass 2: "-childField" members (arrays of child node objects). The batch
+  // writes each MFNode field once, so a parent with n children costs O(n).
+  build::ChildBatch children(*node);
   for (const auto &kv : body->object) {
     const std::string &key = kv.first;
     const json::Value *val = kv.second.get();
@@ -256,6 +258,7 @@ JsonReader::readNode(const json::Value &wrapper, runtime::Scene &scene,
     std::string slot = key.substr(1); // strip '-'
     attachChildren(*node, slot, *val, scene, node, currentProtoBody);
   }
+  children.flush();
 
   return node;
 }

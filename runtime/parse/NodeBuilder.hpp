@@ -57,6 +57,38 @@ bool attachChild(x3d::nodes::X3DNode &parent, std::string_view slot,
                  const std::shared_ptr<x3d::nodes::X3DNode> &child,
                  runtime::Scene *scene = nullptr);
 
+/// Collects the MFNode children attached to one parent while the parent's
+/// body is read, and writes each field once at flush(). Appending through the
+/// reflection thunks copies the whole vector, so a parent with n children cost
+/// O(n^2) without it. While a batch is the innermost one on this thread,
+/// attachChild (here and in XmlReader) appends to it for its own parent and
+/// writes other parents directly. Unflushed children are dropped when the
+/// batch is destroyed, which only happens when reading the parent threw.
+class ChildBatch {
+public:
+  explicit ChildBatch(x3d::nodes::X3DNode &parent);
+  ~ChildBatch();
+  ChildBatch(const ChildBatch &) = delete;
+  ChildBatch &operator=(const ChildBatch &) = delete;
+
+  /// Write every collected field: one get, one append and one set each.
+  void flush();
+
+  /// Queue `child` for `field` of `parent` when the innermost batch belongs to
+  /// `parent`; false (nothing queued) otherwise.
+  static bool append(x3d::nodes::X3DNode &parent, const FieldInfo &field,
+                     const std::shared_ptr<x3d::nodes::X3DNode> &child);
+
+private:
+  struct Pending {
+    const FieldInfo *field;
+    std::vector<std::shared_ptr<x3d::nodes::X3DNode>> children;
+  };
+  x3d::nodes::X3DNode &parent_;
+  ChildBatch *outer_;
+  std::vector<Pending> pending_;
+};
+
 /// Node-child fields of `node`, ordered by the authored child-field order
 /// recorded in `scene` (when present), then any remaining node-child fields in
 /// static declaration order. Round-trip writers iterate this instead of the raw
