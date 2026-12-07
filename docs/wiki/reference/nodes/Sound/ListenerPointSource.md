@@ -19,9 +19,9 @@ ListenerPointSource node represents position and orientation of a person listeni
 | Specification | [ListenerPointSource](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#ListenerPointSource) (4.1 draft) |
 | Inherits | X3DSoundSourceNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ? No scene evidence yet |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 4 of 16 fields |
 
 ## Fields
@@ -49,10 +49,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **SND-LISTENER-REGISTER** [minor/open] (16.4): A ListenerPointSource in the scene has no effect until the host passes it to SoundSystem::setListener; SoundSystem does not find it in the scene, so SpatialSound follows the view instead.
-    - No runtime, session or C ABI code calls setListener; only the sound tests do.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (10)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -60,6 +59,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SND-3** [major/fixed] (16.4 (SpatialSound, ListenerPointSource)): SpatialSound.enableHRTF renders binaurally through a spherical-head structural HRTF (ADR-0105).
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **SND-LISTENER-REGISTER** [minor/fixed] (16.4.13): SoundSystem picks up a scene ListenerPointSource when it attaches the scene; setListener stays as a host override.
+    - **SND-LISTENER-SINGLE** [minor/closed · interpretation] (16.4.13): One ListenerPointSource is heard from at a time, as with one Web Audio AudioListener; a listener in an audio graph's children adds no signal.
     - **UOM-SND-1** [minor/closed · uom] (16.4): The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below.
     - **SND-GAIN-TYPE** [low/closed · uom] (16.4.13): gain typed SFInt32 in ISO prose vs SFFloat in X3DUOM; engine correct-by-UOM.
 
