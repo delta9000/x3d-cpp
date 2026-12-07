@@ -154,7 +154,10 @@ The `Browser` services beyond these (`currentScene`, `createNode`,
 `createX3DFromURL`, `loadURL`, `replaceWorld`, the property forms) are one op
 table, `runtime/script/BrowserServices.cpp`, that both engines expose through
 a single native and an ES5 prelude; the script-side surface is in
-[Script ECMAScript API](../script-api.md).
+[Script ECMAScript API](../script-api.md). The DEF, IMPORT and EXPORT table services
+read and edit `Scene::defs`, `imports` and `exports` through `runtime/SceneNames.hpp`
+(`scene_names`), which the [Java Script host](../../explanation/external-script-hosts.md)
+uses too; an IMPORT update rewires through `wireInlineImports`.
 
 A write or route call that `directOutput` forbids throws `std::logic_error`,
 the safest response to the "result is UNDEFINED" clause of §29.4.1.

@@ -579,3 +579,78 @@ TEST_CASE("browser services: a Script that removes nodes as the session starts")
     CHECK(translation(*session) == core::SFVec3f{0, 0, 0});
   }
 }
+
+TEST_CASE("browser services: currentScene reads and changes named, imported and exported "
+          "nodes") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.inlineResolver = [](const std::vector<std::string> &,
+                                const std::string &) -> std::shared_ptr<Scene> {
+      auto child = codec::parseDocument(scene(
+          "<Transform DEF='Inner' translation='1 2 3'/><Group DEF='Other'/>"
+          "<EXPORT localDEF='Inner' AS='Out'/><EXPORT localDEF='Other'/>"));
+      return std::make_shared<Scene>(std::move(child.scene));
+    };
+    const std::string code =
+        "var s = Browser.currentScene, log = [];"
+        "function tryIt(f) { try { return f(); } catch (e) { return 'threw'; } }"
+        "var ticks = 0;"
+        // The Inline loads on the first tick.
+        "function prepareEvents() { if (++ticks != 2) return;"
+        // IMPORT as authored, then re-imported under another name.
+        " log.push(s.getImportedNode('In').translation.x);"
+        " s.updateImportedNode(s.getNamedNode('I'), 'Other', 'O2');"
+        " log.push(s.getImportedNode('O2') ? 'node' : 'none');"
+        " log.push(tryIt(function () { s.updateImportedNode(s.getNamedNode('I'), 'Nope'); }));"
+        " s.removeImportedNode('In');"
+        " log.push(tryIt(function () { return s.getImportedNode('In'); }));"
+        // EXPORT of this scene.
+        " log.push(s.getExportedNode('E').translation.y);"
+        " s.updateExportedNode('E2', s.getNamedNode('T'));"
+        " log.push(s.getExportedNode('E2').translation.y);"
+        " s.removeExportedNode('E');"
+        " log.push(tryIt(function () { return s.getExportedNode('E'); }));"
+        " log.push(tryIt(function () { s.updateExportedNode('X', s.createNode('Group')); }));"
+        // DEF names.
+        " s.updateNamedNode('Again', s.getNamedNode('T'));"
+        " log.push(s.getNamedNode('Again').translation.y);"
+        " s.removeNamedNode('Again');"
+        " log.push(tryIt(function () { return s.getNamedNode('Again'); }));"
+        " out = log.join(',');"
+        "}";
+    auto session = RuntimeSession::create(
+        codec::parseDocument(scene(
+            "<WorldInfo DEF='W'/><Transform DEF='T' translation='0 5 0'/>"
+            "<Inline DEF='I' url='&quot;child.x3d&quot;'/>"
+            "<IMPORT inlineDEF='I' importedDEF='Out' AS='In'/><EXPORT localDEF='T' AS='E'/>"
+            "<Script DEF='S' directOutput='true'>"
+            "<field name='out' type='SFString' accessType='outputOnly'/><![CDATA[ecmascript:" +
+            code + "]]></Script>"
+            "<ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>")),
+        options);
+    session->tick(0);
+    session->tick(1);
+    CHECK(title(*session) == "1,node,threw,threw,5,5,threw,threw,5,threw");
+    CHECK(session->scene().exports.size() == 1);
+  }
+}
+
+TEST_CASE("browser services: DEF, IMPORT and EXPORT edits need directOutput") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "function t(f) { try { f(); log.push('ok'); } catch (e) { log.push('denied'); } }"
+        "var s, log = []; function initialize() { s = Browser.currentScene;"
+        "t(function () { s.updateNamedNode('N', s.getNamedNode('T')); });"
+        "t(function () { s.removeNamedNode('T'); });"
+        "t(function () { s.updateExportedNode('E', s.getNamedNode('T')); });"
+        "t(function () { s.removeExportedNode('E'); });"
+        "t(function () { s.removeImportedNode('I'); });"
+        "out = log.join(','); }", "", false));
+    session->tick(0);
+    CHECK(title(*session) == "denied,denied,denied,denied,denied");
+    CHECK(session->scene().resolve("T"));
+  }
+}

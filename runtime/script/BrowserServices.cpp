@@ -1,5 +1,6 @@
 #include "BrowserServices.hpp"
 
+#include "SceneNames.hpp"
 #include "X3DScene.hpp"
 #include "x3d/nodes/X3DNodeFactory.hpp"
 
@@ -62,6 +63,89 @@ std::any namedNode(SaiContext &sai, std::vector<std::any> &args) {
   if (it == scene.defs.end() || !it->second)
     throw std::invalid_argument("getNamedNode: INVALID_NAME '" + name + "'");
   return SFNode(it->second);
+}
+
+[[noreturn]] std::any invalidName(const char *op, const std::string &name) {
+  throw std::invalid_argument(std::string(op) + ": INVALID_NAME '" + name + "'");
+}
+
+std::any updateNamedNode(SaiContext &sai, std::vector<std::any> &args) {
+  requireSceneWrite(sai, "updateNamedNode");
+  const auto &name = arg<SFString>(args, 0);
+  auto &node = arg<SFNode>(args, 1);
+  if (!node) throw std::invalid_argument("updateNamedNode: INVALID_NODE (null or disposed node)");
+  if (name.empty()) return invalidName("updateNamedNode", name);
+  scene_names::updateNamed(sceneOf(sai, "updateNamedNode"), name, node);
+  return {};
+}
+
+std::any removeNamedNode(SaiContext &sai, std::vector<std::any> &args) {
+  requireSceneWrite(sai, "removeNamedNode");
+  const auto &name = arg<SFString>(args, 0);
+  if (scene_names::removeNamed(sceneOf(sai, "removeNamedNode"), name) != scene_names::Status::Ok)
+    return invalidName("removeNamedNode", name);
+  return {};
+}
+
+std::any importedNode(SaiContext &sai, std::vector<std::any> &args) {
+  const auto &name = arg<SFString>(args, 0);
+  SFNode node = scene_names::importedNode(sceneOf(sai, "getImportedNode"), name);
+  if (!node) return invalidName("getImportedNode", name);
+  return node;
+}
+
+std::any updateImportedNode(SaiContext &sai, std::vector<std::any> &args) {
+  requireSceneWrite(sai, "updateImportedNode");
+  auto &inl = arg<SFNode>(args, 0);
+  const auto &exported = arg<SFString>(args, 1);
+  const auto &alias = arg<SFString>(args, 2);
+  if (alias.empty()) return invalidName("updateImportedNode", alias);
+  switch (scene_names::updateImported(sceneOf(sai, "updateImportedNode"), inl.get(), exported,
+                                      alias)) {
+  case scene_names::Status::Ok: return {};
+  case scene_names::Status::NotExported: return invalidName("updateImportedNode", exported);
+  default:
+    throw std::invalid_argument(
+        "updateImportedNode: INVALID_NODE (not a loaded Inline with a DEF name)");
+  }
+}
+
+std::any removeImportedNode(SaiContext &sai, std::vector<std::any> &args) {
+  requireSceneWrite(sai, "removeImportedNode");
+  const auto &name = arg<SFString>(args, 0);
+  if (scene_names::removeImported(sceneOf(sai, "removeImportedNode"), name) !=
+      scene_names::Status::Ok)
+    return invalidName("removeImportedNode", name);
+  return {};
+}
+
+std::any exportedNode(SaiContext &sai, std::vector<std::any> &args) {
+  const auto &name = arg<SFString>(args, 0);
+  SFNode node = scene_names::exportedNode(sceneOf(sai, "getExportedNode"), name);
+  if (!node) return invalidName("getExportedNode", name);
+  return node;
+}
+
+std::any updateExportedNode(SaiContext &sai, std::vector<std::any> &args) {
+  requireSceneWrite(sai, "updateExportedNode");
+  const auto &name = arg<SFString>(args, 0);
+  auto &node = arg<SFNode>(args, 1);
+  Scene &scene = sceneOf(sai, "updateExportedNode");
+  const std::string def = scene_names::defNameOf(scene, node.get());
+  if (def.empty())
+    throw std::invalid_argument("updateExportedNode: INVALID_NODE (the node has no DEF name)");
+  if (name.empty()) return invalidName("updateExportedNode", name);
+  scene_names::updateExported(scene, def, name);
+  return {};
+}
+
+std::any removeExportedNode(SaiContext &sai, std::vector<std::any> &args) {
+  requireSceneWrite(sai, "removeExportedNode");
+  const auto &name = arg<SFString>(args, 0);
+  if (scene_names::removeExported(sceneOf(sai, "removeExportedNode"), name) !=
+      scene_names::Status::Ok)
+    return invalidName("removeExportedNode", name);
+  return {};
 }
 
 std::any createNode(SaiContext &sai, std::vector<std::any> &args) {
@@ -135,12 +219,24 @@ std::any replaceWorld(SaiContext &sai, std::vector<std::any> &args) {
   return {};
 }
 
+// Ops are named by the native call, not the script-visible method: the
+// DEF/IMPORT/EXPORT edits take ECMAScript's argument order (ISO/IEC 19777-1),
+// which differs from the X3DRC Java host's own ops of the same method names.
 const std::vector<Op> &ops() {
   static const std::vector<Op> table = {
       {"currentSpeed", {}, T::SFFloat, currentSpeed},
       {"worldURL", {}, T::SFString, worldUrl},
       {"rootNodes", {}, T::MFNode, rootNodes},
       {"getNamedNode", {T::SFString}, T::SFNode, namedNode},
+      {"defs.update", {T::SFString, T::SFNode}, std::nullopt, updateNamedNode},
+      {"defs.remove", {T::SFString}, std::nullopt, removeNamedNode},
+      {"imports.get", {T::SFString}, T::SFNode, importedNode},
+      {"imports.update", {T::SFNode, T::SFString, T::SFString}, std::nullopt,
+       updateImportedNode},
+      {"imports.remove", {T::SFString}, std::nullopt, removeImportedNode},
+      {"exports.get", {T::SFString}, T::SFNode, exportedNode},
+      {"exports.update", {T::SFString, T::SFNode}, std::nullopt, updateExportedNode},
+      {"exports.remove", {T::SFString}, std::nullopt, removeExportedNode},
       {"createNode", {T::SFString}, T::SFNode, createNode},
       {"addRootNode", {T::SFNode}, std::nullopt, addRootNode},
       {"removeRootNode", {T::SFNode}, std::nullopt, removeRootNode},
@@ -187,6 +283,17 @@ const char *const kBrowserPrelude = R"JS((function (B) {
   getter(scene, 'rootNodes', function () { return call('rootNodes'); });
   getter(scene, 'worldURL', function () { return call('worldURL'); });
   scene.getNamedNode = function (name) { return call('getNamedNode', String(name)); };
+  scene.updateNamedNode = function (name, node) { call('defs.update', String(name), node); };
+  scene.removeNamedNode = function (name) { call('defs.remove', String(name)); };
+  scene.getImportedNode = function (name) { return call('imports.get', String(name)); };
+  scene.updateImportedNode = function (inline, exported, imported) {
+    call('imports.update', inline, String(exported),
+         String(imported === undefined ? exported : imported));
+  };
+  scene.removeImportedNode = function (name) { call('imports.remove', String(name)); };
+  scene.getExportedNode = function (name) { return call('exports.get', String(name)); };
+  scene.updateExportedNode = function (name, node) { call('exports.update', String(name), node); };
+  scene.removeExportedNode = function (name) { call('exports.remove', String(name)); };
   scene.createNode = function (type) { return call('createNode', String(type)); };
   scene.addRootNode = function (node) { call('addRootNode', node); };
   scene.removeRootNode = function (node) { call('removeRootNode', node); };
