@@ -169,3 +169,53 @@ TEST_CASE("session scripts: a Script inside a late Inline runs and fetches "
                       "mover.js", "https://example.test/sub"}) !=
         host.scriptAsks.end());
 }
+
+TEST_CASE("session scripts: a directOutput write is an input event to the "
+          "target (§29.2.6)") {
+  const std::string body =
+      "<Transform DEF='T'/><Transform DEF='Copy'/><Transform DEF='Echo'/>"
+      "<Transform DEF='Moved'/><Transform DEF='Relayed'/>"
+      "<PositionInterpolator DEF='P' key='0 1' keyValue='0 0 0 10 0 0'/>"
+      "<Script DEF='B'>"
+      "<field name='set_v' type='SFVec3f' accessType='inputOnly'/>"
+      "<field name='out' type='SFVec3f' accessType='outputOnly'/>"
+      "<![CDATA[ecmascript: function set_v(v) { out = v; }]]></Script>"
+      "<Script DEF='A' directOutput='true'>"
+      "<field name='t' type='SFNode' accessType='initializeOnly'>"
+      "<Transform USE='T'/></field>"
+      "<field name='p' type='SFNode' accessType='initializeOnly'>"
+      "<PositionInterpolator USE='P'/></field>"
+      "<field name='b' type='SFNode' accessType='initializeOnly'>"
+      "<Script USE='B'/></field>"
+      "<field name='echo' type='SFVec3f' accessType='outputOnly'/>"
+      "<![CDATA[ecmascript: function initialize() {"
+      " t.translation = new SFVec3f(1, 2, 3); echo = t.translation;"
+      " p.set_fraction = 0.5; b.set_v = new SFVec3f(7, 8, 9); }]]></Script>"
+      "<ROUTE fromNode='T' fromField='translation_changed' toNode='Copy' "
+      "toField='set_translation'/>"
+      "<ROUTE fromNode='A' fromField='echo' toNode='Echo' "
+      "toField='translation'/>"
+      "<ROUTE fromNode='P' fromField='value_changed' toNode='Moved' "
+      "toField='translation'/>"
+      "<ROUTE fromNode='B' fromField='out' toNode='Relayed' "
+      "toField='translation'/>";
+  SessionOptions options;
+  options.scripts = ecmascript();
+  auto session =
+      RuntimeSession::create(codec::parseDocument(scene(body)), options);
+  session->tick(0);
+  const auto is = [&](const std::string &def, float x, float y, float z) {
+    const auto v = translation(*session, def);
+    CHECK_MESSAGE((v.x == x && v.y == y && v.z == z), def);
+  };
+  is("T", 1, 2, 3);
+  // The event is sent when initialize() completes, so the script read the
+  // previous value (ISO/IEC 19777-1 §4.3.5.2.2).
+  is("Echo", 0, 0, 0);
+  // ROUTEs from the written field fan out in the same cascade.
+  is("Copy", 1, 2, 3);
+  // The interpolator handles set_fraction and its output routes on.
+  is("Moved", 5, 0, 0);
+  // Another Script's input handler runs.
+  is("Relayed", 7, 8, 9);
+}

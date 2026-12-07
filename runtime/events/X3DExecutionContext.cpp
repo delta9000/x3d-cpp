@@ -59,6 +59,13 @@ bool X3DExecutionContext::retireCallbacks() noexcept {
     flushDetachedNodes();
     for (const auto &shutdown : scriptShutdown_) shutdown();
     scriptShutdown_.clear();
+    // Deliver what shutdown() sent (its outputs and directOutput events)
+    // while every System can still take them (§29.2.3).
+    try {
+      cascade_.process();
+    } catch (...) {
+      // Teardown cannot report a failed delivery; the context is going away.
+    }
   }
   (void)callbacks_.retire();
   (void)bindings_.retireCallbacks();

@@ -170,7 +170,7 @@ public:
       for (std::size_t i = 0; i < scripts_.size(); ++i) {
         Entry &e = *scripts_[i];
         if (e.handle != kInvalidScriptHandle)
-          e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle));
+          runScript(e, [&] { e.engine->shutdown(std::exchange(e.handle, kInvalidScriptHandle)); });
       }
     }
     scripts_.clear();
@@ -222,7 +222,7 @@ public:
     e->script = nullptr;
     e->deferred.clear();
     if (e->handle != kInvalidScriptHandle)
-      e->engine->shutdown(std::exchange(e->handle, kInvalidScriptHandle));
+      runScript(*e, [&] { e->engine->shutdown(std::exchange(e->handle, kInvalidScriptHandle)); });
     if (iterating_ == 0) purgeDetached();
   }
 
@@ -267,7 +267,7 @@ public:
       Entry &e = *scripts_[i];
       if (e.handle == kInvalidScriptHandle) continue;
       e.receivedEventThisTick = false;  // clear the per-tick receiver flag
-      e.engine->prepareEvents(e.handle, now);
+      runScript(e, [&] { e.engine->prepareEvents(e.handle, now); });
     }
   }
 
@@ -297,7 +297,7 @@ public:
         auto batch = std::exchange(e.deferred, {});
         for (auto &ev : batch) {
           if (e.handle == kInvalidScriptHandle) break;  // retired mid-flush
-          e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp);
+          runScript(e, [&] { e.engine->invoke(e.handle, ev.eventName, ev.value, ev.type, ev.timestamp); });
           e.receivedEventThisTick = true;
           e.lastEventTimestamp = ev.timestamp;
           ran = true;
@@ -305,7 +305,7 @@ public:
         if (e.handle == kInvalidScriptHandle) continue;
         if (!e.deferred.empty()) ran = true;  // handled in the next pass
         if (e.receivedEventThisTick && processed.insert(&e).second) {
-          e.engine->eventsProcessed(e.handle, e.lastEventTimestamp);
+          runScript(e, [&] { e.engine->eventsProcessed(e.handle, e.lastEventTimestamp); });
           ran = true;
         }
         e.receivedEventThisTick = false;  // at most once per cascade
@@ -336,7 +336,7 @@ public:
     Entry *e = entryFor(script);
     if (!e || e->handle == kInvalidScriptHandle) return;
     if (script->getMustEvaluate()) {
-      e->engine->invoke(e->handle, eventName, value, type, timestamp);
+      runScript(*e, [&] { e->engine->invoke(e->handle, eventName, value, type, timestamp); });
       e->receivedEventThisTick = true;
       e->lastEventTimestamp = timestamp;
     } else {
@@ -503,6 +503,18 @@ private:
     UrlRefreshTimer refresh;
   };
 
+  /// Run one script function, then send its directOutput writes as input
+  /// events (§29.2.6; ISO/IEC 19777-1 §4.3.5.2.2), also when it throws.
+  template <class Call> static void runScript(Entry &e, Call &&call) {
+    try {
+      call();
+    } catch (...) {
+      e.sai.commitDirectWrites();
+      throw;
+    }
+    e.sai.commitDirectWrites();
+  }
+
   Entry *entryFor(x3d::nodes::Script *script) {
     for (auto &up : scripts_)
       if (!up->detached && up->script == script) return up.get();
@@ -588,7 +600,7 @@ private:
   void loadAndInitialize(Entry &e, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) return; // already loaded
     if (!resolveAndLoad(e)) return; // pending fetch / no content -> inert
-    e.engine->initialize(e.handle);
+    runScript(e, [&] { e.engine->initialize(e.handle); });
     e.refresh.loaded(ctx.now(), e.script->getAutoRefresh());
   }
 
@@ -640,7 +652,7 @@ private:
    */
   void refresh(Entry &e, X3DExecutionContext &ctx) {
     if (e.handle != kInvalidScriptHandle) {
-      e.engine->shutdown(e.handle);
+      runScript(e, [&] { e.engine->shutdown(e.handle); });
       e.handle = kInvalidScriptHandle;
     }
     e.urlCandidate = 0; // re-run the url preference list from the top
