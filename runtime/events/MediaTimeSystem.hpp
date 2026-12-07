@@ -50,14 +50,14 @@ public:
                    !dynamic_cast<x3d::nodes::MovieTexture *>(node) &&
                    !dynamic_cast<x3d::nodes::BufferAudioSource *>(node))) return;
     if (filterContext_ != &ctx) {
-      // §16.4.2 / §18.4.2: active pitch and speed inputs are ignored, including
+      // §16.4.2 / §18.4.2: active pitch and speed inputs (MovieTexture: both) are ignored, including
       // ROUTEs; §16.4.5 models BufferAudioSource the same way (playbackRate +
       // detune are captured at activation).
       ctx.addInputFilter([](const FieldAddress &a, const std::any &) {
         if (a.field == "pitch")
           if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(a.node))
             return !clip->X3DTimeDependentNode::getIsActive();
-        if (a.field == "speed")
+        if (a.field == "speed" || a.field == "pitch")
           if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(a.node))
             return !movie->X3DTimeDependentNode::getIsActive();
         if (a.field == "playbackRate" || a.field == "detune")

@@ -19,7 +19,7 @@ The Sound node controls the 3D spatialization of sound playback by a child Audio
 | Specification | [Sound](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#Sound) (4.1 draft) |
 | Inherits | X3DSoundNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 5 of 14 fields |
@@ -33,7 +33,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `children` | MFNode | inputOutput |  |  | 4.1 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)); UOM-SND-1 (closed, uom) |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `direction` | SFVec3f | inputOutput | `0 0 1` |  | 3.0 | 1 |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — | **Gap:** SND-ENABLED-IGNORED (open) |
+| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — | SND-ENABLED-IGNORED (fixed) |
 | `intensity` | SFFloat | inputOutput | `1` | [0, 1] | 3.0 | 1 |  |
 | `location` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | 1 |  |
 | `maxBack` | SFFloat | inputOutput | `10` | [0, ∞) | 3.0 | — |  |
@@ -47,10 +47,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **SND-ENABLED-IGNORED** [minor/open] (16.4): enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node.
-    - SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **AUD-MEDIA-4** [major/closed] (16.4.17): Sound.source may be a MovieTexture, but SoundSystem builds only AudioClip sources.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -58,6 +57,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **SND-ENABLED-IGNORED** [minor/fixed] (16.4): enabled FALSE silences a Sound or SpatialSound, turns a channel node into a plain connection, and drops a PeriodicWave from its oscillator.
     - **SND-UNUSED-FIELDS** [minor/fixed] (16.2.2, 16.4.12, 16.4.13, 12.4.1, 12.4.2): Sound and SpatialSound priority rank voices for SoundSystem::setMaxVoices, and AcousticProperties reach the host on every render material.
     - **UOM-SND-1** [minor/closed · uom] (16.4): The UOM and the 4.1 draft Sound field tables differ on a few nodes; each difference is settled below.
 

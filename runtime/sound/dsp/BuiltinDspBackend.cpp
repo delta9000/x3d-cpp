@@ -942,10 +942,14 @@ struct BuiltinDspBackend::Impl {
       renderPanner(n, voice, pull);
       return;
     case NodeKind::ChannelMerger:
-      // As for the other processors: disabled passes the merged input through
-      // without gain; enabled but not active renders silence.
-      mergeChannels(n, out, pull, p.enabled ? p.gain : 1.0f);
-      if (p.enabled && n.timeState != 1) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
+      // §16.3.1: a disabled merger passes its inputs through unmodified, mixed
+      // as any node mixes them; enabled but not active renders silence.
+      if (!p.enabled) {
+        out = sumInputs(n, pull);
+        return;
+      }
+      mergeChannels(n, out, pull, p.gain);
+      if (n.timeState != 1) std::fill(out.samples.begin(), out.samples.end(), 0.0f);
       return;
     default:
       out = sumInputs(n, pull);

@@ -595,6 +595,14 @@ if(X3D_CPP_BUILD_TESTS)
     target_link_libraries(x3d_sound_priority PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
     add_test(NAME x3d_sound_priority COMMAND x3d_sound_priority)
 
+    # §16.3 enabled on Sound, SpatialSound, channel nodes and PeriodicWave;
+    # §18.4.2 MovieTexture gain and pitch on its sound track.
+    add_executable(x3d_sound_enabled
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/dsp/BuiltinDspBackend.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/runtime/sound/tests/sound_enabled_test.cpp")
+    target_link_libraries(x3d_sound_enabled PRIVATE x3d_cpp::x3d_cpp x3d_doctest_main)
+    add_test(NAME x3d_sound_enabled COMMAND x3d_sound_enabled)
+
     # §16.4.9 DynamicsCompressor: SoundSystem graph wiring (recording
     # tier) + feed-forward compressor DSP on the built-in backend (DSP tier).
     add_executable(x3d_sound_dynamics

@@ -40,6 +40,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_sound_system
         x3d_sound_immersive
         x3d_sound_priority
+        x3d_sound_enabled
         x3d_sound_delay
         x3d_sound_dynamics
         x3d_sound_periodicwave
@@ -145,6 +146,7 @@ if(X3D_CPP_BUILD_TESTS)
         x3d_sound_system
         x3d_sound_immersive
         x3d_sound_priority
+        x3d_sound_enabled
         x3d_sound_delay
         x3d_sound_dynamics
         x3d_sound_periodicwave

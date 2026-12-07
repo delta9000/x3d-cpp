@@ -19,7 +19,7 @@ PeriodicWave defines a periodic waveform that can be used to shape the output of
 | Specification | [PeriodicWave](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#PeriodicWave) (4.1 draft) |
 | Inherits | X3DSoundNode |
 | containerField | `periodicWave` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 4 of 6 fields |
@@ -31,7 +31,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | 1 | **Gap:** SND-ENABLED-IGNORED (open) |
+| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | 1 | SND-ENABLED-IGNORED (fixed) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
 | `optionsImag` | MFFloat | inputOutput |  |  | 4.0 | 1 |  |
 | `optionsReal` | MFFloat | inputOutput |  |  | 4.0 | 1 |  |
@@ -39,10 +39,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **SND-ENABLED-IGNORED** [minor/open] (16.4): enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node.
-    - SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -50,6 +49,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SND-9** [minor/fixed] (16.4.15, 16.4.18): periodicWave was unread from parsed scenes (the 4.0 bindings predated the 4.1 field), so an embedder had to register each PeriodicWave by hand.
+    - **SND-ENABLED-IGNORED** [minor/fixed] (16.4): enabled FALSE silences a Sound or SpatialSound, turns a channel node into a plain connection, and drops a PeriodicWave from its oscillator.
 
 ## Scenes
 
