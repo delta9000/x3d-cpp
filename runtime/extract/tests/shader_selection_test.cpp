@@ -106,8 +106,6 @@ TEST_CASE("ComposedShader reaches RenderItem::shaderProgram with its uniforms") 
                part("VERTEX", kVert) + part("FRAGMENT", kFrag) + "</ComposedShader>"));
   const auto &p = h.item().shaderProgram;
   REQUIRE(p.has_value());
-  CHECK(p->isSelected);
-  CHECK(p->isValid);
   CHECK(p->language == "GLSL");
   REQUIRE(p->stages.size() == 2);
   CHECK(p->stages[0].stage == ex::ShaderStageDesc::Stage::Vertex);
@@ -503,7 +501,6 @@ TEST_CASE("GEOMETRY and tessellation parts join the program's stages") {
   for (const auto &stage : h.item().shaderProgram->stages) stages.push_back(stage.stage);
   CHECK(stages == std::vector<S>{S::Vertex, S::TessControl, S::TessEval, S::Geometry,
                                  S::Fragment});
-  CHECK(h.item().shaderProgram->isValid);
 }
 
 TEST_CASE("Node-valued author fields reach the descriptor from every encoding") {

@@ -224,8 +224,10 @@ enum {
   X3D_SFMATRIX3D = 37, X3D_MFMATRIX3D = 38,
   X3D_SFMATRIX4D = 39, X3D_MFMATRIX4D = 40,
   X3D_SFENUM = 41, X3D_MFENUM = 42,
-  /* Reported by x3d_field_desc only: node values do not cross this API. */
-  X3D_SFNODE = 43, X3D_MFNODE = 44
+  /* Reported by x3d_field_desc and x3d_shader_field_data only: node and
+   * image values do not cross the field calls. */
+  X3D_SFNODE = 43, X3D_MFNODE = 44,
+  X3D_SFIMAGE = 45, X3D_MFIMAGE = 46
 };
 
 typedef struct x3d_string {
@@ -310,6 +312,11 @@ typedef struct x3d_mesh_data {
   const float *tangents;
   /* 1 for Text glyph quads: texcoords locate glyphs in the host's atlas. */
   uint8_t glyph_mesh;
+  /* §31.4.2 vertex attribute streams: read with x3d_mesh_vertex_attribute. */
+  size_t vertex_attribute_count;
+  /* §24.4.3 FogCoordinate: 1 float per vertex in [0, 1] (0 unfogged, 1 the
+   * fog colour) replacing the depth from the viewer distance, or NULL. */
+  const float *fog_depths;
 } x3d_mesh_data;
 
 /* The count is for live placements in the last extracted feed. Get IDs from
@@ -338,6 +345,15 @@ X3D_C_API x3d_status x3d_mesh_texcoord_set(const x3d_mesh *mesh, size_t set, con
  * 3 floats per vertex (a 4D coordinate is divided by q). X3D_ERR_NOT_FOUND when
  * the mesh has none. */
 X3D_C_API x3d_status x3d_mesh_texcoords3(const x3d_mesh *mesh, const float **out);
+/* §31.4.2 one FloatVertexAttribute or Matrix3/4VertexAttribute stream:
+ * `components` floats per vertex (a matrix row by row), vertex-major. */
+typedef struct x3d_vertex_attribute_data {
+  const char *name;            /* The attribute name a shader binds. */
+  uint32_t components;         /* 1-4, 9 or 16. */
+  const float *values;         /* vertex_count * components floats. */
+} x3d_vertex_attribute_data;
+X3D_C_API x3d_status x3d_mesh_vertex_attribute(const x3d_mesh *mesh, size_t index,
+                                              x3d_vertex_attribute_data *out);
 X3D_C_API void x3d_mesh_free(x3d_mesh *mesh);
 
 typedef struct x3d_material x3d_material;
@@ -378,6 +394,9 @@ typedef struct x3d_material_data {
   uint8_t filled, hatched;
   float hatch_color[3];
   int32_t hatch_style;
+  /* §12.2.3: the back material has the front's model and texture slots. A
+   * host may draw both faces with the front when it is 0. 1 without one. */
+  uint8_t back_material_constraint_met;
 } x3d_material_data;
 
 typedef uint32_t x3d_texture_slot;
@@ -490,6 +509,12 @@ typedef struct x3d_texture_data {
   int32_t border_width;          /* 0 or 1 texels. */
   float texture_priority;        /* 0 (lowest) to 1. */
   x3d_texture_compression texture_compression;
+  /* §18.4.3 MultiTexture blending of this stage; "" and white, 1 for a
+   * texture that is not a MultiTexture stage. */
+  const char *multi_source;
+  const char *multi_function;
+  float multi_color[3];
+  float multi_alpha;
 } x3d_texture_data;
 
 /* An owned copy of the placement's material and texture descriptors. */
@@ -954,6 +979,85 @@ X3D_C_API x3d_status x3d_session_field_desc(const x3d_session *session, const x3
 X3D_C_API x3d_status x3d_session_find_field(const x3d_session *session, const x3d_node *node,
                                            const char *field, x3d_field_desc *out);
 
+/* ---- Render feed: §31 programmable shaders ---- */
+
+/* The program a placement draws with instead of its material: the first
+ * supported, valid entry of Appearance.shaders (§31.2.2.3), assembled from a
+ * ComposedShader's ShaderParts or a ProgramShader's ShaderPrograms. */
+typedef struct x3d_shader x3d_shader;
+
+typedef uint32_t x3d_shader_stage;
+enum {
+  X3D_SHADER_VERTEX = 1, X3D_SHADER_FRAGMENT = 2, X3D_SHADER_GEOMETRY = 3,
+  X3D_SHADER_TESS_CONTROL = 4, X3D_SHADER_TESS_EVALUATION = 5
+};
+
+typedef struct x3d_shader_data {
+  const char *language;        /* The selected shader's language: "GLSL". */
+  size_t stage_count;          /* In part order. */
+  size_t field_count;          /* ComposedShader fields, or each ShaderProgram's in order. */
+} x3d_shader_data;
+
+typedef struct x3d_shader_stage_data {
+  x3d_shader_stage stage;
+  x3d_string source;           /* The resolved source text (inline, data: or fetched url). */
+  const char *entry_point;
+} x3d_shader_stage_data;
+
+/* One author-declared <field> of the shader with its current value.
+ * `value` is the field's GLSL uniform form (Annex I Table I.3):
+ *   SFFloat, SFDouble, SFTime          -> X3D_SFFLOAT (float)
+ *   SFInt32, SFBool, SFString          -> the same type
+ *   SFVec2f/3f/4f and the d variants   -> X3D_SFVEC2F/3F/4F
+ *   SFRotation (x y z angle), SFQuaternion -> X3D_SFVEC4F
+ *   SFColor, SFColorRGBA               -> the same type
+ *   SFMatrix3f/3d, SFMatrix4f/4d       -> X3D_SFMATRIX3F/4F (row by row)
+ *   an MF field                        -> the MF of its SF element's form
+ *   SFImage, MFImage                   -> X3D_MFINT32: width, height,
+ *     components, then one packed int per pixel (images one after another)
+ * MFString, SFNode and MFNode fields, and an SF field without a value (an
+ * inputOnly field before its first event), have no uniform value (type 0,
+ * count 0); a node field's textures are read with x3d_shader_field_texture. */
+typedef struct x3d_shader_field_data {
+  const char *name;
+  x3d_field_type type;         /* The authored type. */
+  x3d_access access;
+  x3d_value value;
+  size_t texture_count;        /* X3DTextureNodes in an SFNode/MFNode field, in order. */
+} x3d_shader_field_data;
+
+/* An owned copy of the placement's shader program. X3D_ERR_NOT_FOUND when the
+ * placement draws with its material (no Appearance.shaders entry is supported
+ * and valid). updated_material in a delta also covers a program change. The
+ * program's per-vertex inputs are the mesh's x3d_mesh_vertex_attribute streams,
+ * bound by name. */
+X3D_C_API x3d_status x3d_session_item_shader(const x3d_session *session, uint32_t id,
+                                            x3d_shader **out);
+/* Views and strings remain valid until the program is freed. */
+X3D_C_API x3d_status x3d_shader_view(const x3d_shader *shader, x3d_shader_data *out);
+X3D_C_API x3d_status x3d_shader_stage_get(const x3d_shader *shader, size_t index,
+                                         x3d_shader_stage_data *out);
+X3D_C_API x3d_status x3d_shader_field(const x3d_shader *shader, size_t index,
+                                     x3d_shader_field_data *out);
+/* Texture `texture` of field `field`, resolved like a material texture, for a
+ * sampler uniform (Annex I Table I.2: X3D_TEXTURE_3D to sampler3D, CUBE and
+ * GENERATED_CUBE to samplerCube, others to sampler2D). */
+X3D_C_API x3d_status x3d_shader_field_texture(const x3d_shader *shader, size_t field,
+                                             size_t texture, x3d_texture_data *out);
+/* Stage `stage` of that texture (see x3d_texture_data.stage_count). */
+X3D_C_API x3d_status x3d_shader_field_texture_stage(const x3d_shader *shader, size_t field,
+                                                   size_t texture, size_t stage,
+                                                   x3d_texture_data *out);
+X3D_C_API void x3d_shader_free(x3d_shader *shader);
+
+/* A host compile and link check, called on the ticking thread while a program
+ * is selected (during ticks and extraction). `shader` is borrowed for the call;
+ * the x3d_shader_* reads work on it. Return 1 if the program is usable, else 0
+ * and optionally point *error at a NUL-terminated message, copied before the
+ * call returns. Do not call other functions of this API from it. */
+typedef uint8_t (*x3d_shader_validator)(void *user, const x3d_shader *shader,
+                                         const char **error);
+
 /* ---- Interaction: pointer, keys, navigation, viewpoints, Anchors ---- */
 
 /* An Anchor activation that reaches a non-fragment url (§9.4.1). Every view
@@ -1031,6 +1135,12 @@ typedef struct x3d_session_options {
    * the next delta returns X3D_ERR_CANCELLED until x3d_session_snapshot
    * succeeds. NULL: none. Must outlive the session. */
   const x3d_cancel *cancel;
+  /* §31 shaders: ShaderPart and ShaderProgram urls other than data: are
+   * fetched through resource_handler (X3D_RESOURCE_SHADER), else from the
+   * document's directory. shader_validator replaces the built-in check (one
+   * VERTEX and one FRAGMENT part, no duplicate types); NULL keeps it. */
+  x3d_shader_validator shader_validator;
+  void *shader_user;
 } x3d_session_options;
 /* The Script engine linked into this library ("quickjs" or "ecmascript"), or
  * NULL when Scripts cannot run. Static storage. */

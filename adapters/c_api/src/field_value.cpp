@@ -215,16 +215,20 @@ runtime::FieldValue copyInput(const FieldInfo &field, const x3d_value &value) {
   });
 }
 
-x3d_field_type typeTag(const FieldInfo &field) {
-  switch (field.type) {
+x3d_field_type typeTag(const FieldInfo &field) { return typeTag(field.type); }
+
+x3d_field_type typeTag(X3DFieldType type) {
+  switch (type) {
   case X3DFieldType::SFEnum: return X3D_SFENUM;
   case X3DFieldType::MFEnum: return X3D_MFENUM;
   case X3DFieldType::SFNode: return X3D_SFNODE;
   case X3DFieldType::MFNode: return X3D_MFNODE;
+  case X3DFieldType::SFImage: return X3D_SFIMAGE;
+  case X3DFieldType::MFImage: return X3D_MFIMAGE;
   default: break;
   }
   try {
-    return dispatch(field.type, []<class, class, size_t, bool>(x3d_field_type tag) { return tag; });
+    return dispatch(type, []<class, class, size_t, bool>(x3d_field_type tag) { return tag; });
   } catch (const Error &) {
     return 0;
   }

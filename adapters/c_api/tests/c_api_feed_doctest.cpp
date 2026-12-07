@@ -735,3 +735,314 @@ TEST_CASE("C feed: a MovieTexture autoRefresh changes refresh_generation") {
   x3d_delta_free(delta);
   CHECK(generation() == 1);
 }
+
+namespace {
+
+const char *kShaderVert = "void main(){ gl_Position = vec4(0.0); }";
+const char *kShaderFrag = "uniform vec3 uColor; void main(){ gl_FragColor = vec4(uColor, 1.0); }";
+
+std::string shaderField(const x3d_string &s) { return std::string(s.data, s.size); }
+
+x3d_resource_status fetchShader(void *, const char *url, x3d_resource_kind kind,
+                                const uint8_t **data, size_t *size) {
+  const std::string text(url);
+  if (kind != X3D_RESOURCE_SHADER || text.size() < 9 ||
+      text.compare(text.size() - 9, 9, "frag.glsl") != 0)
+    return X3D_RESOURCE_FAILED;
+  *data = reinterpret_cast<const uint8_t *>(kShaderFrag);
+  *size = std::strlen(kShaderFrag);
+  return X3D_RESOURCE_READY;
+}
+
+} // namespace
+
+TEST_CASE("C feed: shader programs with stages, uniforms and sampler textures") {
+  const std::string xml = std::string(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><Material/>
+      <ComposedShader language='GLSL'>
+        <field name='uColor' type='SFColor' accessType='inputOutput' value='1 0 0'/>
+        <field name='uRot' type='SFRotation' accessType='initializeOnly' value='0 1 0 1.5'/>
+        <field name='uTime' type='SFDouble' accessType='inputOutput' value='2.5'/>
+        <field name='uOn' type='SFBool' accessType='inputOutput' value='true'/>
+        <field name='uCount' type='SFInt32' accessType='inputOnly'/>
+        <field name='uWeights' type='MFFloat' accessType='inputOutput' value='1 2 3'/>
+        <field name='uOffsets' type='MFVec2d' accessType='inputOutput' value='1 2 3 4'/>
+        <field name='uBasis' type='SFMatrix3f' accessType='inputOutput' value='1 2 3 4 5 6 7 8 9'/>
+        <field name='uMask' type='SFImage' accessType='inputOutput' value='2 1 1 0x10 0x20'/>
+        <field name='uNames' type='MFString' accessType='inputOutput' value='"a" "b"'/>
+        <field name='uLayers' type='MFNode' accessType='initializeOnly'>
+          <ImageTexture url='"a.png"'/><Material/><PixelTexture image='1 1 1 0x80'/>
+        </field>
+        <ShaderPart type='VERTEX'><![CDATA[)") + kShaderVert + R"(]]></ShaderPart>
+        <ShaderPart type='FRAGMENT' url='"frag.glsl"'/>
+      </ComposedShader></Appearance><Box/></Shape>
+    <Shape><Appearance><Material/></Appearance><Sphere/></Shape>
+  </Scene></X3D>)";
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.resource_handler = fetchShader;
+  Session s(xml, &options);
+  REQUIRE(s.items.size() == 2);
+  int withShader = 0;
+  for (uint32_t id : s.items) {
+    x3d_shader *shader = nullptr;
+    const x3d_status status = x3d_session_item_shader(s.session, id, &shader);
+    if (status == X3D_ERR_NOT_FOUND) continue;
+    REQUIRE(status == X3D_OK);
+    ++withShader;
+    x3d_shader_data d{};
+    REQUIRE(x3d_shader_view(shader, &d) == X3D_OK);
+    CHECK(std::string(d.language) == "GLSL");
+    REQUIRE(d.stage_count == 2);
+    x3d_shader_stage_data st{};
+    REQUIRE(x3d_shader_stage_get(shader, 0, &st) == X3D_OK);
+    CHECK(st.stage == X3D_SHADER_VERTEX);
+    CHECK(shaderField(st.source) == kShaderVert);
+    CHECK(std::string(st.entry_point) == "main");
+    REQUIRE(x3d_shader_stage_get(shader, 1, &st) == X3D_OK);
+    CHECK(st.stage == X3D_SHADER_FRAGMENT);
+    CHECK(shaderField(st.source) == kShaderFrag); // fetched through the resource handler
+    CHECK(x3d_shader_stage_get(shader, 2, &st) == X3D_ERR_NOT_FOUND);
+
+    std::map<std::string, x3d_shader_field_data> fields;
+    std::map<std::string, size_t> index;
+    for (size_t k = 0; k < d.field_count; ++k) {
+      x3d_shader_field_data f{};
+      REQUIRE(x3d_shader_field(shader, k, &f) == X3D_OK);
+      fields[f.name] = f;
+      index[f.name] = k;
+    }
+    REQUIRE(fields.size() == 11);
+    const auto floats = [&](const char *name) {
+      const auto &v = fields[name].value;
+      return static_cast<const float *>(v.data);
+    };
+    CHECK(fields["uColor"].type == X3D_SFCOLOR);
+    CHECK(fields["uColor"].access == X3D_ACCESS_INPUT_OUTPUT);
+    CHECK(fields["uColor"].value.type == X3D_SFCOLOR);
+    CHECK(fields["uColor"].value.count == 1);
+    CHECK(floats("uColor")[0] == 1.0f);
+    CHECK(floats("uColor")[1] == 0.0f);
+    // SFRotation is a vec4 (axis, angle); doubles become floats.
+    CHECK(fields["uRot"].type == X3D_SFROTATION);
+    CHECK(fields["uRot"].access == X3D_ACCESS_INITIALIZE_ONLY);
+    CHECK(fields["uRot"].value.type == X3D_SFVEC4F);
+    CHECK(floats("uRot")[1] == 1.0f);
+    CHECK(floats("uRot")[3] == doctest::Approx(1.5));
+    CHECK(fields["uTime"].type == X3D_SFDOUBLE);
+    CHECK(fields["uTime"].value.type == X3D_SFFLOAT);
+    CHECK(floats("uTime")[0] == doctest::Approx(2.5));
+    CHECK(fields["uOn"].value.type == X3D_SFBOOL);
+    CHECK(*static_cast<const uint8_t *>(fields["uOn"].value.data) == 1);
+    // An inputOnly field has no value before its first event.
+    CHECK(fields["uCount"].access == X3D_ACCESS_INPUT_ONLY);
+    CHECK(fields["uCount"].type == X3D_SFINT32);
+    CHECK(fields["uCount"].value.type == 0);
+    CHECK(fields["uCount"].value.count == 0);
+    CHECK(fields["uWeights"].value.type == X3D_MFFLOAT);
+    REQUIRE(fields["uWeights"].value.count == 3);
+    CHECK(floats("uWeights")[2] == 3.0f);
+    CHECK(fields["uOffsets"].type == X3D_MFVEC2D);
+    CHECK(fields["uOffsets"].value.type == X3D_MFVEC2F);
+    REQUIRE(fields["uOffsets"].value.count == 2);
+    CHECK(floats("uOffsets")[3] == 4.0f);
+    CHECK(fields["uBasis"].value.type == X3D_SFMATRIX3F);
+    for (int k = 0; k < 9; ++k) CHECK(floats("uBasis")[k] == float(k + 1)); // row by row
+    // SFImage: width, height, components, then one int per pixel.
+    CHECK(fields["uMask"].type == X3D_SFIMAGE);
+    CHECK(fields["uMask"].value.type == X3D_MFINT32);
+    REQUIRE(fields["uMask"].value.count == 5);
+    const auto *ints = static_cast<const int32_t *>(fields["uMask"].value.data);
+    CHECK(std::vector<int32_t>(ints, ints + 5) == std::vector<int32_t>{2, 1, 1, 0x10, 0x20});
+    CHECK(fields["uNames"].type == X3D_MFSTRING);
+    CHECK(fields["uNames"].value.type == 0);
+    CHECK(fields["uNames"].value.count == 0);
+    // A node field carries its textures, skipping other nodes.
+    CHECK(fields["uLayers"].type == X3D_MFNODE);
+    CHECK(fields["uLayers"].value.type == 0);
+    REQUIRE(fields["uLayers"].texture_count == 2);
+    x3d_texture_data t{};
+    REQUIRE(x3d_shader_field_texture(shader, index["uLayers"], 0, &t) == X3D_OK);
+    CHECK(t.source == X3D_TEXTURE_URL);
+    REQUIRE(t.url_count == 1);
+    CHECK(shaderField(t.urls[0]) == "a.png");
+    REQUIRE(x3d_shader_field_texture(shader, index["uLayers"], 1, &t) == X3D_OK);
+    CHECK(t.source == X3D_TEXTURE_PIXELS);
+    CHECK(t.width == 1);
+    CHECK(x3d_shader_field_texture(shader, index["uLayers"], 2, &t) == X3D_ERR_NOT_FOUND);
+    CHECK(x3d_shader_field_texture_stage(shader, index["uLayers"], 0, 0, &t) ==
+          X3D_ERR_NOT_FOUND);
+    CHECK(x3d_shader_field(shader, d.field_count, &fields["x"]) == X3D_ERR_NOT_FOUND);
+    x3d_shader_free(shader);
+  }
+  CHECK(withShader == 1);
+  x3d_shader_data d{};
+  CHECK(x3d_shader_view(nullptr, &d) == X3D_ERR_ARGUMENT);
+  x3d_shader_free(nullptr);
+}
+
+namespace {
+struct ValidatorLog {
+  int calls = 0;
+};
+
+uint8_t rejectFirst(void *user, const x3d_shader *shader, const char **error) {
+  auto &log = *static_cast<ValidatorLog *>(user);
+  ++log.calls;
+  x3d_shader_data d{};
+  if (x3d_shader_view(shader, &d) != X3D_OK) return 0;
+  x3d_shader_field_data f{};
+  // The shader carrying a uReject field fails to "compile".
+  for (size_t k = 0; k < d.field_count; ++k)
+    if (x3d_shader_field(shader, k, &f) == X3D_OK && std::string(f.name) == "uReject") {
+      *error = "host compile failed";
+      return 0;
+    }
+  return 1;
+}
+} // namespace
+
+TEST_CASE("C feed: a host shader validator picks the next shader") {
+  const std::string parts = std::string("<ShaderPart type='VERTEX'><![CDATA[") + kShaderVert +
+                            "]]></ShaderPart><ShaderPart type='FRAGMENT'><![CDATA[" +
+                            kShaderFrag + "]]></ShaderPart>";
+  const std::string xml = R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><Material/>
+      <ComposedShader DEF='Bad' language='GLSL'>
+        <field name='uReject' type='SFFloat' accessType='inputOutput' value='1'/>)" + parts + R"(
+      </ComposedShader>
+      <ComposedShader DEF='Good' language='GLSL'>
+        <field name='uKeep' type='SFFloat' accessType='inputOutput' value='2'/>)" + parts + R"(
+      </ComposedShader></Appearance><Box/></Shape>
+  </Scene></X3D>)";
+  ValidatorLog log;
+  x3d_session_options options{};
+  options.struct_size = sizeof options;
+  options.shader_validator = rejectFirst;
+  options.shader_user = &log;
+  Session s(xml, &options);
+  REQUIRE(s.items.size() == 1);
+  CHECK(log.calls >= 2);
+  x3d_shader *shader = nullptr;
+  REQUIRE(x3d_session_item_shader(s.session, s.items[0], &shader) == X3D_OK);
+  x3d_shader_field_data f{};
+  REQUIRE(x3d_shader_field(shader, 0, &f) == X3D_OK);
+  CHECK(std::string(f.name) == "uKeep");
+  x3d_shader_free(shader);
+
+  // Bad's isValid event reports the host's verdict.
+  const x3d_node *bad = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "Bad", &bad) == X3D_OK);
+  x3d_field_value *value = nullptr;
+  REQUIRE(x3d_session_get_field(s.session, bad, "isValid", &value) == X3D_OK);
+  x3d_value v{};
+  REQUIRE(x3d_field_value_view(value, &v) == X3D_OK);
+  CHECK(*static_cast<const uint8_t *>(v.data) == 0);
+  x3d_field_value_free(value);
+}
+
+TEST_CASE("C feed: vertex attributes and FogCoordinate depths on the mesh") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><Material/></Appearance>
+      <TriangleSet>
+        <Coordinate point='0 0 0 1 0 0 0 1 0'/>
+        <FloatVertexAttribute name='aWeight' numComponents='2' value='1 2 3 4 5 6'/>
+        <Matrix3VertexAttribute name='aFrame'
+          value='1 0 0 0 1 0 0 0 1  2 0 0 0 2 0 0 0 2  3 0 0 0 3 0 0 0 3'/>
+        <FogCoordinate depth='0 0.5 1'/>
+      </TriangleSet></Shape>
+    <Shape><Appearance><Material/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  int attributed = 0;
+  for (uint32_t id : s.items) {
+    x3d_mesh *mesh = nullptr;
+    REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
+    x3d_mesh_data md{};
+    REQUIRE(x3d_mesh_view(mesh, &md) == X3D_OK);
+    x3d_vertex_attribute_data a{};
+    if (md.vertex_attribute_count == 0) {
+      CHECK(md.fog_depths == nullptr);
+      CHECK(x3d_mesh_vertex_attribute(mesh, 0, &a) == X3D_ERR_NOT_FOUND);
+      x3d_mesh_free(mesh);
+      continue;
+    }
+    ++attributed;
+    REQUIRE(md.vertex_count == 3);
+    REQUIRE(md.vertex_attribute_count == 2);
+    REQUIRE(x3d_mesh_vertex_attribute(mesh, 0, &a) == X3D_OK);
+    CHECK(std::string(a.name) == "aWeight");
+    REQUIRE(a.components == 2);
+    CHECK(std::vector<float>(a.values, a.values + 6) == std::vector<float>{1, 2, 3, 4, 5, 6});
+    REQUIRE(x3d_mesh_vertex_attribute(mesh, 1, &a) == X3D_OK);
+    CHECK(std::string(a.name) == "aFrame");
+    REQUIRE(a.components == 9);
+    CHECK(a.values[9] == 2.0f);
+    CHECK(a.values[26] == 3.0f);
+    REQUIRE(md.fog_depths != nullptr);
+    CHECK(md.fog_depths[0] == 0.0f);
+    CHECK(md.fog_depths[1] == doctest::Approx(0.5));
+    CHECK(md.fog_depths[2] == 1.0f);
+    x3d_mesh_free(mesh);
+  }
+  CHECK(attributed == 1);
+}
+
+TEST_CASE("C feed: MultiTexture source, function, color and alpha per stage") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance>
+      <MultiTexture mode='"MODULATE" "BLENDFACTORALPHA"' source='"" "FACTOR"'
+                    function='"COMPLEMENT" ""' color='0.5 0.25 1' alpha='0.75'>
+        <ImageTexture url='"a.png"'/><ImageTexture url='"b.png"'/>
+      </MultiTexture></Appearance><Box/></Shape>
+    <Shape><Appearance><ImageTexture url='"plain.png"'/></Appearance><Box/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  std::map<std::string, x3d_texture_data> seen;
+  std::vector<x3d_material *> keep;
+  for (uint32_t id : s.items) {
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
+    keep.push_back(material);
+    x3d_material_data m{};
+    REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+    for (size_t k = 0; k < m.texture_count; ++k) {
+      x3d_texture_data t{};
+      REQUIRE(x3d_material_texture(material, k, &t) == X3D_OK);
+      seen[std::string(t.urls[0].data, t.urls[0].size)] = t;
+    }
+  }
+  REQUIRE(seen.size() == 3);
+  CHECK(std::string(seen["a.png"].multi_function) == "COMPLEMENT");
+  CHECK(std::string(seen["a.png"].multi_source).empty());
+  CHECK(std::string(seen["b.png"].multi_source) == "FACTOR");
+  CHECK(std::string(seen["b.png"].multi_mode) == "BLENDFACTORALPHA");
+  CHECK(seen["b.png"].multi_color[1] == doctest::Approx(0.25));
+  CHECK(seen["b.png"].multi_alpha == doctest::Approx(0.75));
+  CHECK(std::string(seen["plain.png"].multi_source).empty());
+  CHECK(std::string(seen["plain.png"].multi_function).empty());
+  CHECK(seen["plain.png"].multi_color[0] == 1.0f);
+  CHECK(seen["plain.png"].multi_alpha == 1.0f);
+  for (auto *material : keep) x3d_material_free(material);
+}
+
+TEST_CASE("C feed: back_material_constraint_met compares the back material's model") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Shape><Appearance><Material/><PhysicalMaterial containerField='backMaterial'/>
+      </Appearance><Box/></Shape>
+    <Shape><Appearance><Material/></Appearance><Sphere/></Shape>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  int met = 0, unmet = 0;
+  for (uint32_t id : s.items) {
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
+    x3d_material_data m{};
+    REQUIRE(x3d_material_view(material, &m) == X3D_OK);
+    (m.back_material_constraint_met ? met : unmet) += 1;
+    CHECK(m.back_material_constraint_met == (m.has_back_material ? 0 : 1));
+    x3d_material_free(material);
+  }
+  CHECK(met == 1);
+  CHECK(unmet == 1);
+}

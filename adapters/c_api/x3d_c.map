@@ -49,6 +49,7 @@ X3D_C_3 {
     x3d_mesh_free;
     x3d_mesh_texcoord_set;
     x3d_mesh_texcoords3;
+    x3d_mesh_vertex_attribute;
     x3d_mesh_view;
     x3d_particles_free;
     x3d_particles_view;
@@ -86,6 +87,7 @@ X3D_C_3 {
     x3d_session_item_particle_mesh;
     x3d_session_item_particles;
     x3d_session_item_render_target;
+    x3d_session_item_shader;
     x3d_session_item_splats;
     x3d_session_item_transform;
     x3d_session_item_volume;
@@ -123,6 +125,12 @@ X3D_C_3 {
     x3d_session_viewpoint_count;
     x3d_session_viewpoint_group;
     x3d_session_viewpoint_group_count;
+    x3d_shader_field;
+    x3d_shader_field_texture;
+    x3d_shader_field_texture_stage;
+    x3d_shader_free;
+    x3d_shader_stage_get;
+    x3d_shader_view;
     x3d_splats_free;
     x3d_splats_view;
     x3d_volume_free;

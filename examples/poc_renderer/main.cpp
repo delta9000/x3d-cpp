@@ -205,8 +205,7 @@ GLuint compileShader(GLenum stage, const std::string &src, const char *label,
   return sh;
 }
 
-// GL stage of an author shader part; 0 for a stage the PoC does not link
-// (COMPUTE has no place in a draw).
+// GL stage of an author shader part.
 GLenum glStageOf(x3d::runtime::extract::ShaderStageDesc::Stage stage) {
   using S = x3d::runtime::extract::ShaderStageDesc::Stage;
   switch (stage) {
@@ -215,8 +214,8 @@ GLenum glStageOf(x3d::runtime::extract::ShaderStageDesc::Stage stage) {
     case S::Geometry: return GL_GEOMETRY_SHADER;
     case S::TessControl: return GL_TESS_CONTROL_SHADER;
     case S::TessEval: return GL_TESS_EVALUATION_SHADER;
-    default: return 0;
   }
+  return 0;
 }
 
 // Whether a program has a tessellation evaluation stage, so its draws submit
@@ -3222,8 +3221,7 @@ int main(int argc, char **argv) {
           // Determine which shader path to take.
           const bool forceUnlit = !g.hasNormals
                                    || (mat.model == ex::MaterialModel::Unlit);
-          const bool hasAuthor = it.shaderProgram.has_value()
-                                  && it.shaderProgram->isValid;
+          const bool hasAuthor = it.shaderProgram.has_value();
           const bool wantPbr   = !forceUnlit && !hasAuthor
                                   && (mat.model == ex::MaterialModel::Physical)
                                   && pbrProg;

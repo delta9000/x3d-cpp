@@ -54,7 +54,7 @@ public:
   auto hook() {
     return [this](const x3d::runtime::extract::RenderItem &it,
                   const std::vector<EyeLight> &lights, bool hasColors) -> FragmentShader {
-      if (!it.shaderProgram || !it.shaderProgram->isValid) return {};
+      if (!it.shaderProgram) return {};
       const std::string *src = author_detail::fragmentSource(*it.shaderProgram);
       if (!src) return {};
       const InterpretedProgram *prog = get(*src);

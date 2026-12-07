@@ -431,8 +431,6 @@ inline ShaderSelection selectShader(const X3DNode *appearance,
     const bool chosen = cand.valid;
     sel.candidates.push_back(cand);
     if (chosen) {
-      desc.isSelected = true;
-      desc.isValid = true;
       sel.selected = s.get();
       sel.program = std::move(desc);
       break;

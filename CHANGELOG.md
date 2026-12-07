@@ -8,6 +8,23 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **C shader programs and the remaining material and mesh data.**
+  `x3d_session_item_shader` copies a placement's §31 program: stages with
+  their resolved sources, author fields as GLSL uniform values (SFImage as
+  the Table I.3 `int[]`) and node fields' sampler textures
+  (`x3d_shader_view`, `x3d_shader_stage_get`, `x3d_shader_field`,
+  `x3d_shader_field_texture`, `x3d_shader_field_texture_stage`,
+  `x3d_shader_free`). C sessions fetch shader part urls through
+  `resource_handler` (`X3D_RESOURCE_SHADER`), else the document's directory,
+  and `x3d_session_options.shader_validator` is the host's compile check.
+  `x3d_mesh_vertex_attribute` reads FloatVertexAttribute and
+  Matrix3/4VertexAttribute streams; `x3d_mesh_data` gains
+  `vertex_attribute_count` and `fog_depths` (FogCoordinate),
+  `x3d_texture_data` the MultiTexture `multi_source`, `multi_function`,
+  `multi_color` and `multi_alpha`, and `x3d_material_data`
+  `back_material_constraint_met`. Field descriptions report SFImage and
+  MFImage as `X3D_SFIMAGE` and `X3D_MFIMAGE` instead of 0. All within C ABI
+  major 3.
 - **BufferAudioSource.bufferLength.** The UOM spells the output `bufferlength`;
   the §16.4.5 name is added from the standard (FIELD_ADDITIONS) and sent beside it,
   so a ROUTE from `bufferLength` works.
@@ -648,6 +665,12 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Removed
 
+- **Never-set extraction fields.** `MaterialDesc::extensions` with
+  `MaterialExtensionDesc` and `MaterialExtensionField` (no X3D 4.1 node fills
+  them), and `ShaderProgramDesc::isSelected`, `isValid`, `lastError` and
+  `attributeBindings` (only a selected, valid program reaches a RenderItem;
+  vertex inputs are `MeshData::vertexAttributes`), and the unused
+  `ShaderStageDesc::Stage::Compute`.
 - **The `sai/` SDK and its native provider (ADR-0098).** `sai/`,
   `adapters/sai_provider/`, `examples/sai_host/`, `tests/cmake/sai_provider/`,
   `tests/cmake/sai_coexistence/`, `scripts/verify_sai_*.sh`, the `sai` and
