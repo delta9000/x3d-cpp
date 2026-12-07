@@ -155,6 +155,24 @@ inline constexpr int kMaxRenderTargetSide = 4096;
 
 inline int renderTargetSide(int authored) { return std::clamp(authored, 1, kMaxRenderTargetSide); }
 
+// The layer pass a GeneratedCubeMapTexture's faces are drawn with
+// (SceneExtractor::generatedCubeMaps): that of the EnvironmentLight it lights
+// for, else that of its first user, else the first pass. Null when there are no
+// passes.
+inline const LayerPass *generatedCubePass(const std::vector<LayerPass> &passes,
+                                          const ex::GeneratedCubeMapDesc &cube) {
+  for (const LayerPass &pass : passes)
+    for (const ex::EnvironmentLightDesc &L : pass.environmentLights)
+      if (L.diffuseTexture.generatedCube.node == cube.node ||
+          L.specularTexture.generatedCube.node == cube.node)
+        return &pass;
+  if (!cube.users.empty())
+    for (const LayerPass &pass : passes)
+      if (std::find(pass.items.begin(), pass.items.end(), cube.users.front()) != pass.items.end())
+        return &pass;
+  return passes.empty() ? nullptr : &passes.front();
+}
+
 // One pass that draws the scene of a RenderedTexture into its own target:
 // that scene's items, lights and projectors, Background, Fog and headlight,
 // seen by its camera with clip planes fitted to the scene. `isLive` is the

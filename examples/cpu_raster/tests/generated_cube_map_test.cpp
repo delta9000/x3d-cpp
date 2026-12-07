@@ -12,8 +12,10 @@
 //     rendered before leaves the texture unresolved (white).
 //   * The sphere (solid FALSE, so visible from inside) does not appear in its
 //     own cube, where it would hide every box.
-//   * Under a rotating Transform the faces follow the local axes and so does
-//     the lookup, so the reflection still shows the same boxes (ADR-0060).
+//   * The faces are drawn along the world axes and looked up with world
+//     directions (ADR-0108), so under a rotated Transform the reflection still
+//     shows the same boxes, and authored TextureCoordinate3D directions read
+//     the world-aligned faces.
 //   * With a persistent GeneratedCubeCache, NEXT_FRAME_ONLY keeps the faces
 //     after GeneratedCubeMapSystem resets it to NONE: a box changed later is
 //     not seen until update is set again.
@@ -46,8 +48,16 @@ static std::string box(const char *def, const char *at, const char *rgb) {
          "'/></Appearance><Box size='16 16 16'/></Shape></Transform>";
 }
 
+static const char *kSphere = "<Sphere radius='2' solid='false'/>";
+// A 2x2 quad facing +Z whose TextureCoordinate3D points all look up +Y.
+static const char *kUpQuad =
+    "<IndexedFaceSet solid='false' coordIndex='0 1 2 3 -1'>"
+    "<Coordinate point='-1 -1 0 1 -1 0 1 1 0 -1 1 0'/>"
+    "<TextureCoordinate3D point='0 1 0 0 1 0 0 1 0 0 1 0'/></IndexedFaceSet>";
+
 static std::string scene(const std::string &update,
-                         const std::string &rotation = "0 1 0 0") {
+                         const std::string &rotation = "0 1 0 0",
+                         const std::string &geometry = kSphere) {
   return "<X3D profile='Full' version='4.0'><Scene>"
          "<Viewpoint position='0 0 10'/><NavigationInfo headlight='false'/>"
          "<Background skyColor='0 0 0'/>"
@@ -56,7 +66,8 @@ static std::string scene(const std::string &update,
          "'><Shape><Appearance><GeneratedCubeMapTexture DEF='G' size='32' "
          "update='" +
          update +
-         "'/></Appearance><Sphere radius='2' solid='false'/></Shape></Transform>" +
+         "'/></Appearance>" +
+         geometry + "</Shape></Transform>" +
          box("F", "0 0 -20", "1 0 0") + box("B", "0 0 20", "0 1 0") +
          box("L", "-20 0 0", "0 0 1") + box("R", "20 0 0", "1 1 0") +
          box("T", "0 20 0", "1 0 1") + box("D", "0 -20 0", "0 1 1") +
@@ -110,7 +121,13 @@ int main() {
     auto fb = render(scene("NONE"));
     CHECK(face(fb, c, c) == 'W');
   }
-  {  // Rotated 90 degrees about Y: faces and lookup both in the local frame.
+  {  // Authored TextureCoordinate3D directions index the world-aligned faces
+     // as they are: +Y shows the top box even with the quad turned 90 degrees
+     // about Z (a cube drawn along the quad's axes would show the left box).
+    auto fb = render(scene("ALWAYS", "0 0 1 1.5707963", kUpQuad));
+    CHECK(face(fb, c, c) == 'T');
+  }
+  {  // Rotated 90 degrees about Y: the world-fixed reflection is unchanged.
     auto fb = render(scene("ALWAYS", "0 1 0 1.5707963"));
     CHECK(face(fb, c, c) == 'B');
     CHECK(face(fb, c + o, c) == 'R');
@@ -142,7 +159,7 @@ int main() {
     std::fprintf(stderr, "%d failure(s)\n", failures);
     return 1;
   }
-  std::printf("generated cube map: update modes, self-exclusion, local frame "
+  std::printf("generated cube map: update modes, self-exclusion, world frame "
               "and cache OK\n");
   return 0;
 }

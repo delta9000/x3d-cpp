@@ -244,7 +244,7 @@ buildProjectorLights(const std::vector<rt::extract::ProjectorDesc> &projectors,
 
 // X3D 4.1 EnvironmentLights as eye-space image-based lights. A
 // GeneratedCubeMapTexture diffuse or specular texture takes its faces from
-// `cubes` (drawn from the light's origin along its environment frame).
+// `cubes` (drawn from the light's origin along the world axes).
 inline std::vector<EyeLight>
 buildEnvironmentLights(const std::vector<rt::extract::EnvironmentLightDesc> &envs,
                        const rt::Mat4 &view, const GeneratedCubeCache &cubes) {
@@ -262,7 +262,11 @@ buildEnvironmentLights(const std::vector<rt::extract::EnvironmentLightDesc> &env
     auto E = std::make_shared<EnvironmentEyeLight>();
     auto desc = std::make_shared<const ex::EnvironmentLightDesc>(L);
     E->toEnvironment = [desc, invView](const glsl::vec3 &dEye) {
-      return glsl::vec3(ex::environmentDirection(*desc, invView.transformDirection(dEye.toSF())));
+      return glsl::vec3(ex::environmentDirection(*desc, invView.transformDirection(dEye.toSF()),
+                                                 desc->specularTexture));
+    };
+    E->toIrradiance = [desc, invView](const glsl::vec3 &dEye) {
+      return glsl::vec3(ex::irradianceDirection(*desc, invView.transformDirection(dEye.toSF())));
     };
     if (auto c = ex::irradianceCoefficients(L)) {
       E->hasIrradiance = true;
@@ -420,14 +424,15 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
   const auto &lights = pass.lights;
   std::vector<EyeLight> eyeLights = buildEyeLights(lights, viewRT, pass.layer.headlight);
   const auto &projectors = pass.projectors;
-  const std::vector<EyeLight> projectorLights =
-      buildProjectorLights(projectors, viewRT);
+  std::vector<EyeLight> projectorLights = buildProjectorLights(projectors, viewRT);
   const std::vector<EyeLight> environmentLights =
       buildEnvironmentLights(pass.environmentLights, viewRT, drawn.cubes);
   // §17.2.2 shadowTest: only visible Shapes with castShadow TRUE occlude.
-  // Build eye-space triangles once, shared by every shadow-enabled light.
-  if (std::any_of(lights.begin(), lights.end(),
-                  [](const auto &l) { return l.shadows; })) {
+  // Build eye-space triangles once, shared by every shadow-enabled light and
+  // texture projector (§42.3.1 shadows, as for a light).
+  const auto casts = [](const auto &l) { return l.shadows; };
+  if (std::any_of(lights.begin(), lights.end(), casts) ||
+      std::any_of(projectors.begin(), projectors.end(), casts)) {
     const auto extent = examples::layerBounds(extractor, pass).size();
     const float scale = std::hypot(extent.x, extent.y, extent.z);
     const float inverseScale = scale > 0 ? 1.0f / scale : 1.0f;
@@ -451,13 +456,9 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
         triangles->push_back(t);
       }
     }
-    for (std::size_t i = 0; i < lights.size(); ++i) {
-      if (!lights[i].shadows)
-        continue;
-      const auto light = eyeLights[i];
-      const float intensity = lights[i].shadowIntensity;
-      eyeLights[i].shadowVisibility = [triangles, light, intensity,
-                                       inverseScale](const glsl::vec3 &p) {
+    const auto shadowOf = [&](const EyeLight &light, float intensity) {
+      intensity = std::clamp(intensity, 0.0f, 1.0f);
+      return [triangles, light, intensity, inverseScale](const glsl::vec3 &p) {
         const auto delta = light.positional ? light.posEye - p : -light.dirEye;
         const float distance = light.positional
                                    ? glsl::length(delta)
@@ -473,7 +474,14 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
             return 1.0f - intensity;
         return 1.0f;
       };
-    }
+    };
+    for (std::size_t i = 0; i < lights.size(); ++i)
+      if (lights[i].shadows)
+        eyeLights[i].shadowVisibility = shadowOf(eyeLights[i], lights[i].shadowIntensity);
+    for (std::size_t p = 0; p < projectors.size(); ++p)
+      if (projectors[p].shadows)
+        projectorLights[p].shadowVisibility =
+            shadowOf(projectorLights[p], projectors[p].shadowIntensity);
   }
 
   // §24.4.2: the bound Fog reduced for the fragment shaders. visibilityRange is
@@ -582,6 +590,8 @@ inline void renderView(Framebuffer &fb, rt::extract::SceneExtractor &extractor,
     if (mesh.positions.empty() || mesh.indices.empty()) return;
     const std::vector<Vertex> verts =
         toVertices(mesh, ex::texture3DBoxDefault(it.material.textures));
+    raster.setTexcoords3Authored(!mesh.texcoords3.empty() &&
+                                 mesh.texcoords3.size() == mesh.positions.size());
     const glsl::mat4 modelG(it.worldTransform);
     const glsl::mat3 normalMat = glsl::normalMatrix(viewRT * it.worldTransform);
     const glsl::vec4 baseColor = glsl::vec4(it.material.toRGBA());
@@ -754,12 +764,12 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
     }
   }
 
-  // §34.4.2 GeneratedCubeMapTexture faces
+  // §34.4.2 GeneratedCubeMapTexture faces (SceneExtractor::generatedCubeMaps)
   // Each cube whose update is not NONE is re-rendered before the frame: six
-  // size x size views with a pi/2 field of view from the local origin of the
-  // first Shape using it, along that Shape's local axes (ADR-0060), in Figure
-  // 34.1 face order. Faces of other generated cubes come from the cache as it
-  // was before this frame.
+  // size x size views with a pi/2 field of view from its origin along the world
+  // axes (ADR-0108), in Figure 34.1 face order, with the pass generatedCubePass picks.
+  // Faces of other generated cubes come from the cache as it was before this
+  // frame.
   GeneratedCubeCache frameCache;
   GeneratedCubeCache &cache = opt.generatedCubes ? *opt.generatedCubes : frameCache;
   struct PendingCube {
@@ -769,29 +779,11 @@ inline Framebuffer renderScene(const rt::X3DExecutionContext &ctx,
     const examples::LayerPass *pass;
   };
   std::vector<PendingCube> pending;
-  for (const auto &pass : passes) {
-    // An EnvironmentLight's generated cube is drawn from the light's origin
-    // along its environment frame, so environmentDirection() looks it up.
-    for (const ex::EnvironmentLightDesc &L : pass.environmentLights)
-      for (const ex::TextureRef *r : {&L.diffuseTexture, &L.specularTexture}) {
-        const auto &g = r->generatedCube;
-        if (!g.node || g.update == "NONE") continue;
-        bool known = false;
-        for (const auto &p : pending) known = known || p.node == g.node;
-        if (!known)
-          pending.push_back({g.node, examples::renderTargetSide(g.size),
-                             rt::Mat4::translation(L.worldOrigin) * L.environmentToWorld, &pass});
-      }
-    for (ex::RenderItemId id : pass.items) {
-      const auto &it = extractor.item(id);
-      forEachItemTextureRef(it, [&](const ex::TextureRef &r) {
-        const auto &g = r.generatedCube;
-        if (!g.node || g.update == "NONE") return;
-        for (const auto &p : pending)
-          if (p.node == g.node) return;
-        pending.push_back({g.node, examples::renderTargetSide(g.size), it.worldTransform, &pass});
-      });
-    }
+  for (const ex::GeneratedCubeMapDesc &d : extractor.generatedCubeMaps()) {
+    const examples::LayerPass *pass = examples::generatedCubePass(passes, d);
+    if (!d.render || !pass) continue;
+    pending.push_back({d.node, examples::renderTargetSide(d.size),
+                       rt::Mat4::translation(d.worldOrigin), pass});
   }
   if (!pending.empty()) {
     const GeneratedCubeCache previous = cache;

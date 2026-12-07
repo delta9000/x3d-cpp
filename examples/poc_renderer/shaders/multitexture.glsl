@@ -20,12 +20,17 @@ uniform ivec2     uStageMode[kMaxStages];    // (rgb, alpha) mode codes, below.
 uniform int       uStageSource[kMaxStages];  // 0 previous, 1 DIFFUSE, 2 SPECULAR, 3 FACTOR.
 uniform int       uStageFunction[kMaxStages]; // 0 none, 1 COMPLEMENT, 2 ALPHAREPLICATE.
 uniform vec4      uStageFactor[kMaxStages];  // MultiTexture color.rgb + alpha.
-// §34 environment texture: a stage with uStageIsCube set samples the six faces
-// in uStageCube (layers front, back, left, right, top, bottom) by the direction
-// its mapping generates. One cube map per material (main.cpp binds the first
-// cube stage).
+// §34 environment textures: the draw's cube maps, each six layers (front,
+// back, left, right, top, bottom), on units 12 and 23-25 (uCube0-3; only
+// uCube0 when the context has too few units, main.cpp kCubeUnits). A stage
+// with uStageIsCube = n > 0, and material slot k with uSlotCube[k] = n > 0,
+// samples cube n - 1 along the direction its mapping gives (envDirection).
 uniform int            uStageIsCube[kMaxStages];
-uniform sampler2DArray uStageCube;
+uniform int            uSlotCube[5];
+uniform sampler2DArray uCube0;
+uniform sampler2DArray uCube1;
+uniform sampler2DArray uCube2;
+uniform sampler2DArray uCube3;
 // §33 3D texture: a stage with uStageIsVolume set samples uStageVolume (unit
 // 20) at the vertex shaders' vVolumeCoord (s, t, r) after uStageVolumeMatrix
 // (TextureTransform3D / TextureTransformMatrix3D). One 3D texture per material;
@@ -36,7 +41,6 @@ uniform sampler3D uStageVolume;
 uniform mat4      uStageVolumeMatrix;
 uniform int       uVolumeFromUv; // 1: (stage uv, 0) instead of vVolumeCoord (§33.2.4).
 #endif
-in vec3 vVolumeCoord;
 
 vec4 sampleVolumeStage(vec2 uv) {
 #if POC_MAX_STAGES > 4
@@ -68,10 +72,22 @@ vec3 cubeFaceCoord(vec3 d) {
     return vec3(uv * 0.5 + 0.5, layer);
 }
 
-vec4 sampleCubeFaces(vec3 d) {
+vec4 sampleCubeFaces(vec3 d, int cube) {
     vec3 a = abs(d);
     if (a.x + a.y + a.z == 0.0) return vec4(1.0);
-    return texture(uStageCube, cubeFaceCoord(d));
+    vec3 c = cubeFaceCoord(d);
+    return cube == 0 ? texture(uCube0, c)
+         : cube == 1 ? texture(uCube1, c)
+         : cube == 2 ? texture(uCube2, c)
+                     : texture(uCube3, c);
+}
+
+// Material slot k's texel: its cube map along envDirection(k) when it holds
+// one, else `sampled2D`, the 2D sample.
+vec4 slotTexel(int k, vec4 sampled2D, vec3 posEye, vec3 normalEye) {
+    return uSlotCube[k] > 0
+               ? sampleCubeFaces(envDirection(k, posEye, normalEye), uSlotCube[k] - 1)
+               : sampled2D;
 }
 
 // Mode codes (main.cpp multiTextureModeCode):
@@ -110,7 +126,8 @@ vec4 mtCombine(int mode, int func, vec4 a1, vec4 a2, float diffuseAlpha,
 
 vec4 mtStage(int i, vec4 texel, vec4 acc, vec3 diffuse, vec3 specular,
              float alpha0, vec3 posEye, vec3 normalEye) {
-    if (uStageIsCube[i] != 0) texel = sampleCubeFaces(envDirection(5 + i, posEye, normalEye));
+    if (uStageIsCube[i] > 0)
+        texel = sampleCubeFaces(envDirection(5 + i, posEye, normalEye), uStageIsCube[i] - 1);
     else if (uStageIsVolume[i] != 0) texel = sampleVolumeStage(mapUv(5 + i, posEye, normalEye));
     else if (uStageHasTex[i] == 0) texel = vec4(1.0);
     int s = uStageSource[i];

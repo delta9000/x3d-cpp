@@ -7,7 +7,9 @@
 //                                   placements under the light's enclosing
 //                                   grouping placement.
 //   environmentDirection(L, d)      a world direction in the environment
-//                                   map's frame (cube lookups).
+//                                   map's frame (cube lookups); with a
+//                                   texture, in that texture's frame.
+//   irradianceDirection(L, d)       the same for the irradiance coefficients.
 //   irradianceCoefficients(L)       the nine RGB spherical-harmonic
 //                                   irradiance coefficients: diffuseCoefficients,
 //                                   or projected from diffuseTexture's faces.
@@ -52,7 +54,9 @@ struct EnvironmentLightDesc {
   // X3DEnvironmentTextureNode refs (Source::Cube; resolved through the
   // TextureResolver like material cube maps); source Url with no url when the
   // field is NULL. A GeneratedCubeMapTexture ref carries generatedCube: the
-  // renderer draws its faces from worldOrigin.
+  // renderer draws its faces from worldOrigin along the world axes
+  // (SceneExtractor::generatedCubeMaps()), so it is looked up with world
+  // directions rather than in the environment frame.
   TextureRef diffuseTexture;
   TextureRef specularTexture;
 
@@ -82,6 +86,22 @@ inline SFVec3f environmentDirection(const EnvironmentLightDesc &L, const SFVec3f
   return {m[0] * worldDir.x + m[1] * worldDir.y + m[2] * worldDir.z,
           m[4] * worldDir.x + m[5] * worldDir.y + m[6] * worldDir.z,
           m[8] * worldDir.x + m[9] * worldDir.y + m[10] * worldDir.z};
+}
+
+/// `worldDir` in the frame `texture` (L.diffuseTexture or L.specularTexture)
+/// is looked up in: the environment frame for an image cube, the world axes
+/// for a GeneratedCubeMapTexture, whose faces are drawn along them
+/// (GeneratedCubeMapDesc, ADR-0108).
+inline SFVec3f environmentDirection(const EnvironmentLightDesc &L, const SFVec3f &worldDir,
+                                    const TextureRef &texture) {
+  return texture.generatedCube.node ? worldDir : environmentDirection(L, worldDir);
+}
+
+/// `worldDir` in the frame of irradianceCoefficients(L): the environment
+/// frame for authored coefficients, else that of the diffuse texture.
+inline SFVec3f irradianceDirection(const EnvironmentLightDesc &L, const SFVec3f &worldDir) {
+  return L.hasDiffuseCoefficients() ? environmentDirection(L, worldDir)
+                                    : environmentDirection(L, worldDir, L.diffuseTexture);
 }
 
 namespace detail_envlight {

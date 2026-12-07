@@ -836,7 +836,7 @@
             "CubeMapTexturing/routed-face-replacement",
             "CubeMapTexturing/shared-pixels-with-ignored-repeat-flags"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -882,7 +882,7 @@
             "CubeMapTexturing/generated-cube-map-texture",
             "CubeMapTexturing/reset-propagates-through-texture-chain"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -937,7 +937,7 @@
             "CubeMapTexturing/image-cube-map-texture",
             "CubeMapTexturing/reset-propagates-through-texture-chain"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -13163,7 +13163,8 @@
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-PROJECTION",
         "TPJ-1",
-        "TPJ-2"
+        "TPJ-2",
+        "UOM-PROJECTOR-TEXTURE"
       ],
       "levels": [
         2
@@ -13173,7 +13174,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; 42.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
@@ -13221,7 +13222,8 @@
             "REQ-PROJECTION",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
-            "TPJ-1"
+            "TPJ-1",
+            "UOM-PROJECTOR-TEXTURE"
           ],
           "geometry": false,
           "interfaces": [
@@ -13242,12 +13244,12 @@
             "TextureProjection/shared-image-resizes-both-projections",
             "TextureProjection/texture-projector"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "42.4.2; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
+          "clause": "42.4.2; 23.4.5, 42.4.2; 4.4.2.2, 4.4.8.2; 42.2; 42.3.1; 42.4.1; 42.4.2; 42.3.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 17.3.1; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 17,
@@ -13294,7 +13296,8 @@
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
             "TPJ-1",
-            "TPJ-2"
+            "TPJ-2",
+            "UOM-PROJECTOR-TEXTURE"
           ],
           "geometry": false,
           "interfaces": [
@@ -13315,7 +13318,7 @@
             "TextureProjection/shared-image-resizes-both-projections",
             "TextureProjection/texture-projector-parallel"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -19263,15 +19266,16 @@
       "clause": "34.2; 34.4.1-34.4.3",
       "component": "CubeMapTexturing",
       "id": "REQ-CUBE",
+      "kind": "interpretation",
       "nodes": [
         "ComposedCubeMapTexture",
         "ImageCubeMapTexture",
         "GeneratedCubeMapTexture"
       ],
-      "note": "GeneratedCubeMapTexture (2026-10-10, ADR-0060): refOf emits a Source::Cube ref with TextureRef::generatedCube (node, update, size) and the consumer renders it. GeneratedCubeMapSystem (attachStandardRuntime) resets NEXT_FRAME_ONLY to NONE at the start of the tick after the frame that drew it, as an event (update_changed is routed). cpu_raster (SceneRender GeneratedCubeCache) and the GL PoC (a six-layer render target per node) re-render a cube whose update is not NONE: six size x size views, field of view pi/2, from the local origin of the first Shape using it along its local axes, without the Shapes that use it; faces persist, so NONE keeps the last ones and a never-rendered cube samples white. A cube shared by differently placed Shapes is drawn from the first; in the GL PoC its faces are stored for the first Shape's material model (sRGB for PBR). ImageCubeMapTexture (2026-10-10, ADR-0059): refOf emits a url Source::Cube ref (load honoured); the TextureResolver decodes the file to six layers (TexturePixels::layers) in X3D face order. Both decode backends and the GL PoC's resolver read DDS through runtime/io/dds/DdsDecode.hpp: uncompressed 8/16/24/32-bit masks and BC1-BC3 (FourCC or DX10), first mip level, partial cubes with white missing faces; DDS +Z is the X3D front (z mirrored from DDS's left-handed layout). Other cube formats and mipmaps are not wired; an ImageCubeMapTexture autoRefresh re-resolves its url (URL-AUTOREFRESH). ComposedCubeMapTexture (2026-10-10): cpu_raster (Texture::sampleCube, MaterialShader environmentDirection) and the OpenGL PoC (shaders/multitexture.glsl sampleCubeFaces, a six-layer texture array on unit 12) sample a cube ref in the base-colour slot or as a MultiTexture stage. The lookup direction is the full (s, t, r) vector of the geometry's TextureCoordinateGenerator (all Table 18.6 modes; NOISE adds a third noise channel), or with no generator the camera-space reflection vector; eye-space directions are carried into the geometry's local frame (inverse of view * model), so the cube turns with the geometry (ADR-0060); \u00a734.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator but does not set a default, so that default is an implementation choice. Faces follow Figure 34.1 with the Background panorama convention (front -Z, back +Z, left -X, right +X, top +Y, bottom -Y, each upright seen from the centre). Tests: cube_map_test (cpu_raster) and cube_map_gl_test.py (validate-examples). Not wired: TextureCoordinate3D/4D explicit (s, t, r) coordinates, TextureTransform3D/Matrix3D on the direction, cube maps in slots other than base colour, and in the GL PoC more than one cube map per material (later cube stages reuse the first) and faces of unequal size (resampled to the largest). Tests for images: texture_decode_tests (texture_dds_cube_and_2d), background_desc_test, and the DDS cases in cube_map_test and cube_map_gl_test.py. Tests for generated cubes: generated_cube_map_test (doctest: descriptor, NEXT_FRAME_ONLY reset and routing), generated_cube_map_test (cpu_raster: update modes, self-exclusion, local frame, cache) and generated_cube_map_gl_test.py; the rotated cases in cube_map_test and cube_map_gl_test.py pin the local frame. Acceptance for the rest: TextureCoordinate3D/4D directions, TextureTransform3D/Matrix3D, cube maps in other slots.",
+      "note": "\u00a734.2.4 defines a cube-map lookup only as a direction \"from the local origin\" and \u00a734.2.2 names CAMERASPACEREFLECTIONVECTOR as the usual generator without making it a default, so the frame and the default are readings. ADR-0108: the Figure 34.1 axes are the world axes; the direction is the geometry's TextureCoordinateGenerator vector (eye-space modes carried to world by the inverse view rotation, object-space modes as they are), else the authored TextureCoordinate3D/4D (s, t, r) as it is (MeshData::texcoords3, C x3d_mesh_texcoords3), else the camera-space reflection vector carried to world; texture3DMatrix (TextureTransform3D/Matrix3D, also set for Source::Cube refs) applies last (extract::cubeLookupDirection). A static environment therefore stays put while the object turns. A 2D TextureCoordinate does not index a cube. GeneratedCubeMapTexture: SceneExtractor::generatedCubeMaps() (C x3d_session_generated_cube_maps) lists each sampled cube with its world origin (the first EnvironmentLight using it, else the local origin of its first user placement), every user placement (left out of the faces), size, update and whether to draw this frame; faces are drawn along the world axes and persist across frames, NEXT_FRAME_ONLY resets through GeneratedCubeMapSystem (ADR-0060). An EnvironmentLight samples a generated cube with world directions and other cubes in its environment frame (extract::environmentDirection, irradianceDirection). ImageCubeMapTexture decodes DDS cubes through the TextureResolver (ADR-0059). cpu_raster samples a cube ref in any slot (base, normal, emissive, specular, occlusion) and as a stage. The GL PoC binds up to 4 distinct cubes per draw (uCube0-3 on units 12 and 23-25, one on contexts with fewer than 26 units) and resamples faces of unequal size to the largest: host capacity, not SDK limits. Tests: generated_cube_map_test (doctest: descriptor, users, origins, cube texture transform, lookup order), c_api_feed_doctest (generated cube maps, texcoords3), cube_map_test and generated_cube_map_test (cpu_raster: world frame under rotation and a side camera, TextureCoordinate3D, TextureTransform3D, emissiveTexture), cube_map_gl_test.py and generated_cube_map_gl_test.py (the same cases in unlit, Phong and PBR, two cube stages in one MultiTexture), environment_light_gl_test.py.",
       "severity": "minor",
-      "status": "open",
-      "summary": "Both reference hosts render ComposedCubeMapTexture, DDS ImageCubeMapTexture and GeneratedCubeMapTexture as environment maps in the geometry's local frame; explicit 3D texture coordinates, 3D texture transforms and non-base slots are not wired."
+      "status": "fixed",
+      "summary": "Every cube map is fixed to the world axes and indexed by the generator's direction, else authored 3D coordinates, else the reflection vector, through any TextureTransform3D; both reference hosts sample cube maps in every material slot and as MultiTexture stages (ADR-0108)."
     },
     {
       "clause": "18.2.4; 18.4.3-18.4.5",
@@ -19303,15 +19307,38 @@
     {
       "clause": "42.2; 42.3.1; 42.4.1; 42.4.2",
       "component": "TextureProjection",
+      "fields": [
+        "TextureProjector.texture",
+        "TextureProjectorParallel.texture"
+      ],
       "id": "REQ-PROJECTION",
+      "kind": "interpretation",
       "nodes": [
         "TextureProjector",
         "TextureProjectorParallel"
       ],
-      "note": "Texture projectors (2026-10-11, ADR-0061): SceneExtractor::projectors() returns a world-resolved ProjectorDesc per active TextureProjector/TextureProjectorParallel (LightSystem::collectProjectors, same Switch/LOD selection and per-path transforms as lights; on FALSE skipped). It carries color, intensity, ambientIntensity, location, direction, the up vector (perspective upVector, parallel +Y; falls back to +Y then +Z when parallel to direction), near/far and parallel extents scaled by the local frame, fieldOfView (covering the shorter image side), aspectRatio from the resolved image, view/projection matrices, the texture as a TextureRef resolved through the session TextureResolver, and global/scopeRoot (projectorApplies). ProjectorDesc::project() maps a world point to (s, t) or rejects it outside the volume, behind the projector, or outside nearDistance/farDistance. Both hosts treat a projector as a light without attenuation (perspective: positional at location; parallel: directional) whose colour is filtered by the projected texel rgb x alpha inside the volume and is zero outside, in Phong and PBR (cpu_raster MaterialShader EyeLight::projected; GL PoC shaders/projector.glsl, up to 3 projectors on units 13-15 sharing the 8 light slots after ordinary lights). The spec does not define how the projected texture combines with lighting (\u00a717 has no projector term), so that combination is an implementation choice. TextureProjectorSystem (attachStandardRuntime) emits aspectRatio for PixelTexture textures on load and when the texture or its image changes. Not wired: shadows and shadowIntensity (carried in ProjectorDesc, not rendered), MultiTexture as a projector texture (no texture), projectors in author shaders, aspectRatio output for url textures (the runtime does not decode images; ProjectorDesc.aspectRatio has the resolved value), and in the GL PoC more than 3 projectors or more than the light slots left after ordinary lights. Tests: texture_projector_test (doctest: volume, coordinates, range, local scale, scope, up fallback, url aspect, aspectRatio output), texture_projector_test (cpu_raster) and texture_projector_gl_test.py (perspective and parallel quadrants in Phong and PBR, scope, nearDistance). Acceptance for the rest: projector shadows, MultiTexture textures, author-shader access, url aspectRatio output.",
+      "note": "SceneExtractor::projectors() returns a world-resolved ProjectorDesc per active projector (LightSystem::collectProjectors): colour, intensity, ambientIntensity, location, direction, up vector, near/far and parallel extents in world units, fieldOfView over the shorter image side, aspectRatio of the resolved image, view/projection matrices, shadows and shadowIntensity, the texture and its scope. ProjectorDesc::project() maps a world point to (s, t) or rejects it. Both hosts treat a projector as a light without attenuation whose colour is filtered by the projected texel inside the volume: \u00a717 has no projector term, so that combination is an implementation choice. shadows/shadowIntensity apply as for a light: castShadow geometry between a fragment and the projector removes shadowIntensity of its light (cpu_raster ray test; GL PoC one depth layer through the projector's projection). TextureProjectorSystem emits aspectRatio for a PixelTexture and, from the 4.1 width/height outputs the session reports once a url image resolves, for ImageTexture and MovieTexture. texture accepts X3DTexture2DNode (\u00a742.3.1); MultiTexture is not one (see UOM-PROJECTOR-TEXTURE), so the hosts project X3DTexture2DNode images only. Annex I defines no uniforms for projectors, so author shaders get none. The GL PoC draws up to 3 projectors sharing the 8 light slots after ordinary lights: host capacity. Tests: texture_projector_test (doctest: volume, coordinates, range, scale, scope, up fallback, aspectRatio output for PixelTexture and url images), texture_projector_test (cpu_raster) and texture_projector_gl_test.py (quadrants in Phong and PBR, scope, nearDistance, perspective and parallel shadows, shadowIntensity 0.5).",
       "severity": "minor",
-      "status": "open",
-      "summary": "Both reference hosts light the scene through perspective and parallel texture projectors (ADR-0061); projector shadows, MultiTexture projector textures, author shaders and the aspectRatio output for url images are not wired."
+      "status": "fixed",
+      "summary": "Both reference hosts light the scene through perspective and parallel projectors with shadows (ADR-0061); how the projected texel combines with lighting, the texture types accepted and the absence of an author-shader binding are readings."
+    },
+    {
+      "clause": "42.3.1",
+      "component": "TextureProjection",
+      "fields": [
+        "TextureProjector.texture",
+        "TextureProjectorParallel.texture"
+      ],
+      "id": "UOM-PROJECTOR-TEXTURE",
+      "kind": "uom",
+      "nodes": [
+        "TextureProjector",
+        "TextureProjectorParallel"
+      ],
+      "note": "X3dUnifiedObjectModel-4.1.xml X3DTextureProjectorNode texture: acceptableNodeTypes X3DTexture2DNode, description \"(ImageTexture, MovieTexture, PixelTexture, MultiTexture)\", copied from Appearance.texture (X3DTextureNode). ISO/IEC 19775-1 \u00a742.3.1 declares `SFNode [in,out] texture NULL [X3DTexture2DNode]`. Only the prose disagrees; no overlay is needed.",
+      "severity": "minor",
+      "status": "closed",
+      "summary": "The UOM description of the projector texture field lists MultiTexture, but the field type in both the UOM and \u00a742.3.1 is X3DTexture2DNode, which MultiTexture is not; the bindings follow the type."
     },
     {
       "clause": "17.2.2.8; 17.3.1",
@@ -21579,6 +21606,7 @@
       "ParticleSystem",
       "PeriodicWave",
       "PickableGroup",
+      "PixelTexture",
       "PlaneSensor",
       "PointEmitter",
       "PointPickSensor",
@@ -21670,14 +21698,14 @@
     ]
   },
   "summary": {
-    "closed_count": 459,
+    "closed_count": 462,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 464,
+    "finding_count": 465,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,
-      "minor": 4
+      "minor": 2
     }
   },
   "unresolved_findings": []

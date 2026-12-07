@@ -236,7 +236,7 @@ The Phong/PBR programs (GLSL and their cpu_raster CPU ports, `cpuraster/Material
 | Diffuse | `base × E(N) × color × intensity`, E sRGB-encoded (display space) | `diffColor × E(N) × color × intensity × ao` |
 | Specular | `specularColor × specularCube(R) × color × intensity` | `mix(specularCube(R), E(R), roughness) × envBRDFApprox(F0, roughness, N·V) × color × intensity × ao` |
 
-`E(d)` evaluates the nine irradiance coefficients (`irradianceCoefficients`, irradiance / pi) in the environment frame; `R` is the reflection vector; `envBRDFApprox` is Karis' analytic split-sum fit. The specular cube's base level is sampled (no prefiltered mip chain). The GL PoC takes up to two EnvironmentLights per draw, with specular cubes on units 21-22 (none in a four-stage context).
+`E(d)` evaluates the nine irradiance coefficients (`irradianceCoefficients`, irradiance / pi) in their frame (`irradianceDirection`: the environment frame, or the world axes for a generated diffuse cube); the specular cube is read in its frame (`environmentDirection`); `R` is the reflection vector; `envBRDFApprox` is Karis' analytic split-sum fit. The specular cube's base level is sampled (no prefiltered mip chain). The GL PoC takes up to two EnvironmentLights per draw, with specular cubes on units 21-22 (none in a four-stage context).
 
 The vocabulary's `envDiffuse`, `envSpecular`, `envSH`, `envIntensity` and `envRotation` name these inputs for author shaders; `brdfLUT` is consumer-managed. The PoC does not bind them to author programs.
 

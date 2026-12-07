@@ -118,6 +118,7 @@ struct x3d_mesh {
   std::vector<std::vector<float>> texcoordSets;
   std::vector<float> colors;
   std::vector<float> tangents;
+  std::vector<float> texcoords3;
 };
 
 namespace x3d::c_api {
@@ -173,6 +174,10 @@ struct x3d_projectors {
   const x3d_session *session = nullptr;
   std::vector<runtime::extract::ProjectorDesc> list;
   std::vector<x3d::c_api::TextureCopy> textures;
+};
+
+struct x3d_generated_cube_maps {
+  std::vector<runtime::extract::GeneratedCubeMapDesc> list;
 };
 
 struct x3d_environment_lights {
@@ -605,6 +610,10 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
   if (m.hasTangents && m.tangents.size() == n)
     mesh->tangents = flattenN<SFVec4f, 4>(m.tangents, [](const SFVec4f &t, std::size_t i) {
       return i == 0 ? t.x : i == 1 ? t.y : i == 2 ? t.z : t.w;
+    });
+  if (m.texcoords3.size() == n && n)
+    mesh->texcoords3 = flattenN<SFVec3f, 3>(m.texcoords3, [](const SFVec3f &v, std::size_t i) {
+      return i == 0 ? v.x : i == 1 ? v.y : v.z;
     });
   mesh->source = std::move(source);
   return mesh;
@@ -1617,6 +1626,15 @@ x3d_status x3d_mesh_texcoord_set(const x3d_mesh *pointer, size_t set, const floa
   });
 }
 
+x3d_status x3d_mesh_texcoords3(const x3d_mesh *pointer, const float **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &mesh = required(pointer);
+    require(!mesh.texcoords3.empty(), X3D_ERR_NOT_FOUND, "no 3D texture coordinates");
+    result = mesh.texcoords3.data();
+  });
+}
+
 void x3d_mesh_free(x3d_mesh *mesh) { delete mesh; }
 
 x3d_status x3d_session_item_material(const x3d_session *pointer, uint32_t id,
@@ -2095,6 +2113,54 @@ x3d_status x3d_environment_lights_for_item(const x3d_environment_lights *pointer
                runtime::extract::environmentLightApplies);
   });
 }
+
+x3d_status x3d_session_generated_cube_maps(const x3d_session *pointer,
+                                           x3d_generated_cube_maps **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    auto maps = std::make_unique<x3d_generated_cube_maps>();
+    maps->list = checkedSession(pointer).runtime->extractor().generatedCubeMaps();
+    result = maps.release();
+  });
+}
+
+x3d_status x3d_generated_cube_maps_count(const x3d_generated_cube_maps *maps, size_t *out) {
+  return boundary([&] { output(out) = required(maps).list.size(); });
+}
+
+x3d_status x3d_generated_cube_maps_get(const x3d_generated_cube_maps *maps, size_t index,
+                                       x3d_generated_cube_map_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &list = required(maps).list;
+    require(index < list.size(), X3D_ERR_NOT_FOUND, "generated cube map index out of range");
+    const auto &d = list[index];
+    result = x3d_generated_cube_map_data{};
+    result.target = reinterpret_cast<std::uintptr_t>(d.node);
+    result.size = static_cast<uint32_t>(std::max(0, d.size));
+    result.render = d.render;
+    result.update = d.update.c_str();
+    result.origin[0] = d.worldOrigin.x;
+    result.origin[1] = d.worldOrigin.y;
+    result.origin[2] = d.worldOrigin.z;
+    result.user_count = d.users.size();
+  });
+}
+
+x3d_status x3d_generated_cube_maps_users(const x3d_generated_cube_maps *maps, size_t index,
+                                         uint32_t *ids, size_t capacity, size_t *count) {
+  return boundary([&] {
+    auto &total = output(count);
+    const auto &list = required(maps).list;
+    require(index < list.size(), X3D_ERR_NOT_FOUND, "generated cube map index out of range");
+    const auto &users = list[index].users;
+    require(ids || capacity == 0, X3D_ERR_ARGUMENT, "ids is null");
+    std::copy_n(users.begin(), std::min(capacity, users.size()), ids);
+    total = users.size();
+  });
+}
+
+void x3d_generated_cube_maps_free(x3d_generated_cube_maps *maps) { delete maps; }
 
 x3d_status x3d_session_rendered_texture_count(const x3d_session *pointer, size_t *out) {
   return boundary([&] {

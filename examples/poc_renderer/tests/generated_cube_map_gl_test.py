@@ -10,8 +10,12 @@ without the sphere itself. Also checked:
   * update NONE with nothing rendered before samples white;
   * NEXT_FRAME_ONLY keeps the faces it rendered after the system resets it to
     NONE (--screenshot captures a later frame);
-  * under a Transform rotated 90 degrees about +Y the faces and the lookup
-    both follow the local axes, so the reflection shows the same boxes.
+  * the faces are drawn along the world axes and looked up with world
+    directions (ADR-0108), so under a Transform rotated 90 degrees about +Y
+    the reflection shows the same boxes;
+  * authored TextureCoordinate3D directions read the world-aligned faces: a
+    quad turned 90 degrees about Z whose points all look up +Y shows the top
+    box (a cube drawn along its axes would show the left box).
 The same scene is pinned for the CPU reference host by
 examples/cpu_raster/tests/generated_cube_map_test.cpp.
 """
@@ -36,7 +40,13 @@ MATERIALS = {
 }
 
 
-def render(tmp, name, material, update, rotation='0 1 0 0'):
+SPHERE = '<Sphere radius="2" solid="false"/>'
+UP_QUAD = ('<IndexedFaceSet solid="false" coordIndex="0 1 2 3 -1">'
+           '<Coordinate point="-1 -1 0 1 -1 0 1 1 0 -1 1 0"/>'
+           '<TextureCoordinate3D point="0 1 0 0 1 0 0 1 0 0 1 0"/></IndexedFaceSet>')
+
+
+def render(tmp, name, material, update, rotation='0 1 0 0', geometry=SPHERE):
     scene = tmp / f'{name}.x3d'
     output = tmp / f'{name}.ppm'
     boxes = ''.join(
@@ -47,7 +57,7 @@ def render(tmp, name, material, update, rotation='0 1 0 0'):
 <Background skyColor="0 0 0"/><Viewpoint position="0 0 {DISTANCE}"/>
 <Transform rotation="{rotation}"><Shape><Appearance>{material}
 <GeneratedCubeMapTexture size="32" update="{update}"/></Appearance>
-<Sphere radius="2" solid="false"/></Shape></Transform>{boxes}
+{geometry}</Shape></Transform>{boxes}
 </Scene></X3D>''')
     render_gl(renderer, scene, output)
     width, height, data = screenshot_pixels(output)
@@ -90,12 +100,17 @@ with tempfile.TemporaryDirectory() as directory:
         ('next-frame', '', 'NEXT_FRAME_ONLY', '0 1 0 0', AROUND),
         ('none', '', 'NONE', '0 1 0 0', [((0, 0), 'W')]),
     ]
+    for name, material in MATERIALS.items():
+        pixel = render(tmp, f'{name}-up-quad', material, 'ALWAYS', '0 0 1 1.5707963', UP_QUAD)
+        got = pixel(0, 0)
+        assert face(got) == 'T', (name, 'up quad', got)
+        checked += 1
     for name, material, update, rotation, samples in cases:
         pixel = render(tmp, name, material, update, rotation)
         for (x, y), want in samples:
             got = pixel(x, y)
             assert face(got) == want, (name, (x, y), want, got)
             checked += 1
-    print(f'GL generated cube maps: faces seen from the local origin without the '
-          f'sphere in unlit, Phong and PBR, local frame under rotation, '
+    print(f'GL generated cube maps: faces seen from the sphere\'s origin without it '
+          f'in unlit, Phong and PBR, world frame under rotation and for 3D coordinates, '
           f'NEXT_FRAME_ONLY kept and NONE white ({checked} samples)')
