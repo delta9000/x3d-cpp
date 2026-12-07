@@ -11851,6 +11851,7 @@
         "SND-9",
         "SND-ENABLED-IGNORED",
         "SND-GAIN-TYPE",
+        "SND-LISTENER-REGISTER",
         "SND-SOURCE-CHANNEL-MODE",
         "SND-UNUSED-FIELDS",
         "TDN-5",
@@ -12492,6 +12493,7 @@
             "ROUTE-LOST-ON-REMOVAL",
             "SND-3",
             "SND-GAIN-TYPE",
+            "SND-LISTENER-REGISTER",
             "UOM-SND-1"
           ],
           "geometry": false,
@@ -20950,6 +20952,18 @@
     {
       "clause": "16.4",
       "component": "Sound",
+      "id": "SND-LISTENER-REGISTER",
+      "nodes": [
+        "ListenerPointSource"
+      ],
+      "note": "No runtime, session or C ABI code calls setListener; only the sound tests do.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "A ListenerPointSource in the scene has no effect until the host passes it to SoundSystem::setListener; SoundSystem does not find it in the scene, so SpatialSound follows the view instead."
+    },
+    {
+      "clause": "16.4",
+      "component": "Sound",
       "fields": [
         "BufferAudioSource.channelCountMode",
         "BufferAudioSource.channelInterpretation",
@@ -21620,11 +21634,11 @@
     "closed_count": 451,
     "component_count": 37,
     "deferred_count": 2,
-    "finding_count": 461,
+    "finding_count": 462,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 2,
-      "minor": 8
+      "minor": 9
     }
   },
   "unresolved_findings": []

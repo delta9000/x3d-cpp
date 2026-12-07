@@ -4373,6 +4373,15 @@
   summary: "enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node."
   note: "SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter."
 
+- id: SND-LISTENER-REGISTER
+  nodes: [ListenerPointSource]
+  component: Sound
+  clause: "16.4"
+  severity: minor
+  status: open
+  summary: "A ListenerPointSource in the scene has no effect until the host passes it to SoundSystem::setListener; SoundSystem does not find it in the scene, so SpatialSound follows the view instead."
+  note: "No runtime, session or C ABI code calls setListener; only the sound tests do."
+
 - id: SND-SOURCE-CHANNEL-MODE
   nodes: [BufferAudioSource, StreamAudioSource]
   component: Sound
