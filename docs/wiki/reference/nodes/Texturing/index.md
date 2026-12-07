@@ -13,8 +13,8 @@ Levels 1, 2, 3, 4 · profiles: Interchange, Interactive, Immersive, Full. Status
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [ImageTexture](ImageTexture.md) | 1 | ◑ | — | — | 1 | 6/12 | URL-AUTOREFRESH |
-| [MovieTexture](MovieTexture.md) | 3 | ◑ | — | ◑ | 1 | 6/26 | URL-AUTOREFRESH |
+| [ImageTexture](ImageTexture.md) | 1 | ✓ | — | — | 1 | 6/12 | — |
+| [MovieTexture](MovieTexture.md) | 3 | ✓ | — | ✓ | 1 | 6/26 | — |
 | [MultiTexture](MultiTexture.md) | 2 | ✓ | — | — | 2 | 6/8 | — |
 | [MultiTextureCoordinate](MultiTextureCoordinate.md) | 2 | ✓ | — | — | 2 | 1/2 | — |
 | [MultiTextureTransform](MultiTextureTransform.md) | 2 | ✓ | — | — | 1 | 1/2 | — |

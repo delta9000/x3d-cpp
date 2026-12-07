@@ -23,6 +23,7 @@
 
 #include "X3DExecutionContext.hpp"
 #include "MediaTimeSystem.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "X3DSystem.hpp"
 
 #include "x3d/nodes/Analyser.hpp"
@@ -50,6 +51,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -176,6 +178,7 @@ public:
     fallbackPitch_.erase(dynamic_cast<x3d::nodes::AudioClip *>(node));
     fallbackSpeed_.erase(dynamic_cast<x3d::nodes::MovieTexture *>(node));
     fallbackRate_.erase(dynamic_cast<x3d::nodes::BufferAudioSource *>(node));
+    mediaGeneration_.erase(node);
     if (listener_ == node) setListener(nullptr);
     releasePorts(node);
     routing_.erase(node);
@@ -322,6 +325,7 @@ public:
     retryPending(pendingClips_, &SoundSystem::loadClip);
     retryPending(pendingMovies_, &SoundSystem::loadMovieAudio);
     retryPending(pendingBuffers_, &SoundSystem::loadBufferUrl);
+    refreshMedia();
     rewireChanged();
     for (const auto &m : map_) pushParams(m.first, m.second, now, ctx);
     for (const SoundEntry &se : sounds_)
@@ -578,13 +582,79 @@ private:
     std::sort(changed.begin(), changed.end(), [this](X3DNode *a, X3DNode *b) {
       return inputHandle(a) < inputHandle(b);
     });
-    for (X3DNode *node : changed) {
-      const NodeHandle handle = inputHandle(node);
-      if (handle == kInvalidNodeHandle) continue;
-      releasePorts(node);
-      forgetPendingParent(handle);
-      backend_->clearInputs(handle);
-      wireInputs(node, handle);
+    for (X3DNode *node : changed) rewire(node);
+  }
+
+  /** @brief Drop a node's input connections and wire its current inputs. */
+  void rewire(X3DNode *node) {
+    const NodeHandle handle = inputHandle(node);
+    if (handle == kInvalidNodeHandle) return;
+    releasePorts(node);
+    forgetPendingParent(handle);
+    backend_->clearInputs(handle);
+    wireInputs(node, handle);
+  }
+
+  /// The UrlRefreshSystem generation of `node` (0 without one).
+  std::uint64_t refreshGeneration(const X3DNode *node) const {
+    const auto *refresh = ctx_ ? ctx_->findSystem<UrlRefreshSystem>() : nullptr;
+    return refresh ? refresh->generation(node) : 0;
+  }
+
+  /// Media whose Buffer came from its url: AudioClip, MovieTexture audio and a
+  /// BufferAudioSource with no authored buffer.
+  static bool loadsFromUrl(const X3DNode *node) {
+    if (const auto *bas = dynamic_cast<const x3d::nodes::BufferAudioSource *>(node))
+      return bas->getBuffer().empty() && !bas->getUrl().empty();
+    return dynamic_cast<const x3d::nodes::AudioClip *>(node) ||
+           dynamic_cast<const x3d::nodes::MovieTexture *>(node);
+  }
+
+  /// A url-loaded Buffer was created for `node`: remember the refresh
+  /// generation its content is from.
+  void noteLoaded(X3DNode *node) {
+    if (loadsFromUrl(node)) mediaGeneration_[node] = refreshGeneration(node);
+  }
+
+  /**
+   * @brief §9.3.2 autoRefresh (UrlRefreshSystem): decode a refreshed
+   *        AudioClip, BufferAudioSource url or MovieTexture audio track again
+   *        and swap the new Buffer in.
+   * @details The url list is fetched from the top. A Pending fetch keeps the
+   *          old Buffer and asks again next tick; a failed one keeps it. The
+   *          nodes that take the media as an input are rewired to the new
+   *          Buffer, which starts from the media's current lifecycle state.
+   */
+  void refreshMedia() {
+    if (mediaGeneration_.empty()) return;
+    std::vector<X3DNode *> due;
+    for (const auto &[node, generation] : mediaGeneration_)
+      if (generation != refreshGeneration(node) && map_.count(node)) due.push_back(node);
+    std::sort(due.begin(), due.end(), [this](X3DNode *a, X3DNode *b) {
+      return map_.at(a) < map_.at(b);
+    });
+    for (X3DNode *node : due) {
+      NodeHandle fresh = kInvalidNodeHandle;
+      ClipLoad result = ClipLoad::Failed;
+      if (auto *clip = dynamic_cast<x3d::nodes::AudioClip *>(node)) result = loadClip(clip, fresh);
+      else if (auto *movie = dynamic_cast<x3d::nodes::MovieTexture *>(node))
+        result = loadMovieAudio(movie, fresh);
+      else if (auto *bas = dynamic_cast<x3d::nodes::BufferAudioSource *>(node))
+        result = loadBufferUrl(bas, fresh);
+      if (result == ClipLoad::Pending) continue;
+      mediaGeneration_[node] = refreshGeneration(node);
+      if (result != ClipLoad::Ready) continue;
+      const NodeHandle old = map_.at(node);
+      map_[node] = fresh;
+      std::vector<X3DNode *> receivers;
+      for (const auto &[receiver, routing] : routing_)
+        if (std::find(routing.inputs.begin(), routing.inputs.end(), node) != routing.inputs.end())
+          receivers.push_back(receiver);
+      std::sort(receivers.begin(), receivers.end(), [this](X3DNode *a, X3DNode *b) {
+        return inputHandle(a) < inputHandle(b);
+      });
+      for (X3DNode *receiver : receivers) rewire(receiver);
+      releaseHandle(old);
     }
   }
 
@@ -1203,6 +1273,7 @@ private:
     }
     const auto result = (this->*load)(source, handle);
     if (result == ClipLoad::Pending) pending.push_back({source, {parent}});
+    if (result == ClipLoad::Ready) noteLoaded(source);
     return result;
   }
 
@@ -1231,6 +1302,7 @@ private:
       if (result == ClipLoad::Pending) { ++it; continue; }
       if (result == ClipLoad::Ready) {
         map_.emplace(it->source, handle);
+        noteLoaded(it->source);
         for (NodeHandle parent : it->parents)
           if (parent != kInvalidNodeHandle) backend_->connect(parent, handle);
       }
@@ -1336,6 +1408,8 @@ private:
   std::unordered_map<X3DNode *, std::vector<NodeHandle>> ports_;
   // Receiver handle -> the splitter taps that feed it.
   std::unordered_map<NodeHandle, std::vector<NodeHandle>> tapInputs_;
+  // url-loaded media -> the UrlRefreshSystem generation of its Buffer's content.
+  std::unordered_map<X3DNode *, std::uint64_t> mediaGeneration_;
   // The routing lists each node was last wired from.
   std::unordered_map<X3DNode *, Routing> routing_;
   std::vector<NodeHandle> destinations_;

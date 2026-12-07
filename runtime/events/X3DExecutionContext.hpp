@@ -441,6 +441,12 @@ public:
   void markActiveChildChanged(X3DNode *n) {
     if (n) dirty_.markDirty(n, DirtyActiveChild);
   }
+  /// §9.3.2 autoRefresh: a url node's content is due for reload
+  /// (UrlRefreshSystem). Marks it DirtyField without a field write, so the
+  /// next delta() re-reads the materials that use it.
+  void markContentRefreshed(const X3DNode *n) {
+    if (n) dirty_.markDirty(n, DirtyField);
+  }
   /// Pull surface: first-path world transform of a node; a non-Transform node
   /// inherits its nearest Transform ancestor (identity if unknown).
   Mat4 worldTransform(const X3DNode *n) const {

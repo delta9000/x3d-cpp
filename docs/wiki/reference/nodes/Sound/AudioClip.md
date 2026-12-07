@@ -19,9 +19,9 @@ AudioClip provides audio data used by parent Sound nodes.
 | Specification | [AudioClip](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#AudioClip) (4.1 draft) |
 | Inherits | X3DSoundSourceNode, X3DUrlObject |
 | containerField | `source` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 4 of 18 fields |
 
 ## Fields
@@ -30,8 +30,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH (fixed) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH (fixed) |
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `duration_changed` | SFTime | outputOnly |  | [-1, ∞) | 3.0 | — |  |
 | `elapsedTime` | SFTime | outputOnly |  | [0, ∞) | 3.0 | — |  |
@@ -51,10 +51,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
-    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **AUD-MEDIA-2** [major/closed] (16.4.2): set\_pitch changes an active clip's timing and playback rate; it must be ignored.
     - **AUD-TIME-3** [major/closed] (8.2.4.3): set\_startTime (and set\_stopTime &lt;= startTime) to an active node still overwrite the field and emit \*\_changed.
@@ -66,6 +65,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **TDN-5** [major/closed] (8.2.4.1, 16.4.2, 18.4.2): AudioClip/MovieTexture have no time-lifecycle System — startTime/loop/isActive inert.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **MULTI-INHERIT** [minor/closed] (16.4.2, 18.4.2): MovieTexture declared under two abstract node types; engine handles it via ADR-0004 virtual mixins. AudioClip is the clean single-node pattern (named by association).
+    - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
 
 ## Scenes
 

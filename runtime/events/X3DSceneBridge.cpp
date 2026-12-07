@@ -26,6 +26,7 @@
 #include "TextSystem.hpp"
 #include "TextureProjectorSystem.hpp"
 #include "TimeSensorSystem.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "ViewDependentSystem.hpp"
 #include "ViewpointBindSystem.hpp"
 #include "../hanim/HAnimMotionSystem.hpp"
@@ -396,6 +397,14 @@ attachRenderedTextures(Scene &scene, X3DExecutionContext &ctx) {
   return sys;
 }
 
+std::shared_ptr<UrlRefreshSystem> attachUrlRefresh(Scene &scene, X3DExecutionContext &ctx) {
+  auto sys = std::make_shared<UrlRefreshSystem>();
+  detail::forEachNode(scene, [&](X3DNode *n) { sys->attach(n, ctx); });
+  for (const auto &[_, original] : scene.expandedInlines) sys->attach(original.get(), ctx);
+  ctx.addSystem(sys);
+  return sys;
+}
+
 std::shared_ptr<ParticleSystemSim>
 attachParticleSystems(Scene &scene, X3DExecutionContext &ctx) {
   auto sys = std::make_shared<ParticleSystemSim>();
@@ -421,6 +430,7 @@ void attachStandardRuntime(Scene &scene, X3DExecutionContext &ctx,
   auto tss = std::make_shared<TimeSensorSystem>();        // §8 Time — the clock
   detail::forEachNode(scene, [&](X3DNode *n) { tss->attach(n, ctx); });
   ctx.addSystem(tss);
+  attachUrlRefresh(scene, ctx);      // §9.3.2 autoRefresh, ahead of the loaders
   auto media = std::make_shared<MediaTimeSystem>(); // §8.2.4 AudioClip/MovieTexture timing
   detail::forEachNode(scene, [&](X3DNode *n) { media->attach(n, ctx); });
   ctx.addSystem(media);

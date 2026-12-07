@@ -19,7 +19,7 @@ ShaderPart can contain a CDATA section of plain-text source code.
 | Specification | [ShaderPart](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#ShaderPart) (4.1 draft) |
 | Inherits | X3DNode, X3DUrlObject |
 | containerField | `parts` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 6 of 8 fields |
@@ -30,8 +30,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | URL-AUTOREFRESH (fixed) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | URL-AUTOREFRESH (fixed) |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `load` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.1 | — |  |
@@ -41,10 +41,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
-    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -52,6 +51,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **REQ-SHADER** [major/fixed] (31.2.2.3; 31.2.4; 31.3.2; 31.4): Scene-authored programs never populated RenderItem.shaderProgram or drove shader selection outputs.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
 
 ## Scenes
 

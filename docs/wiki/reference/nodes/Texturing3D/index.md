@@ -14,7 +14,7 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
 | [ComposedTexture3D](ComposedTexture3D.md) | 1 | ✓ | — | — | 2 | 5/7 | — |
-| [ImageTexture3D](ImageTexture3D.md) | 2 | ◑ | — | — | 1 | 7/14 | URL-AUTOREFRESH |
+| [ImageTexture3D](ImageTexture3D.md) | 2 | ✓ | — | — | 1 | 7/14 | — |
 | [PixelTexture3D](PixelTexture3D.md) | 1 | ✓ | — | — | 2 | 4/7 | — |
 | [TextureCoordinate3D](TextureCoordinate3D.md) | 1 | ✓ | — | — | 3 | 2/3 | — |
 | [TextureCoordinate4D](TextureCoordinate4D.md) | 1 | ✓ | — | — | 1 | 2/3 | — |

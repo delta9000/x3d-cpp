@@ -19,9 +19,9 @@ MovieTexture applies a 2D movie image to surface geometry, or provides audio for
 | Specification | [MovieTexture](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texturing.html#MovieTexture) (4.1 draft) |
 | Inherits | X3DSoundSourceNode, X3DTexture2DNode, X3DUrlObject |
 | containerField | `texture` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 1, touching 6 of 26 fields |
 
 ## Fields
@@ -30,8 +30,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH (fixed) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — | URL-AUTOREFRESH (fixed) |
 | `colorDepth` | SFInt32 | outputOnly |  |  | 4.1 | — |  |
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
 | `duration_changed` | SFTime | outputOnly |  | [-1, ∞) | 3.0 | — |  |
@@ -59,10 +59,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
-    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (15)"
+??? note "Fixed and closed findings (16)"
 
     - **AUD-MEDIA-1** [major/closed] (18.4.2): set\_speed changes an active movie's cycle; it must be ignored while playing.
     - **AUD-MEDIA-4** [major/closed] (16.4.17): Sound.source may be a MovieTexture, but SoundSystem builds only AudioClip sources.
@@ -78,6 +77,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **AUD-TEX-1** [minor/closed] (9.3.2, 18.4.1): load FALSE on a texture still fetches its url.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **MULTI-INHERIT** [minor/closed] (16.4.2, 18.4.2): MovieTexture declared under two abstract node types; engine handles it via ADR-0004 virtual mixins. AudioClip is the clean single-node pattern (named by association).
+    - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
     - **V41-TEXTURE-OUTPUTS** [minor/fixed] (ISO/IEC 19775-1 v4.1 18.4.1 ImageTexture, 18.4.2 MovieTexture, 33.4.2 ImageTexture3D): The 4.1 outputOnly fields width, height, colorDepth (and depth on ImageTexture3D, hasSound on MovieTexture) were typed but never emitted after a texture loads.
 
 ## Scenes

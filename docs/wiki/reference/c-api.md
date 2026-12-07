@@ -238,8 +238,9 @@ the session was created with `emit_collision_proxies`.
 
 `x3d_texture_data` also carries the sampler (boundary modes, border colour,
 filters, mipmaps, anisotropy), a TextureCoordinateGenerator mode with its
-parameters and the TextureTransform to apply after generation, and the 3D
-texture transform. `x3d_material_data` carries LineProperties,
+parameters and the TextureTransform to apply after generation, the 3D
+texture transform, and `refresh_generation`, the source node's
+[autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
 PointProperties and FillProperties.
 
 The C feed does not expose §31 shader programs or X3D 4.1 material extension
@@ -370,7 +371,7 @@ the adapter.
 
 `X3D_C_API_VERSION` is the header's ABI major. `x3d_abi_version()` reports
 the linked library's ABI major, and the shared library's `SOVERSION`
-(`libx3d_c.so.2`) and ELF symbol version (`X3D_C_2`) are the same number. The
+(`libx3d_c.so.3`) and ELF symbol version (`X3D_C_3`) are the same number. The
 shared library exports exactly the functions the header declares, listed in
 `adapters/c_api/x3d_c.map`. `adapters/c_api/abi/x3d_c_layout.json` records
 the size, alignment and member offsets of every public struct on LP64 targets.
@@ -379,5 +380,6 @@ layout changes within a major. The one allowed change is appending members to a
 struct that starts with `struct_size`. A new major rewrites the record with
 `--update`. Functions that only read a session take `const x3d_session *`.
 Major 2 added fields to `x3d_texture_data`,
-`x3d_material_data` and `x3d_session_options`, and the resource handler. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+`x3d_material_data` and `x3d_session_options`, and the resource handler.
+Major 3 appended `refresh_generation` to `x3d_texture_data`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

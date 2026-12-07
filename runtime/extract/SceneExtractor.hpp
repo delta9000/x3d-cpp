@@ -819,6 +819,11 @@ private:
   // resolveTextureRefs). Cleared by fullSnapshot() alongside the mesh caches.
   // mutable: a decode cache, filled by the const background() as well.
   mutable std::unordered_map<std::string, TexturePixelResult> textureMemo_;
+  // Surfaces an autoRefresh retired from textureMemo_, shown until the
+  // refreshed url answers Ready; and the refresh generation each refreshed
+  // texture node's memo entries were last retired at.
+  mutable std::unordered_map<std::string, TexturePixelResult> staleTextures_;
+  mutable std::unordered_map<const X3DNode *, std::uint64_t> textureRefreshSeen_;
   // ImageTexture surfaces resolved since the last takeTextureLoads(), and the
   // surface last queued per node (so a re-resolve of the same surface is not
   // queued again). Raw node pointers are identity keys only; TextureLoad holds
@@ -910,6 +915,12 @@ private:
   void setTextureBase(TextureRef &ref) const;
 
   void resolveTextures(std::vector<TextureRef> &refs);
+
+  // §9.3.2 autoRefresh: stamp each ref's refreshGeneration from the
+  // UrlRefreshSystem and, for a node refreshed since its surface was
+  // memoized, move that surface from textureMemo_ to staleTextures_ so the
+  // url is resolved again (baseUrl must already be set).
+  void applyTextureRefresh(std::vector<TextureRef> &refs) const;
 
   // Queue each Ready ImageTexture or ImageTexture3D surface not yet handed out
   // for this node (X3D 4.1 width/height/depth/colorDepth outputs; see

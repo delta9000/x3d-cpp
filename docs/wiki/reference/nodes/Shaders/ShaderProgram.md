@@ -19,7 +19,7 @@ ShaderProgram can contain field declarations and a CDATA section of plain-text s
 | Specification | [ShaderProgram](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#ShaderProgram) (4.1 draft) |
 | Inherits | X3DNode, X3DUrlObject, X3DProgrammableShaderObject |
 | containerField | `programs` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 6 of 9 fields |
@@ -30,8 +30,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | URL-AUTOREFRESH (fixed) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | URL-AUTOREFRESH (fixed) |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `field` | MFNode | inputOutput |  |  | 3.1 | — |  |
 | `load` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
@@ -42,10 +42,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
-    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **DELTA-DIRECTOUTPUT-AUTHOR** [major/fixed] (ISO/IEC 19775-1 §29.2.6, §31.2.4): Script directOutput writes to shader author fields notify dirty tracking and update extracted uniforms.
     - **DELTA-SHADER-AUTHOR-NODE** [major/fixed] (ISO/IEC 19775-1 §31.2.4): Replacing an SFNode or MFNode shader author field rebuilds extraction dependencies on its new subtree.
@@ -59,6 +58,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **REQ-SHADER-2** [minor/fixed] (31.2.4; 31.4): Texture (SFNode/MFNode) and array (MF) author-field uniforms reach the program descriptor and both reference hosts bind them.
     - **REQ-SHADER-3** [minor/fixed] (31.2.2; 31.2.4; Annex I): Geometry and tessellation stages link in the GL host, cube and 3D textures reach samplerCube and sampler3D uniforms, SFImage fields reach int arrays, and node-valued author fields round-trip in every encoding.
+    - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
 
 ## Scenes
 

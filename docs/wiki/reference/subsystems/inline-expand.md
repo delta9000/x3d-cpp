@@ -2,7 +2,7 @@
 title: Inline expansion
 summary: Parse-time Inline expansion enabling foreign-asset ingestion and general sub-scene composition via the X3D Inline seam.
 tags: [subsystem, inline, expansion, ingestion, obj, gltf, parse-time]
-updated: 2026-12-04
+updated: 2026-12-07
 related:
   - ../../explanation/architecture.md
   - parse-readers.md
@@ -47,7 +47,7 @@ to the InlineGeometry, so writers emit the InlineGeometry.
 | Child state | ROUTEs, deferred PROTO routes and nested Inline state (expanded, pending, retained loaders) come along only for nodes inside the selected geometry's subtree. |
 | `smooth` | For a geometry without a Normal node: `creaseAngle` π (TRUE) or 0 (FALSE) and `normalPerVertex` to match, where the geometry has those fields. |
 | Rest of the document | Not placed: its Transforms, other Shapes, bindable nodes and sensors are dropped. ROUTEs whose two ends lie in the selected geometry's subtree are kept. |
-| Run time | `InlineRuntimeSystem` treats an InlineGeometry like an Inline: `load` FALSE puts the InlineGeometry back in the slot, a changed url loads again. |
+| Run time | `InlineRuntimeSystem` treats an InlineGeometry like an Inline: `load` FALSE puts the InlineGeometry back in the slot, a changed url or an [autoRefresh](system-asset-io.md#autorefresh) loads again. |
 
 Failures are `InlineWarning`s whose `resource.nodeType` is `InlineGeometry`:
 `LoadError` with reason `Malformed` for a candidate without the geometry, and
