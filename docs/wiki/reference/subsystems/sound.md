@@ -24,8 +24,9 @@ related:
 | Call | Behavior |
 |---|---|
 | `SoundSystem(backend)` | Uses the supplied `AudioBackend`. A null backend leaves the system inert. |
-| `attach(node, ctx)` | Enrolls `AudioDestination`, `Sound`, and `SpatialSound` as render destinations, and `StreamAudioDestination` as a stream destination. It follows `children` upstream and shares handles for nodes referenced more than once. It also enrolls a standalone `ChannelSplitter` for its `outputs` connections. |
-| `setListener(listener)` | Supplies the `ListenerPointSource` for all `SpatialSound` nodes. With no registered listener, the listener is the current view of the SpatialSound's layer (§16.4.13), as for `Sound`. |
+| `attach(node, ctx)` | Enrolls `AudioDestination`, `Sound`, and `SpatialSound` as render destinations, `StreamAudioDestination` as a stream destination, and `ListenerPointSource` as a listener candidate. It follows `children` upstream and shares handles for nodes referenced more than once. It also enrolls a standalone `ChannelSplitter` for its `outputs` connections. |
+| `setListener(listener)` | Overrides the scene's listener for all `SpatialSound` nodes; null drops the override. See [Spatial sound](#spatial-sound) for the scene's own choice. |
+| `listener()` | The `ListenerPointSource` in use, or null when `SpatialSound` listens from the view. |
 | `update(now, ctx)` | Rewires nodes whose routing lists changed, reads scalar fields and changed impulse responses after [event cascade](event-cascade.md) delivery, samples spatial motion, and publishes changed scalar measurements from the last render. |
 | `detach(node, ctx)` | Removes the node and its connections from the built-in graph, including any splitter taps. |
 | `render(frames, sampleRate, out, destIndex)` | Pulls mono PCM from the indexed destination, starting with index 0. |
@@ -157,7 +158,19 @@ host's requested width using the speaker rules and applies
 
 `SpatialSound` uses equal-power panning, or [HRTF](#hrtf) when enabled, and the Linear, Inverse, or
 Exponential distance model. The panner takes the source's world `location`
-and the registered listener's world `position` and `orientation`.
+and the listener's world `position` and `orientation`.
+
+| Listener source | Rule |
+|---|---|
+| Host override | `setListener` wins over the scene. |
+| Scene | The first enrolled `ListenerPointSource`, in scene order, that is `enabled` and `isActive` (its start/stop lifecycle runs in `SoundTimeSystem`). Each update re-selects, so toggling `enabled` or stopping the node switches listener. |
+| None | The current view of the SpatialSound's layer (§16.4.13), as for `Sound`. |
+
+One listener serves the whole scene, as one Web Audio `AudioListener` does: a
+`ListenerPointSource` placed among an audio graph's `children` adds no signal,
+and further enabled listeners wait their turn. Changing listener is a jump for
+Doppler. `Sound` always listens from the view.
+
 With `trackCurrentView` enabled, the listener takes its pose from the viewer
 in its layer. The panner applies source `gain` and `intensity` and listener
 `gain`. The cone is centred on the transformed `direction`. Its gain falls
@@ -256,7 +269,7 @@ program streams.
 | `AudioOutputSink` | Receives an `AudioStreamOutput` per stream destination per `renderStreams` call: the node, `streamIdentifier`, `mediaDeviceID`, frame count, channel count, rate and samples. |
 
 `SoundTimeSystem` runs the start, stop, pause and resume lifecycle for stream
-and microphone sources. A disabled destination renders silence. Each update
+and microphone sources and for `ListenerPointSource`. A disabled destination renders silence. Each update
 sets a destination's `isActive` to whether it is enabled and was rendered
 since the previous update.
 

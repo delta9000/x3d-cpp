@@ -672,6 +672,78 @@ TEST_CASE("SpatialSound uses the selected listener pose, cone and distance param
   }
 }
 
+TEST_CASE("A scene ListenerPointSource is heard from without host registration") {
+  // §16.4.13: the source at (4 0 0) faces -X with a 0.2 outer cone.
+  auto source = std::make_shared<SpatialSound>();
+  source->setChildren({buffer({1})});
+  source->setLocation({4, 0, 0});
+  source->setDirection({-1, 0, 0});
+  source->setConeInnerAngle(0);
+  source->setConeOuterAngle(static_cast<float>(std::acos(-1.0)));
+  source->setConeOuterGain(0.2f);
+  source->setRolloffFactor(0);
+  // Turned to face +Z, so the source is on its left.
+  auto turned = std::make_shared<ListenerPointSource>();
+  turned->setOrientation({0, 1, 0, static_cast<float>(std::acos(-1.0))});
+  // Facing -Z at (8 0 0): the source is on its left, behind its cone.
+  auto behind = std::make_shared<ListenerPointSource>();
+  behind->setPosition({8, 0, 0});
+  const auto heardLeft = [](SoundScene &rig, double left) {
+    const auto out = rig.stereo(1);
+    CHECK(rmsL(out) == doctest::Approx(left));
+    CHECK(rmsR(out) < 1e-6);
+  };
+  const auto heardFromView = [](SoundScene &rig) {
+    // The unbound viewer at (0 0 10) hears the source on its right.
+    const auto out = rig.stereo(1);
+    CHECK(rmsR(out) > rmsL(out));
+  };
+
+  SUBCASE("the first enabled listener in scene order is used") {
+    SoundScene rig({source, turned, behind});
+    CHECK(rig.sound->listener() == turned.get());
+    CHECK(turned->getIsActive());
+    heardLeft(rig, 1);
+    rig.ctx.postEvent(turned.get(), "enabled", false);
+    rig.ctx.tick(1);
+    CHECK(rig.sound->listener() == behind.get());
+    heardLeft(rig, 0.2);
+    rig.ctx.postEvent(behind.get(), "enabled", false);
+    rig.ctx.tick(2);
+    CHECK(rig.sound->listener() == nullptr);
+    heardFromView(rig);
+    rig.ctx.postEvent(turned.get(), "enabled", true);
+    rig.ctx.tick(3);
+    CHECK(rig.sound->listener() == turned.get());
+    heardLeft(rig, 1);
+  }
+  SUBCASE("a stopped listener is not used") {
+    SoundScene rig({source, turned});
+    heardLeft(rig, 1);
+    rig.ctx.postEvent(turned.get(), "stopTime", SFTime{1});
+    rig.ctx.tick(1);
+    CHECK_FALSE(turned->getIsActive());
+    rig.ctx.tick(2);
+    CHECK(rig.sound->listener() == nullptr);
+    heardFromView(rig);
+  }
+  SUBCASE("the host override wins until it is dropped") {
+    SoundScene rig({source, turned}, behind.get());
+    heardLeft(rig, 0.2);
+    rig.sound->setListener(nullptr);
+    rig.ctx.tick(1);
+    CHECK(rig.sound->listener() == turned.get());
+    heardLeft(rig, 1);
+  }
+  SUBCASE("a detached listener is not used") {
+    SoundScene rig({source, turned});
+    rig.sound->detach(turned.get(), rig.ctx);
+    rig.ctx.tick(1);
+    CHECK(rig.sound->listener() == nullptr);
+    heardFromView(rig);
+  }
+}
+
 TEST_CASE("Invalid render rates and lengths preserve the latest analyser window") {
   BuiltinDspBackend dsp;
   const auto analyser = dsp.createNode(NodeKind::Analyser, {});
