@@ -25,7 +25,7 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | [Delay](Delay.md) | 2 | ◑ | — | ◑ | 1 | 4/18 | UOM-SND-1 |
 | [DynamicsCompressor](DynamicsCompressor.md) | 2 | ✓ | — | ✓ | 1 | 5/22 | — |
 | [Gain](Gain.md) | 2 | ✓ | — | ✓ | 3 | 5/16 | — |
-| [ListenerPointSource](ListenerPointSource.md) | 2 | ◑ | — | ? | 1 | 4/16 | UOM-SND-1 |
+| [ListenerPointSource](ListenerPointSource.md) | 2 | ◑ | — | ? | 1 | 4/16 | SND-LISTENER-REGISTER, UOM-SND-1 |
 | [MicrophoneSource](MicrophoneSource.md) | 2 | ✓ | — | ✓ | 1 | 4/12 | — |
 | [OscillatorSource](OscillatorSource.md) | 2 | ✓ | — | ✓ | 5 | 10/14 | — |
 | [PeriodicWave](PeriodicWave.md) | 2 | ✓ | — | — | 1 | 4/6 | — |
