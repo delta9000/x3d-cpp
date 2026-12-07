@@ -2322,6 +2322,7 @@
     },
     {
       "findings": [
+        "CHASER-TAP-MEMORY",
         "FOL-1",
         "FOL-10",
         "FOL-2",
@@ -2464,6 +2465,7 @@
             ]
           },
           "findings": [
+            "CHASER-TAP-MEMORY",
             "FOL-1",
             "FOL-10",
             "FOL-2",
@@ -3011,6 +3013,7 @@
             ]
           },
           "findings": [
+            "CHASER-TAP-MEMORY",
             "FOL-1",
             "FOL-10",
             "FOL-2",
@@ -7843,6 +7846,7 @@
         "IACC-4",
         "IMPORT-EXPORT-WIRE",
         "IMPORT-PROTO-ROUTE",
+        "INLINE-RUNTIME-LIMIT-THROWS",
         "INLINE-VISIBLE",
         "JSON-STATEMENT-PLACEMENT",
         "LOADSENSOR-EMPTY-NESTED-INLINE",
@@ -7967,6 +7971,7 @@
             "AUD-NET-2",
             "IMPORT-EXPORT-WIRE",
             "IMPORT-PROTO-ROUTE",
+            "INLINE-RUNTIME-LIMIT-THROWS",
             "INLINE-VISIBLE",
             "JSON-STATEMENT-PLACEMENT",
             "LOADSENSOR-EMPTY-NESTED-INLINE",
@@ -8013,7 +8018,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Networking component; 43.4.1, 9.4.3, 18.4.7; 9.3.2",
+          "clause": "4.4.2.2, 4.4.8.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 4.4.8; ISO/IEC 19775-1 v4.1; ISO/IEC 19775-1 v4.1 Networking component; 43.4.1, 9.4.3, 18.4.7; 9.3.2; 9.4.2",
           "exists": true,
           "extracts": "no",
           "field_count": 8,
@@ -8039,6 +8044,7 @@
           },
           "findings": [
             "DELTA-PACKED-PAYLOAD",
+            "INLINE-RUNTIME-LIMIT-THROWS",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10744,6 +10750,7 @@
         "PROTO-EMPTY-OVERRIDE-WRITE",
         "PROTO-INSTANCE-IS-WRITE",
         "REQ-JAVA",
+        "RUNTIME-CONTAINMENT-CYCLE",
         "SCR-001",
         "SCR-002",
         "SCR-003",
@@ -10752,6 +10759,7 @@
         "SCR-006",
         "SCR-007",
         "SCRIPT-BROWSER-SERVICES",
+        "SCRIPT-CREATEX3D-DEADLINE",
         "SCRIPT-DIRECT-WRITE-NO-EVENT",
         "SCRIPT-EVENTIN",
         "SCRIPT-EVENTSPROCESSED-CHAIN",
@@ -10760,12 +10768,14 @@
         "SCRIPT-INPUTOUTPUT-HANDLER",
         "SCRIPT-NODE-DEFAULT-CODECS",
         "SCRIPT-NODE-DEFAULT-CODECS-READ",
+        "SCRIPT-NODE-FIELD-ELEMENT-WRITE",
         "SCRIPT-OUTPUTONLY-FLOAT-REEMIT",
         "SCRIPT-OUTPUTONLY-REEMIT",
         "SCRIPT-OUTPUTONLY-STALE",
         "SCRIPT-REENTRY-LIFETIME",
         "SCRIPT-RUNAWAY-HANG",
         "SCRIPT-SAI-ADDROUTE-VALIDATE",
+        "SCRIPT-SESSION-START-EDITS",
         "SCRIPT-SFNODE-FIELD-ACCESS",
         "SCRIPT-SFNODE-REFERENCE",
         "SCRIPT-UNBOUNDED-MEMORY",
@@ -10778,9 +10788,9 @@
       "name": "Scripting",
       "nodes": [
         {
-          "behaves": "yes",
+          "behaves": "partial",
           "behavioral": true,
-          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; ISO/IEC 19777-2; 29.2.8; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2; 29.2.2; 29.2.3; 29.2.6; 4.4.3",
+          "clause": "ISO/IEC 19775-1 \u00a74.4.3, \u00a710.2.1; ISO/IEC 19775-1 \u00a729.2.3; ISO/IEC 19775-1 \u00a729.2.6, \u00a731.2.4; 29.2.5; 29.2.3; 29.2.4; 29.3.1; 29.2.2, 19777-1; 29.2.6, 4.4.8.3; ISO/IEC 14772-1 \u00a76 and Annex A; ISO 19776-1 (CDATA); 19775-1 29; 29.2.8; 9.2.1; 29.2; 4.4.8.3; 29.2.4 (ECMAScript binding 19777-1); 4.4.2.2, 4.4.8.2; ISO/IEC 19775-2 (SAI addRoute: INVALID_NODE / INVALID_FIELD); 19775-1 4.4.2.2, 4.3.7; 29.2.4 (ECMAScript binding 19777-1: SFNode is a node reference); 31.2.2; 31.2.4; Annex I; F.5 Table F.3 (Script); 29.2.8; 29.4.1; ISO/IEC 19777-2; 29.2.8; B.6 Table B.4; F.6 Table F.4; 9.2.1; 4.4.4; 9.2; 29.2 (native ownership and host integration); ISO/IEC 19776-5 5.1.3, 5.2, 5.6, 5.15, Annex A; ISO/IEC 19776-2 A.3; ISO/IEC 19776-2 5.1.2, 5.7; ISO/IEC 19776-2 5.13, A.3; ISO/IEC 19776-5 5.13, Annex A; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19775-1, 29.4.1; ISO/IEC 19776-1, 4.3.7; ISO/IEC 19776-2, A.3; ISO/IEC 19775-1, 5.3.7, 5.3.9-5.3.12; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 29.2.4; ISO/IEC 19777-1 clause 7 (field objects); 29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3; 29.2.6, 29.4.1; ISO/IEC 19777-1 clause 7 (SFNode object); 29.2.4; ISO/IEC 19777-1 4.3.5.3; 29.2.2; ISO/IEC 19777-1 4.3.5.2.1, 4.3.5.4; 4.4.3, 4.4.8.2; 29.2.6; 29.2.2; 29.2.2; 29.2.3; 29.2.6; 4.4.3; 4.4.2.2; 29.2.6; 19777-1 4.3.5; 29.2.6; 29.2.2; 29.2.3",
           "exists": true,
           "extracts": "n/a",
           "field_count": 10,
@@ -10811,6 +10821,7 @@
             "REQ-SHADER-3",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
+            "RUNTIME-CONTAINMENT-CYCLE",
             "SCR-001",
             "SCR-002",
             "SCR-003",
@@ -10819,6 +10830,7 @@
             "SCR-006",
             "SCR-007",
             "SCRIPT-BROWSER-SERVICES",
+            "SCRIPT-CREATEX3D-DEADLINE",
             "SCRIPT-DIRECT-WRITE-NO-EVENT",
             "SCRIPT-EVENTIN",
             "SCRIPT-EVENTSPROCESSED-CHAIN",
@@ -10827,12 +10839,14 @@
             "SCRIPT-INPUTOUTPUT-HANDLER",
             "SCRIPT-NODE-DEFAULT-CODECS",
             "SCRIPT-NODE-DEFAULT-CODECS-READ",
+            "SCRIPT-NODE-FIELD-ELEMENT-WRITE",
             "SCRIPT-OUTPUTONLY-FLOAT-REEMIT",
             "SCRIPT-OUTPUTONLY-REEMIT",
             "SCRIPT-OUTPUTONLY-STALE",
             "SCRIPT-REENTRY-LIFETIME",
             "SCRIPT-RUNAWAY-HANG",
             "SCRIPT-SAI-ADDROUTE-VALIDATE",
+            "SCRIPT-SESSION-START-EDITS",
             "SCRIPT-SFNODE-FIELD-ACCESS",
             "SCRIPT-SFNODE-REFERENCE",
             "SCRIPT-UNBOUNDED-MEMORY",
@@ -10866,7 +10880,7 @@
             "Scripting/script-lifecycle",
             "Scripting/unselected-child-keeps-state"
           ],
-          "support": "no-known-gaps"
+          "support": "gaps"
         }
       ],
       "profiles": [
@@ -14357,6 +14371,7 @@
         "TIME-NONLOOP-FRACTION",
         "TIME-ORIGIN-1",
         "TIME-OUTPUT-ONCE",
+        "TIMESENSOR-CYCLE-INDEX-OVERFLOW",
         "V41-TIMESENSOR-CYCLE-OUTPUTS"
       ],
       "levels": [
@@ -14475,6 +14490,7 @@
             "TIME-NONLOOP-FRACTION",
             "TIME-ORIGIN-1",
             "TIME-OUTPUT-ONCE",
+            "TIMESENSOR-CYCLE-INDEX-OVERFLOW",
             "V41-TIMESENSOR-CYCLE-OUTPUTS",
             "VALIDATE-ROUTES"
           ],
@@ -21482,6 +21498,85 @@
       "severity": "critical",
       "status": "fixed",
       "summary": "A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan)."
+    },
+    {
+      "clause": "4.4.2.2; 29.2.6",
+      "id": "RUNTIME-CONTAINMENT-CYCLE",
+      "nodes": [
+        "Script"
+      ],
+      "note": "X3DExecutionContext installs an input filter that refuses an SFNode or MFNode write whose value contains the target node through containment fields (an iterative walk that skips reportsOnly fields). Test: write_field_test.cpp refused ancestor write.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "A Script with directOutput could set a node field to one of the node's own ancestors (h.addChildren = g with g above h), building a containment cycle that the scene walk and shared ownership never released."
+    },
+    {
+      "clause": "8.4.1",
+      "id": "TIMESENSOR-CYCLE-INDEX-OVERFLOW",
+      "nodes": [
+        "TimeSensor"
+      ],
+      "note": "The cycle index is a 64-bit floor of elapsed/cycleInterval capped at 2^53; the cycleCount output saturates at INT32_MAX. Test: timesensor_test.cpp tiny cycleInterval.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A tiny cycleInterval (1e-300) overflowed the int cycle counter, so cycleTime went negative and garbage."
+    },
+    {
+      "clause": "39.3.1",
+      "id": "CHASER-TAP-MEMORY",
+      "nodes": [
+        "CoordinateChaser",
+        "TexCoordChaser2D"
+      ],
+      "note": "Taps together hold at most 2^22 value elements; past that the oldest tap completes early. Test: follower_conformance_test.cpp CoordinateChaser element cap.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "A Chaser fed large MF destinations every tick kept up to 1024 taps of full arrays, unbounded in memory by element count."
+    },
+    {
+      "clause": "29.2.2",
+      "id": "SCRIPT-CREATEX3D-DEADLINE",
+      "nodes": [
+        "Script"
+      ],
+      "note": "The scene factory takes a parse Budget; ScriptSystem sets the deadline to the outermost call's start plus the call budget, and url-created scenes parse under the same bound. Test: browser_services_test.cpp createX3DFromString stops at the call budget.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "createX3DFromString parsed without a deadline, so a PROTO expansion bomb in the string stalled the cascade far past the Script call budget."
+    },
+    {
+      "clause": "19777-1 4.3.5; 29.2.6",
+      "id": "SCRIPT-NODE-FIELD-ELEMENT-WRITE",
+      "nodes": [
+        "Script"
+      ],
+      "note": "ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment and each [[put]] sends an event, without saying whether element writes through a read value reach the node. X_ITE treats field values read from a node as live. Script-owned fields already write back element changes after each handler.",
+      "severity": "minor",
+      "status": "open",
+      "summary": "A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node."
+    },
+    {
+      "clause": "9.4.2",
+      "id": "INLINE-RUNTIME-LIMIT-THROWS",
+      "nodes": [
+        "Inline",
+        "InlineGeometry"
+      ],
+      "note": "expandInlines rethrows a limit only inside a parse, where it belongs to the whole document; a load at run time records a LoadError warning on that Inline and leaves it unloaded. Test: inline_diagnostics_test.cpp run-time load over a parse limit.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "An Inline loaded after the session started whose content exceeded a parse limit (an Inline fan-out over maxInlineLoads) threw ParseResourceLimitError out of tick(), leaving the tick half run."
+    },
+    {
+      "clause": "29.2.2; 29.2.3",
+      "id": "SCRIPT-SESSION-START-EDITS",
+      "nodes": [
+        "Script"
+      ],
+      "note": "ScriptSystem::attachTo collects the scene's Scripts, registers the system, then initializes each one still in the scene; RuntimeSession, x3d sim and x3drc-serve use it. Tests: browser_services_test.cpp session start cases.",
+      "severity": "critical",
+      "status": "fixed",
+      "summary": "Scripts were enrolled by a walk of the scene that ran each initialize() inside it, before the ScriptSystem was registered: a Script that removed a subtree in initialize() left the walk on freed nodes (crash under ASan), and a Script added in initialize() never ran."
     }
   ],
   "meta": {
@@ -21739,13 +21834,14 @@
     ]
   },
   "summary": {
-    "closed_count": 467,
+    "closed_count": 473,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 468,
+    "finding_count": 475,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "major": 1
+      "major": 1,
+      "minor": 1
     }
   },
   "unresolved_findings": []

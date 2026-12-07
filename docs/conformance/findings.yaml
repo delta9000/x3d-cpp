@@ -4704,3 +4704,72 @@
     outside nodes; a node removed during a tick lives until its deferred detach. Tests:
     browser_services_test.cpp removal, created-node ROUTE, self-removal, own-url and call-budget
     cases.
+- id: RUNTIME-CONTAINMENT-CYCLE
+  nodes: [Script]
+  clause: "4.4.2.2; 29.2.6"
+  severity: major
+  status: fixed
+  summary: "A Script with directOutput could set a node field to one of the node's own ancestors (h.addChildren = g with g above h), building a containment cycle that the scene walk and shared ownership never released."
+  note: >-
+    X3DExecutionContext installs an input filter that refuses an SFNode or MFNode write whose value
+    contains the target node through containment fields (an iterative walk that skips reportsOnly
+    fields). Test: write_field_test.cpp refused ancestor write.
+- id: TIMESENSOR-CYCLE-INDEX-OVERFLOW
+  nodes: [TimeSensor]
+  clause: "8.4.1"
+  severity: minor
+  status: fixed
+  summary: "A tiny cycleInterval (1e-300) overflowed the int cycle counter, so cycleTime went negative and garbage."
+  note: >-
+    The cycle index is a 64-bit floor of elapsed/cycleInterval capped at 2^53; the cycleCount
+    output saturates at INT32_MAX. Test: timesensor_test.cpp tiny cycleInterval.
+- id: CHASER-TAP-MEMORY
+  nodes: [CoordinateChaser, TexCoordChaser2D]
+  clause: "39.3.1"
+  severity: minor
+  status: fixed
+  summary: "A Chaser fed large MF destinations every tick kept up to 1024 taps of full arrays, unbounded in memory by element count."
+  note: >-
+    Taps together hold at most 2^22 value elements; past that the oldest tap completes early.
+    Test: follower_conformance_test.cpp CoordinateChaser element cap.
+- id: SCRIPT-CREATEX3D-DEADLINE
+  nodes: [Script]
+  clause: "29.2.2"
+  severity: major
+  status: fixed
+  summary: "createX3DFromString parsed without a deadline, so a PROTO expansion bomb in the string stalled the cascade far past the Script call budget."
+  note: >-
+    The scene factory takes a parse Budget; ScriptSystem sets the deadline to the outermost call's
+    start plus the call budget, and url-created scenes parse under the same bound. Test:
+    browser_services_test.cpp createX3DFromString stops at the call budget.
+- id: SCRIPT-NODE-FIELD-ELEMENT-WRITE
+  nodes: [Script]
+  clause: "19777-1 4.3.5; 29.2.6"
+  severity: minor
+  status: open
+  summary: "A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node."
+  note: >-
+    ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment
+    and each [[put]] sends an event, without saying whether element writes through a read value
+    reach the node. X_ITE treats field values read from a node as live. Script-owned fields
+    already write back element changes after each handler.
+- id: INLINE-RUNTIME-LIMIT-THROWS
+  nodes: [Inline, InlineGeometry]
+  clause: "9.4.2"
+  severity: major
+  status: fixed
+  summary: "An Inline loaded after the session started whose content exceeded a parse limit (an Inline fan-out over maxInlineLoads) threw ParseResourceLimitError out of tick(), leaving the tick half run."
+  note: >-
+    expandInlines rethrows a limit only inside a parse, where it belongs to the whole document;
+    a load at run time records a LoadError warning on that Inline and leaves it unloaded. Test:
+    inline_diagnostics_test.cpp run-time load over a parse limit.
+- id: SCRIPT-SESSION-START-EDITS
+  nodes: [Script]
+  clause: "29.2.2; 29.2.3"
+  severity: critical
+  status: fixed
+  summary: "Scripts were enrolled by a walk of the scene that ran each initialize() inside it, before the ScriptSystem was registered: a Script that removed a subtree in initialize() left the walk on freed nodes (crash under ASan), and a Script added in initialize() never ran."
+  note: >-
+    ScriptSystem::attachTo collects the scene's Scripts, registers the system, then initializes
+    each one still in the scene; RuntimeSession, x3d sim and x3drc-serve use it. Tests:
+    browser_services_test.cpp session start cases.

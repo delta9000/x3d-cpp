@@ -2,6 +2,7 @@
 // Parse-time Inline expansion.
 
 #include "InlineExpand.hpp"
+#include "ResourceBudget.hpp"
 
 namespace x3d::runtime::inline_detail {
 std::vector<std::string> readUrl(const X3DNode &inl) {
@@ -292,6 +293,14 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       warnings.push_back({InlineWarning::Kind::Cycle, inl->getDEF(), error.what(),
                           typed(extract::ResourceDiagnostic::Reason::Cycle, error.url())});
       return;
+    } catch (const ParseResourceLimitError &error) {
+      // Inside a parse the limit belongs to the whole document; a load at run
+      // time fails only this Inline.
+      if (parse_meter::active()) throw;
+      scene.pendingInlines.erase(inl.get());
+      warnings.push_back({InlineWarning::Kind::LoadError, inl->getDEF(), error.what(),
+                          typed(extract::ResourceDiagnostic::Reason::Malformed, "")});
+      return;
     }
     scene.pendingInlines.erase(inl.get());
     if (!child) {
@@ -388,6 +397,11 @@ void expandInlines(Scene &scene, const InlineResolver &resolver,
       } catch (const InlineCycleError &error) {
         warn(InlineWarning::Kind::Cycle, extract::ResourceDiagnostic::Reason::Cycle,
              error.url(), error.what());
+        continue;
+      } catch (const ParseResourceLimitError &error) {
+        if (parse_meter::active()) throw; // see Inline above
+        warn(InlineWarning::Kind::LoadError, extract::ResourceDiagnostic::Reason::Malformed,
+             raw, error.what());
         continue;
       }
       if (!loaded) continue;

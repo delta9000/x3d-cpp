@@ -9,6 +9,10 @@
 namespace x3d::runtime {
 template <typename T> struct FollowerArith;
 
+/// Elements a follower value holds: an MF value's length, else 1.
+template <typename T> std::size_t followerWeight(const T &) { return 1; }
+template <typename E> std::size_t followerWeight(const std::vector<E> &v) { return v.size(); }
+
 template <> struct FollowerArith<float> {
   static float lerp(const float &a, const float &b, float t){ return a + (b-a)*t; }
   static float dist(const float &a, const float &b){ return std::fabs(a-b); }

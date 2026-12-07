@@ -239,7 +239,7 @@ for `Browser.createX3DFromString`. All `ScriptOptions` members are in
 [Scripts in a session](../reference/runtime-session.md#scripts-in-a-session).
 A host that needs `setResourceLimits` builds its own `sdk::ScriptSystem`,
 calls it before enrolling any script, and registers it with
-`context().addScriptSystem`. Call budget, heap and quota defaults are in
+`ScriptSystem::attachTo(system, scene(), context())`. Call budget, heap and quota defaults are in
 [Script execution](../reference/subsystems/system-script.md#limits);
 what script code can call is in the [Script ECMAScript API](../reference/script-api.md).
 

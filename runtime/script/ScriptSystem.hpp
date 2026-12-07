@@ -179,6 +179,17 @@ public:
   // System interface.
 
   /**
+   * @brief Register `system` with `ctx` and enroll the Scripts of `scene`.
+   * @details Scripts initialize in scene order once the system is registered,
+   *          so the nodes an initialize() adds to the scene are enrolled through
+   *          the context, and a Script an earlier initialize() removed is
+   *          skipped. Requires `ctx.buildSceneGraph(scene)`.
+   * @return The number of Scripts the scene held.
+   */
+  static std::size_t attachTo(const std::shared_ptr<ScriptSystem> &system, Scene &scene,
+                              X3DExecutionContext &ctx);
+
+  /**
    * @brief Enroll a x3d::nodes::Script node; load + initialize it if load=TRUE.
    * @details Per §29.2.3, initialize() runs before the script's first event, so
    *          we load+initialize at enroll time when the x3d::nodes::Script's load field is
@@ -519,18 +530,24 @@ private:
 
   /// Run one script function, then send its directOutput writes as input
   /// events (§29.2.6; ISO/IEC 19777-1 §4.3.5.2.2), also when it throws.
-  /// Counts engine calls in progress on `e`; see finishCall.
+  /// Counts engine calls in progress on `e` (see finishCall). The outermost
+  /// call also sets the deadline that bounds the scene parsing it asks for.
   struct Running {
-    int &n;
-    explicit Running(int &count) : n(count) { ++n; }
-    ~Running() { --n; }
+    Entry &e;
+    Running(Entry &entry, const ScriptEngine &engine) : e(entry) {
+      if (e.running++ == 0 && engine.callBudget().count() > 0)
+        e.sai.setCallDeadline(std::chrono::steady_clock::now() + engine.callBudget());
+    }
+    ~Running() {
+      if (--e.running == 0) e.sai.setCallDeadline(std::nullopt);
+    }
     Running(const Running &) = delete;
     Running &operator=(const Running &) = delete;
   };
 
   template <class Call> void runScript(Entry &e, Call &&call) {
     try {
-      Running running(e.running);
+      Running running(e, *e.engine);
       try {
         call();
       } catch (...) {
@@ -601,7 +618,7 @@ private:
     if (!engine.acceptsSource(source)) return false;
     ScriptHandle h = kInvalidScriptHandle;
     {
-      Running running(e.running);  // top-level code runs here
+      Running running(e, engine);  // top-level code runs here
       h = engine.loadFromUrl(*e.script, source, e.sai, urlEntry);
     }
     if (h == kInvalidScriptHandle) return false;
@@ -822,6 +839,8 @@ private:
       const auto node = c.node.lock();
       if (!e || !node) continue;
       bool done = false, pending = false;
+      std::optional<Running> parsing; // bounds parsing by one call budget
+      if (e->engine) parsing.emplace(*e, *e->engine);
       for (; c.next < c.url.size() && !done && !pending; ++c.next) {
         const auto r = fetchDocument(c.script, c.url[c.next]);
         if (r.pending()) { pending = true; break; }
@@ -836,6 +855,9 @@ private:
           e->sai.print(std::string("createX3DFromURL: ") + c.url[c.next] + ": " + ex.what() + "\n");
         }
       }
+      parsing.reset();
+      e->sai.commitDirectWrites(); // the roots go out now, as a function's writes do
+      if (!e->running) finishCall(*e);
       if (pending) keep.push_back(std::move(c));
       else if (!done) e->sai.print("createX3DFromURL: no url could be loaded\n");
     }

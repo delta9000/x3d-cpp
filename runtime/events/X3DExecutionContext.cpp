@@ -653,6 +653,40 @@ void X3DExecutionContext::installFieldWriteObserver() {
   cascade_.observer_ = [this](const FieldAddress &a, std::any retained, const std::any &value) {
     onFieldWritten(a, std::move(retained), value);
   };
+  // A node is never its own ancestor (§4.3.2): a node-field write that would
+  // make it one (a Script adding a Group's ancestor to its children) is
+  // refused, as the load-time CycleBreaker severs such an edge.
+  cascade_.addInputFilter([](const FieldAddress &a, const std::any &value) {
+    if (!a.node) return true;
+    // The field must be a containment field of the node itself.
+    const FieldInfo *f = findField(*a.node, a.field);
+    if (!f || !f->isNode() || reportsOnly(*f)) return true;
+    return !wouldContain(*a.node, value);
+  });
+}
+
+bool X3DExecutionContext::wouldContain(const X3DNode &node, const std::any &value) {
+  std::vector<const X3DNode *> pending;
+  if (const auto *one = std::any_cast<SFNode>(&value)) {
+    if (*one) pending.push_back(one->get());
+  } else if (const auto *list = std::any_cast<MFNode>(&value)) {
+    for (const auto &n : *list)
+      if (n) pending.push_back(n.get());
+  }
+  if (pending.empty()) return false;
+  // Only containment fields count, as for CycleBreaker: a Script's SFNode
+  // field may name its ancestor.
+  std::unordered_set<const X3DNode *> seen;
+  while (!pending.empty()) {
+    const X3DNode *n = pending.back();
+    pending.pop_back();
+    if (n == &node) return true;
+    if (!seen.insert(n).second) continue;
+    forEachChildNode(*n, [&](const FieldInfo &f, const std::shared_ptr<X3DNode> &child) {
+      if (!reportsOnly(f)) pending.push_back(child.get());
+    });
+  }
+  return false;
 }
 
 Mat4 X3DExecutionContext::frameOf(const X3DNode *node) const {

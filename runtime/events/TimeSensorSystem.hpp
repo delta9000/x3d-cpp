@@ -17,7 +17,9 @@
 
 #include "x3d/nodes/TimeSensor.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include "CoreTypes.hpp"
 
 namespace x3d::runtime {
@@ -69,10 +71,12 @@ protected:
   }
 
   void emitCycleComplete(x3d::nodes::X3DTimeDependentNode *node, double endTime,
-                         long completed, X3DExecutionContext &ctx) override {
+                         std::int64_t completed, X3DExecutionContext &ctx) override {
     // X3D 4.1 §8.4.1: cycleCount is 0 at startTime and counts completed cycles;
     // cycleComplete and cycleCompleteTime are sent only at the end of a cycle.
-    emit<SFInt32>(ctx, node, "cycleCount", static_cast<SFInt32>(completed));
+    // SFInt32 saturates: a tiny cycleInterval completes more cycles than it holds.
+    emit<SFInt32>(ctx, node, "cycleCount",
+                  static_cast<SFInt32>(std::min<std::int64_t>(completed, INT32_MAX)));
     if (std::isnan(endTime)) return; // run start: count only
     emit<SFBool>(ctx, node, "cycleComplete", SFBool{true});
     emit<SFTime>(ctx, node, "cycleCompleteTime", static_cast<SFTime>(endTime));

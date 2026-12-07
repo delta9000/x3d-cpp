@@ -459,3 +459,20 @@ TEST_CASE("timesensor: loop false in a later cycle keeps the cycle fraction") {
   CHECK_FALSE(active(r.ts));
   CHECK(deq(r.ts->getFraction_changed(), 1.0));
 }
+
+// A cycleInterval far below the tick spacing completes more cycles than any
+// integer holds; cycleTime must stay the current cycle's start, not wrap.
+TEST_CASE("timesensor: a tiny cycleInterval keeps cycleTime and cycleCount in range") {
+  Rig r;
+  r.ts->setCycleInterval(1e-300);
+  r.ts->setStartTime(0.0);
+  r.ts->setLoop(true);
+  r.ctx.tick(0.0);
+  r.ctx.tick(1.0);
+  CHECK(active(r.ts));
+  CHECK(r.ts->getCycleTime() >= 0.0);
+  CHECK(r.ts->getCycleTime() <= 1.0);
+  CHECK(r.ts->getCycleCount() >= 0);
+  CHECK(r.ts->getFraction_changed() >= 0.0f);
+  CHECK(r.ts->getFraction_changed() <= 1.0f);
+}

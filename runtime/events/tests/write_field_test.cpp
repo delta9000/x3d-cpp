@@ -376,3 +376,30 @@ TEST_CASE("write field: postEvent checks the field and the value type when queue
   CHECK(ctx.postEvent(script.get(), "go", std::any(1.0f)) == FieldWriteResult::Ok);
   CHECK_NOTHROW(ctx.tick(3.0));
 }
+
+TEST_CASE("write field: a write that would make a node its own ancestor is refused") {
+  auto root = createX3DNode("Transform");
+  auto mid = createX3DNode("Transform");
+  auto leaf = createX3DNode("Group");
+  addChild(root, mid);
+  addChild(mid, leaf);
+  Scene scene; scene.addRootNode(root);
+  X3DExecutionContext ctx;
+  ctx.buildSceneGraph(scene);
+  using Nodes = std::vector<std::shared_ptr<X3DNode>>;
+  CHECK(ctx.writeField(leaf.get(), "addChildren", std::any(Nodes{root})) ==
+        FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(leaf.get(), "children", std::any(Nodes{mid})) ==
+        FieldWriteResult::Filtered);
+  CHECK(ctx.writeField(mid.get(), "children", std::any(Nodes{mid})) ==
+        FieldWriteResult::Filtered);
+  CHECK(getField<Nodes>(*leaf, "children").empty());
+  // A shared node that is not an ancestor is fine (DEF/USE makes a DAG).
+  auto shared = createX3DNode("Shape");
+  CHECK(ctx.writeField(leaf.get(), "children", std::any(Nodes{shared})) == FieldWriteResult::Ok);
+  CHECK(ctx.writeField(root.get(), "addChildren", std::any(Nodes{shared})) == FieldWriteResult::Ok);
+  // A cascade delivery is refused the same way.
+  ctx.postEvent(leaf.get(), "addChildren", std::any(Nodes{root}));
+  ctx.tick(1.0);
+  CHECK(getField<Nodes>(*leaf, "children") == Nodes{shared});
+}

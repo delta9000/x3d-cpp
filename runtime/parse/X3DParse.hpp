@@ -117,8 +117,10 @@ runtime::X3DDocument parseDocument(
 /// ClassicVRML without a header line gets `#X3D V4.1 utf8`. PROTOs declared in
 /// the text are expanded; Inline and EXTERNPROTO urls are not fetched. The
 /// text's ROUTEs, IMPORT/EXPORT and Script author fields are not carried over.
-/// Throws std::runtime_error when the text yields no nodes.
-std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &)>
+/// Throws std::runtime_error when the text yields no nodes, and
+/// OperationCancelled once `budget` (the calling Script's deadline) stops.
+std::function<std::vector<std::shared_ptr<x3d::nodes::X3DNode>>(const std::string &,
+                                                                 const Budget &)>
 makeStringSceneFactory();
 
 /// The world SAI Browser.replaceWorld names (ISO/IEC 19777-1 clause 6):

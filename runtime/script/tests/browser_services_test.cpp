@@ -523,3 +523,59 @@ TEST_CASE("browser services: nodes a Script adds in one callback all join the sc
     CHECK(session->idOf(node) != NodeId{});
   }
 }
+
+TEST_CASE("browser services: createX3DFromString stops at the call budget") {
+  // 100,000 PROTO instances: far more parsing than a 200 ms call allows.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    auto made = engine.make();
+    made->setCallBudget(std::chrono::milliseconds(200));
+    options.scripts.engines.push_back(made);
+    options.scripts.sceneFactory = codec::makeStringSceneFactory();
+    const auto begin = std::chrono::steady_clock::now();
+    auto session = RuntimeSession::create(codec::parseDocument(scene(
+        "<Script DEF='S'><![CDATA[ecmascript: function initialize() {"
+        " try { Browser.createX3DFromString('<ProtoDeclare name=\\'A0\\'><ProtoBody><Group/></ProtoBody></ProtoDeclare><ProtoDeclare name=\\'A1\\'><ProtoBody><Group><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/><ProtoInstance name=\\'A0\\'/></Group></ProtoBody></ProtoDeclare><ProtoDeclare name=\\'A2\\'><ProtoBody><Group><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/><ProtoInstance name=\\'A1\\'/></Group></ProtoBody></ProtoDeclare><ProtoDeclare name=\\'A3\\'><ProtoBody><Group><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/><ProtoInstance name=\\'A2\\'/></Group></ProtoBody></ProtoDeclare><ProtoDeclare name=\\'A4\\'><ProtoBody><Group><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/><ProtoInstance name=\\'A3\\'/></Group></ProtoBody></ProtoDeclare><ProtoDeclare name=\\'A5\\'><ProtoBody><Group><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/><ProtoInstance name=\\'A4\\'/></Group></ProtoBody></ProtoDeclare><ProtoInstance name=\\'A5\\'/>'); Browser.print('made'); }"
+        " catch (e) { Browser.print('stopped'); } }]]></Script>")), options);
+    session->tick(0);
+    const auto took = std::chrono::steady_clock::now() - begin;
+    CHECK(scriptLog(*session).find("made") == std::string::npos);
+    CHECK(took < std::chrono::seconds(10));
+  }
+}
+
+TEST_CASE("browser services: a Script an initialize() adds at session start runs") {
+  // The nodes a Script adds while the session starts are enrolled like any
+  // node added later.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Transform DEF='T'/><Script DEF='S' directOutput='true'><![CDATA[ecmascript:"
+        " function initialize() { var made = Browser.createX3DFromString(\"<Script"
+        " directOutput='true' url='&quot;ecmascript:function initialize() {"
+        " Browser.currentScene.getNamedNode(&apos;T&apos;).translation = new SFVec3f(3, 4, 5);"
+        " }&quot;'/>\"); Browser.currentScene.addRootNode(made.rootNodes[0]); }]]></Script>");
+    session->tick(0);
+    CHECK(translation(*session) == core::SFVec3f{3, 4, 5});
+  }
+}
+
+TEST_CASE("browser services: a Script that removes nodes as the session starts") {
+  // An initialize() that removes a subtree holding another Script must not
+  // leave the start-up walk on freed nodes; the removed Script never starts.
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine,
+        "<Transform DEF='T'/><Script DEF='S' directOutput='true'><![CDATA[ecmascript:"
+        " function initialize() { var s = Browser.currentScene;"
+        " s.removeRootNode(s.rootNodes[2]); }]]></Script>"
+        "<Group><Transform><Shape><Box/></Shape></Transform><Script directOutput='true'>"
+        "<![CDATA[ecmascript: function initialize() {"
+        " Browser.currentScene.getNamedNode('T').translation = new SFVec3f(1, 1, 1); }]]>"
+        "</Script><Transform/></Group>");
+    session->tick(0);
+    CHECK(session->scene().rootNodes.size() == 2);
+    CHECK(translation(*session) == core::SFVec3f{0, 0, 0});
+  }
+}

@@ -735,6 +735,9 @@ private:
   }
 
   void installFieldWriteObserver();
+  // True when `value` (an SFNode or MFNode) reaches `node` through
+  // containment fields, so writing it into `node` would close a cycle.
+  static bool wouldContain(const X3DNode &node, const std::any &value);
 
 public:
   void setPointerConsumedBySensor(bool v) { pointerConsumedBySensor_ = v; }

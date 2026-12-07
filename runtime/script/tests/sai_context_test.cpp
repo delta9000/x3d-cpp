@@ -319,7 +319,7 @@ TEST_CASE("native SAI resource budgets") {
                 "bounded cumulative log");
   unsigned calls = 0;
   std::weak_ptr<X3DNode> rejected;
-  sai.setSceneFactory([&](const std::string &text) {
+  sai.setSceneFactory([&](const std::string &text, const Budget &) {
     ++calls;
     auto node = std::make_shared<Transform>();
     rejected = node;
@@ -355,7 +355,7 @@ TEST_CASE("native SAI resource budgets") {
   SaiContext failing(ctx, script, "test", "1");
   failing.setResourceLimits({0, 10, 1, 2});
   unsigned failedCalls = 0;
-  failing.setSceneFactory([&](const std::string &) -> MFNode {
+  failing.setSceneFactory([&](const std::string &, const Budget &) -> MFNode {
     ++failedCalls;
     throw std::runtime_error("parse failure");
   });
@@ -374,7 +374,7 @@ TEST_CASE("native SAI resource budgets") {
   SaiContext empty(ctx, script, "test", "1");
   empty.setResourceLimits({0, 0, 2, 1});
   calls = 0;
-  empty.setSceneFactory([&](const std::string &) {
+  empty.setSceneFactory([&](const std::string &, const Budget &) {
     ++calls;
     return MFNode{};
   });

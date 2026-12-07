@@ -6,6 +6,7 @@
 #include "FollowerArith.hpp"
 #include "FollowerRegistration.hpp"
 #include "FollowerSystem.hpp"
+#include "x3d/nodes/CoordinateChaser.hpp"
 #include "x3d/nodes/PositionChaser.hpp"
 #include "x3d/nodes/OrientationChaser.hpp"
 #include "x3d/nodes/PositionDamper.hpp"
@@ -455,4 +456,25 @@ TEST_CASE("Chaser bounds its overlapping transitions") {
   CHECK(std::isfinite(node.getValue_changed()));
   CHECK(node.getValue_changed() <= 5000.f);
   CHECK(node.getValue_changed() > 0.f);
+}
+
+TEST_CASE("CoordinateChaser ends older transitions early once they hold too many elements") {
+  // Two overlapping transitions of 2^21 + 1 points each exceed the 2^22
+  // elements a Chaser keeps, so the first completes at once: the output is
+  // already at its destination while the second has barely started.
+  const std::size_t n = (std::size_t{1} << 21) + 1;
+  CoordinateChaser node;
+  node.setDurationUnchecked(10.0);
+  node.setInitialValueUnchecked(MFVec3f(n, SFVec3f{0, 0, 0}));
+  node.setInitialDestinationUnchecked(MFVec3f(n, SFVec3f{0, 0, 0}));
+  ChaserSystem<CoordinateChaser, MFVec3f> system;
+  X3DExecutionContext ctx;
+  system.attach(&node, ctx);
+  system.update(0.0, ctx);
+  node.onSet_destination(MFVec3f(n, SFVec3f{1, 1, 1}));
+  system.update(0.1, ctx);
+  node.onSet_destination(MFVec3f(n, SFVec3f{2, 2, 2}));
+  system.update(0.2, ctx);
+  REQUIRE(node.getValue_changed().size() == n);
+  CHECK(node.getValue_changed().front().x == doctest::Approx(1.0).epsilon(0.01));
 }

@@ -22,6 +22,7 @@
 
 namespace script_backend_tests {
 
+using x3d::Budget;
 using x3d::runtime::AuthorFieldDecl;
 using x3d::runtime::FieldAddress;
 using x3d::runtime::SaiContext;
@@ -1201,7 +1202,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     fix.script.setDirectOutputUnchecked(true);
     std::string seenText;
     std::vector<std::string> seenSources;
-    fix.sai.setSceneFactory([&](const std::string &text) {
+    fix.sai.setSceneFactory([&](const std::string &text, const Budget &) {
       seenText = text;
       seenSources.push_back(text);
       if (text == "bad") throw std::runtime_error("parse error");
@@ -1274,7 +1275,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     fix.ctx.authorFields().addAuthorField(fix.script,
         AuthorFieldDecl{"rejected", X3DFieldType::SFInt32, AccessType::OutputOnly, {}});
     unsigned calls = 0;
-    fix.sai.setSceneFactory([&](const std::string &) {
+    fix.sai.setSceneFactory([&](const std::string &, const Budget &) {
       ++calls;
       return MFNode{std::make_shared<Transform>()};
     });
@@ -1323,7 +1324,7 @@ void runSharedCases(ScriptEngine &backend, const char *dateCase) {
     backend.setMemoryLimit(std::size_t{1} << 20);
     backend.setCallBudget(std::chrono::seconds(60));
     Fixture fix;
-    fix.sai.setSceneFactory([](const std::string &) {
+    fix.sai.setSceneFactory([](const std::string &, const Budget &) {
       return MFNode(32768, std::make_shared<Transform>());
     });
     auto &store = fix.ctx.authorFields();

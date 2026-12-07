@@ -149,8 +149,11 @@ void expandInlines(Scene &scene,
 
 `InlineWarning::Kind` has `UnresolvedUrl`, `LoadError`, `Cycle` and
 `SourceWarning` values. `expandInlines` converts `InlineCycleError` to a `Cycle`
-warning and `InlinePendingError` to an entry in `Scene::pendingInlines`; other
-resolver exceptions propagate. Direct callers of an asset
+warning and `InlinePendingError` to an entry in `Scene::pendingInlines`. A
+`ParseResourceLimitError` propagates inside a parse, where the limit belongs to
+the whole document; a load outside a parse (an Inline loaded after the session
+started) becomes a `LoadError` warning on that Inline, which stays unloaded.
+Other resolver exceptions propagate. Direct callers of an asset
 loader's Inline callback must handle its cycle exception themselves.
 
 ### Seam points
