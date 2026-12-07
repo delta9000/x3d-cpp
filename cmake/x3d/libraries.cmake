@@ -85,6 +85,7 @@ add_library(x3d_cpp_runtime ${_x3d_node_library_type}
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/physics/ContactSolver.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/X3DProtoExpand.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/InlineExpand.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/runtime/SceneNames.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimJointLimits.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimIK.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/runtime/hanim/HAnimMass.cpp"

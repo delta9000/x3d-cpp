@@ -4773,3 +4773,14 @@
     ScriptSystem::attachTo collects the scene's Scripts, registers the system, then initializes
     each one still in the scene; RuntimeSession, x3d sim and x3drc-serve use it. Tests:
     browser_services_test.cpp session start cases.
+- id: SCRIPT-ECMASCRIPT-SCENE-NAMES
+  nodes: [Script]
+  clause: "29.2.6; 19777-1 7.3.4; 19777-1 7.4.4"
+  severity: major
+  status: fixed
+  summary: "ECMAScript Scripts could read DEF names but not change them, and had no access to IMPORTed or EXPORTed nodes, which the Java Script host offered."
+  note: >-
+    currentScene gains updateNamedNode, removeNamedNode, getImportedNode, updateImportedNode,
+    removeImportedNode, getExportedNode, updateExportedNode and removeExportedNode; edits need
+    directOutput. Both engines and the Java host share runtime/SceneNames.hpp. Tests:
+    browser_services_test.cpp named, imported and exported nodes; x3drc_script_host_test.

@@ -43,6 +43,11 @@ for.
 | `rootNodes` | MFNode of the running scene's roots, read at each access |
 | `worldURL` | As `Browser.getWorldURL()` |
 | `getNamedNode(name)` | The node with that DEF name; throws for an unknown name |
+| `updateNamedNode(name, node)`, `removeNamedNode(name)` | Require `directOutput`. Give `node` the DEF name, replacing what it named; remove the name (the node stays in the scene). Removing an unknown name throws |
+| `getImportedNode(name)` | The node a loaded Inline exports under the IMPORT's `AS` name (else its imported name); throws for an unknown name or while the Inline is unloaded |
+| `updateImportedNode(inline, exportedName[, importedName])`, `removeImportedNode(importedName)` | Require `directOutput`. Import what the DEF'd, loaded `inline` exports as `exportedName`, under `importedName` (default `exportedName`), replacing an import of that name; remove an import. Throw for an Inline that is not loaded or has no DEF name, a name it does not export, or an unknown import |
+| `getExportedNode(name)` | The node this scene exports as `name`; throws for an unknown name |
+| `updateExportedNode(name, node)`, `removeExportedNode(name)` | Require `directOutput`. Export `node`, which needs a DEF name in this scene, as `name`, replacing an export of that name; remove an export. Throw for a node without a DEF name or an unknown export |
 | `createNode(type)` | A new node of a built-in type with default fields; throws for an unknown type. Kept alive for the script's lifetime, charged to the created-root quota |
 | `addRootNode(node)`, `removeRootNode(node)` | Require `directOutput`. The subtree attaches to, or detaches from, every runtime system on the spot and the render feed reports the change; a removed node is not deleted (§4.4.3) |
 | `addRoute`, `deleteRoute` | As on `Browser` |

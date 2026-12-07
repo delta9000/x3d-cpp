@@ -12,7 +12,7 @@
 #include "BrowserServices.hpp"
 #include "X3DDocument.hpp"
 #include "X3DScene.hpp"
-#include "InlineExpand.hpp"
+#include "SceneNames.hpp"
 #include "Layering.hpp"
 #include "X3DProto.hpp"
 #include "ProfileFit.hpp"
@@ -1082,14 +1082,8 @@ struct ProxyScriptEngine::Impl {
     if (*op == "namedNodes" || *op == "exportedNodes") {
       runtime::Scene *scene = sceneOf(sai, err);
       if (!scene) return {};
-      std::vector<std::string> names;
-      if (*op == "namedNodes") {
-        for (const auto &[name, node] : scene->defs)
-          if (node) names.push_back(name);
-      } else {
-        for (const auto &e : scene->exports) names.push_back(e.as.empty() ? e.localDEF : e.as);
-      }
-      std::sort(names.begin(), names.end());
+      const auto names = *op == "namedNodes" ? runtime::scene_names::named(*scene)
+                                             : runtime::scene_names::exported(*scene);
       Arr a;
       for (const auto &n : names) a.str(n);
       return Obj().raw("value", a.done()).done();
@@ -1098,29 +1092,21 @@ struct ProxyScriptEngine::Impl {
       const std::optional<std::string> name = text(0);
       runtime::Scene *scene = name ? sceneOf(sai, err) : nullptr;
       if (!scene) return {};
-      std::string def;
-      if (*op == "exportedNode") {
-        for (const auto &e : scene->exports)
-          if ((e.as.empty() ? e.localDEF : e.as) == *name) def = e.localDEF;
-      } else {
-        // wireInlineImports puts each imported node in defs under its alias.
-        for (const auto &i : scene->imports)
-          if ((i.as.empty() ? i.importedDEF : i.as) == *name) def = *name;
-      }
-      const auto it = def.empty() ? scene->defs.end() : scene->defs.find(def);
-      if (it == scene->defs.end() || !it->second) {
+      const NodePtr node = *op == "exportedNode" ? runtime::scene_names::exportedNode(*scene, *name)
+                                                 : runtime::scene_names::importedNode(*scene, *name);
+      if (!node) {
         err = {-32013, "not_found", "no " + std::string(*op == "exportedNode" ? "exported" : "imported") +
                                         " node " + *name};
         return {};
       }
-      return nodeValue(caller, it->second);
+      return nodeValue(caller, node);
     }
     if (*op == "updateNamedNode" || *op == "removeNamedNode") {
       const std::optional<std::string> name = text(0);
       runtime::Scene *scene = name && mayChangeScene(sai, *op, err) ? sceneOf(sai, err) : nullptr;
       if (!scene) return {};
       if (*op == "removeNamedNode") {
-        if (!scene->defs.erase(*name)) {
+        if (runtime::scene_names::removeNamed(*scene, *name) != runtime::scene_names::Status::Ok) {
           err = {-32013, "not_found", "no node named " + *name};
           return {};
         }
@@ -1131,7 +1117,7 @@ struct ProxyScriptEngine::Impl {
         if (!err.code) err = {-32602, "", "updateNamedNode takes a name and a node"};
         return {};
       }
-      scene->defs[*name] = *node;
+      runtime::scene_names::updateNamed(*scene, *name, *node);
       return Obj().raw("value", "null").done();
     }
     if (*op == "document") {
@@ -1251,19 +1237,16 @@ struct ProxyScriptEngine::Impl {
       if (!name || (*op == "updateExportedNode" && !as) || !mayChangeScene(sai, *op, err)) return {};
       runtime::Scene *scene = sceneOf(sai, err);
       if (!scene) return {};
-      const std::string exported = as ? *as : *name;
-      const auto erased = std::erase_if(scene->exports, [&](const runtime::Export &e) {
-        return (e.as.empty() ? e.localDEF : e.as) == exported;
-      });
+      using runtime::scene_names::Status;
       if (!as) {
-        if (!erased) err = {-32013, "not_found", "no exported node " + *name};
+        if (runtime::scene_names::removeExported(*scene, *name) != Status::Ok)
+          err = {-32013, "not_found", "no exported node " + *name};
         return err.code ? std::string() : Obj().raw("value", "null").done();
       }
-      if (!scene->defs.contains(*name)) {
+      if (runtime::scene_names::updateExported(*scene, *name, *as) != Status::Ok) {
         err = {-32013, "not_found", "no node named " + *name};
         return {};
       }
-      scene->exports.push_back({*name, *as == *name ? std::string() : *as});
       return Obj().raw("value", "null").done();
     }
     if (*op == "updateImportedNode" || *op == "removeImportedNode") {
@@ -1274,13 +1257,12 @@ struct ProxyScriptEngine::Impl {
       if (!alias || !mayChangeScene(sai, *op, err)) return {};
       runtime::Scene *scene = sceneOf(sai, err);
       if (!scene) return {};
-      const auto aliasOf = [](const runtime::Import &i) { return i.as.empty() ? i.importedDEF : i.as; };
+      using runtime::scene_names::Status;
       if (!update) {
-        if (!std::erase_if(scene->imports, [&](const runtime::Import &i) { return aliasOf(i) == *alias; })) {
+        if (runtime::scene_names::removeImported(*scene, *alias) != Status::Ok) {
           err = {-32013, "not_found", "no imported node " + *alias};
           return {};
         }
-        scene->defs.erase(*alias);
         return Obj().raw("value", "null").done();
       }
       auto inl = in.size() > 2 ? decodeNode(caller, *in[2], err) : std::nullopt;
@@ -1288,27 +1270,11 @@ struct ProxyScriptEngine::Impl {
         if (!err.code) err = {-32602, "", "updateImportedNode takes an exported name, a local name and an Inline"};
         return {};
       }
-      std::string inlineDEF;
-      for (const auto &[def, node] : scene->defs)
-        if (node == *inl && scene->expandedInlineScenes.contains(node.get())) inlineDEF = def;
-      const runtime::Scene *child = nullptr;
-      if (auto it = scene->expandedInlineScenes.find(inl->get()); it != scene->expandedInlineScenes.end())
-        child = it->second.get();
-      if (!child || inlineDEF.empty()) {
-        err = {-32013, "not_found", "the node is not a loaded Inline with a DEF name"};
-        return {};
+      switch (runtime::scene_names::updateImported(*scene, inl->get(), *first, *alias)) {
+      case Status::Ok: return Obj().raw("value", "null").done();
+      case Status::NotExported: err = {-32013, "not_found", "the Inline exports no node " + *first}; return {};
+      default: err = {-32013, "not_found", "the node is not a loaded Inline with a DEF name"}; return {};
       }
-      const bool exported = std::any_of(child->exports.begin(), child->exports.end(), [&](const runtime::Export &e) {
-        return (e.as.empty() ? e.localDEF : e.as) == *first;
-      });
-      if (!exported) {
-        err = {-32013, "not_found", "the Inline exports no node " + *first};
-        return {};
-      }
-      std::erase_if(scene->imports, [&](const runtime::Import &i) { return aliasOf(i) == *alias; });
-      scene->imports.push_back({inlineDEF, *first, *alias == *first ? std::string() : *alias});
-      runtime::wireInlineImports(*scene);
-      return Obj().raw("value", "null").done();
     }
     err = {-32601, "", "unknown Browser service " + *op};
     return {};

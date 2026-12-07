@@ -155,10 +155,24 @@ services:
   - <<: *command
     id: SVC-CONTEXT-NAMED-NODE-UPDATE
     clause: ISO/IEC 19775-2:2015, 6.4.10 namedNodeHandling (update)
-    public_symbol: x3d::runtime::Scene::define
+    public_symbol: x3d::runtime::scene_names::updateNamed
     support: partial
-    tests: [x3d_parse_tests]
+    tests: [x3d_parse_tests, x3d_browser_services]
     preserves: [INV-ID-1, INV-EDIT-1, INV-EDIT-3]
+  - <<: *command
+    id: SVC-CONTEXT-IMPORTED-NODES
+    clause: ISO/IEC 19775-2:2015, 6.4 importedNodeHandling (get, update, remove)
+    public_symbol: x3d::runtime::scene_names
+    support: full
+    tests: [x3d_browser_services, x3drc_script_host_test]
+    preserves: [INV-ID-1, INV-EDIT-1]
+  - <<: *command
+    id: SVC-SCENE-EXPORTED-NODES
+    clause: ISO/IEC 19775-2:2015, 6.4 exportedNodeHandling (get, update, remove)
+    public_symbol: x3d::runtime::scene_names
+    support: full
+    tests: [x3d_browser_services, x3drc_script_host_test]
+    preserves: [INV-ID-1, INV-EDIT-1]
 
   # Nodes and prototypes.
   - <<: *command

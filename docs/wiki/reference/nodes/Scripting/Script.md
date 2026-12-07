@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 - **SCRIPT-NODE-FIELD-ELEMENT-WRITE** [minor/open] (19777-1 4.3.5; 29.2.6): A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node.
     - ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment and each [[put]] sends an event, without saying whether element writes through a read value reach the node. X\_ITE treats field values read from a node as live. Script-owned fields already write back element changes after each handler.
 
-??? note "Fixed and closed findings (51)"
+??? note "Fixed and closed findings (52)"
 
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **SCRIPT-REENTRY-LIFETIME** [critical/fixed] (29.2.2; 29.2.3; 29.2.6; 4.4.3): A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan).
@@ -75,6 +75,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **SCR-006** [major/fixed] (29.2.2, 19777-1): SFMatrix3f/4f(+d) author fields marshal to/from ECMAScript.
     - **SCRIPT-BROWSER-SERVICES** [major/fixed] (29.2.4; ISO/IEC 19777-1 clause 6 (Browser object); ISO/IEC 19775-2 6.3): The script `Browser` object lacked createX3DFromURL, loadURL, replaceWorld, currentScene, createNode and the name, version and currentSpeed properties.
     - **SCRIPT-CREATEX3D-DEADLINE** [major/fixed] (29.2.2): createX3DFromString parsed without a deadline, so a PROTO expansion bomb in the string stalled the cascade far past the Script call budget.
+    - **SCRIPT-ECMASCRIPT-SCENE-NAMES** [major/fixed] (29.2.6; 19777-1 7.3.4; 19777-1 7.4.4): ECMAScript Scripts could read DEF names but not change them, and had no access to IMPORTed or EXPORTed nodes, which the Java Script host offered.
     - **SCRIPT-EVENTIN** [major/fixed] (29.2; 4.4.8.3): A ROUTE into a Script inputOnly field now runs the script function of the same name, and a routed inputOutput value reaches the script's variable; before, both stopped in the author-field store and needed embedder wiring.
     - **SCRIPT-EVENTSPROCESSED-CHAIN** [major/fixed] (29.2.4): An event a Script's eventsProcessed() sent to another Script with mustEvaluate FALSE waited until the next tick, so that Script's outputs left a tick late.
     - **SCRIPT-FIELD-TYPE-OBJECTS** [major/fixed] (29.2.4; ISO/IEC 19777-1 clause 7 (field objects)): The ECMAScript binding had no field-type objects: `new SFVec3f(1, 2, 3)` raised a ReferenceError, and a received vector had no methods or index access, so typical authored scripts failed at their first line.
