@@ -22,7 +22,7 @@ CollisionCollection holds a collection of objects that can be managed as a singl
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1, touching 6 of 16 fields |
+| Scenes | 2, touching 7 of 16 fields |
 
 ## Fields
 
@@ -37,7 +37,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 |  |
 | `collidables` | MFNode | inputOutput |  |  | 3.2 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | — |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 | CONF-RBP-COLLIDER-ENABLED (fixed) |
 | `frictionCoefficients` | SFVec2f | inputOutput | `0 0` | [0, ∞) | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `minBounceSpeed` | SFFloat | inputOutput | `0.1` | [0, ∞) | 3.2 | 1 |  |
@@ -51,9 +51,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (9)"
+??? note "Fixed and closed findings (10)"
 
     - **CONF-RBP** [major/fixed] (37): CollisionSensor reports collisions: contacts (Contact nodes), intersections, and isActive are emitted from the watched CollisionCollection's collidables (§37.4.4-.4.7).
+    - **CONF-RBP-COLLIDER-ENABLED** [major/fixed] (37.3.1, 37.3.2, 37.4.4): CollisionCollection.enabled and CollisionSpace.enabled only silenced CollisionSensors: bodies kept colliding. A run-time change to a collidable's enabled was ignored.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **RBP-COLLISION-SPACE-RENDER** [major/fixed] (37.4.3, 37.4.4, 37.4.5, 37.4.11): The collidables listed in a CollisionSensor's CollisionCollection were rendered, so every collision mesh shared with a body drew a second time.
@@ -66,3 +67,4 @@ No open or deferred findings.
 ## Scenes
 
 - [`RigidBodyPhysics/collision-collection`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/collision-collection.yaml)
+- [`RigidBodyPhysics/disabled-collision-detection`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/RigidBodyPhysics/disabled-collision-detection.yaml)

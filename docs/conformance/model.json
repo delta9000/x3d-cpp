@@ -9954,10 +9954,12 @@
       "findings": [
         "CONF-RBP",
         "CONF-RBP-CAP",
+        "CONF-RBP-COLLIDER-ENABLED",
         "CONF-RBP-DAH-STOP",
         "CONF-RBP-DAMP",
         "CONF-RBP-DETERMINISM",
         "CONF-RBP-ENABLED",
+        "CONF-RBP-ENABLED-FRAME",
         "CONF-RBP-FORCES",
         "CONF-RBP-FRICTION-BOUNCE",
         "CONF-RBP-GEOM",
@@ -10039,7 +10041,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2",
+          "clause": "37; 37.3.1, 37.3.2, 37.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -10055,6 +10057,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-COLLIDER-ENABLED",
             "CONF-RBP-GEOM",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10083,7 +10086,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
+          "clause": "37; 37.3.1, 37.3.2, 37.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 9,
@@ -10100,6 +10103,7 @@
             ]
           },
           "findings": [
+            "CONF-RBP-COLLIDER-ENABLED",
             "CONF-RBP-GEOM",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10130,13 +10134,16 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
+          "clause": "37; 37.3.1, 37.3.2, 37.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; ISO/IEC 19775-1 v4.1 18.4.8 TextureCoordinateGenerator, 37.4.2 CollisionCollection; 37.4.3, 37.4.4, 37.4.5, 37.4.11; 4.4.3, 4.4.8.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 16,
           "field_scenes": {
             "bounce": [
               "RigidBodyPhysics/collision-collection"
+            ],
+            "enabled": [
+              "RigidBodyPhysics/disabled-collision-detection"
             ],
             "frictionCoefficients": [
               "RigidBodyPhysics/collision-collection"
@@ -10156,6 +10163,7 @@
           },
           "findings": [
             "CONF-RBP",
+            "CONF-RBP-COLLIDER-ENABLED",
             "CONF-RBP-FRICTION-BOUNCE",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10177,7 +10185,8 @@
             "Full"
           ],
           "scenes": [
-            "RigidBodyPhysics/collision-collection"
+            "RigidBodyPhysics/collision-collection",
+            "RigidBodyPhysics/disabled-collision-detection"
           ],
           "support": "no-known-gaps"
         },
@@ -10236,7 +10245,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.4.11, 37.4.6",
+          "clause": "37; 37.3.1, 37.3.2, 37.4.4; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.4.11, 37.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 8,
@@ -10248,7 +10257,8 @@
               "RigidBodyPhysics/collision-space"
             ],
             "enabled": [
-              "RigidBodyPhysics/collision-space"
+              "RigidBodyPhysics/collision-space",
+              "RigidBodyPhysics/disabled-collision-detection"
             ],
             "useGeometry": [
               "RigidBodyPhysics/collision-space"
@@ -10256,6 +10266,7 @@
           },
           "findings": [
             "CONF-RBP",
+            "CONF-RBP-COLLIDER-ENABLED",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
             "PROTO-INSTANCE-IS-WRITE",
@@ -10274,7 +10285,8 @@
             "Full"
           ],
           "scenes": [
-            "RigidBodyPhysics/collision-space"
+            "RigidBodyPhysics/collision-space",
+            "RigidBodyPhysics/disabled-collision-detection"
           ],
           "support": "no-known-gaps"
         },
@@ -10480,8 +10492,10 @@
             ],
             "position": [
               "RigidBodyPhysics/auto-disable",
+              "RigidBodyPhysics/collection-enabled-each-frame",
               "RigidBodyPhysics/compound-collidables",
               "RigidBodyPhysics/damping-endpoints-ignored-when-off",
+              "RigidBodyPhysics/disabled-collision-detection",
               "RigidBodyPhysics/gravity-opt-out-is-per-body",
               "RigidBodyPhysics/mesh-collidables",
               "RigidBodyPhysics/rigid-body",
@@ -10532,7 +10546,7 @@
         {
           "behaves": "n/a",
           "behavioral": false,
-          "clause": "37; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
+          "clause": "37; 37.4.11; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 37.3.1, 37.4.2, 37.4.3, 37.4.11; 4.4.3, 4.4.8.2; 37.2.2.1, 37.4.10, 37.3.3; 37.4.11, 37.4.6",
           "exists": true,
           "extracts": "n/a",
           "field_count": 21,
@@ -10542,6 +10556,9 @@
             ],
             "contactSurfaceThickness": [
               "RigidBodyPhysics/rigid-body-collection"
+            ],
+            "enabled": [
+              "RigidBodyPhysics/collection-enabled-each-frame"
             ],
             "gravity": [
               "RigidBodyPhysics/gravity-opt-out-is-per-body",
@@ -10558,6 +10575,7 @@
             "CONF-RBP-CAP",
             "CONF-RBP-DAMP",
             "CONF-RBP-DETERMINISM",
+            "CONF-RBP-ENABLED-FRAME",
             "CONF-RBP-SOLVER",
             "META-EXTENDED-ATTRIBUTES-WRITE",
             "PROTO-EMPTY-OVERRIDE-WRITE",
@@ -10580,6 +10598,7 @@
             "Full"
           ],
           "scenes": [
+            "RigidBodyPhysics/collection-enabled-each-frame",
             "RigidBodyPhysics/gravity-opt-out-is-per-body",
             "RigidBodyPhysics/rigid-body-collection"
           ],
@@ -11890,6 +11909,7 @@
         "SND-7",
         "SND-8",
         "SND-9",
+        "SND-CLIP-LOAD",
         "SND-ENABLED-IGNORED",
         "SND-GAIN-TYPE",
         "SND-LISTENER-REGISTER",
@@ -11963,7 +11983,7 @@
         {
           "behaves": "yes",
           "behavioral": true,
-          "clause": "8.2.4.1, 16.4.2, 18.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 8.2.4.3; 16.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.3.2",
+          "clause": "8.2.4.1, 16.4.2, 18.4.2; 9.3.2, 16.4.2; 16.4.2, 18.4.2; 4.4.2.2, 4.4.8.2; 8.2.4.3; 16.4.2; B.6 Table B.4; F.6 Table F.4; 9.2.1; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 9.3.2",
           "exists": true,
           "extracts": "n/a",
           "field_count": 18,
@@ -11991,6 +12011,7 @@
             "REQ-FTP",
             "ROUTE-IO-ALIAS",
             "ROUTE-LOST-ON-REMOVAL",
+            "SND-CLIP-LOAD",
             "TDN-5",
             "URL-AUTOREFRESH"
           ],
@@ -15732,10 +15753,25 @@
         "StreamAudioSource",
         "MicrophoneSource"
       ],
-      "note": "AudioClip (ADR-0050): url fetched through the AssetResolver oracle (AssetKind::Audio, Pending retried), decoded by an injected AudioDecoder, played as a Buffer node of mono PCM; duration_changed posted. BufferAudioSource (\u00a716.4.5): the buffer MFFloat is interleaved PCM averaged to mono; an empty buffer loads url through the same resolver and decoder, honouring load, and posts the decoded rate as sampleRate when none is authored; bufferDuration limits the frames used; length, bufferlength (the UOM's name) and bufferLength (16.4.5's, added by FIELD_ADDITIONS) report those frames; gain scales output; playbackRate x detune is captured at activation and a negative rate plays in reverse; with loop, playback wraps from loopEnd to loopStart (loopEnd 0 = the end, an empty region loops the whole buffer); the lifecycle duration counts frames, not interleaved samples. StreamAudioSource and MicrophoneSource (\u00a716.4.20, \u00a716.4.14) pull PCM from a host AudioInputOpener (runtime/sound/AudioStreams.hpp) keyed by streamIdentifier or mediaDeviceID, reopened when either changes, mono or stereo, scaled by gain, gated by enabled and the SoundTimeSystem lifecycle. Not read: AudioClip.description, BufferAudioSource description, StreamAudioSource channelCountMode/channelInterpretation (they govern input mixing, and a source has no inputs). Covered by sound_immersive_test and sound_streams_test.",
+      "note": "AudioClip (ADR-0050): url fetched through the AssetResolver oracle (AssetKind::Audio, Pending retried), decoded by an injected AudioDecoder, played as a Buffer node of mono PCM; duration_changed posted. BufferAudioSource (\u00a716.4.5): the buffer MFFloat is interleaved PCM averaged to mono; an empty buffer loads url through the same resolver and decoder, honouring load as AudioClip does, and posts the decoded rate as sampleRate when none is authored; bufferDuration limits the frames used; length, bufferlength (the UOM's name) and bufferLength (16.4.5's, added by FIELD_ADDITIONS) report those frames; gain scales output; playbackRate x detune is captured at activation and a negative rate plays in reverse; with loop, playback wraps from loopEnd to loopStart (loopEnd 0 = the end, an empty region loops the whole buffer); the lifecycle duration counts frames, not interleaved samples. StreamAudioSource and MicrophoneSource (\u00a716.4.20, \u00a716.4.14) pull PCM from a host AudioInputOpener (runtime/sound/AudioStreams.hpp) keyed by streamIdentifier or mediaDeviceID, reopened when either changes, mono or stereo, scaled by gain, gated by enabled and the SoundTimeSystem lifecycle. Not read: AudioClip.description, BufferAudioSource description, StreamAudioSource channelCountMode/channelInterpretation (they govern input mixing, and a source has no inputs). Covered by sound_immersive_test and sound_streams_test.",
       "severity": "major",
       "status": "fixed",
       "summary": "Every audio source is built: OscillatorSource, AudioClip, BufferAudioSource, StreamAudioSource and MicrophoneSource."
+    },
+    {
+      "clause": "9.3.2, 16.4.2",
+      "component": "Sound",
+      "fields": [
+        "AudioClip.load"
+      ],
+      "id": "SND-CLIP-LOAD",
+      "nodes": [
+        "AudioClip"
+      ],
+      "note": "SoundSystem::loadClip waits while load is FALSE and reads the url on the first update after it becomes TRUE. Test sound_immersive_test.",
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "AudioClip read its url with load FALSE; BufferAudioSource and MovieTexture already deferred it."
     },
     {
       "clause": "16.3, 16.4",
@@ -16085,6 +16121,42 @@
       "severity": "major",
       "status": "fixed",
       "summary": "RigidBody.enabled was ignored \u2014 a body with enabled=FALSE was still simulated. Now excluded from the calculations per \u00a737."
+    },
+    {
+      "clause": "37.4.11",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "RigidBodyCollection.enabled"
+      ],
+      "id": "CONF-RBP-ENABLED-FRAME",
+      "nodes": [
+        "RigidBodyCollection"
+      ],
+      "note": "PhysicsSystem keeps every collection as a member and applies enabled writes before each frame's step: FALSE destroys the world (bodies hold their pose and report nothing), TRUE builds it again from the bodies' current fields and steps from that frame. Tests: physics_session_test; suite scene collection-enabled-each-frame.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "RigidBodyCollection.enabled was read once at load: setting it FALSE did not stop the model, and a collection authored disabled never ran when enabled."
+    },
+    {
+      "clause": "37.3.1, 37.3.2, 37.4.4",
+      "component": "RigidBodyPhysics",
+      "fields": [
+        "CollisionCollection.enabled",
+        "CollisionSpace.enabled",
+        "CollidableShape.enabled",
+        "CollidableOffset.enabled"
+      ],
+      "id": "CONF-RBP-COLLIDER-ENABLED",
+      "nodes": [
+        "CollisionCollection",
+        "CollisionSpace",
+        "CollidableShape",
+        "CollidableOffset"
+      ],
+      "note": "colliderFilter (BodyShape.cpp) leaves out every collidable when the collider is disabled and each CollidableShape under a disabled CollisionSpace; an enabled write on a collidable, space or collider rebuilds the collection's shapes before the next step, and a body left with no enabled collidable becomes a ghost until one is enabled again. Tests: physics_session_test; suite scene disabled-collision-detection.",
+      "severity": "major",
+      "status": "fixed",
+      "summary": "CollisionCollection.enabled and CollisionSpace.enabled only silenced CollisionSensors: bodies kept colliding. A run-time change to a collidable's enabled was ignored."
     },
     {
       "clause": "37",
@@ -21877,10 +21949,10 @@
     ]
   },
   "summary": {
-    "closed_count": 475,
+    "closed_count": 478,
     "component_count": 37,
     "deferred_count": 0,
-    "finding_count": 477,
+    "finding_count": 480,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
       "major": 1,

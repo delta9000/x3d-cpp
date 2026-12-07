@@ -383,7 +383,16 @@
   severity: major
   status: fixed
   summary: "Every audio source is built: OscillatorSource, AudioClip, BufferAudioSource, StreamAudioSource and MicrophoneSource."
-  note: "AudioClip (ADR-0050): url fetched through the AssetResolver oracle (AssetKind::Audio, Pending retried), decoded by an injected AudioDecoder, played as a Buffer node of mono PCM; duration_changed posted. BufferAudioSource (§16.4.5): the buffer MFFloat is interleaved PCM averaged to mono; an empty buffer loads url through the same resolver and decoder, honouring load, and posts the decoded rate as sampleRate when none is authored; bufferDuration limits the frames used; length, bufferlength (the UOM's name) and bufferLength (16.4.5's, added by FIELD_ADDITIONS) report those frames; gain scales output; playbackRate x detune is captured at activation and a negative rate plays in reverse; with loop, playback wraps from loopEnd to loopStart (loopEnd 0 = the end, an empty region loops the whole buffer); the lifecycle duration counts frames, not interleaved samples. StreamAudioSource and MicrophoneSource (§16.4.20, §16.4.14) pull PCM from a host AudioInputOpener (runtime/sound/AudioStreams.hpp) keyed by streamIdentifier or mediaDeviceID, reopened when either changes, mono or stereo, scaled by gain, gated by enabled and the SoundTimeSystem lifecycle. Not read: AudioClip.description, BufferAudioSource description, StreamAudioSource channelCountMode/channelInterpretation (they govern input mixing, and a source has no inputs). Covered by sound_immersive_test and sound_streams_test."
+  note: "AudioClip (ADR-0050): url fetched through the AssetResolver oracle (AssetKind::Audio, Pending retried), decoded by an injected AudioDecoder, played as a Buffer node of mono PCM; duration_changed posted. BufferAudioSource (§16.4.5): the buffer MFFloat is interleaved PCM averaged to mono; an empty buffer loads url through the same resolver and decoder, honouring load as AudioClip does, and posts the decoded rate as sampleRate when none is authored; bufferDuration limits the frames used; length, bufferlength (the UOM's name) and bufferLength (16.4.5's, added by FIELD_ADDITIONS) report those frames; gain scales output; playbackRate x detune is captured at activation and a negative rate plays in reverse; with loop, playback wraps from loopEnd to loopStart (loopEnd 0 = the end, an empty region loops the whole buffer); the lifecycle duration counts frames, not interleaved samples. StreamAudioSource and MicrophoneSource (§16.4.20, §16.4.14) pull PCM from a host AudioInputOpener (runtime/sound/AudioStreams.hpp) keyed by streamIdentifier or mediaDeviceID, reopened when either changes, mono or stereo, scaled by gain, gated by enabled and the SoundTimeSystem lifecycle. Not read: AudioClip.description, BufferAudioSource description, StreamAudioSource channelCountMode/channelInterpretation (they govern input mixing, and a source has no inputs). Covered by sound_immersive_test and sound_streams_test."
+- id: SND-CLIP-LOAD
+  nodes: [AudioClip]
+  component: Sound
+  clause: "9.3.2, 16.4.2"
+  severity: minor
+  status: fixed
+  fields: [AudioClip.load]
+  summary: "AudioClip read its url with load FALSE; BufferAudioSource and MovieTexture already deferred it."
+  note: SoundSystem::loadClip waits while load is FALSE and reads the url on the first update after it becomes TRUE. Test sound_immersive_test.
 - id: SND-5
   nodes: [Analyser, Convolver, DynamicsCompressor, WaveShaper]
   interfaces: [X3DSoundProcessingNode]
@@ -629,6 +638,33 @@
   status: fixed
   summary: "RigidBody.enabled was ignored — a body with enabled=FALSE was still simulated. Now excluded from the calculations per §37."
   note: Fixed under TDD in x3d_physics_system (disabled body not enrolled, does not fall).
+- id: CONF-RBP-ENABLED-FRAME
+  component: RigidBodyPhysics
+  nodes: [RigidBodyCollection]
+  clause: "37.4.11"
+  severity: major
+  status: fixed
+  fields: [RigidBodyCollection.enabled]
+  summary: "RigidBodyCollection.enabled was read once at load: setting it FALSE did not stop the model, and a collection authored disabled never ran when enabled."
+  note: >-
+    PhysicsSystem keeps every collection as a member and applies enabled writes before each
+    frame's step: FALSE destroys the world (bodies hold their pose and report nothing), TRUE
+    builds it again from the bodies' current fields and steps from that frame. Tests:
+    physics_session_test; suite scene collection-enabled-each-frame.
+- id: CONF-RBP-COLLIDER-ENABLED
+  component: RigidBodyPhysics
+  nodes: [CollisionCollection, CollisionSpace, CollidableShape, CollidableOffset]
+  clause: "37.3.1, 37.3.2, 37.4.4"
+  severity: major
+  status: fixed
+  fields: [CollisionCollection.enabled, CollisionSpace.enabled, CollidableShape.enabled, CollidableOffset.enabled]
+  summary: "CollisionCollection.enabled and CollisionSpace.enabled only silenced CollisionSensors: bodies kept colliding. A run-time change to a collidable's enabled was ignored."
+  note: >-
+    colliderFilter (BodyShape.cpp) leaves out every collidable when the collider is disabled and
+    each CollidableShape under a disabled CollisionSpace; an enabled write on a collidable, space
+    or collider rebuilds the collection's shapes before the next step, and a body left with no
+    enabled collidable becomes a ghost until one is enabled again. Tests:
+    physics_session_test; suite scene disabled-collision-detection.
 - id: CONF-RBP-FRICTION-BOUNCE
   component: RigidBodyPhysics
   nodes: [CollisionCollection]

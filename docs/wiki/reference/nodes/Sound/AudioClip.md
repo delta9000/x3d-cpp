@@ -39,7 +39,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `gain` | SFFloat | inputOutput | `1` |  | 4.0 | 1 |  |
 | `isActive` | SFBool | outputOnly |  |  | 3.0 | — |  |
 | `isPaused` | SFBool | outputOnly |  |  | 3.0 | — |  |
-| `load` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
+| `load` | SFBool | inputOutput | `true` |  | 4.0 | 1 | SND-CLIP-LOAD (fixed) |
 | `loop` | SFBool | inputOutput | `false` |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `pauseTime` | SFTime | inputOutput | `0` |  | 3.0 | — |  |
@@ -53,7 +53,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (11)"
+??? note "Fixed and closed findings (12)"
 
     - **AUD-MEDIA-2** [major/closed] (16.4.2): set\_pitch changes an active clip's timing and playback rate; it must be ignored.
     - **AUD-TIME-3** [major/closed] (8.2.4.3): set\_startTime (and set\_stopTime &lt;= startTime) to an active node still overwrite the field and emit \*\_changed.
@@ -65,6 +65,7 @@ No open or deferred findings.
     - **TDN-5** [major/closed] (8.2.4.1, 16.4.2, 18.4.2): AudioClip/MovieTexture have no time-lifecycle System — startTime/loop/isActive inert.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **MULTI-INHERIT** [minor/closed] (16.4.2, 18.4.2): MovieTexture declared under two abstract node types; engine handles it via ADR-0004 virtual mixins. AudioClip is the clean single-node pattern (named by association).
+    - **SND-CLIP-LOAD** [minor/fixed] (9.3.2, 16.4.2): AudioClip read its url with load FALSE; BufferAudioSource and MovieTexture already deferred it.
     - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
 
 ## Scenes

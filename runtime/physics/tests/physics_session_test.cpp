@@ -1,5 +1,6 @@
 // §37 through RuntimeSession on Jolt: SessionOptions::physics, body state,
-// kinematic bodies, world capacity, set_contacts and CollisionSpace.useGeometry.
+// kinematic bodies, world capacity, set_contacts, CollisionSpace.useGeometry and
+// the enabled fields of collidables, spaces, the collider and the collection.
 #include "doctest/doctest.h"
 #include "x3d/physics.hpp"
 #include "x3d/nodes/CollisionSensor.hpp"
@@ -463,4 +464,92 @@ TEST_CASE("Physics session: CollisionSpace.useGeometry chooses bounds or geometr
                                        x3d::core::SFBool{true}) == FieldWriteResult::Ok);
   settle(*bounds, 1.6, 1.5);
   CHECK(positionOf(*bounds, "Ball").y < 0.9f);
+}
+
+namespace {
+
+// A ball over a fixed floor, both listed in the collider's CollisionSpace.
+std::string colliderScene(const char *collectionEnabled, const char *spaceEnabled) {
+  return std::string("<RigidBodyCollection DEF='C'>") +
+         "<RigidBody DEF='Floor' containerField='bodies' fixed='true'>" +
+         shape("FloorShape", "<Box size='20 0.2 20'/>") + "</RigidBody>"
+         "<RigidBody DEF='Ball' containerField='bodies' position='0 1 0'>" +
+         shape("BallShape", "<Sphere radius='0.5'/>") + "</RigidBody>"
+         "<CollisionCollection DEF='Collider' containerField='collider' enabled='" +
+         collectionEnabled + "'><CollisionSpace DEF='Space' enabled='" + spaceEnabled +
+         "'><CollidableShape USE='FloorShape'/><CollidableShape USE='BallShape'/>"
+         "</CollisionSpace></CollisionCollection></RigidBodyCollection>";
+}
+
+void ticks(RuntimeSession &s, int from, int to) {
+  for (int i = from; i <= to; ++i) s.tick(i / 60.0);
+}
+
+void write(RuntimeSession &s, const char *def, const char *field, bool value) {
+  REQUIRE(s.context().writeField(s.scene().resolve(def).get(), field,
+                                 x3d::core::SFBool{value}) == FieldWriteResult::Ok);
+}
+
+} // namespace
+
+TEST_CASE("Physics session: a disabled collider or CollisionSpace detects no collisions") {
+  // §37.4.4: with the collider disabled its collision detection does not run;
+  // §37.3.2: a disabled space is left out of collision processing. Either way
+  // the ball falls through the floor instead of resting on it (y = 0.6).
+  auto rests = session(colliderScene("true", "true"), {sdk::makeJoltBackend()});
+  ticks(*rests, 0, 90);
+  CHECK(positionOf(*rests, "Ball").y == doctest::Approx(0.6).epsilon(0.03));
+  for (auto [collection, space] : {std::pair{"false", "true"}, std::pair{"true", "false"}}) {
+    CAPTURE(collection);
+    CAPTURE(space);
+    auto s = session(colliderScene(collection, space), {sdk::makeJoltBackend()});
+    ticks(*s, 0, 90);
+    CHECK(positionOf(*s, "Ball").y < -1.0f);
+  }
+
+  // Disabling the space at run time lets the resting ball fall.
+  write(*rests, "Space", "enabled", false);
+  ticks(*rests, 91, 180);
+  CHECK(positionOf(*rests, "Ball").y < -1.0f);
+}
+
+TEST_CASE("Physics session: disabling a collidable at run time stops its collisions") {
+  // §37.3.1: enabled says whether the collidable takes part in collision
+  // detection, read each frame like the other collidable fields.
+  auto s = session(colliderScene("true", "true"), {sdk::makeJoltBackend()});
+  ticks(*s, 0, 90);
+  REQUIRE(positionOf(*s, "Ball").y == doctest::Approx(0.6).epsilon(0.03));
+  write(*s, "FloorShape", "enabled", false);
+  ticks(*s, 91, 180);
+  CHECK(positionOf(*s, "Ball").y < -1.0f);
+}
+
+TEST_CASE("Physics session: RigidBodyCollection.enabled pauses and resumes the model") {
+  // §37.4.11: enabled says whether the collection's physics model runs for
+  // each frame. Disabled, the falling ball holds its pose; enabled again it
+  // falls on from there. A collection authored disabled starts when enabled.
+  auto s = session(colliderScene("true", "true"), {sdk::makeJoltBackend()});
+  s->tick(0);
+  ticks(*s, 1, 12);
+  const float paused = body(*s, "Ball").getPosition().y;
+  CHECK(paused < 1.0f);
+  write(*s, "C", "enabled", false);
+  ticks(*s, 13, 40);
+  CHECK(body(*s, "Ball").getPosition().y == paused);
+  CHECK_FALSE(s->physics()->bodyState(body(*s, "Ball")));
+  write(*s, "C", "enabled", true);
+  ticks(*s, 41, 42);
+  const float resumed = body(*s, "Ball").getPosition().y;
+  CHECK(resumed < paused);
+  CHECK(resumed > paused - 0.1f); // resumes from the pause, not 28 frames later
+
+  std::string off = colliderScene("true", "true");
+  off.replace(off.find("DEF='C'"), 7, "DEF='C' enabled='false'");
+  auto late = session(off, {sdk::makeJoltBackend()});
+  late->tick(0);
+  ticks(*late, 1, 30);
+  CHECK(body(*late, "Ball").getPosition().y == 1.0f);
+  write(*late, "C", "enabled", true);
+  ticks(*late, 31, 120);
+  CHECK(body(*late, "Ball").getPosition().y == doctest::Approx(0.6).epsilon(0.03));
 }

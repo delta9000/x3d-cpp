@@ -1366,6 +1366,8 @@ private:
   ClipLoad loadClip(x3d::nodes::AudioClip *clip, NodeHandle &out) {
     // A host may wire the resolver or decoder after the scene loads: wait.
     if (!resolver_ || !decoder_) return ClipLoad::Pending;
+    // §9.3.2: load FALSE defers reading the url until load becomes TRUE.
+    if (!clip->getLoad()) return ClipLoad::Pending;
     bool pending = false;
     for (const std::string &url : clip->getUrl()) {
       const extract::AssetResult r = resolver_(url, extract::AssetKind::Audio);

@@ -853,6 +853,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Fixed
 
+- **Rigid-body `enabled` fields take effect.** A RigidBodyCollection's
+  `enabled` was read once at load, so setting it FALSE did not stop the model
+  and a collection authored disabled never ran; it now decides each frame
+  (§37.4.11), and a restarted collection resumes from its bodies' current
+  fields. A disabled collider CollisionCollection or CollisionSpace now takes
+  its collidables out of collision detection instead of only silencing
+  CollisionSensors (§37.4.4, §37.3.2), and a run-time change to a collidable's
+  `enabled` now applies. `PhysicsBackend::setBodyShape` makes a body that no
+  longer collides a ghost, and back.
+- **AudioClip honours `load` FALSE.** It read its url regardless; it now waits
+  until `load` is TRUE, as BufferAudioSource and MovieTexture do (§9.3.2).
 - **A click shorter than a frame is no longer lost.** The pointer button was a
   level read once per tick, so a press and release between two ticks never
   reached TouchSensors, drag sensors, Anchors or LOOKAT, and a drag started and

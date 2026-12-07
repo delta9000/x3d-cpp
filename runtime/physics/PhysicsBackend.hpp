@@ -427,7 +427,9 @@ public:
 
   /**
    * @brief Replace a body's collision shape, keeping its mass, inertia, centre
-   *        of mass and pose (§37.4.6: a CollisionSpace.useGeometry change).
+   *        of mass and pose (§37.4.6: a CollisionSpace.useGeometry change;
+   *        §37.3.1, §37.3.2, §37.4.4: an enabled change). A shape with
+   *        collides FALSE leaves the body moving but colliding with nothing.
    * @return false when the backend cannot replace it (the old shape stays).
    *         Default: false.
    */

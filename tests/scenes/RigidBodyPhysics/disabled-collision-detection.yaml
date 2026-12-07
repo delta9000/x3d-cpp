@@ -1,0 +1,51 @@
+title: A disabled collider or CollisionSpace takes its collidables out of collision detection
+component: RigidBodyPhysics
+spec:
+- §37.3.2 X3DNBodyCollisionSpaceNode
+- §37.4.4 CollisionCollection
+covers:
+- CollisionCollection
+- CollisionSpace
+run:
+  fps: 10
+  duration: 2
+requires:
+- physics
+inputs:
+- at: 1
+  send: Space4.enabled
+  value: false
+expect:
+- field: Ball1.position
+  at: 1.5
+  min: -0.1 0.5 -0.1
+  max: 0.1 0.7 0.1
+  why: '§37.4.4: with the collider and its space enabled, the ball collides with the floor and rests
+    on it.'
+- field: Ball2.position
+  at: 1.5
+  max: 0.1 -1 0.1
+  why: '§37.4.4: enabled FALSE on the collider means its collision detection does not run, so the
+    ball falls through the floor.'
+- field: Ball3.position
+  at: 1.5
+  max: 0.1 -1 0.1
+  why: '§37.3.2: a disabled space is not considered during collision processing, so the ball falls
+    through the floor.'
+- field: Ball4.position
+  at: 1
+  min: -0.1 0.5 -0.1
+  why: '§37.4.4: the enabled collider and space hold the ball on the floor.'
+- field: Ball4.position
+  at: 2
+  max: 0.1 -1 0.1
+  why: '§37.3.2: once the space is disabled its collidables leave collision processing and the ball
+    falls through the floor.'
+- field: Collider2.enabled
+  at: 0
+  equals: false
+  why: '§37.4.4: enabled is inputOutput and holds the authored value.'
+- field: Space4.enabled
+  at: 1
+  equals: false
+  why: '§37.3.2: enabled is inputOutput and accepts the supplied value.'

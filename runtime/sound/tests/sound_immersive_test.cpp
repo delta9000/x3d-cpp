@@ -120,6 +120,42 @@ TEST_CASE("sound clip scene") {
   CHECK_MESSAGE((rmsStereo(lr) < 1e-6), "scene: isPaused silences the clip");
 }
 
+TEST_CASE("AudioClip load FALSE defers reading the url") {
+  // §9.3.2: load FALSE defers reading the url content; setting load TRUE
+  // reads it on the next update.
+  auto clip = std::make_shared<AudioClip>();
+  clip->setUrl(MFString{"tone.wav"});
+  clip->setLoad(false);
+  auto snd = std::make_shared<Sound>();
+  snd->setSource(clip);
+
+  const std::vector<std::uint8_t> wav = makeWav16(8000, 1, 8000);
+  int fetches = 0;
+  SoundSystem sys(std::make_shared<BuiltinDspBackend>());
+  sys.setAssetResolver([&](const std::string &, extract::AssetKind) {
+    ++fetches;
+    return extract::AssetResult::makeReady(wav);
+  });
+  sys.setAudioDecoder(io::wav::makeWavDecoder());
+  X3DExecutionContext ctx;
+  ctx.setViewerWorldPose(Mat4::identity());
+  sys.attach(snd.get(), ctx);
+  clip->emitIsActive(true);
+  std::vector<float> lr;
+  sys.update(0.0, ctx);
+  sys.update(0.1, ctx);
+  sys.renderStereo(x3d::test::kImmFrames, x3d::test::kImmSR, lr);
+  CHECK_MESSAGE((fetches == 0), "load FALSE: the url is not fetched");
+  CHECK_MESSAGE((rmsStereo(lr) < 1e-6), "load FALSE: nothing plays");
+
+  clip->setLoad(true);
+  sys.update(0.2, ctx);
+  sys.update(0.3, ctx);
+  sys.renderStereo(x3d::test::kImmFrames, x3d::test::kImmSR, lr);
+  CHECK_MESSAGE((fetches == 1), "load TRUE: the url is fetched once");
+  CHECK_MESSAGE((rmsStereo(lr) > 0.05), "load TRUE: the active clip plays");
+}
+
 TEST_CASE("autoRefresh decodes the media again and swaps the new Buffer in") {
   // §9.3.2: a refreshed AudioClip, BufferAudioSource url or MovieTexture audio
   // track is fetched again; the Sound's panner is rewired to the new Buffer.

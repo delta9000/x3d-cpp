@@ -49,6 +49,20 @@ struct BodyShape {
   std::size_t skippedParts = 0;
 };
 
+/// How a RigidBodyCollection's collider CollisionCollection shapes the
+/// collision detection of its bodies' collidables.
+struct ColliderFilter {
+  /// CollidableShapes whose nearest enclosing CollisionSpace has useGeometry
+  /// FALSE: they collide as the box bounding their geometry (§37.4.6).
+  std::unordered_set<const nodes::X3DNode *> boundsOnly;
+  /// CollidableShapes inside a disabled CollisionSpace: they take no part in
+  /// collision detection (§37.3.2).
+  std::unordered_set<const nodes::X3DNode *> off;
+  /// The collider is disabled, so its collision detection does not run and
+  /// no collidable of the collection collides (§37.4.4).
+  bool allOff = false;
+};
+
 /**
  * @brief Build the collision shape of `body` from its geometry field (§37.4.10).
  * @details Every enabled CollidableShape becomes a part, placed by the
@@ -56,26 +70,28 @@ struct BodyShape {
  *          CollidableOffset (§37.4.3, §37.4.4). Box, Sphere and Cylinder are
  *          exact primitives; any other geometry is tessellated as the
  *          renderer sees it (extract::buildLocalMesh) into a triangle mesh.
- *          A CollidableShape in `boundsOnly` collides as the box bounding its
- *          geometry instead (§37.4.6 CollisionSpace.useGeometry FALSE).
+ *          With a `filter`, a CollidableShape in `boundsOnly` collides as the
+ *          box bounding its geometry instead, and one in `off` (or every one,
+ *          with `allOff`) counts as disabled.
  * @return false when no part was built.
  */
 bool buildBodyShape(const nodes::RigidBody &body, const geo::GeoProjection &projection,
                     const extract::MeshBuildOptions &options, BodyShape &out,
-                    const std::unordered_set<const nodes::X3DNode *> *boundsOnly = nullptr);
+                    const ColliderFilter *filter = nullptr);
 
 /**
- * @brief The CollidableShapes of a RigidBodyCollection's collider that
- *        collide by their bounds (§37.4.6).
+ * @brief The ColliderFilter of a RigidBodyCollection's collider (§37.3.2,
+ *        §37.4.4, §37.4.6).
  * @details Walks the collider CollisionCollection's collidables through
- *          CollisionSpaces and CollidableOffsets; a CollidableShape whose
- *          nearest enclosing CollisionSpace has useGeometry FALSE is listed.
- *          Shapes outside any space keep their geometry. `spaces` receives
- *          every CollisionSpace visited, so a useGeometry change can be watched.
+ *          CollisionSpaces and CollidableOffsets. A CollidableShape whose
+ *          nearest enclosing CollisionSpace has useGeometry FALSE is
+ *          bounds-only; one with a disabled CollisionSpace anywhere above it
+ *          is off. Shapes outside any space keep their geometry. `spaces`
+ *          receives every CollisionSpace visited, so a change to one can be
+ *          watched. No collider: an empty filter.
  */
-std::unordered_set<const nodes::X3DNode *>
-boundsOnlyCollidables(const nodes::RigidBodyCollection &collection,
-                      std::vector<const nodes::X3DNode *> *spaces = nullptr);
+ColliderFilter colliderFilter(const nodes::RigidBodyCollection &collection,
+                              std::vector<const nodes::X3DNode *> *spaces = nullptr);
 
 /// §37.4.10 massDensityModel as a shape: a Box, Sphere or Cylinder; anything
 /// else is a unit sphere.
