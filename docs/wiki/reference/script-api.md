@@ -5,7 +5,7 @@ tags: [reference, script, ecmascript]
 updated: 2026-12-05
 related:
   - subsystems/system-script.md
-  - ../explanation/decisions/0029-directoutput-non-routable.md
+  - ../explanation/decisions/0107-directoutput-writes-are-input-events.md
   - ../explanation/decisions/0048-script-node-handles.md
 ---
 
@@ -95,7 +95,7 @@ neither read nor forge ([ADR-0048](../explanation/decisions/0048-script-node-han
 | Operation | Behavior |
 |---|---|
 | `node.field` | Reads the field; the value carries the field-type methods. An unknown name reads as `undefined` |
-| `node.field = v`, `node.set_field = v` | Writes the field. On the Script itself: posts an event. On another node: requires `directOutput` and is a direct mutation that generates no ROUTE event from the written field ([ADR-0029](../explanation/decisions/0029-directoutput-non-routable.md)) |
+| `node.field = v`, `node.set_field = v` | Writes the field. On the Script itself: posts an event. On another node: requires `directOutput`; sent as an input event when the function returns, carrying the last value written to that field, so the node's handlers and the ROUTEs from the field fire. A read before then gives the previous value ([ADR-0107](../explanation/decisions/0107-directoutput-writes-are-input-events.md)) |
 | Write to an unknown, `outputOnly` or `initializeOnly` field | Throws `TypeError` |
 | Write without `directOutput` to another node | Throws |
 | Assign a handle to an SFNode or MFNode field | The field shares ownership of the node, as with DEF/USE |
@@ -150,5 +150,5 @@ reproducible under `x3d sim`'s deterministic clock. `Date` with arguments,
 ## Related
 
 - [Script execution](subsystems/system-script.md)
-- [ADR-0029: directOutput writes are not routable](../explanation/decisions/0029-directoutput-non-routable.md)
+- [ADR-0107: directOutput writes are input events](../explanation/decisions/0107-directoutput-writes-are-input-events.md)
 - [ADR-0048: Script node handles](../explanation/decisions/0048-script-node-handles.md)

@@ -1,8 +1,8 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.1, "changes": [["Target.translation", "6 4 5"], ["Writer.beforeCommit", "6 4 5"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.3, "changes": [["Target.translation", "-2 4 5"], ["Writer.beforeCommit", "-2 4 5"]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 0.1, "changes": [["Target.translation", "6 4 5"], ["Writer.beforeCommit", "1 2 3"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Target.translation", "-2 4 5"], ["Writer.beforeCommit", "6 4 5"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }

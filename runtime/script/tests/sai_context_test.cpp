@@ -146,13 +146,17 @@ TEST_CASE("direct output gate") {
       threw = true;
     }
     CHECK_MESSAGE((!threw), "directOutput=TRUE: cross-node setField is allowed");
+    // §29.2.6, 19777-1 §4.3.5.2.2: the event is sent when the function completes.
+    CHECK_MESSAGE((veq(transformTranslation(other), 0, 0, 0)),
+                  "a directOutput write waits for the function to complete");
+    sai.commitDirectWrites();
     ctx.process();
     CHECK_MESSAGE((veq(transformTranslation(other), 4, 5, 6)),
                   "directOutput=TRUE: permitted write mutated the target field");
-    // DO-CASCADE (SAI §4.5.2 / ADR-0029): the direct write is a value mutation,
-    // not a cascade seed — no ROUTE fans out from the written field.
-    CHECK_MESSAGE((veq(transformTranslation(sink), 0, 0, 0)),
-                  "DO-CASCADE: no ROUTE fans out from a directOutput cross-node write");
+    // DO-CASCADE (§29.2.6 / ADR-0107): the direct write is an input event in
+    // the current cascade, so the ROUTE from the written field fans out.
+    CHECK_MESSAGE((veq(transformTranslation(sink), 4, 5, 6)),
+                  "DO-CASCADE: a ROUTE fans out from a directOutput cross-node write");
   }
 
   // A self-write to the Script's own field keeps the routable path (§29.2.4):
@@ -279,7 +283,9 @@ TEST_CASE("seam with mock") {
   seam.eventsProcessed(h, 1.0);
   seam.shutdown(h);
 
-  // The reaction posted into the cascade; drain it.
+  // The reaction posted into the cascade when the function returned (as
+  // ScriptSystem does); drain it.
+  sai.commitDirectWrites();
   ctx.process();
   CHECK_MESSAGE((veq(transformTranslation(target), 3, 3, 3)),
                 "invoke drove the SAI to write through the cascade");

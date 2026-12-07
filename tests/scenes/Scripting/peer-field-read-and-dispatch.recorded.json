@@ -1,7 +1,8 @@
 {
   "routes": {"bound": 0, "rejected": 0},
   "ticks": [
-    {"t": 0.1, "changes": [["Reader.sample", "9"]], "delta": [0, 0, 0, 0, 0, 0]}
+    {"t": 0.1, "changes": [["Peer.result", "24"], ["Reader.sample", "9"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.3, "changes": [["Peer.result", "0"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []
 }

@@ -17,24 +17,19 @@ expect:
     equals: 12
     count: 1
     why: "§29.2.6: the direct post to the peer input is an event in the current cascade, with value 3 + 9."
-    finding: SCRIPT-DIRECT-WRITE-NO-EVENT
   - field: Peer.result
     at: 0.1
     equals: 24
     why: "§29.2.10: direct access to another Script invokes its input processing; accept doubles 12."
-    finding: SCRIPT-DIRECT-WRITE-NO-EVENT
   - order: [Reader.request, Peer.accept, Peer.result]
     at: 0.1
     why: "§29.2.6: the direct event belongs to the triggering cascade and the peer output follows its input handler."
-    finding: SCRIPT-DIRECT-WRITE-NO-EVENT
   - event: Peer.accept
     at: 0.3
     equals: 0
     count: 1
     why: "§29.2.6, §29.2.10: the peer field is still readable as 9; -9 + 9 is posted as zero."
-    finding: SCRIPT-DIRECT-WRITE-NO-EVENT
   - field: Peer.result
     at: 0.3
     equals: 0
     why: "§29.2.10: peer Script processing also runs for a zero input and doubles zero."
-    finding: SCRIPT-DIRECT-WRITE-NO-EVENT

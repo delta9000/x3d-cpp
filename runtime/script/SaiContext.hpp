@@ -19,14 +19,11 @@
 //   - addRoute / deleteRoute      : permitted only if directOutput==TRUE; else throw.
 // A permitted self-write (to the Script's own field) is posted as an input event
 // into the current cascade at the current timestamp, so it fans out along ROUTEs
-// (§29.2.4 — the sanctioned output channel). A permitted cross-node write is a
-// direct value mutation of the target field (SAI 19775-2 §4.5.2 / ADR-0029): it
-// generates no event and does not form part of the cascade, so no ROUTE fans out
-// from the written field. The target still generates its own output events per
-// that field's access type, since the mutation is an ordinary write.
-//
-// §29.2.6 ("shall be part of the current event cascade") contradicts SAI §4.5.2
-// ("generates no event... not part of the event cascade"); SAI governs this seam.
+// (§29.2.4 — the sanctioned output channel). A permitted cross-node write is an
+// input event to the target field, sent when the script function completes
+// (§29.2.6, ISO/IEC 19777-1 §4.3.5.2.2, ADR-0107): repeated writes to one field
+// send the last value, and the event reaches the target's handlers and the
+// ROUTEs from that field in the cascade that ran the function.
 #ifndef X3D_RUNTIME_SAI_CONTEXT_HPP
 #define X3D_RUNTIME_SAI_CONTEXT_HPP
 
@@ -129,14 +126,14 @@ public:
    *            - node == owning Script: always allowed (its own fields/outputs).
    *            - node != owning Script: allowed only if directOutput==TRUE;
    *              otherwise throws std::logic_error (spec says "undefined").
-   *          Semantics differ by target (SAI §4.5.2 / ADR-0029):
+   *          Semantics differ by target:
    *            - a self-write is posted as an input event into the current
    *              cascade so it carries the current timestamp and fans out via
    *              ROUTEs (the Script's own output channel, §29.2.4);
-   *            - a permitted cross-node write is a direct value mutation of the
-   *              target field via the reflection setter — no event is generated
-   *              and no ROUTE fans out from the written field. The target still
-   *              produces its own output events per the field's access type.
+   *            - a permitted cross-node write is held until the function
+   *              completes, then sent as an input event (commitDirectWrites,
+   *              §29.2.6, ADR-0107): the target's handlers run and ROUTEs from
+   *              the field fan out.
    * @throws std::logic_error on a gated cross-node write with directOutput FALSE.
    */
   void setField(X3DNode *node, const std::string &fieldName, std::any value) {
@@ -165,11 +162,44 @@ public:
       ctx_.postEvent(node, fieldName, std::move(value));
       return;
     }
-    // directOutput cross-node write: a direct value mutation, non-routable
-    // (SAI §4.5.2 / ADR-0029). writeField applies the reflection setter and the
-    // dirty-tracker update atomically, so a failed (type-mismatched) write
-    // changes nothing, including author fields (ISO/IEC 19775-1 §29.2.6).
-    (void)ctx_.writeField(node, fieldName, std::move(value));
+    // directOutput cross-node write: an input event sent when the script
+    // function completes (§29.2.6, ISO/IEC 19777-1 §4.3.5.2.2, ADR-0107).
+    // An unknown, outputOnly or type-mismatched write sends nothing.
+    std::string field = fieldName;
+    bool tokens = false;  // an enum field also takes its token string
+    if (auto info = findField(*node, resolveFieldAlias(node, fieldName))) {
+      if (info->access == AccessType::OutputOnly) return;
+      field = info->x3dName;
+      tokens = info->isEnum() && std::any_cast<std::string>(&value);
+    } else if (auto iface = ctx_.protoInterfaceField(node, fieldName)) {
+      if (iface->access == AccessType::OutputOnly) return;
+      field = iface->name;
+    } else {
+      return;
+    }
+    const auto type = ctx_.fieldType(node, field);
+    if (!type) return;
+    if (!tokens && !anyMatchesFieldType(value, *type)) return;
+    // Repeated writes to one field send only the last value (§4.3.5.2.2).
+    for (DirectWrite &pending : directWrites_)
+      if (pending.node == node && pending.field == field) {
+        pending.value = std::move(value);
+        return;
+      }
+    directWrites_.push_back({node, std::move(field), std::move(value)});
+  }
+
+  /**
+   * @brief Send the script function's directOutput writes as input events.
+   * @details ScriptSystem calls this when each script function returns (or
+   *          throws), so the events join the cascade that ran the function, in
+   *          first-write order, each carrying its last written value.
+   */
+  void commitDirectWrites() {
+    auto writes = std::exchange(directWrites_, {});
+    if (!active()) return;
+    for (DirectWrite &w : writes)
+      (void)ctx_.postEvent(w.node, w.field, std::move(w.value));
   }
 
   /**
@@ -447,6 +477,12 @@ private:
     }
   };
   std::unordered_map<std::string, std::deque<SelfPost>> selfPosts_;
+  struct DirectWrite {
+    X3DNode *node;
+    std::string field;
+    std::any value;
+  };
+  std::vector<DirectWrite> directWrites_;  // sent by commitDirectWrites
   std::string name_;
   std::string version_;
   double frameRate_ = 0.0;
