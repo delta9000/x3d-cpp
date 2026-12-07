@@ -8,6 +8,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **BufferAudioSource.bufferLength.** The UOM spells the output `bufferlength`;
+  the §16.4.5 name is added from the standard (FIELD_ADDITIONS) and sent beside it,
+  so a ROUTE from `bufferLength` works.
 - **4.1 draft fields the UOM lacks or declares differently.** `Sound.children`
   adds audio-graph inputs after `source`; RenderedTexture gains `dimensions`
   (width, height, components) and `update` (NONE, NEXT_FRAME_ONLY, ALWAYS);

@@ -22,7 +22,7 @@ BufferAudioSource node represents a memory-resident audio asset that can contain
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1, touching 4 of 29 fields |
+| Scenes | 1, touching 4 of 30 fields |
 
 ## Fields
 
@@ -35,6 +35,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `buffer` | MFFloat | inputOutput |  | [-1, 1] | 4.0 | — |  |
 | `bufferDuration` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
 | `bufferlength` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
+| `bufferLength` | SFInt32 | outputOnly |  |  | 4.0 | — | Not in the UOM; added from the standard ([errata](../../errata.md#fields-the-uom-omits)) |
 | `channelCount` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
 | `channelCountMode` | SFString | inputOutput | `MAX` |  | 4.0 | — | SND-SOURCE-CHANNEL-MODE (closed, interpretation) |
 | `channelInterpretation` | SFString | inputOutput | `SPEAKERS` |  | 4.0 | — | SND-SOURCE-CHANNEL-MODE (closed, interpretation) |

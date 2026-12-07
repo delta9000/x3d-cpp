@@ -159,6 +159,20 @@ public:
 
   /**
    * SFInt32; access: outputOnly. Borrows the stored value.
+   * @details The bufferLength field is the length of the PCM audio data in
+   * sample frames.
+   */
+  const SFInt32 &getBufferLength() const { return _bufferLength; }
+
+  /**
+   * Access: outputOnly. Runtime output write path.
+   * @details The bufferLength field is the length of the PCM audio data in
+   * sample frames.
+   */
+  void emitBufferLength(const SFInt32 &value) { _bufferLength = value; }
+
+  /**
+   * SFInt32; access: outputOnly. Borrows the stored value.
    * @details channelCount reports number of channels provided by input nodes.
    */
   const SFInt32 &getChannelCount() const { return _channelCount; }
@@ -487,6 +501,8 @@ private:
   SFTime _bufferDuration{0};
 
   SFInt32 _bufferlength{};
+
+  SFInt32 _bufferLength{};
 
   SFInt32 _channelCount{};
 

@@ -143,6 +143,30 @@ const FieldTable &BufferAudioSource::fields() const {
         X3DVersion{4, 0}});
 
     t.push_back(FieldInfo{
+        "bufferLength", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
+
+        [](const X3DNode &n) -> std::any {
+          return std::any(
+              dynamic_cast<const BufferAudioSource &>(n).getBufferLength());
+        },
+
+        [](X3DNode &n, const std::any &v) {
+          dynamic_cast<BufferAudioSource &>(n).emitBufferLength(
+              std::any_cast<SFInt32>(v));
+        },
+
+        nullptr, nullptr
+
+        ,
+
+        [](const X3DNode &n) -> FieldView {
+          return {&dynamic_cast<const BufferAudioSource &>(n).getBufferLength(),
+                  &typeid(SFInt32)};
+        },
+
+        X3DVersion{4, 0}});
+
+    t.push_back(FieldInfo{
         "channelCount", X3DFieldType::SFInt32, AccessType::OutputOnly, "",
 
         [](const X3DNode &n) -> std::any {

@@ -115,7 +115,8 @@ def test_waveshaper_curve_added_to_the_generator_model_and_only_there():
                                FIELD_TYPE_MAPPING, XS_TYPES)
     assert not any(f.name == "curve" for f in nodes["WaveShaper"].fields)   # pure parse
     applied = apply_field_additions_model("4.0", nodes)
-    assert [(a["node"], a["field"]) for a in applied] == [("WaveShaper", "curve")]
+    assert [(a["node"], a["field"]) for a in applied] == [("WaveShaper", "curve"),
+                                                          ("BufferAudioSource", "bufferLength")]
     curve = next(f for f in nodes["WaveShaper"].fields if f.name == "curve")
     assert (curve.type, curve.accessType, curve.x3d_name) == ("MFFloat", "inputOutput", "curve")
     assert curve.inherited_from is None

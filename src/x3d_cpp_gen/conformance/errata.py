@@ -514,6 +514,60 @@ FIELD_ADDITIONS: List[Dict[str, Any]] = [
         ),
         "corrected_in": "unresolved (UOM 2026-11-08)",
     },
+    {
+        "version": "4.0",
+        "nodes": ["BufferAudioSource"],
+        "field": "bufferLength",
+        "type": "SFInt32",
+        "accessType": "outputOnly",
+        "default": None,  # outputOnly
+        "description": (
+            "The bufferLength field is the length of the PCM audio data in sample frames."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.0) §16.4.5 BufferAudioSource: "
+            "`SFInt32 [out] bufferLength 0 [0,∞)`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4/ISO-IEC19775-1v4-IS/Part01/components/sound.html"
+        ),
+        "reason": (
+            "X3D 4.0 UOM omission: BufferAudioSource declares `bufferlength` (lower-case l), "
+            "so a ROUTE from the standard's `bufferLength` names no field."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.0.xml ConcreteNode BufferAudioSource has `bufferlength` and no "
+            "`bufferLength` field; the standard's field table for the node lists bufferLength."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
+    {
+        "version": "4.1",
+        "nodes": ["BufferAudioSource"],
+        "field": "bufferLength",
+        "type": "SFInt32",
+        "accessType": "outputOnly",
+        "default": None,  # outputOnly
+        "description": (
+            "The bufferLength field is the length of the PCM audio data in sample frames."
+        ),
+        "source": (
+            "ISO/IEC 19775-1 (X3D v4.1 CD) §16.4.5 BufferAudioSource: "
+            "`SFInt32 [out] bufferLength 0 [0,∞)`"
+        ),
+        "source_url": (
+            "https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html"
+        ),
+        "reason": (
+            "X3D 4.1 UOM omission: BufferAudioSource declares `bufferlength` (lower-case l), "
+            "so a ROUTE from the standard's `bufferLength` names no field."
+        ),
+        "evidence": (
+            "X3dUnifiedObjectModel-4.1.xml (2026-11-08) ConcreteNode BufferAudioSource has `bufferlength` and no "
+            "`bufferLength` field; the standard's field table for the node lists bufferLength."
+        ),
+        "corrected_in": "unresolved (UOM 2026-11-08)",
+    },
 ]
 
 

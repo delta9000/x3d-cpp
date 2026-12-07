@@ -17,7 +17,7 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | [AudioClip](AudioClip.md) | 1 | ✓ | — | ✓ | 1 | 4/18 | — |
 | [AudioDestination](AudioDestination.md) | 2 | ✓ | — | — | 1 | 4/11 | — |
 | [BiquadFilter](BiquadFilter.md) | 2 | ✓ | — | ✓ | 1 | 4/20 | — |
-| [BufferAudioSource](BufferAudioSource.md) | 2 | ✓ | — | ✓ | 1 | 4/29 | — |
+| [BufferAudioSource](BufferAudioSource.md) | 2 | ✓ | — | ✓ | 1 | 4/30 | — |
 | [ChannelMerger](ChannelMerger.md) | 2 | ✓ | — | — | 1 | 4/8 | — |
 | [ChannelSelector](ChannelSelector.md) | 2 | ✓ | — | — | 1 | 4/9 | — |
 | [ChannelSplitter](ChannelSplitter.md) | 2 | ✓ | — | — | 1 | 4/9 | — |
