@@ -1197,6 +1197,7 @@ int cmdSim(const std::vector<std::string> &args) {
     x3d::sim::RuntimeOptions runtimeOptions;
     // Script and LoadSensor urls resolve against the input file's directory.
     runtimeOptions.resourceDir = std::filesystem::absolute(inPath).parent_path().string();
+    runtimeOptions.document = &doc;
 #ifdef X3D_SIM_HAVE_JAVA
     if (java) {
         x3d::x3drc::ScriptHostOptions host;

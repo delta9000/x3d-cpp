@@ -12,6 +12,7 @@
 #include "BrowserServices.hpp"
 #include "X3DDocument.hpp"
 #include "X3DScene.hpp"
+#include "SceneInfo.hpp"
 #include "SceneNames.hpp"
 #include "Layering.hpp"
 #include "X3DProto.hpp"
@@ -1055,16 +1056,14 @@ struct ProxyScriptEngine::Impl {
     }
     if (*op == "routes") {
       Arr a;
-      sai.context().graph().forEachRoute([&](const runtime::FieldAddress &from,
-                                             const runtime::FieldAddress &to) {
+      for (const auto &[from, to] : runtime::scene_info::routes(sai.context())) {
         const auto end = [&](const runtime::FieldAddress &e) {
           const runtime::NodeId nid = sai.context().idOf(e.node);
-          if (nid) caller.issue(nid);
-          return Obj().str("node", nid ? nodeHandle(nid) : std::string()).str("field", e.field).done();
+          caller.issue(nid);
+          return Obj().str("node", nodeHandle(nid)).str("field", e.field).done();
         };
-        if (sai.context().idOf(from.node) && sai.context().idOf(to.node))
-          a.raw(Obj().raw("from", end(from)).raw("to", end(to)).done());
-      });
+        a.raw(Obj().raw("from", end(from)).raw("to", end(to)).done());
+      }
       return Obj().raw("value", a.done()).done();
     }
     if (*op == "fieldDefinitions") {
@@ -1140,21 +1139,13 @@ struct ProxyScriptEngine::Impl {
         err = {-32013, "not_found", "this host provides no document"};
         return {};
       }
-      auto &meta = options.document->head.meta;
-      std::erase_if(meta, [&](const runtime::Meta &m) { return m.name == *name; });
-      if (content) {
-        runtime::Meta m;
-        m.name = *name;
-        m.content = *content;
-        meta.push_back(std::move(m));
-      }
+      if (content) runtime::scene_info::setMeta(*options.document, *name, *content);
+      else runtime::scene_info::removeMeta(*options.document, *name);
       return Obj().raw("value", "null").done();
     }
     if (*op == "profiles") {
       Arr a;
-      for (auto p : {runtime::Profile::Core, runtime::Profile::Interchange, runtime::Profile::CADInterchange,
-                     runtime::Profile::Interactive, runtime::Profile::Immersive,
-                     runtime::Profile::MedicalInterchange, runtime::Profile::Full})
+      for (auto p : runtime::scene_info::supportedProfiles())
         a.raw(Obj().str("name", runtime::toString(p)).raw("components", componentList(runtime::profileComponents(p))).done());
       return Obj().raw("value", a.done()).done();
     }

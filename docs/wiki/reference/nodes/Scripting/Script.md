@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 - **SCRIPT-NODE-FIELD-ELEMENT-WRITE** [minor/open] (19777-1 4.3.5; 29.2.6): A Script that writes one element or component of another node's field (node.children[i] = n, node.translation.x = 5) changes a copy; only whole-field assignment (node.translation = v) reaches the node.
     - ISO/IEC 19777-1 says a writable field of a passed node appears on the left of an assignment and each [[put]] sends an event, without saying whether element writes through a read value reach the node. X\_ITE treats field values read from a node as live. Script-owned fields already write back element changes after each handler.
 
-??? note "Fixed and closed findings (52)"
+??? note "Fixed and closed findings (53)"
 
     - **NATIVE-AUTHOR-FIELD-OWNERSHIP** [critical/fixed] (4.4.4; 9.2; 29.2 (native ownership and host integration)): Scene and declaration owners replace process-global author-field storage and clone factory configuration.
     - **SCRIPT-REENTRY-LIFETIME** [critical/fixed] (29.2.2; 29.2.3; 29.2.6; 4.4.3): A Script scene edit that drained the cascade mid-function could run another of the Script's functions inside it, destroy its own engine heap (a url change) or reset its call deadline, and directOutput writes, ROUTEs to created nodes and removed roots were held by raw pointer after their node was destroyed (use-after-free under ASan).
@@ -96,6 +96,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **SCR-005** [minor/closed] (29.3.1): autoRefresh/autoRefreshTimeLimit URL reload + re-initialize() absent.
     - **SCR-007** [minor/fixed] (29.2.2, 19777-1): SFImage + MFImage + MFMatrix3f/3d/4f/4d marshal to/from ECMAScript (previously fell through to undefined/empty in pushValue/toValue). SFImage uses the spec-canonical {x, y, comp, array} JS shape with high-byte-first packed pixels (mirrors the FieldValueIO fmtImage/parseImage packing).
     - **SCRIPT-DIRECT-WRITE-NO-EVENT** [minor/fixed] (29.2.6): A directOutput Script's write to another node is an input event sent when the function completes, so a peer Script's input handler runs and ROUTEs from the written field fan out.
+    - **SCRIPT-ECMASCRIPT-SCENE-INFO** [minor/fixed] (29.2.6; 19777-1 7.2.4; 19777-1 7.3.3; 19777-1 7.4.4): ECMAScript Scripts could not read the scene's ROUTEs, specification version, encoding, profile or components, the browser's supported profiles and components, or the document metadata, which the Java Script host offered.
     - **SCRIPT-OUTPUTONLY-STALE** [minor/closed] (29.2.4 (ECMAScript binding 19777-1)): A Script outputOnly value assigned on one call was re-sent after every later call that left it alone.
     - **SCRIPT-SAI-ADDROUTE-VALIDATE** [minor/fixed] (ISO/IEC 19775-2 (SAI addRoute: INVALID\_NODE / INVALID\_FIELD); 19775-1 4.4.2.2, 4.3.7): Browser.addRoute accepted any endpoints — a null node, an unknown field, a non-output source, a non-input sink or mismatched types all went straight into the live route graph.
     - **SCRIPT-URL-INLINE-PREFERENCE** [minor/fixed] (29.2.8; 9.2.1): The ClassicVRML and JSON readers copied the first `ecmascript:` url entry into Script.sourceCode even when an external entry came first, so after a conversion the inline fallback ran instead of the preferred script.

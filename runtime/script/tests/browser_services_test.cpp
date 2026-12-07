@@ -654,3 +654,61 @@ TEST_CASE("browser services: DEF, IMPORT and EXPORT edits need directOutput") {
     CHECK(session->scene().resolve("T"));
   }
 }
+
+TEST_CASE("browser services: currentScene reports routes, profile, components and metadata") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    SessionOptions options;
+    options.scripts.engines.push_back(engine.make());
+    options.scripts.worldUrl = "http://example.test/world.x3d.gz?v=1";
+    const std::string code =
+        "var s = Browser.currentScene, log = [];"
+        "function tryIt(f) { try { return f(); } catch (e) { return 'threw'; } }"
+        "function initialize() {"
+        " log.push(s.specificationVersion, s.encoding, s.profile.name);"
+        " log.push(s.components.map(function (c) { return c.name + c.level; }).join('+'));"
+        " var r = s.routes[0];"
+        " log.push(s.routes.length + ':' + String(r.sourceNode) + '.' + r.sourceField + '>' +"
+        "  String(r.destinationNode) + '.' + r.destinationField);"
+        " log.push(s.getMetaData('creator'), typeof s.getMetaData('none'));"
+        " s.setMetaData('k', 'v'); log.push(s.getMetaData().k);"
+        " s.removeMetaData('k'); log.push(typeof s.getMetaData('k'));"
+        " var p = Browser.getProfile('Interchange');"
+        " log.push(p.components.some(function (c) { return c.name === 'Core'; }));"
+        " log.push(tryIt(function () { Browser.getProfile('Nope'); }));"
+        " log.push(Browser.supportedProfiles.length, Browser.getComponent('Grouping', 1).level);"
+        " log.push(tryIt(function () { Browser.getComponent('Grouping', 99); }));"
+        " out = log.join(',');"
+        "}";
+    auto session = RuntimeSession::create(
+        codec::parseDocument(
+            "<X3D profile='Interchange' version='4.0'><head>"
+            "<component name='Scripting' level='1'/><component name='Sound' level='2'/>"
+            "<meta name='creator' content='me'/></head><Scene>"
+            "<WorldInfo DEF='W'/><TimeSensor DEF='Clock'/><Transform DEF='T'/>"
+            "<Script DEF='S' directOutput='true'>"
+            "<field name='out' type='SFString' accessType='outputOnly'/><![CDATA[ecmascript:" +
+            code + "]]></Script>"
+            "<ROUTE fromNode='S' fromField='out' toNode='W' toField='title'/>"
+            "</Scene></X3D>"),
+        options);
+    session->tick(0);
+    CHECK(title(*session) ==
+          "4.0,XML,Interchange,Scripting1+Sound2,1:[SFNode Script].out>[SFNode WorldInfo].title,me,undefined,v,"
+          "undefined,true,threw,7,1,threw");
+    CHECK(session->document().head.meta.size() == 1);
+  }
+}
+
+TEST_CASE("browser services: metadata edits need directOutput") {
+  for (const auto &engine : engines()) {
+    CAPTURE(engine.name);
+    auto session = start(engine, probe(
+        "function initialize() { var s = Browser.currentScene;"
+        " try { s.setMetaData('k', 'v'); out = 'set'; } catch (e) { out = 'denied'; } }",
+        "", false));
+    session->tick(0);
+    CHECK(title(*session) == "denied");
+    CHECK(session->document().head.meta.empty());
+  }
+}
