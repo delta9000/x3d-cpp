@@ -19,13 +19,16 @@ LinePickSensor uses one or more pickingGeometry line segments to compute interse
 | Specification | [LinePickSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/picking.html#LinePickSensor) (4.1 draft) |
 | Inherits | X3DPickSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 2 |
+| Scenes | 2, touching 5 of 14 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |

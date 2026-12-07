@@ -19,25 +19,30 @@ InlineGeometry loads geometry from an external file.
 | Specification | [InlineGeometry](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#InlineGeometry) (4.1 draft) |
 | Inherits | X3DGeometryNode, X3DUrlObject |
 | containerField | `geometry` |
+| Support | ◑ Open findings below |
 | Extraction | Not extracted |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 6 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.1 | 1 |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.1 | 1 |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.1 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.1 | 1 | **Gap:** URL-AUTOREFRESH (open) |
 | `description` | SFString | inputOutput |  |  | 4.1 | — |  |
 | `load` | SFBool | inputOutput | `true` |  | 4.1 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.1 | 1 |  |
-| `smooth` | SFBool | initializeOnly | `true` |  | 4.1 | 1 | X41-UOM-DRAFT-DIFFS (open, uom) |
+| `smooth` | SFBool | initializeOnly | `true` |  | 4.1 | 1 | **Uom:** X41-UOM-DRAFT-DIFFS (open) |
 | `solid` | SFBool | inputOutput | `false` |  | 4.1 | 1 |  |
 | `url` | MFString | inputOutput |  |  | 4.1 | — |  |
 
 ## Findings
 
+- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
+    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
 - **X41-UOM-DRAFT-DIFFS** [minor/open · uom] (43.3.1): Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7).
     - Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no set\_smooth until smooth is writable.
 

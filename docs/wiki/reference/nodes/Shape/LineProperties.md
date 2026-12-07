@@ -19,13 +19,16 @@ LineProperties allows precise fine-grained control over the rendering style of l
 | Specification | [LineProperties](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#LineProperties) (4.1 draft) |
 | Inherits | X3DAppearanceChildNode |
 | containerField | `lineProperties` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 3 of 4 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `applied` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
 | `linetype` | SFInt32 | inputOutput | `1` | [0, ∞) | 3.0 | 1 |  |

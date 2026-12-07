@@ -19,18 +19,21 @@ Layer contains a list of children nodes that define the contents of the layer.
 | Specification | [Layer](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layering.html#Layer) (4.1 draft) |
 | Inherits | X3DLayerNode |
 | containerField | `layers` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3 |
+| Scenes | 3, touching 6 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.2 | 1 |  |
 | `children` | MFNode | inputOutput |  |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `objectType` | MFString | inputOutput | `"ALL"` |  | 4.0 | 1 |  |
+| `objectType` | MFString | inputOutput | `"ALL"` |  | 4.0 | 1 | **Gap:** PICK-LAYER-OBJECTTYPE (open) |
 | `pickable` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `removeChildren` | MFNode | inputOnly |  |  | 3.2 | 1 |  |
 | `viewport` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
@@ -40,6 +43,7 @@ Layer contains a list of children nodes that define the contents of the layer.
 
 - **LAY-ORDINAL-BASE** [major/open · deviation] (35.4.2): Layer ordinals follow the X3D 3.3 numbering (1 is the first layers entry, 0 the content outside the LayerSet); the 4.0 text of 35.4.2 starts ordinals at 0 for the first entry.
     - ISO/IEC 19775-1:2013 35.4.2 says ordinals start with the numeral 1, the 2023 edition and the 4.1 draft say 0, and both say nodes outside a layer are the first nodes in layer 0. Under the 4.0 wording the default order [0] draws the first layer together with the loose nodes; the runtime draws only the loose nodes and needs order "0 1" for the same picture, as X\_ITE does (LAY-ORDINALS). Scenes written to the 4.0 wording therefore show one layer less or a different one. Kept deliberately (2026-12-03): the runtime stays with the 2013 numbering that X\_ITE and existing content use. Held by tests/scenes/Layering/layer, Layering/layer-set, Layout/layout-group, Layout/layout-layer and Layout/hidden-hierarchy-accepts-three-dimensional-content.
+- **PICK-LAYER-OBJECTTYPE** [low/open] (35.4.1): Layer and LayoutLayer objectType are not used: pick sensors filter by PickableGroup objectType only.
 
 ??? note "Fixed and closed findings (8)"
 

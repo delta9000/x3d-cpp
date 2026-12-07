@@ -19,13 +19,16 @@ ChannelMerger unites different input channels into a single output channel.
 | Specification | [ChannelMerger](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#ChannelMerger) (4.1 draft) |
 | Inherits | X3DSoundChannelNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `channelCount` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
 | `channelCountMode` | SFString | inputOutput | `MAX` |  | 4.0 | 1 |  |

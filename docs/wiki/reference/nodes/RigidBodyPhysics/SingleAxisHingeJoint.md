@@ -19,13 +19,16 @@ SingleAxisHingeJoint has single axis about which to rotate, similar to a traditi
 | Specification | [SingleAxisHingeJoint](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#SingleAxisHingeJoint) (4.1 draft) |
 | Inherits | X3DRigidJointNode |
 | containerField | `joints` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 6 of 14 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `anchorPoint` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
 | `angle` | SFFloat | outputOnly |  |  | 3.2 | 1 |  |

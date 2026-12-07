@@ -19,19 +19,22 @@ Anchor is a Grouping node that can contain most nodes.
 | Specification | [Anchor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/networking.html#Anchor) (4.1 draft) |
 | Inherits | X3DGroupingNode, X3DUrlObject |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3 |
+| Scenes | 3, touching 2 of 14 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
 | `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `children` | MFNode | inputOutput |  |  | 3.0 | — |  |
 | `description` | SFString | inputOutput |  |  | 3.0 | — |  |
@@ -44,7 +47,8 @@ Anchor is a Grouping node that can contain most nodes.
 
 ## Findings
 
-No open or deferred findings.
+- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
 
 ??? note "Fixed and closed findings (10)"
 

@@ -19,27 +19,31 @@ NurbsSet collects a set of NurbsSurface nodes into a common group and treats Nur
 | Specification | [NurbsSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/nurbs.html#NurbsSet) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 3 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `addGeometry` | MFNode | inputOnly |  |  | 3.0 | — |  |
+| `addGeometry` | MFNode | inputOnly |  |  | 3.0 | — | **Gap:** NURBS-SET-TESSELLATION (open) |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `true` |  | 4.0 | 1 | UOM erratum: default `false` → `true` ([errata](../../errata.md#uom-corrections)); NURBS-SET-BBOXDISPLAY (fixed) |
+| `bboxDisplay` | SFBool | inputOutput | `true` |  | 4.0 | 1 | UOM erratum: default `false` → `true` ([errata](../../errata.md#uom-corrections)); NURBS-SET-BBOXDISPLAY (fixed, uom) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
-| `geometry` | MFNode | inputOutput |  |  | 3.0 | — |  |
+| `geometry` | MFNode | inputOutput |  |  | 3.0 | — | **Gap:** NURBS-SET-TESSELLATION (open) |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
-| `removeGeometry` | MFNode | inputOnly |  |  | 3.0 | — |  |
-| `tessellationScale` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 |  |
+| `removeGeometry` | MFNode | inputOnly |  |  | 3.0 | — | **Gap:** NURBS-SET-TESSELLATION (open) |
+| `tessellationScale` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 | **Gap:** NURBS-SET-TESSELLATION (open) |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 
 ## Findings
 
-No open or deferred findings.
+- **NURBS-SET-TESSELLATION** [minor/open] (27.4.8): NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders.
+    - The surfaces in a NurbsSet's geometry are not rendered on their own (27.4.8), which the extractor gets right by not traversing the set; the surfaces drawn through Shapes elsewhere are tessellated independently. Held by tests/scenes/NURBS/nurbs-set.
 
 ??? note "Fixed and closed findings (6)"
 
@@ -48,7 +52,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
-    - **NURBS-SET-BBOXDISPLAY** [minor/fixed] (27.4.8): NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares.
+    - **NURBS-SET-BBOXDISPLAY** [minor/fixed · uom] (27.4.8): NurbsSet.bboxDisplay defaults to TRUE, as the node signature in 27.4.8 declares.
 
 ## Scenes
 

@@ -19,13 +19,16 @@ Coordinate builds geometry by defining a set of 3D coordinate (triplet) point va
 | Specification | [Coordinate](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rendering.html#Coordinate) (4.1 draft) |
 | Inherits | X3DCoordinateNode |
 | containerField | `coord` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 4 |
+| Scenes | 4, touching 1 of 2 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `point` | MFVec3f | inputOutput |  |  | 3.0 | 21 |  |

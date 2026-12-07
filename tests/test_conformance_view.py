@@ -327,7 +327,15 @@ def test_real_repo_node_reference():
     assert len(pages) == 1 + model["summary"]["component_count"] + model["meta"]["node_count"]
     layer_set = files[cv.NODES_DIR / "Layering" / "LayerSet.md"]
     assert "| `order` | MFInt32 |" in layer_set
-    assert "LAY-ORDINAL-BASE (open, deviation)" in layer_set
+    assert "**Deviation:** LAY-ORDINAL-BASE (open)" in layer_set
     errata = files[cv.ERRATA_PAGE]
     assert "## Deliberate deviations" in errata and "LAY-ORDINAL-BASE" in errata
     assert "`hasSound`" in errata
+
+
+def test_support_covers_every_node():
+    assert cv.classify_support("n/a", []) == "no-known-gaps"
+    assert cv.classify_support("n/a", [{"status": "deferred"}]) == "gaps"
+    assert cv.classify_support("inert", [{"status": "open"}]) == "inert"
+    assert cv.classify_support("yes", [{"status": "fixed"}]) == "no-known-gaps"
+    assert cv.validate_finding(_finding(kind="interpretation")) == []

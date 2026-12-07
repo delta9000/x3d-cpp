@@ -19,13 +19,16 @@ UnlitMaterial specifies surface rendering properties for associated geometry tha
 | Specification | [UnlitMaterial](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#UnlitMaterial) (4.1 draft) |
 | Inherits | X3DOneSidedMaterialNode |
 | containerField | `material` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 4 |
+| Scenes | 4, touching 3 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `emissiveColor` | SFColor | inputOutput | `1 1 1` | [0, 1] | 4.0 | 3 |  |
 | `emissiveTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
@@ -49,7 +52,7 @@ No open or deferred findings.
     - **MAT-007** [minor/closed] (12.4.5, 17.2.3): xxxTextureMapping fields (X3D v4 per-texture UV-set selection) not surfaced — multi-UV authoring dropped.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **MAT-009** [low/closed] (12.4.2): Gamma/sRGB output encoding stance not documented or enforced — PoC consumer rendered in linear space.
-    - **UNLIT-EMISSIVE** [low/closed] (12.4.10): ISO prose falsely calls emissiveColor inherited (base default 0 0 0); the base has no such field. UOM/engine correct - direct field, default 1 1 1.
+    - **UNLIT-EMISSIVE** [low/closed · uom] (12.4.10): ISO prose falsely calls emissiveColor inherited (base default 0 0 0); the base has no such field. UOM/engine correct - direct field, default 1 1 1.
 
 ## Scenes
 

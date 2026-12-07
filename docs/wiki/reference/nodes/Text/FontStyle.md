@@ -19,18 +19,21 @@ FontStyle is an X3DFontStyleNode that defines the size, family, justification, a
 | Specification | [FontStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#FontStyle) (4.1 draft) |
 | Inherits | X3DFontStyleNode |
 | containerField | `fontStyle` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 6 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `family` | MFString | inputOutput | `"SERIF"` |  | 3.0 | 1 |  |
 | `horizontal` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
 | `justify` | MFString | inputOutput | `"BEGIN"` |  | 3.0 | 2 |  |
-| `language` | SFString | inputOutput |  |  | 3.0 | — |  |
+| `language` | SFString | inputOutput |  |  | 3.0 | — | **Gap:** TEXT-FONT-LANGUAGE (open) |
 | `leftToRight` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `size` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 |  |
@@ -39,7 +42,7 @@ FontStyle is an X3DFontStyleNode that defines the size, family, justification, a
 
 ## Findings
 
-No open or deferred findings.
+- **TEXT-FONT-LANGUAGE** [low/open] (15.4.1): FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it.
 
 ??? note "Fixed and closed findings (12)"
 

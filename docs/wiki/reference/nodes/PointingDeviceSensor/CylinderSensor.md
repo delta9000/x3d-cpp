@@ -19,13 +19,16 @@ CylinderSensor converts pointer motion (for example, a mouse or wand) into rotat
 | Specification | [CylinderSensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/pointingDeviceSensor.html#CylinderSensor) (4.1 draft) |
 | Inherits | X3DDragSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 2 |
+| Scenes | 2, touching 7 of 13 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `autoOffset` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
 | `axisRotation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.0 | — |  |

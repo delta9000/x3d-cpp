@@ -19,15 +19,18 @@ Appearance specifies the visual properties of geometry by containing the Materia
 | Specification | [Appearance](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#Appearance) (4.1 draft) |
 | Inherits | X3DAppearanceNode |
 | containerField | `appearance` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 4 |
+| Scenes | 4, touching 4 of 12 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `acousticProperties` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
+| `acousticProperties` | SFNode | inputOutput | `NULL` |  | 4.0 | — | **Gap:** SND-UNUSED-FIELDS (open) |
 | `alphaCutoff` | SFFloat | inputOutput | `0.5` | [0, 1] | 4.0 | 1 |  |
 | `alphaMode` | SFString | inputOutput | `AUTO` |  | 4.0 | 1 |  |
 | `backMaterial` | SFNode | inputOutput | `NULL` |  | 4.0 | 1 |  |
@@ -42,7 +45,8 @@ Appearance specifies the visual properties of geometry by containing the Materia
 
 ## Findings
 
-No open or deferred findings.
+- **SND-UNUSED-FIELDS** [minor/open] (16.4.12, 16.4.13, 16.4.1, 12.4.2): Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model.
+    - The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.
 
 ??? note "Fixed and closed findings (9)"
 

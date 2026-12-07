@@ -19,13 +19,16 @@ RigidBody describes a collection of shapes with a mass distribution that is affe
 | Specification | [RigidBody](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#RigidBody) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `bodies` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 8 |
+| Scenes | 8, touching 10 of 28 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `angularDampingFactor` | SFFloat | inputOutput | `0.001` |  | 3.2 | 1 |  |
 | `angularVelocity` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | 3 |  |

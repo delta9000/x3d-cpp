@@ -19,13 +19,16 @@ ContourPolyline2D defines a linear curve segment as part of a trimming contour i
 | Specification | [ContourPolyline2D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/nurbs.html#ContourPolyline2D) (4.1 draft) |
 | Inherits | X3DNurbsControlCurveNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 0 of 2 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `controlPoint` | MFVec2d | inputOutput |  |  | 3.0 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |

@@ -19,16 +19,19 @@ Note that MFNode rootNode field can contain multiple nodes and has accessType in
 | Specification | [GeoLOD](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoLOD) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 17 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `center` | SFVec3d | initializeOnly | `0 0 0` |  | 3.0 | 1 |  |
 | `child1Url` | MFString | initializeOnly |  |  | 3.0 | — |  |
@@ -47,7 +50,8 @@ Note that MFNode rootNode field can contain multiple nodes and has accessType in
 
 ## Findings
 
-No open or deferred findings.
+- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
 
 ??? note "Fixed and closed findings (9)"
 

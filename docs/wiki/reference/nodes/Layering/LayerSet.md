@@ -19,18 +19,21 @@ LayerSet defines a list of layers and a rendering order.
 | Specification | [LayerSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layering.html#LayerSet) (4.1 draft) |
 | Inherits | X3DNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 2 of 4 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `activeLayer` | SFInt32 | inputOutput | `0` | [0, ∞) | 3.2 | 1 | LAY-ORDINAL-BASE (open, deviation) |
+| `activeLayer` | SFInt32 | inputOutput | `0` | [0, ∞) | 3.2 | 1 | **Deviation:** LAY-ORDINAL-BASE (open) |
 | `layers` | MFNode | inputOutput |  |  | 3.2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `order` | MFInt32 | inputOutput | `0` | [0, ∞) | 3.2 | 2 | LAY-ORDINAL-BASE (open, deviation) |
+| `order` | MFInt32 | inputOutput | `0` | [0, ∞) | 3.2 | 2 | **Deviation:** LAY-ORDINAL-BASE (open) |
 
 ## Findings
 

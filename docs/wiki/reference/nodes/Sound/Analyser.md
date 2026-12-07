@@ -19,13 +19,16 @@ Analyser provides real-time frequency and time-domain analysis information, with
 | Specification | [Analyser](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#Analyser) (4.1 draft) |
 | Inherits | X3DSoundProcessingNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 6 of 21 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `channelCount` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
 | `channelCountMode` | SFString | inputOutput | `MAX` |  | 4.0 | — |  |

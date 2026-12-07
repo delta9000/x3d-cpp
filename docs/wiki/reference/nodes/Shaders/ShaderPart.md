@@ -19,16 +19,19 @@ ShaderPart can contain a CDATA section of plain-text source code.
 | Specification | [ShaderPart](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shaders.html#ShaderPart) (4.1 draft) |
 | Inherits | X3DNode, X3DUrlObject |
 | containerField | `parts` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 6 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 |  |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 |  |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | 1 | **Gap:** URL-AUTOREFRESH (open) |
 | `description` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `load` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.1 | — |  |
@@ -38,7 +41,8 @@ ShaderPart can contain a CDATA section of plain-text source code.
 
 ## Findings
 
-No open or deferred findings.
+- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
+    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
 
 ??? note "Fixed and closed findings (6)"
 

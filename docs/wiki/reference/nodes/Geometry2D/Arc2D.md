@@ -19,13 +19,16 @@ Arc2D is a line-based geometry node that defines a linear circular arc with cent
 | Specification | [Arc2D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geometry2D.html#Arc2D) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 3 of 4 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `endAngle` | SFFloat | initializeOnly | `1.570796` | (-6.2832, 6.2832) | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |

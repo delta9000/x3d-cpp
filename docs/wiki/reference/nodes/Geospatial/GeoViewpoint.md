@@ -19,13 +19,16 @@ GeoViewpoint specifies viewpoints using geographic coordinates.
 | Specification | [GeoViewpoint](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoViewpoint) (4.1 draft) |
 | Inherits | X3DViewpointNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 3 |
+| Scenes | 3, touching 8 of 18 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `bindTime` | SFTime | outputOnly |  |  | 3.0 | — |  |
 | `centerOfRotation` | SFVec3d | inputOutput | `0 0 0` |  | 3.1 | — |  |

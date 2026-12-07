@@ -19,13 +19,16 @@ TextureProjector is similar to a light that projects a texture into the scene, i
 | Specification | [TextureProjector](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/textureProjector.html#TextureProjector) (4.1 draft) |
 | Inherits | X3DTextureProjectorNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 5 |
+| Scenes | 5, touching 10 of 17 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `ambientIntensity` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | 1 |  |
 | `aspectRatio` | SFFloat | outputOnly |  | (0, ∞) | 4.0 | 3 |  |

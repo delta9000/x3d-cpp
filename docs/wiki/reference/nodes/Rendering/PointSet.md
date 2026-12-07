@@ -19,13 +19,16 @@ PointSet is a node that contains a set of colored 3D points, represented by cont
 | Specification | [PointSet](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rendering.html#PointSet) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 2 |
+| Scenes | 2, touching 1 of 6 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `attrib` | MFNode | inputOutput |  |  | 3.1 | — |  |
 | `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |

@@ -19,13 +19,16 @@ StreamAudioDestination node represents the final audio destination via a media s
 | Specification | [StreamAudioDestination](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/sound.html#StreamAudioDestination) (4.1 draft) |
 | Inherits | X3DSoundDestinationNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 11 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `channelCount` | SFInt32 | outputOnly |  |  | 4.0 | — |  |
 | `channelCountMode` | SFString | inputOutput | `MAX` |  | 4.0 | 1 |  |
@@ -34,7 +37,7 @@ StreamAudioDestination node represents the final audio destination via a media s
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
 | `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 | `gain` | SFFloat | inputOutput | `1` |  | 4.0 | 1 |  |
-| `isActive` | SFBool | outputOnly |  |  | 4.0 | — | UOM-SND-1 (open, uom) |
+| `isActive` | SFBool | outputOnly |  |  | 4.0 | — | **Uom:** UOM-SND-1 (open) |
 | `mediaDeviceID` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |
 | `streamIdentifier` | MFString | inputOutput |  |  | 4.0 | — |  |

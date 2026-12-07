@@ -19,32 +19,36 @@ TwoSidedMaterial specifies surface rendering properties for associated geometry,
 | Specification | [TwoSidedMaterial](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#TwoSidedMaterial) (4.1 draft) |
 | Inherits | X3DMaterialNode |
 | containerField | `material` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 14 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `ambientIntensity` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.2 | — |  |
-| `backAmbientIntensity` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.2 | 1 |  |
-| `backDiffuseColor` | SFColor | inputOutput | `0.8 0.8 0.8` | [0, 1] | 3.2 | 1 |  |
-| `backEmissiveColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.2 | — |  |
-| `backShininess` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.2 | — |  |
-| `backSpecularColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.2 | — |  |
-| `backTransparency` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 |  |
+| `backAmbientIntensity` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.2 | 1 | **Gap:** MAT-TWOSIDED-BACK (open) |
+| `backDiffuseColor` | SFColor | inputOutput | `0.8 0.8 0.8` | [0, 1] | 3.2 | 1 | **Gap:** MAT-TWOSIDED-BACK (open) |
+| `backEmissiveColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.2 | — | **Gap:** MAT-TWOSIDED-BACK (open) |
+| `backShininess` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.2 | — | **Gap:** MAT-TWOSIDED-BACK (open) |
+| `backSpecularColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.2 | — | **Gap:** MAT-TWOSIDED-BACK (open) |
+| `backTransparency` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 | **Gap:** MAT-TWOSIDED-BACK (open) |
 | `diffuseColor` | SFColor | inputOutput | `0.8 0.8 0.8` | [0, 1] | 3.2 | — |  |
 | `emissiveColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.2 | — |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `separateBackColor` | SFBool | inputOutput | `false` |  | 3.2 | 1 |  |
+| `separateBackColor` | SFBool | inputOutput | `false` |  | 3.2 | 1 | **Gap:** MAT-TWOSIDED-BACK (open) |
 | `shininess` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.2 | — |  |
 | `specularColor` | SFColor | inputOutput | `0 0 0` | [0, 1] | 3.2 | — |  |
 | `transparency` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | — |  |
 
 ## Findings
 
-No open or deferred findings.
+- **MAT-TWOSIDED-BACK** [major/open] (12.4.7): TwoSidedMaterial back-face properties are ignored: separateBackColor and the six back\* fields never reach the material descriptor, so back faces use the front properties.
+    - MaterialSystem reads any X3DMaterialNode through the front field names (ambientIntensity, diffuseColor, emissiveColor, shininess, specularColor, transparency); no runtime code reads a back\* field.
 
 ??? note "Fixed and closed findings (4)"
 

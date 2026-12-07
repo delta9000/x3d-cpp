@@ -19,13 +19,16 @@ KeySensor generates events as the user presses keys on the keyboard.
 | Specification | [KeySensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/keyDeviceSensor.html#KeySensor) (4.1 draft) |
 | Inherits | X3DKeyDeviceSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 5 |
+| Scenes | 5, touching 9 of 11 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `actionKeyPress` | SFInt32 | outputOnly |  |  | 3.0 | 2 |  |
 | `actionKeyRelease` | SFInt32 | outputOnly |  |  | 3.0 | 2 |  |

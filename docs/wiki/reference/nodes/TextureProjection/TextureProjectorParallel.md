@@ -19,13 +19,16 @@ TextureProjectorParallel is similar to a light that projects a texture into the 
 | Specification | [TextureProjectorParallel](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/textureProjector.html#TextureProjectorParallel) (4.1 draft) |
 | Inherits | X3DTextureProjectorNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 5 |
+| Scenes | 5, touching 9 of 17 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `ambientIntensity` | SFFloat | inputOutput | `0` | [0, 1] | 4.0 | — |  |
 | `aspectRatio` | SFFloat | outputOnly |  | (0, ∞) | 4.0 | 3 |  |
@@ -57,7 +60,7 @@ TextureProjectorParallel is similar to a light that projects a texture into the 
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **DELTA-LIGHT-CACHE** [minor/fixed] (ISO/IEC 19775-1 17.3.1): Light-change deltas refresh cached descriptors and per-placement scope indices.
-    - **FOV-TYPE** [minor/closed] (23.4.5, 42.4.2): fieldOfView is the same 4-tuple but typed MFFloat (OrthoViewpoint) vs SFVec4f (TextureProjectorParallel); OrthoViewpoint arity/ordering unvalidated.
+    - **FOV-TYPE** [minor/closed · uom] (23.4.5, 42.4.2): fieldOfView is the same 4-tuple but typed MFFloat (OrthoViewpoint) vs SFVec4f (TextureProjectorParallel); OrthoViewpoint arity/ordering unvalidated.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **TPJ-1** [minor/closed] (42.4.2): Not a bug: 'shadowsIntensity' is an X3D 4.1 prose typo; code/UOM correctly use 'shadowIntensity'.
     - **TPJ-2** [low/fixed] (42.4.2): Accept 'shadowsIntensity' as a tolerant input alias for spec-literal files.

@@ -19,17 +19,20 @@ ParticleSystem specifies a complete particle system.
 | Specification | [ParticleSystem](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/particleSystems.html#ParticleSystem) (4.1 draft) |
 | Inherits | X3DShapeNode |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 5 |
+| Scenes | 5, touching 8 of 22 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `appearance` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.2 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.2 | — |  |
 | `castShadow` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
 | `color` | SFNode | initializeOnly | `NULL` |  | 4.0 | — |  |
@@ -52,13 +55,14 @@ ParticleSystem specifies a complete particle system.
 
 ## Findings
 
-No open or deferred findings.
+- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
 
 ??? note "Fixed and closed findings (7)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
-    - **PRT-1** [major/fixed] (40.4): ParticleSystems simulated after each tick's cascade (every emitter and physics model, ramps, isActive); each system is a RenderItem whose live particles renderers read as a ParticleFrame or an expanded mesh.
+    - **PRT-1** [major/fixed · interpretation] (40.4): ParticleSystems simulated after each tick's cascade (every emitter and physics model, ramps, isActive); each system is a RenderItem whose live particles renderers read as a ParticleFrame or an expanded mesh.
     - **PS-ITEM-REMOVED-ON-CHILD-WRITE** [major/fixed] (40.4.5): Writing a field of a ParticleSystem's emitter or physics model removed the system's render item while it had no live particle.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.

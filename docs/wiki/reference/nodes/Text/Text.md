@@ -19,13 +19,16 @@ Text is a 2D (flat) geometry node that can contain multiple lines of string valu
 | Specification | [Text](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#Text) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 5 |
+| Scenes | 5, touching 7 of 9 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `fontStyle` | SFNode | inputOutput | `NULL` |  | 3.0 | 1 |  |
 | `length` | MFFloat | inputOutput |  | [0, ∞) | 3.0 | 1 |  |

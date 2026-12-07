@@ -19,13 +19,16 @@ NurbsTrimmedSurface generates texture coordinates from a Non-Uniform Rational B-
 | Specification | [NurbsTrimmedSurface](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/nurbs.html#NurbsTrimmedSurface) (4.1 draft) |
 | Inherits | X3DNurbsSurfaceGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 1 of 18 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `addTrimmingContour` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `controlPoint` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |

@@ -19,13 +19,16 @@ GeoElevationGrid is a geometry node defining a rectangular height field, with de
 | Specification | [GeoElevationGrid](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoElevationGrid) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
+| Support | ✓ No open finding |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 2 of 19 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `ccw` | SFBool | initializeOnly | `true` |  | 3.0 | — |  |
 | `color` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |

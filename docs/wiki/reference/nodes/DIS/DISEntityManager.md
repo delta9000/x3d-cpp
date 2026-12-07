@@ -19,13 +19,16 @@ DISEntityManager notifies a scene when new DIS ESPDU entities arrive or current 
 | Specification | [DISEntityManager](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/dis.html#DISEntityManager) (4.1 draft) |
 | Inherits | X3DChildNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 1 |
+| Scenes | 1, touching 4 of 8 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `addedEntities` | MFNode | outputOnly |  |  | 3.2 | — |  |
 | `address` | SFString | inputOutput | `localhost` |  | 3.2 | 1 |  |
@@ -42,7 +45,7 @@ No open or deferred findings.
 
 ??? note "Fixed and closed findings (6)"
 
-    - **NSN-10** [major/fixed] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
+    - **NSN-10** [major/fixed · interpretation] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.

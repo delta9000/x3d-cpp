@@ -19,13 +19,16 @@ TextureTransform3D applies a 3D transformation to texture coordinates.
 | Specification | [TextureTransform3D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texture3D.html#TextureTransform3D) (4.1 draft) |
 | Inherits | X3DSingleTextureTransformNode |
 | containerField | `textureTransform` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3 |
+| Scenes | 3, touching 5 of 6 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.1 | 2 |  |
 | `mapping` | SFString | inputOutput |  |  | 4.0 | 1 |  |

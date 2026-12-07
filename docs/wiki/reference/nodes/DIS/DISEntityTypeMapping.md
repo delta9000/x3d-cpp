@@ -19,13 +19,16 @@ DISEntityTypeMapping provides a best-match mapping from DIS ESPDU entity type in
 | Specification | [DISEntityTypeMapping](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/dis.html#DISEntityTypeMapping) (4.1 draft) |
 | Inherits | X3DInfoNode, X3DUrlObject |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 9 of 13 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.0 | — |  |
 | `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.0 | — |  |
@@ -47,7 +50,7 @@ No open or deferred findings.
 
 ??? note "Fixed and closed findings (7)"
 
-    - **NSN-10** [major/fixed] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
+    - **NSN-10** [major/fixed · interpretation] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **REQ-FTP** [major/fixed] (B.6 Table B.4; F.6 Table F.4; 9.2.1): The optional curl backend supplies separate HTTP/HTTPS and FTP adapters; the CPU reference host routes these alongside confined local files.

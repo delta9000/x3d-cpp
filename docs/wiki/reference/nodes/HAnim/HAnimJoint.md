@@ -19,17 +19,20 @@ HAnimJoint node can represent each joint in a body.
 | Specification | [HAnimJoint](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/hanim.html#HAnimJoint) (4.1 draft) |
 | Inherits | X3DGroupingNode, X3DBoundedObject |
 | containerField | `children` |
+| Support | ◑ Open findings below |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3 |
+| Scenes | 3, touching 8 of 22 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.0 | 1 |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | — |  |
 | `children` | MFNode | inputOutput |  |  | 3.0 | 1 |  |
@@ -45,14 +48,16 @@ HAnimJoint node can represent each joint in a body.
 | `scaleOrientation` | SFRotation | inputOutput | `0 0 1 0` |  | 3.0 | — |  |
 | `skinCoordIndex` | MFInt32 | inputOutput |  | [0, ∞) | 3.0 | — |  |
 | `skinCoordWeight` | MFFloat | inputOutput |  |  | 3.0 | — |  |
-| `stiffness` | MFFloat | inputOutput | `0 0 0` | [0, 1] | 3.0 | 1 |  |
+| `stiffness` | MFFloat | inputOutput | `0 0 0` | [0, 1] | 3.0 | 1 | **Gap:** HANIM-JOINT-STIFFNESS (open) |
 | `translation` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | — |  |
 | `ulimit` | MFFloat | inputOutput | `0 0 0` |  | 3.0 | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | 1 |  |
 
 ## Findings
 
-No open or deferred findings.
+- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
+    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
+- **HANIM-JOINT-STIFFNESS** [low/open] (26.3.3): HAnimJoint.stiffness is stored for serialization and has no effect; the runtime has no inverse kinematics for it to weight.
 
 ??? note "Fixed and closed findings (16)"
 

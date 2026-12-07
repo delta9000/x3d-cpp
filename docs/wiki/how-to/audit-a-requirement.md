@@ -33,9 +33,12 @@ claim boundaries are in the [requirements audit](../reference/x3d4-requirements-
    - List the affected fields as `fields: [Node.field]` so the node pages
      show the finding on those field rows.
    - Set `kind: deviation` when the runtime departs from the standard on
-     purpose, and `kind: uom` when the UOM and the standard disagree and no
-     overlay in `src/x3d_cpp_gen/conformance/errata.py` resolves it. Both
-     appear on the [errata page](../reference/errata.md).
+     purpose, `kind: interpretation` when the standard is silent or ambiguous
+     and the runtime picks a reading, and `kind: uom` when the UOM and the
+     standard text disagree. All three appear on the
+     [errata page](../reference/errata.md).
+   - A field the runtime stores but never reads is a gap: record it with
+     `fields:` so its row on the node page says so.
 2. Regenerate the view and check it:
 
     ```sh

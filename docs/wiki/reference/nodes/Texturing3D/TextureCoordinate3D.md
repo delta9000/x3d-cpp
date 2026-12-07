@@ -19,13 +19,16 @@ TextureCoordinate3D specifies a set of 3D texture coordinates used by vertex-bas
 | Specification | [TextureCoordinate3D](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/texture3D.html#TextureCoordinate3D) (4.1 draft) |
 | Inherits | X3DSingleTextureCoordinateNode |
 | containerField | `texCoord` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 3 |
+| Scenes | 3, touching 2 of 3 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `mapping` | SFString | inputOutput |  |  | 4.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.1 | — |  |

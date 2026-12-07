@@ -19,13 +19,16 @@ CollisionCollection holds a collection of objects that can be managed as a singl
 | Specification | [CollisionCollection](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/rigidBodyPhysics.html#CollisionCollection) (4.1 draft) |
 | Inherits | X3DChildNode, X3DBoundedObject |
 | containerField | `collider` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 1 |
+| Scenes | 1, touching 6 of 16 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `appliedParameters` | MFString | inputOutput | `"BOUNCE"` |  | 3.2 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.2 | — |  |

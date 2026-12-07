@@ -19,13 +19,16 @@ ProximitySensor generates events when the viewer enters, exits and moves within 
 | Specification | [ProximitySensor](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/environmentalSensor.html#ProximitySensor) (4.1 draft) |
 | Inherits | X3DEnvironmentalSensorNode |
 | containerField | `children` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 7 |
+| Scenes | 7, touching 7 of 11 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | — |  |
 | `centerOfRotation_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |

@@ -19,13 +19,16 @@ Material specifies surface rendering properties for associated geometry.
 | Specification | [Material](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/shape.html#Material) (4.1 draft) |
 | Inherits | X3DOneSidedMaterialNode |
 | containerField | `material` |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
-| Scenes | 4 |
+| Scenes | 4, touching 7 of 23 fields |
 
 ## Fields
 
-| Field | Type | Access | Default | Range | Since | Scenes | Notes |
+In scenes counts the scenes that read or send the field. Notes name the errata and findings about it.
+
+| Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `ambientIntensity` | SFFloat | inputOutput | `0.2` | [0, 1] | 3.0 | 1 |  |
 | `ambientTexture` | SFNode | inputOutput | `NULL` |  | 4.0 | — |  |

@@ -23,8 +23,15 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   findings and the scenes that cover it, with the number of scenes asserting
   each field. `docs/wiki/reference/errata.md` lists the UOM corrections, the
   fields the UOM omits, unresolved UOM disagreements and deliberate
-  deviations. Findings take `kind: deviation | uom` and
-  `fields: [Node.field]`. A wired event-driven node with a scene and no open
+  deviations. Findings take `kind: deviation | interpretation | uom` and
+  `fields: [Node.field]`; every node page shows a support status from its
+  open findings. Fields that no runtime code reads are recorded as open
+  findings: TwoSidedMaterial back-face fields, NurbsSet, autoRefresh on every
+  url node but Script, AcousticProperties and sound priority,
+  RigidBodyCollection.set_contacts, CollisionSpace.useGeometry,
+  ViewpointGroup, Layer objectType, FontStyle language, HAnimJoint.stiffness,
+  PDU whichGeometry, and bboxDisplay and three TextureProperties hints in the
+  render feed. A wired event-driven node with a scene and no open
   finding now counts as verified (✓). The generated `docs/conformance/INDEX.md`,
   `docs/conformance/components/` and the 4.0 baseline
   `x3d4-requirements-nodes.csv` are removed.
