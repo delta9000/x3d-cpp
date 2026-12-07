@@ -2,7 +2,7 @@
 title: "ADR-0061: Texture Projectors as Textured Lights"
 summary: TextureProjector and TextureProjectorParallel surface as world-resolved ProjectorDesc values beside lights; both reference hosts light the scene through them as unattenuated lights filtered by the projected texel.
 tags: [adr, texture-projection, lighting, render-feed, consumer]
-updated: 2026-10-11
+updated: 2026-12-07
 related:
   - 0060-generated-cube-maps-local-frame.md
   - ../../reference/subsystems/extract-textures.md
@@ -49,15 +49,18 @@ near/far range.
 - **aspectRatio output.** `TextureProjectorSystem` emits `aspectRatio` for a
   PixelTexture, whose size the runtime knows. For a url texture the runtime does
   not decode the image, so only `ProjectorDesc.aspectRatio` (from the resolved
-  pixels) carries it.
+  pixels) carries it. **Amended 2026-12-07:** the session reports the 4.1
+  `width`/`height` outputs of an ImageTexture or MovieTexture once its url
+  resolves, and `TextureProjectorSystem` emits `aspectRatio` from them.
 
 ## Consequences
 
 Projected colour scales with the surface's diffuse colour and its angle to the
 projector, so a projector on a black or back-facing surface shows nothing.
-Projector shadows are carried in the descriptor but not rendered. A MultiTexture
-projector texture has no TextureRef, and author shaders do not receive
-projectors. The GL PoC binds up to three projectors (texture units 13-15) and
+**Amended 2026-12-07:** both hosts render projector shadows as they do light
+shadows (`shadows`, `shadowIntensity`, castShadow occluders). `texture` accepts
+X3DTexture2DNode (§42.3.1), which MultiTexture is not, and Annex I defines no
+projector uniforms, so author shaders do not receive projectors. The GL PoC binds up to three projectors (texture units 13-15) and
 shares the eight light slots with ordinary lights, which take them first.
 
 ## Related

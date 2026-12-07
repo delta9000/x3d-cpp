@@ -15,8 +15,8 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|
 | Nodes | 267 in 37 components |
 | Nodes with a scene | 267 |
-| Open or deferred findings | 2 major, 4 minor (1 deferred) |
-| Fixed or closed findings | 457 |
+| Open or deferred findings | 1 major, 2 minor (0 deferred) |
+| Fixed or closed findings | 462 |
 
 ## Components
 
@@ -24,7 +24,7 @@ Each component page lists its nodes; each node page gives the field table the bi
 |---|---|---|---|---|---|---|---|---|---|
 | [CADGeometry](CADGeometry/index.md) | 1,2 | 6 | 6✓ | 6 | 21/65 | 2/2 | — | — | Full |
 | [Core](Core/index.md) | 1,2 | 8 | 8✓ | 8 | 19/30 | — | — | — | Inter, Iact, Imm, Full |
-| [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3◑ | 3 | 17/21 | — | — | 1 min | Full |
+| [CubeMapTexturing](CubeMapTexturing/index.md) | 1,2,3 | 3 | 3✓ | 3 | 17/21 | — | — | — | Full |
 | [DIS](DIS/index.md) | 1,2 | 6 | 6✓ | 6 | 49/233 | — | 5✓ | — | Full |
 | [EnvironmentalEffects](EnvironmentalEffects/index.md) | 1,2,3,4 | 5 | 5✓ | 5 | 20/44 | — | 3✓ | — | Inter, Iact, Imm, Full |
 | [EnvironmentalSensor](EnvironmentalSensor/index.md) | 1,2,3 | 3 | 3✓ | 3 | 15/30 | — | 3✓ | — | Iact, Imm, Full |
@@ -49,12 +49,12 @@ Each component page lists its nodes; each node page gives the field table the bi
 | [PointingDeviceSensor](PointingDeviceSensor/index.md) | 1 | 4 | 4✓ | 4 | 25/43 | — | 4✓ | — | Iact, Imm, Full |
 | [Rendering](Rendering/index.md) | 1,2,3,5 | 16 | 16✓ | 16 | 20/119 | 9/9 | — | — | Inter, Iact, Imm, Full |
 | [RigidBodyPhysics](RigidBodyPhysics/index.md) | 1,2 | 14 | 14✓ | 14 | 84/216 | — | 1✓ | — | Full |
-| [Scripting](Scripting/index.md) | 1 | 1 | 1◑ | 1 | 1/10 | — | 1◑ | 1 maj | Imm, Full |
+| [Scripting](Scripting/index.md) | 1 | 1 | 1✓ | 1 | 1/10 | — | 1✓ | — | Imm, Full |
 | [Shaders](Shaders/index.md) | 1 | 8 | 8✓ | 8 | 29/51 | — | — | — | Full |
 | [Shape](Shape/index.md) | 1,2,3,4,5 | 10 | 10✓ | 10 | 46/104 | — | — | — | Inter, Iact, Imm, Full |
 | [Sound](Sound/index.md) | 1,2 | 21 | 15✓ 6◑ | 21 | 96/323 | — | 13✓ | 1 min | Imm, Full |
 | [Text](Text/index.md) | 1,2 | 3 | 3✓ | 3 | 20/25 | 1/1 | — | — | Imm, Full |
-| [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2◑ | 2 | 19/34 | — | — | 1 min | Full |
+| [TextureProjection](TextureProjection/index.md) | 2 | 2 | 2✓ | 2 | 19/34 | — | — | — | Full |
 | [Texturing](Texturing/index.md) | 1,2,3,4 | 11 | 10✓ 1◑ | 11 | 51/100 | — | 1◑ | 1 min | Inter, Iact, Imm, Full |
 | [Texturing3D](Texturing3D/index.md) | 1,2 | 7 | 7✓ | 7 | 27/43 | — | — | — | Full |
 | [Time](Time/index.md) | 1 | 1 | 1✓ | 1 | 13/18 | — | 1✓ | — | Inter, Iact, Imm, Full |

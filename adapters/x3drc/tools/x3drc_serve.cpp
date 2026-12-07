@@ -213,6 +213,7 @@ int main(int argc, char **argv) {
       host.command = rc::javaHostCommand(std::string(X3DRC_JAVA_HOST_JAR) +
                                          (javaClasspath.empty() ? "" : ":" + javaClasspath));
       host.scene = &session->scene();
+      host.document = &session->document();
       host.resolver = resolver;
       host.log = [](const std::string &line) { std::cerr << "x3drc-serve: " << line << "\n"; };
       engines.push_back(std::make_shared<rc::ProxyScriptEngine>(std::move(host)));

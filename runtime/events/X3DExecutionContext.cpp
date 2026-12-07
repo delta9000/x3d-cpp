@@ -63,13 +63,14 @@ bool X3DExecutionContext::retireCallbacks() noexcept {
   {
     auto invocation = callbacks_.enter();
     flushDetachedNodes();
-    const bool scriptsShutDown = !scriptShutdown_.empty();
-    for (const auto &shutdown : scriptShutdown_) shutdown();
-    scriptShutdown_.clear();
-    // Deliver what shutdown() sent (its outputs and directOutput events)
-    // while every System can still take them (§29.2.3). Only then: without
-    // Scripts, pending events may name host-owned nodes already destroyed.
-    if (scriptsShutDown) {
+    if (!scriptShutdown_.empty()) {
+      // Events still queued would never have been delivered, and a host may
+      // already have destroyed their nodes: drop them, then deliver only what
+      // shutdown() sends (its outputs and directOutput events) while every
+      // System can still take them (§29.2.3).
+      cascade_.pending_.clear();
+      for (const auto &shutdown : scriptShutdown_) shutdown();
+      scriptShutdown_.clear();
       try {
         cascade_.process();
       } catch (...) {

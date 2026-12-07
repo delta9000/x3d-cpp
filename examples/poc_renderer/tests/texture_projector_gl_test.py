@@ -9,6 +9,11 @@ takes that texel's colour and the plane stays unlit outside the volume.
     TextureProjectorParallel (fieldOfView -1 -1 1 1), in Phong and PBR.
   * A scoped projector (global FALSE) in another group does not light it.
   * nearDistance beyond the plane leaves it unlit.
+  * shadows TRUE: a box between the projector and the plane casts a shadow
+    (§42.3.1 shadows and shadowIntensity, as for a light): the plane beside
+    the box, where the camera still sees it, loses the projected light by
+    shadowIntensity. The same cases are pinned for the CPU reference host by
+    examples/cpu_raster/tests/texture_projector_test.cpp.
 Colours are compared after subtracting the unlit corner, which PBR's constant
 ambient floor keeps above black. Before this change the plane stayed unlit.
 """
@@ -33,13 +38,13 @@ MATERIALS = {
 HUES = {'R': (1, 0, 0), 'G': (0, 1, 0), 'B': (0, 0, 1), 'Y': (1, 1, 0)}
 
 
-def render(tmp, name, projector, material):
+def render(tmp, name, projector, material, extra=''):
     scene = tmp / f'{name}.x3d'
     output = tmp / f'{name}.ppm'
     scene.write_text(f'''<X3D profile="Full" version="4.0"><Scene>
 <Background skyColor="0 0 0"/><NavigationInfo headlight="false"/>
 <Viewpoint position="0 0 10"/>
-{projector}
+{projector}{extra}
 <Shape><Appearance>{material}</Appearance><IndexedFaceSet coordIndex="0 1 2 3 -1">
 <Coordinate point="-10 -10 0 10 -10 0 10 10 0 -10 10 0"/></IndexedFaceSet></Shape>
 </Scene></X3D>''')
@@ -64,6 +69,9 @@ def render(tmp, name, projector, material):
             if sum((a - b) ** 2 for a, b in zip(n, rgb)) < 0.05:
                 return name
         return f'?{c}'
+    # The plane point's RGB (0..1) as drawn.
+    hue.rgb = lambda x, y: pixel(width // 2 + round(x / HALF * (height / 2)),
+                                 height // 2 - round(y / HALF * (height / 2)))
     return hue
 
 
@@ -86,5 +94,40 @@ with tempfile.TemporaryDirectory() as directory:
     assert hue(0.1, 0.1) == '.', ('scope', hue(0.1, 0.1))
     hue = render(tmp, 'near', PERSPECTIVE.format(extra='nearDistance="6"'), material)
     assert hue(half / 2, half / 2) == '.', ('nearDistance', hue(half / 2, half / 2))
+
+    # Shadows, with a red 1 x 1 texture: a 0.7-wide box at z = 2.5 shadows the
+    # plane out to 0.7 from the axis (twice its size, seen from z = 5); the
+    # camera's view of the plane is hidden only out to 0.47, so (-0.6, -0.6)
+    # shows the shadow and (1, 1) stays lit.
+    red = '<PixelTexture containerField="texture" image="1 1 3 0xFF0000"/>'
+
+    def projector(attributes):
+        return (f'<TextureProjector location="0 0 5" direction="0 0 -1" fieldOfView="0.6" '
+                f'{attributes}>{red}</TextureProjector>')
+    box = ('<Transform translation="0 0 2.5"><Shape><Appearance><Material/></Appearance>'
+           '<Box size="0.7 0.7 0.1"/></Shape></Transform>')
+    for material_name, material in MATERIALS.items():
+        plain = render(tmp, f'{material_name}-unshadowed', projector(''), material, box)
+        assert plain(-0.6, -0.6) == 'R', (material_name, 'unshadowed', plain(-0.6, -0.6))
+        full = render(tmp, f'{material_name}-shadow', projector('shadows="true"'), material, box)
+        assert full(-0.6, -0.6) == '.', (material_name, 'shadow', full(-0.6, -0.6))
+        assert full(1, 1) == 'R', (material_name, 'beside shadow', full(1, 1))
+        half_hue = render(tmp, f'{material_name}-half', projector(
+            'shadows="true" shadowIntensity="0.5"'), material, box)
+        assert half_hue(-0.6, -0.6) == 'R', (material_name, 'half', half_hue(-0.6, -0.6))
+        reds = [h.rgb(-0.6, -0.6)[0] for h in (plain, half_hue, full)]
+        assert reds[2] + 0.1 < reds[1] < reds[0] - 0.1, (material_name, reds)
+    # Parallel: the shadow is the box's own size. A 0.3-wide box at
+    # (-0.6, -0.6, 2.5) is seen over (-0.8, -0.8) on the plane, so the plane at
+    # (-0.6, -0.6) shows its shadow.
+    parallel = (f'<TextureProjectorParallel location="0 0 5" direction="0 0 -1" '
+                f'shadows="true">{red}</TextureProjectorParallel>')
+    offset = ('<Transform translation="-0.6 -0.6 2.5"><Shape><Appearance><Material/>'
+              '</Appearance><Box size="0.3 0.3 0.1"/></Shape></Transform>')
+    material = MATERIALS['phong']
+    lit = render(tmp, 'parallel-lit', parallel, material)
+    assert lit(-0.6, -0.6) == 'R', ('parallel lit', lit(-0.6, -0.6))
+    shadowed = render(tmp, 'parallel-shadow', parallel, material, offset)
+    assert shadowed(-0.6, -0.6) == '.', ('parallel shadow', shadowed(-0.6, -0.6))
     print('GL texture projectors: perspective and parallel quadrants in Phong and PBR, '
-          'scope and near range OK')
+          'scope, near range and shadows OK')

@@ -61,12 +61,11 @@ inline std::array<float, 9> normalMatrix3(const x3d::runtime::Mat4 &view,
           c02 * invDet, c12 * invDet, c22 * invDet};
 }
 
-// Eye-to-local direction transform: the inverse of (view * model)'s upper-left
-// 3x3, i.e. the transpose of normalMatrix3, packed column-major (§34.2.2 cube
-// lookups in the geometry's local frame, ADR-0060).
-inline std::array<float, 9> eyeToLocal3(const x3d::runtime::Mat4 &view,
-                                        const x3d::runtime::Mat4 &model) {
-  const std::array<float, 9> n = normalMatrix3(view, model);
+// Eye-to-world direction transform: the inverse of the view matrix's
+// upper-left 3x3, i.e. the transpose of normalMatrix3(view, identity), packed
+// column-major (§34 cube lookups in world space, ADR-0108).
+inline std::array<float, 9> eyeToWorld3(const x3d::runtime::Mat4 &view) {
+  const std::array<float, 9> n = normalMatrix3(view, x3d::runtime::Mat4::identity());
   return {n[0], n[3], n[6], n[1], n[4], n[7], n[2], n[5], n[8]};
 }
 

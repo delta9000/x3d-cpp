@@ -13,6 +13,6 @@ Levels 1, 2, 3 · profiles: Full. Status columns are explained in the [node refe
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [ComposedCubeMapTexture](ComposedCubeMapTexture.md) | 1 | ◑ | — | — | 5 | 9/9 | REQ-CUBE |
-| [GeneratedCubeMapTexture](GeneratedCubeMapTexture.md) | 3 | ◑ | — | — | 2 | 3/5 | REQ-CUBE |
-| [ImageCubeMapTexture](ImageCubeMapTexture.md) | 2 | ◑ | — | — | 2 | 5/7 | REQ-CUBE |
+| [ComposedCubeMapTexture](ComposedCubeMapTexture.md) | 1 | ✓ | — | — | 5 | 9/9 | — |
+| [GeneratedCubeMapTexture](GeneratedCubeMapTexture.md) | 3 | ✓ | — | — | 2 | 3/5 | — |
+| [ImageCubeMapTexture](ImageCubeMapTexture.md) | 2 | ✓ | — | — | 2 | 5/7 | — |

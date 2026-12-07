@@ -33,7 +33,8 @@ reach it, so a node shared through USE is reported once. The `coordIndex` check
 also covers nodes of expanded PROTO bodies kept beside the scene
 (`protoPeerNodes`).
 
-`fittingProfile` and `profileShortfalls` are in `ProfileFit.cpp`, part of the
+`fittingProfile`, `profileShortfalls` and `profileComponents` (the components and levels a
+profile holds, sorted by name) are in `ProfileFit.cpp`, part of the
 authoring runtime library. `validate` is in `Validate.cpp`, part of the runtime
 library because the ROUTE check uses the scene bridge.
 

@@ -517,6 +517,71 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
   CHECK(checked == 2);
 }
 
+TEST_CASE("C feed: generated cube maps, cube texture transforms and 3D coordinates") {
+  Session s(R"(<X3D profile='Full' version='4.0'><Scene>
+    <Transform translation='2 0 0'><Shape><Appearance>
+      <GeneratedCubeMapTexture DEF='G' size='16' update='ALWAYS'/>
+      <TextureTransform3D rotation='0 1 0 1.5707963'/>
+    </Appearance><IndexedFaceSet coordIndex='0 1 2 -1'>
+      <Coordinate point='0 0 0  1 0 0  0 1 0'/>
+      <TextureCoordinate3D point='0 1 0  0 1 0  0 1 0'/>
+    </IndexedFaceSet></Shape></Transform>
+    <Transform translation='-2 0 0'><Shape><Appearance>
+      <GeneratedCubeMapTexture USE='G'/>
+    </Appearance><Box/></Shape></Transform>
+  </Scene></X3D>)");
+  REQUIRE(s.items.size() == 2);
+  x3d_generated_cube_maps *maps = nullptr;
+  REQUIRE(x3d_session_generated_cube_maps(s.session, &maps) == X3D_OK);
+  size_t count = 0;
+  REQUIRE(x3d_generated_cube_maps_count(maps, &count) == X3D_OK);
+  REQUIRE(count == 1);
+  x3d_generated_cube_map_data cube{};
+  REQUIRE(x3d_generated_cube_maps_get(maps, 0, &cube) == X3D_OK);
+  CHECK(cube.size == 16);
+  CHECK(cube.render == 1);
+  CHECK(std::string(cube.update) == "ALWAYS");
+  CHECK(cube.user_count == 2);
+  uint32_t users[2] = {};
+  size_t userCount = 0;
+  REQUIRE(x3d_generated_cube_maps_users(maps, 0, users, 2, &userCount) == X3D_OK);
+  REQUIRE(userCount == 2);
+  CHECK(users[0] < users[1]);
+  // Drawn from the first user's local origin.
+  float world[16] = {};
+  REQUIRE(x3d_session_item_transform(s.session, users[0], world) == X3D_OK);
+  CHECK(cube.origin[0] == doctest::Approx(world[12]));
+  x3d_generated_cube_map_data past{};
+  CHECK(x3d_generated_cube_maps_get(maps, 1, &past) == X3D_ERR_NOT_FOUND);
+  x3d_generated_cube_maps_free(maps);
+
+  int checked = 0;
+  for (uint32_t id : s.items) {
+    x3d_material *material = nullptr;
+    REQUIRE(x3d_session_item_material(s.session, id, &material) == X3D_OK);
+    x3d_texture_data t{};
+    REQUIRE(x3d_material_texture(material, 0, &t) == X3D_OK);
+    CHECK(t.source == X3D_TEXTURE_GENERATED_CUBE);
+    CHECK(t.target == cube.target);
+    x3d_material_free(material);
+    x3d_mesh *mesh = nullptr;
+    REQUIRE(x3d_session_item_mesh(s.session, id, &mesh) == X3D_OK);
+    const float *coords = nullptr;
+    if (x3d_session_item_transform(s.session, id, world) == X3D_OK && world[12] > 0) {
+      // The cube's TextureTransform3D reaches texture3d_matrix: +Z -> +X.
+      CHECK(t.texture3d_matrix[2] == doctest::Approx(1).epsilon(1e-4));
+      REQUIRE(x3d_mesh_texcoords3(mesh, &coords) == X3D_OK);
+      CHECK(coords[1] == 1);
+      ++checked;
+    } else {
+      CHECK(x3d_mesh_texcoords3(mesh, &coords) == X3D_ERR_NOT_FOUND);
+      ++checked;
+    }
+    x3d_mesh_free(mesh);
+  }
+  CHECK(checked == 2);
+}
+
 TEST_CASE("C feed: MultiTexture stages in a material, multi_mode and texcoord_set") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <Shape><Appearance>

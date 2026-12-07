@@ -535,11 +535,15 @@ inline void enrichTextureRefs(
           }
       }
     }
-    if (refs[i].source == TextureRef::Source::Tex3D)
+    // §33.4.4 / §33.4.5 transform (s, t, r): 3D textures and §34 cube maps.
+    const auto threeD = [](const TextureRef &r) {
+      return r.source == TextureRef::Source::Tex3D || r.source == TextureRef::Source::Cube;
+    };
+    if (threeD(refs[i]))
       refs[i].texture3DMatrix =
           texture3DMatrixForAppearance(appearance, std::max(0, refs[i].channel));
     for (TextureRef &stage : refs[i].multiStages)
-      if (stage.source == TextureRef::Source::Tex3D)
+      if (threeD(stage))
         stage.texture3DMatrix = texture3DMatrixForAppearance(appearance, std::max(0, stage.channel));
     auto gen = texCoordGenOf(geom, &hasGen, refs[i].channel);
     if (hasGen) {

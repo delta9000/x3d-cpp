@@ -33,7 +33,7 @@ from `$JAVA_HOME/bin`, else from `PATH`.
 ## Write the Script
 
 Implement `org.web3d.x3d.sai.X3DScriptImplementation` and compile against the host jar. The
-host's API is the subset listed under [Java API](../explanation/external-script-hosts.md#java-api).
+host's API is listed under [Java API](../explanation/external-script-hosts.md#java-api).
 
 ```java
 import java.util.Map;
