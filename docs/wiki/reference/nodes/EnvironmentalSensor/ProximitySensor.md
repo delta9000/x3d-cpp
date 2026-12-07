@@ -22,7 +22,7 @@ ProximitySensor generates events when the viewer enters, exits and moves within 
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 7, touching 7 of 11 fields |
+| Scenes | 8, touching 7 of 11 fields |
 
 ## Fields
 
@@ -33,13 +33,13 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.0 | — |  |
 | `centerOfRotation_changed` | SFVec3f | outputOnly |  |  | 3.0 | 1 |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 3 |  |
-| `enterTime` | SFTime | outputOnly |  |  | 3.0 | 5 |  |
-| `exitTime` | SFTime | outputOnly |  |  | 3.0 | 4 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.0 | 6 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.0 | 4 |  |
+| `enterTime` | SFTime | outputOnly |  |  | 3.0 | 6 |  |
+| `exitTime` | SFTime | outputOnly |  |  | 3.0 | 5 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.0 | 7 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `orientation_changed` | SFRotation | outputOnly |  |  | 3.0 | 1 |  |
-| `position_changed` | SFVec3f | outputOnly |  |  | 3.0 | 6 |  |
+| `position_changed` | SFVec3f | outputOnly |  |  | 3.0 | 7 |  |
 | `size` | SFVec3f | inputOutput | `0 0 0` | [0, ∞) | 3.0 | — |  |
 
 ## Findings
@@ -56,7 +56,7 @@ No open or deferred findings.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **SENSOR-SWITCH** [major/closed] (22.4, 22.4.3): Environmental sensors in non-selected Switch children / inactive LOD levels are still ticked (active) instead of treated as removed from the transformation hierarchy.
-    - **AUD-ENV-2** [minor/closed] (22.4.1): Disabling an active sensor emits exitTime.
+    - **AUD-ENV-2** [minor/closed] (22.4.1): Disabling an active sensor did not end its activity.
     - **AUD-ENV-4** [minor/closed] (22.4.1): No position\_changed/orientation\_changed at exit time.
     - **AUD-ENV-5** [minor/closed] (22.4.1): centerOfRotation\_changed fires without LOOKAT in the bound NavigationInfo.
     - **ENV-03** [minor/closed] (22.4.1): centerOfRotation\_changed never emitted.
@@ -68,6 +68,7 @@ No open or deferred findings.
 ## Scenes
 
 - [`EnvironmentalSensor/activation-reports-current-pose`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/activation-reports-current-pose.yaml)
+- [`EnvironmentalSensor/disabling-inside-reports-the-exit`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/disabling-inside-reports-the-exit.yaml)
 - [`EnvironmentalSensor/instanced-regions-form-a-union`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/instanced-regions-form-a-union.yaml)
 - [`EnvironmentalSensor/lookat-gates-rotation-center`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/lookat-gates-rotation-center.yaml)
 - [`EnvironmentalSensor/overlapping-regions-remain-independent`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/overlapping-regions-remain-independent.yaml)

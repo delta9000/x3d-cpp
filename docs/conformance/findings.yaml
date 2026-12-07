@@ -2605,13 +2605,13 @@
   summary: "enteredText is not cleared after finalText is generated."
   note: "StringSensor clears the stored enteredText output field after posting finalText without posting an enteredText event. Covered by 'StringSensor enteredText field resets silently at termination'."
 - id: AUD-ENV-2
-  nodes: [ProximitySensor, VisibilitySensor]
+  nodes: [ProximitySensor, VisibilitySensor, TransformSensor]
   component: EnvironmentalSensor
   clause: "22.4.1"
   severity: minor
   status: closed
-  summary: "Disabling an active sensor emits exitTime."
-  note: "Disabling an active ProximitySensor or VisibilitySensor now emits isActive FALSE for routed state (following §20.4.2 pointing-sensor precedent) but no exitTime. Covered by disabling_proximity_sensor_sends_no_exit_time and disabling_visibility_sensor_sends_no_exit_time."
+  summary: "Disabling an active sensor did not end its activity."
+  note: "Disabling an active ProximitySensor, VisibilitySensor or TransformSensor emits isActive FALSE (the §20.4.2 rule for a sensor disabled while active) and exitTime (§22.4.1, §22.4.2, §22.4.3: exitTime is generated whenever isActive FALSE is), as removing it from the scene does. Covered by disabling_proximity_sensor_sends_exit_time, disabling_visibility_sensor_sends_exit_time and the suite scene EnvironmentalSensor/disabling-inside-reports-the-exit."
 - id: AUD-ENV-3
   nodes: [ProximitySensor, VisibilitySensor]
   component: EnvironmentalSensor

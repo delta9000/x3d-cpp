@@ -1,0 +1,69 @@
+title: Disabling an active environmental sensor ends its activity with an exit
+component: EnvironmentalSensor
+spec: ["§22.4.1 ProximitySensor", "§22.4.2 TransformSensor", "§22.4.3 VisibilitySensor", "§20.4.2 PlaneSensor"]
+covers: [ProximitySensor, VisibilitySensor, TransformSensor]
+run: {fps: 10, duration: 1.2}
+inputs:
+  - {at: 0.4, send: Near.set_enabled, value: false}
+  - {at: 0.4, send: Seen.set_enabled, value: false}
+  - {at: 0.4, send: Watch.set_enabled, value: false}
+  - {at: 0.8, send: Near.set_enabled, value: true}
+  - {at: 0.8, send: Watch.set_enabled, value: true}
+expect:
+  - field: Near.isActive
+    during: [0, 0.3]
+    equals: true
+    why: "§22.4.1: the viewer at the origin is inside the 4 m box centred there, so the sensor is active"
+  - event: Near.isActive
+    at: 0.4
+    count: 1
+    equals: false
+    why: "§20.4.2 states the rule for sensors that track activity: one that receives enabled FALSE while isActive is TRUE becomes disabled and deactivated, and outputs isActive FALSE; §22.4.1 has no rule of its own"
+  - event: Near.exitTime
+    at: 0.4
+    count: 1
+    equals: 0.4
+    why: "§22.4.1: exitTime events are generated whenever an isActive FALSE event is generated"
+  - event: Near.position_changed
+    during: [0.5, 0.7]
+    count: 0
+    why: "§22.4.1: a disabled sensor does not send events"
+  - event: Near.enterTime
+    at: 0.8
+    count: 1
+    equals: 0.8
+    why: "§22.4.1: the sensor generates isActive TRUE and enterTime as soon as it is enabled with the viewer inside the region"
+  - event: Near.isActive
+    at: 0.8
+    count: 1
+    equals: true
+    why: "§22.4.1: isActive TRUE as soon as the sensor is enabled with the viewer inside"
+  - event: Seen.isActive
+    at: 0.4
+    count: 1
+    equals: false
+    why: "§22.4.3 and the §20.4.2 rule: the box in front of the viewer was visible, and disabling the active sensor deactivates it"
+  - event: Seen.exitTime
+    at: 0.4
+    count: 1
+    equals: 0.4
+    why: "§22.4.3: exitTime events are generated whenever isActive FALSE events are generated"
+  - event: Seen.enterTime
+    during: [0.5, 1.2]
+    count: 0
+    why: "§22.4.3: if enabled is set to FALSE, the VisibilitySensor node does not send events; Seen stays disabled"
+  - event: Watch.isActive
+    at: 0.4
+    count: 1
+    equals: false
+    why: "§20.4.2 rule: disabling the TransformSensor while its target is inside deactivates it"
+  - event: Watch.exitTime
+    at: 0.4
+    count: 1
+    equals: 0.4
+    why: "§22.4.2: exitTime is generated whenever isActive FALSE is generated"
+  - event: Watch.enterTime
+    at: 0.8
+    count: 1
+    equals: 0.8
+    why: "§22.4.2: the enabled sensor detects the target inside the box (isActive TRUE), and enterTime is generated whenever isActive TRUE is generated"

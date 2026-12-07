@@ -22,7 +22,7 @@ TransformSensor generates output events when its targetObject enters, exits, and
 | Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | ✓ Wired, covered by scenes, no open finding |
-| Scenes | 4, touching 5 of 11 fields |
+| Scenes | 5, touching 6 of 11 fields |
 
 ## Fields
 
@@ -32,10 +32,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 |---|---|---|---|---|---|---|---|
 | `center` | SFVec3f | inputOutput | `0 0 0` |  | 3.2 | — |  |
 | `description` | SFString | inputOutput |  |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
-| `enterTime` | SFTime | outputOnly |  |  | 3.2 | — |  |
-| `exitTime` | SFTime | outputOnly |  |  | 3.2 | 1 |  |
-| `isActive` | SFBool | outputOnly |  |  | 3.2 | 2 |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 3.2 | 2 |  |
+| `enterTime` | SFTime | outputOnly |  |  | 3.2 | 1 |  |
+| `exitTime` | SFTime | outputOnly |  |  | 3.2 | 2 |  |
+| `isActive` | SFBool | outputOnly |  |  | 3.2 | 3 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `orientation_changed` | SFRotation | outputOnly |  |  | 3.2 | 3 |  |
 | `position_changed` | SFVec3f | outputOnly |  |  | 3.2 | 4 |  |
@@ -46,7 +46,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **ENV-01** [critical/closed] (22.4.2): TransformSensor has no System — node inert (no isActive/position/orientation\_changed).
     - **NESTED-SENSOR-LOD-WORLD** [major/fixed] (ISO/IEC 19775-1 22.4.5, 23.4.3): A TransformSensor or LOD under a Transform now uses that Transform's world matrix; before, the first-path world lookup returned identity for non-Transform nodes, so a nested sensor box and LOD distance ignored every ancestor transform, and the sensor box also ignored its own frame's scale.
@@ -57,12 +57,14 @@ No open or deferred findings.
     - **SENSOR-SWITCH** [major/closed] (22.4, 22.4.3): Environmental sensors in non-selected Switch children / inactive LOD levels are still ticked (active) instead of treated as removed from the transformation hierarchy.
     - **TRANSFORMSENSOR-EMPTY-TARGET** [major/fixed] (22.4.2): A TransformSensor whose targetObject had no geometry (an empty Transform) never activated, because its bounds were empty; a moved sensor frame was reported a frame late.
     - **TRANSFORMSENSOR-SCALE** [major/closed] (22.4.5): TransformSensor extracts orientation\_changed from a scale-bearing relative matrix — a uniform 3x scale collapses the reported angle to 0; non-uniform scale can emit a NaN SFRotation into the route graph.
+    - **AUD-ENV-2** [minor/closed] (22.4.1): Disabling an active sensor did not end its activity.
     - **EXTRACT-TRANSFORMSENSOR-TARGET** [minor/fixed] (ISO/IEC 19775-1 §22.4.2): A TransformSensor's targetObject is tracked, not rendered a second time under the sensor.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SENSOR-REMOVAL-DEACTIVATES** [minor/fixed] (22.4.1, 22.4.2, 22.4.3): Removing an active environmental sensor with removeChildren reported no isActive FALSE or exitTime; the node detached first.
 
 ## Scenes
 
+- [`EnvironmentalSensor/disabling-inside-reports-the-exit`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/disabling-inside-reports-the-exit.yaml)
 - [`EnvironmentalSensor/moving-frame-reports-stationary-target`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/moving-frame-reports-stationary-target.yaml)
 - [`EnvironmentalSensor/transform-sensor`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/transform-sensor.yaml)
 - [`EnvironmentalSensor/viewer-motion-drives-monitored-target`](https://github.com/delta9000/x3d-cpp/blob/main/tests/scenes/EnvironmentalSensor/viewer-motion-drives-monitored-target.yaml)

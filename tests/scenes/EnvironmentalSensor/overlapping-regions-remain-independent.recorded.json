@@ -3,7 +3,7 @@
   "ticks": [
     {"t": 0.0, "changes": [["Outer.isActive", "true"], ["Outer.orientation_changed", "0 0 1 0"], ["Inner.isActive", "true"], ["Inner.orientation_changed", "0 0 1 0"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.2, "changes": [["Outer.position_changed", "0.5 0 0"], ["Inner.position_changed", "0.5 0 0"]], "delta": [0, 0, 0, 0, 0, 0]},
-    {"t": 0.4, "changes": [["Inner.enabled", "false"], ["Inner.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
+    {"t": 0.4, "changes": [["Inner.enabled", "false"], ["Inner.exitTime", "0.4"], ["Inner.isActive", "false"]], "delta": [0, 0, 0, 0, 0, 0]},
     {"t": 0.6, "changes": [["Outer.position_changed", "0.75 0 0"]], "delta": [0, 0, 0, 0, 0, 0]}
   ],
   "feeds": []

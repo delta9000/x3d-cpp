@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<X3D profile="Immersive" version="4.0">
+  <head>
+    <component name="EnvironmentalSensor" level="3"/>
+    <meta name="description" content="Disabling a Proximity, Visibility or TransformSensor while it is active ends the activity with isActive FALSE and exitTime; enabling it again inside starts a new one."/>
+  </head>
+  <Scene>
+    <Viewpoint position="0 0 0"/>
+    <ProximitySensor DEF="Near" size="4 4 4"/>
+    <VisibilitySensor DEF="Seen" center="0 0 -10" size="2 2 2"/>
+    <Transform DEF="Target">
+      <Shape><Box size="1 1 1"/></Shape>
+    </Transform>
+    <TransformSensor DEF="Watch" size="4 4 4">
+      <Transform USE="Target" containerField="targetObject"/>
+    </TransformSensor>
+  </Scene>
+</X3D>

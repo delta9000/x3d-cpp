@@ -996,7 +996,7 @@ TEST_CASE("view dependent: proximity interpolated edge time") {
   CHECK((feq((float)exit, 7.5f)));
 }
 
-TEST_CASE("disabling_proximity_sensor_sends_no_exit_time") {
+TEST_CASE("disabling_proximity_sensor_sends_exit_time") {
   auto ps = createX3DNode("ProximitySensor");
   setF(ps, "size", std::any(SFVec3f{100, 100, 100}));
   auto vp = createX3DNode("Viewpoint");
@@ -1014,10 +1014,11 @@ TEST_CASE("disabling_proximity_sensor_sends_no_exit_time") {
   ctx.tick(1.0);
   CHECK(deactivations == 1);
   CHECK(getF<SFBool>(ps, "isActive") == false);
-  CHECK(getF<SFTime>(ps, "exitTime") == 0.0);
+  // §22.4.1: "exitTime events are generated whenever an isActive FALSE event is generated".
+  CHECK(getF<SFTime>(ps, "exitTime") == 1.0);
 }
 
-TEST_CASE("disabling_visibility_sensor_sends_no_exit_time") {
+TEST_CASE("disabling_visibility_sensor_sends_exit_time") {
   auto vs = createX3DNode("VisibilitySensor");
   setF(vs, "size", std::any(SFVec3f{4, 4, 4}));
   auto vp = createX3DNode("Viewpoint");
@@ -1030,7 +1031,7 @@ TEST_CASE("disabling_visibility_sensor_sends_no_exit_time") {
   setF(vs, "enabled", std::any(SFBool{false}));
   ctx.tick(1.0);
   CHECK_FALSE(getF<SFBool>(vs, "isActive"));
-  CHECK(getF<SFTime>(vs, "exitTime") == 0.0);
+  CHECK(getF<SFTime>(vs, "exitTime") == 1.0);
 }
 
 TEST_CASE("proximity_sensor_uses_union_of_active_instances") {
@@ -1233,7 +1234,7 @@ TEST_CASE("GeoProximitySensor geoCoord is in the sensor's local geo frame") {
 }
 
 
-TEST_CASE("view dependent: disabling an active TransformSensor sends no exitTime") {
+TEST_CASE("view dependent: disabling an active TransformSensor sends exitTime") {
   auto target = createX3DNode("Shape");
   auto box = createX3DNode("Box");
   setF(target, "geometry", std::any(std::static_pointer_cast<X3DNode>(box)));
@@ -1250,5 +1251,5 @@ TEST_CASE("view dependent: disabling an active TransformSensor sends no exitTime
   ctx.postEvent(ts.get(), "enabled", std::any(SFBool{false}));
   ctx.tick(2.0);
   CHECK_FALSE(getF<SFBool>(ts, "isActive", SFBool{true}));
-  CHECK(getF<SFTime>(ts, "exitTime", SFTime{-1}) < 0.5); // never set
+  CHECK(getF<SFTime>(ts, "exitTime", SFTime{-1}) == 2.0);
 }
