@@ -1,5 +1,5 @@
 {
- "abi": 2,
+ "abi": 3,
  "pointer": 8,
  "structs": {
   "x3d_buffer": {
@@ -361,7 +361,7 @@
    ]
   },
   "x3d_texture_data": {
-   "size": 264,
+   "size": 272,
    "align": 8,
    "members": [
     [
@@ -475,6 +475,10 @@
     [
      "texture3d_matrix",
      196
+    ],
+    [
+     "refresh_generation",
+     264
     ]
    ]
   },

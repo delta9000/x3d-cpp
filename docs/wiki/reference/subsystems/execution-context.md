@@ -346,6 +346,7 @@ The bound viewpoint's ancestor frame (the first-path `worldOf` walk inside `boun
     - `writeField` mirrors this classification for direct writes.
     - `DirtyChildren` (a `children`/`addChildren`/`removeChildren` write) is what drives `TransformSystem`'s structural re-walk each tick.
     - `Switch.whichChoice` uses `DirtyActiveChild`, as does computed LOD selection through `markActiveChildChanged`, so the transform and bounds indexes stay in place; a field named `whichChoice` on any other node (a PROTO interface or Script field) stays `DirtyField`.
+    - `markContentRefreshed(node)` marks a url node `DirtyField` without a field write when its [autoRefresh](system-asset-io.md#autorefresh) falls due, so the next delta re-reads the materials that use it.
     - A `geoSystem` write on GeoLocation/GeoTransform adds `DirtyLocalTransform`, since it changes the node's local frame.
 - `tick(now, TickTimings*)` — optional overload that fills per-phase milliseconds for systems/cascade, post-cascade hooks, transforms, and bounds. The one-argument `tick(now)` reads no clocks.
 

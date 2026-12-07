@@ -1,0 +1,247 @@
+// §9.3.2 autoRefresh / autoRefreshTimeLimit on the url nodes other than Script
+// (UrlRefreshSystem): the refresh clock, then each loader acting on a refresh
+// through a RuntimeSession — url textures, MovieTexture, Inline, ShaderPart and
+// FontLibrary. The sound sources are covered in sound_immersive_test.
+#include "RuntimeSession.hpp"
+#include "UrlRefreshSystem.hpp"
+#include "X3DParse.hpp"
+#include "x3d/nodes/ImageTexture.hpp"
+#include "x3d/nodes/Inline.hpp"
+
+#include "doctest/doctest.h"
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace x3d::runtime;
+using namespace x3d::runtime::extract;
+using namespace x3d::core;
+
+namespace {
+
+std::unique_ptr<RuntimeSession> session(const std::string &body, SessionOptions opts = {}) {
+  return RuntimeSession::create(
+      x3d::codec::parseDocument("<X3D profile='Full' version='4.1'><Scene>" + body +
+                                    "</Scene></X3D>",
+                                x3d::codec::Encoding::XML),
+      std::move(opts));
+}
+
+TexturePixels grey(std::uint8_t v) {
+  TexturePixels p;
+  p.width = p.height = 1;
+  p.rgba = {v, v, v, 255};
+  return p;
+}
+
+const TextureRef &texture(RuntimeSession &s) {
+  REQUIRE(s.extractor().itemCount() == 1);
+  const auto &textures = s.extractor().item(0).material.textures;
+  REQUIRE_FALSE(textures.empty());
+  return textures.front();
+}
+
+std::uint8_t shade(RuntimeSession &s) {
+  const auto &px = texture(s).resolvedPixels;
+  REQUIRE(px.ready());
+  return px.pixels->rgba.at(0);
+}
+
+bool updatedMaterial(const RenderDelta &d) {
+  return std::find(d.updatedMaterial.begin(), d.updatedMaterial.end(), 0u) !=
+         d.updatedMaterial.end();
+}
+
+} // namespace
+
+TEST_CASE("UrlRefreshTimer: interval, time limit and closing the window") {
+  UrlRefreshTimer t;
+  CHECK_FALSE(t.due(5.0, 1.0, 0.0)); // nothing loaded: no window
+  t.loaded(10.0, 1.0);
+  CHECK_FALSE(t.due(10.5, 1.0, 2.5));
+  CHECK(t.due(11.0, 1.0, 2.5));
+  CHECK_FALSE(t.due(11.5, 1.0, 2.5));
+  t.loaded(11.1, 1.0); // the refreshed content arrived: the window stays put
+  CHECK(t.due(12.1, 1.0, 2.5));
+  CHECK_FALSE(t.due(13.1, 1.0, 2.5)); // 3.1 s since the window opened
+  CHECK_FALSE(t.due(20.0, 1.0, 2.5)); // and it stays closed
+  t.close();                          // a url change
+  t.loaded(30.0, 1.0);
+  CHECK(t.due(31.0, 1.0, 2.5));
+  CHECK_FALSE(t.due(40.0, 0.0, 0.0)); // autoRefresh 0 disarms
+  CHECK_FALSE(t.due(40.5, 1.0, 0.0)); // re-armed by a new interval
+  CHECK(t.due(41.5, 1.0, 0.0));       // limit 0: no limit
+}
+
+TEST_CASE("ImageTexture autoRefresh resolves the url again until the time limit") {
+  auto calls = std::make_shared<int>(0);
+  SessionOptions opts;
+  opts.textureResolver = [calls](const std::string &url) {
+    if (url != "cam.png") return TexturePixelResult::makeFailed();
+    return TexturePixelResult::makeReady(grey(static_cast<std::uint8_t>(++*calls)));
+  };
+  auto s = session("<Shape><Appearance><ImageTexture DEF='T' url='\"cam.png\"' autoRefresh='1'"
+                   " autoRefreshTimeLimit='2.5'/></Appearance><Box/></Shape>",
+                   std::move(opts));
+  s->tick(0.0); // opens the window
+  s->fullSnapshot();
+  CHECK(*calls == 1);
+  CHECK(shade(*s) == 1);
+  CHECK(texture(*s).refreshGeneration == 0);
+
+  s->tick(0.5);
+  CHECK_FALSE(updatedMaterial(s->delta()));
+  CHECK(*calls == 1);
+
+  s->tick(1.0);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(*calls == 2);
+  CHECK(shade(*s) == 2);
+  CHECK(texture(*s).refreshGeneration == 1);
+
+  s->tick(2.0);
+  s->delta();
+  CHECK(shade(*s) == 3);
+  s->tick(3.0); // 3 s after the window opened: past autoRefreshTimeLimit
+  s->delta();
+  s->tick(4.0);
+  s->delta();
+  CHECK(*calls == 3);
+  CHECK(shade(*s) == 3);
+}
+
+TEST_CASE("A refresh that is still loading keeps the previous surface") {
+  auto pending = std::make_shared<bool>(false);
+  SessionOptions opts;
+  opts.textureResolver = [pending](const std::string &) {
+    if (*pending) return TexturePixelResult::makePending();
+    return TexturePixelResult::makeReady(grey(200));
+  };
+  auto s = session("<Shape><Appearance><ImageTexture url='\"cam.png\"' autoRefresh='1'/>"
+                   "</Appearance><Box/></Shape>",
+                   std::move(opts));
+  s->tick(0.0);
+  s->fullSnapshot();
+  CHECK(shade(*s) == 200);
+  *pending = true;
+  s->tick(1.0);
+  s->delta();
+  CHECK(texture(*s).refreshGeneration == 1);
+  CHECK(shade(*s) == 200);
+}
+
+TEST_CASE("autoRefresh 0, load FALSE and a url change do not refresh") {
+  auto calls = std::make_shared<int>(0);
+  SessionOptions opts;
+  opts.textureResolver = [calls](const std::string &) {
+    return TexturePixelResult::makeReady(grey(static_cast<std::uint8_t>(++*calls)));
+  };
+  auto s = session("<Shape><Appearance><ImageTexture DEF='T' url='\"a.png\"' autoRefresh='1'/>"
+                   "</Appearance><Box/></Shape>"
+                   "<Shape><Appearance><ImageTexture url='\"b.png\"'/></Appearance><Sphere/></Shape>",
+                   std::move(opts));
+  auto *tex = dynamic_cast<x3d::nodes::ImageTexture *>(s->scene().resolve("T").get());
+  REQUIRE(tex);
+  const auto *refresh = s->context().findSystem<UrlRefreshSystem>();
+  REQUIRE(refresh);
+  s->tick(0.0);
+  s->fullSnapshot();
+  // A url change seen at 0.8 restarts the window: no refresh at 1.0.
+  tex->setUrl(MFString{"c.png"});
+  s->tick(0.8);
+  s->tick(1.0);
+  CHECK(refresh->generation(tex) == 0);
+  s->tick(1.8);
+  CHECK(refresh->generation(tex) == 1);
+  tex->setLoad(false);
+  s->tick(3.0);
+  s->tick(5.0);
+  CHECK(refresh->generation(tex) == 1);
+  CHECK(refresh->revision() == 1); // the autoRefresh 0 texture never refreshed
+}
+
+TEST_CASE("MovieTexture refs carry the refresh generation for the host's decoder") {
+  auto s = session("<Shape><Appearance><MovieTexture url='\"clip.mp4\"' autoRefresh='2'/>"
+                   "</Appearance><Box/></Shape>");
+  s->tick(0.0);
+  s->fullSnapshot();
+  CHECK(texture(*s).source == TextureRef::Source::Movie);
+  CHECK(texture(*s).refreshGeneration == 0);
+  s->tick(2.0);
+  CHECK(updatedMaterial(s->delta()));
+  CHECK(texture(*s).refreshGeneration == 1);
+}
+
+TEST_CASE("Inline autoRefresh unloads the content and loads the url again") {
+  auto loads = std::make_shared<int>(0);
+  SessionOptions opts;
+  opts.inlineResolver = [loads](const std::vector<std::string> &, const std::string &) {
+    ++*loads;
+    const std::string shape = *loads == 1 ? "<Box/>" : "<Sphere/>";
+    auto doc = x3d::codec::parseDocument(
+        "<X3D profile='Full' version='4.0'><Scene><Shape>" + shape + "</Shape></Scene></X3D>",
+        x3d::codec::Encoding::XML);
+    return std::make_shared<Scene>(std::move(doc.scene));
+  };
+  auto s = session("<Inline url='\"part.x3d\"' autoRefresh='1'/>", std::move(opts));
+  s->tick(0.0);
+  s->fullSnapshot();
+  CHECK(*loads == 1);
+  REQUIRE(s->extractor().itemCount() == 1);
+  CHECK(s->extractor().item(0).geometry.node->nodeTypeName() == "Box");
+
+  s->tick(0.5);
+  s->delta();
+  CHECK(*loads == 1);
+  s->tick(1.0);
+  s->delta();
+  CHECK(*loads == 2);
+  REQUIRE(s->extractor().itemCount() == 1);
+  CHECK(s->extractor().item(0).geometry.node->nodeTypeName() == "Sphere");
+  s->tick(2.0);
+  s->delta();
+  CHECK(*loads == 3);
+}
+
+TEST_CASE("ShaderPart autoRefresh fetches the source again") {
+  auto source = std::make_shared<std::string>("void main(){}");
+  SessionOptions opts;
+  opts.meshOptions.shaders.resolver = [source](const std::string &, AssetKind) {
+    return AssetResult::makeReady(std::vector<std::uint8_t>(source->begin(), source->end()));
+  };
+  auto s = session("<Shape><Appearance><ComposedShader language='GLSL'>"
+                   "<ShaderPart type='VERTEX' url='\"v.glsl\"'/>"
+                   "<ShaderPart type='FRAGMENT' url='\"f.glsl\"' autoRefresh='1'/>"
+                   "</ComposedShader></Appearance><Box/></Shape>",
+                   std::move(opts));
+  s->tick(0.0);
+  s->fullSnapshot();
+  REQUIRE(s->extractor().item(0).shaderProgram.has_value());
+  CHECK(s->extractor().item(0).shaderProgram->stages[1].source == "void main(){}");
+  *source = "void main(){discard;}";
+  s->tick(0.5);
+  s->delta();
+  CHECK(s->extractor().item(0).shaderProgram->stages[1].source == "void main(){}");
+  s->tick(1.0);
+  CHECK(updatedMaterial(s->delta()));
+  REQUIRE(s->extractor().item(0).shaderProgram.has_value());
+  CHECK(s->extractor().item(0).shaderProgram->stages[1].source == "void main(){discard;}");
+  // The vertex part has no autoRefresh, but the program is selected as a whole.
+  CHECK(s->extractor().item(0).shaderProgram->stages[0].source == "void main(){discard;}");
+}
+
+TEST_CASE("FontLibrary descriptors change on a refresh so the backend fetches again") {
+  auto s = session("<FontLibrary family='Sign' url='\"sign.ttf\"' autoRefresh='1'/>");
+  s->tick(0.0);
+  s->fullSnapshot();
+  auto fonts = s->extractor().fontLibraries();
+  REQUIRE(fonts.size() == 1);
+  CHECK(fonts[0].refreshGeneration == 0);
+  s->tick(1.0);
+  const auto refreshed = s->extractor().fontLibraries();
+  REQUIRE(refreshed.size() == 1);
+  CHECK(refreshed[0].refreshGeneration == 1);
+  CHECK_FALSE(refreshed[0] == fonts[0]);
+}

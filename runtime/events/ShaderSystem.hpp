@@ -14,12 +14,15 @@
 //     `TRUE`. Edits take effect immediately; activate re-resolves urls and
 //     re-runs the validator (an interpretation recorded in the requirements
 //     audit: §31.3.2 leaves activation conditions to each language).
+//   * A §9.3.2 autoRefresh of any url node (UrlRefreshSystem) re-evaluates,
+//     so a refreshed part's source is fetched and validated again.
 // Selection logic and its options live in runtime/extract/ShaderExtract.hpp.
 #ifndef X3D_RUNTIME_SHADER_SYSTEM_HPP
 #define X3D_RUNTIME_SHADER_SYSTEM_HPP
 
 #include "X3DExecutionContext.hpp"
 #include "X3DSystem.hpp"
+#include "UrlRefreshSystem.hpp"
 #include "ShaderExtract.hpp"
 #include "x3d/nodes/Appearance.hpp"
 #include "x3d/nodes/ShaderPart.hpp"
@@ -27,6 +30,7 @@
 #include "x3d/nodes/X3DShaderNode.hpp"
 
 #include <any>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -88,9 +92,15 @@ private:
   std::unordered_set<const X3DNode *> forced_; // activate `TRUE` since last update
   bool dirty_ = true;
   bool retry_ = false; // a candidate's url was Pending
+  std::uint64_t refreshRevision_ = 0; // UrlRefreshSystem::revision() last seen
 };
 
 inline void ShaderSystem::update(double, X3DExecutionContext &ctx) {
+  if (const auto *refresh = ctx.findSystem<UrlRefreshSystem>();
+      refresh && refresh->revision() != refreshRevision_) {
+    refreshRevision_ = refresh->revision();
+    dirty_ = true;
+  }
   if (!dirty_ && !retry_) return;
   dirty_ = false;
   retry_ = false;

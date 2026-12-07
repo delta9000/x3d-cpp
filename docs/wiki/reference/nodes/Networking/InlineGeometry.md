@@ -30,8 +30,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
-| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.1 | 1 | **Gap:** URL-AUTOREFRESH (open) |
-| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.1 | 1 | **Gap:** URL-AUTOREFRESH (open) |
+| `autoRefresh` | SFTime | inputOutput | `0` | [0, ∞) | 4.1 | 1 | URL-AUTOREFRESH (fixed) |
+| `autoRefreshTimeLimit` | SFTime | inputOutput | `3600` | [0, ∞) | 4.1 | 1 | URL-AUTOREFRESH (fixed) |
 | `description` | SFString | inputOutput |  |  | 4.1 | — |  |
 | `load` | SFBool | inputOutput | `true` |  | 4.1 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 4.1 | 1 |  |
@@ -41,12 +41,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **URL-AUTOREFRESH** [minor/open] (9.3.2): autoRefresh and autoRefreshTimeLimit are honoured only by Script; every other url node loads its asset once.
-    - ScriptSystem::runAutoRefresh reloads a Script on the interval (SCRIPT-AUTOREFRESH); no other system reads the two fields.
 - **X41-UOM-DRAFT-DIFFS** [minor/open · uom] (43.3.1): Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7).
     - Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no set\_smooth until smooth is writable.
 
-??? note "Fixed and closed findings (8)"
+??? note "Fixed and closed findings (9)"
 
     - **DELTA-PACKED-PAYLOAD** [major/fixed] (ISO/IEC 19775-1 4.4.8): Packed geometry deltas refresh resolver payloads and retry Pending placements.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -56,6 +54,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **V41-BINDINGS** [major/fixed] (ISO/IEC 19775-1 v4.1): The bindings were generated from the X3D 4.0 UOM, so 4.1 nodes and fields had no type: XML kept them opaque, ClassicVRML and JSON dropped them, and a 4.0 file using them passed silently.
     - **V41-INLINE-GEOMETRY** [major/fixed] (ISO/IEC 19775-1 v4.1 Networking component): InlineGeometry parsed and round-tripped but its url was not loaded into geometry.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **URL-AUTOREFRESH** [minor/fixed] (9.3.2): autoRefresh and autoRefreshTimeLimit reload every url node's content through its resolver; before, only Script refreshed.
 
 ## Scenes
 

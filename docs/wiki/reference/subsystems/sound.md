@@ -2,7 +2,7 @@
 title: Sound
 summary: X3D Sound graphs, supported fields, and the AudioBackend interface.
 tags: [reference, subsystem, sound, audio, seam]
-updated: 2026-12-06
+updated: 2026-12-07
 related:
   - ../../explanation/decisions/0020-sound-seam.md
   - ../../explanation/decisions/0026-audiobackend-second-backend-swap-test.md
@@ -206,7 +206,10 @@ is false.
 | `MovieTexture` | Resolves a movie when `load` is true and passes its bytes to `setMovieAudioDecoder`. Successful audio decode emits `hasSound`. Playback uses activation `speed`. The host supplies the movie duration separately through `reportMovieDuration`. |
 
 A missing resolver or audio decoder leaves the associated file sources silent
-and pending: they load once the host sets them.
+and pending: they load once the host sets them. An
+[autoRefresh](system-asset-io.md#autorefresh) of an AudioClip, a url
+BufferAudioSource or a MovieTexture decodes the media again and swaps the new
+Buffer in once it is Ready.
 `io::wav::makeWavDecoder()` decodes WAV PCM or float samples and downmixes to
 mono. `io::plmpeg::makePlMpegMovieAudioDecoder()` decodes MP2 audio from MPEG
 program streams.
@@ -215,7 +218,7 @@ program streams.
 |---|---|
 | `Sound.priority`, `AudioClip.description` | Unused. |
 | `SpatialSound.priority` | The built-in panner has no voice prioritization. |
-| `BufferAudioSource.autoRefresh`, `autoRefreshTimeLimit`, `description` | Unused. The url asset loads once. |
+| `BufferAudioSource.description` | Unused. |
 | `AudioDestination.maxChannelCount` | The render call determines the output width. |
 | `StreamAudioSource.channelCountMode`, `channelInterpretation` | These govern input mixing, and a source has no inputs. |
 
