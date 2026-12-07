@@ -53,8 +53,10 @@ the node:
    listeners and the ROUTEs from the field all see an ordinary input event.
 
 Until the function returns, a read of the field gives its previous value.
-Context retirement drains the cascade once after the scripts' `shutdown()`,
-so writes made there still arrive.
+When a context with Scripts retires, it drops events still queued (the host
+may already have destroyed their nodes), runs the scripts' `shutdown()` and
+then drains the cascade once, so writes made there still arrive. A context
+without Scripts delivers nothing at retirement.
 
 A write to the Script's own fields is unchanged: it is posted at once.
 
