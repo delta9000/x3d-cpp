@@ -18,9 +18,9 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | [AudioDestination](AudioDestination.md) | 2 | ✓ | — | — | 1 | 4/11 | — |
 | [BiquadFilter](BiquadFilter.md) | 2 | ✓ | — | ✓ | 1 | 4/20 | — |
 | [BufferAudioSource](BufferAudioSource.md) | 2 | ✓ | — | ✓ | 1 | 4/29 | — |
-| [ChannelMerger](ChannelMerger.md) | 2 | ✓ | — | — | 1 | 4/8 | — |
-| [ChannelSelector](ChannelSelector.md) | 2 | ✓ | — | — | 1 | 4/9 | — |
-| [ChannelSplitter](ChannelSplitter.md) | 2 | ◑ | — | — | 1 | 4/9 | UOM-SND-1 |
+| [ChannelMerger](ChannelMerger.md) | 2 | ◑ | — | — | 1 | 4/8 | SND-ENABLED-IGNORED |
+| [ChannelSelector](ChannelSelector.md) | 2 | ◑ | — | — | 1 | 4/9 | SND-ENABLED-IGNORED |
+| [ChannelSplitter](ChannelSplitter.md) | 2 | ◑ | — | — | 1 | 4/9 | SND-ENABLED-IGNORED, UOM-SND-1 |
 | [Convolver](Convolver.md) | 2 | ✓ | — | ✓ | 1 | 5/18 | — |
 | [Delay](Delay.md) | 2 | ◑ | — | ◑ | 1 | 4/18 | UOM-SND-1 |
 | [DynamicsCompressor](DynamicsCompressor.md) | 2 | ✓ | — | ✓ | 1 | 5/22 | — |
@@ -28,9 +28,9 @@ Levels 1, 2 · profiles: Immersive, Full. Status columns are explained in the [n
 | [ListenerPointSource](ListenerPointSource.md) | 2 | ◑ | — | ? | 1 | 4/16 | UOM-SND-1 |
 | [MicrophoneSource](MicrophoneSource.md) | 2 | ✓ | — | ✓ | 1 | 4/12 | — |
 | [OscillatorSource](OscillatorSource.md) | 2 | ✓ | — | ✓ | 5 | 10/14 | — |
-| [PeriodicWave](PeriodicWave.md) | 2 | ✓ | — | — | 1 | 4/6 | — |
-| [Sound](Sound.md) | 1 | ◑ | — | — | 1 | 5/13 | SND-UNUSED-FIELDS, UOM-SND-1 |
-| [SpatialSound](SpatialSound.md) | 2 | ◑ | — | — | 1 | 4/19 | SND-UNUSED-FIELDS |
+| [PeriodicWave](PeriodicWave.md) | 2 | ◑ | — | — | 1 | 4/6 | SND-ENABLED-IGNORED |
+| [Sound](Sound.md) | 1 | ◑ | — | — | 1 | 5/13 | SND-ENABLED-IGNORED, SND-UNUSED-FIELDS, UOM-SND-1 |
+| [SpatialSound](SpatialSound.md) | 2 | ◑ | — | — | 1 | 4/19 | SND-ENABLED-IGNORED, SND-UNUSED-FIELDS |
 | [StreamAudioDestination](StreamAudioDestination.md) | 2 | ◑ | — | — | 1 | 4/11 | UOM-SND-1 |
 | [StreamAudioSource](StreamAudioSource.md) | 2 | ◑ | — | ◑ | 1 | 4/14 | UOM-SND-1 |
 | [WaveShaper](WaveShaper.md) | 2 | ◑ | — | ◑ | 1 | 4/18 | UOM-SND-1 |

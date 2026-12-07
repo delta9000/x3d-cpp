@@ -41,10 +41,10 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `body2Axis` | SFVec3f | outputOnly |  |  | 3.2 | 1 |  |
 | `forceOutput` | MFString | inputOutput | `"NONE"` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
-| `stop1Bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 |  |
-| `stop1ErrorCorrection` | SFFloat | inputOutput | `0.8` | [0, 1] | 3.2 | — |  |
-| `stop2Bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | — |  |
-| `stop2ErrorCorrection` | SFFloat | inputOutput | `0.8` | [0, 1] | 3.2 | 1 |  |
+| `stop1Bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | 1 | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop1ErrorCorrection` | SFFloat | inputOutput | `0.8` | [0, 1] | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop2Bounce` | SFFloat | inputOutput | `0` | [0, 1] | 3.2 | — | CONF-RBP-JOINTS (fixed, interpretation) |
+| `stop2ErrorCorrection` | SFFloat | inputOutput | `0.8` | [0, 1] | 3.2 | 1 | CONF-RBP-JOINTS (fixed, interpretation) |
 
 ## Findings
 
@@ -52,7 +52,7 @@ No open or deferred findings.
 
 ??? note "Fixed and closed findings (7)"
 
-    - **CONF-RBP-JOINTS** [major/fixed] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
+    - **CONF-RBP-JOINTS** [major/fixed · interpretation] (37): Compound joints are unsupported (only BallJoint/SingleAxisHingeJoint/SliderJoint map to constraints); DoubleAxisHingeJoint/MotorJoint/UniversalJoint are skipped with a note.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
     - **RBP-STEP-ORDER-AND-WRITES** [major/fixed] (37.2.2.1, 37.4.10, 37.3.3): The physics step ran before the timestamp's ROUTEs, author writes to a body's pose and velocities were overwritten, velocities were never reported, Jolt's default damping slowed every body, and joint anchor outputs were world points.

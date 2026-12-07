@@ -38,7 +38,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `direction` | SFVec3f | inputOutput | `0 0 1` |  | 4.0 | — |  |
 | `distanceModel` | SFString | inputOutput | `INVERSE` |  | 4.0 | 1 |  |
 | `dopplerEnabled` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
-| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
+| `enabled` | SFBool | inputOutput | `true` |  | 4.0 | — | **Gap:** SND-ENABLED-IGNORED (open) |
 | `enableHRTF` | SFBool | inputOutput | `false` |  | 4.0 | — |  |
 | `gain` | SFFloat | inputOutput | `1` |  | 4.0 | — |  |
 | `intensity` | SFFloat | inputOutput | `1` | [0, 1] | 4.0 | — |  |
@@ -52,6 +52,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
+- **SND-ENABLED-IGNORED** [minor/open] (16.4): enabled is not read on Sound, SpatialSound, the three channel nodes or PeriodicWave: setting it FALSE does not silence or bypass the node.
+    - SoundSystem passes enabled to the backend for sources, processors and AudioDestination/StreamAudioDestination only; channelParams carries gain and the channel modes but not enabled, and the Sound and SpatialSound panners have no enabled parameter.
 - **SND-UNUSED-FIELDS** [minor/open] (16.4.12, 16.4.13, 16.4.1, 12.4.2): Sound and SpatialSound priority are unused, and AcousticProperties is not read: surfaces carry no acoustic model.
     - The built-in mixer has no voice prioritization or surface reflection model; Sound subsystem page, Other field or node table.
 

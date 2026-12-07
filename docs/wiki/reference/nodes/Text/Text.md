@@ -19,7 +19,7 @@ Text is a 2D (flat) geometry node that can contain multiple lines of string valu
 | Specification | [Text](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#Text) (4.1 draft) |
 | Inherits | X3DGeometryNode |
 | containerField | `geometry` |
-| Support | ✓ No open finding |
+| Support | ◑ Open findings below |
 | Extraction | Extracted as geometry |
 | Behaviour | — Not an event-driven node |
 | Scenes | 5, touching 7 of 9 fields |
@@ -36,13 +36,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `maxExtent` | SFFloat | inputOutput | `0.0` | [0, ∞) | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `origin` | SFVec3f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (fixed) |
-| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — |  |
+| `solid` | SFBool | initializeOnly | `false` |  | 3.0 | — | **Gap:** TEXT-SOLID (open) |
 | `string` | MFString | inputOutput |  |  | 3.0 | 3 |  |
 | `textBounds` | SFVec2f | outputOnly |  |  | 3.2 | 2 | TEXT-BOUNDS-EVENTS (fixed) |
 
 ## Findings
 
-No open or deferred findings.
+- **TEXT-SOLID** [low/open] (15.4.2): Text.solid is not read: the glyph mesh is always two-sided, so solid TRUE does not cull back faces.
+    - buildLocalMesh reads solid for every geometry, but Text returns the mesh from buildTextMesh, which sets solid FALSE.
 
 ??? note "Fixed and closed findings (13)"
 
