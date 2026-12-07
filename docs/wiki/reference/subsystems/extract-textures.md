@@ -270,7 +270,9 @@ A RenderedTexture is drawn by the consumer from a separate scene, its
   `TextureRef::extSampler`: boundary modes S/T/R (`REPEAT`, `CLAMP`,
   `CLAMP_TO_EDGE`, `CLAMP_TO_BOUNDARY`, `MIRRORED_REPEAT`),
   magnification/minification filters, `generateMipMaps`, anisotropy, and
-  `borderColor`.
+  `borderColor`, plus three hints the SDK does not act on: `borderWidth`
+  (clamped to 0..1), `texturePriority` (clamped to 0..1) and
+  `textureCompression` (`TextureCompression`, default `Fastest`).
 - When a `TextureProperties` node is present it governs and the texture node's
   `repeatS`/`repeatT` are ignored (§18.4.9); otherwise the boundary modes
   derive from `repeatS`/`repeatT` (`Repeat` / `ClampToEdge` per §18.2.3).

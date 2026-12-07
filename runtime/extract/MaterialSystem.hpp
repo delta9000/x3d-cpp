@@ -415,6 +415,33 @@ inline MaterialDesc materialOf(const X3DNode *appearance) {
         (bm.model == m.model) && sameTextureSlotSet(m.textures, bm.textures);
     m.backMaterial = std::make_unique<MaterialDesc>(std::move(bm));
     m.doubleSided = true;
+  } else if (material->nodeTypeName() == "TwoSidedMaterial") {
+    // §12.4.7: TwoSidedMaterial lights both sides. With separateBackColor FALSE
+    // the front fields colour both sides; with TRUE the back* fields colour the
+    // back faces, carried as a Phong backMaterial with the front's textures.
+    m.doubleSided = true;
+    if (geombounds::getField<bool>(*material, "separateBackColor", false)) {
+      MaterialDesc bm;
+      bm.model = MaterialModel::Phong;
+      bm.alphaMode = m.alphaMode;
+      bm.alphaCutoff = m.alphaCutoff;
+      bm.doubleSided = true;
+      bm.phong.ambientIntensity =
+          geombounds::getField<float>(*material, "backAmbientIntensity", 0.2f);
+      bm.phong.diffuse = geombounds::getField<SFColor>(*material, "backDiffuseColor",
+                                                      SFColor{0.8f, 0.8f, 0.8f});
+      bm.emissive = geombounds::getField<SFColor>(*material, "backEmissiveColor",
+                                                 SFColor{0.0f, 0.0f, 0.0f});
+      bm.phong.shininess = geombounds::getField<float>(*material, "backShininess", 0.2f);
+      bm.phong.specular = geombounds::getField<SFColor>(*material, "backSpecularColor",
+                                                       SFColor{0.0f, 0.0f, 0.0f});
+      bm.transparency = geombounds::getField<float>(*material, "backTransparency", 0.0f);
+      bm.textures = m.textures;
+      bm.line = m.line;
+      bm.point = m.point;
+      bm.fill = m.fill;
+      m.backMaterial = std::make_unique<MaterialDesc>(std::move(bm));
+    }
   }
 
   return m;

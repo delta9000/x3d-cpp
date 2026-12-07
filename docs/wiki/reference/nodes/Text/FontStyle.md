@@ -19,7 +19,7 @@ FontStyle is an X3DFontStyleNode that defines the size, family, justification, a
 | Specification | [FontStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/text.html#FontStyle) (4.1 draft) |
 | Inherits | X3DFontStyleNode |
 | containerField | `fontStyle` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 2, touching 6 of 9 fields |
@@ -33,7 +33,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `family` | MFString | inputOutput | `"SERIF"` |  | 3.0 | 1 |  |
 | `horizontal` | SFBool | inputOutput | `true` |  | 3.0 | — |  |
 | `justify` | MFString | inputOutput | `"BEGIN"` |  | 3.0 | 2 |  |
-| `language` | SFString | inputOutput |  |  | 3.0 | — | **Gap:** TEXT-FONT-LANGUAGE (open) |
+| `language` | SFString | inputOutput |  |  | 3.0 | — | TEXT-FONT-LANGUAGE (fixed) |
 | `leftToRight` | SFBool | inputOutput | `true` |  | 3.0 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.0 | — |  |
 | `size` | SFFloat | inputOutput | `1.0` | (0, ∞) | 3.0 | 1 |  |
@@ -42,9 +42,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **TEXT-FONT-LANGUAGE** [low/open] (15.4.1): FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (12)"
+??? note "Fixed and closed findings (13)"
 
     - **ENC-VRML97-WRITE** [major/fixed] (ISO/IEC 14772-1 §6 and Annex A): VRML97 export preserves representable scene data and reports omissions.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -58,6 +58,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **SEAM-TEXT-METRICS** [minor/closed] (15.4.2, 15.4.1): Text used fixed ascent and descent for layout and stretched glyph quads to their advance cells.
     - **TXT-5** [minor/closed] (15.2.2.2): family[] MFString fallback not iterated — should skip unsupported families and fall back to the next entry via the FontMetrics seam.
+    - **TEXT-FONT-LANGUAGE** [low/fixed] (15.4.1): FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it.
 
 ## Scenes
 

@@ -420,6 +420,42 @@ TEST_CASE("C feed: collision proxies are opt-in") {
   CHECK(legacy.items.size() == 1);
 }
 
+TEST_CASE("C feed: bboxDisplay boxes and radio PDU visuals") {
+  Session s(R"(<X3D profile='Full' version='4.1'><Scene>
+    <Transform DEF='T' translation='5 0 0' bboxDisplay='true'>
+      <Shape><Box size='2 4 6'/></Shape>
+      <ReceiverPdu DEF='R' whichGeometry='0' bboxSize='1 1 1'/>
+      <SignalPdu whichGeometry='-1'/>
+    </Transform>
+    <Group><Shape><Sphere/></Shape></Group>
+  </Scene></X3D>)");
+  const x3d_node *t = nullptr, *r = nullptr;
+  REQUIRE(x3d_session_find_def(s.session, "T", &t) == X3D_OK);
+  REQUIRE(x3d_session_find_def(s.session, "R", &r) == X3D_OK);
+
+  size_t boxes = 0;
+  REQUIRE(x3d_session_bbox_display_count(s.session, &boxes) == X3D_OK);
+  REQUIRE(boxes == 1);
+  x3d_bbox_display_data box{};
+  REQUIRE(x3d_session_bbox_display(s.session, 0, &box) == X3D_OK);
+  CHECK(box.node == t);
+  CHECK(box.world[12] == doctest::Approx(5));
+  CHECK(box.size[2] == doctest::Approx(6));
+  CHECK(box.authored == 0);
+  CHECK(box.target == 0);
+  CHECK(x3d_session_bbox_display(s.session, 1, &box) == X3D_ERR_NOT_FOUND);
+
+  size_t pdus = 0;
+  REQUIRE(x3d_session_pdu_visual_count(s.session, &pdus) == X3D_OK);
+  REQUIRE(pdus == 1); // whichGeometry -1 is not listed
+  x3d_pdu_visual_data pdu{};
+  REQUIRE(x3d_session_pdu_visual(s.session, 0, &pdu) == X3D_OK);
+  CHECK(pdu.node == r);
+  CHECK(pdu.which_geometry == 0);
+  CHECK(pdu.world[12] == doctest::Approx(5));
+  CHECK(pdu.bbox_size[0] == doctest::Approx(1));
+}
+
 TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transforms") {
   Session s(R"(<X3D profile='Full' version='4.0'><Scene>
     <Shape><Appearance>
@@ -429,7 +465,8 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
                            boundaryModeT='CLAMP_TO_BOUNDARY' borderColor='1 0 0 1'
                            magnificationFilter='NEAREST_PIXEL'
                            minificationFilter='AVG_PIXEL_AVG_MIPMAP' generateMipMaps='true'
-                           anisotropicDegree='4'/>
+                           anisotropicDegree='4' borderWidth='1' texturePriority='0.5'
+                           textureCompression='NICEST'/>
       </PixelTexture>
       <TextureTransform scale='2 2'/>
     </Appearance>
@@ -457,6 +494,9 @@ TEST_CASE("C feed: texture sampling, generated coordinates and 3D texture transf
       CHECK(t.min_filter == X3D_MIN_AVG_PIXEL_AVG_MIPMAP);
       CHECK(t.generate_mipmaps == 1);
       CHECK(t.anisotropic_degree == doctest::Approx(4));
+      CHECK(t.border_width == 1);
+      CHECK(t.texture_priority == doctest::Approx(0.5));
+      CHECK(t.texture_compression == X3D_TEXTURE_COMPRESSION_NICEST);
       CHECK(t.has_tex_coord_gen == 1);
       CHECK(t.tex_coord_gen_mode == X3D_TEXGEN_COORD_EYE);
       CHECK(t.generated_transform[0] == doctest::Approx(2));

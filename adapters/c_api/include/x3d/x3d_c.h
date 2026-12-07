@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define X3D_C_API_VERSION 2u
+#define X3D_C_API_VERSION 3u
 
 typedef int32_t x3d_status;
 enum {
@@ -425,6 +425,13 @@ enum {
   X3D_TEXGEN_SPHERE_REFLECT = 10, X3D_TEXGEN_SPHERE_REFLECT_LOCAL = 11
 };
 
+typedef uint32_t x3d_texture_compression;
+enum {
+  X3D_TEXTURE_COMPRESSION_DEFAULT = 1, X3D_TEXTURE_COMPRESSION_FASTEST = 2,
+  X3D_TEXTURE_COMPRESSION_HIGH = 3, X3D_TEXTURE_COMPRESSION_LOW = 4,
+  X3D_TEXTURE_COMPRESSION_MEDIUM = 5, X3D_TEXTURE_COMPRESSION_NICEST = 6
+};
+
 typedef struct x3d_texture_data {
   x3d_texture_slot slot;
   x3d_texture_source source;
@@ -464,6 +471,10 @@ typedef struct x3d_texture_data {
   /* §33.4.4 TextureTransform3D / TextureTransformMatrix3D: row-major 4x4 on
    * (s, t, r, 1); identity without one. */
   float texture3d_matrix[16];
+  /* §18.4.9 TextureProperties hints, not acted on by the SDK. */
+  int32_t border_width;          /* 0 or 1 texels. */
+  float texture_priority;        /* 0 (lowest) to 1. */
+  x3d_texture_compression texture_compression;
 } x3d_texture_data;
 
 /* An owned copy of the placement's material and texture descriptors. */
@@ -704,6 +715,36 @@ X3D_C_API x3d_status x3d_session_rendered_texture(const x3d_session *session, si
 X3D_C_API x3d_status x3d_session_rendered_texture_environment(const x3d_session *session,
                                                              size_t index,
                                                              x3d_environment **out);
+
+/* ---- Render feed: renderer hints ---- */
+
+typedef struct x3d_bbox_display_data {
+  const x3d_node *node;        /* Valid until the session is destroyed. */
+  float world[16];             /* Column-major; maps the box to world space. */
+  float center[3];             /* In the node's coordinate system. */
+  float size[3];
+  uint8_t authored;            /* 1: from bboxSize; 0: covers the emitted meshes below. */
+  int32_t layer;               /* x3d_layer_data.ordinal of the layer it is drawn in. */
+  uint64_t target;             /* x3d_session_item_render_target of the placements below. */
+} x3d_bbox_display_data;
+/* §10.3.1: one entry per placement of a node with bboxDisplay TRUE that has
+ * emitted geometry below it, as of the last extraction. */
+X3D_C_API x3d_status x3d_session_bbox_display_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_bbox_display(const x3d_session *session, size_t index,
+                                             x3d_bbox_display_data *out);
+
+typedef struct x3d_pdu_visual_data {
+  const x3d_node *node;        /* ReceiverPdu, SignalPdu or TransmitterPdu. */
+  float world[16];             /* Column-major. */
+  int32_t which_geometry;      /* 0 text trace, 1 default geometry, >1 host states. */
+  float bbox_center[3];
+  float bbox_size[3];          /* -1 -1 -1 when unspecified. */
+} x3d_pdu_visual_data;
+/* §28.4.4-28.4.6: the displayed radio PDU placements whose whichGeometry is
+ * not -1, for the host to visualize. Values are read at the call. */
+X3D_C_API x3d_status x3d_session_pdu_visual_count(const x3d_session *session, size_t *out);
+X3D_C_API x3d_status x3d_session_pdu_visual(const x3d_session *session, size_t index,
+                                           x3d_pdu_visual_data *out);
 
 /* ---- Render feed: particles, volumes, splats ---- */
 

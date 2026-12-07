@@ -8,6 +8,22 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 
 ### Added
 
+- **Renderer data for fields the runtime ignored.** `TwoSidedMaterial` sets
+  `MaterialDesc::doubleSided` and, with `separateBackColor`, a Phong
+  `backMaterial` from its back* fields. `SceneExtractor::boundingBoxDisplays()`
+  lists every placement with `bboxDisplay` TRUE and its box, and
+  `disPduVisuals()` the radio PDU placements to draw for `whichGeometry`.
+  `ExtendedSamplerParams` carries TextureProperties `borderWidth`,
+  `texturePriority` and `textureCompression`. `FontKey::language` and
+  `TextGlyphRequest::language` carry FontStyle and ScreenFontStyle
+  `language` to the font backend. NurbsSet members are tessellated as a unit
+  scaled by `tessellationScale` (`nurbsSetSegments`). `hanim::solveJointChainIK`
+  is a CCD inverse kinematics solver weighted by HAnimJoint `stiffness`.
+  The C ABI moves to major 3 (`libx3d_c.so.3`, symbol version `X3D_C_3`):
+  `x3d_texture_data` gains `border_width`, `texture_priority` and
+  `texture_compression`, and `x3d_session_bbox_display*` and
+  `x3d_session_pdu_visual*` list the boxes and PDU visuals.
+
 - **C load limits and cancel.** `x3d_load_options` with
   `x3d_doc_load_memory_with_options` and `x3d_doc_load_file_with_options`
   sets the parse work limits and a timeout. An `x3d_cancel`, requestable

@@ -48,6 +48,7 @@
 #include "x3d/nodes/HAnimJoint.hpp"
 #include "x3d/nodes/MultiTextureCoordinate.hpp"
 #include "x3d/nodes/NurbsCurve.hpp"
+#include "x3d/nodes/NurbsSet.hpp"
 #include "x3d/nodes/OrthoViewpoint.hpp"
 #include "x3d/nodes/Shape.hpp"
 #include "x3d/nodes/Text.hpp"
@@ -165,6 +166,37 @@ struct RenderItem {
 // placement; a scoped one only placements whose path passes through its
 // enclosing grouping placement (a root-level projector lights the whole scene).
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item);
+
+// §10.3.1 bboxDisplay: one placement of a bounded node (X3DBoundedObject or
+// Shape) whose bboxDisplay is TRUE. The box is in the node's own coordinate
+// system (inside a Transform's transform); `world` maps it to world space.
+// `authored` is TRUE when bboxSize gives the box, FALSE when it is computed
+// from the emitted geometry below the placement. Drawing it is a hint.
+struct BoundingBoxDisplayDesc {
+  const X3DNode *node = nullptr;
+  PathKey path;                      // root..node placement
+  Mat4 world = Mat4::identity();
+  SFVec3f center{0.0f, 0.0f, 0.0f};
+  SFVec3f size{0.0f, 0.0f, 0.0f};
+  bool authored = false;
+  int layer = 0;                           // as RenderItem::layer
+  const X3DNode *renderedTexture = nullptr; // as RenderItem::renderedTexture
+};
+
+// §28.4.4-28.4.6: a displayed placement of a ReceiverPdu, SignalPdu or
+// TransmitterPdu whose whichGeometry is not -1. These nodes have no geometry
+// field: the host draws the visualization whichGeometry selects (0 a text
+// trace, 1 the default geometry, higher values host-defined states) at
+// `world`, inside the node's bounding box (bboxCenter, bboxSize; size -1 is
+// unspecified).
+struct DisPduVisualDesc {
+  const X3DNode *node = nullptr;
+  PathKey path;                      // root..node placement
+  Mat4 world = Mat4::identity();
+  int whichGeometry = 1;
+  SFVec3f bboxCenter{0.0f, 0.0f, 0.0f};
+  SFVec3f bboxSize{-1.0f, -1.0f, -1.0f};
+};
 
 /// A global EnvironmentLight lights every placement of its scene; a scoped one
 /// only placements whose path passes through its enclosing grouping placement.
@@ -485,6 +517,16 @@ public:
   // not use ctx.worldBounds(root), which is first-path and undercounts a second
   // USE placement.
   Aabb sceneWorldBounds() const;
+
+  // §10.3.1: every placement of a node with bboxDisplay TRUE that has emitted
+  // geometry below it in the current snapshot, ordered by the first emitted
+  // item under each placement. A host that
+  // honours the hint draws each box as an outline.
+  std::vector<BoundingBoxDisplayDesc> boundingBoxDisplays() const;
+
+  // §28.4.4-28.4.6: the displayed radio PDU placements to visualize, in walk
+  // order (see DisPduVisualDesc). Values are read at call time.
+  std::vector<DisPduVisualDesc> disPduVisuals() const;
 
   // Counts Shapes with unsupported geometry by node type, accumulating since
   // the last fullSnapshot(). Recognized geometry that emits no mesh is excluded.
@@ -829,6 +871,13 @@ private:
   // §18.4.7: the RenderedTextures found by the last walk (rendered::collect).
   std::vector<const X3DNode *> renderedTextureNodes_;
   std::vector<const X3DNode *> fontLibraryNodes_;
+  // §27.4.8: each NURBS surface held by a NurbsSet -> that set (the first in
+  // scene order when several hold it). Rebuilt by every snapshot.
+  std::unordered_map<const X3DNode *, const X3DNode *> nurbsSetOf_;
+  // Paths of the ReceiverPdu/SignalPdu/TransmitterPdu placements walked by
+  // the last snapshot (disPduVisuals).
+  std::vector<PathKey> disPduPaths_;
+  std::unordered_set<PathKey, PathKeyHash, PathKeyEqual> disPduPathSet_;
   bool textInvalidated_ = false;
   struct ReportedLoad {
     std::weak_ptr<X3DNode> node;

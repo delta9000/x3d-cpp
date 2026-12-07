@@ -59,7 +59,7 @@
             "CADGeometry/cad-assembly",
             "CADGeometry/hidden-name-cascade-finishes-in-one-tick"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -110,7 +110,7 @@
             "CADGeometry/hidden-name-cascade-finishes-in-one-tick",
             "CADGeometry/null-face-detaches-and-reattaches-shape"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -158,7 +158,7 @@
             "CADGeometry/cad-layer",
             "CADGeometry/layers-share-one-part-state"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -215,7 +215,7 @@
             "CADGeometry/hidden-name-cascade-finishes-in-one-tick",
             "CADGeometry/layers-share-one-part-state"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -1168,7 +1168,7 @@
           "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1227,10 +1227,10 @@
             "DIS/receiver-pdu",
             "DIS/unsigned-identifier-endpoints"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1279,10 +1279,10 @@
           "scenes": [
             "DIS/signal-pdu"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "28.2.3, 28.3; 28.2.3; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 28.4.4, 28.4.5, 28.4.6",
           "exists": true,
@@ -1331,7 +1331,7 @@
           "scenes": [
             "DIS/transmitter-pdu"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -4018,7 +4018,7 @@
           "scenes": [
             "Geospatial/geo-lod"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -4068,7 +4068,7 @@
             "Geospatial/geo-position-interpolator",
             "Geospatial/geo-touch-sensor"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -4400,7 +4400,7 @@
           "scenes": [
             "Geospatial/geo-transform"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -4579,7 +4579,7 @@
             "Grouping/child-list-idempotence",
             "Grouping/group"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -4621,7 +4621,7 @@
           "scenes": [
             "Grouping/static-group"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -4683,7 +4683,7 @@
             "Grouping/transform-and-switch",
             "Grouping/unselected-branch-event-cascade"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -4801,7 +4801,7 @@
             "Grouping/unselected-branch-event-cascade",
             "Grouping/zero-scale-recovery"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -4950,7 +4950,7 @@
             "HAnim/description-cascade-completes-in-one-timestamp",
             "HAnim/hanim-humanoid"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -5022,7 +5022,7 @@
             "HAnim/duplicate-additions-and-absent-removals-are-ignored",
             "HAnim/hanim-joint"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -5190,7 +5190,7 @@
             "HAnim/hanim-segment",
             "HAnim/shared-coordinate-edits-reshape-the-segment"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -5242,7 +5242,7 @@
           "scenes": [
             "HAnim/hanim-site"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -6256,7 +6256,7 @@
             "Layering/shared-children-have-independent-membership",
             "Layering/viewport"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -6391,7 +6391,7 @@
             "Layout/layout-group",
             "Layout/replacing-one-shared-layout-reference"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -6494,7 +6494,7 @@
           "scenes": [
             "Layout/screen-font-style"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -6539,7 +6539,7 @@
           "scenes": [
             "Layout/screen-group"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -7187,7 +7187,7 @@
           "scenes": [
             "NURBS/nurbs-set"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -7452,10 +7452,10 @@
             "Navigation/billboard",
             "Navigation/viewer-alignment-follows-roll"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
-          "behaves": "partial",
+          "behaves": "yes",
           "behavioral": true,
           "clause": "23.2.4, 23.3.2; 23.4.2; ISO/IEC 14772-1 \u00a76 and Annex A; 10.2.1; 4.4.2.2, 4.4.8.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8; ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2; ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10; 4.4.3, 4.4.8.2; 10.3.1, 18.4.9",
           "exists": true,
@@ -7497,7 +7497,7 @@
           "scenes": [
             "Navigation/collision"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -7543,7 +7543,7 @@
             "Navigation/inactive-detail-still-routes-events",
             "Navigation/lod"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -7908,7 +7908,7 @@
             "Networking/missing-viewpoint-ignores-activation",
             "Networking/viewpoint-completion-starts-dependent-load"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -8407,7 +8407,7 @@
             "ParticleSystems/routed-position-precedes-restarted-emission",
             "ParticleSystems/shared-emitter-keeps-independent-clocks"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -8783,7 +8783,7 @@
             "Picking/pickable-group",
             "Picking/shared-child-remains-pickable-on-enabled-path"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "yes",
@@ -11709,7 +11709,7 @@
             "Shape/texture-coordinate-list-of-each-geometry-is-counted",
             "Shape/visibility-of-one-shape-drives-the-next-through-a-route"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -11753,7 +11753,7 @@
           "scenes": [
             "Shape/two-sided-material"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -13042,7 +13042,7 @@
             "Text/font-style",
             "Text/vertical-direction-anchors"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -13863,7 +13863,7 @@
           "scenes": [
             "Texturing/texture-properties"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -14749,7 +14749,7 @@
           "scenes": [
             "VolumeRendering/iso-surface-volume-data"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -14880,7 +14880,7 @@
           "scenes": [
             "VolumeRendering/segmented-volume-data"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         },
         {
           "behaves": "n/a",
@@ -15063,7 +15063,7 @@
             "VolumeRendering/volume-data",
             "VolumeRendering/zero-extents-collapse-bounds"
           ],
-          "support": "gaps"
+          "support": "no-known-gaps"
         }
       ],
       "profiles": [
@@ -20882,9 +20882,9 @@
       "nodes": [
         "TwoSidedMaterial"
       ],
-      "note": "MaterialSystem reads any X3DMaterialNode through the front field names (ambientIntensity, diffuseColor, emissiveColor, shininess, specularColor, transparency); no runtime code reads a back* field.",
+      "note": "Fixed: materialOf decodes a TwoSidedMaterial as Phong from its front fields and sets doubleSided; with separateBackColor TRUE it fills backMaterial from backAmbientIntensity, backDiffuseColor, backEmissiveColor, backShininess, backSpecularColor and backTransparency with the front textures. An authored Appearance.backMaterial takes precedence. Test: material_system_test.cpp TwoSidedMaterial back-face fields.",
       "severity": "major",
-      "status": "open",
+      "status": "fixed",
       "summary": "TwoSidedMaterial back-face properties are ignored: separateBackColor and the six back* fields never reach the material descriptor, so back faces use the front properties."
     },
     {
@@ -20899,9 +20899,9 @@
       "nodes": [
         "NurbsSet"
       ],
-      "note": "The surfaces in a NurbsSet's geometry are not rendered on their own (27.4.8), which the extractor gets right by not traversing the set; the surfaces drawn through Shapes elsewhere are tessellated independently. Held by tests/scenes/NURBS/nurbs-set.",
+      "note": "Fixed: SceneExtractor maps each NurbsPatchSurface and NurbsTrimmedSurface in a NurbsSet's geometry to the set, and MeshBuildOptions::nurbsSet tessellates every member with one count in both directions (nurbsSetSegments: the widest member count times tessellationScale, capped at 1024), so shared border edges get the same samples. A set field change rebuilds the snapshot. Test: mesh_builder_nurbs_test.cpp nurbs_set_tessellation_scale_and_shared_count.",
       "severity": "minor",
-      "status": "open",
+      "status": "fixed",
       "summary": "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
     },
     {
@@ -21060,9 +21060,9 @@
         "SegmentedVolumeData",
         "TextureProperties"
       ],
-      "note": "Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.",
+      "note": "Fixed: SceneExtractor::boundingBoxDisplays lists every placement of a node with bboxDisplay TRUE that has emitted geometry below it, with its box (authored bboxSize, else the emitted meshes) in the node's frame and that frame's world matrix; Inline content is covered through its synthetic Group. ExtendedSamplerParams carries borderWidth, texturePriority and textureCompression. Test: render_hints_test.cpp.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node."
     },
     {
@@ -21109,8 +21109,9 @@
         "FontStyle",
         "ScreenFontStyle"
       ],
+      "note": "Fixed: readFontStyleParams reads language into FontStyleParams, and every FontKey the layout sends (family probe, line metrics, glyphs) carries it as FontKey::language; textGlyphRequest reports it. Test: text_extract_test.cpp FontStyle language reaches font metrics.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it."
     },
     {
@@ -21122,8 +21123,9 @@
       "nodes": [
         "HAnimJoint"
       ],
+      "note": "Fixed: hanim::solveJointChainIK is a CCD inverse kinematics solver the host calls; each step's rotation vector, in the joint's limitOrientation frame, is scaled per axis by 1 - stiffness before llimit/ulimit clamp it. Test: hanim_ik_test.cpp.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "HAnimJoint.stiffness is stored for serialization and has no effect; the runtime has no inverse kinematics for it to weight."
     },
     {
@@ -21139,8 +21141,9 @@
         "SignalPdu",
         "TransmitterPdu"
       ],
+      "note": "Fixed: SceneExtractor::disPduVisuals lists each displayed ReceiverPdu, SignalPdu and TransmitterPdu placement whose whichGeometry is not -1, with its world frame, whichGeometry and bounding box, for the host's visualization. Test: render_hints_test.cpp DIS radio PDUs.",
       "severity": "low",
-      "status": "open",
+      "status": "fixed",
       "summary": "whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select."
     }
   ],
@@ -21392,15 +21395,15 @@
     ]
   },
   "summary": {
-    "closed_count": 433,
+    "closed_count": 439,
     "component_count": 37,
     "deferred_count": 2,
     "finding_count": 452,
     "inert_behavioral_nodes": [],
     "open_by_severity": {
-      "low": 5,
-      "major": 3,
-      "minor": 11
+      "low": 1,
+      "major": 2,
+      "minor": 10
     }
   },
   "unresolved_findings": []

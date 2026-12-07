@@ -14,7 +14,7 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
 | [Layout](Layout.md) | 1 | ✓ | — | — | 4 | 6/7 | — |
-| [LayoutGroup](LayoutGroup.md) | 1 | ◑ | — | — | 4 | 5/10 | FEED-RENDER-HINTS |
+| [LayoutGroup](LayoutGroup.md) | 1 | ✓ | — | — | 4 | 5/10 | — |
 | [LayoutLayer](LayoutLayer.md) | 1 | ◑ | — | — | 2 | 3/9 | LAY-ORDINAL-BASE, PICK-LAYER-OBJECTTYPE |
-| [ScreenFontStyle](ScreenFontStyle.md) | 2 | ◑ | — | — | 1 | 8/9 | TEXT-FONT-LANGUAGE |
-| [ScreenGroup](ScreenGroup.md) | 2 | ◑ | — | — | 1 | 3/8 | FEED-RENDER-HINTS |
+| [ScreenFontStyle](ScreenFontStyle.md) | 2 | ✓ | — | — | 1 | 8/9 | — |
+| [ScreenGroup](ScreenGroup.md) | 2 | ✓ | — | — | 1 | 3/8 | — |

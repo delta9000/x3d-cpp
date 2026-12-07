@@ -19,9 +19,9 @@ ReceiverPdu is a networked Protocol Data Unit (PDU) information node that transm
 | Specification | [ReceiverPdu](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/dis.html#ReceiverPdu) (4.1 draft) |
 | Inherits | X3DNetworkSensorNode, X3DBoundedObject |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
-| Behaviour | ◑ Wired, with open findings |
+| Behaviour | ✓ Wired, covered by scenes, no open finding |
 | Scenes | 2, touching 8 of 34 fields |
 
 ## Fields
@@ -62,14 +62,14 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `transmitterRadioID` | SFInt32 | inputOutput | `0` |  | 3.0 | — |  |
 | `transmitterSiteID` | SFInt32 | inputOutput | `0` |  | 3.0 | — |  |
 | `visible` | SFBool | inputOutput | `true` |  | 4.0 | — |  |
-| `whichGeometry` | SFInt32 | inputOutput | `1` |  | 3.0 | — | **Gap:** DIS-WHICHGEOMETRY (open) |
+| `whichGeometry` | SFInt32 | inputOutput | `1` |  | 3.0 | — | DIS-WHICHGEOMETRY (fixed) |
 | `writeInterval` | SFTime | inputOutput | `1.0` | [0, ∞) | 3.0 | — |  |
 
 ## Findings
 
-- **DIS-WHICHGEOMETRY** [low/open] (28.4.4, 28.4.5, 28.4.6): whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **NSN-10** [major/fixed · interpretation] (28.2.3, 28.3): DIS nodes read and write PDUs through a dis::Network seam per networkMode, dead-reckon remote entities, and DISEntityManager adds and removes entities by type mapping.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -78,6 +78,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **ROUTE-LOST-ON-REMOVAL** [major/fixed] (4.4.3, 4.4.8.2): A node removed from the scene graph lost its ROUTEs, so reinserting it later did not reconnect them.
     - **DIS-RECEIVE-TIMESTAMP** [minor/fixed · interpretation] (28.2.3): A reader's timestamp output was the tick the PDU arrived; it now comes from the received PDU's header timestamp.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **DIS-WHICHGEOMETRY** [low/fixed] (28.4.4, 28.4.5, 28.4.6): whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select.
 
 ## Scenes
 

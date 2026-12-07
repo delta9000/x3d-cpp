@@ -13,7 +13,7 @@ Levels 1, 2, 3 · profiles: Interchange, Interactive, Immersive, Full. Status co
 
 | Node | Level | Support | Extract | Behaves | Scenes | Fields in scenes | Open findings |
 |---|---|---|---|---|---|---|---|
-| [Group](Group.md) | 1 | ◑ | — | — | 4 | 6/8 | FEED-RENDER-HINTS |
-| [StaticGroup](StaticGroup.md) | 3 | ◑ | — | — | 1 | 3/6 | FEED-RENDER-HINTS |
-| [Switch](Switch.md) | 2 | ◑ | — | — | 4 | 4/9 | FEED-RENDER-HINTS |
-| [Transform](Transform.md) | 1 | ◑ | — | — | 6 | 9/13 | FEED-RENDER-HINTS |
+| [Group](Group.md) | 1 | ✓ | — | — | 4 | 6/8 | — |
+| [StaticGroup](StaticGroup.md) | 3 | ✓ | — | — | 1 | 3/6 | — |
+| [Switch](Switch.md) | 2 | ✓ | — | — | 4 | 4/9 | — |
+| [Transform](Transform.md) | 1 | ✓ | — | — | 6 | 9/13 | — |

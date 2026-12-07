@@ -19,7 +19,7 @@ ScreenFontStyle is an X3DFontStyleNode defines the size, family, justification, 
 | Specification | [ScreenFontStyle](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/layout.html#ScreenFontStyle) (4.1 draft) |
 | Inherits | X3DFontStyleNode |
 | containerField | `fontStyle` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 1, touching 8 of 9 fields |
@@ -33,7 +33,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | `family` | MFString | inputOutput | `"SERIF"` |  | 3.2 | 1 |  |
 | `horizontal` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `justify` | MFString | inputOutput | `"BEGIN"` |  | 3.2 | 1 |  |
-| `language` | SFString | inputOutput |  |  | 3.2 | 1 | **Gap:** TEXT-FONT-LANGUAGE (open) |
+| `language` | SFString | inputOutput |  |  | 3.2 | 1 | TEXT-FONT-LANGUAGE (fixed) |
 | `leftToRight` | SFBool | inputOutput | `true` |  | 3.2 | 1 |  |
 | `metadata` | SFNode | inputOutput | `NULL` |  | 3.2 | — |  |
 | `pointSize` | SFFloat | inputOutput | `12.0` | (0, ∞) | 3.2 | 1 |  |
@@ -42,9 +42,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **TEXT-FONT-LANGUAGE** [low/open] (15.4.1): FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (6)"
+??? note "Fixed and closed findings (7)"
 
     - **LYT-1** [major/fixed] (36.4.4): ScreenFontStyle.pointSize ignored — text always renders at size 1.0.
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
@@ -52,6 +52,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **REQ-LAYOUT** [major/fixed] (36.2; 36.4.1-36.4.5): Layout rectangles and screen-relative transforms are absent; ScreenFontStyle.pointSize is treated as a world-space size.
     - **ROUTE-IO-ALIAS** [major/fixed] (4.4.2.2, 4.4.8.2): Document ROUTEs using set\_zzz / zzz\_changed aliases of an inputOutput field were rejected.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **TEXT-FONT-LANGUAGE** [low/fixed] (15.4.1): FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it.
 
 ## Scenes
 

@@ -14,6 +14,7 @@
 #include "x3d/core/X3Dtypes.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -60,6 +61,16 @@ inline MinFilter minFilterFromToken(const std::string &t) {
   if (t == "FASTEST") return MinFilter::Fastest;
   if (t == "NICEST") return MinFilter::Nicest;
   return MinFilter::Default;
+}
+
+// §18.4.9 Table 18.9 — textureCompression token -> TextureCompression.
+inline TextureCompression compressionFromToken(const std::string &t) {
+  if (t == "DEFAULT") return TextureCompression::Default;
+  if (t == "HIGH") return TextureCompression::High;
+  if (t == "LOW") return TextureCompression::Low;
+  if (t == "MEDIUM") return TextureCompression::Medium;
+  if (t == "NICEST") return TextureCompression::Nicest;
+  return TextureCompression::Fastest;
 }
 
 // §18.4.8 Table 18.6 — TextureCoordinateGenerator mode token -> TexCoordGenMode.
@@ -288,6 +299,11 @@ inline ExtendedSamplerParams extendedSamplerOf(const std::shared_ptr<x3d::nodes:
   s.generateMipmaps = geombounds::getField<bool>(*tp, "generateMipMaps", false);
   s.anisotropicDegree =
       geombounds::getField<float>(*tp, "anisotropicDegree", 1.0f);
+  s.borderWidth = std::clamp(geombounds::getField<int>(*tp, "borderWidth", 0), 0, 1);
+  const float priority = geombounds::getField<float>(*tp, "texturePriority", 0.0f);
+  s.texturePriority = std::isfinite(priority) ? std::clamp(priority, 0.0f, 1.0f) : 0.0f;
+  s.textureCompression =
+      texextract::compressionFromToken(enumToken(*tp, "textureCompression", "FASTEST"));
   // Back-derive the legacy repeat bools so a bool-only consumer stays sane.
   s.repeatS = (s.boundaryModeS == BoundaryMode::Repeat ||
                s.boundaryModeS == BoundaryMode::MirroredRepeat);

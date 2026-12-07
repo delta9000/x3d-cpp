@@ -18,11 +18,11 @@ Levels 1, 2, 3 · profiles: Full. Status columns are explained in the [node refe
 | [CartoonVolumeStyle](CartoonVolumeStyle.md) | 3 | ✓ | — | — | 1 | 4/6 | — |
 | [ComposedVolumeStyle](ComposedVolumeStyle.md) | 3 | ✓ | — | — | 2 | 2/3 | — |
 | [EdgeEnhancementVolumeStyle](EdgeEnhancementVolumeStyle.md) | 2 | ✓ | — | — | 1 | 3/5 | — |
-| [IsoSurfaceVolumeData](IsoSurfaceVolumeData.md) | 2 | ◑ | — | — | 1 | 8/12 | FEED-RENDER-HINTS |
+| [IsoSurfaceVolumeData](IsoSurfaceVolumeData.md) | 2 | ✓ | — | — | 1 | 8/12 | — |
 | [OpacityMapVolumeStyle](OpacityMapVolumeStyle.md) | 1 | ✓ | — | — | 1 | 1/3 | — |
 | [ProjectionVolumeStyle](ProjectionVolumeStyle.md) | 2 | ✓ | — | — | 2 | 3/4 | — |
-| [SegmentedVolumeData](SegmentedVolumeData.md) | 2 | ◑ | — | — | 1 | 6/10 | FEED-RENDER-HINTS |
+| [SegmentedVolumeData](SegmentedVolumeData.md) | 2 | ✓ | — | — | 1 | 6/10 | — |
 | [ShadedVolumeStyle](ShadedVolumeStyle.md) | 3 | ✓ | — | — | 1 | 4/7 | — |
 | [SilhouetteEnhancementVolumeStyle](SilhouetteEnhancementVolumeStyle.md) | 2 | ✓ | — | — | 1 | 4/6 | — |
 | [ToneMappedVolumeStyle](ToneMappedVolumeStyle.md) | 2 | ✓ | — | — | 1 | 3/5 | — |
-| [VolumeData](VolumeData.md) | 1 | ◑ | — | — | 3 | 5/8 | FEED-RENDER-HINTS |
+| [VolumeData](VolumeData.md) | 1 | ✓ | — | — | 3 | 5/8 | — |

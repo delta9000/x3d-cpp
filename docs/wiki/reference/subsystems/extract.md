@@ -118,6 +118,14 @@ ex.invalidateText();
 // World-bounds of the main scene (per-path-correct, not first-path-only).
 Aabb bounds = ex.sceneWorldBounds();
 
+// §10.3.1 bboxDisplay: one box per flagged placement that has emitted geometry,
+// in the node's frame (world maps it out); authored bboxSize wins, otherwise
+// the box covers the emitted meshes below the placement.
+std::vector<BoundingBoxDisplayDesc> boxes = ex.boundingBoxDisplays();
+// §28.4.4-6: ReceiverPdu/SignalPdu/TransmitterPdu placements whose whichGeometry
+// is not -1, for the host's visualization (0 text trace, 1 default geometry).
+std::vector<DisPduVisualDesc> pdus = ex.disPduVisuals();
+
 // Coverage counts and the latest typed refusal per node.
 const std::map<std::string,int>& gaps   = ex.skippedGeometryCounts();
 const std::map<std::string,int>& failed = ex.failedGeometryCounts();

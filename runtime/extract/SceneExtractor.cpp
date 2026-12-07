@@ -3,6 +3,7 @@
 
 #include "SceneExtractor.hpp"
 #include "TextSystem.hpp"
+#include "X3DSceneBridge.hpp"
 
 namespace x3d::runtime::extract {
 bool projectorApplies(const ProjectorDesc &p, const RenderItem &item) {
@@ -66,6 +67,14 @@ RenderDelta SceneExtractor::snapshot(bool retainPaths) {
   scopedStateDeps_.clear();
   viewScopedFrames_.clear();
   geomOwners_.clear();
+  disPduPaths_.clear();
+  disPduPathSet_.clear();
+  nurbsSetOf_.clear();
+  x3d::runtime::detail::forEachNode(scene_, [this](X3DNode *n) {
+    if (dynamic_cast<const x3d::nodes::NurbsSet *>(n) == nullptr) return;
+    for (const auto &member : geombounds::getField<MFNode>(*n, "geometry", {}))
+      if (member) nurbsSetOf_.try_emplace(member.get(), n);
+  });
   if (!retainPaths) {
     // GeomIds stay unique for the extractor's lifetime: a full walk rebuilds
     // every mesh, so each live geometry moves to a version no host has seen.
@@ -299,7 +308,8 @@ RenderDelta SceneExtractor::deltaWalk() {
   for (const X3DNode *n : ctx_.dirtyTracker().changedNodes()) {
     const unsigned flags = ctx_.dirtyTracker().flags(n);
     if (((flags & DirtyField) && (itemStateDeps_.count(n) ||
-                                 dynamic_cast<const x3d::nodes::HAnimHumanoid *>(n) != nullptr)) ||
+                                 dynamic_cast<const x3d::nodes::HAnimHumanoid *>(n) != nullptr ||
+                                 dynamic_cast<const x3d::nodes::NurbsSet *>(n) != nullptr)) ||
         ((flags & (DirtyField | DirtyLocalTransform | DirtyWorldTransform)) &&
          scopedStateDeps_.count(n)))
       return replacementSnapshot();
@@ -887,6 +897,85 @@ Aabb SceneExtractor::sceneWorldBounds() const {
       for (const SFVec3f &p : it.mesh->positions) local.expand(p);
     }
     if (!local.empty) out.unionWith(local.transformed(it.worldTransform));
+  }
+  return out;
+}
+
+std::vector<BoundingBoxDisplayDesc> SceneExtractor::boundingBoxDisplays() const {
+  struct Entry {
+    BoundingBoxDisplayDesc desc;
+    Aabb computed; // in the node's frame
+  };
+  std::vector<Entry> entries;
+  std::unordered_map<PathKey, std::size_t, PathKeyHash, PathKeyEqual> index;
+  std::vector<RenderItemId> ids(liveIds_.begin(), liveIds_.end());
+  std::sort(ids.begin(), ids.end());
+  for (RenderItemId id : ids) {
+    const RenderItem &it = items_[id];
+    Aabb local;
+    if (it.geometry_ext.is_packed()) {
+      const PackedMesh &packed = *it.geometry_ext.packed;
+      local = packed.bounds.empty ? PackedMeshView(packed).computeBounds() : packed.bounds;
+    } else {
+      for (const SFVec3f &p : it.mesh->positions) local.expand(p);
+    }
+    for (std::size_t i = 0; i < it.path.size(); ++i) {
+      const X3DNode *n = it.path[i];
+      if (!n || !geombounds::hasField(*n, "bboxDisplay") ||
+          !geombounds::getField<bool>(*n, "bboxDisplay", false))
+        continue;
+      PathKey prefix(it.path.begin(), it.path.begin() + static_cast<std::ptrdiff_t>(i) + 1);
+      auto [slot, fresh] = index.try_emplace(prefix, entries.size());
+      if (fresh) entries.emplace_back();
+      Entry &e = entries[slot->second];
+      if (fresh) {
+        e.desc.node = n;
+        e.desc.path = std::move(prefix);
+        e.desc.world = frameAlong(e.desc.path);
+        e.desc.layer = it.layer;
+        e.desc.renderedTexture = it.renderedTexture;
+        const SFVec3f size =
+            geombounds::getField<SFVec3f>(*n, "bboxSize", SFVec3f{-1.0f, -1.0f, -1.0f});
+        if (size.x >= 0.0f && size.y >= 0.0f && size.z >= 0.0f) {
+          e.desc.authored = true;
+          e.desc.size = size;
+          e.desc.center =
+              geombounds::getField<SFVec3f>(*n, "bboxCenter", SFVec3f{0.0f, 0.0f, 0.0f});
+        }
+      }
+      // Item mesh -> world -> this node's frame.
+      if (!e.desc.authored && !local.empty)
+        e.computed.unionWith(local.transformed(e.desc.world.inverse() * it.worldTransform));
+    }
+  }
+  std::vector<BoundingBoxDisplayDesc> out;
+  out.reserve(entries.size());
+  for (Entry &e : entries) {
+    if (!e.desc.authored) {
+      if (e.computed.empty) continue;
+      e.desc.center = e.computed.center();
+      e.desc.size = {e.computed.max.x - e.computed.min.x, e.computed.max.y - e.computed.min.y,
+                     e.computed.max.z - e.computed.min.z};
+    }
+    out.push_back(std::move(e.desc));
+  }
+  return out;
+}
+
+std::vector<DisPduVisualDesc> SceneExtractor::disPduVisuals() const {
+  std::vector<DisPduVisualDesc> out;
+  for (const PathKey &path : disPduPaths_) {
+    const X3DNode *n = path.back();
+    const int which = geombounds::getField<int>(*n, "whichGeometry", 1);
+    if (which < 0) continue; // -1: no geometry
+    DisPduVisualDesc d;
+    d.node = n;
+    d.path = path;
+    d.world = frameAlong(path);
+    d.whichGeometry = which;
+    d.bboxCenter = geombounds::getField<SFVec3f>(*n, "bboxCenter", SFVec3f{0.0f, 0.0f, 0.0f});
+    d.bboxSize = geombounds::getField<SFVec3f>(*n, "bboxSize", SFVec3f{-1.0f, -1.0f, -1.0f});
+    out.push_back(std::move(d));
   }
   return out;
 }
@@ -1765,6 +1854,10 @@ void SceneExtractor::walk(const X3DNode *n, const Mat4 &worldM, PathKey &path,
     here = worldAlongPath(through, cache);
   }
   path.push_back(n);
+  if (const auto type = n->nodeTypeName();
+      (type == "ReceiverPdu" || type == "SignalPdu" || type == "TransmitterPdu") &&
+      disPduPathSet_.insert(path).second)
+    disPduPaths_.push_back(path);
 
   // Cache the entry matrix (the world frame above this node) for O(subtree)
   // incremental re-walks. Keyed by node; the last-writer wins for a USE'd
@@ -2276,6 +2369,8 @@ MeshRef SceneExtractor::cachedRawMesh(const X3DNode *geom, bool *recognized,
 
     MeshBuildOptions options = meshOptions_;
     options.hanimCoordOwner = owner;
+    if (auto set = nurbsSetOf_.find(geom); set != nurbsSetOf_.end())
+      options.nurbsSet = set->second;
     bool recognized = false;
     MeshData built = buildLocalMesh(geom, ctx_.geoProjection(), options, &recognized);
     return {std::make_shared<const MeshData>(std::move(built)), recognized};

@@ -4356,25 +4356,19 @@
   nodes: [TwoSidedMaterial]
   clause: "12.4.7"
   severity: major
-  status: open
+  status: fixed
   fields: [TwoSidedMaterial.separateBackColor, TwoSidedMaterial.backAmbientIntensity, TwoSidedMaterial.backDiffuseColor, TwoSidedMaterial.backEmissiveColor, TwoSidedMaterial.backShininess, TwoSidedMaterial.backSpecularColor, TwoSidedMaterial.backTransparency]
   summary: "TwoSidedMaterial back-face properties are ignored: separateBackColor and the six back* fields never reach the material descriptor, so back faces use the front properties."
-  note: >-
-    MaterialSystem reads any X3DMaterialNode through the front field names (ambientIntensity,
-    diffuseColor, emissiveColor, shininess, specularColor, transparency); no runtime code reads a
-    back* field.
+  note: "Fixed: materialOf decodes a TwoSidedMaterial as Phong from its front fields and sets doubleSided; with separateBackColor TRUE it fills backMaterial from backAmbientIntensity, backDiffuseColor, backEmissiveColor, backShininess, backSpecularColor and backTransparency with the front textures. An authored Appearance.backMaterial takes precedence. Test: material_system_test.cpp TwoSidedMaterial back-face fields."
 
 - id: NURBS-SET-TESSELLATION
   nodes: [NurbsSet]
   clause: "27.4.8"
   severity: minor
-  status: open
+  status: fixed
   fields: [NurbsSet.tessellationScale, NurbsSet.geometry, NurbsSet.addGeometry, NurbsSet.removeGeometry]
   summary: "NurbsSet is not read: tessellationScale does not scale the tessellation of its surfaces and the set does not join their borders."
-  note: >-
-    The surfaces in a NurbsSet's geometry are not rendered on their own (27.4.8), which the
-    extractor gets right by not traversing the set; the surfaces drawn through Shapes elsewhere are
-    tessellated independently. Held by tests/scenes/NURBS/nurbs-set.
+  note: "Fixed: SceneExtractor maps each NurbsPatchSurface and NurbsTrimmedSurface in a NurbsSet's geometry to the set, and MeshBuildOptions::nurbsSet tessellates every member with one count in both directions (nurbsSetSegments: the widest member count times tessellationScale, capped at 1024), so shared border edges get the same samples. A set field change rebuilds the snapshot. Test: mesh_builder_nurbs_test.cpp nurbs_set_tessellation_scale_and_shared_count."
 
 - id: RBP-SET-CONTACTS
   nodes: [RigidBodyCollection, CollisionSpace]
@@ -4407,13 +4401,10 @@
   nodes: [Anchor, Billboard, CADAssembly, CADFace, CADLayer, CADPart, Collision, GaussianSplats, GeoLOD, GeoLocation, GeoTransform, Group, HAnimHumanoid, HAnimJoint, HAnimSegment, HAnimSite, LOD, LayoutGroup, ParticleSystem, PickableGroup, ScreenGroup, Shape, StaticGroup, Switch, Transform, Viewport, VolumeData, IsoSurfaceVolumeData, SegmentedVolumeData, TextureProperties]
   clause: "10.3.1, 18.4.9"
   severity: low
-  status: open
+  status: fixed
   fields: [Anchor.bboxDisplay, Billboard.bboxDisplay, CADAssembly.bboxDisplay, CADFace.bboxDisplay, CADLayer.bboxDisplay, CADPart.bboxDisplay, Collision.bboxDisplay, GaussianSplats.bboxDisplay, GeoLOD.bboxDisplay, GeoLocation.bboxDisplay, GeoTransform.bboxDisplay, Group.bboxDisplay, HAnimHumanoid.bboxDisplay, HAnimJoint.bboxDisplay, HAnimSegment.bboxDisplay, HAnimSite.bboxDisplay, LOD.bboxDisplay, LayoutGroup.bboxDisplay, ParticleSystem.bboxDisplay, PickableGroup.bboxDisplay, ScreenGroup.bboxDisplay, Shape.bboxDisplay, StaticGroup.bboxDisplay, Switch.bboxDisplay, Transform.bboxDisplay, Viewport.bboxDisplay, VolumeData.bboxDisplay, IsoSurfaceVolumeData.bboxDisplay, SegmentedVolumeData.bboxDisplay, TextureProperties.borderWidth, TextureProperties.texturePriority, TextureProperties.textureCompression]
   summary: "bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node."
-  note: >-
-    Render items carry no bounding-box display flag, and SamplerParams carries boundary modes,
-    filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay
-    to the synthetic Group it expands into, which is not in the feed either.
+  note: "Fixed: SceneExtractor::boundingBoxDisplays lists every placement of a node with bboxDisplay TRUE that has emitted geometry below it, with its box (authored bboxSize, else the emitted meshes) in the node's frame and that frame's world matrix; Inline content is covered through its synthetic Group. ExtendedSamplerParams carries borderWidth, texturePriority and textureCompression. Test: render_hints_test.cpp."
 
 - id: VPGROUP-FIELDS
   nodes: [ViewpointGroup]
@@ -4436,22 +4427,25 @@
   nodes: [FontStyle, ScreenFontStyle]
   clause: "15.4.1"
   severity: low
-  status: open
+  status: fixed
   fields: [FontStyle.language, ScreenFontStyle.language]
   summary: "FontStyle and ScreenFontStyle language is not passed to font metrics, so glyph selection and shaping ignore it."
+  note: "Fixed: readFontStyleParams reads language into FontStyleParams, and every FontKey the layout sends (family probe, line metrics, glyphs) carries it as FontKey::language; textGlyphRequest reports it. Test: text_extract_test.cpp FontStyle language reaches font metrics."
 
 - id: HANIM-JOINT-STIFFNESS
   nodes: [HAnimJoint]
   clause: "26.3.3"
   severity: low
-  status: open
+  status: fixed
   fields: [HAnimJoint.stiffness]
   summary: "HAnimJoint.stiffness is stored for serialization and has no effect; the runtime has no inverse kinematics for it to weight."
+  note: "Fixed: hanim::solveJointChainIK is a CCD inverse kinematics solver the host calls; each step's rotation vector, in the joint's limitOrientation frame, is scaled per axis by 1 - stiffness before llimit/ulimit clamp it. Test: hanim_ik_test.cpp."
 
 - id: DIS-WHICHGEOMETRY
   nodes: [ReceiverPdu, SignalPdu, TransmitterPdu]
   clause: "28.4.4, 28.4.5, 28.4.6"
   severity: low
-  status: open
+  status: fixed
   fields: [ReceiverPdu.whichGeometry, SignalPdu.whichGeometry, TransmitterPdu.whichGeometry]
   summary: "whichGeometry on the three PDU nodes is not read; the nodes produce no visualization geometry for it to select."
+  note: "Fixed: SceneExtractor::disPduVisuals lists each displayed ReceiverPdu, SignalPdu and TransmitterPdu placement whose whichGeometry is not -1, with its world frame, whichGeometry and bounding box, for the host's visualization. Test: render_hints_test.cpp DIS radio PDUs."

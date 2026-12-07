@@ -15,12 +15,12 @@ Levels 1, 2 · profiles: Full. Status columns are explained in the [node referen
 |---|---|---|---|---|---|---|---|
 | [GeoCoordinate](GeoCoordinate.md) | 1 | ✓ | — | — | 3 | 1/4 | — |
 | [GeoElevationGrid](GeoElevationGrid.md) | 1 | ✓ | ✓ | — | 1 | 2/19 | — |
-| [GeoLOD](GeoLOD.md) | 1 | ◑ | — | — | 1 | 4/17 | FEED-RENDER-HINTS |
-| [GeoLocation](GeoLocation.md) | 1 | ◑ | — | — | 4 | 2/11 | FEED-RENDER-HINTS |
+| [GeoLOD](GeoLOD.md) | 1 | ✓ | — | — | 1 | 4/17 | — |
+| [GeoLocation](GeoLocation.md) | 1 | ✓ | — | — | 4 | 2/11 | — |
 | [GeoMetadata](GeoMetadata.md) | 1 | ✓ | — | — | 1 | 6/8 | — |
 | [GeoOrigin](GeoOrigin.md) | 1 | ✓ | — | — | 11 | 3/4 | — |
 | [GeoPositionInterpolator](GeoPositionInterpolator.md) | 1 | ✓ | — | ✓ | 3 | 4/8 | — |
 | [GeoProximitySensor](GeoProximitySensor.md) | 2 | ✓ | — | ✓ | 1 | 7/15 | — |
 | [GeoTouchSensor](GeoTouchSensor.md) | 1 | ✓ | — | ✓ | 1 | 7/12 | — |
-| [GeoTransform](GeoTransform.md) | 2 | ◑ | — | — | 1 | 3/15 | FEED-RENDER-HINTS |
+| [GeoTransform](GeoTransform.md) | 2 | ✓ | — | — | 1 | 3/15 | — |
 | [GeoViewpoint](GeoViewpoint.md) | 1 | ✓ | — | ✓ | 3 | 8/18 | — |

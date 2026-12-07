@@ -31,7 +31,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 | Field | Type | Access | Default | Range | Since | In scenes | Notes |
 |---|---|---|---|---|---|---|---|
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 4.1 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.1 | — | **Gap:** FEED-RENDER-HINTS (open) |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.1 | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 4.1 | — |  |
 | `castShadow` | SFBool | inputOutput | `true` |  | 4.1 | 1 | **Uom:** X41-UOM-DRAFT-DIFFS (open) |
 | `colorSpace` | SFString | inputOutput | `SRGB_REC709_DISPLAY` |  | 4.1 | 2 |  |
@@ -63,10 +63,8 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 - **X41-UOM-DRAFT-DIFFS** [minor/open · uom] (43.3.1): Three 4.1 node bindings, generated from the X3DUOM, differ from the 4.1 draft text: GaussianSplats castShadow and pointerEvents default TRUE (draft 43.3.1: FALSE), InlineGeometry smooth is initializeOnly (draft 9.4.3: inputOutput), and RenderedTexture has no dimensions or update field (draft 18.4.7).
     - Found by the wave 5 scenes GaussianSplats/gaussian-splats, Networking/inline-geometry and Texturing/rendered-texture. The bindings follow the X3DUOM of the 4.1 draft the generator reads; the spec pack's 4.1 draft text is newer in these places. The fix belongs in the generator input once the two sources agree; the scenes hold the affected assertions, and the inline-geometry scene sends no set\_smooth until smooth is writable.
-- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
-    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
 
-??? note "Fixed and closed findings (7)"
+??? note "Fixed and closed findings (8)"
 
     - **PROTO-EMPTY-OVERRIDE-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.10): JSON and Classic writers retain explicit NULL and empty MFNode prototype overrides.
     - **PROTO-INSTANCE-IS-WRITE** [major/fixed] (ISO/IEC 19775-1, 4.8; ISO/IEC 19776-1, 4.3.8): All four writers retain IS mappings on nested prototype instances.
@@ -75,6 +73,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **V41-GAUSSIAN-SPLATS** [major/fixed] (ISO/IEC 19775-1 v4.1 CD GaussianSplats component): GaussianSplats (new in the 2026-11-08 UOM) parsed and round-tripped with its MFQuaternion orientations, but the render feed did not extract splats and glTF export skipped them.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
     - **V41-QUATERNION** [minor/fixed] (ISO/IEC 19775-1 v4.1 5.3.14 SFQuaternion and MFQuaternion): X3D 4.1 adds the SFQuaternion/MFQuaternion field types (x y z w doubles); the generator rejected them, so the 2026-11-08 UOM could not be pinned.
+    - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
 
 ## Scenes
 

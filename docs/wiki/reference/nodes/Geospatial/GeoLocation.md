@@ -19,7 +19,7 @@ GeoLocation positions a regular X3D model onto the earth's surface.
 | Specification | [GeoLocation](https://www.web3d.org/specifications/X3Dv4Draft/ISO-IEC19775-1v4.1-CD/Part01/components/geospatial.html#GeoLocation) (4.1 draft) |
 | Inherits | X3DGroupingNode |
 | containerField | `children` |
-| Support | ◑ Open findings below |
+| Support | ✓ No open finding |
 | Extraction | Not a geometry node |
 | Behaviour | — Not an event-driven node |
 | Scenes | 4, touching 2 of 11 fields |
@@ -32,7 +32,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 |---|---|---|---|---|---|---|---|
 | `addChildren` | MFNode | inputOnly |  |  | 3.0 | — |  |
 | `bboxCenter` | SFVec3f | initializeOnly | `0 0 0` |  | 3.0 | — |  |
-| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | **Gap:** FEED-RENDER-HINTS (open) |
+| `bboxDisplay` | SFBool | inputOutput | `false` |  | 4.0 | — | FEED-RENDER-HINTS (fixed) |
 | `bboxSize` | SFVec3f | initializeOnly | `-1 -1 -1` |  | 3.0 | — |  |
 | `children` | MFNode | inputOutput |  |  | 3.0 | — |  |
 | `geoCoords` | SFVec3d | inputOutput | `0 0 0` |  | 3.0 | 3 |  |
@@ -44,10 +44,9 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
 
 ## Findings
 
-- **FEED-RENDER-HINTS** [low/open] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
-    - Render items carry no bounding-box display flag, and SamplerParams carries boundary modes, filters, anisotropy and border colour but not these three hints. Inline copies its bboxDisplay to the synthetic Group it expands into, which is not in the feed either.
+No open or deferred findings.
 
-??? note "Fixed and closed findings (10)"
+??? note "Fixed and closed findings (11)"
 
     - **DELTA-GEOORIGIN** [major/fixed] (ISO/IEC 19775-1 25.2.3, 25.3.1, 25.3.2, 25.3.3, 25.3.10): GeoOrigin edits refresh dependent geographic placements and meshes.
     - **GRP-ADDCHILDREN** [major/fixed] (10.2.1): addChildren / removeChildren events were accepted but never changed children.
@@ -59,6 +58,7 @@ In scenes counts the scenes that read or send the field. Notes name the errata a
     - **GEO-GEOID-DEFAULT** [minor/closed] (25.2.3): Default backend has no geoid model, so WGS84 heights are converted as ellipsoidal.
     - **GEOSYSTEM** [minor/closed] (25.2.3): geoSystem stored unchecked; non-conforming token N (83 Squaw\*.x3d) kept silently with no conformance warning.
     - **META-EXTENDED-ATTRIBUTES-WRITE** [minor/fixed] (ISO/IEC 19776-1, 4.3.2; ISO/IEC 19776-2, A.2): JSON writer retains dir, lang, scheme, and http-equiv metadata attributes.
+    - **FEED-RENDER-HINTS** [low/fixed] (10.3.1, 18.4.9): bboxDisplay and the TextureProperties hints borderWidth, texturePriority and textureCompression are not carried in the render feed; a host must read them from the node.
 
 ## Scenes
 

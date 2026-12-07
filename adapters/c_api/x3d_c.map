@@ -1,6 +1,6 @@
 /* The C ABI's exported symbols: every X3D_C_API function in
    include/x3d/x3d_c.h and nothing else (tests/test_c_api_exports.py checks this). */
-X3D_C_2 {
+X3D_C_3 {
   global:
     x3d_abi_version;
     x3d_buffer_free;
@@ -54,6 +54,8 @@ X3D_C_2 {
     x3d_script_engine;
     x3d_session_action_key;
     x3d_session_add_field_listener;
+    x3d_session_bbox_display;
+    x3d_session_bbox_display_count;
     x3d_session_bind_viewpoint;
     x3d_session_camera;
     x3d_session_create;
@@ -95,6 +97,8 @@ X3D_C_2 {
     x3d_session_nav_zoom;
     x3d_session_navigation;
     x3d_session_node_type;
+    x3d_session_pdu_visual;
+    x3d_session_pdu_visual_count;
     x3d_session_pointer_target;
     x3d_session_post_event;
     x3d_session_projectors;

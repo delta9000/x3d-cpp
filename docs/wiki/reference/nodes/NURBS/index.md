@@ -20,7 +20,7 @@ Levels 1, 2, 3, 4 · profiles: Full. Status columns are explained in the [node r
 | [NurbsOrientationInterpolator](NurbsOrientationInterpolator.md) | 1 | ✓ | — | — | 1 | 2/7 | — |
 | [NurbsPatchSurface](NurbsPatchSurface.md) | 1 | ✓ | ✓ | — | 1 | 1/15 | — |
 | [NurbsPositionInterpolator](NurbsPositionInterpolator.md) | 1 | ✓ | — | — | 5 | 3/7 | — |
-| [NurbsSet](NurbsSet.md) | 2 | ◑ | — | — | 1 | 3/9 | NURBS-SET-TESSELLATION |
+| [NurbsSet](NurbsSet.md) | 2 | ✓ | — | — | 1 | 3/9 | — |
 | [NurbsSurfaceInterpolator](NurbsSurfaceInterpolator.md) | 1 | ✓ | — | — | 1 | 3/12 | — |
 | [NurbsSweptSurface](NurbsSweptSurface.md) | 3 | ✓ | ✓ | — | 1 | 0/5 | — |
 | [NurbsSwungSurface](NurbsSwungSurface.md) | 3 | ✓ | ✓ | — | 1 | 0/5 | — |

@@ -50,6 +50,7 @@
 #include "MeshBuilder.hpp"
 #include "GltfWriter.hpp"
 #include "HAnimNames.hpp"
+#include "HAnimIK.hpp"
 #include "Validate.hpp"
 #include "SplatProjection.hpp"
 #include "AssetImport.hpp"
@@ -100,6 +101,9 @@ using x3d::runtime::requiredVersion;  ///< lowest version covering a Scene
 using x3d::runtime::versionUsesAbove; ///< authored content newer than a version
 using x3d::runtime::hanim::HAnimDiagnostic;
 using x3d::runtime::hanim::HAnimName;
+using x3d::runtime::hanim::IkJointRotation;
+using x3d::runtime::hanim::IkOptions;
+using x3d::runtime::hanim::solveJointChainIK; ///< §26.3.3 stiffness-weighted CCD
 using x3d::runtime::hanim::standardJointNames;
 using x3d::runtime::hanim::standardSegmentNames;
 using x3d::runtime::hanim::standardSiteNames;
@@ -294,6 +298,7 @@ struct TextGlyphRequest {
   std::vector<std::string> families;     ///< FontStyle.family fallback list.
   std::string style;                     ///< Effective FontStyle.style.
   std::string resolvedFamily;            ///< Family used in FontKey.
+  std::string language{};                ///< FontStyle.language, as FontKey::language.
   std::vector<std::uint32_t> codepoints; ///< Unique, in first appearance order.
 };
 
@@ -310,10 +315,12 @@ textGlyphRequest(const X3DNode &node, const FontMetrics &fontMetrics = {}) {
 
   TextGlyphRequest request;
   request.node = &node;
-  readFontStyleParams(node, request.resolvedFamily, request.style,
-                      &request.families);
+  request.language = readFontStyleParams(node, request.resolvedFamily, request.style,
+                                         &request.families)
+                         .language;
   request.resolvedFamily = x3d::runtime::extract::resolveFontFamily(
-      request.families, request.style, fontMetrics);
+      request.families, request.style, fontMetrics, x3d::runtime::extract::kFontFamilyProbe,
+      request.language);
 
   std::unordered_set<std::uint32_t> seen;
   for (const auto &line : readTextParams(node).strings) {

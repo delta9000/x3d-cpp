@@ -15,4 +15,4 @@ Levels 1 · profiles: Full. Status columns are explained in the [node reference]
 |---|---|---|---|---|---|---|---|
 | [Layer](Layer.md) | 1 | ◑ | — | — | 3 | 6/8 | LAY-ORDINAL-BASE, PICK-LAYER-OBJECTTYPE |
 | [LayerSet](LayerSet.md) | 1 | ◑ | — | — | 2 | 2/4 | LAY-ORDINAL-BASE |
-| [Viewport](Viewport.md) | 1 | ◑ | — | — | 3 | 5/9 | FEED-RENDER-HINTS |
+| [Viewport](Viewport.md) | 1 | ✓ | — | — | 3 | 5/9 | — |

@@ -163,6 +163,7 @@ The patch fields and contour orientation rules are defined in [X3D 4.0 §27.2.5 
 | `ContourPolyline2D.controlPoint` | Supplies the piecewise-linear segment vertices directly. |
 | `NurbsCurve2D` | Samples each nonempty knot span. The sampling density uses the largest segment count from the curve's `tessellation` and the patch's `uTessellation` and `vTessellation`. |
 | `texCoord` | The default is normalized patch coordinates. Explicit texture points use the patch control net. Each `MultiTextureCoordinate` child supplies a separate UV set in field order. `NurbsTextureCoordinate` evaluates its own rational net at the same normalized fractions. An unusable net uses the default mapping. |
+| `NurbsSet` | §27.4.8: each `NurbsPatchSurface` or `NurbsTrimmedSurface` in a set's `geometry` (the first set in scene order when several hold it) is tessellated with one segment count in both directions: the largest count any member would use on its own, times `tessellationScale` (a nonpositive or nonfinite scale reads as 1), capped at 1,024 (`nurbsSetSegments`). Members sharing a border edge with the same knots therefore get the same border samples. The set itself draws nothing; its members draw through the Shapes that hold them. A field change on the set rebuilds the snapshot. |
 | `addTrimmingContour`, `removeTrimmingContour` | Edit `trimmingContour`. Event delivery publishes the changed list when membership changes. Contour and segment edits refresh extracted geometry and picking. |
 
 `triangulation::triangulate` in `ConstrainedTriangulation.hpp` accepts a closed

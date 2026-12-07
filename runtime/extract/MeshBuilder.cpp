@@ -1457,9 +1457,14 @@ long double trimArea(const triangulation::Loop &loop) {
   return area;
 }
 
+bool isNurbsSetMember(const X3DNode &geom) {
+  const std::string t = geom.nodeTypeName();
+  return t == "NurbsPatchSurface" || t == "NurbsTrimmedSurface";
+}
+
 void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
                      const geo::GeoProjection &projection,
-                     nurbs::NurbsWeightMode weightMode) {
+                     nurbs::NurbsWeightMode weightMode, int setSegments) {
   using namespace geombounds;
   const auto cp = getNode(geom, "controlPoint");
   if (!cp)
@@ -1472,10 +1477,12 @@ void buildNurbsPatch(MeshData &mesh, const X3DNode &geom,
   const auto s = nurbs::detail::prepareSurface(std::move(definition));
   if (!nurbs::detail::validSurfaceDomain(s))
     return;
-  const int uSeg = nurbs::tessellationToSegments(
-      getField<SFInt32>(geom, "uTessellation", 0), uDim);
-  const int vSeg = nurbs::tessellationToSegments(
-      getField<SFInt32>(geom, "vTessellation", 0), vDim);
+  const int uSeg = setSegments > 0 ? setSegments
+                                   : nurbs::tessellationToSegments(
+                                         getField<SFInt32>(geom, "uTessellation", 0), uDim);
+  const int vSeg = setSegments > 0 ? setSegments
+                                   : nurbs::tessellationToSegments(
+                                         getField<SFInt32>(geom, "vTessellation", 0), vDim);
   std::vector<std::optional<nurbs::SurfaceDef>> textures;
   if (const auto tc = getNode(geom, "texCoord")) {
     if (tc->nodeTypeName() == "MultiTextureCoordinate") {
@@ -1746,6 +1753,27 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
                                        const geo::GeoProjection &projection,
                                        const MeshBuildOptions &opt, bool *recognized);
 
+int nurbsSetSegments(const X3DNode &set) {
+  if (set.nodeTypeName() != "NurbsSet") return 0;
+  int widest = 0;
+  for (const auto &member : geombounds::getField<MFNode>(set, "geometry", {})) {
+    if (!member || !isNurbsSetMember(*member)) continue;
+    const int uDim = geombounds::getField<SFInt32>(*member, "uDimension", 0);
+    const int vDim = geombounds::getField<SFInt32>(*member, "vDimension", 0);
+    widest = std::max({widest,
+                       nurbs::tessellationToSegments(
+                           geombounds::getField<SFInt32>(*member, "uTessellation", 0), uDim),
+                       nurbs::tessellationToSegments(
+                           geombounds::getField<SFInt32>(*member, "vTessellation", 0), vDim)});
+  }
+  if (widest == 0) return 0;
+  float scale = geombounds::getField<float>(set, "tessellationScale", 1.0f);
+  if (!std::isfinite(scale) || scale <= 0.0f) scale = 1.0f;
+  const double scaled = std::round(static_cast<double>(widest) * scale);
+  return static_cast<int>(std::clamp(scaled, 1.0, 1024.0));
+}
+
+
 namespace {
 // Positions a lattice or swept geometry would emit (three per triangle), known
 // from its fields before tessellation; 0 for every other type.
@@ -1854,7 +1882,8 @@ static MeshData buildLocalMeshUnfogged(const X3DNode *geom,
   }
 
   if (t == "NurbsPatchSurface" || t == "NurbsTrimmedSurface") {
-    buildNurbsPatch(mesh, *geom, projection, opt.nurbsWeightMode);
+    buildNurbsPatch(mesh, *geom, projection, opt.nurbsWeightMode,
+                    opt.nurbsSet ? nurbsSetSegments(*opt.nurbsSet) : 0);
     return mesh;
   }
 
