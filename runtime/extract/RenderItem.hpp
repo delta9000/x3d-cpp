@@ -467,18 +467,6 @@ struct PhysicalParams {
   bool operator==(const PhysicalParams &) const = default;
 };
 
-struct MaterialExtensionField {
-  std::string name;
-  X3DFieldType type = X3DFieldType::SFString;
-  X3DFieldValue value;
-  bool operator==(const MaterialExtensionField &) const = default;
-};
-struct MaterialExtensionDesc {
-  std::string typeName;
-  std::vector<MaterialExtensionField> fields;
-  bool operator==(const MaterialExtensionDesc &) const = default;
-};
-
 // §12.4.6 LineProperties / §12.4.8 PointProperties. These are
 // Appearance children carrying renderer styling
 // had nowhere to put — so every IndexedLineSet drew 1px and every PointSet a
@@ -546,7 +534,6 @@ struct MaterialDesc {
   // the same texture slot set as the front (design §2 diagnostic — enforcement
   // is the consumer's call). Default true = no back material (trivially met).
   bool backMaterialConstraintMet = true;
-  std::vector<MaterialExtensionDesc> extensions;
 
   // §12.4.6 / §12.4.8 line + point styling, read from the
   // Appearance's LineProperties / PointProperties children.
@@ -567,7 +554,7 @@ struct MaterialDesc {
                          ? std::make_unique<MaterialDesc>(*o.backMaterial)
                          : nullptr),
         backMaterialConstraintMet(o.backMaterialConstraintMet),
-        extensions(o.extensions), line(o.line), point(o.point), fill(o.fill),
+        line(o.line), point(o.point), fill(o.fill),
         acoustic(o.acoustic) {}
   MaterialDesc &operator=(const MaterialDesc &o) {
     if (this != &o) {
@@ -579,7 +566,6 @@ struct MaterialDesc {
                          ? std::make_unique<MaterialDesc>(*o.backMaterial)
                          : nullptr;
       backMaterialConstraintMet = o.backMaterialConstraintMet;
-      extensions = o.extensions;
       line = o.line;
       point = o.point;
       fill = o.fill;
@@ -650,7 +636,7 @@ inline bool MaterialDesc::operator==(const MaterialDesc &o) const {
          doubleSided == o.doubleSided && phong == o.phong && physical == o.physical &&
          textures == o.textures &&
          backMaterialConstraintMet == o.backMaterialConstraintMet &&
-         extensions == o.extensions && line == o.line && point == o.point &&
+         line == o.line && point == o.point &&
          fill == o.fill && acoustic == o.acoustic;
 }
 
@@ -663,7 +649,7 @@ inline bool MaterialDesc::operator==(const MaterialDesc &o) const {
 // RenderItem means the renderer should bind this program instead of the
 // fixed-function material path.
 struct ShaderStageDesc {
-  enum class Stage { Vertex, Fragment, Geometry, TessControl, TessEval, Compute };
+  enum class Stage { Vertex, Fragment, Geometry, TessControl, TessEval };
   Stage stage = Stage::Fragment;
   std::string source;
   std::string entryPoint = "main";
@@ -694,10 +680,6 @@ struct ShaderFieldBinding {
 struct ShaderProgramDesc {
   std::vector<ShaderStageDesc> stages;
   std::vector<ShaderFieldBinding> fields;
-  bool isSelected = false;
-  bool isValid = false;
-  std::string lastError;
-  std::vector<std::string> attributeBindings;
   std::string language; // the selected shader's language ("GLSL")
   bool operator==(const ShaderProgramDesc &) const = default;
 };

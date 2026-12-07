@@ -97,7 +97,7 @@ Pending. It emits:
 ```cpp
 // runtime/extract/RenderItem.hpp
 struct ShaderStageDesc {
-  enum class Stage { Vertex, Fragment, Geometry, TessControl, TessEval, Compute };
+  enum class Stage { Vertex, Fragment, Geometry, TessControl, TessEval };
   Stage stage;
   std::string source;      // GLSL source text
   std::string entryPoint;  // default "main"
@@ -116,15 +116,11 @@ struct ShaderFieldBinding {
 struct ShaderProgramDesc {
   std::vector<ShaderStageDesc>    stages;      // resolved source per part, in order
   std::vector<ShaderFieldBinding> fields;      // author <field>s with current values
-  bool isSelected = false;                     // true on an extracted item
-  bool isValid = false;                        // true on an extracted item
-  std::string lastError;
-  std::vector<std::string> attributeBindings;
   std::string language;                        // "GLSL"
 };
 ```
 
-A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind the author program instead of the fixed-function material path.
+A non-null `ShaderProgramDesc` on a `RenderItem` signals the consumer to bind the author program instead of the fixed-function material path. Only a selected, valid program reaches the item. C hosts read the same descriptor and the vertex attribute streams, and set the part resolver and validator, through the [C API](../c-api.md#shader-programs).
 
 - Field values: SF scalar, vector, colour and matrix types map directly;
   SFDouble/SFTime narrow to float, SFRotation becomes `(x, y, z, angle)` and

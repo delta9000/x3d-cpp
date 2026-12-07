@@ -30,7 +30,7 @@ struct ShaderOptions {
 
 /// The default validator: one VERTEX and one FRAGMENT stage, no duplicates.
 inline ShaderValidation structuralShaderValidation(const ShaderProgramDesc &p) {
-  int counts[6] = {};
+  int counts[5] = {};
   for (const auto &s : p.stages) ++counts[static_cast<int>(s.stage)];
   for (int c : counts)
     if (c > 1) return {false, "more than one part of the same type"};

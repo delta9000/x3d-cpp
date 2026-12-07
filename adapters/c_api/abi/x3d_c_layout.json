@@ -185,7 +185,7 @@
    ]
   },
   "x3d_mesh_data": {
-   "size": 88,
+   "size": 104,
    "align": 8,
    "members": [
     [
@@ -239,11 +239,37 @@
     [
      "glyph_mesh",
      80
+    ],
+    [
+     "vertex_attribute_count",
+     88
+    ],
+    [
+     "fog_depths",
+     96
+    ]
+   ]
+  },
+  "x3d_vertex_attribute_data": {
+   "size": 24,
+   "align": 8,
+   "members": [
+    [
+     "name",
+     0
+    ],
+    [
+     "components",
+     8
+    ],
+    [
+     "values",
+     16
     ]
    ]
   },
   "x3d_material_data": {
-   "size": 160,
+   "size": 168,
    "align": 8,
    "members": [
     [
@@ -357,11 +383,15 @@
     [
      "hatch_style",
      156
+    ],
+    [
+     "back_material_constraint_met",
+     160
     ]
    ]
   },
   "x3d_texture_data": {
-   "size": 288,
+   "size": 320,
    "align": 8,
    "members": [
     [
@@ -491,6 +521,22 @@
     [
      "texture_compression",
      280
+    ],
+    [
+     "multi_source",
+     288
+    ],
+    [
+     "multi_function",
+     296
+    ],
+    [
+     "multi_color",
+     304
+    ],
+    [
+     "multi_alpha",
+     316
     ]
    ]
   },
@@ -1354,6 +1400,68 @@
     ]
    ]
   },
+  "x3d_shader_data": {
+   "size": 24,
+   "align": 8,
+   "members": [
+    [
+     "language",
+     0
+    ],
+    [
+     "stage_count",
+     8
+    ],
+    [
+     "field_count",
+     16
+    ]
+   ]
+  },
+  "x3d_shader_stage_data": {
+   "size": 32,
+   "align": 8,
+   "members": [
+    [
+     "stage",
+     0
+    ],
+    [
+     "source",
+     8
+    ],
+    [
+     "entry_point",
+     24
+    ]
+   ]
+  },
+  "x3d_shader_field_data": {
+   "size": 48,
+   "align": 8,
+   "members": [
+    [
+     "name",
+     0
+    ],
+    [
+     "type",
+     8
+    ],
+    [
+     "access",
+     12
+    ],
+    [
+     "value",
+     16
+    ],
+    [
+     "texture_count",
+     40
+    ]
+   ]
+  },
   "x3d_anchor_activation": {
    "size": 56,
    "align": 8,
@@ -1427,7 +1535,7 @@
    ]
   },
   "x3d_session_options": {
-   "size": 88,
+   "size": 104,
    "align": 8,
    "members": [
     [
@@ -1477,6 +1585,14 @@
     [
      "cancel",
      80
+    ],
+    [
+     "shader_validator",
+     88
+    ],
+    [
+     "shader_user",
+     96
     ]
    ]
   },

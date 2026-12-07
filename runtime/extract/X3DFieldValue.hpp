@@ -1,6 +1,5 @@
 // X3DFieldValue.hpp — discriminated union for X3D scalar/matrix SF field values.
-// Used by MaterialExtensionField (RenderItem.hpp) and ShaderFieldBinding
-// (shader descriptors).
+// Used by ShaderFieldBinding (shader descriptors).
 //
 // design note — circular-dependency avoidance:
 //   This header is included by RenderItem.hpp (which defines TextureRef), so

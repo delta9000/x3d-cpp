@@ -100,7 +100,7 @@ the same handler to the document loader and the session. See
 | Function | Behavior |
 |---|---|
 | `x3d_session_create` | Consumes the document and starts a session with standard runtime behavior. |
-| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources and Script urls, and `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
+| `x3d_session_create_with_options` | The same, with `x3d_session_options`: `interactive` installs pointing-device sensors, Anchors, key-device sensors and SDK navigation, `anchor_handler` receives Anchor activations, and `emit_collision_proxies` emits §37 collision geometry as collision-proxy items, `resource_handler` fetches Inline documents loaded at run time, LoadSensor resources, Script urls and shader part urls, `scripts` runs Script nodes on the linked engine (see [Scripts](#scripts)), and `shader_validator` checks shader programs (see [Shader programs](#shader-programs)). `struct_size` is the caller's `sizeof`; fields past it keep their zero value. NULL options behave as `x3d_session_create`. |
 | `x3d_session_tick` | Advances to a finite, nondecreasing time in seconds. Equal timestamps are allowed. |
 | `x3d_session_destroy` | Frees the session and invalidates its node handles and listener IDs. |
 | `x3d_session_find_def` | Resolves a case-sensitive scene DEF name or a currently bound IMPORT alias. |
@@ -140,8 +140,9 @@ by ID.
 
 `x3d_field_desc` gives the `name`, the `type` tag and the `access`
 (`X3D_ACCESS_INITIALIZE_ONLY`, `_INPUT_ONLY`, `_OUTPUT_ONLY`,
-`_INPUT_OUTPUT`). SFNode and MFNode fields report `X3D_SFNODE` and
-`X3D_MFNODE`; their values stay unavailable through the field API. A type
+`_INPUT_OUTPUT`). SFNode, MFNode, SFImage and MFImage fields report
+`X3D_SFNODE`, `X3D_MFNODE`, `X3D_SFIMAGE` and `X3D_MFIMAGE`; their values stay
+unavailable through the field API. A type
 the C API cannot carry reports 0. A field description's `name` lasts until the
 next `x3d_session_field_desc` or `x3d_session_find_field` call; the
 `x3d_session_node_type` string lasts until the next call of that function.
@@ -194,6 +195,8 @@ host loads the url after the tick returns.
 | `x3d_mesh_texcoords3` | Borrows the authored TextureCoordinate3D/4D (s, t, r), 3 floats per vertex (a 4D coordinate divided by q); `X3D_ERR_NOT_FOUND` without one. |
 | `x3d_session_item_material` | Copies the placement's material, its textures and its back material. |
 | `x3d_material_view`, `x3d_material_texture`, `x3d_material_texture_stage`, `x3d_material_back`, `x3d_material_acoustic`, `x3d_material_free` | Borrow material parameters, a texture, a texture's stage, the back material, or the AcousticProperties, or release the copy. |
+| `x3d_session_item_shader` | Copies the placement's §31 shader program, or `X3D_ERR_NOT_FOUND` when it draws with its material. |
+| `x3d_shader_view`, `x3d_shader_stage_get`, `x3d_shader_field`, `x3d_shader_field_texture`, `x3d_shader_field_texture_stage`, `x3d_shader_free` | Borrow the program's language and counts, a stage's type and source, an author field's uniform value, a node field's texture or its stage, or release the copy. |
 | `x3d_session_camera` | Copies the navigation layer's camera: view matrix, field of view, clip planes, and OrthoViewpoint extents. |
 | `x3d_session_lights`, `x3d_lights_count`, `x3d_lights_get`, `x3d_lights_free` | Copy the extracted lights in world space, read one, or release the copy. |
 | `x3d_session_item_lights` | Writes the indices of the lights that reach a placement into a caller buffer and reports the total. |
@@ -224,12 +227,14 @@ Use the live IDs from the snapshot and deltas for item lookup.
 | `colors` | RGBA per vertex, or NULL. Per-vertex colour replaces the material's diffuse or base colour. |
 | `tangents` | X3D 4.1 `Tangent`: xyz and the bitangent sign per vertex, or NULL. |
 | `glyph_mesh` | 1 for Text glyph quads, whose texture coordinates locate glyphs in the host's atlas. |
+| `vertex_attribute_count` | §31.4.2 FloatVertexAttribute, Matrix3VertexAttribute and Matrix4VertexAttribute streams. `x3d_mesh_vertex_attribute` gives each one's `name`, `components` (1–4, 9 or 16) and vertex-major `values`. |
+| `fog_depths` | §24.4.3 FogCoordinate: one depth per vertex in [0, 1] that replaces the viewer-distance fog depth, or NULL. |
 
 | Texture source | What the descriptor carries |
 |---|---|
 | `X3D_TEXTURE_URL`, `X3D_TEXTURE_MOVIE` | `urls` resolved against `base_url`. `rgba` is set only when a texture resolver decoded the image; the adapter installs none. |
 | `X3D_TEXTURE_PIXELS` | PixelTexture pixels as RGBA8 rows from the bottom. |
-| `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage, each with its `multi_mode`. A material's MultiTexture arrives as one texture per stage, each with its own source, `multi_mode` and `texcoord_set`. `multi_mode` is `""` on every texture that is not a MultiTexture stage. |
+| `X3D_TEXTURE_MULTI` | A MultiTexture outside a material (a Background face, a projector): one stage per MultiTexture stage. A material's MultiTexture arrives as one texture per stage, each with its own source and `texcoord_set`. Each stage carries its `multi_mode`, `multi_source` and `multi_function` and the MultiTexture's `multi_color` and `multi_alpha`; a texture that is not a MultiTexture stage has `""` strings, white and 1. |
 | `X3D_TEXTURE_CUBE` | ComposedCubeMapTexture faces as stages 0–5; ImageCubeMapTexture as `urls`. Sample along the world axes with the generator's direction, else `x3d_mesh_texcoords3`, else the world reflection vector, then `texture3d_matrix` ([ADR-0108](../explanation/decisions/0108-world-fixed-cube-maps.md)). |
 | `X3D_TEXTURE_GENERATED_CUBE`, `X3D_TEXTURE_RENDERED` | The face or image size and a `target` key. The host draws the image (`x3d_session_generated_cube_maps`, `x3d_session_rendered_texture`); a generated cube is sampled as `X3D_TEXTURE_CUBE`. Placements inside a RenderedTexture's scene report that key from `x3d_session_item_render_target`. |
 | `X3D_TEXTURE_3D` | PixelTexture3D voxels as RGBA8 with `depth` slices, ComposedTexture3D slices as stages, or ImageTexture3D `urls`. |
@@ -246,11 +251,49 @@ hints), a TextureCoordinateGenerator mode with its
 parameters and the TextureTransform to apply after generation, the 3D
 texture transform, and `refresh_generation`, the source node's
 [autoRefresh](subsystems/system-asset-io.md#autorefresh) count. `x3d_material_data` carries LineProperties,
-PointProperties and FillProperties; `x3d_material_acoustic` returns the
-AcousticProperties coefficients, or `X3D_ERR_NOT_FOUND` without one.
+PointProperties and FillProperties, and `back_material_constraint_met` (the
+back material has the front's model and texture slots, §12.2.3);
+`x3d_material_acoustic` returns the AcousticProperties coefficients, or
+`X3D_ERR_NOT_FOUND` without one.
 
-The C feed does not expose §31 shader programs or X3D 4.1 material extension
-nodes. A host that needs them uses the C++ SDK.
+### Shader programs
+
+A placement with a supported, valid entry in `Appearance.shaders` (§31.2.2.3)
+has a shader program; draw it with that program instead of the material.
+`x3d_shader_data` gives the `language` ("GLSL") and the stage and field
+counts. Each `x3d_shader_stage_data` has the part type
+(`X3D_SHADER_VERTEX`, `_FRAGMENT`, `_GEOMETRY`, `_TESS_CONTROL`,
+`_TESS_EVALUATION`), its resolved `source` and `entry_point`. Each
+`x3d_shader_field_data` has the author field's `name`, authored `type`,
+`access` and `value` in its GLSL uniform form (Annex I Table I.3):
+
+| Authored type | `value.type` |
+|---|---|
+| SFFloat, SFDouble, SFTime | `X3D_SFFLOAT` |
+| SFInt32, SFBool, SFString, SFColor, SFColorRGBA, SFVec2f/3f/4f | The same type |
+| SFVec2d/3d/4d | `X3D_SFVEC2F`/`3F`/`4F` |
+| SFRotation (x, y, z, angle), SFQuaternion | `X3D_SFVEC4F` |
+| SFMatrix3f/3d, SFMatrix4f/4d | `X3D_SFMATRIX3F`/`4F`, row by row |
+| An MF field | The MF tag of its SF element's form |
+| SFImage, MFImage | `X3D_MFINT32`: width, height, components, then one packed int per pixel |
+| MFString, SFNode, MFNode, or an SF field without a value yet | 0, with `count` 0 |
+
+A node field's X3DTextureNodes, other nodes skipped, are read with
+`x3d_shader_field_texture` and bind to `sampler2D`, `sampler3D`
+(`X3D_TEXTURE_3D`) or `samplerCube` (`X3D_TEXTURE_CUBE`,
+`X3D_TEXTURE_GENERATED_CUBE`) (Annex I Table I.2). The program's per-vertex
+inputs are the mesh's vertex attribute streams, bound by name. A uniform
+change, a source edit or a re-selection lists the placement in
+`updated_material`; read the program again then.
+
+Part urls other than `data:` load through `resource_handler` as
+`X3D_RESOURCE_SHADER`, resolved against the world's base, else from the
+document's directory on the local file system. `shader_validator(user,
+shader, &error)` is the host's compile and link check: it runs on the ticking
+thread, may read the borrowed `shader` with the `x3d_shader_*` calls, and
+returns 1 for a usable program, or 0 with an optional message. A rejected
+shader reports `isValid` FALSE and selection moves to the next entry. Without
+it the SDK requires one VERTEX and one FRAGMENT part and no duplicate types.
 
 The change flags have the following meanings.
 
@@ -387,6 +430,9 @@ struct that starts with `struct_size`. A new major rewrites the record with
 `--update`. Functions that only read a session take `const x3d_session *`.
 Major 2 added fields to `x3d_texture_data`,
 `x3d_material_data` and `x3d_session_options`, and the resource handler.
-Major 3 appended `refresh_generation`, `border_width`, `texture_priority` and
-`texture_compression` to `x3d_texture_data`. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
+Major 3 appended `refresh_generation`, `border_width`, `texture_priority`,
+`texture_compression` and the MultiTexture `multi_source`, `multi_function`,
+`multi_color` and `multi_alpha` to `x3d_texture_data`,
+`vertex_attribute_count` and `fog_depths` to `x3d_mesh_data`,
+`back_material_constraint_met` to `x3d_material_data`, and the shader calls. See the [C ABI decision](../explanation/decisions/0089-c-api-abi.md)
 and [C embedding guide](../how-to/use-x3d-cpp-from-c.md).

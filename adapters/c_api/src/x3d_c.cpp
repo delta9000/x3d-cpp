@@ -119,6 +119,8 @@ struct x3d_mesh {
   std::vector<float> colors;
   std::vector<float> tangents;
   std::vector<float> texcoords3;
+  // §31.4.2 streams with one value per vertex, pointing into `source`.
+  std::vector<const runtime::extract::MeshData::VertexAttribute *> attributes;
 };
 
 namespace x3d::c_api {
@@ -135,6 +137,9 @@ struct TextureCopy {
   uint32_t width = 0, height = 0, depth = 0;
   uint64_t target = 0;
   std::string multiMode;
+  std::string multiSource, multiFunction;
+  std::array<float, 3> multiColor{1, 1, 1};
+  float multiAlpha = 1;
   std::vector<TextureCopy> stages;
   runtime::extract::ExtendedSamplerParams sampler;
   bool hasTexCoordGen = false;
@@ -150,6 +155,15 @@ struct x3d_material {
   runtime::extract::MaterialDesc desc;
   std::vector<x3d::c_api::TextureCopy> textures;
   std::unique_ptr<x3d_material> back;
+};
+
+struct x3d_shader {
+  struct Field {
+    x3d_field_value value;
+    std::vector<x3d::c_api::TextureCopy> textures;
+  };
+  runtime::extract::ShaderProgramDesc desc;
+  std::vector<Field> fields;
 };
 
 struct x3d_lights {
@@ -615,6 +629,10 @@ std::unique_ptr<x3d_mesh> copyMesh(runtime::extract::MeshRef source) {
     mesh->texcoords3 = flattenN<SFVec3f, 3>(m.texcoords3, [](const SFVec3f &v, std::size_t i) {
       return i == 0 ? v.x : i == 1 ? v.y : v.z;
     });
+  for (const auto &attribute : m.vertexAttributes)
+    if (attribute.components && attribute.values.size() / attribute.components == n &&
+        attribute.values.size() % attribute.components == 0)
+      mesh->attributes.push_back(&attribute);
   mesh->source = std::move(source);
   return mesh;
 }
@@ -638,7 +656,13 @@ x3d::c_api::TextureCopy copyTexture(const runtime::extract::TextureRef &ref) {
   t.texcoordSet = static_cast<uint32_t>(std::max(0, ref.channel));
   t.repeatS = ref.repeatS;
   t.repeatT = ref.repeatT;
-  if (ref.multiStage) t.multiMode = ref.multiMode; // "" for a texture that is not a MultiTexture stage
+  if (ref.multiStage) { // the defaults below for a texture that is not a MultiTexture stage
+    t.multiMode = ref.multiMode;
+    t.multiSource = ref.multiSource;
+    t.multiFunction = ref.multiFunction;
+    t.multiColor = {ref.multiColor.r, ref.multiColor.g, ref.multiColor.b};
+    t.multiAlpha = ref.multiAlpha;
+  }
   t.sampler = ref.extSampler;
   t.hasTexCoordGen = ref.hasTexCoordGen;
   t.refreshGeneration = ref.refreshGeneration;
@@ -742,6 +766,108 @@ std::unique_ptr<x3d_material> copyMaterial(const runtime::extract::MaterialDesc 
   return material;
 }
 
+// The GLSL uniform form of a shader field (Annex I Table I.3), as the
+// x3d_shader_field_data comment lists it; 0 for a type without one.
+x3d_field_type uniformTag(x3d::core::X3DFieldType type) {
+  using T = x3d::core::X3DFieldType;
+  switch (type) {
+  case T::SFFloat: case T::SFDouble: case T::SFTime: return X3D_SFFLOAT;
+  case T::MFFloat: case T::MFDouble: case T::MFTime: return X3D_MFFLOAT;
+  case T::SFInt32: return X3D_SFINT32;
+  case T::MFInt32: case T::SFImage: case T::MFImage: return X3D_MFINT32;
+  case T::SFBool: return X3D_SFBOOL;
+  case T::MFBool: return X3D_MFBOOL;
+  case T::SFString: return X3D_SFSTRING;
+  case T::SFVec2f: case T::SFVec2d: return X3D_SFVEC2F;
+  case T::MFVec2f: case T::MFVec2d: return X3D_MFVEC2F;
+  case T::SFVec3f: case T::SFVec3d: return X3D_SFVEC3F;
+  case T::MFVec3f: case T::MFVec3d: return X3D_MFVEC3F;
+  case T::SFVec4f: case T::SFVec4d: case T::SFRotation: case T::SFQuaternion: return X3D_SFVEC4F;
+  case T::MFVec4f: case T::MFVec4d: case T::MFRotation: case T::MFQuaternion: return X3D_MFVEC4F;
+  case T::SFColor: return X3D_SFCOLOR;
+  case T::MFColor: return X3D_MFCOLOR;
+  case T::SFColorRGBA: return X3D_SFCOLORRGBA;
+  case T::MFColorRGBA: return X3D_MFCOLORRGBA;
+  case T::SFMatrix3f: case T::SFMatrix3d: return X3D_SFMATRIX3F;
+  case T::MFMatrix3f: case T::MFMatrix3d: return X3D_MFMATRIX3F;
+  case T::SFMatrix4f: case T::SFMatrix4d: return X3D_SFMATRIX4F;
+  case T::MFMatrix4f: case T::MFMatrix4d: return X3D_MFMATRIX4F;
+  default: return 0;
+  }
+}
+
+x3d_field_value uniformValue(const runtime::extract::ShaderFieldBinding &binding) {
+  using runtime::extract::X3DFieldValue;
+  const auto none = [] { return x3d_field_value{0, 0, std::vector<uint8_t>{}}; };
+  const x3d_field_type tag = uniformTag(binding.type);
+  if (!tag) return none();
+  const bool multi = tag % 2 == 0; // MF tags are even
+  if (!multi && std::holds_alternative<std::monostate>(binding.value.value)) return none();
+  const std::vector<X3DFieldValue> single = multi ? std::vector<X3DFieldValue>{}
+                                                  : std::vector<X3DFieldValue>{binding.value};
+  const auto &values = multi ? binding.elements : single;
+  const auto collect = [&]<class Wire, class Native>(auto &&wire) {
+    std::vector<Wire> out;
+    std::size_t count = 0;
+    for (const auto &v : values)
+      if (const auto *p = std::get_if<Native>(&v.value)) {
+        out.push_back(wire(*p));
+        ++count;
+      }
+    return x3d_field_value{tag, count, std::move(out)};
+  };
+  switch (tag) {
+  case X3D_SFBOOL: case X3D_MFBOOL:
+    return collect.template operator()<uint8_t, bool>([](bool b) { return uint8_t(b); });
+  case X3D_SFINT32: case X3D_MFINT32:
+    return collect.template operator()<int32_t, int>([](int i) { return int32_t(i); });
+  case X3D_SFSTRING: {
+    std::vector<std::string> text;
+    for (const auto &v : values)
+      if (const auto *p = std::get_if<std::string>(&v.value)) text.push_back(*p);
+    if (text.empty()) return none();
+    return x3d_field_value{tag, 1, x3d_field_value::Strings(std::move(text))};
+  }
+  default: break;
+  }
+  std::vector<float> out;
+  std::size_t count = 0;
+  for (const auto &v : values) {
+    const std::size_t before = out.size();
+    std::visit([&](const auto &x) {
+      using V = std::decay_t<decltype(x)>;
+      using namespace x3d::core;
+      if constexpr (std::is_same_v<V, float>) out.push_back(x);
+      else if constexpr (std::is_same_v<V, SFColor>) out.insert(out.end(), {x.r, x.g, x.b});
+      else if constexpr (std::is_same_v<V, SFColorRGBA>) out.insert(out.end(), {x.r, x.g, x.b, x.a});
+      else if constexpr (std::is_same_v<V, SFVec2f>) out.insert(out.end(), {x.x, x.y});
+      else if constexpr (std::is_same_v<V, SFVec3f>) out.insert(out.end(), {x.x, x.y, x.z});
+      else if constexpr (std::is_same_v<V, SFVec4f>) out.insert(out.end(), {x.x, x.y, x.z, x.w});
+      else if constexpr (std::is_same_v<V, SFMatrix3f> || std::is_same_v<V, SFMatrix4f>)
+        for (const auto &row : x.matrix) out.insert(out.end(), std::begin(row), std::end(row));
+    }, v.value);
+    if (out.size() != before) ++count;
+  }
+  if (!multi && count != 1) return none();
+  return x3d_field_value{tag, count, std::move(out)};
+}
+
+std::unique_ptr<x3d_shader> copyShader(const runtime::extract::ShaderProgramDesc &desc) {
+  auto shader = std::make_unique<x3d_shader>();
+  shader->desc = desc;
+  shader->fields.reserve(desc.fields.size());
+  for (const auto &binding : desc.fields) {
+    x3d_shader::Field field{uniformValue(binding), {}};
+    for (const auto &ref : binding.textures) field.textures.push_back(copyTexture(ref));
+    shader->fields.push_back(std::move(field));
+  }
+  return shader;
+}
+
+// x3d_shader_stage numbers the SDK stages in order, from 1.
+static_assert(int(runtime::extract::ShaderStageDesc::Stage::TessEval) + 1 ==
+              X3D_SHADER_TESS_EVALUATION);
+
 x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   x3d_texture_data out{};
   out.slot = t.slot;
@@ -776,6 +902,10 @@ x3d_texture_data textureView(const x3d::c_api::TextureCopy &t) {
   out.border_width = sm.borderWidth;
   out.texture_priority = sm.texturePriority;
   out.texture_compression = static_cast<x3d_texture_compression>(sm.textureCompression) + 1;
+  out.multi_source = t.multiSource.c_str();
+  out.multi_function = t.multiFunction.c_str();
+  std::copy(t.multiColor.begin(), t.multiColor.end(), out.multi_color);
+  out.multi_alpha = t.multiAlpha;
   out.has_tex_coord_gen = t.hasTexCoordGen;
   out.tex_coord_gen_mode = t.texCoordGenMode;
   out.tex_coord_gen_parameter =
@@ -1342,6 +1472,27 @@ x3d_status x3d_session_create_with_options(x3d_doc **doc, const x3d_session_opti
         return resolver(x3d::codec::asset_document_detail::resolveUrl(url, base), kind);
       };
     }
+    // §31 shader part urls: the resource handler, else the document's directory.
+    if (options.assetResolverWithBase)
+      options.meshOptions.shaders.resolver = [resolver = options.assetResolverWithBase,
+                                              base = options.baseUrl](
+                                                 const std::string &url,
+                                                 runtime::extract::AssetKind kind) {
+        return resolver(url, kind, base);
+      };
+    else
+      options.meshOptions.shaders.resolver = runtime::io::file::makeFileResolver(options.baseUrl);
+    if (has(offsetof(x3d_session_options, shader_user), sizeof(void *)) &&
+        opts->shader_validator)
+      options.meshOptions.shaders.validator =
+          [validator = opts->shader_validator,
+           user = opts->shader_user](const runtime::extract::ShaderProgramDesc &program) {
+            const auto shader = copyShader(program);
+            const char *error = nullptr;
+            const bool valid = validator(user, shader.get(), &error) != 0;
+            return runtime::extract::ShaderValidation{
+                valid, valid ? std::string() : std::string(error ? error : "rejected by the host")};
+          };
     if (has(offsetof(x3d_session_options, scripts), sizeof(uint8_t)) && opts->scripts) {
       auto engine = makeScriptEngine();
       require(engine != nullptr, X3D_ERR_UNSUPPORTED, "this library was built without a Script engine");
@@ -1614,6 +1765,22 @@ x3d_status x3d_mesh_view(const x3d_mesh *pointer, x3d_mesh_data *out) {
     result.colors = mesh.colors.empty() ? nullptr : mesh.colors.data();
     result.tangents = mesh.tangents.empty() ? nullptr : mesh.tangents.data();
     result.glyph_mesh = source.isGlyphMesh;
+    result.vertex_attribute_count = mesh.attributes.size();
+    result.fog_depths = source.fogDepths.size() == source.positions.size() && !source.fogDepths.empty()
+                            ? source.fogDepths.data() : nullptr;
+  });
+}
+
+x3d_status x3d_mesh_vertex_attribute(const x3d_mesh *pointer, size_t index,
+                                     x3d_vertex_attribute_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &mesh = required(pointer);
+    require(index < mesh.attributes.size(), X3D_ERR_NOT_FOUND, "no such vertex attribute");
+    const auto &attribute = *mesh.attributes[index];
+    result.name = attribute.name.c_str();
+    result.components = attribute.components;
+    result.values = attribute.values.data();
   });
 }
 
@@ -1686,6 +1853,7 @@ x3d_status x3d_material_view(const x3d_material *pointer, x3d_material_data *out
     result.hatched = d.fill.hatched;
     copy3(result.hatch_color, d.fill.hatchColor);
     result.hatch_style = d.fill.hatchStyle;
+    result.back_material_constraint_met = d.backMaterialConstraintMet;
   });
 }
 
@@ -1735,6 +1903,81 @@ x3d_status x3d_material_acoustic(const x3d_material *pointer, x3d_acoustic_data 
 }
 
 void x3d_material_free(x3d_material *material) { delete material; }
+
+x3d_status x3d_session_item_shader(const x3d_session *pointer, uint32_t id, x3d_shader **out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &item = checkedItem(checkedSession(pointer), id);
+    require(item.shaderProgram.has_value(), X3D_ERR_NOT_FOUND, "render item has no shader program");
+    result = copyShader(*item.shaderProgram).release();
+  });
+}
+
+x3d_status x3d_shader_view(const x3d_shader *pointer, x3d_shader_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &shader = required(pointer);
+    result.language = shader.desc.language.c_str();
+    result.stage_count = shader.desc.stages.size();
+    result.field_count = shader.fields.size();
+  });
+}
+
+x3d_status x3d_shader_stage_get(const x3d_shader *pointer, size_t index,
+                                x3d_shader_stage_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &shader = required(pointer);
+    require(index < shader.desc.stages.size(), X3D_ERR_NOT_FOUND, "no such shader stage");
+    const auto &stage = shader.desc.stages[index];
+    result.stage = static_cast<x3d_shader_stage>(stage.stage) + 1;
+    result.source = {stage.source.data(), stage.source.size()};
+    result.entry_point = stage.entryPoint.c_str();
+  });
+}
+
+x3d_status x3d_shader_field(const x3d_shader *pointer, size_t index, x3d_shader_field_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &shader = required(pointer);
+    require(index < shader.fields.size(), X3D_ERR_NOT_FOUND, "no such shader field");
+    const auto &binding = shader.desc.fields[index];
+    const auto &field = shader.fields[index];
+    result.name = binding.name.c_str();
+    result.type = x3d::c_api::typeTag(binding.type);
+    result.access = accessOf(binding.access);
+    result.value = field.value.view();
+    result.texture_count = field.textures.size();
+  });
+}
+
+x3d_status x3d_shader_field_texture(const x3d_shader *pointer, size_t field, size_t texture,
+                                    x3d_texture_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &shader = required(pointer);
+    require(field < shader.fields.size(), X3D_ERR_NOT_FOUND, "no such shader field");
+    const auto &textures = shader.fields[field].textures;
+    require(texture < textures.size(), X3D_ERR_NOT_FOUND, "no such texture");
+    result = textureView(textures[texture]);
+  });
+}
+
+x3d_status x3d_shader_field_texture_stage(const x3d_shader *pointer, size_t field,
+                                          size_t texture, size_t stage, x3d_texture_data *out) {
+  return boundary([&] {
+    auto &result = output(out);
+    const auto &shader = required(pointer);
+    require(field < shader.fields.size(), X3D_ERR_NOT_FOUND, "no such shader field");
+    const auto &textures = shader.fields[field].textures;
+    require(texture < textures.size(), X3D_ERR_NOT_FOUND, "no such texture");
+    const auto &stages = textures[texture].stages;
+    require(stage < stages.size(), X3D_ERR_NOT_FOUND, "no such texture stage");
+    result = textureView(stages[stage]);
+  });
+}
+
+void x3d_shader_free(x3d_shader *shader) { delete shader; }
 
 x3d_status x3d_session_camera(const x3d_session *pointer, x3d_camera_data *out) {
   return boundary([&] {
