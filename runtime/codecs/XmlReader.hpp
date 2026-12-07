@@ -17,6 +17,7 @@
 #include "x3d/nodes/X3DNodeFactory.hpp"
 #include "X3DRuntime.hpp"
 #include "XmlLite.hpp"
+#include "parse/NodeBuilder.hpp"
 
 #include <iostream>
 #include <memory>
@@ -238,6 +239,7 @@ private:
     }
 
     // Recurse children into node fields by containerField.
+    build::ChildBatch children(*node);
     for (const auto &childEl : el.children) {
       // Author <field> declarations on a Script are captured above (into the
       // DynamicFieldStore), not routed as node children.
@@ -325,6 +327,7 @@ private:
       if (currentProtoBody)
         currentProtoBody->recordChildNode(node, slot, child);
     }
+    children.flush();
 
     return node;
   }
@@ -854,10 +857,12 @@ private:
                       target->x3dName + "' (no getter; cannot append)");
         return true;
       }
-      std::any cur = target->get(parent);
-      auto vec = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(cur);
-      vec.push_back(child);
-      target->set(parent, std::any(vec));
+      if (!build::ChildBatch::append(parent, *target, child)) {
+        std::any cur = target->get(parent);
+        auto vec = std::any_cast<std::vector<std::shared_ptr<X3DNode>>>(cur);
+        vec.push_back(child);
+        target->set(parent, std::any(vec));
+      }
     }
 
     if (scene)

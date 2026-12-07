@@ -339,7 +339,9 @@ ClassicVrmlReader::parseNode(VrmlTokenizer &tok, runtime::Scene &scene,
   OpenNodeScope open(def.empty() ? nullptr : node.get());
 
   expectPunct(tok, '{', "node body open");
+  build::ChildBatch children(*node);
   parseNodeBody(tok, scene, *node, rawTypeName, currentProtoBody, node);
+  children.flush();
   // Normally the body is closed by its own '}'. If parseNodeBody returned on a
   // stray container-closer (a ']' belonging to an enclosing array, or an
   // over-count '}'), the body had a missing/swallowed '}': consume the '}' if

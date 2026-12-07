@@ -1065,3 +1065,61 @@ DEF S Script {
     CHECK(doc.scene.rootNodes.size() == 1);
   }
 }
+
+TEST_CASE("readers attach many children to one parent in order") {
+  // Each reader collects a parent's MFNode children while it reads the body and
+  // writes the field once, so a wide parent reads in linear time. Proto
+  // instances placed between plain children keep their position.
+  constexpr int n = 20000;
+  const int protoAt[] = {1, n / 2};
+  auto isProtoSlot = [&](int i) { return i == protoAt[0] || i == protoAt[1]; };
+
+  std::string xml = "<X3D profile='Immersive' version='4.0'><Scene>"
+                    "<ProtoDeclare name='P'><ProtoBody><Group/></ProtoBody></ProtoDeclare>"
+                    "<Group DEF='G'>";
+  std::string vrml = "#X3D V4.0 utf8\nPROFILE Immersive\nPROTO P [] { Group {} }\n"
+                     "DEF G Group { children [\n";
+  std::string json = R"({"X3D":{"@profile":"Immersive","@version":"4.0","Scene":{"-children":[)"
+                     R"({"ProtoDeclare":{"@name":"P","ProtoBody":{"-children":[{"Group":{}}]}}},)"
+                     R"({"Group":{"@DEF":"G","-children":[)";
+  int t = 0;
+  for (int i = 0; i < n + 2; ++i) {
+    if (i != 0)
+      json += ",";
+    if (isProtoSlot(i)) {
+      xml += "<ProtoInstance name='P'/>";
+      vrml += "P {}\n";
+      json += R"({"ProtoInstance":{"@name":"P"}})";
+      continue;
+    }
+    const std::string x = std::to_string(t++);
+    xml += "<Transform translation='" + x + " 0 0'/>";
+    vrml += "Transform { translation " + x + " 0 0 }\n";
+    json += R"({"Transform":{"@translation":[)" + x + ",0,0]}}";
+  }
+  xml += "</Group></Scene></X3D>";
+  vrml += "] }\n";
+  json += "]}}]}}}";
+
+  const std::pair<Encoding, const std::string *> inputs[] = {
+      {Encoding::XML, &xml}, {Encoding::ClassicVRML, &vrml}, {Encoding::JSON, &json}};
+  for (const auto &[encoding, text] : inputs) {
+    CAPTURE(static_cast<int>(encoding));
+    const auto doc = codec::parseDocument(*text, encoding);
+    auto group = as<Group>(doc.scene.resolve("G"));
+    REQUIRE(group);
+    const auto &kids = group->getChildren();
+    REQUIRE(kids.size() == static_cast<std::size_t>(n + 2));
+    int expect = 0;
+    bool ordered = true;
+    for (int i = 0; i < n + 2; ++i) {
+      auto tr = as<Transform>(kids[i]);
+      if (isProtoSlot(i)) {
+        ordered = ordered && kids[i] && !tr;
+        continue;
+      }
+      ordered = ordered && tr && tr->getTranslation().x == static_cast<float>(expect++);
+    }
+    CHECK(ordered);
+  }
+}
