@@ -97,6 +97,17 @@ class NavigationSystem;
  *          events posted while the cascade is draining (e.g. an interpolator's
  *          handler emitting value_changed) are processed in the same frame.
  */
+/// A ViewpointGroup enclosing a viewpoint (§23.4.7), as ViewpointDesc::groups
+/// lists it.
+struct ViewpointGroupDesc {
+  NodeId id;
+  const X3DNode *node = nullptr;
+  std::string description;        ///< the group's entry in a tree-shaped viewpoint list
+  bool displayed = true;          ///< the authored displayed field
+  bool inRange = true;            ///< size 0 0 0, or the viewer is inside center ± size/2
+  bool retainUserOffsets = false; ///< the authored retainUserOffsets field
+};
+
 /// One viewpoint of a layer, as X3DExecutionContext::viewpoints() lists it.
 struct ViewpointDesc {
   NodeId id;                  ///< generation-checked identity
@@ -105,6 +116,12 @@ struct ViewpointDesc {
   Mat4 worldPose;             ///< viewpoint->world, authored pose (no navigation offset)
   extract::CameraDesc camera; ///< the camera this viewpoint gives when bound
   bool bound = false;         ///< currently bound in its layer
+  /// Enclosing ViewpointGroups, outermost first (the viewpoint list's tree path).
+  std::vector<ViewpointGroupDesc> groups;
+  /// §23.4.7: every enclosing group is in range, so a user may select it.
+  bool usable = true;
+  /// usable, and every enclosing group is displayed: show it in the list.
+  bool listed = true;
 };
 
 class X3DExecutionContext {
@@ -796,6 +813,16 @@ public:
   /// the user's navigation offset) and the camera it gives when bound.
   std::vector<ViewpointDesc> viewpoints(const X3DNode *layer);
   std::vector<ViewpointDesc> viewpoints() { return viewpoints(activeLayer()); }
+
+  /// The ViewpointGroups enclosing viewpoint `vp` (§23.4.7), outermost first,
+  /// at its first place in the scene, with each group's proximity box tested
+  /// against the viewer of `vp`'s layer this frame. Empty when none encloses it.
+  std::vector<ViewpointGroupDesc> viewpointGroupsOf(const X3DNode *vp);
+
+private:
+  std::vector<ViewpointGroupDesc> describeGroups(const std::vector<const X3DNode *> &chain);
+
+public:
 
   /// The projection parameters a camera takes from viewpoint `vp` (null: none
   /// bound) and NavigationInfo `nav` (null: none bound). §23.3.1: a positive

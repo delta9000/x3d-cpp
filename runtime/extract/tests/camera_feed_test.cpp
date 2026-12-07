@@ -12,6 +12,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace x3d::runtime;
 using namespace x3d::runtime::extract;
@@ -132,6 +133,72 @@ TEST_CASE("camera feed: viewpoints() lists every viewpoint of the layer with its
   CHECK(list[1].camera.ortho);
   CHECK(list[1].camera.orthoFieldOfView.size() == 4);
   CHECK(near(list[1].camera.nearPlane, 0.5f));
+}
+
+TEST_CASE("camera feed: viewpoints() reports ViewpointGroup nesting, displayed and proximity") {
+  // §23.4.7: displayed hides a group from the list; a non-zero size limits the
+  // group to a proximity box (center, size in the group's frame) around the viewer.
+  auto s = load("<Viewpoint DEF='Start' description='Start' position='0 0 10'/>"
+                "<ViewpointGroup DEF='Outer' description='Tour' retainUserOffsets='true'>"
+                "  <Viewpoint DEF='Free' description='Free'/>"
+                "  <ViewpointGroup DEF='Hidden' description='Hidden' displayed='false'>"
+                "    <Viewpoint DEF='Secret' description='Secret'/>"
+                "  </ViewpointGroup>"
+                "</ViewpointGroup>"
+                "<Transform translation='100 0 0'>"
+                "  <ViewpointGroup DEF='Room' description='Room' center='0 0 5' size='4 4 4'>"
+                "    <Viewpoint DEF='Inside' description='Inside'/>"
+                "  </ViewpointGroup>"
+                "</Transform>");
+  auto &ctx = s->context();
+  auto byName = [&](const std::vector<ViewpointDesc> &list, const char *name) {
+    for (const auto &d : list)
+      if (d.node == def(*s, name)) return d;
+    FAIL("viewpoint not listed: " << name);
+    return ViewpointDesc{};
+  };
+  auto list = ctx.viewpoints();
+  REQUIRE(list.size() == 4);
+
+  const auto start = byName(list, "Start");
+  CHECK(start.groups.empty());
+  CHECK(start.usable);
+  CHECK(start.listed);
+
+  const auto free = byName(list, "Free");
+  REQUIRE(free.groups.size() == 1);
+  CHECK(free.groups[0].node == def(*s, "Outer"));
+  CHECK(ctx.nodeById(free.groups[0].id) == def(*s, "Outer"));
+  CHECK(free.groups[0].description == "Tour");
+  CHECK(free.groups[0].retainUserOffsets);
+  CHECK(free.groups[0].inRange); // size 0 0 0: always usable
+  CHECK(free.listed);
+
+  const auto secret = byName(list, "Secret");
+  REQUIRE(secret.groups.size() == 2);
+  CHECK(secret.groups[0].node == def(*s, "Outer"));
+  CHECK(secret.groups[1].node == def(*s, "Hidden"));
+  CHECK_FALSE(secret.groups[1].displayed);
+  CHECK(secret.usable);
+  CHECK_FALSE(secret.listed);
+
+  // The viewer at (0 0 10) is far from the room's box around (100 0 5).
+  auto inside = byName(list, "Inside");
+  REQUIRE(inside.groups.size() == 1);
+  CHECK_FALSE(inside.groups[0].inRange);
+  CHECK_FALSE(inside.usable);
+  CHECK_FALSE(inside.listed);
+  CHECK(ctx.viewpointGroupsOf(def(*s, "Inside")).size() == 1);
+
+  // Move the viewer into the box: the room's viewpoint becomes usable and listed.
+  REQUIRE(ctx.writeField(def(*s, "Start"), "position", std::any(SFVec3f{101, 1, 6})) ==
+          FieldWriteResult::Ok);
+  s->tick(0.1);
+  list = ctx.viewpoints();
+  inside = byName(list, "Inside");
+  CHECK(inside.groups[0].inRange);
+  CHECK(inside.usable);
+  CHECK(inside.listed);
 }
 
 TEST_CASE("camera feed: fitCamera frames an off-origin scene inside the frustum") {

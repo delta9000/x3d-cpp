@@ -22,7 +22,17 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
 - **AcousticProperties in the render feed.** `MaterialDesc::acoustic` and the
   C call `x3d_material_acoustic` carry an Appearance's AcousticProperties to
   the host.
-
+- **ViewpointGroup in the viewpoint list (§23.4.7).** `ViewpointDesc`
+  carries the enclosing ViewpointGroups (`ViewpointGroupDesc`: description,
+  `displayed`, `retainUserOffsets`, `inRange` for the `center`/`size`
+  proximity box) and `usable` / `listed`; `X3DExecutionContext::viewpointGroupsOf`
+  returns them for one viewpoint. The C ABI adds
+  `x3d_session_viewpoint_group_count` and `x3d_session_viewpoint_group`.
+  A group's `retainUserOffsets` TRUE keeps the stored offset of its
+  viewpoints on bind.
+- **Layer objectType in picking (§35.3.1).** Pick sensors match a Layer's or
+  LayoutLayer's `objectType` and honour its `pickable`, as for a
+  PickableGroup.
 - **autoRefresh on every url node.** `UrlRefreshSystem` (installed by
   `attachStandardRuntime`, or `attachUrlRefresh`) applies §9.3.2
   `autoRefresh` / `autoRefreshTimeLimit` to Inline, InlineGeometry,
@@ -617,6 +627,9 @@ versioning is [SemVer](https://semver.org) with the 0.x caveats in
   bounding its geometry unless the space sets `useGeometry TRUE` (the §37.4.6
   default is FALSE). Shapes outside any space keep their geometry.
   `buildBodyShape` takes the bounds-only set as an optional argument.
+- `x3d_session_bind_viewpoint` returns `X3D_ERR_ARGUMENT` for a viewpoint
+  whose ViewpointGroup the viewer is outside of; `set_bind` events still
+  bind it.
 - C session calls that only read take `const x3d_session *`:
   `x3d_session_find_def`, `node_type`, `field_count`, `field_desc`,
   `find_field`, `viewpoint_count`, `viewpoint`, `pointer_target` and

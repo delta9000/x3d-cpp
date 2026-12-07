@@ -111,6 +111,8 @@ X3D_C_3 {
     x3d_session_tick;
     x3d_session_viewpoint;
     x3d_session_viewpoint_count;
+    x3d_session_viewpoint_group;
+    x3d_session_viewpoint_group_count;
     x3d_splats_free;
     x3d_splats_view;
     x3d_volume_free;

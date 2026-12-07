@@ -1,6 +1,7 @@
 // ViewpointBindSystem.hpp — bind-time offset rules
 // (ISO/IEC 19775-1 §23.3.1). A post-cascade hook that, when the bound viewpoint
-// changes, applies jump / retainUserOffsets to the per-viewpoint user offset —
+// changes, applies jump / retainUserOffsets (the viewpoint's or an enclosing
+// ViewpointGroup's, §23.4.7) to the per-viewpoint user offset —
 // never the authored fields, dispatches the viewpoint's
 // navigationInfo, and animates the effective camera between viewpoints
 // over the bound NavigationInfo's transitionTime, emitting transitionComplete.
@@ -100,7 +101,12 @@ private:
   void onBind(X3DExecutionContext &ctx, X3DNode *vp, BindTransition kind) {
     if (!vp) return;
     const bool jump = geombounds::getField<bool>(*vp, "jump", true);
-    const bool retain = geombounds::getField<bool>(*vp, "retainUserOffsets", false);
+    // §23.4.7: an enclosing ViewpointGroup's retainUserOffsets applies to
+    // every viewpoint in it, as the viewpoint's own field does.
+    bool retain = geombounds::getField<bool>(*vp, "retainUserOffsets", false);
+    if (!retain && kind != BindTransition::Pop && jump)
+      for (const ViewpointGroupDesc &g : ctx.viewpointGroupsOf(vp))
+        retain = retain || g.retainUserOffsets;
 
     // 1. Decide the final offset.
     //    §23.3.1 r6.3: a Pop restores the popped-to vp's stored offset
